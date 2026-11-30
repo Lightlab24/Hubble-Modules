@@ -124,10 +124,9 @@ async function main() {
   );
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
-)
+// Run only when this file itself is the command. A test runner bundles this code into its own
+// entry file, where comparing import.meta.url with the command would also be true.
+if (process.argv[1] && /(^|[\\/])install-update\.mjs$/.test(process.argv[1]) && import.meta.url === pathToFileURL(resolve(process.argv[1])).href)
   main().catch((e) => {
     console.error(
       "Resolve update could not finish. " +
