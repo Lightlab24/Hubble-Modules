@@ -31,6 +31,7 @@ const series: Record<string, readonly string[]> = {
   lightencode: [],
   livegrade: ["sequence", "slotId"],
   ping: [],
+  "resolve-macros": [],
   "ross-ultrix-ogp": ["source", "destination"],
   "system-actions": [],
   tsl: ["tallyAddress"],

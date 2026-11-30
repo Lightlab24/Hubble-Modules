@@ -11,6 +11,7 @@ export default defineConfig({
       // These use node:test and run through scripts/modules.mjs test <module>.
       "modules/aja-fshdr/test/**",
       "modules/cyanview-config/test/**",
+      "modules/resolve-macros/test/**",
       "modules/venice-camera-control/test/**",
       "templates/**",
       "**/node_modules/**",

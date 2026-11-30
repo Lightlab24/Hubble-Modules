@@ -1,0 +1,755 @@
+{
+  "resolutions": {
+    "1920×1080": "HD 1080",
+    "3840×2160": "UHD",
+    "4096×2160": "DCI 4K",
+    "2048×1080": "DCI 2K",
+    "1280×720": "HD 720",
+    "1080×1920": "Vertical HD",
+    "2160×3840": "Vertical UHD",
+    "7680×4320": "8K UHD"
+  },
+  "colorProfiles": {
+    "Rec.709 Gamma 2.4": [
+      "Rec.709",
+      "Gamma 2.4"
+    ],
+    "Rec.709 Gamma 2.2": [
+      "Rec.709",
+      "Gamma 2.2"
+    ],
+    "Rec.709 (Scene)": [
+      "Rec.709",
+      "Rec.709"
+    ],
+    "Rec.709-A": [
+      "Rec.709",
+      "Rec.709-A"
+    ],
+    "DaVinci WG/Intermediate": [
+      "DaVinci WG",
+      "DaVinci Intermediate"
+    ],
+    "Rec.2020 Gamma 2.4": [
+      "Rec.2020",
+      "Gamma 2.4"
+    ],
+    "Rec.2100 HLG": [
+      "Rec.2020",
+      "Rec.2100 HLG"
+    ],
+    "Rec.2100 ST2084": [
+      "Rec.2020",
+      "Rec.2100 ST2084"
+    ],
+    "Rec.2100 HLG (Scene)": [
+      "Rec.2020",
+      "Rec.2100 HLG (Scene)"
+    ],
+    "Rec.2100 ST2084 (Scene)": [
+      "Rec.2020",
+      "Rec.2100 ST2084 (Scene)"
+    ],
+    "P3-D65": [
+      "P3-D65",
+      "Gamma 2.6"
+    ],
+    "P3-DCI": [
+      "P3-DCI",
+      "Gamma 2.6"
+    ],
+    "sRGB": [
+      "sRGB",
+      "sRGB"
+    ],
+    "ACEScct": [
+      "ACES (AP1)",
+      "ACEScct"
+    ],
+    "ACEScg": [
+      "ACES (AP1)",
+      "Linear"
+    ],
+    "ARRI LogC3": [
+      "ARRI Wide Gamut 3",
+      "ARRI LogC3"
+    ],
+    "ARRI LogC4": [
+      "ARRI Wide Gamut 4",
+      "ARRI LogC4"
+    ],
+    "S-Gamut3.Cine/S-Log3": [
+      "Sony S-Gamut3.Cine",
+      "S-Log3"
+    ],
+    "S-Gamut3/S-Log3": [
+      "Sony S-Gamut3",
+      "S-Log3"
+    ],
+    "REDWideGamutRGB/Log3G10": [
+      "REDWideGamutRGB",
+      "RED Log3G10"
+    ]
+  },
+  "settings": {
+    "colorScienceMode": {
+      "label": "Color science",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [
+        "davinciYRGB",
+        "davinciYRGBColorManagedv2",
+        "davinciYRGBColorManaged",
+        "acescct",
+        "acescc"
+      ]
+    },
+    "isAutoColorManage": {
+      "label": "Automatic color management",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [
+        "0",
+        "1"
+      ]
+    },
+    "rcmPresetMode": {
+      "label": "Color processing preset",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [
+        "Custom",
+        "SDR Rec.709",
+        "HDR",
+        "SDR"
+      ],
+      "modes": [
+        "davinciYRGBColorManagedv2"
+      ]
+    },
+    "separateColorSpaceAndGamma": {
+      "label": "Separate color space and gamma",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [
+        "0",
+        "1"
+      ]
+    },
+    "colorSpaceInput": {
+      "label": "Input color space",
+      "scopes": [
+        "project"
+      ],
+      "values": [
+        "Rec.709",
+        "Rec.2020",
+        "DaVinci Wide Gamut",
+        "P3-D65",
+        "DCI-P3",
+        "ACES (AP1)",
+        "ARRI Wide Gamut 4",
+        "ARRI Wide Gamut 3",
+        "Sony S-Gamut3.Cine",
+        "Sony S-Gamut3",
+        "REDWideGamutRGB",
+        "Rec.709 Gamma 2.4",
+        "Rec.709 Gamma 2.2",
+        "DaVinci WG/Intermediate",
+        "Rec.2100 HLG",
+        "Rec.2100 ST2084",
+        "Rec.709 (Scene)",
+        "Rec.709-A",
+        "S-Gamut3.Cine",
+        "S-Gamut3"
+      ],
+      "modes": [
+        "davinciYRGBColorManagedv2",
+        "davinciYRGBColorManaged"
+      ]
+    },
+    "colorSpaceInputGamma": {
+      "label": "Input gamma",
+      "scopes": [
+        "project"
+      ],
+      "values": [
+        "Gamma 2.4",
+        "Gamma 2.2",
+        "Gamma 2.6",
+        "DaVinci Intermediate",
+        "Rec.709-A",
+        "sRGB",
+        "Linear",
+        "Rec.2100 HLG",
+        "ST2084",
+        "Rec.2100 ST2084",
+        "ARRI LogC4",
+        "ARRI LogC3",
+        "Sony S-Log3",
+        "Log3G10"
+      ],
+      "modes": [
+        "davinciYRGBColorManagedv2",
+        "davinciYRGBColorManaged"
+      ]
+    },
+    "colorSpaceTimeline": {
+      "label": "Timeline color space",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [
+        "Rec.709",
+        "Rec.2020",
+        "DaVinci Wide Gamut",
+        "P3-D65",
+        "DCI-P3",
+        "ACES (AP1)",
+        "ARRI Wide Gamut 4",
+        "ARRI Wide Gamut 3",
+        "Sony S-Gamut3.Cine",
+        "Sony S-Gamut3",
+        "REDWideGamutRGB",
+        "Rec.709 Gamma 2.4",
+        "Rec.709 Gamma 2.2",
+        "DaVinci WG/Intermediate",
+        "Rec.2100 HLG",
+        "Rec.2100 ST2084",
+        "Rec.709 (Scene)",
+        "Rec.709-A",
+        "S-Gamut3.Cine",
+        "S-Gamut3"
+      ],
+      "modes": [
+        "davinciYRGB",
+        "davinciYRGBColorManagedv2",
+        "davinciYRGBColorManaged"
+      ]
+    },
+    "colorSpaceTimelineGamma": {
+      "label": "Timeline gamma",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [
+        "Gamma 2.4",
+        "Gamma 2.2",
+        "Gamma 2.6",
+        "DaVinci Intermediate",
+        "Rec.709-A",
+        "sRGB",
+        "Linear",
+        "Rec.2100 HLG",
+        "ST2084",
+        "Rec.2100 ST2084",
+        "ARRI LogC4",
+        "ARRI LogC3",
+        "Sony S-Log3",
+        "Log3G10"
+      ],
+      "modes": [
+        "davinciYRGB",
+        "davinciYRGBColorManagedv2",
+        "davinciYRGBColorManaged"
+      ]
+    },
+    "colorSpaceOutput": {
+      "label": "Output color space",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [
+        "Rec.709",
+        "Rec.2020",
+        "DaVinci Wide Gamut",
+        "P3-D65",
+        "DCI-P3",
+        "ACES (AP1)",
+        "ARRI Wide Gamut 4",
+        "ARRI Wide Gamut 3",
+        "Sony S-Gamut3.Cine",
+        "Sony S-Gamut3",
+        "REDWideGamutRGB",
+        "Rec.709 Gamma 2.4",
+        "Rec.709 Gamma 2.2",
+        "DaVinci WG/Intermediate",
+        "Rec.2100 HLG",
+        "Rec.2100 ST2084",
+        "Rec.709 (Scene)",
+        "Rec.709-A",
+        "S-Gamut3.Cine",
+        "S-Gamut3"
+      ],
+      "modes": [
+        "davinciYRGB",
+        "davinciYRGBColorManagedv2",
+        "davinciYRGBColorManaged"
+      ]
+    },
+    "colorSpaceOutputGamma": {
+      "label": "Output gamma",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [
+        "Gamma 2.4",
+        "Gamma 2.2",
+        "Gamma 2.6",
+        "DaVinci Intermediate",
+        "Rec.709-A",
+        "sRGB",
+        "Linear",
+        "Rec.2100 HLG",
+        "ST2084",
+        "Rec.2100 ST2084",
+        "ARRI LogC4",
+        "ARRI LogC3",
+        "Sony S-Log3",
+        "Log3G10"
+      ],
+      "modes": [
+        "davinciYRGB",
+        "davinciYRGBColorManagedv2",
+        "davinciYRGBColorManaged"
+      ]
+    },
+    "inputDRT": {
+      "label": "Input DRT",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [
+        "None",
+        "Simple",
+        "Luminance Mapping",
+        "DaVinci",
+        "Saturation Preserving",
+        "RED IPP2"
+      ],
+      "modes": [
+        "davinciYRGBColorManagedv2"
+      ]
+    },
+    "outputDRT": {
+      "label": "Output DRT",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [
+        "None",
+        "Simple",
+        "Luminance Mapping",
+        "DaVinci",
+        "Saturation Preserving",
+        "RED IPP2"
+      ],
+      "modes": [
+        "davinciYRGBColorManagedv2"
+      ]
+    },
+    "colorSpaceOutputToneMapping": {
+      "label": "Output tone mapping",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [
+        "None",
+        "Simple",
+        "Luminance Mapping",
+        "DaVinci",
+        "Saturation Preserving",
+        "RED IPP2"
+      ],
+      "modes": [
+        "davinciYRGBColorManagedv2",
+        "davinciYRGBColorManaged"
+      ]
+    },
+    "colorSpaceOutputGamutMapping": {
+      "label": "Output gamut mapping",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [
+        "None",
+        "Saturation Mapping",
+        "RED IPP2 Gamut Mapping"
+      ],
+      "modes": [
+        "davinciYRGBColorManagedv2",
+        "davinciYRGBColorManaged"
+      ]
+    },
+    "useInverseDRT": {
+      "label": "Use inverse DRT",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [
+        "0",
+        "1"
+      ],
+      "modes": [
+        "davinciYRGBColorManagedv2"
+      ]
+    },
+    "timelineWorkingLuminanceMode": {
+      "label": "Working luminance mode",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [
+        "SDR 100",
+        "HDR 1000",
+        "HDR ER 1000/4000",
+        "Custom"
+      ],
+      "modes": [
+        "davinciYRGBColorManagedv2"
+      ]
+    },
+    "timelineWorkingLuminance": {
+      "label": "Working luminance (nits)",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [
+        "100",
+        "203",
+        "1000",
+        "4000"
+      ],
+      "modes": [
+        "davinciYRGBColorManagedv2"
+      ]
+    },
+    "graphicsWhiteLevel": {
+      "label": "Graphics white (nits)",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [
+        "100",
+        "203",
+        "200",
+        "300"
+      ],
+      "modes": [
+        "davinciYRGBColorManagedv2",
+        "davinciYRGBColorManaged",
+        "acescct",
+        "acescc"
+      ]
+    },
+    "use203NitsReference": {
+      "label": "203-nit reference",
+      "scopes": [
+        "timeline"
+      ],
+      "values": [
+        "0",
+        "1"
+      ],
+      "modes": [
+        "davinciYRGBColorManagedv2",
+        "davinciYRGBColorManaged"
+      ]
+    },
+    "inputDRTSatRolloffStart": {
+      "label": "Input saturation roll-off start",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [],
+      "modes": [
+        "davinciYRGBColorManagedv2"
+      ]
+    },
+    "inputDRTSatRolloffLimit": {
+      "label": "Input saturation roll-off limit",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [],
+      "modes": [
+        "davinciYRGBColorManagedv2"
+      ]
+    },
+    "outputDRTSatRolloffStart": {
+      "label": "Output saturation roll-off start",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [],
+      "modes": [
+        "davinciYRGBColorManagedv2"
+      ]
+    },
+    "outputDRTSatRolloffLimit": {
+      "label": "Output saturation roll-off limit",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [],
+      "modes": [
+        "davinciYRGBColorManagedv2"
+      ]
+    },
+    "colorSpaceOutputToneLuminanceMax": {
+      "label": "Maximum output luminance",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [
+        "100",
+        "1000",
+        "4000"
+      ],
+      "modes": [
+        "davinciYRGBColorManagedv2",
+        "davinciYRGBColorManaged"
+      ]
+    },
+    "colorSpaceOutputGamutSaturationKnee": {
+      "label": "Gamut saturation knee",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [],
+      "modes": [
+        "davinciYRGBColorManagedv2",
+        "davinciYRGBColorManaged"
+      ]
+    },
+    "colorSpaceOutputGamutSaturationMax": {
+      "label": "Maximum gamut saturation",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [],
+      "modes": [
+        "davinciYRGBColorManagedv2",
+        "davinciYRGBColorManaged"
+      ]
+    },
+    "colorSpaceOutputGamutLimit": {
+      "label": "Output gamut limit",
+      "scopes": [
+        "timeline"
+      ],
+      "values": [
+        "Rec.709",
+        "Rec.2020",
+        "DaVinci Wide Gamut",
+        "P3-D65",
+        "DCI-P3",
+        "ACES (AP1)",
+        "ARRI Wide Gamut 4",
+        "ARRI Wide Gamut 3",
+        "Sony S-Gamut3.Cine",
+        "Sony S-Gamut3",
+        "REDWideGamutRGB"
+      ],
+      "modes": [
+        "davinciYRGBColorManagedv2",
+        "davinciYRGBColorManaged"
+      ]
+    },
+    "useCATransform": {
+      "label": "Chromatic adaptation",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [
+        "0",
+        "1"
+      ],
+      "modes": [
+        "davinciYRGBColorManagedv2"
+      ]
+    },
+    "useColorSpaceAwareGradingTools": {
+      "label": "Color space aware grading tools",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [
+        "0",
+        "1"
+      ],
+      "modes": [
+        "davinciYRGBColorManagedv2",
+        "davinciYRGBColorManaged",
+        "acescct",
+        "acescc"
+      ]
+    },
+    "imageResizingGamma": {
+      "label": "Image resizing gamma",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [
+        "Timeline",
+        "Log",
+        "Linear",
+        "Linear - Tone Mapped",
+        "Gamma",
+        "Gamma - Tone Mapped"
+      ],
+      "modes": [
+        "davinciYRGBColorManagedv2",
+        "davinciYRGBColorManaged",
+        "acescct",
+        "acescc"
+      ]
+    },
+    "disableFusionToneMapping": {
+      "label": "Disable Fusion tone mapping",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [
+        "0",
+        "1"
+      ],
+      "modes": [
+        "davinciYRGBColorManagedv2",
+        "davinciYRGBColorManaged",
+        "acescct",
+        "acescc"
+      ]
+    },
+    "acesVersion": {
+      "label": "ACES version",
+      "scopes": [
+        "timeline"
+      ],
+      "values": [
+        "aces_1.3",
+        "aces_2.0"
+      ],
+      "modes": [
+        "acescct",
+        "acescc"
+      ]
+    },
+    "colorAcesIDT": {
+      "label": "ACES input transform",
+      "scopes": [
+        "project"
+      ],
+      "values": [],
+      "modes": [
+        "acescct",
+        "acescc"
+      ]
+    },
+    "colorAcesODT": {
+      "label": "ACES output transform",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [],
+      "modes": [
+        "acescct",
+        "acescc"
+      ]
+    },
+    "colorAcesGamutCompressType": {
+      "label": "ACES gamut compression",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [],
+      "modes": [
+        "acescct",
+        "acescc"
+      ]
+    },
+    "colorAcesNodeLUTProcessingSpace": {
+      "label": "ACES node LUT processing space",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [
+        "projectSetting",
+        "acesccAp1",
+        "acesAp0Linear"
+      ],
+      "modes": [
+        "acescct",
+        "acescc"
+      ]
+    },
+    "colorAcesMidGray": {
+      "label": "ACES middle gray",
+      "scopes": [
+        "timeline"
+      ],
+      "values": [],
+      "modes": [
+        "acescct",
+        "acescc"
+      ]
+    },
+    "hdrMasteringOn": {
+      "label": "HDR mastering",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [
+        "0",
+        "1"
+      ]
+    },
+    "hdrMasteringLuminanceMax": {
+      "label": "HDR mastering luminance (nits)",
+      "scopes": [
+        "project",
+        "timeline"
+      ],
+      "values": [
+        "1000",
+        "4000",
+        "10000"
+      ]
+    }
+  }
+}

@@ -1,0 +1,310 @@
+"""Resolve graph and gallery operations. Graph handles never outlive an operation."""
+import hashlib
+import json
+import os
+import tempfile
+from pathlib import Path
+from settings import Problem, need, positive, text
+
+LEVELS = {"pre": "Group Pre-Clip", "clip": "Clip", "post": "Group Post-Clip", "timeline": "Timeline"}
+LUT_ROOTS = (Path("/Library/Application Support/Blackmagic Design/DaVinci Resolve/LUT"),
+             Path.home() / "Library/Application Support/Blackmagic Design/DaVinci Resolve/LUT")
+LUT_EXTENSIONS = {".cube", ".3dl", ".dat", ".ilut", ".olut", ".vlt", ".look", ".csp", ".mga", ".itx", ".lut", ".dctl"}
+
+
+def sequence(value, what):
+    need(isinstance(value, (list, tuple)), f"Resolve could not list {what}.")
+    return list(value)
+
+
+def unique(items, name):
+    need(len(items) > 0, f"No match for {name}.")
+    need(len(items) == 1, f"Multiple matches for {name}. Narrow the target before running.")
+    return items[0]
+
+
+def uid(obj):
+    ident = obj.GetUniqueId() if obj is not None else None
+    need(isinstance(ident, str) and ident, "Resolve did not return a stable target ID.")
+    return ident
+
+
+def key(parts):
+    return hashlib.sha256(json.dumps(parts, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+
+
+def nodes(graph):
+    count = graph.GetNumNodes()
+    need(type(count) is int and count >= 0, "Resolve could not read this node graph.")
+    rows = []
+    for index in range(1, count + 1):
+        label = graph.GetNodeLabel(index)
+        if label is None:
+            label = ""
+        need(isinstance(label, str), f"Resolve could not read node {index}. Refresh the graph.")
+        rows.append({"index": index, "label": label})
+    return rows
+
+
+def find_node(graph, step, optional=False):
+    name = text(step.get("node"), "node label")
+    matches = [n["index"] for n in nodes(graph) if n["label"] == name]
+    tie = step.get("index", 0)
+    if not matches and optional:
+        return None
+    if len(matches) > 1 and tie:
+        need(tie in matches, f"Node {tie} is no longer labelled “{name}”.")
+        return tie
+    return unique(matches, f"node “{name}”")
+
+
+class Target:
+    def __init__(self, session, step, resolved_group=None):
+        level = step["level"]
+        need(level in LEVELS, "Choose a graph level.")
+        self.level = level
+        self.title = LEVELS[level]
+        self.context = [uid(session.project), uid(session.timeline), level]
+        self.owner_name = ""
+        self.owner_id = ""
+        if level == "timeline":
+            self.graph = session.timeline.GetNodeGraph()
+        elif level == "clip":
+            clip = session.current_clip()
+            layer = positive(step.get("layer", 1), "clip layer")
+            self.graph = clip.GetNodeGraph(layer)
+            self.owner_id, self.owner_name = uid(clip), clip.GetName()
+            version = clip.GetCurrentVersion() or {}
+            self.context += [self.owner_id, layer, version]
+            self.title += f" layer {layer} · {self.owner_name}"
+        else:
+            name = step.get("group", "")
+            group = resolved_group
+            if group is None:
+                group = session.named_group(name) if name else session.current_clip().GetColorGroup()
+            need(group is not None, "The current clip has no color group. Choose a group or assign the clip first.")
+            self.owner_name = group.GetName()
+            self.context = [uid(session.project), level, self.owner_name]
+            self.graph = group.GetPreClipNodeGraph() if level == "pre" else group.GetPostClipNodeGraph()
+            self.title += f" · {self.owner_name}"
+        need(self.graph is not None, f"Resolve could not open {self.title}.")
+        self.identity = key(self.context)
+
+
+class Session:
+    def __init__(self, resolve):
+        self.resolve = resolve
+        self.version = resolve.GetVersionString()
+        self.release = tuple(int(x) for x in resolve.GetVersion()[:3])
+        self.project = resolve.GetProjectManager().GetCurrentProject()
+        need(self.project is not None, "Open a Resolve project first.")
+        self.timeline = self.project.GetCurrentTimeline()
+        self.clip = self.timeline.GetCurrentVideoItem() if self.timeline is not None else None
+
+    def timelines(self):
+        count = self.project.GetTimelineCount()
+        need(type(count) is int and count >= 0, "Resolve could not enumerate project timelines.")
+        for index in range(1, count + 1):
+            timeline = self.project.GetTimelineByIndex(index)
+            if timeline is not None:
+                yield timeline
+
+    def settings_timeline(self, step):
+        name = step.get("timelineName", "") if step.get("scope") == "timeline" else ""
+        return unique([t for t in self.timelines() if t.GetName() == name], f"timeline “{name}”") if name else self.timeline
+
+    def current_clip(self):
+        need(self.clip is not None, "Move the playhead over a video clip on the active timeline.")
+        return self.clip
+
+    def target(self, step, resolved_group=None):
+        need(self.timeline is not None, "Open a timeline before targeting a graph.")
+        return Target(self, self.concrete(step), resolved_group)
+
+    def clip_layer_count(self):
+        """Layers of the playhead clip's node stack, by asking for each graph in turn."""
+        clip = self.current_clip()
+        count = 0
+        for layer in range(1, 17):
+            if clip.GetNodeGraph(layer) is None:
+                break
+            count = layer
+        return count
+
+    def auto_places(self):
+        """Every node layer the playhead clip passes through, in Resolve's order."""
+        places = []
+        group = self.clip.GetColorGroup() if self.clip is not None else None
+        if group is not None:
+            places.append({"level": "pre", "group": ""})
+        if self.clip is not None:
+            places += [{"level": "clip", "layer": layer} for layer in range(1, self.clip_layer_count() + 1)]
+        if group is not None:
+            places.append({"level": "post", "group": ""})
+        places.append({"level": "timeline"})
+        return places
+
+    def concrete(self, step):
+        """A step on Auto finds the one node layer holding its node; any other step is returned as is."""
+        if step.get("level") != "auto":
+            return step
+        need(self.timeline is not None, "Open a timeline before targeting a graph.")
+        name = text(step.get("node"), "node label")
+        found = []
+        for place in self.auto_places():
+            candidate = {**step, **place}
+            target = Target(self, candidate)
+            if any(row["label"] == name for row in nodes(target.graph)):
+                found.append((candidate, target.title))
+        need(found, f"No node named “{name}” on any node layer of this clip.")
+        need(len(found) == 1, f"“{name}” is on more than one node layer ({', '.join(title for _, title in found)}). "
+                              "Choose its node layer in the step.")
+        return found[0][0]
+
+    def groups(self):
+        return sequence(self.project.GetColorGroupsList(), "color groups")
+
+    def named_group(self, name):
+        return unique([g for g in self.groups() if g.GetName() == name], f"group “{name}”")
+
+    def albums(self, family_filter=""):
+        gallery = self.project.GetGallery()
+        need(gallery is not None, "Resolve could not open the gallery.")
+        for family, load in (("Gallery", gallery.GetGalleryStillAlbums), ("PowerGrade", gallery.GetGalleryPowerGradeAlbums)):
+            if family_filter and family != family_filter:
+                continue
+            for album in sequence(load(), "gallery albums"):
+                yield family, gallery.GetAlbumName(album), album
+
+    def stills(self, step):
+        family, album_name = step.get("family", ""), step.get("album", "")
+        for current_family, name, album in self.albums(family):
+            if album_name and album_name != name:
+                continue
+            for still in sequence(album.GetStills(), "stills"):
+                label = album.GetLabel(still)
+                if label:
+                    yield current_family, name, label, album, still
+
+    def still(self, step):
+        name = text(step.get("still"), "gallery still label")
+        matches = [s for s in self.stills(step) if s[2] == name]
+        if len(matches) > 1 and step.get("family") and step.get("album"):
+            raise Problem(f"Multiple stills named “{name}” in {step['family']} / {step['album']}. Give the intended still a unique label in Resolve.")
+        return unique(matches, f"still “{name}” in the selected albums")
+
+
+def set_node(session, target, step, store):
+    graph = target.graph
+    index = find_node(graph, step)
+    mode = step["mode"]
+    need(mode in ("on", "off", "toggle"), "Choose On, Off or Toggle.")
+    # An index is only part of a named switch identity when it disambiguates duplicates.
+    duplicate = sum(n["label"] == step["node"] for n in nodes(graph)) > 1 if session.release < (21, 2, 0) else False
+    token = key([step["node"], index if duplicate else None])
+    state = None
+    if session.release >= (21, 2, 0):
+        state = graph.GetNodeEnabled(index)
+        need(type(state) is bool, "Resolve could not read the node’s enabled state.")
+    # Node Switch's original first press switches off. Older Resolve cannot observe hand edits.
+    previous = store.remembered(target.identity, token) if state is None else state
+    enabled = not previous if mode == "toggle" else mode == "on"
+    if state is not enabled:
+        need(graph.SetNodeEnabled(index, enabled), f"Resolve rejected the node switch on {target.title}.")
+    if state is not None:
+        need(graph.GetNodeEnabled(index) is enabled, "The node switch did not match Resolve readback.")
+    else:
+        store.remember(target.identity, token, enabled)
+    return f"{target.title} · {step['node']} {'On' if enabled else 'Off'}"
+
+
+def set_lut(project, target, index, path):
+    path = text(path, "Resolve LUT path", 2048)
+    graph = target.graph
+    if not graph.SetLUT(index, path):
+        # Refresh only a failed LUT lookup. Both calls set the same LUT and are idempotent.
+        need(project.RefreshLUTList() and graph.SetLUT(index, path), f"Resolve could not apply “{path}”. Install it in a Resolve LUT folder.")
+    actual = graph.GetLUT(index)
+    need(isinstance(actual, str) and actual, "Resolve accepted the LUT but returned no LUT on the node.")
+    a, b = Path(actual).as_posix(), Path(path).as_posix()
+    need(a == b or (os.path.isabs(b) and b.endswith("/" + a.lstrip("/"))) or
+         (os.path.isabs(a) and a.endswith("/" + b.lstrip("/"))),
+         f"Resolve returned a different LUT: {actual}.")
+    return f"{target.title} · node {index} · {actual}"
+
+
+def replace_tree(session, target, step, store):
+    family, album_name, label, album, still = session.still(step)
+    mode = step.get("keyframes", 0)
+    need(type(mode) is int and mode in (0, 1, 2), "Choose a keyframe alignment.")
+    with tempfile.TemporaryDirectory(prefix="hubble-resolve-grade-") as directory:
+        need(album.ExportStills([still], directory, "grade", "jpg"), "Resolve could not export the gallery still.")
+        files = [p for p in Path(directory).rglob("*") if p.is_file() and p.suffix.lower() == ".drx"]
+        drx = unique(files, "the exported DRX sidecar")
+        need(target.graph.ApplyGradeFromDRX(str(drx), mode), "Resolve rejected the DRX for this graph.")
+    store.forget(target.identity)
+    # Resolve invalidates the old Graph on successful application.
+    refreshed = session.target(step)
+    count = refreshed.graph.GetNumNodes()
+    need(type(count) is int and count > 0, "The grade was applied but the replacement graph could not be read.")
+    return f"{target.title} · {family} / {album_name} / {label} · {count} nodes"
+
+
+def video_items(timeline, track=None):
+    count = timeline.GetTrackCount("video")
+    need(type(count) is int and count >= 0, "Resolve did not report video tracks.")
+    if track is not None:
+        need(1 <= positive(track, "video track") <= count, f"Video track {track} is unavailable.")
+    for i in ([track] if track is not None else range(1, count + 1)):
+        yield from sequence(timeline.GetItemListInTrack("video", i), f"video track {i}")
+
+
+def assign_group(session, step):
+    need(session.timeline is not None, "Open a timeline before assigning clips.")
+    mode = step["clips"]
+    if mode == "current":
+        clips = [session.current_clip()]
+    elif mode == "selected":
+        selected = sequence(session.timeline.GetSelectedClips(), "selected timeline clips")
+        ids = {uid(c) for c in selected}
+        clips = [c for c in video_items(session.timeline) if uid(c) in ids]
+    elif mode == "name":
+        label = text(step.get("clipName"), "clip name")
+        clips = [c for c in video_items(session.timeline) if c.GetName() == label]
+    else:
+        need(mode == "track", "Choose a clip selection.")
+        clips = list(video_items(session.timeline, step["track"]))
+    clips = list({uid(c): c for c in clips}.values())
+    need(clips, "No video clips match this selection.")
+    name = text(step["group"], "group name")
+    matches = [g for g in session.groups() if g.GetName() == name]
+    if not matches and step.get("create") is True:
+        group = session.project.AddColorGroup(name)
+        need(group is not None and group.GetName() == name, f"Could not create group “{name}”.")
+    else:
+        group = unique(matches, f"group “{name}”")
+    changed = 0
+    for clip in clips:
+        existing = clip.GetColorGroup()
+        if existing is not None and existing.GetName() == name:
+            continue
+        if not clip.AssignToColorGroup(group):
+            raise Problem(f"Group assignment stopped at “{clip.GetName()}”. {changed} of {len(clips)} clips were reassigned.")
+        changed += 1
+        now = clip.GetColorGroup()
+        need(now is not None and now.GetName() == name,
+             f"Resolve did not verify group membership for “{clip.GetName()}” after {changed} writes.")
+    return f"{len(clips)} video clips in “{name}” · {changed} reassigned"
+
+
+def available_luts(search):
+    for root in LUT_ROOTS:
+        if not root.is_dir():
+            continue
+        for directory, folders, filenames in os.walk(root):
+            folders[:] = sorted(d for d in folders if not d.startswith("."))
+            for name in sorted(filenames):
+                path = Path(directory) / name
+                relative = path.relative_to(root).as_posix()
+                if path.suffix.lower() in LUT_EXTENSIONS and search in relative.casefold():
+                    yield {"label": relative, "lut": str(path)}

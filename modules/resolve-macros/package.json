@@ -1,0 +1,43 @@
+{
+  "name": "@hubble-module/lightlab-resolve",
+  "version": "1.2.6",
+  "private": true,
+  "type": "module",
+  "description": "Named, ordered DaVinci Resolve macros on Hubble buttons: node switches, LUTs, stills, color groups and project or timeline settings",
+  "hubble": {
+    "id": "lightlab-resolve",
+    "name": "Resolve",
+    "assets": [
+      "ui/index.html",
+      "ui/logo.png",
+      "helpers/bridge.py",
+      "helpers/grade.py",
+      "helpers/settings.py",
+      "helpers/catalog.json",
+      "helpers/run.py",
+      "helpers/visual.py",
+      "helpers/ResolveColorPage.bin"
+    ],
+    "frontend": {
+      "ui/app.js": "src/frontend.ts"
+    },
+    "helpers": {
+      "helpers/resolve.mjs": "src/helper.ts"
+    }
+  },
+  "scripts": {
+    "build": "hubble-module build .",
+    "test": "hubble-module test .",
+    "test:resolve": "python3 -m unittest discover -s test -p 'test_*.py'",
+    "typecheck": "tsc --noEmit",
+    "package": "hubble-module build . && hubble-module test . && hubble-module pack . ../../artifacts/lightlab-resolve-1.2.6.hubble-module"
+  },
+  "dependencies": {
+    "@hubble/module-sdk": "workspace:1.8.0"
+  },
+  "devDependencies": {
+    "@hubble/module-tools": "workspace:1.5.0",
+    "@types/node": "22.19.17",
+    "typescript": "6.0.3"
+  }
+}

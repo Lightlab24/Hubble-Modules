@@ -1,0 +1,407 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import {
+  createModuleHostServices,
+  ModuleDocumentRequestSchema,
+  ModuleDocumentSnapshotSchema,
+  ModuleChoiceQuerySchema,
+  ModuleChoicePageSchema,
+  validateModuleFields,
+  type ModuleJsonValue,
+} from "@hubble/module-sdk";
+import { createModuleHarness } from "@hubble/module-sdk/testing";
+import integration from "../src/index.js";
+import manifest from "../src/manifest.js";
+import {
+  defaults,
+  describeStep,
+  editMacros,
+  blockedSettings,
+  settingAllowed,
+  stepMenu,
+  stepProblem,
+  toSettings,
+  validateMacro,
+  object,
+  type Step,
+} from "../src/model.js";
+
+const actions = manifest.actions!;
+const macro = (
+  id: string,
+  name: string,
+  steps: Step[] = [{ ...defaults("switch"), node: "Look", mode: "toggle" }],
+) => ({ id, name, steps });
+function fixture() {
+  const scope = {
+    kind: "host" as const,
+    workspaceId: randomUUID(),
+    capabilityId: "lightlab-resolve",
+  };
+  let doc = ModuleDocumentSnapshotSchema.parse({
+    workspaceId: scope.workspaceId,
+    owner: {
+      kind: "host",
+      capabilityId: scope.capabilityId,
+      moduleId: scope.capabilityId,
+    },
+    id: "macros",
+    version: 1,
+    revision: null,
+    value: { macros: [] },
+    canUndo: false,
+    canRedo: false,
+  });
+  const calls: any[] = [];
+  let reply = "done";
+  let layerView = { graph: "Group Post Clip", active: null as string | null, available: ["IDT", "ADJ"] };
+  let acceptLayer = true;
+  const services = createModuleHostServices(
+    async (_method, raw, signal): Promise<ModuleJsonValue> => {
+      signal?.throwIfAborted();
+      const { service, input } = object(raw);
+      if (service === "documents") {
+        const q = ModuleDocumentRequestSchema.parse(input);
+        if (q.method === "write") {
+          assert.equal(q.expectedRevision, doc.revision);
+          doc = {
+            ...doc,
+            value: q.value,
+            revision: randomUUID(),
+            canUndo: true,
+          };
+        }
+        return { status: "document", document: doc };
+      }
+      assert.equal(service, "helpers");
+      if (input.method === "start")
+        return {
+          status: "helper",
+          helperId: "resolve",
+          state: "ready",
+          message: null,
+          pid: 123,
+        };
+      calls.push(input);
+      if (input.methodId === "clipLayers" || input.methodId === "selectClipLayer") {
+        if (input.methodId === "selectClipLayer" && acceptLayer) {
+          assert.ok(layerView.available.includes(input.value.layer));
+          layerView = { ...layerView, graph: "Clip - " + input.value.layer, active: input.value.layer };
+        }
+        return { status: "result", value: layerView };
+      }
+      return {
+        status: "result",
+        value: {
+          status: reply,
+          id: "run-1",
+          macroId: input.value.id || "one",
+          completed: reply === "done" ? 1 : 0,
+          message:
+            reply === "done"
+              ? "Completed"
+              : "Operator needs to copy the named still.",
+        },
+      };
+    },
+  );
+  const h = createModuleHarness(integration, {}, { scope, services });
+  const page = (id: string, value: any = {}) =>
+    h.instance.call!(
+      "page.macros",
+      { sectionId: "editor", commandId: id, value },
+      h.execution(),
+    );
+  return {
+    ...h,
+    calls,
+    page,
+    revision: () => doc.revision,
+    setReply: (value: string) => {
+      reply = value;
+    },
+    showLayer: (graph: string, active: string | null, available: string[]) => {
+      layerView = { graph, active, available };
+    },
+    ignoreSelection: () => { acceptLayer = false; },
+  };
+}
+test("save, search by name in Resolve column, rename and execute permanent ID", async () => {
+  const h = fixture();
+  await h.instance.start();
+  await h.page("save", {
+    revision: null,
+    macro: macro("persistent", "HDR master"),
+  });
+  const q = ModuleChoiceQuerySchema.parse({
+    version: 2,
+    provider: "macros",
+    draft: {},
+    search: "hdr",
+    cursor: null,
+    limit: 12,
+    requestRevision: 0,
+  });
+  const choices = ModuleChoicePageSchema.parse(
+    await h.instance.discoverChoices!(q, h.execution()),
+  );
+  assert.deepEqual(choices.choices, [
+    { id: "persistent", label: "HDR master" },
+  ]);
+  await h.page("save", {
+    revision: h.revision(),
+    macro: macro("persistent", "HLG delivery", [
+      {
+        ...defaults("switch"),
+        node: "Output CST",
+        level: "timeline",
+        mode: "on",
+      },
+    ]),
+  });
+  const fields = {
+    actionColumnId: "resolve",
+    actionId: "b1",
+    settings: {},
+    values: { "module.macro": "persistent" },
+  };
+  validateModuleFields(actions[0].fields, fields);
+  assert.equal(
+    (await h.instance.execute("run-macro", fields, h.execution())).status,
+    "success",
+  );
+  assert.equal(h.calls[0].value.name, "HLG delivery");
+  assert.equal(h.calls[0].value.steps[0].node, "Output CST");
+  assert.equal(manifest.matrix!.label, "Resolve");
+  assert.equal(manifest.matrix!.primaryField, "module.macro");
+  assert.equal(manifest.matrix!.fields[0].choiceProvider, "macros");
+  assert.equal(
+    (
+      await h.instance.execute(
+        "run-macro",
+        { macroId: "persistent" },
+        h.execution(),
+      )
+    ).status,
+    "success",
+  );
+  assert.equal(h.calls.length, 2);
+  await h.instance.dispose();
+});
+test("layer keys are immediately available, follow Resolve, and require matching graph readback", async () => {
+  const h = fixture();
+  await h.instance.start();
+  try {
+    const q = ModuleChoiceQuerySchema.parse({
+      version: 2, provider: "macros", draft: {}, search: "Clip -", cursor: null, limit: 12, requestRevision: 0,
+    });
+    const choices = await h.instance.discoverChoices!(q, h.execution());
+    assert.deepEqual(choices.choices.map(c => c.label), ["Clip - ADJ", "Clip - IDT"]);
+    const fields = (layer: string) => ({ values: { "module.macro": "clip-layer:" + layer } });
+    await h.instance.subscribeFeedback!(["IDT", "ADJ"].map(layer => ({
+      id: "macro-result", fields: fields(layer),
+    })), h.execution());
+    await h.page("clipLayers");
+    assert.deepEqual(h.feedback.slice(-2).map(f => object(f).state), ["inactive", "inactive"]);
+    assert.equal((await h.instance.execute("run-macro", fields("IDT"), h.execution())).status, "success");
+    assert.deepEqual(h.feedback.slice(-2).map(f => object(f).state), ["active", "inactive"]);
+    h.showLayer("Clip - ADJ", "ADJ", ["IDT", "ADJ"]);
+    assert.equal(object(await h.page("clipLayers")).active, "ADJ");
+    assert.deepEqual(h.feedback.slice(-2).map(f => object(f).state), ["inactive", "active"]);
+    h.ignoreSelection();
+    assert.equal((await h.instance.execute("run-macro", fields("IDT"), h.execution())).status, "failure");
+    assert.deepEqual(h.feedback.slice(-2).map(f => object(f).state), ["unavailable", "unavailable"]);
+    h.showLayer("Timeline", null, ["IDT"]);
+    await h.page("clipLayers");
+    assert.deepEqual(h.feedback.slice(-2).map(f => object(f).state), ["inactive", "unavailable"]);
+    await assert.rejects(async () => h.page("selectClipLayer", { layer: "L3" }), /IDT or ADJ/);
+    assert.ok(h.calls.every(call => ["clipLayers", "selectClipLayer"].includes(call.methodId)));
+    assert.equal(h.revision(), null);
+  } finally { await h.instance.dispose(); }
+});
+test("two windows save their own macros without undoing each other; a duplicate name and a removed macro are refused", async () => {
+  const h = fixture();
+  await h.instance.start();
+  // Neither save carries the other's revision: each changes one macro in what is saved now.
+  await h.page("save", { macro: macro("one", "Night") });
+  await h.page("save", { macro: macro("two", "Afternoon") });
+  const both = object(await h.page("read")).macros.map((m: any) => m.name);
+  assert.deepEqual(both, ["Night", "Afternoon"]);
+  await assert.rejects(async () => h.page("save", { macro: macro("three", "night") }), /already/);
+  // A new macro takes the place the page gives it.
+  await h.page("save", { macro: macro("copy", "Night copy"), before: "two" });
+  assert.deepEqual(object(await h.page("read")).macros.map((m: any) => m.id), ["one", "copy", "two"]);
+  // Saving the same thing again writes nothing.
+  const revision = h.revision();
+  await h.page("save", { macro: macro("copy", "Night copy") });
+  assert.equal(h.revision(), revision);
+  await h.page("delete", { id: "one" });
+  const out = await h.instance.execute("run-macro", { values: { "module.macro": "one" } }, h.execution());
+  assert.equal(out.status, "failure");
+  assert.equal(h.calls.length, 0);
+});
+test("an unfinished macro saves as it is edited, and a run refuses it without touching Resolve", async () => {
+  const h = fixture();
+  await h.instance.start();
+  await h.page("save", { macro: macro("empty", "Empty", []) });
+  await h.page("save", { macro: macro("draft", "Draft", [{ ...defaults("switch"), node: "Look" }, defaults("lut")]) });
+  const none = object(await h.page("run", { id: "empty" }));
+  assert.deepEqual([none.status, none.message], ["error", "Add a step first."]);
+  const half = object(await h.page("run", { id: "draft" }));
+  assert.equal(half.status, "error");
+  assert.match(half.message, /^Step 2 · /);
+  assert.equal(h.calls.length, 0);
+  const pressed = await h.instance.execute("run-macro", { values: { "module.macro": "draft" } }, h.execution());
+  assert.equal(pressed.status, "failure");
+  assert.equal(h.calls.length, 0);
+  assert.equal(stepProblem(defaults("lut")), "Choose a node");
+  assert.equal(stepProblem({ ...defaults("lut"), node: "Look" }), "Choose a LUT");
+  assert.equal(stepProblem(defaults("settings")), "Choose at least one setting to change");
+  assert.equal(stepProblem({ ...defaults("switch"), node: "Look" }), "");
+});
+test("button reports assisted edits as waiting and keeps page resume explicit", async () => {
+  const h = fixture();
+  await h.instance.start();
+  await h.page("save", { revision: null, macro: macro("one", "Look") });
+  h.setReply("waiting");
+  const out = await h.instance.execute(
+    "run-macro",
+    { macroId: "one" },
+    h.execution(),
+  );
+  assert.equal(out.status, "failure");
+  h.setReply("done");
+  await h.page("resume", { runId: "run-1" });
+  assert.deepEqual(
+    h.calls.map((c) => c.methodId),
+    ["run", "resume"],
+  );
+});
+test("workspace choices survive restart in the stored document, paginate and invalidate stale cursors", async () => {
+  const h = fixture();
+  await h.instance.start();
+  await h.page("save", { revision: null, macro: macro("a", "A") });
+  await h.page("save", { revision: h.revision(), macro: macro("b", "B") });
+  const q = ModuleChoiceQuerySchema.parse({
+    version: 2,
+    provider: "macros",
+    draft: {},
+    search: "",
+    cursor: null,
+    limit: 1,
+    requestRevision: 0,
+  });
+  const first = await h.instance.discoverChoices!(q, h.execution());
+  const second = await h.instance.discoverChoices!(
+    { ...q, cursor: first.nextCursor, catalogRevision: first.revision },
+    h.execution(),
+  );
+  assert.equal(second.choices[0].label, "B");
+  await h.page("save", { revision: h.revision(), macro: macro("b", "Night") });
+  await assert.rejects(
+    async () =>
+      h.instance.discoverChoices!(
+        { ...q, cursor: first.nextCursor, catalogRevision: first.revision },
+        h.execution(),
+      ),
+    /Refresh/,
+  );
+  const other = fixture();
+  await other.instance.start();
+  assert.deepEqual(object(await other.page("read")).macros, []);
+});
+test("typed settings, exact names and ordered steps survive a save", () => {
+  const steps = [
+    { ...defaults("group"), group: "A Cam", clips: "selected", create: true },
+    { ...defaults("lut"), node: 'Look: "A/B"', lut: "Film/Print.cube" },
+    { ...defaults("resolution"), width: 4096, height: 2160 },
+    { ...defaults("color"), scope: "project", key: "colorSpaceInputGamma", value: "Sony S-Log3" },
+  ] as Step[];
+  assert.deepEqual(validateMacro(macro("a", "Show", steps), true).steps, steps);
+  assert.throws(() => editMacros([], macro("a", "Bad", [{ ...steps[3], scope: "timeline" }])), /unavailable/);
+  assert.throws(() => validateMacro(macro("a", "Too long", Array(65).fill(steps[0]))), /64/);
+});
+
+test("one color step stores both profiles and keeps old single-property macros compatible", () => {
+  const both: Step = { ...defaults("colorSpaces"), timelineProfile: "DaVinci WG/Intermediate", outputProfile: "custom", outputGamut: "P3-D65", outputGamma: "Gamma 2.2" };
+  const old: Step = { ...defaults("color"), key: "colorSpaceOutputGamma", value: "Gamma 2.4" };
+  assert.deepEqual(validateMacro(macro("pairs", "Show", [both, old]), true).steps, [both, old]);
+  assert.throws(() => validateMacro(macro("pairs", "Show", [defaults("colorSpaces")]), true), /Choose a timeline or output/);
+  assert.throws(() => validateMacro(macro("pairs", "Show", [{ ...both, outputGamma: "" }]), true), /output gamma/);
+  const single = { ...defaults("colorSpaces"), outputProfile: "Rec.709-A" };
+  assert.deepEqual(validateMacro(macro("pairs", "Show", [{ ...single, outputGamma: "stale" }])).steps, [single]);
+});
+
+test("Auto is the node layer for a node that exists, and never for a node or graph that can't be looked up", () => {
+  for (const kind of ["switch", "lut", "stillNode"] as const) assert.equal(defaults(kind).level, "auto");
+  for (const kind of ["addLut", "replace"] as const) {
+    assert.equal(defaults(kind).level, "clip");
+    assert.throws(() => validateMacro(macro("a", "A", [{ ...defaults(kind), level: "auto" }])), /node layer/);
+  }
+  const auto = { ...defaults("switch"), node: "Trim", mode: "off" };
+  assert.deepEqual(validateMacro(macro("a", "A", [auto]), true).steps, [auto]);
+  assert.equal(describeStep(auto), "Trim · Off");
+  assert.equal(describeStep({ ...auto, level: "clip", layer: 2 }), "Trim · Off · Clip · Layer 2");
+  assert.equal(describeStep({ ...auto, level: "clip", layer: 2 }, ["IDT", "ADJ"]), "Trim · Off · Clip · ADJ");
+  assert.equal(describeStep({ ...auto, level: "post", group: "Show" }), "Trim · Off · Group post-clip · Show");
+});
+
+test("a setting Resolve refuses under a color science is blocked", () => {
+  assert.equal(settingAllowed("timelineWorkingLuminanceMode", "davinciYRGB"), false);
+  assert.equal(settingAllowed("timelineWorkingLuminanceMode", "davinciYRGBColorManagedv2"), true);
+  assert.equal(settingAllowed("acesVersion", "davinciYRGBColorManagedv2"), false);
+  assert.equal(settingAllowed("acesVersion", "acescct"), true);
+  assert.equal(settingAllowed("colorSpaceOutput", "acescct"), false);
+  assert.equal(settingAllowed("hdrMasteringOn", "davinciYRGB"), true);
+  assert.equal(settingAllowed("timelineWorkingLuminanceMode", ""), true);
+  const step: Step = { ...defaults("settings"), outputProfile: "Rec.2100 HLG", extras: [{ key: "timelineWorkingLuminanceMode", value: "HDR 1000" }, { key: "hdrMasteringOn", value: "1" }] };
+  assert.deepEqual(blockedSettings(step, "davinciYRGB"), ["Working luminance mode"]);
+  assert.deepEqual(blockedSettings(step, "acescct"), ["Output color space", "Working luminance mode"]);
+  assert.deepEqual(blockedSettings(step, "davinciYRGBColorManagedv2"), []);
+  // With the step's own color science the block is known without Resolve, so the step is unfinished.
+  assert.equal(stepProblem({ ...step, science: "davinciYRGB" }), "Working luminance mode can’t be set with DaVinci YRGB color science");
+  assert.equal(stepProblem({ ...step, science: "davinciYRGBColorManagedv2" }), "");
+  assert.equal(stepProblem(step), "");
+  // It still saves, so nothing typed is lost.
+  validateMacro(macro("s", "S", [{ ...step, science: "davinciYRGB" }]));
+});
+
+test("Add step offers the five API-only steps; the two on-screen steps are left out but saved ones still validate", () => {
+  assert.deepEqual(stepMenu.flatMap((group) => group.kinds), ["switch", "lut", "replace", "group", "settings"]);
+  const copy = { ...defaults("stillNode"), node: "Look", still: "Hero", sourceNode: "03" };
+  assert.deepEqual(validateMacro(macro("c", "C", [copy]), true).steps, [copy]);
+  const saved = { ...defaults("addLut"), node: "Show print", lut: "Film/Print.cube" };
+  assert.deepEqual(validateMacro(macro("a", "A", [saved]), true).steps, [saved]);
+  assert.equal(describeStep(saved), "Show print · Print.cube · Clip · Layer 1");
+});
+
+test("Change settings holds every project and timeline setting, and the four older steps open as it", () => {
+  const step: Step = {
+    ...defaults("settings"), width: 3840, height: 2160, outputProfile: "Rec.2100 HLG",
+    extras: [{ key: "timelineWorkingLuminanceMode", value: "HDR 1000" }],
+  };
+  assert.deepEqual(validateMacro(macro("s", "S", [step]), true).steps, [step]);
+  assert.equal(describeStep(step), "Active timeline · UHD 3840 × 2160 · Output Rec.2100 HLG · Working luminance mode HDR 1000");
+  assert.throws(() => validateMacro(macro("s", "S", [{ ...step, height: 0 }])), /width and a height/);
+  assert.throws(() => validateMacro(macro("s", "S", [{ ...step, scope: "project", extras: [{ key: "acesVersion", value: "aces_2.0" }] }])), /unavailable/);
+  assert.throws(() => validateMacro(macro("s", "S", [{ ...step, extras: [step.extras[0], step.extras[0]] }])), /unavailable/);
+  assert.throws(() => validateMacro(macro("s", "S", [{ ...step, scope: "project", inherit: true }])), /Only a timeline/);
+  assert.throws(() => validateMacro(macro("s", "S", [defaults("settings")]), true), /at least one setting/);
+  assert.deepEqual(validateMacro(macro("s", "S", [defaults("settings")])).steps, [defaults("settings")]);
+  const back = validateMacro(macro("s", "S", [{ ...step, timelineName: "29.97", inherit: true }]), true).steps[0];
+  assert.deepEqual([back.inherit, back.width, back.extras], [true, 0, []]);
+  assert.equal(describeStep(back), "Timeline 29.97 · Back to project settings");
+
+  assert.deepEqual(toSettings({ ...defaults("resolution"), timelineName: "29.97", width: 1920, height: 1080 }), { ...defaults("settings"), timelineName: "29.97", width: 1920, height: 1080 });
+  assert.deepEqual(toSettings({ ...defaults("colorSpaces"), outputProfile: "custom", outputGamut: "P3-D65", outputGamma: "Gamma 2.2" }),
+    { ...defaults("settings"), outputProfile: "custom", outputGamut: "P3-D65", outputGamma: "Gamma 2.2" });
+  assert.equal(toSettings({ ...defaults("color"), key: "colorScienceMode", value: "acescct" }).science, "acescct");
+  assert.deepEqual(toSettings({ ...defaults("color"), scope: "project", key: "colorSpaceInputGamma", value: "Sony S-Log3" }).extras, [{ key: "colorSpaceInputGamma", value: "Sony S-Log3" }]);
+  assert.equal(toSettings(defaults("inherit")).inherit, true);
+  const node = defaults("switch");
+  assert.equal(toSettings(node), node);
+  // Every converted step is one the model and the helper accept.
+  for (const old of [{ ...defaults("resolution"), width: 1920, height: 1080 }, { ...defaults("colorSpaces"), outputProfile: "Rec.709-A" }, defaults("color"), defaults("inherit")])
+    validateMacro(macro("s", "S", [toSettings(old as Step)]), true);
+});

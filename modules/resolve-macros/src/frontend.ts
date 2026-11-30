@@ -1,0 +1,1523 @@
+import {
+  connectModuleFrontend,
+  type ModuleFrontendValue,
+} from "@hubble/module-sdk/frontend";
+import {
+  confirm as confirmInHubble,
+  mountChoicePicker,
+  showToast,
+  type ChoicePickerChoice,
+} from "@hubble/module-sdk/controls";
+import {
+  blockedSettings,
+  settingAllowed,
+  scienceNames,
+  colorProfiles,
+  colorSettings,
+  colorSlots,
+  defaults,
+  describeStep,
+  kinds,
+  layerLabel,
+  levels,
+  needsLayer,
+  object,
+  profileLabel,
+  resolutions,
+  settingGroup,
+  settingValueLabel,
+  stepMenu,
+  stepProblem,
+  toSettings,
+  type ColorSlot,
+  type Extra,
+  type Macro,
+  type Step,
+} from "./model.js";
+import { readLayerView } from "./clip-layers.js";
+import { el, icon } from "./dom.js";
+import "./style.css";
+
+type Run = Record<string, any>;
+type Context = {
+  state: "checking" | "online" | "offline";
+  message: string;
+  project: string;
+  timeline: string;
+  clip: string;
+  clipLayers: number;
+  group: string;
+};
+
+const root = document.querySelector<HTMLDivElement>("#app")!;
+const life = new AbortController();
+let bridge: Awaited<ReturnType<typeof connectModuleFrontend>>;
+
+// What the page shows. Edits land here first; saving follows in order behind them.
+let macros: Macro[] = [];
+const saved = new Map<string, string>(); // macro ID → the JSON Hubble last confirmed
+const dirty = new Set<string>(); // edited, not yet sent
+const sending = new Set<string>(); // sent, not yet confirmed
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
+let chain: Promise<void> = Promise.resolve();
+let revision: string | null = null;
+
+let currentId: string | null = null;
+// The steps that are open. Any number can be open at once, and each macro keeps its own while you look at another.
+const openSteps = new WeakSet<Step>();
+let tab: "macros" | "stills" = "macros";
+let filter = "";
+let context: Context = { state: "checking", message: "", project: "", timeline: "", clip: "", clipLayers: 0, group: "" };
+let layerNames: string[] = [];
+let last: Run = { status: "idle" };
+let lastAt: Date | null = null;
+let running = false;
+let marksEdited = false; // the macro of the last run was edited since, so its step marks no longer apply
+let controls = new AbortController(); // everything mounted by the current editor
+const pickingTimeline = new WeakSet<Step>();
+
+const err = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const call = (id: string, value: ModuleFrontendValue = {}) => bridge.call(id, value);
+const newId = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, "0")).join("");
+const current = () => macros.find((m) => m.id === currentId) ?? null;
+const toast = (title: string, message?: string, kind: "success" | "failure" = "failure") =>
+  void showToast({ kind, title, message }).catch(() => undefined);
+
+window.addEventListener(
+  "pagehide",
+  () => {
+    life.abort();
+    controls.abort();
+    bridge?.dispose();
+  },
+  { once: true },
+);
+
+// ---------------------------------------------------------------- saving
+
+function showSaveState() {
+  const mark = root.querySelector<HTMLElement>("#saved");
+  if (!mark) return;
+  const id = currentId ?? "";
+  const busy = dirty.has(id) || sending.has(id);
+  mark.dataset.state = busy ? "saving" : "saved";
+  mark.lastChild!.textContent = busy ? "Saving" : "Saved";
+}
+/** Record an edit to a macro: it is already on screen, and is saved a moment later. */
+function touch(macro: Macro, soon = false) {
+  dirty.add(macro.id);
+  if (last.macroId === macro.id) marksEdited = true;
+  clearTimeout(timers.get(macro.id));
+  timers.set(macro.id, setTimeout(() => void flush(macro.id), soon ? 0 : 350));
+  showSaveState();
+}
+function flush(id: string): Promise<void> {
+  clearTimeout(timers.get(id));
+  timers.delete(id);
+  const macro = macros.find((m) => m.id === id);
+  if (!dirty.has(id) || !macro) return chain;
+  dirty.delete(id);
+  sending.add(id);
+  const body = structuredClone(macro);
+  const text = JSON.stringify(body);
+  // A macro that is new to Hubble keeps the place it has in this list.
+  const next = saved.has(id) ? undefined : macros[macros.indexOf(macro) + 1]?.id;
+  chain = chain.then(async () => {
+    try {
+      const data = object(await call("save", { macro: body, ...(next ? { before: next } : {}) }));
+      saved.set(id, text);
+      revision = data.revision;
+    } catch (e) {
+      // Put back what Hubble has, unless newer typing is already waiting to be saved.
+      if (!dirty.has(id)) {
+        const before = saved.get(id);
+        const at = macros.findIndex((m) => m.id === id);
+        if (before && at >= 0) {
+          const back: Macro = JSON.parse(before);
+          macros[at].steps.forEach((step, i) => {
+            if (openSteps.has(step) && back.steps[i]) openSteps.add(back.steps[i]);
+          });
+          macros[at] = back;
+        }
+        else if (at >= 0) {
+          macros.splice(at, 1);
+          if (currentId === id) select(macros[Math.max(0, at - 1)]?.id ?? null);
+        }
+        render();
+      }
+      toast("Couldn’t save “" + body.name + "”", err(e));
+    } finally {
+      sending.delete(id);
+      showSaveState();
+    }
+  });
+  return chain;
+}
+async function flushAll() {
+  for (const id of [...dirty]) void flush(id);
+  await chain;
+}
+/** Take what Hubble has saved, keeping anything this window is still saving. */
+function follow(list: Macro[]) {
+  const mine = (id: string) => dirty.has(id) || sending.has(id);
+  const incoming = new Map(list.map((m) => [m.id, m]));
+  // The same macro stays the same object, so an open step keeps editing what is on screen.
+  const next: Macro[] = list.map((m) => {
+    const here = macros.find((x) => x.id === m.id);
+    if (here && (mine(m.id) || JSON.stringify(here) === JSON.stringify(m))) return here;
+    here?.steps.forEach((step, i) => {
+      if (openSteps.has(step) && m.steps[i]?.kind === toSettings(step).kind) openSteps.add(m.steps[i]);
+    });
+    return m;
+  });
+  // Macros made here that Hubble has not heard of yet stay where they are.
+  macros.forEach((m, i) => {
+    if (!incoming.has(m.id) && (mine(m.id) || !saved.has(m.id))) next.splice(Math.min(i, next.length), 0, m);
+  });
+  for (const id of [...saved.keys()]) if (!incoming.has(id) && !mine(id)) saved.delete(id);
+  for (const m of list) if (!mine(m.id)) saved.set(m.id, JSON.stringify(m));
+  macros = next;
+  if (!current()) select(macros[0]?.id ?? null);
+}
+async function load() {
+  const data = object(await call("read"));
+  revision = data.revision;
+  follow(data.macros);
+}
+
+// ---------------------------------------------------------------- small parts
+
+function button(label: string, click: (event: MouseEvent) => void, cls = "", glyph = "") {
+  const b = el("button", ("btn " + cls).trim());
+  b.type = "button";
+  if (glyph) b.append(icon(glyph));
+  if (label) b.append(label);
+  b.onclick = click;
+  return b;
+}
+function iconButton(glyph: string, label: string, click: (event: MouseEvent) => void, cls = "") {
+  const b = el("button", ("icon " + cls).trim(), icon(glyph));
+  b.type = "button";
+  b.title = label;
+  b.setAttribute("aria-label", label);
+  b.onclick = click;
+  return b;
+}
+function field(name: string, control: HTMLElement, cls = "") {
+  const f = el("div", ("f " + cls).trim(), el("span", "f-name", name), control);
+  control.setAttribute("aria-label", name);
+  return f;
+}
+function segmented(name: string, options: [string, string][], value: string, change: (v: string) => void) {
+  const box = el("div", "seg");
+  box.setAttribute("role", "radiogroup");
+  box.dataset.focusKey = "seg:" + name;
+  for (const [id, label] of options) {
+    const b = el("button", "", label);
+    b.type = "button";
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", String(id === value));
+    b.dataset.focusKey = "seg:" + name + ":" + id;
+    b.onclick = () => {
+      if (id !== value) change(id);
+    };
+    box.append(b);
+  }
+  box.onkeydown = (e) => {
+    const at = options.findIndex(([id]) => id === value);
+    const to = e.key === "ArrowRight" ? at + 1 : e.key === "ArrowLeft" ? at - 1 : -1;
+    if (to < 0 || to >= options.length) return;
+    e.preventDefault();
+    // Focus follows the choice, as it does in any group of radio buttons.
+    focusNext = "seg:" + name + ":" + options[to][0];
+    change(options[to][0]);
+  };
+  return box;
+}
+function textBox(value: string, placeholder: string, input: (v: string) => void, key: string, type = "text") {
+  const box = el("input", "text");
+  box.type = type;
+  box.value = value;
+  box.placeholder = placeholder;
+  box.dataset.focusKey = key;
+  box.spellcheck = false;
+  if (type === "number") {
+    box.min = "1";
+    box.step = "1";
+  }
+  box.oninput = () => input(box.value);
+  return box;
+}
+/** Hubble's own dropdown. `choices` is a list, or a search that asks Resolve. */
+function picker(
+  name: string,
+  key: string,
+  choices: readonly ChoicePickerChoice[] | ((query: string, signal: AbortSignal) => Promise<ChoicePickerChoice[]>),
+  state: () => { value: string; valueLabel?: string },
+  change: (value: string) => void,
+) {
+  const slot = el("div", "pick");
+  slot.dataset.focusKey = key;
+  const signal = controls.signal;
+  void mountChoicePicker({
+    root: slot,
+    label: name,
+    choices,
+    // With no value Hubble's dropdown prints its own prompt; a stand-in lets the page's wording show.
+    getState: () => {
+      const now = state();
+      return now.value ? now : { ...now, value: "\u0000none" };
+    },
+    onValueChange: change,
+    onError: (e) => toast(name, err(e)),
+  })
+    .then((control) => {
+      if (signal.aborted) control.dispose();
+      else signal.addEventListener("abort", () => queueMicrotask(() => control.dispose()), { once: true });
+    })
+    .catch((e) => {
+      if (!signal.aborted) toast("Hubble’s dropdown didn’t open", err(e));
+    });
+  return slot;
+}
+/** A list that Resolve fills in. With Resolve away, typing a name still works. */
+function resolveChoices(
+  what: string,
+  step: () => Record<string, unknown>,
+  row: (r: Record<string, any>) => ChoicePickerChoice | null,
+  typed: (query: string) => ChoicePickerChoice | null,
+  extra: Record<string, unknown> = {},
+) {
+  return async (query: string) => {
+    let rows: ChoicePickerChoice[] = [];
+    try {
+      const data = object(await call("discover", { what, search: query, step: step(), ...extra } as ModuleFrontendValue));
+      rows = (data.rows as Record<string, any>[]).map(row).filter((r): r is ChoicePickerChoice => r !== null);
+    } catch (e) {
+      if (!query.trim()) throw e;
+    }
+    const own = query.trim() ? typed(query.trim()) : null;
+    return own && !rows.some((r) => r.label === query.trim()) ? [...rows, own] : rows;
+  };
+}
+
+// ---------------------------------------------------------------- menus
+
+let focusNext = "";
+let closeMenu = () => {};
+function openMenu(anchor: HTMLElement, groups: { title?: string; items: { label: string; glyph?: string; danger?: boolean; run: () => void }[] }[]) {
+  closeMenu();
+  const menu = el("div", "menu");
+  menu.setAttribute("role", "menu");
+  const entries: HTMLButtonElement[] = [];
+  groups.forEach((group, g) => {
+    if (g) menu.append(el("hr"));
+    if (group.title) menu.append(el("h4", "", group.title));
+    for (const item of group.items) {
+      const b = el("button", item.danger ? "danger" : "");
+      b.type = "button";
+      b.setAttribute("role", "menuitem");
+      if (item.glyph) b.append(icon(item.glyph));
+      b.append(item.label);
+      b.onclick = () => {
+        closeMenu();
+        item.run();
+      };
+      entries.push(b);
+      menu.append(b);
+    }
+  });
+  document.body.append(menu);
+  const a = anchor.getBoundingClientRect();
+  const below = innerHeight - a.bottom - 8;
+  const height = menu.offsetHeight;
+  // Open downward when there is room, else upward, else as tall as the page allows.
+  if (height <= below) menu.style.top = a.bottom + 4 + "px";
+  else if (height <= a.top - 8) menu.style.top = a.top - 4 - height + "px";
+  else {
+    menu.style.top = "8px";
+    menu.style.maxHeight = innerHeight - 16 + "px";
+  }
+  menu.style.left = Math.max(8, Math.min(a.left, innerWidth - menu.offsetWidth - 8)) + "px";
+  const away = (e: Event) => {
+    if (!menu.contains(e.target as Node)) closeMenu();
+  };
+  const keys = (e: KeyboardEvent) => {
+    const at = entries.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === "Escape") {
+      closeMenu();
+      anchor.focus();
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      entries[(at + (e.key === "ArrowDown" ? 1 : entries.length - 1)) % entries.length]?.focus();
+    }
+  };
+  closeMenu = () => {
+    menu.remove();
+    document.removeEventListener("pointerdown", away, true);
+    document.removeEventListener("keydown", keys, true);
+    anchor.setAttribute("aria-expanded", "false");
+    closeMenu = () => {};
+  };
+  anchor.setAttribute("aria-expanded", "true");
+  document.addEventListener("pointerdown", away, true);
+  document.addEventListener("keydown", keys, true);
+  entries[0]?.focus();
+}
+
+// ---------------------------------------------------------------- macros
+
+function select(id: string | null) {
+  currentId = id;
+}
+function uniqueName(base: string) {
+  const taken = new Set(macros.map((m) => m.name.toLowerCase()));
+  if (!taken.has(base.toLowerCase())) return base;
+  for (let n = 2; ; n++) if (!taken.has((base + " " + n).toLowerCase())) return base + " " + n;
+}
+function addMacro() {
+  const macro: Macro = { id: newId(), name: uniqueName("Untitled macro"), steps: [] };
+  macros.push(macro);
+  filter = "";
+  select(macro.id);
+  touch(macro, true);
+  render();
+  const name = root.querySelector<HTMLInputElement>("#macro-name");
+  name?.focus();
+  name?.select();
+}
+function duplicateMacro(source: Macro) {
+  const copy: Macro = { ...structuredClone(source), id: newId(), name: uniqueName(source.name + " copy") };
+  macros.splice(macros.indexOf(source) + 1, 0, copy);
+  select(copy.id);
+  touch(copy, true);
+  render();
+}
+async function removeMacro(macro: Macro) {
+  const sure = await confirmInHubble({
+    title: "Remove “" + macro.name + "”?",
+    message: "Buttons that run this macro will say it is missing until you choose another.",
+    confirmLabel: "Remove",
+    cancelLabel: "Cancel",
+    danger: true,
+  }).catch(() => false);
+  if (!sure) return;
+  const at = macros.indexOf(macro);
+  if (at < 0) return;
+  macros.splice(at, 1);
+  clearTimeout(timers.get(macro.id));
+  dirty.delete(macro.id);
+  if (currentId === macro.id) select(macros[Math.min(at, macros.length - 1)]?.id ?? null);
+  render();
+  if (!saved.has(macro.id) && !sending.has(macro.id)) return;
+  chain = chain.then(async () => {
+    try {
+      const data = object(await call("delete", { id: macro.id }));
+      saved.delete(macro.id);
+      revision = data.revision;
+    } catch (e) {
+      macros.splice(Math.min(at, macros.length), 0, macro);
+      render();
+      toast("Couldn’t remove “" + macro.name + "”", err(e));
+    }
+  });
+}
+
+// ---------------------------------------------------------------- steps
+
+function edit(step: Step, change: () => void, redraw = false) {
+  const macro = current();
+  if (!macro) return;
+  change();
+  touch(macro, redraw);
+  if (redraw) render();
+  else refreshRows();
+}
+/** Steps are edited as Change settings even when they were saved as one of the four older steps. */
+function editable(macro: Macro, index: number): Step {
+  const step = toSettings(macro.steps[index]);
+  if (step !== macro.steps[index]) {
+    if (openSteps.has(macro.steps[index])) openSteps.add(step);
+    macro.steps[index] = step;
+  }
+  return step;
+}
+function addStep(kind: keyof typeof kinds) {
+  const macro = current();
+  if (!macro || macro.steps.length >= 64) return;
+  macro.steps.push(defaults(kind));
+  openSteps.add(macro.steps[macro.steps.length - 1]);
+  touch(macro, true);
+  render();
+  [...root.querySelectorAll<HTMLElement>(".step")].at(-1)?.scrollIntoView({ block: "nearest" });
+}
+function moveStep(from: number, to: number) {
+  const macro = current();
+  if (!macro || from === to || to < 0 || to >= macro.steps.length) return;
+  const [step] = macro.steps.splice(from, 1);
+  macro.steps.splice(to, 0, step);
+  touch(macro, true);
+  render();
+}
+/** How the last run left this step: done, failed (with why), or paused. */
+function mark(index: number): { state: "" | "done" | "failed" | "paused"; text: string } {
+  if (marksEdited || last.macroId !== currentId || !["error", "waiting", "done"].includes(last.status)) return { state: "", text: "" };
+  if (index < (last.completed ?? 0)) return { state: last.status === "done" ? "" : "done", text: "" };
+  if (index !== (last.completed ?? 0)) return { state: "", text: "" };
+  const text = String(last.message ?? "").replace(/^Step \d+( of \d+)? · /, "");
+  return last.status === "error" ? { state: "failed", text } : last.status === "waiting" ? { state: "paused", text } : { state: "", text: "" };
+}
+function summary(step: Step, index: number) {
+  const run = mark(index);
+  if (run.state === "failed" || run.state === "paused") return { text: run.text, state: run.state };
+  const missing = stepProblem(step);
+  if (missing) return { text: missing, state: "missing" };
+  const science = step.kind === "settings" ? scienceFor(step) : "";
+  const blocked = science ? blockedSettings(step, science) : [];
+  if (blocked.length) return { text: blocked[0] + " can’t be set with " + scienceName(science) + " color science", state: "missing" };
+  return { text: describeStep(step, usableNames()), state: run.state };
+}
+function refreshRows() {
+  const macro = current();
+  root.querySelectorAll<HTMLElement>(".step").forEach((row, i) => {
+    const step = macro?.steps[i];
+    if (!step) return;
+    const s = summary(step, i);
+    row.dataset.state = s.state;
+    const text = row.querySelector<HTMLElement>(".sum")!;
+    text.textContent = s.text;
+    text.title = s.text;
+  });
+  const count = root.querySelector<HTMLElement>(".m[aria-current] small");
+  if (count && macro) count.textContent = macro.steps.length + (macro.steps.length === 1 ? " step" : " steps");
+}
+const usableNames = () => (layerNames.length && layerNames.length === context.clipLayers ? layerNames : []);
+
+// -------- node steps
+
+function reachable(row: Record<string, any>) {
+  return row.level === "clip" || row.level === "timeline" || ((row.level === "pre" || row.level === "post") && !row.group);
+}
+function rowPlace(row: Record<string, any>) {
+  if ((row.level === "pre" || row.level === "post") && !row.group)
+    return levels[row.level as "pre"] + (context.group ? " · " + context.group : "");
+  return layerLabel(row as Step, usableNames());
+}
+function nodePicker(step: Step) {
+  return picker(
+    "Node",
+    "node",
+    resolveChoices(
+      "nodes",
+      () => ({ ...step, level: step.level === "auto" ? "" : step.level }),
+      (r) => ({ value: "row:" + JSON.stringify([r.node, r.index, r.level, r.group ?? "", r.layer ?? 1]), label: r.node, group: rowPlace(r) }),
+      (q) => ({ value: "text:" + q, label: "Use “" + q + "”" }),
+      { allGroups: true, inline: true },
+    ),
+    () => ({ value: step.node ? "current" : "", valueLabel: step.node || "Choose a node" }),
+    (value) =>
+      edit(
+        step,
+        () => {
+          if (value.startsWith("text:")) {
+            step.node = value.slice(5);
+            step.index = 0;
+            return;
+          }
+          const [node, index, level, group, layer] = JSON.parse(value.slice(4));
+          step.node = node;
+          step.index = index;
+          // On Auto the layer is found again on every run. A node in another group needs that group named.
+          if (step.level !== "auto" || !reachable({ level, group })) Object.assign(step, { level, group, layer: level === "clip" ? layer : 1 });
+        },
+        true,
+      ),
+  );
+}
+function layerControl(step: Step) {
+  const count = Math.max(1, context.clipLayers, step.level === "clip" ? Number(step.layer) : 1);
+  const names = usableNames();
+  const options: [string, string][] = [
+    ...(needsLayer(step.kind) ? [] : ([["auto", "Auto"]] as [string, string][])),
+    ["pre", levels.pre],
+    ...Array.from({ length: count }, (_, i): [string, string] => ["clip:" + (i + 1), count === 1 && !names.length ? "Clip" : "Clip · " + (names[i] || "Layer " + (i + 1))]),
+    ["post", levels.post],
+    ["timeline", levels.timeline],
+  ];
+  return segmented("Node layer", options, step.level === "clip" ? "clip:" + step.layer : step.level, (value) =>
+    edit(
+      step,
+      () => {
+        const [level, layer] = value.split(":");
+        Object.assign(step, { level, layer: layer ? Number(layer) : 1, index: 0 });
+        if (level !== "pre" && level !== "post") step.group = "";
+      },
+      true,
+    ),
+  );
+}
+function groupPicker(step: Step, name: string) {
+  return picker(
+    name,
+    "group",
+    resolveChoices(
+      "groups",
+      () => ({ ...step, level: "" }),
+      (r) => (r.group ? { value: "g:" + r.group, label: r.group, ...(r.detail ? { group: "This clip’s group" } : {}) } : null),
+      (q) => ({ value: "g:" + q, label: "Use “" + q + "”" }),
+      { inline: true },
+    ),
+    () => ({ value: step.group ? "g:" + step.group : "", valueLabel: step.group || "Choose a group" }),
+    (value) => edit(step, () => (step.group = value.slice(2)), true),
+  );
+}
+function followingGroupPicker(step: Step) {
+  const search = resolveChoices(
+    "groups",
+    () => ({ ...step, level: "" }),
+    (r) => ({ value: "g:" + r.group, label: r.group }),
+    (q) => ({ value: "g:" + q, label: "Use “" + q + "”" }),
+    { inline: true },
+  );
+  return picker(
+    "Group",
+    "group",
+    async (query) => [
+      ...(("this clip’s group".includes(query.trim().toLowerCase()) ? [{ value: "g:", label: "This clip’s group" }] : []) as ChoicePickerChoice[]),
+      // With Resolve away the one choice that needs no name is still offered.
+      ...(await search(query).catch(() => [])),
+    ],
+    () => ({ value: "g:" + step.group, valueLabel: step.group || "This clip’s group" }),
+    (value) => edit(step, () => Object.assign(step, { group: value.slice(2), index: 0 }), true),
+  );
+}
+/** Under Node layer: where Auto finds the node right now. Its height never changes. */
+function layerHint(step: Step) {
+  const hint = el("p", "hint");
+  hint.setAttribute("role", "status");
+  const say = (text: string, state = "") => {
+    hint.replaceChildren(...(state === "ok" ? [icon("check")] : []), text);
+    hint.dataset.state = state;
+  };
+  if (step.level !== "auto") {
+    say(
+      step.level === "timeline"
+        ? "Changes the whole timeline."
+        : step.level === "clip"
+          ? "Changes the clip at the playhead. Resolve doesn’t need to be showing this layer."
+          : "Changes every clip in the group.",
+    );
+    return hint;
+  }
+  if (!step.node) {
+    say("Hubble finds which layer the node is on each time the macro runs.");
+    return hint;
+  }
+  say("Looking in Resolve");
+  const signal = controls.signal;
+  const name = String(step.node);
+  void call("discover", { what: "nodes", search: name, step: { ...step, level: "" }, allGroups: true, inline: true } as ModuleFrontendValue)
+    .then((data) => {
+      if (signal.aborted || step.node !== name) return;
+      const seen = new Set<string>();
+      const found = (object(data).rows as Record<string, any>[]).filter((r) => {
+        const key = r.level + ":" + (r.layer ?? "");
+        return r.node === name && reachable(r) && !seen.has(key) && seen.add(key);
+      });
+      if (found.length === 1)
+        say("Found on " + rowPlace(found[0]) + ", node " + String(found[0].index).padStart(2, "0") + ", for the clip at the playhead.", "ok");
+      else if (found.length)
+        say("“" + name + "” is on " + found.map(rowPlace).join(" and ") + ". Choose its node layer above, or the macro will stop here.", "warn");
+      else say("No node named “" + name + "” on this clip. The macro looks again on the clip it runs on.", "warn");
+    })
+    .catch(() => {
+      if (!signal.aborted) say("Resolve isn’t connected. Hubble finds the layer when the macro runs.");
+    });
+  return hint;
+}
+function lutPicker(step: Step) {
+  return picker(
+    "LUT",
+    "lut",
+    resolveChoices(
+      "luts",
+      () => ({}),
+      (r) => ({ value: r.lut, label: String(r.label).split("/").pop()!, ...(String(r.label).includes("/") ? { group: String(r.label).split("/").slice(0, -1).join(" / ") } : {}) }),
+      (q) => ({ value: q, label: "Use the path “" + q + "”" }),
+    ),
+    () => ({ value: String(step.lut), valueLabel: step.lut ? String(step.lut).split("/").pop() : "Choose a LUT" }),
+    (value) => edit(step, () => (step.lut = value), true),
+  );
+}
+function stillPicker(step: Step) {
+  return picker(
+    "Still",
+    "still",
+    resolveChoices(
+      "stills",
+      () => ({}),
+      (r) => ({ value: JSON.stringify([r.still, r.family, r.album]), label: r.still, group: r.family + " · " + r.album }),
+      () => null,
+    ),
+    () => ({ value: step.still ? "current" : "", valueLabel: step.still ? step.still + (step.album ? "  ·  " + step.album : "") : "Choose a still" }),
+    (value) =>
+      edit(
+        step,
+        () => {
+          const [still, family, album] = JSON.parse(value);
+          Object.assign(step, { still, family, album });
+        },
+        true,
+      ),
+  );
+}
+function nodeFields(step: Step, body: HTMLElement) {
+  const places = () => {
+    body.append(field("Node layer", layerControl(step), "wide"));
+    if (step.level === "pre" || step.level === "post") body.append(field("Group", followingGroupPicker(step)));
+    body.append(layerHint(step));
+  };
+  if (step.kind === "switch") {
+    body.append(
+      field("Node", nodePicker(step)),
+      field(
+        "Set it to",
+        segmented("Set it to", [["on", "On"], ["off", "Off"], ["toggle", "Toggle"]], String(step.mode), (v) => edit(step, () => (step.mode = v), true)),
+      ),
+    );
+    places();
+  } else if (step.kind === "lut") {
+    body.append(field("Node", nodePicker(step)), field("LUT", lutPicker(step)));
+    places();
+  } else if (step.kind === "addLut") {
+    body.append(
+      field("Node name", textBox(String(step.node), "Name for the node", (v) => edit(step, () => Object.assign(step, { node: v, index: 0 })), "node")),
+      field("LUT", lutPicker(step)),
+    );
+    places();
+    body.append(
+      field(
+        "If the node isn’t there yet",
+        segmented("If the node isn’t there yet", [["auto", "Add it for me"], ["guided", "Pause so I can add it"]], String(step.uiMode), (v) => edit(step, () => (step.uiMode = v), true)),
+        "wide",
+      ),
+    );
+  } else if (step.kind === "stillNode") {
+    body.append(
+      field("Still", stillPicker(step)),
+      field("Node to copy from the still", textBox(String(step.sourceNode), "Node number or name", (v) => edit(step, () => (step.sourceNode = v)), "sourceNode")),
+      field("Copy onto node", nodePicker(step)),
+      field(
+        "Copying",
+        segmented("Copying", [["auto", "Do it for me"], ["guided", "Pause so I can do it"]], String(step.uiMode), (v) => edit(step, () => (step.uiMode = v), true)),
+      ),
+    );
+    places();
+  } else {
+    body.append(
+      field("Still", stillPicker(step)),
+      field(
+        "Keyframes",
+        segmented("Keyframes", [["0", "None"], ["1", "By source timecode"], ["2", "By start frame"]], String(step.keyframes), (v) => edit(step, () => (step.keyframes = Number(v)), true)),
+      ),
+    );
+    places();
+    body.append(el("p", "hint", "Replaces every node on that layer with the still’s grade."));
+  }
+}
+function groupFields(step: Step, body: HTMLElement) {
+  body.append(
+    field(
+      "Clips",
+      segmented(
+        "Clips",
+        [["current", "Playhead clip"], ["selected", "Selected clips"], ["name", "By clip name"], ["track", "A video track"]],
+        String(step.clips),
+        (v) => edit(step, () => (step.clips = v), true),
+      ),
+      "wide",
+    ),
+  );
+  if (step.clips === "name") body.append(field("Clip name", textBox(String(step.clipName), "Exact clip name", (v) => edit(step, () => (step.clipName = v)), "clipName")));
+  if (step.clips === "track")
+    body.append(field("Video track", textBox(String(step.track), "1", (v) => edit(step, () => (step.track = Math.max(1, Math.round(Number(v)) || 1))), "track", "number")));
+  body.append(field("Put them in group", groupPicker(step, "Put them in group")));
+  const box = el("input");
+  box.type = "checkbox";
+  box.checked = step.create === true;
+  box.dataset.focusKey = "create";
+  box.onchange = () => edit(step, () => (step.create = box.checked));
+  body.append(el("label", "check wide", box, "Create the group if it isn’t there"));
+}
+
+// -------- Change settings
+
+const KEEP: ChoicePickerChoice = { value: "keep", label: "Don’t change" };
+// The color science Resolve has now for each thing a step can change. It decides which settings Resolve takes.
+const scienceNow = new Map<string, string>();
+const scienceAsked = new Map<string, number>();
+const scienceKey = (step: Step) => step.scope + "\n" + (step.scope === "timeline" ? step.timelineName : "");
+/** The color science this step's settings will meet: its own if it sets one, else what Resolve has. */
+function scienceFor(step: Step) {
+  if (step.science) return String(step.science);
+  return context.state === "online" ? scienceNow.get(scienceKey(step)) ?? "" : "";
+}
+function askScience(step: Step) {
+  const key = scienceKey(step);
+  if (context.state !== "online" || Date.now() - (scienceAsked.get(key) ?? 0) < 3000) return;
+  scienceAsked.set(key, Date.now());
+  void call("discover", { what: "settingsNow", step: { scope: step.scope, timelineName: step.timelineName } })
+    .then((data) => {
+      const science = String(object(object(data).extras).colorScienceMode ?? "");
+      if (scienceNow.get(key) === science) return;
+      scienceNow.set(key, science);
+      const typing = document.activeElement instanceof HTMLInputElement && document.activeElement.type !== "checkbox";
+      const busy = Boolean(document.querySelector(".menu, .details, [data-hubble-cell-editor], [role=alertdialog]"));
+      if (tab === "macros" && !typing && !busy) render();
+      else refreshRows();
+    })
+    .catch(() => scienceNow.delete(key));
+}
+const scienceName = (science: string) => scienceNames[science] ?? science;
+function settingRow(name: string, control: HTMLElement, remove?: () => void, off = false, note = "") {
+  const row = el("div", "set-row" + (off ? " off" : "") + (note ? " blocked" : ""), el("span", "set-name", name), control);
+  if (note) control.append(el("span", "set-note", note));
+  row.append(remove ? iconButton("x", "Remove " + name, remove, "ghost") : el("span"));
+  return row;
+}
+function profileRow(step: Step, slot: ColorSlot) {
+  const key = slot + "Profile";
+  const name = slot === "timeline" ? "Timeline color space" : "Output color space";
+  const value = String(step[key] || "");
+  const science = scienceFor(step);
+  const blocked = !settingAllowed(slot === "timeline" ? "colorSpaceTimeline" : "colorSpaceOutput", science);
+  // Under a color science that doesn't take it, the only choice is to leave it alone.
+  const choices: ChoicePickerChoice[] = blocked ? [KEEP] : [KEEP, ...Object.keys(colorProfiles).map((v) => ({ value: v, label: profileLabel({ ...step, [key]: v }, slot) }))];
+  if (value && value !== "custom" && !choices.some((c) => c.value === value)) choices.push({ value, label: profileLabel(step, slot) });
+  if (!blocked || value === "custom") choices.push({ value: "custom", label: "Custom" });
+  const cell = el(
+    "div",
+    "set-value",
+    picker(name, key, choices, () => ({ value: value || "keep" }), (v) =>
+      edit(
+        step,
+        () => {
+          const [gamut, gamma] = colorProfiles[value] ?? ["", ""];
+          delete step[slot + "Gamut"];
+          delete step[slot + "Gamma"];
+          if (v === "custom") Object.assign(step, { [slot + "Gamut"]: gamut, [slot + "Gamma"]: gamma });
+          step[key] = v === "keep" ? "" : v;
+        },
+        true,
+      ),
+    ),
+  );
+  if (value === "custom")
+    cell.append(
+      textBox(String(step[slot + "Gamut"] ?? ""), "Color space", (v) => edit(step, () => (step[slot + "Gamut"] = v)), slot + "Gamut"),
+      textBox(String(step[slot + "Gamma"] ?? ""), "Gamma", (v) => edit(step, () => (step[slot + "Gamma"] = v)), slot + "Gamma"),
+    );
+  return settingRow(name, cell, undefined, !value, blocked ? (value ? "Not accepted with " : "Not used with ") + scienceName(science) : "");
+}
+function settingsFields(step: Step, body: HTMLElement) {
+  const scope = step.scope === "project" ? "project" : step.timelineName || pickingTimeline.has(step) ? "named" : "active";
+  const top = el("div", "set-top wide");
+  top.append(
+    field(
+      "Change",
+      segmented("Change", [["active", "Active timeline"], ["named", "Named timeline"], ["project", "Project"]], scope, (v) =>
+        edit(
+          step,
+          () => {
+            pickingTimeline.delete(step);
+            if (v === "named") pickingTimeline.add(step);
+            step.timelineName = v === "named" ? step.timelineName : "";
+            step.scope = v === "project" ? "project" : "timeline";
+            if (v === "project") {
+              step.inherit = false;
+              step.extras = (step.extras as Extra[]).filter((e) => colorSettings[e.key].scopes.includes("project"));
+            }
+          },
+          true,
+        ),
+      ),
+    ),
+  );
+  if (scope === "named")
+    top.append(
+      field(
+        "Timeline",
+        picker(
+          "Timeline",
+          "timelineName",
+          resolveChoices("timelines", () => ({}), (r) => ({ value: r.timelineName, label: r.timelineName }), (q) => ({ value: q, label: "Use “" + q + "”" })),
+          () => ({ value: String(step.timelineName), valueLabel: step.timelineName || "Choose a timeline" }),
+          (v) => edit(step, () => (step.timelineName = v), true),
+        ),
+      ),
+    );
+  const actions = el("div", "set-actions");
+  top.append(actions);
+  body.append(top);
+  if (step.inherit) {
+    actions.append(button("Change settings instead", () => edit(step, () => (step.inherit = false), true)));
+    body.append(el("p", "hint wide", "The timeline goes back to using the project’s settings, and its own settings are dropped."));
+    return;
+  }
+  const read = button("Read from Resolve", () => {
+    read.dataset.busy = "true";
+    void call("discover", { what: "settingsNow", step: { scope: step.scope, timelineName: step.timelineName } })
+      .then((data) => {
+        const now = object(data);
+        edit(
+          step,
+          () => {
+            if (now.width && now.height) Object.assign(step, { width: now.width, height: now.height });
+            for (const slot of colorSlots) {
+              const profile = object(now[slot]);
+              if (!profile.value) continue;
+              delete step[slot + "Gamut"];
+              delete step[slot + "Gamma"];
+              step[slot + "Profile"] = profile.value;
+              if (profile.value === "custom") Object.assign(step, { [slot + "Gamut"]: profile.gamut, [slot + "Gamma"]: profile.gamma });
+            }
+            const values = object(now.extras);
+            if (colorSettings.colorScienceMode.values.includes(values.colorScienceMode)) step.science = values.colorScienceMode;
+            for (const extra of step.extras as Extra[]) if (values[extra.key]) extra.value = values[extra.key];
+          },
+          true,
+        );
+        toast("Read from Resolve", "Every row now shows what Resolve has.", "success");
+      })
+      .catch((e) => toast("Couldn’t read from Resolve", err(e)))
+      .finally(() => delete read.dataset.busy);
+  });
+  actions.append(read);
+  if (step.scope === "timeline") actions.append(button("Back to project settings", () => edit(step, () => (step.inherit = true), true)));
+
+  const table = el("div", "set wide");
+  const size = step.width ? step.width + "×" + step.height : "";
+  const custom = Boolean(size) && !resolutions[size];
+  const sizeCell = el(
+    "div",
+    "set-value",
+    picker(
+      "Resolution",
+      "resolution",
+      [KEEP, ...Object.entries(resolutions).map(([k, v]) => ({ value: k, label: v + " · " + k.replace("×", " × ") })), { value: "custom", label: "Custom" }],
+      () => ({ value: (custom || sizeCustom.has(step)) && step.width ? "custom" : size || "keep" }),
+      (v) =>
+        edit(
+          step,
+          () => {
+            const [w, h] = v === "keep" ? [0, 0] : v === "custom" ? [step.width || 1920, step.height || 1080] : v.split("×").map(Number);
+            Object.assign(step, { width: w, height: h });
+            if (v === "custom") sizeCustom.add(step);
+            else sizeCustom.delete(step);
+          },
+          true,
+        ),
+    ),
+  );
+  if ((custom || sizeCustom.has(step)) && step.width) {
+    sizeCustom.add(step);
+    sizeCell.append(
+      textBox(String(step.width), "Width", (v) => edit(step, () => (step.width = Math.max(1, Math.round(Number(v)) || 1))), "width", "number"),
+      el("span", "times", "×"),
+      textBox(String(step.height), "Height", (v) => edit(step, () => (step.height = Math.max(1, Math.round(Number(v)) || 1))), "height", "number"),
+    );
+  } else sizeCustom.delete(step);
+  table.append(el("h5", "", "Format"), settingRow("Resolution", sizeCell, undefined, !step.width));
+  table.append(
+    el("h5", "", "Color"),
+    settingRow(
+      "Color science",
+      el(
+        "div",
+        "set-value",
+        picker(
+          "Color science",
+          "science",
+          [KEEP, ...colorSettings.colorScienceMode.values.map((v) => ({ value: v, label: scienceNames[v] ?? v }))],
+          () => ({ value: step.science || "keep" }),
+          (v) => edit(step, () => (step.science = v === "keep" ? "" : v), true),
+        ),
+      ),
+      undefined,
+      !step.science,
+    ),
+    profileRow(step, "timeline"),
+    profileRow(step, "output"),
+  );
+  const extras = step.extras as Extra[];
+  const science = scienceFor(step);
+  if (!step.science) askScience(step);
+  if (extras.length) table.append(el("h5", "", "More"));
+  extras.forEach((extra, i) => {
+    const spec = colorSettings[extra.key];
+    const control = spec.values.length
+      ? picker(
+          spec.label,
+          "extra:" + extra.key,
+          [...new Set([...spec.values, extra.value])].map((v) => ({ value: v, label: settingValueLabel(extra.key, v) })),
+          () => ({ value: extra.value }),
+          (v) => edit(step, () => (extra.value = v), true),
+        )
+      : textBox(extra.value, "Value as Resolve shows it", (v) => edit(step, () => (extra.value = v)), "extra:" + extra.key);
+    table.append(
+      settingRow(spec.label, el("div", "set-value", control), () => edit(step, () => extras.splice(i, 1), true), false, settingAllowed(extra.key, science) ? "" : "Not accepted with " + scienceName(science)),
+    );
+  });
+  body.append(table);
+  const fixed = /^(colorScienceMode|colorSpace(Timeline|Output)(Gamma)?)$/;
+  const fits = Object.entries(colorSettings).filter(([key, spec]) => spec.scopes.includes(String(step.scope)) && !fixed.test(key) && !extras.some((e) => e.key === key));
+  // Only settings Resolve takes under this color science are offered.
+  const open = fits.filter(([key]) => settingAllowed(key, science)).map(([key, spec]) => ({ value: key, label: spec.label, group: settingGroup(key) }));
+  const hidden = fits.length - open.length;
+  const order = ["Color management", "Tone and gamut mapping", "HDR", "ACES", "Other"];
+  open.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
+  const add = picker("Add setting", "add-setting", open, () => ({ value: "", valueLabel: "Add setting" }), (key) =>
+    edit(step, () => extras.push({ key, value: colorSettings[key].values[0] ?? "" }), true),
+  );
+  add.classList.add("add-setting");
+  const addLine = el("div", "wide add-line", add);
+  if (hidden)
+    addLine.append(
+      el("span", "set-hidden", hidden + (hidden === 1 ? " setting isn’t" : " settings aren’t") + " offered: Resolve doesn’t accept " + (hidden === 1 ? "it" : "them") + " with " + scienceName(science) + " color science."),
+    );
+  body.append(addLine);
+}
+const sizeCustom = new WeakSet<Step>();
+
+// ---------------------------------------------------------------- drawing
+
+function stepRow(macro: Macro, index: number) {
+  const step = editable(macro, index);
+  const s = summary(step, index);
+  const open = openSteps.has(step);
+  const row = el("div", "step" + (open ? " open" : ""));
+  row.dataset.state = s.state;
+  const grip = el("span", "grip", icon("grip"));
+  grip.title = "Drag to reorder";
+  const text = el("span", "sum", s.text);
+  text.title = s.text;
+  const head = el("button", "row");
+  head.type = "button";
+  head.dataset.focusKey = "step:" + index;
+  head.setAttribute("aria-expanded", String(open));
+  head.append(el("span", "n", String(index + 1)), el("b", "", kinds[step.kind]), text);
+  head.onclick = () => {
+    if (open) openSteps.delete(step);
+    else openSteps.add(step);
+    render();
+  };
+  head.onkeydown = (e) => {
+    if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+    e.preventDefault();
+    moveStep(index, index + (e.key === "ArrowUp" ? -1 : 1));
+    root.querySelector<HTMLElement>('[data-focus-key="step:' + (index + (e.key === "ArrowUp" ? -1 : 1)) + '"]')?.focus();
+  };
+  const tools = el(
+    "span",
+    "tools",
+    iconButton("copy", "Duplicate step", () => {
+      if (macro.steps.length >= 64) return;
+      const copy = structuredClone(step);
+      macro.steps.splice(index + 1, 0, copy);
+      openSteps.add(copy);
+      touch(macro, true);
+      render();
+    }, "ghost"),
+    iconButton("trash", "Remove step", () => {
+      macro.steps.splice(index, 1);
+      touch(macro, true);
+      render();
+    }, "ghost"),
+  );
+  const top = el("div", "row-line", grip, head, tools, icon(open ? "down" : "right"));
+  row.append(top);
+  grip.onpointerdown = (e) => startDrag(e, row, index);
+  if (open) {
+    const body = el("div", "fields");
+    if (step.kind === "settings") settingsFields(step, body);
+    else if (step.kind === "group") groupFields(step, body);
+    else nodeFields(step, body);
+    row.append(body);
+  }
+  return row;
+}
+/** Drag a step by its grip. A line shows where it will land; nothing moves until release. */
+function startDrag(down: PointerEvent, row: HTMLElement, from: number) {
+  if (down.button !== 0) return;
+  down.preventDefault();
+  const list = row.parentElement!;
+  const rows = [...list.querySelectorAll<HTMLElement>(":scope > .step")];
+  const line = el("div", "drop-line");
+  let to = from;
+  const move = (e: PointerEvent) => {
+    const box = list.getBoundingClientRect();
+    let slot = rows.length;
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i].getBoundingClientRect();
+      if (e.clientY < r.top + r.height / 2) {
+        slot = i;
+        break;
+      }
+    }
+    to = slot > from ? slot - 1 : slot;
+    const edge = slot < rows.length ? rows[slot].getBoundingClientRect().top : rows[rows.length - 1].getBoundingClientRect().bottom;
+    line.style.top = edge - box.top - 1 + "px";
+    if (!line.isConnected) list.append(line);
+    row.classList.add("dragging");
+  };
+  const up = () => {
+    removeEventListener("pointermove", move);
+    removeEventListener("pointerup", up);
+    removeEventListener("pointercancel", up);
+    line.remove();
+    row.classList.remove("dragging");
+    moveStep(from, to);
+  };
+  addEventListener("pointermove", move);
+  addEventListener("pointerup", up);
+  addEventListener("pointercancel", up);
+}
+function editor() {
+  const macro = current();
+  const col = el("div", "col");
+  if (!macro) {
+    col.append(
+      el(
+        "div",
+        "empty",
+        el("h2", "", "No macros yet"),
+        el("p", "", "A macro is a list of steps Resolve does in order when you press its button."),
+        button("Add macro", addMacro, "", "plus"),
+      ),
+    );
+    return col;
+  }
+  const name = el("input", "name");
+  name.id = "macro-name";
+  name.type = "text";
+  name.maxLength = 100;
+  name.value = macro.name;
+  name.spellcheck = false;
+  name.dataset.focusKey = "macro-name";
+  name.setAttribute("aria-label", "Macro name");
+  // The name field is as wide as its text, so Saved sits right after it.
+  const ruler = el("span", "name ruler");
+  const fit = () => {
+    ruler.textContent = name.value || " ";
+    name.style.width = Math.ceil(ruler.getBoundingClientRect().width) + 2 + "px";
+  };
+  queueMicrotask(fit);
+  name.oninput = () => {
+    fit();
+    const text = name.value.trim();
+    if (!text) return;
+    macro.name = text;
+    const item = root.querySelector<HTMLElement>(".m[aria-current] .m-name");
+    if (item) item.textContent = text;
+    touch(macro);
+  };
+  name.onblur = () => {
+    name.value = macro.name;
+    fit();
+  };
+  name.onkeydown = (e) => {
+    if (e.key === "Enter" || e.key === "Escape") name.blur();
+  };
+  const mark = el("span", "saved", icon("check"), "Saved");
+  mark.id = "saved";
+  const more = iconButton("more", "More for this macro", () =>
+    openMenu(more, [
+      {
+        items: [
+          { label: "Rename", glyph: "pencil", run: () => (name.focus(), name.select()) },
+          { label: "Duplicate", glyph: "copy", run: () => duplicateMacro(macro) },
+        ],
+      },
+      {
+        items: [
+          { label: "Expand all steps", glyph: "down", run: () => (macro.steps.forEach((step) => openSteps.add(step)), render()) },
+          { label: "Collapse all steps", glyph: "right", run: () => (macro.steps.forEach((step) => openSteps.delete(step)), render()) },
+        ],
+      },
+      { items: [{ label: "Remove", glyph: "trash", danger: true, run: () => void removeMacro(macro) }] },
+    ]),
+  "ghost");
+  const run = button("Run", () => void runMacro(), "run", "play");
+  run.id = "run";
+  if (running) run.dataset.busy = "true";
+  run.disabled = running;
+  col.append(el("div", "title", name, ruler, mark, el("span", "grow"), more, run));
+  if (macro.steps.length) {
+    const steps = el("div", "steps");
+    macro.steps.forEach((_, i) => steps.append(stepRow(macro, i)));
+    col.append(steps);
+  } else col.append(el("p", "none", "No steps yet. Add the first thing Resolve should do."));
+  const add = button("Add step", () =>
+    openMenu(
+      add,
+      stepMenu.map((group) => ({
+        title: group.group,
+        items: group.kinds.map((kind) => ({ label: kinds[kind], glyph: group.group === "Nodes" ? "node" : group.group === "Stills" ? "still" : group.group === "Clips" ? "clips" : "screen", run: () => addStep(kind) })),
+      })),
+    ),
+  "", "plus");
+  add.id = "add-step";
+  add.disabled = macro.steps.length >= 64;
+  col.append(el("div", "add", add));
+  return col;
+}
+function rail() {
+  const list = el("nav", "m-list");
+  list.setAttribute("aria-label", "Macros");
+  const shown = macros.filter((m) => m.name.toLowerCase().includes(filter.trim().toLowerCase()));
+  for (const m of shown) {
+    const state = last.macroId === m.id ? ({ done: "ok", error: "bad", waiting: "paused", running: "paused" } as Record<string, string>)[last.status] ?? "" : "";
+    const dot = el("span", "dot");
+    dot.dataset.state = state;
+    const b = el("button", "m", dot, el("span", "m-name", m.name), el("small", "", m.steps.length + (m.steps.length === 1 ? " step" : " steps")));
+    b.type = "button";
+    b.dataset.focusKey = "macro:" + m.id;
+    if (m.id === currentId) b.setAttribute("aria-current", "true");
+    b.onclick = () => {
+      if (m.id === currentId) return;
+      select(m.id);
+      render();
+    };
+    list.append(b);
+  }
+  if (!shown.length) list.append(el("p", "none", macros.length ? "No macros match your search" : "No macros yet"));
+  return list;
+}
+function contextPill() {
+  const pill = root.querySelector<HTMLElement>("#context");
+  if (!pill) return;
+  const text =
+    context.state === "online"
+      ? [context.project, context.timeline || "No timeline", context.clip || "No clip at the playhead"].join(" · ")
+      : context.state === "checking"
+        ? "Looking for Resolve"
+        : "Resolve isn’t connected";
+  pill.dataset.state = context.state;
+  pill.lastChild!.textContent = text;
+  pill.title = context.state === "offline" ? context.message : text;
+}
+function footer() {
+  const foot = root.querySelector<HTMLElement>("footer");
+  if (!foot) return;
+  const total = last.total ?? 0;
+  const at = Math.min((last.completed ?? 0) + 1, total);
+  const say: Record<string, [string, string, string]> = {
+    done: ["check", "ok", "ran all " + total + (total === 1 ? " step" : " steps")],
+    error: ["x", "bad", total ? "stopped at step " + at + " of " + total : "didn’t run"],
+    waiting: ["pause", "paused", "paused at step " + at + " of " + total],
+    running: ["play", "paused", "running step " + (last.index ?? at) + " of " + total],
+    cancelled: ["x", "", "cancelled after " + (last.completed ?? 0) + " of " + total + " steps"],
+  };
+  const line = el("span", "run-line");
+  const tell = say[last.status];
+  if (!tell) line.append("No runs yet");
+  else {
+    const glyph = icon(tell[0]);
+    glyph.dataset.state = tell[1];
+    const time = lastAt ? " · " + lastAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
+    line.append(glyph, el("b", "", last.name || "Macro"), tell[2] + time);
+  }
+  const more = el("span", "run-more");
+  // A run that is waiting on you can be continued or cancelled right here, in one press.
+  if (last.status === "waiting") {
+    const go = button(last.confirmation || "Continue", () => void resume(), "primary");
+    go.disabled = running;
+    more.append(go);
+  }
+  if (last.status === "waiting" || last.status === "running") {
+    const cancel = button("Cancel run", () => void cancelRun());
+    cancel.id = "cancel-run";
+    cancel.disabled = running;
+    more.append(cancel);
+  }
+  const details = button("Details", () => toggleDetails(details));
+  details.id = "details";
+  details.disabled = !tell;
+  foot.replaceChildren(line, more, details);
+}
+let closeDetails = () => {};
+function toggleDetails(anchor: HTMLElement) {
+  if (document.querySelector(".details")) return closeDetails();
+  const panel = el("div", "details");
+  panel.setAttribute("role", "dialog");
+  panel.setAttribute("aria-label", "Last run");
+  panel.append(el("h3", "", last.name || "Last run"), el("p", last.status === "error" ? "bad" : "", String(last.message ?? "")));
+  if (last.results?.length) {
+    const list = el("ol");
+    for (const result of last.results) list.append(el("li", "", String(result)));
+    panel.append(el("h4", "", "Done"), list);
+  }
+  if (last.status === "waiting" || last.status === "running") {
+    const acts = el("div", "details-acts");
+    if (last.status === "waiting") acts.append(button(last.confirmation || "Continue", () => (closeDetails(), void resume()), "primary"));
+    acts.append(button("Cancel run", () => (closeDetails(), void cancelRun())));
+    panel.append(acts);
+  }
+  document.body.append(panel);
+  const away = (e: Event) => {
+    if (!panel.contains(e.target as Node) && e.target !== anchor) closeDetails();
+  };
+  const keys = (e: KeyboardEvent) => {
+    if (e.key === "Escape") closeDetails();
+  };
+  closeDetails = () => {
+    panel.remove();
+    document.removeEventListener("pointerdown", away, true);
+    document.removeEventListener("keydown", keys, true);
+    closeDetails = () => {};
+  };
+  document.addEventListener("pointerdown", away, true);
+  document.addEventListener("keydown", keys, true);
+}
+function render() {
+  const active = document.activeElement;
+  const focusKey = focusNext || (active instanceof HTMLElement ? active.closest<HTMLElement>("[data-focus-key]")?.dataset.focusKey : undefined);
+  focusNext = "";
+  // Two open steps can hold the same control, so focus goes back to the one in the same step.
+  const stepOf = (e: Element | null) => (e?.closest(".step") ? [...root.querySelectorAll(".step")].indexOf(e.closest(".step")!) : -1);
+  const focusStep = stepOf(active);
+  const scroll = root.querySelector<HTMLElement>(".main")?.scrollTop ?? 0;
+  controls.abort();
+  controls = new AbortController();
+  closeMenu();
+  const work = root.querySelector<HTMLElement>(".work")!;
+  for (const b of root.querySelectorAll<HTMLElement>(".tab")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
+  if (tab === "stills") work.replaceChildren(stillsView());
+  else {
+    const search = el("input", "search");
+    search.type = "search";
+    search.placeholder = "Search macros";
+    search.value = filter;
+    search.dataset.focusKey = "macro-search";
+    search.setAttribute("aria-label", "Search macros");
+    search.oninput = () => {
+      filter = search.value;
+      side.querySelector(".m-list")!.replaceWith(rail());
+    };
+    const side = el(
+      "aside",
+      "rail",
+      el("div", "rail-head", el("b", "", "Macros"), iconButton("plus", "Add macro", addMacro)),
+      el("label", "search-box", icon("find"), search),
+      rail(),
+    );
+    const main = el("main", "main", editor());
+    work.replaceChildren(side, main);
+    main.scrollTop = scroll;
+  }
+  showSaveState();
+  footer();
+  if (focusKey) {
+    const matches = [...root.querySelectorAll<HTMLElement>("[data-focus-key]")].filter((e) => e.dataset.focusKey === focusKey);
+    const target = matches.find((e) => stepOf(e) === focusStep) ?? matches[0];
+    (target?.matches("button,input") ? target : target?.querySelector<HTMLElement>("button,input"))?.focus({ preventScroll: true });
+  }
+}
+
+// ---------------------------------------------------------------- stills
+
+let stillsAlbum: Record<string, any> | null = null;
+function stillsView() {
+  const albums = el("div", "st-list");
+  const stills = el("div", "st-list");
+  const note = el("p", "none", "Choose an album to see its stills.");
+  const signal = controls.signal;
+  const showStills = (album: Record<string, any>) => {
+    stillsAlbum = album;
+    for (const b of albums.querySelectorAll("button")) b.setAttribute("aria-current", String(b.dataset.album === album.family + "/" + album.album));
+    stills.replaceChildren(el("p", "none", "Reading stills"));
+    void call("discover", { what: "albumStills", family: album.family, album: album.album, albumIndex: album.albumIndex } as ModuleFrontendValue)
+      .then((data) => {
+        if (signal.aborted || stillsAlbum !== album) return;
+        const rows = object(data).rows as Record<string, any>[];
+        stills.replaceChildren(
+          ...(rows.length
+            ? rows.map((r) => el("div", "st-row" + (r.still ? "" : " unnamed"), el("span", "n", String(r.position)), el("span", "", r.label)))
+            : [el("p", "none", "No stills in this album")]),
+        );
+      })
+      .catch((e) => !signal.aborted && stills.replaceChildren(el("p", "none bad", err(e))));
+  };
+  const read = () => {
+    albums.replaceChildren(el("p", "none", "Reading albums"));
+    stills.replaceChildren(note);
+    void call("discover", { what: "albums" })
+      .then((data) => {
+        if (signal.aborted) return;
+        const rows = object(data).rows as Record<string, any>[];
+        albums.replaceChildren();
+        for (const family of ["Gallery", "PowerGrade"]) {
+          const mine = rows.filter((r) => r.family === family);
+          if (!mine.length) continue;
+          albums.append(el("h5", "", family === "Gallery" ? "Stills" : "PowerGrades"));
+          for (const r of mine) {
+            const b = el("button", "st-album", r.album);
+            b.type = "button";
+            b.dataset.album = r.family + "/" + r.album;
+            b.onclick = () => showStills(r);
+            albums.append(b);
+          }
+        }
+        if (!rows.length) albums.append(el("p", "none", "No albums in this project"));
+        const again = rows.find((r) => stillsAlbum && r.family === stillsAlbum.family && r.album === stillsAlbum.album);
+        if (again) showStills(again);
+      })
+      .catch((e) => !signal.aborted && albums.replaceChildren(el("p", "none bad", err(e))));
+  };
+  read();
+  return el(
+    "div",
+    "stills",
+    el("div", "st-pane", el("div", "rail-head", el("b", "", "Albums"), iconButton("refresh", "Read albums again", read)), albums),
+    el("div", "st-pane", el("div", "rail-head", el("b", "", "Stills"), el("span", "st-note", "A step finds a still by its name, so a still needs a name unique in its album.")), stills),
+  );
+}
+
+// ---------------------------------------------------------------- runs
+
+function setLast(next: Run) {
+  if (JSON.stringify(next) === JSON.stringify(last)) return;
+  const sameRun = next.id && next.id === last.id && next.status === last.status;
+  last = next;
+  if (!sameRun) {
+    lastAt = next.status === "idle" ? null : new Date();
+    marksEdited = false;
+  }
+  if (tab === "macros") {
+    refreshRows();
+    root.querySelectorAll<HTMLElement>(".m").forEach((b) => {
+      const id = b.dataset.focusKey!.slice(6);
+      b.querySelector<HTMLElement>(".dot")!.dataset.state = last.macroId === id ? ({ done: "ok", error: "bad", waiting: "paused", running: "paused" } as Record<string, string>)[last.status] ?? "" : "";
+    });
+  }
+  footer();
+}
+function busyRun(on: boolean) {
+  running = on;
+  // The bottom line's buttons are drawn while a run is going; they come back to life when it stops.
+  for (const b of root.querySelectorAll<HTMLButtonElement>(".run-more .btn")) b.disabled = on;
+  const run = root.querySelector<HTMLButtonElement>("#run");
+  if (!run) return;
+  run.disabled = on;
+  if (on) run.dataset.busy = "true";
+  else delete run.dataset.busy;
+}
+async function act(command: string, input: Record<string, unknown>, failed: string) {
+  if (running) return;
+  busyRun(true);
+  try {
+    await flushAll();
+    setLast(object(await call(command, input as ModuleFrontendValue)));
+  } catch (e) {
+    toast(failed, err(e));
+  } finally {
+    busyRun(false);
+  }
+}
+const runMacro = () => (currentId ? act("run", { id: currentId }, "Couldn’t run the macro") : Promise.resolve());
+const resume = () => act("resume", { runId: last.id }, "Couldn’t continue");
+/** Drop a run that is waiting or stuck. What it already did in Resolve stays; nothing more is done. */
+async function cancelRun() {
+  const total = last.total ?? 0;
+  const done = last.completed ?? 0;
+  await act("cancel", { runId: last.id }, "Couldn’t cancel the run");
+  if (last.status === "cancelled")
+    toast("Run cancelled", done ? "The " + done + " of " + total + " steps it finished stay as they are in Resolve." : "Nothing was changed in Resolve.", "success");
+}
+
+// ---------------------------------------------------------------- Resolve
+
+let contextTimer: ReturnType<typeof setTimeout> | undefined;
+async function readContext() {
+  clearTimeout(contextTimer);
+  if (life.signal.aborted) return;
+  if (!document.hidden && !running) {
+    const before = JSON.stringify([context.state, context.clipLayers, Boolean(context.group), layerNames]);
+    const where = [context.project, context.timeline, context.clip].join("\n");
+    try {
+      const r = object(await call("discover", { what: "context" }));
+      context = { state: "online", message: "", project: r.project ?? "", timeline: r.timeline ?? "", clip: r.clip ?? "", clipLayers: Number(r.clipLayers) || 0, group: r.group ?? "" };
+    } catch (e) {
+      context = { ...context, state: "offline", message: err(e), clipLayers: 0, group: "" };
+    }
+    // The layers' names come from Resolve's Color page; without it they are numbered.
+    if (context.state === "online" && context.clip && (where !== [context.project, context.timeline, context.clip].join("\n") || layerNames.length !== context.clipLayers)) {
+      try {
+        layerNames = context.clipLayers > 1 ? readLayerView(await call("clipLayers")).names ?? [] : [];
+      } catch {
+        layerNames = [];
+      }
+    } else if (context.state !== "online" || !context.clip) layerNames = [];
+    contextPill();
+    const typing = document.activeElement instanceof HTMLInputElement && document.activeElement.type !== "checkbox";
+    const menuOpen = Boolean(document.querySelector(".menu, .details, [data-hubble-cell-editor], [role=listbox], [role=alertdialog]"));
+    if (before !== JSON.stringify([context.state, context.clipLayers, Boolean(context.group), layerNames]) && tab === "macros" && !typing && !menuOpen) render();
+  }
+  if (!life.signal.aborted) contextTimer = setTimeout(() => void readContext(), 4000);
+}
+
+// ---------------------------------------------------------------- start
+
+function shell() {
+  const tabs = el("nav", "tabs");
+  tabs.setAttribute("role", "tablist");
+  for (const [id, label] of [["macros", "Macros"], ["stills", "Stills"]] as const) {
+    const b = el("button", "tab", label);
+    b.type = "button";
+    b.dataset.tab = id;
+    b.setAttribute("role", "tab");
+    b.onclick = () => {
+      if (tab === id) return;
+      tab = id;
+      render();
+    };
+    tabs.append(b);
+  }
+  const pill = el("span", "pill", el("span", "lamp"), "Looking for Resolve");
+  pill.id = "context";
+  pill.setAttribute("role", "status");
+  const logo = el("img", "logo");
+  logo.src = "./logo.png";
+  logo.alt = "";
+  root.replaceChildren(el("header", "bar", logo, el("h1", "", "Resolve"), tabs, el("span", "grow"), pill), el("div", "work"), el("footer", "foot"));
+}
+root.append(el("p", "none", "Opening Resolve macros"));
+async function init() {
+  bridge = await connectModuleFrontend(window, life.signal);
+  life.signal.addEventListener("abort", () => bridge.dispose(), { once: true });
+  await load();
+  shell();
+  render();
+  contextPill();
+  try {
+    setLast(object(await call("status")));
+  } catch {
+    // The last run is only history; the page works without it.
+  }
+  bridge.subscribe((value) => {
+    const v = object(object(value).values ?? object(object(value).state).values);
+    if (!("revision" in v)) return;
+    if (v.last && v.last.status !== "idle") setLast(v.last);
+    if (v.revision !== revision) {
+      revision = v.revision;
+      // This window's own saves come back here too; only another window's change redraws.
+      const before = JSON.stringify(macros);
+      void chain.then(load).then(() => {
+        if (JSON.stringify(macros) !== before) render();
+      }).catch(() => undefined);
+    }
+  });
+  void readContext();
+}
+void init().catch((e) => root.replaceChildren(el("p", "none bad", err(e))));

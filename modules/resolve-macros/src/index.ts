@@ -1,0 +1,334 @@
+import {
+  createModuleDocumentClient,
+  createModuleHelperClient,
+  type HubbleModule,
+  type ModuleFeedbackSubscription,
+  type ModuleValues,
+} from "@hubble/module-sdk";
+import type { ModuleFrontendValue } from "@hubble/module-sdk/frontend";
+import { editMacros, object, validateMacro, type Macro } from "./model.js";
+import { boundLayer, clipLayers, layerChoice, readLayerView, unknownLayer, type ClipLayer, type LayerView } from "./clip-layers.js";
+
+function selected(fields: ModuleValues) {
+  return String(object(fields.values)["module.macro"] || fields.macroId || "");
+}
+export default {
+  createInstance(context) {
+    if (!context.services)
+      throw new Error("Resolve requires Hubble workspace services.");
+    const documents = createModuleDocumentClient(context.services);
+    const helper = createModuleHelperClient(context.services, "resolve");
+    let subscriptions: readonly ModuleFeedbackSubscription[] = [];
+    let saved: Macro[] = [];
+    let last: Record<string, any> = { status: "idle" };
+    let revision: string | null = null;
+    let executing = false;
+    let generation = 0;
+    let layers = unknownLayer("Reading the Resolve graph…");
+    const lifetime = new AbortController();
+    let layerEpoch = 0;
+    let layerRead: Promise<LayerView> | undefined;
+    let layerTimer: ReturnType<typeof setTimeout> | undefined;
+    function publish() {
+      if (lifetime.signal.aborted) return;
+      context.publishState({
+        phase: "ready",
+        message: null,
+        observedAt: new Date().toISOString(),
+        values: { revision, generation, last, layers },
+      });
+      for (const sub of subscriptions) {
+        const id = selected(sub.fields),
+          macro = saved.find((m) => m.id === id);
+        const layer = boundLayer(id);
+        if (layer) {
+          const active = layers.active === layer;
+          const color = active ? "#FFB54D" : null;
+          context.publishFeedback({
+            ...sub,
+            observedAt: layers.graph ? new Date().toISOString() : null,
+            state: !layers.available.includes(layer) ? "unavailable" : active ? "active" : "inactive",
+            appearance: { backgroundColor: color, cells: { "module.macro": { color, label: "Clip - " + layer } } },
+          });
+          continue;
+        }
+        context.publishFeedback({
+          ...sub,
+          observedAt: new Date().toISOString(),
+          state:
+            !macro ||
+            (last.macroId === id &&
+              ["error", "waiting", "running"].includes(last.status))
+              ? "unavailable"
+              : last.macroId === id && last.status === "done"
+                ? "active"
+                : "inactive",
+          appearance: {
+            cells: {
+              "module.macro": {
+                color: null,
+                label: macro?.name || "Missing macro",
+              },
+            },
+          },
+        });
+      }
+    }
+    async function read(signal: AbortSignal) {
+      const doc = await documents.read("macros", signal);
+      const macros = object(doc.value).macros;
+      if (!Array.isArray(macros))
+        throw new Error("The saved macro document could not be read.");
+      saved = macros.map((macro) => validateMacro(macro));
+      revision = doc.revision;
+      return doc;
+    }
+    async function callDevice(
+      method: string,
+      value: ModuleFrontendValue,
+      signal: AbortSignal,
+    ) {
+      const started = await helper.start(signal);
+      if (started.status !== "helper" || started.state !== "ready")
+        throw new Error(
+          "Hubble could not start the Resolve helper on this Mac.",
+        );
+      return await helper.call(method, value, signal);
+    }
+    function acceptLayers(next: LayerView) {
+      if (JSON.stringify(layers) !== JSON.stringify(next)) {
+        layers = next;
+        publish();
+      }
+      return layers;
+    }
+    function refreshLayers(fromPage: boolean): Promise<LayerView> {
+      if (executing || lifetime.signal.aborted) return Promise.resolve(layers);
+      if (layerRead) return layerRead;
+      const epoch = layerEpoch;
+      const read = fromPage
+        ? callDevice("clipLayers", {}, lifetime.signal)
+        : helper.call("clipLayers", {}, lifetime.signal);
+      layerRead = read.then(readLayerView)
+        .catch(e => unknownLayer(e instanceof Error ? e.message : String(e)))
+        .then(next => epoch === layerEpoch ? acceptLayers(next) : layers)
+        .finally(() => { layerRead = undefined; });
+      return layerRead;
+    }
+    function scheduleLayerFeedback() {
+      if (layerTimer || lifetime.signal.aborted || !subscriptions.some(sub => boundLayer(selected(sub.fields)))) return;
+      layerTimer = setTimeout(async () => {
+        if (subscriptions.some(sub => boundLayer(selected(sub.fields)))) await refreshLayers(false);
+        layerTimer = undefined;
+        scheduleLayerFeedback();
+      }, 1500);
+    }
+    async function selectLayer(layer: ClipLayer, signal: AbortSignal) {
+      if (executing) throw new Error("Another Resolve command is already executing.");
+      executing = true;
+      layerEpoch++;
+      try {
+        const next = readLayerView(await callDevice("selectClipLayer", { layer }, signal));
+        if (next.active !== layer) throw new Error("Resolve did not confirm Clip - " + layer + ".");
+        return acceptLayers(next);
+      } catch (error) {
+        acceptLayers(unknownLayer(error instanceof Error ? error.message : String(error)));
+        throw error;
+      } finally {
+        executing = false;
+      }
+    }
+    async function run(
+      method: string,
+      input: Record<string, any>,
+      signal: AbortSignal,
+    ) {
+      if (executing) throw new Error("A Resolve macro is already executing.");
+      executing = true;
+      let request: ModuleFrontendValue = input;
+      let macroName = "";
+      try {
+        if (method === "run") {
+          await read(signal);
+          const macro = saved.find((m) => m.id === input.id);
+          if (!macro)
+            throw new Error(
+              "This macro was deleted. Choose another macro in the Resolve column.",
+            );
+          macroName = macro.name;
+          try {
+            request = validateMacro(macro, true);
+          } catch (error) {
+            // Nothing was sent to Resolve. Say which step is unfinished, as a run result.
+            last = { status: "error", name: macro.name, macroId: macro.id, completed: 0, total: macro.steps.length, message: (error as Error).message, results: [] };
+            generation++;
+            publish();
+            return last;
+          }
+        }
+        const reply = object(await callDevice(method, request, signal));
+        if (!["done", "waiting", "error", "cancelled"].includes(reply.status))
+          throw new Error("Invalid Resolve execution result.");
+        last = reply;
+        generation++;
+        publish();
+        return reply;
+      } catch (error) {
+        if (method === "run" && macroName) {
+          let observed: Record<string, any> = {};
+          if (!signal.aborted) {
+            try {
+              observed = object(await callDevice("status", {}, signal));
+            } catch {
+              /* Keep the original failure. */
+            }
+          }
+          last = ["waiting", "running"].includes(observed.status)
+            ? observed
+            : {
+                status: "error",
+                name: macroName,
+                macroId: input.id,
+                completed: 0,
+                total: object(request).steps.length,
+                message: String((error as Error).message).slice(0, 950),
+              };
+          generation++;
+          publish();
+        }
+        throw error;
+      } finally {
+        executing = false;
+      }
+    }
+    return {
+      async start() {
+        await read(new AbortController().signal);
+        // The host only permits helper startup during startup or an explicit command.
+        // Start the lightweight bridge here so background matrix feedback can make read-only calls.
+        await helper.start(lifetime.signal).catch(() => undefined);
+        publish();
+      },
+      dispose() {
+        lifetime.abort();
+        clearTimeout(layerTimer);
+        subscriptions = [];
+      },
+      async subscribeFeedback(wanted) {
+        subscriptions = wanted;
+        if (wanted.some(sub => boundLayer(selected(sub.fields)))) await refreshLayers(false);
+        publish();
+        scheduleLayerFeedback();
+      },
+      async discoverChoices(q, { signal }) {
+        if (q.provider !== "macros")
+          throw new Error("Unknown choice provider.");
+        await read(signal);
+        const rev = "clip-layers:" + (revision || "initial");
+        const offset = q.cursor === null ? 0 : Number(q.cursor);
+        const choices = [
+          ...saved.map(m => ({ id: m.id, label: m.name })),
+          ...clipLayers.map(layer => ({ id: layerChoice(layer), label: "Clip - " + layer, group: "Clip layers" })),
+        ].filter(item => item.label.toLowerCase().includes(q.search.toLowerCase()))
+          .sort((a, b) => a.label.localeCompare(b.label));
+        if (
+          !Number.isSafeInteger(offset) ||
+          offset < 0 ||
+          offset > choices.length ||
+          (q.cursor && q.catalogRevision !== rev)
+        )
+          throw new Error("Refresh macro choices.");
+        return {
+          revision: rev,
+          choices: choices.slice(offset, offset + q.limit),
+          nextCursor:
+            offset + q.limit < choices.length ? String(offset + q.limit) : null,
+        };
+      },
+      async call(method, request, { signal }) {
+        if (method !== "page.macros")
+          throw new Error("Unknown Resolve command.");
+        const cmd = object(request).commandId,
+          input = object(object(request).value);
+        if (cmd === "read") {
+          await read(signal);
+          return { macros: saved, revision };
+        }
+        if (cmd === "discover")
+          return await callDevice("discover", input, signal);
+        if (cmd === "clipLayers") return await refreshLayers(true);
+        if (cmd === "selectClipLayer") {
+          const layer = clipLayers.find(value => value === input.layer);
+          if (!layer) throw new Error("Choose IDT or ADJ.");
+          return await selectLayer(layer, signal);
+        }
+        if (cmd === "status") {
+          last = object(await callDevice("status", {}, signal));
+          return last;
+        }
+        if (["run", "resume", "cancel"].includes(cmd))
+          return await run(cmd, input, signal);
+        if (cmd !== "save" && cmd !== "delete")
+          throw new Error("Unknown editor command.");
+        // Each save changes one macro in what is saved now, so two windows never undo each other's macros.
+        const doc = await read(signal);
+        let next =
+          cmd === "save"
+            ? editMacros(saved, input.macro)
+            : saved.filter((m) => m.id !== input.id);
+        if (cmd === "save" && typeof input.before === "string") {
+          // A new or duplicated macro takes its place in the list.
+          const moved = next.find((m) => m.id === object(input.macro).id)!;
+          const rest = next.filter((m) => m !== moved);
+          const at = rest.findIndex((m) => m.id === input.before);
+          next = at < 0 ? next : [...rest.slice(0, at), moved, ...rest.slice(at)];
+        }
+        if (JSON.stringify(next) === JSON.stringify(saved)) return { macros: saved, revision };
+        const done = await documents.write(doc, { macros: next }, signal);
+        saved = next;
+        revision = done.revision;
+        generation++;
+        publish();
+        return { macros: saved, revision };
+      },
+      async execute(id, fields, { signal }) {
+        if (id !== "run-macro")
+          return {
+            status: "failure",
+            category: "invalid-config",
+            message: "Unknown Resolve action.",
+          };
+        try {
+          const choice = selected(fields);
+          const layer = boundLayer(choice);
+          if (layer) {
+            const view = await selectLayer(layer, signal);
+            return { status: "success", evidence: { kind: "response", summary: "Resolve shows " + view.graph + "." } };
+          }
+          const result = await run("run", { id: choice }, signal);
+          return result.status === "done"
+            ? {
+                status: "success",
+                evidence: { kind: "response", summary: result.message },
+              }
+            : {
+                status: "failure",
+                category: "rejected",
+                message: String(
+                  result.message +
+                    (result.status === "waiting"
+                      ? " Open Resolve in Hubble to continue."
+                      : ""),
+                ).slice(0, 950),
+              };
+        } catch (error) {
+          return {
+            status: "failure",
+            category: signal.aborted ? "cancelled" : "unavailable",
+            message: String((error as Error).message).slice(0, 950),
+          };
+        }
+      },
+    };
+  },
+} satisfies HubbleModule;
