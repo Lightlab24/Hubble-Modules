@@ -271,6 +271,42 @@ parts on the section, beside `windows: true`:
 - A page Hubble draws, with no custom section, lists each of its sections by itself when it has
   more than one.
 
+## Feedback defaults for the module's keys
+
+Hubble keeps named looks for a Matrix module's feedback triggers with the workspace. Each belongs
+to one action of the Matrix, an action can have several, and a key uses one by naming it in its
+trigger cell (`=Studio`) and follows it. The Button Matrix's feedback editor has a Defaults tab
+for them. A page can show and change them too, which suits a module's own Defaults or Settings
+tab. Hubble holds the data, so the page reads and writes it through the bridge, never in its own
+documents. Requires `module-feedback-defaults-v1`; check `page.hostFeatures` and leave the part
+of the page out on a Hubble without it.
+
+```ts
+if (page.hostFeatures.includes("module-feedback-defaults-v1")) {
+  const value = await page.feedbackDefaults();
+  page.onFeedbackDefaults((next) => draw(next));
+  await page.changeFeedbackDefaults([{ kind: "add", actionType: "select-camera", name: "Studio" }]);
+  editButton.onclick = () =>
+    void page.editFeedbackDefault(id, editButton.getBoundingClientRect());
+}
+```
+
+- `feedbackDefaults()` lists each action of the Matrix that has triggers: its label, how many
+  keys it has (on the module's own looks, with looks of their own, and per default), its
+  triggers, its defaults with their looks, and key faces Hubble drew for each as `data:` URLs.
+  `onFeedbackDefaults` hears every later change, made on this page, in the Button Matrix or in
+  another window.
+- `changeFeedbackDefaults(changes)` adds (`{ kind: "add", actionType, name, looks? }`), renames,
+  removes, or picks the one new keys get (`{ kind: "new-keys", actionType, id }`, `null` for the
+  module's own looks). The changes are one step to undo and resolve with the IDs added. Names are
+  letters, digits and `_`, start with a letter, can't read as a cell such as `R1`, and are
+  unique within an action; Hubble refuses others with a message to show. Removing a default
+  leaves the keys that used it with its looks as their own.
+- Draw a change at once and replace it with the next `onFeedbackDefaults` value; undo the drawing
+  if the promise rejects.
+- `editFeedbackDefault(id, anchor)` opens Hubble's feedback editor on a default's looks beside
+  `anchor`, in the page's CSS pixels. Call it on a click or key press; Hubble refuses it otherwise.
+
 ## Declare and build
 
 Add a `custom` section to a normal page. Require both `module-pages-v1` and

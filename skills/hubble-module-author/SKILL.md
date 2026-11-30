@@ -43,6 +43,10 @@ twice. Hubble keeps a page live in one window at a time unless its custom sectio
 follows what the others save. Such a page can also open parts of itself in windows it names
 with `openWindow`, and list those parts with `parts` so the sidebar's **Open in its own window ›**
 offers them. Read [custom pages](references/custom-pages.md) before declaring it.
+A Matrix module's page can show and change the feedback defaults Hubble keeps for its keys
+(named looks per action that keys use as `=Name`) through `page.feedbackDefaults()` and its
+siblings, and open Hubble's feedback editor on one; check `page.hostFeatures` for
+`module-feedback-defaults-v1` first. See [custom pages](references/custom-pages.md).
 A page can also set `pages[].wideIcon`, a wide logo such as a wordmark, with the same file
 rules, requiring `module-page-wide-icons-v1`. Hubble shows it beside the label in the expanded
 sidebar, fitted into 44 by 16 pixels, and `icon` when the sidebar is collapsed.

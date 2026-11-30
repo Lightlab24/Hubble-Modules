@@ -198,10 +198,10 @@ export const ModuleFeedbackDefaultChangeSchema = z.discriminatedUnion('kind', [
 export type ModuleFeedbackDefaultChange = z.infer<typeof ModuleFeedbackDefaultChangeSchema>
 /** Where the page's control is, in the page's own CSS pixels, so Hubble's editor opens beside it. */
 const FrontendAnchorSchema = z.strictObject({
-  left: z.number().finite(),
-  top: z.number().finite(),
-  width: z.number().finite().min(0),
-  height: z.number().finite().min(0),
+  left: z.number(),
+  top: z.number(),
+  width: z.number().min(0),
+  height: z.number().min(0),
 })
 
 export const ModuleFrontendRequestSchema = z.discriminatedUnion('operation', [
