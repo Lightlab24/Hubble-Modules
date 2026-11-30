@@ -12,6 +12,8 @@ window shows the same tab and layout, which are saved with the plan. Cameras and
 open alone, each in a window of its own, from HubDash's sidebar (Open in its own window ›).
 Such a window has no tabs and never changes which tab or camera sheet the page opens on; the
 Cameras window shows the camera sheet the page has open. From 0.3.0 the header's search is
+
+**Clear all…** in Columns asks first, then hides every setting on the tab. Undo in the toast that follows, or ⌘Z while it shows, puts them back; ⌘Z in the sheet still does afterwards. This is Hubble's own Clear all (host feature `module-spreadsheet-column-clear-v1`); on an earlier Hubble the Columns list keeps its Clear all columns row, which now asks first too.
 Hubble's search field, with Find, Rows and Columns, on a Hubble that has it
 (`module-spreadsheet-search-v1`).
 

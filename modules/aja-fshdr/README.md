@@ -1,6 +1,6 @@
 # AJA FS-HDR
 
-Module ID `aja-fshdr`, version 2.4.0. Controls AJA FS-HDR frame synchronizers and HDR converters over their REST interface, from one page built on Hubble's shared spreadsheet controls. It needs Hubble 2.2.0 or later, and from 2.3.0 a Hubble with module windows (host feature `module-page-windows-v1`): the page is live in every HubDash window at once, and every window shows the same tab and layout, which are saved with the plan. Each tab, the ones you add too, also opens alone in a window of its own from HubDash's sidebar (Open in its own window ›): that window keeps to its tab whichever tab the page has open, never changes which one that is, takes the tab's new name when it is renamed, and says so when the tab is removed.
+Module ID `aja-fshdr`, version 2.4.1. Controls AJA FS-HDR frame synchronizers and HDR converters over their REST interface, from one page built on Hubble's shared spreadsheet controls. It needs Hubble 2.2.0 or later, and from 2.3.0 a Hubble with module windows (host feature `module-page-windows-v1`): the page is live in every HubDash window at once, and every window shows the same tab and layout, which are saved with the plan. Each tab, the ones you add too, also opens alone in a window of its own from HubDash's sidebar (Open in its own window ›): that window keeps to its tab whichever tab the page has open, never changes which one that is, takes the tab's new name when it is renamed, and says so when the tab is removed.
 
 ## The page
 
@@ -13,6 +13,8 @@ One **FS-HDR** page with tabs along the bottom.
 | Settings sheets | One row per channel, named by FS-HDR and input label. Each sheet keeps its own columns, chosen from Columns. Add as many as you like; a new sheet starts as a copy of the one that is open. A sheet can be turned so channels run across the top. |
 
 The search in the header has three choices, and keeps the words when you switch. **Columns**, where it starts, shows only the settings whose names have every word you type: a section's name keeps all its settings, collapsed ones included, and settings that are switched off stay off. **Find** marks the cells that match and steps through them with Return. **Rows** shows only the channels with a matching cell, keeping their numbers, and the Master row stays. Escape clears it. On a Hubble without this field (host feature `module-spreadsheet-search-v1`) the header has the earlier column search, which only filters columns.
+
+**Clear all…** in Columns asks first, then hides every setting on the tab. Undo in the toast that follows, or ⌘Z while it shows, puts them back; ⌘Z in the sheet still does afterwards. This is Hubble's own Clear all (host feature `module-spreadsheet-column-clear-v1`); on an earlier Hubble the Columns list keeps its Clear all columns row, which now asks first too.
 
 A unit in HD/SD mode has four channels and a unit in 4K/UHD mode has one. The FS-HDR name is the unit's own System Name and the input labels are its Channel Names, so they show on the unit as well.
 

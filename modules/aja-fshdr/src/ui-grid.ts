@@ -1,10 +1,11 @@
 import {
-  mountSpreadsheetControls, mountSpreadsheetColumnGroup, mountSpreadsheetColumnEditor, mountSpreadsheetColumnSearch, mountSpreadsheetSearch, spreadsheetColumnSectionsSupported,
+  mountSpreadsheetControls, mountSpreadsheetColumnGroup, mountSpreadsheetColumnEditor, mountSpreadsheetColumnSearch, mountSpreadsheetSearch, spreadsheetColumnClearSupported, spreadsheetColumnSectionsSupported,
   createSpreadsheetContextMenu, mountSpreadsheetReorder, mountSpreadsheetResize, mountSpreadsheetViewport,
   type SpreadsheetAddress, type SpreadsheetCell, type SpreadsheetControls, type SpreadsheetColumn, type SpreadsheetColumnGroup,
   type SpreadsheetEdit, type SpreadsheetReorderItem, type SpreadsheetColumnGroupControls, type SpreadsheetColumnEditorItem,
 } from '@hubble/module-sdk/spreadsheet-controls';
 import { mountSlider, type SliderControls, type SliderState } from '@hubble/module-sdk/slider-controls';
+import { confirm } from '@hubble/module-sdk/controls';
 import { activeKind, activeSheetId, clone, fieldById, groupById, groupsOf, isFlipped, isSimulated, masterRowId, masterSelection, modeLabel, modes, nameField, plannedMode, scopeOf, valueOf, viewChange, visibleFields, withColumnVisibility, withNoColumns, withSectionVisibility, withShownWhenCollapsed, type CellEdit, type Field, type SheetKind, type View } from './model.js';
 import { choicesOf, displayValue, isLive, labelFieldOf, masterRows, normalize, rowObservation, rowsFor, shownLabel, shownName, unitObservation, waitingLabel, type Row } from './rows.js';
 import { DraftStore } from './draft-store.js';
@@ -312,9 +313,28 @@ export async function createGrid(options: GridOptions) {
   const hasOptionalColumns = () => groups.some(g => !view().hiddenGroups?.includes(g.id));
   function setVisibility(changes: readonly { id: string; visible: boolean }[]) {
     const clearing = changes.find(change => change.id === clearAllId);
-    if (clearing) { if (clearing.visible) { columnEditor.refresh(); return; } layout(withNoColumns(view(), scope)); }
-    else layout(sections ? withSectionVisibility(view(), changes) : withColumnVisibility(view(), changes));
+    if (clearing) { columnEditor.refresh(); if (!clearing.visible) void askToClear(); return; }
+    layout(sections ? withSectionVisibility(view(), changes) : withColumnVisibility(view(), changes));
     followSelection();
+  }
+  /** Hides every optional column. Returns the Undo Hubble's toast offers: this step and no other. */
+  function clearAll() {
+    const before = store.undo.at(-1);
+    layout(withNoColumns(view(), scope)); followSelection();
+    const step = store.undo.at(-1);
+    if (!step || step === before) return undefined;
+    return () => {
+      if (store.undo.at(-1) === step) { store.history(false); followSelection(); return; }
+      // Something else was done since: put this tab's columns back as a step of its own.
+      const at = store.undo.lastIndexOf(step);
+      if (at < 0 || step.kind !== 'view' || (step.sheetId ?? activeSheetId(store.shown)) !== activeSheetId(store.shown)) return;
+      store.undo.splice(at, 1); layout(step.view); followSelection();
+    };
+  }
+  // An older Hubble has no Clear all of its own: its row in the list asks here first.
+  async function askToClear() {
+    const sure = await confirm({ title: 'Clear all columns?', message: 'Every column in the Columns list is hidden. Undo or ⌘Z in the sheet puts them back.', confirmLabel: 'Clear all', danger: true }).catch(() => true);
+    if (sure) clearAll();
   }
   function setVisible(id: string, visible: boolean) { setVisibility([{ id, visible }]); }
   function move(ids: readonly string[], beforeId: string | null, moveScope?: string) {
@@ -423,8 +443,11 @@ export async function createGrid(options: GridOptions) {
   // A Hubble with column sections gives each setting its own Show and When collapsed ticks,
   // and lists the ones a collapsed section tucks away. Older Hubbles get the plain menu.
   const sections = await spreadsheetColumnSectionsSupported().catch(() => false);
+  // A Hubble with its own Clear all columns asks, then offers Undo and ⌘Z. Older ones list a row here.
+  const ownClear = await spreadsheetColumnClearSupported().catch(() => false);
+  const clearRow = (): SpreadsheetColumnEditorItem[] => ownClear ? [] : [{ id: clearAllId, label: 'Clear all columns', visible: hasOptionalColumns() }];
   const sectionItems = (): SpreadsheetColumnEditorItem[] => [
-    { id: clearAllId, label: 'Clear all columns', visible: hasOptionalColumns() },
+    ...clearRow(),
     ...orderedGroups().map(id => {
       const group = groupById.get(id)!, off = !!view().hiddenGroups?.includes(id), kept = view().collapsed[id] ?? group.collapsed;
       return { id, label: group.label, expanded: !!view().expanded[id], fields: fieldsOfGroup(id).map(f => ({ id: f.id, label: f.label, visible: !off && !view().hidden.includes(f.id), shownWhenCollapsed: kept.includes(f.id) })) };
@@ -432,13 +455,14 @@ export async function createGrid(options: GridOptions) {
   ];
   // Every setting this tab can show, for the Columns menu and the column search alike.
   const columnItems = (): SpreadsheetColumnEditorItem[] => sections ? sectionItems() : legacyColumnItems();
-  const legacyColumnItems = (): SpreadsheetColumnEditorItem[] => { const visible = new Set(visibleFields({ ...view(), hiddenGroups: [] }, scope).map(f => f.id)); return [{ id: clearAllId, label: 'Clear all columns', visible: hasOptionalColumns() }, ...orderedGroups().map(id => ({ id, label: groupById.get(id)!.label, visible: !view().hiddenGroups?.includes(id), fields: fieldsOfGroup(id).map(f => ({ id: f.id, label: f.label, visible: !view().hiddenGroups?.includes(id) && visible.has(f.id) })) }))]; };
+  const legacyColumnItems = (): SpreadsheetColumnEditorItem[] => { const visible = new Set(visibleFields({ ...view(), hiddenGroups: [] }, scope).map(f => f.id)); return [...clearRow(), ...orderedGroups().map(id => ({ id, label: groupById.get(id)!.label, visible: !view().hiddenGroups?.includes(id), fields: fieldsOfGroup(id).map(f => ({ id: f.id, label: f.label, visible: !view().hiddenGroups?.includes(id) && visible.has(f.id) })) }))]; };
   const columnEditor = await mountSpreadsheetColumnEditor({
     root: options.columnEditor,
     getItems: columnItems,
     onVisibilityChange: setVisible,
     onVisibilityChanges: setVisibility,
     onMove(id, beforeId) { if (id === clearAllId) return; move([id], beforeId === clearAllId ? orderedGroups()[0]! : beforeId, fieldById.get(id)?.group ?? 'groups'); },
+    ...(ownClear ? { onClearAll: clearAll } : {}),
     ...(sections ? {
       onExpandedChange(groupId: string, expanded: boolean) { const next = clone(view()); next.expanded[groupId] = expanded; layout(next); followSelection(); },
       onShownWhenCollapsedChanges(changes: readonly { id: string; shownWhenCollapsed: boolean }[]) { layout(withShownWhenCollapsed(view(), changes)); followSelection(); },

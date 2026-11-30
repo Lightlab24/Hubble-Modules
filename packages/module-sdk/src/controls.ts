@@ -8,6 +8,8 @@ import type { ModuleTimecodeFrameRate } from "./timecode.js";
 export const MODULE_CONTROLS_FEATURE = "module-controls-v1";
 /** The one-line toolbar layout for a switch or a segmented control. */
 export const MODULE_CONTROLS_INLINE_FEATURE = "module-controls-inline-v1";
+/** A toast that offers Undo for five seconds, and takes ⌘Z while it shows. */
+export const MODULE_PAGE_TOAST_UNDO_FEATURE = "module-page-toast-undo-v1";
 
 /**
  * How a control sits beside its label. `stacked` is the form layout. `inline` puts the
@@ -210,6 +212,17 @@ export interface ToastOptions {
   readonly kind?: "success" | "failure" | undefined;
   readonly title: string;
   readonly message?: string | undefined;
+  /**
+   * Puts back what the page just did. The toast shows Undo and stays five seconds; while it
+   * shows, ⌘Z anywhere on the page outside typed text runs it too, once, ahead of a grid's
+   * own undo. Requires module-page-toast-undo-v1: check toastUndoSupported() first, because
+   * an older Hubble shows the toast without the button.
+   */
+  readonly undo?: (() => void) | undefined;
+}
+export interface ToastHandle {
+  /** Takes the toast away now. Its Undo no longer runs. */
+  dismiss(): void;
 }
 export interface ConfirmOptions {
   readonly title: string;
@@ -231,8 +244,9 @@ type Runtime = {
   mountXYPad(options: XYPadOptions): MountedControl;
   mountChoicePicker(options: ChoicePickerOptions): MountedControl;
   mountColorPicker(options: ColorPickerOptions): MountedControl;
-  showToast(options: ToastOptions): void;
+  showToast(options: ToastOptions): ToastHandle | void;
   confirm(options: ConfirmOptions): Promise<boolean>;
+  toastUndoSupported?: boolean;
 };
 let runtime: Promise<Runtime> | undefined;
 
@@ -326,8 +340,14 @@ export async function mountColorPicker(
   return (await loadRuntime()).mountColorPicker(options);
 }
 /** Hubble's fading toast, shown inside the page. */
-export async function showToast(options: ToastOptions): Promise<void> {
-  (await loadRuntime()).showToast(options);
+export async function showToast(options: ToastOptions): Promise<ToastHandle> {
+  const handle = (await loadRuntime()).showToast(options);
+  // An older Hubble returns nothing; its toast fades by itself.
+  return handle ?? { dismiss() {} };
+}
+/** Whether this Hubble's toast takes `undo` (module-page-toast-undo-v1). */
+export async function toastUndoSupported(): Promise<boolean> {
+  return (await loadRuntime()).toastUndoSupported === true;
 }
 /** Asks before a destructive command. Resolves true only from the confirm button. */
 export async function confirm(options: ConfirmOptions): Promise<boolean> {

@@ -21,6 +21,9 @@ export const MODULE_SPREADSHEET_SEARCH_FEATURE = "module-spreadsheet-search-v1";
 /** Undo and redo that Hubble keeps for a grid mounted with `history`. */
 export const MODULE_SPREADSHEET_HISTORY_FEATURE =
   "module-spreadsheet-history-v1";
+/** Clear all columns in the Columns menu: Hubble asks first, then offers Undo and ⌘Z. */
+export const MODULE_SPREADSHEET_COLUMN_CLEAR_FEATURE =
+  "module-spreadsheet-column-clear-v1";
 export const MODULE_SPREADSHEET_COLUMN_SECTIONS_FEATURE =
   "module-spreadsheet-column-sections-v1";
 export const MODULE_SPREADSHEET_TEXT_SIZE_FEATURE =
@@ -345,6 +348,7 @@ async function loadRuntime() {
       input: SpreadsheetReorderOptions,
     ) => SpreadsheetReorderControls;
     historySupported?: boolean;
+    columnClearSupported?: boolean;
   };
   try {
     runtime = await import(/* @vite-ignore */ url);
@@ -563,6 +567,11 @@ export function spreadsheetColumnsOnScreen(
   );
 }
 
+/** Whether this Hubble's Columns menu draws Clear all columns for `onClearAll`. */
+export async function spreadsheetColumnClearSupported(): Promise<boolean> {
+  const runtime = await loadRuntime();
+  return runtime.columnClearSupported === true;
+}
 /** Whether this Hubble's Columns editor has column sections. Older hosts show the plain editor. */
 export async function spreadsheetColumnSectionsSupported(): Promise<boolean> {
   const runtime = await loadRuntime();
@@ -588,6 +597,15 @@ export interface SpreadsheetColumnEditorOptions {
       readonly shownWhenCollapsed: boolean;
     }[],
   ): void;
+  /**
+   * Clear all columns, at the foot of the menu. Requires column-clear-v1: check
+   * spreadsheetColumnClearSupported() first, because an older Hubble draws no such row.
+   * Hubble asks before anything changes, then calls this to hide every column in the list.
+   * Return a function that puts them back as they were: Hubble's toast offers it as Undo
+   * for five seconds, and ⌘Z runs it while the toast shows. Keep the step in the page's
+   * own undo too, so a later ⌘Z in the grid still reaches it.
+   */
+  onClearAll?(): (() => void) | void;
 }
 /** A search field for the page's own toolbar. Requires column-search-v1. */
 export interface SpreadsheetColumnSearchOptions {

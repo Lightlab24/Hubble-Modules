@@ -427,6 +427,18 @@ Draw exactly what `spreadsheetColumnsOnScreen(items)` returns:
 Older hosts ignore the new fields and show the plain editor, so keep the
 module's own collapsed-field header until it requires this feature.
 
+### Clear all columns
+
+Require `module-spreadsheet-column-clear-v1` (check
+`spreadsheetColumnClearSupported()`) and pass `onClearAll()` to the Columns
+editor. Hubble draws **Clear all…** in the menu's top row, asks before anything
+changes, then calls `onClearAll()` to hide every column in the list. Return a
+function that puts them back as they were. Hubble's toast offers it as **Undo**
+for five seconds, and ⌘Z anywhere on the page outside typed text runs it while
+the toast shows. Keep the clear in the page's own undo too, so ⌘Z in the grid
+reaches it after the toast has gone. Don't list a "Clear all" row of your own
+on a Hubble that has this; an older one needs that row, with `confirm()` first.
+
 ### Search field
 
 Require `module-spreadsheet-search-v1` to mount the Button Matrix's search field

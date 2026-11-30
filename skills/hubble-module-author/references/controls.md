@@ -140,8 +140,11 @@ Every mount takes `root`, `label`, `getState`, an optional `className` and an op
   the state may then hold), `namedColors: [{ label, color }]` (at most 24 named chips,
   labels up to 32 characters) and `suggestions` (at most 32 colours under Suggested,
   most useful first). Invalid lists reject the mount.
-- `showToast({ kind?, title, message? })` shows Hubble's fading toast inside the page;
-  hover or focus pauses it, and the newest four stay. `confirm({ title, message?,
+- `showToast({ kind?, title, message?, undo? })` shows Hubble's fading toast inside the
+  page; hover or focus pauses it, and the newest four stay. It resolves to a handle whose
+  `dismiss()` takes the toast away. With `undo` (`module-page-toast-undo-v1`, check
+  `toastUndoSupported()`), the toast shows **Undo** and stays five seconds; while it shows,
+  ⌘Z on the page outside typed text runs `undo` once, ahead of a grid's own undo. `confirm({ title, message?,
 confirmLabel?, cancelLabel?, danger? })` resolves `true` only from the confirm
   button. Cancel has focus first and Escape cancels. Confirmations queue one at a time.
 
