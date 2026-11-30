@@ -226,6 +226,12 @@ if (window.parent !== window) {
       return tracked(client.call('camera-control-mutate', payload(value)));
     },
     subscribe(listener: (value: unknown) => void) { return client.subscribe(state => listener(state && typeof state === 'object' && !Array.isArray(state) ? state.values ?? {} : {})); },
+    /** Hubble keeps feedback defaults for Cyanview keys (module-feedback-defaults-v1); without it the section isn't shown. */
+    feedbackDefaultsAvailable: client.hostFeatures.includes('module-feedback-defaults-v1'),
+    feedbackDefaults: () => client.feedbackDefaults(),
+    onFeedbackDefaults: (listener: (value: unknown) => void) => client.onFeedbackDefaults(listener),
+    changeFeedbackDefaults: (changes: Parameters<typeof client.changeFeedbackDefaults>[0]) => client.changeFeedbackDefaults(changes),
+    editFeedbackDefault: (id: string, anchor: { left: number; top: number; width: number; height: number }) => client.editFeedbackDefault(id, anchor),
   };
   Reflect.set(globalThis, 'cyanviewModuleBridge', bridge);
   window.addEventListener('pagehide', () => client.dispose(), { once: true });

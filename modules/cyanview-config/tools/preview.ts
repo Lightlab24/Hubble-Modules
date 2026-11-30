@@ -8,6 +8,7 @@ import { FakeController, FakeRemiFleet, fixture } from '../test/helpers.js';
 import { broker, closeBrokers } from '../test/control-broker.js';
 import { CyanviewClient } from '../src/transport.js';
 import { RcpSession } from '../src/control/rcp-session.js';
+import { matrix as cyanviewMatrix } from '../src/control/matrix.js';
 
 let controller: FakeController, session: ReturnType<typeof fixture>, pingDelayMs = 0;
 let controllers: FakeController[] = [];
@@ -17,6 +18,47 @@ let releasePlanWrites: (() => void) | undefined;
 let planSaves = 0, planSavePending = 0;
 // What the page asked of its window, as Hubble would be asked: open-window and window-title requests, and saves of where the page is.
 let windowRequests: unknown[] = [], pageViewWrites = 0;
+// Feedback defaults as Hubble keeps them (module-feedback-defaults-v1), for pages opened with ?feedback.
+type PreviewFeedbackDefault = { id: string; actionType: string; name: string; looks: Record<string, Record<string, unknown>>; newKeys: boolean; keys: number };
+let feedbackDefaults: PreviewFeedbackDefault[] = [], feedbackEdits: unknown[] = [], nextFeedbackDefault = 1;
+const feedbackFace = (color: string) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="' + color + '"/></svg>');
+function feedbackDefaultsValue() {
+  const primary = cyanviewMatrix.fields.find(field => field.id === cyanviewMatrix.primaryField);
+  const actions = (primary?.choices ?? []).flatMap(choice => {
+    const actionType = String(choice.value);
+    const triggers = (cyanviewMatrix.triggers ?? []).filter(trigger => !trigger.when || trigger.when.every(condition => condition.field !== cyanviewMatrix.primaryField || condition.values.includes(actionType)));
+    if (!triggers.length) return [];
+    const own = feedbackDefaults.filter(entry => entry.actionType === actionType);
+    return [{
+      actionType, label: choice.label, keys: 3 + own.reduce((sum, entry) => sum + entry.keys, 0), ownKeys: 1, moduleKeys: 2, moduleFace: feedbackFace(triggers[0]!.color),
+      triggers: triggers.map(trigger => ({ id: trigger.id, label: trigger.label, part: trigger.part, color: trigger.color.toUpperCase(), ...(trigger.effect ? { effect: trigger.effect } : {}), ...(trigger.group ? { group: trigger.group } : {}) })),
+      defaults: own.map(entry => ({ id: entry.id, name: entry.name, looks: entry.looks, keys: entry.keys, newKeys: entry.newKeys, face: feedbackFace(String(entry.looks[triggers[0]!.id]?.color ?? triggers[0]!.color)) })),
+    }];
+  });
+  return { moduleLabel: 'Cyanview', actions };
+}
+function changeFeedbackDefaults(changes: any[]) {
+  const next = feedbackDefaults.map(entry => ({ ...entry })), added: string[] = [];
+  const named = (actionType: string, name: string, except?: string) => next.some(entry => entry.actionType === actionType && entry.id !== except && entry.name.toLowerCase() === name.toLowerCase());
+  const nameProblem = (name: string) => /^[A-Za-z_][A-Za-z0-9_]{0,39}$/.test(name) && !/^[A-Za-z]{1,3}[1-9][0-9]*$/.test(name) ? '' : 'Use letters, digits and _ with no spaces, starting with a letter';
+  for (const change of changes) {
+    if (change.kind === 'add') {
+      if (nameProblem(change.name)) throw new Error(nameProblem(change.name));
+      if (named(change.actionType, change.name)) throw new Error('Another default of this action is already called ' + change.name);
+      const id = 'fd-preview' + String(nextFeedbackDefault++).padStart(4, '0');
+      next.push({ id, actionType: change.actionType, name: change.name, looks: change.looks ?? {}, newKeys: false, keys: 0 }); added.push(id);
+    } else if (change.kind === 'rename') {
+      const entry = next.find(item => item.id === change.id);
+      if (!entry) throw new Error('No such default');
+      if (nameProblem(change.name)) throw new Error(nameProblem(change.name));
+      if (named(entry.actionType, change.name, entry.id)) throw new Error('Another default of this action is already called ' + change.name);
+      entry.name = change.name;
+    } else if (change.kind === 'remove') next.splice(next.findIndex(item => item.id === change.id) >>> 0, 1);
+    else if (change.kind === 'new-keys') for (const entry of next) if (entry.actionType === change.actionType) entry.newKeys = entry.id === change.id;
+  }
+  feedbackDefaults = next;
+  return { added };
+}
 // The addresses the page asked to open in a browser. The preview opens nothing.
 let openedPages: string[] = [], openPageError = '';
 // How long a live read's answer is held back after it is worked out, as when the page hears back late.
@@ -136,9 +178,10 @@ let port; window.addEventListener('message', event => {
   const frame=document.querySelector('iframe');if(event.source!==frame.contentWindow||event.data?.type!=='hubble.module.frontend.ready.v1')return;
   port?.close();const channel=new MessageChannel();port=channel.port1;
   port.onmessage=async event=>{const message=event.data;try{const response=await fetch('/__rpc',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(message)});const value=await response.json();port.postMessage(value.error?{type:'error',id:message.id,message:value.error}:{type:'result',id:message.id,value:value.result});}catch{port.postMessage({type:'error',id:message.id,message:'Preview bridge disconnected'});}};
-  port.start();frame.contentWindow.postMessage({type:'hubble.module.frontend.connect.v1',id:event.data.id,window:{view:new URLSearchParams(location.search).get('view'),canOpen:true}},'*',[channel.port2]);
+  port.start();frame.contentWindow.postMessage({type:'hubble.module.frontend.connect.v1',id:event.data.id,window:{view:new URLSearchParams(location.search).get('view'),canOpen:true},features:new URLSearchParams(location.search).has('feedback')?['module-feedback-defaults-v1']:[]},'*',[channel.port2]);
 });
 setInterval(async()=>{if(!port)return;try{const response=await fetch('/__state');port.postMessage({type:'state',value:await response.json()});}catch{}},200);
+let feedbackText='';setInterval(async()=>{if(!port||!new URLSearchParams(location.search).has('feedback'))return;try{const text=await(await fetch('/__feedback-defaults')).text();if(text!==feedbackText){feedbackText=text;port.postMessage({type:'feedback-defaults',value:JSON.parse(text)});}}catch{}},200);
 </script></html>`;
 /** The saved plan with the page told to show its own rows until it has saved some, and to send nothing. */
 async function fixturePlan() {
@@ -152,7 +195,7 @@ const server = createServer(async (request, response) => {
     if (request.method === 'POST') {
       const chunks: Buffer[] = []; for await (const chunk of request) chunks.push(Buffer.from(chunk));
       const input = JSON.parse(Buffer.concat(chunks).toString() || '{}');
-      if (url.pathname === '/__reset') { await reset(input.sample !== false && input.simulated !== true, input.remi === true, input.gateway === true, input.direct === true, input.extra === true, input.live === true, input.wan === true, input.reachAll === true, input.simulated === true, input.tour === true, input.defaults === true); send({ reset: true }); return; }
+      if (url.pathname === '/__reset') { feedbackDefaults = Array.isArray(input.feedbackDefaults) ? input.feedbackDefaults : []; feedbackEdits = []; await reset(input.sample !== false && input.simulated !== true, input.remi === true, input.gateway === true, input.direct === true, input.extra === true, input.live === true, input.wan === true, input.reachAll === true, input.simulated === true, input.tour === true, input.defaults === true); send({ reset: true }); return; }
       if (url.pathname === '/__load') {
         // A copy of a workspace's Cyanview documents, to see the page at a real setup's size and layout.
         // The worker restarts on them as a real one, not Simulated; every connection still reaches only
@@ -224,6 +267,9 @@ const server = createServer(async (request, response) => {
       }
       if (url.pathname !== '/__rpc') { send({ error: 'Unknown fixture route' }, 404); return; }
       // A page asks Hubble to open one of its parts in a window, or to rename its window. The preview notes it.
+      if (input.operation === 'feedback-defaults') { send({ result: feedbackDefaultsValue() }); return; }
+      if (input.operation === 'feedback-defaults-change') { try { send({ result: changeFeedbackDefaults(input.changes) }); } catch (error) { send({ error: error instanceof Error ? error.message : 'Not changed' }); } return; }
+      if (input.operation === 'feedback-defaults-edit') { feedbackEdits.push({ defaultId: input.defaultId, anchor: input.anchor }); send({ result: { applied: false } }); return; }
       if (input.operation === 'open-window' || input.operation === 'window-title') { windowRequests.push({ operation: input.operation, view: input.view, title: input.title }); send({ result: null }); return; }
       if (input.commandId === 'page-view' && input.value != null) pageViewWrites++;
       // Hubble passes a page only the commands its manifest declares, and so does the preview.
@@ -245,7 +291,8 @@ const server = createServer(async (request, response) => {
       if (statePaused) { response.writeHead(204); response.end(); return; }
       send(rendererState()); return;
     }
-    if (url.pathname === '/__inspect') { send({ planSaves, planSavePending, windowRequests, pageViewWrites, openedPages, opened: controllers.map(device => device.opened), openSockets: controllers.map(device => device.sockets.size), mqttConnections: mqtt.connections, actions: controller.actions, heldReplies: controller.heldActionReplies.length, config: controller.config, records: [...session.records], traces: session.traces, states: session.states.slice(-1), fleet:controllers.map(device=>({config:device.config,actions:device.actions})) }); return; }
+    if (url.pathname === '/__feedback-defaults') { send(feedbackDefaultsValue()); return; }
+    if (url.pathname === '/__inspect') { send({ feedbackDefaults, feedbackEdits, planSaves, planSavePending, windowRequests, pageViewWrites, openedPages, opened: controllers.map(device => device.opened), openSockets: controllers.map(device => device.sockets.size), mqttConnections: mqtt.connections, actions: controller.actions, heldReplies: controller.heldActionReplies.length, config: controller.config, records: [...session.records], traces: session.traces, states: session.states.slice(-1), fleet:controllers.map(device=>({config:device.config,actions:device.actions})) }); return; }
     if (url.pathname === '/') { response.writeHead(200, { 'Content-Type': 'text/html' }); response.end(html); return; }
     if (url.pathname === runtimePath) {
       response.writeHead(200, { 'Content-Type': 'text/javascript', 'Access-Control-Allow-Origin': '*' });

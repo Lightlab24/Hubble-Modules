@@ -110,6 +110,100 @@ export const ModuleFrontendValueSchema = z
     (value) => JSON.stringify(value).length <= 262_144,
     'Custom page payload exceeds 256K characters',
   )
+/**
+ * Feedback defaults (module-feedback-defaults-v1): named looks for the module's Matrix feedback
+ * triggers, saved by Hubble with the workspace and used by keys whose trigger cell names one, as
+ * in =Studio. A page lists them per action, renames, removes and adds them, picks the one new
+ * keys get, and asks Hubble to open its feedback editor on one.
+ */
+const FeedbackDefaultIdSchema = z.string().regex(/^fd-[a-z0-9]{6,32}$/u)
+const FeedbackDefaultNameSchema = z.string().min(1).max(40)
+const FeedbackColorSchema = z.string().regex(/^#[0-9A-Fa-f]{6}$/u)
+const FeedbackPartSchema = z.enum(['background', 'outline', 'bar'])
+const FeedbackMoveSchema = z.strictObject({
+  kind: z.enum(['blink', 'fade']),
+  cycleMs: z.int().min(200).max(10000),
+})
+/** One trigger's change from the module's look, as a key or a default saves it. */
+export const ModuleFeedbackLookSchema = z.strictObject({
+  off: z.literal(true).optional(),
+  part: FeedbackPartSchema.optional(),
+  color: FeedbackColorSchema.optional(),
+  effect: FeedbackMoveSchema.nullable().optional(),
+})
+export const ModuleFeedbackLooksSchema = z.record(Id, ModuleFeedbackLookSchema)
+/** A trigger of one action, in the module's order, highest priority first. */
+export const ModuleFeedbackDefaultsTriggerSchema = z.strictObject({
+  id: Id,
+  label: z.string().max(160),
+  part: FeedbackPartSchema,
+  color: FeedbackColorSchema,
+  effect: FeedbackMoveSchema.optional(),
+  group: z.strictObject({ id: Id, label: z.string().max(160) }).optional(),
+})
+export const ModuleFeedbackDefaultSchema = z.strictObject({
+  id: FeedbackDefaultIdSchema,
+  name: FeedbackDefaultNameSchema,
+  looks: ModuleFeedbackLooksSchema,
+  /** Keys whose trigger cell names it now. */
+  keys: z.int().min(0),
+  /** New keys of the action start with it. */
+  newKeys: z.boolean(),
+  /** A key drawn with these looks and every trigger on, as a data: URL for an <img>. */
+  face: z.string().max(65_536),
+})
+export const ModuleFeedbackDefaultsActionSchema = z.strictObject({
+  /** The action's value in the Matrix's primary field, such as select-camera. */
+  actionType: z.string().max(256),
+  label: z.string().max(160),
+  /** Keys of this action, those with looks of their own, and those on the module's own looks. */
+  keys: z.int().min(0),
+  ownKeys: z.int().min(0),
+  moduleKeys: z.int().min(0),
+  /** A key drawn with the module's own looks. */
+  moduleFace: z.string().max(65_536),
+  triggers: z.array(ModuleFeedbackDefaultsTriggerSchema).max(64),
+  defaults: z.array(ModuleFeedbackDefaultSchema).max(256),
+})
+export const ModuleFeedbackDefaultsSchema = z.strictObject({
+  /** What Hubble calls the module, for "Cyanview’s own". */
+  moduleLabel: z.string().max(160),
+  /** Each action of the module's Matrix that has triggers, in the Matrix's order. */
+  actions: z.array(ModuleFeedbackDefaultsActionSchema).max(128),
+})
+export type ModuleFeedbackDefaults = z.infer<typeof ModuleFeedbackDefaultsSchema>
+/** A change a page asks for. Several in one request are one step to undo. */
+export const ModuleFeedbackDefaultChangeSchema = z.discriminatedUnion('kind', [
+  /** A new default of an action, starting from the looks given, or the module's own. */
+  z.strictObject({
+    kind: z.literal('add'),
+    actionType: z.string().max(256),
+    name: FeedbackDefaultNameSchema,
+    looks: ModuleFeedbackLooksSchema.optional(),
+  }),
+  z.strictObject({
+    kind: z.literal('rename'),
+    id: FeedbackDefaultIdSchema,
+    name: FeedbackDefaultNameSchema,
+  }),
+  /** Keys that use it keep its looks as their own. */
+  z.strictObject({ kind: z.literal('remove'), id: FeedbackDefaultIdSchema }),
+  /** null gives new keys of the action the module's own looks. */
+  z.strictObject({
+    kind: z.literal('new-keys'),
+    actionType: z.string().max(256),
+    id: FeedbackDefaultIdSchema.nullable(),
+  }),
+])
+export type ModuleFeedbackDefaultChange = z.infer<typeof ModuleFeedbackDefaultChangeSchema>
+/** Where the page's control is, in the page's own CSS pixels, so Hubble's editor opens beside it. */
+const FrontendAnchorSchema = z.strictObject({
+  left: z.number().finite(),
+  top: z.number().finite(),
+  width: z.number().finite().min(0),
+  height: z.number().finite().min(0),
+})
+
 export const ModuleFrontendRequestSchema = z.discriminatedUnion('operation', [
   z.strictObject({
     id: Id,
@@ -143,6 +237,24 @@ export const ModuleFrontendRequestSchema = z.discriminatedUnion('operation', [
     operation: z.literal('window-title'),
     title: ModuleFrontendWindowTitleSchema,
   }),
+  /** Read the module's feedback defaults. Requires module-feedback-defaults-v1. */
+  z.strictObject({ id: Id, operation: z.literal('feedback-defaults') }),
+  /** Change them; resolves with the IDs of any added. Requires module-feedback-defaults-v1. */
+  z.strictObject({
+    id: Id,
+    operation: z.literal('feedback-defaults-change'),
+    changes: z.array(ModuleFeedbackDefaultChangeSchema).min(1).max(64),
+  }),
+  /**
+   * Open Hubble's feedback editor on one default's looks, beside `anchor`. Only in answer to a
+   * click or key press. Requires module-feedback-defaults-v1.
+   */
+  z.strictObject({
+    id: Id,
+    operation: z.literal('feedback-defaults-edit'),
+    defaultId: FeedbackDefaultIdSchema,
+    anchor: FrontendAnchorSchema,
+  }),
 ])
 export const ModuleFrontendReplySchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('result'), id: Id, value: ModuleFrontendValueSchema }),
@@ -151,6 +263,8 @@ export const ModuleFrontendReplySchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('closed'), message: z.string().max(1000) }),
   /** The module restarted under a page that stays open, and is answering again. */
   z.strictObject({ type: z.literal('restarted') }),
+  /** The feedback defaults changed, here or anywhere else. Requires module-feedback-defaults-v1. */
+  z.strictObject({ type: z.literal('feedback-defaults'), value: ModuleFeedbackDefaultsSchema }),
 ])
 export type ModuleFrontendSection = z.infer<typeof ModuleFrontendSectionSchema>
 export type ModuleFrontendValue = z.infer<typeof ModuleFrontendValueSchema>
@@ -209,7 +323,12 @@ export function connectModuleFrontend(
       source: unknown
       ports: readonly ModuleFrontendPort[]
     }) => {
-      const data = event.data as { type?: unknown; id?: unknown; window?: unknown } | null
+      const data = event.data as {
+        type?: unknown
+        id?: unknown
+        window?: unknown
+        features?: unknown
+      } | null
       if (
         event.source !== target.parent ||
         data?.type !== 'hubble.module.frontend.connect.v1' ||
@@ -222,7 +341,15 @@ export function connectModuleFrontend(
       finish()
       // A Hubble from before windows sends none: the page is whole and cannot open any.
       const shown = ModuleFrontendWindowSchema.safeParse(data.window)
-      resolve(createModuleFrontendClient(port, shown.success ? shown.data : undefined))
+      // A Hubble from before module-feedback-defaults-v1 sends no features.
+      const features = z.array(Id).max(256).safeParse(data.features)
+      resolve(
+        createModuleFrontendClient(
+          port,
+          shown.success ? shown.data : undefined,
+          features.success ? features.data : [],
+        ),
+      )
     }
     const ready = () => {
       target.parent.postMessage({ type: 'hubble.module.frontend.ready.v1', id: handshakeId }, '*')
@@ -245,6 +372,7 @@ export function createModuleFrontendClient(
     view: null,
     canOpen: false,
   },
+  hostFeatures: readonly string[] = [],
 ) {
   let sequence = 0
   let closed = false
@@ -258,6 +386,7 @@ export function createModuleFrontendClient(
   >()
   const listeners = new Set<(state: ModuleFrontendValue) => void>()
   const restartListeners = new Set<() => void>()
+  const feedbackDefaultsListeners = new Set<(value: ModuleFeedbackDefaults) => void>()
   let latest: ModuleFrontendValue | undefined
   const dispose = (message = 'Module page closed') => {
     if (closed) return
@@ -270,6 +399,7 @@ export function createModuleFrontendClient(
     pending.clear()
     listeners.clear()
     restartListeners.clear()
+    feedbackDefaultsListeners.clear()
     port.close()
   }
   const receive = (event: { data: unknown }) => {
@@ -289,6 +419,10 @@ export function createModuleFrontendClient(
       for (const listener of [...restartListeners]) listener()
       return
     }
+    if (reply.type === 'feedback-defaults') {
+      for (const listener of [...feedbackDefaultsListeners]) listener(reply.value)
+      return
+    }
     const item = pending.get(reply.id)
     if (!item) return
     pending.delete(reply.id)
@@ -304,7 +438,14 @@ export function createModuleFrontendClient(
       | { operation: 'call'; commandId: string; value: ModuleFrontendValue }
       | { operation: 'settings'; values: Record<string, ModuleFrontendValue> }
       | { operation: 'open-window'; view: string; title: string }
-      | { operation: 'window-title'; title: string },
+      | { operation: 'window-title'; title: string }
+      | { operation: 'feedback-defaults' }
+      | { operation: 'feedback-defaults-change'; changes: readonly ModuleFeedbackDefaultChange[] }
+      | {
+          operation: 'feedback-defaults-edit'
+          defaultId: string
+          anchor: { left: number; top: number; width: number; height: number }
+        },
   ) => {
     if (closed) return Promise.reject(new Error('Module page closed'))
     if (pending.size >= 32) return Promise.reject(new Error('Too many pending page requests'))
@@ -384,6 +525,54 @@ export function createModuleFrontendClient(
      */
     setWindowTitle: (title: string) =>
       request({ operation: 'window-title', title }).then(() => undefined),
+    /** The host features Hubble offers this page, such as module-feedback-defaults-v1. */
+    hostFeatures,
+    /**
+     * The module's feedback defaults, per action of its Matrix, with how many keys use each.
+     * Requires module-feedback-defaults-v1: check `hostFeatures` first, and leave the part of the
+     * page that shows them out on a Hubble without it.
+     */
+    feedbackDefaults: () =>
+      request({ operation: 'feedback-defaults' }).then((value) =>
+        ModuleFeedbackDefaultsSchema.parse(value),
+      ),
+    /** Called with the feedback defaults each time they change. Requires module-feedback-defaults-v1. */
+    onFeedbackDefaults(listener: (value: ModuleFeedbackDefaults) => void) {
+      if (closed) throw new Error('Module page closed')
+      feedbackDefaultsListeners.add(listener)
+      return () => {
+        feedbackDefaultsListeners.delete(listener)
+      }
+    },
+    /**
+     * Adds, renames or removes feedback defaults, or picks the one new keys get. The changes are
+     * one step to undo in Hubble. Resolves with the IDs of the defaults added, in order. Hubble
+     * refuses a name an action already has or that reads as a cell, such as R1. Requires
+     * module-feedback-defaults-v1.
+     */
+    changeFeedbackDefaults: (changes: readonly ModuleFeedbackDefaultChange[]) =>
+      request({ operation: 'feedback-defaults-change', changes }).then((value) =>
+        z.strictObject({ added: z.array(FeedbackDefaultIdSchema) }).parse(value),
+      ),
+    /**
+     * Opens Hubble's feedback editor on a default's looks, beside `anchor` (your page's CSS pixels,
+     * such as an element's getBoundingClientRect()). Resolves with whether the operator applied a
+     * change. Call it in answer to a click or key press. Requires module-feedback-defaults-v1.
+     */
+    editFeedbackDefault: (
+      defaultId: string,
+      anchor: { left: number; top: number; width: number; height: number },
+    ) =>
+      request({
+        operation: 'feedback-defaults-edit',
+        defaultId,
+        anchor: {
+          left: anchor.left,
+          top: anchor.top,
+          width: anchor.width,
+          height: anchor.height,
+        },
+      }).then((value) => z.strictObject({ applied: z.boolean() }).parse(value)),
     subscribe(listener: (state: ModuleFrontendValue) => void) {
       if (closed) throw new Error('Module page closed')
       listeners.add(listener)
