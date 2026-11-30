@@ -57,6 +57,42 @@ Status colours are not in this list. Keep a module's own red, amber and green.
   one. In a sheet cell, declare the column's `choices` and the shared sheet opens the same
   list.
 - **Focus.** Buttons, boxes and anything with `tabindex` get Hubble's focus outline.
+- **Highlighting.** A drag, a double-click or Select All never highlights the page's labels,
+  buttons and cells: only typing fields select by themselves. This is what stops a drag that
+  starts on a blank part of the page, or runs off a slider or a grid, from painting the whole
+  page blue.
+
+## Text a person copies out
+
+With highlighting off, the only read-only text that can still be selected is an error
+message in an element with `role="alert"`, which a person copies to ask for help. Everything
+else waits for the page to say so. Say so for every value a person may want to paste somewhere
+else: a serial number, a device ID, an address, a version, a path, a message a device sent
+back. Give that element `user-select: text`, or the class `hubble-copyable`:
+
+```html
+<td class="hubble-copyable">CY-RCP-46-197</td>
+```
+
+```css
+#error,
+.device-serial {
+  user-select: text;
+}
+```
+
+- Mark the value, not the box around it. A whole panel that can be highlighted brings the
+  blue sweep back inside that panel.
+- Leave labels, headings, buttons, tabs and status words unmarked.
+- Do not mark the cells of a sheet that uses the shared spreadsheet controls. A person copies
+  those with the sheet's own selection and Copy.
+- A value inside a button or a row that acts on a click cannot be both pressed and
+  highlighted. Show it again somewhere that does nothing on a click, or leave it unmarked.
+
+Both the class and the property do nothing on a Hubble that does not turn highlighting off,
+where everything can still be highlighted, so a page that marks its values needs no entry in
+`requires`. A page that wants all of its text highlighted as before sets
+`user-select: text` on its own root element.
 
 The rules for these have no weight of their own where they can, so a page's own rule for
 the same thing still wins. Remove the page's rule if Hubble's is what you want.
