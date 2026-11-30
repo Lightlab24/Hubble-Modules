@@ -492,3 +492,18 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 #cyanview-design .hc-feedback-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 #cyanview-design .hc-feedback-add .hc-cell-input { width: 220px; box-sizing: border-box; border: 1px solid var(--hc-line); border-radius: 5px; padding: 5px 8px; font-size: 13px; color: var(--hc-text); background: var(--hc-surface); }
 #cyanview-design .hc-feedback-add .hc-muted { font-size: 12px; }
+
+/* Text a person copies out: serials, addresses, firmware versions and what a device answered, where
+   they are plain text. Hubble's stylesheet turns highlighting off for the rest of the page. Cells of
+   the Devices, camera and Defaults sheets are left out: those copy with the sheet's own selection,
+   and so are the cells that hold only a tick box or a button. */
+#cyanview-design :is(
+  .hc-list-table td.hc-mono,
+  .hc-grid[data-device-sheet] tr.hc-device-found span.hc-mono,
+  .hc-results-table td:not(:first-child),
+  .hc-remi-catalog td:not(.hc-check, :last-child),
+  .hc-outside-grid td.hc-mono,
+  .hc-modal .hc-mono,
+  .hc-drawer .hc-mono,
+  .hc-toast
+) { -webkit-user-select: text; user-select: text; }

@@ -963,3 +963,16 @@ h1 {
   height: 20px;
   margin-right: -4px;
 }
+
+/* Text a person copies out: the project, timeline and clip, what the last run said, a still's
+   number and label, and a message when Resolve could not be read. Hubble's stylesheet turns
+   highlighting off for the rest of the page. */
+#context,
+.none.bad,
+.details p,
+.details li,
+.run-line b,
+.st-row span {
+  -webkit-user-select: text;
+  user-select: text;
+}

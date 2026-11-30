@@ -113,6 +113,10 @@ button.quiet.toggle[aria-pressed=true]{background:var(--hubble-selected,#373737)
 .color-row .band-ms[aria-invalid=true]{border-color:var(--ping-bad);outline:1px solid var(--ping-bad)}
 .color-actions{display:flex;gap:8px;margin-top:10px}
 .color-actions:has(.follow-alert[hidden]){display:none}
+/* Text a person copies out: the selected device's address and numbers, and a message when something
+   went wrong. Hubble's stylesheet turns highlighting off for the rest of the page; the sheet's cells
+   copy with the sheet's own selection. */
+#tl-sub,#tl-stats,#save-status[data-error=true],#loading{-webkit-user-select:text;user-select:text}
 .app-footer{display:flex;gap:14px;justify-content:space-between;align-items:center;min-height:34px;padding:8px 16px;border-top:1px solid var(--hubble-line,#3b3b3b);background:var(--hubble-bar,#171717);font-size:var(--hubble-control-text-size,11px);color:var(--hubble-text-secondary,#b2b2b2);white-space:nowrap}
 #save-status[data-error=true]{color:#f2aaa5}
 /* A narrow window shortens the line about data use; the save status stays whole up to 70% of the line. */

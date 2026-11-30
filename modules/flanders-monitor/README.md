@@ -1,6 +1,6 @@
 # Flanders
 
-Module ID `flanders-monitor`, version 0.3.0. Presses keys on Flanders Scientific (FSI) monitors from
+Module ID `flanders-monitor`, version 0.3.1. Presses keys on Flanders Scientific (FSI) monitors from
 Hubble buttons, the same keys FSI's "Flanders Controls" Stream Deck scripts press. It is a workspace
 module: add it once, and its **Flanders** page lists every monitor. It needs a Hubble with module
 windows (`module-page-windows-v1`); 0.2.1 is the last version for Hubble before that.

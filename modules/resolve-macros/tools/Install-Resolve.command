@@ -3,7 +3,7 @@ set -eu
 release_dir="${0:A:h}"
 runner_dir="$release_dir/Resolve/tools"
 if [[ -f "$release_dir/install-update.mjs" ]]; then runner_dir="$release_dir"; fi
-package="${1:-$release_dir/lightlab-resolve-1.2.6.hubble-module}"
+package="${1:-$release_dir/lightlab-resolve-1.2.7.hubble-module}"
 app="/Applications/Hubble.app/Contents"
 runtime="$app/MacOS/HubbleAgentNode"
 kit="$app/Library/HubbleAgent/modules/developer-kit.tar.gz"

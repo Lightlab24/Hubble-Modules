@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 
 const id = "lightlab-resolve";
-const version = "1.2.6";
+const version = "1.2.7";
 
 export async function installUpdate(archive, request, expectedWorkspace) {
   const digest = createHash("sha256").update(archive).digest("hex");
@@ -36,9 +36,9 @@ export async function installUpdate(archive, request, expectedWorkspace) {
     return item;
   }
   const previous = selection(original).binding;
-  if (!/^1\.(0\.[0-3]|1\.0|2\.[0-5])$/.test(previous.package.version) && previous.package.version !== version)
+  if (!/^1\.(0\.[0-3]|1\.0|2\.[0-6])$/.test(previous.package.version) && previous.package.version !== version)
     throw new Error(
-      "This installer updates Resolve 1.0.0 through 1.2.5, or verifies an existing 1.2.6 installation.",
+      "This installer updates Resolve 1.0.0 through 1.2.6, or verifies an existing 1.2.7 installation.",
     );
   let state = original;
   const installed = (s) =>

@@ -136,5 +136,10 @@ button[data-busy=true]::after{content:"";position:absolute;left:0;bottom:0;heigh
 .loading{position:absolute;inset:0;display:grid;place-content:center;background:var(--hubble-sheet,#111);color:var(--hubble-text-secondary,#999)}
 .empty{position:absolute;inset:70px 20px auto;max-width:460px;margin:auto;padding:28px;border:1px dashed var(--hubble-line-strong,#414141);border-radius:var(--hubble-radius-surface,8px);text-align:center;color:var(--hubble-text-secondary,#999);background:var(--hubble-bar,#171717)}
 .empty h2{margin:0 0 8px;font-size:15px;color:var(--hubble-text,#dedede)}.empty p{line-height:1.5;margin:0}
+/* Text a person copies out: an address, a name or a sender on the Tally sheet, and the lines that say
+   what the switcher and the listener reported. Hubble's stylesheet turns highlighting off for the
+   rest of the page. The switcher's device list is left out because a click there picks the device,
+   and the Routing sheet copies with its own selection. */
+#tally-grid td:not(.row-number,.lamp),#listener-text,#status-line,#link-text,#match-hint,#found-text,#link-note{-webkit-user-select:text;user-select:text}
 @media(max-width:900px){.setup{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
