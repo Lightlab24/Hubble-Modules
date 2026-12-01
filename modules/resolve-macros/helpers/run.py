@@ -7,7 +7,7 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
-from grade import LEVELS, Session, assign_group, find_node, key, nodes, replace_tree, set_lut, set_node, uid
+from grade import LEVELS, Session, assign_group, find_node, key, nodes, clear_lut, replace_tree, set_lut, set_node, switch_on, uid
 from settings import Problem, need, write_settings, write_settings_step
 
 
@@ -119,7 +119,13 @@ def perform(session, step, store, waiting=None):
                     raise WaitForEdit(waiting["message"], target.identity, "Check node and apply LUT")
                 raise WaitForEdit(f"{reason}In {target.title}, append a serial node and label it “{step['node']}”. "
                                   "Continue to apply the LUT to that node.", target.identity, "Check node and apply LUT")
-        return set_lut(session.project, target, index, step["lut"])
+        if kind == "lut" and step.get("removeLut") is True:
+            done = clear_lut(target, index)
+        else:
+            done = set_lut(session.project, target, index, step["lut"])
+        if kind == "lut" and step.get("nodeOn") is True:
+            done += " · " + switch_on(session, target, index)
+        return done
     need(kind == "stillNode", "Unknown macro step.")
     index = find_node(target.graph, step)
     family, album, label, album_object, _ = session.still(step)

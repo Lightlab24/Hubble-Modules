@@ -285,6 +285,26 @@ class MacroTests(unittest.TestCase):
         self.assertEqual(r["status"], "done", r); self.assertEqual(self.p.clip.layers[2].luts[2], "X.cube")
         rows = discover({"what": "nodes", "inline": True, "allGroups": True, "search": "look", "step": {"level": "auto", "node": "Look"}}, lambda: self.resolve)["rows"]
         self.assertEqual([(r["level"], r["layer"]) for r in rows], [("clip", 2)])
+    def test_none_removes_the_lut_and_node_on_switches_the_node_on(self):
+        graph = self.p.groups[0].post
+        graph.luts[2] = "Show.cube"; graph.states[2] = False
+        r = self.macro(step("lut", lut="", removeLut=True))
+        self.assertEqual(r["status"], "done", r); self.assertEqual(graph.luts[2], ""); self.assertFalse(graph.states[2])
+        r = self.macro(step("lut", lut="Show.cube", nodeOn=True))
+        self.assertEqual(r["status"], "done", r); self.assertEqual(graph.luts[2], "Show.cube"); self.assertTrue(graph.states[2])
+        graph.states[2] = False
+        r = self.macro(step("lut", lut="", removeLut=True, nodeOn=True))
+        self.assertEqual(r["status"], "done", r); self.assertEqual(graph.luts[2], ""); self.assertTrue(graph.states[2])
+    def test_none_stops_when_resolve_keeps_the_lut(self):
+        graph = self.p.groups[0].post
+        graph.luts[2] = "Show.cube"; graph.SetLUT = lambda i, path: True
+        r = self.macro(step("lut", lut="", removeLut=True))
+        self.assertEqual(r["status"], "error"); self.assertIn("still shows a LUT", r["message"])
+    def test_node_on_works_without_enabled_readback(self):
+        self.resolve.version = [21, 1, 1, 1, ""]; graph = self.p.groups[0].post
+        graph.states[2] = False; graph.GetNodeEnabled = None
+        r = self.macro(step("lut", lut="Show.cube", nodeOn=True))
+        self.assertEqual(r["status"], "done", r); self.assertTrue(graph.states[2])
     def test_context_reports_clip_layers_and_group(self):
         r = discover({"what": "context"}, lambda: self.resolve)
         self.assertEqual((r["clipLayers"], r["group"]), (2, self.p.groups[0].name))

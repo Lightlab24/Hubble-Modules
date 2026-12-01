@@ -636,18 +636,48 @@ function layerHint(step: Step) {
     });
   return hint;
 }
+const NO_LUT = "\u0000no-lut";
+const NO_LUT_LABEL = "None · remove the LUT";
 function lutPicker(step: Step) {
+  const luts = resolveChoices(
+    "luts",
+    () => ({}),
+    (r) => ({ value: r.lut, label: String(r.label).split("/").pop()!, ...(String(r.label).includes("/") ? { group: String(r.label).split("/").slice(0, -1).join(" / ") } : {}) }),
+    (q) => ({ value: q, label: "Use the path “" + q + "”" }),
+  );
+  // Only Apply LUT to node can take a LUT off; Add node with LUT always adds one.
+  const canRemove = step.kind === "lut";
   return picker(
     "LUT",
     "lut",
-    resolveChoices(
-      "luts",
-      () => ({}),
-      (r) => ({ value: r.lut, label: String(r.label).split("/").pop()!, ...(String(r.label).includes("/") ? { group: String(r.label).split("/").slice(0, -1).join(" / ") } : {}) }),
-      (q) => ({ value: q, label: "Use the path “" + q + "”" }),
-    ),
-    () => ({ value: String(step.lut), valueLabel: step.lut ? String(step.lut).split("/").pop() : "Choose a LUT" }),
-    (value) => edit(step, () => (step.lut = value), true),
+    !canRemove
+      ? luts
+      : async (query: string) => {
+          const none = { value: NO_LUT, label: NO_LUT_LABEL };
+          const q = query.trim().toLowerCase();
+          const offered = !q || "none remove the lut no lut".includes(q);
+          let rows: ChoicePickerChoice[] = [];
+          try {
+            rows = await luts(query);
+          } catch (e) {
+            // With Resolve away, None still works: it needs no LUT list.
+            if (!offered) throw e;
+          }
+          return offered ? [none, ...rows] : rows;
+        },
+    () =>
+      canRemove && step.removeLut
+        ? { value: NO_LUT, valueLabel: NO_LUT_LABEL }
+        : { value: String(step.lut), valueLabel: step.lut ? String(step.lut).split("/").pop() : "Choose a LUT" },
+    (value) =>
+      edit(
+        step,
+        () => {
+          if (canRemove) step.removeLut = value === NO_LUT;
+          step.lut = value === NO_LUT ? "" : value;
+        },
+        true,
+      ),
   );
 }
 function stillPicker(step: Step) {
@@ -688,7 +718,14 @@ function nodeFields(step: Step, body: HTMLElement) {
     );
     places();
   } else if (step.kind === "lut") {
-    body.append(field("Node", nodePicker(step)), field("LUT", lutPicker(step)));
+    body.append(
+      field("Node", nodePicker(step)),
+      field("LUT", lutPicker(step)),
+      field(
+        "Node on or off",
+        segmented("Node on or off", [["keep", "Leave it as it is"], ["on", "Turn it on"]], step.nodeOn ? "on" : "keep", (v) => edit(step, () => (step.nodeOn = v === "on"), true)),
+      ),
+    );
     places();
   } else if (step.kind === "addLut") {
     body.append(

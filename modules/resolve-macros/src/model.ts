@@ -98,7 +98,8 @@ export function defaults(kind: keyof typeof kinds): Step {
     case "switch":
       return { kind, ...graph, mode: "toggle" };
     case "lut":
-      return { kind, ...graph, lut: "" };
+      // removeLut takes the LUT off the node; nodeOn also switches the node on.
+      return { kind, ...graph, lut: "", removeLut: false, nodeOn: false };
     case "addLut":
       return { kind, ...graph, lut: "", uiMode: "auto" };
     case "stillNode":
@@ -207,7 +208,8 @@ export function validateStep(raw: unknown): Step {
           "timelineProfile",
           "outputProfile",
         ].includes(field) ||
-        (step.kind === "replace" && field === "node");
+        (step.kind === "replace" && field === "node") ||
+        (step.kind === "lut" && field === "lut" && input.removeLut === true);
       step[field] = validString(
         val,
         field,
@@ -218,6 +220,7 @@ export function validateStep(raw: unknown): Step {
     }
     step[field] = val;
   }
+  if (step.kind === "lut" && step.removeLut) step.lut = "";
   if ("level" in step)
     choice(
       step.level,
@@ -439,6 +442,8 @@ export function describeStep(s: Step, names: readonly string[] = []): string {
       ? { on: "On", off: "Off", toggle: "Toggle" }[s.mode as "on"]
       : s.kind === "replace" || s.kind === "stillNode"
         ? s.still || "Choose a still"
-        : String(s.lut).split("/").pop() || "Choose a LUT";
-  return [node, detail, where].filter(Boolean).join(" · ");
+        : s.removeLut
+          ? "No LUT"
+          : String(s.lut).split("/").pop() || "Choose a LUT";
+  return [node, detail, s.kind === "lut" && s.nodeOn ? "Node on" : "", where].filter(Boolean).join(" · ");
 }

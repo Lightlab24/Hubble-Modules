@@ -376,6 +376,21 @@ test("Add step offers the five API-only steps; the two on-screen steps are left 
   assert.equal(describeStep(saved), "Show print · Print.cube · Clip · Layer 1");
 });
 
+test("Apply LUT to node can remove the LUT and switch the node on; older saved steps change neither", () => {
+  const none = { ...defaults("lut"), node: "Output Lut", lut: "Left.cube", removeLut: true, nodeOn: true };
+  const saved = validateMacro(macro("n", "N", [none]), true).steps[0];
+  assert.equal(saved.lut, "");
+  assert.equal(stepProblem(saved), "");
+  assert.equal(describeStep(saved), "Output Lut · No LUT · Node on");
+  const unchosen = { ...defaults("lut"), node: "Output Lut" };
+  assert.equal(stepProblem(unchosen), "Choose a LUT");
+  const older = { kind: "lut" as const, level: "auto", group: "", layer: 1, node: "Output Lut", index: 0, lut: "A.cube" };
+  const opened = validateMacro(macro("o", "O", [older]), true).steps[0];
+  assert.equal(opened.removeLut, false);
+  assert.equal(opened.nodeOn, false);
+  assert.equal(describeStep(opened), "Output Lut · A.cube");
+});
+
 test("Change settings holds every project and timeline setting, and the four older steps open as it", () => {
   const step: Step = {
     ...defaults("settings"), width: 3840, height: 2160, outputProfile: "Rec.2100 HLG",

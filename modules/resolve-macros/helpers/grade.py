@@ -234,6 +234,22 @@ def set_lut(project, target, index, path):
     return f"{target.title} · node {index} · {actual}"
 
 
+def clear_lut(target, index):
+    """Takes the LUT off a node. Resolve 21.1 accepts an empty path for this (tested on real Resolve)."""
+    if target.graph.GetLUT(index):
+        need(target.graph.SetLUT(index, ""), f"Resolve would not remove the LUT from node {index} on {target.title}.")
+    need(target.graph.GetLUT(index) == "", f"Resolve still shows a LUT on node {index} on {target.title}.")
+    return f"{target.title} · node {index} · No LUT"
+
+
+def switch_on(session, target, index):
+    graph = target.graph
+    need(graph.SetNodeEnabled(index, True), f"Resolve would not switch node {index} on in {target.title}.")
+    if session.release >= (21, 2, 0):
+        need(graph.GetNodeEnabled(index) is True, "The node did not read back as on.")
+    return "Node on"
+
+
 def replace_tree(session, target, step, store):
     family, album_name, label, album, still = session.still(step)
     mode = step.get("keyframes", 0)
