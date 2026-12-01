@@ -508,4 +508,28 @@ class MacroTests(unittest.TestCase):
         self.assertEqual(r["status"],"done");self.assertEqual(self.p.groups[0].post.luts[2],'Film/A "1".cube')
 
 
+class LutFolderTests(unittest.TestCase):
+    def test_lists_luts_in_subfolders_of_resolves_custom_lut_folders(self):
+        import grade
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            own, custom, other = base / "LUT", base / "Shows", base / "Spare"
+            (own / "HDR").mkdir(parents=True); (custom / "NBC" / "Deep").mkdir(parents=True); other.mkdir()
+            (own / "HDR" / "nbc own.cube").write_text("x")
+            (custom / "NBC" / "Deep" / "NBC HLG.cube").write_text("x")
+            (custom / "NBC" / "nbc notes.txt").write_text("x")
+            (other / "nbc spare.3dl").write_text("x")
+            config = base / "config.dat"
+            config.write_text(f"Custom.LUT.Path.Count = 3\nCustom.LUT.Path.1 = {custom}\nCustom.LUT.Path.2 = {other}\n"
+                              f"Custom.LUT.Path.3 = {own}\nOther.Setting = 1\n")
+            with patch.object(grade, "LUT_ROOTS", (own, base / "missing")):
+                rows = list(grade.available_luts("nbc", config))
+            self.assertEqual([r["label"] for r in rows], ["HDR/nbc own.cube", "Shows/NBC/Deep/NBC HLG.cube", "Spare/nbc spare.3dl"])
+            self.assertEqual(rows[1]["lut"], str(custom / "NBC" / "Deep" / "NBC HLG.cube"))
+
+    def test_missing_resolve_preferences_lists_only_resolves_own_folders(self):
+        import grade
+        self.assertEqual(grade.custom_lut_roots("/nonexistent/config.dat"), [])
+
+
 if __name__=="__main__": unittest.main()

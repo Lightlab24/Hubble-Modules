@@ -9,6 +9,7 @@ from settings import Problem, need, positive, text
 LEVELS = {"pre": "Group Pre-Clip", "clip": "Clip", "post": "Group Post-Clip", "timeline": "Timeline"}
 LUT_ROOTS = (Path("/Library/Application Support/Blackmagic Design/DaVinci Resolve/LUT"),
              Path.home() / "Library/Application Support/Blackmagic Design/DaVinci Resolve/LUT")
+RESOLVE_CONFIG = Path.home() / "Library/Preferences/Blackmagic Design/DaVinci Resolve/config.dat"
 LUT_EXTENSIONS = {".cube", ".3dl", ".dat", ".ilut", ".olut", ".vlt", ".look", ".csp", ".mga", ".itx", ".lut", ".dctl"}
 
 
@@ -297,14 +298,40 @@ def assign_group(session, step):
     return f"{len(clips)} video clips in “{name}” · {changed} reassigned"
 
 
-def available_luts(search):
-    for root in LUT_ROOTS:
+def custom_lut_roots(config=None):
+    """The extra LUT folders set in Resolve's Preferences (General > LUT locations)."""
+    try:
+        lines = Path(config or RESOLVE_CONFIG).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    roots = []
+    for line in lines:
+        key, sep, value = line.partition("=")
+        key = key.strip()
+        if sep and key.startswith("Custom.LUT.Path.") and key.rsplit(".", 1)[1].isdigit() and value.strip():
+            roots.append(Path(value.strip()).expanduser())
+    return roots
+
+
+def lut_roots(config=None):
+    """(folder, label prefix) for every folder Resolve lists LUTs from: its own two, then the user's."""
+    seen, roots = set(), []
+    for root, prefix in [(r, "") for r in LUT_ROOTS] + [(r, r.name + "/") for r in custom_lut_roots(config)]:
+        key = os.path.realpath(root)
+        if key not in seen:
+            seen.add(key)
+            roots.append((root, prefix))
+    return roots
+
+
+def available_luts(search, config=None):
+    for root, prefix in lut_roots(config):
         if not root.is_dir():
             continue
         for directory, folders, filenames in os.walk(root):
             folders[:] = sorted(d for d in folders if not d.startswith("."))
             for name in sorted(filenames):
                 path = Path(directory) / name
-                relative = path.relative_to(root).as_posix()
+                relative = prefix + path.relative_to(root).as_posix()
                 if path.suffix.lower() in LUT_EXTENSIONS and search in relative.casefold():
                     yield {"label": relative, "lut": str(path)}
