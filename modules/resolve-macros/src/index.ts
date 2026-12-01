@@ -7,7 +7,7 @@ import {
 } from "@hubble/module-sdk";
 import type { ModuleFrontendValue } from "@hubble/module-sdk/frontend";
 import { editMacros, object, validateMacro, type Macro } from "./model.js";
-import { boundLayer, clipLayers, layerChoice, readLayerView, unknownLayer, type ClipLayer, type LayerView } from "./clip-layers.js";
+import { boundLayer, clipLayers, readLayerView, unknownLayer, type ClipLayer, type LayerView } from "./clip-layers.js";
 
 function selected(fields: ModuleValues) {
   return String(object(fields.values)["module.macro"] || fields.macroId || "");
@@ -40,6 +40,11 @@ export default {
       for (const sub of subscriptions) {
         const id = selected(sub.fields),
           macro = saved.find((m) => m.id === id);
+        if (!id) {
+          // No macro chosen yet: nothing to show and nothing wrong.
+          context.publishFeedback({ ...sub, observedAt: new Date().toISOString(), state: "inactive", appearance: {} });
+          continue;
+        }
         const layer = boundLayer(id);
         if (layer) {
           const active = layers.active === layer;
@@ -224,12 +229,12 @@ export default {
         if (q.provider !== "macros")
           throw new Error("Unknown choice provider.");
         await read(signal);
-        const rev = "clip-layers:" + (revision || "initial");
+        const rev = "macros:" + (revision || "initial");
         const offset = q.cursor === null ? 0 : Number(q.cursor);
-        const choices = [
-          ...saved.map(m => ({ id: m.id, label: m.name })),
-          ...clipLayers.map(layer => ({ id: layerChoice(layer), label: "Clip - " + layer, group: "Clip layers" })),
-        ].filter(item => item.label.toLowerCase().includes(q.search.toLowerCase()))
+        // Only the macros saved on the Resolve page. Clip - IDT and Clip - ADJ are no longer
+        // offered; a button saved with one by 1.2.9 or earlier still runs it.
+        const choices = saved.map(m => ({ id: m.id, label: m.name }))
+          .filter(item => item.label.toLowerCase().includes(q.search.toLowerCase()))
           .sort((a, b) => a.label.localeCompare(b.label));
         if (
           !Number.isSafeInteger(offset) ||

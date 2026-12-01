@@ -189,15 +189,43 @@ test("save, search by name in Resolve column, rename and execute permanent ID", 
   assert.equal(h.calls.length, 2);
   await h.instance.dispose();
 });
-test("layer keys are immediately available, follow Resolve, and require matching graph readback", async () => {
+test("the Macro list offers only saved macros", async () => {
   const h = fixture();
   await h.instance.start();
   try {
     const q = ModuleChoiceQuerySchema.parse({
-      version: 2, provider: "macros", draft: {}, search: "Clip -", cursor: null, limit: 12, requestRevision: 0,
+      version: 2, provider: "macros", draft: {}, search: "", cursor: null, limit: 12, requestRevision: 0,
     });
-    const choices = await h.instance.discoverChoices!(q, h.execution());
-    assert.deepEqual(choices.choices.map(c => c.label), ["Clip - ADJ", "Clip - IDT"]);
+    assert.deepEqual((await h.instance.discoverChoices!(q, h.execution())).choices, []);
+    await h.page("save", { macro: macro("hlg", "HLG") });
+    await h.page("save", { macro: macro("709", "709") });
+    const all = ModuleChoicePageSchema.parse(await h.instance.discoverChoices!(q, h.execution()));
+    assert.deepEqual(all.choices, [{ id: "709", label: "709" }, { id: "hlg", label: "HLG" }]);
+    const clip = await h.instance.discoverChoices!({ ...q, search: "Clip" }, h.execution());
+    assert.deepEqual(clip.choices, []);
+  } finally { await h.instance.dispose(); }
+});
+test("a row with no macro is not flagged, shows nothing and runs nothing", async () => {
+  const h = fixture();
+  await h.instance.start();
+  try {
+    // Hubble keeps a row with no macro unpublished, so a press runs nothing, and doesn't flag it.
+    const field = manifest.matrix!.fields.find(f => f.id === "module.macro")!;
+    assert.deepEqual([field.required, field.showIncompleteWarning], [true, false]);
+    assert.ok(manifest.host.requiredFeatures!.includes("module-matrix-quiet-incomplete-v1"));
+    for (const values of [{ "module.macro": "" }, {}] as Record<string, string>[]) {
+      await h.instance.subscribeFeedback!([{ id: "macro-result", fields: { values } }], h.execution());
+      const shown = object(h.feedback.at(-1));
+      assert.equal(shown.state, "inactive");
+      assert.deepEqual(shown.appearance, {});
+    }
+    assert.equal(h.calls.length, 0);
+  } finally { await h.instance.dispose(); }
+});
+test("a button saved with a clip layer still shows it, follows Resolve, and requires matching graph readback", async () => {
+  const h = fixture();
+  await h.instance.start();
+  try {
     const fields = (layer: string) => ({ values: { "module.macro": "clip-layer:" + layer } });
     await h.instance.subscribeFeedback!(["IDT", "ADJ"].map(layer => ({
       id: "macro-result", fields: fields(layer),

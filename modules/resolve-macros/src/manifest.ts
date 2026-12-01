@@ -29,6 +29,7 @@ export default defineModuleManifest({
       "module-controls-v1",
       "module-documents-v1",
       "module-matrix-v1",
+      "module-matrix-quiet-incomplete-v1",
       "module-feedback-observers-v1",
       "module-fields-v2",
       "module-choices-v2",
@@ -86,6 +87,8 @@ export default defineModuleManifest({
         label: "Macro",
         type: "text",
         required: true,
+        // A row with no macro yet is fine: Hubble doesn't flag it, and a press runs nothing.
+        showIncompleteWarning: false,
         default: "",
         choiceProvider: "macros",
         fill: "copy",

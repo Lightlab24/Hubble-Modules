@@ -5,7 +5,7 @@ Resolve is a Hubble workspace module for building named, ordered DaVinci Resolve
 ## Install and bind a button
 
 1. On the service Mac, open DaVinci Resolve Studio. Under **Preferences → System → General**, set **External scripting using** to **Local**. Open the project and timeline you want to control.
-2. To update an enabled copy, unzip the release and run **Install-Resolve.command** on the service Mac with your workspace active. For a first installation, choose **Add module → Import a module file** in Hubble, select **lightlab-resolve-1.2.9.hubble-module**, then enable **Resolve** for your workspace.
+2. To update an enabled copy, unzip the release and run **Install-Resolve.command** on the service Mac with your workspace active. For a first installation, choose **Add module → Import a module file** in Hubble, select **lightlab-resolve-1.2.10.hubble-module**, then enable **Resolve** for your workspace.
 3. Open **Resolve** in Hubble. The lamp at the top right shows the project, timeline and playhead clip, and updates by itself.
 4. Press **+** beside **Macros**, type a name, and choose **Add step**. Every edit is saved as you make it; **Saved** beside the name says so.
 5. In the Button Matrix, add a **Resolve** action column and choose the macro in a button's row. A binding stores the macro's permanent ID, so it follows renames.
@@ -46,9 +46,11 @@ Resolve only takes some settings under some color science: tone mapping and work
 
 Settings are written in this order: resolution, color science, added settings in the order listed, then color spaces. Macros saved with the four older steps (Change resolution, Set color space and gamma, Change color setting, Use project settings on timeline) keep running and open as Change settings.
 
-### Clip layer buttons
+### Resolve Button Matrix column
 
-In a Resolve Button Matrix column, **Clip - IDT** and **Clip - ADJ** show that clip layer on Resolve's Color page and light while it is showing. They need Accessibility allowed for Hubble on the service Mac and the Color page's Nodes panel open.
+The **Macro** list offers only the macros saved on the Resolve page. A row with no macro chosen is not flagged, and pressing it runs nothing.
+
+Before 1.2.10 the list also offered **Clip - IDT** and **Clip - ADJ**, which show that clip layer on Resolve's Color page. A button saved with one of them still does that and lights while the layer is showing. It needs Accessibility allowed for Hubble on the service Mac and the Color page's Nodes panel open.
 
 ## Run behavior
 
