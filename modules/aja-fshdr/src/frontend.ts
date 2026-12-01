@@ -13,6 +13,21 @@ const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElem
 const errorBox = el('error'), saveStatus = el<HTMLOutputElement>('save-status'), pendingStatus = el('pending-status');
 const dialog = el<HTMLDialogElement>('unit-dialog'), form = el<HTMLFormElement>('unit-form');
 const input = (id: string) => el<HTMLInputElement>(id);
+// The page is drawn again on every update from the units. Writing text again, even the same text, replaces it,
+// which drops a highlight on it: so text is written only where it differs from what is drawn.
+const setText = (node: Element, value: string) => { if (node.textContent !== value) node.textContent = value; };
+/** Makes `drawn` hold what `wanted` holds (elements without attributes), leaving alone every text that is already right. */
+function keepDrawn(drawn: Element, wanted: Element) {
+  const next = [...wanted.childNodes]; let index = 0;
+  for (; index < next.length; index++) {
+    const now = drawn.childNodes[index], other = next[index]!;
+    if (!now || now.nodeName !== other.nodeName) break;
+    if (now instanceof Element) keepDrawn(now, other as Element);
+    else if (now.nodeValue !== other.nodeValue) now.nodeValue = other.nodeValue;
+  }
+  while (drawn.childNodes.length > index) drawn.lastChild!.remove();
+  drawn.append(...next.slice(index));
+}
 const kinds: SheetKind[] = ['setup', 'master', 'channels'];
 let active: SpreadsheetAddress | undefined, observed: Observed = { units: {}, rows: {}, choiceSets: [] }, busy = false;
 // Per row: settings not yet handed to the worker, so Cancel can still take them back.
@@ -103,25 +118,25 @@ try {
     const auto = autoSendOn(doc());
     el('send-manual').setAttribute('aria-pressed', String(!auto)); el('send-auto').setAttribute('aria-pressed', String(auto));
     const sendable = readyToSend(), sendBar = el<HTMLButtonElement>('send-all-bar');
-    sendBar.disabled = sendBlocked() || sendable === 0; el('send-all-bar-count').textContent = String(sendable); el('send-all-bar-count').hidden = sendable === 0;
+    sendBar.disabled = sendBlocked() || sendable === 0; setText(el('send-all-bar-count'), String(sendable)); el('send-all-bar-count').hidden = sendable === 0;
     sendBar.title = sendable ? 'Send ' + sendable + ' staged setting' + (sendable === 1 ? '' : 's') + ' to the FS-HDRs that are live' : 'Nothing is waiting to send to a live FS-HDR';
     const units = doc().units, simulatedCount = units.filter(unit => isSimulatedLive(observed, unit)).length, liveCount = units.filter(unit => isLive(observed, unit)).length - simulatedCount;
     const states = [liveCount ? liveCount + ' live' : '', simulatedCount ? simulatedCount + ' simulated' : ''].filter(Boolean).join(' · ');
-    el('fleet-status').textContent = units.length + ' unit' + (units.length === 1 ? '' : 's') + ' / ' + (states || 'offline');
+    setText(el('fleet-status'), units.length + ' unit' + (units.length === 1 ? '' : 's') + ' / ' + (states || 'offline'));
     el('fleet-status').parentElement!.dataset.ready = String(liveCount + simulatedCount > 0);
     const unitCount = input('unit-count'); if (document.activeElement !== unitCount) unitCount.value = String(units.length);
-    el<HTMLButtonElement>('refresh-units').disabled = busy || !units.some(unit => hostOf(unit) || isSimulated(unit)); el('refresh-label').textContent = busy ? 'Working…' : 'Refresh all';
-    el('pending-count').textContent = String(all); el('pending-count').hidden = all === 0; el('pending-toggle').dataset.pending = String(all > 0);
+    el<HTMLButtonElement>('refresh-units').disabled = busy || !units.some(unit => hostOf(unit) || isSimulated(unit)); setText(el('refresh-label'), busy ? 'Working…' : 'Refresh all');
+    setText(el('pending-count'), String(all)); el('pending-count').hidden = all === 0; el('pending-toggle').dataset.pending = String(all > 0);
     if (kind === 'master') {
       const channels = rowsFor(doc(), observed, 'channels').filter(row => row.kind === 'channel'), editing = masterRows(doc(), observed).length;
-      el('master-summary').textContent = 'Editing ' + editing + ' of ' + channels.length + ' channel' + (channels.length === 1 ? '' : 's');
+      setText(el('master-summary'), 'Editing ' + editing + ' of ' + channels.length + ' channel' + (channels.length === 1 ? '' : 's'));
       el<HTMLButtonElement>('master-all').disabled = editing === channels.length; el<HTMLButtonElement>('master-none').disabled = editing === 0;
     }
-    saveStatus.textContent = store.error || (store.pending.length ? 'Saving…' : store.invalid.size ? 'Correct the highlighted draft' : 'Workspace saved');
+    setText(saveStatus, store.error || (store.pending.length ? 'Saving…' : store.invalid.size ? 'Correct the highlighted draft' : 'Workspace saved'));
     saveStatus.dataset.error = String(!!store.error || store.invalid.size > 0);
     const waiting = all - staged.reduce((n, rowId) => n + (rowLive(rowId) ? pending(rowId).length : 0), 0), plural = (n: number, word: string) => n + ' ' + word + (n === 1 ? '' : 's');
-    pendingStatus.textContent = inFlight ? inFlight + ' sending · ' + Math.max(0, all - inFlight) + ' pending' : !all ? 'No changes pending' : !waiting ? plural(all, 'change') + ' pending'
-      : (all > waiting ? plural(all - waiting, 'change') + ' ready · ' : '') + plural(waiting, 'preset') + ' waiting';
+    setText(pendingStatus, inFlight ? inFlight + ' sending · ' + Math.max(0, all - inFlight) + ' pending' : !all ? 'No changes pending' : !waiting ? plural(all, 'change') + ' pending'
+      : (all > waiting ? plural(all - waiting, 'change') + ' ready · ' : '') + plural(waiting, 'preset') + ' waiting');
     pendingStatus.dataset.pending = String(all > 0);
     el('empty').hidden = units.length > 0 || shownKind === 'gone';
     nameWindow();
@@ -131,12 +146,14 @@ try {
   }
   // The plan keeps the last name and mode each unit reported.
   const adoptNames = () => takeReported(store, () => reportedEdits(doc(), observed));
-  function renderDetails() {
-    const panel = el('detail-content'); panel.replaceChildren();
+  // Built off the page, then only what differs from what is drawn is written.
+  function renderDetails() { keepDrawn(el('detail-content'), detailContent()); }
+  function detailContent() {
+    const panel = document.createElement('div');
     const field = active && (active.columnId === 'unit-name' ? nameField : fieldById.get(active.columnId)), unit = active && unitOf(active.rowId);
-    if (!active || !field || !unit) { panel.textContent = 'Select a setting to see what the unit has and what is staged.'; return; }
+    if (!active || !field || !unit) { panel.textContent = 'Select a setting to see what the unit has and what is staged.'; return panel; }
     const seen = seenRow(active.rowId), limits = seen?.limits[field.id], staged = valueOf(doc(), active.rowId, field.id);
-    if (!seen) { panel.textContent = 'This FS-HDR isn’t live.'; return; }
+    if (!seen) { panel.textContent = 'This FS-HDR isn’t live.'; return panel; }
     const heading = document.createElement('h3'); heading.textContent = field.label; panel.append(heading);
     const dl = document.createElement('dl');
     const range = limits?.min !== undefined && limits.max !== undefined ? limits.min + ' to ' + limits.max + (limits.units ? ' ' + limits.units : '') + (limits.step ? ', steps of ' + limits.step : '') : limits?.maxLength !== undefined ? (limits.minLength ?? 0) + ' to ' + limits.maxLength + ' characters' : '';
@@ -145,6 +162,7 @@ try {
     }
     panel.append(dl);
     for (const note of [seen?.locked[field.id], seen?.errors[field.id]]) if (note) { const p = document.createElement('p'); p.textContent = note; panel.append(p); }
+    return panel;
   }
   const groupNodes = new Map<string, { root: HTMLElement; name: HTMLElement; detail: HTMLElement; send: HTMLButtonElement; cancel: HTMLButtonElement }>();
   const itemNodes = new Map<string, { root: HTMLElement; setting: HTMLElement; change: HTMLElement; status: HTMLElement; cancel: HTMLButtonElement }>();
@@ -174,15 +192,15 @@ try {
       total += waiting.length; if (online) ready += waiting.length; groupsSeen.add(rowId);
       const group = pendingGroup(rowId); nodes.push(group.root);
       const where = isLive(observed, unit) ? (unitObservation(observed, unit)?.simulated ? 'Simulated' : 'Live') : waitingLabel(observed, unit);
-      group.name.textContent = name; group.detail.textContent = (hostOf(unit) && !isSimulated(unit) ? hostOf(unit) + ' · ' : '') + where;
+      setText(group.name, name); setText(group.detail, (hostOf(unit) && !isSimulated(unit) ? hostOf(unit) + ' · ' : '') + where);
       group.send.disabled = blocked || !online; group.send.setAttribute('aria-label', 'Send all changes to ' + name); group.cancel.setAttribute('aria-label', 'Cancel all changes for ' + name);
       for (const field of waiting) {
         const key = rowId + '/' + field.id, item = pendingItem(rowId, field.id), sending = !!raw?.sending.includes(field.id);
         items.add(key); nodes.push(item.root);
         const queued = !!unsent.get(rowId)?.some(entry => entry.id === field.id) || !!raw?.queued.includes(field.id), failure = raw?.errors[field.id], current = seen?.values[field.id];
-        item.setting.textContent = field.label; item.change.textContent = (current ? displayValue(observed, seen, field, current) : online ? '(empty)' : '—') + ' → ' + displayValue(observed, seen, field, valueOf(doc(), rowId, field.id));
+        setText(item.setting, field.label); setText(item.change, (current ? displayValue(observed, seen, field, current) : online ? '(empty)' : '—') + ' → ' + displayValue(observed, seen, field, valueOf(doc(), rowId, field.id)));
         // A unit that is live but in the other mode doesn't have this channel. Anything else waits for its unit to connect.
-        item.status.textContent = sending ? 'Sending…' : queued ? 'Queued' : failure ?? (online ? '' : isLive(observed, unit) ? 'Not on this FS-HDR in ' + (unitObservation(observed, unit)?.mode ?? 'its mode') : sendsAfter(observed, unit));
+        setText(item.status, sending ? 'Sending…' : queued ? 'Queued' : failure ?? (online ? '' : isLive(observed, unit) ? 'Not on this FS-HDR in ' + (unitObservation(observed, unit)?.mode ?? 'its mode') : sendsAfter(observed, unit)));
         item.status.dataset.kind = sending || queued ? 'active' : failure ? 'failed' : online ? '' : 'offline';
         item.cancel.disabled = sending; item.cancel.setAttribute('aria-label', 'Cancel ' + field.label + ' for ' + name);
       }
@@ -191,9 +209,9 @@ try {
     for (const [key, node] of itemNodes) if (!items.has(key)) { node.root.remove(); itemNodes.delete(key); }
     nodes.forEach((node, index) => { if (list.children[index] !== node) list.insertBefore(node, list.children[index] ?? null); });
     const presets = total - ready, plural = (n: number, word: string) => n + ' ' + word + (n === 1 ? '' : 's');
-    el('pending-summary').textContent = !total ? 'Nothing is waiting to send.' : (presets ? (ready ? plural(ready, 'setting') + ' ready to send. ' : '') + plural(presets, 'preset') + ' wait' + (presets === 1 ? 's' : '') + ' for an FS-HDR to connect, then go with Send. ' : plural(total, 'setting') + ' waiting. ')
-      + (autoSendOn(doc()) ? 'New edits send as you commit them. These stay here until you press Send.' : ready && !presets ? 'Nothing goes to an FS-HDR until you press Send.' : '');
-    const all = el<HTMLButtonElement>('send-all'); all.textContent = ready ? 'Send all (' + ready + ')' : 'Send all'; all.disabled = blocked || ready === 0;
+    setText(el('pending-summary'), (!total ? 'Nothing is waiting to send.' : (presets ? (ready ? plural(ready, 'setting') + ' ready to send. ' : '') + plural(presets, 'preset') + ' wait' + (presets === 1 ? 's' : '') + ' for an FS-HDR to connect, then go with Send. ' : plural(total, 'setting') + ' waiting. ')
+      + (autoSendOn(doc()) ? 'New edits send as you commit them. These stay here until you press Send.' : ready && !presets ? 'Nothing goes to an FS-HDR until you press Send.' : '')));
+    const all = el<HTMLButtonElement>('send-all'); setText(all, ready ? 'Send all (' + ready + ')' : 'Send all'); all.disabled = blocked || ready === 0;
     el<HTMLButtonElement>('cancel-all').disabled = total === 0;
   }
   function togglePending(open: boolean) { const pane = el('pending-sends'); pane.hidden = !open; el('pending-toggle').setAttribute('aria-expanded', String(open)); if (open) renderPending(); }

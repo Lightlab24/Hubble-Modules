@@ -74,6 +74,13 @@ function toast(kind: "failure" | "success", title: string) {
   void showToast({ kind, title }).catch(() => undefined);
 }
 const text = (error: unknown, fallback: string) => (error instanceof Error && error.message ? error.message : fallback);
+/**
+ * Writes text only where it differs from what is drawn. Writing the same text again still
+ * replaces it, which drops a highlight on it, and tally redraws the page every second.
+ */
+const setText = (node: HTMLElement, value: string) => {
+  if (node.textContent !== value) node.textContent = value;
+};
 const cell = (value: string, className = "") => {
   const td = document.createElement("td");
   td.textContent = value;
@@ -150,18 +157,20 @@ try {
     const fresh = [...rows.values()].some((row) => row.fresh);
     const where = `${receiver.transport.toUpperCase()} ${receiver.port} · TSL ${receiver.protocol}`;
     el("listener").dataset.tone = listener.phase === "error" ? "bad" : listener.phase === "listening" && fresh ? "ok" : "idle";
-    el("listener-text").textContent =
+    setText(
+      el("listener-text"),
       listener.phase === "error"
         ? `Not listening · ${listenerProblem({ error: listener.error, bindAddress: saved.bindAddress, port: saved.port, localAddresses })}`
         : listener.phase !== "listening"
           ? "Not listening"
-          : `${fresh ? "Receiving" : "Listening"} · ${where}`;
+          : `${fresh ? "Receiving" : "Listening"} · ${where}`,
+    );
     const tally = listener.lastPacketAt
       ? `Last tally ${clock(listener.lastPacketAt)} from ${listener.lastSender ?? "the switcher"}`
       : "No tally received yet";
-    el("status-line").textContent = note ? `${note} · ${tally}` : tally;
+    setText(el("status-line"), note ? `${note} · ${tally}` : tally);
     el("status-line").dataset.error = String(noteIsError);
-    el("packets").textContent = `Invalid packets ${listener.invalidPackets}`;
+    setText(el("packets"), `Invalid packets ${listener.invalidPackets}`);
   };
   const say = (message: string, error = false) => {
     note = message;
@@ -180,17 +189,17 @@ try {
   const paint = (row: HTMLTableRowElement, item: TallyRow, index: number) => {
     row.dataset.stale = String(!item.fresh);
     const cells = row.cells;
-    cells[0]!.textContent = String(index + 1);
-    cells[1]!.textContent = String(item.address);
-    cells[2]!.textContent = item.label || "Unnamed";
+    setText(cells[0]!, String(index + 1));
+    setText(cells[1]!, String(item.address));
+    setText(cells[2]!, item.label || "Unnamed");
     for (let lamp = 0; lamp < lampCount; lamp++) {
       const value = item.lamps[lamp] ?? 0;
       const target = cells[3 + lamp]!;
       // A stale address is unknown, never Off.
-      target.textContent = !item.fresh ? "Unknown" : five ? (WORDS[value] ?? "Off") : value ? "On" : "Off";
+      setText(target, !item.fresh ? "Unknown" : five ? (WORDS[value] ?? "Off") : value ? "On" : "Off");
       target.dataset.tally = !item.fresh ? "unknown" : five ? (COLOURS[value] ?? "off") : value ? TALLY_31[lamp]! : "off";
     }
-    cells[3 + lampCount]!.textContent = item.sender;
+    setText(cells[3 + lampCount]!, item.sender);
   };
   const drawTally = () => {
     const query = el<HTMLInputElement>("find").value.trim().toLocaleLowerCase();
@@ -198,23 +207,33 @@ try {
     const shown = sorted.filter((row) => !query || `${row.address} ${row.label}`.toLocaleLowerCase().includes(query));
     const order = shown.map((row) => row.key).join("|");
     if (order !== drawnOrder) {
-      // The set of rows changed: rebuild. Otherwise only the cells that changed are touched.
+      // The set of rows changed. A row already drawn stays where it is, so a highlight in it
+      // stays too: rows that left are removed, and new ones go in at their place.
       drawnOrder = order;
-      drawn.clear();
-      body.replaceChildren(
-        ...shown.map((item, index) => {
-          const row = document.createElement("tr");
+      const keep = new Set(shown.map((item) => item.key));
+      for (const [key, row] of drawn) {
+        if (keep.has(key)) continue;
+        row.remove();
+        drawn.delete(key);
+      }
+      let next = body.firstElementChild;
+      for (const item of shown) {
+        let row = drawn.get(item.key);
+        if (!row) {
+          row = document.createElement("tr");
           row.append(cell("", "row-number"), cell("", "num"), cell(""));
           for (let lamp = 0; lamp < lampCount; lamp++) row.append(cell("", "lamp"));
           row.append(cell("", "quiet"));
-          paint(row, item, index);
           drawn.set(item.key, row);
-          return row;
-        }),
-      );
-    } else shown.forEach((item, index) => paint(drawn.get(item.key)!, item, index));
+        }
+        if (row === next) next = next.nextElementSibling;
+        else body.insertBefore(row, next);
+      }
+    }
+    // Only the cells that changed are touched.
+    shown.forEach((item, index) => paint(drawn.get(item.key)!, item, index));
     const lit = sorted.filter((row) => row.fresh && row.lamps.some(Boolean)).length;
-    el("count").textContent = query ? `${shown.length} of ${sorted.length} addresses` : `${sorted.length} addresses · ${lit} lit`;
+    setText(el("count"), query ? `${shown.length} of ${sorted.length} addresses` : `${sorted.length} addresses · ${lit} lit`);
     el("tally-empty").hidden = sorted.length > 0;
     el("tally-none").hidden = sorted.length === 0 || shown.length > 0;
   };
@@ -222,7 +241,10 @@ try {
     five = saved.protocol === "5.0";
     lampCount = five ? 3 : 4;
     const lampHeads = five ? ["Left", "Text", "Right"] : ["Tally 1", "Tally 2", "Tally 3", "Tally 4"];
+    // Other columns: every row is made again.
     drawnOrder = undefined;
+    drawn.clear();
+    body.replaceChildren();
     grid.replaceChildren(
       head([["", "row-number", 44], ["Address", "num", 92], ["Name", "", 300], ...lampHeads.map((label) => [label, "", 96] as const), ["Sender", "", 170]]),
       body,
@@ -255,33 +277,42 @@ try {
         });
     match = status.match;
     el("link").dataset.tone = status.tone;
-    el("link-title").textContent = status.title;
-    el("link-text").textContent = status.text;
+    setText(el("link-title"), status.title);
+    setText(el("link-text"), status.text);
     el<HTMLButtonElement>("match").disabled = !status.match;
     const mine = picking ? null : reading?.mine;
     const who = mine?.name ?? "the switcher";
-    el("match-hint").textContent = status.match
-      ? `Listen for what ${who} sends: ${format(status.match)}, port ${status.match.port}${status.match.bindAddress !== receiver.bindAddress ? `, on ${status.match.bindAddress}` : ""}`
-      : mine?.settings && !localAddresses.includes(mine.settings.ip)
-        ? sameFormat(receiver, mine.settings)
-          ? `TSL ${receiver.protocol}, ${receiver.transport.toUpperCase()} and port ${receiver.port} already match`
-          : `${mine.name} doesn't send to this computer yet`
-        : `Listens for exactly what ${who} sends`;
+    setText(
+      el("match-hint"),
+      status.match
+        ? `Listen for what ${who} sends: ${format(status.match)}, port ${status.match.port}${status.match.bindAddress !== receiver.bindAddress ? `, on ${status.match.bindAddress}` : ""}`
+        : mine?.settings && !localAddresses.includes(mine.settings.ip)
+          ? sameFormat(receiver, mine.settings)
+            ? `TSL ${receiver.protocol}, ${receiver.transport.toUpperCase()} and port ${receiver.port} already match`
+            : `${mine.name} doesn't send to this computer yet`
+          : `Listens for exactly what ${who} sends`,
+    );
   };
   const deviceGrid = el<HTMLTableElement>("device-grid");
+  /** The device list and the line above the device's settings, as drawn. */
+  let drawnDevices: string | undefined;
+  let drawnSub: string | undefined;
   const drawSwitcher = () => {
     el("found").dataset.tone = readError ? "bad" : reading ? "ok" : "idle";
-    el("found-text").textContent = readError
-      ? `Offline · ${readError}`
-      : reading
-        ? `Online · ${reading.product} · software ${reading.software}${readAt ? ` · read ${clock(readAt)}` : ""}`
-        : "Not checked";
+    setText(
+      el("found-text"),
+      readError
+        ? `Offline · ${readError}`
+        : reading
+          ? `Online · ${reading.product} · software ${reading.software}${readAt ? ` · read ${clock(readAt)}` : ""}`
+          : "Not checked",
+    );
     const mine = reading?.mine ?? null;
     const state = picking
       ? { tone: "idle" as const, text: `Reading ${picking.name}…`, onSwitcher: true, unsent: false, fields: [] as SentField[] }
       : deviceState({ reading, wanted: wanted() });
     el("device-state").dataset.tone = state.tone;
-    el("device-state-text").textContent = state.text;
+    setText(el("device-state-text"), state.text);
     for (const [field, id] of Object.entries(FIELD_ELEMENTS)) {
       const node = el(id);
       (node.closest<HTMLElement>(".box") ?? node).dataset.changed = String(state.fields.includes(field as SentField));
@@ -296,52 +327,65 @@ try {
     el<HTMLButtonElement>("new-device").disabled = away || !state.onSwitcher;
 
     const rows = (reading?.devices ?? []).filter((row) => row.type === "TSL UMD");
-    const focused = document.activeElement instanceof HTMLTableRowElement && deviceGrid.contains(document.activeElement) ? document.activeElement.dataset.slot : undefined;
-    const deviceBody = document.createElement("tbody");
-    for (const row of rows) {
-      const line = deviceLine(row, row.slot === mine?.slot);
-      const tr = deviceBody.insertRow();
-      tr.dataset.mine = String(line.mine);
-      tr.dataset.slot = line.slot;
-      tr.tabIndex = 0;
-      tr.setAttribute("aria-selected", String(line.mine));
-      tr.append(cell(line.slot, "num"), cell(line.name), cell(line.format), cell(line.sendsTo, "quiet"), cell(line.enabled));
+    const lines = rows.map((row) => deviceLine(row, row.slot === mine?.slot));
+    // The list is made again only when a line of it changed.
+    const listed = JSON.stringify(lines);
+    if (listed !== drawnDevices) {
+      drawnDevices = listed;
+      const focused = document.activeElement instanceof HTMLTableRowElement && deviceGrid.contains(document.activeElement) ? document.activeElement.dataset.slot : undefined;
+      const deviceBody = document.createElement("tbody");
+      for (const line of lines) {
+        const tr = deviceBody.insertRow();
+        tr.dataset.mine = String(line.mine);
+        tr.dataset.slot = line.slot;
+        tr.tabIndex = 0;
+        tr.setAttribute("aria-selected", String(line.mine));
+        tr.append(cell(line.slot, "num"), cell(line.name), cell(line.format), cell(line.sendsTo, "quiet"), cell(line.enabled));
+      }
+      deviceGrid.replaceChildren(head([["Slot", "num", 46], ["Name", ""], ["Format", "", 78], ["Sends to", "", 170], ["Enabled", "", 72]]), deviceBody);
+      if (focused !== undefined) deviceBody.querySelector<HTMLElement>(`tr[data-slot="${focused}"]`)?.focus();
     }
-    deviceGrid.replaceChildren(head([["Slot", "num", 46], ["Name", ""], ["Format", "", 78], ["Sends to", "", 170], ["Enabled", "", 72]]), deviceBody);
     deviceGrid.setAttribute("aria-disabled", String(away));
-    if (focused !== undefined) deviceBody.querySelector<HTMLElement>(`tr[data-slot="${focused}"]`)?.focus();
     // The list is four rows high: bring a newly picked device into it, once, and leave the user's own scrolling alone.
-    const pickedRow = deviceBody.querySelector<HTMLElement>('tr[data-mine="true"]');
+    const pickedRow = deviceGrid.querySelector<HTMLElement>('tbody tr[data-mine="true"]');
     if (pickedRow && deviceGrid.dataset.shown !== pickedRow.dataset.slot) pickedRow.scrollIntoView({ block: "nearest" });
     deviceGrid.dataset.shown = pickedRow?.dataset.slot ?? "";
     el("devices-empty").hidden = rows.length > 0;
-    el("devices-empty").textContent = reading ? "No TSL devices yet" : "Read the switcher to list its devices";
-    el("devices-sub").textContent = rows.length ? "Click a device to edit it" : "\u00a0";
+    setText(el("devices-empty"), reading ? "No TSL devices yet" : "Read the switcher to list its devices");
+    setText(el("devices-sub"), rows.length ? "Click a device to edit it" : "\u00a0");
 
-    const sub = el("switcher-sub");
-    const name = document.createElement("strong");
-    if (picking) {
-      name.textContent = picking.name;
-      sub.replaceChildren(name, " · reading it from the switcher…");
-    } else if (mine) {
-      name.textContent = mine.name;
-      sub.replaceChildren(name, ` · slot ${mine.slot} · as the switcher has it${state.unsent ? ", with your changes" : ""}`);
-    } else if (reading) {
-      name.textContent = switcher.name;
-      sub.replaceChildren(name, " · new device, not on the switcher yet");
-    } else sub.textContent = "Read the switcher to see what it has";
+    // The device's name in bold, then what is known of it.
+    const [subName, subRest] = picking
+      ? [picking.name, " · reading it from the switcher…"]
+      : mine
+        ? [mine.name, ` · slot ${mine.slot} · as the switcher has it${state.unsent ? ", with your changes" : ""}`]
+        : reading
+          ? [switcher.name, " · new device, not on the switcher yet"]
+          : ["", "Read the switcher to see what it has"];
+    const subLine = JSON.stringify([subName, subRest]);
+    if (subLine !== drawnSub) {
+      drawnSub = subLine;
+      const sub = el("switcher-sub");
+      if (subName) {
+        const name = document.createElement("strong");
+        name.textContent = subName;
+        sub.replaceChildren(name, subRest);
+      } else sub.textContent = subRest;
+    }
 
     el<HTMLSelectElement>("offset").disabled = fiveOnlyOff();
     const target = sendTo();
     const here = routeAddress && localAddresses.includes(routeAddress) ? routeAddress : null;
-    el("link-note").textContent =
+    setText(
+      el("link-note"),
       target && !localAddresses.includes(target)
         ? here
           ? `This computer is ${here} on the switcher's network. Choose it in Send to, then send`
           : `${target} isn't this computer, so this device's tally doesn't come here`
         : fiveOnlyOff()
           ? "TSL 3.1 has no Screen, Address offset, Brightness or TSL header"
-          : "\u00a0";
+          : "\u00a0",
+    );
     drawLink();
   };
 

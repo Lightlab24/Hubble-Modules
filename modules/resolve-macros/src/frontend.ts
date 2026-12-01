@@ -1241,7 +1241,8 @@ function contextPill() {
         ? "Looking for Resolve"
         : "Resolve isn’t connected";
   pill.dataset.state = context.state;
-  pill.lastChild!.textContent = text;
+  // Read again every few seconds: written only when it changed, so a highlight on it stays.
+  if (pill.lastChild!.textContent !== text) pill.lastChild!.textContent = text;
   pill.title = context.state === "offline" ? context.message : text;
 }
 function footer() {

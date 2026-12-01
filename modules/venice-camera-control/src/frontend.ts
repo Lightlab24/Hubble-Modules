@@ -12,6 +12,21 @@ const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById
 const errorBox=el('error'),saveStatus=el<HTMLOutputElement>('save-status'),pendingStatus=el('pending-status');
 const dialog=el<HTMLDialogElement>('camera-dialog'),form=el<HTMLFormElement>('camera-form');
 const input=(id:string)=>el<HTMLInputElement>(id);
+// The page is drawn again on every update from the cameras. Writing text again, even the same text, replaces it,
+// which drops a highlight on it: so text is written only where it differs from what is drawn.
+const setText=(node:Element,value:string)=>{if(node.textContent!==value)node.textContent=value;};
+/** Makes `drawn` hold what `wanted` holds (elements without attributes), leaving alone every text that is already right. */
+function keepDrawn(drawn:Element,wanted:Element){
+  const next=[...wanted.childNodes];let index=0;
+  for(;index<next.length;index++){
+    const now=drawn.childNodes[index],other=next[index]!;
+    if(!now||now.nodeName!==other.nodeName)break;
+    if(now instanceof Element)keepDrawn(now,other as Element);
+    else if(now.nodeValue!==other.nodeValue)now.nodeValue=other.nodeValue;
+  }
+  while(drawn.childNodes.length>index)drawn.lastChild!.remove();
+  drawn.append(...next.slice(index));
+}
 let active:SpreadsheetAddress|undefined,observations:Observations={},busy=false;
 // Per camera: settings not yet handed to the camera worker, so Cancel can still take them back.
 const unsent=new Map<string,{id:string;value:string}[]>();
@@ -58,7 +73,7 @@ try {
   // tab bar along the bottom belong to Cameras. Which one is open is saved with the plan, like the open camera sheet.
   let presets:Awaited<ReturnType<typeof mountPresetsView>>|undefined,presetsLoading:Promise<void>|undefined,presetsOpen=false;
   const cameraTab=el<HTMLButtonElement>('tab-cameras'),presetsTab=el<HTMLButtonElement>('tab-presets');
-  function showPresetsCount(){const count=el('tab-presets-count');count.hidden=!presets;if(presets)count.textContent=String(presets.count);}
+  function showPresetsCount(){const count=el('tab-presets-count');count.hidden=!presets;if(presets)setText(count,String(presets.count));}
   function loadPresets():Promise<void>{
     return presetsLoading??=(async()=>{
       try {
@@ -111,20 +126,20 @@ try {
     el('send-manual').setAttribute('aria-pressed',String(!auto));el('send-auto').setAttribute('aria-pressed',String(auto));
     // Send all on the toolbar does what the Pending sends panel's button does, without opening the panel.
     const sendable=readyToSend(),sendBar=el<HTMLButtonElement>('send-all-bar');
-    sendBar.disabled=sendBlocked()||sendable===0;el('send-all-bar-count').textContent=String(sendable);el('send-all-bar-count').hidden=sendable===0;
+    sendBar.disabled=sendBlocked()||sendable===0;setText(el('send-all-bar-count'),String(sendable));el('send-all-bar-count').hidden=sendable===0;
     sendBar.title=sendable?'Send '+sendable+' staged setting'+(sendable===1?'':'s')+' to the cameras that are online':'Nothing is waiting to send to an online camera';
     const ready=store.document.cameras.filter(r=>rowObservation(r.id)?.state==='online').length;
-    el('tab-cameras-count').textContent=String(store.document.cameras.length);
-    el('fleet-status').textContent=store.document.cameras.length+' camera'+(store.document.cameras.length===1?'':'s')+(ready?' / '+ready+' ready':' / offline');
+    setText(el('tab-cameras-count'),String(store.document.cameras.length));
+    setText(el('fleet-status'),store.document.cameras.length+' camera'+(store.document.cameras.length===1?'':'s')+(ready?' / '+ready+' ready':' / offline'));
     el('fleet-status').parentElement!.dataset.ready=String(ready>0);
     const cameraCount=input('camera-count');if(document.activeElement!==cameraCount)cameraCount.value=String(store.document.cameras.length);
-    el<HTMLButtonElement>('refresh-camera').disabled=busy||!store.document.cameras.some(r=>valueOf(r,'camera-host'));el('refresh-label').textContent=busy?'Working…':'Refresh all';
-    el('pending-count').textContent=String(all);el('pending-count').hidden=all===0;el('pending-toggle').dataset.pending=String(all>0);
+    el<HTMLButtonElement>('refresh-camera').disabled=busy||!store.document.cameras.some(r=>valueOf(r,'camera-host'));setText(el('refresh-label'),busy?'Working…':'Refresh all');
+    setText(el('pending-count'),String(all));el('pending-count').hidden=all===0;el('pending-toggle').dataset.pending=String(all>0);
     if(!presetsOpen){
-      saveStatus.textContent=store.error|| (store.pending.length?'Saving…':store.invalid.size?'Correct the highlighted draft':'Workspace saved');
+      setText(saveStatus,store.error|| (store.pending.length?'Saving…':store.invalid.size?'Correct the highlighted draft':'Workspace saved'));
       saveStatus.dataset.error=String(!!store.error||store.invalid.size>0);
     }
-    pendingStatus.textContent=inFlight?inFlight+' sending · '+Math.max(0,all-inFlight)+' pending':all?all+' change'+(all===1?'':'s')+' pending':'No changes pending';
+    setText(pendingStatus,inFlight?inFlight+' sending · '+Math.max(0,all-inFlight)+' pending':all?all+' change'+(all===1?'':'s')+' pending':'No changes pending');
     pendingStatus.dataset.pending=String(all>0);
     el('empty').hidden=store.document.cameras.length>0;
     if(!el('setting-details').hidden)renderDetails();
@@ -136,18 +151,20 @@ try {
   function renderAlerts(){
     const choices=alertChoices(store.document),on=alertsOn(choices),tag=el('alerts-tag');
     for(const [id,key]of alertSwitches)input(id).checked=choices[key];
-    tag.textContent=on?'On':'Off';tag.dataset.on=String(on);
+    setText(tag,on?'On':'Off');tag.dataset.on=String(on);
   }
   function toggleAlerts(open:boolean){
     if(open)togglePending(false);
     el('alerts-panel').hidden=!open;el('alerts-toggle').setAttribute('aria-expanded',String(open));
   }
-  function renderDetails(){
-    const panel=el('detail-content');panel.replaceChildren();
-    if(!active){panel.textContent='Select a setting.';return;}
+  // Built off the page, then only what differs from what is drawn is written.
+  function renderDetails(){keepDrawn(el('detail-content'),detailContent());}
+  function detailContent(){
+    const panel=document.createElement('div');
+    if(!active){panel.textContent='Select a setting.';return panel;}
     const row=store.document.cameras.find(r=>r.id===active!.rowId),field=fieldById.get(active.columnId);
-    if(!row||!field){panel.textContent='Select a camera setting to see its readback and staged value.';return;}
-    if(rowObservation(row.id)?.state!=='online'){panel.textContent='This camera isn’t online.';return;}
+    if(!row||!field){panel.textContent='Select a camera setting to see its readback and staged value.';return panel;}
+    if(rowObservation(row.id)?.state!=='online'){panel.textContent='This camera isn’t online.';return panel;}
     const heading=document.createElement('h3');heading.textContent=field.label;panel.append(heading);
     const dl=document.createElement('dl'),obs=rowObservation(row.id);
     for(const [label,value]of [['Camera',valueOf(row,'camera-name')],['Last read',obs?.values[field.id]||'Not read'],['Staged',row.values[field.id]||'No change'],['Device test',field.verified?'Write + readback verified':'Not yet verified on this body']]){
@@ -156,6 +173,7 @@ try {
     panel.append(dl);
     if(obs?.errors[field.id]){const p=document.createElement('p');p.textContent=obs.errors[field.id]!;panel.append(p);}
     const p=document.createElement('p');p.textContent='Availability and allowed values depend on the camera’s current recording mode.';panel.append(p);
+    return panel;
   }
   const displayValue=(field:Field,value:string)=>field.kind==='boolean'?(value==='TRUE'?'On':'Off'):field.choices.find(c=>c.value===value)?.label??value;
   const groupNodes=new Map<string,{root:HTMLElement;name:HTMLElement;detail:HTMLElement;send:HTMLButtonElement;cancel:HTMLButtonElement}>();
@@ -185,14 +203,14 @@ try {
       const obs=rowObservation(row.id),isOnline=obs?.state==='online',name=valueOf(row,'camera-name');
       total+=waiting.length;if(isOnline)ready+=waiting.length;groups.add(row.id);
       const group=pendingGroup(row.id);nodes.push(group.root);
-      group.name.textContent=name;group.detail.textContent=valueOf(row,'camera-host')+' · '+(isOnline?'Ready':obs?.state==='error'?'Read failed':'Offline');
+      setText(group.name,name);setText(group.detail,valueOf(row,'camera-host')+' · '+(isOnline?'Ready':obs?.state==='error'?'Read failed':'Offline'));
       group.send.disabled=blocked||!isOnline;group.send.setAttribute('aria-label','Send all changes to '+name);group.cancel.setAttribute('aria-label','Cancel all changes for '+name);
       for(const field of waiting){
         const key=row.id+'/'+field.id,item=pendingItem(row.id,field.id),sending=!!obs?.sending.includes(field.id);
         items.add(key);nodes.push(item.root);
         const queued=!!unsent.get(row.id)?.some(entry=>entry.id===field.id)||!!obs?.queued.includes(field.id),failure=obs?.errors[field.id],current=isOnline?obs?.values[field.id]:undefined;
-        item.setting.textContent=field.label;item.change.textContent=(current?displayValue(field,current):'Not read')+' → '+displayValue(field,row.values[field.id]!);
-        item.status.textContent=sending?'Sending…':queued?'Queued':failure??(isOnline?'':'Won’t send while this camera is offline');
+        setText(item.setting,field.label);setText(item.change,(current?displayValue(field,current):'Not read')+' → '+displayValue(field,row.values[field.id]!));
+        setText(item.status,sending?'Sending…':queued?'Queued':failure??(isOnline?'':'Won’t send while this camera is offline'));
         item.status.dataset.kind=sending||queued?'active':failure?'failed':isOnline?'':'offline';
         item.cancel.disabled=sending;item.cancel.setAttribute('aria-label','Cancel '+field.label+' for '+name);
       }
@@ -200,8 +218,8 @@ try {
     for(const [id,node]of groupNodes)if(!groups.has(id)){node.root.remove();groupNodes.delete(id);}
     for(const [key,node]of itemNodes)if(!items.has(key)){node.root.remove();itemNodes.delete(key);}
     nodes.forEach((node,index)=>{if(list.children[index]!==node)list.insertBefore(node,list.children[index]??null);});
-    el('pending-summary').textContent=total?total+' setting'+(total===1?'':'s')+' waiting. '+(autoSendOn(store.document)?'New edits send as you commit them. These stay here until you press Send.':'Nothing goes to a camera until you press Send.'):'Nothing is waiting to send.';
-    const all=el<HTMLButtonElement>('send-all');all.textContent=ready?'Send all ('+ready+')':'Send all';all.disabled=blocked||ready===0;
+    setText(el('pending-summary'),total?total+' setting'+(total===1?'':'s')+' waiting. '+(autoSendOn(store.document)?'New edits send as you commit them. These stay here until you press Send.':'Nothing goes to a camera until you press Send.'):'Nothing is waiting to send.');
+    const all=el<HTMLButtonElement>('send-all');setText(all,ready?'Send all ('+ready+')':'Send all');all.disabled=blocked||ready===0;
     el<HTMLButtonElement>('cancel-all').disabled=total===0;
   }
   function togglePending(open:boolean){if(open)toggleAlerts(false);const pane=el('pending-sends');pane.hidden=!open;el('pending-toggle').setAttribute('aria-expanded',String(open));if(open)renderPending();}

@@ -94,8 +94,10 @@ export async function mountPresetsView({client,report,onChange}:PresetsViewOptio
     else if(obs?.state!=='online')status=camera.name+(obs?.state==='error'?' couldn’t be read':' isn’t answering');
     else if(rolling)status=camera.name+' is rolling. Send when it stops.';
     else if(planned){status=count?preset.name+' → '+camera.name+': '+plural(count,'setting')+' differ'+(planned.skipped.length?' · '+planned.skipped.length+' can’t be sent':''):camera.name+' matches '+preset.name+(planned.skipped.length?' · '+planned.skipped.length+' can’t be sent':'');kind=count?'pending':'done';}
-    const line=el('preset-status');line.textContent=status;line.dataset.kind=kind;
-    const save=el('save-status');save.textContent=store.error||(store.pending.length?'Saving…':store.invalid.size?'Correct the highlighted cell':busy||'Workspace saved');
+    // Written only when they change: writing the same words again drops a highlight on them.
+    const line=el('preset-status');if(line.textContent!==status)line.textContent=status;line.dataset.kind=kind;
+    const save=el('save-status'),saveText=store.error||(store.pending.length?'Saving…':store.invalid.size?'Correct the highlighted cell':busy||'Workspace saved');
+    if(save.textContent!==saveText)save.textContent=saveText;
     save.dataset.error=String(!!store.error||store.invalid.size>0);
     el<HTMLButtonElement>('preset-capture').disabled=!!busy||!cameras.some(c=>c.host);
     // A camera that comes back, or a newly chosen one, is read in full so the comparison covers everything the preset holds.

@@ -48,6 +48,13 @@ import { createDeviceGrid } from "./ui-grid.js";
 import "./frontend.css";
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+/**
+ * Writes text only where it differs from what is drawn. Writing the same text again still
+ * replaces it, which drops a highlight on it, and the page is drawn again on every ping.
+ */
+const setText = (node: Element, value: string) => {
+  if (node.textContent !== value) node.textContent = value;
+};
 let lastSaveError = "";
 
 function report(message: string) {
@@ -450,14 +457,26 @@ try {
     const summary = row ? live.devices[row.id] : undefined;
     const rules = row ? rulesOf(row, settings()) : { overMs: null, lostMs: null };
     const limit = rules.overMs;
-    el("tl-name").textContent = row ? valueOf(row, "name") : "No device selected";
+    setText(el("tl-name"), row ? valueOf(row, "name") : "No device selected");
     const when = [limit !== null ? `over ${limit} ms` : "", rules.lostMs !== null ? `no answer for ${formatDuration(rules.lostMs)}` : ""].filter(Boolean);
-    el("tl-sub").textContent = row ? [valueOf(row, "host") || "No IP address", when.length ? `alert ${when.join(" or ")}` : "no alerts"].join(" · ") : "";
-    const stat = (label: string, value: number | null | undefined, percent = false) =>
-      `<span>${label} <b>${value === null || value === undefined ? "—" : percent ? `${value.toFixed(1)}%` : formatMs(value)}</b></span>`;
-    el("tl-stats").innerHTML = summary && summary.state !== "not-checked"
-      ? stat("Now", summary.now) + stat("Average", summary.average) + stat("Best", summary.best) + stat("Worst", summary.worst) + stat("Lost", summary.lostPct, true)
-      : "";
+    setText(el("tl-sub"), row ? [valueOf(row, "host") || "No IP address", when.length ? `alert ${when.join(" or ")}` : "no alerts"].join(" · ") : "");
+    const stat = (label: string, value: number | null | undefined, percent = false): [string, string] =>
+      [label, value === null || value === undefined ? "—" : percent ? `${value.toFixed(1)}%` : formatMs(value)];
+    const stats = summary && summary.state !== "not-checked"
+      ? [stat("Now", summary.now), stat("Average", summary.average), stat("Best", summary.best), stat("Worst", summary.worst), stat("Lost", summary.lostPct, true)]
+      : [];
+    // Each number is its own element and only one that changed is written, so a highlight on
+    // the others stays while Now changes with every ping.
+    const statLine = el("tl-stats");
+    if (statLine.childElementCount !== stats.length)
+      statLine.replaceChildren(
+        ...stats.map(([label]) => {
+          const item = document.createElement("span");
+          item.append(`${label} `, document.createElement("b"));
+          return item;
+        }),
+      );
+    stats.forEach(([, value], index) => setText(statLine.children[index]!.lastElementChild!, value));
     timeline.setBands(view().bands);
     renderLegend();
     colorsEditor.refresh();
@@ -500,28 +519,34 @@ try {
     const online = states.filter((state) => state === "online" || state === "slow").length;
     const alerts = states.filter((state) => state === "offline" || state === "slow").length;
     const fleet = el("fleet");
-    el("fleet-status").textContent = !listed.length
-      ? shown.own
-        ? "No devices on this sheet"
-        : "No devices yet"
-      : !settings().pinging
-        ? "Paused"
-        : `${online} of ${checked} online · ${alerts} alert${alerts === 1 ? "" : "s"}`;
+    setText(
+      el("fleet-status"),
+      !listed.length
+        ? shown.own
+          ? "No devices on this sheet"
+          : "No devices yet"
+        : !settings().pinging
+          ? "Paused"
+          : `${online} of ${checked} online · ${alerts} alert${alerts === 1 ? "" : "s"}`,
+    );
     fleet.dataset.tone = !settings().pinging || !checked ? "idle" : states.includes("offline") ? "bad" : alerts ? "warn" : "ok";
     const saveStatus = el<HTMLOutputElement>("save-status");
     const problem = store.error || live.problem;
-    saveStatus.textContent = problem || (store.pending.length ? "Saving…" : store.invalid.size ? "Correct the highlighted cell" : "All changes saved");
+    setText(saveStatus, problem || (store.pending.length ? "Saving…" : store.invalid.size ? "Correct the highlighted cell" : "All changes saved"));
     saveStatus.dataset.error = String(!!problem || store.invalid.size > 0);
     const count = pingedRows.length;
-    el("data-use").textContent = settings().pinging
-      ? `${count} device${count === 1 ? "" : "s"} · ${settings().sizeBytes} bytes every ${formatInterval(settings().intervalMs)} · about ${formatRate(bytesPerSecond(count, settings()))} in total · Alerts go to the Status Log${settings().notify ? ", a notification" : ""} and any key that shows the device`
-      : "Paused · nothing is being sent";
+    setText(
+      el("data-use"),
+      settings().pinging
+        ? `${count} device${count === 1 ? "" : "s"} · ${settings().sizeBytes} bytes every ${formatInterval(settings().intervalMs)} · about ${formatRate(bytesPerSecond(count, settings()))} in total · Alerts go to the Status Log${settings().notify ? ", a notification" : ""} and any key that shows the device`
+        : "Paused · nothing is being sent",
+    );
     // The Devices box counts the sheet shown. Never overwrite the number while it is being typed.
     const onSheet = shown.rows().length;
     const counter = el<HTMLInputElement>("device-count");
     if (document.activeElement !== counter && counter.value !== String(onSheet)) counter.value = String(onSheet);
     el("empty").hidden = onSheet > 0;
-    el("empty-title").textContent = devices.length ? "No devices on this sheet" : "No devices yet";
+    setText(el("empty-title"), devices.length ? "No devices on this sheet" : "No devices yet");
     el<HTMLButtonElement>("add-device").disabled = devices.length >= MAX_DEVICES;
     refreshTabs();
     updateTimeline();

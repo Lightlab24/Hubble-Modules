@@ -250,7 +250,7 @@ export async function mountRoutingView(options: RoutingViewOptions) {
       if (typedIn && body.children[place] === typedIn) place++;
       if (body.children[place] !== element) body.insertBefore(element, body.children[place] ?? null);
       place++;
-      element.cells[0]!.textContent = String(index + 1);
+      if (element.cells[0]!.textContent !== String(index + 1)) element.cells[0]!.textContent = String(index + 1);
       element.dataset.air = String(statusOf(id)?.program === "ON AIR");
       for (const column of COLUMNS) paint({ rowId: id, columnId: column.id });
     });
@@ -264,15 +264,19 @@ export async function mountRoutingView(options: RoutingViewOptions) {
     const onAir = rows.filter((row) => statusOf(row.id)?.program === "ON AIR" && row.enabled);
     const tone = live.notice ? "warn" : following ? (onAir.length ? "ok" : "idle") : "idle";
     el("follow-state").dataset.tone = tone;
-    el("follow-state-text").textContent = !following
+    // Written only when they change: this runs on every tally update, and writing the same
+    // words again would drop a highlight on them.
+    const state = !following
       ? "Not following · nothing is routed"
       : live.notice
         ? `Following · ${live.notice}`
         : onAir.length
           ? `Following · ${onAir.map((row) => row.name || "Unnamed").join(", ")} on air`
           : "Following · no camera on air";
+    if (el("follow-state-text").textContent !== state) el("follow-state-text").textContent = state;
     const used = [...new Set(rows.map((row) => routerLabel(row.router)).filter(Boolean))];
-    el("routing-count").textContent = `${rows.length} ${rows.length === 1 ? "camera" : "cameras"}${used.length ? ` · ${used.join(", ")}` : ""}`;
+    const count = `${rows.length} ${rows.length === 1 ? "camera" : "cameras"}${used.length ? ` · ${used.join(", ")}` : ""}`;
+    if (el("routing-count").textContent !== count) el("routing-count").textContent = count;
     followControl?.refresh();
   };
   const followControl: MountedControl = await mountSwitch({
