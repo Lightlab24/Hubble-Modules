@@ -1,11 +1,17 @@
 {
   "name": "@hubble-module/hubble-mqtt-capture",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "hubble": {
     "id": "hubble-mqtt-capture",
-    "name": "MQTT Capture"
+    "name": "MQTT Capture",
+    "assets": [
+      "ui/index.html"
+    ],
+    "frontend": {
+      "ui/app.js": "src/frontend.ts"
+    }
   },
   "scripts": {
     "build": "hubble-module build .",

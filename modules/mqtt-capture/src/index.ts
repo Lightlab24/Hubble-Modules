@@ -38,6 +38,8 @@ const module: HubbleModule = {
             return { ...capture.begin(fields.host, fields.port) };
           case "stop":
             return { ...capture.stop() };
+          case "clear":
+            return { ...capture.clear() };
           case "marker":
             return { ...capture.marker(fields.note) };
           case "copy":

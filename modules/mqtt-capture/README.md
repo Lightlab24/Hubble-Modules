@@ -1,9 +1,10 @@
 # MQTT Capture
 
-MQTT Capture 1.0.0 is an independently packaged sidebar utility for investigating MQTT traffic, including
+MQTT Capture 1.1.0 is an independently packaged sidebar utility for investigating MQTT traffic, including
 CCC gain controls. It has no workbook actions or feedback assignments. It requires
-a Hubble host that advertises `module-page-controls-v1`, `module-pages-v1`, and
-`module-runtime-directory-v1` (minimum Hubble 2.0.6; check the host feature list).
+a Hubble host that advertises `module-page-controls-v1`, `module-pages-v1`,
+`module-runtime-directory-v1`, and `module-custom-pages-v1` (minimum Hubble 2.0.11;
+check the host feature list).
 
 Open **MQTT Capture** in the sidebar, enter the broker's IPv4 or IPv6 address,
 leave port **1883** unless the broker uses another port, and click **Start new
@@ -17,6 +18,9 @@ latest 100 messages. Long payloads are shortened only in the preview. Enter a
 note and click **Add marker** to record when you pressed Gain Up/Down or saw a
 failure. Capture continues when you navigate away from its page.
 
+The latest-message preview is a package-owned, selectable text log with timestamps,
+topics, payloads, encoding and delivery labels. It has no spreadsheet toolbar.
+
 Click **Stop**, then **Copy transcript** to paste the evidence into a chat, or
 **Export transcript** for a text file. Clipboard transfer is limited to 2 MB;
 export preserves larger captures. The transcript is JSON Lines with UTC receipt
@@ -29,6 +33,11 @@ A capture stops explicitly on disconnection, protocol error, or its limits:
 16 MiB / 100,000 messages per capture and 1 MiB per MQTT packet. It does not
 silently reconnect or truncate an oversized message. Limits and errors are
 recorded in the transcript. Start again to capture another session.
+
+Click **Clear transcript** after stopping to empty the current transcript, preview
+and counters. Copy/Export are disabled until another capture exists. The cleared
+transcript stays empty after restart; older capture files are preserved. If local
+storage cannot be cleared, the transcript stays available and clearing can be retried.
 
 ## Local data and workspace transfer
 
@@ -51,8 +60,8 @@ pnpm exec tsc --noEmit -p modules/mqtt-capture/tsconfig.json
 node packages/module-tools/dist/module-tool.mjs build modules/mqtt-capture
 node packages/module-tools/dist/module-tool.mjs test modules/mqtt-capture
 node packages/module-tools/dist/module-tool.mjs validate modules/mqtt-capture
-node packages/module-tools/dist/module-tool.mjs pack modules/mqtt-capture mqtt-capture-1.0.0.hubble-module
-node packages/module-tools/dist/module-tool.mjs inspect mqtt-capture-1.0.0.hubble-module
+node packages/module-tools/dist/module-tool.mjs pack modules/mqtt-capture mqtt-capture-1.1.0.hubble-module
+node packages/module-tools/dist/module-tool.mjs inspect mqtt-capture-1.1.0.hubble-module
 ```
 
 The tests use loopback TCP brokers only. Installing the package does not start a
@@ -68,7 +77,7 @@ manifest and every runtime file match the selected 1.0.0 archive exactly
 No existing release archive was overwritten. Authoring instructions and tests now
 use the maintained public repository toolchain; the runtime remains unchanged.
 
-Hubble owns the shared read-only grid, clipboard/download controls and scoped
+Hubble owns clipboard/download controls and scoped
 worker/storage APIs. This package owns MQTT parsing, capture lifecycle, limits,
-transcript contents, status and page declarations. Capture data stays local; only
+transcript contents, status, read-only log frontend and page declarations. Capture data stays local; only
 module selection and ordinary portable host layout state belong in workspace transfer.

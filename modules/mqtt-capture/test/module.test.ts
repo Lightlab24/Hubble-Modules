@@ -2,11 +2,22 @@ import { test, type TestContext } from "vitest";
 import assert from "node:assert/strict";
 import { createServer, type Socket } from "node:net";
 import { once } from "node:events";
-import { mkdtemp, rm, readFile, readdir } from "node:fs/promises";
+import {
+  mkdtemp,
+  rm,
+  readFile,
+  readdir,
+  mkdir,
+  rename,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createModuleHarness } from "@hubble/module-sdk/testing";
-import { ModuleStateSchema, type ModuleJsonValue } from "@hubble/module-sdk";
+import {
+  ModuleManifestSchema,
+  ModuleStateSchema,
+  type ModuleJsonValue,
+} from "@hubble/module-sdk";
 import module from "../src/index.js";
 import manifest from "../src/manifest.js";
 import { mqttText, packet } from "../src/mqtt-listener.js";
@@ -253,4 +264,143 @@ test("keeps capture evidence local and rejects oversized packets without pretend
   assert.equal(records.at(-1).incomplete, true);
   assert.match(records.at(-1).reason, /1 MB/);
   assert.equal(f.state().values.canExport, true);
+});
+
+test("clears the current transcript and counters, preserves older captures and stays empty after restart", async (t) => {
+  const f = await fixture(t);
+  assert.equal(f.state().values.canClear, false);
+  await f.call("start", { host: "127.0.0.1", port: f.port });
+  await waitFor(() => f.state().values.messages === 2);
+  assert.equal(f.state().values.canClear, false);
+  await assert.rejects(() => f.call("clear"), /Stop capture/);
+  assert.equal(f.state().values.messages, 2);
+  await f.call("stop");
+  const older = (await readdir(f.directory))[0];
+  const olderText = await readFile(path.join(f.directory, older), "utf8");
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await f.call("start", { host: "127.0.0.1", port: f.port });
+  await waitFor(() => f.state().values.messages === 2);
+  await f.call("marker", { note: "Discard this marker too" });
+  await f.call("stop");
+  const current = (await readdir(f.directory)).find((name) => name !== older)!;
+  await f.h.instance.dispose();
+  // Clear must work for restored transcripts as well as this process's captures.
+  const restored = createModuleHarness(module);
+  Object.assign(restored.context, { runtimeDirectory: f.directory });
+  t.onTestFinished(() => restored.instance.dispose());
+  await restored.instance.start();
+  const command = () =>
+    restored.instance.call!(
+      "page.capture",
+      {
+        sectionId: "captureControls",
+        commandId: "clear",
+        fields: {},
+      },
+      restored.execution(),
+    );
+  assert.equal(
+    ModuleStateSchema.parse(restored.states.at(-1)).values.canClear,
+    true,
+  );
+  await command();
+  const state = ModuleStateSchema.parse(restored.states.at(-1));
+  for (const key of ["messages", "topics", "retained", "live"])
+    assert.equal(state.values[key], 0);
+  assert.deepEqual(state.values.messagesView, []);
+  assert.equal(state.values.canExport, false);
+  assert.equal(state.values.canClear, false);
+  assert.equal(state.values.canStart, true);
+  assert.equal(state.values.startedAt, null);
+  assert.equal(state.values.lastMessageAt, null);
+  assert.equal(state.values.size, "0.0 KB");
+  assert.equal(await readFile(path.join(f.directory, current), "utf8"), "");
+  assert.equal(
+    await readFile(path.join(f.directory, older), "utf8"),
+    olderText,
+  );
+  await command();
+  await restored.instance.dispose();
+  const restarted = createModuleHarness(module);
+  Object.assign(restarted.context, { runtimeDirectory: f.directory });
+  t.onTestFinished(() => restarted.instance.dispose());
+  await restarted.instance.start();
+  const empty = ModuleStateSchema.parse(restarted.states.at(-1));
+  assert.equal(empty.values.status, "Ready");
+  assert.equal(empty.values.messages, 0);
+  assert.equal(empty.values.canExport, false);
+  await assert.rejects(
+    async () =>
+      restarted.instance.call!(
+        "page.capture",
+        {
+          sectionId: "captureControls",
+          commandId: "export",
+          fields: {},
+        },
+        restarted.execution(),
+      ),
+    /No transcript/,
+  );
+  await restarted.instance.call!(
+    "page.capture",
+    {
+      sectionId: "captureControls",
+      commandId: "start",
+      fields: { host: "127.0.0.1", port: f.port },
+    },
+    restarted.execution(),
+  );
+  await waitFor(
+    () =>
+      ModuleStateSchema.parse(restarted.states.at(-1)).values.messages === 2,
+  );
+});
+
+test("preserves the transcript and offers retry when clearing its local file fails", async (t) => {
+  const f = await fixture(t);
+  await f.call("start", { host: "127.0.0.1", port: f.port });
+  await waitFor(() => f.state().values.messages === 2);
+  await f.call("stop");
+  const transcript = (await f.call("export")) as { text: string };
+  const file = path.join(f.directory, (await readdir(f.directory))[0]);
+  await rename(file, file + ".backup");
+  await mkdir(file);
+  await assert.rejects(() => f.call("clear"), /EISDIR/);
+  assert.equal(f.state().values.messages, 2);
+  assert.equal(f.state().values.canClear, true);
+  assert.equal(
+    ((await f.call("export")) as { text: string }).text,
+    transcript.text,
+  );
+  await rm(file, { recursive: true });
+  await rename(file + ".backup", file);
+  await f.call("clear");
+  assert.equal(f.state().values.canClear, false);
+  await assert.rejects(() => f.call("copy"), /No transcript/);
+});
+
+test("declares a package-owned log and clear control using existing host features", () => {
+  assert(manifest.host.requiredFeatures.includes("module-custom-pages-v1"));
+  const page = ModuleManifestSchema.parse({
+    ...manifest,
+    id: "hubble-mqtt-capture",
+    name: "MQTT Capture",
+    version: "1.1.0",
+    entry: "module.mjs",
+    files: ["module.mjs", "ui/index.html"],
+  }).pages![0];
+  assert.equal(
+    page.sections.filter((section) => section.type === "table").length,
+    0,
+  );
+  const view = page.sections.find((section) => section.id === "messagesView");
+  assert.equal(view?.type, "custom");
+  const controls = page.sections.find((section) => section.type === "controls");
+  assert(controls?.type === "controls");
+  assert(
+    controls.commands.some(
+      (command) => command.id === "clear" && command.enabledWhen === "canClear",
+    ),
+  );
 });

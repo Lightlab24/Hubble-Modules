@@ -1,0 +1,50 @@
+/* A read-only transcript preview, with no spreadsheet editing surface. */
+:root {
+  color-scheme: dark;
+  font:
+    13px -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  background: #111;
+  color: #e5e5e5;
+}
+body {
+  margin: 0;
+}
+#empty {
+  color: #a3a3a3;
+  padding: 16px;
+}
+ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+li {
+  padding: 12px 16px;
+  border-bottom: 1px solid #303030;
+}
+li:nth-child(even) {
+  background: #171717;
+}
+.metadata {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  color: #a3a3a3;
+  font-size: 11px;
+  margin-bottom: 6px;
+}
+.topic {
+  display: block;
+  color: #8bc8e8;
+  overflow-wrap: anywhere;
+}
+pre {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

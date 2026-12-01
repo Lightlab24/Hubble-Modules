@@ -64,47 +64,49 @@ export class Capture {
           .slice(0, end + 1)
           .split(/(?<=\n)/u)
           .filter(Boolean);
-        try {
-          const first = JSON.parse(this.lines[0] ?? "{}");
-          this.id = first.captureId ?? randomUUID();
-          this.host = first.host ?? "";
-          this.port = first.port ?? 1883;
-          this.startedAt = first.timestamp ?? null;
-          for (const line of this.lines) {
-            const record = JSON.parse(line);
-            if (record.type === "message") {
-              this.count++;
-              this.retained += Number(record.retained);
-              this.topics.add(record.topic);
-              this.lastMessageAt = record.timestamp;
-              this.preview(record);
+        this.output = file;
+        if (this.lines.length)
+          try {
+            const first = JSON.parse(this.lines[0] ?? "{}");
+            this.id = first.captureId ?? randomUUID();
+            this.host = first.host ?? "";
+            this.port = first.port ?? 1883;
+            this.startedAt = first.timestamp ?? null;
+            for (const line of this.lines) {
+              const record = JSON.parse(line);
+              if (record.type === "message") {
+                this.count++;
+                this.retained += Number(record.retained);
+                this.topics.add(record.topic);
+                this.lastMessageAt = record.timestamp;
+                this.preview(record);
+              }
             }
+            const last = JSON.parse(this.lines.at(-1) ?? "{}");
+            this.status = "Stopped";
+            this.reason =
+              last.type === "stopped"
+                ? "Previous capture is available to copy or export."
+                : "Previous capture was interrupted. The recovered transcript is incomplete.";
+            if (last.type !== "stopped")
+              this.lines.push(
+                JSON.stringify({
+                  type: "interrupted",
+                  timestamp: new Date().toISOString(),
+                  message: this.reason,
+                }) + "\n",
+              );
+            this.bytes = Buffer.byteLength(this.lines.join(""));
+          } catch {
+            this.lines = [];
+            this.count = 0;
+            this.retained = 0;
+            this.topics.clear();
+            this.recent = [];
+            this.lastMessageAt = null;
+            this.reason =
+              "The previous capture could not be read. Its file has been preserved.";
           }
-          const last = JSON.parse(this.lines.at(-1) ?? "{}");
-          this.status = "Stopped";
-          this.reason =
-            last.type === "stopped"
-              ? "Previous capture is available to copy or export."
-              : "Previous capture was interrupted. The recovered transcript is incomplete.";
-          if (last.type !== "stopped")
-            this.lines.push(
-              JSON.stringify({
-                type: "interrupted",
-                timestamp: new Date().toISOString(),
-                message: this.reason,
-              }) + "\n",
-            );
-          this.bytes = Buffer.byteLength(this.lines.join(""));
-        } catch {
-          this.lines = [];
-          this.count = 0;
-          this.retained = 0;
-          this.topics.clear();
-          this.recent = [];
-          this.lastMessageAt = null;
-          this.reason =
-            "The previous capture could not be read. Its file has been preserved.";
-        }
       }
     }
     this.flushTimer = setInterval(() => {
@@ -198,6 +200,31 @@ export class Capture {
     this.flush();
     this.publish();
     return { message: reason };
+  }
+  clear(): ModulePageCommandResult {
+    if (this.disposed) throw new Error("Capture module has stopped");
+    if (this.listener)
+      throw new Error("Stop capture before clearing its transcript");
+    // Keep an empty latest file so restart cannot resurrect an older capture.
+    // Complete the filesystem operation before discarding recoverable memory.
+    if (this.output) writeFileSync(this.output, "", { mode: 0o600 });
+    this.id = "";
+    this.host = "";
+    this.port = 1883;
+    this.startedAt = null;
+    this.lastMessageAt = null;
+    this.count = 0;
+    this.retained = 0;
+    this.bytes = 0;
+    this.topics.clear();
+    this.lines = [];
+    this.pending = [];
+    this.transcript = "";
+    this.recent = [];
+    this.status = "Ready";
+    this.reason = "Transcript cleared. Start a new capture when ready.";
+    this.publish();
+    return { message: "Transcript cleared" };
   }
   marker(note: unknown): ModulePageCommandResult {
     if (!this.listener)
@@ -376,6 +403,7 @@ export class Capture {
         canStart: !this.listener,
         canStop: !!this.listener,
         canExport: !this.listener && this.lines.length > 0,
+        canClear: !this.listener && this.lines.length > 0,
         messagesView: this.recent,
       },
     });
