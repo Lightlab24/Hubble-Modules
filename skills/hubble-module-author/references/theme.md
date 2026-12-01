@@ -97,6 +97,29 @@ where everything can still be highlighted, so a page that marks its values needs
 The rules for these have no weight of their own where they can, so a page's own rule for
 the same thing still wins. Remove the page's rule if Hubble's is what you want.
 
+### Write a value only when it changed
+
+A highlight lasts only while its text is left alone. Writing text into an element replaces
+that text even when it is the same text, and the highlight on it is gone. A page that draws
+itself again on every update from its device, which can be every second, never lets a
+person finish copying. Write a value only when it differs from what is drawn:
+
+```js
+const setText = (node, value) => {
+  if (node.textContent !== value) node.textContent = value;
+};
+```
+
+- Compare before every write the page repeats. That is each `textContent`, and above all
+  each `innerHTML` and `replaceChildren`, which make everything inside the element again.
+- Keep the elements of a list or a panel and change only the ones that differ. Making the
+  whole panel again because one value moved drops a highlight on every other value in it.
+- A value that really changed loses its highlight. That is right: what was highlighted is no
+  longer what is shown.
+
+Check it against a device or simulator that keeps sending: highlight a value with the
+mouse, wait five seconds, and copy it.
+
 ## Checking it
 
 Change a value in a local copy of the stylesheet and reload the page. Every surface that
