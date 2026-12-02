@@ -101,6 +101,12 @@ export interface RouterConnectionManagerContract {
   subscribe(listener: RouterConnectionManagerListener): () => void
   subscribePrimaryRouteFeedback(listener: RouterConnectionManagerListener): () => void
   routeState(connectionId: string): RossSwp08RoutingStateSnapshot
+  /**
+   * The source the router reports on one output and level, or null when it has reported none.
+   * What the router said, never a route still on its way. Optional: a manager without it reports
+   * no routes to other modules.
+   */
+  routeSource?(connectionId: string, destination: number, level: number): number | null
   queryRouteSources(
     connectionId: string,
     request: RossSwp08RoutePageRequest,

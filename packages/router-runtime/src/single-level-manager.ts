@@ -42,7 +42,8 @@ import {
   queueLegacyRoute,
   type SingleLevelCommandsContext,
 } from './single-level-commands.js'
-import { MAX_PENDING_LEGACY_ROUTES } from './single-level-limits.js'
+import { MAX_PENDING_LEGACY_ROUTES, VIDEO_LEVEL } from './single-level-limits.js'
+import { routeSource as confirmedSource } from './single-level-confirmation.js'
 import {
   interrogateRejected,
   routeRejected,
@@ -273,6 +274,12 @@ export class SingleLevelRouterConnectionManager implements RouterConnectionManag
 
   routeState(connectionId: string): RossSwp08RoutingStateSnapshot {
     return this.requireEntry(connectionId).routing.snapshot()
+  }
+
+  routeSource(connectionId: string, destination: number, level: number): number | null {
+    // One level: video. The same route map that confirms this router's own routes.
+    const entry = this.#entries.get(connectionId)
+    return entry && level === VIDEO_LEVEL ? confirmedSource(entry, destination) : null
   }
 
   queryRouteSources(
