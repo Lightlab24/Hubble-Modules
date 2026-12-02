@@ -24,6 +24,9 @@ export const MODULE_SPREADSHEET_HISTORY_FEATURE =
 /** Clear all columns in the Columns menu: Hubble asks first, then offers Undo and ⌘Z. */
 export const MODULE_SPREADSHEET_COLUMN_CLEAR_FEATURE =
   "module-spreadsheet-column-clear-v1";
+/** − and + count whole-number choice IDs, such as router sources, in a `series` column. */
+export const MODULE_SPREADSHEET_CHOICE_SERIES_FEATURE =
+  "module-spreadsheet-choice-series-v1";
 export const MODULE_SPREADSHEET_COLUMN_SECTIONS_FEATURE =
   "module-spreadsheet-column-sections-v1";
 export const MODULE_SPREADSHEET_TEXT_SIZE_FEATURE =
@@ -64,7 +67,11 @@ export interface SpreadsheetCell {
 export interface SpreadsheetColumn {
   readonly id: string;
   readonly label: string;
-  /** Defaults to copy. Choice cells always copy their stable IDs. */
+  /**
+   * Defaults to copy. Choice cells copy their stable IDs, except whole-number IDs in a
+   * `series` column (module-spreadsheet-choice-series-v1): − and + count those, keeping
+   * only results that are among the cell's choices.
+   */
   readonly fill?: "copy" | "series";
 }
 export interface SpreadsheetColumnGroup {

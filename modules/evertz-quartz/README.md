@@ -1,7 +1,12 @@
 # Evertz Quartz
 
-Official module `hubble-evertz-quartz`, version **1.2.0**, using stable Hubble module API **1**.
+Official module `hubble-evertz-quartz`, version **1.2.1**, using stable Hubble module API **1**.
 Evertz Quartz TCP protocol, serialized reply matching and link keepalives.
+
+From version **1.2.1** dragging the **+** fill handle down the Routes sheet counts up through the source numbers (1, 2, 3…)
+and **−** counts down; **C** still copies. A count past the router's first or last source leaves that cell as it was.
+That needs a Hubble with host feature `module-spreadsheet-choice-series-v1` (2.4.0 beta 8); an older Hubble copies under
+every handle, as before.
 
 From version **1.2.0** the Router page is live in every HubDash window at once. That needs a Hubble with module windows
 (host feature `module-page-windows-v1`); a Hubble without it refuses this version. Its Patch and Routes views also open

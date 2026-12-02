@@ -589,6 +589,13 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "Clear all in the Columns editor hides every column, with Undo.",
   ),
   feature(
+    "module-spreadsheet-choice-series-v1",
+    "2.4.0-beta.8",
+    "spreadsheet",
+    "spreadsheet-controls.md",
+    "In a series column, − and + count whole-number choice IDs such as router sources; other choices copy.",
+  ),
+  feature(
     "module-spreadsheet-text-size-v1",
     "2.0.21",
     "spreadsheet",

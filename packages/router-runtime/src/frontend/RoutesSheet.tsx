@@ -86,8 +86,10 @@ export function RoutesSheet({
     () => rows.map(({ address }) => String(address)),
     [rows],
   );
+  // Source numbers count: + steps to the next source and − to the one before, C copies.
+  // A Hubble without module-spreadsheet-choice-series-v1 copies under every handle.
   const hostColumns = useMemo<readonly SpreadsheetColumn[]>(
-    () => columns.map(({ id, label }) => ({ id, label })),
+    () => columns.map(({ id, label }) => ({ id, label, fill: "series" })),
     [columns],
   );
 

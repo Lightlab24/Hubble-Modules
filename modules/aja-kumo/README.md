@@ -1,7 +1,12 @@
 # AJA KUMO
 
-Official module `hubble-aja-kumo`, version **1.2.1**, using stable Hubble module API **1**.
+Official module `hubble-aja-kumo`, version **1.2.2**, using stable Hubble module API **1**.
 AJA KUMO HTTP, cookies, event polling and confirmed crosspoints.
+
+From version **1.2.2** dragging the **+** fill handle down the Routes sheet counts up through the source numbers (1, 2, 3…)
+and **−** counts down; **C** still copies. A count past the router's first or last source leaves that cell as it was.
+That needs a Hubble with host feature `module-spreadsheet-choice-series-v1` (2.4.0 beta 8); an older Hubble copies under
+every handle, as before.
 
 From version **1.2.1** an empty Sources to load or Destinations to load box reads `Max`, and a number typed above the
 most the box takes is used as that most. Blank still loads every input or output the router reports. That needs a
