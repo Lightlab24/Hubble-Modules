@@ -1,6 +1,7 @@
 name: Module submission
 description: Send a module in for testing, review and official distribution
 title: "Module submission: "
+labels: ["submission"]
 body:
   - type: markdown
     attributes:

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "Build a Hubble module: start here"
+    url: https://github.com/Lightlab24/Hubble-Modules/blob/main/docs/getting-started.md
+    about: What to download, the five commands, trying your module in Hubble and sending it in for testing.
+  - name: Download Hubble
+    url: https://github.com/Lightlab24/Hubble-Releases/releases/latest
+    about: The newest Hubble release, which includes the developer kit.

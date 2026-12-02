@@ -1,0 +1,51 @@
+name: API request
+description: Your module needs something Hubble's module API doesn't offer yet
+title: "API request: "
+labels: ["enhancement", "api"]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Hubble adds module capabilities as shared, named host features that every module
+        can use. Describe the need rather than a Hubble change, and say what you do today.
+  - type: textarea
+    id: need
+    attributes:
+      label: What the operator should be able to do
+      description: The task on a live shoot, in the operator's words.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Part of the API
+      options:
+        - Settings and Module Connections
+        - Button Matrix actions, columns and feedback
+        - Controls in a module page (switches, sliders, buttons, pickers, toasts)
+        - Spreadsheet controls in a module page
+        - Page layout, tabs, windows and sidebar
+        - Documents, datasets and saved data
+        - Helpers and native access
+        - Working with other modules
+        - Kit tools, testing and packaging
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: missing
+    attributes:
+      label: What is missing
+      description: What you tried from the guide or the examples, and where it stopped.
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: What you do today
+      description: Anything your module draws or works around by hand in the meantime.
+  - type: input
+    id: module
+    attributes:
+      label: Module
+      description: The module this is for, and a link to its source if it is public.
