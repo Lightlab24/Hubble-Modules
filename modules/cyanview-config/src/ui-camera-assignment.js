@@ -224,6 +224,7 @@
   function removalStaged(camera) { return !!camera.removeStaged || copyRemoval(camera); }
   function routeChanged(camera, field) {
     if (!isAssignmentField(field) || !routeHasChanges(camera) || camera.removeStaged) return false;
+    if (field === 'hasRio') return false;
     const actual = actualRoute(camera), wanted = wantedRoute(camera);
     if (field === 'source') return wanted.source !== actual.source;
     const before = masterOf(actual, camera.remiMaster), after = masterOf(wanted, camera.remiMaster);
@@ -265,6 +266,11 @@
     }
     const wanted = wantedRoute(camera), noSource = 'Choose a Source on Camera Configuration first.';
     const locked = camera.removeStaged ? 'This camera is waiting to be deleted. Cancel that in Pending sends to change it.' : camera.deleting ? 'This camera is being deleted.' : actualRoute(camera).fixed ? 'This camera’s REMI copies don’t fit this table. Use the REMI panel in Camera Configuration.' : '';
+    // A tick when the camera's Source is a RIO, here or not yet.
+    if (field === 'hasRio') return { circle: true, on: !!cameraRio(camera), locked };
+    // A camera waiting on a device that isn't here yet names it.
+    const blank = field === 'source' && sheetId === cameraSetupSheet ? cameraBlankDevice(camera) : null;
+    if (blank) return { value: blank.id, label: blank.name, none: false, locked, readOnly: '' };
     // On Camera Configuration, where the Source is chosen, a camera that follows the master says so. The REMI Matrix
     // shows where the camera is.
     if (field === 'source' && sheetId === cameraSetupSheet && camera.followMaster === true && (!wanted.source || wanted.source === masterController()?.id))
@@ -298,12 +304,12 @@
     return { value: d.id, label: d.name + (twin ? ' · ' + d.serial : ''), group: d.kind };
   }
   // Once a camera is on a controller it can move, but it can't go back to being nowhere.
-  const sourceChoices = camera => [{ value: MASTER_SOURCE, label: masterSourceLabel(masterController()?.name) }, ...(camera.elementKey || camera.createState ? [] : [{ value: 'None', label: 'Not assigned' }]), ...orderedDevices().map(controllerChoice)];
+  const sourceChoices = camera => [{ value: MASTER_SOURCE, label: masterSourceLabel(masterController()?.name) }, ...(camera.elementKey || camera.createState ? [] : [{ value: 'None', label: 'Not assigned' }]), ...orderedDevices().map(controllerChoice), ...blankDeviceList().map(blank => ({ value: blank.id, label: blank.name, group: 'Not here yet' }))];
   const masterChoices = camera => [{ value: 'None', label: 'None' }, ...remiControllers().filter(d => d.id !== wantedRoute(camera).source).map(controllerChoice)];
   function assignmentTarget(field, value) {
     const text = String(value).trim().toLocaleLowerCase(), match = list => list.map(controllerChoice).find(choice => choice.value.toLocaleLowerCase() === text || choice.label.toLocaleLowerCase() === text)?.value;
     // A controller that is itself called Master RCP is still found by its name; otherwise those words mean the project's master.
-    if (field === 'source') return !text || text === 'none' || text === 'not assigned' ? '' : match(orderedDevices()) ?? ([MASTER_SOURCE, 'master', 'master rcp'].includes(text) || text.startsWith('master rcp ·') ? MASTER_SOURCE : undefined);
+    if (field === 'source') return !text || text === 'none' || text === 'not assigned' ? '' : match(orderedDevices()) ?? blankDeviceList().find(blank => blank.id.toLowerCase() === text || blank.name.toLocaleLowerCase() === text)?.id ?? ([MASTER_SOURCE, 'master', 'master rcp'].includes(text) || text.startsWith('master rcp ·') ? MASTER_SOURCE : undefined);
     if (field === 'remiMaster') return !text || text === 'none' ? '' : match(remiControllers());
     return ['true', '1', 'yes', 'on', '✓', '●'].includes(text) ? true : ['false', '0', 'no', 'off', ''].includes(text) ? false : undefined;
   }
@@ -345,7 +351,7 @@
     return true;
   }
   function paintRoute(camera) {
-    for (const field of ['source', 'remiMaster', ...routeReceivers().map(d => 'remi:' + d.id)]) {
+    for (const field of ['hasRio', 'source', 'remiMaster', ...routeReceivers().map(d => 'remi:' + d.id)]) {
       for (const cell of root.querySelectorAll('table[data-camera-device] td[data-camera="' + CSS.escape(camera.id) + '"][data-column="' + CSS.escape(field) + '"]')) {
         const markup = assignmentCell(camera, field, cell.closest('table').dataset.cameraDevice);
         // The host draws the circle inside this slot, so a slot that stays a slot is left for it to update.
@@ -362,12 +368,19 @@
     const before = cameraDraftSnapshot(rows), changed = new Set();
     // Where it starts and its master decide what the circles mean, so they go first.
     const order = ({ columnId }) => columnId === 'source' ? 0 : columnId === 'remiMaster' ? 1 : 2;
-    let invalid = 0, noMaster = 0;
+    let invalid = 0, noMaster = 0, notHere = 0;
     for (const edit of [...edits].sort((a, b) => order(a) - order(b))) {
       const camera = cameraById.get(edit.rowId);
       if (!camera || assignmentDisplay(camera, edit.columnId).locked) continue;
       let next = assignmentTarget(edit.columnId, edit.value);
       if (next === undefined) { invalid++; continue; }
+      if (edit.columnId === 'hasRio') { if (setHasRio(camera, next)) { changed.add(camera); routeErrors.delete(camera.id); } continue; }
+      // A device that isn't here yet can only hold a camera that hasn't been sent anywhere: it waits there with no controller.
+      if (edit.columnId === 'source' && blankDevice(next)) {
+        if (camera.elementKey || camera.createState) { notHere++; continue; }
+        if (camera.blankDevice !== next || camera.followMaster) { camera.blankDevice = next; delete camera.followMaster; changed.add(camera); }
+        next = '';
+      } else if (edit.columnId === 'source' && camera.blankDevice) { delete camera.blankDevice; changed.add(camera); }
       if (edit.columnId === 'source') {
         // Master RCP is the controller the project names now. A camera already on a controller can't go back to none,
         // so it can only follow a master that has been picked.
@@ -384,6 +397,9 @@
     }
     if (invalid) toast(invalid + ' ' + (invalid === 1 ? 'choice is' : 'choices are') + ' unavailable for that camera');
     if (noMaster) toast('Pick a Master RCP first. A camera already on a controller can’t be left on none.');
+    if (notHere) toast('A camera already on a controller can’t move to a device that isn’t here yet.');
+    // Has RIO and Source can add or remove a blank device, which is a row of the Devices sheet.
+    if (changed.size && edits.some(edit => edit.columnId === 'hasRio' || edit.columnId === 'source')) renderLans();
     if (!changed.size) return;
     recordCameraDrafts(before, rows);
     // A circle only changes its own row, so it needn't redraw the sheet. The rest can change which columns say what.

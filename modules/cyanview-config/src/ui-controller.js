@@ -251,7 +251,7 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     // The Source or Master RCP goes after the settings people paste as a block, and the frozen
     // columns keep the delete button on screen however far the sheet scrolls.
     if (deviceId !== allCamerasSheet) {
-      columns.splice(columns.findIndex(column => column.id === 'password') + 1, 0, deviceId === cameraSetupSheet ? { id: 'source', label: 'Source', width: 140 } : { id: 'remiMaster', label: 'Master RCP', width: 130 });
+      columns.splice(columns.findIndex(column => column.id === 'password') + 1, 0, ...(deviceId === cameraSetupSheet ? [{ id: 'hasRio', label: 'Has RIO', width: 88 }, { id: 'source', label: 'Source', width: 140 }] : [{ id: 'remiMaster', label: 'Master RCP', width: 130 }]));
       columns.splice(columns.findIndex(column => column.id === 'name') + 1, 0, { id: 'remove', label: '', width: 58, tool: true, frozen: 0 });
     }
     columns.push({ id: 'sync', label: 'Sync', width: 70 });
@@ -275,7 +275,7 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
       if(changed)classes.push('hc-changed');if(inactive)classes.push('hc-axis-inactive');
       if(field==='row')classes.push('hc-camera-row-gutter');
       else if(field==='controlEnabled'){classes.push('hc-check');content=cameraControlCell(camera);}
-      else if(isAssignmentField(field)){if(field.startsWith('remi:'))classes.push('hc-check');content=assignmentCell(camera,field,deviceId);}
+      else if(isAssignmentField(field)){if(field.startsWith('remi:')||field==='hasRio')classes.push('hc-check');content=assignmentCell(camera,field,deviceId);}
       else if(field==='number'||field==='name')content=inputCell(camera,field,camera[field]);
       else if(field==='model')content=cameraChoiceCell(camera,field);
       else if(field==='ip')content=camera.model==='Alpha-USB'?cameraChoiceCell(camera,'usb'):inputCell(camera,'ip',camera.ip,'hc-mono');
@@ -888,11 +888,13 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
   const canBeMaster = d => d?.kind === 'RCP' || d?.kind === 'Gateway';
   const remiControllers = () => orderedDevices().filter(canBeMaster);
   const routeReceivers = remiControllers;
-  const isAssignmentField = field => field === 'source' || field === 'remiMaster' || String(field).startsWith('remi:');
-  const assignmentLabel = field => field === 'source' ? 'Source device' : field === 'remiMaster' ? 'Master RCP' : 'REMI to ' + (device(field.slice(5))?.name ?? field.slice(5));
+  // Has RIO sits beside Source on Camera Configuration: a tick that gives the camera a RIO numbered after it (ui-blank-devices.js).
+  const isAssignmentField = field => field === 'source' || field === 'hasRio' || field === 'remiMaster' || String(field).startsWith('remi:');
+  const assignmentLabel = field => field === 'source' ? 'Source device' : field === 'hasRio' ? 'Has RIO' : field === 'remiMaster' ? 'Master RCP' : 'REMI to ' + (device(field.slice(5))?.name ?? field.slice(5));
   // The matrix shows where each camera goes, Camera Configuration its settings and Source, and a
   // controller's own sheet its settings and master.
-  const sheetSections = id => cameraSheetSections().filter(section => id === allCamerasSheet ? ['source', 'remi', 'route'].includes(section.id) : id === cameraSetupSheet ? !['remi', 'route'].includes(section.id) : !['source', 'route'].includes(section.id));
+  const sheetSections = id => cameraSheetSections().filter(section => id === allCamerasSheet ? ['source', 'remi', 'route'].includes(section.id) : id === cameraSetupSheet ? !['remi', 'route'].includes(section.id) : !['source', 'route'].includes(section.id))
+    .map(section => id === cameraSetupSheet ? section : { ...section, fields: section.fields.filter(field => field.id !== 'hasRio') });
   const cameraFieldName = field => isAssignmentField(field) ? assignmentLabel(field) : cameraSortLabels[field] ?? 'Use ' + axisName(field.replace(/Summary$/, ''));
   const sheetOwner = id => id === allCamerasSheet || id === cameraSetupSheet || !!device(id);
   const sheetOwners = () => [...devices, { id: allCamerasSheet }, { id: cameraSetupSheet }];
@@ -909,7 +911,7 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
   }
   function cameraSheetSections() {
     return [
-      { id: 'source', label: 'Source', fields: [{ id: 'source', label: 'Source device' }] },
+      { id: 'source', label: 'Source', fields: [{ id: 'hasRio', label: 'Has RIO' }, { id: 'source', label: 'Source device' }] },
       { id: 'route', label: 'REMI to', fields: routeReceivers().map(d => ({ id: 'remi:' + d.id, label: d.name })) },
       { id: 'remi', label: 'REMI', fields: [{ id: 'remiMaster', label: 'Master RCP' }] },
       { id: 'camera', label: 'Camera', fields: [
@@ -2920,6 +2922,7 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
   function removalStaged(camera) { return !!camera.removeStaged || copyRemoval(camera); }
   function routeChanged(camera, field) {
     if (!isAssignmentField(field) || !routeHasChanges(camera) || camera.removeStaged) return false;
+    if (field === 'hasRio') return false;
     const actual = actualRoute(camera), wanted = wantedRoute(camera);
     if (field === 'source') return wanted.source !== actual.source;
     const before = masterOf(actual, camera.remiMaster), after = masterOf(wanted, camera.remiMaster);
@@ -2961,6 +2964,11 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     }
     const wanted = wantedRoute(camera), noSource = 'Choose a Source on Camera Configuration first.';
     const locked = camera.removeStaged ? 'This camera is waiting to be deleted. Cancel that in Pending sends to change it.' : camera.deleting ? 'This camera is being deleted.' : actualRoute(camera).fixed ? 'This camera’s REMI copies don’t fit this table. Use the REMI panel in Camera Configuration.' : '';
+    // A tick when the camera's Source is a RIO, here or not yet.
+    if (field === 'hasRio') return { circle: true, on: !!cameraRio(camera), locked };
+    // A camera waiting on a device that isn't here yet names it.
+    const blank = field === 'source' && sheetId === cameraSetupSheet ? cameraBlankDevice(camera) : null;
+    if (blank) return { value: blank.id, label: blank.name, none: false, locked, readOnly: '' };
     // On Camera Configuration, where the Source is chosen, a camera that follows the master says so. The REMI Matrix
     // shows where the camera is.
     if (field === 'source' && sheetId === cameraSetupSheet && camera.followMaster === true && (!wanted.source || wanted.source === masterController()?.id))
@@ -2994,12 +3002,12 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     return { value: d.id, label: d.name + (twin ? ' · ' + d.serial : ''), group: d.kind };
   }
   // Once a camera is on a controller it can move, but it can't go back to being nowhere.
-  const sourceChoices = camera => [{ value: MASTER_SOURCE, label: masterSourceLabel(masterController()?.name) }, ...(camera.elementKey || camera.createState ? [] : [{ value: 'None', label: 'Not assigned' }]), ...orderedDevices().map(controllerChoice)];
+  const sourceChoices = camera => [{ value: MASTER_SOURCE, label: masterSourceLabel(masterController()?.name) }, ...(camera.elementKey || camera.createState ? [] : [{ value: 'None', label: 'Not assigned' }]), ...orderedDevices().map(controllerChoice), ...blankDeviceList().map(blank => ({ value: blank.id, label: blank.name, group: 'Not here yet' }))];
   const masterChoices = camera => [{ value: 'None', label: 'None' }, ...remiControllers().filter(d => d.id !== wantedRoute(camera).source).map(controllerChoice)];
   function assignmentTarget(field, value) {
     const text = String(value).trim().toLocaleLowerCase(), match = list => list.map(controllerChoice).find(choice => choice.value.toLocaleLowerCase() === text || choice.label.toLocaleLowerCase() === text)?.value;
     // A controller that is itself called Master RCP is still found by its name; otherwise those words mean the project's master.
-    if (field === 'source') return !text || text === 'none' || text === 'not assigned' ? '' : match(orderedDevices()) ?? ([MASTER_SOURCE, 'master', 'master rcp'].includes(text) || text.startsWith('master rcp ·') ? MASTER_SOURCE : undefined);
+    if (field === 'source') return !text || text === 'none' || text === 'not assigned' ? '' : match(orderedDevices()) ?? blankDeviceList().find(blank => blank.id.toLowerCase() === text || blank.name.toLocaleLowerCase() === text)?.id ?? ([MASTER_SOURCE, 'master', 'master rcp'].includes(text) || text.startsWith('master rcp ·') ? MASTER_SOURCE : undefined);
     if (field === 'remiMaster') return !text || text === 'none' ? '' : match(remiControllers());
     return ['true', '1', 'yes', 'on', '✓', '●'].includes(text) ? true : ['false', '0', 'no', 'off', ''].includes(text) ? false : undefined;
   }
@@ -3041,7 +3049,7 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     return true;
   }
   function paintRoute(camera) {
-    for (const field of ['source', 'remiMaster', ...routeReceivers().map(d => 'remi:' + d.id)]) {
+    for (const field of ['hasRio', 'source', 'remiMaster', ...routeReceivers().map(d => 'remi:' + d.id)]) {
       for (const cell of root.querySelectorAll('table[data-camera-device] td[data-camera="' + CSS.escape(camera.id) + '"][data-column="' + CSS.escape(field) + '"]')) {
         const markup = assignmentCell(camera, field, cell.closest('table').dataset.cameraDevice);
         // The host draws the circle inside this slot, so a slot that stays a slot is left for it to update.
@@ -3058,12 +3066,19 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     const before = cameraDraftSnapshot(rows), changed = new Set();
     // Where it starts and its master decide what the circles mean, so they go first.
     const order = ({ columnId }) => columnId === 'source' ? 0 : columnId === 'remiMaster' ? 1 : 2;
-    let invalid = 0, noMaster = 0;
+    let invalid = 0, noMaster = 0, notHere = 0;
     for (const edit of [...edits].sort((a, b) => order(a) - order(b))) {
       const camera = cameraById.get(edit.rowId);
       if (!camera || assignmentDisplay(camera, edit.columnId).locked) continue;
       let next = assignmentTarget(edit.columnId, edit.value);
       if (next === undefined) { invalid++; continue; }
+      if (edit.columnId === 'hasRio') { if (setHasRio(camera, next)) { changed.add(camera); routeErrors.delete(camera.id); } continue; }
+      // A device that isn't here yet can only hold a camera that hasn't been sent anywhere: it waits there with no controller.
+      if (edit.columnId === 'source' && blankDevice(next)) {
+        if (camera.elementKey || camera.createState) { notHere++; continue; }
+        if (camera.blankDevice !== next || camera.followMaster) { camera.blankDevice = next; delete camera.followMaster; changed.add(camera); }
+        next = '';
+      } else if (edit.columnId === 'source' && camera.blankDevice) { delete camera.blankDevice; changed.add(camera); }
       if (edit.columnId === 'source') {
         // Master RCP is the controller the project names now. A camera already on a controller can't go back to none,
         // so it can only follow a master that has been picked.
@@ -3080,6 +3095,9 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     }
     if (invalid) toast(invalid + ' ' + (invalid === 1 ? 'choice is' : 'choices are') + ' unavailable for that camera');
     if (noMaster) toast('Pick a Master RCP first. A camera already on a controller can’t be left on none.');
+    if (notHere) toast('A camera already on a controller can’t move to a device that isn’t here yet.');
+    // Has RIO and Source can add or remove a blank device, which is a row of the Devices sheet.
+    if (changed.size && edits.some(edit => edit.columnId === 'hasRio' || edit.columnId === 'source')) renderLans();
     if (!changed.size) return;
     recordCameraDrafts(before, rows);
     // A circle only changes its own row, so it needn't redraw the sheet. The rest can change which columns say what.
@@ -4439,19 +4457,23 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     const focus = deviceSheetFocus(), left = host.querySelector('.hc-scroll')?.scrollLeft || 0, columns = deviceSheetColumns(), list = orderedDevices(), found = foundDevices();
     if (selectedDeviceId && !device(selectedDeviceId)) selectedDeviceId = '';
     // A section for each kind, each with its own numbers. The order within it is the list's own.
-    const kinds = [...new Set(list.map(kindOf))].sort((a, b) => kindRank(a) - kindRank(b) || a.localeCompare(b));
+    // Devices that aren't here yet are rows of their kind too, in number order with the rest while the sheet is in number order.
+    const blanks = blankDeviceList(), byNumber = deviceSheet.sort?.field === 'row', down = deviceSheet.sort?.direction === 'desc';
+    const kinds = [...new Set([...list.map(kindOf), ...blanks.map(blank => blank.kind)])].sort((a, b) => kindRank(a) - kindRank(b) || a.localeCompare(b));
     const rows = kinds.map(kind => {
-      const members = list.filter(d => kindOf(d) === kind);
+      const real = list.filter(d => kindOf(d) === kind).map(d => ({ d, number: deviceNumber(d.number) ?? highestNumber + 1 }));
+      const waiting = blanks.filter(blank => blank.kind === kind).sort((a, b) => a.number - b.number).map(blank => ({ blank, number: blank.number }));
+      const members = byNumber ? [...real, ...waiting].sort((a, b) => (down ? b.number - a.number : a.number - b.number)) : [...real, ...waiting];
       return '<tr class="hc-device-section" data-device-section="' + esc(kind) + '"><td colspan="' + columns.length + '"><span class="hc-device-section-name">' + esc(kindPlural[kind] ?? kind) + '</span><span class="hc-device-section-count">' + members.length + '</span>' +
         '<span class="hc-device-section-note">' + esc(deviceSectionNote(kind)) + '</span><button type="button" class="hc-ip-link hc-device-section-link" data-action="open-defaults">Defaults</button></td></tr>' +
-        members.map(d => '<tr data-device-row="' + esc(d.id) + '"' + (d.id === selectedDeviceId ? ' class="hc-device-selected"' : '') + '>' + columns.map(column => deviceCell(d, column)).join('') + '</tr>').join('');
+        members.map(({ d, blank }) => blank ? blankDeviceRow(blank, columns) : '<tr data-device-row="' + esc(d.id) + '"' + (d.id === selectedDeviceId ? ' class="hc-device-selected"' : '') + '>' + columns.map(column => deviceCell(d, column)).join('') + '</tr>').join('');
     }).join('');
     const span = columns.length - 7;
     // Saved devices a search is checking come first, in the order they were saved.
     // A saved device shows here only once it answers, to be added. Until then it stays in Saved devices, which
     // says how its check went (Nov 21, 2026).
     const saved = savedSearchRows().filter(row => row.candidate), savedSerials = new Set(saved.map(row => savedKey(row.item.serial)));
-    const foundRows = saved.map(row => savedSearchRowMarkup(row, span)).join('') + found.filter(candidate => !savedSerials.has(savedKey(candidate.serial))).map(candidate => '<tr class="hc-device-found" data-device-found="' + esc(candidate.id) + '"><td><span class="hc-muted">+</span></td><td>' + esc(candidate.name || candidate.serial) + '</td><td></td><td><span class="hc-muted">' + esc(candidate.kind || '') + '</span></td><td><span class="hc-mono hc-muted">' + esc(candidate.serial) + '</span></td><td><span class="hc-found-tag">Found</span></td><td>' + pageLink(candidate.base || candidate.address, candidate.name || candidate.serial) + '</td><td colspan="' + span + '"><button type="button" class="hc-primary hc-add-found" data-action="add-found-device" data-id="' + esc(candidate.id) + '" aria-label="Add ' + esc(candidate.name || candidate.serial) + '"' + (deviceAddBusy ? ' disabled' : '') + '>' + icon('plus') + 'Add</button></td></tr>').join('');
+    const foundRows = saved.map(row => savedSearchRowMarkup(row, span)).join('') + found.filter(candidate => !savedSerials.has(savedKey(candidate.serial))).map(candidate => '<tr class="hc-device-found" data-device-found="' + esc(candidate.id) + '"><td><span class="hc-muted">+</span></td><td>' + esc(candidate.name || candidate.serial) + '</td><td></td><td><span class="hc-muted">' + esc(candidate.kind || '') + '</span></td><td><span class="hc-mono hc-muted">' + esc(candidate.serial) + '</span></td><td><span class="hc-found-tag">Found</span></td><td>' + pageLink(candidate.base || candidate.address, candidate.name || candidate.serial) + '</td><td colspan="' + span + '"><button type="button" class="hc-primary hc-add-found" data-action="add-found-device" data-id="' + esc(candidate.id) + '" aria-label="Add ' + esc(candidate.name || candidate.serial) + '"' + (deviceAddBusy ? ' disabled' : '') + '>' + icon('plus') + 'Add</button>' + blankUseAs(candidate) + '</td></tr>').join('');
     const addRow = '<tr class="hc-device-add"><td><span class="hc-muted">+</span></td><td colspan="5"><span class="hc-muted">New device</span></td><td><input class="hc-cell-input hc-mono" data-device-add placeholder="Type an IP" aria-label="IP address of a device to add" spellcheck="false" autocomplete="off"' + (deviceAddBusy ? ' disabled' : '') + '></td><td colspan="' + span + '"><span class="hc-muted" data-role="device-add-note">' + esc(deviceAddNote || 'Type or paste an IP and press Enter. Hubble finds the device and fills in the row.') + '</span></td></tr>';
     const markup = '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid" data-device-sheet aria-label="Devices" style="width:' + columns.reduce((total, column) => total + column.width, 0) + 'px">' + deviceSheetHeader(columns) + '<tbody>' + rows + foundRows + addRow + '</tbody></table></div></div>';
     const keeping = deviceSheetKept(host), twin = redrawAround(host, markup, keeping?.kept, keeping?.find ?? (() => null));
@@ -4512,7 +4534,10 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     addAll.hidden = !found;
     addAll.disabled = deviceAddBusy;
     addAll.querySelector('[data-add-all-label]').textContent = 'Add all ' + found;
-    $('device-summary').textContent = devices.length + (devices.length === 1 ? ' device' : ' devices') + ' · ' + devices.filter(d => d.online).length + ' online';
+    // Devices that aren't here yet are counted, and said to be that.
+    const waitingDevices = blankDeviceList().length, allDevices = devices.length + waitingDevices;
+    $('device-summary').textContent = allDevices + (allDevices === 1 ? ' device' : ' devices') + ' · ' + devices.filter(d => d.online).length + ' online' + (waitingDevices ? ' · ' + waitingDevices + ' not here yet' : '');
+    if (waitingDevices) $('device-count').textContent = allDevices;
     $('lan-foot').textContent = 'Type a number in # to renumber a device: its name and LAN IP from Defaults change with it. Type over a LAN IP to change it on the device, or empty it to remove it. Address changes wait in Pending sends until you press Send.';
     releaseHeldDeviceEdits();
   }
@@ -6267,7 +6292,7 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
   const masterControl = document.createElement('div');
   masterControl.className = 'hc-send-control hc-master-control';
   masterControl.innerHTML = '<span class="hc-muted">Master RCP</span><select data-role="master-rcp" aria-label="Master RCP"></select>' +
-    '<label class="hc-setup-choice hc-master-auto" data-tip="A camera on a RIO or its own RCP is sent on to the master, and a camera with no controller gets the master as its Source."><input type="checkbox" data-role="master-auto" aria-label="Auto add cameras to master">Auto add<span class="hc-master-auto-rest"> cameras to master</span></label>';
+    '<label class="hc-setup-choice hc-master-auto" data-tip="A camera on a RIO or its own RCP is sent on to the master, and a camera with no controller gets the master as its Source."><input type="checkbox" data-role="master-auto" aria-label="Auto add cameras to master">Auto add<span class="hc-master-auto-rest">cameras to master</span></label>';
   root.querySelector('.hc-module-title').after(masterControl);
   const masterSelect = masterControl.querySelector('select'), masterAuto = masterControl.querySelector('[data-role="master-auto"]');
   function masterAutoAdds() { return !!masterRcp && masterRcp.autoAdd === true; }
@@ -6379,6 +6404,275 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
   const snapshotPlanBeforeMaster = snapshotPlan;
   snapshotPlan = function(uiState) { const master = savedMaster(); return { ...snapshotPlanBeforeMaster(uiState), ...(master ? { master } : {}) }; };
   paintMaster();
+
+  // Blank devices: RCPs and RIOs planned for a show before the equipment is there. A blank device has a kind, a
+  // number, a name and the LAN IP it will get, and no serial or address, so nothing is ever sent to one. It is a row
+  // on the Devices sheet that reads Not here yet. A camera can have one as its Source, and waits there with the
+  // cameras that have no controller. When the real controller arrives it takes the blank one over, by its IP typed
+  // on the row or from Discover's list, and gets the name, number, LAN IP and cameras that were waiting.
+  // Has RIO on Camera Configuration makes a camera's RIO this way, numbered after the camera.
+  // Declared with var because the sheets, set up before this file runs, ask for them each time they draw.
+  var blankDevices = [];
+  // Whether the saved plan holds a list at all. A copy that has none writes none, so it can't empty another window's.
+  let blankKnown = false;
+  function blankDeviceList() { return blankDevices ?? []; }
+  function blankDevice(id) { return typeof id === 'string' && id.startsWith('blank-') ? blankDeviceList().find(blank => blank.id === id) ?? null : null; }
+  function savedBlankDevices() { return blankKnown ? blankDeviceList().map(blank => ({ id: blank.id, kind: blank.kind, number: blank.number, name: blank.name, lan: blank.lan })) : undefined; }
+  const blankCameras = id => cameras.filter(camera => camera.device === '' && camera.blankDevice === id);
+  // The blank device a camera is waiting on, if it still exists.
+  function cameraBlankDevice(camera) { return camera.device === '' && camera.blankDevice ? blankDevice(camera.blankDevice) : null; }
+  function restoreBlankDevices(plan) {
+    const saved = plan?.blankDevices;
+    blankKnown = Array.isArray(saved);
+    blankDevices = blankKnown ? saved.filter(row => typeof row?.id === 'string' && row.id.startsWith('blank-') && deviceKinds.includes(row.kind)).map(row => ({ id: row.id, kind: row.kind, number: Number(row.number) || 1, name: String(row.name ?? ''), lan: String(row.lan ?? '') })) : [];
+  }
+  const restoreSavedListsBeforeBlank = restoreSavedLists;
+  restoreSavedLists = function(plan) { restoreSavedListsBeforeBlank(plan); restoreBlankDevices(plan); };
+  const snapshotPlanBeforeBlank = snapshotPlan;
+  snapshotPlan = function(uiState) { const list = savedBlankDevices(); return { ...snapshotPlanBeforeBlank(uiState), ...(list ? { blankDevices: list } : {}) }; };
+  // Another copy's saved list is drawn into this one unless this copy has changed its own since the plan it held.
+  function adoptSavedBlankDevices(from, to) {
+    const of = plan => JSON.stringify(Array.isArray(plan?.blankDevices) ? plan.blankDevices : []);
+    if (of(from) === of(to) || from && JSON.stringify(savedBlankDevices() ?? []) !== of(from)) return;
+    restoreBlankDevices(to);
+  }
+
+  // ----- Names, numbers and LAN IPs from Defaults -----
+  function blankDefaults(kind, number) {
+    const row = defaults.devices[kind], name = row?.name ? fillName(row.name, { number }) : '';
+    let lan = '';
+    if (row?.lan) { const { address, problem } = fillAddress(row.lan, number); if (address && !problem) lan = address + '/' + (row.mask || '16'); }
+    return { name: name || (kindSingular[kind] ?? kind) + ' ' + number, lan };
+  }
+  const blankNumberOwner = (kind, number, except = null) => devices.find(d => kindOf(d) === kind && deviceNumber(d.number) === number) ?? blankDeviceList().find(blank => blank !== except && blank.kind === kind && blank.number === number) ?? null;
+  function addBlankDevice(kind, number) {
+    const blank = { id: 'blank-' + kind.toLowerCase() + '-' + crypto.randomUUID(), kind, number, ...blankDefaults(kind, number) };
+    blankDevices = [...blankDeviceList(), blank];
+    blankKnown = true;
+    return blank;
+  }
+  function removeBlankDevice(blank) { blankDevices = blankDeviceList().filter(item => item !== blank); blankKnown = true; }
+  function redrawBlankDevices() { renderLans(); renderCameras(); remember(); }
+
+  // ----- The Devices sheet -----
+  // A blank device's row. Its boxes are the sheet's own, so typing, Enter and a redraw treat them as any other cell;
+  // what is typed comes back through commitDeviceCell below.
+  function blankDeviceRow(blank, columns) {
+    const id = esc(blank.id), count = blankCameras(blank.id).length, quiet = text => '<span class="hc-muted">' + esc(text) + '</span>';
+    const input = (field, value, label, extra = '') => '<input class="hc-cell-input hc-mono" data-device-cell="' + id + ':' + field + '" value="' + esc(value ?? '') + '" aria-label="' + esc(label + ' for ' + blank.name) + '"' + extra + ' spellcheck="false" autocomplete="off">';
+    const cell = (column, content, changed = false) => '<td data-device-column="' + column.id + '"' + (changed ? ' class="hc-changed"' : '') + '>' + content + '</td>';
+    return '<tr class="hc-device-blank-row" data-device-row="' + id + '" data-device-blank="' + esc(blank.kind) + '">' + columns.map(column => {
+      switch (column.id) {
+        case 'row': return cell(column, '<input class="hc-cell-input hc-mono hc-device-position" data-device-cell="' + id + ':row" value="' + blank.number + '" inputmode="numeric" maxlength="3" aria-label="' + esc('Number of ' + blank.name) + '" spellcheck="false" autocomplete="off">');
+        case 'name': return cell(column, '<input class="hc-cell-input hc-device-name" data-device-cell="' + id + ':name" value="' + esc(blank.name) + '" aria-label="' + esc('Device name for the ' + (kindSingular[blank.kind] ?? blank.kind) + ' that isn’t here yet, ' + blank.name) + '" maxlength="160">');
+        case 'remove': return cell(column, '<button type="button" class="hc-row-remove-button" data-action="remove-blank-device" data-id="' + id + '" aria-label="' + esc('Remove ' + blank.name + ' from this list') + '" data-tip="' + esc('Remove ' + blank.name + '. It isn’t here yet, so nothing is deleted anywhere.') + '">' + icon('trash-2') + '</button>');
+        case 'type': return cell(column, quiet(blank.kind));
+        case 'serial': return cell(column, '<span class="hc-mono hc-muted">—</span>');
+        case 'status': return cell(column, '<span class="hc-blank-status">Not here yet</span>');
+        // Typing the real controller's address here makes it this device.
+        case 'base': return cell(column, input('base', '', 'IP address of the real ' + (kindSingular[blank.kind] ?? blank.kind), ' placeholder="Type its IP"' + (deviceAddBusy ? ' disabled' : '')));
+        case 'lan1': return cell(column, input('lan1', blank.lan, 'LAN IP'), !!blank.lan);
+        case 'cameras': return cell(column, '<span class="hc-device-camera-count">' + count + '</span>');
+        case 'sync': return cell(column, quiet('Waiting'));
+        case 'wan': case 'connected': return cell(column, quiet('—'));
+        default: return cell(column, '');
+      }
+    }).join('') + '</tr>';
+  }
+  // Beside Add on a device Discover found: the blank devices of its kind it could be.
+  function blankUseAs(candidate) {
+    const kind = deviceKinds.includes(candidate.kind) ? candidate.kind : '', waiting = blankDeviceList().filter(blank => blank.kind === kind).sort((a, b) => a.number - b.number);
+    if (!waiting.length) return '';
+    return '<select class="hc-use-as" data-use-as="' + esc(candidate.id) + '" aria-label="' + esc('Use ' + (candidate.name || candidate.serial) + ' as') + '"' + (deviceAddBusy ? ' disabled' : '') + '><option value="">Use as…</option>' +
+      waiting.map(blank => { const count = blankCameras(blank.id).length; return '<option value="' + esc(blank.id) + '">' + esc(blank.name + (count ? ' · ' + count + (count === 1 ? ' camera' : ' cameras') : '')) + '</option>'; }).join('') + '</select>';
+  }
+  function renumberBlankDevice(blank, number) {
+    const was = blankDefaults(blank.kind, blank.number), now = blankDefaults(blank.kind, number);
+    // A name or LAN IP that came from Defaults follows the number. One that was typed stays.
+    if (blank.name === was.name) blank.name = now.name;
+    if (blank.lan === was.lan) blank.lan = now.lan;
+    blank.number = number;
+    blankKnown = true;
+  }
+  const commitDeviceCellBeforeBlank = commitDeviceCell;
+  commitDeviceCell = function(id, field, raw) {
+    const blank = blankDevice(id);
+    if (!blank) return commitDeviceCellBeforeBlank(id, field, raw);
+    const text = String(raw ?? '').trim(), label = kindSingular[blank.kind] ?? blank.kind;
+    if (field === 'base') { if (text) void takeOverByAddress(blank, text); else renderLans(); return; }
+    if (field === 'name') {
+      if (!text) toast('A device needs a name');
+      else blank.name = text.slice(0, 160);
+    } else if (field === 'row') {
+      const number = /^\d{1,3}$/.test(text) ? Number(text) : NaN, other = Number.isInteger(number) && number >= 1 ? blankNumberOwner(blank.kind, number, blank) : null;
+      if (!Number.isInteger(number) || number < 1) toast('Enter a number from 1 to ' + highestNumber);
+      else if (other) toast(label + ' ' + number + ' is already ' + other.name);
+      else renumberBlankDevice(blank, number);
+    } else if (field === 'lan1') {
+      if (!text) blank.lan = '';
+      else {
+        const [address, mask = String(defaults.devices[blank.kind]?.mask || '16')] = text.split('/');
+        if (!ipv4(address) || !/^\d{1,2}$/.test(mask) || Number(mask) > 32) toast('Enter a LAN IP such as 10.20.101.105/16');
+        else blank.lan = address + '/' + Number(mask);
+      }
+    }
+    blankKnown = true;
+    redrawBlankDevices();
+  };
+  // Removing one sends its cameras back to the master, as unticking Has RIO does.
+  function discardBlankDevice(blank) {
+    const waiting = blankCameras(blank.id);
+    removeBlankDevice(blank);
+    for (const camera of waiting) delete camera.blankDevice;
+    redrawBlankDevices();
+    if (waiting.length) editCameraRoutes(waiting.map(camera => ({ rowId: camera.id, columnId: 'source', value: MASTER_SOURCE })), new Map(cameras.map(camera => [camera.id, camera])), true);
+  }
+
+  // ----- A real controller takes a blank one over -----
+  let takeoverPending = null;
+  // An RCP, a RIO, a Gateway: RCP is said letter by letter.
+  const aKind = kind => (kind === 'RCP' ? 'an ' : 'a ') + kind;
+  async function takeOverByAddress(blank, address) {
+    const label = kindSingular[blank.kind] ?? blank.kind;
+    if (deviceAddBusy) { renderLans(); return; }
+    if (!ipv4(address)) { toast(address + ' is not a valid IP address'); renderLans(); return; }
+    const known = devices.find(d => [d.base, d.address, d.alias].includes(address) || lans.some(row => row.device === d.id && plainAddress(row.current) === address));
+    if (known) { toast(address + ' is already in the list as ' + known.name + '.'); renderLans(); return; }
+    if (!moduleBridge || moduleBridge.preview) { toast('A real controller can take this over once Hubble is connected to the module.'); renderLans(); return; }
+    deviceAddBusy = true;
+    deviceAddNote = 'Looking for a ' + label + ' at ' + address + '…';
+    renderDeviceSheet();
+    let candidate = null, note = '';
+    try {
+      candidate = (await moduleBridge.probe(address)).device;
+      const existing = devices.find(d => d.serial === candidate.serial);
+      if (existing) { note = address + ' is ' + existing.name + ', which is already in the list.'; candidate = null; }
+      else if (candidate.kind !== blank.kind) { note = address + ' is ' + aKind(candidate.kind) + ', and ' + blank.name + ' is ' + aKind(label) + '. Nothing was changed.'; candidate = null; }
+      else { manualDiscoveries.set(candidate.serial, candidate); mergeDiscoveries(); }
+    } catch (error) { note = address + ': ' + (error.message || 'no Cyanview device answered'); }
+    deviceAddBusy = false;
+    deviceAddNote = note;
+    if (note) toast(note);
+    renderLans();
+    if (candidate) await takeOver(blank, candidate.id);
+  }
+  // Adds the real controller, then asks about cameras it already holds before anything of the blank one is put on it.
+  async function takeOver(blank, candidateId) {
+    if (!blankDeviceList().includes(blank) || deviceAddBusy) return;
+    const before = new Set(devices.map(d => d.id));
+    deviceAddBusy = true;
+    renderDeviceSheet();
+    try { await addFoundDevice(candidateId); }
+    catch (error) { toast(error.message || 'The device could not be added'); }
+    finally { deviceAddBusy = false; }
+    const added = devices.find(d => !before.has(d.id));
+    if (!added) { renderLans(); return; }
+    if (added.kind !== blank.kind) { toast(added.name + ' was added as ' + aKind(added.kind) + '. ' + blank.name + ' is still waiting for ' + aKind(blank.kind) + '.'); renderLans(); return; }
+    const held = cameras.filter(camera => camera.device === added.id && camera.elementKey);
+    if (!held.length) { finishTakeOver(blank, added); return; }
+    takeoverPending = { blank: blank.id, device: added.id };
+    reviewTakeoverCameras(blank, added, held);
+  }
+  function reviewTakeoverCameras(blank, d, held) {
+    const label = kindSingular[blank.kind] ?? blank.kind, count = held.length, noun = count === 1 ? 'camera' : 'cameras';
+    const rows = held.slice().sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0)).map(camera => '<div><span class="hc-mono">' + esc(camera.number) + '</span><b>' + esc(camera.name || 'Camera') + '</b><span>' + esc(importedCamera(camera) ? 'A copy from another controller' : cameraModelName(camera)) + '</span><span class="hc-mono">' + esc(camera.ip || '') + '</span></div>').join('');
+    const waiting = blankCameras(blank.id), brings = [blank.name + '’s name', 'number', ...(blank.lan ? ['LAN IP'] : []), ...(waiting.length ? [waiting.length === 1 ? 'Camera ' + waiting[0].number : waiting.length + ' cameras'] : [])];
+    $('modal-layer').innerHTML = '<section class="hc-modal hc-takeover-review" role="dialog" aria-modal="true" aria-label="Cameras already on this ' + esc(label) + '"><div class="hc-modal-head"><div><h3>This ' + esc(label) + ' already has ' + count + ' ' + noun + ' on it</h3><p>' + esc(d.serial + ' at ' + (d.address || d.base) + ' is about to become ' + blank.name + '.') + '</p></div><button data-action="cancel-takeover" aria-label="Close">' + icon('x') + '</button></div>' +
+      '<div class="hc-modal-body"><div class="hc-takeover-cameras">' + rows + '</div><p class="hc-takeover-note"><b>Clear them</b> deletes ' + (count === 1 ? 'this camera' : 'these ' + count + ' cameras') + ' from the ' + esc(label) + '.<br><b>Keep them</b> leaves ' + (count === 1 ? 'it' : 'them') + ' on the ' + esc(label) + ' and lists ' + (count === 1 ? 'it' : 'them') + ' under Not set up by Hubble on Camera Configuration.<br>Either way the ' + esc(label) + ' takes ' + esc(brings.slice(0, -1).join(', ') + (brings.length > 1 ? ' and ' : '') + brings.at(-1)) + ', which wait in Pending sends.</p></div>' +
+      '<div class="hc-modal-foot"><button class="hc-button" data-action="cancel-takeover">Cancel</button><button class="hc-button" data-action="keep-takeover-cameras">Keep them</button><button class="hc-danger hc-danger-solid" data-action="clear-takeover-cameras">Clear them</button></div></section>';
+    $('modal-layer').hidden = false;
+    icons();
+    $('modal-layer').querySelector('[data-action="keep-takeover-cameras"]').focus();
+  }
+  function cameraModelName(camera) { return String(camera.modelLabel || camera.model || ''); }
+  // The real controller gets the blank one's number, name and LAN IP, and its cameras get it as their Source.
+  function finishTakeOver(blank, d) {
+    const waiting = blankCameras(blank.id), label = kindSingular[blank.kind] ?? blank.kind;
+    removeBlankDevice(blank);
+    for (const camera of waiting) delete camera.blankDevice;
+    const other = numberTaken(d, blank.number);
+    if (other) toast(label + ' ' + blank.number + ' is already ' + other.name + ', so ' + d.serial + ' keeps number ' + d.number + '.');
+    else d.number = blank.number;
+    d.name = blank.name;
+    orderByNumber();
+    syncFilter();
+    renderLans();
+    renderCameras();
+    remember();
+    // The LAN IP goes in as an address change, which waits in Pending sends like any other.
+    if (blank.lan && plainAddress(deviceNetwork(d).lan[0]?.planned) !== plainAddress(blank.lan)) commitDeviceCellBeforeBlank(d.id, 'lan1', blank.lan);
+    if (waiting.length) editCameraRoutes(waiting.map(camera => ({ rowId: camera.id, columnId: 'source', value: d.id })), new Map(cameras.map(camera => [camera.id, camera])), true);
+    toast(d.serial + ' is now ' + d.name + '.' + (waiting.length || blank.lan ? ' What it needs waits in Pending sends.' : ''));
+  }
+  function settleTakeover(answer) {
+    const pending = takeoverPending, blank = pending && blankDevice(pending.blank), d = pending && device(pending.device);
+    takeoverPending = null;
+    $('modal-layer').hidden = true;
+    if (!pending || !d) return;
+    // Cancel takes the controller back off the list. Nothing was sent to it, and the blank device still waits.
+    if (answer === 'cancel' || !blank) { if (answer === 'cancel') removeManagedDevice(d.id); return; }
+    if (answer === 'clear') { void Promise.resolve(clearDeviceCameras(d.id)).finally(() => { if (blankDeviceList().includes(blank) && device(d.id)) finishTakeOver(blank, d); }); return; }
+    finishTakeOver(blank, d);
+  }
+  root.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    const action = button.dataset.action;
+    if (action === 'remove-blank-device') { const blank = blankDevice(button.dataset.id); if (blank) discardBlankDevice(blank); }
+    else if (action === 'cancel-takeover') settleTakeover('cancel');
+    else if (action === 'keep-takeover-cameras') settleTakeover('keep');
+    else if (action === 'clear-takeover-cameras') settleTakeover('clear');
+    else if (action === 'confirm-leave-rio') { const camera = cameras.find(row => row.id === button.dataset.camera); $('modal-layer').hidden = true; if (camera) editCameraRoutes([{ rowId: camera.id, columnId: 'source', value: MASTER_SOURCE }], new Map(cameras.map(row => [row.id, row])), true); }
+  });
+  root.addEventListener('change', event => {
+    const select = event.target;
+    if (select.tagName !== 'SELECT' || !select.dataset?.useAs) return;
+    const blank = blankDevice(select.value);
+    if (blank) void takeOver(blank, select.dataset.useAs);
+  });
+
+  // ----- Has RIO on Camera Configuration -----
+  // The RIO a camera is on, real or blank.
+  function cameraRio(camera) {
+    const blank = cameraBlankDevice(camera);
+    if (blank) return blank.kind === 'RIO' ? blank : null;
+    const d = device(wantedRoute(camera).source);
+    return d && kindOf(d) === 'RIO' ? d : null;
+  }
+  // Ticking it gives the camera the RIO with its number: the one on Devices if there is one, otherwise a blank one made
+  // for it. Unticking a blank RIO removes it and puts the camera back on the master. A real RIO is asked about first.
+  function setHasRio(camera, on) {
+    const rio = cameraRio(camera), number = Number(camera.number), sent = !!(camera.elementKey || camera.createState);
+    if (on) {
+      if (rio) return false;
+      if (!Number.isInteger(number) || number < 1 || number > highestNumber) { toast('Give camera ' + camera.name + ' a number from 1 to ' + highestNumber + ' first. Its RIO is numbered after it.'); return false; }
+      const real = devices.find(d => kindOf(d) === 'RIO' && deviceNumber(d.number) === number);
+      if (real) { delete camera.blankDevice; delete camera.followMaster; stageRoute(camera, 'source', real.id); return true; }
+      if (sent) { toast('Camera ' + camera.number + ' is already on ' + controllerName(camera.device) + '. Choose its RIO in Source once the RIO is on Devices.'); return false; }
+      const blank = blankDeviceList().find(item => item.kind === 'RIO' && item.number === number) ?? addBlankDevice('RIO', number);
+      delete camera.followMaster;
+      if (camera.device !== '') stageRoute(camera, 'source', '');
+      camera.blankDevice = blank.id;
+      return true;
+    }
+    if (!rio) return false;
+    if (!blankDeviceList().includes(rio)) { reviewLeaveRio(camera, rio); return false; }
+    delete camera.blankDevice;
+    if (!blankCameras(rio.id).length) removeBlankDevice(rio);
+    camera.followMaster = true;
+    const master = masterController();
+    if (master) stageRoute(camera, 'source', master.id);
+    return true;
+  }
+  function reviewLeaveRio(camera, rio) {
+    const master = masterController();
+    $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review" role="dialog" aria-modal="true" aria-label="Take the camera off its RIO"><div class="hc-modal-head"><div><h3>Take camera ' + esc(camera.number) + ' off ' + esc(rio.name) + '?</h3><p>' + esc(rio.name) + ' is a RIO that is here.</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
+      '<div class="hc-modal-body"><p class="hc-master-review-line">' + esc(camera.name || 'The camera') + '’s Source becomes Master RCP' + (master ? ', which is ' + esc(master.name) : '') + '. ' + esc(rio.name) + ' stays on Devices.</p><p class="hc-master-review-line">' + (ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so the move is sent now.' : 'The move waits in Pending sends until you press Send.') + '</p></div>' +
+      '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Cancel</button><button class="hc-primary" data-action="confirm-leave-rio" data-camera="' + esc(camera.id) + '">Take it off the RIO</button></div></section>';
+    $('modal-layer').hidden = false;
+    icons();
+    $('modal-layer').querySelector('[data-action="confirm-leave-rio"]').focus();
+  }
 
 
   // ── A camera number a controller has twice ─────────────────────────────────
@@ -7589,6 +7883,7 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     if (!samePlanValue(lists(from), lists(to)) && (!from || samePlanValue(heldLists, lists(from)))) restoreSavedLists(to);
     // The Master RCP on its own, so a copy whose Defaults differ still follows a master picked elsewhere.
     adoptSavedMaster(from, to);
+    adoptSavedBlankDevices(from, to);
     syncConnections();
     // Columns, layouts, controller order and settings are shared; where this copy is stays its own.
     if (!samePlanValue(shared(from?.uiState), shared(to.uiState)) && (!from || samePlanValue(shared(held), shared(from.uiState)))) {

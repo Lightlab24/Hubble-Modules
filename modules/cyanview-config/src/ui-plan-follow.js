@@ -162,6 +162,7 @@
     if (!samePlanValue(lists(from), lists(to)) && (!from || samePlanValue(heldLists, lists(from)))) restoreSavedLists(to);
     // The Master RCP on its own, so a copy whose Defaults differ still follows a master picked elsewhere.
     adoptSavedMaster(from, to);
+    adoptSavedBlankDevices(from, to);
     syncConnections();
     // Columns, layouts, controller order and settings are shared; where this copy is stays its own.
     if (!samePlanValue(shared(from?.uiState), shared(to.uiState)) && (!from || samePlanValue(shared(held), shared(from.uiState)))) {

@@ -14,8 +14,13 @@ export type RecordValue = Record<string, any>;
  * Both are optional so a workspace saved before they existed still reads.
  * master: the project's Master RCP, the one RCP or Gateway that keys set to Master RCP go to, and whether cameras
  * are added to it automatically. Optional too, and an id that names no controller here reads as not set.
+ * blankDevices: RCPs and RIOs planned for a show before the equipment is there. Each has a kind, a number, a name
+ * and the LAN IP it will get, and no serial or address. Only the page uses them: nothing here connects to one, and a
+ * camera waiting on one is kept with the cameras that have no controller. A real controller takes one over later.
  */
-export type Plan = { formatVersion: 1; devices: RecordValue[]; cameras: RecordValue[]; lans: RecordValue[]; uiState: RecordValue | null; cameraLogins?: RecordValue[]; savedDevices?: RecordValue[]; defaults?: CyanviewDefaults; master?: MasterRcp };
+export type Plan = { formatVersion: 1; devices: RecordValue[]; cameras: RecordValue[]; lans: RecordValue[]; uiState: RecordValue | null; cameraLogins?: RecordValue[]; savedDevices?: RecordValue[]; defaults?: CyanviewDefaults; master?: MasterRcp; blankDevices?: BlankDevice[] };
+export type BlankDevice = { id: string; kind: 'RCP' | 'RIO' | 'Gateway'; number: number; name: string; lan: string };
+export const blankDeviceCapacity = 128;
 export type MasterRcp = { id: string; autoAdd: boolean };
 /** What a key's Cyanview Controller holds when it follows the project's Master RCP instead of naming a controller. No controller has this id: theirs are serials. */
 export const MASTER_RCP = 'master-rcp';
@@ -50,6 +55,18 @@ function validateMaster(value: unknown): MasterRcp | undefined {
   const row = object(value), id = row.id ?? '';
   if (typeof id !== 'string' || (id !== '' && !/^[A-Za-z0-9_.:-]{1,160}$/.test(id)) || typeof (row.autoAdd ?? false) !== 'boolean') throw new Error('Invalid Master RCP');
   return { id, autoAdd: row.autoAdd === true };
+}
+function validateBlankDevices(value: unknown): BlankDevice[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!Array.isArray(value) || value.length > blankDeviceCapacity) throw new Error('Invalid blank devices');
+  const rows = value.map(item => {
+    const row = object(item), lan = row.lan ?? '';
+    if (typeof row.id !== 'string' || !/^blank-[A-Za-z0-9-]{1,80}$/.test(row.id) || !['RCP', 'RIO', 'Gateway'].includes(row.kind) || !Number.isInteger(row.number) || row.number < 1 || row.number > 999 ||
+      !shortText(row.name) || !row.name.trim() || typeof lan !== 'string' || (lan !== '' && !(/^\d{1,3}(\.\d{1,3}){3}\/\d{1,2}$/.test(lan) && validIp(lan.split('/')[0]!) && Number(lan.split('/')[1]) <= 32))) throw new Error('Invalid blank devices');
+    return { id: row.id, kind: row.kind, number: row.number, name: row.name, lan } as BlankDevice;
+  });
+  if (new Set(rows.map(row => row.id)).size !== rows.length) throw new Error('Invalid blank devices');
+  return rows;
 }
 export const emptyPlan = (): Plan => ({ formatVersion: 1, devices: [], cameras: [], lans: [], uiState: null });
 export const object = (value: unknown): RecordValue => value && typeof value === 'object' && !Array.isArray(value) ? value as RecordValue : {};
@@ -89,9 +106,9 @@ export function validatePlan(value: unknown): Plan {
   if ([...data.cameras, ...data.lans].some(row => !ids.has(row.device))) throw new Error('A row refers to an unknown controller');
   for (const device of data.devices) if (!validIp(device.address || device.base || '')) throw new Error('A controller has an invalid address');
   if (JSON.stringify(data).length > 2_000_000) throw new Error('Configuration exceeds the module storage budget');
-  const cameraLogins = validateCameraLogins(data.cameraLogins), savedDevices = validateSavedDevices(data.savedDevices), defaults = validateDefaults(data.defaults), master = validateMaster(data.master);
+  const cameraLogins = validateCameraLogins(data.cameraLogins), savedDevices = validateSavedDevices(data.savedDevices), defaults = validateDefaults(data.defaults), master = validateMaster(data.master), blankDevices = validateBlankDevices(data.blankDevices);
   // json() drops a key left undefined, so defaults that weren't given stay out.
-  return json({ ...data, uiState: data.uiState ?? null, ...(cameraLogins ? { cameraLogins } : {}), ...(savedDevices ? { savedDevices } : {}), defaults, master }) as unknown as Plan;
+  return json({ ...data, uiState: data.uiState ?? null, ...(cameraLogins ? { cameraLogins } : {}), ...(savedDevices ? { savedDevices } : {}), defaults, master, blankDevices }) as unknown as Plan;
 }
 export function stripEphemeral(row: RecordValue): RecordValue {
   const { jobs, ...saved } = row;
