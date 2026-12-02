@@ -1,14 +1,14 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
 
-// Presetting a show before the equipment is there. Has RIO on Camera Configuration gives a camera a RIO numbered after
-// it: a blank device on the Devices sheet that reads Not here yet, named and addressed from Defaults. When the real RIO
+// Presetting a show before the equipment is there. Source type on Camera Configuration gives a camera a RIO or RCP
+// numbered after it: a blank device on the Devices sheet that reads Not here yet, named and addressed from Defaults. When the real RIO
 // arrives it takes the blank one over, by its IP typed on the row or from Discover's list, and gets the name, number,
 // LAN IP and camera that were waiting. Everything is done with real clicks and keys on the preview's simulated
 // controllers, and what reaches them is read back.
 const ui = (page: Page) => page.frameLocator('iframe');
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
 const cell = (r: Locator, column: string) => r.locator('[data-column="' + column + '"]');
-const hasRio = (r: Locator) => cell(r, 'hasRio').locator('[role="checkbox"]');
+const sourceType = (r: Locator) => cell(r, 'sourceType');
 const deviceRow = (f: FrameLocator, id: string) => f.locator('tr[data-device-row="' + id + '"]');
 const blankRows = (f: FrameLocator) => f.locator('tr[data-device-blank]');
 const deviceCell = (row: Locator, field: string) => row.locator('[data-device-cell$=":' + field + '"]');
@@ -39,21 +39,31 @@ async function addCamera(f: FrameLocator) {
   await expect(rows).toHaveCount(before + 1);
   return setup(f).locator('tbody tr[data-id="' + await rows.last().getAttribute('data-id') + '"]');
 }
+// Source type is a list cell: select it, Enter, pick.
+async function setType(f: FrameLocator, r: Locator, type: 'Master RCP' | 'RIO' | 'RCP') {
+  await sourceType(r).click({ position: { x: 6, y: 6 } });
+  await r.locator('xpath=ancestor::table[1]').press('Enter');
+  await f.getByRole('dialog').getByRole('option', { name: type, exact: true }).click();
+}
 async function sendAll(f: FrameLocator) {
   if (await panel(f).isHidden()) await f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
   await panel(f).locator('[data-action="send-all-pending"]').click();
   await expect(panel(f)).toContainText('Nothing is waiting to send');
 }
 
-test('Has RIO gives a camera a blank RIO named and addressed from Defaults, and unticking takes it away again', async ({ page, request }) => {
+test('Source type RIO gives a camera a blank RIO named and addressed from Defaults, and Master RCP takes it away again', async ({ page, request }) => {
   const f = await open(page, request);
   await showSetup(f);
   const camera = await addCamera(f);
   await expect(cell(camera, 'source')).toHaveText('Choose source');
-  await expect(hasRio(camera)).toHaveAttribute('aria-checked', 'false');
-  await hasRio(camera).click();
+  await expect(sourceType(camera)).toHaveText('Choose type');
+  // The list offers the master, a RIO or an RCP.
+  await sourceType(camera).click({ position: { x: 6, y: 6 } });
+  await setup(f).locator('table[role="grid"]').press('Enter');
+  await expect(f.getByRole('dialog').getByRole('option')).toHaveText(['Master RCP', 'RIO', 'RCP']);
+  await f.getByRole('dialog').getByRole('option', { name: 'RIO', exact: true }).click();
   // The camera is camera 1, so its RIO is RIO 1, with the name and LAN IP the RIO defaults make from that number.
-  await expect(hasRio(camera)).toHaveAttribute('aria-checked', 'true');
+  await expect(sourceType(camera)).toHaveText('RIO');
   await expect(cell(camera, 'source')).toHaveText('Cam 1');
   // It isn't here yet, so it has no page to open.
   await expect(cell(camera, 'source').locator('button.hc-controller-open')).toHaveCount(0);
@@ -81,10 +91,10 @@ test('Has RIO gives a camera a blank RIO named and addressed from Defaults, and 
   await showSetup(f);
   const again = setup(f).locator('tbody tr[data-id]').first();
   await expect(cell(again, 'source')).toHaveText('Cam 1');
-  await expect(hasRio(again)).toHaveAttribute('aria-checked', 'true');
-  // Unticking removes the blank RIO and the camera goes back to the master, which isn't named yet.
-  await hasRio(again).click();
-  await expect(hasRio(again)).toHaveAttribute('aria-checked', 'false');
+  await expect(sourceType(again)).toHaveText('RIO');
+  // Master RCP removes the blank RIO and the camera goes back to the master, which isn't named yet.
+  await setType(f, again, 'Master RCP');
+  await expect(sourceType(again)).toHaveText('Master RCP');
   await expect(cell(again, 'source')).toHaveText('Master RCP · not set');
   await showDevices(f);
   await expect(blankRows(f)).toHaveCount(0);
@@ -95,7 +105,7 @@ test('typing the real RIO’s IP on the blank row makes it that RIO, with the na
   const f = await open(page, request);
   await showSetup(f);
   const camera = await addCamera(f), id = await camera.getAttribute('data-id');
-  await hasRio(camera).click();
+  await setType(f, camera, 'RIO');
   await expect(cell(camera, 'source')).toHaveText('Cam 1');
   await showDevices(f);
   const base = deviceCell(blankRows(f).first(), 'base');
@@ -119,7 +129,7 @@ test('typing the real RIO’s IP on the blank row makes it that RIO, with the na
   const moved = setup(f).locator('tbody tr[data-id="' + id + '"]');
   await expect(cell(moved, 'source')).toHaveText('Cam 1');
   await expect(cell(moved, 'source').locator('button.hc-controller-open')).toHaveAccessibleName('Open Cam 1 at ' + RIO_IP + ' in Safari');
-  await expect(hasRio(moved)).toHaveAttribute('aria-checked', 'true');
+  await expect(sourceType(moved)).toHaveText('RIO');
   expect(await camerasOn(request, RIO)).toEqual([]);
   await expect.poll(async () => (await savedPlan(request)).blankDevices).toEqual([]);
   // Send puts the camera and the address on the RIO.
@@ -138,7 +148,7 @@ test('an address that is the wrong kind, already listed or not an address change
   await showSetup(f);
   const camera = await addCamera(f);
   // Camera 2 here: the rig's RIO already has camera 1, so the new camera is numbered after it and gets its own blank RIO.
-  await hasRio(camera).click();
+  await setType(f, camera, 'RIO');
   await showDevices(f);
   await expect(blankRows(f)).toHaveCount(1);
   const blankName = await deviceCell(blankRows(f).first(), 'name').inputValue();
@@ -164,7 +174,7 @@ test('a RIO that already holds cameras asks: Cancel changes nothing, Keep lists 
   await expect(deviceRow(f, RIO)).toHaveCount(0);
   await showSetup(f);
   const camera = await addCamera(f), id = await camera.getAttribute('data-id');
-  await hasRio(camera).click();
+  await setType(f, camera, 'RIO');
   await showDevices(f);
   const blankName = await deviceCell(blankRows(f).first(), 'name').inputValue();
   const type = async () => { const box = deviceCell(blankRows(f).first(), 'base'); await box.fill(RIO_IP); await box.press('Enter'); };
@@ -200,7 +210,7 @@ test('Clear them deletes the cameras the RIO held before it takes the blank row�
   await deviceRow(f, RIO).locator('[data-action="remove-device"]').click();
   await showSetup(f);
   const camera = await addCamera(f);
-  await hasRio(camera).click();
+  await setType(f, camera, 'RIO');
   await showDevices(f);
   const blankName = await deviceCell(blankRows(f).first(), 'name').inputValue();
   const box = deviceCell(blankRows(f).first(), 'base');
@@ -218,8 +228,8 @@ test('after Discover, Use as lists the blank RIOs still waiting and makes the fo
   const f = await open(page, request);
   await showSetup(f);
   const first = await addCamera(f), second = await addCamera(f);
-  await hasRio(first).click();
-  await hasRio(second).click();
+  await setType(f, first, 'RIO');
+  await setType(f, second, 'RIO');
   await showDevices(f);
   await expect(blankRows(f)).toHaveCount(2);
   await f.getByRole('button', { name: 'Network range', exact: true }).click();
@@ -252,7 +262,7 @@ test('a blank device’s name, number and LAN IP can be typed, and its bin sends
   const f = await open(page, request);
   await showSetup(f);
   const camera = await addCamera(f);
-  await hasRio(camera).click();
+  await setType(f, camera, 'RIO');
   await showDevices(f);
   const row = blankRows(f).first();
   // A new number brings the name and LAN IP that Defaults make from it.
@@ -275,7 +285,7 @@ test('a blank device’s name, number and LAN IP can be typed, and its bin sends
   await expect(blankRows(f)).toHaveCount(0);
   await showSetup(f);
   await expect(cell(camera, 'source')).toHaveText('Master RCP · not set');
-  await expect(hasRio(camera)).toHaveAttribute('aria-checked', 'false');
+  await expect(sourceType(camera)).toHaveText('Master RCP');
 });
 
 // Typing in a camera sheet cell: select it, type, Enter.
@@ -289,7 +299,7 @@ test('renumbering a camera asks before its RIO follows: Leave it keeps the RIO, 
   const f = await open(page, request);
   await showSetup(f);
   const camera = await addCamera(f);
-  await hasRio(camera).click();
+  await setType(f, camera, 'RIO');
   await expect(cell(camera, 'source')).toHaveText('Cam 1');
   const dialog = f.getByRole('dialog', { name: 'Renumber the RIO too' });
   await typeCell(f, page, camera, 'number', '5');
@@ -318,17 +328,17 @@ test('renumbering a camera asks before its RIO follows: Leave it keeps the RIO, 
   await expect.poll(async () => (await savedPlan(request)).blankDevices?.map((blank: any) => [blank.number, blank.name, blank.lan])).toEqual([[6, 'Cam 6', '10.20.101.106/16']]);
 });
 
-test('Has RIO shows before its save lands, a second edit is taken while the first is held, and a second window follows', async ({ page, request, context }) => {
+test('a Source type shows before its save lands, a second edit is taken while the first is held, and a second window follows', async ({ page, request, context }) => {
   const f = await open(page, request);
   await showSetup(f);
   const first = await addCamera(f), second = await addCamera(f);
   await expect.poll(async () => (await (await request.get('/__inspect')).json()).planSavePending).toBe(0);
   await request.post('/__simulate', { data: { holdPlanWrites: true } });
-  await hasRio(first).click();
-  await expect(hasRio(first)).toHaveAttribute('aria-checked', 'true');
+  await setType(f, first, 'RIO');
+  await expect(sourceType(first)).toHaveText('RIO');
   await expect(cell(first, 'source')).toHaveText('Cam 1');
   // The first save is still held; the second tick lands on screen all the same.
-  await hasRio(second).click();
+  await setType(f, second, 'RIO');
   await expect(cell(second, 'source')).toHaveText('Cam 2');
   expect((await savedPlan(request)).blankDevices ?? []).toEqual([]);
   await request.post('/__simulate', { data: { releasePlanWrites: true } });
@@ -339,8 +349,77 @@ test('Has RIO shows before its save lands, a second edit is taken while the firs
   const g = ui(other);
   await expect(g.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await expect(blankRows(g)).toHaveCount(2);
-  await hasRio(second).click();
+  await setType(f, second, 'Master RCP');
   await expect(cell(second, 'source')).toHaveText('Master RCP · not set');
   await expect(blankRows(g)).toHaveCount(1);
   await other.close();
+});
+
+test('Source type RCP gives a camera its own RCP the same way, and changing the type swaps the blank device', async ({ page, request }) => {
+  const f = await open(page, request);
+  await showSetup(f);
+  const camera = await addCamera(f);
+  await setType(f, camera, 'RCP');
+  await expect(sourceType(camera)).toHaveText('RCP');
+  // Named and addressed by the RCP defaults: RCP %number% at 10.20.101.2%number%.
+  await expect(cell(camera, 'source')).toHaveText('RCP 1');
+  await showDevices(f);
+  await expect(blankRows(f)).toHaveCount(1);
+  await expect(blankRows(f).first()).toHaveAttribute('data-device-blank', 'RCP');
+  await expect(deviceCell(blankRows(f).first(), 'name')).toHaveValue('RCP 1');
+  await expect(deviceCell(blankRows(f).first(), 'lan1')).toHaveValue('10.20.101.201/16');
+  // RIO instead: the blank RCP made for the camera goes, and a blank RIO takes its place.
+  await showSetup(f);
+  await setType(f, camera, 'RIO');
+  await expect(cell(camera, 'source')).toHaveText('Cam 1');
+  await showDevices(f);
+  await expect(blankRows(f)).toHaveCount(1);
+  await expect(blankRows(f).first()).toHaveAttribute('data-device-blank', 'RIO');
+  await expect.poll(async () => (await savedPlan(request)).blankDevices?.map((blank: any) => [blank.kind, blank.number, blank.name])).toEqual([['RIO', 1, 'Cam 1']]);
+});
+
+test('a camera on a RIO that is here is asked about before Master RCP takes it off', async ({ page, request }) => {
+  const f = await open(page, request, { remi: true });
+  await showSetup(f);
+  const wide = setup(f).locator('tbody tr[data-id]:has(input[data-field="name"][value="Wide"])');
+  await expect(sourceType(wide)).toHaveText('RIO');
+  await setType(f, wide, 'Master RCP');
+  const dialog = f.getByRole('dialog', { name: 'Take the camera off its RIO' });
+  await expect(dialog).toContainText('Stage RIO is a RIO that is here.');
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(sourceType(wide)).toHaveText('RIO');
+  await expect(cell(wide, 'source')).toHaveText('Stage RIO');
+});
+
+test('a blank RCP, RIO or Gateway is added from the New device row, with the next number of its kind and its defaults', async ({ page, request }) => {
+  const f = await open(page, request, { remi: true });
+  const add = f.getByRole('button', { name: 'Add a device that isn’t here yet', exact: true });
+  await expect(add).toHaveText('Not here yet…');
+  await add.click();
+  const list = f.getByRole('listbox', { name: 'Add a device that isn’t here yet' });
+  await expect(list.getByRole('option')).toHaveText(['Not here yet…', 'RCP', 'RIO', 'Gateway']);
+  await list.getByRole('option', { name: 'RCP', exact: true }).click();
+  // The rig already has two RCPs, so this is RCP 3, and its name is ready to be typed over.
+  await expect(blankRows(f)).toHaveCount(1);
+  const row = blankRows(f).first();
+  await expect(row).toHaveAttribute('data-device-blank', 'RCP');
+  await expect(deviceCell(row, 'row')).toHaveValue('3');
+  await expect(deviceCell(row, 'name')).toBeFocused();
+  await page.keyboard.type('Truck RCP');
+  await page.keyboard.press('Enter');
+  await expect(deviceCell(blankRows(f).first(), 'name')).toHaveValue('Truck RCP');
+  // The picker is ready for another, and a RIO takes the next RIO number.
+  await expect(add).toHaveText('Not here yet…');
+  await add.click();
+  await list.getByRole('option', { name: 'RIO', exact: true }).click();
+  await expect(blankRows(f)).toHaveCount(2);
+  await expect.poll(async () => (await savedPlan(request)).blankDevices?.map((blank: any) => [blank.kind, blank.number, blank.name])).toEqual([['RCP', 3, 'Truck RCP'], ['RIO', 2, 'Cam 2']]);
+  // A camera can be given the blank RCP from its Source list, under Not here yet.
+  await showSetup(f);
+  const camera = await addCamera(f);
+  await cell(camera, 'source').click({ position: { x: 6, y: 6 } });
+  await setup(f).locator('table[role="grid"]').press('Enter');
+  await f.getByRole('dialog').getByRole('option', { name: 'Truck RCP', exact: true }).click();
+  await expect(cell(camera, 'source')).toHaveText('Truck RCP');
+  await expect(sourceType(camera)).toHaveText('RCP');
 });

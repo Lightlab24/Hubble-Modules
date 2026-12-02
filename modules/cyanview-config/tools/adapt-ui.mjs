@@ -58,7 +58,7 @@ export async function buildUiAdapter() {
     // The Source or Master RCP goes after the settings people paste as a block, and the frozen
     // columns keep the delete button on screen however far the sheet scrolls.
     if (deviceId !== allCamerasSheet) {
-      columns.splice(columns.findIndex(column => column.id === 'password') + 1, 0, ...(deviceId === cameraSetupSheet ? [{ id: 'hasRio', label: 'Has RIO', width: 88 }, { id: 'source', label: 'Source', width: 140 }] : [{ id: 'remiMaster', label: 'Master RCP', width: 130 }]));
+      columns.splice(columns.findIndex(column => column.id === 'password') + 1, 0, ...(deviceId === cameraSetupSheet ? [{ id: 'sourceType', label: 'Source type', width: 112 }, { id: 'source', label: 'Source', width: 140 }] : [{ id: 'remiMaster', label: 'Master RCP', width: 130 }]));
       columns.splice(columns.findIndex(column => column.id === 'name') + 1, 0, { id: 'remove', label: '', width: 58, tool: true, frozen: 0 });
     }
     columns.push({ id: 'sync', label: 'Sync', width: 70 });
@@ -87,7 +87,7 @@ export async function buildUiAdapter() {
   replace("    columns.push({id:'control'", "    columns.push({id:'controlEnabled',label:'Camera Control Enabled',width:175});\n    columns.push({id:'control'");
   replace("columns.push({id:'control',label:'Control',width:72});", "columns.push({id:'control',label:'Control',width:104},{id:'cameraEnabled',label:'Camera Enabled',width:236},{id:'recording',label:'Recording',width:96},{id:'cameraStatus',label:'Status',width:200});");
   replace("else if(field==='control')content=status(camera.online);", "else if(field==='control')content=status(camera.online);\n      else if(field==='cameraEnabled')content=cameraEnabledCell(camera);\n      else if(field==='recording')content=cameraRecordingCell(camera.id);\n      else if(field==='cameraStatus')content=cameraStatusCell(camera.id);");
-  replace("      else if(field==='number'||field==='name')", "      else if(field==='controlEnabled'){classes.push('hc-check');content=cameraControlCell(camera);}\n      else if(isAssignmentField(field)){if(field.startsWith('remi:')||field==='hasRio')classes.push('hc-check');content=assignmentCell(camera,field,deviceId);}\n      else if(field==='number'||field==='name')");
+  replace("      else if(field==='number'||field==='name')", "      else if(field==='controlEnabled'){classes.push('hc-check');content=cameraControlCell(camera);}\n      else if(isAssignmentField(field)){if(field.startsWith('remi:'))classes.push('hc-check');content=assignmentCell(camera,field,deviceId);}\n      else if(field==='number'||field==='name')");
   replace("    function cell(camera,column,index){", "    function cell(camera,column){\n      if(column.placeholder)return '<td class=\"hc-empty-axis\" aria-hidden=\"true\"></td>';\n      if(column.tool)return removeCell(camera,column);");
   replaceBetween("    return header+'<tbody>'+rows.map((camera,index)=>{", "\n  }\n  function renderCameras", `    if(cameraSheetView(deviceId)==='columns')return flippedCameraGrid(rows,columns,deviceId,cell);
     return header+'<tbody>'+rows.map(camera=>{
