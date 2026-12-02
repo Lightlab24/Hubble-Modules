@@ -79,16 +79,18 @@ function harness(
   };
 }
 describe("module-owned Matrix Tally feedback", () => {
-  it("preserves plain-source glow and explicit row colours without host control calls", async () => {
+  it("takes a plain row's look from its Feedback colour and keeps explicit row colours, without host control calls", async () => {
     const h = harness();
     await h.instance.start();
     try {
+      // From 1.7.0 a plain row is lit by its Feedback colour (the field's default here), as the
+      // key's Feedback column shows it, and glows by the column's Glow when on air.
       h.instance.subscribe([request("tally-feedback")]);
       expect(h.values.at(-1)).toMatchObject({
         state: "active",
         appearance: {
-          backgroundColor: null,
-          glow: { color: "#FF0000", cycleMs: 2000 },
+          backgroundColor: "#B91C1C",
+          glow: { color: "#D26B6B", cycleMs: 2000 },
         },
       });
       h.instance.subscribe([
@@ -109,6 +111,67 @@ describe("module-owned Matrix Tally feedback", () => {
       expect(h.values.at(-1)).toMatchObject({
         state: "unavailable",
         appearance: { backgroundColor: null, glow: null },
+      });
+      expect(h.host).not.toHaveBeenCalled();
+    } finally {
+      await h.instance.close();
+    }
+  });
+  // Dec 2, 2026: "it doesn't show up in feedbacks". Feedback is set in the key's Feedback column:
+  // the Feedback switch and colour are fields of their own now, not options in the Action cell.
+  it("lights a key from the row's Feedback switch and colour, and the column's glow", async () => {
+    const h = harness();
+    const row = (values: Record<string, unknown>, columnSettings: object = settings) => {
+      const base = request("tally-feedback");
+      return {
+        ...base,
+        fields: {
+          ...base.fields,
+          settings: columnSettings,
+          values: { ...(base.fields.values as object), ...values },
+        },
+      };
+    };
+    await h.instance.start();
+    try {
+      // One colour: on air only; off air the key keeps its own look.
+      h.instance.subscribe([row({ feedback: true, feedbackColor: "#00AA00" })]);
+      expect(h.values.at(-1)).toMatchObject({
+        state: "active",
+        appearance: { backgroundColor: "#00AA00", glow: { cycleMs: 2000 } },
+      });
+      expect(h.values.at(-1)?.appearance?.cells?.tallyAddress?.color).toBe("#00AA00");
+      h.set({ active: false });
+      h.instance.emit();
+      expect(h.values.at(-1)).toMatchObject({
+        state: "inactive",
+        appearance: { backgroundColor: null, glow: null },
+      });
+      // Two colours, Off | On air.
+      h.instance.subscribe([row({ feedback: true, feedbackColor: "#111111|#00AA00" })]);
+      expect(h.values.at(-1)).toMatchObject({
+        state: "inactive",
+        appearance: { backgroundColor: "#111111" },
+      });
+      h.set({ active: true });
+      h.instance.emit();
+      expect(h.values.at(-1)).toMatchObject({
+        state: "active",
+        appearance: { backgroundColor: "#00AA00" },
+      });
+      // Feedback off: tally is still read, but nothing lights.
+      h.instance.subscribe([row({ feedback: false, feedbackColor: "#00AA00" })]);
+      expect(h.values.at(-1)).toMatchObject({
+        state: "active",
+        appearance: { backgroundColor: null, glow: null },
+      });
+      // The column's Glow when on air off.
+      h.instance.subscribe([
+        row({ feedback: true, feedbackColor: "#00AA00" }, { ...settings, glow: false }),
+      ]);
+      expect(h.values.at(-1)).toMatchObject({
+        state: "active",
+        appearance: { backgroundColor: "#00AA00", glow: null },
       });
       expect(h.host).not.toHaveBeenCalled();
     } finally {

@@ -19,6 +19,8 @@ export default defineModuleManifest({
     minimumVersion: "2.3.0",
     requiredFeatures: [
       "module-matrix-v1",
+      // The Feedback colour takes one colour or two (Off | On air).
+      "module-matrix-row-fields-v1",
       "module-feedback-observers-v1",
       "module-runtime-directory-v1",
       "host-services-v1",

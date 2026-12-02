@@ -1,5 +1,15 @@
 import { ModuleMatrixSchema } from "@hubble/module-sdk";
 
+/** The actions that light a key, so the ones with a Feedback switch and colour. */
+export const FEEDBACK_ACTIONS = [
+  "tally-feedback",
+  ...["button-tally", "tally-switch"].flatMap((target) =>
+    ["toggle", "follow", "unfollow"].map((mode) => `${target}-${mode}`),
+  ),
+  "follow-tally",
+  "tally-switch",
+] as const;
+
 /** TSL owns its Matrix contract. Hubble renders this like any other module. */
 export const matrix = ModuleMatrixSchema.parse({
   id: "receiver-actions",
@@ -60,6 +70,15 @@ export const matrix = ModuleMatrixSchema.parse({
       choices: ["left", "text", "right"].map((id) => ({ id, label: id })),
     },
     {
+      // Glow was a per-row choice in the Action cell. Feedback is set only in the key's Feedback
+      // column now, so whether an on-air row glows is the column's.
+      id: "glow",
+      label: "Glow when on air",
+      type: "boolean",
+      required: true,
+      default: true,
+    },
+    {
       id: "cycleMs",
       label: "Pulse cycle (ms)",
       type: "number",
@@ -84,7 +103,9 @@ export const matrix = ModuleMatrixSchema.parse({
       id: "actionType",
       label: "Action",
       type: "choice",
-      default: "tally-feedback",
+      // Rows start with no action: a new column used to make every row Tally Feedback with no
+      // address, so every row read as incomplete. Mapping a camera still sets Tally Feedback.
+      default: "",
       width: 300,
       choiceEditor: {
         choices: [
@@ -92,33 +113,16 @@ export const matrix = ModuleMatrixSchema.parse({
           {
             value: "tally-feedback",
             label: "Tally Feedback",
-            description: "Colour and glow for this row’s received tally.",
-            parameters: [
-              {
-                id: "feedback",
-                label: "Feedback",
-                type: "boolean",
-                default: true,
-              },
-              {
-                id: "colors",
-                label: "Edit feedback colors",
-                type: "color-pair",
-                default: ["#B91C1C", "#000000"],
-                labels: ["Active", "Off"],
-              },
-              {
-                id: "glow",
-                label: "Glow when active",
-                type: "boolean",
-                default: true,
-              },
-            ],
+            description: "Lights the key with this row’s received tally.",
+            // Its feedback is set in the key's Feedback column (feedback, feedbackColor). Rows saved
+            // with feedback, colours and glow in this cell keep them, read as they were.
+            parameters: [],
+            preserveParameters: true,
           },
           ...["button-tally", "tally-switch"].flatMap((target) =>
             ["toggle", "follow", "unfollow"].map((mode) => ({
               value: `${target}-${mode}`,
-              label: `${target === "button-tally" ? "Button Tally" : "TALLY Switch"} — ${mode[0]!.toUpperCase()}${mode.slice(1)} (BETA)`,
+              label: `${target === "button-tally" ? "Button Tally" : "TALLY Switch"} — ${mode[0]!.toUpperCase()}${mode.slice(1)}`,
               parameters: [],
               preserveParameters: true,
               aliases: [
@@ -146,6 +150,26 @@ export const matrix = ModuleMatrixSchema.parse({
           },
         ],
       },
+    },
+    {
+      fill: "copy",
+      id: "feedback",
+      label: "Feedback",
+      type: "boolean",
+      default: true,
+      width: 112,
+      enabledWhen: [{ field: "actionType", choice: true, values: [...FEEDBACK_ACTIONS] }],
+    },
+    {
+      fill: "copy",
+      id: "feedbackColor",
+      label: "Feedback Color",
+      type: "color",
+      // On air only: the key keeps its own look off air. Two colours, Off | On air, light it then too.
+      default: "#B91C1C",
+      width: 160,
+      colorMode: "pair",
+      enabledWhen: [{ field: "actionType", choice: true, values: [...FEEDBACK_ACTIONS] }],
     },
     {
       id: "tallyAddress",
@@ -214,6 +238,9 @@ export const matrix = ModuleMatrixSchema.parse({
     {
       fill: "copy",
       id: "glowCycleMs",
+      // A row's own pulse time, kept for rows that have one; the column's Pulse cycle is the
+      // setting now, so it isn't shown.
+      hidden: true,
       numberRanges: [
         { min: 0, max: 0 },
         { min: 500, max: 10000 },

@@ -27,6 +27,7 @@ const Settings = z.object({
     .min(1)
     .default(["text"]),
   cycleMs: z.int().min(500).max(10000).default(2000),
+  glow: z.boolean().default(true),
 });
 const Input = z.object({
   actionColumnId: z.string().uuid(),
@@ -245,36 +246,15 @@ export class MatrixFeedback {
           active = this.enabled(input);
         else if (choice.value.startsWith("tally-switch"))
           active = this.routing ? this.routing.isFollowing() : this.peerState;
-        const feedback = choice.parameters.feedback;
-        const enabled = feedback !== false && feedback !== "off";
-        const colors = Array.isArray(choice.parameters.colors)
-          ? (choice.parameters.colors as string[])
-          : typeof choice.parameters.colors === "string"
-            ? choice.parameters.colors.split("|")
-            : ["#B91C1C", "#000000"];
-        const glow =
-          choice.parameters.glow === true || choice.parameters.glow === "on";
-        if (active !== null && enabled) {
-          if (!observer || choice.explicit)
-            appearance.backgroundColor = active
-              ? (colors[0] ?? "#B91C1C")
-              : (colors[1] ?? "#000000");
+        const look = feedbackLook(choice, input.values, input.settings.glow);
+        if (active !== null && look.enabled) {
+          appearance.backgroundColor = active ? look.onAir : look.offAir;
           const override = Number(input.values.glowCycleMs ?? 0);
           const cycleMs = override === 0 ? input.settings.cycleMs : override;
-          if (active && glow && cycleMs >= 500 && cycleMs <= 10000)
-            appearance.glow = {
-              color:
-                observer && !choice.explicit
-                  ? "#FF0000"
-                  : brighten(colors[0] ?? "#B91C1C"),
-              cycleMs,
-            };
+          if (active && look.glow && cycleMs >= 500 && cycleMs <= 10000)
+            appearance.glow = { color: brighten(look.onAir), cycleMs };
           if (observer && appearance.cells?.tallyAddress)
-            appearance.cells.tallyAddress.color = active
-              ? choice.explicit
-                ? (colors[0] ?? null)
-                : "#B91C1C"
-              : null;
+            appearance.cells.tallyAddress.color = active ? look.onAir : null;
         } else if (observer && appearance.cells?.tallyAddress)
           appearance.cells.tallyAddress.color = null;
       }
@@ -429,4 +409,42 @@ export class MatrixFeedback {
     this.subscriptions = [];
     this.signatures.clear();
   }
+}
+
+const HEX = /^#[0-9a-f]{6}$/iu;
+/**
+ * How a row lights its key. Feedback is set in the key's Feedback column: the row's Feedback
+ * switch and its colour, one colour for on air or two, Off | On air (from 1.7.0). A row saved
+ * with feedback, colours and glow in its Action cell (`tally-feedback;feedback=on;colors=…`)
+ * keeps them, read as they were: on air first there.
+ */
+export function feedbackLook(
+  choice: { readonly parameters: Record<string, unknown>; readonly explicit: boolean },
+  values: Record<string, unknown>,
+  columnGlow: boolean,
+): { enabled: boolean; onAir: string; offAir: string | null; glow: boolean } {
+  const saved = choice.parameters;
+  if (choice.explicit && ("colors" in saved || "feedback" in saved || "glow" in saved)) {
+    const colors = Array.isArray(saved.colors)
+      ? (saved.colors as string[])
+      : typeof saved.colors === "string"
+        ? saved.colors.split("|")
+        : ["#B91C1C", "#000000"];
+    return {
+      enabled: saved.feedback !== false && saved.feedback !== "off",
+      onAir: colors[0] ?? "#B91C1C",
+      offAir: colors[1] ?? "#000000",
+      glow: saved.glow === true || saved.glow === "on",
+    };
+  }
+  const colors = String(values.feedbackColor || "#B91C1C")
+    .split("|")
+    .map((item) => item.trim())
+    .filter((item) => HEX.test(item));
+  return {
+    enabled: values.feedback !== false,
+    onAir: colors.at(-1) ?? "#B91C1C",
+    offAir: colors.length > 1 ? colors[0]! : null,
+    glow: columnGlow,
+  };
 }
