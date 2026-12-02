@@ -1,61 +1,167 @@
 #!/usr/bin/env node
-import { readFile, writeFile, lstat } from "node:fs/promises";
+import { readFile, writeFile, lstat, stat, readdir } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import {
   createModulePackage,
   inspectModulePackage,
   MAX_MODULE_ARCHIVE_BYTES,
 } from "@hubble/module-sdk/package";
-import { createProject, readModuleProject } from "./projects.mjs";
+import {
+  createProject,
+  exists,
+  projectMetadata,
+  readModuleProject,
+} from "./projects.mjs";
 import { buildProject } from "./build-project.mjs";
 import { testProject } from "./test-project.mjs";
+import { explainFailure } from "./explain.mjs";
+import { manifestWarnings, pageWarnings } from "./lint-project.mjs";
+import { buildReport } from "./report.mjs";
 
 export { readModuleProject };
-const usage =
-  "Usage: hubble-module create DIR MODULE-ID | build DIR | validate DIR | test DIR | pack DIR OUTPUT.hubble-module | inspect ARCHIVE";
-export async function runModuleTool(args) {
-  const [command, input, output] = args;
-  if (!input) throw new Error(usage);
-  if (command === "create" && args[2] === "hubble-mock")
-    throw new Error("Mock is a test fixture, not an authorable Hubble module");
-  if (command === "create" && args.length === 3)
-    return createProject(input, output);
-  if (command === "build" && args.length === 2) return buildProject(input);
-  if (command === "test" && args.length === 2) return testProject(input);
-  if (command === "inspect" && args.length === 2) {
-    const stat = await lstat(input);
-    if (
-      !stat.isFile() ||
-      stat.isSymbolicLink() ||
-      stat.size > MAX_MODULE_ARCHIVE_BYTES
-    )
-      throw new Error("Expected a bounded regular archive");
-    return summary(inspectModulePackage(await readFile(input)));
-  }
-  if (
-    (command === "validate" && args.length === 2) ||
-    (command === "pack" && args.length === 3)
-  ) {
-    const { manifest, files } = await readModuleProject(input);
-    if (manifest.id === "hubble-mock")
-      throw new Error(
-        "Mock is a test fixture and cannot be packaged for distribution",
-      );
-    const archive = createModulePackage(manifest, files);
-    if (command === "pack") {
-      if (!output.endsWith(".hubble-module"))
-        throw new Error("Output must end in .hubble-module");
-      await writeFile(output, archive, { flag: "wx" });
-    }
-    return {
-      ...summary(inspectModulePackage(archive)),
-      ...(output ? { output: path.resolve(output) } : {}),
-    };
-  }
-  throw new Error(usage);
+
+const TOOL = "node ./module-tool.mjs";
+const commands = {
+  create: {
+    usage: "create <new-folder> <module-id>",
+    summary: "Make a working starter module in a new folder.",
+    arguments: [2],
+  },
+  build: {
+    usage: "build <project-folder>",
+    summary: "Compile the project into dist/. Runs your source.",
+    arguments: [1],
+  },
+  test: {
+    usage: "test <project-folder>",
+    summary: "Run the project's tests. Runs your source.",
+    arguments: [1],
+  },
+  validate: {
+    usage: "validate <project-folder>",
+    summary: "Check the built module and list warnings. Runs nothing.",
+    arguments: [1],
+  },
+  pack: {
+    usage: "pack <project-folder> [new-file.hubble-module]",
+    summary:
+      "Write the .hubble-module file to import in Hubble. The name defaults to <module-id>-<version>.hubble-module.",
+    arguments: [1, 2],
+  },
+  inspect: {
+    usage: "inspect <file.hubble-module>",
+    summary: "Read a packed module without running any of its code.",
+    arguments: [1],
+  },
+  report: {
+    usage: "report [project-folder] [--url <hubble-origin>]",
+    summary: "Print the facts a problem report needs, ready to paste.",
+    arguments: [0, 1],
+  },
+  help: {
+    usage: "help",
+    summary: "Show this list.",
+    arguments: [0],
+  },
+};
+
+export function helpText() {
+  const width = Math.max(
+    ...Object.values(commands).map((item) => item.usage.length),
+  );
+  return [
+    "Hubble module tool",
+    "",
+    `Usage: ${TOOL} <command>`,
+    "",
+    ...Object.values(commands).map(
+      (item) => `  ${item.usage.padEnd(width)}  ${item.summary}`,
+    ),
+    "",
+    "A new module, start to finish:",
+    `  ${TOOL} create ../my-device my-device`,
+    `  ${TOOL} build ../my-device`,
+    `  ${TOOL} test ../my-device`,
+    `  ${TOOL} validate ../my-device`,
+    `  ${TOOL} pack ../my-device`,
+    "Then in HubDash: Module Connections > Add module > Import a module file.",
+    "",
+    "Each command prints its result as JSON and exits nonzero when it fails.",
+    "Guides: README.md and docs/getting-started.md in this folder.",
+    "Problems: https://github.com/Lightlab24/Hubble-Modules/issues/new/choose",
+  ].join("\n");
 }
+
+class UsageError extends Error {}
+
+/** Splits `--name value` options from the plain arguments. */
+function parseArguments(args, allowed) {
+  const options = {};
+  const values = [];
+  for (let index = 0; index < args.length; index++) {
+    const item = args[index];
+    if (item.startsWith("--")) {
+      const name = item.slice(2);
+      if (!(name in allowed))
+        throw new UsageError(
+          `"${item}" is not an option here. Run: ${TOOL} help`,
+        );
+      if (allowed[name] === "value") {
+        const value = args[++index];
+        if (value === undefined)
+          throw new UsageError(`${item} needs a value after it.`);
+        options[name] = value;
+      } else options[name] = true;
+    } else if (item.startsWith("-") && item.length > 1)
+      throw new UsageError(
+        `"${item}" looks like an option, and this command takes none. Run: ${TOOL} help`,
+      );
+    else values.push(item);
+  }
+  return { options, values };
+}
+
+/** True when any source file is newer than the build it was made into. */
+async function buildIsStale(root) {
+  const built = await stat(path.join(root, "dist/hubble-module.json")).catch(
+    () => null,
+  );
+  if (!built) return false;
+  const newer = async (directory) => {
+    if (!(await exists(directory))) return false;
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const file = path.join(directory, entry.name);
+      if (entry.isDirectory()) {
+        if (await newer(file)) return true;
+      } else if ((await stat(file)).mtimeMs > built.mtimeMs) return true;
+    }
+    return false;
+  };
+  return (
+    (await newer(path.join(root, "src"))) ||
+    (await newer(path.join(root, "ui"))) ||
+    (await stat(path.join(root, "package.json")).catch(() => null))?.mtimeMs >
+      built.mtimeMs
+  );
+}
+
+async function projectWarnings(directory, manifest) {
+  const { root, pkg } = await projectMetadata(directory);
+  const warnings = [
+    ...manifestWarnings(manifest),
+    ...(await pageWarnings(root, pkg)),
+  ];
+  if (await buildIsStale(root))
+    warnings.unshift({
+      code: "stale-build",
+      message:
+        "The source changed after the last build, so this is the older build. Run build again before you pack or import it.",
+    });
+  return warnings;
+}
+
 function summary(inspected) {
   return {
     status: "valid",
@@ -73,17 +179,182 @@ function summary(inspected) {
     activation: "not-requested",
   };
 }
-if (
-  process.argv[1] &&
-  pathToFileURL(realpathSync(process.argv[1])).href === import.meta.url
-) {
-  runModuleTool(process.argv.slice(2)).then(
-    (value) => console.log(JSON.stringify(value, null, 2)),
-    (error) => {
-      console.error(
-        JSON.stringify({ status: "failed", message: error.message }),
-      );
-      process.exitCode = 1;
-    },
-  );
+
+const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+/** Runs one command and returns its result. Throws with a message a person can act on. */
+export async function runModuleTool(args) {
+  const [command, ...rest] = args;
+  if (command === undefined)
+    throw new UsageError(`No command given.\n\n${helpText()}`);
+  if (["help", "--help", "-h"].includes(command))
+    return { status: "help", text: helpText() };
+  const definition = commands[command];
+  if (!definition)
+    throw new UsageError(
+      `"${command}" is not a command. Run: ${TOOL} help`,
+    );
+  if (rest.some((item) => item === "--help" || item === "-h"))
+    return {
+      status: "help",
+      text: `Usage: ${TOOL} ${definition.usage}\n${definition.summary}`,
+    };
+  try {
+    const { options, values } = parseArguments(
+      rest,
+      command === "report" ? { url: "value", json: "flag" } : {},
+    );
+    if (!definition.arguments.includes(values.length))
+      throw new UsageError(`Usage: ${TOOL} ${definition.usage}`);
+    return await run(command, values, options);
+  } catch (error) {
+    if (error instanceof UsageError) throw error;
+    const explained = new Error(explainFailure(error, command, rest), {
+      cause: error,
+    });
+    throw explained;
+  }
 }
+
+async function run(command, values, options) {
+  const [input, output] = values;
+  if (command === "report") {
+    const report = await buildReport({ directory: input, url: options.url });
+    return options.json ? { ...report, text: undefined } : report;
+  }
+  if (command === "create") {
+    if (output === "hubble-mock")
+      throw new Error("Mock is a test fixture, not an authorable Hubble module");
+    const created = await createProject(input, output);
+    return {
+      ...created,
+      ...(output.startsWith("hubble-")
+        ? {
+            warnings: [
+              {
+                code: "reserved-prefix",
+                message: `IDs that start with "hubble-" are used by modules that ship with Hubble. Use your own prefix, such as your company or the device maker, unless this is one of those.`,
+              },
+            ],
+          }
+        : {}),
+      hint: `Created ${created.moduleId} in ${created.directory}. Next: ${TOOL} build ${input}`,
+    };
+  }
+  if (command === "build") {
+    const built = await buildProject(input);
+    return {
+      ...built,
+      hint: `Built ${built.moduleId ?? "the module"}${built.version ? ` ${built.version}` : ""}${built.warnings?.length ? ` with ${plural(built.warnings.length, "warning")}` : ""}. Next: ${TOOL} test ${input}`,
+    };
+  }
+  if (command === "test") {
+    const tested = await testProject(input);
+    return {
+      ...tested,
+      hint: `Tests passed. Next: ${TOOL} validate ${input}`,
+    };
+  }
+  if (command === "inspect") {
+    const info = await lstat(input);
+    if (info.isDirectory())
+      throw new Error(
+        `"${input}" is a folder. inspect reads a packed .hubble-module file. To check a project folder, run: validate ${input}`,
+      );
+    if (!info.isFile() || info.isSymbolicLink())
+      throw new Error(
+        `"${input}" is a link or a special file. Give the .hubble-module file itself.`,
+      );
+    if (info.size > MAX_MODULE_ARCHIVE_BYTES)
+      throw new Error(
+        `"${input}" is larger than the ${MAX_MODULE_ARCHIVE_BYTES / (1024 * 1024)} MB limit for a module.`,
+      );
+    const bytes = await readFile(input);
+    if (bytes.subarray(0, 2).toString("latin1") === "PK")
+      throw new Error(
+        `"${input}" is a zip file. Unzip it first, then inspect the .hubble-module file inside.`,
+      );
+    const inspected = summary(inspectModulePackage(bytes));
+    return {
+      ...inspected,
+      hint: `${inspected.moduleId} ${inspected.version}: ${plural(inspected.actions.length, "action")}, ${plural(inspected.files.length, "file")}. Nothing in it was run.`,
+    };
+  }
+  // validate and pack
+  const { manifest, files } = await readModuleProject(input);
+  if (manifest.id === "hubble-mock")
+    throw new Error(
+      "Mock is a test fixture and cannot be packaged for distribution",
+    );
+  const archive = createModulePackage(manifest, files);
+  const inspected = summary(inspectModulePackage(archive));
+  const warnings = await projectWarnings(input, manifest);
+  if (command === "validate")
+    return {
+      ...inspected,
+      warnings,
+      hint: `${manifest.id} ${manifest.version} is valid${warnings.length ? `, with ${plural(warnings.length, "warning")}:\n${warnings.map((item) => `- ${item.message}`).join("\n")}\nFix them, then` : "."} Next: ${TOOL} pack ${input}`,
+    };
+  const file = output ?? `${manifest.id}-${manifest.version}.hubble-module`;
+  if (!file.endsWith(".hubble-module"))
+    throw new Error(
+      `"${file}" must end in .hubble-module, the kind of file Hubble imports.`,
+    );
+  await writeFile(file, archive, { flag: "wx" });
+  return {
+    ...inspected,
+    warnings,
+    output: path.resolve(file),
+    hint: `Packed ${manifest.id} ${manifest.version} as ${path.resolve(file)}${warnings.length ? `\n${plural(warnings.length, "warning")}:\n${warnings.map((item) => `- ${item.message}`).join("\n")}` : ""}\nImport it in HubDash: Module Connections > Add module > Import a module file.`,
+  };
+}
+
+/**
+ * The command-line entry. Results go to standard output as JSON, so scripts and agents
+ * can read them. A person at a terminal also gets one plain line on standard error
+ * saying what happened and what to run next, and plain text instead of JSON on failure.
+ */
+export async function main(args, io = process) {
+  const plain = io.stderr.isTTY === true;
+  if (args.length === 0) {
+    io.stderr.write(helpText() + "\n");
+    return 1;
+  }
+  try {
+    const result = await runModuleTool(args);
+    if (result.status === "help") {
+      io.stdout.write(result.text + "\n");
+      return 0;
+    }
+    if (result.status === "reported" && result.text !== undefined) {
+      io.stdout.write(result.text + "\n");
+      return 0;
+    }
+    const { hint, ...printed } = result;
+    io.stdout.write(JSON.stringify(printed, null, 2) + "\n");
+    if (plain && hint) io.stderr.write(`\n${hint}\n`);
+    return 0;
+  } catch (error) {
+    const message = error?.message || String(error);
+    io.stderr.write(
+      plain
+        ? `${message}\n`
+        : JSON.stringify({ status: "failed", message }) + "\n",
+    );
+    return 1;
+  }
+}
+
+/** Whether this file is the program being run, through any symlink or Node option. */
+function invokedDirectly() {
+  if (!process.argv[1]) return false;
+  try {
+    return (
+      realpathSync(process.argv[1]) ===
+      realpathSync(fileURLToPath(import.meta.url))
+    );
+  } catch {
+    return false;
+  }
+}
+if (invokedDirectly()) process.exitCode = await main(process.argv.slice(2));

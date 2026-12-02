@@ -37,7 +37,9 @@ export async function bundleOptions(root) {
     target: "node22",
     format: "esm",
     legalComments: "eof",
-    logLevel: "warning",
+    // The tool reports build errors itself. esbuild-wasm printing them crashes when
+    // standard error is a file.
+    logLevel: "silent",
     alias: await sdkAliases(),
     external: ["bufferutil", "utf-8-validate"],
     banner: {
@@ -67,6 +69,10 @@ export async function buildProject(directory) {
         outfile: output,
       });
       source = (await import(pathToFileURL(output).href)).default;
+      if (!source || typeof source !== "object")
+        throw new Error(
+          "src/manifest.ts has no default export. End it with: export default defineModuleManifest({ … })",
+        );
     } finally {
       await rm(temporary, { recursive: true, force: true });
     }
@@ -125,7 +131,17 @@ export async function buildProject(directory) {
       ...helperEntries.map(([file]) => file),
     ],
   });
+  if (manifest.id === "hubble-mock")
+    throw new Error("Mock is a test fixture, not an authorable Hubble module");
   const output = path.join(root, "dist");
+  const buildWarnings = [];
+  const noteWarnings = (result) => {
+    for (const item of result.warnings ?? [])
+      buildWarnings.push({
+        code: "build-warning",
+        message: `${item.location ? `${item.location.file}:${item.location.line}:${item.location.column}: ` : ""}${item.text}`,
+      });
+  };
   await rm(output, { recursive: true, force: true });
   await mkdir(output, { recursive: true });
   const built = await build({
@@ -134,6 +150,7 @@ export async function buildProject(directory) {
     outfile: path.join(output, "module.mjs"),
     metafile: true,
   });
+  noteWarnings(built);
   const inputs = new Set(Object.keys(built.metafile.inputs));
   const generated = [];
   for (const [file, entry] of helperEntries) {
@@ -143,6 +160,7 @@ export async function buildProject(directory) {
       outfile: path.join(output, file),
       metafile: true,
     });
+    noteWarnings(helper);
     for (const input of Object.keys(helper.metafile.inputs)) inputs.add(input);
   }
   for (const [file, entry] of frontendEntries) {
@@ -157,7 +175,7 @@ export async function buildProject(directory) {
       legalComments: "eof",
       alias: await sdkAliases(),
       metafile: true,
-      logLevel: "warning",
+      logLevel: "silent",
       loader: {
         ".png": "file",
         ".jpg": "file",
@@ -165,6 +183,7 @@ export async function buildProject(directory) {
         ".woff2": "file",
       },
     });
+    noteWarnings(browser);
     for (const input of Object.keys(browser.metafile.inputs)) inputs.add(input);
     for (const result of Object.keys(browser.metafile.outputs)) {
       const name = path
@@ -196,6 +215,10 @@ export async function buildProject(directory) {
   }
   for (const asset of pkg.hubble?.assets ?? []) {
     await mkdir(path.dirname(path.join(output, asset)), { recursive: true });
+    if (!(await exists(path.join(root, asset))))
+      throw new Error(
+        `package.json lists the asset "${asset}" under hubble.assets, and there is no such file in the project.`,
+      );
     await cp(path.join(root, asset), path.join(output, asset), {
       dereference: false,
     });
@@ -222,5 +245,6 @@ export async function buildProject(directory) {
     directory: output,
     moduleId: manifest.id,
     version: manifest.version,
+    warnings: buildWarnings,
   };
 }

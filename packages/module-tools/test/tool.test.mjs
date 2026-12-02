@@ -112,7 +112,7 @@ test("portable TypeScript source builds, passes conformance and packages without
     await runModuleTool(["create", project, "test-independent"]);
     await assert.rejects(
       runModuleTool(["validate", project]),
-      /Build this TypeScript module/,
+      /has not been built yet\. Run: build /,
     );
     await runModuleTool(["build", project]);
     await runModuleTool(["test", project]);

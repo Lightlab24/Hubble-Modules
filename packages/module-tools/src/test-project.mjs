@@ -32,6 +32,34 @@ async function vitestRoot(directory) {
     if (path.dirname(current) === current) return directory;
   }
 }
+/** A vitest already installed above the project. The tool never installs one. */
+async function installedVitest(directory) {
+  for (let current = directory; ; current = path.dirname(current)) {
+    const binary = path.join(current, "node_modules/.bin/vitest");
+    if (await exists(binary)) return binary;
+    if (path.dirname(current) === current) return null;
+  }
+}
+
+/** What the test runner printed, trimmed to what fits in a result. */
+function runnerOutput(result) {
+  const text = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim();
+  return text.length > 12_000
+    ? `${text.slice(0, 4_000)}\n…\n${text.slice(-8_000)}`
+    : text;
+}
+
+function failure(result, seconds) {
+  const output = runnerOutput(result);
+  if (result.error?.code === "ETIMEDOUT")
+    return new Error(
+      `The tests did not finish within ${seconds} seconds, so they were stopped. Something is usually still open: a socket, a server or a timer that a test did not close.${output ? `\n\n${output}` : ""}`,
+    );
+  return new Error(
+    result.error ? result.error.message : `Tests failed.\n\n${output}`,
+  );
+}
+
 export async function testProject(directory) {
   const root = path.resolve(directory);
   await readModuleProject(root);
@@ -41,21 +69,25 @@ export async function testProject(directory) {
     : await testFiles(path.join(root, "test"));
   if (!files.length)
     throw new Error(
-      "No module tests found; qualification requires module.test.mjs or test/**/*.test.ts",
+      "No module tests found. Add test/<name>.test.ts (or module.test.mjs in a legacy project); a module is not qualified without one.",
     );
   if (
     (await Promise.all(files.map((file) => readFile(file, "utf8")))).some(
       (source) => /from\s+['"]vitest['"]/.test(source),
     )
   ) {
-    const result = spawnSync("pnpm", ["exec", "vitest", "run", ...files], {
+    const vitest = await installedVitest(root);
+    if (!vitest)
+      throw new Error(
+        'These tests import "vitest", which is not installed for this project, and the kit never installs anything. Write them with node:test, as the starter does, or install the project\'s own dependencies and run this again.',
+      );
+    const result = spawnSync(vitest, ["run", ...files], {
       cwd: await vitestRoot(root),
       timeout: 120_000,
       encoding: "utf8",
       maxBuffer: 4 * 1024 * 1024,
     });
-    if (result.error || result.status !== 0)
-      throw new Error(result.error?.message ?? result.stdout + result.stderr);
+    if (result.error || result.status !== 0) throw failure(result, 120);
     return { status: "passed", output: result.stdout };
   }
   const temporary = await mkdtemp(path.join(tmpdir(), "hubble-module-tests-"));
@@ -68,23 +100,42 @@ export async function testProject(directory) {
       entryPoints: entries,
       outdir: temporary,
       outExtension: { ".js": ".mjs" },
+      // A failing test then names the line in src/ or test/, not in the bundle.
+      sourcemap: "inline",
     });
     files = Object.keys(entries).map((name) =>
       path.join(temporary, name + ".mjs"),
     );
-    const result = spawnSync(process.execPath, ["--test", ...files], {
-      cwd: root,
-      timeout: 60_000,
-      encoding: "utf8",
-      maxBuffer: 2 * 1024 * 1024,
-      env: {
-        PATH: process.env.PATH,
-        ...(process.env.TMPDIR ? { TMPDIR: process.env.TMPDIR } : {}),
+    const result = spawnSync(
+      process.execPath,
+      ["--enable-source-maps", "--test", ...files],
+      {
+        cwd: root,
+        timeout: 60_000,
+        encoding: "utf8",
+        maxBuffer: 2 * 1024 * 1024,
+        env: {
+          PATH: process.env.PATH,
+          ...(process.env.TMPDIR ? { TMPDIR: process.env.TMPDIR } : {}),
+        },
       },
-    });
-    if (result.error || result.status !== 0)
-      throw new Error(result.error?.message ?? result.stdout + result.stderr);
-    return { status: "passed", output: result.stdout };
+    );
+    if (result.error || result.status !== 0) throw failure(result, 60);
+    const total = /^(?:#|ℹ) tests (\d+)$/mu.exec(result.stdout)?.[1];
+    // Node counts a file that holds no test as one passing test named after the file.
+    const emptyFiles = (
+      result.stdout.match(/^# Subtest: .*test-\d+\.mjs$/gmu) ?? []
+    ).length;
+    const ran = total === undefined ? undefined : Number(total) - emptyFiles;
+    if (ran === 0)
+      throw new Error(
+        "The test files ran, and none of them holds a test. Add at least one test(…) that exercises the module.",
+      );
+    return {
+      status: "passed",
+      ...(ran === undefined ? {} : { tests: ran }),
+      output: result.stdout,
+    };
   } finally {
     await rm(temporary, { recursive: true, force: true });
   }

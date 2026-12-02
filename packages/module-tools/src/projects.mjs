@@ -21,11 +21,26 @@ export async function exists(file) {
     throw error;
   }
 }
+async function isEmptyDirectory(directory) {
+  try {
+    return (await readdir(directory)).length === 0;
+  } catch {
+    return false;
+  }
+}
 export async function projectMetadata(directory) {
   const root = await realpath(directory);
-  const pkg = (await exists(path.join(root, "package.json")))
-    ? JSON.parse(await readFile(path.join(root, "package.json"), "utf8"))
-    : null;
+  const file = path.join(root, "package.json");
+  let pkg = null;
+  if (await exists(file)) {
+    try {
+      pkg = JSON.parse(await readFile(file, "utf8"));
+    } catch (error) {
+      throw new Error(
+        `package.json in "${directory}" is not valid JSON: ${error.message}`,
+      );
+    }
+  }
   return { root, pkg };
 }
 export async function createProject(
@@ -35,7 +50,9 @@ export async function createProject(
 ) {
   ModuleIdSchema.parse(id);
   const root = path.resolve(directory);
-  await mkdir(root, { recursive: false });
+  // An empty folder someone already made is fine. Anything else is left alone.
+  if (!((await exists(root)) && (await isEmptyDirectory(root))))
+    await mkdir(root, { recursive: false });
   for (const name of await readdir(path.join(templates, "typescript"))) {
     await cp(path.join(templates, "typescript", name), path.join(root, name), {
       recursive: true,
@@ -47,6 +64,11 @@ export async function createProject(
   const pkg = JSON.parse(await readFile(file, "utf8"));
   pkg.name = `@hubble-module/${id}`;
   pkg.hubble.id = id;
+  // The name operators see. "my-device" starts as "My Device"; change it in package.json.
+  pkg.hubble.name = id
+    .split("-")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
   await writeFile(file, JSON.stringify(pkg, null, 2) + "\n");
   return { status: "created", directory: root, moduleId: id, next: "build" };
 }
