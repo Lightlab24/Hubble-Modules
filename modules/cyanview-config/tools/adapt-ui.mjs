@@ -58,7 +58,7 @@ export async function buildUiAdapter() {
     // The Source or Master RCP goes after the settings people paste as a block, and the frozen
     // columns keep the delete button on screen however far the sheet scrolls.
     if (deviceId !== allCamerasSheet) {
-      columns.splice(columns.findIndex(column => column.id === 'password') + 1, 0, ...(deviceId === cameraSetupSheet ? [{ id: 'sourceType', label: 'Source type', width: 112 }, { id: 'source', label: 'Source', width: 140 }] : [{ id: 'remiMaster', label: 'Master RCP', width: 130 }]));
+      columns.splice(columns.findIndex(column => column.id === 'password') + 1, 0, ...(deviceId === cameraSetupSheet ? [{ id: 'sourceType', label: 'Source type', width: 164 }, { id: 'source', label: 'Source', width: 140 }] : [{ id: 'remiMaster', label: 'Master RCP', width: 130 }]));
       columns.splice(columns.findIndex(column => column.id === 'name') + 1, 0, { id: 'remove', label: '', width: 58, tool: true, frozen: 0 });
     }
     columns.push({ id: 'sync', label: 'Sync', width: 70 });

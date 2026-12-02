@@ -86,8 +86,8 @@
       todo: 'Pick your network, press Discover, then Add them to Devices.' },
     // Setting up ahead of the equipment: a device that isn't here yet is a row like any other.
     { step: 'find', tab: 'devices', at: () => dropdownFor(root.querySelector('[data-blank-add]')), title: 'Not here yet',
-      what: 'Setting up before the equipment arrives? Add an RCP, RIO or Gateway that isn’t here yet. It gets its number, name and LAN IP now, and cameras and keys can use it. When the real one arrives, type its IP on that row, or press Discover and pick Use as beside Add.',
-      todo: 'Optional. Add the devices you are waiting for.' },
+      what: 'Setting up before the equipment arrives? Turn on Prep mode in the header, then add an RCP, RIO or Gateway that isn’t here yet. It gets its number, name and LAN IP now, and cameras and keys can use it. When the real one arrives, type its IP on that row, or press Discover and pick Use as beside Add.',
+      todo: 'Optional. In Prep mode, add the devices you are waiting for.' },
     { step: 'name', tab: 'devices', at: () => sheetLine(deviceHead('name')), title: 'Name', what: 'The name your crew uses. Keys, lists and the REMI Matrix all show it.', todo: 'Click a name and type over it.' },
     { step: 'name', tab: 'devices', at: () => sheetLine(deviceHead('status'), deviceHead('base')), title: 'Status and Base IP', what: 'Online or Offline, read from the controller. Click an IP to open the controller’s own page in Safari. Refresh all, top right, reads every controller again.' },
     { step: 'name', tab: 'devices', at: () => sheetLine(deviceGroupHead('lan'), deviceGroupHead('wan')), title: 'LAN and WAN', what: 'The controller’s network addresses. A change waits in Pending sends until you send it.' },
@@ -106,8 +106,8 @@
     { step: 'cameras', tab: 'setup', at: () => sheetLine(...['name', 'model', 'ip', 'port', 'login', 'password'].map(field => fieldHead(cameraSetupSheet, field))), title: 'Camera details',
       what: 'Each camera’s name, model, address and login, so the controller can reach it. The Defaults tab fills in a new camera’s name, address and login.', todo: 'Fill these in for each camera.' },
     { step: 'cameras', tab: 'setup', at: () => sheetLine(fieldHead(cameraSetupSheet, 'sourceType')), title: 'Source type',
-      what: 'A switch for what the camera is plugged into. RIO or RCP gives it one of its own, numbered after the camera: the one on Devices with that number, or a new one that isn’t here yet. With neither lit the camera has none of its own and goes straight to the Master RCP, or to the controller you pick in Source. Click the lit side to turn it off.',
-      todo: 'Click RIO or RCP for each camera that has one.' },
+      what: 'A switch for what the camera is plugged into. Master puts it on the Master RCP. RIO or RCP gives it one of its own, numbered after the camera: the one on Devices with that number. In Prep mode, a device that isn’t here yet is added when there is none. Outside Prep mode nothing is added.',
+      todo: 'Click Master, RIO or RCP for each camera.' },
     { step: 'cameras', tab: 'setup', at: () => sheetLine(fieldHead(cameraSetupSheet, 'source')), title: 'Source', what: 'The controller the camera is on, by name. Source type fills it in, and you can pick any other controller here. A camera needs one that is here before it can be sent. The small arrow opens that controller’s own page in Safari.', todo: 'Check each camera is on the right controller.' },
     // A sheet can hide this column; then the tour rings Columns, where it is turned back on.
     { step: 'cameras', tab: 'setup', at: () => ticksShown() ? sheetLine(ticksHead()) : inPanel('[aria-label="Choose visible columns"]'), title: 'Camera Control Enabled', tag: () => ticksShown() ? 'Camera Control Enabled' : 'Columns',

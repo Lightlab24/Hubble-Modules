@@ -406,7 +406,7 @@ export class ConfigurationOperations {
       const device = (await this.repository.read(signal)).plan.devices.find(row => row.id === deviceId);
       if (!device) throw new Error('Controller is no longer in the managed list');
       const name = String(device.name || device.serial), serial = String(device.serial ?? '');
-      if (!/^CY-RCP-/i.test(serial)) throw new Error('Setup mode clears RCPs only; ' + name + ' is left as it is');
+      if (!/^CY-RCP-/i.test(serial)) throw new Error('Prep mode clears RCPs only; ' + name + ' is left as it is');
       const base = baseFromSerial(serial) || String(device.base ?? '');
       if (!validIp(base)) throw new Error(name + ' has no base address, so nothing on it was changed');
       let client: CyanviewClient;

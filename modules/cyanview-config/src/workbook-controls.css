@@ -560,7 +560,7 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 /* Source type: a switch between RIO and RCP in the cell, in the look of Camera Enabled's. */
 #cyanview-design .hc-grid[data-camera-device] td[data-column="sourceType"] { padding: 0 6px; }
 #cyanview-design .hc-grid[data-camera-device] .hc-source-type-switch { padding: 1px; vertical-align: middle; }
-#cyanview-design .hc-grid[data-camera-device] .hc-source-type-switch button { padding: 2px 9px; min-height: 0; }
+#cyanview-design .hc-grid[data-camera-device] .hc-source-type-switch button { padding: 2px 8px; min-height: 0; }
 #cyanview-design .hc-grid[data-camera-device] .hc-source-type-switch button:disabled { cursor: default; }
 #cyanview-design .hc-grid[data-camera-device] .hc-source-type-switch.hc-locked { opacity: .45; }
 

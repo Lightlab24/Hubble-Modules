@@ -251,7 +251,7 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     // The Source or Master RCP goes after the settings people paste as a block, and the frozen
     // columns keep the delete button on screen however far the sheet scrolls.
     if (deviceId !== allCamerasSheet) {
-      columns.splice(columns.findIndex(column => column.id === 'password') + 1, 0, ...(deviceId === cameraSetupSheet ? [{ id: 'sourceType', label: 'Source type', width: 112 }, { id: 'source', label: 'Source', width: 140 }] : [{ id: 'remiMaster', label: 'Master RCP', width: 130 }]));
+      columns.splice(columns.findIndex(column => column.id === 'password') + 1, 0, ...(deviceId === cameraSetupSheet ? [{ id: 'sourceType', label: 'Source type', width: 164 }, { id: 'source', label: 'Source', width: 140 }] : [{ id: 'remiMaster', label: 'Master RCP', width: 130 }]));
       columns.splice(columns.findIndex(column => column.id === 'name') + 1, 0, { id: 'remove', label: '', width: 58, tool: true, frozen: 0 });
     }
     columns.push({ id: 'sync', label: 'Sync', width: 70 });
@@ -4505,7 +4505,7 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     // says how its check went (Nov 21, 2026).
     const saved = savedSearchRows().filter(row => row.candidate), savedSerials = new Set(saved.map(row => savedKey(row.item.serial)));
     const foundRows = saved.map(row => savedSearchRowMarkup(row, span)).join('') + found.filter(candidate => !savedSerials.has(savedKey(candidate.serial))).map(candidate => '<tr class="hc-device-found" data-device-found="' + esc(candidate.id) + '"><td><span class="hc-muted">+</span></td><td>' + esc(candidate.name || candidate.serial) + '</td><td></td><td><span class="hc-muted">' + esc(candidate.kind || '') + '</span></td><td><span class="hc-mono hc-muted">' + esc(candidate.serial) + '</span></td><td><span class="hc-found-tag">Found</span></td><td>' + pageLink(candidate.base || candidate.address, candidate.name || candidate.serial) + '</td><td colspan="' + span + '" data-device-keep="found"><button type="button" class="hc-primary hc-add-found" data-action="add-found-device" data-id="' + esc(candidate.id) + '" aria-label="Add ' + esc(candidate.name || candidate.serial) + '"' + (deviceAddBusy ? ' disabled' : '') + '>' + icon('plus') + 'Add</button>' + blankUseAs(candidate) + '</td></tr>').join('');
-    const addRow = '<tr class="hc-device-add"><td><span class="hc-muted">+</span></td><td colspan="5" data-device-keep="add"><span class="hc-muted">New device</span>' + blankAddControl() + '</td><td><input class="hc-cell-input hc-mono" data-device-add placeholder="Type an IP" aria-label="IP address of a device to add" spellcheck="false" autocomplete="off"' + (deviceAddBusy ? ' disabled' : '') + '></td><td colspan="' + span + '"><span class="hc-muted" data-role="device-add-note">' + esc(deviceAddNote || 'Type or paste an IP and press Enter. Hubble finds the device and fills in the row. Not here yet adds one to set up ahead.') + '</span></td></tr>';
+    const addRow = '<tr class="hc-device-add"><td><span class="hc-muted">+</span></td><td colspan="5" data-device-keep="add"><span class="hc-muted">New device</span>' + blankAddControl() + '</td><td><input class="hc-cell-input hc-mono" data-device-add placeholder="Type an IP" aria-label="IP address of a device to add" spellcheck="false" autocomplete="off"' + (deviceAddBusy ? ' disabled' : '') + '></td><td colspan="' + span + '"><span class="hc-muted" data-role="device-add-note">' + esc(deviceAddNote || 'Type or paste an IP and press Enter. Hubble finds the device and fills in the row. ' + (prepModeOn() ? 'Not here yet adds one to set up ahead.' : 'Turn on Prep mode to add one that isn’t here yet.')) + '</span></td></tr>';
     const markup = '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid" data-device-sheet aria-label="Devices" style="width:' + columns.reduce((total, column) => total + column.width, 0) + 'px">' + deviceSheetHeader(columns) + '<tbody>' + rows + foundRows + addRow + '</tbody></table></div></div>';
     const keeping = deviceSheetKept(host), twin = redrawAround(host, markup, keeping?.kept, keeping?.find ?? (() => null));
     const scroll = host.querySelector('.hc-scroll');
@@ -4893,7 +4893,10 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     void addDevicesByIp(text);
   });
 
-  // ── Setup mode ─────────────────────────────────────────────────────────────
+  // ── Prep mode (called Setup mode until 0.5.1) ──────────────────────────────────
+  // The mode for getting a show ready. It does two things. Devices that aren't here yet can only be added while it is
+  // on: from Source type on Camera Configuration, and from Not here yet on the New device row (ui-blank-devices.js).
+  // Outside it, picking RIO or RCP for a camera never makes a device (asked for Dec 2, 2026). And, as it always has:
   // While it is on, every RCP added to the list is cleared so it can be set up again: its LAN addresses
   // deleted, its WAN left Static with no address, and its cameras deleted, as the band's ticks say. RIOs
   // are left alone, since a RIO reaches its IP cameras through its LAN address, and so is every RCP's own
@@ -4912,11 +4915,11 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
   const insideFactoryNetwork = value => plainAddress(value).startsWith('10.192.');
 
   function initializeSetupMode() {
-    root.querySelector('.hc-send-control')?.insertAdjacentHTML('beforebegin', '<div class="hc-send-control hc-setup-mode-control"><span class="hc-muted">Setup mode</span><div class="hc-segment" role="group" aria-label="Setup mode">' +
+    root.querySelector('.hc-send-control')?.insertAdjacentHTML('beforebegin', '<div class="hc-send-control hc-setup-mode-control"><span class="hc-muted">Prep mode</span><div class="hc-segment" role="group" aria-label="Prep mode">' +
       '<button data-action="setup-mode" data-mode="off" aria-pressed="true">Off</button><button data-action="setup-mode" data-mode="on" aria-pressed="false">On</button></div></div>');
     const choice = (key, label) => '<label class="hc-setup-choice"><input type="checkbox" data-setup-choice="' + key + '" checked>' + esc(label) + '</label>';
-    root.querySelector('#hc-devices')?.insertAdjacentHTML('afterbegin', '<div class="hc-setup-band" data-role="setup-band" role="region" aria-label="Setup mode" hidden>' +
-      '<strong>Setup mode</strong><span data-role="setup-band-text">Every RCP you add is cleared as soon as Hubble reaches it:</span>' +
+    root.querySelector('#hc-devices')?.insertAdjacentHTML('afterbegin', '<div class="hc-setup-band" data-role="setup-band" role="region" aria-label="Prep mode" hidden>' +
+      '<strong>Prep mode</strong><span class="hc-setup-note">Devices that aren’t here yet can be added: Source type on Camera Configuration, or Not here yet below.</span><span data-role="setup-band-text">Every RCP you add is cleared as soon as Hubble reaches it:</span>' +
       choice('lans', 'Delete its LAN addresses') + choice('wan', 'WAN to Static, no address') + choice('cameras', 'Delete every camera') +
       '<span class="hc-setup-note">RIOs, and each RCP’s 10.192 address, are never touched. Nothing joins the list by itself while this is on.</span><span class="hc-right"></span>' +
       '<button class="hc-button" data-action="review-setup-clear">Clear the RCPs already here…</button></div>');
@@ -4935,7 +4938,7 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
   async function clearForSetup(id, choices = { ...setupChoices }) {
     const d = device(id);
     if (!d || !isRcp(d) || setupClearRunning(id)) return;
-    if (!moduleBridge || moduleBridge.preview) { toast('Setup mode clears RCPs only when Hubble is connected to them'); return; }
+    if (!moduleBridge || moduleBridge.preview) { toast('Prep mode clears RCPs only when Hubble is connected to them'); return; }
     if (!choices.lans && !choices.wan && !choices.cameras) return;
     const step = phase => { setupClears.set(id, { phase }); renderLans(); };
     // Each tick is its own job. Cameras that couldn't be deleted used to stop the addresses from being
@@ -5087,7 +5090,10 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
       if (on === setupMode) return;
       setupMode = on;
       syncSetupMode();
-      toast(on ? 'Setup mode on · RCPs you add are cleared' : 'Setup mode off');
+      // Not here yet on the New device row, and what Source type does, follow the mode.
+      renderLans();
+      renderCameras();
+      toast(on ? 'Prep mode on · devices that aren’t here yet can be added, and RCPs you add are cleared' : 'Prep mode off');
     }
     else if (data.action === 'review-setup-clear') reviewSetupClear();
     else if (data.action === 'confirm-setup-clear') confirmSetupClear();
@@ -6538,8 +6544,10 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
   }
   // On the New device row: a device that isn't here yet, of the kind picked, with the next number of that kind.
   function blankAddControl() {
-    return '<select class="hc-blank-add" data-blank-add aria-label="Add a device that isn’t here yet"' + (deviceAddBusy ? ' disabled' : '') + '><option value="">Not here yet…</option>' + deviceKinds.map(kind => '<option value="' + esc(kind) + '">' + esc(kindSingular[kind] ?? kind) + '</option>').join('') + '</select>';
+    return '<select class="hc-blank-add" data-blank-add aria-label="Add a device that isn’t here yet"' + (deviceAddBusy || !prepModeOn() ? ' disabled' : '') + '><option value="">Not here yet…</option>' + deviceKinds.map(kind => '<option value="' + esc(kind) + '">' + esc(kindSingular[kind] ?? kind) + '</option>').join('') + '</select>';
   }
+  // Devices that aren't here yet are only made in Prep mode (ui-setup-mode.js). Ones made earlier stay and can be used.
+  function prepModeOn() { return setupMode === true; }
   function nextBlankNumber(kind) {
     let number = Math.max(0, ...devices.filter(d => kindOf(d) === kind).map(d => deviceNumber(d.number) ?? 0), ...blankDeviceList().filter(blank => blank.kind === kind).map(blank => blank.number)) + 1;
     while (blankNumberOwner(kind, number) && number < highestNumber) number++;
@@ -6696,7 +6704,7 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     const select = event.target;
     if (select.tagName === 'SELECT' && select.hasAttribute('data-blank-add')) {
       const kind = select.value;
-      if (!deviceKinds.includes(kind)) return;
+      if (!deviceKinds.includes(kind) || !prepModeOn()) return;
       if (blankDeviceList().length >= 128) { toast('That is as many devices as can wait at once'); renderLans(); return; }
       const blank = addBlankDevice(kind, nextBlankNumber(kind));
       redrawBlankDevices();
@@ -6711,19 +6719,20 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
   });
 
   // ----- Source type on Camera Configuration -----
-  // A switch between RIO and RCP. Either gives the camera one of its own, numbered after it: the one on Devices with
-  // that number if there is one, otherwise a blank one made for it. With neither lit the camera has none of its own
-  // and is on whatever Source says, which is the project's Master RCP unless another controller is chosen there.
-  // Clicking the side that is lit turns it off. It was a list of Master RCP, RIO and RCP until 0.5.0.
+  // A switch with three sides: Master, RIO and RCP. Master puts the camera on the project's Master RCP. RIO or RCP
+  // gives it one of its own, numbered after it: the one on Devices with that number if there is one. In Prep mode a
+  // device that isn't here yet is made for it when there is none; outside Prep mode nothing is made. A camera with no
+  // Source yet has no side lit. It was a list until 0.5.0, and a switch between RIO and RCP alone in the first 0.5.0.
   const sourceTypeNames = { master: 'Master RCP', RIO: 'RIO', RCP: 'RCP', Gateway: 'Gateway' };
   const sourceTypeLabel = type => type ? sourceTypeNames[type] ?? type : '';
   const sourceTypeText = type => type === 'RIO' || type === 'RCP' ? type : '';
   function sourceTypeSwitch(camera, shown) {
-    const why = shown.locked, lit = sourceTypeText(shown.value), other = shown.value === 'Gateway' ? 'on a Gateway' : 'neither';
-    const tip = type => lit === type ? 'Click to take the camera off its ' + type + '. Its Source becomes the Master RCP.' : 'Give this camera ' + (type === 'RIO' ? 'a RIO' : 'an RCP') + ' of its own, numbered after it.';
+    const why = shown.locked, lit = ['master', 'RIO', 'RCP'].includes(shown.value) ? shown.value : '', other = shown.value === 'Gateway' ? 'on a Gateway' : 'not chosen';
+    const ahead = prepModeOn() ? ' If there is none on Devices, one that isn’t here yet is added.' : ' It must already be on Devices: outside Prep mode none is added.';
+    const tip = type => type === 'master' ? 'Put this camera on the project’s Master RCP.' : 'Give this camera ' + (type === 'RIO' ? 'a RIO' : 'an RCP') + ' of its own, numbered after it.' + ahead;
     const side = type => '<button type="button" tabindex="-1" data-action="source-type" data-source-type="' + type + '" data-field="sourceType" data-row="' + esc(camera.id) + '" aria-pressed="' + String(lit === type) + '"' +
-      (why ? ' disabled' : ' data-tip="' + esc(tip(type)) + '"') + '>' + type + '</button>';
-    return '<span class="hc-segment hc-source-type-switch' + (why ? ' hc-locked' : '') + '" role="group" aria-label="' + esc('Source type for camera ' + camera.number + ' · ' + (lit || other)) + '"' + (why ? ' title="' + esc(why) + '"' : '') + '>' + side('RIO') + side('RCP') + '</span>';
+      (why ? ' disabled' : ' data-tip="' + esc(tip(type)) + '"') + '>' + (type === 'master' ? 'Master' : type) + '</button>';
+    return '<span class="hc-segment hc-source-type-switch' + (why ? ' hc-locked' : '') + '" role="group" aria-label="' + esc('Source type for camera ' + camera.number + ' · ' + (lit ? sourceTypeNames[lit] : other)) + '"' + (why ? ' title="' + esc(why) + '"' : '') + '>' + side('master') + side('RIO') + side('RCP') + '</span>';
   }
   // The device a camera is on, here or not yet.
   function cameraOwnDevice(camera) { return cameraBlankDevice(camera) ?? device(wantedRoute(camera).source) ?? null; }
@@ -6750,8 +6759,9 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     if (!button || button.disabled) return;
     const camera = cameras.find(row => row.id === button.dataset.row);
     if (!camera) return;
-    // The side that is lit turns off; the other side turns on. Either goes the way a typed cell does, so Undo covers it.
-    const type = button.getAttribute('aria-pressed') === 'true' ? 'Master RCP' : button.dataset.sourceType;
+    // The side that is lit stays lit. Another side goes the way a typed cell does, so Undo covers it.
+    if (button.getAttribute('aria-pressed') === 'true') return;
+    const type = button.dataset.sourceType === 'master' ? 'Master RCP' : button.dataset.sourceType;
     editCameraRoutes([{ rowId: camera.id, columnId: 'sourceType', value: type }], new Map(cameras.map(row => [row.id, row])), true);
   });
   // Takes the camera off a blank device, and removes the device if that leaves it with no camera.
@@ -6777,7 +6787,10 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     const real = devices.find(d => kindOf(d) === type && deviceNumber(d.number) === number);
     if (real) { leaveBlankDevice(camera); delete camera.followMaster; stageRoute(camera, 'source', real.id); return true; }
     if (sent) { toast('Camera ' + camera.number + ' is already on ' + controllerName(camera.device) + '. Choose its ' + label + ' in Source once the ' + label + ' is on Devices.'); return false; }
-    const blank = blankDeviceList().find(item => item.kind === type && item.number === number) ?? addBlankDevice(type, number);
+    const waiting = blankDeviceList().find(item => item.kind === type && item.number === number);
+    // Outside Prep mode nothing is made: the camera can only go on a device that is already on Devices.
+    if (!waiting && !prepModeOn()) { toast('There is no ' + label + ' ' + number + ' on Devices. Pick a controller in Source, or turn on Prep mode to add one that isn’t here yet.'); return false; }
+    const blank = waiting ?? addBlankDevice(type, number);
     if (cameraBlankDevice(camera) !== blank) leaveBlankDevice(camera);
     delete camera.followMaster;
     if (camera.device !== '') stageRoute(camera, 'source', '');
@@ -7679,8 +7692,8 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
       todo: 'Pick your network, press Discover, then Add them to Devices.' },
     // Setting up ahead of the equipment: a device that isn't here yet is a row like any other.
     { step: 'find', tab: 'devices', at: () => dropdownFor(root.querySelector('[data-blank-add]')), title: 'Not here yet',
-      what: 'Setting up before the equipment arrives? Add an RCP, RIO or Gateway that isn’t here yet. It gets its number, name and LAN IP now, and cameras and keys can use it. When the real one arrives, type its IP on that row, or press Discover and pick Use as beside Add.',
-      todo: 'Optional. Add the devices you are waiting for.' },
+      what: 'Setting up before the equipment arrives? Turn on Prep mode in the header, then add an RCP, RIO or Gateway that isn’t here yet. It gets its number, name and LAN IP now, and cameras and keys can use it. When the real one arrives, type its IP on that row, or press Discover and pick Use as beside Add.',
+      todo: 'Optional. In Prep mode, add the devices you are waiting for.' },
     { step: 'name', tab: 'devices', at: () => sheetLine(deviceHead('name')), title: 'Name', what: 'The name your crew uses. Keys, lists and the REMI Matrix all show it.', todo: 'Click a name and type over it.' },
     { step: 'name', tab: 'devices', at: () => sheetLine(deviceHead('status'), deviceHead('base')), title: 'Status and Base IP', what: 'Online or Offline, read from the controller. Click an IP to open the controller’s own page in Safari. Refresh all, top right, reads every controller again.' },
     { step: 'name', tab: 'devices', at: () => sheetLine(deviceGroupHead('lan'), deviceGroupHead('wan')), title: 'LAN and WAN', what: 'The controller’s network addresses. A change waits in Pending sends until you send it.' },
@@ -7699,8 +7712,8 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     { step: 'cameras', tab: 'setup', at: () => sheetLine(...['name', 'model', 'ip', 'port', 'login', 'password'].map(field => fieldHead(cameraSetupSheet, field))), title: 'Camera details',
       what: 'Each camera’s name, model, address and login, so the controller can reach it. The Defaults tab fills in a new camera’s name, address and login.', todo: 'Fill these in for each camera.' },
     { step: 'cameras', tab: 'setup', at: () => sheetLine(fieldHead(cameraSetupSheet, 'sourceType')), title: 'Source type',
-      what: 'A switch for what the camera is plugged into. RIO or RCP gives it one of its own, numbered after the camera: the one on Devices with that number, or a new one that isn’t here yet. With neither lit the camera has none of its own and goes straight to the Master RCP, or to the controller you pick in Source. Click the lit side to turn it off.',
-      todo: 'Click RIO or RCP for each camera that has one.' },
+      what: 'A switch for what the camera is plugged into. Master puts it on the Master RCP. RIO or RCP gives it one of its own, numbered after the camera: the one on Devices with that number. In Prep mode, a device that isn’t here yet is added when there is none. Outside Prep mode nothing is added.',
+      todo: 'Click Master, RIO or RCP for each camera.' },
     { step: 'cameras', tab: 'setup', at: () => sheetLine(fieldHead(cameraSetupSheet, 'source')), title: 'Source', what: 'The controller the camera is on, by name. Source type fills it in, and you can pick any other controller here. A camera needs one that is here before it can be sent. The small arrow opens that controller’s own page in Safari.', todo: 'Check each camera is on the right controller.' },
     // A sheet can hide this column; then the tour rings Columns, where it is turned back on.
     { step: 'cameras', tab: 'setup', at: () => ticksShown() ? sheetLine(ticksHead()) : inPanel('[aria-label="Choose visible columns"]'), title: 'Camera Control Enabled', tag: () => ticksShown() ? 'Camera Control Enabled' : 'Columns',
