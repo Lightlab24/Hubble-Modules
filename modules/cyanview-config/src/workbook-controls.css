@@ -522,9 +522,19 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 #cyanview-design .hc-grid[data-camera-device] th > .hc-controller-heading { vertical-align: middle; }
 
 /* The project's Master RCP: its picker in the header, beside the title, and the mark on its row of the Devices sheet. */
-#cyanview-design .hc-module-header:has(.hc-master-control) .hc-module-title { margin-right: 18px; }
+#cyanview-design .hc-module-header:has(.hc-master-control) .hc-module-title { margin-right: 10px; }
 #cyanview-design .hc-master-control { margin-right: auto; }
-#cyanview-design .hc-master-control .hc-dropdown { min-width: 150px; justify-content: space-between; }
+/* Kept narrow so the header stays on one line in a 1300 px window, as it was before the master was in it. */
+#cyanview-design .hc-master-control .hc-dropdown { min-width: 118px; max-width: 190px; justify-content: space-between; }
 #cyanview-design .hc-grid[data-device-sheet] td:has(> .hc-master-mark) { position: relative; }
 #cyanview-design .hc-grid[data-device-sheet] td:has(> .hc-master-mark) > .hc-device-name { padding-right: 64px; }
 #cyanview-design .hc-master-mark { position: absolute; top: 50%; right: 8px; translate: 0 -50%; display: inline-flex; align-items: center; height: 18px; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--hc-focus) 55%, transparent); border-radius: 9px; background: var(--hc-focus-fill); color: var(--hc-focus); font-size: 10.5px; font-weight: 600; pointer-events: none; }
+#cyanview-design .hc-master-control .hc-master-auto { margin-left: 2px; color: var(--hc-text); }
+/* The tick is the sheets' own: a filled blue box with a white check. */
+#cyanview-design .hc-master-control .hc-master-auto input[type="checkbox"] { appearance: none; width: 16px; height: 16px; margin: 0; border: 1.5px solid var(--hc-faint); border-radius: 3px; background: transparent center / 12px 12px no-repeat; cursor: pointer; }
+#cyanview-design .hc-master-control .hc-master-auto input[type="checkbox"]:checked { border-color: #2f6bff; background-color: #2f6bff; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E"); }
+#cyanview-design .hc-master-control .hc-master-auto input[type="checkbox"]:focus-visible { outline: 2px solid var(--hc-focus); outline-offset: 2px; }
+#cyanview-design .hc-master-review .hc-master-review-line { margin: 0 0 10px; font-size: 12.5px; line-height: 1.55; color: var(--hc-text); }
+#cyanview-design .hc-master-review .hc-master-review-line:last-child { margin-bottom: 0; color: var(--hc-secondary); }
+/* In a narrow window the label is the two words, and the hover text still says the rest, so the header stays on one line. */
+@media (max-width: 1400px) { #cyanview-design .hc-master-control .hc-master-auto-rest { display: none; } }

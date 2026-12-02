@@ -2157,7 +2157,7 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
       if (!fields.length) continue;
       // What it was before the first edit since the last send, which is what Cancel goes back to.
       const row = rows.find(item => item.id === old.id);
-      for (const field of fields) if (!['routeDraft', 'device', 'remiMaster', 'removeStaged', 'leftBehind'].includes(field) && !(field in (row.sentValues ??= {}))) row.sentValues[field] = old.values[field] ?? null;
+      for (const field of fields) if (!['routeDraft', 'device', 'remiMaster', 'removeStaged', 'leftBehind', 'followMaster', 'masterAuto'].includes(field) && !(field in (row.sentValues ??= {}))) row.sentValues[field] = old.values[field] ?? null;
       // Undo belongs to the sheet the edit was made on.
       const id = virtualSheet(tab) ?? row.device;
       if (!byDevice.has(id)) byDevice.set(id, []);
@@ -2702,6 +2702,10 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
   // filled circle. With no master they go straight from the source. Nothing changes a controller
   // until it is sent from Pending sends, which every view shares.
   const controllerName = id => device(id)?.name || id;
+  // A camera whose Source is Master RCP sits on whichever controller the project names as its master (ui-master.js).
+  // It keeps saying Master RCP on Camera Configuration, and with no master named yet it waits with no controller.
+  const MASTER_SOURCE = 'master-rcp';
+  const masterSourceLabel = name => 'Master RCP · ' + (name || 'not set');
   // A small link beside a RIO or RCP wherever a camera names one, opening that controller's own web page as its Base IP
   // does on Devices. A controller with no address to open yet gets none. It never takes the keyboard, so the cell keeps it.
   function controllerOpener(id) {
@@ -2957,6 +2961,10 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     }
     const wanted = wantedRoute(camera), noSource = 'Choose a Source on Camera Configuration first.';
     const locked = camera.removeStaged ? 'This camera is waiting to be deleted. Cancel that in Pending sends to change it.' : camera.deleting ? 'This camera is being deleted.' : actualRoute(camera).fixed ? 'This camera’s REMI copies don’t fit this table. Use the REMI panel in Camera Configuration.' : '';
+    // On Camera Configuration, where the Source is chosen, a camera that follows the master says so. The REMI Matrix
+    // shows where the camera is.
+    if (field === 'source' && sheetId === cameraSetupSheet && camera.followMaster === true && (!wanted.source || wanted.source === masterController()?.id))
+      return { value: MASTER_SOURCE, opens: wanted.source, label: masterSourceLabel(wanted.source ? controllerName(wanted.source) : ''), none: false, locked, readOnly: '' };
     if (field === 'source') return { value: wanted.source, label: wanted.source ? controllerName(wanted.source) : 'Choose source', none: !wanted.source, locked, readOnly: sheetId === cameraSetupSheet ? '' : 'Change the Source on Camera Configuration.' };
     const master = masterOf(wanted, camera.remiMaster);
     if (field === 'remiMaster') return { value: master, label: master ? controllerName(master) : 'None', none: !master, locked: locked || (wanted.source ? '' : noSource) };
@@ -2970,7 +2978,7 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     if (shown.circle) return '<span data-hubble-boolean data-field="' + esc(field) + '" data-row="' + esc(camera.id) + '"' + title + '></span>';
     if (shown.master) return '<span class="hc-route-master"' + title + '>Master</span>';
     // Source and Master RCP name a controller, so each carries the link to that controller's page.
-    const opener = (field === 'remiMaster' || field === 'source') && shown.value ? controllerOpener(shown.value) : '';
+    const opener = (field === 'remiMaster' || field === 'source') && shown.value ? controllerOpener(shown.opens ?? shown.value) : '';
     if ((field === 'remiMaster' || field === 'source') && !shown.locked && !shown.readOnly) return '<button type="button" tabindex="-1" class="hc-cell-input hc-choice-cell' + (shown.none ? ' hc-route-none' : '') + '" data-row="' + esc(camera.id) + '" data-field="' + field + '" data-camera-choice value="' + esc(shown.value) + '" aria-label="' + esc(assignmentLabel(field) + ' for camera ' + camera.number + ' · ' + shown.label) + '">' + esc(shown.label) + '</button>' + opener;
     return shown.label ? '<span class="hc-route-text' + (shown.none || shown.label === 'Source' ? ' hc-route-none' : '') + '"' + title + '>' + esc(shown.label) + '</span>' + opener : '';
   }
@@ -2986,11 +2994,12 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     return { value: d.id, label: d.name + (twin ? ' · ' + d.serial : ''), group: d.kind };
   }
   // Once a camera is on a controller it can move, but it can't go back to being nowhere.
-  const sourceChoices = camera => [...(camera.elementKey || camera.createState ? [] : [{ value: 'None', label: 'Not assigned' }]), ...orderedDevices().map(controllerChoice)];
+  const sourceChoices = camera => [{ value: MASTER_SOURCE, label: masterSourceLabel(masterController()?.name) }, ...(camera.elementKey || camera.createState ? [] : [{ value: 'None', label: 'Not assigned' }]), ...orderedDevices().map(controllerChoice)];
   const masterChoices = camera => [{ value: 'None', label: 'None' }, ...remiControllers().filter(d => d.id !== wantedRoute(camera).source).map(controllerChoice)];
   function assignmentTarget(field, value) {
     const text = String(value).trim().toLocaleLowerCase(), match = list => list.map(controllerChoice).find(choice => choice.value.toLocaleLowerCase() === text || choice.label.toLocaleLowerCase() === text)?.value;
-    if (field === 'source') return !text || text === 'none' || text === 'not assigned' ? '' : match(orderedDevices());
+    // A controller that is itself called Master RCP is still found by its name; otherwise those words mean the project's master.
+    if (field === 'source') return !text || text === 'none' || text === 'not assigned' ? '' : match(orderedDevices()) ?? ([MASTER_SOURCE, 'master', 'master rcp'].includes(text) || text.startsWith('master rcp ·') ? MASTER_SOURCE : undefined);
     if (field === 'remiMaster') return !text || text === 'none' ? '' : match(remiControllers());
     return ['true', '1', 'yes', 'on', '✓', '●'].includes(text) ? true : ['false', '0', 'no', 'off', ''].includes(text) ? false : undefined;
   }
@@ -3022,6 +3031,15 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     }
     return before !== JSON.stringify([camera.routeDraft ?? null, camera.remiMaster ?? null, camera.device]);
   }
+  // Sends a camera on to the project's master when that is done automatically: a camera on a RIO or its own RCP, with
+  // no Master RCP of its own, gets the project's. Returns whether it changed anything.
+  function placeOnMaster(camera) {
+    const master = masterAutoAdds() ? masterController() : null, wanted = wantedRoute(camera);
+    if (!master || !wanted.source || wanted.source === master.id || masterOf(wanted, camera.remiMaster) || importedCamera(camera)) return false;
+    if (!stageRoute(camera, 'remiMaster', master.id)) return false;
+    camera.masterAuto = true;
+    return true;
+  }
   function paintRoute(camera) {
     for (const field of ['source', 'remiMaster', ...routeReceivers().map(d => 'remi:' + d.id)]) {
       for (const cell of root.querySelectorAll('table[data-camera-device] td[data-camera="' + CSS.escape(camera.id) + '"][data-column="' + CSS.escape(field) + '"]')) {
@@ -3040,15 +3058,28 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     const before = cameraDraftSnapshot(rows), changed = new Set();
     // Where it starts and its master decide what the circles mean, so they go first.
     const order = ({ columnId }) => columnId === 'source' ? 0 : columnId === 'remiMaster' ? 1 : 2;
-    let invalid = 0;
+    let invalid = 0, noMaster = 0;
     for (const edit of [...edits].sort((a, b) => order(a) - order(b))) {
       const camera = cameraById.get(edit.rowId);
       if (!camera || assignmentDisplay(camera, edit.columnId).locked) continue;
-      const next = assignmentTarget(edit.columnId, edit.value);
+      let next = assignmentTarget(edit.columnId, edit.value);
       if (next === undefined) { invalid++; continue; }
-      if (stageRoute(camera, edit.columnId, next)) { changed.add(camera); routeErrors.delete(camera.id); }
+      if (edit.columnId === 'source') {
+        // Master RCP is the controller the project names now. A camera already on a controller can't go back to none,
+        // so it can only follow a master that has been picked.
+        const follow = next === MASTER_SOURCE;
+        if (follow) next = masterController()?.id ?? '';
+        if (follow && !next && (camera.elementKey || camera.createState)) { noMaster++; continue; }
+        if ((camera.followMaster === true) !== follow) { if (follow) camera.followMaster = true; else delete camera.followMaster; changed.add(camera); }
+      }
+      // A Master RCP filled in for the camera stays known as that, so a new master can take it over. One chosen by hand is left alone.
+      if (edit.columnId === 'remiMaster' && camera.masterAuto && !edit.auto) { delete camera.masterAuto; changed.add(camera); }
+      if (stageRoute(camera, edit.columnId, next)) { changed.add(camera); routeErrors.delete(camera.id); if (edit.columnId === 'remiMaster' && edit.auto) camera.masterAuto = true; }
+      // With cameras added to the master automatically, one given a RIO or its own RCP is sent on to the master too.
+      if (edit.columnId === 'source' && placeOnMaster(camera)) changed.add(camera);
     }
     if (invalid) toast(invalid + ' ' + (invalid === 1 ? 'choice is' : 'choices are') + ' unavailable for that camera');
+    if (noMaster) toast('Pick a Master RCP first. A camera already on a controller can’t be left on none.');
     if (!changed.size) return;
     recordCameraDrafts(before, rows);
     // A circle only changes its own row, so it needn't redraw the sheet. The rest can change which columns say what.
@@ -5233,6 +5264,8 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
       next = Math.max(next, taken + 1);
       const number = String(taken);
       const row = { id: 'new-camera-' + crypto.randomUUID(), device: deviceId, number, name: 'Camera ' + number, model, ip: '', lens: 'None', lensPort: 'None', online: null, pending: true, result: model === 'Choose model…' ? 'Incomplete' : 'Pending', port: usb ? '' : '80', login: usb ? '' : 'admin', password: '', isNew: true, dirty: new Set(['number', 'name', 'model', 'ip']), revision: 0, jobs: 0 };
+      // With cameras added to the master automatically, a camera made with no controller starts on the master.
+      if (!deviceId && masterAutoAdds()) { row.followMaster = true; row.device = masterController()?.id ?? ''; }
       // Its name, address and login from Defaults.
       applyCameraDefaults(row);
       return row;
@@ -6227,14 +6260,17 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
   // a copy that never touched the master must not put Not set over the one another window just picked.
   let masterKnown = false;
   const masterCandidates = () => devices.filter(d => ['RCP', 'Gateway'].includes(kindOf(d)));
-  function masterController() { return masterRcp ? masterCandidates().find(d => d.id === masterRcp.id) ?? null : null; }
+  // Asked from sheets set up before this file runs, so it answers none until there is a master to look for.
+  function masterController() { return masterRcp && masterRcp.id ? masterCandidates().find(d => d.id === masterRcp.id) ?? null : null; }
   function isMasterController(id) { return !!id && masterController()?.id === id; }
   function savedMaster() { return masterKnown ? { id: masterRcp.id, autoAdd: masterRcp.autoAdd } : undefined; }
   const masterControl = document.createElement('div');
   masterControl.className = 'hc-send-control hc-master-control';
-  masterControl.innerHTML = '<span class="hc-muted">Master RCP</span><select data-role="master-rcp" aria-label="Master RCP"></select>';
+  masterControl.innerHTML = '<span class="hc-muted">Master RCP</span><select data-role="master-rcp" aria-label="Master RCP"></select>' +
+    '<label class="hc-setup-choice hc-master-auto" data-tip="A camera on a RIO or its own RCP is sent on to the master, and a camera with no controller gets the master as its Source."><input type="checkbox" data-role="master-auto" aria-label="Auto add cameras to master">Auto add<span class="hc-master-auto-rest"> cameras to master</span></label>';
   root.querySelector('.hc-module-title').after(masterControl);
-  const masterSelect = masterControl.querySelector('select');
+  const masterSelect = masterControl.querySelector('select'), masterAuto = masterControl.querySelector('[data-role="master-auto"]');
+  function masterAutoAdds() { return !!masterRcp && masterRcp.autoAdd === true; }
   let masterOptions = '';
   function paintMaster() {
     const kinds = [['RCP', 'RCPs'], ['Gateway', 'Gateways']], candidates = masterCandidates();
@@ -6246,14 +6282,82 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     const value = masterController()?.id ?? '';
     if (masterSelect.value !== value) masterSelect.value = value;
     paintDropdown(masterSelect);
+    if (masterAuto.checked !== masterAutoAdds()) masterAuto.checked = masterAutoAdds();
+    // It sits right after the title, ahead of the modes, whichever was added to the header first.
+    const title = root.querySelector('.hc-module-title');
+    if (title.nextElementSibling !== masterControl) title.after(masterControl);
+  }
+  const workingCameras = () => cameras.filter(camera => !importedCamera(camera) && !camera.removeStaged && !camera.deleting);
+  // What a new master takes over from the old one: the cameras whose Source is Master RCP, and the cameras that were
+  // sent on to the master automatically. A Master RCP chosen for a camera by hand stays as it is.
+  function masterMoves(from) {
+    const working = workingCameras();
+    return {
+      followers: working.filter(camera => camera.followMaster === true && (camera.device === '' || camera.device === from)),
+      sent: from ? working.filter(camera => camera.masterAuto === true && masterOf(wantedRoute(camera), camera.remiMaster) === from) : [],
+    };
+  }
+  // Cameras added to the master: one with no controller gets the master as its Source, and one on a RIO or its own
+  // RCP with no Master RCP of its own gets the project's. Everything is staged as if it had been typed.
+  function autoAddEdits() {
+    const master = masterController(), edits = [];
+    for (const camera of workingCameras()) {
+      const wanted = wantedRoute(camera);
+      if (!wanted.source) { if (camera.followMaster !== true) edits.push({ rowId: camera.id, columnId: 'source', value: MASTER_SOURCE }); }
+      else if (master && wanted.source !== master.id && !masterOf(wanted, camera.remiMaster)) edits.push({ rowId: camera.id, columnId: 'remiMaster', value: master.id, auto: true });
+    }
+    return edits;
+  }
+  function setMaster(next, moving) {
+    masterRcp = { ...masterRcp, id: next };
+    masterKnown = true;
+    const edits = next ? [
+      ...moving.followers.map(camera => ({ rowId: camera.id, columnId: 'source', value: MASTER_SOURCE })),
+      ...moving.sent.map(camera => ({ rowId: camera.id, columnId: 'remiMaster', value: next, auto: true })),
+    ] : [];
+    if (next && masterAutoAdds()) for (const edit of autoAddEdits()) if (!edits.some(item => item.rowId === edit.rowId && item.columnId === edit.columnId)) edits.push(edit);
+    // The Devices sheet marks the master's row and Camera Configuration names it, so both are drawn again with the choice.
+    renderLans();
+    renderCameras();
+    remember();
+    if (edits.length) editCameraRoutes(edits, new Map(cameras.map(camera => [camera.id, camera])), true);
+  }
+  // Changing from one master to another moves cameras between two controllers, so it asks first, saying how many.
+  function reviewMasterChange(from, next, moving) {
+    const to = device(next)?.name ?? next, old = device(from)?.name ?? from, plural = (count, one, many) => count + ' ' + (count === 1 ? one : many);
+    const lines = [
+      moving.followers.length ? plural(moving.followers.length, 'camera whose Source is Master RCP moves', 'cameras whose Source is Master RCP move') + ' from ' + esc(old) + ' to ' + esc(to) + '.' : '',
+      moving.sent.length ? plural(moving.sent.length, 'camera that is sent on to the master is', 'cameras that are sent on to the master are') + ' sent on to ' + esc(to) + ' instead.' : '',
+      'Keys set to Master RCP go to ' + esc(to) + ' at once. ' + (ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so the camera changes are sent now.' : 'The camera changes wait in Pending sends until you press Send.'),
+    ].filter(Boolean);
+    $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review" role="dialog" aria-modal="true" aria-label="Change the Master RCP"><div class="hc-modal-head"><div><h3>Make ' + esc(to) + ' the Master RCP?</h3><p>' + esc(old) + ' is the master now.</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
+      '<div class="hc-modal-body">' + lines.map(line => '<p class="hc-master-review-line">' + line + '</p>').join('') + '</div>' +
+      '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Cancel</button><button class="hc-primary" data-action="confirm-master-change" data-master="' + esc(next) + '">Change master</button></div></section>';
+    $('modal-layer').hidden = false;
+    icons();
+    $('modal-layer').querySelector('[data-action="confirm-master-change"]').focus();
   }
   masterSelect.addEventListener('change', () => {
-    if (masterSelect.value === (masterController()?.id ?? '')) return;
-    masterRcp = { ...masterRcp, id: masterSelect.value };
+    const from = masterController()?.id ?? '', next = masterSelect.value;
+    if (next === from) return;
+    const moving = masterMoves(from);
+    // Only a change from one master to another moves anything from somewhere, so only that asks.
+    if (from && next && moving.followers.length + moving.sent.length) { masterSelect.value = from; reviewMasterChange(from, next, moving); return; }
+    setMaster(next, moving);
+  });
+  masterAuto.addEventListener('change', () => {
+    masterRcp = { ...masterRcp, autoAdd: masterAuto.checked };
     masterKnown = true;
-    // The Devices sheet marks the master's row, so it is drawn again with the choice.
-    renderLans();
     remember();
+    const edits = masterAuto.checked ? autoAddEdits() : [];
+    if (edits.length) editCameraRoutes(edits, new Map(cameras.map(camera => [camera.id, camera])), true);
+  });
+  root.addEventListener('click', event => {
+    const button = event.target.closest('button[data-action="confirm-master-change"]');
+    if (!button) return;
+    const from = masterController()?.id ?? '', next = button.dataset.master;
+    $('modal-layer').hidden = true;
+    if (device(next) && next !== from) setMaster(next, masterMoves(from));
   });
   // The list follows the Devices list: a renamed, added or removed controller shows at once.
   const renderLansBeforeMaster = renderLans;

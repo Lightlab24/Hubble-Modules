@@ -62,6 +62,8 @@
       next = Math.max(next, taken + 1);
       const number = String(taken);
       const row = { id: 'new-camera-' + crypto.randomUUID(), device: deviceId, number, name: 'Camera ' + number, model, ip: '', lens: 'None', lensPort: 'None', online: null, pending: true, result: model === 'Choose model…' ? 'Incomplete' : 'Pending', port: usb ? '' : '80', login: usb ? '' : 'admin', password: '', isNew: true, dirty: new Set(['number', 'name', 'model', 'ip']), revision: 0, jobs: 0 };
+      // With cameras added to the master automatically, a camera made with no controller starts on the master.
+      if (!deviceId && masterAutoAdds()) { row.followMaster = true; row.device = masterController()?.id ?? ''; }
       // Its name, address and login from Defaults.
       applyCameraDefaults(row);
       return row;
