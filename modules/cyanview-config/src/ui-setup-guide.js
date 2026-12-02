@@ -106,8 +106,8 @@
     { step: 'cameras', tab: 'setup', at: () => sheetLine(...['name', 'model', 'ip', 'port', 'login', 'password'].map(field => fieldHead(cameraSetupSheet, field))), title: 'Camera details',
       what: 'Each camera’s name, model, address and login, so the controller can reach it. The Defaults tab fills in a new camera’s name, address and login.', todo: 'Fill these in for each camera.' },
     { step: 'cameras', tab: 'setup', at: () => sheetLine(fieldHead(cameraSetupSheet, 'sourceType')), title: 'Source type',
-      what: 'A switch for what the camera is plugged into. Master puts it on the Master RCP. RIO or RCP gives it one of its own, numbered after the camera: the one on Devices with that number. In Prep mode, a device that isn’t here yet is added when there is none. Outside Prep mode nothing is added.',
-      todo: 'Click Master, RIO or RCP for each camera.' },
+      what: 'A switch for what the camera is plugged into. Master puts it on the Master RCP. RCP or RIO gives it one of its own, numbered after the camera: the one on Devices with that number. In Prep mode, a device that isn’t here yet is added when there is none. Outside Prep mode nothing is added. A cell copies, pastes and fills down like any other.',
+      todo: 'Click Master, RCP or RIO for each camera.' },
     { step: 'cameras', tab: 'setup', at: () => sheetLine(fieldHead(cameraSetupSheet, 'source')), title: 'Source', what: 'The controller the camera is on, by name. Source type fills it in, and you can pick any other controller here. A camera needs one that is here before it can be sent. The small arrow opens that controller’s own page in Safari.', todo: 'Check each camera is on the right controller.' },
     // A sheet can hide this column; then the tour rings Columns, where it is turned back on.
     { step: 'cameras', tab: 'setup', at: () => ticksShown() ? sheetLine(ticksHead()) : inPanel('[aria-label="Choose visible columns"]'), title: 'Camera Control Enabled', tag: () => ticksShown() ? 'Camera Control Enabled' : 'Columns',

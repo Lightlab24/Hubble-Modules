@@ -260,20 +260,21 @@
   });
 
   // ----- Source type on Camera Configuration -----
-  // A switch with three sides: Master, RIO and RCP. Master puts the camera on the project's Master RCP. RIO or RCP
+  // A switch with three sides, in the order the user asked for (Dec 2, 2026): Master, RCP and RIO. Master puts the camera on the project's Master RCP. RIO or RCP
   // gives it one of its own, numbered after it: the one on Devices with that number if there is one. In Prep mode a
   // device that isn't here yet is made for it when there is none; outside Prep mode nothing is made. A camera with no
   // Source yet has no side lit. It was a list until 0.5.0, and a switch between RIO and RCP alone in the first 0.5.0.
   const sourceTypeNames = { master: 'Master RCP', RIO: 'RIO', RCP: 'RCP', Gateway: 'Gateway' };
   const sourceTypeLabel = type => type ? sourceTypeNames[type] ?? type : '';
-  const sourceTypeText = type => type === 'RIO' || type === 'RCP' ? type : '';
+  // The word each side of the switch carries, which is also what its cell holds, copies and lists.
+  const sourceTypeWord = type => type === 'master' ? 'Master' : type || '';
   function sourceTypeSwitch(camera, shown) {
     const why = shown.locked, lit = ['master', 'RIO', 'RCP'].includes(shown.value) ? shown.value : '', other = shown.value === 'Gateway' ? 'on a Gateway' : 'not chosen';
     const ahead = prepModeOn() ? ' If there is none on Devices, one that isn’t here yet is added.' : ' It must already be on Devices: outside Prep mode none is added.';
     const tip = type => type === 'master' ? 'Put this camera on the project’s Master RCP.' : 'Give this camera ' + (type === 'RIO' ? 'a RIO' : 'an RCP') + ' of its own, numbered after it.' + ahead;
     const side = type => '<button type="button" tabindex="-1" data-action="source-type" data-source-type="' + type + '" data-field="sourceType" data-row="' + esc(camera.id) + '" aria-pressed="' + String(lit === type) + '"' +
-      (why ? ' disabled' : ' data-tip="' + esc(tip(type)) + '"') + '>' + (type === 'master' ? 'Master' : type) + '</button>';
-    return '<span class="hc-segment hc-source-type-switch' + (why ? ' hc-locked' : '') + '" role="group" aria-label="' + esc('Source type for camera ' + camera.number + ' · ' + (lit ? sourceTypeNames[lit] : other)) + '"' + (why ? ' title="' + esc(why) + '"' : '') + '>' + side('master') + side('RIO') + side('RCP') + '</span>';
+      (why ? ' disabled' : ' data-tip="' + esc(tip(type)) + '"') + '>' + sourceTypeWord(type) + '</button>';
+    return '<span class="hc-segment hc-source-type-switch' + (why ? ' hc-locked' : '') + '" role="group" aria-label="' + esc('Source type for camera ' + camera.number + ' · ' + (lit ? sourceTypeNames[lit] : other)) + '"' + (why ? ' title="' + esc(why) + '"' : '') + '>' + side('master') + side('RCP') + side('RIO') + '</span>';
   }
   // The device a camera is on, here or not yet.
   function cameraOwnDevice(camera) { return cameraBlankDevice(camera) ?? device(wantedRoute(camera).source) ?? null; }
@@ -285,8 +286,8 @@
     return ownDeviceKind(own);
   }
   function sourceTypeChoices(camera) {
-    const type = cameraSourceType(camera), offered = ['master', 'RIO', 'RCP'];
-    return [...offered, ...(type && !offered.includes(type) ? [type] : [])].map(value => ({ value, label: sourceTypeNames[value] ?? value }));
+    const type = cameraSourceType(camera), offered = ['master', 'RCP', 'RIO'];
+    return [...offered, ...(type && !offered.includes(type) ? [type] : [])].map(value => ({ value: sourceTypeWord(value), label: sourceTypeWord(value) }));
   }
   // What a typed or pasted cell means. Emptying the cell, or the words for the master, turn the switch off.
   function sourceTypeTarget(text) {

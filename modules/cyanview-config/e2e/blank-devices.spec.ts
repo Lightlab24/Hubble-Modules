@@ -47,7 +47,7 @@ async function addCamera(f: FrameLocator) {
   await expect(rows).toHaveCount(before + 1);
   return setup(f).locator('tbody tr[data-id="' + await rows.last().getAttribute('data-id') + '"]');
 }
-// Source type is a switch with three sides: Master, RIO and RCP.
+// Source type is a switch with three sides: Master, RCP and RIO.
 const litType = (r: Locator) => sourceType(r).locator('button[aria-pressed="true"]');
 async function setType(f: FrameLocator, r: Locator, type: 'Master RCP' | 'RIO' | 'RCP') {
   await sourceType(r).getByRole('button', { name: type === 'Master RCP' ? 'Master' : type, exact: true }).click();
@@ -64,7 +64,7 @@ test('Source type RIO gives a camera a blank RIO named and addressed from Defaul
   const camera = await addCamera(f);
   await expect(cell(camera, 'source')).toHaveText('Choose source');
   // The switch has three sides, and none is lit on a new camera.
-  await expect(sourceType(camera).getByRole('button')).toHaveText(['Master', 'RIO', 'RCP']);
+  await expect(sourceType(camera).getByRole('button')).toHaveText(['Master', 'RCP', 'RIO']);
   await expect(litType(camera)).toHaveCount(0);
   await sourceType(camera).getByRole('button', { name: 'RIO', exact: true }).click();
   // The camera is camera 1, so its RIO is RIO 1, with the name and LAN IP the RIO defaults make from that number.
@@ -572,7 +572,7 @@ test('the Source type switch’s cell is still a list to the keyboard, and empty
   await expect(litType(camera)).toHaveCount(0);
   // To the keyboard it is a list: Enter opens it.
   await setup(f).locator('table[role="grid"]').press('Enter');
-  await expect(f.getByRole('dialog').getByRole('option')).toHaveText(['Master RCP', 'RIO', 'RCP']);
+  await expect(f.getByRole('dialog').getByRole('option')).toHaveText(['Master', 'RCP', 'RIO']);
   await f.getByRole('dialog').getByRole('option', { name: 'RCP', exact: true }).click();
   await expect(litType(camera)).toHaveText('RCP');
   await expect(blankRows(f)).toHaveCount(1);
@@ -637,4 +637,61 @@ test('outside Prep mode, RIO or RCP never adds a device, and Not here yet can’
   await expect(litType(second)).toHaveText('RIO');
   await showDevices(f);
   await expect(blankRows(f)).toHaveCount(1);
+});
+
+test('a Source type is copied and pasted onto other cameras', async ({ page, request }) => {
+  const f = await open(page, request);
+  await showSetup(f);
+  const first = await addCamera(f), second = await addCamera(f), third = await addCamera(f), fourth = await addCamera(f);
+  const grid = setup(f).locator('table[role="grid"]');
+  // The free end of the cell, clear of the switch and of the fill handles under the cell above.
+  const pickCell = (r: Locator, extend = false) => sourceType(r).click({ position: { x: 156, y: 10 }, ...(extend ? { modifiers: ['Shift' as const] } : {}) });
+  await setType(f, first, 'RCP');
+  await expect(litType(first)).toHaveText('RCP');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  // Copy the cell, select the next two cameras' cells, paste.
+  await pickCell(first);
+  await grid.press('Meta+c');
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('RCP');
+  await pickCell(second);
+  await pickCell(third, true);
+  await grid.press('Meta+v');
+  await expect(litType(second)).toHaveText('RCP');
+  await expect(litType(third)).toHaveText('RCP');
+  await expect(litType(fourth)).toHaveCount(0);
+  // Each got an RCP of its own, numbered after it.
+  await expect(cell(second, 'source')).toHaveText('RCP 2');
+  await expect(cell(third, 'source')).toHaveText('RCP 3');
+  // Text from anywhere pastes too: the words on the switch, in any case.
+  await pickCell(fourth);
+  await page.evaluate(() => navigator.clipboard.writeText('master'));
+  await grid.press('Meta+v');
+  await expect(litType(fourth)).toHaveText('Master');
+  await grid.press('Meta+c');
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('Master');
+  await page.evaluate(() => navigator.clipboard.writeText('RIO\nRIO'));
+  await pickCell(third);
+  await grid.press('Meta+v');
+  await expect(litType(third)).toHaveText('RIO');
+  await expect(litType(fourth)).toHaveText('RIO');
+  await showDevices(f);
+  await expect(blankRows(f)).toHaveCount(4);
+});
+
+test('a Source type is filled down with the copy handle', async ({ page, request }) => {
+  const f = await open(page, request);
+  await showSetup(f);
+  const first = await addCamera(f), second = await addCamera(f), third = await addCamera(f);
+  await setType(f, first, 'RIO');
+  await sourceType(first).click({ position: { x: 156, y: 10 } });
+  const handle = f.locator('.hubble-spreadsheet-fill-handle[data-fill-mode="copy"]:visible');
+  await expect(handle).toBeVisible();
+  const from = (await handle.boundingBox())!, to = (await sourceType(third).boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(litType(second)).toHaveText('RIO');
+  await expect(litType(third)).toHaveText('RIO');
+  await expect(cell(third, 'source')).toHaveText('Cam 3');
 });

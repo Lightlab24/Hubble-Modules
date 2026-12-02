@@ -235,7 +235,7 @@ test('the tour stops at setting up ahead, the Master RCP, Auto add and Source ty
   await goTo(page, 12);
   await expect(title(page)).toHaveText('Source type');
   await expect(f.locator('.hc-tabs [data-tab="setup"]')).toHaveAttribute('aria-selected', 'true');
-  await expect(card(page).locator('.cv-tour-what')).toContainText('RIO or RCP gives it one of its own, numbered after the camera');
+  await expect(card(page).locator('.cv-tour-what')).toContainText('RCP or RIO gives it one of its own, numbered after the camera');
   await goTo(page, 13);
   await expect(title(page)).toHaveText('Source');
   // The key list's first entry is explained where the Controller column is.
