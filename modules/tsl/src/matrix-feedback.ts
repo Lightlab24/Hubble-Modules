@@ -340,10 +340,7 @@ export class MatrixFeedback {
     if (choice.value.startsWith("tally-switch")) {
       const exchange = this.context.modules;
       await this.refreshPeer();
-      if (!exchange || !this.peer)
-        throw new Error(
-          "Add a TALLY Switch module, or choose one in this module's settings",
-        );
+      if (!exchange || !this.peer) throw new Error("Add a TALLY Switch module");
       const result = await exchange.execute(
         this.peer,
         "follow",

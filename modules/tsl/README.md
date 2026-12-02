@@ -1,6 +1,6 @@
 # TSL Tally
 
-Official module `hubble-tsl`, version **1.6.2**, using stable Hubble module API **1**.
+Official module `hubble-tsl`, version **1.6.3**, using stable Hubble module API **1**.
 It receives TSL UMD 3.1 and 5.0 tally over UDP or TCP, shows what a switcher sends, routes a
 router on tally (what TALLY Switch did, merged in at 1.4.0), feeds Button Matrix tally
 feedback, and can set a Ross Carbonite switcher to send its tally to this computer.
@@ -37,7 +37,9 @@ held before the merge, so Hubble's older Tally Switch page stays hidden.
 - **Setup** holds every setting of the link in one place:
   - **This computer** is the receiver. These are the module's own settings; the page saves
     them through Hubble (`settings` on the custom section, `module-frontend-settings-v1`),
-    which restarts the listener. The page stays open meanwhile (`restart: "keep-open"`,
+    which restarts the listener. A Hubble that leaves page-owned settings to the page shows
+    none of them in Module Connections, only a way to this page; from 1.6.3 the module has
+    no other settings (the dead "TALLY Switch module" choice is gone). The page stays open meanwhile (`restart: "keep-open"`,
     `module-frontend-restart-v1`): it then reads everything again and redraws in place,
     leaving the box in use alone. A change made during the restart is saved next. The open
     tab and the last switcher reading are kept in the runtime directory, so they are still
