@@ -1,7 +1,12 @@
 # Blackmagic Videohub
 
-Official module `hubble-blackmagic-videohub`, version **1.2.0**, using stable Hubble module API **1**.
+Official module `hubble-blackmagic-videohub`, version **1.2.1**, using stable Hubble module API **1**.
 Blackmagic Videohub TCP protocol, bounded framing and confirmed routing.
+
+From version **1.2.1** an empty Sources to load or Destinations to load box reads `Max`, and a number typed above the
+most the box takes is used as that most. Blank still loads every input or output the router reports. That needs a
+Hubble with host feature `module-number-blank-v1` (2.4.0 beta 7); a Hubble without it refuses this version and keeps
+1.2.0.
 
 From version **1.2.0** the Router page is live in every HubDash window at once. That needs a Hubble with module windows
 (host feature `module-page-windows-v1`); a Hubble without it refuses this version. Its Patch and Routes views also open

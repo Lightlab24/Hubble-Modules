@@ -905,18 +905,17 @@ export const ModuleManifestSchema = z
         message:
           "A number field that says what empty means requires module-number-blank-v1",
       });
-    // Rejected rather than ignored: only the settings form draws the empty box.
+    // Rejected rather than ignored: these are Matrix cells, which have no box to leave empty.
     if (
-      fieldSets.some(
-        (fields) =>
-          fields !== manifest.settings && moduleFieldsUseBlankNumbers(fields),
+      [...manifest.actions, ...manifest.feedback].some(({ fields }) =>
+        moduleFieldsUseBlankNumbers(fields),
       )
     )
       ctx.addIssue({
         code: "custom",
         path: ["host"],
         message:
-          "A number field can say what empty means in settings fields only",
+          "A number field cannot say what empty means in action or feedback fields",
       });
     // Rejected rather than ignored: these are Matrix cells, which edit as typed numbers.
     if (
@@ -1201,6 +1200,16 @@ export const ModuleManifestSchema = z
                 });
             }
           }
+          if (
+            section.type === "table" &&
+            moduleFieldsUseBlankNumbers(section.columns)
+          )
+            ctx.addIssue({
+              code: "custom",
+              path,
+              message:
+                "A number field cannot say what empty means in table columns",
+            });
           // Rejected rather than ignored: table cells would still edit as typed numbers.
           if (
             section.type === "table" &&

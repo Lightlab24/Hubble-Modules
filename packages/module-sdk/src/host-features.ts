@@ -212,7 +212,7 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "2.4.0-beta.7",
     "settings",
     "controls.md",
-    "A settings number may say what an empty box means, such as Max, while a number is still saved.",
+    "A number box in a form may say what it reads when empty, such as Max, and takes any number typed.",
   ),
 
   // Button Matrix columns

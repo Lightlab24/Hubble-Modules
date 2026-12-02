@@ -47,7 +47,7 @@ it("draws an Ultrix's whole-router size as an empty box reading Max", () => {
     ).not.toThrow();
 });
 
-it("needs a Hubble that draws the empty box, for Ross only", () => {
+it("needs a Hubble that draws the empty box, except for a Quartz", () => {
   const features = (type: Parameters<typeof routerSettings>[0]) => {
     const manifest = withRouterInterface(type, {
       formatVersion: 1,
@@ -63,13 +63,13 @@ it("needs a Hubble that draws the empty box, for Ross only", () => {
       ? (manifest.host.requiredFeatures ?? [])
       : [];
   };
-  expect(features("ross-ultrix-ogp")).toContain("module-number-blank-v1");
   for (const type of [
-    "evertz-quartz",
+    "ross-ultrix-ogp",
     "blackmagic-videohub",
     "aja-kumo",
   ] as const)
-    expect(features(type)).not.toContain("module-number-blank-v1");
+    expect(features(type)).toContain("module-number-blank-v1");
+  expect(features("evertz-quartz")).not.toContain("module-number-blank-v1");
 });
 
 it("keeps a Quartz on set sizes with no note, because it does not report its own", () => {
@@ -79,19 +79,24 @@ it("keeps a Quartz on set sizes with no note, because it does not report its own
       required: true,
     });
     expect(field("evertz-quartz", id)).not.toHaveProperty("description");
+    expect(field("evertz-quartz", id)).not.toHaveProperty("blank");
   }
   expect(field("evertz-quartz", "levels")).toBeDefined();
 });
 
-it("keeps Videohub and KUMO wording and leaves them without a Levels setting", () => {
+it("reads Max in an empty Videohub or KUMO size, which is still saved as no size", () => {
   for (const type of ["blackmagic-videohub", "aja-kumo"] as const) {
     expect(field(type, "sourceLimit")).toMatchObject({
       default: null,
+      required: false,
       description: "Blank uses every detected input",
+      blank: { label: "Max" },
     });
     expect(field(type, "destinationLimit")).toMatchObject({
       default: null,
+      required: false,
       description: "Blank uses every detected output",
+      blank: { label: "Max" },
     });
     expect(field(type, "levels")).toBeUndefined();
   }

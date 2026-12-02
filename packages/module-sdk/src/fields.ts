@@ -32,12 +32,19 @@ export const ModuleFieldStepperSchema = z.strictObject({
   step: z.number().min(0.000001),
 });
 /**
- * What an empty number box means. The box is drawn empty, with `label` in grey, while the saved
- * number is `value`; emptying the box saves `value`. A limit can show "Max" this way while still
- * saving a number. Settings fields only. Requires module-number-blank-v1.
+ * What an empty number box reads. The box shows `label` in grey while it is empty.
+ *
+ * - With `value`, an empty box is how the form draws that number: the saved value stays a
+ *   number, and emptying the box saves `value`. A limit can read "Max" this way.
+ * - Without `value`, on an optional number whose default is null, the label names what saving
+ *   no value does.
+ *
+ * Hubble never refuses a number typed into such a box: one above `max` is taken as `max`, and
+ * one below `min` as `min`. Requires module-number-blank-v1. Not for action or feedback fields
+ * or table columns, which are grid cells.
  */
 export const ModuleFieldBlankSchema = z.strictObject({
-  value: z.number(),
+  value: z.number().optional(),
   label: z.string().trim().min(1).max(40),
 });
 /** Checks a text field as HH:MM:SS:FF timecode. Requires module-controls-v1. */
@@ -401,7 +408,11 @@ function moduleBlankFieldIssue(
   if (field.slider || field.stepper)
     return "A slider or stepper has no empty box to give a meaning";
   if (field.default === null)
-    return "A number field that can be saved empty cannot also say what empty means";
+    return blank.value === undefined
+      ? undefined
+      : "A number field that saves empty as no value cannot also save a number for it";
+  if (blank.value === undefined)
+    return "A required number needs the number its empty box saves";
   if (
     (field.min !== undefined && blank.value < field.min) ||
     (field.max !== undefined && blank.value > field.max) ||

@@ -44,7 +44,7 @@ The same list is in the SDK as `MODULE_HOST_FEATURE_CATALOG`.
 - `module-fields-v2` (Hubble 2.0.15): Conditional fields, multi-choice, objects, arrays, whole-number limits and validation messages. See [contract and compatibility](contract.md).
 - `module-choices-v2` (Hubble 2.0.15): Choice lists that search and page against the row being edited, through discoverChoices. See [the Matrix API](matrix.md).
 - `module-optional-numbers-v1` (Hubble 2.0.15): An optional number may default to null and stay empty instead of becoming zero. See [the Matrix API](matrix.md).
-- `module-number-blank-v1` (Hubble 2.4.0-beta.7): A settings number may say what an empty box means, such as Max, while a number is still saved. See [controls](controls.md).
+- `module-number-blank-v1` (Hubble 2.4.0-beta.7): A number box in a form may say what it reads when empty, such as Max, and takes any number typed. See [controls](controls.md).
 
 ## Button Matrix columns
 
