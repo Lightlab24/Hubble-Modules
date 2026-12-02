@@ -11,10 +11,12 @@ import {
 } from "@hubble/module-sdk";
 import {
   indicators,
+  routeKey,
   RoutingEngine,
   tallySchema,
   type Mapping,
   type Route,
+  type RouterTone,
 } from "./routing-engine.js";
 import { applyRoutingChange, type KeptField, type RoutingChange } from "./changes.js";
 
@@ -29,6 +31,21 @@ const DOCUMENT_MS = 2000;
 /** A save that lost a race is put onto what won it and tried again, this many times in all. */
 const SAVE_ATTEMPTS = 8;
 const MAX_CAMERAS = 512;
+/** What routers share about their outputs (router-runtime's route-report.ts). */
+const ROUTES = { id: "routes", version: 1 } as const;
+const RoutesSignalSchema = z.object({ ready: z.boolean() }).passthrough();
+const RoutesReportSchema = z.object({
+  ready: z.boolean(),
+  routes: z
+    .array(
+      z.object({
+        destination: z.int(),
+        level: z.int(),
+        source: z.int().nullable(),
+      }),
+    )
+    .max(512),
+});
 
 export const RoutingRowSchema = z.strictObject({
   id: z.string().regex(/^[A-Za-z0-9_-]{1,96}$/u),
@@ -62,12 +79,27 @@ export interface RoutingStatus {
   /** "ON AIR", "Off" or "Unknown". */
   readonly program: string;
   readonly status: string;
+  /** "Router shows": what the router reports on this camera's output. */
+  readonly router: string;
+  readonly routerTone: RouterTone;
+  /** The router has this camera's source on its output now. */
+  readonly onOutput: boolean;
+}
+/** The newest route sent, with what the router shows for it now. */
+export interface RoutingLastRoute {
+  readonly id: string;
+  readonly at: string;
+  readonly source: number;
+  readonly destination: number;
 }
 export interface RoutingLive {
   readonly following: boolean;
   readonly statuses: readonly RoutingStatus[];
   readonly routers: readonly RoutingRouter[];
   readonly notice: string;
+  /** The worst routing problem, such as a camera on air its router doesn't show, or "". */
+  readonly problem: string;
+  readonly lastRoute: RoutingLastRoute | null;
   /** The saved cameras' revision; a page holding another one reads them again. */
   readonly revision: string | null;
 }
@@ -181,6 +213,9 @@ export class TslRouting {
     );
     for (const [id, tally] of previous?.tallies ?? []) engine.tallies.set(id, tally);
     for (const [id, router] of previous?.routers ?? []) engine.routers.set(id, router);
+    for (const [id, report] of previous?.reports ?? []) engine.reports.set(id, report);
+    for (const [key, sent] of previous?.sent ?? []) engine.sent.set(key, sent);
+    engine.lastSent = previous?.lastSent ?? null;
     return engine;
   }
 
@@ -198,7 +233,7 @@ export class TslRouting {
       this.controller.signal,
     );
     if (result.status !== "success") throw new Error(result.message);
-    return `Submitted · source ${input.source} → output ${input.destination}`;
+    return `Sent · source ${input.source} → output ${input.destination}`;
   }
 
   private documents() {
@@ -305,7 +340,39 @@ export class TslRouting {
         const ready = !!peer.available && (this.ready.get(binding.id) ?? false);
         this.engine.routers.set(binding.id, { ready, approved });
         routers.push({ id: binding.id, label: binding.name || peer.name, ready: ready && approved });
+        const reportsRoutes = peer.data.some((item) => item.id === ROUTES.id && item.version === ROUTES.version);
+        if (!reportsRoutes) this.engine.reports.set(binding.id, { reports: false });
+        else if (this.engine.reports.get(binding.id)?.reports === false) this.engine.reports.delete(binding.id);
         if (binding.unresolved || !peer.available) continue;
+        if (reportsRoutes) {
+          const routesKey = JSON.stringify([binding.id, modulePeerKey(binding.target), ROUTES.id]);
+          wanted.add(routesKey);
+          if (!this.subscriptions.has(routesKey)) {
+            const unsubscribeRoutes = await exchange.subscribe(
+              { kind: "data", target: binding.target, id: ROUTES.id, version: ROUTES.version },
+              (event) => {
+                if (this.closed) return;
+                if (event.kind === "availability") {
+                  if (!event.available) {
+                    this.engine.reports.set(binding.id, { reports: true, ready: false, sources: new Map() });
+                    this.engine.evaluate(false);
+                  }
+                  return;
+                }
+                if (event.kind !== "data" || !RoutesSignalSchema.safeParse(event.value).success) return;
+                // Something changed on the router: read again what is on the outputs used here.
+                void this.readRoutes(binding.id);
+              },
+              this.controller.signal,
+            );
+            if (this.closed) {
+              await unsubscribeRoutes();
+              return;
+            }
+            this.subscriptions.set(routesKey, unsubscribeRoutes);
+          }
+          void this.readRoutes(binding.id);
+        }
         const key = JSON.stringify([binding.id, modulePeerKey(binding.target)]);
         wanted.add(key);
         if (this.subscriptions.has(key)) continue;
@@ -375,6 +442,57 @@ export class TslRouting {
     }
   }
 
+  /** Router reads under way, and those asked for again while one was. */
+  private readonly routeReads = new Map<string, boolean>();
+  /**
+   * Asks one router what is on the outputs these cameras use, and only those. One read at a
+   * time per router: a change during a read is read again once it ends.
+   */
+  private async readRoutes(bindingId: string): Promise<void> {
+    const exchange = this.context.modules;
+    const binding = this.bindings.find((item) => item.id === bindingId);
+    if (!exchange || !binding || this.closed) return;
+    if (this.routeReads.has(bindingId)) {
+      this.routeReads.set(bindingId, true);
+      return;
+    }
+    this.routeReads.set(bindingId, false);
+    try {
+      const targets = [
+        ...new Map(
+          this.rows
+            .filter((row) => row.router === bindingId)
+            .map((row) => [routeKey(row.destination, row.level), { destination: row.destination, level: row.level }]),
+        ).values(),
+      ].slice(0, 512);
+      const reply = targets.length
+        ? RoutesReportSchema.parse(
+            await exchange.query(binding.target, { id: ROUTES.id, version: ROUTES.version, input: { targets } }, this.controller.signal),
+          )
+        : { ready: true, routes: [] };
+      if (this.closed) return;
+      this.engine.reports.set(bindingId, {
+        reports: true,
+        ready: reply.ready,
+        sources: new Map(reply.routes.map((item) => [routeKey(item.destination, item.level), item.source])),
+      });
+      this.engine.evaluate(false);
+    } catch {
+      // Unanswered: the router shows as not connected until its next change or the next read.
+      if (this.closed) return;
+      this.engine.reports.set(bindingId, { reports: true, ready: false, sources: new Map() });
+      this.engine.evaluate(false);
+    } finally {
+      const again = this.routeReads.get(bindingId);
+      this.routeReads.delete(bindingId);
+      if (again && !this.closed) void this.readRoutes(bindingId);
+    }
+  }
+  /** Reads every router that reports routes again, for cameras that changed. */
+  private readAllRoutes(): void {
+    for (const [id, report] of this.engine.reports) if (report.reports) void this.readRoutes(id);
+  }
+
   isFollowing(): boolean {
     return this.following;
   }
@@ -409,6 +527,8 @@ export class TslRouting {
     this.loadError = "";
     this.engine = this.build(this.engine);
     this.feed();
+    // New outputs or routers to read: what was read covers only the cameras as they were.
+    this.readAllRoutes();
   }
 
   /**
@@ -463,8 +583,22 @@ export class TslRouting {
       id: row.id,
       program: row.values.program,
       status: row.values.status,
+      router: row.values.router,
+      routerTone: row.values.routerTone,
+      onOutput: row.values.onOutput,
     }));
-    return { following: this.following, statuses, routers: this.routers, notice: this.loadError || this.notice, revision: this.revision };
+    const sent = this.engine.lastSent;
+    return {
+      following: this.following,
+      statuses,
+      routers: this.routers,
+      notice: this.loadError || this.notice,
+      problem: this.engine.problem,
+      lastRoute: sent
+        ? { id: sent.rowId, at: new Date(sent.at).toISOString(), source: sent.source, destination: sent.destination }
+        : null,
+      revision: this.revision,
+    };
   }
 
   snapshot(): RoutingSnapshot {
