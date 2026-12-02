@@ -11,16 +11,18 @@ Run the developer kit's tool on this folder. Nothing needs installing.
 node <kit>/module-tool.mjs build .
 node <kit>/module-tool.mjs test .
 node <kit>/module-tool.mjs validate .
-node <kit>/module-tool.mjs pack .
+node <kit>/module-tool.mjs load . --url http://127.0.0.1:42838
 ```
 
-`pack` writes `<module-id>-<version>.hubble-module`. Import it in HubDash from
-**Module Connections** > **Add module** > **Import a module file**, then add the module
-from the list. A packed file is never overwritten: raise `version` in `package.json`
-before you build and pack a change, so you can tell the builds apart.
+`load` runs the module in that Hubble. The first time, add it in HubDash from
+**Module Connections** > **Add module** and give it its settings. After each change,
+run `load` again and Hubble reloads it from this folder.
 
-For quicker turnaround, link this folder on the module's **Advanced** tab in Module
-Connections and press **Reload module** after each build.
+When it is ready, `node <kit>/module-tool.mjs submit . --open` checks and packs it and
+opens the form that sends it to the Hubble team.
+
+`node <kit>/module-tool.mjs connect claude` or `connect codex` lets that AI tool run
+all of this for you.
 
 ## What to change
 

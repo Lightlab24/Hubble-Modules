@@ -11,9 +11,45 @@ node <tool> validate <project-directory>
 node <tool> test <project-directory>
 node <tool> pack <project-directory> <new-output.hubble-module>
 node <tool> inspect <package.hubble-module>
+node <tool> load <project-directory> --url <origin>
+node <tool> submit <project-directory> [--open]
+node <tool> connect [claude|codex] [--url <origin>]
 node <tool> report [project-directory] [--url <origin>]
 node <tool> help
 ```
+
+## Load, update and submit
+
+`load` is the whole "try it in Hubble" step. It builds the project, refuses a Hubble
+that lacks a feature the module requires, and then:
+
+- if the module is already in the open workspace, links this folder to it and reloads
+  it, which is how every later change reaches Hubble;
+- if it is a workspace module that is not there yet, imports it, adds it to the open
+  workspace and links the folder;
+- if it is a device module that is not there yet, imports it and says so. A person adds
+  it once from **Module Connections** > **Add module**, because its settings, such as
+  the device's address, are theirs to give. Run `load` again after that.
+
+It changes the workspace that Hubble has open and restarts that module. Load only into
+the Hubble the user named, and never into one running a live show unless they say so.
+`--url` is required; the kit never picks a Hubble by itself.
+
+`submit` builds, tests and packs the project into `submission/` inside it, and returns
+the GitHub submission form's address with the module's actions, feedback, requirements,
+test result and digest filled in. `--open` opens that form in the browser and shows the
+file in Finder. It posts nothing: a person drags the file in and presses Submit. Ask the
+user before opening it, and never submit for them.
+
+## The connector
+
+`mcp-server.mjs` in the kit is an MCP server that gives an AI coding tool these same
+steps as tools: `read_guide`, `create_module`, `check_module`, `hubble_status`,
+`load_module`, `module_logs`, `prepare_submission` and `kit_report`. `connect claude`
+and `connect codex` register it and copy this skill into that tool's skills folder;
+`connect` alone prints the command for any other tool. When the connector's tools are
+available, use them instead of running the commands by hand, and start with
+`read_guide`.
 
 The tool prints its result as JSON on standard output and exits nonzero on failure,
 with the reason as JSON on standard error. In a terminal it adds one plain line saying

@@ -60,39 +60,51 @@ feedback, spreadsheets, sliders and more. Copy from them freely.
 ## 3. Try it in Hubble
 
 ```sh
-node ./module-tool.mjs pack ../my-device
+node ./module-tool.mjs load ../my-device --url http://127.0.0.1:42838
 ```
 
-`pack` writes `my-device-1.0.0.hubble-module`, named from the module's ID and version.
+Use the address HubDash shows. `load` builds the module and puts it in that Hubble:
 
-1. In HubDash, open **Module Connections** and choose **Add module**.
-2. Choose **Import a module file** and pick your `.hubble-module` file.
-3. Add your module from the list, fill in its settings, and use its actions on the
-   Button Matrix.
+1. The first time, it lands in Hubble's list. In HubDash, open **Module Connections**,
+   choose **Add module**, pick your module, fill in its settings and save. A module
+   with no device connection skips this: `load` adds it for you.
+2. Use its actions on the Button Matrix.
+3. After each change, run `load` again. It reloads the module from your folder.
 
-A packed file is never overwritten. After each change, raise `version` in
-`package.json`, then build, pack and import again, so you can tell the builds apart.
+Load only into a Hubble you mean to. It restarts your module there, so not on a Hubble
+that is running a show.
 
-For faster turnaround, Hubble can run your project folder directly: on your module's
-**Advanced** tab in Module Connections, link the folder, then press **Reload module**
-after each build. See
-[local tools and handoff](../skills/hubble-module-author/references/workflows.md).
+To hand a build to someone else instead, `node ./module-tool.mjs pack ../my-device`
+writes `my-device-1.0.0.hubble-module`, which they import from **Add module** >
+**Import a module file**. A packed file is never overwritten: raise `version` in
+`package.json` before you pack a change.
 
-### Using Claude Code
-
-The kit includes a skill that teaches Claude Hubble's module rules. Copy it into your
-Claude Code skills folder:
+### Let Claude or Codex do steps 2 to 4
 
 ```sh
-mkdir -p ~/.claude/skills && cp -R skills/hubble-module-author ~/.claude/skills/
+node ./module-tool.mjs connect claude --url http://127.0.0.1:42838
+node ./module-tool.mjs connect codex --url http://127.0.0.1:42838
 ```
 
-Then ask Claude something like "Build a Hubble module for my device" and point it at your
-device's documentation.
+Either gives that tool the kit's connector and the skill that teaches it Hubble's module
+rules. Start a new session and ask for something like "Build a Hubble module for my
+device", pointing it at your device's documentation. It creates, checks, loads and
+reloads the module, and prepares the submission when you ask. `connect` with no name
+shows the line to add in Claude Desktop, Cursor and other tools.
 
 ## 4. Send it in for testing
 
-Pick whichever suits you:
+The quickest way:
+
+```sh
+node ./module-tool.mjs submit ../my-device --open
+```
+
+It builds, tests and packs the module, opens the GitHub submission form with what it
+knows already filled in, and shows the file in Finder. Drag the file into the form,
+finish the two descriptions and press Submit. Nothing is posted before that.
+
+Or pick one of these:
 
 - **Send the file.** Give your `.hubble-module` file to your Hubble contact. They check
   it with `node ./module-tool.mjs inspect <file>`, which doesn't run any of its code,

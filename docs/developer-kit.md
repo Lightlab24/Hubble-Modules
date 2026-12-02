@@ -4,31 +4,56 @@ Everything needed to build a Hubble module is in this folder: the tools, the SDK
 working examples, and a skill that teaches Claude or Codex Hubble's module rules. You
 need Node.js 22 or newer and a Mac with Hubble. You do not need Hubble's source code.
 
-## Start here
+## Let Claude or Codex build it
+
+Run one of these from this folder, with the address HubDash shows for your Hubble:
+
+```sh
+node ./module-tool.mjs connect claude --url http://127.0.0.1:42838
+node ./module-tool.mjs connect codex --url http://127.0.0.1:42838
+```
+
+That gives Claude Code, or the Codex app, CLI and IDE extension, the kit's connector and
+the module-author skill. Start a new session there and say what you want: "Build a
+Hubble module for my ACME switcher. Here is its control protocol." The agent reads the
+rules, writes the module, checks it, loads it into your Hubble, loads it again after
+each change, and fills in the form that sends it to the Hubble team when you say so.
+
+`node ./module-tool.mjs connect` with no name prints the one line to add in Claude
+Desktop, Cursor or any other tool that takes an MCP server.
+
+## Or do it yourself
 
 New to Hubble modules? Read [Build a Hubble module: start here](getting-started.md).
-It covers what you need, trying your module in Hubble and sending it in for testing.
 The short version, run from this folder:
 
 ```sh
-node ./module-tool.mjs create ./my-device my-device
-node ./module-tool.mjs build ./my-device
-node ./module-tool.mjs test ./my-device
-node ./module-tool.mjs validate ./my-device
-node ./module-tool.mjs pack ./my-device my-device-1.0.0.hubble-module
+node ./module-tool.mjs create ../my-device my-device
+node ./module-tool.mjs build ../my-device
+node ./module-tool.mjs test ../my-device
+node ./module-tool.mjs validate ../my-device
+node ./module-tool.mjs load ../my-device --url http://127.0.0.1:42838
+node ./module-tool.mjs submit ../my-device --open
 ```
 
-Then import `my-device-1.0.0.hubble-module` in HubDash: **Module Connections** >
-**Add module** > **Import a module file**.
-
-`node ./module-tool.mjs help` lists every command. `inspect <file>` reads a
-`.hubble-module` file someone sent you without running any of its code.
+- `load` builds the module and runs it in that Hubble. Run it again after each change.
+  A module with no device connection is added to the open workspace by itself. A device
+  module is put in Hubble's list, and you add it once from **Module Connections** >
+  **Add module** to give it its settings; after that `load` reloads it.
+- `submit` checks and packs the module, opens the GitHub submission form already
+  filled in, and shows the file to drag into it. Nothing is posted until you press
+  Submit.
+- `pack` writes a `.hubble-module` file to hand to someone, who imports it from
+  **Add module** > **Import a module file**. `inspect <file>` reads one without running
+  any of its code.
+- `node ./module-tool.mjs help` lists every command.
 
 ## What is in the kit
 
 | Path                           | What it is                                                              |
 | ------------------------------ | ----------------------------------------------------------------------- |
-| `module-tool.mjs`              | Create, build, test, validate, pack, inspect and report                 |
+| `module-tool.mjs`              | Create, build, test, validate, load, submit, connect, pack and report   |
+| `mcp-server.mjs`               | The connector Claude, Codex and other AI tools start                    |
 | `service-client.mjs`           | Talk to a running Hubble: describe it, import, link and reload a build  |
 | `kit.json`                     | The kit, SDK and tools versions                                         |
 | `sdk/`                         | The SDK's source and types, to read and to point an editor at           |
@@ -138,9 +163,9 @@ project and explicitly reload to test it; automatic updates, when enabled, apply
 only at the next service startup. Device commands require an authorized test target.
 Workers provide failure isolation, not an operating-system sandbox.
 
-From a module's **Advanced** tab in Module Connections you can link a project folder
-and press **Reload module** after each build, which is quicker than packing and
-importing each time.
+`load` does the linking and reloading for you. By hand, a module's **Advanced** tab in
+Module Connections links a project folder, and **Reload module** loads its current
+build.
 
 The author skill in `skills/hubble-module-author/` documents the complete workflow.
 Publishing is a separate reviewed release operation, never a side effect of build.

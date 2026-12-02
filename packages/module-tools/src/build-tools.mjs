@@ -46,6 +46,20 @@ await build({
   format: "esm",
   legalComments: "eof",
 });
+// The connector that AI coding tools start. It shares the tool's code and the Node check.
+await build({
+  absWorkingDir: root,
+  entryPoints: [path.join(import.meta.dirname, "mcp-server.mjs")],
+  outfile: path.join(output, "mcp-server.mjs"),
+  bundle: true,
+  platform: "node",
+  target: "node22",
+  format: "esm",
+  external: ["esbuild-wasm"],
+  legalComments: "eof",
+  banner: { js: nodeCheck },
+});
+await chmod(path.join(output, "mcp-server.mjs"), 0o755);
 await cp(path.join(root, "templates"), path.join(output, "templates"), {
   recursive: true,
 });

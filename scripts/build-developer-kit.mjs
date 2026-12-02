@@ -287,6 +287,39 @@ try {
     throw new Error(
       `Developer kit has links that lead nowhere: ${JSON.stringify(dead, null, 2)}`,
     );
+  // The connector an AI tool starts has to answer from inside the packed kit.
+  const hello = execFileSync(
+    process.execPath,
+    [path.join(kit, "mcp-server.mjs")],
+    {
+      cwd: temporary,
+      timeout: 30_000,
+      encoding: "utf8",
+      input:
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: { protocolVersion: "2025-06-18", capabilities: {} },
+        }) +
+        "\n" +
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/call",
+          params: { name: "read_guide", arguments: {} },
+        }) +
+        "\n",
+    },
+  )
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  if (
+    hello[0]?.result?.serverInfo?.name !== "hubble-modules" ||
+    !hello[1]?.result?.content?.[0]?.text?.includes("hubble-module-author")
+  )
+    throw new Error("Developer kit connector did not start or cannot read its skill");
   const project = path.join(temporary, "standalone-check");
   for (const args of [
     ["create", project, "kit-self-test"],

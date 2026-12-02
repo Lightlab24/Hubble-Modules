@@ -9,6 +9,11 @@ it, read the [host features reference](../skills/hubble-module-author/references
 - `node ./module-tool.mjs help` lists every command, and each command says in plain
   words what went wrong and what to run next. Results are still JSON on standard output.
 - `node ./module-tool.mjs report` prints the facts a problem report needs.
+- `load` builds a project and runs it in a named Hubble, and reloads it on every later
+  run. `submit` checks and packs it and opens the GitHub submission form filled in.
+- `mcp-server.mjs` is a connector for AI coding tools, with the kit's commands, the
+  running Hubble and the module rules as tools. `connect claude` and `connect codex` set
+  it up, with the skill, in one line.
 - `validate` returns `warnings`, including a page that draws a control Hubble supplies
   and a required feature name the SDK does not know.
 - The skill gains the module page layout, pages Hubble draws, dialogs and alerts, and

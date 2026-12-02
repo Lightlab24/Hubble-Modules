@@ -29,11 +29,20 @@ declarations, its device decisions and any page of its own.
 5. **Build, test and validate** with the kit's tool after each change. `validate`
    returns `warnings` as well as errors. Fix each warning or say in your handoff why it
    stays.
-6. **Try it in Hubble** only on a target the user designated: import the packed file,
-   or link the project folder and reload it. [Local tools and handoff](references/workflows.md)
-   has the commands.
+6. **Try it in Hubble** only on a target the user designated:
+   `node <kit>/module-tool.mjs load <folder> --url <origin>` builds the module, puts it
+   in that Hubble and reloads it there on every later run. A device module is added
+   once by the user from Module Connections, because its settings are theirs to give.
+   [Local tools and handoff](references/workflows.md) has the details.
 7. **Report** the output path, the module and version, the tests run, and whether the
    code was packaged, installed or actually activated.
+8. **Send it in** when the user asks: `node <kit>/module-tool.mjs submit <folder> --open`
+   checks and packs it and opens the GitHub submission form filled in. The user presses
+   Submit. Never submit for them.
+
+When the kit's connector is set up, its tools (`read_guide`, `check_module`,
+`load_module`, `module_logs`, `prepare_submission` and the rest) do these same steps.
+Use them instead of running the commands by hand.
 
 ## Choose the surface
 
