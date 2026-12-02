@@ -8,9 +8,11 @@ Hubble. You don't need Hubble's source code or a Hubble build of your own.
 - **A Mac with Hubble.** Download the newest release from
   [Hubble-Releases](https://github.com/Lightlab24/Hubble-Releases/releases/latest).
 - **Node.js 22 or newer.** Check with `node --version`.
-- **The developer kit.** In HubDash open **Module Connections**, choose **Add module**,
-  then **Build your own module** under the list, then **Download developer kit**. That
-  is the kit made for the Hubble you are running. The same kits are on the
+- **The developer kit.** In HubDash open **Module Connections**, choose **Build a
+  module** under the list of modules, then **Download developer kit**. That is the kit
+  made for the Hubble you are running, and the same pane has the lines below with your
+  Hubble's address already in them. On an older Hubble the button is under **Add
+  module** > **Build your own module**. The same kits are on the
   [developer kit releases](https://github.com/Lightlab24/Hubble-Modules/releases?q=developer-kit)
   page as `hubble-module-developer-kit-<version>.tar.gz`.
 - **Your device's control documentation**, and the device or a simulator of it to test
