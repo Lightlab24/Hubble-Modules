@@ -5,6 +5,7 @@ import {
   readFile,
   readdir,
   realpath,
+  rename,
   writeFile,
 } from "node:fs/promises";
 import path from "node:path";
@@ -60,6 +61,9 @@ export async function createProject(
       errorOnExist: true,
     });
   }
+  // A packed starter cannot hold a file named .gitignore, so it travels without the dot.
+  if (await exists(path.join(root, "gitignore")))
+    await rename(path.join(root, "gitignore"), path.join(root, ".gitignore"));
   const file = path.join(root, "package.json");
   const pkg = JSON.parse(await readFile(file, "utf8"));
   pkg.name = `@hubble-module/${id}`;

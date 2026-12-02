@@ -1,0 +1,16 @@
+{
+  "name": "hubble-module-page-example",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "hubble": {
+    "id": "example-module-page",
+    "name": "Module page example",
+    "assets": [
+      "ui/index.html"
+    ],
+    "frontend": {
+      "ui/app.js": "src/frontend.ts"
+    }
+  }
+}

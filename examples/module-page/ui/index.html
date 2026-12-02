@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Device list</title>
+    <!-- Hubble's look first, so the page's own rules can use its names. -->
+    <link rel="stylesheet" href="/api/module-controls/theme-v1.css" />
+    <link rel="stylesheet" href="./app.css" />
+  </head>
+  <body>
+    <div class="module-app">
+      <header class="app-header">
+        <div class="app-title">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3.5" y="5" width="17" height="6" rx="1.5" />
+            <rect x="3.5" y="13" width="17" height="6" rx="1.5" />
+            <path d="M7 8h.01M7 16h.01" />
+          </svg>
+          <div>
+            <h1>Device list</h1>
+            <p>Example devices</p>
+          </div>
+        </div>
+        <div class="header-status" id="fleet" data-tone="idle">
+          <span class="status-dot"></span>
+          <span id="fleet-status">Loading workspace…</span>
+        </div>
+      </header>
+      <div class="toolbar" role="toolbar" aria-label="Device list controls">
+        <div class="toolbar-group">
+          <button id="add-device" class="primary" disabled>
+            <span aria-hidden="true">+</span> Add device
+          </button>
+          <span class="count" id="device-count" aria-label="Number of devices"
+            >0</span
+          >
+        </div>
+        <span class="toolbar-divider"></span>
+        <div class="toolbar-group"><div id="polling"></div></div>
+      </div>
+      <main class="work-area">
+        <div class="sheet-scroll">
+          <table aria-label="Devices">
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Address</th>
+                <th scope="col"><span class="visually-hidden">Remove</span></th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <div id="loading" class="loading" role="status">
+          Connecting to workspace…
+        </div>
+        <div id="empty" class="empty" hidden>
+          <h2>No devices yet</h2>
+          <p>One row per device: a name for it and its address.</p>
+          <button id="empty-add" class="primary">Add device</button>
+        </div>
+      </main>
+      <footer class="app-footer">
+        <output id="save-status" aria-live="polite">Loading…</output>
+        <span>Example data. Nothing is sent to a device.</span>
+      </footer>
+    </div>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
