@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import {
   RossDirectRouteActionDefinitionSchema,
+  RossRecallSalvoActionDefinitionSchema,
   RossRefreshNamesActionDefinitionSchema,
   RossSelectDestinationActionDefinitionSchema,
   RossSelectSourceActionDefinitionSchema,
@@ -16,6 +17,7 @@ export const actionSchemas = {
   'ross-swp08.toggle-group-enabled': RossToggleGroupEnabledActionDefinitionSchema,
   'ross-swp08.direct-route': RossDirectRouteActionDefinitionSchema,
   'ross-swp08.refresh-names': RossRefreshNamesActionDefinitionSchema,
+  'ross-ultrix-ogp.recall-salvo': RossRecallSalvoActionDefinitionSchema,
 } as const
 export const ActionDefinitionSchema = z.union([
   RossSelectSourceActionDefinitionSchema,
@@ -24,5 +26,6 @@ export const ActionDefinitionSchema = z.union([
   RossToggleGroupEnabledActionDefinitionSchema,
   RossDirectRouteActionDefinitionSchema,
   RossRefreshNamesActionDefinitionSchema,
+  RossRecallSalvoActionDefinitionSchema,
 ])
 export type ActionDefinition = z.infer<typeof ActionDefinitionSchema>

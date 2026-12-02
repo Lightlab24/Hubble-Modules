@@ -28,7 +28,12 @@ import type {
 
 export type RossRouteGroupActionRuntimeContract = Pick<
   RossRouteGroupRuntimeContract,
-  'selectSource' | 'selectDestination' | 'cycleDestination' | 'take' | 'toggleGroupEnabled'
+  | 'selectSource'
+  | 'selectDestination'
+  | 'cycleDestination'
+  | 'take'
+  | 'selectSalvo'
+  | 'toggleGroupEnabled'
 >
 
 type SingleLevelRouterActionDefinition =
@@ -127,6 +132,27 @@ export class RouterActionExecutor implements TypedActionExecutor<RouterActionDef
             signal: context.signal,
           })
           break
+        case 'ross-ultrix-ogp.recall-salvo': {
+          if (this.#groups.selectSalvo === undefined)
+            return failure('ross_unconfigured', 'This router has no salvos')
+          try {
+            await this.#groups.selectSalvo({
+              workspaceId: this.#workspaceId,
+              moduleConnectionId: action.moduleConnectionId,
+              connectionId: action.connectionId,
+              groupId: action.groupId,
+              salvo: action.salvo,
+              signal: context.signal,
+            })
+          } catch (error) {
+            const mapped = mapRossError(error)
+            // A salvo's own words say which salvo and why; keep them.
+            return mapped.outcome === 'failure' && mapped.errorCode === 'ross_unconfigured'
+              ? mapped
+              : failure('ross_rejected', error instanceof Error ? error.message : String(error))
+          }
+          break
+        }
         case 'ross-swp08.toggle-group-enabled':
         case 'aja-kumo.toggle-group-enabled':
         case 'blackmagic-videohub.toggle-group-enabled':

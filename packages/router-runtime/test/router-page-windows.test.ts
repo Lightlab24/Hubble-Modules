@@ -29,7 +29,11 @@ import type { RouterType } from "../src/matrix.js";
 import { routerSettings, withRouterInterface } from "../src/manifest.js";
 import { routerModule, routerViewPreferences } from "../src/module.js";
 import { createRouterPageApi } from "../src/frontend/page-client.js";
-import { ROUTER_PAGE_PARTS, routerPagePart } from "../src/page-contract.js";
+import {
+  ROUTER_PAGE_PARTS,
+  routerPagePart,
+  routerPageParts,
+} from "../src/page-contract.js";
 import {
   createRouterState,
   reduceRouterEvent,
@@ -174,6 +178,8 @@ async function startRouter(
   const store = documentStore(scope, `hubble-${type}`, {
     "routing-groups": { contexts: [] },
     "router-view": { zoom: 100 },
+    // Ross keeps salvos; Hubble seeds the declared document for every router.
+    "router-salvos": { salvos: [] },
   });
   const services = {
     request: async (
@@ -403,13 +409,24 @@ it("declares the Router page and its Button Matrix settings for several windows"
   ).toContain("module-page-windows-v1");
 });
 
-it("a window the sidebar opens for Patch or Routes shows that part, and any other view is gone", () => {
+it("a window the sidebar opens for Patch, Spreadsheet or Salvos shows that part, and any other view is gone", () => {
   expect(routerPagePart(null)).toBeNull();
   expect(routerPagePart("patch")).toBe("patch");
+  // Saved windows keep the Spreadsheet's older name.
   expect(routerPagePart("routes")).toBe("routes");
+  expect(routerPagePart("salvos")).toBe("salvos");
   // A view a later version named, restored by HubDash after a downgrade.
   expect(routerPagePart("levels")).toBe("gone");
-  expect(ROUTER_PAGE_PARTS.map((part) => part.view)).toEqual(["patch", "routes"]);
+  expect(ROUTER_PAGE_PARTS.map((part) => [part.view, part.title])).toEqual([
+    ["patch", "Patch"],
+    ["routes", "Spreadsheet"],
+    ["salvos", "Salvos"],
+  ]);
+  // Only Ross keeps salvos.
+  expect(routerPageParts(false).map((part) => part.view)).toEqual([
+    "patch",
+    "routes",
+  ]);
 });
 
 it("a route taken in one window shows in the other at once, and either window can route next", async () => {
@@ -528,6 +545,7 @@ it("page preferences saved from two windows at once are all kept", async () => {
     zoom: 125,
     automaticTake: true,
     view: "routes",
+    tab: "routes",
   });
 });
 

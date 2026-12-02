@@ -80,6 +80,8 @@ import {
 } from "./routes-sheet-model.js";
 import "./router.css";
 import { routerZoomStorage } from "./zoom-storage.js";
+import type { SalvoModel } from "./salvo-client.js";
+import { SalvosWorkspace } from "./SalvosView.js";
 
 const SHEET_STAGING_REFUSALS: Partial<
   Record<StagedRouteChangeOutcome, string>
@@ -91,25 +93,36 @@ const SHEET_STAGING_REFUSALS: Partial<
     "One Take can send up to 256 routes and 4,096 crosspoints, so nothing was staged.",
 };
 
-const ROUTER_PAGE_SIZE = MAX_ROUTER_PAGE_ENTRIES;
+export const ROUTER_PAGE_SIZE = MAX_ROUTER_PAGE_ENTRIES;
 const ROUTER_FILTER_REFRESH_DELAY_MS = 50;
-const ROUTER_SEARCH_DELAY_MS = 50;
-const ROUTER_SOURCE_ROW_HEIGHT = 44;
-const ROUTER_DESTINATION_ROW_HEIGHT = 36;
-const ROUTER_LIST_OVERSCAN = 6;
+export const ROUTER_SEARCH_DELAY_MS = 50;
+export const ROUTER_SOURCE_ROW_HEIGHT = 44;
+export const ROUTER_DESTINATION_ROW_HEIGHT = 36;
+export const ROUTER_LIST_OVERSCAN = 6;
 
+/** How routes show. "routes" is the Spreadsheet; saved preferences keep that name. */
 export type RouterPageView = "patch" | "routes";
+/** What the page shows: live routes, or saved salvos (Ross only). */
+export type RouterPageTab = "routes" | "salvos";
 
 /** What this router's Patch view calls a level with no reported source. */
-const NoRouteLabelContext = createContext("Unknown");
-const UNASSIGNED_LABEL = "Unassigned";
+export const NoRouteLabelContext = createContext("Unknown");
+export const UNASSIGNED_LABEL = "Unassigned";
 
 const ROUTER_PAGE_VIEWS: readonly {
   readonly id: RouterPageView;
   readonly label: string;
 }[] = [
   { id: "patch", label: "Patch" },
+  { id: "routes", label: "Spreadsheet" },
+];
+
+const ROUTER_PAGE_TABS: readonly {
+  readonly id: RouterPageTab;
+  readonly label: string;
+}[] = [
   { id: "routes", label: "Routes" },
+  { id: "salvos", label: "Salvos" },
 ];
 
 type OperatingRouterConnectionView =
@@ -139,8 +152,16 @@ export interface RouterViewProps {
   readonly initialPageView?: RouterPageView;
   /** Called when the operator picks a different view. */
   readonly onPageViewChange?: (view: RouterPageView) => void;
-  /** False in a window that shows one view only: no Patch and Routes tabs. */
+  /** False in a window that shows one view only: no switches. */
   readonly showViewTabs?: boolean;
+  /** Saved salvos. Without them the page has no Salvos tab. */
+  readonly salvos?: SalvoModel | null;
+  /** The tab this page opens on. */
+  readonly initialTab?: RouterPageTab;
+  /** Called when the operator picks Routes or Salvos. */
+  readonly onTabChange?: (tab: RouterPageTab) => void;
+  /** A window that shows one tab only, such as Salvos from the sidebar. */
+  readonly fixedTab?: RouterPageTab | null;
 }
 
 interface RouterListModel<T> {
@@ -183,8 +204,15 @@ export function RouterView({
   initialPageView = "patch",
   onPageViewChange,
   showViewTabs = true,
+  salvos = null,
+  initialTab = "routes",
+  onTabChange,
+  fixedTab = null,
 }: RouterViewProps): React.JSX.Element {
   const [pageView, setPageView] = useState<RouterPageView>(initialPageView);
+  const [chosenTab, setChosenTab] = useState<RouterPageTab>(initialTab);
+  const tab: RouterPageTab =
+    salvos === null ? "routes" : (fixedTab ?? chosenTab);
   const [routerViewZoom, setRouterViewZoom] = useState<RouterViewZoom>(() =>
     loadRouterViewZoom(routerZoomStorage),
   );
@@ -366,27 +394,27 @@ export function RouterView({
       </header>
 
       {showViewTabs ? (
-        <div
-          className="router-view-tabs"
-          role="tablist"
-          aria-label="Router views"
-        >
-          {ROUTER_PAGE_VIEWS.map(({ id, label }) => (
-            <button
-              key={id}
-              className="router-view-tab"
-              type="button"
-              role="tab"
-              aria-selected={pageView === id}
-              onClick={() => {
-                if (id === pageView) return;
-                setPageView(id);
-                onPageViewChange?.(id);
+        <div className="router-view-tabs" role="toolbar" aria-label="Router views">
+          {salvos !== null && fixedTab === null ? (
+            <RouterSegment
+              label="Show"
+              options={ROUTER_PAGE_TABS}
+              value={tab}
+              onChange={(id) => {
+                setChosenTab(id);
+                onTabChange?.(id);
               }}
-            >
-              {label}
-            </button>
-          ))}
+            />
+          ) : null}
+          <RouterSegment
+            label="Show as"
+            options={ROUTER_PAGE_VIEWS}
+            value={pageView}
+            onChange={(id) => {
+              setPageView(id);
+              onPageViewChange?.(id);
+            }}
+          />
         </div>
       ) : null}
 
@@ -400,6 +428,7 @@ export function RouterView({
         <RouterBody
           automaticTake={automaticTake}
           onRouteFailure={onRouteFailure}
+          salvos={tab === "salvos" ? salvos : null}
           view={pageView}
           connectionCount={routerConnections.length}
           selectedConnection={selectedConnection}
@@ -409,6 +438,36 @@ export function RouterView({
         />
       </NoRouteLabelContext.Provider>
     </section>
+  );
+}
+
+/** Two or three choices side by side, one picked: Routes | Salvos and Patch | Spreadsheet. */
+export function RouterSegment<T extends string>({
+  label,
+  onChange,
+  options,
+  value,
+}: {
+  readonly label: string;
+  readonly onChange: (value: T) => void;
+  readonly options: readonly { readonly id: T; readonly label: string }[];
+  readonly value: T;
+}): React.JSX.Element {
+  return (
+    <div className="router-segment" role="group" aria-label={label}>
+      {options.map(({ id, label: optionLabel }) => (
+        <button
+          key={id}
+          type="button"
+          aria-pressed={value === id}
+          onClick={() => {
+            if (id !== value) onChange(id);
+          }}
+        >
+          {optionLabel}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -465,6 +524,7 @@ function RouterBody({
   connectionCount,
   onAutomaticTakeChange,
   onRouteFailure,
+  salvos,
   selectedConnection,
   router,
   state,
@@ -472,6 +532,7 @@ function RouterBody({
 }: {
   readonly automaticTake: boolean;
   readonly onRouteFailure: ((message: string) => void) | undefined;
+  readonly salvos: SalvoModel | null;
   readonly view: RouterPageView;
   readonly onAutomaticTakeChange: ((enabled: boolean) => void) | undefined;
   readonly connectionCount: number;
@@ -521,6 +582,22 @@ function RouterBody({
       </RouterEmptyState>
     );
   }
+
+  if (salvos !== null)
+    return (
+      <SalvosWorkspace
+        key={state.connectionId}
+        onFailure={onRouteFailure}
+        presentation={view}
+        router={router}
+        salvos={salvos}
+        showsLevels={
+          selectedConnection.type !== "blackmagic-videohub" &&
+          selectedConnection.type !== "aja-kumo"
+        }
+        state={state}
+      />
+    );
 
   return (
     <RouterWorkspace
@@ -1662,7 +1739,7 @@ function RouterWorkspace({
   );
 }
 
-function RouterPaneHeading({
+export function RouterPaneHeading({
   id,
   label,
   loadedCount,
@@ -1688,7 +1765,7 @@ function RouterPaneHeading({
   );
 }
 
-function RouterListStatus({
+export function RouterListStatus({
   busy,
   hasPage,
   itemCount,
@@ -1748,7 +1825,7 @@ function RouterListStatus({
   return null;
 }
 
-function RouterSearchField({
+export function RouterSearchField({
   label,
   onChange,
   placeholder,
@@ -1777,12 +1854,13 @@ function RouterSearchField({
   );
 }
 
-function SourceRow({
+export function SourceRow({
   currentForSelectedDestination,
   destinations,
   routeDelta,
   selected,
   source,
+  stagedLabel = "Draft source",
   stagedSource,
 }: {
   readonly currentForSelectedDestination: boolean;
@@ -1790,6 +1868,8 @@ function SourceRow({
   readonly routeDelta: SourceRouteDelta | undefined;
   readonly selected: boolean;
   readonly source: RouterSourceEntry;
+  /** What the marker says when this source is staged; Salvos says "In salvo". */
+  readonly stagedLabel?: string;
   readonly stagedSource: boolean;
 }): React.JSX.Element {
   return (
@@ -1836,7 +1916,7 @@ function SourceRow({
           </span>
         ) : null}
         {stagedSource ? (
-          <span className="router-staged-marker">Draft source</span>
+          <span className="router-staged-marker">{stagedLabel}</span>
         ) : null}
       </span>
     </div>
@@ -1910,7 +1990,7 @@ function SourceDestinationTags({
   );
 }
 
-function DestinationRow({
+export function DestinationRow({
   destination,
   lockOwner,
   draft,
@@ -1919,9 +1999,12 @@ function DestinationRow({
   showsLevels,
   sourceLabels,
   stageDisabled,
+  stagedLabel,
   state,
   visibleLevels,
 }: {
+  /** What the marker says for a staged route; Salvos says "In salvo". */
+  readonly stagedLabel?: string;
   readonly destination: RouterDestinationEntry;
   readonly lockOwner?: number | null | undefined;
   readonly draft: RouterDraftMapping | undefined;
@@ -1947,7 +2030,10 @@ function DestinationRow({
       data-testid={`stage-destination-${String(destination.address)}`}
     >
       <span className="router-visually-hidden">
-        {draft === undefined ? "Not staged" : draftStatusLabel(draft.status)}.{" "}
+        {draft === undefined
+          ? "Not staged"
+          : (stagedLabel ?? draftStatusLabel(draft.status))}
+        .{" "}
         {stageDisabled
           ? `Routing ${destinationName} with ${selectedSourceName} is unavailable.`
           : `Activate to stage ${destinationName} with ${selectedSourceName}.`}
@@ -1972,7 +2058,7 @@ function DestinationRow({
         ) : null}
         {draft === undefined ? null : (
           <span className="router-staged-marker">
-            {draftStatusLabel(draft.status)}
+            {stagedLabel ?? draftStatusLabel(draft.status)}
           </span>
         )}
       </span>
@@ -2562,6 +2648,104 @@ function StagedRouteList({
   );
 }
 
+/** "Route: All levels": which levels a pick routes. Patch and Salvos share it. */
+export function RouterLevelSelector({
+  configuredLevels,
+  disabled,
+  label = "Route",
+  onOpenChange,
+  onSelectedLevelsChange,
+  onToggleLevel,
+  open,
+  selectedLevels,
+}: {
+  readonly configuredLevels: readonly number[];
+  readonly disabled: boolean;
+  readonly label?: string;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly onSelectedLevelsChange: (levels: readonly number[]) => void;
+  readonly onToggleLevel: (level: number, checked: boolean) => void;
+  readonly open: boolean;
+  readonly selectedLevels: readonly number[];
+}): React.JSX.Element {
+  const levelSelectorButtonRef = useRef<HTMLButtonElement | null>(null);
+  const allLevelsCheckboxRef = useRef<HTMLInputElement | null>(null);
+  const levelSelectorOpen = open;
+  const onLevelSelectorOpenChange = onOpenChange;
+  useLayoutEffect(() => {
+    if (allLevelsCheckboxRef.current !== null) {
+      allLevelsCheckboxRef.current.indeterminate =
+        selectedLevels.length > 0 &&
+        selectedLevels.length < configuredLevels.length;
+    }
+  }, [configuredLevels.length, selectedLevels]);
+  const allLevelsSelected = numberArraysEqual(configuredLevels, selectedLevels);
+  const levelScopeLabel = allLevelsSelected
+    ? "All levels"
+    : formatLevelRanges(selectedLevels);
+  return (
+    <div className="router-level-selector">
+            <button
+              className="router-control-button"
+              type="button"
+              ref={levelSelectorButtonRef}
+              disabled={disabled}
+              aria-expanded={levelSelectorOpen}
+              aria-controls="router-level-selector-panel"
+              onClick={() => {
+                onLevelSelectorOpenChange(!levelSelectorOpen);
+              }}
+            >
+              {label}: {levelScopeLabel}
+            </button>
+            {levelSelectorOpen ? (
+              <fieldset
+                id="router-level-selector-panel"
+                className="router-level-selector-panel"
+                onKeyDown={(event) => {
+                  if (event.key !== "Escape") return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onLevelSelectorOpenChange(false);
+                  queueMicrotask(() => {
+                    levelSelectorButtonRef.current?.focus();
+                  });
+                }}
+              >
+                <legend>Routing levels</legend>
+                <label className="router-level-all">
+                  <input
+                    type="checkbox"
+                    ref={allLevelsCheckboxRef}
+                    checked={allLevelsSelected}
+                    onChange={(event) => {
+                      onSelectedLevelsChange(
+                        event.currentTarget.checked ? configuredLevels : [],
+                      );
+                    }}
+                  />
+                  All levels
+                </label>
+                <div className="router-level-options">
+                  {configuredLevels.map((level) => (
+                    <label key={level}>
+                      <input
+                        type="checkbox"
+                        checked={selectedLevels.includes(level)}
+                        onChange={(event) => {
+                          onToggleLevel(level, event.currentTarget.checked);
+                        }}
+                      />
+                      Level {level}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            ) : null}
+          </div>
+  );
+}
+
 function RouterActionBar({
   automaticTake,
   onAutomaticTakeChange,
@@ -2608,20 +2792,10 @@ function RouterActionBar({
   const replaceSourceButtonRef = useRef<HTMLButtonElement | null>(null);
   const clearDialogRef = useRef<HTMLDivElement | null>(null);
   const replaceDialogRef = useRef<HTMLDivElement | null>(null);
-  const levelSelectorButtonRef = useRef<HTMLButtonElement | null>(null);
-  const allLevelsCheckboxRef = useRef<HTMLInputElement | null>(null);
   const previousClearOpenRef = useRef(false);
   const previousReplaceOpenRef = useRef(false);
   const focusAfterMutationRef = useRef(false);
   const replaceSourceOpen = replaceSourceCandidate !== null;
-
-  useLayoutEffect(() => {
-    if (allLevelsCheckboxRef.current !== null) {
-      allLevelsCheckboxRef.current.indeterminate =
-        selectedLevels.length > 0 &&
-        selectedLevels.length < configuredLevels.length;
-    }
-  }, [configuredLevels.length, selectedLevels]);
 
   useLayoutEffect(() => {
     const previouslyOpen = previousClearOpenRef.current;
@@ -2657,10 +2831,6 @@ function RouterActionBar({
     actionBarRef.current?.focus();
   }, [state.drafts, state.selection]);
 
-  const allLevelsSelected = numberArraysEqual(configuredLevels, selectedLevels);
-  const levelScopeLabel = allLevelsSelected
-    ? "All levels"
-    : formatLevelRanges(selectedLevels);
   const selectedSource = state.selection.source;
   const sourceReplacementAvailable =
     batchSource !== null &&
@@ -2724,65 +2894,15 @@ function RouterActionBar({
           Clear staged
         </button>
         {showsLevels ? (
-          <div className="router-level-selector">
-            <button
-              className="router-control-button"
-              type="button"
-              ref={levelSelectorButtonRef}
-              disabled={!truthReady}
-              aria-expanded={levelSelectorOpen}
-              aria-controls="router-level-selector-panel"
-              onClick={() => {
-                onLevelSelectorOpenChange(!levelSelectorOpen);
-              }}
-            >
-              Route: {levelScopeLabel}
-            </button>
-            {levelSelectorOpen ? (
-              <fieldset
-                id="router-level-selector-panel"
-                className="router-level-selector-panel"
-                onKeyDown={(event) => {
-                  if (event.key !== "Escape") return;
-                  event.preventDefault();
-                  event.stopPropagation();
-                  onLevelSelectorOpenChange(false);
-                  queueMicrotask(() => {
-                    levelSelectorButtonRef.current?.focus();
-                  });
-                }}
-              >
-                <legend>Routing levels</legend>
-                <label className="router-level-all">
-                  <input
-                    type="checkbox"
-                    ref={allLevelsCheckboxRef}
-                    checked={allLevelsSelected}
-                    onChange={(event) => {
-                      onSelectedLevelsChange(
-                        event.currentTarget.checked ? configuredLevels : [],
-                      );
-                    }}
-                  />
-                  All levels
-                </label>
-                <div className="router-level-options">
-                  {configuredLevels.map((level) => (
-                    <label key={level}>
-                      <input
-                        type="checkbox"
-                        checked={selectedLevels.includes(level)}
-                        onChange={(event) => {
-                          onToggleLevel(level, event.currentTarget.checked);
-                        }}
-                      />
-                      Level {level}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            ) : null}
-          </div>
+          <RouterLevelSelector
+            configuredLevels={configuredLevels}
+            disabled={!truthReady}
+            open={levelSelectorOpen}
+            selectedLevels={selectedLevels}
+            onOpenChange={onLevelSelectorOpenChange}
+            onSelectedLevelsChange={onSelectedLevelsChange}
+            onToggleLevel={onToggleLevel}
+          />
         ) : null}
       </div>
 
@@ -3032,7 +3152,7 @@ function routerPhasePresentation(
   };
 }
 
-function sourceListModel(
+export function sourceListModel(
   state: RouterState,
   search: string | null,
 ): RouterListModel<RouterSourceEntry> {
@@ -3063,7 +3183,7 @@ function sourceListModel(
   };
 }
 
-function destinationListModel(
+export function destinationListModel(
   state: RouterState,
   search: string | null,
   source: number | null,
@@ -3158,7 +3278,7 @@ function contiguousPageWindow(
   return contiguous;
 }
 
-function destinationForAddress(
+export function destinationForAddress(
   state: RouterState,
   address: number,
 ): RouterDestinationEntry | undefined {
@@ -3179,7 +3299,7 @@ function destinationForAddress(
   return undefined;
 }
 
-function sourceLabelMap(
+export function sourceLabelMap(
   state: RouterState,
 ): ReadonlyMap<number, string | null> {
   const labels = new Map<number, string | null>();
@@ -3192,7 +3312,7 @@ function sourceLabelMap(
   return labels;
 }
 
-function sourceRouteDeltaMap(
+export function sourceRouteDeltaMap(
   state: RouterState,
   visibleLevels: readonly number[],
 ): ReadonlyMap<number, SourceRouteDelta> {
@@ -3240,7 +3360,7 @@ function sourceRouteDeltaMap(
   return deltas;
 }
 
-function sourceRouteDestinationMap(
+export function sourceRouteDestinationMap(
   state: RouterState,
   visibleLevels: readonly number[],
 ): ReadonlyMap<number, readonly RouterRouteDeltaEndpoint[]> {
@@ -3340,7 +3460,7 @@ function destinationRouteTruthLabel(
     .join("; ")}`;
 }
 
-function destinationDisplayName(state: RouterState, address: number): string {
+export function destinationDisplayName(state: RouterState, address: number): string {
   return (
     destinationForAddress(state, address)?.label ??
     `Destination ${String(address)}`
@@ -3370,7 +3490,7 @@ function routeSourceSummary(
   return sources.includes(null) ? `Partial · ${names}` : names;
 }
 
-function formatLevelRanges(levelsValue: readonly number[]): string {
+export function formatLevelRanges(levelsValue: readonly number[]): string {
   const levels = [...new Set(levelsValue)].sort((left, right) => left - right);
   if (levels.length === 0) return "No levels";
   const ranges: string[] = [];
@@ -3510,7 +3630,7 @@ function pendingDraftLabel(drafts: readonly RouterDraftMapping[]): string {
   return `${String(count)} ${qualifier}${count === 1 ? "route" : "routes"}`;
 }
 
-function numberArraysEqual(
+export function numberArraysEqual(
   left: readonly number[],
   right: readonly number[],
 ): boolean {
@@ -3555,7 +3675,7 @@ function handleConfirmationDialogKeyDown(
   }
 }
 
-function normalizedSearch(value: string): string | null {
+export function normalizedSearch(value: string): string | null {
   const normalized = sanitizeSearchInput(value).trim();
   return normalized.length === 0 ? null : normalized;
 }
@@ -3566,7 +3686,7 @@ function sanitizeSearchInput(value: string): string {
     .slice(0, MAX_ROUTER_SEARCH_LENGTH);
 }
 
-function destinationPageLimit(levels: number): number {
+export function destinationPageLimit(levels: number): number {
   const safeLevels = Math.max(1, Math.floor(levels));
   return Math.max(
     1,
@@ -3577,7 +3697,7 @@ function destinationPageLimit(levels: number): number {
   );
 }
 
-function useDebouncedValue<T>(value: T, delayMs: number): T {
+export function useDebouncedValue<T>(value: T, delayMs: number): T {
   const [debouncedValue, setDebouncedValue] = useState(value);
 
   useEffect(() => {
@@ -3592,18 +3712,18 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
   return debouncedValue;
 }
 
-function sourceDisplayName(
+export function sourceDisplayName(
   sourceLabels: ReadonlyMap<number, string | null>,
   address: number,
 ): string {
   return sourceLabels.get(address) ?? `Source ${String(address)}`;
 }
 
-function routeTruthIsReady(state: RouterState): boolean {
+export function routeTruthIsReady(state: RouterState): boolean {
   return state.sync === "ready" && !state.resyncRequired;
 }
 
-function pageRequestIdentity(
+export function pageRequestIdentity(
   state: RouterState,
   resource: "sources" | "destinations",
   query: {
@@ -3624,7 +3744,7 @@ function pageRequestIdentity(
   ].join(":");
 }
 
-function pageListIdentity(
+export function pageListIdentity(
   state: RouterState,
   resource: "sources" | "destinations",
   query: {
@@ -3705,7 +3825,7 @@ function useFilteredDestinationReload(
   }, [enabled, generation, loadPage, revision]);
 }
 
-function useRouterPageLoader(
+export function useRouterPageLoader(
   identity: string,
   requestPage: (afterAddress: number | null) => Promise<void>,
 ): {
@@ -3780,7 +3900,7 @@ function useRouterPageLoader(
   };
 }
 
-function useCoalescedFirstPageReload(
+export function useCoalescedFirstPageReload(
   enabled: boolean,
   identity: string,
   loadPage: (afterAddress: number | null) => Promise<void>,

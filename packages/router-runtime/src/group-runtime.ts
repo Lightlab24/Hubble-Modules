@@ -51,6 +51,12 @@ export interface RossRouteGroupTakeInput extends RossRouteGroupActionScope {
   readonly signal?: AbortSignal;
 }
 
+/** A saved salvo, by its identity or name, recalled at once or held for the group's Take. */
+export interface RossRouteGroupSelectSalvoInput extends RossRouteGroupActionScope {
+  readonly salvo: string;
+  readonly signal?: AbortSignal;
+}
+
 export interface RossRouteGroupToggleEnabledInput extends Omit<
   RossRouteGroupActionScope,
   "groupId"
@@ -74,6 +80,8 @@ export interface RossGroupRuntimeSnapshot extends RossRouteGroupActionScope {
   readonly stagedSource: number | null;
   readonly stagedLevels: readonly number[];
   readonly selectedDestination: number | null;
+  /** A salvo held for this group's Take while Automatic Take is off. */
+  readonly stagedSalvo: string | null;
   /** The latest confirmed ownership claim, including a claim staged on another destination. */
   readonly routeClaim: RossGroupRouteClaim | null;
   /** A live, destination-gated claim that feedback may arbitrate. */
@@ -194,6 +202,8 @@ export interface RossRouteGroupRuntimeOptions {
   readonly connections: RossRouteGroupConnectionManager;
   readonly stateStore: RossGroupRuntimeStateStore;
   readonly onDiagnostic?: (diagnostic: RossRouteGroupRuntimeDiagnostic) => void;
+  /** Sends a saved salvo. Without it, salvo buttons are refused. */
+  readonly recallSalvo?: (salvo: string, signal?: AbortSignal) => Promise<void>;
 }
 
 /** A Matrix row's destinations changing. `previous` is empty for a row new to its group. */
@@ -216,6 +226,7 @@ export interface RossRouteGroupRuntimeContract {
   selectDestination(input: RossRouteGroupSelectDestinationInput): Promise<void>;
   cycleDestination(input: RossRouteGroupCycleDestinationInput): Promise<void>;
   take(input: RossRouteGroupTakeInput): Promise<void>;
+  selectSalvo(input: RossRouteGroupSelectSalvoInput): Promise<void>;
   toggleGroupEnabled(input: RossRouteGroupToggleEnabledInput): Promise<void>;
   snapshots(): readonly RossGroupRuntimeSnapshot[];
   subscribe(listener: RossRouteGroupRuntimeListener): () => void;
@@ -254,6 +265,7 @@ interface MutableGroupState {
   stagedSource: number | null;
   stagedLevels: readonly number[];
   intentionalManualStage: boolean;
+  stagedSalvo: string | null;
   selectedDestination: number | null;
   matrixDestinationDefault: boolean;
   /** Select SRC was pressed. A default destination's readback alone is not a choice. */
@@ -292,6 +304,7 @@ export class RossRouteGroupRuntime implements RossRouteGroupRuntimeContract {
   readonly #onDiagnostic:
     | ((diagnostic: RossRouteGroupRuntimeDiagnostic) => void)
     | undefined;
+  readonly #recallSalvo: RossRouteGroupRuntimeOptions["recallSalvo"];
   readonly #modules = new Map<string, MutableModuleState>();
   readonly #listeners = new Set<RossRouteGroupRuntimeListener>();
   readonly #transitionsInProgress = new Set<RossRouteGroupStateTransition>();
@@ -303,6 +316,7 @@ export class RossRouteGroupRuntime implements RossRouteGroupRuntimeContract {
     this.#connections = options.connections;
     this.#stateStore = options.stateStore;
     this.#onDiagnostic = options.onDiagnostic;
+    this.#recallSalvo = options.recallSalvo;
   }
 
   async reconcile(
@@ -430,6 +444,8 @@ export class RossRouteGroupRuntime implements RossRouteGroupRuntimeContract {
     if (!state.enabled) return disabledGroupAction();
     const levels = canonicalLevels(input.levels, state.module.scope.levelCount);
     state.stagedSource = validateRouterAddress(input.source, "source");
+    // A source or destination pick replaces a salvo held for Take.
+    state.stagedSalvo = null;
     state.stagedLevels = levels;
     state.intentionalManualStage = !state.module.scope.automaticTake;
     state.sourceChosen = true;
@@ -459,6 +475,7 @@ export class RossRouteGroupRuntime implements RossRouteGroupRuntimeContract {
     if (state.toggleInProgress) return toggleInProgressAction();
     if (this.#stateHasReservation(state)) return transitionInProgressAction();
     if (!state.enabled) return disabledGroupAction();
+    state.stagedSalvo = null;
     return this.#applyDestinationSelection(
       state,
       validateRouterAddress(input.destination, "destination"),
@@ -472,6 +489,7 @@ export class RossRouteGroupRuntime implements RossRouteGroupRuntimeContract {
     if (this.#stateHasReservation(state)) return transitionInProgressAction();
     if (!state.enabled) return disabledGroupAction();
     const destinations = validateDestinationCycle(input.destinations);
+    state.stagedSalvo = null;
     const selectedIndex =
       state.selectedDestination === null
         ? null
@@ -602,6 +620,13 @@ export class RossRouteGroupRuntime implements RossRouteGroupRuntimeContract {
     if (state.toggleInProgress) return toggleInProgressAction();
     if (this.#stateHasReservation(state)) return transitionInProgressAction();
     if (!state.enabled) return disabledGroupAction();
+    const salvo = state.stagedSalvo;
+    if (salvo !== null) {
+      // The salvo leaves the group's hold once it is sent, whatever the router answers.
+      state.stagedSalvo = null;
+      this.#emit();
+      return this.#sendSalvo(salvo, input.signal);
+    }
     const levels = canonicalLevels(input.levels, state.module.scope.levelCount);
     state.stagedLevels = levels;
     this.#emit();
@@ -624,6 +649,32 @@ export class RossRouteGroupRuntime implements RossRouteGroupRuntimeContract {
       "take",
       input.signal,
     );
+  }
+
+  selectSalvo(input: RossRouteGroupSelectSalvoInput): Promise<void> {
+    input.signal?.throwIfAborted();
+    const state = this.#requireGroup(input);
+    if (state.toggleInProgress) return toggleInProgressAction();
+    if (this.#stateHasReservation(state)) return transitionInProgressAction();
+    if (!state.enabled) return disabledGroupAction();
+    const salvo = input.salvo.trim();
+    if (salvo === "") return Promise.reject(new Error("Choose a salvo"));
+    if (state.module.scope.automaticTake) {
+      if (state.stagedSalvo !== null) {
+        state.stagedSalvo = null;
+        this.#emit();
+      }
+      return this.#sendSalvo(salvo, input.signal);
+    }
+    state.stagedSalvo = salvo;
+    this.#emit();
+    return Promise.resolve();
+  }
+
+  #sendSalvo(salvo: string, signal?: AbortSignal): Promise<void> {
+    if (this.#recallSalvo === undefined)
+      return Promise.reject(new Error("This router has no salvos"));
+    return this.#recallSalvo(salvo, signal);
   }
 
   async toggleGroupEnabled(
@@ -1383,6 +1434,7 @@ export class RossRouteGroupRuntime implements RossRouteGroupRuntimeContract {
       stagedSource: null,
       stagedLevels: persistedLevels,
       intentionalManualStage: false,
+      stagedSalvo: null,
       selectedDestination: enabled
         ? (persisted?.selectedDestination ?? null)
         : null,
@@ -1411,6 +1463,7 @@ export class RossRouteGroupRuntime implements RossRouteGroupRuntimeContract {
     state.stagedSource = null;
     state.stagedLevels = Object.freeze([]);
     state.intentionalManualStage = false;
+    state.stagedSalvo = null;
     state.selectedDestination = null;
     state.matrixDestinationDefault = false;
     state.sourceChosen = false;
@@ -1615,6 +1668,7 @@ function snapshotFor(state: MutableGroupState): RossGroupRuntimeSnapshot {
     stagedSource: state.stagedSource,
     stagedLevels: Object.freeze([...state.stagedLevels]),
     selectedDestination: state.selectedDestination,
+    stagedSalvo: state.module.scope.automaticTake ? null : state.stagedSalvo,
     routeClaim,
     feedbackClaim,
     pendingRouteClaims: new Map(

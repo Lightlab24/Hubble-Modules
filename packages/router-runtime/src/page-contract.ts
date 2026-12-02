@@ -29,9 +29,19 @@ export const MAX_ROUTER_SEARCH_LENGTH = 128;
  */
 export const ROUTER_PAGE_PARTS = [
   { view: "patch", title: "Patch" },
-  { view: "routes", title: "Routes" },
+  // Saved windows keep the "routes" name; the sheet is called Spreadsheet now.
+  { view: "routes", title: "Spreadsheet" },
+  { view: "salvos", title: "Salvos" },
 ] as const;
 export type RouterPagePart = (typeof ROUTER_PAGE_PARTS)[number]["view"];
+/** The parts one router offers: Salvos are Ross only. */
+export function routerPageParts(
+  salvos: boolean,
+): readonly (typeof ROUTER_PAGE_PARTS)[number][] {
+  return ROUTER_PAGE_PARTS.filter(
+    (part) => salvos || part.view !== "salvos",
+  );
+}
 /**
  * What one window of the Router page shows: the whole page (null), one of its parts, or `gone`
  * for a part this version doesn't have, such as one a later version named.

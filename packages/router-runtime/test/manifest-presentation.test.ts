@@ -56,7 +56,7 @@ it.each([
           features: features.filter((item) => item !== feature),
         }),
       ).toContain(feature);
-    // The sidebar's Open in its own window › offers Patch and Routes, each alone in its window.
+    // The sidebar's Open in its own window › offers Patch, Spreadsheet and (Ross) Salvos.
     const routerSection = manifest.pages?.find((page) => page.id === "routing")
       ?.sections[0];
     expect(routerSection).toMatchObject({
@@ -64,7 +64,10 @@ it.each([
       windows: true,
       parts: [
         { view: "patch", title: "Patch" },
-        { view: "routes", title: "Routes" },
+        { view: "routes", title: "Spreadsheet" },
+        ...(type === "ross-ultrix-ogp"
+          ? [{ view: "salvos", title: "Salvos" }]
+          : []),
       ],
     });
     // The connection settings screen shows the same saved Automatic Take as the Router page.

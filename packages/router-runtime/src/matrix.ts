@@ -23,6 +23,12 @@ import type {
 } from "./group-controller.js";
 import { resolveRouterGroup } from "./group-document.js";
 import { resolveRossGroupFeedback } from "./group-feedback.js";
+import {
+  findSalvo,
+  salvoIsOnRouter,
+  salvoRouterMatch,
+  type Salvo,
+} from "./salvos.js";
 
 export type RouterType = RouterConnectionDefinition["type"];
 export const ROUTER_PALETTE = [
@@ -44,7 +50,13 @@ const grouped = [
   "take",
   "toggle-group-enabled",
 ];
-const feedbackActions = [...grouped, "route"];
+/** Ross also keeps Hubble salvos, recalled per routing group. */
+const groupedFor = (type: RouterType): readonly string[] =>
+  type === "ross-ultrix-ogp" ? [...grouped, "recall-salvo"] : grouped;
+const feedbackActionsFor = (type: RouterType): readonly string[] => [
+  ...groupedFor(type),
+  "route",
+];
 const labels: Record<string, string> = {
   "": "No action",
   "select-source": "Select SRC",
@@ -81,7 +93,7 @@ const singleLevel = (type: RouterType) =>
   type === "blackmagic-videohub" || type === "aja-kumo";
 export const routerActionNames = (type: RouterType) => [
   "",
-  ...grouped,
+  ...groupedFor(type),
   "route",
   "refresh-names",
   ...(type === "evertz-quartz"
@@ -174,7 +186,7 @@ export function routerMatrix(type: RouterType) {
         type: "text",
         default: "",
         hidden: true,
-        enabledWhen: when(...grouped),
+        enabledWhen: when(...groupedFor(type)),
         width: 200,
       },
       {
@@ -217,14 +229,18 @@ export function routerMatrix(type: RouterType) {
           },
           {
             when: when("recall-salvo"),
-            set: {
-              type: "number",
-              required: true,
-              min: 1,
-              max: type === "evertz-quartz" ? 32 : 8,
-              integer: true,
-              fill: "series",
-            },
+            set:
+              type === "ross-ultrix-ogp"
+                ? // A salvo saved on the Router page, picked by name.
+                  { type: "text", required: true, fill: "copy" }
+                : {
+                    type: "number",
+                    required: true,
+                    min: 1,
+                    max: type === "evertz-quartz" ? 32 : 8,
+                    integer: true,
+                    fill: "series",
+                  },
           },
           {
             when: when("select-destination"),
@@ -289,7 +305,7 @@ export function routerMatrix(type: RouterType) {
         type: "boolean",
         default: true,
         width: 112,
-        enabledWhen: when(...feedbackActions),
+        enabledWhen: when(...feedbackActionsFor(type)),
       },
       {
         fill: "copy",
@@ -304,7 +320,7 @@ export function routerMatrix(type: RouterType) {
           itemsField: "actionValue",
           itemLabel: "DST",
         },
-        enabledWhen: when(...feedbackActions),
+        enabledWhen: when(...feedbackActionsFor(type)),
         rules: [
           { when: when("select-destination"), set: { colorMode: "palette" } },
           { when: when("toggle-group-enabled"), set: { colorMode: "pair" } },
@@ -347,7 +363,7 @@ export function routerMatrixAction(
   const input: Record<string, ModuleJsonValue> = {
     moduleConnectionId: z.uuid().parse(fields.contextId),
   };
-  if (grouped.includes(action))
+  if (groupedFor(type).includes(action))
     input.groupId = values.actionGroup
       ? z.uuid().parse(values.actionGroup)
       : null;
@@ -355,7 +371,7 @@ export function routerMatrixAction(
     throw new Error("Choose a routing group");
   const prefix = singleLevel(type) ? type : "ross-swp08";
   const id = `${["lock-destination", "unlock-destination", "recall-salvo"].includes(action) ? type : prefix}.${action === "route" ? "direct-route" : action}`;
-  if (feedbackActions.includes(action)) {
+  if (feedbackActionsFor(type).includes(action)) {
     input.drivesTally = values.drivesTally === true;
     if (action === "toggle-group-enabled") {
       const colors = z
@@ -404,7 +420,11 @@ export function routerMatrixAction(
     input.levels = routerLevels(values.levels, Number(settings.levels ?? 1));
   if (action === "lock-destination" || action === "unlock-destination")
     input.destination = address(values.actionValue);
-  if (action === "recall-salvo")
+  if (action === "recall-salvo" && type === "ross-ultrix-ogp") {
+    const salvo = String(values.actionValue ?? "").trim();
+    if (!salvo) throw new Error("Choose a salvo");
+    input.salvo = salvo.slice(0, 128);
+  } else if (action === "recall-salvo")
     input.salvo = z.coerce
       .number()
       .int()
@@ -460,6 +480,7 @@ export function routerMatrixChoices(
   groups: RouterGroupController,
   connectionId: string,
   query: ModuleChoiceQuery,
+  salvos: readonly Salvo[] = [],
 ): ModuleChoicePage {
   if (query.provider === "matrix-actions") {
     const state = groups.snapshot();
@@ -477,7 +498,7 @@ export function routerMatrixChoices(
     for (const group of context?.settings.groups.length
       ? context.settings.groups
       : [{ id: "", name: "" }])
-      for (const action of grouped.filter(
+      for (const action of groupedFor(type).filter(
         (action) => action !== "toggle-group-enabled" || group.id,
       ))
         choices.push({
@@ -489,7 +510,7 @@ export function routerMatrixChoices(
           values: { actionType: action, actionGroup: group.id },
         });
     for (const action of routerActionNames(type).filter(
-      (action) => action && !grouped.includes(action),
+      (action) => action && !groupedFor(type).includes(action),
     ))
       choices.push({
         id: action,
@@ -506,6 +527,15 @@ export function routerMatrixChoices(
   const snapshot = manager
     .snapshots()
     .find((item) => item.definition.connectionId === connectionId);
+  if (
+    query.provider === "matrix-value" &&
+    action === "recall-salvo" &&
+    type === "ross-ultrix-ogp"
+  )
+    return choicePage(
+      salvos.map(({ id, name }) => ({ id, label: name })),
+      query,
+    );
   if (query.provider === "matrix-value" && action === "recall-salvo") {
     const choices = Array.from(
       { length: type === "evertz-quartz" ? 32 : 8 },
@@ -603,6 +633,7 @@ export function createRouterMatrixFeedback(
   workspaceId: string,
   groups: RouterGroupController,
   snapshots: readonly ManagedRouterConnectionSnapshot[],
+  salvos: readonly Salvo[] = [],
 ): (
   action: RouterActionDefinition,
 ) => Pick<ModuleFeedback, "state" | "observedAt" | "appearance"> {
@@ -612,11 +643,8 @@ export function createRouterMatrixFeedback(
   const byId = new Map(
     snapshots.map((item) => [item.definition.connectionId, item]),
   );
-  const feedback = resolveRossGroupFeedback(
-    workspaceId,
-    groups.runtime.snapshots(),
-    byId,
-  );
+  const groupSnapshots = groups.runtime.snapshots();
+  const feedback = resolveRossGroupFeedback(workspaceId, groupSnapshots, byId);
   const observedAt = new Date().toISOString();
   return (action) => {
     const cells: NonNullable<
@@ -681,6 +709,15 @@ export function createRouterMatrixFeedback(
         label: label(action.destination, false).slice(0, 160),
       };
     }
+    const salvo =
+      action.type === "ross-ultrix-ogp.recall-salvo"
+        ? findSalvo(salvos, action.salvo)
+        : undefined;
+    if (action.type === "ross-ultrix-ogp.recall-salvo")
+      cells.actionValue = {
+        color: null,
+        label: (salvo?.name ?? action.salvo).slice(0, 160),
+      };
     const neutral = {
       state: "inactive" as const,
       observedAt,
@@ -730,6 +767,34 @@ export function createRouterMatrixFeedback(
         active = feedback.actionIsActive(action);
         color = active ? action.feedbackColor : null;
         break;
+      case "ross-ultrix-ogp.recall-salvo": {
+        // Lit while the router has every route of the salvo.
+        const routes = byId.get(action.connectionId)?.routes.routes;
+        active =
+          salvo !== undefined &&
+          salvoIsOnRouter(
+            salvoRouterMatch(salvo, (destination, level) =>
+              routes?.get(destination)?.get(level),
+            ),
+          );
+        color = active ? action.feedbackColor : null;
+        // Held for the group's Take: the same amber as a held source.
+        const held = groupSnapshots.find(
+          (item) =>
+            item.workspaceId === workspaceId &&
+            item.moduleConnectionId === action.moduleConnectionId &&
+            item.connectionId === action.connectionId &&
+            item.groupId === action.groupId &&
+            item.enabled,
+        )?.stagedSalvo;
+        if (
+          salvo !== undefined &&
+          held != null &&
+          findSalvo(salvos, held)?.id === salvo.id
+        )
+          color = "#FFC654";
+        break;
+      }
       case "ross-swp08.direct-route":
       case "blackmagic-videohub.direct-route":
       case "aja-kumo.direct-route":

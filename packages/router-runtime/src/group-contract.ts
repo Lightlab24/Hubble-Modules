@@ -28,6 +28,11 @@ export interface RossRouteGroupTakeInput extends RossRouteGroupActionScope {
   readonly signal?: AbortSignal
 }
 
+export interface RossRouteGroupSelectSalvoInput extends RossRouteGroupActionScope {
+  readonly salvo: string
+  readonly signal?: AbortSignal
+}
+
 export interface RossRouteGroupToggleEnabledInput extends Omit<
   RossRouteGroupActionScope,
   'groupId'
@@ -40,5 +45,7 @@ export interface RossRouteGroupRuntimeContract {
   selectDestination(input: RossRouteGroupSelectDestinationInput): Promise<void>
   cycleDestination(input: RossRouteGroupCycleDestinationInput): Promise<void>
   take(input: RossRouteGroupTakeInput): Promise<void>
+  /** Ross salvos: recall at once, or hold for the group's Take. */
+  selectSalvo?(input: RossRouteGroupSelectSalvoInput): Promise<void>
   toggleGroupEnabled(input: RossRouteGroupToggleEnabledInput): Promise<void>
 }

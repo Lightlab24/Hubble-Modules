@@ -38,7 +38,11 @@ export type PageBridge = Pick<
 >;
 export function createRouterPageApi(
   bridge: PageBridge,
-  update: (connection: ConnectionView, groupRevision?: string) => void,
+  update: (
+    connection: ConnectionView,
+    groupRevision?: string,
+    salvoRevision?: string | null,
+  ) => void,
 ): RouterPageApi {
   let epoch = 0,
     currentId: string | null = null;
@@ -101,9 +105,14 @@ export function createRouterPageApi(
                 events: unknown[];
                 connection: ConnectionView;
                 groupRevision: string;
+                salvoRevision?: string | null;
               };
               if (request !== epoch) return;
-              update(response.connection, response.groupRevision);
+              update(
+                response.connection,
+                response.groupRevision,
+                response.salvoRevision,
+              );
               for (const raw of response.events) {
                 const event = SequencedRouterStateEventSchema.parse(raw);
                 afterSequence = event.sequence;

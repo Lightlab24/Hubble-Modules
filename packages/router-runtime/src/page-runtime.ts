@@ -28,6 +28,8 @@ const Poll = z.strictObject({
 });
 type Session = {
   sequence: number;
+  /** The salvos revision this page was last told about. */
+  salvoRevision?: string | null;
   expires: number;
   events: SequencedRouterStateEvent[];
   bytes: number;
@@ -45,6 +47,13 @@ export class RouterPageRuntime {
       .digest("hex");
     if (revision === this.groupRevision) return;
     this.groupRevision = revision;
+    for (const session of this.sessions.values()) session.wake?.();
+  }
+  private salvoRevision: string | null = null;
+  /** Every open page reads its salvos again when the saved copy changes. */
+  notifySalvos(revision: string | null) {
+    if (revision === this.salvoRevision) return;
+    this.salvoRevision = revision;
     for (const session of this.sessions.values()) session.wake?.();
   }
   private sessions = new Map<string, Session>();
@@ -249,6 +258,7 @@ export class RouterPageRuntime {
           }),
         });
         this.sessions.set(listenerId, {
+          salvoRevision: this.salvoRevision,
           sequence: this.sequence,
           expires: Date.now() + SESSION_LIFETIME,
           events: [],
@@ -283,7 +293,11 @@ export class RouterPageRuntime {
         session.expires = Date.now() + SESSION_LIFETIME;
         session.waiting = true;
         try {
-          if (!session.events.length)
+          // A salvo change while this page was between polls still answers at once.
+          if (
+            !session.events.length &&
+            session.salvoRevision === this.salvoRevision
+          )
             await new Promise<void>((resolve, reject) => {
               const finish = () => {
                 clearTimeout(timer);
@@ -303,10 +317,12 @@ export class RouterPageRuntime {
           signal.throwIfAborted();
           if (this.sessions.get(input.sessionId) !== session)
             throw new Error("Router page session ended");
+          session.salvoRevision = this.salvoRevision;
           return json({
             events: session.events,
             connection: connectionView(this.snapshot()),
             groupRevision: this.groupRevision,
+            salvoRevision: this.salvoRevision,
           });
         } finally {
           session.waiting = false;

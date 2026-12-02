@@ -103,6 +103,17 @@ export default withRouterInterface(
         legacy: true,
       },
       {
+        id: "ross-ultrix-ogp.recall-salvo",
+        label: "recall salvo",
+        group: "Recall Salvo",
+        description:
+          "Recalls a salvo saved on the Router page's Salvos tab, at once or on the group's Take.",
+        completion: "submitted",
+        timeoutMs: 120000,
+        fields: [],
+        legacy: true,
+      },
+      {
         id: "ross-swp08.refresh-names",
         label: "refresh names",
         group: "Refresh Names",

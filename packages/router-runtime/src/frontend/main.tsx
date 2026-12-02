@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { connectModuleFrontend } from "@hubble/module-sdk/frontend";
-import { RouterView, type RouterPageView } from "./RouterView.js";
+import {
+  RouterView,
+  type RouterPageTab,
+  type RouterPageView,
+} from "./RouterView.js";
+import { SalvoModel } from "./salvo-client.js";
 import { useRouterState } from "./use-router-state.js";
 import { createRouterPageApi } from "./page-client.js";
 import {
@@ -31,15 +36,23 @@ function RouterPage({
   bridge,
   initial,
   initialAutomaticTake,
+  initialTab,
   initialView,
   part,
+  salvosAvailable,
 }: {
   bridge: ButtonMatrixSettingsBridge;
   initial: ConnectionView;
   initialAutomaticTake: boolean;
+  initialTab: RouterPageTab;
   initialView: RouterPageView;
-  /** In a window the sidebar opened for Patch or Routes: that view alone, and nothing about it saved. */
-  part: RouterPageView | null;
+  /**
+   * In a window the sidebar opened for Patch, Spreadsheet or Salvos: that part alone, and
+   * nothing about it saved.
+   */
+  part: RouterPageView | "salvos" | null;
+  /** Ross keeps salvos; other routers have no Salvos tab. */
+  salvosAvailable: boolean;
 }) {
   const [connection, setConnection] = useState(initial);
   const [revision, setRevision] = useState("initial");
@@ -74,13 +87,25 @@ function RouterPage({
     },
     [bridge, failed],
   );
+  const saveTab = useCallback(
+    (tab: RouterPageTab) => {
+      viewSaves.current = viewSaves.current
+        .then(() => bridge.call("set-tab", tab))
+        .catch((error) => failed(`Router page tab wasn't saved: ${String(error)}`));
+    },
+    [bridge, failed],
+  );
+  const [salvos] = useState(() =>
+    salvosAvailable ? new SalvoModel(bridge, failed) : null,
+  );
   const api = useMemo(
     () =>
-      createRouterPageApi(bridge, (next, revision) => {
+      createRouterPageApi(bridge, (next, revision, salvoRevision) => {
         setConnection(next);
         if (revision) setRevision(revision);
+        salvos?.follow(salvoRevision);
       }),
-    [bridge],
+    [bridge, salvos],
   );
   const router = useRouterState(api, true, connection.connectionId, {
     randomUUID: uuid,
@@ -109,9 +134,18 @@ function RouterPage({
         onConnectionChange={() => {}}
         router={router}
         onRouteFailure={failed}
-        initialPageView={part ?? initialView}
-        {...(part === null ? { onPageViewChange: saveView } : {})}
-        showViewTabs={part === null}
+        initialPageView={
+          part === "patch" || part === "routes" ? part : initialView
+        }
+        {...(part === null
+          ? { onPageViewChange: saveView, onTabChange: saveTab }
+          : {})}
+        showViewTabs={part === null || part === "salvos"}
+        salvos={salvos}
+        initialTab={part === "salvos" ? "salvos" : initialTab}
+        fixedTab={
+          part === "salvos" ? "salvos" : part === null ? null : "routes"
+        }
         automaticTake={automaticTake}
         onAutomaticTakeChange={(enabled) => {
           void automaticTakeQueue.set(enabled);
@@ -171,7 +205,14 @@ async function start() {
     zoom: number;
     automaticTake?: boolean;
     view?: RouterPageView;
+    tab?: RouterPageTab;
+    salvos?: boolean;
   };
+  if (part === "salvos" && settings.salvos !== true) {
+    element.textContent = "This part of the Router page is no longer here.";
+    window.addEventListener("pagehide", () => bridge.dispose(), { once: true });
+    return;
+  }
   let zoomTail: Promise<unknown> = Promise.resolve();
   initializeRouterZoom(
     JSON.stringify({ version: 1, zoom: settings.zoom }),
@@ -199,7 +240,9 @@ async function start() {
       initial={settings.connection}
       initialAutomaticTake={settings.automaticTake === true}
       initialView={settings.view ?? "patch"}
+      initialTab={settings.tab ?? "routes"}
       part={part}
+      salvosAvailable={settings.salvos === true}
     />,
   );
   window.addEventListener(

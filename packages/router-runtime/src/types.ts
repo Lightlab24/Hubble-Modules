@@ -209,6 +209,27 @@ export type RossActionDefinition =
       wrap?: boolean | undefined
     }>
   | Readonly<{
+      type: 'ross-ultrix-ogp.recall-salvo'
+      groupId: (string & z.core.$brand<'RossActionGroupId'>) | null
+      /** A saved salvo's identity, or a typed name. */
+      salvo: string
+      drivesTally: boolean
+      feedbackColor: string & z.core.$brand<'RgbHex'>
+      actionId: string
+      actionColumnId: string & z.core.$brand<'ActionColumnId'>
+      interaction:
+        | 'press'
+        | 'rotate-left'
+        | 'rotate-right'
+        | 'long-press-1s'
+        | 'long-press-2s'
+        | 'long-press-3s'
+      connectionId: string & z.core.$brand<'ConnectionId'>
+      moduleConnectionId: string & z.core.$brand<'WorkspaceModuleConnectionId'>
+      enabled: boolean
+      wrap?: boolean | undefined
+    }>
+  | Readonly<{
       type: 'ross-swp08.refresh-names'
       actionId: string
       actionColumnId: string & z.core.$brand<'ActionColumnId'>

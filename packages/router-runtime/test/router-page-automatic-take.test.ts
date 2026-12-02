@@ -89,6 +89,7 @@ it("reads the Router page preferences with safe defaults", () => {
     zoom: 100,
     automaticTake: false,
     view: "patch",
+    tab: "routes",
   });
   expect(
     routerViewPreferences({ zoom: 125, automaticTake: true, view: "routes" }),
@@ -96,6 +97,7 @@ it("reads the Router page preferences with safe defaults", () => {
     zoom: 125,
     automaticTake: true,
     view: "routes",
+    tab: "routes",
   });
   expect(
     routerViewPreferences({ zoom: "big", automaticTake: 1, view: "other" }),
@@ -103,10 +105,12 @@ it("reads the Router page preferences with safe defaults", () => {
     zoom: 100,
     automaticTake: false,
     view: "patch",
+    tab: "routes",
   });
   expect(routerViewPreferences(null)).toEqual({
     zoom: 100,
     automaticTake: false,
     view: "patch",
+    tab: "routes",
   });
 });

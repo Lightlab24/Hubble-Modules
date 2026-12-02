@@ -2,7 +2,8 @@ import type { ModuleField, ModuleManifest } from "@hubble/module-sdk";
 import type { ModuleManifestSource } from "@hubble/module-sdk/authoring";
 import { routerMatrix, routerLabels, type RouterType } from "./matrix.js";
 import { directRouteAction } from "./public-api.js";
-import { ROUTER_PAGE_PARTS } from "./page-contract.js";
+import { routerPageParts } from "./page-contract.js";
+import { SALVO_DOCUMENT_ID } from "./salvos.js";
 
 /**
  * The largest size a router setting takes. An Ultrix loads no more than it has, so this size
@@ -286,6 +287,17 @@ export function withRouterInterface(
         legacyImport: "router-groups",
         prepare: { id: "prepare-routing-groups", version: 1 },
       },
+      // Saved salvos travel with the workspace like the groups do.
+      ...(type === "ross-ultrix-ogp"
+        ? [
+            {
+              id: SALVO_DOCUMENT_ID,
+              label: "Router salvos",
+              version: 1,
+              defaultValue: { salvos: [] },
+            },
+          ]
+        : []),
     ],
     pages: [
       {
@@ -304,9 +316,11 @@ export function withRouterInterface(
             // route, groups follow the published routing revision, and each saved preference is
             // merged into a fresh read (test/router-page-windows.test.ts).
             windows: true,
-            // Patch and Routes, each in a window of its own from the sidebar: that window shows
-            // only its view and saves neither the open view nor the zoom.
-            parts: ROUTER_PAGE_PARTS.map((part) => ({ ...part })),
+            // Patch, Spreadsheet and (Ross) Salvos, each in a window of its own from the sidebar:
+            // that window shows only its view and saves neither the open view nor the zoom.
+            parts: routerPageParts(type === "ross-ultrix-ogp").map((part) => ({
+              ...part,
+            })),
             commands: [
               "open",
               "close",
@@ -322,6 +336,9 @@ export function withRouterInterface(
               "set-automatic-take",
               "groups",
               "edit-group",
+              ...(type === "ross-ultrix-ogp"
+                ? ["set-tab", "salvos", "edit-salvos", "recall-salvo"]
+                : []),
             ].map((id) => ({ id, label: id })),
           },
         ],

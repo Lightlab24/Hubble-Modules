@@ -1,12 +1,44 @@
 # Ross Ultrix OGP
 
-Official module `hubble-ross-ultrix-ogp`, version **1.4.0**, using stable Hubble module API **1**.
+Official module `hubble-ross-ultrix-ogp`, version **1.5.0**, using stable Hubble module API **1**.
 Ross Ultrix OGP JSON subscriptions and confirmed crosspoints.
 
 From version **1.3.0** the Router page is live in every HubDash window at once. That needs a Hubble with module windows
 (host feature `module-page-windows-v1`); a Hubble without it refuses this version. Its Patch and Routes views also open
 alone, each in a window of its own, from HubDash's sidebar (Open in its own window ›). Such a window has no Patch and
 Routes tabs and saves neither the open view nor the zoom, so the whole page opens where it was left.
+
+## Salvos
+
+From version **1.5.0** the Router page has two switches side by side: **Routes | Salvos** and
+**Patch | Spreadsheet**. The sheet that was called Routes is now Spreadsheet; it works as before.
+
+A salvo is a saved set of routes for this router: destinations, each with a source per level. Salvos are kept in the
+module document `router-salvos`, so they travel with workspace export and import.
+
+- **Salvos › Patch** shows the salvo list beside the usual Sources and Destinations lists. Pick a salvo, pick one or
+  more destinations (⌘-click adds one, Shift-click a run) and a source; the source goes on those destinations at the
+  levels chosen in **Add: All levels**. Nothing is sent to the router. The strip below lists the salvo's routes with a
+  bin on each.
+- **Salvos › Spreadsheet** is the Routes sheet for a salvo. **All** shows every destination: the salvo's cells are
+  filled and an empty cell means the salvo leaves that level alone. **In salvo** shows only the salvo's own rows; set
+  how many with the **Destinations − N +** box (type a number or use − and +), type each row's destination, then its
+  sources. Typing, paste, fill and Delete work as on the Routes sheet. Taking rows away, and deleting a salvo, offer
+  Undo for six seconds.
+- **Recall** sends every route of the salvo at once, as one Take (or a few, past one Take's 256 routes or 4,096
+  crosspoints). Each route says which source it replaces, so a route that changed meanwhile is read again and sent
+  once more rather than overwritten blind.
+- The list shows **On router** while the router has every route of a salvo, or how many of its destinations match.
+
+On the Button Matrix, **Recall Salvo** is a grouped action like Select SRC: pick it per routing group, and pick the
+salvo by name in SRC / DST (a typed name works too). With the Button Matrix's Automatic Take on, the key recalls at
+once. With it off, the key holds the salvo in its group and that group's Take recalls it; picking a source or
+destination in the group drops the held salvo, and Group On/Off stops salvo keys like the others. The key lights in
+its Feedback Color while the router has every route of the salvo, and shows the held amber while waiting for Take.
+
+The page and the Router page's sidebar windows (Open in its own window › Patch, Spreadsheet, Salvos) follow salvos
+changed in any other window at once. Only Ross keeps salvos; AJA KUMO and Evertz Quartz recall the salvos stored in
+the router itself.
 
 ## Sources and destinations to load
 

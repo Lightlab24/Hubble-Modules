@@ -7,6 +7,7 @@
   --router-confirmed: #55c7aa;
   --router-source: #159ddd;
   --router-destination: #8b5ce5;
+  --router-salvo: #c96a12;
   --router-staged: #2fa66f;
   --router-add: #2fa66f;
   --router-remove: #d94a55;
@@ -1745,10 +1746,54 @@
 
 .router-view-tabs {
   display: flex;
-  gap: 18px;
-  padding: 0 10px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
   border-bottom: 1px solid var(--line);
   background: var(--chrome);
+}
+
+/* Routes | Salvos and Patch | Spreadsheet: one choice picked, side by side. */
+.router-segment {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--window);
+}
+
+.router-segment button {
+  min-height: 22px;
+  padding: 3px 12px;
+  border: 0;
+  border-radius: 4px;
+  color: var(--quiet);
+  background: none;
+  cursor: pointer;
+  font-size: var(--control-font-size);
+  white-space: nowrap;
+}
+
+.router-segment button:hover {
+  color: var(--text-strong);
+}
+
+.router-segment button[aria-pressed="true"] {
+  color: var(--text-strong);
+  background: var(--surface-selected);
+  font-weight: 500;
+}
+
+.router-segment button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.router-pane-toolbar > .router-segment {
+  align-self: center;
+  margin-right: 8px;
 }
 
 .router-view-tab {
@@ -1904,4 +1949,225 @@
 
 .router-sheet td[data-route-phase] .router-sheet-number {
   color: inherit;
+}
+
+/* Salvos: the salvo list beside Patch's lists or the Spreadsheet. */
+.router-salvo-workspace[data-presentation="patch"] {
+  grid-template-columns: minmax(220px, 0.62fr) repeat(2, minmax(260px, 1fr));
+}
+
+.router-salvo-workspace[data-presentation="routes"] {
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+}
+
+.router-salvo-workspace .router-sheet-pane {
+  grid-column: auto;
+}
+
+.router-pane-heading[data-side="salvo"] h3 {
+  background: var(--router-salvo);
+}
+
+.router-salvo-pane .router-pane-toolbar {
+  align-items: center;
+  gap: 6px;
+  padding-right: 6px;
+}
+
+.router-salvo-add {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.router-salvo-list {
+  min-height: 0;
+  flex: 1 1 auto;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.router-salvo-row {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 12px;
+  border-bottom: 1px solid var(--line-soft);
+  border-left: 3px solid transparent;
+  cursor: default;
+}
+
+.router-salvo-row:hover {
+  background: var(--surface-hover);
+}
+
+.router-salvo-row[data-selected="true"] {
+  border-left-color: var(--router-source);
+  background: var(--surface-selected);
+}
+
+.router-salvo-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 2px;
+}
+
+.router-salvo-copy strong {
+  overflow: hidden;
+  color: var(--text-strong);
+  font-size: var(--font-size-small);
+  font-weight: 500;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.router-salvo-copy .router-address {
+  color: var(--quiet);
+  font-size: var(--font-size-small);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.router-salvo-name-input {
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  color: var(--text-strong);
+  background: var(--window);
+  font: inherit;
+}
+
+.router-salvo-status {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  color: var(--quiet);
+  font-size: var(--font-size-small);
+  white-space: nowrap;
+}
+
+.router-salvo-status[data-live="true"] {
+  color: #3fbf6a;
+}
+
+.router-salvo-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #3fbf6a;
+}
+
+.router-salvo-delete {
+  cursor: pointer;
+  background: transparent;
+}
+
+.router-salvo-delete:hover {
+  color: var(--text-strong);
+}
+
+.router-salvo-undo {
+  display: flex;
+  min-height: 0;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  color: var(--text);
+  background: var(--chrome);
+  font-size: var(--font-size-small);
+}
+
+.router-salvo-undo:not(:empty) {
+  min-height: 32px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.router-salvo-tray-name {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.router-take-button.router-salvo-recall {
+  border-color: var(--router-salvo);
+  color: #fff;
+  background: var(--router-salvo);
+}
+
+.router-take-button.router-salvo-recall:not(:disabled):hover {
+  filter: brightness(1.08);
+}
+
+.router-take-button.router-salvo-recall:disabled {
+  border-color: transparent;
+  color: var(--quiet);
+  background: var(--surface);
+}
+
+.router-salvo-sheet-controls {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 14px;
+  margin-left: auto;
+  padding-right: 8px;
+}
+
+.router-salvo-workspace .router-sheet-pane .router-pane-toolbar {
+  height: 38px;
+  flex-basis: 38px;
+  align-items: center;
+}
+
+.router-salvo-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--quiet);
+  font-size: var(--control-font-size);
+  white-space: nowrap;
+}
+
+.router-salvo-stepper {
+  height: 26px;
+  grid-template-columns: 26px 44px 26px;
+  border: 1px solid var(--line-strong);
+}
+
+.router-salvo-count-input {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-right: 1px solid var(--line-strong);
+  border-left: 1px solid var(--line-strong);
+  border-radius: 0;
+  color: var(--text-strong);
+  background: var(--window);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  text-align: center;
+}
+
+.router-salvo-count-input:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.router-sheet .router-salvo-destination-cell {
+  cursor: cell;
+}
+
+.router-salvo-placeholder {
+  color: var(--ui-text-disabled);
 }

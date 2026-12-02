@@ -13,6 +13,7 @@ import {
 } from "@hubble/module-sdk";
 import {
   RossRouteGroupRuntime,
+  type RossRouteGroupRuntimeOptions,
   type RouterDestinationDefault,
   type RouterDestinationEdit,
   type RossRouteGroupStateTransition,
@@ -78,6 +79,7 @@ export class RouterGroupController {
     private readonly context: ModuleContext,
     private readonly manager: RossRouteGroupConnectionManager,
     private readonly changed: () => void = () => {},
+    options: Pick<RossRouteGroupRuntimeOptions, "recallSalvo"> = {},
   ) {
     if (
       !context.services ||
@@ -104,6 +106,7 @@ export class RouterGroupController {
           stage: diagnostic.code,
           message: diagnostic.message,
         }),
+      ...(options.recallSalvo ? { recallSalvo: options.recallSalvo } : {}),
     });
   }
   private ordered<T>(operation: () => Promise<T>): Promise<T> {
@@ -448,6 +451,7 @@ export class RouterGroupController {
       | "selectDestination"
       | "cycleDestination"
       | "take"
+      | "selectSalvo"
       | "toggleGroupEnabled",
     raw: unknown,
   ) {

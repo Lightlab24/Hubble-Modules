@@ -47,6 +47,9 @@ import {
   RouteCrosspointsRequestSchema,
 } from "./requests.js";
 import type { RouterConnectionDefinition } from "./types.js";
+import { SalvoStore } from "./salvo-store.js";
+import { recallSalvo } from "./salvo-recall.js";
+import { findSalvo, SalvoEditError, SalvoEditsSchema } from "./salvos.js";
 
 const address = z.int().positive().max(65536);
 const levels = z.array(z.int().positive().max(256)).max(256);
@@ -84,6 +87,7 @@ export function routerModule(
             workspaceId,
             groupController,
             manager.snapshots(),
+            salvoStore?.state().value.salvos ?? [],
           );
           return subscriptions.map((subscription): ModuleFeedback => {
             let action = feedbackActions.get(subscription);
@@ -128,6 +132,25 @@ export function routerModule(
           ? new RouterPageRuntime(manager, context.scope.connectionId)
           : null;
       const documents = createModuleDocumentClient(context.services!);
+      // Ross keeps Hubble salvos; every open page and salvo key follows the saved copy.
+      const salvoStore =
+        type === "ross-ultrix-ogp" && context.scope.kind === "connection"
+          ? new SalvoStore(documents, (state) => {
+              pageRuntime?.notifySalvos(state.revision);
+              emitFeedback();
+            })
+          : null;
+      const recallSavedSalvo = async (
+        reference: string,
+        signal?: AbortSignal,
+      ): Promise<void> => {
+        if (salvoStore === null || context.scope.kind !== "connection")
+          throw new Error("This router has no salvos");
+        const salvo = findSalvo(salvoStore.state().value.salvos, reference);
+        if (salvo === undefined)
+          throw new Error(`No salvo called ${reference.trim()}`);
+        await recallSalvo(manager, context.scope.connectionId, salvo, signal);
+      };
       // Frontends follow this revision, so every open view shows saved routing settings.
       const statePublisher = createRoutingStatePublisher(context.publishState, {
         simulated: context.settings.simulated === true,
@@ -144,6 +167,7 @@ export function routerModule(
             state.contexts.map((item) => [item.reference.contextId, item.name]),
           ]);
         },
+        salvoStore ? { recallSalvo: recallSavedSalvo } : {},
       );
       let unsubscribeGroups = () => {};
       let unsubscribeFeedback = () => {};
@@ -182,6 +206,7 @@ export function routerModule(
               "selectDestination",
               "cycleDestination",
               "take",
+              "selectSalvo",
               "toggleGroupEnabled",
             ].map((method) => [
               method,
@@ -192,6 +217,7 @@ export function routerModule(
                     | "selectDestination"
                     | "cycleDestination"
                     | "take"
+                    | "selectSalvo"
                     | "toggleGroupEnabled",
                   input,
                 );
@@ -444,6 +470,7 @@ export function routerModule(
           started = true;
           await legacy.start();
           await groupController.start();
+          await salvoStore?.start();
           pageRuntime?.start();
           unsubscribeGroups = groupController.runtime.subscribe(emitFeedback);
           unsubscribePublic = manager.subscribe(() => {
@@ -538,6 +565,9 @@ export function routerModule(
             groupController,
             context.scope.connectionId,
             query,
+            salvoStore === null
+              ? []
+              : (await salvoStore.read()).value.salvos,
           );
         },
         async subscribeFeedback(subscriptions) {
@@ -608,10 +638,40 @@ export function routerModule(
                   zoom: view.zoom,
                   automaticTake: view.automaticTake,
                   view: view.view,
+                  tab: salvoStore === null ? "routes" : view.tab,
+                  salvos: salvoStore !== null,
                 });
+              }
+              case "salvos":
+              case "edit-salvos":
+              case "recall-salvo": {
+                if (salvoStore === null)
+                  throw new Error("This router has no salvos");
+                if (input.commandId === "salvos")
+                  return json(await salvoStore.read(execution.signal));
+                if (input.commandId === "recall-salvo") {
+                  const { salvoId } = z
+                    .strictObject({ salvoId: z.uuid() })
+                    .parse(input.value);
+                  await recallSavedSalvo(salvoId, execution.signal);
+                  return null;
+                }
+                try {
+                  return json(
+                    await salvoStore.edit(
+                      SalvoEditsSchema.parse(input.value),
+                      execution.signal,
+                    ),
+                  );
+                } catch (error) {
+                  // The page shows this in its fading message and puts the edit back.
+                  if (error instanceof SalvoEditError) throw new Error(error.message);
+                  throw error;
+                }
               }
               case "set-zoom":
               case "set-view":
+              case "set-tab":
               case "set-automatic-take": {
                 const change: Record<string, ModuleJsonValue> =
                   input.commandId === "set-zoom"
@@ -629,7 +689,9 @@ export function routerModule(
                       }
                     : input.commandId === "set-view"
                       ? { view: RouterPageViewSchema.parse(input.value) }
-                      : { automaticTake: z.boolean().parse(input.value) };
+                      : input.commandId === "set-tab"
+                        ? { tab: RouterPageTabSchema.parse(input.value) }
+                        : { automaticTake: z.boolean().parse(input.value) };
                 for (let attempt = 0; attempt < 3; attempt++) {
                   const current = await documents.read(
                     "router-view",
@@ -686,6 +748,7 @@ export function routerModule(
           unsubscribePublic();
           unsubscribeFeedback();
           pageRuntime?.stop();
+          await salvoStore?.stop();
           await groupController.stop();
           await legacy.dispose();
         },
@@ -694,26 +757,37 @@ export function routerModule(
   };
 }
 
+/** How routes show: "routes" is the Spreadsheet, kept under its older name in saved data. */
 const RouterPageViewSchema = z.enum(["patch", "routes"]);
+/** What the page shows: live routes, or saved salvos (Ross). */
+const RouterPageTabSchema = z.enum(["routes", "salvos"]);
 
 /** Router page preferences; Automatic Take here is the page's own, not the Button Matrix's. */
 export function routerViewPreferences(value: unknown): {
   readonly zoom: number;
   readonly automaticTake: boolean;
   readonly view: "patch" | "routes";
+  readonly tab: "routes" | "salvos";
 } {
   const view = z
     .object({
       zoom: z.number().catch(100),
       automaticTake: z.boolean().catch(false),
       view: RouterPageViewSchema.catch("patch"),
+      tab: RouterPageTabSchema.catch("routes"),
     })
-    .catch({ zoom: 100, automaticTake: false, view: "patch" as const })
+    .catch({
+      zoom: 100,
+      automaticTake: false,
+      view: "patch" as const,
+      tab: "routes" as const,
+    })
     .parse(value ?? {});
   return {
     zoom: view.zoom,
     automaticTake: view.automaticTake,
     view: view.view,
+    tab: view.tab,
   };
 }
 

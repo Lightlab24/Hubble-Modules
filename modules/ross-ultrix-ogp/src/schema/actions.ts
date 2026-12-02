@@ -132,3 +132,15 @@ export const RossRefreshNamesActionDefinitionSchema = z
     type: z.literal('ross-swp08.refresh-names'),
   })
   .readonly()
+
+/** A saved Hubble salvo, by identity or typed name, in a routing group. */
+export const RossRecallSalvoActionDefinitionSchema = z
+  .strictObject({
+    ...RossActionCommonShape,
+    type: z.literal('ross-ultrix-ogp.recall-salvo'),
+    groupId: RossActionGroupIdSchema.nullable(),
+    salvo: z.string().trim().min(1).max(128),
+    drivesTally: z.boolean(),
+    feedbackColor: RgbHexSchema.default(DEFAULT_FEEDBACK_COLOR),
+  })
+  .readonly()
