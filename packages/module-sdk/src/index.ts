@@ -105,6 +105,7 @@ import {
   ModuleFieldsSchema as FieldsSchema,
   moduleFieldsRequireV2,
   moduleFieldsAllowEmptyNumbers,
+  moduleFieldsUseBlankNumbers,
   moduleFieldsUseSliders,
   moduleFieldsUseControls,
   moduleFieldDefault,
@@ -893,6 +894,29 @@ export const ModuleManifestSchema = z
         code: "custom",
         path: ["host"],
         message: "Slider fields require module-sliders-v1",
+      });
+    if (
+      fieldSets.some(moduleFieldsUseBlankNumbers) &&
+      !features.includes("module-number-blank-v1")
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["host"],
+        message:
+          "A number field that says what empty means requires module-number-blank-v1",
+      });
+    // Rejected rather than ignored: only the settings form draws the empty box.
+    if (
+      fieldSets.some(
+        (fields) =>
+          fields !== manifest.settings && moduleFieldsUseBlankNumbers(fields),
+      )
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["host"],
+        message:
+          "A number field can say what empty means in settings fields only",
       });
     // Rejected rather than ignored: these are Matrix cells, which edit as typed numbers.
     if (

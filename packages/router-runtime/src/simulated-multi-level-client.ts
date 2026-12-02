@@ -23,8 +23,10 @@ const EMPTY = Object.freeze([]) as readonly never[]
 const QUARTZ_LEVEL_LETTERS = 'VABCDEFGHIJKLMNOPQRSTUWXYZ'
 /** Quartz reports a destination locked from any panel as owner 255. */
 const QUARTZ_LOCKED = 255
-/** The stand-in Ultrix's sources and destinations when Sources or Destinations to load is blank. */
+/** The stand-in Ultrix's sources and destinations when Sources or Destinations to load is Max. */
 const SIMULATED_ULTRIX_SIZE = 152
+/** The largest size setting, which the settings form shows as Max. */
+const WHOLE_ROUTER_SIZE = 65_536
 
 /**
  * A simulated Ultrix or Quartz, sized by Sources, Destinations and Levels. Every
@@ -59,10 +61,16 @@ export class SimulatedMultiLevelRouterClient implements MultiLevelRouterManagedC
     options: SimulatedRouterOptions = {},
   ) {
     const quartz = definition.type === 'evertz-quartz'
-    // A blank size on a real Ultrix means every source it reports. The stand-in has no size of
-    // its own, so it takes the 152 by 152 of a mid-size frame.
-    this.sourceCount = definition.sourceLimit ?? SIMULATED_ULTRIX_SIZE
-    this.destinationCount = definition.destinationLimit ?? SIMULATED_ULTRIX_SIZE
+    // No size, or Max, on a real Ultrix means every source it reports. The stand-in has no size
+    // of its own, so it takes the 152 by 152 of a mid-size frame.
+    const wholeRouter = (limit: number | undefined) =>
+      !quartz && (limit === undefined || limit === WHOLE_ROUTER_SIZE)
+    this.sourceCount = wholeRouter(definition.sourceLimit)
+      ? SIMULATED_ULTRIX_SIZE
+      : (definition.sourceLimit as number)
+    this.destinationCount = wholeRouter(definition.destinationLimit)
+      ? SIMULATED_ULTRIX_SIZE
+      : (definition.destinationLimit as number)
     this.levelCount = definition.levels
     assertAddress(this.sourceCount, 65_536, 'Simulated router sources')
     assertAddress(this.destinationCount, 65_536, 'Simulated router destinations')

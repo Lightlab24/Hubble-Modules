@@ -1,42 +1,75 @@
 import { expect, it } from "vitest";
 import { validateModuleFields } from "@hubble/module-sdk";
 import { multiLevelScopeLabel } from "../src/frontend/connection-view.js";
-import { routerSettings } from "../src/manifest.js";
+import { routerSettings, withRouterInterface } from "../src/manifest.js";
 
 const field = (type: Parameters<typeof routerSettings>[0], id: string) =>
   routerSettings(type).find((item) => item.id === id);
 
-it("says that an Ultrix size above the router's loads the whole router", () => {
+it("draws an Ultrix's whole-router size as an empty box reading Max", () => {
   for (const [id, kind] of [
-    ["sourceLimit", "sources"],
-    ["destinationLimit", "destinations"],
+    ["sourceLimit", "source"],
+    ["destinationLimit", "destination"],
   ] as const)
-    expect(field("ross-ultrix-ogp", id)).toMatchObject({
+    expect(field("ross-ultrix-ogp", id)).toEqual({
+      id,
+      label: kind === "source" ? "Sources to load" : "Destinations to load",
       type: "number",
-      default: 152,
+      default: 65536,
       required: true,
+      integer: true,
       min: 1,
       max: 65536,
-      description: `A number above what the router has loads all its ${kind}, virtual ones included`,
+      description: `Blank uses every ${kind} the router has, virtual ones included`,
+      blank: { value: 65536, label: "Max" },
     });
   expect(field("ross-ultrix-ogp", "levels")).toMatchObject({
     default: 17,
     required: true,
   });
   const settings = routerSettings("ross-ultrix-ogp");
-  // The largest size is a valid setting: it loads whatever the router has.
-  expect(() =>
-    validateModuleFields(settings, {
-      simulated: false,
-      host: "10.20.70.50",
-      port: 5254,
-      sourceLimit: 65536,
-      destinationLimit: 65536,
-      levels: 17,
-      requestTimeoutMs: 1000,
-      reconnectDelayMs: 2000,
-    }),
-  ).not.toThrow();
+  const saved = {
+    simulated: false,
+    host: "10.20.70.50",
+    port: 5254,
+    levels: 17,
+    requestTimeoutMs: 1000,
+    reconnectDelayMs: 2000,
+  };
+  // Max, and a connection saved with the old 152 or any smaller size, are all valid.
+  for (const size of [65536, 152, 1])
+    expect(() =>
+      validateModuleFields(settings, {
+        ...saved,
+        sourceLimit: size,
+        destinationLimit: size,
+      }),
+    ).not.toThrow();
+});
+
+it("needs a Hubble that draws the empty box, for Ross only", () => {
+  const features = (type: Parameters<typeof routerSettings>[0]) => {
+    const manifest = withRouterInterface(type, {
+      formatVersion: 1,
+      apiVersion: 1,
+      host: { minimumVersion: "2.0.0", requiredFeatures: [] },
+      configVersion: 1,
+      capabilities: [],
+      settings: [],
+      actions: [],
+      feedback: [],
+    } as never);
+    return "requiredFeatures" in manifest.host
+      ? (manifest.host.requiredFeatures ?? [])
+      : [];
+  };
+  expect(features("ross-ultrix-ogp")).toContain("module-number-blank-v1");
+  for (const type of [
+    "evertz-quartz",
+    "blackmagic-videohub",
+    "aja-kumo",
+  ] as const)
+    expect(features(type)).not.toContain("module-number-blank-v1");
 });
 
 it("keeps a Quartz on set sizes with no note, because it does not report its own", () => {

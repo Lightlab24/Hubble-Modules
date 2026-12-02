@@ -1,6 +1,6 @@
 # Ross Ultrix OGP
 
-Official module `hubble-ross-ultrix-ogp`, version **1.3.1**, using stable Hubble module API **1**.
+Official module `hubble-ross-ultrix-ogp`, version **1.4.0**, using stable Hubble module API **1**.
 Ross Ultrix OGP JSON subscriptions and confirmed crosspoints.
 
 From version **1.3.0** the Router page is live in every HubDash window at once. That needs a Hubble with module windows
@@ -10,20 +10,24 @@ Routes tabs and saves neither the open view nor the zoom, so the whole page open
 
 ## Sources and destinations to load
 
-From version **1.3.1** the module reads the router's source and destination lists whole, one request each, so it
-knows how many the router has, virtual ones included.
+The module reads the router's source and destination lists whole, one request each, so it knows how many the router
+has, virtual ones included, and never loads more than that. Each connection sizes itself from its own router.
 
-- **A number above what the router has** loads the whole router. 65536, the largest, always does.
+- **Blank, shown as `Max`,** loads the whole router. A new connection starts this way. From version **1.4.0** the
+  settings draw the largest size, 65536, as an empty box reading Max, which needs a Hubble with host feature
+  `module-number-blank-v1` (2.4.0 beta 7); a Hubble without it refuses 1.4.0 and keeps 1.3.1, where the same size shows
+  as the number 65536.
 - **A smaller number** loads only that many, counted from 1. The Router page then shows the router's total beside the
   range, such as `Sources 1–152 of 2998`.
+- **A number above what the router has** loads the whole router.
 
-Earlier versions asked for each entry on its own, and an Ultrix never answers a request for an entry past its last
-one, so a size above the router's stopped the connection with `Ultrix OGP value request timed out`. A large router at
-its exact size stopped the same way, because thousands of single requests took longer than the request timeout.
+Versions before **1.3.1** asked for each entry on its own, and an Ultrix never answers a request for an entry past its
+last one, so a size above the router's stopped the connection with `Ultrix OGP value request timed out`. A large
+router at its exact size stopped the same way, because thousands of single requests took longer than the request
+timeout.
 
-The module also accepts a connection with no size, which loads the whole router, and a simulated Ultrix with no size
-has 152 sources and 152 destinations. Hubble does not save a Ross connection without a size yet, so the settings
-still need a number.
+A connection saved by an earlier version keeps the number it was saved with, 152 unless it was changed. Clear both
+fields to load the whole router. A simulated Ultrix set to Max has 152 sources and 152 destinations.
 
 Checked read-only on December 2, 2026 against an Ultrix reporting 2998 sources, 487 destinations and 17 levels: no
 size, 152, 2998, 3000, 5000 and 65536 all connected, and all but 152 loaded 2998 sources and 487 destinations. Version

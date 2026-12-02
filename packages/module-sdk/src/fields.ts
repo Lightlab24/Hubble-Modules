@@ -31,6 +31,15 @@ export const ModuleFieldSegmentedSchema = z.strictObject({});
 export const ModuleFieldStepperSchema = z.strictObject({
   step: z.number().min(0.000001),
 });
+/**
+ * What an empty number box means. The box is drawn empty, with `label` in grey, while the saved
+ * number is `value`; emptying the box saves `value`. A limit can show "Max" this way while still
+ * saving a number. Settings fields only. Requires module-number-blank-v1.
+ */
+export const ModuleFieldBlankSchema = z.strictObject({
+  value: z.number(),
+  label: z.string().trim().min(1).max(40),
+});
 /** Checks a text field as HH:MM:SS:FF timecode. Requires module-controls-v1. */
 export const ModuleFieldTimecodeSchema = z.strictObject({
   frameRate: z.enum(MODULE_TIMECODE_FRAME_RATES),
@@ -96,6 +105,7 @@ export type ModuleField = BaseField &
         integer?: boolean | undefined;
         slider?: z.infer<typeof ModuleFieldSliderSchema> | undefined;
         stepper?: z.infer<typeof ModuleFieldStepperSchema> | undefined;
+        blank?: z.infer<typeof ModuleFieldBlankSchema> | undefined;
       }
     | {
         type: "boolean";
@@ -156,6 +166,7 @@ function fieldSchema(depth: number): z.ZodType<ModuleField> {
         integer: z.boolean().optional(),
         slider: ModuleFieldSliderSchema.optional(),
         stepper: ModuleFieldStepperSchema.optional(),
+        blank: ModuleFieldBlankSchema.optional(),
       }),
       z.strictObject({
         ...Base,
@@ -273,6 +284,10 @@ export const ModuleFieldsSchema = z
           const issue = moduleStepperFieldIssue(field, field.stepper);
           if (issue) problem(issue);
         }
+        if (field.type === "number" && field.blank) {
+          const issue = moduleBlankFieldIssue(field, field.blank);
+          if (issue) problem(issue);
+        }
         if (
           field.type === "choice" &&
           field.segmented &&
@@ -378,6 +393,36 @@ function moduleStepperFieldIssue(
   if (!onSliderGrid(initial, min, stepper.step))
     return "Stepper default must be whole steps from min";
   return undefined;
+}
+function moduleBlankFieldIssue(
+  field: Extract<ModuleField, { type: "number" }>,
+  blank: z.infer<typeof ModuleFieldBlankSchema>,
+): string | undefined {
+  if (field.slider || field.stepper)
+    return "A slider or stepper has no empty box to give a meaning";
+  if (field.default === null)
+    return "A number field that can be saved empty cannot also say what empty means";
+  if (
+    (field.min !== undefined && blank.value < field.min) ||
+    (field.max !== undefined && blank.value > field.max) ||
+    (field.integer && !Number.isInteger(blank.value))
+  )
+    return "The number an empty box saves must be one the field allows";
+  return undefined;
+}
+/** Number fields that say what an empty box means. Drawn by module-number-blank-v1. */
+export function moduleFieldsUseBlankNumbers(
+  fields: readonly ModuleField[],
+): boolean {
+  return fields.some((field) =>
+    field.type === "number"
+      ? field.blank !== undefined
+      : field.type === "object"
+        ? moduleFieldsUseBlankNumbers(field.fields)
+        : field.type === "array"
+          ? moduleFieldsUseBlankNumbers([field.item])
+          : false,
+  );
 }
 /** Fields drawn by module-controls-v1: switch, segmented, stepper or timecode. */
 export function moduleFieldsUseControls(

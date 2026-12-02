@@ -4,6 +4,12 @@ import { routerMatrix, routerLabels, type RouterType } from "./matrix.js";
 import { directRouteAction } from "./public-api.js";
 import { ROUTER_PAGE_PARTS } from "./page-contract.js";
 
+/**
+ * The largest size a router setting takes. An Ultrix loads no more than it has, so this size
+ * means the whole router, and the settings form draws it as an empty box reading Max.
+ */
+export const WHOLE_ROUTER_SIZE = 65_536;
+
 /** Device-address and timing settings that a simulated router doesn't use. */
 const hiddenWhenSimulated = {
   visibleWhen: [{ field: "simulated", equals: true, negate: true }],
@@ -13,11 +19,20 @@ export function routerSettings(type: RouterType): ModuleField[] {
   const automaticDimensions =
     type === "blackmagic-videohub" || type === "aja-kumo";
   // An Ultrix says how many sources and destinations it has, virtual ones included, and never
-  // loads more than that.
-  const wholeRouter = (kind: "sources" | "destinations") =>
-    type === "ross-ultrix-ogp"
-      ? `A number above what the router has loads all its ${kind}, virtual ones included`
-      : undefined;
+  // loads more than that. Its largest size is drawn as an empty box reading Max.
+  const wholeRouter = type === "ross-ultrix-ogp";
+  const wholeRouterSize = (kind: "source" | "destination"): ModuleField => ({
+    id: `${kind}Limit`,
+    label: kind === "source" ? "Sources to load" : "Destinations to load",
+    type: "number",
+    default: WHOLE_ROUTER_SIZE,
+    required: true,
+    integer: true,
+    min: 1,
+    max: WHOLE_ROUTER_SIZE,
+    description: `Blank uses every ${kind} the router has, virtual ones included`,
+    blank: { value: WHOLE_ROUTER_SIZE, label: "Max" },
+  });
   const number = (
     id: string,
     label: string,
@@ -73,26 +88,26 @@ export function routerSettings(type: RouterType): ModuleField[] {
       ),
       ...hiddenWhenSimulated,
     },
-    number(
-      "sourceLimit",
-      "Sources to load",
-      automaticDimensions ? null : type === "evertz-quartz" ? 32 : 152,
-      1,
-      type === "aja-kumo" ? 64 : 65536,
-      automaticDimensions
-        ? "Blank uses every detected input"
-        : wholeRouter("sources"),
-    ),
-    number(
-      "destinationLimit",
-      "Destinations to load",
-      automaticDimensions ? null : type === "evertz-quartz" ? 32 : 152,
-      1,
-      type === "aja-kumo" ? 64 : 65536,
-      automaticDimensions
-        ? "Blank uses every detected output"
-        : wholeRouter("destinations"),
-    ),
+    wholeRouter
+      ? wholeRouterSize("source")
+      : number(
+          "sourceLimit",
+          "Sources to load",
+          automaticDimensions ? null : 32,
+          1,
+          type === "aja-kumo" ? 64 : 65536,
+          automaticDimensions ? "Blank uses every detected input" : undefined,
+        ),
+    wholeRouter
+      ? wholeRouterSize("destination")
+      : number(
+          "destinationLimit",
+          "Destinations to load",
+          automaticDimensions ? null : 32,
+          1,
+          type === "aja-kumo" ? 64 : 65536,
+          automaticDimensions ? "Blank uses every detected output" : undefined,
+        ),
     ...(type === "evertz-quartz"
       ? [
           {
@@ -231,6 +246,8 @@ export function withRouterInterface(
           "module-settings-v1",
           "module-exchange-v1",
           "module-presentation-v1",
+          // Sources and Destinations to load show Max for the whole router.
+          ...(type === "ross-ultrix-ogp" ? ["module-number-blank-v1"] : []),
         ]),
       ],
     },

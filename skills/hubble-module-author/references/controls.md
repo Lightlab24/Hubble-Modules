@@ -53,6 +53,30 @@ settings: [
   the first frames of each minute except every tenth. An optional field may be empty.
   The same check is exported as `moduleTimecodeIssue` from `@hubble/module-sdk/timecode`.
 
+## An empty number box that means something
+
+A settings `number` field can say what an empty box means with `blank`. Hubble draws the box
+empty, with the label in grey, while the saved value is the number given, and emptying the
+box saves that number. Use it for a limit whose largest value means "all of it", so the
+operator sees `Max` and not a number such as 65536.
+
+```ts
+settings: [
+  { id: "sourceLimit", label: "Sources to load", type: "number", required: true,
+    default: 65536, min: 1, max: 65536, integer: true,
+    blank: { value: 65536, label: "Max" },
+    description: "Blank uses every source the router has" },
+],
+```
+
+- Requires `module-number-blank-v1`. A Hubble without it refuses the package, so keep
+  the field a plain number in a version meant for older Hubbles.
+- `value` must be a number the field allows, and `label` is at most 40 characters.
+- Settings fields only. It cannot be combined with `slider`, `stepper` or a `null`
+  default, which already saves an empty box as no value.
+- The saved value stays a number, so the module reads `value` and treats it as it always
+  did. Nothing needs migrating.
+
 The stored value is the field's plain type, so adding an option to an existing field
 needs no data migration. Hubble shows each change at once and calls the owning form
 once per flip, press or valid entry. A control on a setting saves like any other

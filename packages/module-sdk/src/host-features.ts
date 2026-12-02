@@ -207,6 +207,13 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "matrix.md",
     "An optional number may default to null and stay empty instead of becoming zero.",
   ),
+  feature(
+    "module-number-blank-v1",
+    "2.4.0-beta.7",
+    "settings",
+    "controls.md",
+    "A settings number may say what an empty box means, such as Max, while a number is still saved.",
+  ),
 
   // Button Matrix columns
   feature(

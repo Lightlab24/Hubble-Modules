@@ -37,8 +37,12 @@ it('saves blank Sources and Destinations to load, which mean every one the route
   expect(() => ConnectionDefinitionSchema.parse({ ...saved, destinationLimit: 65_537 })).toThrow()
 })
 
-it('gives a simulated Ultrix with blank sizes 152 sources and destinations', async () => {
-  const { sourceLimit: _sources, destinationLimit: _destinations, ...blank } = saved
+it.each([
+  ['no size', {}],
+  ['Max', { sourceLimit: 65_536, destinationLimit: 65_536 }],
+])('gives a simulated Ultrix set to %s 152 sources and destinations', async (_label, sizes) => {
+  const { sourceLimit: _sources, destinationLimit: _destinations, ...unsized } = saved
+  const blank = { ...unsized, ...sizes }
   const manager = new RossUltrixOgpConnectionManager(() => {
     throw new Error('A simulated router must not create a network client')
   })
