@@ -208,7 +208,8 @@ export class Projects {
         if (keepOpen) { await this.store(current, await this.liveSnapshot(live.plan, signal), signal); current.modified = now(); }
         load += 1;
         await this.place(snapshot, { id: entry.id, load }, live.plan.savedDevices, signal);
-        if (entry.store) await this.unstore(entry, signal);
+        // The copy it was opened from stays in its store until the project is next stored. Hubble's own Undo can put
+        // an older plan back, and whatever project that plan belongs to, every other project is still there to open.
         openId = entry.id; placed = true;
       };
       switch (operation) {
@@ -312,5 +313,5 @@ function counts(plan: Plan) {
 /** Cameras a project holds: those on a controller that aren't copies REMI made, and those still waiting for one. */
 export function countCameras(plan: Plan): number {
   const waiting = object(object(object(plan.uiState).privateContent).remiView).unassigned;
-  return plan.cameras.filter(row => !row.remi && !row.foreign && !/^cyan\s*-\s*imported$/i.test(String(row.modelLabel ?? row.model ?? '').trim())).length + (Array.isArray(waiting) ? waiting.length : 0);
+  return plan.cameras.filter(row => !row.remi && !row.foreign && !row.leftBehind && !/^cyan\s*-\s*imported$/i.test(String(row.modelLabel ?? row.model ?? '').trim())).length + (Array.isArray(waiting) ? waiting.length : 0);
 }

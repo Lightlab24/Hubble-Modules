@@ -7660,6 +7660,9 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     { step: 'name', tab: 'devices', at: () => sheetLine(deviceHead('name')), title: 'Name', what: 'The name your crew uses. Keys, lists and the REMI Matrix all show it.', todo: 'Click a name and type over it.' },
     { step: 'name', tab: 'devices', at: () => sheetLine(deviceHead('status'), deviceHead('base')), title: 'Status and Base IP', what: 'Online or Offline, read from the controller. Click an IP to open the controller’s own page in Safari. Refresh all, top right, reads every controller again.' },
     { step: 'name', tab: 'devices', at: () => sheetLine(deviceGroupHead('lan'), deviceGroupHead('wan')), title: 'LAN and WAN', what: 'The controller’s network addresses. A change waits in Pending sends until you send it.' },
+    { step: 'name', tab: 'devices', at: () => dropdownFor(root.querySelector('[data-role="project"]')), title: 'Project',
+      what: 'The setup this page is showing: its Devices, cameras, REMI Matrix, Defaults and Master RCP. Everything you change is saved into it. Each show can have its own: choose New project here, and switch between them here or on the Projects tab. Opening a project sends nothing. Whatever its controllers hold differently waits in Pending sends.',
+      todo: 'Nothing to do for one show. For another show, choose New project.' },
     { step: 'name', tab: 'devices', at: () => dropdownFor(root.querySelector('[data-role="master-rcp"]')), title: 'Master RCP',
       what: 'The one RCP or Gateway your show runs from. A key whose Cyanview Controller is Master RCP goes to it, and a camera whose Source is Master RCP sits on it. Change it here and both follow. Nothing is picked for you, and it can be one that isn’t here yet.',
       todo: 'Pick your master.' },
@@ -8071,7 +8074,11 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
       const from = moduleBridge.base;
       moduleBridge.accept(fresh.plan, fresh.revision);
       if (fresh.plan) adoptSavedPlan(from, fresh.plan);
-    } catch { again = 2000; }
+    } catch (error) {
+      again = 2000;
+      // The saved plan is another project's: one was opened elsewhere, or Hubble's Undo put an older plan back.
+      if (moduleBridge.isProjectChanged?.(error)) void reloadOpenProject();
+    }
     finally {
       followReading = false;
       if (savedPlanRevision !== moduleBridge.revision) scheduleFollow(again);
@@ -8188,6 +8195,14 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
   const openProject = () => projectList.projects.find(project => project.current) ?? null;
   const projectById = id => projectList.projects.find(project => project.id === id) ?? null;
   const projectCounts = project => project.devices + (project.devices === 1 ? ' device' : ' devices') + ' · ' + project.cameras + (project.cameras === 1 ? ' camera' : ' cameras');
+  // What the list says of the open project is read off the page, so it follows every edit without asking the worker.
+  function countOpenProject() {
+    const open = openProject();
+    if (!open) return;
+    open.devices = devices.length + blankDeviceList().length;
+    open.cameras = cameras.filter(camera => !importedCamera(camera) && !camera.foreign && !camera.leftBehind).length;
+    open.master = masterName();
+  }
   const projectControl = document.createElement('div');
   projectControl.className = 'hc-send-control hc-project-control';
   projectControl.innerHTML = '<span class="hc-muted">Project</span><select data-role="project" aria-label="Project"></select>';
@@ -8203,6 +8218,7 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     const tab = root.querySelector('.hc-tabs [data-tab="projects"]');
     if (tab) { tab.hidden = !usable; const count = tab.querySelector('.hc-tab-count'); if (count && count.textContent !== String(projectList.projects.length)) count.textContent = String(projectList.projects.length); }
     if (!usable) return;
+    countOpenProject();
     const open = openProject();
     const markup = '<optgroup label="Projects">' + projectList.projects.map(project => '<option value="' + esc(project.id) + '" data-note="' + esc(projectCounts(project)) + '">' + esc(project.name) + '</option>').join('') + '</optgroup>' +
       '<optgroup label="" data-separator><option value="__new">New project…</option>' + (open ? '<option value="__duplicate">Duplicate ' + esc(open.name) + '</option>' : '') + '<option value="__manage">Manage projects</option></optgroup>';
@@ -8251,6 +8267,7 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
         const place = splitUiState(uiStateSnapshot()).view;
         const plan = await moduleBridge.read();
         try { applyCameraControlState(await moduleBridge.controlState()); } catch { /* The next state brings it. */ }
+        if (!projectBusy) try { takeProjectList(await moduleBridge.projects({ op: 'list' })); } catch { /* The worker's next state brings it. */ }
         closeDropdown();
         $('modal-layer').hidden = true;
         $('drawer').hidden = true;
@@ -8299,6 +8316,9 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     for (const d of devices) if (d.projectOpened) { autoReads.add(d.id); any = true; }
     if (any) scheduleAutoRead(150);
   }
+  // The header and the Projects tab follow the devices and cameras as they change.
+  const syncSummaryBeforeProjects = syncSummary;
+  syncSummary = function() { syncSummaryBeforeProjects(); if (projectList.projects.length) paintProjects(); };
   const preferBaseAddressesBeforeProjects = preferBaseAddresses;
   preferBaseAddresses = function() { preferBaseAddressesBeforeProjects(); readOpenedControllers(); };
 
@@ -8443,7 +8463,7 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
   };
   let projectsMarkup = '';
   function renderProjects() {
-    if (!projectsPanel) return;
+    if (!projectsPanel || projectsPanel.hidden) return;
     const open = openProject(), count = projectList.projects.length;
     const summary = count + (count === 1 ? ' project' : ' projects') + (open ? ' · ' + open.name + ' is open' : '');
     const quiet = value => '<td class="hc-project-plain' + (value.quiet ? ' hc-project-quiet' : '') + '">' + esc(value.text) + '</td>';

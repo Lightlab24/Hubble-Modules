@@ -14,6 +14,14 @@
   const openProject = () => projectList.projects.find(project => project.current) ?? null;
   const projectById = id => projectList.projects.find(project => project.id === id) ?? null;
   const projectCounts = project => project.devices + (project.devices === 1 ? ' device' : ' devices') + ' · ' + project.cameras + (project.cameras === 1 ? ' camera' : ' cameras');
+  // What the list says of the open project is read off the page, so it follows every edit without asking the worker.
+  function countOpenProject() {
+    const open = openProject();
+    if (!open) return;
+    open.devices = devices.length + blankDeviceList().length;
+    open.cameras = cameras.filter(camera => !importedCamera(camera) && !camera.foreign && !camera.leftBehind).length;
+    open.master = masterName();
+  }
   const projectControl = document.createElement('div');
   projectControl.className = 'hc-send-control hc-project-control';
   projectControl.innerHTML = '<span class="hc-muted">Project</span><select data-role="project" aria-label="Project"></select>';
@@ -29,6 +37,7 @@
     const tab = root.querySelector('.hc-tabs [data-tab="projects"]');
     if (tab) { tab.hidden = !usable; const count = tab.querySelector('.hc-tab-count'); if (count && count.textContent !== String(projectList.projects.length)) count.textContent = String(projectList.projects.length); }
     if (!usable) return;
+    countOpenProject();
     const open = openProject();
     const markup = '<optgroup label="Projects">' + projectList.projects.map(project => '<option value="' + esc(project.id) + '" data-note="' + esc(projectCounts(project)) + '">' + esc(project.name) + '</option>').join('') + '</optgroup>' +
       '<optgroup label="" data-separator><option value="__new">New project…</option>' + (open ? '<option value="__duplicate">Duplicate ' + esc(open.name) + '</option>' : '') + '<option value="__manage">Manage projects</option></optgroup>';
@@ -77,6 +86,7 @@
         const place = splitUiState(uiStateSnapshot()).view;
         const plan = await moduleBridge.read();
         try { applyCameraControlState(await moduleBridge.controlState()); } catch { /* The next state brings it. */ }
+        if (!projectBusy) try { takeProjectList(await moduleBridge.projects({ op: 'list' })); } catch { /* The worker's next state brings it. */ }
         closeDropdown();
         $('modal-layer').hidden = true;
         $('drawer').hidden = true;
@@ -125,6 +135,9 @@
     for (const d of devices) if (d.projectOpened) { autoReads.add(d.id); any = true; }
     if (any) scheduleAutoRead(150);
   }
+  // The header and the Projects tab follow the devices and cameras as they change.
+  const syncSummaryBeforeProjects = syncSummary;
+  syncSummary = function() { syncSummaryBeforeProjects(); if (projectList.projects.length) paintProjects(); };
   const preferBaseAddressesBeforeProjects = preferBaseAddresses;
   preferBaseAddresses = function() { preferBaseAddressesBeforeProjects(); readOpenedControllers(); };
 
@@ -269,7 +282,7 @@
   };
   let projectsMarkup = '';
   function renderProjects() {
-    if (!projectsPanel) return;
+    if (!projectsPanel || projectsPanel.hidden) return;
     const open = openProject(), count = projectList.projects.length;
     const summary = count + (count === 1 ? ' project' : ' projects') + (open ? ' · ' + open.name + ' is open' : '');
     const quiet = value => '<td class="hc-project-plain' + (value.quiet ? ' hc-project-quiet' : '') + '">' + esc(value.text) + '</td>';

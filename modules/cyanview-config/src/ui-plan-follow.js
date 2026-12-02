@@ -96,7 +96,11 @@
       const from = moduleBridge.base;
       moduleBridge.accept(fresh.plan, fresh.revision);
       if (fresh.plan) adoptSavedPlan(from, fresh.plan);
-    } catch { again = 2000; }
+    } catch (error) {
+      again = 2000;
+      // The saved plan is another project's: one was opened elsewhere, or Hubble's Undo put an older plan back.
+      if (moduleBridge.isProjectChanged?.(error)) void reloadOpenProject();
+    }
     finally {
       followReading = false;
       if (savedPlanRevision !== moduleBridge.revision) scheduleFollow(again);

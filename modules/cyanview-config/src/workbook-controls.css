@@ -592,9 +592,13 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 #cyanview-design .hc-project-choice b { display: block; color: var(--hc-strong); font-size: 13px; font-weight: 500; }
 #cyanview-design .hc-project-choice span span { color: var(--hc-secondary); font-size: 11.5px; }
 #cyanview-design .hc-project-note { margin: 0; color: var(--hc-secondary); font-size: 11.5px; }
-/* In a narrow window the picker stands beside the title without its label, and both header lists are narrower, so the header stays on one line. */
-#cyanview-design .hc-master-control .hc-dropdown .hc-dropdown-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* In a narrow window the header has no room for another list, so the picker sits under the title, where the page's
+   subtitle was, and the header stays on one line as it did before projects. */
 @media (max-width: 1400px) {
+  #cyanview-design .hc-module-header { position: relative; }
+  #cyanview-design .hc-module-header:has(.hc-project-control:not([hidden])) .hc-module-title p { visibility: hidden; height: 20px; margin-top: 3px; }
+  #cyanview-design .hc-project-control { position: absolute; left: 12px; top: 45px; margin: 0; }
   #cyanview-design .hc-project-control > .hc-muted { display: none; }
-  #cyanview-design .hc-project-control .hc-dropdown, #cyanview-design .hc-master-control .hc-dropdown { min-width: 100px; max-width: 118px; }
+  #cyanview-design .hc-project-control .hc-dropdown { min-width: 0; max-width: 136px; height: 22px; min-height: 0; padding: 0 6px; gap: 4px; border-color: transparent; background: transparent; font-size: 11.5px; color: var(--hc-text); }
+  #cyanview-design .hc-project-control .hc-dropdown:hover, #cyanview-design .hc-project-control .hc-dropdown[aria-expanded="true"] { border-color: var(--hc-line); background: var(--hc-hover); }
 }

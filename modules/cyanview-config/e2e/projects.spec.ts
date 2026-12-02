@@ -90,13 +90,23 @@ test('the setup that was there is Project 1, and the picker is in the header of 
   expect(await sent(request)).toBe(0);
 });
 
-test('the header stays on one line with the Project picker in it', async ({ page, request }) => {
+test('in a narrow window the picker sits under the title, and the header stays on one line', async ({ page, request }) => {
   await page.setViewportSize({ width: 1300, height: 900 });
-  const f = await open(page, request);
+  // Simulated adds its own mark to the header, which is as full as the header gets.
+  await request.post('/__reset', { data: { simulated: true, sample: false } });
+  await page.goto('/');
+  const f = ui(page);
   await expect(picker(f)).toHaveText('Project 1');
-  const tops = await f.locator('.hc-module-header > *').evaluateAll(items => items.filter(item => (item as HTMLElement).offsetParent !== null).map(item => Math.round(item.getBoundingClientRect().top + item.getBoundingClientRect().height / 2)));
-  expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(12);
-  expect(await f.locator('.hc-module-header').evaluate(header => header.scrollWidth <= header.clientWidth + 1)).toBe(true);
+  const title = (await f.locator('.hc-module-title h2').boundingBox())!, pick = (await picker(f).boundingBox())!;
+  expect(pick.y).toBeGreaterThanOrEqual(title.y + title.height - 1);
+  expect(Math.abs(pick.x + 6 - title.x)).toBeLessThan(3);
+  // Everything else is on one line: the Setup tour button, last in the header, is level with the Master RCP.
+  const master = (await f.getByRole('button', { name: 'Master RCP', exact: true }).boundingBox())!, tour = (await f.locator('.cv-setup-tour-toggle').boundingBox())!;
+  expect(Math.abs((tour.y + tour.height / 2) - (master.y + master.height / 2))).toBeLessThan(6);
+  await page.screenshot({ path: 'artifacts/projects-shots/narrow.png' });
+  // It still opens and lists the projects.
+  await picker(f).click();
+  await expect(list(f).getByRole('option', { name: 'Manage projects' })).toBeVisible();
 });
 
 test('a new empty project opens with nothing in it and sends nothing, and the first one comes back whole', async ({ page, request }) => {
@@ -405,4 +415,38 @@ test('a controller that is off when its project opens is compared with it when i
   await expect(cell(camera, 'sync')).toHaveText('Pending');
   expect(await camerasOn(request, RIO)).toEqual(['Tight']);
   await expect.poll(async () => (await savedPlan(request)).devices.some((device: { projectOpened?: boolean }) => device.projectOpened)).toBe(false);
+});
+
+test('in Auto send too, opening a project sends nothing', async ({ page, request }) => {
+  const f = await open(page, request);
+  await f.locator('[data-action="send-mode"][data-mode="Auto send"]').click();
+  await settled(request);
+  await newProject(f, 'Arena Show', 'A copy of');
+  await showSetup(f);
+  // Auto send is part of the project, so the copy has it and a typed name goes out by itself.
+  await typeCell(page, cameraRows(f).first(), 'name', 'Tight');
+  await expect.poll(() => camerasOn(request, RIO)).toEqual(['Tight']);
+  await settled(request);
+  const before = await sent(request);
+  await pick(f, 'Project 1');
+  await expect(picker(f)).toHaveText('Project 1');
+  const camera = cameraRows(f).first();
+  await expect(nameOf(camera)).toHaveValue('Wide');
+  await expect(cell(camera, 'sync')).toHaveText('Pending');
+  // Long enough for an automatic send to have gone, had there been one.
+  await page.waitForTimeout(1200);
+  expect(await sent(request)).toBe(before);
+  expect(await camerasOn(request, RIO)).toEqual(['Tight']);
+});
+
+test('the open project’s devices and cameras are counted as they change', async ({ page, request }) => {
+  const f = await open(page, request);
+  await showSetup(f);
+  await setup(f).locator('[data-count-step="1"]').click();
+  await expect(cameraRows(f)).toHaveCount(2);
+  await picker(f).click();
+  await expect(list(f).getByRole('option').first()).toHaveText('Project 13 devices · 2 cameras');
+  await page.keyboard.press('Escape');
+  await showProjects(f);
+  await expect(projectRows(f).first().locator('td').nth(3)).toHaveText('2');
 });

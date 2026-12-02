@@ -58,14 +58,25 @@ A LAN address change rewrites the address the controller already has, in place: 
 - **Takeover:** the real controller takes a blank one over by its IP typed on the row, or with **Use as** beside Add after Discover. It gets the blank device's number, name and LAN IP, the cameras that were waiting and the REMI set ahead, all as ordinary changes in Pending sends. Cameras it already holds are asked about first: Cancel, Keep them (listed under Not set up by Hubble) or Clear them. `plan.aliases` records which controller each blank device became, so a key set up on the blank device still finds it.
 - A small link beside each RIO or RCP on Camera Configuration and the REMI Matrix opens that controller's own page, as Base IP does on Devices.
 
+## Projects
+
+A project is one whole Cyanview setup: its Devices, Camera Configuration, REMI Matrix, Defaults, Master RCP, the devices that aren't here yet and the Camera Control ticks. Saved devices, the lists a controller gave and the Button Matrix are shared by every project. The **Project** picker in the page header switches between projects on every tab and offers **New project…**, **Duplicate** and **Manage projects**. The **Projects** tab lists them: **Open**, rename by typing over a name, **Duplicate**, **Clear** (the open project only) and **Delete**. Clear and Delete ask first, and **Undo** on that tab puts the project back while the module keeps running.
+
+- The open project is the saved plan itself, as it was before projects, so every edit is saved into the open project as it is made. A setup from before 0.5.0 is the first project, called Project 1.
+- A module may declare 64 documents and Cyanview used 60, so the projects that aren't open are kept compressed in three documents (`projects-1` to `projects-3`) with a fourth (`projects`) listing them, for up to 48 projects. Simulated keeps its own list.
+- **Opening a project sends nothing.** The worker stores the open project, puts the other in place of the plan and marks each of its controllers. The first read of a marked controller compares it with the project instead of taking it as the truth: a camera setting, LAN address or REMI copy the project wants and the controller doesn't hold becomes a pending change, a camera the controller no longer has is one to add again, and a camera the project doesn't know is listed under **Not set up by Hubble**. Everything waits in Pending sends until Send, in Auto send too. A controller that is off stays marked until it is next read. WAN settings are not compared: the controller's are shown.
+- **New project** starts with nothing, with the same devices and no cameras, or as a copy. All three keep the Defaults.
+- Every open window follows: when one opens a project, the others read it and draw it on the tab they are on. A page still holding the project that was open before is refused when it saves, so an edit can't land in the wrong project.
+- A key set to a controller by name finds it only in a project that has that controller. A key set to **Master RCP** follows the open project's master.
+
 ## Setup tour
 
 **Setup tour** in the page header walks through this page in the order Cyanview is set up. Each stop dims the page around one part, rings it, and points at it with a short arrow and its name. A panel fixed at the bottom of the page says what that part is for and, where there is something to do, what to do there. **Exit tour**, **Back** and **Next** sit on the panel's bottom edge, in the same place on every stop, so the mouse never has to follow them. Next moves on whether or not the stop was done, and Esc leaves; → and ← move between stops while the panel has focus. The tour opens each stop's tab itself, and the page stays usable under it: the ringed control can be used without leaving the tour.
 
-The 28 stops follow seven steps:
+The 29 stops follow seven steps:
 
 - **Find your controllers:** Discover (the network list, discovery method and Discover, with Saved devices and the New device row in its text), then Not here yet, for devices set up ahead of the equipment.
-- **Name your controllers:** Name, Status and Base IP, LAN and WAN, then the Master RCP and Auto add cameras to master in the page header.
+- **Name your controllers:** Name, Status and Base IP, LAN and WAN, then the Project picker, the Master RCP and Auto add cameras to master in the page header.
 - **Add your cameras:** a stop of its own for the move to Camera Configuration (still on Devices, with the Camera Configuration tab rung), then Number of cameras, the camera details from name to password, Source type, Source, and Camera Control Enabled, the ticks the group actions act on. A sheet that hides that column has Columns rung instead, with a word on turning it back on.
 - **Send to the controllers:** Pending sends, Send mode.
 - **Share cameras with REMI:** the move to REMI Matrix, then Master RCP and REMI to, which is optional.
