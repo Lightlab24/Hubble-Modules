@@ -10,6 +10,9 @@
   let blankKnown = false;
   function blankDeviceList() { return blankDevices ?? []; }
   function blankDevice(id) { return typeof id === 'string' && id.startsWith('blank-') ? blankDeviceList().find(blank => blank.id === id) ?? null : null; }
+  // The controller each blank device became, so a key set up on the blank one still finds it (model.ts).
+  var deviceAliases = {};
+  function savedAliases() { return deviceAliases && Object.keys(deviceAliases).length ? { ...deviceAliases } : undefined; }
   function savedBlankDevices() { return blankKnown ? blankDeviceList().map(blank => ({ id: blank.id, kind: blank.kind, number: blank.number, name: blank.name, lan: blank.lan })) : undefined; }
   const blankCameras = id => cameras.filter(camera => camera.device === '' && camera.blankDevice === id);
   // The blank device a camera is waiting on, if it still exists.
@@ -17,16 +20,17 @@
   function restoreBlankDevices(plan) {
     const saved = plan?.blankDevices;
     blankKnown = Array.isArray(saved);
+    deviceAliases = plan?.aliases && typeof plan.aliases === 'object' && !Array.isArray(plan.aliases) ? { ...plan.aliases } : {};
     blankDevices = blankKnown ? saved.filter(row => typeof row?.id === 'string' && row.id.startsWith('blank-') && deviceKinds.includes(row.kind)).map(row => ({ id: row.id, kind: row.kind, number: Number(row.number) || 1, name: String(row.name ?? ''), lan: String(row.lan ?? '') })) : [];
   }
   const restoreSavedListsBeforeBlank = restoreSavedLists;
   restoreSavedLists = function(plan) { restoreSavedListsBeforeBlank(plan); restoreBlankDevices(plan); };
   const snapshotPlanBeforeBlank = snapshotPlan;
-  snapshotPlan = function(uiState) { const list = savedBlankDevices(); return { ...snapshotPlanBeforeBlank(uiState), ...(list ? { blankDevices: list } : {}) }; };
+  snapshotPlan = function(uiState) { const list = savedBlankDevices(), aliases = savedAliases(); return { ...snapshotPlanBeforeBlank(uiState), ...(list ? { blankDevices: list } : {}), ...(aliases ? { aliases } : {}) }; };
   // Another copy's saved list is drawn into this one unless this copy has changed its own since the plan it held.
   function adoptSavedBlankDevices(from, to) {
-    const of = plan => JSON.stringify(Array.isArray(plan?.blankDevices) ? plan.blankDevices : []);
-    if (of(from) === of(to) || from && JSON.stringify(savedBlankDevices() ?? []) !== of(from)) return;
+    const of = plan => JSON.stringify([Array.isArray(plan?.blankDevices) ? plan.blankDevices : [], plan?.aliases ?? {}]);
+    if (of(from) === of(to) || from && JSON.stringify([savedBlankDevices() ?? [], savedAliases() ?? {}]) !== of(from)) return;
     restoreBlankDevices(to);
   }
 
@@ -57,7 +61,7 @@
     return '<tr class="hc-device-blank-row" data-device-row="' + id + '" data-device-blank="' + esc(blank.kind) + '">' + columns.map(column => {
       switch (column.id) {
         case 'row': return cell(column, '<input class="hc-cell-input hc-mono hc-device-position" data-device-cell="' + id + ':row" value="' + blank.number + '" inputmode="numeric" maxlength="3" aria-label="' + esc('Number of ' + blank.name) + '" spellcheck="false" autocomplete="off">');
-        case 'name': return cell(column, '<input class="hc-cell-input hc-device-name" data-device-cell="' + id + ':name" value="' + esc(blank.name) + '" aria-label="' + esc('Device name for the ' + (kindSingular[blank.kind] ?? blank.kind) + ' that isn’t here yet, ' + blank.name) + '" maxlength="160">');
+        case 'name': return '<td data-device-column="name">' + '<input class="hc-cell-input hc-device-name" data-device-cell="' + id + ':name" value="' + esc(blank.name) + '" aria-label="' + esc('Device name for the ' + (kindSingular[blank.kind] ?? blank.kind) + ' that isn’t here yet, ' + blank.name) + '" maxlength="160">' + (masterBlank() === blank ? '<span class="hc-master-mark" data-master-mark>Master</span>' : '') + '</td>';
         case 'remove': return cell(column, '<button type="button" class="hc-row-remove-button" data-action="remove-blank-device" data-id="' + id + '" aria-label="' + esc('Remove ' + blank.name + ' from this list') + '" data-tip="' + esc('Remove ' + blank.name + '. It isn’t here yet, so nothing is deleted anywhere.') + '">' + icon('trash-2') + '</button>');
         case 'type': return cell(column, quiet(blank.kind));
         case 'serial': return cell(column, '<span class="hc-mono hc-muted">—</span>');
@@ -190,8 +194,11 @@
   // The real controller gets the blank one's number, name and LAN IP, and its cameras get it as their Source.
   function finishTakeOver(blank, d) {
     const waiting = blankCameras(blank.id), label = kindSingular[blank.kind] ?? blank.kind;
+    const wasMaster = masterBlank() === blank;
     removeBlankDevice(blank);
     for (const camera of waiting) delete camera.blankDevice;
+    // Keys set up on the blank device find the real one from now on.
+    deviceAliases = { ...deviceAliases, [blank.id]: d.id };
     const other = numberTaken(d, blank.number);
     if (other) toast(label + ' ' + blank.number + ' is already ' + other.name + ', so ' + d.serial + ' keeps number ' + d.number + '.');
     else d.number = blank.number;
@@ -204,6 +211,8 @@
     // The LAN IP goes in as an address change, which waits in Pending sends like any other.
     if (blank.lan && plainAddress(deviceNetwork(d).lan[0]?.planned) !== plainAddress(blank.lan)) commitDeviceCellBeforeBlank(d.id, 'lan1', blank.lan);
     if (waiting.length) editCameraRoutes(waiting.map(camera => ({ rowId: camera.id, columnId: 'source', value: d.id })), new Map(cameras.map(camera => [camera.id, camera])), true);
+    // The master was waiting for this one: it is the master now, and the cameras that follow it take it as their Source.
+    if (wasMaster) setMaster(d.id, masterMoves(d.id));
     toast(d.serial + ' is now ' + d.name + '.' + (waiting.length || blank.lan ? ' What it needs waits in Pending sends.' : ''));
   }
   function settleTakeover(answer) {

@@ -10,6 +10,9 @@
   // Asked from sheets set up before this file runs, so it answers none until there is a master to look for.
   function masterController() { return masterRcp && masterRcp.id ? masterCandidates().find(d => d.id === masterRcp.id) ?? null : null; }
   function isMasterController(id) { return !!id && masterController()?.id === id; }
+  // The master can be an RCP or Gateway that isn't here yet. Cameras that follow it wait until the real one arrives.
+  function masterBlank() { const blank = masterRcp && masterRcp.id ? blankDevice(masterRcp.id) : null; return blank && ['RCP', 'Gateway'].includes(blank.kind) ? blank : null; }
+  const masterName = () => masterController()?.name ?? masterBlank()?.name ?? '';
   function savedMaster() { return masterKnown ? { id: masterRcp.id, autoAdd: masterRcp.autoAdd } : undefined; }
   const masterControl = document.createElement('div');
   masterControl.className = 'hc-send-control hc-master-control';
@@ -24,9 +27,12 @@
     const markup = '<option value="">Not set</option>' + kinds.map(([kind, label]) => {
       const list = candidates.filter(d => kindOf(d) === kind);
       return list.length ? '<optgroup label="' + label + '">' + list.map(d => '<option value="' + esc(d.id) + '">' + esc(d.name || d.serial) + '</option>').join('') + '</optgroup>' : '';
-    }).join('');
+    }).join('') + (() => {
+      const waiting = blankDeviceList().filter(blank => ['RCP', 'Gateway'].includes(blank.kind)).sort((a, b) => kindRank(a.kind) - kindRank(b.kind) || a.number - b.number);
+      return waiting.length ? '<optgroup label="Not here yet">' + waiting.map(blank => '<option value="' + esc(blank.id) + '">' + esc(blank.name) + '</option>').join('') + '</optgroup>' : '';
+    })();
     if (markup !== masterOptions) { masterSelect.innerHTML = markup; masterOptions = markup; }
-    const value = masterController()?.id ?? '';
+    const value = masterController()?.id ?? masterBlank()?.id ?? '';
     if (masterSelect.value !== value) masterSelect.value = value;
     paintDropdown(masterSelect);
     if (masterAuto.checked !== masterAutoAdds()) masterAuto.checked = masterAutoAdds();
@@ -37,11 +43,11 @@
   const workingCameras = () => cameras.filter(camera => !importedCamera(camera) && !camera.removeStaged && !camera.deleting);
   // What a new master takes over from the old one: the cameras whose Source is Master RCP, and the cameras that were
   // sent on to the master automatically. A Master RCP chosen for a camera by hand stays as it is.
-  function masterMoves(from) {
+  function masterMoves(next) {
     const working = workingCameras();
     return {
-      followers: working.filter(camera => camera.followMaster === true && (camera.device === '' || camera.device === from)),
-      sent: from ? working.filter(camera => camera.masterAuto === true && masterOf(wantedRoute(camera), camera.remiMaster) === from) : [],
+      followers: working.filter(camera => camera.followMaster === true && camera.device !== next && !cameraBlankDevice(camera)),
+      sent: working.filter(camera => camera.masterAuto === true && camera.device !== '' && wantedRoute(camera).source !== next && masterOf(wantedRoute(camera), camera.remiMaster) !== next),
     };
   }
   // Cameras added to the master: one with no controller gets the master as its Source, and one on a RIO or its own
@@ -58,11 +64,11 @@
   function setMaster(next, moving) {
     masterRcp = { ...masterRcp, id: next };
     masterKnown = true;
-    const edits = next ? [
+    const edits = device(next) ? [
       ...moving.followers.map(camera => ({ rowId: camera.id, columnId: 'source', value: MASTER_SOURCE })),
       ...moving.sent.map(camera => ({ rowId: camera.id, columnId: 'remiMaster', value: next, auto: true })),
     ] : [];
-    if (next && masterAutoAdds()) for (const edit of autoAddEdits()) if (!edits.some(item => item.rowId === edit.rowId && item.columnId === edit.columnId)) edits.push(edit);
+    if (device(next) && masterAutoAdds()) for (const edit of autoAddEdits()) if (!edits.some(item => item.rowId === edit.rowId && item.columnId === edit.columnId)) edits.push(edit);
     // The Devices sheet marks the master's row and Camera Configuration names it, so both are drawn again with the choice.
     renderLans();
     renderCameras();
@@ -85,12 +91,15 @@
     $('modal-layer').querySelector('[data-action="confirm-master-change"]').focus();
   }
   masterSelect.addEventListener('change', () => {
-    const from = masterController()?.id ?? '', next = masterSelect.value;
+    const from = masterController()?.id ?? masterBlank()?.id ?? '', next = masterSelect.value;
     if (next === from) return;
-    const moving = masterMoves(from);
-    // Only a change from one master to another moves anything from somewhere, so only that asks.
-    if (from && next && moving.followers.length + moving.sent.length) { masterSelect.value = from; reviewMasterChange(from, next, moving); return; }
+    const moving = device(next) ? masterMoves(next) : { followers: [], sent: [] };
+    // Only a change from one master that is here to another moves cameras between controllers, so only that asks.
+    const leaving = [...moving.followers, ...moving.sent].filter(camera => camera.device !== '');
+    if (device(from) && device(next) && leaving.length) { masterSelect.value = from; reviewMasterChange(from, next, moving); return; }
     setMaster(next, moving);
+    // One that isn't here yet takes nothing now: the cameras that follow the master move to it when it arrives.
+    if (blankDevice(next) && workingCameras().some(camera => camera.followMaster === true && camera.device !== '')) toast(blankDevice(next).name + ' isn’t here yet. Cameras on the master move to it when it arrives.');
   });
   masterAuto.addEventListener('change', () => {
     masterRcp = { ...masterRcp, autoAdd: masterAuto.checked };
@@ -104,7 +113,7 @@
     if (!button) return;
     const from = masterController()?.id ?? '', next = button.dataset.master;
     $('modal-layer').hidden = true;
-    if (device(next) && next !== from) setMaster(next, masterMoves(from));
+    if (device(next) && next !== from) setMaster(next, masterMoves(next));
   });
   // The list follows the Devices list: a renamed, added or removed controller shows at once.
   const renderLansBeforeMaster = renderLans;

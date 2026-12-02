@@ -423,3 +423,46 @@ test('a blank RCP, RIO or Gateway is added from the New device row, with the nex
   await expect(cell(camera, 'source')).toHaveText('Truck RCP');
   await expect(sourceType(camera)).toHaveText('RCP');
 });
+
+test('the Master RCP can be one that isn’t here yet: cameras on the master wait for it, and it is the master once the real RCP takes it over', async ({ page, request }) => {
+  const f = await open(page, request, { remi: true, reachAll: true });
+  // The rig's first RCP is taken off the list, so it is an RCP Hubble doesn't have yet, and a blank RCP stands in for it.
+  await deviceRow(f, FIRST).locator('[data-action="remove-device"]').click();
+  await expect(deviceRow(f, FIRST)).toHaveCount(0);
+  await f.getByRole('button', { name: 'Add a device that isn’t here yet', exact: true }).click();
+  await f.getByRole('listbox', { name: 'Add a device that isn’t here yet' }).getByRole('option', { name: 'RCP', exact: true }).click();
+  await page.keyboard.type('Show Master');
+  await page.keyboard.press('Enter');
+  await expect(deviceCell(blankRows(f).first(), 'name')).toHaveValue('Show Master');
+  // It is offered as the master under Not here yet, and its row says Master.
+  const picker = f.getByRole('button', { name: 'Master RCP', exact: true });
+  await picker.click();
+  await expect(f.getByRole('listbox', { name: 'Master RCP' }).getByRole('option')).toHaveText(['Not set', 'Downstream RCP', 'Show Master']);
+  await f.getByRole('listbox', { name: 'Master RCP' }).getByRole('option', { name: 'Show Master', exact: true }).click();
+  await expect(picker).toHaveText('Show Master');
+  await expect(blankRows(f).first().locator('[data-master-mark]')).toHaveText('Master');
+  const blankId = await blankRows(f).first().getAttribute('data-device-row');
+  await expect.poll(async () => (await savedPlan(request)).master).toEqual({ id: blankId, autoAdd: false });
+  // A camera on Master RCP waits for it, naming it.
+  await showSetup(f);
+  const camera = await addCamera(f), id = await camera.getAttribute('data-id');
+  await setType(f, camera, 'Master RCP');
+  await expect(cell(camera, 'source')).toHaveText('Master RCP · Show Master');
+  expect(await camerasOn(request, FIRST)).toEqual([]);
+  // The real RCP arrives and takes the blank one over: it is the master, and the camera has it as its Source.
+  await showDevices(f);
+  const base = deviceCell(blankRows(f).first(), 'base');
+  await base.fill('10.192.1.20');
+  await base.press('Enter');
+  await expect(deviceRow(f, FIRST)).toHaveCount(1);
+  await expect(deviceCell(deviceRow(f, FIRST), 'name')).toHaveValue('Show Master');
+  await expect(picker).toHaveText('Show Master');
+  await expect(deviceRow(f, FIRST).locator('[data-master-mark]')).toHaveText('Master');
+  await expect.poll(async () => (await savedPlan(request)).master).toEqual({ id: FIRST, autoAdd: false });
+  // A key set up on the blank RCP still finds it.
+  await expect.poll(async () => (await savedPlan(request)).aliases).toEqual({ [blankId!]: FIRST });
+  await showSetup(f);
+  const moved = setup(f).locator('tbody tr[data-id="' + id + '"]');
+  await expect(cell(moved, 'source')).toHaveText('Master RCP · Show Master');
+  await expect(cell(moved, 'source').locator('button.hc-controller-open')).toHaveCount(1);
+});

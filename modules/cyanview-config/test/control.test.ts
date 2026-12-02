@@ -235,6 +235,28 @@ test('the saved Master RCP survives a save and a read, an RCP or Gateway can be 
   } finally { await s.close(); }
 });
 
+test('a key set up on a blank device goes to the controller that took it over, and Master RCP follows a blank master the same way', async () => {
+  const s = await fleet({ second: { Serial: 'CY-RCP-1-20', Name: 'RCP' }, secondPanel: true });
+  try {
+    const press = (controllerId: string) => s.f.instance.execute('select-camera', { controllerId, cameraNumber: 1 }, s.f.execution());
+    const sent = (index: number) => s.networks[index]!.commands.map(command => command.value);
+    // The second RCP took over a blank RCP, which had been named as the master while it was still blank.
+    s.plan.aliases = { 'blank-rcp-9': s.ids[1]! };
+    s.plan.master = { id: 'blank-rcp-9', autoAdd: false };
+    await s.save();
+    assert.equal((await press('blank-rcp-9')).status, 'success');
+    assert.deepEqual([sent(0), sent(1)], [[], ['1']], 'The key still holds the blank id and reaches the real RCP');
+    assert.equal((await press(MASTER_RCP)).status, 'success');
+    assert.deepEqual([sent(0), sent(1)], [[], ['1', '1']]);
+    assert.equal(masterDevice((await s.f.repository.read(s.f.signal)).plan)?.id, s.ids[1]);
+    // Its cell names the controller it became.
+    await s.f.instance.subscribeFeedback!([{ id: 'camera-control', fields: { actionId: 'key', actionColumnId: 'column-one', values: { enabled: true, actionType: 'select-camera',
+      'module.controllerId': 'blank-rcp-9', 'module.cameraNumber': 1, 'module.feedbackEnabled': true, 'module.feedbackColor': '#333333 | #00FF00' } } }], { signal: s.f.signal });
+    const label = () => object(object(object(s.f.feedback.filter(item => object(object(item).fields).actionId === 'key').at(-1)).appearance).cells)['module.controllerId']?.label;
+    await eventually(() => typeof label() === 'string' && label().includes('CY-RCP-1-20'));
+  } finally { await s.close(); }
+});
+
 test('a press goes over MQTT alone and opens no connection to read the controller first', async () => {
   const s = await fleet();
   try {

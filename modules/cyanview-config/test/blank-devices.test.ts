@@ -17,9 +17,21 @@ test('blank devices survive a save and a read beside a plan with no controllers,
     const saved = (await f.repository.read(f.signal)).plan;
     assert.deepEqual(saved.blankDevices, [blank, { id: 'blank-rcp-1', kind: 'RCP', number: 1, name: 'RCP 1', lan: '' }]);
     assert.deepEqual(saved.devices, [], 'A blank device is never a controller');
-    // The key lists offer Master RCP and no blank device: there is nothing to press a key on yet.
-    const controllers = await f.instance.discoverChoices!({ version: 2, provider: 'control-controllers', draft: {}, search: '', cursor: null, limit: 128, requestRevision: 1 }, { signal: f.signal });
-    assert.deepEqual(controllers.choices.map(choice => choice.id), ['master-rcp']);
+    // The key lists offer Master RCP and then each blank device, marked as not here yet, so keys can be set up ahead.
+    const query = async (provider: string, draft = {}) => (await f.instance.discoverChoices!({ version: 2, provider, draft, search: '', cursor: null, limit: 128, requestRevision: 1 }, { signal: f.signal })).choices;
+    assert.deepEqual(await query('control-controllers'), [{ id: 'master-rcp', label: 'Master RCP · not set' }, { id: blank.id, label: 'Cam 3 · not here yet' }, { id: 'blank-rcp-1', label: 'RCP 1 · not here yet' }]);
+    // Select camera needs a panel, so a blank RIO isn't offered for it.
+    assert.deepEqual((await query('control-rcps')).map(choice => choice.id), ['master-rcp', 'blank-rcp-1']);
+    // A key on one refuses with the device's name, and one on a blank master says the master isn't here yet.
+    const press = (controllerId: string) => f.instance.execute('enable-all-cameras', { controllerId }, f.execution());
+    const refused = await press(blank.id);
+    assert.equal(refused.status, 'failure');
+    assert.match(String((refused as { message?: string }).message), /Cam 3 isn’t here yet/);
+    const saved2 = await f.repository.read(f.signal);
+    await f.call('save-plan', { revision: saved2.revision, plan: { ...saved2.plan, master: { id: 'blank-rcp-1', autoAdd: false } } });
+    assert.equal((await query('control-controllers'))[0]!.label, 'Master RCP · RCP 1 (not here yet)');
+    const waiting = await press('master-rcp');
+    assert.match(String((waiting as { message?: string }).message), /RCP 1, the Master RCP, isn’t here yet/);
   } finally { await f.instance.dispose(); }
 });
 
@@ -32,4 +44,9 @@ test('a blank device that is not one is refused', () => {
   ]) assert.throws(() => validatePlan({ ...empty(), blankDevices: [wrong] }), /Invalid blank devices/, JSON.stringify(wrong));
   assert.throws(() => validatePlan({ ...empty(), blankDevices: [blank, blank] }), /Invalid blank devices/, 'Two with one id');
   assert.throws(() => validatePlan({ ...empty(), blankDevices: Array.from({ length: 129 }, (_, index) => ({ ...blank, id: 'blank-rio-' + index })) }), /Invalid blank devices/);
+});
+
+test('aliases are kept with the plan, and one that is not a blank id is refused', () => {
+  assert.deepEqual(validatePlan({ ...empty(), aliases: { 'blank-rio-7f3c': 'CY-RIO-1-10' } }).aliases, { 'blank-rio-7f3c': 'CY-RIO-1-10' });
+  for (const wrong of [{ 'CY-RIO-1-10': 'CY-RIO-1-10' }, { 'blank-rio-1': 7 }, { 'blank-rio-1': 'has spaces' }, ['blank-rio-1']]) assert.throws(() => validatePlan({ ...empty(), aliases: wrong }), /Invalid device aliases/, JSON.stringify(wrong));
 });

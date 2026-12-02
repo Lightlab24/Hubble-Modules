@@ -17,8 +17,10 @@ export type RecordValue = Record<string, any>;
  * blankDevices: RCPs and RIOs planned for a show before the equipment is there. Each has a kind, a number, a name
  * and the LAN IP it will get, and no serial or address. Only the page uses them: nothing here connects to one, and a
  * camera waiting on one is kept with the cameras that have no controller. A real controller takes one over later.
+ * aliases: the controller each blank device became, by the blank device's id. A key set up on a blank device keeps
+ * that id, so this is how it finds the controller afterwards.
  */
-export type Plan = { formatVersion: 1; devices: RecordValue[]; cameras: RecordValue[]; lans: RecordValue[]; uiState: RecordValue | null; cameraLogins?: RecordValue[]; savedDevices?: RecordValue[]; defaults?: CyanviewDefaults; master?: MasterRcp; blankDevices?: BlankDevice[] };
+export type Plan = { formatVersion: 1; devices: RecordValue[]; cameras: RecordValue[]; lans: RecordValue[]; uiState: RecordValue | null; cameraLogins?: RecordValue[]; savedDevices?: RecordValue[]; defaults?: CyanviewDefaults; master?: MasterRcp; blankDevices?: BlankDevice[]; aliases?: Record<string, string> };
 export type BlankDevice = { id: string; kind: 'RCP' | 'RIO' | 'Gateway'; number: number; name: string; lan: string };
 export const blankDeviceCapacity = 128;
 export type MasterRcp = { id: string; autoAdd: boolean };
@@ -68,6 +70,16 @@ function validateBlankDevices(value: unknown): BlankDevice[] | undefined {
   if (new Set(rows.map(row => row.id)).size !== rows.length) throw new Error('Invalid blank devices');
   return rows;
 }
+function validateAliases(value: unknown): Record<string, string> | undefined {
+  if (value === undefined || value === null) return undefined;
+  const entries = Object.entries(object(value));
+  if (Array.isArray(value) || entries.length > 512 || entries.some(([from, to]) => !/^blank-[A-Za-z0-9-]{1,80}$/.test(from) || typeof to !== 'string' || !/^[A-Za-z0-9_.:-]{1,160}$/.test(to))) throw new Error('Invalid device aliases');
+  return Object.fromEntries(entries) as Record<string, string>;
+}
+/** The id a key's controller means now: the controller a blank device became, or the id itself. */
+export const aliased = (plan: Pick<Plan, 'aliases'>, id: unknown) => typeof id === 'string' && plan.aliases?.[id] ? plan.aliases[id]! : id;
+/** A device that isn't here yet, by its id. */
+export const blankDeviceOf = (plan: Pick<Plan, 'blankDevices'>, id: unknown) => typeof id === 'string' ? plan.blankDevices?.find(blank => blank.id === id) : undefined;
 export const emptyPlan = (): Plan => ({ formatVersion: 1, devices: [], cameras: [], lans: [], uiState: null });
 export const object = (value: unknown): RecordValue => value && typeof value === 'object' && !Array.isArray(value) ? value as RecordValue : {};
 export const json = (value: unknown): ModuleJsonValue => JSON.parse(JSON.stringify(value));
@@ -76,7 +88,7 @@ export const controlDevice = (device: RecordValue) => ['RCP', 'RIO', 'Gateway'].
 /** Select camera changes the active camera on an RCP panel, which an RCP or a Gateway reports. */
 export const selectsCamera = (device: RecordValue) => ['RCP', 'Gateway'].includes(device.kind);
 /** The controller the project's Master RCP names, when it is still in the list and is an RCP or Gateway. */
-export const masterDevice = (plan: Pick<Plan, 'devices' | 'master'>) => plan.master?.id ? plan.devices.find(device => device.id === plan.master!.id && selectsCamera(device)) : undefined;
+export const masterDevice = (plan: Pick<Plan, 'devices' | 'master' | 'aliases'>) => plan.master?.id ? plan.devices.find(device => device.id === aliased(plan, plan.master!.id) && selectsCamera(device)) : undefined;
 /** A controller's name and serial, or the serial alone while the name is still the serial it was added with. */
 export const controllerLabel = (device: RecordValue) => {
   const serial = String(device.serial ?? ''), name = String(device.name ?? '').trim();
@@ -106,9 +118,9 @@ export function validatePlan(value: unknown): Plan {
   if ([...data.cameras, ...data.lans].some(row => !ids.has(row.device))) throw new Error('A row refers to an unknown controller');
   for (const device of data.devices) if (!validIp(device.address || device.base || '')) throw new Error('A controller has an invalid address');
   if (JSON.stringify(data).length > 2_000_000) throw new Error('Configuration exceeds the module storage budget');
-  const cameraLogins = validateCameraLogins(data.cameraLogins), savedDevices = validateSavedDevices(data.savedDevices), defaults = validateDefaults(data.defaults), master = validateMaster(data.master), blankDevices = validateBlankDevices(data.blankDevices);
+  const cameraLogins = validateCameraLogins(data.cameraLogins), savedDevices = validateSavedDevices(data.savedDevices), defaults = validateDefaults(data.defaults), master = validateMaster(data.master), blankDevices = validateBlankDevices(data.blankDevices), aliases = validateAliases(data.aliases);
   // json() drops a key left undefined, so defaults that weren't given stay out.
-  return json({ ...data, uiState: data.uiState ?? null, ...(cameraLogins ? { cameraLogins } : {}), ...(savedDevices ? { savedDevices } : {}), defaults, master, blankDevices }) as unknown as Plan;
+  return json({ ...data, uiState: data.uiState ?? null, ...(cameraLogins ? { cameraLogins } : {}), ...(savedDevices ? { savedDevices } : {}), defaults, master, blankDevices, aliases }) as unknown as Plan;
 }
 export function stripEphemeral(row: RecordValue): RecordValue {
   const { jobs, ...saved } = row;
