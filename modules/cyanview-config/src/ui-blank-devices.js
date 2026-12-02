@@ -258,10 +258,20 @@
   });
 
   // ----- Source type on Camera Configuration -----
-  // RIO or RCP gives the camera one of its own, numbered after it: the one on Devices with that number if there is one,
-  // otherwise a blank one made for it. Master RCP puts the camera on the project's master.
+  // A switch between RIO and RCP. Either gives the camera one of its own, numbered after it: the one on Devices with
+  // that number if there is one, otherwise a blank one made for it. With neither lit the camera has none of its own
+  // and is on whatever Source says, which is the project's Master RCP unless another controller is chosen there.
+  // Clicking the side that is lit turns it off. It was a list of Master RCP, RIO and RCP until 0.5.0.
   const sourceTypeNames = { master: 'Master RCP', RIO: 'RIO', RCP: 'RCP', Gateway: 'Gateway' };
-  const sourceTypeLabel = type => type ? sourceTypeNames[type] ?? type : 'Choose type';
+  const sourceTypeLabel = type => type ? sourceTypeNames[type] ?? type : '';
+  const sourceTypeText = type => type === 'RIO' || type === 'RCP' ? type : '';
+  function sourceTypeSwitch(camera, shown) {
+    const why = shown.locked, lit = sourceTypeText(shown.value), other = shown.value === 'Gateway' ? 'on a Gateway' : 'neither';
+    const tip = type => lit === type ? 'Click to take the camera off its ' + type + '. Its Source becomes the Master RCP.' : 'Give this camera ' + (type === 'RIO' ? 'a RIO' : 'an RCP') + ' of its own, numbered after it.';
+    const side = type => '<button type="button" tabindex="-1" data-action="source-type" data-source-type="' + type + '" data-field="sourceType" data-row="' + esc(camera.id) + '" aria-pressed="' + String(lit === type) + '"' +
+      (why ? ' disabled' : ' data-tip="' + esc(tip(type)) + '"') + '>' + type + '</button>';
+    return '<span class="hc-segment hc-source-type-switch' + (why ? ' hc-locked' : '') + '" role="group" aria-label="' + esc('Source type for camera ' + camera.number + ' · ' + (lit || other)) + '"' + (why ? ' title="' + esc(why) + '"' : '') + '>' + side('RIO') + side('RCP') + '</span>';
+  }
   // The device a camera is on, here or not yet.
   function cameraOwnDevice(camera) { return cameraBlankDevice(camera) ?? device(wantedRoute(camera).source) ?? null; }
   const ownDeviceKind = own => own ? (blankDeviceList().includes(own) ? own.kind : kindOf(own)) : '';
@@ -273,14 +283,24 @@
   }
   function sourceTypeChoices(camera) {
     const type = cameraSourceType(camera), offered = ['master', 'RIO', 'RCP'];
-    return [...offered, ...(type && !offered.includes(type) ? [type] : [])].map(value => ({ value, label: sourceTypeLabel(value) }));
+    return [...offered, ...(type && !offered.includes(type) ? [type] : [])].map(value => ({ value, label: sourceTypeNames[value] ?? value }));
   }
+  // What a typed or pasted cell means. Emptying the cell, or the words for the master, turn the switch off.
   function sourceTypeTarget(text) {
     if (['rio'].includes(text)) return 'RIO';
     if (['rcp'].includes(text)) return 'RCP';
-    if (['master', 'master rcp', 'none', ''].includes(text)) return 'master';
+    if (['master', 'master rcp', 'none', 'neither', 'off', ''].includes(text)) return 'master';
     return text === 'gateway' ? 'Gateway' : undefined;
   }
+  root.addEventListener('click', event => {
+    const button = event.target.closest?.('button[data-action="source-type"]');
+    if (!button || button.disabled) return;
+    const camera = cameras.find(row => row.id === button.dataset.row);
+    if (!camera) return;
+    // The side that is lit turns off; the other side turns on. Either goes the way a typed cell does, so Undo covers it.
+    const type = button.getAttribute('aria-pressed') === 'true' ? 'Master RCP' : button.dataset.sourceType;
+    editCameraRoutes([{ rowId: camera.id, columnId: 'sourceType', value: type }], new Map(cameras.map(row => [row.id, row])), true);
+  });
   // Takes the camera off a blank device, and removes the device if that leaves it with no camera.
   function leaveBlankDevice(camera) {
     const blank = cameraBlankDevice(camera);

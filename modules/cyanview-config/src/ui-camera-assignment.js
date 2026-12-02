@@ -295,14 +295,18 @@
     const shown = assignmentDisplay(camera, field, sheetId), why = shown.locked || shown.readOnly, title = why ? ' title="' + esc(why) + '"' : '';
     if (shown.circle) return '<span data-hubble-boolean data-field="' + esc(field) + '" data-row="' + esc(camera.id) + '"' + title + '></span>';
     if (shown.master) return '<span class="hc-route-master"' + title + '>Master</span>';
+    // Source type is a switch between RIO and RCP (ui-blank-devices.js).
+    if (field === 'sourceType') return sourceTypeSwitch(camera, shown);
     // Source and Master RCP name a controller, so each carries the link to that controller's page.
     const opener = (field === 'remiMaster' || field === 'source') && shown.value ? controllerOpener(shown.opens ?? shown.value) : '';
-    if ((field === 'remiMaster' || field === 'source' || field === 'sourceType') && !shown.locked && !shown.readOnly) return '<button type="button" tabindex="-1" class="hc-cell-input hc-choice-cell' + (shown.none ? ' hc-route-none' : '') + '" data-row="' + esc(camera.id) + '" data-field="' + field + '" data-camera-choice value="' + esc(shown.value) + '" aria-label="' + esc(assignmentLabel(field) + ' for camera ' + camera.number + ' · ' + shown.label) + '">' + esc(shown.label) + '</button>' + opener;
+    if ((field === 'remiMaster' || field === 'source') && !shown.locked && !shown.readOnly) return '<button type="button" tabindex="-1" class="hc-cell-input hc-choice-cell' + (shown.none ? ' hc-route-none' : '') + '" data-row="' + esc(camera.id) + '" data-field="' + field + '" data-camera-choice value="' + esc(shown.value) + '" aria-label="' + esc(assignmentLabel(field) + ' for camera ' + camera.number + ' · ' + shown.label) + '">' + esc(shown.label) + '</button>' + opener;
     return shown.label ? '<span class="hc-route-text' + (shown.none || shown.label === 'Source' ? ' hc-route-none' : '') + '"' + title + '>' + esc(shown.label) + '</span>' + opener : '';
   }
   function assignmentSheetCell(camera, field, sheetId = allCamerasSheet) {
     const shown = assignmentDisplay(camera, field, sheetId);
     if (shown.circle) return { kind: 'boolean', value: shown.on ? 'TRUE' : 'FALSE', readOnly: !!shown.locked };
+    // The switch's cell is still a list cell to the keyboard: typing or Enter picks RIO, RCP or Master RCP, which is
+    // the switch off, and it pastes, fills down and empties like any other.
     if (field === 'sourceType' && !shown.locked) return { value: shown.value || 'None', choices: sourceTypeChoices(camera) };
     if ((field === 'remiMaster' || field === 'source') && !shown.locked && !shown.readOnly) return { value: shown.value || 'None', choices: field === 'source' ? sourceChoices(camera) : masterChoices(camera) };
     return { value: shown.label, readOnly: true };

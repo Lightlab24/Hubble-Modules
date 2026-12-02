@@ -106,8 +106,8 @@
     { step: 'cameras', tab: 'setup', at: () => sheetLine(...['name', 'model', 'ip', 'port', 'login', 'password'].map(field => fieldHead(cameraSetupSheet, field))), title: 'Camera details',
       what: 'Each camera’s name, model, address and login, so the controller can reach it. The Defaults tab fills in a new camera’s name, address and login.', todo: 'Fill these in for each camera.' },
     { step: 'cameras', tab: 'setup', at: () => sheetLine(fieldHead(cameraSetupSheet, 'sourceType')), title: 'Source type',
-      what: 'What the camera is plugged into. Master RCP puts it on the master. RIO or RCP gives it one of its own, numbered after the camera: the one on Devices with that number, or a new one that isn’t here yet.',
-      todo: 'Pick a type for each camera.' },
+      what: 'A switch for what the camera is plugged into. RIO or RCP gives it one of its own, numbered after the camera: the one on Devices with that number, or a new one that isn’t here yet. With neither lit the camera has none of its own and goes straight to the Master RCP, or to the controller you pick in Source. Click the lit side to turn it off.',
+      todo: 'Click RIO or RCP for each camera that has one.' },
     { step: 'cameras', tab: 'setup', at: () => sheetLine(fieldHead(cameraSetupSheet, 'source')), title: 'Source', what: 'The controller the camera is on, by name. Source type fills it in, and you can pick any other controller here. A camera needs one that is here before it can be sent. The small arrow opens that controller’s own page in Safari.', todo: 'Check each camera is on the right controller.' },
     // A sheet can hide this column; then the tour rings Columns, where it is turned back on.
     { step: 'cameras', tab: 'setup', at: () => ticksShown() ? sheetLine(ticksHead()) : inPanel('[aria-label="Choose visible columns"]'), title: 'Camera Control Enabled', tag: () => ticksShown() ? 'Camera Control Enabled' : 'Columns',

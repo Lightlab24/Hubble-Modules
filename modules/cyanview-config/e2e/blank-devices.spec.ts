@@ -39,11 +39,15 @@ async function addCamera(f: FrameLocator) {
   await expect(rows).toHaveCount(before + 1);
   return setup(f).locator('tbody tr[data-id="' + await rows.last().getAttribute('data-id') + '"]');
 }
-// Source type is a list cell: select it, Enter, pick.
+// Source type is a switch: click RIO or RCP, and click the side that is lit to turn it off, which puts the camera on
+// the master. A camera with neither lit and no Source yet gets the master from the Source column.
+const litType = (r: Locator) => sourceType(r).locator('button[aria-pressed="true"]');
 async function setType(f: FrameLocator, r: Locator, type: 'Master RCP' | 'RIO' | 'RCP') {
-  await sourceType(r).click({ position: { x: 6, y: 6 } });
-  await r.locator('xpath=ancestor::table[1]').press('Enter');
-  await f.getByRole('dialog').getByRole('option', { name: type, exact: true }).click();
+  if (type !== 'Master RCP') { await sourceType(r).getByRole('button', { name: type, exact: true }).click(); return; }
+  if (await litType(r).count()) { await litType(r).click(); return; }
+  await cell(r, 'source').click({ position: { x: 6, y: 6 } });
+  await r.page().keyboard.type('Master RCP');
+  await r.page().keyboard.press('Enter');
 }
 async function sendAll(f: FrameLocator) {
   if (await panel(f).isHidden()) await f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
@@ -51,19 +55,17 @@ async function sendAll(f: FrameLocator) {
   await expect(panel(f)).toContainText('Nothing is waiting to send');
 }
 
-test('Source type RIO gives a camera a blank RIO named and addressed from Defaults, and Master RCP takes it away again', async ({ page, request }) => {
+test('Source type RIO gives a camera a blank RIO named and addressed from Defaults, and turning the switch off takes it away again', async ({ page, request }) => {
   const f = await open(page, request);
   await showSetup(f);
   const camera = await addCamera(f);
   await expect(cell(camera, 'source')).toHaveText('Choose source');
-  await expect(sourceType(camera)).toHaveText('Choose type');
-  // The list offers the master, a RIO or an RCP.
-  await sourceType(camera).click({ position: { x: 6, y: 6 } });
-  await setup(f).locator('table[role="grid"]').press('Enter');
-  await expect(f.getByRole('dialog').getByRole('option')).toHaveText(['Master RCP', 'RIO', 'RCP']);
-  await f.getByRole('dialog').getByRole('option', { name: 'RIO', exact: true }).click();
+  // The switch has two sides, RIO and RCP, and neither is lit on a new camera.
+  await expect(sourceType(camera).getByRole('button')).toHaveText(['RIO', 'RCP']);
+  await expect(litType(camera)).toHaveCount(0);
+  await sourceType(camera).getByRole('button', { name: 'RIO', exact: true }).click();
   // The camera is camera 1, so its RIO is RIO 1, with the name and LAN IP the RIO defaults make from that number.
-  await expect(sourceType(camera)).toHaveText('RIO');
+  await expect(litType(camera)).toHaveText('RIO');
   await expect(cell(camera, 'source')).toHaveText('Cam 1');
   // It isn't here yet, so it has no page to open.
   await expect(cell(camera, 'source').locator('button.hc-controller-open')).toHaveCount(0);
@@ -91,10 +93,10 @@ test('Source type RIO gives a camera a blank RIO named and addressed from Defaul
   await showSetup(f);
   const again = setup(f).locator('tbody tr[data-id]').first();
   await expect(cell(again, 'source')).toHaveText('Cam 1');
-  await expect(sourceType(again)).toHaveText('RIO');
-  // Master RCP removes the blank RIO and the camera goes back to the master, which isn't named yet.
+  await expect(litType(again)).toHaveText('RIO');
+  // Clicking RIO again turns the switch off: the blank RIO goes and the camera is on the master, which isn't named yet.
   await setType(f, again, 'Master RCP');
-  await expect(sourceType(again)).toHaveText('Master RCP');
+  await expect(litType(again)).toHaveCount(0);
   await expect(cell(again, 'source')).toHaveText('Master RCP · not set');
   await showDevices(f);
   await expect(blankRows(f)).toHaveCount(0);
@@ -129,7 +131,7 @@ test('typing the real RIO’s IP on the blank row makes it that RIO, with the na
   const moved = setup(f).locator('tbody tr[data-id="' + id + '"]');
   await expect(cell(moved, 'source')).toHaveText('Cam 1');
   await expect(cell(moved, 'source').locator('button.hc-controller-open')).toHaveAccessibleName('Open Cam 1 at ' + RIO_IP + ' in Safari');
-  await expect(sourceType(moved)).toHaveText('RIO');
+  await expect(litType(moved)).toHaveText('RIO');
   expect(await camerasOn(request, RIO)).toEqual([]);
   await expect.poll(async () => (await savedPlan(request)).blankDevices).toEqual([]);
   // Send puts the camera and the address on the RIO.
@@ -285,7 +287,7 @@ test('a blank device’s name, number and LAN IP can be typed, and its bin sends
   await expect(blankRows(f)).toHaveCount(0);
   await showSetup(f);
   await expect(cell(camera, 'source')).toHaveText('Master RCP · not set');
-  await expect(sourceType(camera)).toHaveText('Master RCP');
+  await expect(litType(camera)).toHaveCount(0);
 });
 
 // Typing in a camera sheet cell: select it, type, Enter.
@@ -335,7 +337,7 @@ test('a Source type shows before its save lands, a second edit is taken while th
   await expect.poll(async () => (await (await request.get('/__inspect')).json()).planSavePending).toBe(0);
   await request.post('/__simulate', { data: { holdPlanWrites: true } });
   await setType(f, first, 'RIO');
-  await expect(sourceType(first)).toHaveText('RIO');
+  await expect(litType(first)).toHaveText('RIO');
   await expect(cell(first, 'source')).toHaveText('Cam 1');
   // The first save is still held; the second tick lands on screen all the same.
   await setType(f, second, 'RIO');
@@ -360,7 +362,7 @@ test('Source type RCP gives a camera its own RCP the same way, and changing the 
   await showSetup(f);
   const camera = await addCamera(f);
   await setType(f, camera, 'RCP');
-  await expect(sourceType(camera)).toHaveText('RCP');
+  await expect(litType(camera)).toHaveText('RCP');
   // Named and addressed by the RCP defaults: RCP %number% at 10.20.101.2%number%.
   await expect(cell(camera, 'source')).toHaveText('RCP 1');
   await showDevices(f);
@@ -382,12 +384,12 @@ test('a camera on a RIO that is here is asked about before Master RCP takes it o
   const f = await open(page, request, { remi: true });
   await showSetup(f);
   const wide = setup(f).locator('tbody tr[data-id]:has(input[data-field="name"][value="Wide"])');
-  await expect(sourceType(wide)).toHaveText('RIO');
+  await expect(litType(wide)).toHaveText('RIO');
   await setType(f, wide, 'Master RCP');
   const dialog = f.getByRole('dialog', { name: 'Take the camera off its RIO' });
   await expect(dialog).toContainText('Stage RIO is a RIO that is here.');
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expect(sourceType(wide)).toHaveText('RIO');
+  await expect(litType(wide)).toHaveText('RIO');
   await expect(cell(wide, 'source')).toHaveText('Stage RIO');
 });
 
@@ -421,7 +423,7 @@ test('a blank RCP, RIO or Gateway is added from the New device row, with the nex
   await setup(f).locator('table[role="grid"]').press('Enter');
   await f.getByRole('dialog').getByRole('option', { name: 'Truck RCP', exact: true }).click();
   await expect(cell(camera, 'source')).toHaveText('Truck RCP');
-  await expect(sourceType(camera)).toHaveText('RCP');
+  await expect(litType(camera)).toHaveText('RCP');
 });
 
 test('the Master RCP can be one that isn’t here yet: cameras on the master wait for it, and it is the master once the real RCP takes it over', async ({ page, request }) => {
@@ -556,4 +558,35 @@ test('a whole show is set ahead: a camera on a blank RIO, through a blank master
   await expect.poll(() => camerasOn(request, FIRST)).toEqual([sent]);
   await expect.poll(() => camerasOn(request, 'CY-RCP-1-30')).toEqual([sent]);
   expect(name).toBeTruthy();
+});
+
+test('the Source type switch’s cell is still a list to the keyboard, and emptying it turns the switch off', async ({ page, request }) => {
+  const f = await open(page, request);
+  await showSetup(f);
+  const camera = await addCamera(f);
+  // Selecting the cell by its corner leaves the switch alone.
+  await sourceType(camera).click({ position: { x: 2, y: 2 } });
+  await expect(litType(camera)).toHaveCount(0);
+  // To the keyboard it is a list: Enter opens it, with Master RCP for the switch off.
+  await setup(f).locator('table[role="grid"]').press('Enter');
+  await expect(f.getByRole('dialog').getByRole('option')).toHaveText(['Master RCP', 'RIO', 'RCP']);
+  await f.getByRole('dialog').getByRole('option', { name: 'RCP', exact: true }).click();
+  await expect(litType(camera)).toHaveText('RCP');
+  await expect(blankRows(f)).toHaveCount(1);
+  await sourceType(camera).click({ position: { x: 2, y: 2 } });
+  await page.keyboard.press('Delete');
+  await expect(litType(camera)).toHaveCount(0);
+  await expect(cell(camera, 'source')).toHaveText('Master RCP · not set');
+  await expect(blankRows(f)).toHaveCount(0);
+  // The switch says what it is to a screen reader, and which side is lit.
+  await sourceType(camera).getByRole('button', { name: 'RIO', exact: true }).click();
+  await expect(sourceType(camera).getByRole('group')).toHaveAttribute('aria-label', 'Source type for camera 1 · RIO');
+  if (process.env.CYANVIEW_SHOTS) {
+    const second = await addCamera(f);
+    await sourceType(second).getByRole('button', { name: 'RCP', exact: true }).click();
+    await addCamera(f);
+    await sourceType(second).click({ position: { x: 2, y: 2 } });
+    await page.mouse.move(700, 700);
+    await page.screenshot({ path: process.env.CYANVIEW_SHOTS + '/7-source-type-switch.png', clip: { x: 0, y: 110, width: 1600, height: 330 } });
+  }
 });

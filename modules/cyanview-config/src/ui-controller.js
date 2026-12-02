@@ -2997,14 +2997,18 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     const shown = assignmentDisplay(camera, field, sheetId), why = shown.locked || shown.readOnly, title = why ? ' title="' + esc(why) + '"' : '';
     if (shown.circle) return '<span data-hubble-boolean data-field="' + esc(field) + '" data-row="' + esc(camera.id) + '"' + title + '></span>';
     if (shown.master) return '<span class="hc-route-master"' + title + '>Master</span>';
+    // Source type is a switch between RIO and RCP (ui-blank-devices.js).
+    if (field === 'sourceType') return sourceTypeSwitch(camera, shown);
     // Source and Master RCP name a controller, so each carries the link to that controller's page.
     const opener = (field === 'remiMaster' || field === 'source') && shown.value ? controllerOpener(shown.opens ?? shown.value) : '';
-    if ((field === 'remiMaster' || field === 'source' || field === 'sourceType') && !shown.locked && !shown.readOnly) return '<button type="button" tabindex="-1" class="hc-cell-input hc-choice-cell' + (shown.none ? ' hc-route-none' : '') + '" data-row="' + esc(camera.id) + '" data-field="' + field + '" data-camera-choice value="' + esc(shown.value) + '" aria-label="' + esc(assignmentLabel(field) + ' for camera ' + camera.number + ' · ' + shown.label) + '">' + esc(shown.label) + '</button>' + opener;
+    if ((field === 'remiMaster' || field === 'source') && !shown.locked && !shown.readOnly) return '<button type="button" tabindex="-1" class="hc-cell-input hc-choice-cell' + (shown.none ? ' hc-route-none' : '') + '" data-row="' + esc(camera.id) + '" data-field="' + field + '" data-camera-choice value="' + esc(shown.value) + '" aria-label="' + esc(assignmentLabel(field) + ' for camera ' + camera.number + ' · ' + shown.label) + '">' + esc(shown.label) + '</button>' + opener;
     return shown.label ? '<span class="hc-route-text' + (shown.none || shown.label === 'Source' ? ' hc-route-none' : '') + '"' + title + '>' + esc(shown.label) + '</span>' + opener : '';
   }
   function assignmentSheetCell(camera, field, sheetId = allCamerasSheet) {
     const shown = assignmentDisplay(camera, field, sheetId);
     if (shown.circle) return { kind: 'boolean', value: shown.on ? 'TRUE' : 'FALSE', readOnly: !!shown.locked };
+    // The switch's cell is still a list cell to the keyboard: typing or Enter picks RIO, RCP or Master RCP, which is
+    // the switch off, and it pastes, fills down and empties like any other.
     if (field === 'sourceType' && !shown.locked) return { value: shown.value || 'None', choices: sourceTypeChoices(camera) };
     if ((field === 'remiMaster' || field === 'source') && !shown.locked && !shown.readOnly) return { value: shown.value || 'None', choices: field === 'source' ? sourceChoices(camera) : masterChoices(camera) };
     return { value: shown.label, readOnly: true };
@@ -6707,10 +6711,20 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
   });
 
   // ----- Source type on Camera Configuration -----
-  // RIO or RCP gives the camera one of its own, numbered after it: the one on Devices with that number if there is one,
-  // otherwise a blank one made for it. Master RCP puts the camera on the project's master.
+  // A switch between RIO and RCP. Either gives the camera one of its own, numbered after it: the one on Devices with
+  // that number if there is one, otherwise a blank one made for it. With neither lit the camera has none of its own
+  // and is on whatever Source says, which is the project's Master RCP unless another controller is chosen there.
+  // Clicking the side that is lit turns it off. It was a list of Master RCP, RIO and RCP until 0.5.0.
   const sourceTypeNames = { master: 'Master RCP', RIO: 'RIO', RCP: 'RCP', Gateway: 'Gateway' };
-  const sourceTypeLabel = type => type ? sourceTypeNames[type] ?? type : 'Choose type';
+  const sourceTypeLabel = type => type ? sourceTypeNames[type] ?? type : '';
+  const sourceTypeText = type => type === 'RIO' || type === 'RCP' ? type : '';
+  function sourceTypeSwitch(camera, shown) {
+    const why = shown.locked, lit = sourceTypeText(shown.value), other = shown.value === 'Gateway' ? 'on a Gateway' : 'neither';
+    const tip = type => lit === type ? 'Click to take the camera off its ' + type + '. Its Source becomes the Master RCP.' : 'Give this camera ' + (type === 'RIO' ? 'a RIO' : 'an RCP') + ' of its own, numbered after it.';
+    const side = type => '<button type="button" tabindex="-1" data-action="source-type" data-source-type="' + type + '" data-field="sourceType" data-row="' + esc(camera.id) + '" aria-pressed="' + String(lit === type) + '"' +
+      (why ? ' disabled' : ' data-tip="' + esc(tip(type)) + '"') + '>' + type + '</button>';
+    return '<span class="hc-segment hc-source-type-switch' + (why ? ' hc-locked' : '') + '" role="group" aria-label="' + esc('Source type for camera ' + camera.number + ' · ' + (lit || other)) + '"' + (why ? ' title="' + esc(why) + '"' : '') + '>' + side('RIO') + side('RCP') + '</span>';
+  }
   // The device a camera is on, here or not yet.
   function cameraOwnDevice(camera) { return cameraBlankDevice(camera) ?? device(wantedRoute(camera).source) ?? null; }
   const ownDeviceKind = own => own ? (blankDeviceList().includes(own) ? own.kind : kindOf(own)) : '';
@@ -6722,14 +6736,24 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
   }
   function sourceTypeChoices(camera) {
     const type = cameraSourceType(camera), offered = ['master', 'RIO', 'RCP'];
-    return [...offered, ...(type && !offered.includes(type) ? [type] : [])].map(value => ({ value, label: sourceTypeLabel(value) }));
+    return [...offered, ...(type && !offered.includes(type) ? [type] : [])].map(value => ({ value, label: sourceTypeNames[value] ?? value }));
   }
+  // What a typed or pasted cell means. Emptying the cell, or the words for the master, turn the switch off.
   function sourceTypeTarget(text) {
     if (['rio'].includes(text)) return 'RIO';
     if (['rcp'].includes(text)) return 'RCP';
-    if (['master', 'master rcp', 'none', ''].includes(text)) return 'master';
+    if (['master', 'master rcp', 'none', 'neither', 'off', ''].includes(text)) return 'master';
     return text === 'gateway' ? 'Gateway' : undefined;
   }
+  root.addEventListener('click', event => {
+    const button = event.target.closest?.('button[data-action="source-type"]');
+    if (!button || button.disabled) return;
+    const camera = cameras.find(row => row.id === button.dataset.row);
+    if (!camera) return;
+    // The side that is lit turns off; the other side turns on. Either goes the way a typed cell does, so Undo covers it.
+    const type = button.getAttribute('aria-pressed') === 'true' ? 'Master RCP' : button.dataset.sourceType;
+    editCameraRoutes([{ rowId: camera.id, columnId: 'sourceType', value: type }], new Map(cameras.map(row => [row.id, row])), true);
+  });
   // Takes the camera off a blank device, and removes the device if that leaves it with no camera.
   function leaveBlankDevice(camera) {
     const blank = cameraBlankDevice(camera);
@@ -7675,8 +7699,8 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     { step: 'cameras', tab: 'setup', at: () => sheetLine(...['name', 'model', 'ip', 'port', 'login', 'password'].map(field => fieldHead(cameraSetupSheet, field))), title: 'Camera details',
       what: 'Each camera’s name, model, address and login, so the controller can reach it. The Defaults tab fills in a new camera’s name, address and login.', todo: 'Fill these in for each camera.' },
     { step: 'cameras', tab: 'setup', at: () => sheetLine(fieldHead(cameraSetupSheet, 'sourceType')), title: 'Source type',
-      what: 'What the camera is plugged into. Master RCP puts it on the master. RIO or RCP gives it one of its own, numbered after the camera: the one on Devices with that number, or a new one that isn’t here yet.',
-      todo: 'Pick a type for each camera.' },
+      what: 'A switch for what the camera is plugged into. RIO or RCP gives it one of its own, numbered after the camera: the one on Devices with that number, or a new one that isn’t here yet. With neither lit the camera has none of its own and goes straight to the Master RCP, or to the controller you pick in Source. Click the lit side to turn it off.',
+      todo: 'Click RIO or RCP for each camera that has one.' },
     { step: 'cameras', tab: 'setup', at: () => sheetLine(fieldHead(cameraSetupSheet, 'source')), title: 'Source', what: 'The controller the camera is on, by name. Source type fills it in, and you can pick any other controller here. A camera needs one that is here before it can be sent. The small arrow opens that controller’s own page in Safari.', todo: 'Check each camera is on the right controller.' },
     // A sheet can hide this column; then the tour rings Columns, where it is turned back on.
     { step: 'cameras', tab: 'setup', at: () => ticksShown() ? sheetLine(ticksHead()) : inPanel('[aria-label="Choose visible columns"]'), title: 'Camera Control Enabled', tag: () => ticksShown() ? 'Camera Control Enabled' : 'Columns',
