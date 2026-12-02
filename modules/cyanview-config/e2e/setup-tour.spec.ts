@@ -187,6 +187,32 @@ test('it goes through every Cyanview action, group by group, and says what each 
   await expect(stage(page)).toBeHidden();
 });
 
+test('deleting every device does not start the tour on a setup that had devices when the page first loaded', async ({ page, request }) => {
+  // A setup older than the tour: it has controllers, and the tour has never started by itself on this Mac.
+  await request.post('/__reset', { data: { sample: false, remi: true, tour: true } });
+  await page.goto('/');
+  const f = ui(page);
+  await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
+  await expect(f.locator('[data-role="device-count"]')).toHaveText('3');
+  await expect(card(page)).toBeHidden();
+  for (let left = 3; left > 0; left -= 1) {
+    await f.locator('[data-action="remove-device"]').first().click();
+    await expect(f.locator('tr[data-device-row]')).toHaveCount(left - 1);
+  }
+  // An emptied list is not a new setup.
+  await expect(card(page)).toBeHidden();
+  await expect(toggle(page)).toHaveAttribute('aria-pressed', 'false');
+  // The first load settled it on this Mac, so opening the page again on the empty list doesn't start it either.
+  await expect.poll(async () => (await (await request.post('/__rpc', { data: { commandId: 'setup-guide', value: null } })).json()).result?.offered).toBe(true);
+  await page.reload();
+  await expect(ui(page).locator('[data-role="saved-label"]')).toContainText('Workspace saved');
+  await expect(ui(page).locator('tr[data-device-row]')).toHaveCount(0);
+  await expect(card(page)).toBeHidden();
+  // Setup tour in the header still starts it.
+  await toggle(page).click();
+  await expect(card(page)).toBeVisible();
+});
+
 test('Back goes back, Exit tour and Esc leave, and it starts by itself only once', async ({ page, request }) => {
   await open(page, request, false);
   await card(page).getByRole('button', { name: 'Next', exact: true }).click();

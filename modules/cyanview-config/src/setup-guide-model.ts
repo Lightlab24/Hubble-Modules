@@ -105,12 +105,21 @@ export function setupGuideSteps(facts: SetupGuideFacts, progress: SetupGuideProg
 export const setupGuideFinished = (steps: readonly SetupGuideStep[]) => steps.filter(step => step.status === 'done').length;
 
 /**
- * Progress after the facts change: a press seen once stays done, and the tour is due to start by
- * itself the first time the page has loaded with no controllers.
+ * Progress after the facts change: a press seen once stays done, and whether the tour starts by
+ * itself is settled the first time the page has loaded on this Mac, whatever it found.
  */
 export function nextSetupGuideProgress(progress: SetupGuideProgress, facts: SetupGuideFacts): SetupGuideProgress {
   let next = progress;
   if (facts.pressed && !next.confirmed.includes('press')) next = { ...next, confirmed: [...next.confirmed, 'press'] };
-  if (facts.loaded && !next.offered && facts.controllers === 0) next = { ...next, offered: true };
+  if (facts.loaded && !next.offered) next = { ...next, offered: true };
   return next;
+}
+
+/**
+ * The tour starts by itself only when the page first loads here and finds no controllers: a new
+ * setup. A list emptied later is not one, so deleting every device never starts it (Dec 1, 2026:
+ * a setup older than the tour had never settled this, and its first emptied list started the tour).
+ */
+export function setupGuideStartsItself(progress: SetupGuideProgress, facts: SetupGuideFacts): boolean {
+  return facts.loaded && !progress.offered && facts.controllers === 0;
 }

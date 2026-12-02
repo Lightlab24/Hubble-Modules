@@ -176,7 +176,7 @@ export async function buildUiAdapter() {
     "import { cameraChoiceKey } from './choice-context.js';",
     "import { cyanviewCameraModels } from './camera-models.js';",
     "import { PresentationLedger } from './presentation-ledger.js';",
-    "import { nextSetupGuideProgress, parseSetupGuideProgress, setupGuideSteps } from './setup-guide-model.js';",
+    "import { nextSetupGuideProgress, parseSetupGuideProgress, setupGuideStartsItself, setupGuideSteps } from './setup-guide-model.js';",
     "import { addressPatternProblem, deviceKinds, deviceNumber, fillAddress, fillName, firstNumberIn, highestNumber, initialDefaults, numberFromName, validateDefaults } from './defaults-model.js';",
     "import { same as samePlanValue } from './plan-merge.js';",
     "import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js';",

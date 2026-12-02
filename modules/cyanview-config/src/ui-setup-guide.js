@@ -2,7 +2,8 @@
   // rings one part of the page and points at it with a short arrow and its name; a panel fixed at the
   // bottom says what that part is for and what to do there, and keeps Exit tour, Back and Next in the
   // same place on every stop so the mouse never has to follow them. Nothing has to be done to go on.
-  // It starts by itself once on a new setup, and Setup tour in the header starts it again.
+  // It starts by itself once, when the page first loads on a setup with no controllers, and Setup tour in the
+  // header starts it again. Emptying the Devices list later never starts it.
   // Progress belongs to this Mac, not the workspace. The page's frame has no storage, so the worker keeps it.
   let setupGuideProgress = parseSetupGuideProgress(null), setupGuideSaving = Promise.resolve();
   let setupGuideLoaded = false, setupGuideKeys = 0, setupGuidePressed = false, setupGuideQueued = false;
@@ -364,7 +365,8 @@
   function paintSetupGuide() {
     const facts = setupGuideFacts();
     const next = nextSetupGuideProgress(setupGuideProgress, facts);
-    const startsItself = !setupGuideProgress.offered && next.offered;
+    // Settled once, on the first load here. A list emptied later is not a new setup.
+    const startsItself = setupGuideStartsItself(setupGuideProgress, facts);
     if (next !== setupGuideProgress) { setupGuideProgress = next; saveSetupGuide(next); }
     simulatedPill.hidden = !facts.simulated;
     if (!setupTour.hidden) paintTourPanel(facts);

@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
-  INITIAL_SETUP_GUIDE_PROGRESS, nextSetupGuideProgress, parseSetupGuideProgress, setupGuideFinished, setupGuideSteps, type SetupGuideFacts,
+  INITIAL_SETUP_GUIDE_PROGRESS, nextSetupGuideProgress, parseSetupGuideProgress, setupGuideFinished, setupGuideStartsItself, setupGuideSteps, type SetupGuideFacts,
 } from '../src/setup-guide-model.js';
 import { setupGuideStore } from '../src/setup-guide-store.js';
 
@@ -42,13 +42,24 @@ test('a press stays done once seen, though the worker forgets it on restart', ()
   assert.equal(nextSetupGuideProgress(seen, { ...empty, controllers: 1, pressed: true }), seen);
 });
 
-test('the tour is due to start by itself once, after the plan has loaded with no controllers', () => {
+test('the tour starts by itself once, when the page first loads with no controllers', () => {
   assert.equal(nextSetupGuideProgress(INITIAL_SETUP_GUIDE_PROGRESS, { ...empty, loaded: false }), INITIAL_SETUP_GUIDE_PROGRESS);
-  assert.equal(nextSetupGuideProgress(INITIAL_SETUP_GUIDE_PROGRESS, { ...empty, controllers: 2 }), INITIAL_SETUP_GUIDE_PROGRESS);
+  assert.equal(setupGuideStartsItself(INITIAL_SETUP_GUIDE_PROGRESS, { ...empty, loaded: false }), false);
+  assert.equal(setupGuideStartsItself(INITIAL_SETUP_GUIDE_PROGRESS, empty), true);
   const started = nextSetupGuideProgress(INITIAL_SETUP_GUIDE_PROGRESS, empty);
   assert.equal(started.offered, true);
   // Once it has, a page that still has no controllers doesn't start it again.
+  assert.equal(setupGuideStartsItself(started, empty), false);
   assert.equal(nextSetupGuideProgress(started, empty), started);
+});
+
+test('a setup that had controllers when the page first loaded never starts the tour, even once every device is deleted', () => {
+  const withControllers = { ...empty, controllers: 2 };
+  assert.equal(setupGuideStartsItself(INITIAL_SETUP_GUIDE_PROGRESS, withControllers), false);
+  // The first load settles it, so the list reaching zero later is not taken for a new setup.
+  const settled = nextSetupGuideProgress(INITIAL_SETUP_GUIDE_PROGRESS, withControllers);
+  assert.equal(settled.offered, true);
+  assert.equal(setupGuideStartsItself(settled, empty), false);
 });
 
 test('saved progress keeps what makes sense and drops the rest', () => {
