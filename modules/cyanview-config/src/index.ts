@@ -14,6 +14,7 @@ import { setupGuideStore } from './setup-guide-store.js';
 import { pageViewStore } from './page-view-store.js';
 import { createFirmwareService } from './firmware.js';
 import { SimulatedRig, SimulatedRigStore } from './simulated/rig.js';
+import { Projects } from './projects.js';
 
 // A plan too large for one message is read and saved in parts. The page can be open in several HubDash windows or
 // on several computers at once, each reading the plan again when another saves, so these allow for a few copies
@@ -57,9 +58,11 @@ export function createInstance(context: ModuleContext, options: ServiceOptions =
     message => context.log({ level: 'info', stage: 'camera-enabled', message: message.slice(0, 500) }), lifetime.signal, io.cameraEnabled, service.held);
   service.followMqtt(id => control!.controllerDown(id));
   service.observeConfig((device, before, after) => cameraEnabled.observe(device, before, after));
+  // Whole setups that are switched between. Ticks still being saved are written before a project is put in place.
+  const projects = new Projects(context.services, repository, sample, async () => { await control!.selection.flush(); });
   const guide = setupGuideStore(() => context.runtimeDirectory);
   const view = pageViewStore(() => context.runtimeDirectory);
-  const transfers = new Map<string, { kind: 'save' | 'send'; revision: string | null; parts: string[]; size: number; expires: number }>();
+  const transfers = new Map<string, { kind: 'save' | 'send'; revision: string | null; load?: number; parts: string[]; size: number; expires: number }>();
   const imports = new Map<string, { cameras: RecordValue[]; expires: number }>();
   const reads = new Map<string, { text: string; expires: number }>();
   const bounded = (result: RecordValue) => {
@@ -108,9 +111,10 @@ export function createInstance(context: ModuleContext, options: ServiceOptions =
     await followSaved(signal);
     return bounded(result);
   };
-  const save = async (revision: unknown, value: unknown, signal: AbortSignal) => {
+  // `load` is the project load the page read its plan at. A page still holding the project that was open before is refused.
+  const save = async (revision: unknown, value: unknown, signal: AbortSignal, load?: unknown) => {
     if (revision !== null && typeof revision !== 'string') throw new Error('Invalid configuration revision');
-    const saved = await repository.write(revision, validatePlan(value), signal);
+    const saved = await repository.write(revision, validatePlan(value), signal, Number.isInteger(load) ? Number(load) : undefined);
     service.forgetManagedDevices(saved.removedDeviceIds);
     followPlan(saved.plan);
     publish({ ...service.state(), planRevision: saved.revision }); return { revision: saved.revision };
@@ -137,7 +141,7 @@ export function createInstance(context: ModuleContext, options: ServiceOptions =
       await control!.start(lifetime.signal);
       const saved = await repository.read(lifetime.signal);
       service.watch(saved.plan);
-      publish({ ...service.state(), planRevision: saved.revision });
+      publish({ ...service.state(), planRevision: saved.revision, projects: await projects.list(lifetime.signal) });
     },
     async call(method, raw, execution) {
       execution.signal.throwIfAborted();
@@ -157,7 +161,7 @@ export function createInstance(context: ModuleContext, options: ServiceOptions =
           // A saved plan holds whatever the page last showed. Only live state can say Online or Offline.
           for (const row of [...saved.plan.devices, ...saved.plan.cameras]) row.online = null;
           // `sample` asks the page to show its own made-up rows and send nothing. Simulated is live to the page, so it never does.
-          const plan = saved.plan, text = JSON.stringify(plan), mode = { sample: false, simulated: sample };
+          const plan = saved.plan, text = JSON.stringify(plan), mode = { sample: false, simulated: sample, projectLoad: saved.project?.load ?? 0 };
           if (text.length < 180000) return { revision: saved.revision, ...mode, plan };
           if (reads.size >= READS_HELD) reads.delete(reads.keys().next().value!);
           const token = randomUUID(); reads.set(token, { text, expires: Date.now() + 60000 });
@@ -170,12 +174,12 @@ export function createInstance(context: ModuleContext, options: ServiceOptions =
           if (offset + 60000 >= transfer.text.length) reads.delete(input.token);
           return { text };
         }
-        case 'save-plan': return save(input.revision, input.plan, signal);
+        case 'save-plan': return save(input.revision, input.plan, signal, input.load);
         case 'save-begin':
         case 'send-begin': {
           const kind = request.commandId === 'save-begin' ? 'save' : 'send';
           if (transfers.size >= TRANSFERS_OPEN) throw new Error('Finish the pending configuration transfers first');
-          const id = randomUUID(); transfers.set(id, { kind, revision: input.revision ?? null, parts: [], size: 0, expires: Date.now() + 60000 }); return { id };
+          const id = randomUUID(); transfers.set(id, { kind, revision: input.revision ?? null, ...(Number.isInteger(input.load) ? { load: Number(input.load) } : {}), parts: [], size: 0, expires: Date.now() + 60000 }); return { id };
         }
         case 'save-part':
         case 'send-part': {
@@ -189,7 +193,7 @@ export function createInstance(context: ModuleContext, options: ServiceOptions =
           const transfer = transfers.get(input.id), kind = request.commandId === 'save-commit' ? 'save' : 'send';
           if (!transfer || transfer.kind !== kind) throw new Error('Configuration transfer expired'); transfers.delete(input.id);
           let value: unknown; try { value = JSON.parse(transfer.parts.join('')); } catch { throw new Error('Invalid configuration transfer'); }
-          return kind === 'save' ? save(transfer.revision, value, signal) : send(object(value), signal);
+          return kind === 'save' ? save(transfer.revision, value, signal, transfer.load) : send(object(value), signal);
         }
         case 'find-rig': {
           const ignore = Array.isArray(input.ignore) ? input.ignore.filter((serial: unknown): serial is string => typeof serial === 'string').slice(0, 256) : [];
@@ -274,6 +278,20 @@ export function createInstance(context: ModuleContext, options: ServiceOptions =
           context.log({ level: 'info', stage: 'setup-clear', message: 'Cleared ' + String(result.device) + ' for setup in ' + Math.round(performance.now() - began) + ' ms: ' + result.deleted + (result.deleted === 1 ? ' LAN address' : ' LAN addresses') + ' deleted' + (result.wan ? ', WAN set to Static with no address' : '') });
           await followSaved(signal);
           return bounded(result);
+        }
+        // Projects: the list, and New, Open, Rename, Duplicate, Delete, Clear and Undo. Nothing here reaches a controller.
+        case 'projects': {
+          const began = performance.now(), result = await projects.run(input, signal);
+          if (result.placed) {
+            // The worker follows the project now open: its controllers are the ones watched, and no read of the old ones is owed.
+            service.forgetManagedDevices(result.removedDeviceIds);
+            autoReaders.clear();
+            await followSaved(signal);
+          }
+          publish({ projects: result.list });
+          const open = result.list.projects.find(project => project.current);
+          if (input.op && input.op !== 'list') context.log({ level: 'info', stage: 'projects', message: ('Project ' + String(input.op) + ' in ' + Math.round(performance.now() - began) + ' ms. Open: ' + (open?.name ?? '') + ' (' + result.list.projects.length + ' in the list). Nothing was sent to a controller.').slice(0, 500) });
+          return bounded({ ...result.list, placed: result.placed, ...(result.undo ? { undo: result.undo } : {}) });
         }
         // The setup tour's progress on this Mac. Simulated is walked through apart from the real setup.
         case 'setup-guide': return request.value == null ? guide.read(sample ? 'simulated' : 'real') : guide.write(sample ? 'simulated' : 'real', request.value);

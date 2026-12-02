@@ -10,6 +10,7 @@ export const windowParts = [
   { view: 'assignment', title: 'REMI Matrix' },
   { view: 'firmware', title: 'Firmware' },
   { view: 'defaults', title: 'Defaults' },
+  { view: 'projects', title: 'Projects' },
 ] as const;
 
 export type WindowPartView = typeof windowParts[number]['view'];
@@ -21,6 +22,7 @@ export const windowPartTabs: Readonly<Record<WindowPartView, readonly string[]>>
   assignment: ['assignment', 'cameras'],
   firmware: ['firmware'],
   defaults: ['defaults'],
+  projects: ['projects'],
 };
 
 /** The part a tab belongs to, or null for a tab no part shows. */

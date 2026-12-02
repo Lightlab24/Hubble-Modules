@@ -37,7 +37,8 @@
     paintDropdown(masterSelect);
     if (masterAuto.checked !== masterAutoAdds()) masterAuto.checked = masterAutoAdds();
     // It sits right after the title, ahead of the modes, whichever was added to the header first.
-    const title = root.querySelector('.hc-module-title');
+    // The Project picker, when there is one, comes first (ui-projects.js).
+    const title = root.querySelector('.hc-project-control') ?? root.querySelector('.hc-module-title');
     if (title.nextElementSibling !== masterControl) title.after(masterControl);
   }
   const workingCameras = () => cameras.filter(camera => !importedCamera(camera) && !camera.removeStaged && !camera.deleting);

@@ -11,7 +11,10 @@
     const sequence=++saveSequence;
     if(!moved&&persistence!=='saving'){persistence='saving';syncSummary();}
     let ticket=null;
-    return moduleBridge.save(()=>{ticket=presentationLedger.ticket();return repairPresentationPlan(currentPlan(),ticket);},()=>{if(ticket)presentationLedger.saved(ticket);},()=>{if(ticket)rejectPresentation(ticket);},()=>{persistence='saving';syncSummary();}).then(()=>{if(sequence===saveSequence&&persistence!=='saved'){persistence='saved';syncSummary();}}).catch(error=>{if(sequence===saveSequence){persistence='failed';syncSummary();}toast(error.message||'Changes could not be saved');});
+    return moduleBridge.save(()=>{ticket=presentationLedger.ticket();return repairPresentationPlan(currentPlan(),ticket);},()=>{if(ticket)presentationLedger.saved(ticket);},()=>{if(ticket)rejectPresentation(ticket);},()=>{persistence='saving';syncSummary();}).then(()=>{if(sequence===saveSequence&&persistence!=='saved'){persistence='saved';syncSummary();}}).catch(error=>{
+      // Another project was opened while this was on its way: the page reads that project, and this edit belonged to the one before.
+      if(moduleBridge.isProjectChanged?.(error)){void reloadOpenProject();return;}
+      if(sequence===saveSequence){persistence='failed';syncSummary();}toast(error.message||'Changes could not be saved');});
   }
   function restoredRow(row){
     const dirty=new Set(row.dirty||[]);

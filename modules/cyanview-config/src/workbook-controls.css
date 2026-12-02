@@ -556,3 +556,45 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 #cyanview-design .hc-takeover-cameras.hc-rio-renumbers > div { grid-template-columns: 70px 1fr 250px; }
 #cyanview-design .hc-grid[data-device-sheet] tr.hc-device-add .hc-blank-add + .hc-dropdown { margin-left: 14px; min-width: 132px; height: 23px; min-height: 0; padding-top: 0; padding-bottom: 0; font-size: 11.5px; justify-content: space-between; vertical-align: middle; }
 #cyanview-design .hc-grid[data-camera-device] th > .hc-controller-heading.hc-not-here { color: var(--hc-secondary); font-style: italic; }
+
+/* Projects (0.5.0): the picker in the header, ahead of the Master RCP, and the Projects tab. */
+#cyanview-design .hc-module-header:has(.hc-project-control) .hc-module-title { margin-right: 10px; }
+#cyanview-design .hc-project-control { margin-right: 4px; }
+#cyanview-design .hc-project-control .hc-dropdown { min-width: 118px; max-width: 190px; justify-content: space-between; }
+#cyanview-design .hc-project-control .hc-dropdown .hc-dropdown-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#cyanview-design .hc-dropdown-separator { height: 1px; margin: 6px 3px; background: var(--hc-line); }
+#cyanview-design .hc-dropdown-note { margin-left: 10px; color: var(--hc-secondary); font-size: 11px; }
+#cyanview-design .hc-projects-intro { margin-bottom: 16px; }
+#cyanview-design .hc-projects-table td, #cyanview-design .hc-projects-table th { height: var(--hc-row); }
+#cyanview-design .hc-projects-table td.hc-project-plain { padding: 0 10px; color: var(--hc-text); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#cyanview-design .hc-projects-table td.hc-project-quiet { color: var(--hc-secondary); }
+#cyanview-design .hc-projects-table .hc-project-tools { display: flex; align-items: center; gap: 4px; padding: 0 6px; }
+#cyanview-design .hc-project-open-button { height: 24px; padding: 0 10px; border: 1px solid var(--hc-line); border-radius: 6px; background: transparent; color: var(--hc-text); font: inherit; font-size: 11.5px; cursor: pointer; }
+#cyanview-design .hc-project-open-button:hover:not(:disabled) { background: var(--hc-hover); }
+#cyanview-design .hc-project-open-button:disabled, #cyanview-design .hc-project-tool:disabled { opacity: .45; cursor: default; }
+#cyanview-design .hc-project-open-now { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; color: var(--hc-green); font-size: 12px; }
+#cyanview-design .hc-project-open-now i { width: 7px; height: 7px; border-radius: 50%; background: var(--hc-green); }
+#cyanview-design .hc-project-tool { display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--hc-secondary); flex: none; }
+#cyanview-design button.hc-project-tool { cursor: pointer; }
+#cyanview-design button.hc-project-tool:hover:not(:disabled) { background: var(--hc-hover); color: var(--hc-text); }
+#cyanview-design button.hc-project-delete:hover:not(:disabled) { color: var(--hc-red, #ff7b72); }
+#cyanview-design .hc-project-open-button:focus-visible, #cyanview-design button.hc-project-tool:focus-visible { outline: 2px solid var(--hc-focus); outline-offset: 1px; }
+#cyanview-design tr.hc-project-open td { background: color-mix(in srgb, var(--hc-green) 7%, transparent); }
+#cyanview-design .hc-project-form { display: grid; gap: 16px; padding: 4px 0; }
+#cyanview-design .hc-project-field { display: grid; gap: 6px; font-size: 11.5px; color: var(--hc-secondary); }
+#cyanview-design .hc-project-form .hc-input { height: 34px; font-size: 13px; color: var(--hc-strong); }
+#cyanview-design .hc-project-choices { display: grid; gap: 2px; }
+#cyanview-design .hc-project-choice { display: grid; grid-template-columns: 18px 1fr; gap: 10px; align-items: start; padding: 8px 10px; border-radius: 7px; cursor: pointer; }
+#cyanview-design .hc-project-choice:has(input:checked) { background: var(--hc-hover); }
+#cyanview-design .hc-project-choice input { appearance: none; width: 14px; height: 14px; margin: 2px 0 0; border: 1.5px solid var(--hc-faint); border-radius: 50%; box-sizing: border-box; background: transparent; cursor: pointer; }
+#cyanview-design .hc-project-choice input:checked { border-color: var(--hc-strong); background: radial-gradient(circle, var(--hc-strong) 0 3.5px, transparent 4px); }
+#cyanview-design .hc-project-choice input:focus-visible { outline: 2px solid var(--hc-focus); outline-offset: 2px; }
+#cyanview-design .hc-project-choice b { display: block; color: var(--hc-strong); font-size: 13px; font-weight: 500; }
+#cyanview-design .hc-project-choice span span { color: var(--hc-secondary); font-size: 11.5px; }
+#cyanview-design .hc-project-note { margin: 0; color: var(--hc-secondary); font-size: 11.5px; }
+/* In a narrow window the picker stands beside the title without its label, and both header lists are narrower, so the header stays on one line. */
+#cyanview-design .hc-master-control .hc-dropdown .hc-dropdown-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1400px) {
+  #cyanview-design .hc-project-control > .hc-muted { display: none; }
+  #cyanview-design .hc-project-control .hc-dropdown, #cyanview-design .hc-master-control .hc-dropdown { min-width: 100px; max-width: 118px; }
+}

@@ -3,7 +3,8 @@ import { emptyPlan, json, object, stripEphemeral, validatePlan, type Plan, type 
 import type { RemiData } from './remi-model.js';
 import { choiceDocumentDefinitions } from './choice-catalogs.js';
 import { selectionDocuments } from './control/selection.js';
-import { staleDraftMessage } from './save-conflict.js';
+import { projectChangedMessage, staleDraftMessage } from './save-conflict.js';
+import { projectDocumentDefinitions } from './project-documents.js';
 
 export const ROOTS = ['plan', 'sample-plan'] as const;
 /** What has been sent to the simulated controllers Simulated runs, kept so a restarted worker finds them as they were. */
@@ -18,8 +19,19 @@ export function documentDefinitions() {
       ...Array.from({ length: 8 }, (_, part) => ({ id: `${root}-l${bank}-${part}`, label: 'Network configuration', version: 1, defaultValue: [] })),
     ]),
   ]), ...choiceDocumentDefinitions(), ...selectionDocuments(),
-  { id: SIMULATED_RIG_DOCUMENT, label: 'Simulated Cyanview controllers', version: 1, defaultValue: {} }];
+  { id: SIMULATED_RIG_DOCUMENT, label: 'Simulated Cyanview controllers', version: 1, defaultValue: {} },
+  ...projectDocumentDefinitions()];
 }
+/**
+ * Which project the saved plan is, and how many times a whole project has been put in its place. It is kept in the
+ * plan's main document, so the plan and the name of the project it belongs to are written together. Every other save
+ * carries it along unchanged.
+ */
+export type ProjectStamp = { id: string; load: number };
+const stampOf = (value: unknown): ProjectStamp | null => {
+  const row = object(value);
+  return typeof row.id === 'string' && /^[a-z0-9-]{1,40}$/.test(row.id) && Number.isInteger(row.load) && row.load >= 0 ? { id: row.id, load: row.load } : null;
+};
 export class PlanRepository {
   private documents: ReturnType<typeof createModuleDocumentClient>;
   private tail: Promise<unknown> = Promise.resolve();
@@ -47,7 +59,7 @@ export class PlanRepository {
     if (JSON.stringify(current.data).length > 240_000) throw new Error('REMI recovery storage is full');
     current.document = await this.documents.write(current.document, json(current.data), signal);
   }
-  async read(signal: AbortSignal): Promise<{ revision: string | null; plan: Plan; fresh: boolean }> {
+  async read(signal: AbortSignal): Promise<{ revision: string | null; plan: Plan; fresh: boolean; project: ProjectStamp | null }> {
     for (let attempt = 0; attempt < 4; attempt++) {
       const current = await this.documents.read(this.root, signal), value = object(current.value), bank = Number(value.cameraBank ?? 0);
       const cameras = await Promise.all(Array.from({ length: Math.ceil(Number(value.cameraCount ?? 0) / 128) }, (_, part) => this.documents.read(`${this.root}-c${bank}-${part}`, signal)));
@@ -56,12 +68,19 @@ export class PlanRepository {
       this.head = after;
       if (after !== current.revision) continue;
       const plan = validatePlan({ formatVersion: 1, devices: value.devices ?? [], cameras: cameras.flatMap(chunk => chunk.value as unknown as RecordValue[]), lans: lans.flatMap(chunk => chunk.value as unknown as RecordValue[]), uiState: value.uiState ?? null, cameraLogins: value.cameraLogins ?? undefined, savedDevices: value.savedDevices ?? undefined, defaults: value.defaults ?? undefined, master: value.master ?? undefined, blankDevices: value.blankDevices ?? undefined, aliases: value.aliases ?? undefined });
-      return { revision: current.revision, plan, fresh: current.revision === null };
+      return { revision: current.revision, plan, fresh: current.revision === null, project: stampOf(value.project) };
     }
     throw new Error('Configuration changed while reading; refresh and try again');
   }
-  private async writeNow(revision: string | null, input: Plan, signal: AbortSignal, preserveReceipts = false) {
+  /**
+   * `load` is the project load the writer read its plan at. A page that still holds the project that was open before
+   * another one took its place is refused, since its plan belongs to that other project. `stamp` puts a whole project
+   * in place, whatever was saved before.
+   */
+  private async writeNow(revision: string | null, input: Plan, signal: AbortSignal, preserveReceipts = false, load?: number, stamp?: ProjectStamp) {
     const before = await this.read(signal);
+    if (load !== undefined && (before.project?.load ?? 0) !== load) throw new Error(projectChangedMessage);
+    if (stamp) revision = before.revision;
     if (before.revision !== revision && !(preserveReceipts && before.revision === this.receiptHead && this.receiptRevisions.has(revision))) throw new Error(staleDraftMessage);
     const plan = validatePlan(input);
     // Saves can overlap sends. Only our own receipts may advance a draft's
@@ -85,8 +104,9 @@ export class PlanRepository {
       const { modelCatalog, models, lensOptions, snapshot, ...saved } = device;
       return saved;
     });
-    const saved = await this.documents.write(current, ModuleDocumentValueSchema.parse(json({ formatVersion: 1, devices, uiState: plan.uiState, ...(plan.cameraLogins ? { cameraLogins: plan.cameraLogins } : {}), ...(plan.savedDevices ? { savedDevices: plan.savedDevices } : {}), ...(plan.defaults ? { defaults: plan.defaults } : {}), ...(plan.master ? { master: plan.master } : {}), ...(plan.blankDevices ? { blankDevices: plan.blankDevices } : {}), ...(plan.aliases ? { aliases: plan.aliases } : {}), cameraBank: bank, cameraCount: plan.cameras.length, lanCount: plan.lans.length })), signal);
-    if (preserveReceipts) this.receiptRevisions.clear();
+    const saved = await this.documents.write(current, ModuleDocumentValueSchema.parse(json({ formatVersion: 1, devices, uiState: plan.uiState, ...(plan.cameraLogins ? { cameraLogins: plan.cameraLogins } : {}), ...(plan.savedDevices ? { savedDevices: plan.savedDevices } : {}), ...(plan.defaults ? { defaults: plan.defaults } : {}), ...(plan.master ? { master: plan.master } : {}), ...(plan.blankDevices ? { blankDevices: plan.blankDevices } : {}), ...(plan.aliases ? { aliases: plan.aliases } : {}), ...(stamp ?? before.project ? { project: stamp ?? before.project } : {}), cameraBank: bank, cameraCount: plan.cameras.length, lanCount: plan.lans.length })), signal);
+    if (stamp) { this.receiptRevisions.clear(); this.deletedCameras.clear(); }
+    else if (preserveReceipts) this.receiptRevisions.clear();
     else {
       if (before.revision !== this.receiptHead) this.receiptRevisions.clear();
       this.receiptRevisions.add(before.revision);
@@ -96,9 +116,20 @@ export class PlanRepository {
     this.head = saved.revision;
     return { revision: saved.revision, plan, removedDeviceIds: before.plan.devices.filter(device=>!plan.devices.some(item=>item.id===device.id)).map(device=>String(device.id)) };
   }
-  write(revision: string | null, plan: Plan, signal: AbortSignal) {
-    const task = this.tail.catch(() => undefined).then(() => this.writeNow(revision, plan, signal, true));
+  write(revision: string | null, plan: Plan, signal: AbortSignal, load?: number) {
+    const task = this.tail.catch(() => undefined).then(() => this.writeNow(revision, plan, signal, true, load));
     this.tail = task; return task;
+  }
+  /** Puts a whole project's plan in place of the saved one. The cameras of the project before it are not deletions. */
+  replace(plan: Plan, stamp: ProjectStamp, signal: AbortSignal) {
+    const task = this.tail.catch(() => undefined).then(() => this.writeNow(null, plan, signal, false, undefined, stamp));
+    this.tail = task; return task;
+  }
+  /** The REMI recovery document, replaced whole when a project is put in place. */
+  async replaceRemi(data: RemiData, signal: AbortSignal) {
+    const current = await this.readRemi(signal);
+    current.data = data;
+    await this.writeRemi(current, signal);
   }
   update(change: (plan: Plan) => Plan | void, signal: AbortSignal) {
     const task = this.tail.catch(() => undefined).then(async () => {
