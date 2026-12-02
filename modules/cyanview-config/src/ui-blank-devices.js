@@ -336,6 +336,9 @@
       if (!rio || now === was || !Number.isInteger(now) || now < 1 || now > highestNumber || moves.some(move => move.rio === rio)) continue;
       // Only a device still numbered after the camera follows it, and only to a number no other of its kind has.
       if (ownDeviceNumber(rio) !== was) continue;
+      // An RCP is the camera's own only when this is the one camera on it and it isn't the master: an RCP holding
+      // several cameras is not numbered after any one of them.
+      if (kind === 'RCP' && (rio.id === masterRcp.id || cameras.filter(row => !importedCamera(row) && cameraOwnDevice(row) === rio).length !== 1)) continue;
       if (blank ? blankNumberOwner(kind, now, rio) : numberTaken(rio, now) ?? blankDeviceList().find(item => item.kind === kind && item.number === now)) continue;
       moves.push({ rio, blank, kind, from: was, to: now });
     }
