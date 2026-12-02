@@ -11,9 +11,24 @@ node <tool> validate <project-directory>
 node <tool> test <project-directory>
 node <tool> pack <project-directory> <new-output.hubble-module>
 node <tool> inspect <package.hubble-module>
+node <tool> report [project-directory] [--url <origin>]
+node <tool> help
 ```
 
-The tool emits JSON and nonzero failure exit codes. `create` and `pack` refuse
+The tool prints its result as JSON on standard output and exits nonzero on failure,
+with the reason as JSON on standard error. In a terminal it adds one plain line saying
+what happened and what to run next. `validate` also returns `warnings`: things that
+build and load but should change, such as a page that draws a control Hubble supplies.
+Fix them or say in your handoff why each one stays.
+
+`report` prints the facts a problem report needs: the kit, SDK and tools versions, Node,
+the operating system, and for a project its module ID, version, required features and
+warnings. With `--url` it adds the Hubble at that address and names any required
+feature that Hubble does not advertise. Paste it into a **Developer kit or API problem**
+issue at https://github.com/Lightlab24/Hubble-Modules/issues/new/choose. It holds no
+settings, addresses or workspace data.
+
+`create` and `pack` refuse
 existing destinations. `validate`, `pack`, and `inspect` do not execute module
 JavaScript. `test` executes the author's Node tests with a deadline; this is trusted
 code execution, not a sandbox. Inspect a supplied package before choosing to run
@@ -57,13 +72,16 @@ Select includes workspaceId, connectionId, exact identity (moduleId,version,dige
 pinned and expectedDraftRevision. Rollback includes the same scope and revision.
 Download includes only the exact identity. Neither import nor download activates.
 
-Create custom connections in Module Library using Add connection and its generated
-settings form. Configure actions in the workbook's module action editor. New
+Add a module in HubDash from **Module Connections** > **Add module**, which shows its
+generated settings form. Configure actions in the workbook's module action editor. New
 manifest actions appear after selecting/reloading their build. Source links are
 local to one workspace connection; `reload` snapshots the current built project.
-Saving or building alone never changes the running generation. Opted-in stable
-updates are downloaded in the background and applied only at the next service
-startup; beta remains manual and a pinned selection wins over automatic policy.
+Saving or building alone never changes the running generation. A Hubble that advertises `module-auto-updates-v1` installs newer catalog releases by
+itself when the operator has switched **Update automatically** on. They download in the
+background and install only when Hubble next starts, never while it runs. Beta
+releases count only when the operator has switched **Use beta updates** on. A version
+the operator picked by hand stays held, and a module linked for development never
+updates. A module declares nothing for this.
 
 Verify the resulting selected identity, runtime generation, ready/unavailable
 state, and observed logs. Offline hardware can remain unavailable after a correct

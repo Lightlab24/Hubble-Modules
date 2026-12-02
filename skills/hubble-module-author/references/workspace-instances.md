@@ -27,6 +27,9 @@ This contract provides **one instance per module ID per workspace**. A package
 can model multiple designs or other domain entities inside its documents. Use
 connection scope for independently configured device instances.
 
+A workspace module whose actions and feedback go on buttons also requires
+`module-workspace-actions-v1`.
+
 An omitted `instanceScope` retains the existing connection-package contract.
 `instanceScope: 'connection'` makes that intent explicit. The historical built-in
 workspace scopes `ccc` and `system-actions` retain their old identities and

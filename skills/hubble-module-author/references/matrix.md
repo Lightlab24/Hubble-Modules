@@ -130,7 +130,8 @@ saves independently. A host lacking this feature needs one generic host update;
 subsequent resolver, label and fill-rule changes ship in the module package.
 
 `choiceProvider` uses contextual `discoverChoices`: the module receives the draft
-values, query, pagination and cancellation signal. Device filtering belongs in
+values, query, pagination and cancellation signal. Require `module-choices-v2` for a
+list that searches or pages against the row being edited. Device filtering belongs in
 the module. `onChoose` sets declared companion fields in the same undoable edit.
 Manual values use the field's validation; clearing retains an invalid draft for
 correction. `mapping` exposes the same fields for mapping a discovered item to a

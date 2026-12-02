@@ -180,9 +180,9 @@ page.onRestart(() => void readEverythingAgain());
 ## Open in several windows
 
 HubDash can show a module's page in a window of its own, beside the main window, and the
-operator can have the same page on screen in both. Hubble keeps a page that was not built
-for that live in one window at a time: the other window shows a notice and a **Use it here**
-button. Once the page is built so that several copies can be open at once, declare
+operator can have the same page on screen in both, every copy live and usable. A page not built
+for that can lose a change when two copies edit the same thing at once. Once the page is built
+so that several copies can be open at once, declare
 `windows: true` on the section and require `module-page-windows-v1`:
 
 ```ts
@@ -285,7 +285,9 @@ of the page out on a Hubble without it.
 if (page.hostFeatures.includes("module-feedback-defaults-v1")) {
   const value = await page.feedbackDefaults();
   page.onFeedbackDefaults((next) => draw(next));
-  await page.changeFeedbackDefaults([{ kind: "add", actionType: "select-camera", name: "Studio" }]);
+  await page.changeFeedbackDefaults([
+    { kind: "add", actionType: "select-camera", name: "Studio" },
+  ]);
   editButton.onclick = () =>
     void page.editFeedbackDefault(id, editButton.getBoundingClientRect());
 }

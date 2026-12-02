@@ -117,6 +117,29 @@ Retain compatibility handlers where those contracts cannot be migrated.
 
 For sidebar tables and Button Matrix UI parity, use the [native workbook contract](native-workbooks.md). It includes the feature map, schema, formulas, persistence and qualification requirements.
 
+## Features every module starts from
+
+[Host features](host-features.md) lists every feature name, what requiring it gives a
+module and the Hubble release that first had it. These are the ones the rest of the
+contract rests on:
+
+- `module-settings-v1` is the declared settings every module has, shown and saved in
+  Module Connections. With `module-settings-choices-v1` a setting takes its choices from
+  the module's `choiceProvider`.
+- `module-presentation-v1` makes Hubble's action lists show the manifest's own action
+  labels and groups.
+- `module-fields-v2` adds conditional fields, multi-choice, objects, arrays, whole-number
+  limits and validation messages. A manifest that uses one without requiring the feature
+  is rejected when it is inspected.
+- `module-saved-actions-v1` is needed to declare `savedActionVersion` with a pure
+  `migrateSavedActions`, which upgrades operators' saved actions and feedback when a
+  release changes their fields. A failed migration leaves the saved data as it was.
+- Host services come in two generations. `host-services-v1` is the first, where a
+  service is called by name through `requestHost`. `host-service-registry-v1` is the
+  typed, versioned registry, called with `context.services.request(service, version,
+request)` and granted per scope. A new module uses the registry. Each reference that
+  needs a service names the feature and the capability to declare.
+
 ## Feedback editor ownership
 
 Module descriptors own their Matrix forms and feedback rules through
