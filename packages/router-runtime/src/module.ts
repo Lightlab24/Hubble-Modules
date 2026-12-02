@@ -148,7 +148,8 @@ export function routerModule(
       let unsubscribeGroups = () => {};
       let unsubscribeFeedback = () => {};
       const driverSettings = { ...context.settings };
-      if (type === "blackmagic-videohub" || type === "aja-kumo")
+      // A blank size arrives as null; the driver reads a missing one as every address detected.
+      if (type !== "evertz-quartz")
         for (const field of ["sourceLimit", "destinationLimit"])
           if (driverSettings[field] === null) delete driverSettings[field];
       let started = false;

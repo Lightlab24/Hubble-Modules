@@ -193,6 +193,28 @@ export function parseCatalogElement(
   })
 }
 
+export interface OgpCatalog {
+  /** How many entries the router reports, before any limit. */
+  readonly detected: number
+  readonly labels: readonly OgpRouterLabel[]
+}
+
+/**
+ * Reads a whole source or destination list. The router sends the list in one reply, so its
+ * length is the router's real size, and `limit` only decides how many of them are kept.
+ */
+export function parseCatalog(oid: OgpCatalogOid, value: unknown, limit: number | null): OgpCatalog {
+  if (!Array.isArray(value)) throw new Error(`${oid} must be an array`)
+  if (value.length > 65_536) throw new Error(`${oid} lists more than 65536 entries`)
+  if (limit !== null) positiveInteger(limit, `${oid} limit`, 65_536)
+  const kept = limit === null ? value.length : Math.min(limit, value.length)
+  const labels: OgpRouterLabel[] = []
+  for (let index = 0; index < kept; index += 1) {
+    labels.push(parseCatalogElement(oid, index, value[index]))
+  }
+  return Object.freeze({ detected: value.length, labels: Object.freeze(labels) })
+}
+
 export function parseLevels(value: unknown, limit: number): readonly OgpLevel[] {
   positiveInteger(limit, 'level limit', 256)
   if (!Array.isArray(value)) throw new Error('OGP levels value must be an array')

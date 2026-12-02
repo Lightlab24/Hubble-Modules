@@ -38,7 +38,7 @@ import {
   ROUTE_STATUS_OID,
   ROUTE_SUBSCRIPTION_OID,
   TAKE_ERROR_OID,
-  parseCatalogElement,
+  parseCatalog,
   parseDestinationStatus,
   parseLevels,
   parseRouteValue,
@@ -58,7 +58,12 @@ const REQUIRED_SUBSCRIPTIONS = Object.freeze([
 export class UltrixOgpClient {
   private readonly requests: UltrixOgpRequests
   private readonly options: UltrixOgpClientOptions
-  private readonly limits: OgpRouteLimits
+  private readonly configuredSourceLimit: number | null
+  private readonly configuredDestinationLimit: number | null
+  /** The setting until the router's lists are read, then never more than the router has. */
+  private limits: OgpRouteLimits
+  private detectedSourceCount: number | null = null
+  private detectedDestinationCount: number | null = null
   private readonly panelId: number
   private readonly socketFactory: () => Socket
   private readonly listeners = new Set<(event: UltrixOgpClientEvent) => void>()
@@ -93,8 +98,14 @@ export class UltrixOgpClient {
     if (options.host.trim().length === 0) throw new Error('host must not be empty')
     positiveInteger(options.port, 'port', 65_535)
     positiveInteger(options.levels, 'levels', 256)
-    positiveInteger(options.sourceLimit, 'sourceLimit', 65_536)
-    positiveInteger(options.destinationLimit, 'destinationLimit', 65_536)
+    this.configuredSourceLimit = options.sourceLimit ?? null
+    this.configuredDestinationLimit = options.destinationLimit ?? null
+    if (this.configuredSourceLimit !== null) {
+      positiveInteger(this.configuredSourceLimit, 'sourceLimit', 65_536)
+    }
+    if (this.configuredDestinationLimit !== null) {
+      positiveInteger(this.configuredDestinationLimit, 'destinationLimit', 65_536)
+    }
     positiveInteger(options.requestTimeoutMs, 'requestTimeoutMs', 120_000)
     if (options.connectTimeoutMs !== undefined) {
       positiveInteger(options.connectTimeoutMs, 'connectTimeoutMs', 120_000)
@@ -109,8 +120,8 @@ export class UltrixOgpClient {
     this.options = Object.freeze({ ...options })
     this.limits = Object.freeze({
       levels: options.levels,
-      sourceLimit: options.sourceLimit,
-      destinationLimit: options.destinationLimit,
+      sourceLimit: this.configuredSourceLimit ?? 65_536,
+      destinationLimit: this.configuredDestinationLimit ?? 65_536,
     })
     this.socketFactory = options.socketFactory ?? (() => new net.Socket())
   }
@@ -163,68 +174,70 @@ export class UltrixOgpClient {
     this.finishDisconnected(null)
   }
 
+  /**
+   * Reads both name lists whole. One request returns every source or destination the router has,
+   * so the lists also say how large the router is. A request for one entry past the end is never
+   * answered, which is why the size cannot be found by asking entry by entry.
+   */
   public async refreshNames(): Promise<void> {
     this.requireActiveConnection()
     const generation = this.connectionGeneration
-    const sourceReferences = Array.from({ length: this.options.sourceLimit }, (_, index) =>
-      Object.freeze({
-        oid: 'params.basicsources',
-        element: true as const,
-        index,
-      }),
-    )
-    const destinationReferences = Array.from(
-      { length: this.options.destinationLimit },
-      (_, index) =>
-        Object.freeze({
-          oid: 'params.basicdests',
-          element: true as const,
-          index,
-        }),
-    )
-    const values = await this.requests.requestValues([
-      ...sourceReferences,
-      ...destinationReferences,
-    ])
+    const sourcesReference = Object.freeze({ oid: 'params.basicsources' })
+    const destinationsReference = Object.freeze({ oid: 'params.basicdests' })
+    const values = await this.requests.requestValues([sourcesReference, destinationsReference])
     this.assertGeneration(generation)
-    const nextSources = new Map<number, OgpRouterLabel>()
-    const nextDestinations = new Map<number, OgpRouterLabel>()
-    for (const reference of sourceReferences) {
-      const payload = values.get(referenceKey(reference))
-      if (payload === undefined) throw new Error('Missing OGP source catalog response')
-      const label = parseCatalogElement('params.basicsources', reference.index, payload.value)
-      nextSources.set(label.address, label)
+    const sourcesPayload = values.get(referenceKey(sourcesReference))
+    if (sourcesPayload === undefined) throw new Error('Missing OGP source catalog response')
+    const destinationsPayload = values.get(referenceKey(destinationsReference))
+    if (destinationsPayload === undefined) {
+      throw new Error('Missing OGP destination catalog response')
     }
-    for (const reference of destinationReferences) {
-      const payload = values.get(referenceKey(reference))
-      if (payload === undefined) throw new Error('Missing OGP destination catalog response')
-      const label = parseCatalogElement('params.basicdests', reference.index, payload.value)
-      nextDestinations.set(label.address, label)
+    const sources = parseCatalog(
+      'params.basicsources',
+      sourcesPayload.value,
+      this.configuredSourceLimit,
+    )
+    const destinations = parseCatalog(
+      'params.basicdests',
+      destinationsPayload.value,
+      this.configuredDestinationLimit,
+    )
+    if (sources.labels.length === 0) throw new Error('Ultrix OGP router lists no sources')
+    if (destinations.labels.length === 0) {
+      throw new Error('Ultrix OGP router lists no destinations')
     }
+    const resized =
+      sources.labels.length !== this.limits.sourceLimit ||
+      destinations.labels.length !== this.limits.destinationLimit
+    this.detectedSourceCount = sources.detected
+    this.detectedDestinationCount = destinations.detected
+    this.limits = Object.freeze({
+      levels: this.options.levels,
+      sourceLimit: sources.labels.length,
+      destinationLimit: destinations.labels.length,
+    })
     this.sources.clear()
     this.destinations.clear()
-    for (const [address, label] of nextSources) this.sources.set(address, label)
-    for (const [address, label] of nextDestinations) this.destinations.set(address, label)
+    for (const label of sources.labels) this.sources.set(label.address, label)
+    for (const label of destinations.labels) this.destinations.set(label.address, label)
     this.catalogRevision += 1
+    if (resized) this.dropRoutesOutsideLimits()
     this.emit({ type: 'names', names: this.nameSnapshot() })
+    // The router changed size while connected: read the routes of any destination it gained.
+    if (resized && this.phase === 'connected') await this.refreshRoutes()
   }
 
+  /** Reads every destination's routes in one request. The reply is applied as it arrives. */
   public async refreshRoutes(): Promise<void> {
     this.requireActiveConnection()
     const generation = this.connectionGeneration
-    const references = Array.from({ length: this.options.destinationLimit }, (_, index) =>
-      Object.freeze({
-        oid: ROUTE_STATUS_OID,
-        element: true as const,
-        index,
-      }),
-    )
-    const values = await this.requests.requestValues(references)
+    const reference = Object.freeze({ oid: ROUTE_STATUS_OID })
+    const values = await this.requests.requestValues([reference])
     this.assertGeneration(generation)
-    for (const reference of references) {
-      const payload = values.get(referenceKey(reference))
-      if (payload === undefined) throw new Error('Missing OGP destination status response')
-      this.applyCrosspoints(parseDestinationStatus(reference.index, payload.value, this.limits))
+    const payload = values.get(referenceKey(reference))
+    if (payload === undefined) throw new Error('Missing OGP destination status response')
+    if (!Array.isArray(payload.value)) {
+      throw new Error('OGP destination status must be an array')
     }
   }
 
@@ -312,6 +325,11 @@ export class UltrixOgpClient {
       subscriptions: Object.freeze([...this.subscriptions]),
       multiSetEnabled: this.multiSetEnabled,
       lastError: this.lastError,
+      detectedSourceCount: this.detectedSourceCount,
+      detectedDestinationCount: this.detectedDestinationCount,
+      sourceCount: this.detectedSourceCount === null ? null : this.limits.sourceLimit,
+      destinationCount:
+        this.detectedDestinationCount === null ? null : this.limits.destinationLimit,
     })
   }
 
@@ -648,6 +666,24 @@ export class UltrixOgpClient {
     }
   }
 
+  /** A smaller router, or a smaller setting, leaves no route to an address that is gone. */
+  private dropRoutesOutsideLimits(): void {
+    let changed = false
+    for (const [key, route] of this.routes) {
+      if (route.destination > this.limits.destinationLimit) {
+        this.routes.delete(key)
+        changed = true
+      } else if (route.source !== null && route.source > this.limits.sourceLimit) {
+        this.routes.set(key, immutableCrosspoint({ ...route, source: null }))
+        changed = true
+      }
+    }
+    if (!changed) return
+    const previousRevision = this.revision
+    this.revision += 1
+    this.emit({ type: 'routes-reset', previousRevision, revision: this.revision })
+  }
+
   private setControlReady(value: unknown): void {
     const ready = controlReadyValue(value)
     if (ready === this.controlReady) return
@@ -663,11 +699,11 @@ export class UltrixOgpClient {
   }
 
   private validateSource(source: number): void {
-    positiveInteger(source, 'source', this.options.sourceLimit)
+    positiveInteger(source, 'source', this.limits.sourceLimit)
   }
 
   private validateDestination(destination: number): void {
-    positiveInteger(destination, 'destination', this.options.destinationLimit)
+    positiveInteger(destination, 'destination', this.limits.destinationLimit)
   }
 
   private validateLevels(levels: readonly number[] | undefined): readonly number[] {

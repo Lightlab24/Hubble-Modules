@@ -30,6 +30,31 @@ it('reads a connection saved before Simulated existed as a real Ultrix, unchange
   expect(ConnectionDefinitionSchema.parse(saved)).toEqual(saved)
 })
 
+it('saves blank Sources and Destinations to load, which mean every one the router has', () => {
+  const { sourceLimit: _sources, destinationLimit: _destinations, ...blank } = saved
+  expect(ConnectionDefinitionSchema.parse(blank)).toEqual(blank)
+  expect(() => ConnectionDefinitionSchema.parse({ ...saved, sourceLimit: 0 })).toThrow()
+  expect(() => ConnectionDefinitionSchema.parse({ ...saved, destinationLimit: 65_537 })).toThrow()
+})
+
+it('gives a simulated Ultrix with blank sizes 152 sources and destinations', async () => {
+  const { sourceLimit: _sources, destinationLimit: _destinations, ...blank } = saved
+  const manager = new RossUltrixOgpConnectionManager(() => {
+    throw new Error('A simulated router must not create a network client')
+  })
+  cleanup.push(() => {
+    manager.stop()
+  })
+  manager.reconcile([ConnectionDefinitionSchema.parse({ ...blank, simulated: true, host: '' })])
+  await vi.waitFor(() => expect(manager.snapshots()[0]?.phase).toBe('connected'))
+  expect(manager.snapshots()[0]).toMatchObject({
+    effectiveSourceCount: 152,
+    effectiveDestinationCount: 152,
+  })
+  expect(manager.snapshots()[0]?.sourceCatalog).toHaveLength(152)
+  expect(manager.snapshots()[0]?.destinationCatalog).toHaveLength(152)
+})
+
 it('needs a host unless the connection is simulated', () => {
   expect(() => ConnectionDefinitionSchema.parse({ ...saved, host: '' })).toThrow(
     'router host must be a hostname or IP address',

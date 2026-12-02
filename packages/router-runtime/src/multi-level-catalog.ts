@@ -4,6 +4,7 @@ import {
   boundedRouteSnapshot,
   snapshotError,
 } from './multi-level-snapshot.js'
+import { destinationMaximum, sourceMaximum } from './multi-level-limits.js'
 import { type ManagedEntry } from './multi-level-types.js'
 import { validAddress } from './multi-level-validation.js'
 
@@ -26,12 +27,12 @@ export function hydrateConnectedSnapshot(
     )
   assertLevelCatalog(runtime, entry, snapshot)
   applyCatalogSnapshot(runtime, entry, snapshot)
-  const routes = boundedCrosspoints(entry.definition, snapshot)
+  const routes = boundedCrosspoints(entry, snapshot)
   entry.routing.replaceRoutes({
     clientRevision: snapshot.revision,
     crosspoints: routes,
   })
-  entry.routes = boundedRouteSnapshot(entry.definition, snapshot)
+  entry.routes = boundedRouteSnapshot(entry, snapshot)
   entry.routing.markLabelsReady()
   entry.routing.markReady()
   entry.phase = 'connected'
@@ -43,14 +44,19 @@ export function applyCatalogSnapshot(
   entry: ManagedEntry,
   snapshot: UltrixOgpSnapshot,
 ): void {
+  // A router that reports its own size replaces the setting; one that does not keeps it.
+  entry.detectedSourceCount = snapshot.detectedSourceCount ?? null
+  entry.detectedDestinationCount = snapshot.detectedDestinationCount ?? null
+  entry.effectiveSourceCount = snapshot.sourceCount ?? null
+  entry.effectiveDestinationCount = snapshot.destinationCount ?? null
   const sources = Object.freeze(
     snapshot.sources
-      .filter(({ address }) => validAddress(address, entry.definition.sourceLimit))
+      .filter(({ address }) => validAddress(address, sourceMaximum(entry)))
       .map(({ address, label }) => Object.freeze({ address, label })),
   )
   const destinations = Object.freeze(
     snapshot.destinations
-      .filter(({ address }) => validAddress(address, entry.definition.destinationLimit))
+      .filter(({ address }) => validAddress(address, destinationMaximum(entry)))
       .map(({ address, label }) => Object.freeze({ address, label })),
   )
   entry.sourceCatalog = sources
@@ -88,7 +94,7 @@ export function synchronizeAfterCommand(
   entry.lastError = snapshotError(snapshot)
   const currentRevision = entry.routing.snapshot().version.revision
   if (snapshot.revision === currentRevision) {
-    entry.routes = boundedRouteSnapshot(entry.definition, snapshot)
+    entry.routes = boundedRouteSnapshot(entry, snapshot)
     return
   }
   hydrateConnectedSnapshot(runtime, entry)

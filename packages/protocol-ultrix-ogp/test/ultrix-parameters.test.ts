@@ -7,6 +7,7 @@ import {
   assertSafeRouteWrite,
   createRouteControllerIdentityWrite,
   createRouteWrite,
+  parseCatalog,
   parseCatalogElement,
   parseDestinationStatus,
   parseLevels,
@@ -130,6 +131,34 @@ describe('Ultrix OGP parameters', () => {
       parseCatalogElement('params.basicsources', 1, { id: 9, name: 'mismatch' }),
     ).toThrow(/does not match/iu)
     expect(() => parseCatalogElement('params.levels', 0, {})).toThrow(/catalog OID/iu)
+  })
+
+  it('reads a whole list, keeps as many as asked for and reports how many the router has', () => {
+    const list = Array.from({ length: 2_998 }, (_, index) => ({
+      id: index,
+      name: `SRC ${String(index + 1)}`,
+      tally: '',
+      description: '',
+    }))
+    const everything = parseCatalog('params.basicsources', list, null)
+    expect(everything.detected).toBe(2_998)
+    expect(everything.labels).toHaveLength(2_998)
+    expect(everything.labels.at(-1)).toEqual({
+      address: 2_998,
+      label: 'SRC 2998',
+      description: null,
+    })
+    expect(parseCatalog('params.basicsources', list, 152)).toMatchObject({
+      detected: 2_998,
+      labels: { length: 152 },
+    })
+    // A size above what the router has loads all of it.
+    expect(parseCatalog('params.basicsources', list, 65_536).labels).toHaveLength(2_998)
+    expect(() => parseCatalog('params.basicdests', { id: 0 }, null)).toThrow(/must be an array/iu)
+    expect(() => parseCatalog('params.basicsources', list, 0)).toThrow(/limit/iu)
+    expect(() =>
+      parseCatalog('params.basicsources', [{ id: 4, name: 'out of order' }], null),
+    ).toThrow(/does not match/iu)
   })
 
   it('parses and bounds the verified 17-level structure', () => {

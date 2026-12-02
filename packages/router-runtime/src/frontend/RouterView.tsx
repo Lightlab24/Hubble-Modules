@@ -33,6 +33,7 @@ import {
 import {
   connectionPresentationLabel,
   connectionPresentationStatus,
+  multiLevelScopeLabel,
 } from "./connection-view.js";
 import {
   canTake,
@@ -277,19 +278,7 @@ export function RouterView({
           <h2>Router</h2>
           {selectedConnection?.type === "ross-ultrix-ogp" ||
           selectedConnection?.type === "evertz-quartz" ? (
-            <span
-              className="router-scope-summary"
-              aria-label={
-                selectedConnection.type === "evertz-quartz"
-                  ? "Configured Quartz range"
-                  : "Configured OGP range"
-              }
-              title={`Watching sources 1–${String(selectedConnection.sourceLimit)}, destinations 1–${String(selectedConnection.destinationLimit)}, levels 1–${String(selectedConnection.levels)}`}
-            >
-              Sources 1–{selectedConnection.sourceLimit} · Destinations 1–
-              {selectedConnection.destinationLimit} · Levels 1–
-              {selectedConnection.levels}
-            </span>
+            <MultiLevelScopeSummary connection={selectedConnection} />
           ) : selectedConnection?.type === "blackmagic-videohub" ||
             selectedConnection?.type === "aja-kumo" ? (
             <VideohubScopeSummary
@@ -552,6 +541,44 @@ function RouterBody({
       }
       state={state}
     />
+  );
+}
+
+/**
+ * The addresses in use on an Ultrix or Quartz. An Ultrix says how many it has, so the range is
+ * what Hubble loaded, with the router's total beside it when a setting holds some back.
+ */
+function MultiLevelScopeSummary({
+  connection,
+}: {
+  readonly connection: Extract<
+    ConnectionView,
+    { readonly type: "ross-ultrix-ogp" | "evertz-quartz" }
+  >;
+}): React.JSX.Element {
+  const sources = multiLevelScopeLabel(
+    "Sources",
+    connection.effectiveSourceCount ?? connection.sourceLimit ?? null,
+    connection.detectedSourceCount,
+  );
+  const destinations = multiLevelScopeLabel(
+    "Destinations",
+    connection.effectiveDestinationCount ?? connection.destinationLimit ?? null,
+    connection.detectedDestinationCount,
+  );
+  const levels = `Levels 1–${String(connection.levels)}`;
+  return (
+    <span
+      className="router-scope-summary"
+      aria-label={
+        connection.type === "evertz-quartz"
+          ? "Configured Quartz range"
+          : "Configured OGP range"
+      }
+      title={`Watching ${sources.toLowerCase()}, ${destinations.toLowerCase()}, ${levels.toLowerCase()}`}
+    >
+      {sources} · {destinations} · {levels}
+    </span>
   );
 }
 

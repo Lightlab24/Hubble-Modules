@@ -23,6 +23,8 @@ const EMPTY = Object.freeze([]) as readonly never[]
 const QUARTZ_LEVEL_LETTERS = 'VABCDEFGHIJKLMNOPQRSTUWXYZ'
 /** Quartz reports a destination locked from any panel as owner 255. */
 const QUARTZ_LOCKED = 255
+/** The stand-in Ultrix's sources and destinations when Sources or Destinations to load is blank. */
+const SIMULATED_ULTRIX_SIZE = 152
 
 /**
  * A simulated Ultrix or Quartz, sized by Sources, Destinations and Levels. Every
@@ -49,19 +51,24 @@ export class SimulatedMultiLevelRouterClient implements MultiLevelRouterManagedC
   #catalogRevision = 0
   #connecting: Promise<void> | null = null
   #snapshot: UltrixOgpSnapshot | null = null
+  /** An Ultrix says how many sources and destinations it has; a Quartz does not. */
+  readonly #reportsSize: boolean
 
   constructor(
     definition: MultiLevelRouterConnectionDefinition,
     options: SimulatedRouterOptions = {},
   ) {
     const quartz = definition.type === 'evertz-quartz'
-    this.sourceCount = definition.sourceLimit
-    this.destinationCount = definition.destinationLimit
+    // A blank size on a real Ultrix means every source it reports. The stand-in has no size of
+    // its own, so it takes the 152 by 152 of a mid-size frame.
+    this.sourceCount = definition.sourceLimit ?? SIMULATED_ULTRIX_SIZE
+    this.destinationCount = definition.destinationLimit ?? SIMULATED_ULTRIX_SIZE
     this.levelCount = definition.levels
     assertAddress(this.sourceCount, 65_536, 'Simulated router sources')
     assertAddress(this.destinationCount, 65_536, 'Simulated router destinations')
     assertAddress(this.levelCount, quartz ? QUARTZ_LEVEL_LETTERS.length : 256, 'Simulated router levels')
     this.label = quartz ? 'Simulated Quartz' : 'Simulated Ultrix'
+    this.#reportsSize = !quartz
     this.#multiSetEnabled = !quartz
     this.#latencyMs = options.latencyMs ?? SIMULATED_ROUTER_LATENCY_MS
     this.#sources = labels('Source', this.sourceCount)
@@ -282,6 +289,14 @@ export class SimulatedMultiLevelRouterClient implements MultiLevelRouterManagedC
       subscriptions: connected ? Object.freeze(['simulated-router']) : EMPTY,
       multiSetEnabled: connected && this.#multiSetEnabled,
       lastError: null,
+      ...(this.#reportsSize
+        ? {
+            detectedSourceCount: connected ? this.sourceCount : null,
+            detectedDestinationCount: connected ? this.destinationCount : null,
+            sourceCount: connected ? this.sourceCount : null,
+            destinationCount: connected ? this.destinationCount : null,
+          }
+        : {}),
     })
   }
 }

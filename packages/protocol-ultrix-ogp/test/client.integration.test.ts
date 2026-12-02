@@ -17,6 +17,8 @@ interface FakeUltrix {
   readonly routeEchoesSent: () => number
   readonly updateMessages: () => readonly OgpMessage[]
   readonly routeWrites: () => readonly OgpMessage[]
+  /** Changes how many sources and destinations the router has, as a new router database does. */
+  readonly resize: (sources: number, destinations: number) => void
   readonly close: () => Promise<void>
 }
 
@@ -89,6 +91,8 @@ async function startFakeUltrix(options: {
   readonly refuseFirstHandshake?: boolean
   readonly holdFirstCatalogRead?: boolean
   readonly destinationCount?: number
+  /** How many sources the router has. Like a real Ultrix, it has no entry past the last one. */
+  readonly sourceCount?: number
 }): Promise<FakeUltrix> {
   const messages: OgpMessage[] = []
   const sockets = new Set<Socket>()
@@ -112,6 +116,22 @@ async function startFakeUltrix(options: {
       lockowner: [0, 0],
     })
   }
+  let sourceCount = options.sourceCount ?? 100
+  const sourceRow = (index: number) => ({
+    id: index,
+    name: `SRC ${String(index + 1)}`,
+    description: '',
+  })
+  const destinationRow = (index: number) => ({
+    id: index,
+    name: `DST ${String(index + 1)}`,
+    description: '',
+  })
+  const statusRow = (row: (typeof routeRows)[number]) => ({
+    inputstatus: [...row.inputstatus],
+    lockstatus: [...row.lockstatus],
+    lockowner: [...row.lockowner],
+  })
   let handshakeCount = 0
   let catalogReadHeld = false
   let controlReadyRaceInjected = false
@@ -139,21 +159,52 @@ async function startFakeUltrix(options: {
     const index = payload.index
     let value: unknown
     let postWriteRouteReadback = false
-    if (oid === 'params.basicsources' && Number.isInteger(index)) {
+    // A real Ultrix answers a whole list in one reply and never answers an entry past the end.
+    if (oid === 'params.basicsources') {
       if (options.holdFirstCatalogRead === true && !catalogReadHeld) {
         catalogReadHeld = true
         return
       }
-      value = {
-        id: index,
-        name: `SRC ${String((index as number) + 1)}`,
-        description: '',
+      if (index === undefined) {
+        value = Array.from({ length: sourceCount }, (_, row) => sourceRow(row))
+      } else {
+        if (!Number.isInteger(index) || (index as number) >= sourceCount) return
+        value = sourceRow(index as number)
       }
-    } else if (oid === 'params.basicdests' && Number.isInteger(index)) {
-      value = {
-        id: index,
-        name: `DST ${String((index as number) + 1)}`,
-        description: '',
+    } else if (oid === 'params.basicdests') {
+      if (index === undefined) {
+        value = routeRows.map((_, row) => destinationRow(row))
+      } else {
+        if (!Number.isInteger(index) || (index as number) >= routeRows.length) return
+        value = destinationRow(index as number)
+      }
+    } else if (oid === 'params.statusByDestination' && index === undefined) {
+      value = routeRows.map(statusRow)
+      const first = routeRows[0]
+      if (
+        options.staleRouteResponseAfterPush === true &&
+        first !== undefined &&
+        !routeRaceInjected
+      ) {
+        // The push below is newer than this reply, yet reaches the client first.
+        routeRaceInjected = true
+        first.inputstatus[0] = 2
+        sendTo(
+          socket,
+          encodeMessage({
+            type: 'value',
+            slot: 1,
+            payload: {
+              oid: 'params.statusByDestination',
+              element: true,
+              index: 0,
+              value: {
+                inputstatus: [...first.inputstatus],
+                lockstatus: [...first.lockstatus],
+              },
+            },
+          }),
+        )
       }
     } else if (oid === 'params.levels') {
       value = [
@@ -432,6 +483,13 @@ async function startFakeUltrix(options: {
         })
         return routePayloads.length === 0 ? [] : [{ ...message, payload: routePayloads }]
       }),
+    resize: (sources, destinations) => {
+      sourceCount = sources
+      routeRows.length = Math.min(routeRows.length, destinations)
+      while (routeRows.length < destinations) {
+        routeRows.push({ inputstatus: [0, 1], lockstatus: [0, 0], lockowner: [0, 0] })
+      }
+    },
     close: async () => {
       for (const timer of routeEchoTimers) clearTimeout(timer)
       routeEchoTimers.clear()
@@ -530,6 +588,143 @@ describe('UltrixOgpClient', () => {
     expect(client.snapshot().sources).toHaveLength(100)
     expect(client.snapshot().destinations).toHaveLength(100)
     expect(client.snapshot().routes).toHaveLength(200)
+    client.disconnect()
+  })
+
+  it('loads every source and destination the router has when the sizes are blank', async () => {
+    const fake = await startFakeUltrix({
+      echoRouteWrites: true,
+      sourceCount: 2_998,
+      destinationCount: 487,
+    })
+    const client = new UltrixOgpClient({
+      host: '127.0.0.1',
+      port: fake.port,
+      levels: 2,
+      requestTimeoutMs: 1_000,
+    })
+    await client.connect()
+    const snapshot = client.snapshot()
+    expect(snapshot.sources).toHaveLength(2_998)
+    expect(snapshot.sources.at(-1)).toMatchObject({ address: 2_998, label: 'SRC 2998' })
+    expect(snapshot.destinations).toHaveLength(487)
+    expect(snapshot.routes).toHaveLength(974)
+    expect(snapshot).toMatchObject({
+      detectedSourceCount: 2_998,
+      detectedDestinationCount: 487,
+      sourceCount: 2_998,
+      destinationCount: 487,
+    })
+    // Three requests load the names and routes of the whole router.
+    const catalogRequests = fake.messages.filter(
+      (message) =>
+        message.type === 'value-request' &&
+        ['params.basicsources', 'params.basicdests', 'params.statusByDestination'].includes(
+          String(objectValue(message.payload).oid),
+        ),
+    )
+    expect(catalogRequests).toHaveLength(3)
+    // The last source and destination can be routed.
+    await client.setCrosspoint({ source: 2_998, destination: 487, levels: [1] })
+    expect(
+      client.snapshot().routes.find((route) => route.destination === 487 && route.level === 1),
+    ).toMatchObject({ source: 2_998 })
+    await expect(client.setCrosspoint({ source: 2_999, destination: 487 })).rejects.toThrow(
+      /source must be an integer from 1 to 2998/iu,
+    )
+    client.disconnect()
+  })
+
+  it('connects and loads the whole router when the sizes are larger than it has', async () => {
+    const fake = await startFakeUltrix({
+      echoRouteWrites: true,
+      sourceCount: 300,
+      destinationCount: 40,
+    })
+    const client = new UltrixOgpClient({
+      host: '127.0.0.1',
+      port: fake.port,
+      levels: 2,
+      sourceLimit: 5_000,
+      destinationLimit: 65_536,
+      requestTimeoutMs: 250,
+    })
+    await client.connect()
+    expect(client.snapshot()).toMatchObject({
+      phase: 'connected',
+      lastError: null,
+      detectedSourceCount: 300,
+      detectedDestinationCount: 40,
+      sourceCount: 300,
+      destinationCount: 40,
+    })
+    expect(client.snapshot().sources).toHaveLength(300)
+    expect(client.snapshot().destinations).toHaveLength(40)
+    await expect(client.setCrosspoint({ source: 301, destination: 1 })).rejects.toThrow(
+      /source must be an integer from 1 to 300/iu,
+    )
+    client.disconnect()
+  })
+
+  it('loads only the sizes asked for and still reports how many the router has', async () => {
+    const fake = await startFakeUltrix({
+      echoRouteWrites: true,
+      sourceCount: 300,
+      destinationCount: 40,
+    })
+    const client = new UltrixOgpClient({
+      host: '127.0.0.1',
+      port: fake.port,
+      levels: 2,
+      sourceLimit: 10,
+      destinationLimit: 4,
+      requestTimeoutMs: 250,
+    })
+    await client.connect()
+    expect(client.snapshot()).toMatchObject({
+      detectedSourceCount: 300,
+      detectedDestinationCount: 40,
+      sourceCount: 10,
+      destinationCount: 4,
+    })
+    expect(client.snapshot().sources).toHaveLength(10)
+    expect(client.snapshot().destinations).toHaveLength(4)
+    expect(client.snapshot().routes).toHaveLength(8)
+    await expect(client.setCrosspoint({ source: 11, destination: 1 })).rejects.toThrow(
+      /source must be an integer from 1 to 10/iu,
+    )
+    client.disconnect()
+  })
+
+  it('follows a router that gains or loses sources and destinations on a name refresh', async () => {
+    const fake = await startFakeUltrix({
+      echoRouteWrites: true,
+      sourceCount: 20,
+      destinationCount: 6,
+    })
+    const client = new UltrixOgpClient({
+      host: '127.0.0.1',
+      port: fake.port,
+      levels: 2,
+      requestTimeoutMs: 250,
+    })
+    await client.connect()
+    expect(client.snapshot().routes).toHaveLength(12)
+
+    fake.resize(32, 9)
+    await client.refreshNames()
+    expect(client.snapshot()).toMatchObject({ sourceCount: 32, destinationCount: 9 })
+    expect(client.snapshot().sources).toHaveLength(32)
+    // The routes of the three new destinations were read too.
+    expect(client.snapshot().routes).toHaveLength(18)
+
+    const events: UltrixOgpClientEvent[] = []
+    client.subscribe((event) => events.push(event))
+    fake.resize(8, 2)
+    await client.refreshNames()
+    expect(client.snapshot()).toMatchObject({ sourceCount: 8, destinationCount: 2 })
+    expect(client.snapshot().routes).toHaveLength(4)
+    expect(events.some((event) => event.type === 'routes-reset')).toBe(true)
     client.disconnect()
   })
 
@@ -749,8 +944,15 @@ describe('UltrixOgpClient', () => {
           objectValue(message.payload).oid === 'params.basicdests',
       )
       .map((message) => objectValue(message.payload).index)
-    expect(sourceIndexes).toEqual([0, 1, 2])
-    expect(destinationIndexes).toEqual([0, 1])
+    // Each list is read whole in one request, whatever its size.
+    expect(sourceIndexes).toEqual([undefined])
+    expect(destinationIndexes).toEqual([undefined])
+    expect(client.snapshot()).toMatchObject({
+      detectedSourceCount: 100,
+      detectedDestinationCount: 2,
+      sourceCount: 3,
+      destinationCount: 2,
+    })
 
     fake.send({
       type: 'value',

@@ -27,7 +27,7 @@ export function watchConfirmedRouteTarget(
   listener: RouterConfirmedRouteTargetListener,
 ): () => void {
   const entry = runtime.requireEntry(target.connectionId)
-  const normalizedTarget = normalizeConfirmedRouteTarget(entry.definition, target)
+  const normalizedTarget = normalizeConfirmedRouteTarget(entry, target)
   const key = confirmedRouteWatchKey(normalizedTarget)
   let watch = entry.confirmedRouteWatches.get(key)
   if (watch === undefined) {
@@ -98,7 +98,7 @@ export function runConfirmedRouteWatch(
       return null
     }
     return validateConfirmedRouteReadback(
-      entry.definition,
+      entry,
       watch.target,
       await entry.client.readDestination(watch.target.destination, watch.target.levels),
     )

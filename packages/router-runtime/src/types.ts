@@ -9,8 +9,10 @@ export type RossUltrixOgpConnectionDefinition = {
   readonly simulated?: boolean | undefined
   readonly host: string
   readonly port: number
-  readonly sourceLimit: number
-  readonly destinationLimit: number
+  /** Blank loads every source the router reports, virtual ones included. */
+  readonly sourceLimit?: number | undefined
+  /** Blank loads every destination the router reports, virtual ones included. */
+  readonly destinationLimit?: number | undefined
   readonly levels: number
   readonly requestTimeoutMs: number
   readonly reconnectDelayMs: number

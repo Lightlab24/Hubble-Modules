@@ -82,8 +82,9 @@ const RossUltrixOgpConnectionObjectSchema = z.strictObject({
   simulated: z.boolean().optional(),
   host: RouterHostSettingSchema,
   port: z.int().min(1).max(65_535),
-  sourceLimit: RossUltrixOgpSourceLimitSchema,
-  destinationLimit: RossUltrixOgpDestinationLimitSchema,
+  // Blank loads every source or destination the router reports, virtual ones included.
+  sourceLimit: RossUltrixOgpSourceLimitSchema.optional(),
+  destinationLimit: RossUltrixOgpDestinationLimitSchema.optional(),
   levels: RossUltrixOgpLevelsSchema,
   requestTimeoutMs: z
     .int()

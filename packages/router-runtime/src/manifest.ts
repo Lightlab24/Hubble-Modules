@@ -12,6 +12,12 @@ const hiddenWhenSimulated = {
 export function routerSettings(type: RouterType): ModuleField[] {
   const automaticDimensions =
     type === "blackmagic-videohub" || type === "aja-kumo";
+  // An Ultrix says how many sources and destinations it has, virtual ones included, and never
+  // loads more than that.
+  const wholeRouter = (kind: "sources" | "destinations") =>
+    type === "ross-ultrix-ogp"
+      ? `A number above what the router has loads all its ${kind}, virtual ones included`
+      : undefined;
   const number = (
     id: string,
     label: string,
@@ -73,7 +79,9 @@ export function routerSettings(type: RouterType): ModuleField[] {
       automaticDimensions ? null : type === "evertz-quartz" ? 32 : 152,
       1,
       type === "aja-kumo" ? 64 : 65536,
-      automaticDimensions ? "Blank uses every detected input" : undefined,
+      automaticDimensions
+        ? "Blank uses every detected input"
+        : wholeRouter("sources"),
     ),
     number(
       "destinationLimit",
@@ -81,7 +89,9 @@ export function routerSettings(type: RouterType): ModuleField[] {
       automaticDimensions ? null : type === "evertz-quartz" ? 32 : 152,
       1,
       type === "aja-kumo" ? 64 : 65536,
-      automaticDimensions ? "Blank uses every detected output" : undefined,
+      automaticDimensions
+        ? "Blank uses every detected output"
+        : wholeRouter("destinations"),
     ),
     ...(type === "evertz-quartz"
       ? [

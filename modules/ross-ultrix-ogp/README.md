@@ -1,12 +1,33 @@
 # Ross Ultrix OGP
 
-Official module `hubble-ross-ultrix-ogp`, version **1.3.0**, using stable Hubble module API **1**.
+Official module `hubble-ross-ultrix-ogp`, version **1.3.1**, using stable Hubble module API **1**.
 Ross Ultrix OGP JSON subscriptions and confirmed crosspoints.
 
 From version **1.3.0** the Router page is live in every HubDash window at once. That needs a Hubble with module windows
 (host feature `module-page-windows-v1`); a Hubble without it refuses this version. Its Patch and Routes views also open
 alone, each in a window of its own, from HubDash's sidebar (Open in its own window ›). Such a window has no Patch and
 Routes tabs and saves neither the open view nor the zoom, so the whole page opens where it was left.
+
+## Sources and destinations to load
+
+From version **1.3.1** the module reads the router's source and destination lists whole, one request each, so it
+knows how many the router has, virtual ones included.
+
+- **A number above what the router has** loads the whole router. 65536, the largest, always does.
+- **A smaller number** loads only that many, counted from 1. The Router page then shows the router's total beside the
+  range, such as `Sources 1–152 of 2998`.
+
+Earlier versions asked for each entry on its own, and an Ultrix never answers a request for an entry past its last
+one, so a size above the router's stopped the connection with `Ultrix OGP value request timed out`. A large router at
+its exact size stopped the same way, because thousands of single requests took longer than the request timeout.
+
+The module also accepts a connection with no size, which loads the whole router, and a simulated Ultrix with no size
+has 152 sources and 152 destinations. Hubble does not save a Ross connection without a size yet, so the settings
+still need a number.
+
+Checked read-only on December 2, 2026 against an Ultrix reporting 2998 sources, 487 destinations and 17 levels: no
+size, 152, 2998, 3000, 5000 and 65536 all connected, and all but 152 loaded 2998 sources and 487 destinations. Version
+1.3.0 connected at 152 and failed at 2998, 3000 and 5000. No route was sent.
 
 ## Action grouping
 
