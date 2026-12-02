@@ -266,3 +266,50 @@
     icons();
     $('modal-layer').querySelector('[data-action="confirm-leave-rio"]').focus();
   }
+
+  // ----- Renumbering a camera whose RIO is numbered after it -----
+  // The RIO keeps its number unless you say so: its name and LAN IP come from that number, so changing it re-addresses
+  // the RIO. Asked once for everything renumbered in one edit.
+  let rioRenumbers = [];
+  const applyCameraGridEditsBeforeBlank = applyCameraGridEdits;
+  applyCameraGridEdits = function(edits, cameraById) {
+    const numbered = [...new Set(edits.filter(edit => edit.columnId === 'number').map(edit => cameraById.get(edit.rowId)).filter(Boolean))].map(camera => ({ camera, was: Number(camera.number) }));
+    const result = applyCameraGridEditsBeforeBlank(edits, cameraById);
+    const moves = [];
+    for (const { camera, was } of numbered) {
+      const now = Number(camera.number), rio = cameraRio(camera), blank = !!rio && blankDeviceList().includes(rio);
+      if (!rio || now === was || !Number.isInteger(now) || now < 1 || now > highestNumber || moves.some(move => move.rio === rio)) continue;
+      // Only a RIO still numbered after the camera follows it, and only to a number no other RIO has.
+      if ((blank ? rio.number : deviceNumber(rio.number)) !== was) continue;
+      if (blank ? blankNumberOwner('RIO', now, rio) : numberTaken(rio, now) ?? blankDeviceList().find(item => item.kind === 'RIO' && item.number === now)) continue;
+      moves.push({ rio, blank, from: was, to: now });
+    }
+    if (moves.length) reviewRioRenumber(moves);
+    return result;
+  };
+  function reviewRioRenumber(moves) {
+    rioRenumbers = moves;
+    const one = moves.length === 1, lanOf = move => move.blank ? plainAddress(move.rio.lan) : plainAddress(deviceNetwork(move.rio).lan[0]?.planned);
+    const lines = moves.map(move => {
+      const next = blankDefaults('RIO', move.to), was = blankDefaults('RIO', move.from), name = move.rio.name === was.name ? next.name : move.rio.name;
+      const lan = lanOf(move), follows = !!lan && lan === plainAddress(was.lan) && !!next.lan;
+      return '<div><span class="hc-mono">' + move.from + ' → ' + move.to + '</span><b>' + esc(move.rio.name) + (name !== move.rio.name ? ' becomes ' + esc(name) : ' keeps its name') + '</b><span class="hc-mono">' + (follows ? esc(lan + ' → ' + plainAddress(next.lan)) : lan ? esc(lan) + ' stays' : '') + '</span></div>';
+    }).join('');
+    $('modal-layer').innerHTML = '<section class="hc-modal hc-takeover-review" role="dialog" aria-modal="true" aria-label="Renumber the RIO too"><div class="hc-modal-head"><div><h3>Renumber ' + (one ? 'its RIO' : 'their RIOs') + ' too?</h3><p>' + (one ? 'This camera’s RIO is numbered after it.' : 'These cameras’ RIOs are numbered after them.') + '</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
+      '<div class="hc-modal-body"><div class="hc-takeover-cameras hc-rio-renumbers">' + lines + '</div><p class="hc-takeover-note">A RIO’s name and LAN IP from Defaults follow its number. ' + (moves.some(move => !move.blank) ? 'A RIO that is here gets its new address as a change that waits in Pending sends.' : 'Nothing is sent: ' + (one ? 'this RIO isn’t' : 'these RIOs aren’t') + ' here yet.') + '</p></div>' +
+      '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Leave ' + (one ? 'it' : 'them') + '</button><button class="hc-primary" data-action="confirm-rio-renumber">Renumber</button></div></section>';
+    $('modal-layer').hidden = false;
+    icons();
+    $('modal-layer').querySelector('[data-action="confirm-rio-renumber"]').focus();
+  }
+  root.addEventListener('click', event => {
+    if (!event.target.closest('button[data-action="confirm-rio-renumber"]')) return;
+    const moves = rioRenumbers;
+    rioRenumbers = [];
+    $('modal-layer').hidden = true;
+    for (const move of moves) {
+      if (move.blank) { if (blankDeviceList().includes(move.rio) && !blankNumberOwner('RIO', move.to, move.rio)) renumberBlankDevice(move.rio, move.to); }
+      else if (device(move.rio.id) && !numberTaken(move.rio, move.to)) renumberDevice(move.rio, move.to);
+    }
+    redrawBlankDevices();
+  });

@@ -277,3 +277,70 @@ test('a blank device’s name, number and LAN IP can be typed, and its bin sends
   await expect(cell(camera, 'source')).toHaveText('Master RCP · not set');
   await expect(hasRio(camera)).toHaveAttribute('aria-checked', 'false');
 });
+
+// Typing in a camera sheet cell: select it, type, Enter.
+async function typeCell(f: FrameLocator, page: Page, r: Locator, column: string, text: string) {
+  await cell(r, column).click({ position: { x: 6, y: 6 } });
+  await page.keyboard.type(text);
+  await page.keyboard.press('Enter');
+}
+
+test('renumbering a camera asks before its RIO follows: Leave it keeps the RIO, Renumber gives it the new number, name and LAN IP', async ({ page, request }) => {
+  const f = await open(page, request);
+  await showSetup(f);
+  const camera = await addCamera(f);
+  await hasRio(camera).click();
+  await expect(cell(camera, 'source')).toHaveText('Cam 1');
+  const dialog = f.getByRole('dialog', { name: 'Renumber the RIO too' });
+  await typeCell(f, page, camera, 'number', '5');
+  await expect(dialog).toContainText('Renumber its RIO too?');
+  await expect(dialog.locator('.hc-rio-renumbers')).toContainText('1 → 5');
+  await expect(dialog.locator('.hc-rio-renumbers')).toContainText('Cam 1 becomes Cam 5');
+  await expect(dialog.locator('.hc-rio-renumbers')).toContainText('10.20.101.101 → 10.20.101.105');
+  await expect(dialog).toContainText('Nothing is sent: this RIO isn’t here yet.');
+  // Leave it: the camera is 5 and its RIO is still RIO 1.
+  await dialog.getByRole('button', { name: 'Leave it', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(cell(camera, 'number').locator('input')).toHaveValue('5');
+  await expect(cell(camera, 'source')).toHaveText('Cam 1');
+  // The RIO is no longer numbered after the camera, so another renumber doesn't ask.
+  await typeCell(f, page, camera, 'number', '1');
+  await expect(dialog).toBeHidden();
+  // Numbered after it again, it asks again, and Renumber moves the RIO.
+  await typeCell(f, page, camera, 'number', '6');
+  await expect(dialog).toContainText('Cam 1 becomes Cam 6');
+  await dialog.getByRole('button', { name: 'Renumber', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(cell(camera, 'source')).toHaveText('Cam 6');
+  await showDevices(f);
+  await expect(deviceCell(blankRows(f).first(), 'row')).toHaveValue('6');
+  await expect(deviceCell(blankRows(f).first(), 'lan1')).toHaveValue('10.20.101.106/16');
+  await expect.poll(async () => (await savedPlan(request)).blankDevices?.map((blank: any) => [blank.number, blank.name, blank.lan])).toEqual([[6, 'Cam 6', '10.20.101.106/16']]);
+});
+
+test('Has RIO shows before its save lands, a second edit is taken while the first is held, and a second window follows', async ({ page, request, context }) => {
+  const f = await open(page, request);
+  await showSetup(f);
+  const first = await addCamera(f), second = await addCamera(f);
+  await expect.poll(async () => (await (await request.get('/__inspect')).json()).planSavePending).toBe(0);
+  await request.post('/__simulate', { data: { holdPlanWrites: true } });
+  await hasRio(first).click();
+  await expect(hasRio(first)).toHaveAttribute('aria-checked', 'true');
+  await expect(cell(first, 'source')).toHaveText('Cam 1');
+  // The first save is still held; the second tick lands on screen all the same.
+  await hasRio(second).click();
+  await expect(cell(second, 'source')).toHaveText('Cam 2');
+  expect((await savedPlan(request)).blankDevices ?? []).toEqual([]);
+  await request.post('/__simulate', { data: { releasePlanWrites: true } });
+  await expect.poll(async () => (await savedPlan(request)).blankDevices?.map((blank: any) => blank.name)).toEqual(['Cam 1', 'Cam 2']);
+  // Another window opens on the saved plan and then follows a change made here.
+  const other = await context.newPage();
+  await other.goto('/');
+  const g = ui(other);
+  await expect(g.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
+  await expect(blankRows(g)).toHaveCount(2);
+  await hasRio(second).click();
+  await expect(cell(second, 'source')).toHaveText('Master RCP · not set');
+  await expect(blankRows(g)).toHaveCount(1);
+  await other.close();
+});

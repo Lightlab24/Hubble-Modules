@@ -14,7 +14,7 @@
   const masterControl = document.createElement('div');
   masterControl.className = 'hc-send-control hc-master-control';
   masterControl.innerHTML = '<span class="hc-muted">Master RCP</span><select data-role="master-rcp" aria-label="Master RCP"></select>' +
-    '<label class="hc-setup-choice hc-master-auto" data-tip="A camera on a RIO or its own RCP is sent on to the master, and a camera with no controller gets the master as its Source."><input type="checkbox" data-role="master-auto" aria-label="Auto add cameras to master">Auto add<span class="hc-master-auto-rest">cameras to master</span></label>';
+    '<label class="hc-setup-choice hc-master-auto" data-tip="A camera on a RIO or its own RCP is sent on to the master, and a camera with no controller gets the master as its Source."><input type="checkbox" data-role="master-auto" aria-label="Auto add cameras to master"><span>Auto add<span class="hc-master-auto-rest"> cameras to master</span></span></label>';
   root.querySelector('.hc-module-title').after(masterControl);
   const masterSelect = masterControl.querySelector('select'), masterAuto = masterControl.querySelector('[data-role="master-auto"]');
   function masterAutoAdds() { return !!masterRcp && masterRcp.autoAdd === true; }

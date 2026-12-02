@@ -553,3 +553,4 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 #cyanview-design .hc-takeover-cameras span { color: var(--hc-secondary); }
 #cyanview-design .hc-takeover-note { margin: 14px 2px 2px; color: var(--hc-secondary); font-size: 12px; line-height: 1.7; }
 #cyanview-design .hc-takeover-note b { color: var(--hc-text); font-weight: 600; }
+#cyanview-design .hc-takeover-cameras.hc-rio-renumbers > div { grid-template-columns: 70px 1fr 250px; }
