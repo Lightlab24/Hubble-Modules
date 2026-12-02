@@ -466,3 +466,94 @@ test('the Master RCP can be one that isn’t here yet: cameras on the master wai
   await expect(cell(moved, 'source')).toHaveText('Master RCP · Show Master');
   await expect(cell(moved, 'source').locator('button.hc-controller-open')).toHaveCount(1);
 });
+
+const matrix = (f: FrameLocator) => f.locator('[data-controller="__all-cameras__"]');
+async function showMatrix(f: FrameLocator) {
+  await f.locator('[data-tab="assignment"]').click();
+  await f.locator('.hc-panel:not([hidden]) [data-remi-view="matrix"]').click();
+  await expect(matrix(f).locator('table[role="grid"]')).toBeVisible();
+}
+async function addBlank(f: FrameLocator, page: Page, kind: 'RCP' | 'RIO' | 'Gateway', name: string) {
+  await f.getByRole('button', { name: 'Add a device that isn’t here yet', exact: true }).click();
+  await f.getByRole('listbox', { name: 'Add a device that isn’t here yet' }).getByRole('option', { name: kind, exact: true }).click();
+  await page.keyboard.type(name);
+  await page.keyboard.press('Enter');
+  const row = f.locator('tr[data-device-blank]:has(input.hc-device-name[value="' + name + '"])');
+  await expect(row).toHaveCount(1);
+  return (await row.getAttribute('data-device-row'))!;
+}
+async function arrive(f: FrameLocator, blankId: string, address: string) {
+  const box = deviceCell(deviceRow(f, blankId), 'base');
+  await box.fill(address);
+  await box.press('Enter');
+}
+
+test('a whole show is set ahead: a camera on a blank RIO, through a blank master, to a second blank RCP, and it all lands when they arrive', async ({ page, request }) => {
+  const f = await open(page, request, { remi: true, reachAll: true });
+  // The rig's three controllers are taken off the list, so nothing is here yet.
+  for (const serial of [RIO, FIRST, 'CY-RCP-1-30']) { await deviceRow(f, serial).locator('[data-action="remove-device"]').click(); await expect(deviceRow(f, serial)).toHaveCount(0); }
+  const master = await addBlank(f, page, 'RCP', 'Show Master'), truck = await addBlank(f, page, 'RCP', 'Truck RCP');
+  await f.getByRole('button', { name: 'Master RCP', exact: true }).click();
+  await f.getByRole('listbox', { name: 'Master RCP' }).getByRole('option', { name: 'Show Master', exact: true }).click();
+  await f.getByRole('checkbox', { name: 'Auto add cameras to master' }).check();
+  await showSetup(f);
+  const camera = await addCamera(f), id = (await camera.getAttribute('data-id'))!;
+  // With Auto add on, a new camera starts on the master. It gets a RIO of its own.
+  await expect(cell(camera, 'source')).toHaveText('Master RCP · Show Master');
+  await setType(f, camera, 'RIO');
+  const rioName = await cell(camera, 'source').innerText();
+  const name = await cell(camera, 'name').locator('input').inputValue();
+  // The REMI Matrix has the camera, waiting on its RIO, and a column for each RCP that isn't here yet.
+  await showMatrix(f);
+  const row = matrix(f).locator('tbody tr[data-id="' + id + '"]');
+  await expect(row).toHaveCount(1);
+  await expect(cell(row, 'source')).toHaveText(rioName);
+  await expect(matrix(f).locator('th[data-field-header="remi:' + master + '"]')).toHaveText('Show Master');
+  await expect(matrix(f).locator('th[data-field-header="remi:' + truck + '"]')).toHaveText('Truck RCP');
+  // Auto add set it to go through the master, ahead of time.
+  await expect(cell(row, 'remiMaster')).toHaveText('Show Master');
+  await expect(cell(row, 'remi:' + master)).toHaveText('Master');
+  // A circle on the second RCP is kept for when it arrives.
+  const circle = cell(row, 'remi:' + truck).locator('[role="checkbox"]');
+  await expect(circle).toHaveAttribute('aria-checked', 'false');
+  await circle.click();
+  await expect(circle).toHaveAttribute('aria-checked', 'true');
+  await expect(cell(row, 'sync')).toHaveText('Waiting');
+  // Nothing is staged and nothing has reached a controller.
+  expect(await camerasOn(request, RIO)).toEqual(['Wide']);
+  expect(await camerasOn(request, FIRST)).toEqual([]);
+  await page.reload();
+  await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
+  await showMatrix(f);
+  await expect(cell(row, 'remiMaster')).toHaveText('Show Master');
+  await expect(cell(row, 'remi:' + truck).locator('[role="checkbox"]')).toHaveAttribute('aria-checked', 'true');
+
+  // The three real controllers arrive, each typed into its blank row.
+  await showDevices(f);
+  await arrive(f, (await blankRows(f).filter({ has: page.frameLocator('iframe').locator('input.hc-device-name[value="' + rioName + '"]') }).first().getAttribute('data-device-row'))!, RIO_IP);
+  await f.getByRole('dialog', { name: 'Cameras already on this RIO' }).getByRole('button', { name: 'Clear them', exact: true }).click();
+  await expect(deviceRow(f, RIO)).toHaveCount(1);
+  await arrive(f, master, '10.192.1.20');
+  await expect(deviceRow(f, FIRST)).toHaveCount(1);
+  await arrive(f, truck, '10.192.1.30');
+  await expect(deviceRow(f, 'CY-RCP-1-30')).toHaveCount(1);
+  await expect(blankRows(f)).toHaveCount(0);
+  await expect(f.getByRole('button', { name: 'Master RCP', exact: true })).toHaveText('Show Master');
+  // What was set ahead is now ordinary REMI on real controllers, waiting to be sent.
+  await showMatrix(f);
+  await expect(cell(row, 'source')).toHaveText(rioName);
+  await expect(cell(row, 'remiMaster')).toHaveText('Show Master');
+  await expect(cell(row, 'remi:' + FIRST)).toHaveText('Master');
+  await expect(cell(row, 'remi:CY-RCP-1-30').locator('[role="checkbox"]')).toHaveAttribute('aria-checked', 'true');
+  await showSetup(f);
+  const real = setup(f).locator('tbody tr[data-id="' + id + '"]');
+  await cell(real, 'model').click({ position: { x: 6, y: 6 } });
+  await setup(f).locator('table[role="grid"]').press('Enter');
+  await f.getByRole('dialog').getByRole('option', { name: /Venice-IP/ }).first().click();
+  await sendAll(f);
+  const sent = await cell(real, 'name').locator('input').inputValue();
+  await expect.poll(() => camerasOn(request, RIO)).toEqual([sent]);
+  await expect.poll(() => camerasOn(request, FIRST)).toEqual([sent]);
+  await expect.poll(() => camerasOn(request, 'CY-RCP-1-30')).toEqual([sent]);
+  expect(name).toBeTruthy();
+});

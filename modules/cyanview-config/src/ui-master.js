@@ -64,6 +64,8 @@
   function setMaster(next, moving) {
     masterRcp = { ...masterRcp, id: next };
     masterKnown = true;
+    // A master set ahead for a camera automatically follows the new one, and cameras that wait get it too.
+    for (const camera of workingCameras()) { if (camera.preset?.auto) setPreset(camera, { ...presetOf(camera), master: next === waitingSource(camera) ? '' : next }); presetAutoMaster(camera); }
     const edits = device(next) ? [
       ...moving.followers.map(camera => ({ rowId: camera.id, columnId: 'source', value: MASTER_SOURCE })),
       ...moving.sent.map(camera => ({ rowId: camera.id, columnId: 'remiMaster', value: next, auto: true })),
@@ -104,6 +106,8 @@
   masterAuto.addEventListener('change', () => {
     masterRcp = { ...masterRcp, autoAdd: masterAuto.checked };
     masterKnown = true;
+    if (masterAuto.checked) for (const camera of workingCameras()) presetAutoMaster(camera);
+    renderCameras();
     remember();
     const edits = masterAuto.checked ? autoAddEdits() : [];
     if (edits.length) editCameraRoutes(edits, new Map(cameras.map(camera => [camera.id, camera])), true);

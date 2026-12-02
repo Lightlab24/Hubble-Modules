@@ -555,3 +555,4 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 #cyanview-design .hc-takeover-note b { color: var(--hc-text); font-weight: 600; }
 #cyanview-design .hc-takeover-cameras.hc-rio-renumbers > div { grid-template-columns: 70px 1fr 250px; }
 #cyanview-design .hc-grid[data-device-sheet] tr.hc-device-add .hc-blank-add + .hc-dropdown { margin-left: 14px; min-width: 132px; height: 23px; min-height: 0; padding-top: 0; padding-bottom: 0; font-size: 11.5px; justify-content: space-between; vertical-align: middle; }
+#cyanview-design .hc-grid[data-camera-device] th > .hc-controller-heading.hc-not-here { color: var(--hc-secondary); font-style: italic; }

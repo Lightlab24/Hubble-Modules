@@ -130,6 +130,7 @@
     const waiting = blankCameras(blank.id);
     removeBlankDevice(blank);
     for (const camera of waiting) delete camera.blankDevice;
+    renamePresetTarget(blank.id, '');
     redrawBlankDevices();
     if (waiting.length) editCameraRoutes(waiting.map(camera => ({ rowId: camera.id, columnId: 'source', value: MASTER_SOURCE })), new Map(cameras.map(camera => [camera.id, camera])), true);
   }
@@ -199,6 +200,7 @@
     for (const camera of waiting) delete camera.blankDevice;
     // Keys set up on the blank device find the real one from now on.
     deviceAliases = { ...deviceAliases, [blank.id]: d.id };
+    renamePresetTarget(blank.id, d.id);
     const other = numberTaken(d, blank.number);
     if (other) toast(label + ' ' + blank.number + ' is already ' + other.name + ', so ' + d.serial + ' keeps number ' + d.number + '.');
     else d.number = blank.number;
@@ -213,6 +215,8 @@
     if (waiting.length) editCameraRoutes(waiting.map(camera => ({ rowId: camera.id, columnId: 'source', value: d.id })), new Map(cameras.map(camera => [camera.id, camera])), true);
     // The master was waiting for this one: it is the master now, and the cameras that follow it take it as their Source.
     if (wasMaster) setMaster(d.id, masterMoves(d.id));
+    // REMI that was set ahead for this device, or for cameras that now have a Source that is here.
+    applyPresets();
     toast(d.serial + ' is now ' + d.name + '.' + (waiting.length || blank.lan ? ' What it needs waits in Pending sends.' : ''));
   }
   function settleTakeover(answer) {
@@ -305,6 +309,7 @@
     delete camera.followMaster;
     if (camera.device !== '') stageRoute(camera, 'source', '');
     camera.blankDevice = blank.id;
+    presetAutoMaster(camera);
     return true;
   }
   function reviewLeaveDevice(camera, own) {
@@ -364,3 +369,96 @@
     }
     redrawBlankDevices();
   });
+
+  // ----- REMI set ahead -----
+  // A camera's REMI can be set before the devices are there: which RCP it goes through and which RCPs get it. For a
+  // camera that waits on a blank device, all of it is kept on the camera as `preset` ({ master, to, auto }). For a camera
+  // on a controller that is here, only what names a blank device is. Nothing is staged or sent for a preset. When a
+  // blank device is taken over, its id in every preset becomes the real controller's, and each camera that has a real
+  // Source by then gets what was set for it as ordinary changes that wait in Pending sends.
+  let applyingPresets = false;
+  const blankReceivers = () => blankDeviceList().filter(blank => ['RCP', 'Gateway'].includes(blank.kind)).sort((a, b) => kindRank(a.kind) - kindRank(b.kind) || a.number - b.number);
+  // Waiting: no controller yet, and something named to wait for.
+  function cameraWaits(camera) { return camera.device === '' && (!!cameraBlankDevice(camera) || camera.followMaster === true && (!!masterBlank() || !!masterController())); }
+  function cameraWaitsOn(camera) { const blank = cameraBlankDevice(camera); return blank ? blank.name : 'Master RCP' + (masterName() ? ' · ' + masterName() : ''); }
+  const presetOf = camera => ({ master: typeof camera.preset?.master === 'string' ? camera.preset.master : '', to: Array.isArray(camera.preset?.to) ? camera.preset.to.filter(id => typeof id === 'string') : [], auto: camera.preset?.auto === true });
+  function setPreset(camera, preset) {
+    const to = [...new Set(preset.to)].filter(id => id && id !== preset.master);
+    if (!preset.master && !to.length) delete camera.preset;
+    else camera.preset = { master: preset.master, to, ...(preset.auto && preset.master ? { auto: true } : {}) };
+  }
+  const targetName = id => blankDevice(id)?.name ?? controllerName(id);
+  // The place a waiting camera will be on, which can't also receive it.
+  const waitingSource = camera => camera.blankDevice ?? (camera.followMaster === true ? masterRcp.id : '');
+  function presetDisplay(camera, field, wanted, locked) {
+    const waits = !wanted.source && cameraWaits(camera), preset = presetOf(camera);
+    if (field === 'remiMaster') {
+      if (!waits && !blankDevice(preset.master)) return null;
+      return { value: preset.master, label: preset.master ? targetName(preset.master) : 'None', none: !preset.master, locked };
+    }
+    if (!field.startsWith('remi:')) return null;
+    const rcp = field.slice(5), blank = blankDevice(rcp);
+    if (!waits && !blank) return null;
+    if (rcp === (waits ? waitingSource(camera) : wanted.source)) return { label: 'Source', locked: 'This is the camera’s Source device.' };
+    if (rcp === preset.master) return { label: 'Master', master: true, locked: 'This is the camera’s Master RCP. Change it in the Master RCP column.' };
+    return { circle: true, on: preset.to.includes(rcp), locked };
+  }
+  // Returns null when the edit isn't a preset, otherwise whether it changed anything.
+  function presetEdit(camera, columnId, next, auto) {
+    const waits = !wantedRoute(camera).source && cameraWaits(camera), preset = presetOf(camera);
+    if (columnId === 'remiMaster') {
+      if (!waits && !blankDevice(next)) {
+        // A master that is here replaces one that was set ahead.
+        if (blankDevice(preset.master)) setPreset(camera, { ...preset, master: '', auto: false });
+        return null;
+      }
+      if (next === waitingSource(camera) && waits) next = '';
+      if (preset.master === next) return false;
+      setPreset(camera, { master: next, to: preset.to.filter(id => id !== next), auto });
+      return true;
+    }
+    if (!columnId.startsWith('remi:')) return null;
+    const rcp = columnId.slice(5);
+    if (!waits && !blankDevice(rcp)) return null;
+    if (rcp === preset.master || rcp === (waits ? waitingSource(camera) : wantedRoute(camera).source) || preset.to.includes(rcp) === !!next) return false;
+    setPreset(camera, { ...preset, to: next ? [...preset.to, rcp] : preset.to.filter(id => id !== rcp) });
+    return true;
+  }
+  // What was set ahead for a camera goes in as ordinary changes once its Source and the devices named are here.
+  function applyPresets() {
+    if (applyingPresets) return;
+    const edits = [];
+    for (const camera of cameras) {
+      if (!camera.preset) continue;
+      const source = wantedRoute(camera).source, preset = presetOf(camera);
+      if (!source || !device(source)) continue;
+      const keep = { master: preset.master, to: [], auto: preset.auto };
+      if (preset.master && device(preset.master)) { if (preset.master !== source) edits.push({ rowId: camera.id, columnId: 'remiMaster', value: preset.master, auto: preset.auto }); keep.master = ''; }
+      for (const id of preset.to) { if (device(id)) { if (id !== source) edits.push({ rowId: camera.id, columnId: 'remi:' + id, value: 'TRUE' }); } else if (blankDevice(id)) keep.to.push(id); }
+      if (keep.master && !blankDevice(keep.master)) keep.master = '';
+      setPreset(camera, keep);
+    }
+    if (!edits.length) { renderCameras(); remember(); return; }
+    applyingPresets = true;
+    try { editCameraRoutes(edits, new Map(cameras.map(camera => [camera.id, camera])), true); } finally { applyingPresets = false; }
+  }
+  // A blank device that became a controller is that controller in every preset; one that was removed is dropped.
+  function renamePresetTarget(from, to) {
+    for (const camera of cameras) {
+      if (!camera.preset) continue;
+      const preset = presetOf(camera), swap = id => id === from ? to : id;
+      setPreset(camera, { master: swap(preset.master), to: preset.to.map(swap).filter(Boolean), auto: preset.auto });
+    }
+  }
+  // With cameras added to the master automatically, one on a RIO or its own RCP is set to go through the master ahead
+  // of time too, when either of them isn't here yet.
+  function presetAutoMaster(camera) {
+    if (!masterAutoAdds() || !masterRcp.id || importedCamera(camera)) return false;
+    const master = masterRcp.id, waits = cameraWaits(camera), source = wantedRoute(camera).source, preset = presetOf(camera);
+    if (!waits && !(source && blankDevice(master))) return false;
+    if (waits && (waitingSource(camera) === master || camera.followMaster === true)) return false;
+    if (!waits && (source === master || masterOf(wantedRoute(camera), camera.remiMaster))) return false;
+    if (preset.master) return false;
+    setPreset(camera, { master, to: preset.to.filter(id => id !== master), auto: true });
+    return true;
+  }
