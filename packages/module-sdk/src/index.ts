@@ -56,6 +56,7 @@ import type { ModuleHostServices } from "./host-services.js";
 import type { ModuleSavedActions } from "./saved-actions.js";
 import type { ModuleChoiceQuery, ModuleChoicePage } from "./choices.js";
 export * from "./compatibility.js";
+export * from "./host-features.js";
 export * from "./release-metadata.js";
 
 /** API 1: qualified with the HTTP Requests and DIT Browse external pilots. */
