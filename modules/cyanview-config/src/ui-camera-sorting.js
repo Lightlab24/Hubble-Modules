@@ -30,7 +30,8 @@
     const sort=cameraSort(id);return ' data-sort-header="'+column.id+'" aria-sort="'+(sort.field===column.id?(sort.direction==='asc'?'ascending':'descending'):'none')+'"';
   }
   function cameraSortHeading(column,id){
-    if(!cameraSortFields.includes(column.id))return esc(column.label);
+    // A REMI Matrix column is a controller, and its heading carries the link to that controller's page.
+    if(!cameraSortFields.includes(column.id))return String(column.id).startsWith('remi:')?'<span class="hc-controller-heading">'+esc(column.label)+'</span>'+controllerOpener(column.id.slice(5)):esc(column.label);
     const sort=cameraSort(id),label=cameraSortLabels[column.id]||column.label;
     return '<button class="hc-sort-heading" data-action="sort-cameras" data-id="'+id+'" data-sort-field="'+column.id+'" aria-label="Sort by '+esc(label)+'">'+column.label+(sort.field===column.id?'<span aria-hidden="true">'+(sort.direction==='asc'?'↑':'↓')+'</span>':'')+'</button>';
   }

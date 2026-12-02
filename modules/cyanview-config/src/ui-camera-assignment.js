@@ -6,6 +6,14 @@
   // filled circle. With no master they go straight from the source. Nothing changes a controller
   // until it is sent from Pending sends, which every view shares.
   const controllerName = id => device(id)?.name || id;
+  // A small link beside a RIO or RCP wherever a camera names one, opening that controller's own web page as its Base IP
+  // does on Devices. A controller with no address to open yet gets none. It never takes the keyboard, so the cell keeps it.
+  function controllerOpener(id) {
+    const d = device(id), address = d ? openableAddress(d.base) : '';
+    if (!address) return '';
+    return '<button type="button" class="hc-controller-open" tabindex="-1" data-action="open-controller-page" data-address="' + esc(address) + '" aria-label="' + esc('Open ' + d.name + ' at ' + address + ' in Safari') + '" data-tip="' + esc('Open ' + d.name + '’s page in Safari') + '">' + icon('external-link') + '</button>';
+  }
+  root.addEventListener('mousedown', event => { if (event.target.closest?.('.hc-controller-open')) event.preventDefault(); });
   const sampleRouteMessage = 'REMI is available for managed devices.';
   let movedCameraSequence = 0;
   // The new copy of a camera being moved. The row on screen stays the original until the move is done.
@@ -98,8 +106,9 @@
   // Number and name stay frozen, then where the camera starts and its master, then a circle per RCP.
   function arrangeAllCameraColumns(columns) {
     const frozen = columns.filter(column => column.frozen !== undefined), sync = columns.filter(column => column.id === 'sync');
+    // A heading that carries a link to its controller's page has room for it.
     return [...frozen, { id: 'source', label: 'Source', width: 140 }, { id: 'remiMaster', label: 'Master RCP', width: 140 },
-      ...routeReceivers().map(d => ({ id: 'remi:' + d.id, label: d.name, width: Math.max(84, Math.min(150, d.name.length * 8 + 24)) })), ...sync];
+      ...routeReceivers().map(d => ({ id: 'remi:' + d.id, label: d.name, width: Math.max(84, Math.min(150, d.name.length * 8 + 24)) + (controllerOpener(d.id) ? 22 : 0) })), ...sync];
   }
 
   // Which row each copy came from. Reading a copy's source is a search of every row, and a
@@ -264,8 +273,10 @@
     const shown = assignmentDisplay(camera, field, sheetId), why = shown.locked || shown.readOnly, title = why ? ' title="' + esc(why) + '"' : '';
     if (shown.circle) return '<span data-hubble-boolean data-field="' + esc(field) + '" data-row="' + esc(camera.id) + '"' + title + '></span>';
     if (shown.master) return '<span class="hc-route-master"' + title + '>Master</span>';
-    if ((field === 'remiMaster' || field === 'source') && !shown.locked && !shown.readOnly) return '<button type="button" tabindex="-1" class="hc-cell-input hc-choice-cell' + (shown.none ? ' hc-route-none' : '') + '" data-row="' + esc(camera.id) + '" data-field="' + field + '" data-camera-choice value="' + esc(shown.value) + '" aria-label="' + esc(assignmentLabel(field) + ' for camera ' + camera.number + ' · ' + shown.label) + '">' + esc(shown.label) + '</button>';
-    return shown.label ? '<span class="hc-route-text' + (shown.none || shown.label === 'Source' ? ' hc-route-none' : '') + '"' + title + '>' + esc(shown.label) + '</span>' : '';
+    // Source and Master RCP name a controller, so each carries the link to that controller's page.
+    const opener = (field === 'remiMaster' || field === 'source') && shown.value ? controllerOpener(shown.value) : '';
+    if ((field === 'remiMaster' || field === 'source') && !shown.locked && !shown.readOnly) return '<button type="button" tabindex="-1" class="hc-cell-input hc-choice-cell' + (shown.none ? ' hc-route-none' : '') + '" data-row="' + esc(camera.id) + '" data-field="' + field + '" data-camera-choice value="' + esc(shown.value) + '" aria-label="' + esc(assignmentLabel(field) + ' for camera ' + camera.number + ' · ' + shown.label) + '">' + esc(shown.label) + '</button>' + opener;
+    return shown.label ? '<span class="hc-route-text' + (shown.none || shown.label === 'Source' ? ' hc-route-none' : '') + '"' + title + '>' + esc(shown.label) + '</span>' + opener : '';
   }
   function assignmentSheetCell(camera, field, sheetId = allCamerasSheet) {
     const shown = assignmentDisplay(camera, field, sheetId);
@@ -1229,6 +1240,7 @@
     const data = button.dataset, row = id => cameras.find(camera => camera.id === id);
     if (data.remiView) { remiByController = data.remiView === 'controllers'; setTab(remiByController ? 'cameras' : 'assignment'); }
     else if (data.action === 'toggle-pending-sends') setPendingSendsOpen(!pendingSendsOpen);
+    else if (data.action === 'open-controller-page') void openDevicePage(data.address);
     else if (data.action === 'stage-remove' && row(data.removeRow)) reviewCameraDeletion(row(data.removeRow));
     else if (data.action === 'send-all-pending' || data.action === 'send-all-pending-quick') void sendAllPending();
     else if (data.pendingJobRetry) void settleRemiJob(data.pendingJobRetry, 'retry');

@@ -161,7 +161,8 @@
     switch (column.id) {
       // The device's own number among its kind, which its default name and LAN IP are made from. Typing one renumbers it.
       case 'row': return cell('<input class="hc-cell-input hc-mono hc-device-position" data-device-cell="' + id + ':row" value="' + esc(held('row') ?? deviceNumber(d.number) ?? '') + '" inputmode="numeric" maxlength="3" aria-label="' + esc('Number of ' + d.name) + '" title="Type a number to renumber this ' + esc(kindSingular[kindOf(d)] ?? 'device') + '" spellcheck="false" autocomplete="off">');
-      case 'name': return cell('<input class="hc-cell-input hc-device-name" data-device-cell="' + id + ':name" value="' + esc(d.name) + '" aria-label="Device name for ' + esc(d.serial) + '" maxlength="160">');
+      // The project's Master RCP says so on its row. The mark is not part of the name and never takes a click.
+      case 'name': return cell('<input class="hc-cell-input hc-device-name" data-device-cell="' + id + ':name" value="' + esc(d.name) + '" aria-label="Device name for ' + esc(d.serial) + '" maxlength="160">' + (isMasterController(d.id) ? '<span class="hc-master-mark" data-master-mark>Master</span>' : ''));
       case 'type': return cell(quiet(d.kind));
       case 'serial': return cell('<span class="hc-mono hc-muted">' + esc(d.serial) + '</span>');
       case 'status': return cell(status(d.online), false, ' data-device-status="' + id + '"');

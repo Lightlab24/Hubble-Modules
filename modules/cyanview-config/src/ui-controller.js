@@ -1312,7 +1312,8 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     const sort=cameraSort(id);return ' data-sort-header="'+column.id+'" aria-sort="'+(sort.field===column.id?(sort.direction==='asc'?'ascending':'descending'):'none')+'"';
   }
   function cameraSortHeading(column,id){
-    if(!cameraSortFields.includes(column.id))return esc(column.label);
+    // A REMI Matrix column is a controller, and its heading carries the link to that controller's page.
+    if(!cameraSortFields.includes(column.id))return String(column.id).startsWith('remi:')?'<span class="hc-controller-heading">'+esc(column.label)+'</span>'+controllerOpener(column.id.slice(5)):esc(column.label);
     const sort=cameraSort(id),label=cameraSortLabels[column.id]||column.label;
     return '<button class="hc-sort-heading" data-action="sort-cameras" data-id="'+id+'" data-sort-field="'+column.id+'" aria-label="Sort by '+esc(label)+'">'+column.label+(sort.field===column.id?'<span aria-hidden="true">'+(sort.direction==='asc'?'↑':'↓')+'</span>':'')+'</button>';
   }
@@ -2701,6 +2702,14 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
   // filled circle. With no master they go straight from the source. Nothing changes a controller
   // until it is sent from Pending sends, which every view shares.
   const controllerName = id => device(id)?.name || id;
+  // A small link beside a RIO or RCP wherever a camera names one, opening that controller's own web page as its Base IP
+  // does on Devices. A controller with no address to open yet gets none. It never takes the keyboard, so the cell keeps it.
+  function controllerOpener(id) {
+    const d = device(id), address = d ? openableAddress(d.base) : '';
+    if (!address) return '';
+    return '<button type="button" class="hc-controller-open" tabindex="-1" data-action="open-controller-page" data-address="' + esc(address) + '" aria-label="' + esc('Open ' + d.name + ' at ' + address + ' in Safari') + '" data-tip="' + esc('Open ' + d.name + '’s page in Safari') + '">' + icon('external-link') + '</button>';
+  }
+  root.addEventListener('mousedown', event => { if (event.target.closest?.('.hc-controller-open')) event.preventDefault(); });
   const sampleRouteMessage = 'REMI is available for managed devices.';
   let movedCameraSequence = 0;
   // The new copy of a camera being moved. The row on screen stays the original until the move is done.
@@ -2793,8 +2802,9 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
   // Number and name stay frozen, then where the camera starts and its master, then a circle per RCP.
   function arrangeAllCameraColumns(columns) {
     const frozen = columns.filter(column => column.frozen !== undefined), sync = columns.filter(column => column.id === 'sync');
+    // A heading that carries a link to its controller's page has room for it.
     return [...frozen, { id: 'source', label: 'Source', width: 140 }, { id: 'remiMaster', label: 'Master RCP', width: 140 },
-      ...routeReceivers().map(d => ({ id: 'remi:' + d.id, label: d.name, width: Math.max(84, Math.min(150, d.name.length * 8 + 24)) })), ...sync];
+      ...routeReceivers().map(d => ({ id: 'remi:' + d.id, label: d.name, width: Math.max(84, Math.min(150, d.name.length * 8 + 24)) + (controllerOpener(d.id) ? 22 : 0) })), ...sync];
   }
 
   // Which row each copy came from. Reading a copy's source is a search of every row, and a
@@ -2959,8 +2969,10 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     const shown = assignmentDisplay(camera, field, sheetId), why = shown.locked || shown.readOnly, title = why ? ' title="' + esc(why) + '"' : '';
     if (shown.circle) return '<span data-hubble-boolean data-field="' + esc(field) + '" data-row="' + esc(camera.id) + '"' + title + '></span>';
     if (shown.master) return '<span class="hc-route-master"' + title + '>Master</span>';
-    if ((field === 'remiMaster' || field === 'source') && !shown.locked && !shown.readOnly) return '<button type="button" tabindex="-1" class="hc-cell-input hc-choice-cell' + (shown.none ? ' hc-route-none' : '') + '" data-row="' + esc(camera.id) + '" data-field="' + field + '" data-camera-choice value="' + esc(shown.value) + '" aria-label="' + esc(assignmentLabel(field) + ' for camera ' + camera.number + ' · ' + shown.label) + '">' + esc(shown.label) + '</button>';
-    return shown.label ? '<span class="hc-route-text' + (shown.none || shown.label === 'Source' ? ' hc-route-none' : '') + '"' + title + '>' + esc(shown.label) + '</span>' : '';
+    // Source and Master RCP name a controller, so each carries the link to that controller's page.
+    const opener = (field === 'remiMaster' || field === 'source') && shown.value ? controllerOpener(shown.value) : '';
+    if ((field === 'remiMaster' || field === 'source') && !shown.locked && !shown.readOnly) return '<button type="button" tabindex="-1" class="hc-cell-input hc-choice-cell' + (shown.none ? ' hc-route-none' : '') + '" data-row="' + esc(camera.id) + '" data-field="' + field + '" data-camera-choice value="' + esc(shown.value) + '" aria-label="' + esc(assignmentLabel(field) + ' for camera ' + camera.number + ' · ' + shown.label) + '">' + esc(shown.label) + '</button>' + opener;
+    return shown.label ? '<span class="hc-route-text' + (shown.none || shown.label === 'Source' ? ' hc-route-none' : '') + '"' + title + '>' + esc(shown.label) + '</span>' + opener : '';
   }
   function assignmentSheetCell(camera, field, sheetId = allCamerasSheet) {
     const shown = assignmentDisplay(camera, field, sheetId);
@@ -3924,6 +3936,7 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     const data = button.dataset, row = id => cameras.find(camera => camera.id === id);
     if (data.remiView) { remiByController = data.remiView === 'controllers'; setTab(remiByController ? 'cameras' : 'assignment'); }
     else if (data.action === 'toggle-pending-sends') setPendingSendsOpen(!pendingSendsOpen);
+    else if (data.action === 'open-controller-page') void openDevicePage(data.address);
     else if (data.action === 'stage-remove' && row(data.removeRow)) reviewCameraDeletion(row(data.removeRow));
     else if (data.action === 'send-all-pending' || data.action === 'send-all-pending-quick') void sendAllPending();
     else if (data.pendingJobRetry) void settleRemiJob(data.pendingJobRetry, 'retry');
@@ -4346,7 +4359,8 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     switch (column.id) {
       // The device's own number among its kind, which its default name and LAN IP are made from. Typing one renumbers it.
       case 'row': return cell('<input class="hc-cell-input hc-mono hc-device-position" data-device-cell="' + id + ':row" value="' + esc(held('row') ?? deviceNumber(d.number) ?? '') + '" inputmode="numeric" maxlength="3" aria-label="' + esc('Number of ' + d.name) + '" title="Type a number to renumber this ' + esc(kindSingular[kindOf(d)] ?? 'device') + '" spellcheck="false" autocomplete="off">');
-      case 'name': return cell('<input class="hc-cell-input hc-device-name" data-device-cell="' + id + ':name" value="' + esc(d.name) + '" aria-label="Device name for ' + esc(d.serial) + '" maxlength="160">');
+      // The project's Master RCP says so on its row. The mark is not part of the name and never takes a click.
+      case 'name': return cell('<input class="hc-cell-input hc-device-name" data-device-cell="' + id + ':name" value="' + esc(d.name) + '" aria-label="Device name for ' + esc(d.serial) + '" maxlength="160">' + (isMasterController(d.id) ? '<span class="hc-master-mark" data-master-mark>Master</span>' : ''));
       case 'type': return cell(quiet(d.kind));
       case 'serial': return cell('<span class="hc-mono hc-muted">' + esc(d.serial) + '</span>');
       case 'status': return cell(status(d.online), false, ' data-device-status="' + id + '"');
@@ -6204,6 +6218,64 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
   const initializeFirmwareBeforeDefaults = initializeFirmwareTab;
   initializeFirmwareTab = function() { initializeFirmwareBeforeDefaults(); initializeDefaultsTab(); };
 
+  // The project's Master RCP: the one RCP or Gateway that keys set to Master RCP go to. It is picked here, in the
+  // header of every tab, and saved with the plan. Nothing picks it for you. A master that has left the Devices list
+  // reads Not set, and is the master again if the device comes back. Declared with var because the Devices sheet,
+  // set up before this, asks which row is the master each time it draws.
+  var masterRcp = { id: '', autoAdd: false };
+  // Whether the saved plan holds a master setting at all. Until it does, or one is picked here, this copy writes none:
+  // a copy that never touched the master must not put Not set over the one another window just picked.
+  let masterKnown = false;
+  const masterCandidates = () => devices.filter(d => ['RCP', 'Gateway'].includes(kindOf(d)));
+  function masterController() { return masterRcp ? masterCandidates().find(d => d.id === masterRcp.id) ?? null : null; }
+  function isMasterController(id) { return !!id && masterController()?.id === id; }
+  function savedMaster() { return masterKnown ? { id: masterRcp.id, autoAdd: masterRcp.autoAdd } : undefined; }
+  const masterControl = document.createElement('div');
+  masterControl.className = 'hc-send-control hc-master-control';
+  masterControl.innerHTML = '<span class="hc-muted">Master RCP</span><select data-role="master-rcp" aria-label="Master RCP"></select>';
+  root.querySelector('.hc-module-title').after(masterControl);
+  const masterSelect = masterControl.querySelector('select');
+  let masterOptions = '';
+  function paintMaster() {
+    const kinds = [['RCP', 'RCPs'], ['Gateway', 'Gateways']], candidates = masterCandidates();
+    const markup = '<option value="">Not set</option>' + kinds.map(([kind, label]) => {
+      const list = candidates.filter(d => kindOf(d) === kind);
+      return list.length ? '<optgroup label="' + label + '">' + list.map(d => '<option value="' + esc(d.id) + '">' + esc(d.name || d.serial) + '</option>').join('') + '</optgroup>' : '';
+    }).join('');
+    if (markup !== masterOptions) { masterSelect.innerHTML = markup; masterOptions = markup; }
+    const value = masterController()?.id ?? '';
+    if (masterSelect.value !== value) masterSelect.value = value;
+    paintDropdown(masterSelect);
+  }
+  masterSelect.addEventListener('change', () => {
+    if (masterSelect.value === (masterController()?.id ?? '')) return;
+    masterRcp = { ...masterRcp, id: masterSelect.value };
+    masterKnown = true;
+    // The Devices sheet marks the master's row, so it is drawn again with the choice.
+    renderLans();
+    remember();
+  });
+  // The list follows the Devices list: a renamed, added or removed controller shows at once.
+  const renderLansBeforeMaster = renderLans;
+  renderLans = function() { renderLansBeforeMaster(); paintMaster(); };
+  const restoreSavedListsBeforeMaster = restoreSavedLists;
+  function restoreMaster(plan) {
+    const saved = plan?.master;
+    masterKnown = !!saved && typeof saved === 'object';
+    masterRcp = { id: typeof saved?.id === 'string' ? saved.id : '', autoAdd: saved?.autoAdd === true };
+    paintMaster();
+  }
+  restoreSavedLists = function(plan) { restoreSavedListsBeforeMaster(plan); restoreMaster(plan); };
+  // Another copy's saved master is drawn into this one unless this copy has changed its own since the plan it held.
+  function adoptSavedMaster(from, to) {
+    const of = plan => JSON.stringify({ id: typeof plan?.master?.id === 'string' ? plan.master.id : '', autoAdd: plan?.master?.autoAdd === true });
+    if (of(from) === of(to) || from && JSON.stringify({ id: masterRcp.id, autoAdd: masterRcp.autoAdd }) !== of(from)) return;
+    restoreMaster(to);
+  }
+  const snapshotPlanBeforeMaster = snapshotPlan;
+  snapshotPlan = function(uiState) { const master = savedMaster(); return { ...snapshotPlanBeforeMaster(uiState), ...(master ? { master } : {}) }; };
+  paintMaster();
+
 
   // ── A camera number a controller has twice ─────────────────────────────────
   // A controller can list a number twice: its own camera and a copy of another controller's camera
@@ -7411,6 +7483,8 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     lans = withoutDuplicateRows(lans);
     // The Defaults tab and Saved devices, where this copy hasn't changed them.
     if (!samePlanValue(lists(from), lists(to)) && (!from || samePlanValue(heldLists, lists(from)))) restoreSavedLists(to);
+    // The Master RCP on its own, so a copy whose Defaults differ still follows a master picked elsewhere.
+    adoptSavedMaster(from, to);
     syncConnections();
     // Columns, layouts, controller order and settings are shared; where this copy is stays its own.
     if (!samePlanValue(shared(from?.uiState), shared(to.uiState)) && (!from || samePlanValue(shared(held), shared(from.uiState)))) {

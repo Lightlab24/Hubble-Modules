@@ -507,3 +507,24 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
   .hc-drawer .hc-mono,
   .hc-toast
 ) { -webkit-user-select: text; user-select: text; }
+
+/* The link to a controller's own web page, beside a RIO or RCP on Camera Configuration and the REMI Matrix. */
+#cyanview-design .hc-grid[data-camera-device] .hc-controller-open { display: inline-grid; place-items: center; min-height: 0; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--hc-secondary); cursor: pointer; pointer-events: auto; }
+#cyanview-design .hc-grid[data-camera-device] .hc-controller-open:is(:hover, :focus-visible) { background: var(--hc-selected); color: var(--hc-focus); }
+#cyanview-design .hc-grid[data-camera-device] .hc-controller-open .hc-icon { width: 13px; height: 13px; }
+#cyanview-design .hc-grid[data-camera-device] td > .hc-controller-open { position: absolute; top: 50%; right: 4px; translate: 0 -50%; }
+#cyanview-design .hc-grid[data-camera-device] td:has(> .hc-controller-open) > :is(.hc-choice-cell, .hc-route-text) { box-sizing: border-box; padding-right: 26px; }
+/* The selected cell of a list column shows the sheet's own arrow at its right end, so the link moves beside it. */
+#cyanview-design .hc-grid[data-camera-device] td[data-hubble-spreadsheet-active='true']:has(> .hc-choice-cell) > .hc-controller-open { right: 24px; }
+#cyanview-design .hc-grid[data-camera-device] td[data-hubble-spreadsheet-active='true']:has(> .hc-controller-open) > .hc-choice-cell { padding-right: 46px; }
+#cyanview-design .hc-grid[data-camera-device] td:has(> .hc-controller-open) > .hc-route-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#cyanview-design .hc-grid[data-camera-device] th > .hc-controller-open { margin-left: 3px; vertical-align: middle; }
+#cyanview-design .hc-grid[data-camera-device] th > .hc-controller-heading { vertical-align: middle; }
+
+/* The project's Master RCP: its picker in the header, beside the title, and the mark on its row of the Devices sheet. */
+#cyanview-design .hc-module-header:has(.hc-master-control) .hc-module-title { margin-right: 18px; }
+#cyanview-design .hc-master-control { margin-right: auto; }
+#cyanview-design .hc-master-control .hc-dropdown { min-width: 150px; justify-content: space-between; }
+#cyanview-design .hc-grid[data-device-sheet] td:has(> .hc-master-mark) { position: relative; }
+#cyanview-design .hc-grid[data-device-sheet] td:has(> .hc-master-mark) > .hc-device-name { padding-right: 64px; }
+#cyanview-design .hc-master-mark { position: absolute; top: 50%; right: 8px; translate: 0 -50%; display: inline-flex; align-items: center; height: 18px; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--hc-focus) 55%, transparent); border-radius: 9px; background: var(--hc-focus-fill); color: var(--hc-focus); font-size: 10.5px; font-weight: 600; pointer-events: none; }
