@@ -47,7 +47,8 @@ test('Devices is one sheet with a row per controller, and its groups and sort ar
   for (const label of ['Name', 'Type', 'Serial', 'Status', 'Base IP', 'LAN IP settings', 'WAN settings', 'Connected on', 'Cameras', 'Sync']) expect(await head()).toContain(label);
   await expect(row(f, RIO).locator('[data-device-column="base"]')).toHaveText('10.192.1.10');
   await expect(row(f, RIO).locator('[data-device-column="connected"]')).toHaveText('Base');
-  await expect(row(f, RIO).locator('[data-device-column="cameras"] .hc-device-camera-count')).toHaveText('1');
+  // The Cameras column names the one camera a device carries, or counts them (0.5.3).
+  await expect(row(f, RIO).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('1 · Wide');
   // The sheet is the only view: no Sheet/Details switch, no per-device cards and no finder card.
   await expect(f.locator('[data-device-view]')).toHaveCount(0);
   await expect(f.locator('[data-network-controller]')).toHaveCount(0);
@@ -432,7 +433,7 @@ test('Clear all cameras asks first, then deletes every camera on that controller
   const reply = await request.post('/__rpc', { data: { commandId: 'remi-send', value: { receiver: LEAF, items: [{ id: 'direct', kind: 'camera', source: MASTER, key: 'direct', enable: true }] } } });
   expect((await reply.json()).result.results[0].verified).toBe(true);
   await f.locator('[data-action="refresh-all"]').click();
-  await expect(row(f, LEAF).locator('[data-device-column="cameras"] .hc-device-camera-count')).toHaveText('1');
+  await expect(row(f, LEAF).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('1 camera');
   const clear = row(f, LEAF).getByRole('button', { name: 'Clear all cameras on Downstream RCP' });
 
   // A controller that only holds a copy loses the copy, and the camera stays where it lives.
@@ -447,7 +448,7 @@ test('Clear all cameras asks first, then deletes every camera on that controller
   await clear.click();
   await dialog.getByRole('button', { name: 'Delete 1 camera', exact: true }).click();
   await expect(f.locator('[data-role="toast"]')).toContainText('All cameras cleared from Downstream RCP');
-  await expect(row(f, LEAF).locator('[data-device-column="cameras"] .hc-device-camera-count')).toHaveText('0');
+  await expect(row(f, LEAF).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('Choose camera');
   let after = await fleet(request);
   expect(names(after[2]!)).toEqual([]);
   expect(names(after[1]!)).toEqual(['Jib']);
@@ -456,7 +457,7 @@ test('Clear all cameras asks first, then deletes every camera on that controller
   const again = await request.post('/__rpc', { data: { commandId: 'remi-send', value: { receiver: LEAF, items: [{ id: 'direct', kind: 'camera', source: MASTER, key: 'direct', enable: true }] } } });
   expect((await again.json()).result.results[0].verified).toBe(true);
   await f.locator('[data-action="refresh-all"]').click();
-  await expect(row(f, LEAF).locator('[data-device-column="cameras"] .hc-device-camera-count')).toHaveText('1');
+  await expect(row(f, LEAF).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('1 camera');
   await row(f, MASTER).getByRole('button', { name: 'Clear all cameras on Master RCP' }).click();
   const master = f.getByRole('dialog', { name: 'Clear all cameras on Master RCP' });
   await expect(master).toContainText('also on other RCPs');
@@ -478,7 +479,7 @@ test('Clear all cameras also clears a copy whose camera can’t be reached, and 
   // An imported camera that no REMI connection on the controller points at any more.
   await request.post('/__simulate', { data: { addCamera: { device: 1, key: 'stray', row: { Number: '9', Name: 'Stray', Model: 'Cyan - Imported' } } } });
   await f.locator('[data-action="refresh-all"]').click();
-  await expect(row(f, MASTER).locator('[data-device-column="cameras"] .hc-device-camera-count')).toHaveText('2');
+  await expect(row(f, MASTER).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('2 cameras');
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   // The RIO the first copy comes from drops off the network.
   const { revision, plan } = await rpc('read-plan');

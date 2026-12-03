@@ -73,7 +73,7 @@ test('Setup mode starts off, clears RCPs already here from a review, and is neve
   expect(addresses(downstream!)).toContain('10.20.101.202');
   await expect(column(f, MASTER, 'lan1').locator('input')).toHaveValue('');
   await expect(column(f, MASTER, 'wan')).toHaveText('Static');
-  await expect(column(f, MASTER, 'cameras')).toHaveText('0');
+  await expect(column(f, MASTER, 'cameras')).toHaveText('Choose camera');
   await expect(column(f, MASTER, 'connected')).toHaveText('Base');
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
 

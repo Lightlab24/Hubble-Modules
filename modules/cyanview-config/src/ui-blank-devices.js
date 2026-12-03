@@ -13,7 +13,7 @@
   // The controller each blank device became, so a key set up on the blank one still finds it (model.ts).
   var deviceAliases = {};
   function savedAliases() { return deviceAliases && Object.keys(deviceAliases).length ? { ...deviceAliases } : undefined; }
-  function savedBlankDevices() { return blankKnown ? blankDeviceList().map(blank => ({ id: blank.id, kind: blank.kind, number: blank.number, name: blank.name, lan: blank.lan })) : undefined; }
+  function savedBlankDevices() { return blankKnown ? blankDeviceList().map(blank => ({ id: blank.id, kind: blank.kind, number: blank.number, name: blank.name, lan: blank.lan, ...(blank.expect ? { expect: blank.expect } : {}) })) : undefined; }
   const blankCameras = id => cameras.filter(camera => camera.device === '' && camera.blankDevice === id);
   // The blank device a camera is waiting on, if it still exists.
   function cameraBlankDevice(camera) { return camera.device === '' && camera.blankDevice ? blankDevice(camera.blankDevice) : null; }
@@ -21,7 +21,7 @@
     const saved = plan?.blankDevices;
     blankKnown = Array.isArray(saved);
     deviceAliases = plan?.aliases && typeof plan.aliases === 'object' && !Array.isArray(plan.aliases) ? { ...plan.aliases } : {};
-    blankDevices = blankKnown ? saved.filter(row => typeof row?.id === 'string' && row.id.startsWith('blank-') && deviceKinds.includes(row.kind)).map(row => ({ id: row.id, kind: row.kind, number: Number(row.number) || 1, name: String(row.name ?? ''), lan: String(row.lan ?? '') })) : [];
+    blankDevices = blankKnown ? saved.filter(row => typeof row?.id === 'string' && row.id.startsWith('blank-') && deviceKinds.includes(row.kind)).map(row => ({ id: row.id, kind: row.kind, number: Number(row.number) || 1, name: String(row.name ?? ''), lan: String(row.lan ?? ''), ...(typeof row.expect === 'string' && ipv4(row.expect) ? { expect: row.expect } : {}) })) : [];
   }
   const restoreSavedListsBeforeBlank = restoreSavedLists;
   restoreSavedLists = function(plan) { restoreSavedListsBeforeBlank(plan); restoreBlankDevices(plan); };
@@ -55,7 +55,7 @@
   // A blank device's row. Its boxes are the sheet's own, so typing, Enter and a redraw treat them as any other cell;
   // what is typed comes back through commitDeviceCell below.
   function blankDeviceRow(blank, columns) {
-    const id = esc(blank.id), count = blankCameras(blank.id).length, quiet = text => '<span class="hc-muted">' + esc(text) + '</span>';
+    const id = esc(blank.id), quiet = text => '<span class="hc-muted">' + esc(text) + '</span>';
     const input = (field, value, label, extra = '') => '<input class="hc-cell-input hc-mono" data-device-cell="' + id + ':' + field + '" value="' + esc(value ?? '') + '" aria-label="' + esc(label + ' for ' + blank.name) + '"' + extra + ' spellcheck="false" autocomplete="off">';
     const cell = (column, content, changed = false) => '<td data-device-column="' + column.id + '"' + (changed ? ' class="hc-changed"' : '') + '>' + content + '</td>';
     return '<tr class="hc-device-blank-row" data-device-row="' + id + '" data-device-blank="' + esc(blank.kind) + '">' + columns.map(column => {
@@ -65,11 +65,13 @@
         case 'remove': return cell(column, '<button type="button" class="hc-row-remove-button" data-action="remove-blank-device" data-id="' + id + '" aria-label="' + esc('Remove ' + blank.name + ' from this list') + '" data-tip="' + esc('Remove ' + blank.name + '. It isn’t here yet, so nothing is deleted anywhere.') + '">' + icon('trash-2') + '</button>');
         case 'type': return cell(column, quiet(blank.kind));
         case 'serial': return cell(column, '<span class="hc-mono hc-muted">—</span>');
-        case 'status': return cell(column, '<span class="hc-blank-status">Not here yet</span>');
-        // Typing the real controller's address here makes it this device.
-        case 'base': return cell(column, input('base', '', 'IP address of the real ' + (kindSingular[blank.kind] ?? blank.kind), ' placeholder="Type its IP"' + (deviceAddBusy ? ' disabled' : '')));
+        // A box said to be at an address that hasn't answered there yet reads Not answering (0.5.3).
+        case 'status': return cell(column, blank.expect ? '<span class="hc-blank-status" title="' + esc('Nothing answers at ' + blank.expect + ' yet. ' + blank.name + ' takes that box over when Refresh all or Discover finds it.') + '">Not answering</span>' : '<span class="hc-blank-status">Not here yet</span>');
+        // Typing the real controller's address here makes it this device. One that doesn't answer yet is kept, greyed.
+        case 'base': return cell(column, input('base', blank.expect ?? '', 'IP address of the real ' + (kindSingular[blank.kind] ?? blank.kind), ' placeholder="Type its IP"' + (blank.expect ? ' data-blank-expect' : '') + (deviceAddBusy ? ' disabled' : '')));
         case 'lan1': return cell(column, input('lan1', blank.lan, 'LAN IP'), !!blank.lan);
-        case 'cameras': return cell(column, '<span class="hc-device-camera-count">' + count + '</span>');
+        // The cameras it will carry, and a list to pick them (ui-prep-assign.js).
+        case 'cameras': return cell(column, '<span class="hc-camera-cell">' + cameraPickButton(blank) + '</span>');
         case 'sync': return cell(column, quiet('Waiting'));
         case 'wan': case 'connected': return cell(column, quiet('—'));
         default: return cell(column, '');
@@ -107,7 +109,13 @@
     const blank = blankDevice(id);
     if (!blank) return commitDeviceCellBeforeBlank(id, field, raw);
     const text = String(raw ?? '').trim(), label = kindSingular[blank.kind] ?? blank.kind;
-    if (field === 'base') { if (text) void takeOverByAddress(blank, text); else renderLans(); return; }
+    if (field === 'base') {
+      if (text) void takeOverByAddress(blank, text);
+      // Emptying it forgets the address the box was expected at.
+      else if (blank.expect) { delete blank.expect; blankKnown = true; redrawBlankDevices(); }
+      else renderLans();
+      return;
+    }
     if (field === 'name') {
       if (!text) toast('A device needs a name');
       else blank.name = text.slice(0, 160);
@@ -132,6 +140,7 @@
     const waiting = blankCameras(blank.id);
     removeBlankDevice(blank);
     for (const camera of waiting) delete camera.blankDevice;
+    for (const camera of movingCameras(blank.id)) delete camera.moveTo;
     renamePresetTarget(blank.id, '');
     redrawBlankDevices();
     if (waiting.length) editCameraRoutes(waiting.map(camera => ({ rowId: camera.id, columnId: 'source', value: MASTER_SOURCE })), new Map(cameras.map(camera => [camera.id, camera])), true);
@@ -147,7 +156,14 @@
     if (!ipv4(address)) { toast(address + ' is not a valid IP address'); renderLans(); return; }
     const known = devices.find(d => [d.base, d.address, d.alias].includes(address) || lans.some(row => row.device === d.id && plainAddress(row.current) === address));
     if (known) { toast(address + ' is already in the list as ' + known.name + '.'); renderLans(); return; }
-    if (!moduleBridge || moduleBridge.preview) { toast('A real controller can take this over once Hubble is connected to the module.'); renderLans(); return; }
+    const other = blankDeviceList().find(item => item !== blank && item.expect === address);
+    if (other) { toast(other.name + ' is already waiting for the box at ' + address + '.'); renderLans(); return; }
+    // The address is kept at once, so the row shows it while Hubble looks, and stays if nothing answers yet (0.5.3).
+    const had = blank.expect;
+    blank.expect = address;
+    blankKnown = true;
+    remember();
+    if (!moduleBridge || moduleBridge.preview) { toast('Nothing answers at ' + address + ' yet. ' + blank.name + ' takes that box over when it is found there.'); renderLans(); return; }
     deviceAddBusy = true;
     deviceAddNote = 'Looking for a ' + label + ' at ' + address + '…';
     renderDeviceSheet();
@@ -158,7 +174,12 @@
       if (existing) { note = address + ' is ' + existing.name + ', which is already in the list.'; candidate = null; }
       else if (candidate.kind !== blank.kind) { note = address + ' is ' + aKind(candidate.kind) + ', and ' + blank.name + ' is ' + aKind(label) + '. Nothing was changed.'; candidate = null; }
       else { manualDiscoveries.set(candidate.serial, candidate); mergeDiscoveries(); }
-    } catch (error) { note = address + ': ' + (error.message || 'no Cyanview device answered'); }
+      // A box that answers as something else is not the one expected there.
+      if (!candidate) { if (had) blank.expect = had; else delete blank.expect; remember(); }
+    } catch (error) {
+      // Nothing answers there yet: the address waits on the row for the box (0.5.3).
+      note = 'Nothing answers at ' + address + ' yet. ' + blank.name + ' takes that box over when Refresh all or Discover finds it.';
+    }
     deviceAddBusy = false;
     deviceAddNote = note;
     if (note) toast(note);
@@ -214,20 +235,30 @@
     remember();
     // The LAN IP goes in as an address change, which waits in Pending sends like any other.
     if (blank.lan && plainAddress(deviceNetwork(d).lan[0]?.planned) !== plainAddress(blank.lan)) commitDeviceCellBeforeBlank(d.id, 'lan1', blank.lan);
-    if (waiting.length) editCameraRoutes(waiting.map(camera => ({ rowId: camera.id, columnId: 'source', value: d.id })), new Map(cameras.map(camera => [camera.id, camera])), true);
+    // Cameras that stayed on a device that is here until this one arrived move to it now (0.5.3).
+    const moving = movingCameras(blank.id);
+    for (const camera of moving) delete camera.moveTo;
+    if (waiting.length || moving.length) editCameraRoutes([...waiting, ...moving].map(camera => ({ rowId: camera.id, columnId: 'source', value: d.id })), new Map(cameras.map(camera => [camera.id, camera])), true);
     // The master was waiting for this one: it is the master now, and the cameras that follow it take it as their Source.
     if (wasMaster) setMaster(d.id, masterMoves(d.id));
     // REMI that was set ahead for this device, or for cameras that now have a Source that is here.
     applyPresets();
-    toast(d.serial + ' is now ' + d.name + '.' + (waiting.length || blank.lan ? ' What it needs waits in Pending sends.' : ''));
+    toast(d.serial + ' is now ' + d.name + '.' + (waiting.length || moving.length || blank.lan ? ' What it needs waits in Pending sends.' : ''));
   }
   function settleTakeover(answer) {
     const pending = takeoverPending, blank = pending && blankDevice(pending.blank), d = pending && device(pending.device);
     takeoverPending = null;
     $('modal-layer').hidden = true;
     if (!pending || !d) return;
-    // Cancel takes the controller back off the list. Nothing was sent to it, and the blank device still waits.
-    if (answer === 'cancel' || !blank) { if (answer === 'cancel') removeManagedDevice(d.id); return; }
+    // Cancel takes the controller back off the list. Nothing was sent to it, and the blank device still waits, no longer
+    // expecting that box, so Refresh all doesn't ask again.
+    if (answer === 'cancel' || !blank) {
+      if (answer === 'cancel') {
+        if (blank?.expect && [d.base, d.address, d.alias].includes(blank.expect)) { delete blank.expect; blankKnown = true; }
+        removeManagedDevice(d.id);
+      }
+      return;
+    }
     if (answer === 'clear') { void Promise.resolve(clearDeviceCameras(d.id)).finally(() => { if (blankDeviceList().includes(blank) && device(d.id)) finishTakeOver(blank, d); }); return; }
     finishTakeOver(blank, d);
   }
@@ -247,11 +278,9 @@
       const kind = select.value;
       if (!deviceKinds.includes(kind) || !prepModeOn()) return;
       if (blankDeviceList().length >= 128) { toast('That is as many devices as can wait at once'); renderLans(); return; }
-      const blank = addBlankDevice(kind, nextBlankNumber(kind));
-      redrawBlankDevices();
-      // Its name is selected, ready to be typed over.
-      const name = root.querySelector('[data-device-cell="' + CSS.escape(blank.id + ':name') + '"]');
-      if (name) { name.focus({ preventScroll: false }); name.select(); }
+      // Which camera it is for, its number, name, LAN IP and box are asked first (ui-prep-assign.js).
+      select.value = '';
+      openBlankAddDialog(kind);
       return;
     }
     if (select.tagName !== 'SELECT' || !select.dataset?.useAs) return;

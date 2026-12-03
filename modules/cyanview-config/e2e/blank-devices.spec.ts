@@ -82,7 +82,7 @@ test('Source type RIO gives a camera a blank RIO named and addressed from Defaul
   await expect(row.locator('[data-device-column="serial"]')).toHaveText('—');
   await expect(deviceCell(row, 'base')).toHaveAttribute('placeholder', 'Type its IP');
   await expect(deviceCell(row, 'lan1')).toHaveValue('10.20.101.101/16');
-  await expect(row.locator('[data-device-column="cameras"]')).toHaveText('1');
+  await expect(row.locator('[data-device-column="cameras"]')).toHaveText(/^1 · /);
   await expect(f.locator('[data-role="device-summary"]')).toHaveText('1 device · 0 online · 1 not here yet');
   await expect(f.locator('[data-role="device-count"]')).toHaveText('1');
   // Saved with the plan, and nothing has gone to a controller.
@@ -404,19 +404,24 @@ test('a blank RCP, RIO or Gateway is added from the New device row, with the nex
   const list = f.getByRole('listbox', { name: 'Add a device that isn’t here yet' });
   await expect(list.getByRole('option')).toHaveText(['Not here yet…', 'RCP', 'RIO', 'Gateway']);
   await list.getByRole('option', { name: 'RCP', exact: true }).click();
-  // The rig already has two RCPs, so this is RCP 3, and its name is ready to be typed over.
+  // A dialog asks which camera it is for (0.5.3). The rig's one camera is on its RIO, so none is picked. The rig already
+  // has two RCPs, so this is RCP 3, and its name can be typed over there.
+  const dialog = f.getByRole('dialog', { name: 'Add an RCP that isn’t here yet' });
+  await expect(dialog.getByRole('button', { name: 'For camera' })).toHaveText('No camera yet');
+  await expect(dialog.locator('[data-blank-add-field="number"]')).toHaveValue('3');
+  await dialog.locator('[data-blank-add-field="name"]').fill('Truck RCP');
+  await dialog.locator('[data-blank-add-field="name"]').press('Enter');
+  await expect(dialog).toBeHidden();
   await expect(blankRows(f)).toHaveCount(1);
   const row = blankRows(f).first();
   await expect(row).toHaveAttribute('data-device-blank', 'RCP');
   await expect(deviceCell(row, 'row')).toHaveValue('3');
-  await expect(deviceCell(row, 'name')).toBeFocused();
-  await page.keyboard.type('Truck RCP');
-  await page.keyboard.press('Enter');
   await expect(deviceCell(blankRows(f).first(), 'name')).toHaveValue('Truck RCP');
   // The picker is ready for another, and a RIO takes the next RIO number.
   await expect(add).toHaveText('Not here yet…');
   await add.click();
   await list.getByRole('option', { name: 'RIO', exact: true }).click();
+  await f.getByRole('dialog', { name: 'Add a RIO that isn’t here yet' }).getByRole('button', { name: 'Add Cam 2', exact: true }).click();
   await expect(blankRows(f)).toHaveCount(2);
   await expect.poll(async () => (await savedPlan(request)).blankDevices?.map((blank: any) => [blank.kind, blank.number, blank.name])).toEqual([['RCP', 3, 'Truck RCP'], ['RIO', 2, 'Cam 2']]);
   // A camera can be given the blank RCP from its Source list, under Not here yet.
@@ -436,8 +441,9 @@ test('the Master RCP can be one that isn’t here yet: cameras on the master wai
   await expect(deviceRow(f, FIRST)).toHaveCount(0);
   await f.getByRole('button', { name: 'Add a device that isn’t here yet', exact: true }).click();
   await f.getByRole('listbox', { name: 'Add a device that isn’t here yet' }).getByRole('option', { name: 'RCP', exact: true }).click();
-  await page.keyboard.type('Show Master');
-  await page.keyboard.press('Enter');
+  const named = f.getByRole('dialog', { name: 'Add an RCP that isn’t here yet' }).locator('[data-blank-add-field="name"]');
+  await named.fill('Show Master');
+  await named.press('Enter');
   await expect(deviceCell(blankRows(f).first(), 'name')).toHaveValue('Show Master');
   // It is offered as the master under Not here yet, and its row says Master.
   const picker = f.getByRole('button', { name: 'Master RCP', exact: true });
@@ -481,8 +487,13 @@ async function showMatrix(f: FrameLocator) {
 async function addBlank(f: FrameLocator, page: Page, kind: 'RCP' | 'RIO' | 'Gateway', name: string) {
   await f.getByRole('button', { name: 'Add a device that isn’t here yet', exact: true }).click();
   await f.getByRole('listbox', { name: 'Add a device that isn’t here yet' }).getByRole('option', { name: kind, exact: true }).click();
-  await page.keyboard.type(name);
-  await page.keyboard.press('Enter');
+  // Not here yet asks which camera it is for (0.5.3); these are added with none and named in the dialog.
+  const dialog = f.getByRole('dialog', { name: /that isn’t here yet$/ });
+  await dialog.getByRole('button', { name: 'For camera', exact: true }).click();
+  await f.getByRole('listbox', { name: 'For camera' }).getByRole('option', { name: 'No camera yet' }).click();
+  await dialog.locator('[data-blank-add-field="name"]').fill(name);
+  await dialog.locator('[data-blank-add-field="name"]').press('Enter');
+  void page;
   const row = f.locator('tr[data-device-blank]:has(input.hc-device-name[value="' + name + '"])');
   await expect(row).toHaveCount(1);
   return (await row.getAttribute('data-device-row'))!;
