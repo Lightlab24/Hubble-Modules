@@ -883,16 +883,22 @@
     pendingPaintQueued = true;
     queueMicrotask(() => { pendingPaintQueued = false; paintPendingSends(); });
   }
+  /**
+   * Other kinds of change that wait in Pending sends, each from a part of the page of its own (Panel settings).
+   * A kind lists its groups and draws, sends, cancels and clears them; Pending sends lists them with the rest.
+   */
+  var extraPendingKinds = extraPendingKinds || [];
+  const extraPendingGroups = () => extraPendingKinds.flatMap(kind => kind.groups().map(group => ({ kind, group })));
   /** What Pending sends lists, and how much of it Send would send now. The setup tour reads the same counts. */
   function pendingSendCounts() {
-    const rows = pendingRows(), groups = remiDraftGroups(), networks = lanDraftGroups();
-    const total = rows.reduce((count, row) => count + row.lines.length, 0) + groups.reduce((count, group) => count + group.items.length, 0) + networks.reduce((count, group) => count + group.rows.length, 0) + remiJobs.length;
-    const ready = rows.filter(row => !pendingState(row.camera).blocked).reduce((sum, row) => sum + row.lines.length, 0) + groups.filter(group => !remiGroupBlocked(group)).reduce((sum, group) => sum + group.items.length, 0) + networks.filter(group => !lanGroupBlocked(group)).reduce((sum, group) => sum + group.rows.length, 0);
-    return { rows, groups, networks, total, ready };
+    const rows = pendingRows(), groups = remiDraftGroups(), networks = lanDraftGroups(), extras = extraPendingGroups();
+    const total = rows.reduce((count, row) => count + row.lines.length, 0) + groups.reduce((count, group) => count + group.items.length, 0) + networks.reduce((count, group) => count + group.rows.length, 0) + remiJobs.length + extras.reduce((count, item) => count + item.kind.count(item.group), 0);
+    const ready = rows.filter(row => !pendingState(row.camera).blocked).reduce((sum, row) => sum + row.lines.length, 0) + groups.filter(group => !remiGroupBlocked(group)).reduce((sum, group) => sum + group.items.length, 0) + networks.filter(group => !lanGroupBlocked(group)).reduce((sum, group) => sum + group.rows.length, 0) + extras.filter(item => !item.kind.blocked(item.group)).reduce((sum, item) => sum + item.kind.count(item.group), 0);
+    return { rows, groups, networks, extras, total, ready };
   }
   function paintPendingSends() {
     scheduleSetupGuide();
-    const { rows, groups, networks, total, ready: readyCount } = pendingSendCounts();
+    const { rows, groups, networks, extras, total, ready: readyCount } = pendingSendCounts();
     for (const count of root.querySelectorAll('[data-pending-sends-count]')) { count.textContent = total; count.hidden = !total; }
     for (const word of root.querySelectorAll('[data-pending-sends-word]')) word.textContent = total ? ' pending' : 'All sent';
     for (const toggle of root.querySelectorAll('.hc-toolbar [data-action="toggle-pending-sends"]')) { toggle.dataset.pending = String(total > 0); toggle.setAttribute('aria-expanded', String(pendingSendsOpen)); }
@@ -911,16 +917,16 @@
       quick.setAttribute('aria-label', 'Send ' + readyCount + (readyCount === 1 ? ' pending change' : ' pending changes'));
     }
     placePendingSends();
-    pendingAside.hidden = !pendingSendsOpen || !['devices', 'setup', 'cameras', 'assignment'].includes(tab);
+    pendingAside.hidden = !pendingSendsOpen || !['devices', 'setup', 'cameras', 'assignment', 'panel'].includes(tab);
     if (pendingAside.hidden) { paintedPending = null; return; }
     pendingAside.querySelector('h3').textContent = total ? total + ' pending' : 'Pending sends';
-    const markup = remiJobs.map(remiJobMarkup).join('') + networks.map(lanGroupMarkup).join('') + rows.map(pendingGroupMarkup).join('') + groups.map(remiGroupMarkup).join('');
+    const markup = remiJobs.map(remiJobMarkup).join('') + networks.map(lanGroupMarkup).join('') + extras.map(item => item.kind.markup(item.group)).join('') + rows.map(pendingGroupMarkup).join('') + groups.map(remiGroupMarkup).join('');
     if (markup !== paintedPending) { $('pending-sends-list').innerHTML = markup; paintedPending = markup; }
-    $('pending-sends-summary').textContent = !total ? (sendsRunning ? 'Sending…' : 'Nothing is waiting to send.') : total + (groups.length + networks.length + remiJobs.length ? (total === 1 ? ' item. ' : ' items. ') : total === 1 ? ' change on ' : ' changes on ') + (groups.length + networks.length + remiJobs.length ? '' : rows.length + (rows.length === 1 ? ' camera. ' : ' cameras. ')) + (ui.sendMode === 'Auto send' ? 'New edits send as you make them. Deletes, moves and Master RCP changes stay here until you press Send.' : 'Nothing goes to a controller until you press Send.');
+    $('pending-sends-summary').textContent = !total ? (sendsRunning ? 'Sending…' : 'Nothing is waiting to send.') : total + (groups.length + networks.length + remiJobs.length + extras.length ? (total === 1 ? ' item. ' : ' items. ') : total === 1 ? ' change on ' : ' changes on ') + (groups.length + networks.length + remiJobs.length ? '' : rows.length + (rows.length === 1 ? ' camera. ' : ' cameras. ')) + (ui.sendMode === 'Auto send' ? 'New edits send as you make them. Deletes, moves and Master RCP changes stay here until you press Send.' : 'Nothing goes to a controller until you press Send.');
     const all = action('send-all-pending');
     all.textContent = readyCount ? 'Send all (' + readyCount + ')' : 'Send all';
     all.disabled = !readyCount;
-    action('cancel-all-pending').disabled = total === remiJobs.length || !groups.length && !networks.length && rows.every(row => row.camera.jobs || row.camera.deleting);
+    action('cancel-all-pending').disabled = total === remiJobs.length || !groups.length && !networks.length && !extras.some(item => !item.kind.busy(item.group)) && rows.every(row => row.camera.jobs || row.camera.deleting);
   }
   function setPendingSendsOpen(open) {
     if (pendingSendsOpen === open) return;
@@ -1027,9 +1033,11 @@
     for (const { camera } of pendingRows()) if (!camera.jobs && !camera.deleting) cancelCamera(camera);
     for (const { id } of remiDraftGroups()) cancelRemiDrafts(id);
     for (const { id } of lanDraftGroups()) cancelLanDrafts(id);
+    for (const kind of extraPendingKinds) kind.cancelAll();
   }
   async function sendAllPending() {
     for (const group of lanDraftGroups()) if (!lanGroupBlocked(group)) await sendLanGroup(group);
+    for (const kind of extraPendingKinds) await kind.sendAll();
     await sendPending(pendingRows().map(item => item.camera));
     for (const group of remiDraftGroups()) if (!remiGroupBlocked(group)) await remiSend(group.id, group.items);
   }
@@ -1039,6 +1047,7 @@
     queuedSends.clear();
     routeErrors.clear();
     routeQueue = Promise.resolve();
+    for (const kind of extraPendingKinds) kind.clear();
     for (const camera of [...cameras]) {
       camera.jobs = 0;
       camera.deleting = false;
@@ -1161,7 +1170,7 @@
       const group = $(name + '-group');
       if (group.querySelector('table[data-camera-device]')) syncCameraDeleteButton(group);
     }
-    if (['devices', 'setup', 'cameras', 'assignment'].includes(tab)) schedulePendingSends();
+    if (['devices', 'setup', 'cameras', 'assignment', 'panel'].includes(tab)) schedulePendingSends();
   };
   const sendCameraItems = sendItems;
   sendItems = async function(items, kind, deleting = false, fields = null) {
@@ -1307,6 +1316,7 @@
     const button = event.target.closest('button');
     if (!button) return;
     const data = button.dataset, row = id => cameras.find(camera => camera.id === id);
+    if (extraPendingKinds.some(kind => kind.click?.(button))) return;
     if (data.remiView) { remiByController = data.remiView === 'controllers'; setTab(remiByController ? 'cameras' : 'assignment'); }
     else if (data.action === 'toggle-pending-sends') setPendingSendsOpen(!pendingSendsOpen);
     else if (data.action === 'open-controller-page') void openDevicePage(data.address);

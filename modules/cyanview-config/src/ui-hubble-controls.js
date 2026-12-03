@@ -1,0 +1,59 @@
+  // ── Hubble's own controls ────────────────────────────────────────────────────────────────────────
+  // The page draws its switches, segmented choices, steppers, meters, sliders, toasts and "Are you
+  // sure?" questions with Hubble's shared controls (module-controls-v1, module-sliders-v1), as the
+  // module page guide asks. A Hubble that doesn't serve them gets the page's own stand-ins, so nothing
+  // goes missing on an older one.
+  const hubbleFeatures = new Set(moduleBridge?.hostFeatures ?? []);
+  const hubbleControlsAvailable = () => hubbleFeatures.has('module-controls-v1');
+  const hubbleInline = () => hubbleFeatures.has('module-controls-inline-v1');
+  const hubbleCellLayout = () => hubbleFeatures.has('module-controls-cell-v1');
+  /** Mounts one of Hubble's controls into `root`, or returns null when this Hubble has none. */
+  async function mountHubbleControl(kind, options) {
+    const mount = { switch: hubbleSwitch, segmented: hubbleSegmented, stepper: hubbleStepper, meter: hubbleMeter, slider: hubbleSlider }[kind];
+    if (!mount || (kind === 'slider' ? !hubbleFeatures.has('module-sliders-v1') : !hubbleControlsAvailable())) return null;
+    const layout = options.layout === 'inline' && !hubbleInline() ? undefined : options.layout === 'cell' && kind !== 'slider' && !hubbleCellLayout() ? (hubbleInline() ? 'inline' : undefined) : options.layout;
+    try { return await mount({ ...options, ...(layout ? { layout } : { layout: undefined }) }); }
+    catch { return null; }
+  }
+  /**
+   * A choice of two or three, as Hubble's segmented control, or the page's own buttons where this Hubble
+   * has none. `state()` gives `{ value, options, disabled }`; `onChange(value)` is called once per pick.
+   */
+  async function segmentedControl(root, label, state, onChange, layout = 'inline') {
+    if (!root) return null;
+    const mounted = await mountHubbleControl('segmented', { root, label, layout, getState: state, onValueChange: onChange });
+    if (mounted) return mounted;
+    const draw = () => {
+      const { value, options, disabled } = state();
+      root.innerHTML = '<span class="cv-count-label">' + esc(label) + '</span> <span class="hc-segment" role="group" aria-label="' + esc(label) + '">' +
+        options.map(option => '<button type="button" data-segment-value="' + esc(option.value) + '" aria-pressed="' + String(option.value === value) + '"' + (disabled ? ' disabled' : '') + '>' + esc(option.label) + '</button>').join('') + '</span>';
+    };
+    root.addEventListener('click', event => { const button = event.target.closest('[data-segment-value]'); if (button && !button.disabled) { onChange(button.dataset.segmentValue); draw(); } });
+    draw();
+    return { refresh: draw, dispose() { root.replaceChildren(); } };
+  }
+  /** An On/Off switch, as Hubble's, or a tick where this Hubble has none. */
+  async function switchControl(root, label, state, onChange) {
+    if (!root) return null;
+    const mounted = await mountHubbleControl('switch', { root, label, layout: 'inline', getState: state, onCheckedChange: onChange });
+    if (mounted) return mounted;
+    const draw = () => { const { checked, disabled } = state(); root.innerHTML = '<label class="cv-tick"><input type="checkbox" class="cv-check" aria-label="' + esc(label) + '"' + (checked ? ' checked' : '') + (disabled ? ' disabled' : '') + '>' + esc(label) + '</label>'; };
+    root.addEventListener('change', event => { if (event.target.matches('input')) onChange(event.target.checked); });
+    draw();
+    return { refresh: draw, dispose() { root.replaceChildren(); } };
+  }
+  /** Asks before something that can't simply be undone. Hubble's question where it has one, the page's dialog card otherwise. */
+  async function askFirst({ title, message = '', confirmLabel = 'Continue', cancelLabel = 'Cancel', danger = false }) {
+    if (hubbleControlsAvailable()) { try { return await hubbleConfirm({ title, message, confirmLabel, cancelLabel, danger }); } catch { /* Falls back below. */ } }
+    return new Promise(resolve => {
+      const layer = document.createElement('div');
+      layer.className = 'cv-dialog-layer';
+      layer.innerHTML = '<section class="cv-dialog" role="alertdialog" aria-modal="true" aria-label="' + esc(title) + '" style="width:min(420px,100%)"><h2>' + esc(title) + '</h2>' + (message ? '<p>' + esc(message) + '</p>' : '') +
+        '<div class="cv-dialog-actions"><button type="button" class="cv-dialog-cancel">' + esc(cancelLabel) + '</button><button type="button" class="cv-dialog-accept">' + esc(confirmLabel) + '</button></div></section>';
+      const done = answer => { layer.remove(); resolve(answer); };
+      layer.addEventListener('click', event => { if (event.target.closest('.cv-dialog-accept')) done(true); else if (event.target.closest('.cv-dialog-cancel') || event.target === layer) done(false); });
+      layer.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); done(false); } });
+      root.append(layer);
+      layer.querySelector('.cv-dialog-cancel').focus();
+    });
+  }

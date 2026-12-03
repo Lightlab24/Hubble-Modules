@@ -181,7 +181,9 @@ export class SimulatedRig {
         ping: this.ping, announcements: this.announcements, neighbors: async () => [],
       },
       openPage: async () => { throw new Error('A simulated controller has no web page to open'); },
-      capture: { socket: this.captureUnits.socket(), fetch: this.captureUnits.fetch(), ready: this.captureReady },
+      // Where a download is saved and Finder are this Mac's own, not the network's, so a test may choose them.
+      capture: { socket: this.captureUnits.socket(), fetch: this.captureUnits.fetch(), ready: this.captureReady, ...(base.capture?.folder ? { folder: base.capture.folder } : {}) },
+      ...(base.revealFile ? { revealFile: base.revealFile } : {}),
     };
   }
   state(): RigState {

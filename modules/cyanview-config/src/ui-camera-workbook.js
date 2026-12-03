@@ -20,7 +20,7 @@
   function syncCameraDeleteButton(group) {
     const button = group.querySelector('[data-action="delete-controller"]');
     if (!button) return;
-    const camera = activeCamera(group.querySelector('table[data-camera-device]'));
+    const camera = activeCamera(group.querySelector('table[data-camera-device]:not([data-cv-sheet])'));
     const label = button.querySelector('[data-camera-delete-label]');
     const text = !camera?.number ? 'Delete camera' : (removalStaged(camera) ? 'Keep camera ' : 'Delete camera ') + camera.number;
     if (label.textContent !== text) label.textContent = text;
@@ -61,7 +61,7 @@
     const element = document.activeElement;
     // Tabs and view buttons survive a redraw, but moving them drops their focus.
     if (element?.closest('[data-camera-selection]')) return { chrome: element };
-    const table = element?.closest('table[data-camera-device]');
+    const table = element?.closest('table[data-camera-device]:not([data-cv-sheet])');
     if (!table) return null;
     const cell = element.closest(cameraCellSelector);
     const editor = element.matches('input[data-field].hc-cell-editing');
@@ -74,7 +74,7 @@
   }
 
   function refreshCameraSheets(focus) {
-    const tables = new Map([...root.querySelectorAll('table[data-camera-device]')].map(table => [table.dataset.cameraDevice, table]));
+    const tables = new Map([...root.querySelectorAll('table[data-camera-device]:not([data-cv-sheet])')].map(table => [table.dataset.cameraDevice, table]));
     for (const [table, sheet] of cameraSheets) {
       if (table.isConnected) { sheet.refresh?.(); continue; }
       const replacement = tables.get(table.dataset.cameraDevice);

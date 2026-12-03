@@ -41,6 +41,8 @@
       setTabBeforePart(shownPart && wanted === shownPart ? next : windowPartTabs[shownPart ?? 'devices'][0], false);
       // Firmware and Defaults draw their own panels, which the page's tabs don't know.
       if (shownPart === 'firmware' || shownPart === 'defaults' || shownPart === 'projects') root.querySelector('#hc-' + shownPart).hidden = false;
+      // Panel settings and Support capture draw their own panels too, and draw them when shown.
+      if (shownPart === 'panel' || shownPart === 'capture') root.querySelector(shownPart === 'panel' ? '#hc-tab-panel' : '#hc-tab-capture')?.click();
       if (!shownPart) for (const panel of root.querySelectorAll('.hc-panel')) panel.hidden = true;
     };
     // Where the page is belongs to the whole page.

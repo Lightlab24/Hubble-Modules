@@ -7,6 +7,10 @@ import { nextSetupGuideProgress, parseSetupGuideProgress, setupGuideStartsItself
 import { addressPatternProblem, deviceKinds, deviceNumber, fillAddress, fillName, firstNumberIn, highestNumber, initialDefaults, numberFromName, validateDefaults } from './defaults-model.js';
 import { same as samePlanValue } from './plan-merge.js';
 import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js';
+import { confirm as hubbleConfirm, mountMeter as hubbleMeter, mountSegmented as hubbleSegmented, mountStepper as hubbleStepper, mountSwitch as hubbleSwitch, showToast as hubbleToast } from '@hubble/module-sdk/controls';
+import { mountSlider as hubbleSlider } from '@hubble/module-sdk/slider-controls';
+import { SECTIONS as PANEL_SECTIONS, SETTINGS as PANEL_SETTINGS, SETTING_BY_ID as PANEL_SETTING_BY_ID, choicesFor as panelChoicesFor, copyPlan as panelCopyPlan, encodeValue as panelEncodeValue, firmwareFamily as panelFirmwareFamily, readSetting as panelReadSetting } from './panel-settings/model.js';
+import { stopReasonText as captureStopReasonText } from './support-capture/protocol.js';
 (() => {
   const root=document.getElementById('cyanview-design'); if(!root)return;
   const moduleBridge=globalThis.cyanviewModuleBridge;
@@ -540,6 +544,66 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
   root.addEventListener('input',event=>{const el=event.target;if(!el.dataset?.row||el.type==='checkbox'||el.closest('table[data-camera-device]'))return;persistence='draft';saveSequence++;const isLan=!!el.closest('table[data-lan-device]'),item=(isLan?lans:cameras).find(i=>i.id===el.dataset.row);if(!item)return;if(!isLan&&isLensSetting(el.dataset.field)&&!lensFieldUsed(item,el.dataset.field))return;item[el.dataset.field]=el.value;item.dirty.add(el.dataset.field);item.pending=true;item.result='Pending';if(isLan){if($('lan-value'))$('lan-value').textContent=el.value;if(item.operation==='Keep')item.operation=item.current?'Replace':'Add';}paintItem(item);});
   root.addEventListener('change',event=>{const el=event.target;if(el.dataset.columnSheet){changeColumnVisibility(el);return;}if(el.dataset.design){ui[el.dataset.design]=el.checked;updateDesign();return;}if(el.dataset.newCamera){if(el.value)addCamera(el.dataset.newCamera,el.value);return;}if(el===$('device-filter')){renderLans();remember();return;}if(el===$('scan-range')){$('custom-range-field').hidden=el.value!=='custom';action('scan').disabled=!el.value;remember();return;}if(el.dataset.selectFound){if(el.checked)selectedResults.add(el.dataset.selectFound);else selectedResults.delete(el.dataset.selectFound);renderResults();return;}if(el.dataset.row&&el.dataset.field&&!el.closest('table[data-camera-device]'))commitCell(el);});
   root.addEventListener('keydown',event=>{if(event.key==='Escape'){$('modal-layer').hidden=true;$('drawer').hidden=true;$('lan-columns-menu').hidden=true;root.querySelectorAll('[data-columns-for]').forEach(el=>el.hidden=true);}if(event.target.dataset?.row&&event.key==='Enter'){event.preventDefault();event.target.blur();return;}if(event.target===$('manual-ip')&&event.key==='Enter'){event.preventDefault();probeIP();return;}if(event.target.closest('[role="tablist"]')&&['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const tabs=Array.from(root.querySelectorAll('[data-tab]'));let i=tabs.findIndex(b=>b.dataset.tab===tab);i=event.key==='Home'?0:event.key==='End'?tabs.length-1:(i+(event.key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length;setTab(tabs[i].dataset.tab);tabs[i].focus();}});
+  // ── Hubble's own controls ────────────────────────────────────────────────────────────────────────
+  // The page draws its switches, segmented choices, steppers, meters, sliders, toasts and "Are you
+  // sure?" questions with Hubble's shared controls (module-controls-v1, module-sliders-v1), as the
+  // module page guide asks. A Hubble that doesn't serve them gets the page's own stand-ins, so nothing
+  // goes missing on an older one.
+  const hubbleFeatures = new Set(moduleBridge?.hostFeatures ?? []);
+  const hubbleControlsAvailable = () => hubbleFeatures.has('module-controls-v1');
+  const hubbleInline = () => hubbleFeatures.has('module-controls-inline-v1');
+  const hubbleCellLayout = () => hubbleFeatures.has('module-controls-cell-v1');
+  /** Mounts one of Hubble's controls into `root`, or returns null when this Hubble has none. */
+  async function mountHubbleControl(kind, options) {
+    const mount = { switch: hubbleSwitch, segmented: hubbleSegmented, stepper: hubbleStepper, meter: hubbleMeter, slider: hubbleSlider }[kind];
+    if (!mount || (kind === 'slider' ? !hubbleFeatures.has('module-sliders-v1') : !hubbleControlsAvailable())) return null;
+    const layout = options.layout === 'inline' && !hubbleInline() ? undefined : options.layout === 'cell' && kind !== 'slider' && !hubbleCellLayout() ? (hubbleInline() ? 'inline' : undefined) : options.layout;
+    try { return await mount({ ...options, ...(layout ? { layout } : { layout: undefined }) }); }
+    catch { return null; }
+  }
+  /**
+   * A choice of two or three, as Hubble's segmented control, or the page's own buttons where this Hubble
+   * has none. `state()` gives `{ value, options, disabled }`; `onChange(value)` is called once per pick.
+   */
+  async function segmentedControl(root, label, state, onChange, layout = 'inline') {
+    if (!root) return null;
+    const mounted = await mountHubbleControl('segmented', { root, label, layout, getState: state, onValueChange: onChange });
+    if (mounted) return mounted;
+    const draw = () => {
+      const { value, options, disabled } = state();
+      root.innerHTML = '<span class="cv-count-label">' + esc(label) + '</span> <span class="hc-segment" role="group" aria-label="' + esc(label) + '">' +
+        options.map(option => '<button type="button" data-segment-value="' + esc(option.value) + '" aria-pressed="' + String(option.value === value) + '"' + (disabled ? ' disabled' : '') + '>' + esc(option.label) + '</button>').join('') + '</span>';
+    };
+    root.addEventListener('click', event => { const button = event.target.closest('[data-segment-value]'); if (button && !button.disabled) { onChange(button.dataset.segmentValue); draw(); } });
+    draw();
+    return { refresh: draw, dispose() { root.replaceChildren(); } };
+  }
+  /** An On/Off switch, as Hubble's, or a tick where this Hubble has none. */
+  async function switchControl(root, label, state, onChange) {
+    if (!root) return null;
+    const mounted = await mountHubbleControl('switch', { root, label, layout: 'inline', getState: state, onCheckedChange: onChange });
+    if (mounted) return mounted;
+    const draw = () => { const { checked, disabled } = state(); root.innerHTML = '<label class="cv-tick"><input type="checkbox" class="cv-check" aria-label="' + esc(label) + '"' + (checked ? ' checked' : '') + (disabled ? ' disabled' : '') + '>' + esc(label) + '</label>'; };
+    root.addEventListener('change', event => { if (event.target.matches('input')) onChange(event.target.checked); });
+    draw();
+    return { refresh: draw, dispose() { root.replaceChildren(); } };
+  }
+  /** Asks before something that can't simply be undone. Hubble's question where it has one, the page's dialog card otherwise. */
+  async function askFirst({ title, message = '', confirmLabel = 'Continue', cancelLabel = 'Cancel', danger = false }) {
+    if (hubbleControlsAvailable()) { try { return await hubbleConfirm({ title, message, confirmLabel, cancelLabel, danger }); } catch { /* Falls back below. */ } }
+    return new Promise(resolve => {
+      const layer = document.createElement('div');
+      layer.className = 'cv-dialog-layer';
+      layer.innerHTML = '<section class="cv-dialog" role="alertdialog" aria-modal="true" aria-label="' + esc(title) + '" style="width:min(420px,100%)"><h2>' + esc(title) + '</h2>' + (message ? '<p>' + esc(message) + '</p>' : '') +
+        '<div class="cv-dialog-actions"><button type="button" class="cv-dialog-cancel">' + esc(cancelLabel) + '</button><button type="button" class="cv-dialog-accept">' + esc(confirmLabel) + '</button></div></section>';
+      const done = answer => { layer.remove(); resolve(answer); };
+      layer.addEventListener('click', event => { if (event.target.closest('.cv-dialog-accept')) done(true); else if (event.target.closest('.cv-dialog-cancel') || event.target === layer) done(false); });
+      layer.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); done(false); } });
+      root.append(layer);
+      layer.querySelector('.cv-dialog-cancel').focus();
+    });
+  }
+
   // Firmware: one SWU file goes to the RIOs chosen with it, and they all install at the same time.
   // A device that the file can't be for is never offered a checkbox; the backend refuses it again.
   const firmwareChunkBytes=45000;
@@ -2223,7 +2287,7 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
   function syncCameraDeleteButton(group) {
     const button = group.querySelector('[data-action="delete-controller"]');
     if (!button) return;
-    const camera = activeCamera(group.querySelector('table[data-camera-device]'));
+    const camera = activeCamera(group.querySelector('table[data-camera-device]:not([data-cv-sheet])'));
     const label = button.querySelector('[data-camera-delete-label]');
     const text = !camera?.number ? 'Delete camera' : (removalStaged(camera) ? 'Keep camera ' : 'Delete camera ') + camera.number;
     if (label.textContent !== text) label.textContent = text;
@@ -2264,7 +2328,7 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     const element = document.activeElement;
     // Tabs and view buttons survive a redraw, but moving them drops their focus.
     if (element?.closest('[data-camera-selection]')) return { chrome: element };
-    const table = element?.closest('table[data-camera-device]');
+    const table = element?.closest('table[data-camera-device]:not([data-cv-sheet])');
     if (!table) return null;
     const cell = element.closest(cameraCellSelector);
     const editor = element.matches('input[data-field].hc-cell-editing');
@@ -2277,7 +2341,7 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
   }
 
   function refreshCameraSheets(focus) {
-    const tables = new Map([...root.querySelectorAll('table[data-camera-device]')].map(table => [table.dataset.cameraDevice, table]));
+    const tables = new Map([...root.querySelectorAll('table[data-camera-device]:not([data-cv-sheet])')].map(table => [table.dataset.cameraDevice, table]));
     for (const [table, sheet] of cameraSheets) {
       if (table.isConnected) { sheet.refresh?.(); continue; }
       const replacement = tables.get(table.dataset.cameraDevice);
@@ -3585,16 +3649,22 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     pendingPaintQueued = true;
     queueMicrotask(() => { pendingPaintQueued = false; paintPendingSends(); });
   }
+  /**
+   * Other kinds of change that wait in Pending sends, each from a part of the page of its own (Panel settings).
+   * A kind lists its groups and draws, sends, cancels and clears them; Pending sends lists them with the rest.
+   */
+  var extraPendingKinds = extraPendingKinds || [];
+  const extraPendingGroups = () => extraPendingKinds.flatMap(kind => kind.groups().map(group => ({ kind, group })));
   /** What Pending sends lists, and how much of it Send would send now. The setup tour reads the same counts. */
   function pendingSendCounts() {
-    const rows = pendingRows(), groups = remiDraftGroups(), networks = lanDraftGroups();
-    const total = rows.reduce((count, row) => count + row.lines.length, 0) + groups.reduce((count, group) => count + group.items.length, 0) + networks.reduce((count, group) => count + group.rows.length, 0) + remiJobs.length;
-    const ready = rows.filter(row => !pendingState(row.camera).blocked).reduce((sum, row) => sum + row.lines.length, 0) + groups.filter(group => !remiGroupBlocked(group)).reduce((sum, group) => sum + group.items.length, 0) + networks.filter(group => !lanGroupBlocked(group)).reduce((sum, group) => sum + group.rows.length, 0);
-    return { rows, groups, networks, total, ready };
+    const rows = pendingRows(), groups = remiDraftGroups(), networks = lanDraftGroups(), extras = extraPendingGroups();
+    const total = rows.reduce((count, row) => count + row.lines.length, 0) + groups.reduce((count, group) => count + group.items.length, 0) + networks.reduce((count, group) => count + group.rows.length, 0) + remiJobs.length + extras.reduce((count, item) => count + item.kind.count(item.group), 0);
+    const ready = rows.filter(row => !pendingState(row.camera).blocked).reduce((sum, row) => sum + row.lines.length, 0) + groups.filter(group => !remiGroupBlocked(group)).reduce((sum, group) => sum + group.items.length, 0) + networks.filter(group => !lanGroupBlocked(group)).reduce((sum, group) => sum + group.rows.length, 0) + extras.filter(item => !item.kind.blocked(item.group)).reduce((sum, item) => sum + item.kind.count(item.group), 0);
+    return { rows, groups, networks, extras, total, ready };
   }
   function paintPendingSends() {
     scheduleSetupGuide();
-    const { rows, groups, networks, total, ready: readyCount } = pendingSendCounts();
+    const { rows, groups, networks, extras, total, ready: readyCount } = pendingSendCounts();
     for (const count of root.querySelectorAll('[data-pending-sends-count]')) { count.textContent = total; count.hidden = !total; }
     for (const word of root.querySelectorAll('[data-pending-sends-word]')) word.textContent = total ? ' pending' : 'All sent';
     for (const toggle of root.querySelectorAll('.hc-toolbar [data-action="toggle-pending-sends"]')) { toggle.dataset.pending = String(total > 0); toggle.setAttribute('aria-expanded', String(pendingSendsOpen)); }
@@ -3613,16 +3683,16 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
       quick.setAttribute('aria-label', 'Send ' + readyCount + (readyCount === 1 ? ' pending change' : ' pending changes'));
     }
     placePendingSends();
-    pendingAside.hidden = !pendingSendsOpen || !['devices', 'setup', 'cameras', 'assignment'].includes(tab);
+    pendingAside.hidden = !pendingSendsOpen || !['devices', 'setup', 'cameras', 'assignment', 'panel'].includes(tab);
     if (pendingAside.hidden) { paintedPending = null; return; }
     pendingAside.querySelector('h3').textContent = total ? total + ' pending' : 'Pending sends';
-    const markup = remiJobs.map(remiJobMarkup).join('') + networks.map(lanGroupMarkup).join('') + rows.map(pendingGroupMarkup).join('') + groups.map(remiGroupMarkup).join('');
+    const markup = remiJobs.map(remiJobMarkup).join('') + networks.map(lanGroupMarkup).join('') + extras.map(item => item.kind.markup(item.group)).join('') + rows.map(pendingGroupMarkup).join('') + groups.map(remiGroupMarkup).join('');
     if (markup !== paintedPending) { $('pending-sends-list').innerHTML = markup; paintedPending = markup; }
-    $('pending-sends-summary').textContent = !total ? (sendsRunning ? 'Sending…' : 'Nothing is waiting to send.') : total + (groups.length + networks.length + remiJobs.length ? (total === 1 ? ' item. ' : ' items. ') : total === 1 ? ' change on ' : ' changes on ') + (groups.length + networks.length + remiJobs.length ? '' : rows.length + (rows.length === 1 ? ' camera. ' : ' cameras. ')) + (ui.sendMode === 'Auto send' ? 'New edits send as you make them. Deletes, moves and Master RCP changes stay here until you press Send.' : 'Nothing goes to a controller until you press Send.');
+    $('pending-sends-summary').textContent = !total ? (sendsRunning ? 'Sending…' : 'Nothing is waiting to send.') : total + (groups.length + networks.length + remiJobs.length + extras.length ? (total === 1 ? ' item. ' : ' items. ') : total === 1 ? ' change on ' : ' changes on ') + (groups.length + networks.length + remiJobs.length ? '' : rows.length + (rows.length === 1 ? ' camera. ' : ' cameras. ')) + (ui.sendMode === 'Auto send' ? 'New edits send as you make them. Deletes, moves and Master RCP changes stay here until you press Send.' : 'Nothing goes to a controller until you press Send.');
     const all = action('send-all-pending');
     all.textContent = readyCount ? 'Send all (' + readyCount + ')' : 'Send all';
     all.disabled = !readyCount;
-    action('cancel-all-pending').disabled = total === remiJobs.length || !groups.length && !networks.length && rows.every(row => row.camera.jobs || row.camera.deleting);
+    action('cancel-all-pending').disabled = total === remiJobs.length || !groups.length && !networks.length && !extras.some(item => !item.kind.busy(item.group)) && rows.every(row => row.camera.jobs || row.camera.deleting);
   }
   function setPendingSendsOpen(open) {
     if (pendingSendsOpen === open) return;
@@ -3729,9 +3799,11 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     for (const { camera } of pendingRows()) if (!camera.jobs && !camera.deleting) cancelCamera(camera);
     for (const { id } of remiDraftGroups()) cancelRemiDrafts(id);
     for (const { id } of lanDraftGroups()) cancelLanDrafts(id);
+    for (const kind of extraPendingKinds) kind.cancelAll();
   }
   async function sendAllPending() {
     for (const group of lanDraftGroups()) if (!lanGroupBlocked(group)) await sendLanGroup(group);
+    for (const kind of extraPendingKinds) await kind.sendAll();
     await sendPending(pendingRows().map(item => item.camera));
     for (const group of remiDraftGroups()) if (!remiGroupBlocked(group)) await remiSend(group.id, group.items);
   }
@@ -3741,6 +3813,7 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     queuedSends.clear();
     routeErrors.clear();
     routeQueue = Promise.resolve();
+    for (const kind of extraPendingKinds) kind.clear();
     for (const camera of [...cameras]) {
       camera.jobs = 0;
       camera.deleting = false;
@@ -3863,7 +3936,7 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
       const group = $(name + '-group');
       if (group.querySelector('table[data-camera-device]')) syncCameraDeleteButton(group);
     }
-    if (['devices', 'setup', 'cameras', 'assignment'].includes(tab)) schedulePendingSends();
+    if (['devices', 'setup', 'cameras', 'assignment', 'panel'].includes(tab)) schedulePendingSends();
   };
   const sendCameraItems = sendItems;
   sendItems = async function(items, kind, deleting = false, fields = null) {
@@ -4009,6 +4082,7 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     const button = event.target.closest('button');
     if (!button) return;
     const data = button.dataset, row = id => cameras.find(camera => camera.id === id);
+    if (extraPendingKinds.some(kind => kind.click?.(button))) return;
     if (data.remiView) { remiByController = data.remiView === 'controllers'; setTab(remiByController ? 'cameras' : 'assignment'); }
     else if (data.action === 'toggle-pending-sends') setPendingSendsOpen(!pendingSendsOpen);
     else if (data.action === 'open-controller-page') void openDevicePage(data.address);
@@ -8682,6 +8756,691 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
     return setupGuideLoadedBeforeProjects();
   };
 
+  // ── Panel settings ───────────────────────────────────────────────────────────────────────────────
+  // Every RCP's panel settings side by side, named as the panel names them (MENU › SYSTEM › SETTINGS,
+  // ASSIGN, the iris joystick), read from what each panel publishes over its MQTT link (Dec 3, 2026).
+  // A change waits in Pending sends, or goes at once in Auto send, and stays amber until the panel
+  // reports the new value back. Buttons are offered as each RCP's own firmware lists them, and copying
+  // between RCPs goes by what a button does, so it lands on the right number on other firmware.
+  var extraPendingKinds = extraPendingKinds || [];
+  /** Each RCP's settings as the worker last reported them: device id → { reachable, panel, version, joystickVersion, values }. */
+  let panelLive = {};
+  /** Changes not yet confirmed: device id → Map(setting id → { value, state: staged|sending|sent|failed, error, sentAt }). */
+  const panelDrafts = new Map();
+  const panelView = { onlyDiffs: false, layout: 'columns' };
+  let panelTabButton = null, panelSection = null, panelControls = null, panelCopySource = null, panelRedrawQueued = false;
+  const panelSliders = new Map();
+  const PANEL_LEVEL_WIDTH = 236, PANEL_LABEL_WIDTH = 300;
+  const panelRcps = () => orderedDevices().filter(d => d.kind === 'RCP');
+  const panelDevice = id => panelRcps().find(d => d.id === id);
+  /** The preview's own RCPs have no panel to read, so it shows two made-up ones, as it shows made-up rows elsewhere. */
+  function panelPreviewSample() {
+    const [first, second] = panelRcps();
+    const sample = {};
+    if (first) sample[first.id] = { reachable: true, panel: 'preview/RCP', version: '26.10.3', joystickVersion: '26.10.3', values: { 'rcp/encoders': '5 7 4 6', 'rcp/assignables': '60 63 61 64 40 22 147 146 605 610 145', 'rcp/lcd_brightness': '40', 'rcp/access_all_cams': '1', 'rcp/camera_list': '1 2 3 4 5 6 7 8', 'ij/js_shaft_capa': 'iris', 'ij/js_shaft_mode': 'absolute' } };
+    if (second) sample[second.id] = { reachable: true, panel: 'preview/RCP', version: '26.11.1rc4', joystickVersion: '26.11.1rc2', values: { 'rcp/encoders': '5 7 4 3', 'rcp/assignables': '60 63 61 64 40 22 147 149 605 148 120', 'rcp/lcd_brightness': '25', 'rcp/btn_pass_brightness': '15', 'rcp/nd_unit': '0', 'rcp/exp_sensitivity': '2 1', 'rcp/dual_assignables': '1', 'ij/js_shaft_capa': 'iris', 'ij/js_shaft_mode': 'relative', 'ij/js_ring_mult': '2', 'ij/camlock': '1' } };
+    return sample;
+  }
+  const panelTopicsOf = id => {
+    const live = panelLive[id];
+    return live && live.panel ? { version: live.version ?? undefined, joystickVersion: live.joystickVersion ?? undefined, values: live.values ?? {} } : null;
+  };
+  function panelLabelFor(def, topics, value) {
+    if (value === null || value === undefined) return '';
+    if (def.kind === 'bool') return value === true || value === 'TRUE' || value === '1' ? 'On' : 'Off';
+    if (def.kind === 'level' || def.kind === 'text') return String(value);
+    const choice = panelChoicesFor(def, panelFirmwareFamily(topics?.version)).find(item => item.value === String(value));
+    return choice?.label ?? (String(value).startsWith('code:') ? 'Code ' + String(value).slice(5) : String(value));
+  }
+  /** What a cell shows: the panel's value, or the change waiting for it. */
+  function panelValue(def, id) {
+    const topics = panelTopicsOf(id);
+    if (!topics) return null;
+    const read = panelReadSetting(def, topics), draft = panelDrafts.get(id)?.get(def.id);
+    if (!draft) return { read, value: read.value, label: read.label, draft: null, topics };
+    return { read, value: draft.value, label: panelLabelFor(def, topics, draft.value), draft, topics };
+  }
+  /** Settings whose values aren't the same on every RCP that reports them. */
+  function panelDiffers(def) {
+    const seen = new Set();
+    for (const d of panelRcps()) { const cell = panelValue(def, d.id); if (cell && cell.value !== null) seen.add(String(cell.value)); }
+    return seen.size > 1;
+  }
+  const panelStatusRows = [
+    { id: '__status', label: 'Status', text: d => d.online === false || panelLive[d.id]?.reachable === false ? 'Offline' : 'Online', status: true },
+    { id: '__firmware', label: 'Firmware', text: d => panelLive[d.id]?.version ?? (panelTopicsOf(d.id) ? 'Unknown' : 'Not reported yet'), copyable: true },
+    { id: '__joystick', label: 'Iris Joystick', text: d => panelLive[d.id]?.joystickVersion ? 'Connected' : panelTopicsOf(d.id) ? 'None' : '—' },
+  ];
+  function panelSections() {
+    const shown = def => !panelView.onlyDiffs || panelDiffers(def);
+    return [
+      { label: 'Panel', rows: panelStatusRows.filter(row => !panelView.onlyDiffs || row.id === '__firmware').map(row => ({ id: row.id, status: row })) },
+      ...PANEL_SECTIONS.map(section => ({ label: section, rows: PANEL_SETTINGS.filter(def => def.section === section && shown(def)).map(def => ({ id: def.id, def })) })),
+    ].filter(section => section.rows.length);
+  }
+  // ── The sheet ──
+  function panelCellMarkup(row, d, address) {
+    const attributes = ' role="gridcell" data-hubble-row="' + esc(address.rowId) + '" data-hubble-column="' + esc(address.columnId) + '" data-panel-setting="' + esc(row.id) + '" data-panel-device="' + esc(d.id) + '"';
+    const offline = d.online === false || panelLive[d.id]?.reachable === false;
+    if (row.status) {
+      const text = row.status.text(d);
+      const inner = row.status.status ? '<span class="hc-status ' + (text === 'Online' ? 'hc-online' : 'hc-offline') + '"><span class="hc-dot"></span>' + esc(text) + '</span>' : '<span' + (row.status.copyable ? ' class="hubble-copyable"' : '') + '>' + esc(text) + '</span>';
+      return '<td class="cv-panel-ro' + (offline ? ' cv-panel-offline' : '') + '" aria-readonly="true"' + attributes + '>' + inner + '</td>';
+    }
+    const def = row.def, cell = panelValue(def, d.id);
+    const classes = ['cv-panel-cell'];
+    if (offline) classes.push('cv-panel-offline');
+    if (cell?.draft) classes.push('hc-changed');
+    if (cell?.draft?.state === 'failed') classes.push('cv-panel-failed');
+    const tip = cell?.draft?.error ? ' title="' + esc(cell.draft.error) + '"' : cell && !cell.read.reported && cell.value !== null ? ' title="Not reported by the panel: its factory value"' : '';
+    if (!cell || cell.value === null) return '<td class="' + classes.concat('hc-axis-inactive', 'cv-panel-ro').join(' ') + '" aria-readonly="true"' + attributes + tip + '>—</td>';
+    if (def.kind === 'bool') return '<td class="' + classes.concat('hc-check').join(' ') + '"' + attributes + tip + '><span data-hubble-boolean></span></td>';
+    if (def.kind === 'level') return '<td class="' + classes.concat('cv-panel-level').join(' ') + '"' + attributes + tip + '><span class="cv-panel-level-text">' + esc(cell.label) + '</span><input class="hc-cell-input" data-panel-input inputmode="numeric" value="' + esc(cell.label) + '" tabindex="-1" aria-label="' + esc(def.label + ' for ' + d.name) + '"></td>';
+    if (def.kind === 'text') return '<td class="' + classes.join(' ') + (panelInactive(def, d.id) ? ' hc-axis-inactive' : '') + '"' + attributes + tip + '><input class="hc-cell-input" data-panel-input value="' + esc(cell.label) + '" tabindex="-1" aria-label="' + esc(def.label + ' for ' + d.name) + '"></td>';
+    return '<td class="' + classes.join(' ') + '"' + attributes + tip + '><button type="button" tabindex="-1" class="hc-cell-input hc-choice-cell" aria-label="' + esc(def.label + ' for ' + d.name + ' · ' + cell.label) + '">' + esc(cell.label) + '</button></td>';
+  }
+  /** The camera list is only used when Access all cameras is off. */
+  function panelInactive(def, id) {
+    if (def.id !== 'camera_list') return false;
+    const access = panelValue(PANEL_SETTING_BY_ID.get('access_all_cams'), id);
+    return access?.value === true;
+  }
+  const panelHeading = d => '<div class="hc-camera-heading"><strong>' + esc(String(d.number ?? '')) + '</strong><span>' + esc(d.name) + '</span></div>';
+  function panelLabelCell(row, frozenLeft = 0) {
+    const label = row.status ? row.status.label : row.def.label, differs = row.def && panelDiffers(row.def);
+    return '<td class="hc-camera-frozen hc-camera-setting-label cv-panel-label' + (differs ? ' cv-has-pill' : '') + '" role="rowheader" data-hubble-frozen style="left:' + frozenLeft + 'px;--hubble-frozen-left:' + frozenLeft + 'px"><span class="cv-panel-label-text">' + esc(label) + '</span>' + (differs ? '<span class="cv-pill">Differs</span>' : '') + '</td>';
+  }
+  function panelTableMarkup() {
+    const rcps = panelRcps(), sections = panelSections();
+    if (!rcps.length) return '';
+    if (panelView.layout === 'columns') {
+      let html = '<colgroup><col data-hubble-column="__label" style="width:' + PANEL_LABEL_WIDTH + 'px">' + rcps.map(d => '<col data-hubble-column="' + esc(d.id) + '" style="width:' + PANEL_LEVEL_WIDTH + 'px">').join('') + '</colgroup>';
+      html += '<thead><tr><th scope="col" class="hc-camera-frozen" data-setting-header data-hubble-frozen style="left:0;--hubble-frozen-left:0px">Setting</th>' + rcps.map(d => '<th scope="col" data-panel-heading="' + esc(d.id) + '" title="' + esc(d.name) + '">' + panelHeading(d) + '</th>').join('') + '</tr></thead><tbody>';
+      for (const section of sections) {
+        html += '<tr class="hc-camera-section-row"><td class="hc-camera-frozen hc-camera-section-label" role="rowheader" data-hubble-frozen style="left:0;--hubble-frozen-left:0px">' + esc(section.label) + '</td><td class="hc-camera-section-rest" colspan="' + rcps.length + '"></td></tr>';
+        for (const row of section.rows) html += '<tr data-panel-row="' + esc(row.id) + '">' + panelLabelCell(row) + rcps.map(d => panelCellMarkup(row, d, { rowId: row.id, columnId: d.id })).join('') + '</tr>';
+      }
+      return html + '</tbody>';
+    }
+    // RCPs in rows: one row per RCP, the settings as columns under their panel sections.
+    const columns = sections.flatMap(section => section.rows.map(row => ({ section: section.label, row })));
+    let html = '<colgroup><col data-hubble-column="__label" style="width:180px">' + columns.map(({ row }) => '<col data-hubble-column="' + esc(row.id) + '" style="width:' + (row.def?.key === 'rcp/assignables' ? 190 : row.def?.kind === 'level' ? 170 : 150) + 'px">').join('') + '</colgroup>';
+    html += '<thead><tr class="hc-camera-bands"><th class="hc-camera-band hc-camera-band-gutter hc-camera-frozen" data-hubble-frozen style="left:0;--hubble-frozen-left:0px"></th>' + sections.map(section => '<th colspan="' + section.rows.length + '" scope="colgroup" class="hc-camera-band">' + esc(section.label) + '</th>').join('') + '</tr>';
+    html += '<tr><th scope="col" class="hc-camera-frozen" data-hubble-frozen style="left:0;--hubble-frozen-left:0px">RCP</th>' + columns.map(({ row }) => '<th scope="col">' + esc(row.status ? row.status.label : row.def.label) + (row.def && panelDiffers(row.def) ? ' <span class="cv-pill">Differs</span>' : '') + '</th>').join('') + '</tr></thead><tbody>';
+    for (const d of rcps) html += '<tr data-panel-row="' + esc(d.id) + '"><td class="hc-camera-frozen hc-camera-setting-label cv-panel-label" role="rowheader" data-panel-heading="' + esc(d.id) + '" data-hubble-frozen style="left:0;--hubble-frozen-left:0px">' + panelHeading(d) + '</td>' + columns.map(({ row }) => panelCellMarkup(row, d, { rowId: d.id, columnId: row.id })).join('') + '</tr>';
+    return html + '</tbody>';
+  }
+  const panelAddress = ({ rowId, columnId }) => panelView.layout === 'columns' ? { setting: rowId, device: columnId } : { setting: columnId, device: rowId };
+  const panelGridRows = () => panelView.layout === 'columns' ? panelSections().flatMap(section => section.rows.map(row => row.id)) : panelRcps().map(d => d.id);
+  const panelGridColumns = () => panelView.layout === 'columns' ? panelRcps().map(d => ({ id: d.id, label: d.name, fill: 'copy' })) : panelSections().flatMap(section => section.rows.map(row => ({ id: row.id, label: row.status ? row.status.label : row.def.label, fill: 'copy' })));
+  function panelGridCell(address) {
+    const { setting, device: id } = panelAddress(address);
+    const d = panelDevice(id), status = panelStatusRows.find(row => row.id === setting);
+    if (!d) return null;
+    if (status) return { value: status.text(d), readOnly: true };
+    const def = PANEL_SETTING_BY_ID.get(setting), cell = def && panelValue(def, id);
+    if (!def || !cell || cell.value === null) return { value: '', readOnly: true };
+    if (def.kind === 'bool') return { kind: 'boolean', value: cell.value === true || cell.value === 'TRUE' ? 'TRUE' : 'FALSE' };
+    if (def.kind === 'choice') {
+      const family = panelFirmwareFamily(cell.topics.version), choices = panelChoicesFor(def, family);
+      // A panel on firmware whose button list isn't known shows its codes and can't be changed by name.
+      if (!choices.length) return { value: cell.label, readOnly: true };
+      return { value: String(cell.value), choices: choices.map(choice => ({ value: choice.value, label: choice.label, ...(choice.group ? { group: choice.group } : {}) })) };
+    }
+    return { value: String(cell.label) };
+  }
+  /** One change to one RCP's setting: staged, or sent at once in Auto send. Back to the panel's own value, it is no longer a change. */
+  function stagePanelEdit(id, def, raw) {
+    const topics = panelTopicsOf(id);
+    if (!topics) return 'This RCP hasn’t reported its panel settings';
+    let value = raw;
+    if (def.kind === 'bool') value = raw === true || raw === 'TRUE' || raw === 'true' || raw === '1';
+    else if (def.kind === 'level') { if (String(raw).trim() === '') return 'Use a number from 0 to 100'; value = Number(raw); }
+    else if (def.kind === 'choice') {
+      const choice = panelChoicesFor(def, panelFirmwareFamily(topics.version)).find(item => item.value === String(raw) || item.label.toLowerCase() === String(raw).trim().toLowerCase());
+      if (!choice) return 'Not a choice for ' + def.label + ' on ' + (topics.version ?? 'this firmware');
+      value = choice.value;
+    }
+    const encoded = panelEncodeValue(def, value, topics);
+    if ('error' in encoded) return encoded.error;
+    const read = panelReadSetting(def, topics), drafts = panelDrafts.get(id) ?? new Map();
+    if (read.value !== null && String(read.value) === String(value)) drafts.delete(def.id);
+    else drafts.set(def.id, { value, state: 'staged', error: '', sentAt: 0 });
+    if (drafts.size) panelDrafts.set(id, drafts); else panelDrafts.delete(id);
+    return '';
+  }
+  function applyPanelEdits(edits) {
+    const touched = new Set(), problems = [];
+    for (const edit of edits) {
+      const { setting, device: id } = panelAddress(edit);
+      const def = PANEL_SETTING_BY_ID.get(setting);
+      if (!def || !panelDevice(id)) continue;
+      const problem = stagePanelEdit(id, def, edit.value);
+      if (problem) problems.push(problem); else touched.add(id);
+    }
+    if (problems.length) toast(problems[0]);
+    redrawPanelSettings();
+    schedulePendingSends();
+    if (ui.sendMode === 'Auto send') for (const id of touched) void sendPanelDrafts(id);
+  }
+  // Typing into a level or the camera list: the cell's own box, as on the Devices sheet.
+  function startPanelTyping(td, replacement) {
+    const box = td?.querySelector('input[data-panel-input]');
+    if (!box || td.classList.contains('hc-axis-inactive')) return false;
+    box.classList.add('hc-cell-editing');
+    box.focus({ preventScroll: true });
+    if (replacement === undefined) box.select(); else { box.value = replacement; box.setSelectionRange(replacement.length, replacement.length); }
+    return true;
+  }
+  function finishPanelTyping(box, { cancel = false, rows = 0, columns = 0 } = {}) {
+    const td = box.closest('td'), address = { rowId: td.dataset.hubbleRow, columnId: td.dataset.hubbleColumn };
+    box.classList.remove('hc-cell-editing');
+    const before = panelGridCell(address)?.value ?? '';
+    if (!cancel && box.value !== before) {
+      panelControls?.history?.record?.([{ ...address, value: box.value }]);
+      applyPanelEdits([{ ...address, value: box.value }]);
+    } else box.value = before;
+    panelSection.querySelector('.cv-panel-host')?.focus({ preventScroll: true });
+    if (rows || columns) panelControls?.move?.(columns, rows);
+  }
+  function mountPanelSliders() {
+    if (!hubbleFeatures.has('module-sliders-v1')) return;
+    for (const td of panelSection.querySelectorAll('td.cv-panel-level')) {
+      const key = td.dataset.panelSetting + '|' + td.dataset.panelDevice;
+      let slider = panelSliders.get(key);
+      if (!slider) {
+        const host = document.createElement('span');
+        host.className = 'cv-panel-slider';
+        slider = { host, value: 0, mounted: null };
+        panelSliders.set(key, slider);
+        const def = PANEL_SETTING_BY_ID.get(td.dataset.panelSetting), id = td.dataset.panelDevice;
+        void mountHubbleControl('slider', { root: host, label: def.label + ' for ' + (panelDevice(id)?.name ?? ''), layout: 'cell',
+          getState: () => ({ value: slider.value, min: 0, max: 100, step: 1, disabled: panelDevice(id)?.online === false }),
+          onValueChange: value => { slider.value = value; },
+          onValueCommit: value => { slider.value = value; const address = panelView.layout === 'columns' ? { rowId: def.id, columnId: id } : { rowId: id, columnId: def.id }; panelControls?.history?.record?.([{ ...address, value: String(value) }]); applyPanelEdits([{ ...address, value: String(value) }]); },
+        }).then(mounted => { slider.mounted = mounted; if (!mounted) host.remove(); });
+      }
+      const cell = panelValue(PANEL_SETTING_BY_ID.get(td.dataset.panelSetting), td.dataset.panelDevice);
+      slider.value = typeof cell?.value === 'number' ? cell.value : Number(cell?.value ?? 0);
+      td.classList.add('cv-panel-has-slider');
+      td.prepend(slider.host);
+      slider.mounted?.refresh?.();
+    }
+  }
+  function redrawPanelSettings() {
+    if (!panelSection || panelSection.hidden) return;
+    // A cell being typed in keeps the keyboard: the sheet is drawn again once it is left.
+    if (panelSection.querySelector('input[data-panel-input].hc-cell-editing')) { panelRedrawQueued = true; return; }
+    panelRedrawQueued = false;
+    if (moduleBridge?.preview && panelRcps().some(d => !panelLive[d.id])) panelLive = panelPreviewSample();
+    const table = panelSection.querySelector('table.cv-panel-grid'), rcps = panelRcps();
+    const markup = panelTableMarkup();
+    if (table.dataset.markup !== markup) {
+      table.innerHTML = markup;
+      table.dataset.markup = markup;
+      table.style.width = panelView.layout === 'columns' ? (PANEL_LABEL_WIDTH + PANEL_LEVEL_WIDTH * rcps.length) + 'px' : '';
+      mountPanelSliders();
+    }
+    $('panel-rcp-count').textContent = String(rcps.length);
+    const tabCount = root.querySelector('[data-role="panel-tab-count"]');
+    if (tabCount) tabCount.textContent = String(rcps.length);
+    panelSection.querySelector('[data-role="panel-empty"]').hidden = rcps.length > 0;
+    syncPanelCopyButton();
+    panelControls?.refresh();
+  }
+  // ── Copying one RCP's settings to the others ──
+  /** The RCP the selection is on, and which of its settings, read from the cells Hubble marks selected. Null when it spans RCPs. */
+  function panelSelectionSource() {
+    const cells = [...(panelSection?.querySelectorAll('td[data-hubble-spreadsheet-selected="true"], td[data-hubble-spreadsheet-active="true"]') ?? [])].filter(td => td.dataset.panelDevice);
+    const ids = new Set(cells.map(td => td.dataset.panelDevice));
+    if (ids.size !== 1) return null;
+    return { id: [...ids][0], settings: [...new Set(cells.map(td => td.dataset.panelSetting).filter(id => PANEL_SETTING_BY_ID.has(id)))] };
+  }
+  function syncPanelCopyButton() {
+    const button = panelSection?.querySelector('[data-action="panel-copy"]');
+    if (button) button.disabled = !panelCopySource || panelRcps().length < 2 || !panelTopicsOf(panelCopySource.id);
+  }
+  function openPanelCopy(source = panelSelectionSource() ?? panelCopySource) {
+    if (!source || !panelTopicsOf(source.id)) return;
+    const from = panelDevice(source.id), topics = panelTopicsOf(source.id);
+    const sectionsOf = new Set(source.settings.map(id => PANEL_SETTING_BY_ID.get(id)?.section));
+    const wanted = { sections: new Set(source.settings.length ? PANEL_SECTIONS.filter(section => sectionsOf.has(section)) : PANEL_SECTIONS.slice(0, 3)), targets: new Set(panelRcps().filter(d => d.id !== source.id && panelTopicsOf(d.id)).map(d => d.id)) };
+    const settingsToCopy = () => PANEL_SETTINGS.filter(def => wanted.sections.has(def.section) && (!source.settings.length || source.settings.includes(def.id))).map(def => def.id);
+    const layer = document.createElement('div');
+    layer.className = 'cv-dialog-layer';
+    const tick = (kind, value, on, label, small, disabled = false) => '<label class="cv-tick"><input type="checkbox" class="cv-check" data-copy-' + kind + '="' + esc(value) + '"' + (on ? ' checked' : '') + (disabled ? ' disabled' : '') + '>' + esc(label) + (small ? ' <small>' + esc(small) + '</small>' : '') + '</label>';
+    const line = (id, change, refused) => {
+      const def = PANEL_SETTING_BY_ID.get(id);
+      return '<div class="cv-copy-line' + (refused ? ' cv-copy-refused' : '') + '"><span class="cv-copy-name">' + esc(def.label) + '</span><span class="cv-copy-diff"><span class="cv-copy-before">' + esc(change.to.label || '—') + '</span> → <span class="cv-copy-after">' + esc(change.from.label) + '</span>' + (refused ? ' <span class="cv-copy-why">' + esc(change.error) + '</span>' : '') + '</span></div>';
+    };
+    const draw = () => {
+      const ids = settingsToCopy();
+      const plans = [...wanted.targets].map(id => ({ d: panelDevice(id), plan: panelCopyPlan(topics, panelTopicsOf(id), ids) }));
+      const changes = plans.reduce((sum, item) => sum + item.plan.changes.length, 0), refused = plans.reduce((sum, item) => sum + item.plan.refused.length, 0);
+      layer.innerHTML = '<section class="cv-dialog cv-copy-dialog" role="dialog" aria-modal="true" aria-label="Copy ' + esc(from.name) + '’s settings to other RCPs"><h2>Copy ' + esc(from.name) + '’s settings to other RCPs</h2>' +
+        '<p>' + esc(from.name) + ' runs ' + esc(topics.version ?? 'firmware that isn’t known') + '. Buttons are matched by what they do on each RCP’s firmware. ' + (ui.sendMode === 'Auto send' ? 'Auto send is on, so they go to the panels at once.' : 'Copied settings wait in Pending sends until you press Send.') + '</p>' +
+        '<div class="cv-copy-fields"><span>Copy</span><div class="cv-ticks">' + PANEL_SECTIONS.map(section => tick('section', section, wanted.sections.has(section), section.split(' › ')[1], String(PANEL_SETTINGS.filter(def => def.section === section && (!source.settings.length || source.settings.includes(def.id))).length))).join('') + '</div>' +
+        '<span>To</span><div class="cv-ticks">' + panelRcps().filter(d => d.id !== source.id).map(d => tick('target', d.id, wanted.targets.has(d.id), d.name, (panelLive[d.id]?.version ?? 'not reported') + (d.online === false ? ' · Offline' : ''), !panelTopicsOf(d.id))).join('') + '</div></div>' +
+        '<div class="cv-copy-list">' + plans.map(({ d, plan }) => '<div class="cv-copy-target"><div class="cv-copy-head"><strong>' + esc(d.name) + '</strong> <span>' + esc(panelLive[d.id]?.version ?? '') + '</span><span class="cv-copy-sum"><b>' + plan.changes.length + (plan.changes.length === 1 ? ' change' : ' changes') + '</b> · ' + plan.refused.length + ' can’t be copied · ' + plan.same + ' already match</span></div>' +
+          (d.online === false ? '<div class="cv-copy-note">Offline: its changes wait in Pending sends until it is back</div>' : '') +
+          plan.changes.map(change => line(change.id, change, false)).join('') + plan.refused.map(change => line(change.id, change, true)).join('') + '</div>').join('') + '</div>' +
+        '<div class="cv-dialog-actions"><span class="cv-note">' + changes + (changes === 1 ? ' change' : ' changes') + ' to ' + wanted.targets.size + (wanted.targets.size === 1 ? ' RCP' : ' RCPs') + (refused ? ' · ' + refused + ' can’t be copied' : '') + '</span><button type="button" class="cv-dialog-cancel">Cancel</button><button type="button" class="cv-dialog-accept"' + (changes ? '' : ' disabled') + '>Copy settings</button></div></section>';
+    };
+    layer.addEventListener('change', event => {
+      const box = event.target;
+      const set = box.dataset.copySection ? wanted.sections : box.dataset.copyTarget ? wanted.targets : null, value = box.dataset.copySection ?? box.dataset.copyTarget;
+      if (!set) return;
+      if (box.checked) set.add(value); else set.delete(value);
+      draw();
+    });
+    layer.addEventListener('click', event => {
+      if (event.target.closest('.cv-dialog-cancel') || event.target === layer) { layer.remove(); return; }
+      if (!event.target.closest('.cv-dialog-accept')) return;
+      const ids = settingsToCopy(), touched = [];
+      for (const id of wanted.targets) {
+        const plan = panelCopyPlan(topics, panelTopicsOf(id), ids);
+        for (const change of plan.changes) stagePanelEdit(id, PANEL_SETTING_BY_ID.get(change.id), change.from.value);
+        if (plan.changes.length) touched.push(id);
+      }
+      layer.remove();
+      redrawPanelSettings();
+      schedulePendingSends();
+      if (ui.sendMode === 'Auto send') for (const id of touched) void sendPanelDrafts(id);
+    });
+    layer.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); layer.remove(); } });
+    draw();
+    root.append(layer);
+    layer.querySelector('.cv-dialog-cancel')?.focus();
+  }
+  // ── Sending and confirming ──
+  async function sendPanelDrafts(id) {
+    const drafts = panelDrafts.get(id);
+    const items = drafts ? [...drafts].filter(([, draft]) => draft.state === 'staged' || draft.state === 'failed') : [];
+    if (!items.length) return;
+    if (!moduleBridge || moduleBridge.preview) { toast('Sample data does not send commands to equipment'); return; }
+    for (const [, draft] of items) { draft.state = 'sending'; draft.error = ''; }
+    redrawPanelSettings(); schedulePendingSends();
+    try {
+      const result = await moduleBridge.panelSettingsSend(id, items.map(([setting, draft]) => ({ id: setting, value: draft.value })));
+      const refused = new Map((result?.refused ?? []).map(item => [item.id, item.error]));
+      for (const [setting, draft] of items) {
+        if (refused.has(setting)) { draft.state = 'failed'; draft.error = refused.get(setting); }
+        else { draft.state = 'sent'; draft.sentAt = Date.now(); }
+      }
+    } catch (error) {
+      for (const [, draft] of items) { draft.state = 'failed'; draft.error = error?.message || 'The RCP didn’t take it'; }
+      toast((panelDevice(id)?.name ?? 'The RCP') + ': ' + (error?.message || 'the settings could not be sent'));
+    }
+    settlePanelDrafts();
+    redrawPanelSettings(); schedulePendingSends();
+    setTimeout(() => { if (settlePanelDrafts()) { redrawPanelSettings(); schedulePendingSends(); } }, 6500);
+  }
+  /** A change the panel now reports is done; one it hasn't reported six seconds after it was sent says so. True when anything changed. */
+  function settlePanelDrafts() {
+    let changed = false;
+    for (const [id, drafts] of panelDrafts) {
+      const topics = panelTopicsOf(id);
+      for (const [setting, draft] of drafts) {
+        const def = PANEL_SETTING_BY_ID.get(setting), read = topics && def ? panelReadSetting(def, topics) : null;
+        if (read && read.value !== null && String(read.value) === String(draft.value) && draft.state !== 'staged') { drafts.delete(setting); changed = true; }
+        else if (draft.state === 'sent' && Date.now() - draft.sentAt > 6000) { draft.state = 'failed'; draft.error = 'The panel didn’t report the new value'; changed = true; }
+      }
+      if (!drafts.size) panelDrafts.delete(id);
+    }
+    return changed;
+  }
+  function cancelPanelDrafts(id, setting) {
+    const drafts = panelDrafts.get(id);
+    if (!drafts) return;
+    for (const [key, draft] of [...drafts]) if ((!setting || key === setting) && draft.state !== 'sending') drafts.delete(key);
+    if (!drafts.size) panelDrafts.delete(id);
+    redrawPanelSettings(); schedulePendingSends();
+  }
+  extraPendingKinds.push({
+    groups: () => panelRcps().map(d => ({ id: d.id, items: [...(panelDrafts.get(d.id) ?? [])].filter(([, draft]) => draft.state !== 'sent') })).filter(group => group.items.length),
+    count: group => group.items.length,
+    blocked: group => panelDevice(group.id)?.online === false || panelLive[group.id]?.reachable === false || group.items.every(([, draft]) => draft.state === 'sending'),
+    busy: group => group.items.some(([, draft]) => draft.state === 'sending'),
+    markup(group) {
+      const d = panelDevice(group.id), name = esc(d?.name ?? group.id), topics = panelTopicsOf(group.id), offline = this.blocked(group) && !this.busy(group);
+      return '<div class="hc-pending-camera" data-pending-panel="' + esc(group.id) + '"><div><strong>' + name + '</strong><small>Panel settings</small></div>' +
+        '<button type="button" data-pending-panel-send="' + esc(group.id) + '" aria-label="Send panel settings to ' + name + '"' + (this.blocked(group) ? ' disabled' : '') + '>Send</button>' +
+        '<button type="button" data-pending-panel-cancel="' + esc(group.id) + '" aria-label="Cancel panel settings for ' + name + '"' + (this.busy(group) ? ' disabled' : '') + '>Cancel</button></div>' +
+        group.items.map(([setting, draft], index) => {
+          const def = PANEL_SETTING_BY_ID.get(setting), read = topics ? panelReadSetting(def, topics) : null;
+          const state = draft.state === 'sending' ? ['Sending…', 'active'] : draft.state === 'failed' ? [draft.error, 'failed'] : index === 0 && offline ? ['Won’t send while ' + (d?.name ?? 'it') + ' is offline', 'offline'] : null;
+          return '<div class="hc-pending-item" data-pending-panel-line="' + esc(setting) + '"><div class="hc-pending-setting">' + esc(def.label) + '</div><div class="hc-pending-change">' + esc((read?.label || '—') + ' → ' + panelLabelFor(def, topics, draft.value)) + '</div>' +
+            (state ? '<div class="hc-pending-status" data-kind="' + state[1] + '">' + esc(state[0]) + '</div>' : '') +
+            '<button type="button" data-pending-panel-item="' + esc(setting) + '" data-pending-panel-device="' + esc(group.id) + '" aria-label="Cancel ' + esc(def.label) + ' for ' + name + '"' + (draft.state === 'sending' ? ' disabled' : '') + '>Cancel</button></div>';
+        }).join('');
+    },
+    async sendAll() { for (const group of this.groups()) if (!this.blocked(group)) await sendPanelDrafts(group.id); },
+    cancelAll() { for (const id of [...panelDrafts.keys()]) cancelPanelDrafts(id); },
+    clear() { panelDrafts.clear(); redrawPanelSettings(); },
+    click(button) {
+      const data = button.dataset;
+      if (data.pendingPanelSend) { void sendPanelDrafts(data.pendingPanelSend); return true; }
+      if (data.pendingPanelCancel) { cancelPanelDrafts(data.pendingPanelCancel); return true; }
+      if (data.pendingPanelItem) { cancelPanelDrafts(data.pendingPanelDevice, data.pendingPanelItem); return true; }
+      return false;
+    },
+  });
+  // ── The tab ──
+  async function mountPanelGrid() {
+    const host = panelSection.querySelector('.cv-panel-host');
+    const options = {
+      root: host, viewport: panelSection.querySelector('.cv-work'), extendedEditing: true,
+      getRows: panelGridRows,
+      getColumns: panelGridColumns,
+      getCell: panelGridCell,
+      // Hubble marks the selected cells when it paints, after this is called, so they are read once it has.
+      onSelection() { requestAnimationFrame(() => setTimeout(() => { panelCopySource = panelSelectionSource(); syncPanelCopyButton(); }, 0)); },
+      onEdit(batch) { applyPanelEdits(batch.edits); },
+      onError: error => toast(error.message),
+    };
+    try {
+      panelControls = await mountSpreadsheetControls({ ...options, history: true }).catch(error => {
+        if (error instanceof Error && error.message.includes(MODULE_SPREADSHEET_HISTORY_FEATURE)) return mountSpreadsheetControls(options);
+        throw error;
+      });
+    } catch (error) { toast(error.message); }
+    panelControls?.refresh();
+  }
+  function initializePanelSettingsTab() {
+    const nav = root.querySelector('.hc-tabs'), main = root.querySelector('.hc-main');
+    if (!nav || !main || panelSection) return;
+    panelTabButton = document.createElement('button');
+    panelTabButton.className = 'hc-tab'; panelTabButton.setAttribute('role', 'tab'); panelTabButton.id = 'hc-tab-panel'; panelTabButton.setAttribute('aria-controls', 'hc-panel-settings'); panelTabButton.setAttribute('aria-selected', 'false'); panelTabButton.dataset.tab = 'panel';
+    panelTabButton.innerHTML = 'Panel settings <span class="hc-tab-count" data-role="panel-tab-count">0</span>';
+    const after = nav.querySelector('[data-tab="assignment"]');
+    if (after) after.after(panelTabButton); else nav.append(panelTabButton);
+    panelSection = document.createElement('section');
+    panelSection.id = 'hc-panel-settings'; panelSection.className = 'hc-panel cv-tab'; panelSection.setAttribute('role', 'tabpanel'); panelSection.setAttribute('aria-labelledby', 'hc-tab-panel'); panelSection.hidden = true;
+    panelSection.innerHTML = '<div class="cv-strip hc-toolbar" role="toolbar" aria-label="Panel settings controls">' +
+      '<div class="cv-group"><span class="cv-count-label">RCPs</span><span class="cv-count" data-role="panel-rcp-count">0</span></div><span class="cv-divider"></span>' +
+      '<div class="cv-group"><button type="button" class="cv-quiet" data-action="panel-copy" disabled>' + icon('copy') + 'Copy to other RCPs</button>' + pendingSendsToggle() + '</div>' +
+      '<div class="cv-group cv-end"><span class="cv-control-slot" data-slot="panel-diffs"></span><span class="cv-divider"></span><span class="cv-control-slot" data-slot="panel-layout"></span></div></div>' +
+      '<div class="cv-work" data-pending-host="panel"><div class="hc-controller cv-panel-sheet"><div class="hc-sheet"><div class="hc-scroll cv-panel-host" tabindex="0"><table class="hc-grid cv-grid cv-panel-grid" role="grid" data-camera-device="__panel-settings__" data-cv-sheet aria-label="Panel settings"></table></div></div></div>' +
+      '<div class="cv-empty" data-role="panel-empty" hidden><h2>No RCPs yet</h2><p>Each RCP on Devices shows here, with its panel settings as its panel reports them.</p></div></div>';
+    main.insertBefore(panelSection, main.querySelector('.hc-global-foot'));
+    icons();
+    const setSelected = (el, value) => { if (el.getAttribute('aria-selected') !== value) el.setAttribute('aria-selected', value); };
+    const show = on => {
+      if (!on && panelSection.hidden) return;
+      panelSection.hidden = !on; setSelected(panelTabButton, String(on));
+      if (on) {
+        nav.querySelectorAll('[data-tab]').forEach(el => { if (el !== panelTabButton) setSelected(el, 'false'); });
+        root.querySelectorAll('.hc-panel').forEach(el => { if (el !== panelSection && !el.hidden) el.hidden = true; });
+        tab = 'panel';
+        redrawPanelSettings();
+        schedulePendingSends();
+      }
+    };
+    panelTabButton.addEventListener('click', () => show(true));
+    nav.addEventListener('click', event => { const other = event.target.closest('[data-tab]'); if (other && other !== panelTabButton) show(false); });
+    new MutationObserver(() => { if (!panelSection.hidden && nav.querySelector('[data-tab]:not([data-tab="panel"])[aria-selected="true"]')) show(false); }).observe(nav, { attributes: true, subtree: true, attributeFilter: ['aria-selected'] });
+    panelSection.addEventListener('click', event => {
+      if (event.target.closest('[data-action="panel-copy"]')) { openPanelCopy(); return; }
+      const heading = event.target.closest('[data-panel-heading]');
+      if (heading && panelControls) {
+        // A heading selects that RCP's whole column (or row), ready to copy.
+        const id = heading.dataset.panelHeading, rows = panelGridRows(), columns = panelGridColumns().map(column => column.id);
+        if (panelView.layout === 'columns') panelControls.select({ rowId: rows[0], columnId: id }, { rowId: rows.at(-1), columnId: id });
+        else panelControls.select({ rowId: id, columnId: columns[0] }, { rowId: id, columnId: columns.at(-1) });
+        panelCopySource = { id, settings: [] }; syncPanelCopyButton();
+      }
+    });
+    panelSection.addEventListener('contextmenu', event => {
+      const heading = event.target.closest('[data-panel-heading]');
+      if (!heading) return;
+      event.preventDefault();
+      const d = panelDevice(heading.dataset.panelHeading);
+      if (!d) return;
+      void createSpreadsheetContextMenu({ root: panelSection.querySelector('.cv-panel-host') }).then(menu => menu.open({ x: event.clientX, y: event.clientY, label: d.name + (panelLive[d.id]?.version ? ' · ' + panelLive[d.id].version : ''), items: [
+        { id: 'copy', label: 'Copy to other RCPs', disabled: panelRcps().length < 2 || !panelTopicsOf(d.id), run: () => openPanelCopy({ id: d.id, settings: [] }) },
+        { id: 'page', label: 'Open ' + d.name + '’s web page', run: () => void openDevicePage(d.base || d.address) },
+      ] })).catch(() => openPanelCopy({ id: d.id, settings: [] }));
+    });
+    // Typing: Enter, F2 or a key on a selected level or camera list cell opens its box.
+    panelSection.addEventListener('keydown', event => {
+      const box = event.target.closest?.('input[data-panel-input].hc-cell-editing');
+      if (box) {
+        if (!['Enter', 'Tab', 'Escape'].includes(event.key)) return;
+        event.preventDefault(); event.stopPropagation();
+        finishPanelTyping(box, { cancel: event.key === 'Escape', rows: event.key === 'Enter' ? (event.shiftKey ? -1 : 1) : 0, columns: event.key === 'Tab' ? (event.shiftKey ? -1 : 1) : 0 });
+        return;
+      }
+      if (!panelControls || event.metaKey || event.ctrlKey || event.altKey) return;
+      const td = panelSection.querySelector('td[data-hubble-spreadsheet-active="true"]');
+      if (!td?.querySelector('input[data-panel-input]')) return;
+      const replacement = event.key.length === 1 ? event.key : undefined;
+      if ((replacement !== undefined || event.key === 'F2') && startPanelTyping(td, replacement)) { event.preventDefault(); event.stopPropagation(); }
+    }, { capture: true });
+    panelSection.addEventListener('dblclick', event => { const td = event.target.closest('td[data-panel-setting]'); if (td) startPanelTyping(td); });
+    panelSection.addEventListener('focusout', event => {
+      const box = event.target.closest?.('input[data-panel-input].hc-cell-editing');
+      if (box) finishPanelTyping(box);
+      if (panelRedrawQueued) queueMicrotask(redrawPanelSettings);
+    });
+    void switchControl(panelSection.querySelector('[data-slot="panel-diffs"]'), 'Only differences', () => ({ checked: panelView.onlyDiffs }), checked => { panelView.onlyDiffs = checked; redrawPanelSettings(); });
+    void segmentedControl(panelSection.querySelector('[data-slot="panel-layout"]'), 'Layout', () => ({ value: panelView.layout, options: [{ value: 'columns', label: 'RCPs in columns' }, { value: 'rows', label: 'RCPs in rows' }] }), value => { panelView.layout = value; redrawPanelSettings(); });
+    void mountPanelGrid().then(redrawPanelSettings);
+  }
+  // The worker's state carries each RCP's settings; a change it reports may confirm a change sent.
+  const applyLiveStateBeforePanel = applyLiveState;
+  applyLiveState = function(values) {
+    const result = applyLiveStateBeforePanel(values);
+    const panels = values?.cameraControl?.panelSettings;
+    if (panels && !moduleBridge?.preview) { panelLive = panels; settlePanelDrafts(); redrawPanelSettings(); schedulePendingSends(); }
+    const count = root.querySelector('[data-role="panel-tab-count"]');
+    if (count) count.textContent = String(panelRcps().length);
+    return result;
+  };
+  const initializeFirmwareBeforePanel = initializeFirmwareTab;
+  initializeFirmwareTab = function() { initializeFirmwareBeforePanel(); initializePanelSettingsTab(); };
+
+  // ── Support capture ──────────────────────────────────────────────────────────────────────────────
+  // Cyanview's support capture (firmware 26.11.1rc4 and later): a unit records its network traffic
+  // and logs for Cyanview support until a size or time limit or Stop, then keeps one encrypted package
+  // until it is downloaded or deleted. The worker downloads it to Downloads › Cyanview captures on the
+  // Mac Hubble runs on, since a module page can't download, and Show in Finder opens that folder.
+  // Every part of the tab stays where it is in every state: buttons grey out rather than go.
+  const capture = { chosen: false, unit: '', units: {}, status: null, saved: null, folder: '', busy: '', timer: null, filter: 'all', target: '', maxMb: 50, maxMinutes: '', storage: 'memory', usb: [] };
+  let captureSection = null, captureTabButton = null;
+  const captureMounts = {};
+  const captureDevices = () => orderedDevices().filter(d => ['RCP', 'RIO', 'Gateway'].includes(d.kind));
+  const captureDevice = id => captureDevices().find(d => d.id === id);
+  const captureMb = bytes => (bytes / 1e6).toFixed(1) + ' MB';
+  const captureClock = ms => { const seconds = Math.floor(ms / 1000); return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0'); };
+  function captureUnitText(d) {
+    const unit = capture.units[d.id];
+    if (d.online === false) return 'Offline';
+    if (!unit) return 'Checking';
+    if (!unit.available) return unit.reason === 'no-capture' ? 'Needs firmware 26.11.1rc4 or later' : 'Not reachable';
+    if (unit.phase === 'running') return 'Recording · ' + captureMb(unit.bytes ?? 0);
+    if (unit.phase === 'stopping') return 'Building the package';
+    if (unit.phase === 'ready') return 'Capture ready';
+    return 'Can record';
+  }
+  const captureCan = id => !!capture.units[id]?.available && captureDevice(id)?.online !== false;
+  function captureUnitsMarkup() {
+    return captureDevices().map(d => {
+      const chosen = d.id === capture.unit, usable = captureCan(d.id), text = captureUnitText(d), recording = capture.units[d.id]?.phase === 'running';
+      return '<tr data-capture-unit="' + esc(d.id) + '" class="' + (chosen ? 'cv-capture-chosen' : '') + (usable ? '' : ' cv-capture-unusable') + '">' +
+        '<td>' + esc(d.name) + '</td><td>' + esc(d.kind) + '</td><td><span class="hubble-copyable">' + esc(d.base || d.address || '') + '</span></td>' +
+        '<td><span class="hc-status ' + (d.online === false ? 'hc-offline' : 'hc-online') + '"><span class="hc-dot"></span>' + (d.online === false ? 'Offline' : 'Online') + '</span></td>' +
+        '<td' + (recording ? ' class="cv-capture-recording"' : '') + '>' + esc(text) + '</td></tr>';
+    }).join('');
+  }
+  function renderCapture() {
+    if (!captureSection) return;
+    if (!capture.unit || !captureDevice(capture.unit)) capture.unit = captureDevices().find(d => captureCan(d.id))?.id ?? captureDevices()[0]?.id ?? '';
+    const d = captureDevice(capture.unit), status = capture.status, phase = status?.phase ?? 'idle';
+    const running = phase === 'running' || phase === 'stopping', ready = phase === 'ready', usable = !!d && captureCan(d.id), name = d?.name ?? 'the unit';
+    const select = captureSection.querySelector('[data-role="capture-unit"]');
+    const options = '<option value="" disabled' + (d ? '' : ' selected') + '>Choose a unit</option>' + ['RCP', 'RIO', 'Gateway'].map(kind => {
+      const list = captureDevices().filter(item => item.kind === kind);
+      return list.length ? '<optgroup label="' + kind + 's">' + list.map(item => '<option value="' + esc(item.id) + '"' + (item.id === capture.unit ? ' selected' : '') + (captureCan(item.id) ? '' : ' disabled') + '>' + esc(item.name + ' · ' + (captureCan(item.id) ? (item.base || item.address || '') : captureUnitText(item).toLowerCase())) + '</option>').join('') + '</optgroup>' : '';
+    }).join('');
+    if (select.dataset.options !== options) { select.innerHTML = options; select.dataset.options = options; }
+    select.disabled = running || !!capture.busy;
+    const set = (role, on) => { const button = captureSection.querySelector('[data-action="' + role + '"]'); if (button) button.disabled = !on || !!capture.busy; };
+    set('capture-start', usable && !running && !ready);
+    set('capture-stop', usable && phase === 'running');
+    set('capture-download', usable && ready);
+    set('capture-reveal', !!capture.saved);
+    set('capture-delete', usable && ready);
+    const body = captureSection.querySelector('[data-role="capture-units"]');
+    const units = captureUnitsMarkup();
+    if (body.dataset.markup !== units) { body.innerHTML = units; body.dataset.markup = units; }
+    captureSection.querySelector('[data-role="capture-heading"]').textContent = d ? 'Capture on ' + name : 'Choose a unit';
+    captureSection.querySelector('[data-role="capture-what-line"]').textContent = capture.filter === 'all' ? 'Everything support needs, without the panel link, web page, broker and cloud tunnel. MQTT is kept separately.' : capture.filter === 'easy' ? 'Only traffic to and from one device: its IP address, and a port if you like.' : 'A tcpdump filter expression, as Cyanview support gives it.';
+    const target = captureSection.querySelector('[data-role="capture-target"]');
+    target.disabled = capture.filter === 'all' || running || ready;
+    target.placeholder = capture.filter === 'all' ? 'Only for One device or Advanced filter' : capture.filter === 'easy' ? 'IP address, such as 10.20.101.5' : 'Such as host 10.0.0.5 and tcp port 80';
+    captureSection.querySelector('[data-role="capture-minutes"]').disabled = running || ready;
+    captureSection.querySelector('[data-role="capture-usb-line"]').textContent = capture.storage === 'usb' ? (capture.usb.length ? 'Written to ' + (capture.usb[0].label || capture.usb[0].device) : 'No USB drive in ' + name) : 'Kept in ' + name + '’s memory until downloaded';
+    const statusLine = captureSection.querySelector('[data-role="capture-status"]');
+    statusLine.textContent = phase === 'running' ? 'Recording · ' + captureClock(status.elapsedMs) + ' · stops at ' + captureMb(status.maxBytes) : phase === 'stopping' ? 'Building the package' : ready ? captureStopReasonText(status.stopReason) + ' after ' + captureClock(status.elapsedMs) : phase === 'error' ? 'The capture failed: ' + (status.error || 'unknown error') : d && !usable ? captureUnitText(d) : 'Not started';
+    statusLine.dataset.kind = phase === 'running' ? 'recording' : phase === 'error' ? 'failed' : '';
+    const file = captureSection.querySelector('[data-role="capture-file"]');
+    file.innerHTML = capture.saved ? '<b class="hubble-copyable">' + esc(capture.saved.name) + '</b> in Downloads › Cyanview captures, on the Mac Hubble runs on' : ready ? 'Ready on ' + esc(name) + ' · ' + esc(captureMb(status.archive?.size ?? status.bytes)) + ' · not downloaded yet' : running ? 'Recording on ' + esc(name) : 'No capture on ' + esc(name);
+    for (const mounted of Object.values(captureMounts)) mounted?.refresh?.();
+  }
+  async function captureProbe() {
+    if (!moduleBridge || !captureSection || captureSection.hidden) return;
+    try {
+      const answer = await moduleBridge.captureProbe(captureDevices().filter(d => d.online !== false).map(d => d.id));
+      capture.units = answer?.units ?? {};
+    } catch { capture.units = {}; }
+    // Until a unit is chosen by hand, the first one that can record is the one shown.
+    if (!capture.chosen && !captureCan(capture.unit)) capture.unit = captureDevices().find(d => captureCan(d.id))?.id ?? capture.unit;
+    renderCapture();
+    await captureRead();
+  }
+  async function captureRead() {
+    if (!moduleBridge || !capture.unit || !captureCan(capture.unit)) { capture.status = null; renderCapture(); return; }
+    try {
+      const answer = await moduleBridge.captureStatus(capture.unit);
+      capture.status = answer?.status ?? null; capture.usb = answer?.usb ?? []; capture.folder = answer?.folder ?? '';
+      if (answer?.saved) capture.saved = answer.saved;
+      const unit = capture.units[capture.unit];
+      if (unit && capture.status) { unit.phase = capture.status.phase; unit.bytes = capture.status.bytes; }
+    } catch (error) { capture.status = null; }
+    renderCapture();
+    // A running capture is followed every second; the rest is read when the tab opens.
+    clearTimeout(capture.timer);
+    if (!captureSection.hidden && ['running', 'stopping'].includes(capture.status?.phase)) capture.timer = setTimeout(captureRead, 1000);
+  }
+  async function captureCommand(kind, run, done) {
+    if (capture.busy) return;
+    capture.busy = kind; renderCapture();
+    try { await run(); if (done) await hubbleOrPageToast(done); }
+    catch (error) { await hubbleOrPageToast(error?.message || 'The unit refused it', 'failure'); }
+    finally { capture.busy = ''; await captureRead(); }
+  }
+  async function hubbleOrPageToast(message, kind = 'success', detail = '') {
+    if (hubbleControlsAvailable()) { try { await hubbleToast({ kind, title: message, ...(detail ? { message: detail } : {}) }); return; } catch { /* The page's own below. */ } }
+    toast(detail ? message + ': ' + detail : message);
+  }
+  async function captureStart() {
+    const d = captureDevice(capture.unit);
+    if (!d) return;
+    const minutes = String(captureSection.querySelector('[data-role="capture-minutes"]').value).trim(), target = String(captureSection.querySelector('[data-role="capture-target"]').value).trim();
+    const filter = capture.filter === 'easy' ? { mode: 'easy', ...(() => { const [ip, port] = target.split(':'); return { ip, ...(port ? { port: Number(port) } : {}) }; })() } : capture.filter === 'advanced' ? { mode: 'advanced', expr: target } : { mode: 'all' };
+    const ok = await askFirst({ title: 'Start a capture on ' + d.name + '?', message: d.name + ' (' + (d.base || d.address) + ') records its network traffic and logs until the capture reaches ' + capture.maxMb + ' MB' + (minutes ? ' or ' + minutes + ' minutes' : '') + ' or you press Stop capture. The panel keeps working while it records, but only run a capture on a unit that isn’t on air.', confirmLabel: 'Start capture' });
+    if (!ok) return;
+    await captureCommand('start', async () => {
+      capture.saved = null;
+      await moduleBridge.captureStart({ deviceId: d.id, filter, maxMb: capture.maxMb, ...(minutes ? { maxMinutes: Number(minutes) } : {}), ...(capture.storage === 'usb' && capture.usb[0]?.mountpoint ? { storage: capture.usb[0].mountpoint } : {}) });
+    }, 'Recording on ' + d.name);
+  }
+  async function captureDelete() {
+    const d = captureDevice(capture.unit);
+    if (!d) return;
+    const ok = await askFirst({ title: 'Delete the capture on ' + d.name + '?', message: capture.saved ? 'It is saved on this Mac, in Downloads › Cyanview captures.' : 'It hasn’t been downloaded, so it will be gone.', confirmLabel: 'Delete capture', danger: true });
+    if (ok) await captureCommand('delete', () => moduleBridge.captureDiscard(d.id), 'Deleted the capture on ' + d.name);
+  }
+  async function captureDownload() {
+    const d = captureDevice(capture.unit);
+    if (!d) return;
+    await captureCommand('download', async () => {
+      const answer = await moduleBridge.captureDownload(d.id);
+      capture.saved = answer?.saved ?? null;
+      if (capture.saved) await hubbleOrPageToast('Capture saved', 'success', capture.saved.name + ' is in Downloads › Cyanview captures');
+    });
+  }
+  function initializeSupportCaptureTab() {
+    const nav = root.querySelector('.hc-tabs'), main = root.querySelector('.hc-main');
+    if (!nav || !main || captureSection || !moduleBridge || typeof moduleBridge.captureProbe !== 'function') return;
+    captureTabButton = document.createElement('button');
+    captureTabButton.className = 'hc-tab'; captureTabButton.setAttribute('role', 'tab'); captureTabButton.id = 'hc-tab-capture'; captureTabButton.setAttribute('aria-controls', 'hc-capture'); captureTabButton.setAttribute('aria-selected', 'false'); captureTabButton.dataset.tab = 'capture';
+    captureTabButton.textContent = 'Support capture';
+    const after = nav.querySelector('[data-tab="firmware"]');
+    if (after) after.after(captureTabButton); else nav.append(captureTabButton);
+    captureSection = document.createElement('section');
+    captureSection.id = 'hc-capture'; captureSection.className = 'hc-panel cv-tab'; captureSection.setAttribute('role', 'tabpanel'); captureSection.setAttribute('aria-labelledby', 'hc-tab-capture'); captureSection.hidden = true;
+    captureSection.innerHTML = '<div class="cv-strip hc-toolbar" role="toolbar" aria-label="Support capture controls">' +
+      '<div class="cv-group"><span class="cv-count-label">Unit</span><select class="cv-select" data-role="capture-unit" aria-label="Unit"></select></div><span class="cv-divider"></span>' +
+      '<div class="cv-group"><button type="button" class="cv-main" data-action="capture-start" disabled>' + icon('circle') + 'Start capture</button><button type="button" class="cv-quiet" data-action="capture-stop" disabled>' + icon('square') + 'Stop capture</button></div><span class="cv-divider"></span>' +
+      '<div class="cv-group"><button type="button" class="cv-quiet" data-action="capture-download" disabled>' + icon('download') + 'Download to this Mac</button><button type="button" class="cv-quiet" data-action="capture-reveal" disabled>' + icon('folder') + 'Show in Finder</button><button type="button" class="cv-quiet" data-action="capture-delete" disabled>' + icon('trash-2') + 'Delete capture</button></div></div>' +
+      '<div class="cv-work cv-padded"><div class="hc-controller cv-capture-sheet"><div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid cv-grid cv-capture-grid" data-camera-device="__capture__" data-cv-sheet aria-label="Units"><colgroup><col style="width:200px"><col style="width:100px"><col style="width:180px"><col style="width:160px"><col></colgroup>' +
+      '<thead><tr><th scope="col">Unit</th><th scope="col">Type</th><th scope="col">Address</th><th scope="col">Status</th><th scope="col">Capture</th></tr></thead><tbody data-role="capture-units"></tbody></table></div></div></div>' +
+      '<section class="cv-capture-form" aria-labelledby="hc-capture-heading"><h2 id="hc-capture-heading" data-role="capture-heading">Choose a unit</h2>' +
+      '<div class="cv-capture-fields">' +
+      '<div class="cv-field"><span class="cv-control-slot" data-slot="capture-what"></span><span class="cv-field-line" data-role="capture-what-line"></span></div>' +
+      '<label class="cv-field"><span class="cv-field-label">Device or filter</span><input class="cv-box" data-role="capture-target" disabled><span class="cv-field-line"></span></label>' +
+      '<div class="cv-field"><span class="cv-control-slot" data-slot="capture-size"></span><span class="cv-inline"><input class="cv-box cv-box-short" data-role="capture-minutes" inputmode="numeric" placeholder="No limit" aria-label="Stop after minutes"> minutes at most</span></div>' +
+      '<div class="cv-field"><span class="cv-control-slot" data-slot="capture-where"></span><span class="cv-field-line" data-role="capture-usb-line"></span></div></div>' +
+      '<div class="cv-capture-progress"><span class="cv-control-slot cv-capture-meter" data-slot="capture-meter"></span><span class="cv-capture-status" data-role="capture-status" role="status"></span></div>' +
+      '<div class="cv-capture-file"><span class="cv-field-label">File</span><span class="cv-capture-file-value" data-role="capture-file"></span>' +
+      '<span class="cv-field-line">The file is encrypted for Cyanview support. Hubble saves it but can’t open it; send it to <span class="hubble-copyable">support@cyanview.com</span>. A unit keeps one capture until it is deleted.</span></div></section></div>';
+    main.insertBefore(captureSection, main.querySelector('.hc-global-foot'));
+    icons();
+    const setSelected = (el, value) => { if (el.getAttribute('aria-selected') !== value) el.setAttribute('aria-selected', value); };
+    const show = on => {
+      if (!on && captureSection.hidden) return;
+      captureSection.hidden = !on; setSelected(captureTabButton, String(on));
+      if (on) {
+        nav.querySelectorAll('[data-tab]').forEach(el => { if (el !== captureTabButton) setSelected(el, 'false'); });
+        root.querySelectorAll('.hc-panel').forEach(el => { if (el !== captureSection && !el.hidden) el.hidden = true; });
+        tab = 'capture';
+        renderCapture();
+        void captureProbe();
+      } else clearTimeout(capture.timer);
+    };
+    captureTabButton.addEventListener('click', () => show(true));
+    nav.addEventListener('click', event => { const other = event.target.closest('[data-tab]'); if (other && other !== captureTabButton) show(false); });
+    new MutationObserver(() => { if (!captureSection.hidden && nav.querySelector('[data-tab]:not([data-tab="capture"])[aria-selected="true"]')) show(false); }).observe(nav, { attributes: true, subtree: true, attributeFilter: ['aria-selected'] });
+    captureSection.addEventListener('click', event => {
+      const button = event.target.closest('button[data-action]');
+      if (button?.dataset.action === 'capture-start') void captureStart();
+      else if (button?.dataset.action === 'capture-stop') void captureCommand('stop', () => moduleBridge.captureStop(capture.unit), 'Capture stopped');
+      else if (button?.dataset.action === 'capture-download') void captureDownload();
+      else if (button?.dataset.action === 'capture-reveal' && capture.saved) void captureCommand('reveal', () => moduleBridge.captureReveal(capture.saved.path));
+      else if (button?.dataset.action === 'capture-delete') void captureDelete();
+      const row = event.target.closest('tr[data-capture-unit]');
+      if (row && !button && !capture.busy && !['running', 'stopping'].includes(capture.status?.phase)) { capture.unit = row.dataset.captureUnit; capture.chosen = true; capture.saved = capture.units[capture.unit]?.saved ?? null; renderCapture(); void captureRead(); }
+    });
+    captureSection.addEventListener('change', event => {
+      if (event.target.matches('[data-role="capture-unit"]')) { capture.unit = event.target.value; capture.chosen = true; capture.saved = capture.units[capture.unit]?.saved ?? null; renderCapture(); void captureRead(); }
+    });
+    const locked = () => ['running', 'stopping', 'ready'].includes(capture.status?.phase ?? '') || !captureCan(capture.unit);
+    void segmentedControl(captureSection.querySelector('[data-slot="capture-what"]'), 'What to record', () => ({ value: capture.filter, disabled: locked(), options: [{ value: 'all', label: 'All traffic' }, { value: 'easy', label: 'One device' }, { value: 'advanced', label: 'Advanced filter' }] }), value => { capture.filter = value; renderCapture(); }, 'stacked').then(mounted => { captureMounts.what = mounted; });
+    void mountHubbleControl('stepper', { root: captureSection.querySelector('[data-slot="capture-size"]'), label: 'Stop at', getState: () => ({ value: capture.maxMb, min: 5, max: 3500, step: 5, unit: 'MB', disabled: locked() }), onValueChange: value => { capture.maxMb = value; } }).then(mounted => {
+      captureMounts.size = mounted;
+      if (!mounted) { const slot = captureSection.querySelector('[data-slot="capture-size"]'); slot.innerHTML = '<span class="cv-inline">Stop at <input class="cv-box cv-box-short" data-role="capture-mb" inputmode="numeric" value="' + capture.maxMb + '" aria-label="Stop at MB"> MB</span>'; slot.addEventListener('change', event => { const value = Math.round(Number(event.target.value)); capture.maxMb = Number.isFinite(value) ? Math.min(3500, Math.max(5, value)) : 50; event.target.value = String(capture.maxMb); }); }
+    });
+    void segmentedControl(captureSection.querySelector('[data-slot="capture-where"]'), 'Write the capture to', () => ({ value: capture.storage, disabled: locked(), options: [{ value: 'memory', label: 'Unit’s memory' }, { value: 'usb', label: 'USB drive' }] }), value => { capture.storage = value; renderCapture(); }, 'stacked').then(mounted => { captureMounts.where = mounted; });
+    void mountHubbleControl('meter', { root: captureSection.querySelector('[data-slot="capture-meter"]'), label: 'Captured', getState: () => { const status = capture.status; return { value: status ? Math.round((status.phase === 'ready' ? (status.archive?.size ?? status.bytes) : status.bytes) / 1e5) / 10 : 0, min: 0, max: Math.max(5, status?.maxBytes ? status.maxBytes / 1e6 : capture.maxMb), unit: ' MB' }; } }).then(mounted => {
+      captureMounts.meter = mounted;
+      if (!mounted) captureSection.querySelector('[data-slot="capture-meter"]').innerHTML = '<span class="cv-field-label">Captured</span>';
+    });
+    renderCapture();
+  }
+  const initializeFirmwareBeforeCapture = initializeFirmwareTab;
+  initializeFirmwareTab = function() { initializeFirmwareBeforeCapture(); initializeSupportCaptureTab(); };
+
   // ----- One part of the page in a window of its own (Nov 27, 2026) -----
   // Right-click Cyanview in Hubble's sidebar, and Open in its own window › offers each part of this page
   // (window-parts.ts). Its window gets the part as `view` and shows only that part under the page's header, with no
@@ -8725,6 +9484,8 @@ import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js'
       setTabBeforePart(shownPart && wanted === shownPart ? next : windowPartTabs[shownPart ?? 'devices'][0], false);
       // Firmware and Defaults draw their own panels, which the page's tabs don't know.
       if (shownPart === 'firmware' || shownPart === 'defaults' || shownPart === 'projects') root.querySelector('#hc-' + shownPart).hidden = false;
+      // Panel settings and Support capture draw their own panels too, and draw them when shown.
+      if (shownPart === 'panel' || shownPart === 'capture') root.querySelector(shownPart === 'panel' ? '#hc-tab-panel' : '#hc-tab-capture')?.click();
       if (!shownPart) for (const panel of root.querySelectorAll('.hc-panel')) panel.hidden = true;
     };
     // Where the page is belongs to the whole page.

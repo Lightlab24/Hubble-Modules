@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createConnection, type Socket } from 'node:net';
 import path from 'node:path';
+import { tmpdir } from 'node:os';
 import { FakeController, FakeRemiFleet, fixture } from '../test/helpers.js';
 import { broker, closeBrokers } from '../test/control-broker.js';
 import { CyanviewClient } from '../src/transport.js';
@@ -60,7 +61,7 @@ function changeFeedbackDefaults(changes: any[]) {
   return { added };
 }
 // The addresses the page asked to open in a browser. The preview opens nothing.
-let openedPages: string[] = [], openPageError = '';
+let openedPages: string[] = [], openPageError = '', revealedFiles: string[] = [];
 // How long a live read's answer is held back after it is worked out, as when the page hears back late.
 let liveReadDelayMs = 0;
 // Controllers switched off: their settings sockets fail and their MQTT broker stops answering.
@@ -129,6 +130,9 @@ async function reset(sample: boolean, remi = false, gateway = false, direct = fa
     // Short enough for specs. Hubble itself holds a camera off for a second and waits up to six for it to come back online.
     cameraEnabled: { holdMs: 300, onlineWaitMs: 400 },
     openPage: async address => { if (openPageError) throw new Error(openPageError); openedPages.push(address); },
+    // Support captures the preview downloads go to a folder of its own, and Show in Finder only notes the file.
+    capture: { folder: () => path.join(tmpdir(), 'cyanview-preview-captures') },
+    revealFile: async file => { revealedFiles.push(file); },
     control: { cameraSettleMs: 400, session: (definition, changed) => new RcpSession(definition, changed, true, () => {
       // Nothing listens on port 9, so a switched-off controller's broker refuses the connection.
       const socket = createConnection({ host: '127.0.0.1', port: switchedOff.has(definition.connectionId) ? 9 : mqtt.port }), open = mqttSockets.get(definition.connectionId) ?? new Set<Socket>();
@@ -178,7 +182,7 @@ let port; window.addEventListener('message', event => {
   const frame=document.querySelector('iframe');if(event.source!==frame.contentWindow||event.data?.type!=='hubble.module.frontend.ready.v1')return;
   port?.close();const channel=new MessageChannel();port=channel.port1;
   port.onmessage=async event=>{const message=event.data;try{const response=await fetch('/__rpc',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(message)});const value=await response.json();port.postMessage(value.error?{type:'error',id:message.id,message:value.error}:{type:'result',id:message.id,value:value.result});}catch{port.postMessage({type:'error',id:message.id,message:'Preview bridge disconnected'});}};
-  port.start();frame.contentWindow.postMessage({type:'hubble.module.frontend.connect.v1',id:event.data.id,window:{view:new URLSearchParams(location.search).get('view'),canOpen:true},features:new URLSearchParams(location.search).has('feedback')?['module-feedback-defaults-v1']:[]},'*',[channel.port2]);
+  port.start();frame.contentWindow.postMessage({type:'hubble.module.frontend.connect.v1',id:event.data.id,window:{view:new URLSearchParams(location.search).get('view'),canOpen:true},features:[...(new URLSearchParams(location.search).has('feedback')?['module-feedback-defaults-v1']:[]),...(new URLSearchParams(location.search).has('nocontrols')?[]:['module-controls-v1','module-controls-inline-v1','module-sliders-v1','module-page-toast-undo-v1'])]},'*',[channel.port2]);
 });
 setInterval(async()=>{if(!port)return;try{const response=await fetch('/__state');port.postMessage({type:'state',value:await response.json()});}catch{}},200);
 let feedbackText='';setInterval(async()=>{if(!port||!new URLSearchParams(location.search).has('feedback'))return;try{const text=await(await fetch('/__feedback-defaults')).text();if(text!==feedbackText){feedbackText=text;port.postMessage({type:'feedback-defaults',value:JSON.parse(text)});}}catch{}},200);
@@ -292,8 +296,14 @@ const server = createServer(async (request, response) => {
       send(rendererState()); return;
     }
     if (url.pathname === '/__feedback-defaults') { send(feedbackDefaultsValue()); return; }
-    if (url.pathname === '/__inspect') { send({ feedbackDefaults, feedbackEdits, planSaves, planSavePending, windowRequests, pageViewWrites, openedPages, opened: controllers.map(device => device.opened), openSockets: controllers.map(device => device.sockets.size), mqttConnections: mqtt.connections, actions: controller.actions, heldReplies: controller.heldActionReplies.length, config: controller.config, records: [...session.records], traces: session.traces, states: session.states.slice(-1), fleet:controllers.map(device=>({config:device.config,actions:device.actions})) }); return; }
+    if (url.pathname === '/__inspect') { send({ revealedFiles, feedbackDefaults, feedbackEdits, planSaves, planSavePending, windowRequests, pageViewWrites, openedPages, opened: controllers.map(device => device.opened), openSockets: controllers.map(device => device.sockets.size), mqttConnections: mqtt.connections, actions: controller.actions, heldReplies: controller.heldActionReplies.length, config: controller.config, records: [...session.records], traces: session.traces, states: session.states.slice(-1), fleet:controllers.map(device=>({config:device.config,actions:device.actions})) }); return; }
     if (url.pathname === '/') { response.writeHead(200, { 'Content-Type': 'text/html' }); response.end(html); return; }
+    // Hubble's theme and its controls and slider runtimes, from the same renderer build as the spreadsheet runtime, as HubDash serves them.
+    const hubbleAsset = /^\/api\/module-controls\/(theme-v1\.css|controls-v1\.js|slider-v1\.js)$/.exec(url.pathname);
+    if (hubbleAsset && process.env.CYANVIEW_RENDERER_ASSETS) {
+      const body = await readFile(path.join(process.env.CYANVIEW_RENDERER_ASSETS, 'module-' + hubbleAsset[1]!), 'utf8').catch(() => null);
+      if (body !== null) { response.writeHead(200, { 'Content-Type': hubbleAsset[1]!.endsWith('.css') ? 'text/css' : 'text/javascript', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' }); response.end(body); return; }
+    }
     if (url.pathname === runtimePath) {
       response.writeHead(200, { 'Content-Type': 'text/javascript', 'Access-Control-Allow-Origin': '*' });
       response.end(spreadsheetRuntime);
