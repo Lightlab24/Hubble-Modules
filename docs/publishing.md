@@ -15,17 +15,25 @@ bytes; these steps do not build Electron or publish anything.
    Run `node scripts/stage-candidate.mjs ARCHIVE NOTES_FILE beta catalog-candidate.json`
    to inspect the archive, stage the draft, and prepare the next catalog input.
    Use `stable` only after the module meets the stable qualification requirements.
-3. Prepare and review `catalog-input.json` on `main`. Retain historical entries,
-   use formatVersion 2, increase `sequence`, set fresh ISO `issuedAt`/`expiresAt`, and add the exact
-   inspected manifest, digest, archive length, immutable download URL, notes,
-   publication time, and `stable` or `beta` channel. Withdraw rather than delete
-   old entries. A metadata-only renewal uses the same process without new assets.
+3. Prepare and review `catalog-input.json` on `main`. Use formatVersion 2, increase
+   `sequence`, set fresh ISO `issuedAt`/`expiresAt`, and add the exact inspected manifest,
+   digest, archive length, immutable download URL, notes, publication time, and `stable` or
+   `beta` channel. A metadata-only renewal uses the same process without new assets.
+   Entries that stay never change their identity, manifest, URL, bytes or publication time.
+   Withdraw a version rather than delete it, and keep every withdrawn entry: a Hubble that
+   no longer sees a withdrawal would admit that version again.
+   The signed payload is capped at 2,000,000 characters, which every Hubble enforces, and each
+   entry carries its whole manifest (about 20,000 characters for a router). When it runs short,
+   leave out versions that newer ones replaced. Keep, for each module, the newest active
+   version that each Hubble still in use can run, on Stable and with beta updates on.
+   Installed copies of a dropped version keep working; only downloading it again stops. The
+   policy refuses dropping a withdrawn entry or a version with no newer active one listed.
 4. Run **Publish reviewed module catalog** from `main` with that input path.
    The `module-publication` environment requires maintainer approval. It holds
    the dedicated Ed25519 signing key; the job uses GitHub's short-lived token
    scoped to this repository. It has no access to the private application source.
 5. The workflow inspects new archives as data without executing their code,
-   confirms immutable historical entries, publishes fully uploaded drafts, and
+   confirms the entries that stay are unchanged, publishes fully uploaded drafts, and
    advances the signed catalog using the previous content SHA. If publication
    succeeds but catalog advancement fails, inspect the state and rerun the same
    input; do not rebuild or replace existing assets.

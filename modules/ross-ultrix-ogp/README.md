@@ -1,7 +1,10 @@
 # Ross Ultrix OGP
 
-Official module `hubble-ross-ultrix-ogp`, version **1.5.0**, using stable Hubble module API **1**.
+Official module `hubble-ross-ultrix-ogp`, version **1.5.1**, using stable Hubble module API **1**.
 Ross Ultrix OGP JSON subscriptions and confirmed crosspoints.
+
+From version **1.5.1** the Router page fills the HubDash window, however tall it is, instead of
+stopping at a fixed height.
 
 From version **1.4.2** the module tells other modules what is on its outputs, so one that asked
 for a route can check it was made (TSL Tally's Routing tab does). Whenever a crosspoint changes it

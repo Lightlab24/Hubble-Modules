@@ -390,14 +390,14 @@ export class ConfigurationOperations {
     return result;
   }
   /**
-   * Setup mode: an RCP back to its base address alone, so it can be set up again. Every LAN address it has is
-   * deleted, however many, and its WAN goes to Static with no address, gateway or DNS. All of it goes over the base
-   * address, because the address Hubble reached the RCP by may be one of those being deleted. An RCP that doesn't
-   * answer there is left exactly as it is. Its cameras are cleared by the page, the way Clear all clears them.
+   * Prep mode: an RCP or a Gateway back to its base address alone, so it can be set up again. Every LAN address it
+   * has is deleted, however many, and its WAN goes to Static with no address, gateway or DNS. All of it goes over the
+   * base address, because the address Hubble reached it by may be one of those being deleted. One that doesn't answer
+   * there is left exactly as it is. Its cameras are cleared by the page. Gateways joined RCPs on Dec 3, 2026.
    */
   clearNetwork(input: RecordValue, signal: AbortSignal, progress: (deviceId: string, done: number, total: number) => void = () => {}): Promise<RecordValue> {
     const deviceId = String(input.device ?? ''), lans = input.lans !== false, wan = input.wan !== false;
-    if (!deviceId) return Promise.reject(new Error('Choose an RCP to clear'));
+    if (!deviceId) return Promise.reject(new Error('Choose an RCP or Gateway to clear'));
     // Like any other network change, it waits for every send already working on this controller.
     const rows = this.rowQueues.get(deviceId);
     const previous = [this.queues.get(deviceId), ...(rows ? rows.values() : []), ...(this.batches.get(deviceId) ?? [])];
@@ -406,7 +406,7 @@ export class ConfigurationOperations {
       const device = (await this.repository.read(signal)).plan.devices.find(row => row.id === deviceId);
       if (!device) throw new Error('Controller is no longer in the managed list');
       const name = String(device.name || device.serial), serial = String(device.serial ?? '');
-      if (!/^CY-RCP-/i.test(serial)) throw new Error('Prep mode clears RCPs only; ' + name + ' is left as it is');
+      if (!/^CY-(RCP|GATEWAY|GWY)-/i.test(serial)) throw new Error('Prep mode clears RCPs and Gateways only; ' + name + ' is left as it is');
       const base = baseFromSerial(serial) || String(device.base ?? '');
       if (!validIp(base)) throw new Error(name + ' has no base address, so nothing on it was changed');
       let client: CyanviewClient;

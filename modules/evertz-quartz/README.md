@@ -1,7 +1,11 @@
 # Evertz Quartz
 
-Official module `hubble-evertz-quartz`, version **1.2.2**, using stable Hubble module API **1**.
+Official module `hubble-evertz-quartz`, version **1.2.3**, using stable Hubble module API **1**.
 Evertz Quartz TCP protocol, serialized reply matching and link keepalives.
+
+From version **1.2.3** the Router page fills the HubDash window, however tall it is, instead of
+stopping at a fixed height. It also takes the shared Router page of Ross 1.5.0: the Routes sheet is called
+**Spreadsheet**, beside **Patch** in one switch.
 
 From version **1.2.2** the module tells other modules what is on its outputs, so one that asked
 for a route can check it was made (TSL Tally's Routing tab does). Whenever a crosspoint changes it

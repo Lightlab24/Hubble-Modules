@@ -96,6 +96,21 @@ test('Setup mode deletes every LAN address and leaves the WAN Static with nothin
   } finally { await f.instance.dispose(); await fake.close(); }
 });
 
+// A Gateway added in Prep mode was left as it was until Dec 3, 2026, with the cameras and addresses of an earlier job.
+test('Prep mode clears a Gateway’s LAN addresses and WAN the same way, over its base address', async () => {
+  const fake = rcp(); fake.config.Product = { Serial: 'CY-GATEWAY-1-10', Name: 'GATEWAY', MaxCam: 'unlimited' }; await fake.start(); const f = fixture();
+  try {
+    const plan = planFor(fake); await f.repository.write(null, plan, f.signal);
+    assert.equal(plan.devices[0]!.kind, 'Gateway');
+    fake.origins.length = 0;
+    const result = await new ConfigurationOperations(f.repository, fake.client).clearNetwork({ device: plan.devices[0]!.id }, f.signal);
+    assert.equal(result.deleted, 3);
+    assert.equal(result.wan, true);
+    assert.ok(fake.origins.length && fake.origins.every(origin => origin === 'http://10.192.1.10'), 'everything went over the base address: ' + fake.origins.join());
+    assert.deepEqual(Object.keys(fake.config.IP).sort(), ['protected', 'wan']);
+  } finally { await f.instance.dispose(); await fake.close(); }
+});
+
 test('a WAN on DHCP is only switched off, and each part of a clear can be left out', async () => {
   const fake = rcp({ DHCP: true, IP: '', mask: '' }); await fake.start(); const f = fixture();
   try {
@@ -117,7 +132,7 @@ test('Setup mode changes nothing on a RIO, or on an RCP whose base address doesn
   const f = fixture();
   try {
     const rioPlan = planFor(rio); await f.repository.write(null, rioPlan, f.signal);
-    await assert.rejects(() => new ConfigurationOperations(f.repository, rio.client).clearNetwork({ device: rioPlan.devices[0]!.id }, f.signal), /RCPs only/);
+    await assert.rejects(() => new ConfigurationOperations(f.repository, rio.client).clearNetwork({ device: rioPlan.devices[0]!.id }, f.signal), /RCPs and Gateways only/);
     assert.equal(rio.actions.length, 0);
 
     // CY-RCP-1-10's own address is 10.192.1.10, which this one doesn't answer on.

@@ -599,6 +599,22 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 #cyanview-design .hc-project-choice b { display: block; color: var(--hc-strong); font-size: 13px; font-weight: 500; }
 #cyanview-design .hc-project-choice span span { color: var(--hc-secondary); font-size: 11.5px; }
 #cyanview-design .hc-project-note { margin: 0; color: var(--hc-secondary); font-size: 11.5px; }
+/* Clear on a controller: what to clear, then what happens to each kind of camera on it (Dec 3, 2026). */
+#cyanview-design .hc-modal.hc-device-clear { width: min(620px, 100%); }
+#cyanview-design .hc-device-clear-what { display: grid; gap: 6px; margin-bottom: 14px; color: var(--hc-secondary); font-size: 11.5px; }
+#cyanview-design .hc-device-clear .hc-project-choice > span > span { display: block; margin-top: 3px; color: var(--hc-secondary); font-size: 12px; line-height: 1.55; }
+#cyanview-design .hc-device-clear .hc-project-choice:has(input:disabled) { cursor: default; opacity: .55; }
+#cyanview-design .hc-device-clear .hc-project-choice input:disabled { cursor: default; }
+#cyanview-design .hc-device-clear-list { display: grid; margin-top: 4px; overflow: hidden; border: 1px solid var(--hc-line); border-radius: 8px; }
+#cyanview-design .hc-device-clear-list > div { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; min-height: 34px; padding: 0 12px; color: var(--hc-text); font-size: 12.5px; }
+#cyanview-design .hc-device-clear-list > div + div { border-top: 1px solid var(--hc-line); }
+#cyanview-design .hc-device-clear-list b { color: var(--hc-strong); font-weight: 500; }
+#cyanview-design .hc-device-clear-go { color: var(--hc-red); font-size: 12px; }
+#cyanview-design .hc-device-clear-stay { color: var(--hc-green); font-size: 12px; }
+#cyanview-design .hc-device-clear-note { margin: 12px 2px 0; color: var(--hc-secondary); font-size: 12px; line-height: 1.6; }
+#cyanview-design .hc-device-clear-note + .hc-device-clear-note { margin-top: 4px; }
+/* The count on the button changes with the choice; its width doesn't, so Cancel beside it never moves. */
+#cyanview-design .hc-device-clear [data-clear-device-confirm] { min-width: 148px; font-variant-numeric: tabular-nums; }
 /* In a narrow window the header has no room for another list, so the picker sits under the title, where the page's
    subtitle was, and the header stays on one line as it did before projects. */
 @media (max-width: 1400px) {

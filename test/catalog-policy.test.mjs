@@ -70,7 +70,11 @@ test("retains immutable history and rejects stale catalog revisions", () => {
   assert.throws(() => validateUpdate(previous, previous), /sequence/);
   const removed = next();
   removed.releases = [];
-  assert.throws(() => validateUpdate(removed, previous), /Retain/);
+  // A module's only version is never replaced, so it can't leave the catalog.
+  assert.throws(
+    () => validateUpdate(removed, previous),
+    /Drop only replaced versions/,
+  );
   const changed = next();
   changed.releases[0].identity.digest = "a".repeat(64);
   assert.throws(() => validateUpdate(changed, previous), /immutable/);

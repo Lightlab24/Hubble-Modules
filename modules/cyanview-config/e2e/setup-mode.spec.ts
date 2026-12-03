@@ -47,7 +47,8 @@ test('Setup mode starts off, clears RCPs already here from a review, and is neve
   await press(modeButton(f, 'on'));
   await expect(modeButton(f, 'on')).toHaveAttribute('aria-pressed', 'true');
   await expect(band(f)).toBeVisible();
-  await expect(band(f)).toContainText('Every RCP you add is cleared as soon as Hubble reaches it');
+  await expect(band(f)).toContainText('Every RCP and Gateway you add is cleared as soon as Hubble reaches it');
+  await expect(band(f)).toContainText('Your own cameras stay in Camera Configuration.');
 
   await f.locator('[data-action="review-setup-clear"]').click();
   const dialog = f.locator('.hc-setup-review');
@@ -57,8 +58,9 @@ test('Setup mode starts off, clears RCPs already here from a review, and is neve
   // All three, in the order the sheet lists them.
   await expect(master).toContainText(/LAN: deletes (?=[^W]*10\.20\.101\.201\/16)(?=[^W]*10\.20\.101\.240\/16)(?=[^W]*192\.168\.10\.40\/24)/);
   await expect(master).toContainText('WAN: 10.192.77.5/16 (inside the factory network) → Static, no address');
-  await expect(master).toContainText('Cameras: deletes 1');
-  await expect(dialog).toContainText('RIOs and Gateways aren’t cleared, so Stage RIO isn’t listed.');
+  // Jib is the project's own camera, so it comes off Master RCP and waits to be sent again.
+  await expect(master).toContainText('Cameras: deletes your Camera 7. Your Camera 7 stays in Camera Configuration and waits in Pending sends.');
+  await expect(dialog).toContainText('RIOs aren’t cleared, so Stage RIO isn’t listed.');
   await expect(dialog.locator('[data-action="confirm-setup-clear"]')).toHaveText('Clear 4 RCPs');
   for (const id of [DOWNSTREAM, TRUCK, CART]) await dialog.locator('[data-setup-review="' + id + '"]').uncheck();
   await expect(dialog.locator('[data-action="confirm-setup-clear"]')).toHaveText('Clear 1 RCP');
@@ -74,7 +76,11 @@ test('Setup mode starts off, clears RCPs already here from a review, and is neve
   expect(addresses(downstream!)).toContain('10.20.101.202');
   await expect(column(f, MASTER, 'lan1').locator('input')).toHaveValue('');
   await expect(column(f, MASTER, 'wan')).toHaveText('Static');
-  await expect(column(f, MASTER, 'cameras')).toHaveText('0');
+  await expect(column(f, MASTER, 'cameras')).toContainText('1');
+  await expect(f.locator('[data-role="toast"]')).toContainText('Master RCP cleared for setup · 1 camera deleted · Camera 7 waits in Pending sends');
+  const jib = (await (await request.post('/__rpc', { data: { commandId: 'read-plan', value: null } })).json()).result.plan.cameras.find((camera: { name: string }) => camera.name === 'Jib');
+  expect(jib).toMatchObject({ device: MASTER, number: '7', isNew: true, pending: true });
+  expect(jib.elementKey ?? null).toBeNull();
   await expect(column(f, MASTER, 'connected')).toHaveText('Base');
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
 
@@ -140,4 +146,76 @@ test('an RCP whose base address doesn’t answer is not cleared, and says why', 
   await expect(column(f, CART, 'sync')).toHaveText('Not cleared', { timeout: 15000 });
   await expect(column(f, CART, 'sync').locator('span')).toHaveAttribute('title', /didn’t answer on its base address 10\.192\.1\.50/);
   expect(addresses((await fleet(request))[4]!)).toContain('10.20.101.204');
+});
+
+// Dec 3, 2026: a Gateway added in Prep mode kept every camera of an earlier job, because Prep mode cleared RCPs only.
+// A Gateway is cleared the same way now, and the cameras of the project on it or waiting for it stay in the project.
+const GATEWAY = 'CY-GWY-1-10';
+const rpcOf = (request: APIRequestContext) => async (commandId: string, value: unknown = null) => (await (await request.post('/__rpc', { data: { commandId, value } })).json()).result;
+async function openGateway(page: Page, request: APIRequestContext) {
+  await request.post('/__reset', { data: { sample: false, remi: true, gateway: true } });
+  const rpc = rpcOf(request), { revision, plan } = await rpc('read-plan');
+  plan.devices.find((device: { id: string }) => device.id === GATEWAY).name = 'Gateway 1';
+  expect((await rpc('save-plan', { revision, plan })).revision).toBeTruthy();
+  await page.goto('/');
+  const f = ui(page);
+  await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
+  await f.locator('[data-action="refresh-all"]').click();
+  await expect(column(f, GATEWAY, 'lan1').locator('input')).toHaveValue('10.20.101.200/16');
+  await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
+  return f;
+}
+
+test('a Gateway already here is cleared from the review, and your cameras on it wait to be sent again', async ({ page, request }) => {
+  const f = await openGateway(page, request), rpc = rpcOf(request);
+  // One camera put on the Gateway outside Hubble, beside Wide, which Hubble set up.
+  await request.post('/__simulate', { data: { addCamera: { device: 0, key: 'old', row: { Number: '9', Name: 'Old 9', Model: 'Sony - Venice-IP', IP: '10.20.20.9', Port: '80', Enabled: '1' } } } });
+  await f.locator('[data-action="refresh-all"]').click();
+  await expect(column(f, GATEWAY, 'cameras')).toContainText('2');
+  await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
+  // And one of yours that is only waiting to be sent to it.
+  const { revision, plan } = await rpc('read-plan');
+  const { elementKey, ...wide } = plan.cameras.find((camera: { name: string; device: string }) => camera.name === 'Wide' && camera.device === GATEWAY);
+  plan.cameras.push({ ...wide, id: 'new-camera-planned', number: '5', name: 'Planned', ip: '10.20.20.5', isNew: true, pending: true, result: 'Pending', dirty: ['number', 'name', 'model', 'ip'], revision: 0 });
+  expect((await rpc('save-plan', { revision, plan })).revision).toBeTruthy();
+  await page.reload();
+  await expect(column(f, GATEWAY, 'cameras')).toContainText('3');
+
+  await modeButton(f, 'on').click();
+  await f.locator('[data-action="review-setup-clear"]').click();
+  const dialog = f.locator('.hc-setup-review');
+  await expect(dialog.locator('h3')).toHaveText('Clear the RCPs and Gateways already here?');
+  const gateway = dialog.locator('.hc-setup-review-item').filter({ hasText: 'Gateway 1' });
+  await expect(gateway).toContainText('LAN: deletes 10.20.101.200/16');
+  await expect(gateway).toContainText('Cameras: deletes 1 not set up by Hubble and your Camera 1. Your Cameras 1 and 5 stay in Camera Configuration and wait in Pending sends.');
+  for (const id of [MASTER, DOWNSTREAM]) await dialog.locator('[data-setup-review="' + id + '"]').uncheck();
+  await expect(dialog.locator('[data-action="confirm-setup-clear"]')).toHaveText('Clear 1 Gateway');
+  await dialog.locator('[data-action="confirm-setup-clear"]').click();
+
+  await expect(column(f, GATEWAY, 'sync')).toHaveText('Cleared', { timeout: 15000 });
+  await expect(f.locator('[data-role="toast"]')).toContainText('Gateway 1 cleared for setup · 2 cameras deleted · Cameras 1 and 5 wait in Pending sends');
+  const box = (await fleet(request))[0]!;
+  expect(Object.keys(box.config.Camera)).toEqual([]);
+  expect(addresses(box).filter(Boolean)).toEqual(['10.192.1.10']);
+  // The RCPs left out of the review are as they were.
+  expect(addresses((await fleet(request))[1]!)).toContain('10.20.101.201');
+  await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
+  const kept = (await rpc('read-plan')).plan.cameras.filter((camera: { device: string }) => camera.device === GATEWAY);
+  expect(kept.map((camera: { name: string }) => camera.name).sort()).toEqual(['Planned', 'Wide']);
+  expect(kept.every((camera: { elementKey?: string; pending: boolean }) => !camera.elementKey && camera.pending)).toBe(true);
+});
+
+test('a Gateway added while Prep mode is on is cleared over its base address', async ({ page, request }) => {
+  const f = await openGateway(page, request);
+  await row(f, GATEWAY).locator('[data-action="remove-device"]').click();
+  await expect(row(f, GATEWAY)).toHaveCount(0);
+  await modeButton(f, 'on').click();
+  const add = sheet(f).locator('[data-device-add]');
+  await add.fill('10.20.101.200');
+  await add.press('Enter');
+  await expect(column(f, GATEWAY, 'sync')).toHaveText('Cleared', { timeout: 15000 });
+  const box = (await fleet(request))[0]!;
+  expect(Object.keys(box.config.Camera)).toEqual([]);
+  expect(addresses(box).filter(Boolean)).toEqual(['10.192.1.10']);
+  await expect(column(f, GATEWAY, 'base')).toHaveText('10.192.1.10');
 });
