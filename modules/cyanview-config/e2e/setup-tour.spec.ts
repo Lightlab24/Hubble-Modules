@@ -221,7 +221,7 @@ test('the tour stops at setting up ahead, the Master RCP, Auto add and Source ty
   const f = ui(page);
   await goTo(page, 2);
   await expect(title(page)).toHaveText('Not here yet');
-  await expect(card(page).locator('.cv-tour-what')).toContainText('type its IP on that row, or press Discover and pick Use as beside Add');
+  await expect(card(page).locator('.cv-tour-what')).toContainText('Type its box’s IP on that row whenever you know it: it takes the row over once it answers there. Or press Discover and pick Use as beside Add.');
   await ringsAround(page, around(f.getByRole('combobox', { name: 'Add a device that isn’t here yet', exact: true })));
   await goTo(page, 7);
   await expect(title(page)).toHaveText('Master RCP');

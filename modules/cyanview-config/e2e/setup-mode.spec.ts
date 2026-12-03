@@ -76,7 +76,8 @@ test('Setup mode starts off, clears RCPs already here from a review, and is neve
   expect(addresses(downstream!)).toContain('10.20.101.202');
   await expect(column(f, MASTER, 'lan1').locator('input')).toHaveValue('');
   await expect(column(f, MASTER, 'wan')).toHaveText('Static');
-  await expect(column(f, MASTER, 'cameras')).toContainText('1');
+  // Jib waits on Master RCP to be sent again, so the Cameras column still names it (0.5.3 + 0.5.4).
+  await expect(column(f, MASTER, 'cameras')).toHaveText('1 · Jib');
   await expect(f.locator('[data-role="toast"]')).toContainText('Master RCP cleared for setup · 1 camera deleted · Camera 7 waits in Pending sends');
   const jib = (await (await request.post('/__rpc', { data: { commandId: 'read-plan', value: null } })).json()).result.plan.cameras.find((camera: { name: string }) => camera.name === 'Jib');
   expect(jib).toMatchObject({ device: MASTER, number: '7', isNew: true, pending: true });
@@ -181,7 +182,7 @@ test('a Gateway already here is cleared from the review, and your cameras on it 
   await page.reload();
   await expect(column(f, GATEWAY, 'cameras')).toContainText('3');
 
-  await modeButton(f, 'on').click();
+  await press(modeButton(f, 'on'));
   await f.locator('[data-action="review-setup-clear"]').click();
   const dialog = f.locator('.hc-setup-review');
   await expect(dialog.locator('h3')).toHaveText('Clear the RCPs and Gateways already here?');
@@ -209,7 +210,7 @@ test('a Gateway added while Prep mode is on is cleared over its base address', a
   const f = await openGateway(page, request);
   await row(f, GATEWAY).locator('[data-action="remove-device"]').click();
   await expect(row(f, GATEWAY)).toHaveCount(0);
-  await modeButton(f, 'on').click();
+  await press(modeButton(f, 'on'));
   const add = sheet(f).locator('[data-device-add]');
   await add.fill('10.20.101.200');
   await add.press('Enter');
