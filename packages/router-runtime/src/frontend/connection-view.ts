@@ -65,3 +65,19 @@ export function connectionPresentationLabel(
     disabled: "Disabled",
   }[connectionPresentationStatus(status)];
 }
+
+/**
+ * The addresses an Ultrix or Quartz connection has in use: "Sources 1–2998", or
+ * "Sources 1–152 of 2998" when a setting holds some of the router back.
+ */
+export function multiLevelScopeLabel(
+  label: "Destinations" | "Sources",
+  loaded: number | null,
+  detected: number | null,
+): string {
+  if (loaded === null) return `${label} detecting`;
+  const range = `${label} 1–${String(loaded)}`;
+  return detected !== null && detected > loaded
+    ? `${range} of ${String(detected)}`
+    : range;
+}

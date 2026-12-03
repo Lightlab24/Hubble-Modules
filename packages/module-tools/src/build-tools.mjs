@@ -2,6 +2,9 @@ import { build } from "esbuild";
 import { packageNotices } from "./package-notices.mjs";
 import { cp, mkdir, chmod, writeFile } from "node:fs/promises";
 import path from "node:path";
+// Runs before anything else in the bundle, in syntax every Node understands.
+const nodeCheck =
+  "if (Number(process.versions.node.split('.')[0]) < 22) { console.error('This kit needs Node.js 22 or newer, and this is ' + process.version + '. Install a newer Node.js from https://nodejs.org and run the command again.'); process.exit(1); }";
 const root = path.resolve(import.meta.dirname, "../../..");
 const output = path.join(root, "packages/module-tools/dist");
 await mkdir(output, { recursive: true });
@@ -16,6 +19,7 @@ const tool = await build({
   format: "esm",
   external: ["esbuild-wasm"],
   legalComments: "eof",
+  banner: { js: nodeCheck },
 });
 await build({
   entryPoints: Object.fromEntries(
@@ -42,6 +46,20 @@ await build({
   format: "esm",
   legalComments: "eof",
 });
+// The connector that AI coding tools start. It shares the tool's code and the Node check.
+await build({
+  absWorkingDir: root,
+  entryPoints: [path.join(import.meta.dirname, "mcp-server.mjs")],
+  outfile: path.join(output, "mcp-server.mjs"),
+  bundle: true,
+  platform: "node",
+  target: "node22",
+  format: "esm",
+  external: ["esbuild-wasm"],
+  legalComments: "eof",
+  banner: { js: nodeCheck },
+});
+await chmod(path.join(output, "mcp-server.mjs"), 0o755);
 await cp(path.join(root, "templates"), path.join(output, "templates"), {
   recursive: true,
 });
@@ -58,7 +76,9 @@ const client = await build({
   format: "esm",
   external: ["bufferutil", "utf-8-validate"],
   banner: {
-    js: "import {createRequire as kitRequire} from 'node:module'; const require = kitRequire(import.meta.url);",
+    js:
+      nodeCheck +
+      " import {createRequire as kitRequire} from 'node:module'; const require = kitRequire(import.meta.url);",
   },
 });
 

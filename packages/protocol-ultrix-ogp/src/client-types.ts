@@ -11,8 +11,10 @@ export interface UltrixOgpClientOptions {
   readonly host: string
   readonly port: number
   readonly levels: number
-  readonly sourceLimit: number
-  readonly destinationLimit: number
+  /** Blank loads every source the router reports. A larger number loads them all too. */
+  readonly sourceLimit?: number | null | undefined
+  /** Blank loads every destination the router reports. A larger number loads them all too. */
+  readonly destinationLimit?: number | null | undefined
   readonly requestTimeoutMs: number
   readonly connectTimeoutMs?: number
   readonly panelId?: number
@@ -38,6 +40,12 @@ export interface UltrixOgpSnapshot {
   readonly subscriptions: readonly string[]
   readonly multiSetEnabled: boolean
   readonly lastError: string | null
+  /** How many the router reports, virtual ones included. Null until its lists have been read. */
+  readonly detectedSourceCount?: number | null
+  readonly detectedDestinationCount?: number | null
+  /** How many are loaded: the setting, or every one the router reports when that is fewer. */
+  readonly sourceCount?: number | null
+  readonly destinationCount?: number | null
 }
 
 export type UltrixOgpClientEvent =

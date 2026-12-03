@@ -7,6 +7,11 @@ import {
   type RossSwp08InterrogateRequest,
   type RossSwp08RouteCrosspointsRequest,
 } from '@hubble/router-runtime/routing-state'
+import {
+  destinationMaximum,
+  sourceMaximum,
+  type MultiLevelAddressRange,
+} from './multi-level-limits.js'
 import { interrogateRejected, routeRejected } from './multi-level-requests.js'
 import {
   type ManagedEntry,
@@ -32,11 +37,11 @@ export function routeLevels(
 }
 
 export function normalizeConfirmedRouteTarget(
-  definition: MultiLevelRouterConnectionDefinition,
+  range: MultiLevelAddressRange,
   target: RouterConfirmedRouteTarget,
 ): RouterConfirmedRouteTarget {
-  validateAddress(target.destination, definition.destinationLimit, 'destination')
-  const levels = [...routeLevels(definition, target.levels)].sort((left, right) => left - right)
+  validateAddress(target.destination, destinationMaximum(range), 'destination')
+  const levels = [...routeLevels(range.definition, target.levels)].sort((left, right) => left - right)
   return Object.freeze({
     connectionId: target.connectionId,
     destination: target.destination,
@@ -45,7 +50,7 @@ export function normalizeConfirmedRouteTarget(
 }
 
 export function validateConfirmedRouteReadback(
-  definition: MultiLevelRouterConnectionDefinition,
+  range: MultiLevelAddressRange,
   target: RouterConfirmedRouteTarget,
   crosspoints: readonly OgpCrosspoint[],
 ): ReadonlyMap<number, number> {
@@ -65,7 +70,7 @@ export function validateConfirmedRouteReadback(
     }
     observed.add(crosspoint.level)
     if (crosspoint.source !== null) {
-      validateAddress(crosspoint.source, definition.sourceLimit, 'source')
+      validateAddress(crosspoint.source, sourceMaximum(range), 'source')
       sourcesByLevel.set(crosspoint.level, crosspoint.source)
     }
   }
@@ -98,8 +103,8 @@ export function validateRouteRequest(
   for (const mapping of request.mappings) {
     if (mappingIds.has(mapping.mappingId)) return 'duplicate_target'
     mappingIds.add(mapping.mappingId)
-    if (!validAddress(mapping.source, entry.definition.sourceLimit)) return 'invalid_source'
-    if (!validAddress(mapping.destination, entry.definition.destinationLimit)) {
+    if (!validAddress(mapping.source, sourceMaximum(entry))) return 'invalid_source'
+    if (!validAddress(mapping.destination, destinationMaximum(entry))) {
       return 'invalid_destination'
     }
     if (mapping.levels.length === 0) return 'invalid_level'
@@ -118,7 +123,7 @@ export function validateRouteRequest(
       if (expected.source === null) {
         // Only Ross reports a destination as having nothing routed to it.
         if (entry.definition.type !== 'ross-ultrix-ogp') return 'invalid_source'
-      } else if (!validAddress(expected.source, entry.definition.sourceLimit)) {
+      } else if (!validAddress(expected.source, sourceMaximum(entry))) {
         return 'invalid_source'
       }
       const key = `${String(mapping.destination)}:${String(level)}`
@@ -148,7 +153,7 @@ export function validateInterrogateRequest(
   const targets = new Set<string>()
   const destinations = new Set<number>()
   for (const target of request.targets) {
-    if (!validAddress(target.destination, entry.definition.destinationLimit)) {
+    if (!validAddress(target.destination, destinationMaximum(entry))) {
       return 'invalid_destination'
     }
     if (destinations.has(target.destination)) return 'duplicate_target'

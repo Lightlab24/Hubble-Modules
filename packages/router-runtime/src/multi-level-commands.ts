@@ -8,7 +8,11 @@ import {
   type RossSwp08RouteTargetOutcome,
 } from '@hubble/router-runtime/routing-state'
 import { routeSource } from './multi-level-confirmation.js'
-import { MAX_PENDING_LEGACY_ROUTES } from './multi-level-limits.js'
+import {
+  MAX_PENDING_LEGACY_ROUTES,
+  destinationMaximum,
+  sourceMaximum,
+} from './multi-level-limits.js'
 import {
   appendInterrogateOutcomes,
   appendRemainingInterrogateOutcomes,
@@ -39,8 +43,8 @@ export function queueLegacyRoute(
   signal?: AbortSignal,
 ): Promise<void> {
   signal?.throwIfAborted()
-  validateAddress(source, entry.definition.sourceLimit, 'source')
-  validateAddress(destination, entry.definition.destinationLimit, 'destination')
+  validateAddress(source, sourceMaximum(entry), 'source')
+  validateAddress(destination, destinationMaximum(entry), 'destination')
   if (entry.pendingLegacyRoutes >= MAX_PENDING_LEGACY_ROUTES) {
     throw new Error('Ross route submission queue capacity exceeded')
   }

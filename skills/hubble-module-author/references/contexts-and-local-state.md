@@ -78,3 +78,12 @@ Use `createModuleHarness(module, settings, { connectionEnabled: false, services 
 to exercise the disabled path. Test initial startup, local edits, failed saves,
 restart, disable/enable transitions, stale frontend sessions and removal/re-add.
 Record the result independently from physical-device verification.
+
+## Local state on disk
+
+`context.runtimeDirectory` is a folder that belongs to one module instance. Require
+`module-runtime-directory-v1` and use it only after `start`. What is in it outlives a
+change of module version and a restart, and is never part of a workspace export, so it
+suits caches, capture files and history that should stay on this computer. Data an
+operator expects to travel with the workspace belongs in settings or a
+[portable document](documents.md) instead. Never write a password or a token there.

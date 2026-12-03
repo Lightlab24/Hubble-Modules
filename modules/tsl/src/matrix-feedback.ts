@@ -22,11 +22,13 @@ export interface FollowTarget {
 const Settings = z.object({
   indicationEnabled: z.boolean().default(true),
   programFlag: z.int().min(1).max(4).default(2),
+  previewFlag: z.int().min(1).max(4).default(1),
   redFields: z
     .array(z.enum(["left", "text", "right"]))
     .min(1)
     .default(["text"]),
   cycleMs: z.int().min(500).max(10000).default(2000),
+  glow: z.boolean().default(true),
 });
 const Input = z.object({
   actionColumnId: z.string().uuid(),
@@ -198,6 +200,8 @@ export class MatrixFeedback {
         String(input.values.actionType ?? ""),
       );
       let active: boolean | null = null;
+      // Green tally, read beside Red tally (active) on a Tally Feedback row.
+      let preview: boolean | null = null;
       const appearance: ModuleFeedbackAppearance = {
         backgroundColor: null,
         glow: null,
@@ -220,17 +224,21 @@ export class MatrixFeedback {
             address.success && screen.success
               ? this.receiver().resolve(screen.data, address.data)
               : undefined;
-          if (health.phase === "listening" && display?.fresh)
-            active =
-              this.enabled(input) &&
-              (display.protocol === "3.1"
-                ? display.flags[input.settings.programFlag - 1] === true
-                : input.settings.redFields.some(
-                    (field) => display[field] === 1,
-                  ));
+          if (health.phase === "listening" && display?.fresh) {
+            const shown = this.enabled(input);
+            if (display.protocol === "3.1") {
+              active = shown && display.flags[input.settings.programFlag - 1] === true;
+              preview = shown && display.flags[input.settings.previewFlag - 1] === true;
+            } else {
+              // A 5.0 lamp is 1 red, 2 green or 3 amber, which is both.
+              const lamps = input.settings.redFields.map((field) => display[field]);
+              active = shown && lamps.some((lamp) => lamp === 1 || lamp === 3);
+              preview = shown && lamps.some((lamp) => lamp === 2 || lamp === 3);
+            }
+          }
           appearance.cells = {
             tallyAddress: {
-              color: active === true ? "#B91C1C" : null,
+              color: active === true ? RED : preview === true ? GREEN : null,
               label:
                 `${String(input.values.tallyAddress ?? "")}${display?.label ? ` · ${display.label}` : ""}`.slice(
                   0,
@@ -245,38 +253,34 @@ export class MatrixFeedback {
           active = this.enabled(input);
         else if (choice.value.startsWith("tally-switch"))
           active = this.routing ? this.routing.isFollowing() : this.peerState;
-        const feedback = choice.parameters.feedback;
-        const enabled = feedback !== false && feedback !== "off";
-        const colors = Array.isArray(choice.parameters.colors)
-          ? (choice.parameters.colors as string[])
-          : typeof choice.parameters.colors === "string"
-            ? choice.parameters.colors.split("|")
-            : ["#B91C1C", "#000000"];
-        const glow =
-          choice.parameters.glow === true || choice.parameters.glow === "on";
-        if (active !== null && enabled) {
-          if (!observer || choice.explicit)
-            appearance.backgroundColor = active
-              ? (colors[0] ?? "#B91C1C")
-              : (colors[1] ?? "#000000");
-          const override = Number(input.values.glowCycleMs ?? 0);
-          const cycleMs = override === 0 ? input.settings.cycleMs : override;
-          if (active && glow && cycleMs >= 500 && cycleMs <= 10000)
-            appearance.glow = {
-              color:
-                observer && !choice.explicit
-                  ? "#FF0000"
-                  : brighten(colors[0] ?? "#B91C1C"),
-              cycleMs,
-            };
-          if (observer && appearance.cells?.tallyAddress)
-            appearance.cells.tallyAddress.color = active
-              ? choice.explicit
-                ? (colors[0] ?? null)
-                : "#B91C1C"
-              : null;
-        } else if (observer && appearance.cells?.tallyAddress)
-          appearance.cells.tallyAddress.color = null;
+        const override = Number(input.values.glowCycleMs ?? 0);
+        const cycleMs = override === 0 ? input.settings.cycleMs : override;
+        const glows = cycleMs >= 500 && cycleMs <= 10000;
+        const legacy = legacyLook(choice);
+        if (legacy) {
+          // Saved with its feedback, colours and glow in the Action cell: lit as it was.
+          if (active !== null && legacy.enabled) {
+            appearance.backgroundColor = active ? legacy.onAir : legacy.offAir;
+            if (active && legacy.glow && glows)
+              appearance.glow = { color: brighten(legacy.onAir), cycleMs };
+            if (observer && appearance.cells?.tallyAddress)
+              appearance.cells.tallyAddress.color = active ? legacy.onAir : null;
+          } else if (observer && appearance.cells?.tallyAddress)
+            appearance.cells.tallyAddress.color = null;
+        } else if (active !== null) {
+          // Red tally, Green tally or Following: Hubble lights each as the key's Feedback column
+          // sets it, and lights nothing for one that is turned off there.
+          appearance.triggers = observer
+            ? [...(active ? ["red"] : []), ...(preview ? ["green"] : [])]
+            : active
+              ? ["following"]
+              : [];
+          if (observer && active && input.settings.glow && glows)
+            appearance.glow = { color: brighten(RED), cycleMs };
+          // A control saved as its "-glow" choice keeps glowing while it follows.
+          if (!observer && active && choice.parameters.glow === true && glows)
+            appearance.glow = { color: brighten(RED), cycleMs };
+        }
       }
       const state =
         active === null ? "unavailable" : active ? "active" : "inactive";
@@ -340,10 +344,7 @@ export class MatrixFeedback {
     if (choice.value.startsWith("tally-switch")) {
       const exchange = this.context.modules;
       await this.refreshPeer();
-      if (!exchange || !this.peer)
-        throw new Error(
-          "Add a TALLY Switch module, or choose one in this module's settings",
-        );
+      if (!exchange || !this.peer) throw new Error("Add a TALLY Switch module");
       const result = await exchange.execute(
         this.peer,
         "follow",
@@ -432,4 +433,32 @@ export class MatrixFeedback {
     this.subscriptions = [];
     this.signatures.clear();
   }
+}
+
+const RED = "#B91C1C";
+const GREEN = "#16A34A";
+/**
+ * A row saved with its feedback, colours and glow in its Action cell
+ * (`tally-feedback;feedback=on;colors=#on|#off;glow=on`), before they were set in the key's
+ * Feedback column (1.7.0). Such a row keeps its look; every other row is lit by Red tally, Green
+ * tally or Following.
+ */
+export function legacyLook(choice: {
+  readonly parameters: Record<string, unknown>;
+  readonly explicit: boolean;
+}): { enabled: boolean; onAir: string; offAir: string; glow: boolean } | null {
+  const saved = choice.parameters;
+  if (!choice.explicit || !("colors" in saved || "feedback" in saved || "glow" in saved))
+    return null;
+  const colors = Array.isArray(saved.colors)
+    ? (saved.colors as string[])
+    : typeof saved.colors === "string"
+      ? saved.colors.split("|")
+      : [RED, "#000000"];
+  return {
+    enabled: saved.feedback !== false && saved.feedback !== "off",
+    onAir: colors[0] ?? RED,
+    offAir: colors[1] ?? "#000000",
+    glow: saved.glow === true || saved.glow === "on",
+  };
 }

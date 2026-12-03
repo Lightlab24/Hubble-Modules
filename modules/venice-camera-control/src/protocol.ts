@@ -17,11 +17,12 @@ function ndLabel(factor:number):string {
 // The reel a VENICE records to is in its next clip name, such as B502C001. Its Reel Number menu setting can lag:
 // on real cameras it kept the old number after the cards moved to the next reel, until each camera next recorded.
 // So the clip name comes first, and the setting is only the fallback, for a camera with no clip name to report.
+// The letter between reel and clip is the camera's Camera Position setting (C, L or R), so B502R001 is reel 502 too.
 const reelMenu=reelProperty;
 export const clipNameProperty='Clip.Mediabox.ClipName';
 function reelFromClipName(raw:Record<string,any>):string {
   const value=raw[clipNameProperty],name=typeof value==='string'?value:value?.main;
-  const match=typeof name==='string'?/(\d{3})C\d{3}/.exec(name.replace(/\u0000/g,'')):null;
+  const match=typeof name==='string'?/(\d{3})[CLR]\d{3}/.exec(name.replace(/\u0000/g,'')):null;
   return match?String(Number(match[1])):'';
 }
 export const fieldProperties=(field:Field):string[]=>{

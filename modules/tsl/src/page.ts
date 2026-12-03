@@ -13,7 +13,10 @@ import {
 import type { TslDiscoveredDisplay, TslReceiver } from "./receiver.js";
 import {
   defaultSwitcherDocument,
+  DeviceNameSchema,
+  DeviceSettingsSchema,
   deviceIdentity,
+  listedAfter,
   ReceiverSettingsSchema,
   SWITCHER_DOCUMENT_ID,
   SwitcherDocumentSchema,
@@ -25,6 +28,7 @@ import {
   deleteDevice,
   readSwitcher,
   sendDevice,
+  type SwitcherDeviceSettings,
   type SwitcherReading,
 } from "./switcher/index.js";
 import {
@@ -47,6 +51,8 @@ export const PAGE_COMMANDS = [
   { id: "read-switcher", label: "Read the switcher" },
   { id: "send-switcher", label: "Send to the switcher" },
   { id: "delete-switcher", label: "Delete from the switcher" },
+  { id: "send-device", label: "Send a device to the switcher" },
+  { id: "delete-device", label: "Delete a device from the switcher" },
   { id: "routing-save", label: "Save the camera mappings" },
   { id: "routing-follow", label: "Follow tally, or stop" },
 ] as const;
@@ -651,7 +657,8 @@ export class TslPage {
           await this.withSwitcher(signal, async () => {
             const { value: document } = await this.document(signal);
             return this.contact(document.host, "read-switcher", () =>
-              this.switcher.readSwitcher({ ...switcherTarget(document.host), ...this.names(document), signal }),
+              // Every TSL device's settings, so each can be changed on the page.
+              this.switcher.readSwitcher({ ...switcherTarget(document.host), ...this.names(document), all: true, signal }),
             );
           }),
         );
@@ -689,6 +696,43 @@ export class TslPage {
                 deviceName: before.mine?.name ?? document.name,
                 signal,
               });
+            });
+          }),
+        );
+      }
+      case "send-device": {
+        // One of the switcher's TSL devices, as the page shows it. The operator chose where it sends,
+        // so any address is sent: one that isn't this computer feeds something else, as they meant.
+        const input = z
+          .object({ device: z.string().min(1).max(16), added: z.boolean().default(false), settings: DeviceSettingsSchema })
+          .parse(request.value);
+        return json(
+          await this.withSwitcher(signal, async () => {
+            const { value: document } = await this.document(signal);
+            return this.contact(document.host, "send-device", async () => {
+              const before = this.reading?.details ?? [];
+              const sent = await this.switcher.sendDevice({
+                ...switcherTarget(document.host),
+                settings: input.settings as SwitcherDeviceSettings,
+                // The name it has on the switcher, so a rename changes it rather than adding one.
+                deviceName: input.added ? input.settings.name : input.device,
+                adding: input.added,
+                signal,
+              });
+              return { ...sent, details: listedAfter(sent.devices, sent.mine, before) };
+            });
+          }),
+        );
+      }
+      case "delete-device": {
+        const { device } = z.object({ device: DeviceNameSchema }).parse(request.value);
+        return json(
+          await this.withSwitcher(signal, async () => {
+            const { value: document } = await this.document(signal);
+            return this.contact(document.host, "delete-device", async () => {
+              const before = this.reading?.details ?? [];
+              const after = await this.switcher.deleteDevice({ ...switcherTarget(document.host), deviceName: device, signal });
+              return { ...after, details: listedAfter(after.devices, null, before) };
             });
           }),
         );

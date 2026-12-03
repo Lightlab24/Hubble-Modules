@@ -5,9 +5,12 @@
 download, the five commands, trying your module in Hubble and sending it in for
 testing.
 
+**Something not working?** [Open an issue](https://github.com/Lightlab24/Hubble-Modules/issues/new/choose)
+and pick the form that fits: a module problem, a developer kit or API problem, an API
+request, or a problem with a guide.
+
 Official Hubble module source, reusable protocol packages, public author SDK and
-reviewed downloads live here. All 14 initial official modules, including Evertz
-Quartz, start at version **1.0.0**. Each module has its own version and release tag;
+reviewed downloads live here. Each module has its own version and release tag;
 Hubble application releases remain in [Hubble-Releases](https://github.com/Lightlab24/Hubble-Releases).
 
 Independent modules require Hubble 2.0 or a compatible newer host. Hubble 2.0

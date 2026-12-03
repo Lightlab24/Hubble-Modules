@@ -37,6 +37,12 @@ import {
 import { z } from "zod";
 import { routePublic, routerReadiness } from "./public-api.js";
 import {
+  createRoutesPublisher,
+  ROUTES_DATA_ID,
+  ROUTES_DATA_VERSION,
+  routesReport,
+} from "./route-report.js";
+import {
   RouterActionExecutor,
   type RossRouteGroupActionRuntimeContract,
   type RouterActionDefinition,
@@ -148,7 +154,8 @@ export function routerModule(
       let unsubscribeGroups = () => {};
       let unsubscribeFeedback = () => {};
       const driverSettings = { ...context.settings };
-      if (type === "blackmagic-videohub" || type === "aja-kumo")
+      // A blank size arrives as null; the driver reads a missing one as every address detected.
+      if (type !== "evertz-quartz")
         for (const field of ["sourceLimit", "destinationLimit"])
           if (driverSettings[field] === null) delete driverSettings[field];
       let started = false;
@@ -171,6 +178,28 @@ export function routerModule(
           }),
         );
       };
+      const ready = () => {
+        if (!connectionEnabled || context.scope.kind !== "connection")
+          return false;
+        const value = routerReadiness(manager, context.scope.connectionId) as {
+          ready?: unknown;
+        };
+        return value.ready === true;
+      };
+      // What is on this router's outputs, for a module that routes and checks (route-report.ts).
+      const routesPublisher = createRoutesPublisher((value) => {
+        if (!connectionEnabled) return;
+        void context.modules
+          ?.publish(ROUTES_DATA_ID, ROUTES_DATA_VERSION, value)
+          .catch((error) =>
+            context.log({
+              level: "error",
+              stage: "publish-routes",
+              message: String(error).slice(0, 500),
+            }),
+          );
+      }, ready);
+      let unsubscribeRoutes = () => {};
       const legacy = managedModule(
         type,
         (definition, context) => {
@@ -447,8 +476,23 @@ export function routerModule(
           unsubscribeGroups = groupController.runtime.subscribe(emitFeedback);
           unsubscribePublic = manager.subscribe(() => {
             publish();
+            routesPublisher.checkReady();
             emitFeedback();
           });
+          if (context.scope.kind === "connection" && manager.routeSource) {
+            try {
+              unsubscribeRoutes = manager.subscribeRouteState(
+                context.scope.connectionId,
+                (event) => {
+                  if (event.type === "reset" || event.type === "delta")
+                    routesPublisher.changed();
+                },
+              );
+            } catch {
+              // A connection the manager doesn't hold reports no routes.
+            }
+          }
+          routesPublisher.checkReady();
           unsubscribeFeedback =
             manager.subscribePrimaryRouteFeedback(emitFeedback);
           publish();
@@ -518,6 +562,18 @@ export function routerModule(
                   .nullable()
                   .parse(query.input ?? null),
               ),
+            );
+          if (
+            query.id === ROUTES_DATA_ID &&
+            query.version === ROUTES_DATA_VERSION &&
+            context.scope.kind === "connection"
+          )
+            return routesReport(
+              manager,
+              context.scope.connectionId,
+              ready(),
+              routesPublisher.revision(),
+              query.input,
             );
           if (
             query.id !== "router" ||
@@ -681,6 +737,8 @@ export function routerModule(
         async dispose() {
           started = false;
           feedbackPublisher.close();
+          routesPublisher.close();
+          unsubscribeRoutes();
           unsubscribeGroups();
           unsubscribePublic();
           unsubscribeFeedback();

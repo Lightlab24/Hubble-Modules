@@ -8,6 +8,7 @@ const expectedStatuses = {
   validate: "valid",
   pack: "valid",
   inspect: "valid",
+  report: "reported",
 };
 
 export function runKitCommand(tool, args, cwd) {

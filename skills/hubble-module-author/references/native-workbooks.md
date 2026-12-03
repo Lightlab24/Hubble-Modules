@@ -109,6 +109,39 @@ For actions edited through Matrix, retain untouched formula sources when saving
 other fields in the action/feedback editor. Explicitly editing a formula-backed
 field may replace its formula. Merely opening and saving the editor must not.
 
+## Cells that depend on other cells
+
+`fieldRules` on a table changes a cell from the other cells in its row: whether it can
+be edited, what it starts with, its choices and its limits. Require
+`module-workbook-field-rules-v1`.
+
+```ts
+fieldRules: [
+  { id: "routes-studio", dependencies: ["area"],
+    when: [{ field: "area", equals: "studio" }],
+    fields: { route: { choices: studioRoutes } } },
+  { id: "locked", dependencies: ["mode"],
+    when: [{ field: "mode", equals: "locked" }],
+    fields: { count: { availability: "read-only" } } },
+  { id: "no-name", dependencies: ["mode"],
+    when: [{ field: "mode", equals: "unavailable" }],
+    fields: { name: { availability: "unavailable", blank: true } } },
+],
+```
+
+- `when` lists conditions that must all hold. Each compares one field of the row with
+  `equals`; `negate: true` turns it round. `dependencies` names the fields the rule
+  reads, so Hubble knows when to look again.
+- `fields` says what changes: `availability` (`editable`, `read-only` or
+  `unavailable`), `blank` to show the cell empty, `default`, `choices`, `min` and `max`,
+  and `editor` (`text` or `color`).
+- Rules apply in the order they are declared, and a later one wins. Up to 64 rules.
+- A computed column or a `source: "state"` table stays read-only whatever a rule says.
+
+The same rules run in the grid, in validation and in the module: call
+`moduleWorkbookField(table, values, field)` in the backend instead of writing the
+conditions a second time. `examples/custom-spreadsheet` uses all three kinds.
+
 ## Formulas and calculations
 
 Supported functions are the same bounded set as Button Matrix: `SUM`, `MIN`,

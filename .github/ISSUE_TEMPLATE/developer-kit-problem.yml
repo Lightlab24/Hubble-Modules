@@ -1,0 +1,65 @@
+name: Developer kit or API problem
+description: The kit's tools, the SDK or Hubble's module API got in the way of a module you are building
+title: "Kit: "
+labels: ["bug", "developer-kit"]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Use this when a kit command fails or misleads, when the SDK rejects something the
+        guide says is valid, or when Hubble runs a valid module wrongly. If the API has no
+        way to do what your module needs, use **API request** instead.
+  - type: textarea
+    id: report
+    attributes:
+      label: Kit report
+      description: >-
+        From the kit folder run `node ./module-tool.mjs report ./your-module` and paste
+        everything it prints. Add `--url http://127.0.0.1:42838` to include the Hubble you
+        are testing on. On a kit too old to have `report`, paste the kit's `kit.json` and
+        the output of `node --version`.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where the problem is
+      options:
+        - A kit command (create, build, test, validate, pack, inspect, report)
+        - The SDK or manifest validation
+        - A shared control or spreadsheet control in a module page
+        - Hubble refusing or mis-running a module that validates
+        - An example or the starter project
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did
+      description: The exact command, or the smallest piece of manifest or code that shows it.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happened instead
+      description: Paste the full output, including anything printed as JSON.
+      render: text
+    validations:
+      required: true
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Before you send
+      options:
+        - label: I removed passwords, tokens, private addresses and unrelated workspace data.
+          required: true

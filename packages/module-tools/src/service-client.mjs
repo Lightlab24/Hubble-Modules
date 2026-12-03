@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-import { readFile, realpath } from "node:fs/promises";
-import { pathToFileURL } from "node:url";
+import { readFile } from "node:fs/promises";
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 
 // This source also ships bundled in the authoring kit; no checkout is needed there.
@@ -13,9 +14,19 @@ export async function moduleRequest(
     throw new Error(
       "Choose an explicit Hubble service origin with --url; no app or product profile is selected by default",
     );
-  const origin = new URL(url);
+  let origin;
+  try {
+    origin = new URL(url);
+  } catch {
+    throw new Error(
+      `"${url}" is not a web address. Give the Hubble service origin, such as http://127.0.0.1:42838`,
+    );
+  }
+  if (!["http:", "https:"].includes(origin.protocol))
+    throw new Error(
+      `"${url}" must start with http:// or https://, such as http://127.0.0.1:42838`,
+    );
   if (
-    !["http:", "https:"].includes(origin.protocol) ||
     origin.username ||
     origin.password ||
     origin.pathname !== "/" ||
@@ -28,13 +39,33 @@ export async function moduleRequest(
     const password = (await readFile(passwordFile, "utf8")).trimEnd();
     headers.Authorization = `Basic ${Buffer.from(`hubble:${password}`).toString("base64")}`;
   }
-  const response = await fetch(new URL("/api/session", origin), {
-    headers,
-    signal: AbortSignal.timeout(timeoutMs),
-    redirect: "error",
-  });
+  let response;
+  try {
+    response = await fetch(new URL("/api/session", origin), {
+      headers,
+      signal: AbortSignal.timeout(timeoutMs),
+      redirect: "error",
+    });
+  } catch (error) {
+    const cause = error?.cause;
+    const reason =
+      cause?.code ??
+      cause?.errors?.[0]?.code ??
+      cause?.message ??
+      (error?.name === "TimeoutError" ? "timed out" : "no answer");
+    throw new Error(
+      `Could not reach Hubble at ${origin.origin} (${reason}). Check that Hubble is running and that this is its address and port.`,
+      { cause: error },
+    );
+  }
+  if (response.status === 401)
+    throw new Error(
+      `Hubble at ${origin.origin} asks for a password. Put it in a file and pass --password-file <path>.`,
+    );
   if (!response.ok)
-    throw new Error(`Service session unavailable (${response.status})`);
+    throw new Error(
+      `Hubble at ${origin.origin} did not open a session (HTTP ${response.status}). Check that this address is Hubble's own page, not another service.`,
+    );
   const session = await response.json();
   if (typeof session.token !== "string")
     throw new Error("Invalid service session");
@@ -97,7 +128,11 @@ export async function moduleRequest(
         }
         if (message.kind === "result" && message.id === 1)
           finish(
-            message.ok ? null : new Error("Service rejected the request"),
+            message.ok
+              ? null
+              : new Error(
+                  `Hubble rejected the request${typeof message.error === "string" ? `: ${message.error}` : ""}. Run describe to see which operations this Hubble accepts.`,
+                ),
             message.value,
           );
       } catch {
@@ -105,23 +140,54 @@ export async function moduleRequest(
       }
     });
     socket.on("error", () =>
-      finish(new Error("Could not connect to the service")),
+      finish(
+        new Error(
+          `Could not open a connection to Hubble at ${origin.origin}. Check that Hubble is still running.`,
+        ),
+      ),
     );
     socket.on("close", () => {
       if (!done) finish(new Error("Service disconnected before the result"));
     });
   });
 }
+export function serviceHelp() {
+  return [
+    "Hubble service client",
+    "",
+    "Usage: node ./service-client.mjs --url <hubble-origin> [--password-file <path>] <operation>",
+    "",
+    "  describe                                   This Hubble's version, features and selected modules",
+    "  list                                       The module library and what each connection runs",
+    "  check-updates                              Ask the catalog for newer releases",
+    "  inspect <project-folder-or-file>           Read a build without running it",
+    "  import <project-folder-or-file>            Add a build to the library. Activates nothing",
+    "  link <workspace> <connection> <folder>     Run a connection from a project folder",
+    "  unlink <workspace> <connection>            Go back to the installed build",
+    "  reload <workspace> <connection>            Load the linked folder's current build",
+    "  logs <workspace> <connection>              What Hubble observed from the module",
+    "  reload-all <workspace>                     Reload every enabled module in a workspace",
+    "  cleanup                                    Remove builds nothing uses",
+    "  host-link | host-unlink | host-reload | host-logs | host-open-folder <workspace> <capability> [folder]",
+    "                                             The same, for a workspace module",
+    "  request <file.json>                        Send any operation, such as select or rollback",
+    "",
+    "The usual origin on the computer that runs Hubble is http://127.0.0.1:42838.",
+    "Workspace and connection IDs are in the describe and list results.",
+  ].join("\n");
+}
 export async function runServiceTool(args) {
+  if (args.length === 0 || args.some((item) => ["help", "--help", "-h"].includes(item)))
+    return { status: "help", text: serviceHelp() };
   const options = {};
   const values = [];
   for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--url") {
-      options.url = args[++i];
-      continue;
-    }
-    if (args[i] === "--password-file") {
-      options.passwordFile = args[++i];
+    if (args[i] === "--url" || args[i] === "--password-file") {
+      const value = args[++i];
+      if (value === undefined || value.startsWith("--"))
+        throw new Error(`${args[i - 1]} needs a value after it.`);
+      if (args[i - 1] === "--url") options.url = value;
+      else options.passwordFile = value;
       continue;
     }
     values.push(args[i]);
@@ -165,24 +231,37 @@ export async function runServiceTool(args) {
       connectionId: rest[1],
       path: rest[2],
     };
-  else
-    throw new Error(
-      "Usage: service-client.mjs --url ORIGIN [--password-file PATH] describe|list|check-updates|inspect PATH|import PATH|reload WORKSPACE CONNECTION|reload-all WORKSPACE|logs WORKSPACE CONNECTION|link WORKSPACE CONNECTION PATH|unlink WORKSPACE CONNECTION|host-reload WORKSPACE CAPABILITY|host-logs WORKSPACE CAPABILITY|host-link WORKSPACE CAPABILITY PATH|host-unlink WORKSPACE CAPABILITY|request JSON_FILE",
-    );
+  else throw new Error(serviceHelp());
   return moduleRequest(request, options);
 }
-const invokedPath = process.argv[1]
-  ? await realpath(process.argv[1]).catch(() => null)
-  : null;
-if (invokedPath && import.meta.url === pathToFileURL(invokedPath).href) {
+/** Whether this file is the program being run, through any symlink or Node option. */
+function invokedDirectly() {
+  if (!process.argv[1]) return false;
+  try {
+    return (
+      realpathSync(process.argv[1]) ===
+      realpathSync(fileURLToPath(import.meta.url))
+    );
+  } catch {
+    return false;
+  }
+}
+if (invokedDirectly()) {
+  const plain = process.stderr.isTTY === true;
   runServiceTool(process.argv.slice(2)).then(
     (result) => {
-      console.log(JSON.stringify(result, null, 2));
-      if (result.status === "error") process.exitCode = 1;
+      if (result?.status === "help") {
+        console.log(result.text);
+        return;
+      }
+      console.log(JSON.stringify(result ?? null, null, 2));
+      if (result?.status === "error") process.exitCode = 1;
     },
     (error) => {
       console.error(
-        JSON.stringify({ status: "error", message: error.message }),
+        plain
+          ? error.message
+          : JSON.stringify({ status: "error", message: error.message }),
       );
       process.exitCode = 1;
     },

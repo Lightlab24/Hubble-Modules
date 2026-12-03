@@ -244,10 +244,48 @@ afterEach(() => {
   for (const manager of managers.splice(0)) manager.stop()
 })
 
+/** Makes the fake report its size, as a real Ultrix does once its lists are read. */
+function reportRouterSize(
+  client: FakeClient,
+  size: {
+    readonly sources: number
+    readonly destinations: number
+    readonly loadedSources?: number
+    readonly loadedDestinations?: number
+  },
+): void {
+  const sourceCount = size.loadedSources ?? size.sources
+  const destinationCount = size.loadedDestinations ?? size.destinations
+  client.value = {
+    ...client.value,
+    catalogRevision: client.value.catalogRevision + 1,
+    sources: Object.freeze(
+      Array.from({ length: sourceCount }, (_, index) => ({
+        address: index + 1,
+        label: `SRC ${String(index + 1)}`,
+        description: null,
+      })),
+    ),
+    destinations: Object.freeze(
+      Array.from({ length: destinationCount }, (_, index) => ({
+        address: index + 1,
+        label: `DST ${String(index + 1)}`,
+        description: null,
+      })),
+    ),
+    detectedSourceCount: size.sources,
+    detectedDestinationCount: size.destinations,
+    sourceCount,
+    destinationCount,
+  }
+}
+
 async function readyManager(
   connection = definition(),
+  prepare: (client: FakeClient) => void = () => undefined,
 ): Promise<{ readonly client: FakeClient; readonly manager: RossUltrixOgpConnectionManager }> {
   const client = new FakeClient()
+  prepare(client)
   const manager = new RossUltrixOgpConnectionManager(() => client)
   managers.push(manager)
   manager.reconcile([connection])
@@ -453,6 +491,110 @@ describe('RossUltrixOgpConnectionManager', () => {
       knownSourceCount: 152,
       knownDestinationCount: 152,
     })
+  })
+
+  it('loads every source and destination the router reports when the sizes are blank', async () => {
+    const blank = definition({ sourceLimit: undefined, destinationLimit: undefined })
+    expect(blank.sourceLimit).toBeUndefined()
+    expect(blank.destinationLimit).toBeUndefined()
+    const { client, manager } = await readyManager(blank, (fake) => {
+      reportRouterSize(fake, { sources: 2_998, destinations: 487 })
+    })
+    const snapshot = manager.snapshots()[0]
+
+    expect(snapshot).toMatchObject({
+      phase: 'connected',
+      detectedSourceCount: 2_998,
+      detectedDestinationCount: 487,
+      effectiveSourceCount: 2_998,
+      effectiveDestinationCount: 487,
+    })
+    expect(snapshot?.sourceCatalog).toHaveLength(2_998)
+    expect(snapshot?.destinationCatalog).toHaveLength(487)
+    expect(manager.routeState(CONNECTION_ID)).toMatchObject({
+      phase: 'ready',
+      knownSourceCount: 2_998,
+      knownDestinationCount: 487,
+    })
+
+    // The last virtual source routes to the last destination, and one past the end is refused.
+    await manager.directRoute({
+      connectionId: CONNECTION_ID,
+      source: 2_998,
+      destination: 487,
+      levels: [1],
+    })
+    expect(client.setCrosspoint).toHaveBeenCalledWith({
+      source: 2_998,
+      destination: 487,
+      levels: [1],
+    })
+    expect(manager.snapshots()[0]?.routes.routes.get(487)?.get(1)).toBe(2_998)
+    await expect(manager.selectSource(CONNECTION_ID, 2_999)).rejects.toThrow(/1 to 2998/u)
+    expect(() => manager.selectDestination(CONNECTION_ID, 488)).toThrow(/1 to 487/u)
+  })
+
+  it('uses the size of the router when the sizes set are larger than it has', async () => {
+    const { manager } = await readyManager(
+      definition({ sourceLimit: 5_000, destinationLimit: 65_536 }),
+      (fake) => {
+        reportRouterSize(fake, { sources: 300, destinations: 40 })
+      },
+    )
+    const snapshot = manager.snapshots()[0]
+    expect(snapshot).toMatchObject({
+      phase: 'connected',
+      lastError: null,
+      effectiveSourceCount: 300,
+      effectiveDestinationCount: 40,
+    })
+    expect(snapshot?.sourceCatalog).toHaveLength(300)
+    expect(snapshot?.destinationCatalog).toHaveLength(40)
+    await expect(manager.selectSource(CONNECTION_ID, 301)).rejects.toThrow(/1 to 300/u)
+    await expect(manager.selectSource(CONNECTION_ID, 300)).resolves.toBeUndefined()
+  })
+
+  it('keeps to smaller sizes and reports how many the router has beside them', async () => {
+    const { manager } = await readyManager(
+      definition({ sourceLimit: 152, destinationLimit: 72 }),
+      (fake) => {
+        reportRouterSize(fake, {
+          sources: 2_998,
+          destinations: 487,
+          loadedSources: 152,
+          loadedDestinations: 72,
+        })
+      },
+    )
+    expect(manager.snapshots()[0]).toMatchObject({
+      detectedSourceCount: 2_998,
+      detectedDestinationCount: 487,
+      effectiveSourceCount: 152,
+      effectiveDestinationCount: 72,
+    })
+    expect(manager.snapshots()[0]?.sourceCatalog).toHaveLength(152)
+    await expect(manager.selectSource(CONNECTION_ID, 153)).rejects.toThrow(/1 to 152/u)
+  })
+
+  it('follows the router when a name refresh finds more sources and destinations', async () => {
+    const { client, manager } = await readyManager(
+      definition({ sourceLimit: undefined, destinationLimit: undefined }),
+      (fake) => {
+        reportRouterSize(fake, { sources: 152, destinations: 152 })
+      },
+    )
+    await expect(manager.selectSource(CONNECTION_ID, 200)).rejects.toThrow(/1 to 152/u)
+    client.refreshNames.mockImplementationOnce(() => {
+      reportRouterSize(client, { sources: 400, destinations: 200 })
+      return Promise.resolve()
+    })
+    await manager.refreshNames(CONNECTION_ID)
+    expect(manager.snapshots()[0]).toMatchObject({
+      effectiveSourceCount: 400,
+      effectiveDestinationCount: 200,
+    })
+    expect(manager.snapshots()[0]?.sourceCatalog).toHaveLength(400)
+    await expect(manager.selectSource(CONNECTION_ID, 400)).resolves.toBeUndefined()
   })
 
   it('does not attribute router-wide take errors to the Hubble connection', async () => {

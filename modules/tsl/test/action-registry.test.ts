@@ -31,6 +31,8 @@ it("connects to routers and other receivers, with only their control actions all
   expect(manifest.exchange?.peers).toEqual([
     // Routing on tally is this module's own since TALLY Switch was merged in: routers, not Follow.
     { data: "router", version: 1, actions: ["route"] },
+    // What routers have on their outputs, to show whether a route was made: read only.
+    { data: "routes", version: 1, actions: [] },
     { data: "matrix-columns", version: 1, actions: ["set-column-indication"] },
   ]);
 });

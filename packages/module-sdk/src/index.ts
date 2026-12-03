@@ -56,6 +56,7 @@ import type { ModuleHostServices } from "./host-services.js";
 import type { ModuleSavedActions } from "./saved-actions.js";
 import type { ModuleChoiceQuery, ModuleChoicePage } from "./choices.js";
 export * from "./compatibility.js";
+export * from "./host-features.js";
 export * from "./release-metadata.js";
 
 /** API 1: qualified with the HTTP Requests and DIT Browse external pilots. */
@@ -104,6 +105,7 @@ import {
   ModuleFieldsSchema as FieldsSchema,
   moduleFieldsRequireV2,
   moduleFieldsAllowEmptyNumbers,
+  moduleFieldsUseBlankNumbers,
   moduleFieldsUseSliders,
   moduleFieldsUseControls,
   moduleFieldDefault,
@@ -893,6 +895,28 @@ export const ModuleManifestSchema = z
         path: ["host"],
         message: "Slider fields require module-sliders-v1",
       });
+    if (
+      fieldSets.some(moduleFieldsUseBlankNumbers) &&
+      !features.includes("module-number-blank-v1")
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["host"],
+        message:
+          "A number field that says what empty means requires module-number-blank-v1",
+      });
+    // Rejected rather than ignored: these are Matrix cells, which have no box to leave empty.
+    if (
+      [...manifest.actions, ...manifest.feedback].some(({ fields }) =>
+        moduleFieldsUseBlankNumbers(fields),
+      )
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["host"],
+        message:
+          "A number field cannot say what empty means in action or feedback fields",
+      });
     // Rejected rather than ignored: these are Matrix cells, which edit as typed numbers.
     if (
       [...manifest.actions, ...manifest.feedback].some(({ fields }) =>
@@ -1176,6 +1200,16 @@ export const ModuleManifestSchema = z
                 });
             }
           }
+          if (
+            section.type === "table" &&
+            moduleFieldsUseBlankNumbers(section.columns)
+          )
+            ctx.addIssue({
+              code: "custom",
+              path,
+              message:
+                "A number field cannot say what empty means in table columns",
+            });
           // Rejected rather than ignored: table cells would still edit as typed numbers.
           if (
             section.type === "table" &&

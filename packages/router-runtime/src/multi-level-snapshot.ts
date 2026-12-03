@@ -6,6 +6,11 @@ import {
 import type { ManagedRouterConnectionSnapshot } from '@hubble/router-runtime/connection-contract'
 import type { Swp08ConnectionPhase, Swp08Crosspoint, Swp08RouteMapSnapshot } from './models.js'
 import {
+  destinationMaximum,
+  sourceMaximum,
+  type MultiLevelAddressRange,
+} from './multi-level-limits.js'
+import {
   type ManagedEntry,
   type MultiLevelRouterConnectionDefinition,
 } from './multi-level-types.js'
@@ -28,6 +33,10 @@ export function managedSnapshot(entry: ManagedEntry): ManagedRouterConnectionSna
     routes: entry.routes,
     sourceCatalog: entry.sourceCatalog,
     destinationCatalog: entry.destinationCatalog,
+    detectedSourceCount: entry.detectedSourceCount,
+    detectedDestinationCount: entry.detectedDestinationCount,
+    effectiveSourceCount: entry.effectiveSourceCount,
+    effectiveDestinationCount: entry.effectiveDestinationCount,
     lastError: entry.lastError,
   })
 }
@@ -39,16 +48,19 @@ export function mapPhase(phase: UltrixOgpConnectionPhase): Swp08ConnectionPhase 
 }
 
 export function boundedCrosspoints(
-  definition: MultiLevelRouterConnectionDefinition,
+  range: MultiLevelAddressRange,
   snapshot: UltrixOgpSnapshot,
 ): readonly Swp08Crosspoint[] {
+  const { definition } = range
+  const sources = sourceMaximum(range)
+  const destinations = destinationMaximum(range)
   const result: Swp08Crosspoint[] = []
   for (const { destination, level, source } of snapshot.routes) {
     if (
       source === null ||
-      !validAddress(destination, definition.destinationLimit) ||
+      !validAddress(destination, destinations) ||
       !validAddress(level, definition.levels) ||
-      !validAddress(source, definition.sourceLimit)
+      !validAddress(source, sources)
     ) {
       continue
     }
@@ -59,16 +71,19 @@ export function boundedCrosspoints(
 }
 
 export function boundedRouteSnapshot(
-  definition: MultiLevelRouterConnectionDefinition,
+  range: MultiLevelAddressRange,
   snapshot: UltrixOgpSnapshot,
 ): Swp08RouteMapSnapshot {
+  const { definition } = range
+  const sources = sourceMaximum(range)
+  const destinations = destinationMaximum(range)
   const routes = new Map<number, ReadonlyMap<number, number>>()
   for (const { destination, level, source } of snapshot.routes) {
     if (
       source === null ||
-      !validAddress(destination, definition.destinationLimit) ||
+      !validAddress(destination, destinations) ||
       !validAddress(level, definition.levels) ||
-      !validAddress(source, definition.sourceLimit)
+      !validAddress(source, sources)
     ) {
       continue
     }
@@ -89,8 +104,8 @@ export function emptyRouteSnapshot(): Swp08RouteMapSnapshot {
 export function representableCrosspoint(entry: ManagedEntry, crosspoint: OgpCrosspoint): boolean {
   return (
     crosspoint.source !== null &&
-    validAddress(crosspoint.source, entry.definition.sourceLimit) &&
-    validAddress(crosspoint.destination, entry.definition.destinationLimit) &&
+    validAddress(crosspoint.source, sourceMaximum(entry)) &&
+    validAddress(crosspoint.destination, destinationMaximum(entry)) &&
     validAddress(crosspoint.level, entry.definition.levels)
   )
 }

@@ -1,6 +1,6 @@
 # TSL Tally
 
-Official module `hubble-tsl`, version **1.6.2**, using stable Hubble module API **1**.
+Official module `hubble-tsl`, version **1.7.0**, using stable Hubble module API **1**.
 It receives TSL UMD 3.1 and 5.0 tally over UDP or TCP, shows what a switcher sends, routes a
 router on tally (what TALLY Switch did, merged in at 1.4.0), feeds Button Matrix tally
 feedback, and can set a Ross Carbonite switcher to send its tally to this computer.
@@ -34,25 +34,49 @@ held before the merge, so Hubble's older Tally Switch page stays hidden.
   Redo of a Delete leaves numbers alone too. Undo selects what it put back and saves it like
   any other edit. There are no Undo or Redo buttons. Button Matrix "TALLY Switch follow"
   actions now drive this module's own Follow.
+  **Router shows** (next release) says whether the router really made the route, not only that the
+  router module took it: it reads what each router reports on the outputs the cameras use (router
+  `routes` v1: a change signal, then a query for just those outputs; Ross 1.4.2, Videohub 1.2.3,
+  KUMO 1.2.3, Quartz 1.2.2 and later). The camera on air reads "✓ Routed · source N" once the
+  router shows its source, "Waiting for the router" for up to 3 seconds after its route was sent,
+  then "✗ Not routed · shows source N", and red at once if the router later shows another source.
+  Other cameras say what their output has ("Output 2 has Camera 8", or "On output 2 · not on air"
+  with a bar beside the name of the camera the output really has). An older router module reads
+  "Router doesn't report routes". The toolbar names the worst problem and the line under the sheet
+  the newest route and what the router made of it. It only reads: nothing is ever sent again.
 - **Setup** holds every setting of the link in one place:
   - **This computer** is the receiver. These are the module's own settings; the page saves
     them through Hubble (`settings` on the custom section, `module-frontend-settings-v1`),
-    which restarts the listener. The page stays open meanwhile (`restart: "keep-open"`,
+    which restarts the listener. A Hubble that leaves page-owned settings to the page shows
+    none of them in Module Connections, only a way to this page; from 1.6.3 the module has
+    no other settings (the dead "TALLY Switch module" choice is gone). The page stays open meanwhile (`restart: "keep-open"`,
     `module-frontend-restart-v1`): it then reads everything again and redraws in place,
     leaving the box in use alone. A change made during the restart is saved next. The open
     tab and the last switcher reading are kept in the runtime directory, so they are still
     there after Hubble itself restarts.
-  - **TSL devices on the switcher** lists the switcher's TSL UMD devices. Clicking one makes
-    it the device the page edits: what its list line says shows at once, and the rest is read
-    from its form. **New device** starts one the switcher doesn't have yet, named HUBBLE (or
-    HUBBLE2 and on), sending what this computer listens for.
-  - **Ross switcher** is that device, as the switcher has it, with the page's changes on top:
-    TSL version, transport, port, Send to, name and options. A change not sent yet turns its
-    label amber. The setup is saved in the `switcher` document, with the workspace, and
-    reaches the switcher only on **Send to switcher**. `device` there is the name the device
-    has on the switcher, so a new name is a rename of that device, not another device. A
-    setup saved before 1.3.1 has no version, transport or port of its own: its device sends
-    what this computer listens for, as it did then.
+  - **TSL devices on the switcher** lists every TSL UMD device the switcher has (from 1.7.0):
+    slot, name, TSL version, transport, port, Send to, enabled, and what is waiting to be sent.
+    Read switcher reads each device's form one after another, so each can be changed in place.
+    **Send to** takes any IPv4 address the operator types, and offers where the device sends now
+    and this computer's addresses (the page's own list, under the box, over the page). A device
+    pointed at an address that isn't this computer is sent there as it is: the line under the
+    settings says its tally won't reach Hubble. **Add device** starts a new one named HUBBLE (or
+    HUBBLE2 and on), sending what this computer listens for to this computer; it is added when
+    sent, and refused if the switcher already has a device by that name.
+  - **Device settings** shows the picked device's other settings (address offset, brightness,
+    screen and the switches; the TSL 5.0 ones off for TSL 3.1). Each window picks its own device.
+  - What is changed and not sent is kept per device in the `switcher` document's `edits`, by the
+    name the device has on the switcher (or a new device's own key), with the workspace: every
+    window shows it, and Read switcher shows it against what the switcher has now. A value put
+    back to the switcher's own is no change. A setting not sent turns its box amber, and the
+    device's line says Not sent, New · not sent, or Feeds Hubble for one sending here.
+    **Send N devices to switcher** sends each changed device in turn (`send-device`), one
+    request each, so a device the switcher refuses stays unsent with its reason and the others
+    still go. **Undo changes** drops every change not sent, after asking. **Delete** deletes the
+    picked device from the switcher (`delete-device`), after asking, or drops a new one never
+    sent. A setup saved before 1.7.0 has no `edits` and loads as it was; its single-device fields
+    (`device`, `name`, `sendTo` and the rest) are kept, and `device` still names the device that
+    feeds Hubble when none sends to this computer.
   - **Match switcher** sets this computer's TSL version, transport and port (and Listen on,
     when that is another address) to what the device sends, as last read from the switcher.
     It is offered only for a device that sends to this computer: one that sends elsewhere is
@@ -61,8 +85,8 @@ held before the merge, so Hubble's older Tally Switch page stays hidden.
     computer's address on the switcher's network, and gives both fixes: point the device here,
     or give this computer the address the device sends to. A save never runs beside a switcher
     request, because the restart would cut the request short.
-  - Changing a device that sends somewhere else asks first. It may keep sending there; any
-    other Send to must be one of this computer's addresses.
+  - Changes to the devices from two windows both land: they are saved as changes to single
+    settings of single devices (`src/changes.ts`), never as the whole list.
 
 ## Open in several windows
 
@@ -134,8 +158,8 @@ renaming one, have run only against the pretend switcher in `test/fixtures`.
   name. Every other device must read back unchanged.
 - It does nothing while someone has the form open in DashBoard.
 - Every field is read back before Save; a mismatch cancels the edit.
-- The page reaches the switcher only when the operator presses Read switcher, Send to
-  switcher or Delete from switcher. Opening the page never does.
+- The page reaches the switcher only when the operator presses Read switcher, Send or
+  Delete. Opening the page never does.
 
 ## Source ownership
 

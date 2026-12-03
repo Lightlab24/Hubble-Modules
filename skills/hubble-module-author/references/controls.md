@@ -53,6 +53,36 @@ settings: [
   the first frames of each minute except every tenth. An optional field may be empty.
   The same check is exported as `moduleTimecodeIssue` from `@hubble/module-sdk/timecode`.
 
+## An empty number box that means something
+
+A `number` field can say what its empty box reads with `blank`. Hubble shows the label in grey
+while the box is empty. Use it for a limit, so the operator sees `Max` and not a number such
+as 65536.
+
+```ts
+settings: [
+  // A required number: the empty box is how Hubble draws 65536, and emptying it saves 65536.
+  { id: "sourceLimit", label: "Sources to load", type: "number", required: true,
+    default: 65536, min: 1, max: 65536, integer: true,
+    blank: { value: 65536, label: "Max" },
+    description: "Blank uses every source the router has" },
+  // An optional number: emptying it saves no value, and the label names what that does.
+  { id: "outputLimit", label: "Outputs to load", type: "number", required: false,
+    default: null, min: 1, max: 64, blank: { label: "Max" } },
+],
+```
+
+- Requires `module-number-blank-v1`. A Hubble without it refuses the package, so keep
+  the field a plain number in a version meant for older Hubbles.
+- A field with a numeric `default` needs `value`, a number the field allows. A field whose
+  `default` is `null` takes no `value`. `label` is at most 40 characters.
+- Hubble never refuses a number typed into such a box. One above `max` is used as `max`,
+  and one below `min` as `min`; the box shows what is used once the operator leaves it.
+- For forms: settings, column settings and a page's controls. Not for action or feedback
+  fields or table columns, which are grid cells, and not with `slider` or `stepper`.
+- With `value`, the saved value stays a number, so the module reads it as it always did
+  and nothing needs migrating.
+
 The stored value is the field's plain type, so adding an option to an existing field
 needs no data migration. Hubble shows each change at once and calls the owning form
 once per flip, press or valid entry. A control on a setting saves like any other

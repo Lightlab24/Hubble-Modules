@@ -9,21 +9,26 @@ use both approaches in the same view.
 
 ## Visual baseline
 
-These are the dark theme values used by the Patch Sheet reference. Keep the
-states visually distinct if your view uses a different theme.
+Take every colour and size from [Hubble's look](theme.md) by name, with the value below
+as the fallback, as in `var(--hubble-sheet, #111)`. Never write a value on its own: a
+page that does stops matching when Hubble's look changes.
 
-| Element or state              | Reference presentation                                                                                                 |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Grid                          | `#111` surface, `#dedede` text, 13 px system font, 1 px `#3b3b3b` cell dividers                                        |
-| Column header                 | `#222` surface. Keep column names legible and aligned with their cells.                                                |
-| Read-only or unavailable cell | `#999` text and a programmatically exposed read-only state.                                                            |
-| Selected range                | Translucent `#cecece` fill at 12% with a 1 px inset outline.                                                           |
-| Active cell                   | A 2 px inset outline. During text editing, use a single `#6aa9ff` editor border as the focus indicator.                |
-| Invalid draft                 | Keep the typed value visible. Use `#342021` behind `#f2aaa5` text, a corner marker, and an accessible error message.   |
-| Color cell                    | Paint the whole cell with the selected color. Give its hex label and selection outline contrasting colors.             |
-| Fill handle and preview       | Use an 8 px square at the range corner and a dashed outline for the pending fill area.                                 |
-| Columns popup                 | Use checkmarks for visibility, grip handles and arrow buttons for ordering. Labels should be legible and unselectable. |
-| Horizontal scroll             | Keep a thin, dark scrollbar visible when the grid overflows.                                                           |
+| Element or state              | Presentation                                                                                                                            |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Grid                          | `--hubble-sheet` (`#111`) surface, `--hubble-text` (`#dedede`) at `--hubble-text-size`, 1 px `--hubble-sheet-line` (`#3b3b3b`) dividers |
+| Column header                 | `--hubble-sheet-header` (`#222`) surface. Keep column names legible and aligned with their cells.                                       |
+| Read-only or unavailable cell | `--hubble-text-secondary` text and a programmatically exposed read-only state.                                                          |
+| Selected range                | Translucent `#cecece` fill at 12% with a 1 px inset outline.                                                                            |
+| Active cell                   | A 2 px inset outline in `--hubble-focus`. During text editing, use a single `#6aa9ff` editor border as the focus indicator.             |
+| Invalid draft                 | Keep the typed value visible. Use `#342021` behind `#f2aaa5` text, a corner marker, and an accessible error message.                    |
+| Color cell                    | Paint the whole cell with the selected color. Give its hex label and selection outline contrasting colors.                              |
+| Fill handle and preview       | Use an 8 px square at the range corner and a dashed outline for the pending fill area.                                                  |
+| Columns popup                 | Use checkmarks for visibility, grip handles and arrow buttons for ordering. Labels should be legible and unselectable.                  |
+| Horizontal scroll             | Keep a thin scrollbar in `--hubble-line-strong` on `--hubble-sheet` visible when the grid overflows.                                    |
+
+The selection, invalid-draft and editing colours have no name yet, so those values are
+written as they are. The rest of the page around the sheet follows
+[the module page layout](page-layout.md).
 
 Use stable column widths. A collapsed column group shows its configured summary
 fields and a **+** control. Expanding it reveals additional fields to the right

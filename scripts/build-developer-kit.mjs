@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { ModuleVersionSchema } from "../packages/module-sdk/dist/index.js";
 import { runKitCommand } from "./kit-self-test.mjs";
+import { brokenLinks, markdownUnder } from "./markdown-links.mjs";
 const root = path.resolve(import.meta.dirname, "..");
 const require = createRequire(
   path.join(root, "packages/module-tools/package.json"),
@@ -46,6 +47,7 @@ const examples = [
   "native-menu",
   "custom-canvas",
   "full-page",
+  "module-page",
   "custom-spreadsheet",
   "custom-slider",
   "custom-controls",
@@ -71,19 +73,19 @@ try {
     path.join(root, "docs/developer-kit.md"),
     "utf8",
   );
-  await writeFile(
-    path.join(kit, "README.md"),
-    readme
+  // The kit's README and its copy of the sidebar pages guide sit at the kit's root,
+  // beside docs/ and skills/ rather than inside docs/, so their links move with them.
+  const atKitRoot = (text) =>
+    text
       .replaceAll("](../skills/", "](skills/")
-      // The kit's README sits at its root, beside docs/ rather than in it.
-      .replaceAll("](getting-started.md)", "](docs/getting-started.md)"),
-  );
+      .replaceAll(/\]\((?!\.\.?\/|[a-z][a-z0-9+.-]*:|#|skills\/|docs\/)([^)\s]+\.md(?:#[^)\s]*)?)\)/giu, "](docs/$1)");
+  await writeFile(path.join(kit, "README.md"), atKitRoot(readme));
   await cp(path.join(root, "docs"), path.join(kit, "docs"), {
     recursive: true,
   });
-  await cp(
-    path.join(root, "docs/sidebar-pages.md"),
+  await writeFile(
     path.join(kit, "sidebar-pages.md"),
+    atKitRoot(await readFile(path.join(root, "docs/sidebar-pages.md"), "utf8")),
   );
   for (const example of examples) {
     await cp(
@@ -157,6 +159,22 @@ try {
     "skills/hubble-module-author/references/spreadsheet-styling.md",
     "skills/hubble-module-author/references/naming.md",
     "skills/hubble-module-author/references/theme.md",
+    "skills/hubble-module-author/references/host-features.md",
+    "skills/hubble-module-author/references/page-layout.md",
+    "skills/hubble-module-author/references/declared-pages.md",
+    "skills/hubble-module-author/references/prompts-and-alerts.md",
+    "sdk/src/host-features.ts",
+    "sdk/dist/host-features.d.ts",
+    "docs/getting-started.md",
+    "docs/kit-history.md",
+    "examples/module-page/README.md",
+    "examples/module-page/src/manifest.ts",
+    "examples/module-page/src/index.ts",
+    "examples/module-page/src/devices.ts",
+    "examples/module-page/src/frontend.ts",
+    "examples/module-page/src/frontend.css",
+    "examples/module-page/test/module.test.ts",
+    "examples/module-page/ui/index.html",
     "examples/custom-canvas/src/manifest.ts",
     "examples/custom-canvas/src/index.ts",
     "examples/custom-canvas/src/frontend.ts",
@@ -252,6 +270,56 @@ try {
       2,
     ) + "\n",
   );
+  // A link that leads nowhere in the unpacked kit is a dead end for whoever follows it.
+  const dead = {};
+  for (const file of [
+    path.join(kit, "README.md"),
+    path.join(kit, "sidebar-pages.md"),
+    ...(await markdownUnder(path.join(kit, "docs"))),
+    ...(await markdownUnder(path.join(kit, "skills"))),
+    ...(await markdownUnder(path.join(kit, "examples"))),
+    ...(await markdownUnder(path.join(kit, "templates"))),
+  ]) {
+    const links = await brokenLinks(file);
+    if (links.length > 0) dead[path.relative(kit, file)] = links;
+  }
+  if (Object.keys(dead).length > 0)
+    throw new Error(
+      `Developer kit has links that lead nowhere: ${JSON.stringify(dead, null, 2)}`,
+    );
+  // The connector an AI tool starts has to answer from inside the packed kit.
+  const hello = execFileSync(
+    process.execPath,
+    [path.join(kit, "mcp-server.mjs")],
+    {
+      cwd: temporary,
+      timeout: 30_000,
+      encoding: "utf8",
+      input:
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: { protocolVersion: "2025-06-18", capabilities: {} },
+        }) +
+        "\n" +
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/call",
+          params: { name: "read_guide", arguments: {} },
+        }) +
+        "\n",
+    },
+  )
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  if (
+    hello[0]?.result?.serverInfo?.name !== "hubble-modules" ||
+    !hello[1]?.result?.content?.[0]?.text?.includes("hubble-module-author")
+  )
+    throw new Error("Developer kit connector did not start or cannot read its skill");
   const project = path.join(temporary, "standalone-check");
   for (const args of [
     ["create", project, "kit-self-test"],
@@ -260,6 +328,7 @@ try {
     ["validate", project],
     ["pack", project, path.join(temporary, "test.hubble-module")],
     ["inspect", path.join(temporary, "test.hubble-module")],
+    ["report", project, "--json"],
   ])
     runKitCommand(path.join(kit, "module-tool.mjs"), args, temporary);
   for (const example of examples)

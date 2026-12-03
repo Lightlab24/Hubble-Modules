@@ -89,8 +89,11 @@ inputs, buttons and other editing controls retain their own input behavior.
   Columns default to `copy`; `series` extends a consistent difference between
   seeds, including signed numbers, decimals, numbered names with padding, and
   IPv4 addresses with octet carry. With no consistent difference, the seed
-  pattern repeats. Choice targets always copy IDs. A skipped target still
-  counts toward the series distance. IPv4 values outside the address space are
+  pattern repeats. Choice targets copy IDs, except whole-number IDs in a
+  `series` column on a Hubble with `module-spreadsheet-choice-series-v1`, such
+  as a router's source numbers: − and + count those, and a count that isn't one
+  of the target's choices leaves that cell alone. An older Hubble copies them.
+  A skipped target still counts toward the series distance. IPv4 values outside the address space are
   skipped. The seeds and filled cells remain selected after the drop, with the
   handle at the corner of the extended range.
 - Paste and fill skip unavailable, read-only, out-of-grid and unchanged

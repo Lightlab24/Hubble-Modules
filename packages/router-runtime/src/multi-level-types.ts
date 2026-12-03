@@ -82,6 +82,12 @@ export interface ManagedEntry {
   routes: Swp08RouteMapSnapshot
   sourceCatalog: Swp08NameCatalogSnapshot['sources']
   destinationCatalog: Swp08NameCatalogSnapshot['destinations']
+  /** How many the router reports. Null for a router that does not say, or before it connects. */
+  detectedSourceCount: number | null
+  detectedDestinationCount: number | null
+  /** How many are loaded. Null until the router has said; the setting stands in until then. */
+  effectiveSourceCount: number | null
+  effectiveDestinationCount: number | null
   lastError: string | null
   transportEpoch: number
   pendingLegacyRoutes: number

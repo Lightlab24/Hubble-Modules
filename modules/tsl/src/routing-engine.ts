@@ -55,9 +55,44 @@ export type Route = {
   destination: number;
   level: number;
 };
+/**
+ * What a router reports on its outputs (its `routes` v1), as this module last read it: whether
+ * it reports routes at all, whether it is connected, and the source on each output and level
+ * asked (`routeKey`), null when it reports none. A router that hasn't answered yet has no entry.
+ */
+export type RouteReport =
+  | { readonly reports: false }
+  | {
+      readonly reports: true;
+      readonly ready: boolean;
+      readonly sources: ReadonlyMap<string, number | null>;
+    };
+export const routeKey = (destination: number, level: number): string =>
+  `${destination}:${level}`;
+/** How long a sent route may go unconfirmed before the camera reads as not routed. */
+export const CONFIRM_MS = 3000;
+/** "Router shows": green made, amber waiting or off air on the output, red not made. */
+export type RouterTone = "ok" | "wait" | "bad" | "idle";
+/** A route this module sent, for the camera it was for. */
+export interface SentRoute {
+  readonly rowId: string;
+  readonly source: number;
+  readonly destination: number;
+  readonly level: number;
+  readonly at: number;
+  failed: boolean;
+}
 export type RowStatus = {
   id: string;
-  values: { status: string; program: string };
+  values: {
+    status: string;
+    program: string;
+    /** What the router has on this camera's output, in words. */
+    router: string;
+    routerTone: RouterTone;
+    /** The router has this camera's source on its output now. */
+    onOutput: boolean;
+  };
 };
 export function program(
   tally: Tally | undefined,
@@ -110,12 +145,22 @@ export class RoutingEngine {
   private readonly inFlight = new Set<string>();
   private closed = false;
   private generation = 0;
+  /** Each router's report of its outputs, by router binding. */
+  readonly reports = new Map<string, RouteReport>();
+  /** The last route sent for each output, by the same key as decisions. */
+  readonly sent = new Map<string, SentRoute>();
+  /** The newest route sent, for the line under the sheet. */
+  lastSent: SentRoute | null = null;
+  /** The worst routing problem now, in words, or "". */
+  problem = "";
+  private confirmTimer: ReturnType<typeof setTimeout> | undefined;
   statuses: RowStatus[] = [];
   constructor(
     readonly rows: Mapping[],
     public following: boolean,
     private readonly route: (input: Route) => Promise<string>,
     private readonly changed: () => void,
+    private readonly now: () => number = Date.now,
   ) {}
   setFollowing(value: boolean): void {
     this.following = value;
@@ -130,6 +175,8 @@ export class RoutingEngine {
   close(): void {
     this.closed = true;
     this.generation++;
+    clearTimeout(this.confirmTimer);
+    this.confirmTimer = undefined;
   }
   baseline(bindingId: string): void {
     for (const row of this.rows)
@@ -146,14 +193,22 @@ export class RoutingEngine {
   evaluate(allowDispatch: boolean): void {
     if (this.closed) return;
     const status = new Map<string, RowStatus>();
-    const set = (row: Mapping, message: string, active: boolean | null) =>
+    const actives = new Map<string, boolean | null>();
+    /** The camera each output should have now: the one on air, while following. */
+    const expected = new Map<string, string>();
+    const set = (row: Mapping, message: string, active: boolean | null) => {
+      actives.set(row.id, active);
       status.set(row.id, {
         id: row.id,
         values: {
           status: message,
           program: active === null ? "Unknown" : active ? "ON AIR" : "Off",
+          router: "",
+          routerTone: "idle",
+          onOutput: false,
         },
       });
+    };
     const groups = new Map<string, Mapping[]>();
     for (const row of this.rows) {
       const active = program(this.tallies.get(row.values.receiver), row.values);
@@ -193,6 +248,7 @@ export class RoutingEngine {
         continue;
       }
       const winner = active[0]!.row;
+      expected.set(key, winner.id);
       const signature = JSON.stringify([winner.id, winner.values.source]);
       for (const sample of samples)
         set(sample.row, "Waiting for program tally", sample.active);
@@ -230,6 +286,16 @@ export class RoutingEngine {
       this.attempts.set(key, attempt);
       this.inFlight.add(key);
       set(winner, attempt.status, true);
+      const sent: SentRoute = {
+        rowId: winner.id,
+        source: winner.values.source,
+        destination: winner.values.destination,
+        level: winner.values.level,
+        at: this.now(),
+        failed: false,
+      };
+      this.sent.set(key, sent);
+      this.lastSent = sent;
       const generation = this.generation;
       void this.route({
         router: winner.values.router,
@@ -247,6 +313,7 @@ export class RoutingEngine {
               attempt.status = message;
           },
           (error) => {
+            sent.failed = true;
             if (
               !this.closed &&
               this.generation === generation &&
@@ -260,7 +327,114 @@ export class RoutingEngine {
           this.evaluate(true);
         });
     }
+    this.confirm(status, actives, expected);
     this.statuses = this.rows.flatMap((row) => status.get(row.id) ?? []);
     this.changed();
+  }
+
+  /**
+   * "Router shows": what each camera's router reports on its output, against what routing wants.
+   * A camera on air that its output should have is green once the router reports its source,
+   * amber for up to CONFIRM_MS after its route was sent, then red. Nothing is ever sent again
+   * because of it: this only reads.
+   */
+  private confirm(
+    status: Map<string, RowStatus>,
+    actives: ReadonlyMap<string, boolean | null>,
+    expected: ReadonlyMap<string, string>,
+  ): void {
+    const now = this.now();
+    let deadline = Infinity;
+    const bad: string[] = [];
+    for (const row of this.rows) {
+      const shown = status.get(row.id);
+      if (!shown) continue;
+      const v = row.values;
+      const look = (router: string, routerTone: RouterTone, onOutput = false) =>
+        Object.assign(shown.values, { router, routerTone, onOutput });
+      if (!v.router) {
+        look("", "idle");
+        continue;
+      }
+      const report = this.reports.get(v.router);
+      if (report && !report.reports) {
+        look("Router doesn't report routes", "idle");
+        continue;
+      }
+      if (!report?.ready) {
+        look("Router not connected", "idle");
+        continue;
+      }
+      const current = report.sources.get(routeKey(v.destination, v.level));
+      if (current === undefined) {
+        look("Reading the router", "idle");
+        continue;
+      }
+      const onOutput = current === v.source;
+      const wanted = expected.get(this.key(row)) === row.id;
+      if (onOutput && (wanted || actives.get(row.id) === true)) {
+        look(`✓ Routed · source ${v.source}`, "ok", true);
+        continue;
+      }
+      if (wanted) {
+        const sent = this.sent.get(this.key(row));
+        if (
+          sent &&
+          sent.rowId === row.id &&
+          sent.source === v.source &&
+          !sent.failed &&
+          now - sent.at < CONFIRM_MS
+        ) {
+          deadline = Math.min(deadline, sent.at + CONFIRM_MS);
+          look("Waiting for the router", "wait");
+          continue;
+        }
+        const shows =
+          current === null ? "shows no source" : `shows source ${current}`;
+        look(`✗ Not routed · ${shows}`, "bad");
+        bad.push(
+          `${v.name || "Unnamed camera"} not routed: output ${v.destination} ${shows}`,
+        );
+        continue;
+      }
+      if (onOutput) {
+        look(`On output ${v.destination} · not on air`, "wait", true);
+        continue;
+      }
+      if (current === null) {
+        look(`Output ${v.destination} has no source`, "idle");
+        continue;
+      }
+      const other = this.rows.find(
+        (item) =>
+          item.values.router === v.router &&
+          item.values.destination === v.destination &&
+          item.values.level === v.level &&
+          item.values.source === current,
+      );
+      look(
+        other
+          ? `Output ${v.destination} has ${other.values.name || "an unnamed camera"}`
+          : `Output ${v.destination} has source ${current}`,
+        "idle",
+      );
+    }
+    this.problem =
+      bad.length > 1
+        ? `${bad[0]} · ${bad.length - 1} more not routed`
+        : (bad[0] ?? "");
+    // An unconfirmed route turns red when its time is up, with nothing else changing.
+    clearTimeout(this.confirmTimer);
+    this.confirmTimer = undefined;
+    if (deadline !== Infinity && !this.closed) {
+      this.confirmTimer = setTimeout(
+        () => {
+          this.confirmTimer = undefined;
+          this.evaluate(false);
+        },
+        Math.max(0, deadline - now) + 1,
+      );
+      this.confirmTimer.unref?.();
+    }
   }
 }

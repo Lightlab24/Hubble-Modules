@@ -60,7 +60,8 @@ export const ModuleFrontendSectionSchema = z
     /**
      * `true`: the page is built to be open in several windows at once, each copy following what
      * the others save, and it may open parts of itself in windows of their own with
-     * `openWindow`. Without it Hubble keeps the page live in one window at a time.
+     * `openWindow`. Without it Hubble still shows the page live in every window, and two copies
+     * editing the same thing at once can lose a change.
      * Requires module-page-windows-v1.
      */
     windows: z.literal(true).optional(),

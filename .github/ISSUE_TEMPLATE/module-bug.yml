@@ -1,20 +1,80 @@
-name: Module bug
-description: Report a problem in an existing module
+name: Module problem
+description: A module from Hubble or its catalog does the wrong thing with your device
+title: "Module problem: "
+labels: ["bug", "module"]
 body:
-  - type: input
-    id: versions
+  - type: markdown
     attributes:
-      label: Module ID/version and Hubble version
+      value: >-
+        Use this for a module that is already in Hubble, such as a router, camera or tally
+        module. For a module you are building, use **Developer kit or API problem**.
+  - type: input
+    id: module
+    attributes:
+      label: Module and version
+      description: The version is on the module's Updates tab in Module Connections.
+      placeholder: AJA FS-HDR 2.4.2
     validations:
       required: true
+  - type: input
+    id: hubble
+    attributes:
+      label: Hubble version
+      placeholder: 2.4.0
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and firmware
+      description: The equipment the module was controlling, or "simulated".
+      placeholder: AJA FS-HDR, firmware 4.2
   - type: textarea
     id: steps
     attributes:
-      label: Reproduction, expected result, and observed result
+      label: What you did
+      description: The steps that lead to the problem, starting from a working state.
+      placeholder: |
+        1. Added the module and set its address to …
+        2. Put the "Recall preset" action on a button
+        3. Pressed the button
     validations:
       required: true
   - type: textarea
-    id: diagnostics
+    id: expected
     attributes:
-      label: Relevant logs and equipment details
-      description: Remove passwords, tokens, private addresses, and unrelated workspace data.
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happened instead
+      description: Include the exact words of any error Hubble showed.
+    validations:
+      required: true
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often it happens
+      options:
+        - Every time
+        - Sometimes
+        - Once so far
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: >-
+        In HubDash open **Status Log**, filter to the time it happened and choose
+        **Copy log** or **Export filtered logs**. Paste the text or drag the file in here.
+      render: text
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Before you send
+      options:
+        - label: I removed passwords, tokens, private addresses and unrelated workspace data.
+          required: true

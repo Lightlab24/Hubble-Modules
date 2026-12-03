@@ -130,7 +130,8 @@ saves independently. A host lacking this feature needs one generic host update;
 subsequent resolver, label and fill-rule changes ship in the module package.
 
 `choiceProvider` uses contextual `discoverChoices`: the module receives the draft
-values, query, pagination and cancellation signal. Device filtering belongs in
+values, query, pagination and cancellation signal. Require `module-choices-v2` for a
+list that searches or pages against the row being edited. Device filtering belongs in
 the module. `onChoose` sets declared companion fields in the same undoable edit.
 Manual values use the field's validation; clearing retains an invalid draft for
 correction. `mapping` exposes the same fields for mapping a discovered item to a
@@ -145,6 +146,13 @@ The host checks the current workspace, worker generation and column ownership.
 `legacy` is a compatibility mapping for an existing saved adapter and settings
 key, not permission to add another host-specific implementation. Untouched
 legacy sources and column IDs remain intact.
+
+Rows of a matrix kept on such an adapter keep that adapter's saved row fields. On a
+Hubble with `module-feedback-legacy-rows-v1` they may also carry the key feedback
+fields (`feedbackColor` as the trigger cell, `feedbackTriggers`, and the Light up
+part and effect), so a legacy-adapter matrix can declare `triggers` and its rows
+appear in the key's Feedback column. TSL Tally's Red tally, Green tally and
+Following use it. Without that feature such rows refuse those fields, so require it.
 
 ## Candidate additive contracts for Hubble 2.0.11
 

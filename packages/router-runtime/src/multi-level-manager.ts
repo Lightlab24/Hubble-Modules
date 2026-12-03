@@ -39,6 +39,8 @@ import {
   queueLegacyRoute,
   type MultiLevelCommandsContext,
 } from './multi-level-commands.js'
+import { destinationMaximum, sourceMaximum } from './multi-level-limits.js'
+import { routeSource as confirmedSource } from './multi-level-confirmation.js'
 import {
   interrogateRejected,
   routeRejected,
@@ -238,6 +240,12 @@ export class MultiLevelRouterConnectionManager implements RouterConnectionManage
     return this.requireEntry(connectionId).routing.snapshot()
   }
 
+  routeSource(connectionId: string, destination: number, level: number): number | null {
+    // The same route map that confirms this router's own routes.
+    const entry = this.#entries.get(connectionId)
+    return entry ? confirmedSource(entry, destination, level) : null
+  }
+
   queryRouteSources(
     connectionId: string,
     request: RossSwp08RoutePageRequest,
@@ -343,7 +351,7 @@ export class MultiLevelRouterConnectionManager implements RouterConnectionManage
 
   selectDestination(connectionId: string, destination: number): void {
     const entry = this.requireEntry(connectionId)
-    validateAddress(destination, entry.definition.destinationLimit, 'destination')
+    validateAddress(destination, destinationMaximum(entry), 'destination')
     entry.selectedDestination = destination
     this.emit()
   }
@@ -353,7 +361,7 @@ export class MultiLevelRouterConnectionManager implements RouterConnectionManage
   ): Promise<void> {
     try {
       const entry = this.requireEntry(connectionId)
-      validateAddress(source, entry.definition.sourceLimit, 'source')
+      validateAddress(source, sourceMaximum(entry), 'source')
       entry.selectedSource = source
       this.emit()
       return Promise.resolve()
@@ -463,6 +471,10 @@ export class MultiLevelRouterConnectionManager implements RouterConnectionManage
       routes: emptyRouteSnapshot(),
       sourceCatalog: Object.freeze([]),
       destinationCatalog: Object.freeze([]),
+      detectedSourceCount: null,
+      detectedDestinationCount: null,
+      effectiveSourceCount: null,
+      effectiveDestinationCount: null,
       lastError: null,
       transportEpoch: 0,
       pendingLegacyRoutes: 0,
@@ -567,10 +579,21 @@ export class MultiLevelRouterConnectionManager implements RouterConnectionManage
       switch (event.type) {
         case 'locks':
           break
-        case 'names':
+        case 'names': {
+          const sources = entry.effectiveSourceCount
+          const destinations = entry.effectiveDestinationCount
           this.applyCatalogSnapshot(entry, entry.client.snapshot())
           entry.routing.markLabelsReady()
+          // The router changed size: rebuild the routes for the addresses it has now.
+          if (
+            sources !== entry.effectiveSourceCount ||
+            destinations !== entry.effectiveDestinationCount
+          ) {
+            this.hydrateConnectedSnapshot(entry)
+            this.publishConfirmedRouteWatchesFromRoutes(entry)
+          }
           break
+        }
         case 'levels':
           this.assertLevelCatalog(entry, entry.client.snapshot())
           break

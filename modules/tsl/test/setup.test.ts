@@ -159,6 +159,7 @@ describe("the device Hubble wants on the switcher", () => {
       umdId: false,
       oneSecond: false,
       header: false,
+      edits: {},
     });
   });
 

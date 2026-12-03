@@ -113,8 +113,32 @@ const routes: { at: number; source: number; destination: number; level: number }
 const routerPeer = { kind: "connection" as const, connectionId: "33333333-3333-4333-8333-333333333333", moduleId: "hubble-pretend-router" };
 let routerReady = true;
 let routerListener: ((event: unknown) => void) | undefined;
-const tellRouter = () =>
+const tellRouter = () => {
   routerListener?.({ kind: "data", provider: routerPeer, generation: "router-run-1", observedAt: new Date().toISOString(), id: "router", version: 1, value: { ready: routerReady } });
+  tellRoutes();
+};
+// What the pretend router has on its outputs ("destination:level" → source), shared as a real
+// router shares it: `routes` v1 is a change signal, and a query reads the outputs asked for.
+// It starts with each output the cameras use on the first camera's source there.
+const startingCrosspoints = () => {
+  const map = new Map<string, number>();
+  for (const row of (startingRouting().value as { rows: RoutingRow[] }).rows)
+    if (row.router === ROUTER_BINDING && !map.has(`${row.destination}:${row.level}`)) map.set(`${row.destination}:${row.level}`, row.source);
+  return map;
+};
+let crosspoints = startingCrosspoints();
+/** The router takes routes without making them (all, or to these outputs), as a router that fails silently. */
+let ignoreRoutes: boolean | number[] = false;
+/** An older router module, which shares no routes. */
+let routerReportsRoutes = true;
+let routesRevision = 0;
+let routesListener: ((event: unknown) => void) | undefined;
+const tellRoutes = () =>
+  routesListener?.({ kind: "data", provider: routerPeer, generation: "router-run-1", observedAt: new Date().toISOString(), id: "routes", version: 1, value: { ready: routerReady, revision: ++routesRevision } });
+// TSL_PREVIEW_OLD_ROUTER=1 adds a second router that, like a router module before routes v1, reports none.
+const OLD_ROUTER_BINDING = "preview-old-router";
+const oldRouterPeer = { kind: "connection" as const, connectionId: "44444444-4444-4444-8444-444444444444", moduleId: "hubble-pretend-old-router" };
+const withOldRouter = !!process.env.TSL_PREVIEW_OLD_ROUTER;
 let writes = 0;
 let holdSaves: Promise<void> | undefined;
 let releaseSaves: (() => void) | undefined;
@@ -191,23 +215,56 @@ const startInstance = async () => {
     settings: structuredClone(settings),
     services,
     modules: {
-      discover: async () => [{ peer: routerPeer, name: "Pretend router", available: true, actionsAllowed: true, data: [{ id: "router", label: "Router", version: 1, query: true }], actions: [] }],
-      bindings: async () => [{ id: ROUTER_BINDING, name: "Pretend router", consumer: { kind: "connection", connectionId: "22222222-2222-4222-8222-222222222222", moduleId: "hubble-tsl" }, target: routerPeer, allowActions: true }],
+      discover: async () => [
+        {
+          peer: routerPeer,
+          name: "Pretend router",
+          available: true,
+          actionsAllowed: true,
+          data: [{ id: "router", label: "Router", version: 1, query: true }, ...(routerReportsRoutes ? [{ id: "routes", label: "Current routes", version: 1, query: true }] : [])],
+          actions: [],
+        },
+        ...(withOldRouter ? [{ peer: oldRouterPeer, name: "Pretend older router", available: true, actionsAllowed: true, data: [{ id: "router", label: "Router", version: 1, query: true }], actions: [] }] : []),
+      ],
+      bindings: async () => [
+        { id: ROUTER_BINDING, name: "Pretend router", consumer: { kind: "connection", connectionId: "22222222-2222-4222-8222-222222222222", moduleId: "hubble-tsl" }, target: routerPeer, allowActions: true },
+        ...(withOldRouter ? [{ id: OLD_ROUTER_BINDING, name: "Pretend older router", consumer: { kind: "connection", connectionId: "22222222-2222-4222-8222-222222222222", moduleId: "hubble-tsl" }, target: oldRouterPeer, allowActions: true }] : []),
+      ],
       publish: async () => undefined,
-      subscribe: async (subscription: { id: string }, listener: (event: unknown) => void) => {
-        if (subscription.id === "router") {
+      subscribe: async (subscription: { id: string; target?: { connectionId?: string } }, listener: (event: unknown) => void) => {
+        const old = subscription.target?.connectionId === oldRouterPeer.connectionId;
+        if (subscription.id === "router" && old) setTimeout(() => listener({ kind: "data", provider: oldRouterPeer, generation: "old-run-1", observedAt: new Date().toISOString(), id: "router", version: 1, value: { ready: true } }), 10);
+        else if (subscription.id === "router") {
           routerListener = listener;
           setTimeout(tellRouter, 10);
+        } else if (subscription.id === "routes") {
+          routesListener = listener;
+          setTimeout(tellRoutes, 10);
         }
         return async () => {
-          if (subscription.id === "router") routerListener = undefined;
+          if (subscription.id === "router" && !old) routerListener = undefined;
+          if (subscription.id === "routes") routesListener = undefined;
         };
       },
-      query: async () => null,
-      execute: async (_target: unknown, action: string, input: { source: number; destination: number; level: number }) => {
+      query: async (_target: unknown, request: { id: string; input: { targets?: { destination: number; level: number }[] } }) => {
+        if (request.id !== "routes") return null;
+        return {
+          ready: routerReady,
+          revision: routesRevision,
+          routes: (request.input.targets ?? []).map((target) => ({ ...target, source: routerReady ? (crosspoints.get(`${target.destination}:${target.level}`) ?? null) : null })),
+        };
+      },
+      execute: async (target: { connectionId?: string }, action: string, input: { source: number; destination: number; level: number }) => {
         if (action !== "route") return { status: "failure", category: "invalid-config", message: "Unknown action" };
         if (!routerReady) return { status: "failure", category: "unavailable", message: "Router is offline" };
         routes.push({ at: Date.now(), ...input });
+        // A real router reports the new crosspoint a moment after it makes it.
+        const ignored = ignoreRoutes === true || (Array.isArray(ignoreRoutes) && ignoreRoutes.includes(input.destination));
+        if (target.connectionId === routerPeer.connectionId && !ignored)
+          setTimeout(() => {
+            crosspoints.set(`${input.destination}:${input.level}`, input.source);
+            tellRoutes();
+          }, 30);
         return { status: "success", evidence: { kind: "submitted", summary: "pretend router" } };
       },
     },
@@ -298,6 +355,9 @@ const server = createServer(async (request, response) => {
         routingSaved = startingRouting();
         routes.length = 0;
         routerReady = true;
+        crosspoints = startingCrosspoints();
+        ignoreRoutes = false;
+        routerReportsRoutes = true;
         for (const key of Object.keys(counts) as (keyof typeof counts)[]) counts[key] = 0;
         for (const key of Object.keys(calls)) delete calls[key];
         for (const key of Object.keys(settings)) delete settings[key];
@@ -329,6 +389,16 @@ const server = createServer(async (request, response) => {
           routerReady = input.routerReady;
           tellRouter();
         }
+        // The pretend router takes routes without making them, or makes them again.
+        if (typeof input.ignoreRoutes === "boolean" || Array.isArray(input.ignoreRoutes)) ignoreRoutes = input.ignoreRoutes;
+        // An older router module that shares no routes (TSL learns it on its next look, within 1 s).
+        if (typeof input.routerReportsRoutes === "boolean") routerReportsRoutes = input.routerReportsRoutes;
+        // Someone else changes an output at the router: { destination, level, source }, or many.
+        for (const change of [input.setRoute ?? [], input.setRoutes ?? []].flat() as { destination: number; level?: number; source: number | null }[]) {
+          if (change.source === null) crosspoints.delete(`${change.destination}:${change.level ?? 1}`);
+          else crosspoints.set(`${change.destination}:${change.level ?? 1}`, change.source);
+        }
+        if (input.setRoute || input.setRoutes) tellRoutes();
         if (input.releaseSwitcher) fake.release();
         if (input.settings) {
           // A save made somewhere else, such as Module Connections. Every open copy hears of the
@@ -382,7 +452,7 @@ const server = createServer(async (request, response) => {
     }
     if (url.pathname === "/__generation") return send({ generation, restarting: restartingNow });
     if (url.pathname === "/__inspect")
-      return send({ settings, generation, counts, calls, routing: routingSaved.value, routingRevision: routingSaved.revision, routes, document: saved.value, revision: saved.revision, switcher: { port: fake.port, devices: fake.devices, writes: fake.writes, form: fake.form, connections: fake.openConnections }, logs: logs.slice(-40), state, declaredSettings: [...PAGE_SETTINGS] });
+      return send({ settings, generation, counts, calls, routing: routingSaved.value, routingRevision: routingSaved.revision, routes, crosspoints: Object.fromEntries(crosspoints), document: saved.value, revision: saved.revision, switcher: { port: fake.port, devices: fake.devices, writes: fake.writes, form: fake.form, connections: fake.openConnections }, logs: logs.slice(-40), state, declaredSettings: [...PAGE_SETTINGS] });
     if (url.pathname.startsWith("/api/module-controls/")) {
       const name = path.basename(url.pathname);
       const served = /^(spreadsheet|controls|slider|workbook-tools)-v1\.js$|^theme-v1\.css$/u.test(name) ? `module-${name}` : name;

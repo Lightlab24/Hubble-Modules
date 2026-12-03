@@ -1,0 +1,23 @@
+name: Guide, example or skill problem
+description: Something in the guides, the examples or the module-author skill is wrong, missing or unclear
+title: "Docs: "
+labels: ["documentation"]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: The file, heading or example, and the kit version it came from.
+      placeholder: skills/hubble-module-author/references/controls.md, "Toasts", kit 1.8.1
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong, missing or unclear
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you needed to find

@@ -133,8 +133,8 @@ host services need a new negotiated capability before modules can use them.
 
 The 1.5.0-dev.6 kit adds package-bundled frontend sections and document-backed
 workbooks, requiring the corresponding Hubble 2.0.11 host features. Read
-[custom pages](skills/hubble-module-author/references/custom-pages.md) and
-[portable documents](skills/hubble-module-author/references/documents.md). A
+[custom pages](../skills/hubble-module-author/references/custom-pages.md) and
+[portable documents](../skills/hubble-module-author/references/documents.md). A
 document table uses `source: 'document'`, `documentId`, and `workbook`; a custom
 canvas and its backend actions can share that same saved document. These document
 records have new workspace storage and transfer coverage. The earlier settings-
