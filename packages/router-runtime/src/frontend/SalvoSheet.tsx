@@ -141,10 +141,19 @@ export function SalvoSheet({
   }, [destinationNames, destinations, mode, salvo, search]);
 
   const rowIds = useMemo(() => rows.map(({ id }) => id), [rows]);
+  // As on the Routes sheet, + counts up through the numbers and − counts down, here for
+  // destinations as well as sources; C copies. A Hubble without
+  // module-spreadsheet-choice-series-v1 copies under every handle.
   const hostColumns = useMemo<readonly SpreadsheetColumn[]>(
     () => [
-      ...(mode === "salvo" ? [{ id: DESTINATION_COLUMN_ID, label: "DST" }] : []),
-      ...columns.map(({ id, label }) => ({ id, label })),
+      ...(mode === "salvo"
+        ? [{ id: DESTINATION_COLUMN_ID, label: "DST", fill: "series" as const }]
+        : []),
+      ...columns.map(({ id, label }) => ({
+        id,
+        label,
+        fill: "series" as const,
+      })),
     ],
     [columns, mode],
   );

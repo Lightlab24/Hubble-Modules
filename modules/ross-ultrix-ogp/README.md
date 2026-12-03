@@ -34,8 +34,9 @@ module document `router-salvos`, so they travel with workspace export and import
 - **Salvos › Spreadsheet** is the Routes sheet for a salvo. **All** shows every destination: the salvo's cells are
   filled and an empty cell means the salvo leaves that level alone. **In salvo** shows only the salvo's own rows; set
   how many with the **Destinations − N +** box (type a number or use − and +), type each row's destination, then its
-  sources. Typing, paste, fill and Delete work as on the Routes sheet. Taking rows away, and deleting a salvo, offer
-  Undo for six seconds.
+  sources. Typing, paste, fill and Delete work as on the Spreadsheet: dragging **+** counts up through the numbers
+  and **−** counts down, for destinations as well as sources, and **C** copies (the same Hubble feature as 1.4.1).
+  Taking rows away, and deleting a salvo, offer Undo for six seconds.
 - **Recall** sends every route of the salvo at once, as one Take (or a few, past one Take's 256 routes or 4,096
   crosspoints). Each route says which source it replaces, so a route that changed meanwhile is read again and sent
   once more rather than overwritten blind.
