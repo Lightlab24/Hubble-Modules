@@ -849,6 +849,9 @@ test('the reel comes from the clip name the camera reports, and the Reel Number 
   assert.equal(decodeField(reelField,{[menu]:'9','Clip.Mediabox.ClipName':{main:''}}),'9');
   assert.equal(decodeField(reelField,{[menu]:'9','Clip.Mediabox.ClipName':{main:'unexpected'}}),'9');
   assert.equal(decodeField(reelField,{'Clip.Mediabox.ClipName':{main:'C502C001\u0000'}}),'502');
+  assert.equal(decodeField(reelField,{[menu]:'1','Clip.Mediabox.ClipName':{main:'D002R001\u0000'}}),'2','Camera Position R, as a real camera reported it with its setting still on 1');
+  assert.equal(decodeField(reelField,{[menu]:'4','Clip.Mediabox.ClipName':{main:'A005L003\u0000'}}),'5','Camera Position L');
+  assert.equal(decodeField(reelField,{[menu]:'9','Clip.Mediabox.ClipName':{main:'A010X001\u0000'}}),'9','no Camera Position letter, so the setting');
   assert.deepEqual(fieldProperties(reelField),[menu,'Clip.Mediabox.ClipName']);
 });
 
