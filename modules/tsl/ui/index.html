@@ -44,22 +44,16 @@
             <p class="found" id="found" data-tone="idle"><span class="status-dot"></span><span id="found-text">Not checked</span></p>
           </section>
           <section class="panel" aria-labelledby="devices-title">
-            <div class="panel-head"><h2 id="devices-title">TSL devices on the switcher</h2><span class="panel-sub" id="devices-sub">&nbsp;</span><button id="new-device" class="quiet head-action" type="button">New device</button></div>
-            <div class="device-scroll"><table id="device-grid" class="sheet plain" aria-label="TSL devices on the switcher"></table><p id="devices-empty" class="none in-panel" hidden>Read the switcher to list its devices</p></div>
+            <div class="panel-head"><h2 id="devices-title">TSL devices on the switcher</h2><span class="panel-sub" id="devices-sub">&nbsp;</span><button id="new-device" class="quiet head-action" type="button">Add device</button></div>
+            <div class="device-scroll"><table id="device-grid" class="sheet plain devices" aria-label="TSL devices on the switcher"><colgroup><col style="width:46px"><col><col style="width:64px"><col style="width:86px"><col style="width:70px"><col style="width:206px"><col style="width:72px"><col style="width:128px"></colgroup><thead><tr><th class="num">Slot</th><th>Name</th><th>TSL</th><th>Transport</th><th class="num">Port</th><th>Send to</th><th>Enabled</th><th>Changes</th></tr></thead><tbody></tbody></table><p id="devices-empty" class="none in-panel" hidden>Read the switcher to list its devices</p></div>
           </section>
           <section class="panel" aria-labelledby="device-title">
             <div class="panel-head"><h2 id="device-title">Device settings</h2><span class="panel-sub" id="switcher-sub">&nbsp;</span></div>
             <div class="fields four">
-              <div class="control" id="sw-protocol"></div>
-              <div class="control" id="sw-transport"></div>
-              <label class="box">Port<input id="sw-port" type="number" min="1" max="65535" step="1" inputmode="numeric" autocomplete="off"></label>
-              <label class="box">Send to<select id="send-to"></select></label>
-              <label class="box">Device name<input id="device-name" type="text" maxlength="8" autocomplete="off" spellcheck="false"></label>
               <label class="box">Address offset<select id="offset"></select></label>
               <div class="control half" id="brightness"></div>
             </div>
             <div class="fields four switches">
-              <div class="control" id="enabled"></div>
               <div class="control" id="screen"></div>
               <div class="control" id="center"></div>
               <div class="control" id="fsfc"></div>
@@ -68,12 +62,13 @@
               <div class="control" id="one-second"></div>
               <div class="control" id="header"></div>
             </div>
-            <p class="panel-note" id="link-note">&nbsp;</p>
-            <div class="panel-actions"><button id="send" class="primary" type="button">Send to switcher</button><button id="delete" class="quiet tall" type="button">Delete from switcher</button><span class="device-state" id="device-state" data-tone="idle"><span class="status-dot"></span><span id="device-state-text">&nbsp;</span></span></div>
+            <p class="panel-note" id="link-note" data-tone="idle">&nbsp;</p>
+            <div class="panel-actions"><button id="send" class="primary send-all" type="button">Send to switcher</button><button id="undo" class="quiet tall" type="button">Undo changes</button><button id="delete" class="quiet tall delete-one" type="button">Delete</button><span class="device-state" id="device-state" data-tone="idle"><span class="status-dot"></span><span id="device-state-text">&nbsp;</span></span></div>
           </section>
         </div>
       </div>
     </div>
+    <div id="send-to-suggest" class="suggest" role="listbox" aria-label="Send to" hidden></div>
     <div id="loading" class="loading" role="status">Connecting to workspace…</div>
   </main>
   <footer class="app-footer"><output id="status-line" aria-live="polite">Loading…</output><span id="packets"></span></footer>

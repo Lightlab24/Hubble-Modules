@@ -464,6 +464,99 @@ describe("the switcher", () => {
     expect(fake.devices.map((device) => device.name)).toEqual(["CP", "ADAM", "RTR TALL"]);
   });
 
+  it("reads every TSL device's settings, so each can be changed on the page", async () => {
+    const fake = await fakeSwitcher();
+    const { call } = await world({ fake });
+    const read = await call<Contact>("read-switcher");
+    expect(read.reading?.details?.map((device) => [device.name, device.settings?.ip, device.settings?.port])).toEqual([
+      ["CP", "192.168.1.204", 7788],
+      ["ADAM", "10.20.100.236", 5727],
+      ["RTR TALL", "10.20.50.50", 4490],
+    ]);
+    expect(fake.formIsIdle).toBe(true);
+  });
+
+  it("sends each device the page shows, wherever it is pointed, and keeps the others as read", async () => {
+    const fake = await fakeSwitcher();
+    const { call } = await world({ fake });
+    const read = await call<Contact>("read-switcher");
+    const rtr = read.reading!.details![2]!.settings!;
+    // Not this computer: the operator chose it, so it is sent as it is.
+    const sent = await call<Contact>("send-device", { device: "RTR TALL", settings: { ...rtr, ip: "10.20.50.51" } });
+    expect(fake.devices[2]).toMatchObject({ name: "RTR TALL", ip: "10.20.50.51", port: 4490 });
+    expect(sent.reading?.details?.map((device) => [device.name, device.settings?.ip])).toEqual([
+      ["CP", "192.168.1.204"],
+      ["ADAM", "10.20.100.236"],
+      ["RTR TALL", "10.20.50.51"],
+    ]);
+    // A rename changes the device in place; a new one is added, never over another of its name.
+    const cp = read.reading!.details![0]!.settings!;
+    await call<Contact>("send-device", { device: "CP", settings: { ...cp, name: "CP2", enabled: true } });
+    expect(fake.devices.map((device) => [device.name, device.enabled])).toEqual([
+      ["CP2", true],
+      ["ADAM", true],
+      ["RTR TALL", true],
+    ]);
+    await expect(call("send-device", { device: "ADAM", added: true, settings: { ...cp, name: "ADAM" } })).rejects.toThrow(
+      "already has a device named ADAM",
+    );
+    const added = await call<Contact>("send-device", { device: "HUBBLE", added: true, settings: { ...cp, name: "HUBBLE", ip: "127.0.0.1" } });
+    expect(added.reading?.details?.map((device) => device.name)).toEqual(["CP2", "ADAM", "RTR TALL", "HUBBLE"]);
+    expect(fake.formIsIdle).toBe(true);
+  });
+
+  it("refuses a device whose settings the switcher can't hold, before contacting it", async () => {
+    const fake = await fakeSwitcher();
+    const { call } = await world({ fake });
+    const read = await call<Contact>("read-switcher");
+    const before = fake.requests.length;
+    const cp = read.reading!.details![0]!.settings!;
+    await expect(call("send-device", { device: "CP", settings: { ...cp, ip: "10.20.50" } })).rejects.toThrow();
+    await expect(call("send-device", { device: "CP", settings: { ...cp, ip: "0.0.0.0" } })).rejects.toThrow();
+    await expect(call("send-device", { device: "CP", settings: { ...cp, name: "NINECHARS" } })).rejects.toThrow();
+    expect(fake.requests).toHaveLength(before);
+  });
+
+  it("leaves a device the switcher didn't keep unsent, and sends the next one", async () => {
+    const fake = await fakeSwitcher({ dropSaveFor: "CP" });
+    const { call } = await world({ fake });
+    const read = await call<Contact>("read-switcher");
+    const [cp, adam] = read.reading!.details!.map((device) => device.settings!);
+    await expect(call("send-device", { device: "CP", settings: { ...cp!, port: 7790 } })).rejects.toThrow(
+      "The switcher didn't keep the change",
+    );
+    await call<Contact>("send-device", { device: "ADAM", settings: { ...adam!, port: 5800 } });
+    expect(fake.devices.map((device) => [device.name, device.enabled, device.port])).toEqual([
+      ["CP", false, 7788],
+      ["ADAM", true, 5800],
+      ["RTR TALL", true, 4490],
+    ]);
+    expect(fake.formIsIdle).toBe(true);
+  });
+
+  it("deletes the device named, and no other", async () => {
+    const fake = await fakeSwitcher();
+    const { call } = await world({ fake });
+    await call<Contact>("read-switcher");
+    const after = await call<Contact>("delete-device", { device: "RTR TALL" });
+    expect(fake.devices.map((device) => device.name)).toEqual(["CP", "ADAM"]);
+    expect(after.reading?.details?.map((device) => [device.name, device.settings !== null])).toEqual([
+      ["CP", true],
+      ["ADAM", true],
+    ]);
+  });
+
+  it("keeps changes not sent with the workspace, device by device, from any window", async () => {
+    const { call, document } = await world();
+    await call("save-switcher", { change: { edits: [{ key: "RTR TALL", set: { ip: "10.20.50.51" } }] } });
+    await call("save-switcher", { change: { edits: [{ key: "CP", set: { enabled: true } }, { key: "RTR TALL", set: { port: 4491 } }] } });
+    expect(document().value.edits).toEqual({ "RTR TALL": { ip: "10.20.50.51", port: 4491 }, CP: { enabled: true } });
+    await call("save-switcher", { change: { edits: [{ key: "RTR TALL", clear: true }] } });
+    expect(document().value.edits).toEqual({ CP: { enabled: true } });
+    await expect(call("save-switcher", { change: { edits: [{ key: "CP", set: { ip: "nowhere" } }] } })).rejects.toThrow();
+    expect(document().value.edits).toEqual({ CP: { enabled: true } });
+  });
+
   it("reads an address with or without a port", () => {
     expect(switcherTarget("10.20.20.41")).toEqual({ host: "10.20.20.41" });
     expect(switcherTarget(" 10.20.20.41:5253 ")).toEqual({ host: "10.20.20.41", port: 5253 });

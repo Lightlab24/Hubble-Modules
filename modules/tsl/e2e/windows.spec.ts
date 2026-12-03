@@ -68,6 +68,24 @@ async function typeBox(copy: Copy, id: string, text: string) {
   await box.press("Enter");
 }
 const toggle = (copy: Copy, id: string) => copy.f.locator(`#${id} [role="switch"]`);
+/** One of the switcher's TSL devices in the Setup tab's table, and one of its boxes. */
+const deviceRow = (copy: Copy, key: string) => copy.f.locator(`#device-grid tbody tr[data-key="${key}"]`);
+const deviceBox = (copy: Copy, key: string, label: string) => deviceRow(copy, key).getByLabel(label, { exact: true });
+/** Reads the switcher in one copy; every copy then lists its three devices, the first one picked. */
+async function readSwitcher(reader: Copy, all: readonly Copy[]) {
+  await reader.f.locator("#read").click();
+  for (const copy of all) await expect(copy.f.locator("#device-grid tbody tr")).toHaveCount(3);
+  for (const copy of all) await expect(deviceRow(copy, "CP")).toHaveAttribute("data-selected", "true");
+}
+/** Real key presses into a device's box in the table, then Enter. */
+async function typeDevice(copy: Copy, key: string, label: string, text: string) {
+  const box = deviceBox(copy, key, label);
+  await box.click();
+  await box.press("ControlOrMeta+a");
+  await copy.page.keyboard.type(text);
+  await box.press("Enter");
+}
+const savedEdits = async (request: APIRequestContext) => ((await savedSetup(request)).edits ?? {}) as Record<string, Record<string, unknown>>;
 const failures = (copy: Copy) => copy.f.locator('.hubble-toast[data-kind="failure"]');
 /** Neither copy was reloaded, and neither showed a refusal or an error. */
 async function noTrouble(copies: readonly Copy[]) {
@@ -181,15 +199,16 @@ test("a save the workspace refuses puts back only that edit, and the next edit l
   await expect(cell(two, "camera-1", "name")).toHaveText("Kept");
   await expect(cell(one, "camera-2", "name")).toHaveText("Also kept");
 
-  // The same for the switcher setup.
+  // The same for the switcher's devices.
   await show(one, "Setup");
   await show(two, "Setup");
+  await readSwitcher(one, [one, two]);
   await simulate(request, { failNextSave: true });
   await toggle(two, "center").click();
   await expect(toggle(two, "center")).toHaveAttribute("aria-checked", "false");
   await expect(failures(two)).toContainText("The workspace refused this save.");
   await toggle(two, "center").click();
-  await expect.poll(async () => (await savedSetup(request)).center).toBe(true);
+  await expect.poll(async () => (await savedEdits(request)).CP).toEqual({ center: true });
   await expect(toggle(one, "center")).toHaveAttribute("aria-checked", "true");
   expect((await inspect(request)).counts.switcherWrites).toBe(1);
 });
@@ -198,8 +217,9 @@ test("a stepper being typed in keeps what was typed while the other copy's chang
   const [one, two] = await twoCopies(page, request);
   await show(one, "Setup");
   await show(two, "Setup");
+  await readSwitcher(one, [one, two]);
   // TSL 5.0 has a screen number, so the Screen stepper can be used.
-  await one.f.locator("#sw-protocol").getByRole("radio", { name: "5.0" }).click();
+  await deviceBox(one, "CP", "TSL version").selectOption("5.0");
   const screen = two.f.locator("#screen input");
   await expect(screen).toBeEnabled();
   await screen.click();
@@ -211,7 +231,7 @@ test("a stepper being typed in keeps what was typed while the other copy's chang
   await expect(screen).toBeFocused();
   await expect(screen).toHaveValue("12");
   await screen.press("Enter");
-  await expect.poll(async () => savedSetup(request)).toMatchObject({ protocol: "5.0", fsfc: true, screen: 12 });
+  await expect.poll(async () => (await savedEdits(request)).CP).toEqual({ protocol: "5.0", fsfc: true, screen: 12 });
   await expect(one.f.locator("#screen input")).toHaveValue("12");
   await noTrouble([one, two]);
 });
@@ -322,18 +342,19 @@ test("the switcher setup: both copies' changes are kept, and each copy follows t
   const [one, two] = await twoCopies(page, request);
   await show(one, "Setup");
   await show(two, "Setup");
+  await readSwitcher(one, [one, two]);
   await simulate(request, { holdSaves: true });
-  await typeBox(one, "device-name", "CAM1");
+  await typeDevice(one, "CP", "Name", "CAM1");
   await toggle(two, "center").click();
   await simulate(request, { releaseSaves: true });
-  await expect.poll(async () => savedSetup(request)).toMatchObject({ name: "CAM1", center: true });
+  await expect.poll(async () => (await savedEdits(request)).CP).toEqual({ name: "CAM1", center: true });
   for (const copy of [one, two]) {
-    await expect(copy.f.locator("#device-name")).toHaveValue("CAM1");
+    await expect(deviceBox(copy, "CP", "Name")).toHaveValue("CAM1");
     await expect(toggle(copy, "center")).toHaveAttribute("aria-checked", "true");
   }
 
   // A box being typed in keeps what was typed while the other copy's change comes in.
-  const name = two.f.locator("#device-name");
+  const name = deviceBox(two, "CP", "Name");
   await name.click();
   await name.press("ControlOrMeta+a");
   await two.page.keyboard.type("ISO");
@@ -342,39 +363,43 @@ test("the switcher setup: both copies' changes are kept, and each copy follows t
   await expect(name).toBeFocused();
   await expect(name).toHaveValue("ISO");
   await name.press("Enter");
-  await expect.poll(async () => savedSetup(request)).toMatchObject({ name: "ISO", center: true, fsfc: true });
-  await expect(one.f.locator("#device-name")).toHaveValue("ISO");
+  await expect.poll(async () => (await savedEdits(request)).CP).toEqual({ name: "ISO", center: true, fsfc: true });
+  await expect(deviceBox(one, "CP", "Name")).toHaveValue("ISO");
 
   // A change saved by something other than the page, such as an import, shows in both.
-  await simulate(request, { switcherDocument: { busName: true } });
+  await simulate(request, { switcherDocument: { edits: { CP: { name: "ISO", center: true, fsfc: true, busName: true } } } });
   for (const copy of [one, two]) await expect(toggle(copy, "bus-name")).toHaveAttribute("aria-checked", "true", { timeout: 4000 });
   await noTrouble([one, two]);
 });
 
-test("the saves the page makes by itself keep the other copy's changes", async ({ page, request }) => {
+test("a send's own save keeps the other copy's changes, and a read keeps what isn't sent", async ({ page, request }) => {
   const [one, two] = await twoCopies(page, request);
   await show(one, "Setup");
   await show(two, "Setup");
-  // The second copy changes an option while the first sends to the switcher. Sending adds the
-  // device, and the first copy then saves the name the switcher knows it by, by itself.
+  await readSwitcher(one, [one, two]);
+  await typeDevice(one, "RTR TALL", "Port", "4491");
+  await expect.poll(async () => savedEdits(request)).toEqual({ "RTR TALL": { port: 4491 } });
+  // The second copy changes another device while the first sends. Once sent, the first copy takes
+  // RTR TALL's change away by itself: the second copy's change stays.
   await simulate(request, { holdSaves: true });
   await toggle(two, "one-second").click();
+  await expect(one.f.locator("#send")).toHaveText("Send 1 device to switcher");
   await one.f.locator("#send").click();
-  await expect(one.f.locator("#device-state-text")).toContainText(/slot 3/i);
+  await expect(deviceRow(one, "RTR TALL").locator("td.state")).toHaveText(/Sent|\u2014/, { timeout: 30_000 });
   await simulate(request, { releaseSaves: true });
-  await expect.poll(async () => savedSetup(request)).toMatchObject({ device: "HUBBLE", oneSecond: true });
+  await expect.poll(async () => savedEdits(request)).toEqual({ CP: { oneSecond: true } });
+  expect((await inspect(request)).switcher.devices[2]).toMatchObject({ name: "RTR TALL", port: 4491 });
 
   // The second copy follows what the switcher now has, as read by the first, without asking it.
-  await expect(two.f.locator("#device-state-text")).toContainText(/slot 3/i);
-  await expect(two.f.locator("#device-grid tbody tr")).toHaveCount(4);
-  await expect(toggle(one, "one-second")).toHaveAttribute("aria-checked", "true");
+  await expect(deviceBox(two, "RTR TALL", "Port")).toHaveValue("4491");
+  for (const copy of [one, two]) await expect(deviceRow(copy, "CP").locator("td.state")).toHaveText("Not sent");
 
   // Reading the switcher takes in what it has, and keeps the change not sent yet.
   await one.f.locator("#read").click();
   await expect(one.f.locator("#status-line")).toContainText("Read the switcher");
   await one.page.waitForTimeout(500);
-  expect(await savedSetup(request)).toMatchObject({ device: "HUBBLE", oneSecond: true });
-  for (const copy of [one, two]) await expect(copy.f.locator("#device-state-text")).toContainText("1 change not sent");
+  expect(await savedEdits(request)).toEqual({ CP: { oneSecond: true } });
+  for (const copy of [one, two]) await expect(copy.f.locator("#device-state-text")).toHaveText("1 device has changes not sent");
   await noTrouble([one, two]);
 });
 
@@ -471,11 +496,12 @@ test("each part opens alone in a window of its own, and the whole page keeps its
   }
 
   // Edits in a part's window show everywhere, and other windows' edits show in it.
-  await typeBox(setup, "device-name", "PARTS");
-  await expect(whole!.f.locator("#device-name")).toHaveValue("PARTS");
+  await readSwitcher(whole!, [whole!, setup]);
+  await typeDevice(setup, "CP", "Name", "PARTS");
+  await expect(deviceBox(whole!, "CP", "Name")).toHaveValue("PARTS");
   await toggle(whole!, "center").click();
   await expect(toggle(setup, "center")).toHaveAttribute("aria-checked", "true");
-  await expect.poll(async () => savedSetup(request)).toMatchObject({ name: "PARTS", center: true });
+  await expect.poll(async () => savedEdits(request)).toEqual({ CP: { name: "PARTS", center: true } });
   await routing.f.locator("#add-camera").click();
   await expect(routing.f.locator("#routing-grid tbody tr")).toHaveCount(5);
   await typeCell(routing, "camera-2", "name", "Jib");
