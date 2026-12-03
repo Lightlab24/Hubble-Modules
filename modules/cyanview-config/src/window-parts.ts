@@ -8,7 +8,9 @@ export const windowParts = [
   { view: 'devices', title: 'Devices' },
   { view: 'setup', title: 'Camera Configuration' },
   { view: 'assignment', title: 'REMI Matrix' },
+  { view: 'panel', title: 'Panel settings' },
   { view: 'firmware', title: 'Firmware' },
+  { view: 'capture', title: 'Support capture' },
   { view: 'defaults', title: 'Defaults' },
   { view: 'projects', title: 'Projects' },
 ] as const;
@@ -20,7 +22,9 @@ export const windowPartTabs: Readonly<Record<WindowPartView, readonly string[]>>
   devices: ['devices', 'discovery'],
   setup: ['setup'],
   assignment: ['assignment', 'cameras'],
+  panel: ['panel'],
   firmware: ['firmware'],
+  capture: ['capture'],
   defaults: ['defaults'],
   projects: ['projects'],
 };

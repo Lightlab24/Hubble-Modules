@@ -11,6 +11,7 @@ import { SIMULATED_RIG_DOCUMENT } from '../repository.js';
 import { SimulatedController, SimulatedRemiFleet, type SimulatedControllerState, type SimulatedFleetState } from './controller.js';
 import { createBroker, type Broker, type BrokerCamera } from './broker.js';
 import { memoryStreamPair, refusedStream, refusedWebSocket } from './sockets.js';
+import { SimulatedCaptureUnits } from './capture-unit.js';
 
 const MQTT_PORT = 1883;
 const SAVE_BUDGET = 240_000;
@@ -21,6 +22,11 @@ const SEED = [
   { serial: 'CY-RCP-1-20', name: 'RCP', base: '10.192.1.20', lan: '10.20.101.201' },
   { serial: 'CY-RCP-1-30', name: 'RCP', base: '10.192.1.30', lan: '10.20.101.202' },
 ] as const;
+/** Each RCP's panel as it starts: one on 26.11.1rc1 and one on 26.11.1rc4, with settings two real panels reported. */
+const SEED_PANELS: Record<string, { version: string; values: Record<string, string> }> = {
+  'CY-RCP-1-20': { version: '26.11.1rc1', values: { 'rcp/assignables': '60 0 0 0 0 61 62 64 120 7 145', 'rcp/encoders': '5 7 8 3', 'rcp/follow_router': '1', 'rcp/nd_unit': '0', 'rcp/dual_assignables': '0', 'rcp/lcd_brightness': '40', 'ij/js_shaft_mode': 'relative', 'ij/js_shaft_capa': 'iris', 'ij/js_ring_mult': '2', 'ij/camlock': '1' } },
+  'CY-RCP-1-30': { version: '26.11.1rc4', values: { 'rcp/assignables': '60 63 61 64 40 22 147 149 605 148 120', 'rcp/encoders': '5 7 4 3', 'rcp/follow_router': '1', 'rcp/nd_unit': '1', 'rcp/access_all_cams': '0', 'rcp/camera_list': '1 2', 'rcp/lcd_brightness': '25', 'rcp/btn_pass_brightness': '15', 'rcp/exp_sensitivity': '2 1', 'ij/js_shaft_mode': 'absolute', 'ij/js_shaft_capa': 'iris', 'ij/js_ring_mult': '1', 'ij/camlock': '1' } },
+};
 const SEED_CAMERAS: [string, RecordValue][] = [
   ['wide', { Number: '1', Name: 'Wide', Model: 'Sony - Venice-IP', IP: '10.20.20.1', Port: '80', Login: '', Password: '', Enabled: '1', LensModel: '', LensParams: '', Interface: { device: 'SN', port: '*' } }],
   ['tight', { Number: '2', Name: 'Tight', Model: 'Sony - Venice-IP', IP: '10.20.20.2', Port: '80', Login: '', Password: '', Enabled: '1', LensModel: '', LensParams: '', Interface: { device: 'SN', port: '*' } }],
@@ -41,6 +47,10 @@ export class SimulatedRig {
   /** Whether each camera is recording, by the camera it really is: a REMI copy records with the camera it comes from. */
   private recording = new Map<string, '0' | '1'>();
   private selected = new Map<SimulatedController, string | null>();
+  private panels = new Map<SimulatedController, { version: string; values: Record<string, string> }>();
+  /** The support capture on the units whose firmware has one: the 26.11.1rc4 RCP. */
+  readonly captureUnits = new SimulatedCaptureUnits(address => this.controllerAt(address) === this.controllers[2]);
+  private readonly captureReady = this.captureUnits.start();
   constructor() {
     this.controllers = SEED.map(seed => {
       const controller = new SimulatedController();
@@ -68,7 +78,11 @@ export class SimulatedRig {
         record: (key, value) => this.record(controller, key, value),
         selected: () => this.selected.get(controller) ?? null,
         select: number => this.select(controller, number),
+        panelSettings: () => this.panels.get(controller) ?? null,
+        setPanelSetting: (key, value) => { const panel = this.panels.get(controller); if (panel) { panel.values[key] = value; this.refresh(); } },
       } }));
+      const seed = SEED_PANELS[this.serial(controller)];
+      if (seed) this.panels.set(controller, structuredClone(seed));
     }
   }
   private serial(controller: SimulatedController) { return String(controller.config.Product?.Serial ?? ''); }
@@ -167,6 +181,7 @@ export class SimulatedRig {
         ping: this.ping, announcements: this.announcements, neighbors: async () => [],
       },
       openPage: async () => { throw new Error('A simulated controller has no web page to open'); },
+      capture: { socket: this.captureUnits.socket(), fetch: this.captureUnits.fetch(), ready: this.captureReady },
     };
   }
   state(): RigState {
@@ -185,6 +200,8 @@ export class SimulatedRig {
     return true;
   }
   async dispose() {
+    await this.captureReady.catch(() => undefined);
+    await this.captureUnits.close();
     for (const broker of this.brokers.values()) broker.close();
     await Promise.all(this.controllers.map(controller => controller.close()));
   }

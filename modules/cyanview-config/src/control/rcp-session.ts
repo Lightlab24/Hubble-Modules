@@ -68,6 +68,11 @@ const FILTERS = [
   "+/+/rcp/status/volatile/active_camera",
   "+/+/rcp_helper/status/volatile/control",
   "+/+/camhead/status/persist/number",
+  // Panel settings (MENU > SYSTEM > SETTINGS, ASSIGN) and the iris joystick's, and each one's firmware version.
+  "+/+/rcp/status/persist/#",
+  "+/+/ij/status/persist/#",
+  "+/+/rcp/status/volatile/version/soft",
+  "+/+/ij/status/volatile/version/soft",
 ] as const;
 const MAX_PACKET_BYTES = 262_144;
 const MAX_ENTITIES = 1_024;
@@ -99,6 +104,18 @@ interface Panel {
   activeCamera: string | null;
   online: boolean | null;
 }
+interface PanelSettings {
+  values: Map<string, string>;
+  version: string | null;
+  joystickVersion: string | null;
+}
+/** One RCP panel's settings as it published them: `rcp/<key>` or `ij/<key>` to the payload, and its firmware versions. */
+export interface PanelSettingsSnapshot {
+  readonly panel: string;
+  readonly values: Readonly<Record<string, string>>;
+  readonly version: string | null;
+  readonly joystickVersion: string | null;
+}
 interface PendingCommand {
   readonly resolve: () => void;
   readonly reject: (error: Error) => void;
@@ -119,6 +136,7 @@ export class RcpSession {
   #heartbeat: ReturnType<typeof setInterval> | undefined;
   #discovery: ReturnType<typeof setTimeout> | undefined;
   #panels = new Map<string, Panel>();
+  #settings = new Map<string, PanelSettings>();
   #cameras = new Map<string, number>();
   #feedback = new Map<string, CyanViewCameraObservation>();
   #sequence = 0;
@@ -658,6 +676,7 @@ export class RcpSession {
       );
     const payload = body.subarray(payloadOffset).toString("utf8");
     if (payload.length > 253) return;
+    if (this.panelSettingTopic(topic, payload)) return;
     const [root, entity, domain, status, scope, field, extra] =
       topic.split("/");
     if (!root || !entity || status !== "status" || extra !== undefined) return;
@@ -794,6 +813,48 @@ export class RcpSession {
     // Once ready, a camera change shows at once rather than after discovery's settling pause.
     if (domain === "rcp" && this.#phase === "ready") this.changed();
     this.updateState();
+  }
+
+  /** Keeps a panel setting or firmware version the panel published. True when the topic was one. */
+  private panelSettingTopic(topic: string, payload: string): boolean {
+    const segments = topic.split("/");
+    if (segments.length < 6 || (segments[2] !== "rcp" && segments[2] !== "ij") || segments[3] !== "status") return false;
+    const rest = segments.slice(2).join("/");
+    const version = rest === "rcp/status/volatile/version/soft" ? "version" : rest === "ij/status/volatile/version/soft" ? "joystickVersion" : null;
+    const persist = /^(rcp|ij)\/status\/persist\/([a-z0-9_]+)$/u.exec(rest);
+    // The panel's own mirror of the active camera and the joystick's error counters aren't settings.
+    const key = persist && !(persist[1] === "rcp" && persist[2] === "post") ? persist[1] + "/" + persist[2] : null;
+    if (version === null && key === null) return segments[4] === "persist" || rest.endsWith("/version/soft");
+    const owner = `${segments[0]}/${segments[1]}`;
+    if (!this.#settings.has(owner) && this.#settings.size >= 32) return true;
+    const entry = this.#settings.get(owner) ?? { values: new Map<string, string>(), version: null, joystickVersion: null };
+    if (version !== null) entry[version] = payload || null;
+    else if (payload === "") entry.values.delete(key!);
+    else if (entry.values.has(key!) || entry.values.size < 64) entry.values.set(key!, payload);
+    this.#settings.set(owner, entry);
+    this.#lastEventAt = new Date().toISOString();
+    this.changed();
+    return true;
+  }
+
+  /** This controller's panel settings: the one panel under its own serial (or its camera root). Null while none, or more than one, has reported. */
+  panelSettings(): PanelSettingsSnapshot | null {
+    const owners = [...this.#settings.keys()];
+    const serial = this.definition.serial?.toLowerCase();
+    const root = owners.map((owner) => owner.split("/")[0]!).find((candidate) => candidate.toLowerCase() === serial) ?? this.cameraRoot();
+    const mine = root === null ? owners : owners.filter((owner) => owner.startsWith(root + "/"));
+    if (mine.length !== 1) return null;
+    const entry = this.#settings.get(mine[0]!)!;
+    return Object.freeze({ panel: mine[0]!, values: Object.freeze(Object.fromEntries(entry.values)), version: entry.version, joystickVersion: entry.joystickVersion });
+  }
+
+  /** Sets one panel setting: `rcp/<key>` or `ij/<key>` to the payload. Resolves when the broker has it; the panel confirms by publishing the setting again. */
+  async setPanelSetting(key: string, payload: string, signal?: AbortSignal): Promise<void> {
+    if (!/^(rcp|ij)\/[a-z0-9_]+$/u.test(key) || payload.length > 253 || /[\u0000-\u001f]/u.test(payload)) throw unavailable("Not a panel setting");
+    const settings = this.panelSettings();
+    if (settings === null) throw unavailable("This RCP hasn’t reported its panel settings");
+    if (!this.#connected || !this.#subscribed || this.#socket === undefined) throw unavailable(this.#lastError ?? undefined);
+    await this.publishCommand(`${settings.panel}/${key.replace(/^(rcp|ij)\//u, "$1/action/set/")}`, payload, signal);
   }
 
   private selectedPanel(): [string, Panel] | null {

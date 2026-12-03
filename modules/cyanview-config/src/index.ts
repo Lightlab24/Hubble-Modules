@@ -9,7 +9,10 @@ import { ChoiceCatalogs } from './choice-catalogs.js';
 import { CameraControl } from './control/service.js';
 import { CameraEnabledOperations } from './camera-enabled.js';
 import { CyanviewClient } from './transport.js';
-import { createHostOpenPage } from './open-page.js';
+import { createHostOpenPage, createHostReveal } from './open-page.js';
+import { planWrites } from './panel-settings/model.js';
+import { CaptureService, CaptureUnavailable, type SavedCapture } from './support-capture/service.js';
+import type { CaptureFilter } from './support-capture/protocol.js';
 import { setupGuideStore } from './setup-guide-store.js';
 import { pageViewStore } from './page-view-store.js';
 import { createFirmwareService } from './firmware.js';
@@ -39,6 +42,17 @@ export function createInstance(context: ModuleContext, options: ServiceOptions =
   const hostPing = io.discovery?.ping ? null : createHostPing(context.services);
   const choices = new ChoiceCatalogs(context.services, sample);
   const openPage = io.openPage ?? createHostOpenPage(context.services);
+  const revealFile = io.revealFile ?? createHostReveal(context.services);
+  // Support capture: a unit records its traffic for Cyanview support, and the worker saves the package on this Mac.
+  const capture = new CaptureService(io.capture);
+  const savedCaptures = new Map<string, SavedCapture>();
+  const captureUnit = async (deviceId: unknown, signal: AbortSignal) => {
+    const device = (await repository.read(signal)).plan.devices.find(row => row.id === String(deviceId ?? ''));
+    const address = String(device?.base || device?.address || '');
+    if (!device || !validIp(address)) throw new Error('This unit has no address');
+    return { id: String(device.id), name: String(device.name || device.serial || 'Cyanview'), address };
+  };
+  const captureLog = (message: string) => context.log({ level: 'info', stage: 'support-capture', message: message.slice(0, 500) });
   const service = new CyanviewService(repository, choices, publish, lifetime.signal, { ...io, discovery: { ...io.discovery, ping: io.discovery?.ping ?? hostPing!.sweep } });
   // Firmware goes to a device's own update page. Only the managed devices with an address are offered.
   const firmware = createFirmwareService({
@@ -264,6 +278,56 @@ export function createInstance(context: ModuleContext, options: ServiceOptions =
           await openPage(address, signal);
           context.log({ level: 'info', stage: 'open-page', message: 'Opened http://' + address + '/ in the browser' });
           return { opened: address };
+        }
+        // Panel settings: one RCP's edits, written to its panel over its MQTT link. Several edits to one setting
+        // (the four encoders, the eleven buttons) go as one write built from what the panel holds now.
+        case 'panel-settings-send': {
+          const deviceId = String(input.deviceId ?? ''), topics = control!.panelTopics(deviceId);
+          if (!topics) throw new Error('This RCP hasn’t reported its panel settings');
+          const edits = (Array.isArray(input.edits) ? input.edits : []).slice(0, 64).map(edit => object(edit)).filter(edit => typeof edit.id === 'string')
+            .map(edit => ({ id: String(edit.id), value: typeof edit.value === 'boolean' || typeof edit.value === 'number' ? edit.value : String(edit.value ?? '') }));
+          const plan = planWrites(topics, edits);
+          await control!.setPanelSettings(deviceId, plan.writes, signal);
+          context.log({ level: 'info', stage: 'panel-settings', message: ('Sent ' + plan.writes.map(write => write.key + '=' + write.payload).join(', ') + ' to ' + deviceId + (plan.refused.length ? '; refused ' + plan.refused.map(item => item.id + ' (' + item.error + ')').join(', ') : '')).slice(0, 500) });
+          return { sent: plan.writes.map(write => write.key), refused: plan.refused };
+        }
+        // Support capture. Each answer says what the unit is doing; one that has no capture says so.
+        case 'capture-probe': {
+          const ids = (Array.isArray(input.deviceIds) ? input.deviceIds : []).slice(0, 64).map(String);
+          const answers = await Promise.all(ids.map(async id => {
+            try { const unit = await captureUnit(id, signal); const { status } = await capture.status(unit.address, signal); return [id, { available: true, phase: status?.phase ?? 'idle', bytes: status?.bytes ?? 0, saved: savedCaptures.get(id) ?? null }] as const; }
+            catch (error) { return [id, { available: false, reason: error instanceof CaptureUnavailable ? 'no-capture' : 'unreachable', message: reason(error) }] as const; }
+          }));
+          return { units: Object.fromEntries(answers) };
+        }
+        case 'capture-status': {
+          const unit = await captureUnit(input.deviceId, signal);
+          const { status, usb } = await capture.status(unit.address, signal);
+          return { status, usb, saved: savedCaptures.get(unit.id) ?? null, folder: capture.folder() };
+        }
+        case 'capture-start': {
+          const unit = await captureUnit(input.deviceId, signal);
+          const raw = object(input.filter), mode = String(raw.mode ?? 'all');
+          const filter: CaptureFilter = mode === 'easy' ? { mode: 'easy', targets: [{ ip: String(raw.ip ?? '').trim(), ...(raw.port ? { port: Number(raw.port) } : {}) }] } : mode === 'advanced' ? { mode: 'advanced', expr: String(raw.expr ?? '') } : { mode: 'all' };
+          const status = await capture.start(unit.address, { filter, ...(input.maxMb == null ? {} : { maxMb: Number(input.maxMb) }), ...(input.maxMinutes == null || input.maxMinutes === '' ? {} : { maxMinutes: Number(input.maxMinutes) }), ...(input.storage ? { storage: String(input.storage) } : {}) }, signal);
+          savedCaptures.delete(unit.id);
+          captureLog('Started a support capture on ' + unit.name + ' (' + unit.address + '), ' + mode + ', up to ' + (input.maxMb ?? 50) + ' MB');
+          return { status };
+        }
+        case 'capture-stop': { const unit = await captureUnit(input.deviceId, signal); const status = await capture.stop(unit.address, signal); captureLog('Stopped the support capture on ' + unit.name); return { status }; }
+        case 'capture-discard': { const unit = await captureUnit(input.deviceId, signal); const status = await capture.discard(unit.address, typeof input.id === 'string' ? input.id : undefined, signal); captureLog('Deleted the support capture on ' + unit.name); return { status }; }
+        case 'capture-download': {
+          const unit = await captureUnit(input.deviceId, signal);
+          const saved = await capture.download(unit.address, unit.name, typeof input.id === 'string' ? input.id : undefined, signal);
+          savedCaptures.set(unit.id, saved);
+          captureLog('Saved ' + unit.name + '’s support capture, ' + saved.size + ' bytes, as ' + saved.path);
+          return { saved };
+        }
+        case 'capture-reveal': {
+          const path = String(input.path ?? '');
+          if (![...savedCaptures.values()].some(saved => saved.path === path)) throw new Error('Only a capture saved here can be shown in Finder');
+          await revealFile(path, signal);
+          return { revealed: path };
         }
         case 'firmware-begin': return firmware.begin();
         case 'firmware-part': return firmware.part({ id: String(input.id ?? ''), index: Number(input.index), text: String(input.text ?? '') });

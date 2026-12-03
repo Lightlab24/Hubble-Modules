@@ -47,7 +47,8 @@ export default defineModuleManifest({
     id: 'icmp-probe', label: 'IP discovery',
     variants: (['darwin', 'linux'] as const).flatMap(platform => (['arm64', 'x64'] as const).map(arch => ({ platform, arch, runtime: 'node' as const, nodeMajor: 22, entry: 'helpers/ping.mjs' }))),
     // open-page starts the browser at a controller's own web page. A page can't: Hubble's frame opens no windows.
-    methods: [{ id: 'batch', readOnly: true, timeoutMs: 10000 }, { id: 'open-page', readOnly: false, timeoutMs: 10000 }],
+    // reveal shows a saved support capture in Finder, for the same reason.
+    methods: [{ id: 'batch', readOnly: true, timeoutMs: 10000 }, { id: 'open-page', readOnly: false, timeoutMs: 10000 }, { id: 'reveal', readOnly: false, timeoutMs: 10000 }],
     // Discover keeps one ping batch going per worker (four), so room is left beside them to open a page.
     // At four, a link couldn't be clicked while a search ran: "Helper request capacity reached" (Nov 20, 2026).
     readinessTimeoutMs: 5000, maxConcurrent: 8, memoryMb: 64,
@@ -60,6 +61,6 @@ export default defineModuleManifest({
     // Right-click Cyanview in the sidebar, and Open in its own window › offers each tab in a window of its own
     // (ui-part-window.js).
     parts: windowParts.map(part => ({ ...part })),
-    commands: ['read-plan', 'read-part', 'save-plan', 'save-begin', 'save-part', 'save-commit', 'send', 'clear-network', 'send-begin', 'send-part', 'send-commit', 'scan', 'stop-scan', 'probe', 'find-rig', 'import-device', 'import-part', 'refresh', 'choice-catalogs', 'options', 'firmware-begin', 'firmware-part', 'firmware-commit', 'firmware-targets', 'firmware-install', 'firmware-status', 'remi-state', 'remi-send', 'remi-route', 'camera-control-state', 'camera-control-mutate', 'camera-enabled', 'camera-refresh', 'open-device-page', 'setup-guide', 'page-view', 'projects'].map(id => ({ id, label: id })),
+    commands: ['read-plan', 'read-part', 'save-plan', 'save-begin', 'save-part', 'save-commit', 'send', 'clear-network', 'send-begin', 'send-part', 'send-commit', 'scan', 'stop-scan', 'probe', 'find-rig', 'import-device', 'import-part', 'refresh', 'choice-catalogs', 'options', 'firmware-begin', 'firmware-part', 'firmware-commit', 'firmware-targets', 'firmware-install', 'firmware-status', 'remi-state', 'remi-send', 'remi-route', 'camera-control-state', 'camera-control-mutate', 'camera-enabled', 'camera-refresh', 'open-device-page', 'setup-guide', 'page-view', 'projects', 'panel-settings-send', 'capture-probe', 'capture-status', 'capture-start', 'capture-stop', 'capture-discard', 'capture-download', 'capture-reveal'].map(id => ({ id, label: id })),
   })] }],
 });
