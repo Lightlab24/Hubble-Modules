@@ -147,6 +147,13 @@ The host checks the current workspace, worker generation and column ownership.
 key, not permission to add another host-specific implementation. Untouched
 legacy sources and column IDs remain intact.
 
+Rows of a matrix kept on such an adapter keep that adapter's saved row fields. On a
+Hubble with `module-feedback-legacy-rows-v1` they may also carry the key feedback
+fields (`feedbackColor` as the trigger cell, `feedbackTriggers`, and the Light up
+part and effect), so a legacy-adapter matrix can declare `triggers` and its rows
+appear in the key's Feedback column. TSL Tally's Red tally, Green tally and
+Following use it. Without that feature such rows refuse those fields, so require it.
+
 ## Candidate additive contracts for Hubble 2.0.11
 
 These features are under source qualification. Hubble 2.0.10 does not advertise

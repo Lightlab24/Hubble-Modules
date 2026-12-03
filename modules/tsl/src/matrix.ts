@@ -1,13 +1,42 @@
 import { ModuleMatrixSchema } from "@hubble/module-sdk";
 
-/** The actions that light a key, so the ones with a Feedback switch and colour. */
-export const FEEDBACK_ACTIONS = [
-  "tally-feedback",
+/** Actions that turn following on or off, whose keys light while following. */
+export const CONTROL_ACTIONS = [
   ...["button-tally", "tally-switch"].flatMap((target) =>
     ["toggle", "follow", "unfollow"].map((mode) => `${target}-${mode}`),
   ),
   "follow-tally",
   "tally-switch",
+] as const;
+/** The field whose cell shows a row's feedback looks; Hubble's key Feedback column edits them. */
+export const FEEDBACK_FIELD = "feedbackColor";
+/**
+ * What lights a key (Dec 2, 2026: "we should have one for green tally and red tally"). A Tally
+ * Feedback row has Red tally (program) and Green tally (preview), which can both be on; a row that
+ * turns following on or off has Following. Each is set in the key's Feedback column.
+ */
+export const TRIGGERS = [
+  {
+    id: "red",
+    label: "Red tally",
+    part: "background",
+    color: "#B91C1C",
+    when: [{ field: "actionType", choice: true, values: ["tally-feedback"] }],
+  },
+  {
+    id: "green",
+    label: "Green tally",
+    part: "outline",
+    color: "#16A34A",
+    when: [{ field: "actionType", choice: true, values: ["tally-feedback"] }],
+  },
+  {
+    id: "following",
+    label: "Following",
+    part: "background",
+    color: "#B91C1C",
+    when: [{ field: "actionType", choice: true, values: [...CONTROL_ACTIONS] }],
+  },
 ] as const;
 
 /** TSL owns its Matrix contract. Hubble renders this like any other module. */
@@ -30,6 +59,8 @@ export const matrix = ModuleMatrixSchema.parse({
     defaults: { actionType: "tally-feedback" },
   },
   columnControls: [{ id: "toggle-following", label: "Toggle indication" }],
+  triggers: TRIGGERS.map((trigger) => ({ ...trigger, when: trigger.when.map((item) => ({ ...item, values: [...item.values] })) })),
+  triggerField: FEEDBACK_FIELD,
   variants: [
     {
       when: [{ field: "protocol", values: ["3.1"] }],
@@ -51,7 +82,7 @@ export const matrix = ModuleMatrixSchema.parse({
     },
     {
       id: "programFlag",
-      label: "Program tally flag (3.1)",
+      label: "Red tally flag (3.1)",
       type: "number",
       required: true,
       default: 2,
@@ -60,8 +91,20 @@ export const matrix = ModuleMatrixSchema.parse({
       max: 4,
     },
     {
+      id: "previewFlag",
+      label: "Green tally flag (3.1)",
+      type: "number",
+      required: true,
+      default: 1,
+      integer: true,
+      min: 1,
+      max: 4,
+    },
+    {
+      // Which of a TSL 5.0 display's three lamps to read: red on any is Red tally, green on any is
+      // Green tally, amber is both.
       id: "redFields",
-      label: "Red fields (5.0)",
+      label: "Tally lamps (5.0)",
       type: "multi-choice",
       required: true,
       default: ["text"],
@@ -73,7 +116,7 @@ export const matrix = ModuleMatrixSchema.parse({
       // Glow was a per-row choice in the Action cell. Feedback is set only in the key's Feedback
       // column now, so whether an on-air row glows is the column's.
       id: "glow",
-      label: "Glow when on air",
+      label: "Glow on red tally",
       type: "boolean",
       required: true,
       default: true,
@@ -152,24 +195,21 @@ export const matrix = ModuleMatrixSchema.parse({
       },
     },
     {
+      // Shows and edits this row's Red tally, Green tally or Following looks. Hubble keeps it out
+      // of the TSL column: the key's Feedback column is where they are set.
       fill: "copy",
-      id: "feedback",
-      label: "Feedback",
-      type: "boolean",
-      default: true,
-      width: 112,
-      enabledWhen: [{ field: "actionType", choice: true, values: [...FEEDBACK_ACTIONS] }],
-    },
-    {
-      fill: "copy",
-      id: "feedbackColor",
+      id: FEEDBACK_FIELD,
       label: "Feedback Color",
       type: "color",
-      // On air only: the key keeps its own look off air. Two colours, Off | On air, light it then too.
       default: "#B91C1C",
       width: 160,
-      colorMode: "pair",
-      enabledWhen: [{ field: "actionType", choice: true, values: [...FEEDBACK_ACTIONS] }],
+      enabledWhen: [
+        {
+          field: "actionType",
+          choice: true,
+          values: ["tally-feedback", ...CONTROL_ACTIONS],
+        },
+      ],
     },
     {
       id: "tallyAddress",

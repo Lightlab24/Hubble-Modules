@@ -74,6 +74,7 @@ The same list is in the SDK as `MODULE_HOST_FEATURE_CATALOG`.
 - `module-feedback-trigger-groups-v1` (Hubble 2.3.0): Related triggers share one box, light together and are set as one. See [the Matrix API](matrix.md).
 - `module-feedback-triggers-64-v1` (Hubble 2.3.0): More than 16 feedback triggers, up to 64. See [the Matrix API](matrix.md).
 - `module-feedback-defaults-v1` (Hubble 2.4.0-beta.2): A page reads and changes the named feedback looks Hubble keeps for its keys. See [custom pages](custom-pages.md).
+- `module-feedback-legacy-rows-v1` (Hubble 2.4.0-beta.9): Rows of a Matrix kept on an older built-in column type (`legacy.adapter`, such as TSL Tally's) may carry `feedbackColor` and `feedbackTriggers`, so the key's Feedback column edits their triggers. See [the Matrix API](matrix.md).
 
 ## Module pages
 

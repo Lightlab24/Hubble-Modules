@@ -19,8 +19,13 @@ export default defineModuleManifest({
     minimumVersion: "2.3.0",
     requiredFeatures: [
       "module-matrix-v1",
-      // The Feedback colour takes one colour or two (Off | On air).
-      "module-matrix-row-fields-v1",
+      // Red tally, Green tally and Following: looks set in the key's Feedback column, each for
+      // the rows of its own actions.
+      "module-feedback-triggers-v1",
+      "module-feedback-trigger-conditions-v1",
+      // Its rows carry the key feedback fields though TSL columns keep their older built-in type,
+      // so the key's Feedback column edits them. An older Hubble would refuse those rows.
+      "module-feedback-legacy-rows-v1",
       "module-feedback-observers-v1",
       "module-runtime-directory-v1",
       "host-services-v1",
