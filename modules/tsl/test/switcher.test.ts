@@ -135,6 +135,31 @@ describe("reading a Carbonite's devices", () => {
     expect(fake.formIsIdle).toBe(true);
   });
 
+  it("reads every TSL device's settings when asked for all, one row after another, and writes nothing else", async () => {
+    const rossTalk = { ...fakeTslDevice(4, "XPN", "10.20.1.9", 7788, true, 0), type: 8, driverKey: FAKE_DRIVER.rossTalk };
+    const fake = await start({ devices: [...withHubble(), rossTalk] });
+    const reading = await readSwitcher({ ...at(fake), deviceName: "HUBBLE", all: true });
+    expect(reading.details?.map((device) => [device.name, device.settings?.transport, device.settings?.ip])).toEqual([
+      ["CP", "tcp", "192.168.1.204"],
+      ["ADAM", "tcp", "10.20.100.236"],
+      ["RTR TALL", "udp", "10.20.50.50"],
+      ["HUBBLE", "udp", "10.20.100.235"],
+    ]);
+    // Its own device is the same reading, and the RossTalk device is listed but never opened.
+    expect(reading.mine?.settings).toEqual(HUBBLE);
+    expect(reading.devices.map((device) => device.name)).toContain("XPN");
+    expect(fake.writes).toEqual([1, 2, 3, 4, 0].map((row) => w(FAKE_OID.selectedRow, row)));
+    expect(fake.formIsIdle).toBe(true);
+  });
+
+  it("reads no form at all while someone has it open, and says so for each device", async () => {
+    const fake = await start({ devices: withHubble(), busyForm: true });
+    const reading = await readSwitcher({ ...at(fake), deviceName: "HUBBLE", all: true });
+    expect(reading.formBusy).toBe(true);
+    expect(reading.details?.every((device) => device.settings === null)).toBe(true);
+    expect(fake.writes).toEqual([]);
+  });
+
   it("never chooses a row while someone has the form open", async () => {
     const fake = await start({ devices: withHubble(), busyForm: true });
     const reading = await readSwitcher({ ...at(fake), deviceName: "HUBBLE" });
@@ -426,6 +451,28 @@ describe("editing a device the switcher already has", () => {
     const fake = await start();
     const reading = await deleteDevice({ ...at(fake), deviceName: "GONE", otherName: "RTR TALL" });
     expect(reading.devices.map((device) => device.name)).toEqual(["CP", "ADAM"]);
+  });
+});
+
+describe("sending a device added on the page", () => {
+  it("adds it, and never changes a device the switcher already has by that name instead", async () => {
+    const fake = await start();
+    await expect(
+      sendDevice({ ...at(fake), settings: { ...HUBBLE, name: "ADAM" }, deviceName: "ADAM", adding: true }),
+    ).rejects.toThrow("The switcher already has a device named ADAM. Give the new device another name");
+    expect(fake.writes.filter((write) => write.oid !== FAKE_OID.selectedRow)).toEqual([]);
+    expect(fake.devices[1]).toMatchObject({ name: "ADAM", ip: "10.20.100.236" });
+
+    const added = await sendDevice({ ...at(fake), settings: HUBBLE, deviceName: "HUBBLE", adding: true });
+    expect(added.mine).toMatchObject({ slot: 3, name: "HUBBLE" });
+    expect(fake.devices).toHaveLength(4);
+  });
+
+  it("sends to any IPv4 address the operator gives it", async () => {
+    const fake = await start();
+    const sent = await sendDevice({ ...at(fake), settings: { ...HUBBLE, name: "RTR TALL", ip: "10.20.50.51", protocol: "3.1", port: 4490 }, deviceName: "RTR TALL" });
+    expect(sent.mine).toMatchObject({ slot: 2, name: "RTR TALL", ip: "10.20.50.51" });
+    expect(fake.devices[2]).toMatchObject({ name: "RTR TALL", ip: "10.20.50.51", port: 4490 });
   });
 });
 

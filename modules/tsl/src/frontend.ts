@@ -9,23 +9,25 @@ import {
 } from "@hubble/module-sdk/controls";
 import type { LiveReply, PageSnapshot, SetupSaved, SharedReply, TallyRow } from "./page.js";
 import {
-  defaultSwitcherDocument,
+  applyDeviceEditOps,
   DeviceNameSchema,
   deviceIdentity,
-  deviceLine,
-  deviceState,
-  documentFromDevice,
-  documentFromRow,
+  deviceLines,
+  feedingDevice,
   linkStatus,
   listenerProblem,
+  newDeviceName,
   sameFormat,
   OFFSETS,
-  wantedDevice,
+  type DeviceEditOp,
+  type DeviceField,
+  type DeviceLine,
+  type ListedDevice,
   type ReceiverSettings,
-  type SentField,
   type SwitcherDocument,
+  type Tone,
 } from "./setup.js";
-import type { SwitcherDeviceRow, SwitcherDeviceSettings, SwitcherReading } from "./switcher/index.js";
+import type { SwitcherReading } from "./switcher/index.js";
 import { mountRoutingView } from "./routing-view.js";
 import { isPageView, PAGE_VIEWS, type PageView } from "./views.js";
 import "./frontend.css";
@@ -42,24 +44,6 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/u;
 const clock = (time: number) => new Date(time).toLocaleTimeString([], { hour12: false });
 const format = (link: { protocol: string; transport: string }) => `TSL ${link.protocol} over ${link.transport.toUpperCase()}`;
-/** Where each setting of the switcher's device is on the page, for marking one not sent yet. */
-const FIELD_ELEMENTS: Record<SentField, string> = {
-  name: "device-name",
-  ip: "send-to",
-  port: "sw-port",
-  protocol: "sw-protocol",
-  transport: "sw-transport",
-  enabled: "enabled",
-  screen: "screen",
-  offset: "offset",
-  brightness: "brightness",
-  center: "center",
-  fsfc: "fsfc",
-  busName: "bus-name",
-  umdId: "umd-id",
-  oneSecond: "one-second",
-  header: "header",
-};
 type Contact = { reading: SwitcherReading | null; readAt: number | null; readError: string | null; stamp?: string };
 const sameValue = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 /**
@@ -130,10 +114,8 @@ try {
   let switcher: SwitcherDocument = structuredClone(base);
   /** Which reading of the switcher this copy shows, from any window. */
   let stamp = snapshot.stamp;
-  /** A reading speaks for the page's device only while that is still the device it found. */
-  const own = (from: SwitcherReading | null): SwitcherReading | null =>
-    from?.mine && from.mine.name !== deviceIdentity(switcher) && from.mine.name !== switcher.name ? { ...from, mine: null } : from;
-  let reading: SwitcherReading | null = own(snapshot.reading);
+  /** What the switcher was last read to have, with every TSL device's settings. */
+  let reading: SwitcherReading | null = snapshot.reading;
   let readAt = snapshot.readAt;
   let readError = snapshot.readError;
   let routeAddress = snapshot.routeAddress;
@@ -254,140 +236,47 @@ try {
   el("find").addEventListener("input", drawTally);
 
   // ----- Setup: whether the two ends agree -----
-  const sendTo = () => switcher.sendTo || routeAddress || "";
-  const wanted = () => (sendTo() ? wantedDevice(switcher, receiver, sendTo()) : null);
-  /** What the page's device sends, as the page shows it. */
-  const device = () => wantedDevice(switcher, receiver, sendTo());
-  /** Screen, Address offset, Brightness and TSL header exist on the switcher only for TSL 5.0. */
-  const fiveOnlyOff = () => device().protocol === "3.1";
-  /** A device just picked from the list, while its form is read, and what was changed here meanwhile. */
-  let picking: { name: string; edits: Partial<SwitcherDocument> } | null = null;
+  /** The switcher's TSL devices as last read, each with its settings where its form was read. */
+  const listed = (): ListedDevice[] => {
+    if (!reading) return [];
+    if (reading.details) return reading.details;
+    // A reading kept from before 1.7.0 has the form of one device only.
+    const mine = reading.mine;
+    return reading.devices
+      .filter((row) => row.type === "TSL UMD")
+      .map((row) => ({ ...row, settings: mine?.slot === row.slot ? mine.settings : null }));
+  };
   let match: ReturnType<typeof linkStatus>["match"] = null;
   const drawLink = () => {
-    const status = picking
-      ? { tone: "idle" as const, title: "Reading", text: `Reading ${picking.name} from the switcher…`, match: null }
-      : linkStatus({
-          receiver,
-          reading,
-          readError,
-          localAddresses,
-          listening: live.listener.phase === "listening",
-          deviceName: deviceIdentity(switcher),
-          hereAddress: routeAddress,
-        });
+    // The device that sends here, whichever row is picked below.
+    const feeding = feedingDevice(listed(), localAddresses, deviceIdentity(switcher));
+    const status = linkStatus({
+      receiver,
+      reading: reading ? { ...reading, mine: feeding } : null,
+      readError,
+      localAddresses,
+      listening: live.listener.phase === "listening",
+      hereAddress: routeAddress,
+    });
     match = status.match;
     el("link").dataset.tone = status.tone;
     setText(el("link-title"), status.title);
     setText(el("link-text"), status.text);
     el<HTMLButtonElement>("match").disabled = !status.match;
-    const mine = picking ? null : reading?.mine;
-    const who = mine?.name ?? "the switcher";
+    const who = feeding?.name ?? "the switcher";
     setText(
       el("match-hint"),
       status.match
         ? `Listen for what ${who} sends: ${format(status.match)}, port ${status.match.port}${status.match.bindAddress !== receiver.bindAddress ? `, on ${status.match.bindAddress}` : ""}`
-        : mine?.settings && !localAddresses.includes(mine.settings.ip)
-          ? sameFormat(receiver, mine.settings)
+        : feeding?.settings && !localAddresses.includes(feeding.settings.ip)
+          ? sameFormat(receiver, feeding.settings)
             ? `TSL ${receiver.protocol}, ${receiver.transport.toUpperCase()} and port ${receiver.port} already match`
-            : `${mine.name} doesn't send to this computer yet`
+            : `${feeding.name} doesn't send to this computer yet`
           : `Listens for exactly what ${who} sends`,
     );
   };
-  const deviceGrid = el<HTMLTableElement>("device-grid");
-  /** The device list and the line above the device's settings, as drawn. */
-  let drawnDevices: string | undefined;
-  let drawnSub: string | undefined;
-  const drawSwitcher = () => {
-    el("found").dataset.tone = readError ? "bad" : reading ? "ok" : "idle";
-    setText(
-      el("found-text"),
-      readError
-        ? `Offline · ${readError}`
-        : reading
-          ? `Online · ${reading.product} · software ${reading.software}${readAt ? ` · read ${clock(readAt)}` : ""}`
-          : "Not checked",
-    );
-    const mine = reading?.mine ?? null;
-    const state = picking
-      ? { tone: "idle" as const, text: `Reading ${picking.name}…`, onSwitcher: true, unsent: false, fields: [] as SentField[] }
-      : deviceState({ reading, wanted: wanted() });
-    el("device-state").dataset.tone = state.tone;
-    setText(el("device-state-text"), state.text);
-    for (const [field, id] of Object.entries(FIELD_ELEMENTS)) {
-      const node = el(id);
-      (node.closest<HTMLElement>(".box") ?? node).dataset.changed = String(state.fields.includes(field as SentField));
-    }
-    // No switcher request while Hubble is restarting the module: the restart would cut it short.
-    const away = busy || restarting || !!picking;
-    el<HTMLButtonElement>("delete").disabled = away || !state.onSwitcher;
-    // Nothing to send while the switcher already has every setting shown here.
-    el<HTMLButtonElement>("send").disabled = away || !switcher.host || (state.onSwitcher && !!mine?.settings && !state.unsent);
-    el<HTMLButtonElement>("read").disabled = busy || restarting || !switcher.host;
-    // A new device is already what the page edits until it is sent.
-    el<HTMLButtonElement>("new-device").disabled = away || !state.onSwitcher;
-
-    const rows = (reading?.devices ?? []).filter((row) => row.type === "TSL UMD");
-    const lines = rows.map((row) => deviceLine(row, row.slot === mine?.slot));
-    // The list is made again only when a line of it changed.
-    const listed = JSON.stringify(lines);
-    if (listed !== drawnDevices) {
-      drawnDevices = listed;
-      const focused = document.activeElement instanceof HTMLTableRowElement && deviceGrid.contains(document.activeElement) ? document.activeElement.dataset.slot : undefined;
-      const deviceBody = document.createElement("tbody");
-      for (const line of lines) {
-        const tr = deviceBody.insertRow();
-        tr.dataset.mine = String(line.mine);
-        tr.dataset.slot = line.slot;
-        tr.tabIndex = 0;
-        tr.setAttribute("aria-selected", String(line.mine));
-        tr.append(cell(line.slot, "num"), cell(line.name), cell(line.format), cell(line.sendsTo, "quiet"), cell(line.enabled));
-      }
-      deviceGrid.replaceChildren(head([["Slot", "num", 46], ["Name", ""], ["Format", "", 78], ["Sends to", "", 170], ["Enabled", "", 72]]), deviceBody);
-      if (focused !== undefined) deviceBody.querySelector<HTMLElement>(`tr[data-slot="${focused}"]`)?.focus();
-    }
-    deviceGrid.setAttribute("aria-disabled", String(away));
-    // The list is four rows high: bring a newly picked device into it, once, and leave the user's own scrolling alone.
-    const pickedRow = deviceGrid.querySelector<HTMLElement>('tbody tr[data-mine="true"]');
-    if (pickedRow && deviceGrid.dataset.shown !== pickedRow.dataset.slot) pickedRow.scrollIntoView({ block: "nearest" });
-    deviceGrid.dataset.shown = pickedRow?.dataset.slot ?? "";
-    el("devices-empty").hidden = rows.length > 0;
-    setText(el("devices-empty"), reading ? "No TSL devices yet" : "Read the switcher to list its devices");
-    setText(el("devices-sub"), rows.length ? "Click a device to edit it" : "\u00a0");
-
-    // The device's name in bold, then what is known of it.
-    const [subName, subRest] = picking
-      ? [picking.name, " · reading it from the switcher…"]
-      : mine
-        ? [mine.name, ` · slot ${mine.slot} · as the switcher has it${state.unsent ? ", with your changes" : ""}`]
-        : reading
-          ? [switcher.name, " · new device, not on the switcher yet"]
-          : ["", "Read the switcher to see what it has"];
-    const subLine = JSON.stringify([subName, subRest]);
-    if (subLine !== drawnSub) {
-      drawnSub = subLine;
-      const sub = el("switcher-sub");
-      if (subName) {
-        const name = document.createElement("strong");
-        name.textContent = subName;
-        sub.replaceChildren(name, subRest);
-      } else sub.textContent = subRest;
-    }
-
-    el<HTMLSelectElement>("offset").disabled = fiveOnlyOff();
-    const target = sendTo();
-    const here = routeAddress && localAddresses.includes(routeAddress) ? routeAddress : null;
-    setText(
-      el("link-note"),
-      target && !localAddresses.includes(target)
-        ? here
-          ? `This computer is ${here} on the switcher's network. Choose it in Send to, then send`
-          : `${target} isn't this computer, so this device's tally doesn't come here`
-        : fiveOnlyOff()
-          ? "TSL 3.1 has no Screen, Address offset, Brightness or TSL header"
-          : "\u00a0",
-    );
-    drawLink();
-  };
+  /** The device table, the picked device's settings and the buttons under them. Drawn from what the page holds now. */
+  const drawSwitcher = (): void => drawDevices();
 
   let frame = 0;
   const scheduleTally = () => {
@@ -448,14 +337,14 @@ try {
     saved = structuredClone(fresh.receiver);
     Object.assign(receiver, fresh.receiver, waiting);
     // A change of this copy's own on its way brings back what is saved anyway, with it on top.
-    if (!saving && !pending.size) {
+    if (!unsaved()) {
       base = structuredClone(fresh.switcher.value);
       revision = fresh.switcher.revision;
       restack();
     }
     // A reading belongs to the address it came from.
     const here = fresh.switcher.value.host === switcher.host;
-    reading = here ? own(fresh.reading) : null;
+    reading = here ? fresh.reading : null;
     readAt = here ? fresh.readAt : null;
     readError = here ? fresh.readError : null;
     stamp = fresh.stamp;
@@ -589,8 +478,8 @@ try {
   };
   /** The Setup tab drawn again from what the page holds now, leaving the box in use alone. */
   const redrawSetup = () => {
+    fillChoices();
     drawSwitcher();
-    fillSendTo();
     for (const control of controls) control.refresh();
     for (const write of shown) write();
   };
@@ -660,35 +549,43 @@ try {
     setReceiver(match, true);
   });
 
-  // ----- Setup: the switcher's device. Saved with the workspace; sent only on Send to switcher. -----
-  // The page can be open in several windows. Each copy saves only the fields it changed, which the
+  // ----- Setup: the switcher's TSL devices. Changes are saved with the workspace; sent only on Send. -----
+  // The page can be open in several windows. Each copy saves only what it changed, which the
   // backend puts onto the setup as saved now, and each follows what the others save.
   let saving: Promise<void> | undefined;
   /** This copy's changes not saved yet, and the ones on their way. */
   let pending = new Map<keyof SwitcherDocument, Staged>();
   let sending = new Map<keyof SwitcherDocument, Staged>();
+  /** Changes to the devices, in the order made: this copy's not saved yet, and the ones on their way. */
+  let pendingOps: DeviceEditOp[] = [];
+  let sendingOps: DeviceEditOp[] = [];
   /** Counts this copy's own changes, so a read that crossed one is not taken in over it. */
   let edited = 0;
+  const unsaved = () => !!saving || pending.size > 0 || pendingOps.length > 0;
   /** The setup as shown again: what is saved, with this copy's changes on top. */
   const restack = () => {
     const next: Record<string, unknown> = { ...base };
     for (const [key, entry] of [...sending, ...pending])
       if (entry.value === undefined || entry.value === null) delete next[key];
       else next[key] = entry.value;
+    next.edits = applyDeviceEditOps(base.edits ?? {}, [...sendingOps, ...pendingOps]);
     switcher = next as SwitcherDocument;
   };
   const saveSwitcher = (): Promise<void> => {
     saving ??= (async () => {
       try {
-        while (pending.size && !disposed) {
+        while ((pending.size || pendingOps.length) && !disposed) {
           sending = pending;
           pending = new Map();
+          sendingOps = pendingOps;
+          pendingOps = [];
           const change: Record<string, unknown> = {};
           const expected: Record<string, unknown> = {};
           for (const [key, entry] of sending) {
             change[key] = entry.value ?? null;
             if (entry.auto) expected[key] = entry.expected ?? null;
           }
+          if (sendingOps.length) change.edits = sendingOps;
           try {
             const reply = (await ask("save-switcher", { change, expected })) as SetupSaved;
             base = reply.value;
@@ -706,6 +603,7 @@ try {
             toast("failure", text(error, "The switcher setup could not be saved"));
           }
           sending = new Map();
+          sendingOps = [];
           restack();
           redrawSetup();
         }
@@ -722,9 +620,8 @@ try {
    */
   const stage = (next: SwitcherDocument, auto: boolean) => {
     for (const key of new Set([...Object.keys(switcher), ...Object.keys(next)]) as Set<keyof SwitcherDocument>) {
-      if (sameValue(switcher[key], next[key])) continue;
+      if (key === "edits" || sameValue(switcher[key], next[key])) continue;
       const was = pending.get(key) ?? sending.get(key);
-      // A field this copy's operator changed and is still saving stays theirs, whatever comes on top.
       pending.set(
         key,
         auto && (!was || was.auto)
@@ -732,8 +629,17 @@ try {
           : { value: next[key], auto: false },
       );
     }
-    switcher = next;
     edited += 1;
+    restack();
+    void saveSwitcher();
+  };
+  /** Changes to the devices: shown at once, then saved in order with the workspace. */
+  const editDevices = (ops: DeviceEditOp[]) => {
+    if (!ops.length) return;
+    pendingOps.push(...ops);
+    edited += 1;
+    restack();
+    drawSwitcher();
     void saveSwitcher();
   };
   /** Reads in what another window saved or read from the switcher. Changes of this copy's own win. */
@@ -741,24 +647,24 @@ try {
   const followSetup = () => {
     const shared = live.setup;
     if (!shared || disposed || followingSetup || restarting) return;
-    const setupBehind = shared.revision !== revision && !saving && !pending.size;
-    const readingBehind = shared.reading !== stamp && !busy && !picking;
+    const setupBehind = shared.revision !== revision && !unsaved();
+    const readingBehind = shared.reading !== stamp && !busy;
     if (!setupBehind && !readingBehind) return;
     followingSetup = true;
     const at = edited;
     void (ask("saved") as Promise<SharedReply>)
       .then((fresh) => {
         if (disposed) return;
-        if (!saving && !pending.size && edited === at) {
+        if (!unsaved() && edited === at) {
           base = fresh.switcher.value;
           revision = fresh.switcher.revision;
           restack();
         }
-        if (!busy && !picking) {
+        if (!busy) {
           stamp = fresh.stamp;
           // A reading belongs to the address it came from: not one this copy is changing.
           if (fresh.switcher.value.host === switcher.host) {
-            reading = own(fresh.reading);
+            reading = fresh.reading;
             readAt = fresh.readAt;
             readError = fresh.readError;
             routeAddress = fresh.routeAddress;
@@ -773,23 +679,6 @@ try {
         followingSetup = false;
       });
   };
-  const sendToSelect = el<HTMLSelectElement>("send-to");
-  const fillSendTo = () => {
-    // Never the list in use.
-    if (document.activeElement === sendToSelect) return;
-    // Where a device already sends, when that isn't here, stays a choice: its other settings can
-    // change while it keeps feeding what it feeds.
-    const elsewhere = [...new Set([switcher.sendTo, reading?.mine?.ip ?? ""])].filter((ip) => IPV4.test(ip) && !localAddresses.includes(ip));
-    fill(
-      sendToSelect,
-      [
-        { id: "", label: routeAddress ? `Automatic (${routeAddress})` : "Automatic" },
-        ...snapshot.addresses,
-        ...elsewhere.map((ip) => ({ id: ip, label: `${ip} · not here` })),
-      ],
-      switcher.sendTo,
-    );
-  };
   const setSwitcher = (change: Partial<SwitcherDocument>) => {
     if (change.host !== undefined && change.host !== switcher.host) {
       // A reading belongs to the address it came from.
@@ -797,78 +686,441 @@ try {
       readAt = null;
       readError = null;
       routeAddress = null;
-      fillSendTo();
     }
-    // A change made while a picked device is read wins over what the switcher says.
-    if (picking) Object.assign(picking.edits, change);
     stage({ ...switcher, ...change }, false);
     drawSwitcher();
-  };
-  /** Version, transport and port go together: changing one stops all three following This computer. */
-  const setFormat = (change: Partial<Pick<SwitcherDocument, "protocol" | "transport" | "port">>) => {
-    const now = device();
-    setSwitcher({ protocol: now.protocol, transport: now.transport, port: now.port, ...change });
-  };
-  /** The page's setup becomes the device as the switcher has it, keeping what was changed here and not sent. */
-  const load = (settings: SwitcherDeviceSettings, edits: Partial<SwitcherDocument>) => {
-    const automatic = switcher.sendTo === "" && settings.ip === routeAddress;
-    // Taken in by the page itself: where another window changed a field meanwhile, theirs stays.
-    stage({ ...documentFromDevice(switcher, settings), ...(automatic ? { sendTo: "" } : {}), ...edits }, true);
-  };
-  /** The page's changes the switcher doesn't have, as setup values. */
-  const unsentEdits = (): Partial<SwitcherDocument> => {
-    const now = wanted();
-    const edits: Record<string, unknown> = {};
-    for (const field of deviceState({ reading, wanted: now }).fields)
-      if (field === "ip") edits.sendTo = switcher.sendTo;
-      else edits[field] = now?.[field];
-    return edits as Partial<SwitcherDocument>;
   };
   const host = el<HTMLInputElement>("host");
   show(host, () => switcher.host);
   box("host", (raw) => (raw.length <= 253 && !/\s/u.test(raw) ? raw : undefined), (value) => setSwitcher({ host: value }));
-  fillSendTo();
-  sendToSelect.addEventListener("change", () => setSwitcher({ sendTo: sendToSelect.value }));
-  show(el<HTMLInputElement>("device-name"), () => switcher.name);
-  box("device-name", (raw) => (DeviceNameSchema.safeParse(raw).success ? raw : undefined), (value) => setSwitcher({ name: value }));
-  const offset = el<HTMLSelectElement>("offset");
-  fill(offset, OFFSETS.map((value) => ({ id: String(value), label: String(value) })), String(switcher.offset));
-  show(offset, () => String(switcher.offset));
-  offset.addEventListener("change", () => setSwitcher({ offset: Number(offset.value) as SwitcherDocument["offset"] }));
-  show(el<HTMLInputElement>("sw-port"), () => String(device().port));
-  box("sw-port", whole(1, 65535), (value) => setFormat({ port: value }));
-  const toggle = (id: string, label: string, key: "enabled" | "center" | "fsfc" | "busName" | "umdId" | "oneSecond" | "header") =>
+
+  // ----- The device table: every TSL device on the switcher, changed in place -----
+  /** The device picked in this window, by its key. Each window picks its own. */
+  let selected: string | null = null;
+  /** What a Send did to each device, in this window, until it is changed again. */
+  const progress = new Map<string, { text: string; tone: Tone }>();
+  const lines = (): DeviceLine[] => deviceLines({ devices: listed(), edits: switcher.edits ?? {}, localAddresses });
+  const lineOf = (key: string | null) => (key === null ? null : (lines().find((line) => line.key === key) ?? null));
+  const idle = () => !busy && !restarting;
+  /** A change the operator made to one setting of one device. A value back to the switcher's own drops that change. */
+  const setDevice = (key: string, field: DeviceField, value: unknown) => {
+    const line = lineOf(key);
+    if (!line?.shown) return;
+    progress.delete(key);
+    const back = !line.added && line.switcher !== null && line.switcher[field] === value;
+    editDevices([{ key, set: { [field]: back ? null : value } }]);
+  };
+  /** The Send to box's words as they are typed, for the note under the settings before it is entered. */
+  let typing: { key: string; ip: string } | null = null;
+  // Send to's pick list. Any IPv4 address can be typed; the list offers what was typed, where the
+  // device sends now and this computer's addresses. It opens over the page under the box in use.
+  const suggest = el("send-to-suggest");
+  /** The Send to box the list is open for, and the choice the arrow keys are on. */
+  let suggesting: { key: string; node: HTMLInputElement; active: number } | null = null;
+  const choicesFor = (key: string, typed: string) => {
+    const line = lineOf(key);
+    const now = line?.switcher?.ip ?? "";
+    const where = (ip: string) => (localAddresses.includes(ip) ? "this computer" : "not this computer");
+    const choices: { ip: string; note: string }[] = [];
+    // Only an address that is new here counts as typed: the box opens holding where it sends now.
+    if (IPV4.test(typed) && typed !== "0.0.0.0" && typed !== now && !localAddresses.includes(typed))
+      choices.push({ ip: typed, note: `typed \u00b7 ${where(typed)}` });
+    if (IPV4.test(now)) choices.push({ ip: now, note: `sends there now \u00b7 ${where(now)}` });
+    for (const item of snapshot.addresses) {
+      // The network it is on, where the system names one.
+      const network = item.label.split(" \u00b7 ")[1];
+      choices.push({ ip: item.id, note: network && network !== "this computer" ? `this computer \u00b7 ${network}` : "this computer" });
+    }
+    return choices.filter((choice, index) => choices.findIndex((other) => other.ip === choice.ip) === index);
+  };
+  const drawSuggest = () => {
+    if (!suggesting || document.activeElement !== suggesting.node) {
+      suggest.hidden = true;
+      suggesting = null;
+      return;
+    }
+    const choices = choicesFor(suggesting.key, suggesting.node.value.trim());
+    suggesting.active = Math.min(suggesting.active, choices.length - 1);
+    const label = document.createElement("div");
+    label.className = "label";
+    label.textContent = "Type any IPv4 address, or pick";
+    suggest.replaceChildren(
+      label,
+      ...choices.map((choice, index) => {
+        const option = document.createElement("div");
+        option.setAttribute("role", "option");
+        option.setAttribute("aria-selected", String(index === suggesting!.active));
+        option.dataset.ip = choice.ip;
+        const ip = document.createElement("span");
+        ip.textContent = choice.ip;
+        const note = document.createElement("span");
+        note.textContent = choice.note;
+        option.append(ip, note);
+        return option;
+      }),
+    );
+    const box = suggesting.node.getBoundingClientRect();
+    suggest.style.left = `${Math.round(box.left)}px`;
+    suggest.style.top = `${Math.round(box.bottom + 4)}px`;
+    suggest.style.minWidth = `${Math.round(Math.max(box.width, 260))}px`;
+    suggest.hidden = false;
+  };
+  const openSuggest = (key: string, node: HTMLInputElement) => {
+    suggesting = { key, node, active: -1 };
+    drawSuggest();
+  };
+  /** Takes an address from the list as if it were typed and entered. */
+  const pickSuggest = (ip: string) => {
+    if (!suggesting) return;
+    const { node } = suggesting;
+    node.value = ip;
+    node.dispatchEvent(new Event("change"));
+    node.blur();
+  };
+  // A press on the list keeps the box focused until the choice is taken.
+  suggest.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    const option = (event.target as Element).closest<HTMLElement>("[role=option]");
+    if (option?.dataset.ip) pickSuggest(option.dataset.ip);
+  });
+  const fillChoices = () => drawSuggest();
+  type RowNodes = {
+    tr: HTMLTableRowElement;
+    slot: HTMLTableCellElement;
+    name: HTMLInputElement;
+    protocol: HTMLSelectElement;
+    transport: HTMLSelectElement;
+    port: HTMLInputElement;
+    ip: HTMLInputElement;
+    where: HTMLSpanElement;
+    enabled: HTMLSelectElement;
+    state: HTMLTableCellElement;
+  };
+  const rowNodes = new Map<string, RowNodes>();
+  /** The picked device's controls below the table, once mounted. */
+  let deviceControls: MountedControl[] = [];
+  const deviceBody = el<HTMLTableElement>("device-grid").tBodies[0]!;
+  const boxIn = <T extends HTMLElement>(node: T, className = "") => {
+    node.className = `cell-box${className ? ` ${className}` : ""}`;
+    const td = document.createElement("td");
+    td.append(node);
+    return { td, node };
+  };
+  const pickOf = (pairs: readonly (readonly [string, string])[], label: string) => {
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", label);
+    for (const [value, words] of pairs) select.append(new Option(words, value));
+    return select;
+  };
+  const textIn = (label: string, numeric = false) => {
+    const input = document.createElement("input");
+    input.type = "text";
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.setAttribute("aria-label", label);
+    if (numeric) input.inputMode = "numeric";
+    return input;
+  };
+  /** Shows a value in a box, unless it is the box in use or one holding an entry that couldn't be used. */
+  const put = (node: HTMLInputElement | HTMLSelectElement, value: string) => {
+    if (document.activeElement === node || node.getAttribute("aria-invalid") === "true") return;
+    if (node.value !== value) node.value = value;
+  };
+  /** A box checks what was typed when it is left or Enter is pressed; one that can't be used turns red and saves nothing. */
+  const entered = (key: string, node: HTMLInputElement, read: (raw: string) => unknown, field: DeviceField) => {
+    const commit = () => {
+      const line = lineOf(key);
+      if (!line?.shown) return;
+      const value = read(node.value.trim());
+      node.setAttribute("aria-invalid", String(value === undefined));
+      if (value === undefined) {
+        drawSwitcher();
+        return;
+      }
+      if (line.shown[field] !== value) setDevice(key, field, value);
+    };
+    node.addEventListener("change", commit);
+    node.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") node.blur();
+      if (event.key === "Escape") {
+        // Back to what is shown, as if nothing was typed.
+        node.setAttribute("aria-invalid", "false");
+        node.value = String(lineOf(key)?.shown?.[field] ?? "");
+        node.blur();
+      }
+    });
+    node.addEventListener("blur", () => setTimeout(drawSwitcher));
+  };
+  const makeRow = (key: string): RowNodes => {
+    const tr = document.createElement("tr");
+    tr.dataset.key = key;
+    const slot = cell("", "num");
+    const name = boxIn(textIn("Name"));
+    name.node.maxLength = 8;
+    const protocol = boxIn(pickOf([["3.1", "3.1"], ["5.0", "5.0"]], "TSL version"));
+    const transport = boxIn(pickOf([["udp", "UDP"], ["tcp", "TCP"]], "Transport"));
+    const port = boxIn(textIn("Port", true), "num");
+    const ip = boxIn(textIn("Send to"));
+    ip.node.setAttribute("aria-autocomplete", "list");
+    ip.node.setAttribute("aria-controls", "send-to-suggest");
+    ip.td.className = "send-to";
+    const where = document.createElement("span");
+    where.className = "where";
+    ip.td.append(where);
+    const enabled = boxIn(pickOf([["true", "On"], ["false", "Off"]], "Enabled"));
+    const state = cell("", "state");
+    tr.append(slot, name.td, protocol.td, transport.td, port.td, ip.td, enabled.td, state);
+    const nodes: RowNodes = {
+      tr,
+      slot,
+      name: name.node,
+      protocol: protocol.node,
+      transport: transport.node,
+      port: port.node,
+      ip: ip.node,
+      where,
+      enabled: enabled.node,
+      state,
+    };
+    // Using any of its boxes picks the device, so its other settings show below.
+    tr.addEventListener("focusin", () => choose(key));
+    tr.addEventListener("pointerdown", () => choose(key));
+    entered(
+      key,
+      nodes.name,
+      (raw) => {
+        if (!DeviceNameSchema.safeParse(raw).success) return undefined;
+        // Two devices can't share a name on the switcher.
+        return lines().some((other) => other.key !== key && other.shown?.name === raw) ? undefined : raw;
+      },
+      "name",
+    );
+    entered(key, nodes.port, (raw) => (/^\d+$/u.test(raw) && +raw >= 1 && +raw <= 65535 ? +raw : undefined), "port");
+    entered(key, nodes.ip, (raw) => (IPV4.test(raw) && raw !== "0.0.0.0" ? raw : undefined), "ip");
+    nodes.ip.addEventListener("input", () => {
+      typing = { key, ip: nodes.ip.value.trim() };
+      if (suggesting) suggesting.active = -1;
+      drawNote();
+      drawSuggest();
+    });
+    nodes.ip.addEventListener("focus", () => openSuggest(key, nodes.ip));
+    nodes.ip.addEventListener("blur", () => {
+      typing = null;
+      suggesting = null;
+      suggest.hidden = true;
+    });
+    // Arrow keys move through the list; Enter takes the one picked, or what was typed.
+    nodes.ip.addEventListener(
+      "keydown",
+      (event) => {
+        if (!suggesting || suggesting.node !== nodes.ip) return;
+        const count = suggest.querySelectorAll("[role=option]").length;
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          // From the box (-1) down through the choices and back to the box.
+          const step = event.key === "ArrowDown" ? 1 : -1;
+          const next = suggesting.active + step;
+          suggesting.active = next >= count ? -1 : next < -1 ? count - 1 : next;
+          drawSuggest();
+        } else if (event.key === "Enter" && suggesting.active >= 0) {
+          const ip = suggest.querySelectorAll<HTMLElement>("[role=option]")[suggesting.active]?.dataset.ip;
+          if (ip) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            pickSuggest(ip);
+          }
+        }
+      },
+      { capture: true },
+    );
+    nodes.protocol.addEventListener("change", () => setDevice(key, "protocol", nodes.protocol.value));
+    nodes.transport.addEventListener("change", () => setDevice(key, "transport", nodes.transport.value));
+    nodes.enabled.addEventListener("change", () => setDevice(key, "enabled", nodes.enabled.value === "true"));
+    return nodes;
+  };
+  const choose = (key: string) => {
+    if (selected === key) return;
+    selected = key;
+    drawSwitcher();
+  };
+  /** The line under the picked device's settings. Always one line high, so nothing moves. */
+  const drawNote = () => {
+    const line = lineOf(selected);
+    const shown = line?.shown;
+    const note = el("link-note");
+    const typed = typing && typing.key === line?.key && IPV4.test(typing.ip) ? typing.ip : null;
+    const ip = typed ?? shown?.ip ?? "";
+    const name = shown?.name ?? line?.key ?? "";
+    let words = " ";
+    let tone: Tone = "idle";
+    if (shown && ip && !localAddresses.includes(ip)) {
+      const changing = typed !== null ? typed !== line?.switcher?.ip : line?.added || line?.unsent.includes("ip");
+      words = changing
+        ? `${name} will send to ${ip}, which isn't this computer: its tally won't reach Hubble`
+        : `${name} sends to ${ip}, which isn't this computer`;
+      tone = changing ? "warn" : "idle";
+    } else if (shown?.protocol === "3.1") words = "TSL 3.1 has no Screen, Address offset, Brightness or TSL header";
+    else if (line && !shown) words = `Read the switcher to change ${line.key}: its settings couldn't be read`;
+    setText(note, words);
+    note.dataset.tone = tone;
+  };
+  /** The device table, the picked device's settings and the buttons under them. */
+  function drawDevices(): void {
+    el("found").dataset.tone = readError ? "bad" : reading ? "ok" : "idle";
+    setText(
+      el("found-text"),
+      readError
+        ? `Offline · ${readError}`
+        : reading
+          ? `Online · ${reading.product} · software ${reading.software}${readAt ? ` · read ${clock(readAt)}` : ""}`
+          : "Not checked",
+    );
+    const all = lines();
+    if (!all.some((line) => line.key === selected)) {
+      const feeding = all.find((line) => line.here && line.slot !== null);
+      selected = feeding?.key ?? all[0]?.key ?? null;
+    }
+    // Rows stay as they are while the list keeps its devices: a box in use is never replaced.
+    for (const [key, nodes] of rowNodes)
+      if (!all.some((line) => line.key === key)) {
+        nodes.tr.remove();
+        rowNodes.delete(key);
+      }
+    let next = deviceBody.firstElementChild;
+    const away = !idle();
+    for (const line of all) {
+      let nodes = rowNodes.get(line.key);
+      if (!nodes) {
+        nodes = makeRow(line.key);
+        rowNodes.set(line.key, nodes);
+      }
+      if (nodes.tr === next) next = next.nextElementSibling;
+      else deviceBody.insertBefore(nodes.tr, next);
+      const shown = line.shown;
+      nodes.tr.dataset.selected = String(line.key === selected);
+      nodes.tr.dataset.added = String(line.added);
+      setText(nodes.slot, line.slot === null ? "—" : String(line.slot));
+      put(nodes.name, shown?.name ?? line.key);
+      put(nodes.protocol, shown?.protocol ?? "3.1");
+      put(nodes.transport, shown?.transport ?? "udp");
+      put(nodes.port, String(shown?.port ?? ""));
+      put(nodes.ip, shown?.ip ?? "");
+      put(nodes.enabled, String(shown?.enabled ?? false));
+      for (const node of [nodes.name, nodes.protocol, nodes.transport, nodes.port, nodes.ip, nodes.enabled]) node.disabled = !shown || away;
+      // Without its form read, a device shows what the switcher's list says, and can't be changed yet.
+      if (!shown) {
+        const row = listed().find((device) => device.name === line.key);
+        nodes.port.value = String(row?.port ?? "");
+        nodes.ip.value = row?.ip ?? "";
+      }
+      const changed = new Set<string>(line.added ? [] : line.unsent);
+      for (const [field, node] of [["name", nodes.name], ["protocol", nodes.protocol], ["transport", nodes.transport], ["port", nodes.port], ["ip", nodes.ip], ["enabled", nodes.enabled]] as const)
+        node.parentElement!.dataset.changed = String(changed.has(field));
+      const ip = shown?.ip ?? "";
+      setText(nodes.where, !ip ? "" : localAddresses.includes(ip) ? "this computer" : "not here");
+      nodes.where.dataset.here = String(localAddresses.includes(ip));
+      const state = progress.get(line.key) ?? { text: line.status, tone: line.tone };
+      setText(nodes.state, state.text);
+      nodes.state.title = state.text;
+      nodes.state.dataset.tone = state.tone;
+    }
+    el("devices-empty").hidden = all.length > 0;
+    setText(el("devices-empty"), reading ? "No TSL devices yet · Add device makes one" : "Read the switcher to list its devices");
+    setText(el("devices-sub"), all.length ? "Change any device here, then send" : " ");
+    // The picked row, brought into the six rows once, leaving the person's own scrolling alone.
+    const picked = selected === null ? null : rowNodes.get(selected)?.tr;
+    if (picked && deviceBody.dataset.shown !== selected) picked.scrollIntoView({ block: "nearest" });
+    deviceBody.dataset.shown = selected ?? "";
+
+    // The picked device's other settings.
+    const line = lineOf(selected);
+    const shown = line?.shown ?? null;
+    const sub = el("switcher-sub");
+    const [subName, subRest] = !line
+      ? ["", reading ? "Add a device, or pick one above" : "Read the switcher to see what it has"]
+      : line.slot === null
+        ? [shown?.name ?? line.key, " · new, not on the switcher yet"]
+        : [shown?.name ?? line.key, ` · slot ${line.slot} · the rest of its settings`];
+    const subLine = JSON.stringify([subName, subRest]);
+    if (sub.dataset.line !== subLine) {
+      sub.dataset.line = subLine;
+      if (subName) {
+        const strong = document.createElement("strong");
+        strong.textContent = subName;
+        sub.replaceChildren(strong, subRest);
+      } else sub.textContent = subRest;
+    }
+    const offset = el<HTMLSelectElement>("offset");
+    put(offset, String(shown?.offset ?? 0));
+    offset.disabled = !shown || shown.protocol === "3.1" || away;
+    const marks = new Set<string>(line && !line.added ? line.unsent : []);
+    for (const [field, id] of [["offset", "offset"], ["brightness", "brightness"], ["screen", "screen"], ["center", "center"], ["fsfc", "fsfc"], ["busName", "bus-name"], ["umdId", "umd-id"], ["oneSecond", "one-second"], ["header", "header"]] as const) {
+      const node = el(id);
+      (node.closest<HTMLElement>(".box") ?? node).dataset.changed = String(marks.has(field));
+    }
+    drawNote();
+
+    // The buttons name what they do; nothing is sent until Send.
+    const unsent = all.filter((item) => item.unsent.length);
+    const count = unsent.length;
+    setText(el("send"), count > 1 ? `Send ${count} devices to switcher` : count === 1 ? "Send 1 device to switcher" : "Send to switcher");
+    el<HTMLButtonElement>("send").disabled = away || !switcher.host || !count;
+    el<HTMLButtonElement>("undo").disabled = away || !count;
+    setText(el("delete"), line ? `Delete ${shown?.name ?? line.key}` : "Delete");
+    el<HTMLButtonElement>("delete").disabled = away || !line;
+    el<HTMLButtonElement>("read").disabled = away || !switcher.host;
+    el<HTMLButtonElement>("new-device").disabled = away || !switcher.host;
+    el("device-state").dataset.tone = count ? "warn" : reading ? "ok" : "idle";
+    setText(
+      el("device-state-text"),
+      count
+        ? `${count === 1 ? "1 device has" : `${count} devices have`} changes not sent`
+        : reading
+          ? "The switcher has every change"
+          : "Not checked",
+    );
+    for (const control of deviceControls) control.refresh();
+    drawLink();
+  }
+  fillChoices();
+  const offsetSelect = el<HTMLSelectElement>("offset");
+  fill(offsetSelect, OFFSETS.map((value) => ({ id: String(value), label: String(value) })), "0");
+  offsetSelect.addEventListener("change", () => {
+    if (selected) setDevice(selected, "offset", Number(offsetSelect.value));
+  });
+  /** The picked device's setting, for its controls below the table. */
+  const picked = () => lineOf(selected)?.shown ?? null;
+  const fiveOnlyOff = () => picked()?.protocol !== "5.0";
+  const lockedOut = () => !idle() || !picked();
+  const toggle = (id: string, label: string, key: "center" | "fsfc" | "busName" | "umdId" | "oneSecond" | "header") =>
     mountSwitch({
       root: el(id),
       label,
-      getState: () => ({ checked: switcher[key], disabled: key === "header" && fiveOnlyOff() }),
-      onCheckedChange: (checked) => setSwitcher({ [key]: checked }),
+      getState: () => ({ checked: picked()?.[key] ?? false, disabled: lockedOut() || (key === "header" && fiveOnlyOff()) }),
+      onCheckedChange: (checked) => {
+        if (selected) setDevice(selected, key, checked);
+      },
     });
-  controls.push(
-    await mountSegmented({
-      root: el("sw-protocol"),
-      label: "TSL version",
-      getState: () => ({ value: device().protocol, options: [{ value: "3.1", label: "3.1" }, { value: "5.0", label: "5.0" }] }),
-      onValueChange: (value) => setFormat({ protocol: value as "3.1" | "5.0" }),
-    }),
-    await mountSegmented({
-      root: el("sw-transport"),
-      label: "Transport",
-      getState: () => ({ value: device().transport, options: [{ value: "udp", label: "UDP" }, { value: "tcp", label: "TCP" }] }),
-      onValueChange: (value) => setFormat({ transport: value as "udp" | "tcp" }),
-    }),
+  deviceControls = [
     await mountSegmented({
       root: el("brightness"),
       label: "Brightness",
-      getState: () => ({ value: String(switcher.brightness), disabled: fiveOnlyOff(), options: [{ value: "0", label: "Off" }, { value: "1", label: "Low" }, { value: "2", label: "Medium" }, { value: "3", label: "High" }] }),
-      onValueChange: (value) => setSwitcher({ brightness: Number(value) }),
+      getState: () => ({
+        value: String(picked()?.brightness ?? 1),
+        disabled: lockedOut() || fiveOnlyOff(),
+        options: [{ value: "0", label: "Off" }, { value: "1", label: "Low" }, { value: "2", label: "Medium" }, { value: "3", label: "High" }],
+      }),
+      onValueChange: (value) => {
+        if (selected) setDevice(selected, "brightness", Number(value));
+      },
     }),
-    await toggle("enabled", "Enabled", "enabled"),
     await mountStepper({
       root: el("screen"),
       label: "Screen",
-      getState: () => ({ value: switcher.screen, min: 0, max: 65534, step: 1, disabled: fiveOnlyOff() }),
-      onValueChange: (value) => setSwitcher({ screen: value }),
+      getState: () => ({ value: picked()?.screen ?? 0, min: 0, max: 65534, step: 1, disabled: lockedOut() || fiveOnlyOff() }),
+      onValueChange: (value) => {
+        if (selected) setDevice(selected, "screen", value);
+      },
     }),
     await toggle("center", "Center labels", "center"),
     await toggle("fsfc", "FSFC label", "fsfc"),
@@ -876,32 +1128,37 @@ try {
     await toggle("umd-id", "Show UMD ID", "umdId"),
     await toggle("one-second", "1 second update", "oneSecond"),
     await toggle("header", "TSL header", "header"),
-  );
+  ];
+  controls.push(...deviceControls);
 
   // ----- Setup: talking to the switcher. One request at a time; a button keeps its label while it works. -----
-  const contact = async (
-    button: string,
-    working: string,
-    done: (at: number) => string,
-    command: string,
-    value: unknown = {},
-    onReply?: (reply: Contact) => void,
-  ) => {
-    if (busy || restarting) return;
-    busy = true;
-    el(button).dataset.busy = "true";
-    el(button).setAttribute("aria-busy", "true");
-    say(working);
+  const took = (reply: Contact) => {
+    readAt = reply.readAt;
+    readError = reply.readError;
+    if (reply.stamp) stamp = reply.stamp;
+    reading = reply.reading;
+  };
+  const working = (button: string, on: boolean) => {
+    busy = on;
+    if (on) {
+      el(button).dataset.busy = "true";
+      el(button).setAttribute("aria-busy", "true");
+    } else {
+      delete el(button).dataset.busy;
+      el(button).removeAttribute("aria-busy");
+    }
+  };
+  const contact = async (button: string, workingWords: string, done: (at: number) => string, command: string, value: unknown = {}) => {
+    if (!idle()) return false;
+    working(button, true);
+    say(workingWords);
     drawSwitcher();
     try {
       await saving;
       const reply = (await client.call(command, value as never)) as unknown as Contact;
-      readAt = reply.readAt;
-      readError = reply.readError;
-      if (reply.stamp) stamp = reply.stamp;
-      onReply?.(reply);
-      reading = own(reply.reading);
+      took(reply);
       say(done(reply.readAt ?? Date.now()));
+      return true;
     } catch (error) {
       const message = text(error, "The switcher could not be reached");
       // A failed read means the last reading no longer stands; a failed send or delete leaves it.
@@ -911,140 +1168,153 @@ try {
       }
       say(message, true);
       toast("failure", message);
+      return false;
     } finally {
-      busy = false;
-      delete el(button).dataset.busy;
-      el(button).removeAttribute("aria-busy");
+      working(button, false);
       if (!routeAddress && switcher.host) {
         // Which of this computer's addresses reaches the switcher: worked out by the backend.
         const fresh = (await client.call("saved").catch(() => null)) as unknown as SharedReply | null;
         routeAddress = fresh?.routeAddress ?? null;
       }
+      fillChoices();
       redraw();
     }
   };
-  const idle = () => !busy && !restarting && !picking;
-  /** Moving to another device drops changes not sent to the switcher, so it asks first. */
-  const dropUnsent = async (confirmLabel: string): Promise<boolean> => {
-    const fields = deviceState({ reading, wanted: wanted() }).fields;
-    if (!fields.length) return true;
-    const name = reading?.mine?.name ?? switcher.name;
-    return confirm({
-      title: `Drop the changes to ${name}?`,
-      message: `${fields.length === 1 ? "1 change" : `${fields.length} changes`} to ${name} ${fields.length === 1 ? "isn't" : "aren't"} sent to the switcher.`,
-      confirmLabel,
-    });
-  };
-  /** Edit another device on the switcher: what its list line says shows at once, its form follows. */
-  const pick = (row: SwitcherDeviceRow) => {
-    if (!idle() || reading?.mine?.slot === row.slot) return;
-    void hold(async () => {
-      if (!(await dropUnsent(`Edit ${row.name}`)) || !idle() || !reading) return;
-      const edits: Partial<SwitcherDocument> = {};
-      picking = { name: row.name, edits };
-      stage(documentFromRow(switcher, row), false);
-      reading = { ...reading, mine: { ...row, settings: null } };
-      redraw();
-      try {
-        await contact("read", `Reading ${row.name}…`, (at) => `Read ${row.name} ${clock(at)}`, "read-switcher", {}, (reply) => {
-          picking = null;
-          const mine = reply.reading?.mine;
-          if (mine?.settings && mine.name === row.name) load(mine.settings, edits);
-        });
-      } finally {
-        picking = null;
-        redraw();
-      }
-    });
-  };
-  const rowAt = (target: EventTarget | null) => {
-    const tr = target instanceof Element ? target.closest<HTMLTableRowElement>("tbody tr") : null;
-    const slot = tr ? Number(tr.dataset.slot) : Number.NaN;
-    return reading?.devices.find((row) => row.slot === slot && row.type === "TSL UMD") ?? null;
-  };
-  deviceGrid.addEventListener("click", (event) => {
-    const row = rowAt(event.target);
-    if (row) pick(row);
-  });
-  deviceGrid.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" && event.key !== " ") return;
-    const row = rowAt(event.target);
-    if (!row) return;
-    event.preventDefault();
-    pick(row);
+  el("read").addEventListener("click", () => {
+    if (!idle()) return;
+    // Changes not sent stay: they are kept by device, and show against what the switcher has now.
+    progress.clear();
+    void hold(() =>
+      contact("read", "Reading the switcher…", (at) => `Read the switcher ${clock(at)}`, "read-switcher").then(() => undefined),
+    );
   });
   el("new-device").addEventListener("click", () => {
     if (!idle()) return;
-    void hold(async () => {
-      if (!(await dropUnsent("New device")) || !idle()) return;
-      // A name the switcher doesn't have yet, so sending adds a device rather than changing one.
-      const used = new Set((reading?.devices ?? []).map((row) => row.name));
-      let name = "HUBBLE";
-      for (let n = 2; used.has(name); n++) name = `HUBBLE${n}`;
-      const { protocol, transport, port: listenPort } = receiver;
-      stage({ ...defaultSwitcherDocument(), host: switcher.host, name, protocol, transport, port: listenPort }, false);
-      if (reading) reading = { ...reading, mine: null };
-      redraw();
-      say(`New device ${name} · Send to switcher adds it`);
-    });
-  });
-  el("read").addEventListener("click", () => {
-    if (!idle()) return;
-    void hold(async () => {
-      // Changes not sent stay; everything else becomes what the switcher has now.
-      const edits = unsentEdits();
-      await contact("read", "Reading the switcher…", (at) => `Read the switcher ${clock(at)}`, "read-switcher", {}, (reply) => {
-        const mine = reply.reading?.mine;
-        if (mine?.settings && (mine.name === deviceIdentity(switcher) || mine.name === switcher.name)) load(mine.settings, edits);
-      });
-    });
+    const all = lines();
+    // A name the switcher doesn't have yet, so sending adds a device rather than changing one.
+    const name = newDeviceName([...all.map((line) => line.key), ...all.map((line) => line.shown?.name ?? "")]);
+    const here = routeAddress && localAddresses.includes(routeAddress) ? routeAddress : (localAddresses[0] ?? "127.0.0.1");
+    editDevices([
+      {
+        key: name,
+        set: {
+          added: true,
+          name,
+          ip: here,
+          port: receiver.port,
+          protocol: receiver.protocol,
+          transport: receiver.transport,
+          enabled: true,
+          screen: 0,
+          offset: 0,
+          brightness: 1,
+          center: false,
+          fsfc: false,
+          busName: false,
+          umdId: false,
+          oneSecond: false,
+          header: false,
+        },
+      },
+    ]);
+    selected = name;
+    drawSwitcher();
+    say(`New device ${name} · Send adds it to the switcher`);
   });
   el("send").addEventListener("click", () => {
     if (!idle()) return;
     void hold(async () => {
-      const mine = reading?.mine;
-      let adopt = false;
-      if (mine && !localAddresses.includes(mine.ip)) {
-        const target = sendTo();
-        adopt = await confirm({
-          title: `Change ${mine.name} on the switcher?`,
-          message:
-            target === mine.ip
-              ? `${mine.name} sends to ${mine.ip} : ${mine.port}, which isn't this computer. Sending changes its settings on the switcher, and it keeps sending there.`
-              : `${mine.name} now sends to ${mine.ip} : ${mine.port}, which isn't this computer. Sending points it at ${target || "this computer"}.`,
-          confirmLabel: "Send to switcher",
-        });
-        if (!adopt) return;
+      const todo = lines().filter((line) => line.shown && line.unsent.length);
+      if (!todo.length) return;
+      working("send", true);
+      drawSwitcher();
+      let sent = 0;
+      const failed: string[] = [];
+      try {
+        await saving;
+        for (const [index, line] of todo.entries()) {
+          if (disposed) return;
+          const settings = line.shown!;
+          progress.set(line.key, { text: "Sending…", tone: "idle" });
+          say(`Sending ${settings.name} to the switcher (${index + 1} of ${todo.length})…`);
+          drawSwitcher();
+          try {
+            const reply = (await client.call("send-device", { device: line.key, added: line.added, settings } as never)) as unknown as Contact;
+            took(reply);
+            // Sent: the switcher has it, so there is nothing left to send for it. Its key is now
+            // the name it has on the switcher.
+            progress.delete(line.key);
+            progress.set(settings.name, { text: "Sent", tone: "ok" });
+            editDevices([{ key: line.key, clear: true }]);
+            if (selected === line.key) selected = settings.name;
+            sent += 1;
+          } catch (error) {
+            // Only this device stays unsent; the others still go.
+            const message = text(error, "The switcher didn't take it");
+            progress.set(line.key, { text: `Failed · ${message}`, tone: "bad" });
+            failed.push(`${settings.name}: ${message}`);
+          }
+        }
+      } finally {
+        working("send", false);
+        fillChoices();
+        if (failed.length) {
+          say(`Sent ${sent} of ${todo.length} · ${failed.join(" · ")}`, true);
+          toast("failure", failed.length === 1 ? `${failed[0]}` : `${failed.length} devices were not sent`);
+        } else say(`Sent ${sent === 1 ? "1 device" : `${sent} devices`} to the switcher ${clock(readAt ?? Date.now())}`);
+        redraw();
+        // "Sent" stays a moment, then the line says what it is again.
+        setTimeout(() => {
+          for (const [key, state] of progress) if (state.text === "Sent") progress.delete(key);
+          if (!disposed) drawSwitcher();
+        }, 4000);
       }
-      // A device saved before 1.3.1 sends what this page shows for This computer, saved yet or not.
-      const { protocol, transport, port: listenPort } = receiver;
-      const name = switcher.name;
-      await contact("send", "Sending to the switcher…", (at) => `Sent ${name} to the switcher ${clock(at)}`, "send-switcher", {
-        adopt,
-        receiver: { protocol, transport, port: listenPort },
-      }, (reply) => {
-        // The device is now known on the switcher by the name it was sent with. Saved by the page
-        // itself: if another window picked another device meanwhile, that one stays.
-        const sent = reply.reading?.mine;
-        if (sent && switcher.device !== sent.name) stage({ ...switcher, device: sent.name }, true);
+    });
+  });
+  el("undo").addEventListener("click", () => {
+    if (!idle()) return;
+    void hold(async () => {
+      const unsent = lines().filter((line) => line.unsent.length);
+      if (!unsent.length) return;
+      const yes = await confirm({
+        title: unsent.length === 1 ? `Undo the changes to ${unsent[0]!.shown?.name ?? unsent[0]!.key}?` : `Undo the changes to ${unsent.length} devices?`,
+        message: "They aren't sent to the switcher. Each device goes back to what the switcher has, and a device added here goes away.",
+        confirmLabel: "Undo changes",
       });
+      if (!yes) return;
+      for (const line of unsent) progress.delete(line.key);
+      editDevices(unsent.map((line) => ({ key: line.key, clear: true as const })));
+      say("Changes not sent are undone");
     });
   });
   el("delete").addEventListener("click", () => {
     if (!idle()) return;
+    const line = lineOf(selected);
+    if (!line) return;
+    const name = line.shown?.name ?? line.key;
     void hold(async () => {
-      const mine = reading?.mine;
-      const name = mine?.name ?? switcher.name;
+      if (line.slot === null) {
+        // Not on the switcher: only the page has it.
+        editDevices([{ key: line.key, clear: true }]);
+        say(`${name} removed · it was never on the switcher`);
+        return;
+      }
+      const ip = line.switcher?.ip ?? "";
       const yes = await confirm({
         title: `Delete ${name} from the switcher?`,
         message:
-          mine && !localAddresses.includes(mine.ip)
-            ? `${name} sends tally to ${mine.ip} : ${mine.port}, which isn't this computer. Deleting it stops that. The switcher's other devices aren't changed.`
-            : "The switcher stops sending tally to this computer. Its other devices aren't changed.",
+          ip && !localAddresses.includes(ip)
+            ? `${name} sends tally to ${ip}, which isn't this computer. Deleting it stops that. The switcher's other devices aren't changed.`
+            : `${name} stops sending tally to this computer. The switcher's other devices aren't changed.`,
         confirmLabel: "Delete from switcher",
         danger: true,
       });
-      if (yes) await contact("delete", "Deleting from the switcher…", (at) => `Deleted ${name} from the switcher ${clock(at)}`, "delete-switcher");
+      if (!yes) return;
+      const done = await contact("delete", `Deleting ${name} from the switcher…`, (at) => `Deleted ${name} from the switcher ${clock(at)}`, "delete-device", { device: line.key });
+      if (done) {
+        progress.delete(line.key);
+        editDevices([{ key: line.key, clear: true }]);
+      }
     });
   });
 

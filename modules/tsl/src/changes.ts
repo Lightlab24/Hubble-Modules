@@ -8,7 +8,7 @@
  * the page and the backend share them.
  */
 import type { RoutingRow } from "./routing.js";
-import type { SwitcherDocument } from "./setup.js";
+import { applyDeviceEditOps, type DeviceEdit, type DeviceEditOp, type SwitcherDocument } from "./setup.js";
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
@@ -31,6 +31,12 @@ export function applySetupChange(
   const next: Record<string, unknown> = { ...value };
   const kept: (keyof SwitcherDocument)[] = [];
   for (const [key, wanted] of Object.entries(change) as [keyof SwitcherDocument, unknown][]) {
+    if (key === "edits" && Array.isArray(wanted)) {
+      // Changes to the devices go on device by device and setting by setting, so two windows
+      // changing different devices, or different settings of one, both land.
+      next.edits = applyDeviceEditOps((next.edits ?? {}) as Record<string, DeviceEdit>, wanted as DeviceEditOp[]);
+      continue;
+    }
     if (key in expected && !same(value[key], expected[key])) {
       // Changed elsewhere since the page read it: what is saved stays.
       kept.push(key);
