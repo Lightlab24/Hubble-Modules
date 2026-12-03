@@ -217,9 +217,10 @@
     const markup = assignmentCellBeforePick(camera, field, sheetId);
     if (field !== 'source' || sheetId !== cameraSetupSheet) return markup;
     const moving = camera.moveTo ? blankDevice(camera.moveTo) : null;
-    const note = cameraBlankDevice(camera) ? 'not here yet' : moving ? 'moves to ' + moving.name + ' when it’s here' : '';
+    const blank = cameraBlankDevice(camera), note = blank ? 'not here yet' : moving ? 'moving to ' + moving.name : '';
+    const tip = blank ? blank.name + ' isn’t here yet' : moving ? 'Stays on ' + controllerName(camera.device) + ' until ' + moving.name + ' is found, then moves to it' : '';
     // Drawn beside the name (workbook-controls.css), so the cell still reads, copies and sorts as the device's name.
-    return note && markup.startsWith('<button ') ? '<button data-later="' + esc(note) + '" title="' + esc(note[0].toUpperCase() + note.slice(1)) + '" ' + markup.slice(8) : markup;
+    return note && markup.startsWith('<button ') ? '<button data-later="' + esc(note) + '" title="' + esc(tip) + '" ' + markup.slice(8) : markup;
   };
 
   // ----- The dialog for Not here yet -----

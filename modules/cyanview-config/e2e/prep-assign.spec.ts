@@ -187,7 +187,7 @@ test('a camera sent to a controller that is here waits there, and moves once the
   await expect(pick(deviceRow(f, STAGE_RIO))).toHaveText('1 · Wide');
   await showSetup(f);
   await expect(cameraCell(cameraRow(f, '1'), 'source')).toHaveText('Stage RIO');
-  await expect(cameraCell(cameraRow(f, '1'), 'source').locator('button').first()).toHaveAttribute('data-later', 'moves to RCP 3 when it’s here');
+  await expect(cameraCell(cameraRow(f, '1'), 'source').locator('button').first()).toHaveAttribute('data-later', 'moving to RCP 3');
   expect((await savedPlan(request)).cameras.find((camera: any) => camera.number === '1').moveTo).toMatch(/^blank-rcp-/);
   // The real RCP takes RCP 3 over by its IP, and Wide's move to it waits in Pending sends.
   await showDevices(f);
