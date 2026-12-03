@@ -123,9 +123,18 @@ describe("module-owned Matrix Tally feedback", () => {
   // the key's Feedback column sets how each lights.
   it("names Red tally, Green tally and Following for Hubble to light", async () => {
     const h = harness();
-    const row = (actionType: string, columnSettings: object = settings) => {
+    const row = (
+      actionType: string,
+      columnSettings: Record<string, unknown> = settings,
+    ): ModuleFeedbackSubscription => {
       const base = request(actionType);
-      return { ...base, fields: { ...base.fields, settings: columnSettings } };
+      return {
+        ...base,
+        fields: {
+          ...base.fields,
+          settings: columnSettings,
+        } as ModuleFeedbackSubscription["fields"],
+      };
     };
     await h.instance.start();
     try {
