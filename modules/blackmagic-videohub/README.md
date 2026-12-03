@@ -1,7 +1,13 @@
 # Blackmagic Videohub
 
-Official module `hubble-blackmagic-videohub`, version **1.2.4**, using stable Hubble module API **1**.
+Official module `hubble-blackmagic-videohub`, version **1.3.0**, using stable Hubble module API **1**.
 Blackmagic Videohub TCP protocol, bounded framing and confirmed routing.
+
+From version **1.3.0** a key whose Button Text is `=` its SRC / DST cell shows the router's name for that source or
+destination, and follows it when the name changes. A destination switch shows the destination it is on. The cell still
+saves the number. **Number with the name on keys**, in the module's Button Matrix settings and in the same section on
+the Router page, puts the number first (`6 DIT 1`). That needs a Hubble with host feature
+`module-matrix-cell-text-v1` (2.4.0 beta 11); a Hubble without it refuses this version and keeps the one before.
 
 From version **1.2.4** the Router page fills the HubDash window, however tall it is, instead of
 stopping at a fixed height. It also takes the shared Router page of Ross 1.5.0: the Routes sheet is called

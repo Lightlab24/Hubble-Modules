@@ -1,7 +1,13 @@
 # Ross Ultrix OGP
 
-Official module `hubble-ross-ultrix-ogp`, version **1.6.0**, using stable Hubble module API **1**.
+Official module `hubble-ross-ultrix-ogp`, version **1.7.0**, using stable Hubble module API **1**.
 Ross Ultrix OGP JSON subscriptions and confirmed crosspoints.
+
+From version **1.7.0** a key whose Button Text is `=` its SRC / DST cell shows the router's name for that source or
+destination, and follows it when the name changes. A destination switch shows the destination it is on. The cell still
+saves the number. **Number with the name on keys**, in the module's Button Matrix settings and in the same section on
+the Router page, puts the number first (`6 DIT 1`). That needs a Hubble with host feature
+`module-matrix-cell-text-v1` (2.4.0 beta 11); a Hubble without it refuses this version and keeps the one before.
 
 ## Names
 
