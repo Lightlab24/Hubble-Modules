@@ -34,6 +34,16 @@ held before the merge, so Hubble's older Tally Switch page stays hidden.
   Redo of a Delete leaves numbers alone too. Undo selects what it put back and saves it like
   any other edit. There are no Undo or Redo buttons. Button Matrix "TALLY Switch follow"
   actions now drive this module's own Follow.
+  **Router shows** (next release) says whether the router really made the route, not only that the
+  router module took it: it reads what each router reports on the outputs the cameras use (router
+  `routes` v1: a change signal, then a query for just those outputs; Ross 1.4.2, Videohub 1.2.3,
+  KUMO 1.2.3, Quartz 1.2.2 and later). The camera on air reads "✓ Routed · source N" once the
+  router shows its source, "Waiting for the router" for up to 3 seconds after its route was sent,
+  then "✗ Not routed · shows source N", and red at once if the router later shows another source.
+  Other cameras say what their output has ("Output 2 has Camera 8", or "On output 2 · not on air"
+  with a bar beside the name of the camera the output really has). An older router module reads
+  "Router doesn't report routes". The toolbar names the worst problem and the line under the sheet
+  the newest route and what the router made of it. It only reads: nothing is ever sent again.
 - **Setup** holds every setting of the link in one place:
   - **This computer** is the receiver. These are the module's own settings; the page saves
     them through Hubble (`settings` on the custom section, `module-frontend-settings-v1`),

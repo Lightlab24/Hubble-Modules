@@ -193,6 +193,8 @@ export default defineModuleManifest({
     // Routing used to be TALLY Switch's; it is this module's own now, so Follow needs no peer.
     peers: [
       { data: "router", version: 1, actions: ["route"] },
+      // What each router has on its outputs, to show whether a route was made. Read only.
+      { data: "routes", version: 1, actions: [] },
       {
         data: "matrix-columns",
         version: 1,

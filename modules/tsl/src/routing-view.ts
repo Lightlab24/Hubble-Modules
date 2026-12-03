@@ -38,20 +38,24 @@ interface Column extends SpreadsheetColumn {
   readonly width: number;
   readonly numeric?: boolean;
 }
+// Widths that fit every column, Router shows included, on a 1252-point page: each header in
+// full, "Ross Ultrix OGP", "Sent · source 134 → output 12" and "✗ Not routed · shows source 134".
 const COLUMNS: readonly Column[] = [
-  { id: "name", label: "Camera", width: 140, fill: "series" },
-  { id: "enabled", label: "Enabled", width: 76 },
-  { id: "address", label: "Address", width: 80, fill: "series", numeric: true },
-  { id: "program", label: "Tally", width: 90 },
-  { id: "router", label: "Router", width: 160 },
-  { id: "destination", label: "Output", width: 76, numeric: true },
-  { id: "source", label: "Source", width: 76, fill: "series", numeric: true },
-  { id: "level", label: "Level", width: 64, numeric: true },
-  { id: "screen", label: "Screen", width: 70, numeric: true },
-  { id: "indicator", label: "On-air lamp", width: 104 },
-  { id: "status", label: "Routing status", width: 250 },
+  { id: "name", label: "Camera", width: 104, fill: "series" },
+  { id: "enabled", label: "Enabled", width: 72 },
+  { id: "address", label: "Address", width: 72, fill: "series", numeric: true },
+  { id: "program", label: "Tally", width: 70 },
+  { id: "router", label: "Router", width: 120 },
+  { id: "destination", label: "Output", width: 66, numeric: true },
+  { id: "source", label: "Source", width: 66, fill: "series", numeric: true },
+  { id: "level", label: "Level", width: 54, numeric: true },
+  { id: "screen", label: "Screen", width: 66, numeric: true },
+  { id: "indicator", label: "On-air lamp", width: 96 },
+  { id: "status", label: "Routing status", width: 196 },
+  // What the router itself reports on the camera's output: the route was made, or not.
+  { id: "confirm", label: "Router shows", width: 224 },
 ];
-const READ_ONLY = new Set(["program", "status"]);
+const READ_ONLY = new Set(["program", "status", "confirm"]);
 const ROW_NUMBER_WIDTH = 44;
 /** A camera's value in an editable column, as the grid holds it: what Undo compares and puts back. */
 const valueOf = (row: RoutingRow, columnId: string): string => {
@@ -151,6 +155,9 @@ export async function mountRoutingView(options: RoutingViewOptions) {
 
   // ----- Head: fixed widths, so nothing moves as values change -----
   const colgroup = grid.querySelector("colgroup")!;
+  // The table is exactly as wide as its columns, so they keep these widths (table-layout: fixed)
+  // and a long router name is cut rather than pushing Router shows off the page.
+  grid.style.width = `${ROW_NUMBER_WIDTH + COLUMNS.reduce((sum, column) => sum + column.width, 0)}px`;
   colgroup.replaceChildren(
     ...[ROW_NUMBER_WIDTH, ...COLUMNS.map((column) => column.width)].map((width) => {
       const col = document.createElement("col");
@@ -185,6 +192,8 @@ export async function mountRoutingView(options: RoutingViewOptions) {
         return { value: statusOf(row.id)?.program ?? "Unknown", readOnly: true };
       case "status":
         return { value: statusOf(row.id)?.status ?? "", readOnly: true };
+      case "confirm":
+        return { value: statusOf(row.id)?.router ?? "", readOnly: true };
       case "router":
         return {
           value: valueOf(row, "router"),
@@ -211,6 +220,13 @@ export async function mountRoutingView(options: RoutingViewOptions) {
       text = INDICATORS.find((item) => item.value === row.indicator)?.label ?? row.indicator;
     if (cell.textContent !== text) cell.textContent = text;
     cell.classList.toggle("missing", missing);
+    const status = statusOf(row.id);
+    if (address.columnId === "confirm") {
+      const tone = status?.routerTone ?? "idle";
+      if (cell.dataset.tone !== tone) cell.dataset.tone = tone;
+    }
+    // The camera the router really has on its output: a bar beside its name.
+    if (address.columnId === "name") cell.classList.toggle("on-output", status?.onOutput === true);
   };
   const draw = () => {
     const order = rows.map((row) => row.id);
@@ -262,7 +278,9 @@ export async function mountRoutingView(options: RoutingViewOptions) {
   // ----- Toolbar: Follow and what it is doing -----
   const drawToolbar = () => {
     const onAir = rows.filter((row) => statusOf(row.id)?.program === "ON AIR" && row.enabled);
-    const tone = live.notice ? "warn" : following ? (onAir.length ? "ok" : "idle") : "idle";
+    // A camera on air that its router doesn't show is the worst thing here: named first.
+    const problem = following && !live.notice ? (live.problem ?? "") : "";
+    const tone = live.notice ? "warn" : problem ? "bad" : following ? (onAir.length ? "ok" : "idle") : "idle";
     el("follow-state").dataset.tone = tone;
     // Written only when they change: this runs on every tally update, and writing the same
     // words again would drop a highlight on them.
@@ -270,14 +288,51 @@ export async function mountRoutingView(options: RoutingViewOptions) {
       ? "Not following · nothing is routed"
       : live.notice
         ? `Following · ${live.notice}`
-        : onAir.length
-          ? `Following · ${onAir.map((row) => row.name || "Unnamed").join(", ")} on air`
-          : "Following · no camera on air";
+        : problem
+          ? `Following · ${problem}`
+          : onAir.length
+            ? `Following · ${onAir.map((row) => row.name || "Unnamed").join(", ")} on air`
+            : "Following · no camera on air";
     if (el("follow-state-text").textContent !== state) el("follow-state-text").textContent = state;
+    drawLastRoute();
     const used = [...new Set(rows.map((row) => routerLabel(row.router)).filter(Boolean))];
     const count = `${rows.length} ${rows.length === 1 ? "camera" : "cameras"}${used.length ? ` · ${used.join(", ")}` : ""}`;
     if (el("routing-count").textContent !== count) el("routing-count").textContent = count;
     followControl?.refresh();
+  };
+  // ----- Under the sheet: the newest route sent, and what the router made of it -----
+  const clock = (iso: string) =>
+    new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+  const drawLastRoute = () => {
+    const line = document.getElementById("routing-line");
+    if (!line) return;
+    const sent = live.lastRoute;
+    const row = sent ? rows.find((item) => item.id === sent.id) : undefined;
+    let text = "";
+    if (sent) {
+      const status = statusOf(sent.id);
+      const shown = status?.router ?? "";
+      const onOutput = status?.onOutput === true && row?.source === sent.source;
+      const outcome =
+        status?.routerTone === "ok" && onOutput
+          ? "the router shows it"
+          : shown.startsWith("Waiting")
+            ? "waiting for the router"
+            : shown.startsWith("✗ Not routed · ")
+              ? `the router ${shown.slice("✗ Not routed · ".length).replace(/^shows source/u, "still shows source")}`
+              : shown
+                ? shown.charAt(0).toLowerCase() + shown.slice(1)
+                : "";
+      text = [
+        `${row?.name || "A camera"} went on air ${clock(sent.at)}`,
+        `source ${sent.source} sent to output ${sent.destination}`,
+        outcome,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    }
+    if (line.textContent !== text) line.textContent = text;
+    line.dataset.tone = text && statusOf(sent!.id)?.routerTone === "bad" ? "bad" : "";
   };
   const followControl: MountedControl = await mountSwitch({
     root: el("follow"),
@@ -712,7 +767,7 @@ export async function mountRoutingView(options: RoutingViewOptions) {
       for (const row of rows) {
         const element = rowElements.get(row.id);
         if (element) element.dataset.air = String(statusOf(row.id)?.program === "ON AIR");
-        for (const column of ["program", "status", "router"]) paint({ rowId: row.id, columnId: column });
+        for (const column of ["program", "status", "router", "confirm", "name"]) paint({ rowId: row.id, columnId: column });
       }
       drawToolbar();
     },

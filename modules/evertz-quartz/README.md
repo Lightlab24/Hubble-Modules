@@ -1,7 +1,13 @@
 # Evertz Quartz
 
-Official module `hubble-evertz-quartz`, version **1.2.1**, using stable Hubble module API **1**.
+Official module `hubble-evertz-quartz`, version **1.2.2**, using stable Hubble module API **1**.
 Evertz Quartz TCP protocol, serialized reply matching and link keepalives.
+
+From version **1.2.2** the module tells other modules what is on its outputs, so one that asked
+for a route can check it was made (TSL Tally's Routing tab does). Whenever a crosspoint changes it
+publishes `routes` v1 as `{ ready, revision }`, a small signal and never the table, and it answers a
+`routes` query for just the outputs and levels asked (at most 512) with the source the router
+itself reports on each, or none. Peers that declare `routes` v1 read it with no approval step.
 
 From version **1.2.1** dragging the **+** fill handle down the Routes sheet counts up through the source numbers (1, 2, 3…)
 and **−** counts down; **C** still copies. A count past the router's first or last source leaves that cell as it was.
