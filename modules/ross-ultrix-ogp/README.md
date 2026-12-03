@@ -1,7 +1,43 @@
 # Ross Ultrix OGP
 
-Official module `hubble-ross-ultrix-ogp`, version **1.5.1**, using stable Hubble module API **1**.
+Official module `hubble-ross-ultrix-ogp`, version **1.6.0**, using stable Hubble module API **1**.
 Ross Ultrix OGP JSON subscriptions and confirmed crosspoints.
+
+## Names
+
+From version **1.6.0** the Router page has a third choice beside Routes and Salvos: **Names**. It lists the router's own
+sources and destinations side by side, each with its number, Name and Description, and renames them on the router
+itself, so every panel, multiviewer label and switcher mnemonic follows.
+
+- Type on a selected cell to replace it, or press F2 or double-click to edit what is there. Enter keeps the value and
+  moves down, Tab moves across, Escape drops it. Paste, fill and Delete work as on the Spreadsheet. A name can't be
+  empty; a description can.
+- A typed value is held, shown amber with what the router has (`was CAM 3`), and nothing reaches the router until
+  **Rename N on router**. **Clear changes** drops everything typed. Typing the router's own value back is no change.
+- Rename sends every typed change as one request. Each row says the name it had on screen: if any of them was renamed
+  elsewhere meanwhile, nothing is sent, the page says which one (`Source 5 is now called JIB on the router`) and what
+  was typed stays to send again.
+- A rename made anywhere, in DashBoard or another Hubble, shows on this page and in Patch, the Spreadsheet and key
+  choices without pressing Refresh router names.
+
+Names are not part of OGP. The module changes them through the Ultrix database's web interface on **port 8080**, the
+one DashBoard's Database screen uses: `GET /source/agdata` and `/destination/agdata` list the rows,
+`POST /logicalEnd/getByIds` reads a few, `POST /source/update` and `/destination/update` save whole rows, and the
+`/dsws` WebSocket announces every database change. No login is sent, as DashBoard sends none. The Mac running Hubble
+must reach that port; when it can't, the Names tab says so and routing carries on over OGP as before.
+
+The router's database must be in **Auto Save**. While it is protected, or being edited in DashBoard's Cancel/Apply
+mode, the page still lists the names, says why beside the Rename button and sends nothing.
+
+A whole source list takes seconds on a large router (4.5 s for 1,345 sources on December 3, 2026), so the module reads
+the lists once, shortly after it connects, keeps them right a row at a time from the change notices, and reads a list
+again only after the notice channel dropped or rows were added or removed. A rename reads just the rows it changes.
+
+A simulated Ultrix renames too, in memory, with the same refusals.
+
+Checked on December 3, 2026 against an Ultrix (1,345 sources, 213 destinations): the lists, the database mode, single
+rows and the change channel were read; the save request is the one recorded from DashBoard renaming a destination.
+Hubble itself had not renamed anything on a real router when this was written.
 
 From version **1.5.1** the Router page fills the HubDash window, however tall it is, instead of
 stopping at a fixed height.

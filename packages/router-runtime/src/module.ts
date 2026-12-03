@@ -56,6 +56,10 @@ import type { RouterConnectionDefinition } from "./types.js";
 import { SalvoStore } from "./salvo-store.js";
 import { recallSalvo } from "./salvo-recall.js";
 import { findSalvo, SalvoEditError, SalvoEditsSchema } from "./salvos.js";
+import {
+  RouterNameChangesSchema,
+  type RouterNamesService,
+} from "./router-names.js";
 
 const address = z.int().positive().max(65536);
 const levels = z.array(z.int().positive().max(256)).max(256);
@@ -156,6 +160,26 @@ export function routerModule(
         if (salvo === undefined)
           throw new Error(`No salvo called ${reference.trim()}`);
         await recallSalvo(manager, context.scope.connectionId, salvo, signal);
+      };
+      // Names kept on the router itself (Ross). The manager makes the service with its client.
+      const routerNames = (): RouterNamesService | null =>
+        connectionEnabled && context.scope.kind === "connection"
+          ? (manager.names?.(context.scope.connectionId) ?? null)
+          : null;
+      let unsubscribeNames = () => {};
+      let namesRefresh: ReturnType<typeof setTimeout> | null = null;
+      // A rename made anywhere (DashBoard, another Hubble) reaches the router's own lists; the
+      // route feed says nothing about it, so read the names again once the changes go quiet.
+      const namesChanged = () => {
+        pageRuntime?.notifyNames();
+        if (namesRefresh !== null) clearTimeout(namesRefresh);
+        namesRefresh = setTimeout(() => {
+          namesRefresh = null;
+          if (!started || context.scope.kind !== "connection") return;
+          void manager.refreshNames(context.scope.connectionId).catch(() => {
+            // A router that is away refreshes its names when it is back.
+          });
+        }, 250);
       };
       // Frontends follow this revision, so every open view shows saved routing settings.
       const statePublisher = createRoutingStatePublisher(context.publishState, {
@@ -500,6 +524,7 @@ export function routerModule(
           await groupController.start();
           await salvoStore?.start();
           pageRuntime?.start();
+          unsubscribeNames = routerNames()?.subscribe(namesChanged) ?? (() => {});
           unsubscribeGroups = groupController.runtime.subscribe(emitFeedback);
           unsubscribePublic = manager.subscribe(() => {
             publish();
@@ -693,9 +718,31 @@ export function routerModule(
                   zoom: view.zoom,
                   automaticTake: view.automaticTake,
                   view: view.view,
-                  tab: salvoStore === null ? "routes" : view.tab,
+                  tab:
+                    (view.tab === "salvos" && salvoStore === null) ||
+                    (view.tab === "names" && routerNames() === null)
+                      ? "routes"
+                      : view.tab,
                   salvos: salvoStore !== null,
+                  names: routerNames() !== null,
                 });
+              }
+              case "names":
+              case "rename-names": {
+                const names = routerNames();
+                if (names === null)
+                  throw new Error("This router's names can't be changed from Hubble");
+                if (input.commandId === "names")
+                  return pageRuntime.commandResult(() => names.read(execution.signal));
+                await names.rename(
+                  RouterNameChangesSchema.parse(input.value),
+                  execution.signal,
+                );
+                // Routes, Patch and keys show the new names without waiting for the notice.
+                pageRuntime.notifyNames();
+                if (context.scope.kind === "connection")
+                  await manager.refreshNames(context.scope.connectionId).catch(() => {});
+                return null;
               }
               case "salvos":
               case "edit-salvos":
@@ -805,6 +852,8 @@ export function routerModule(
           unsubscribePublic();
           unsubscribeFeedback();
           pageRuntime?.stop();
+          unsubscribeNames();
+          if (namesRefresh !== null) clearTimeout(namesRefresh);
           await salvoStore?.stop();
           await groupController.stop();
           await legacy.dispose();
@@ -816,15 +865,15 @@ export function routerModule(
 
 /** How routes show: "routes" is the Spreadsheet, kept under its older name in saved data. */
 const RouterPageViewSchema = z.enum(["patch", "routes"]);
-/** What the page shows: live routes, or saved salvos (Ross). */
-const RouterPageTabSchema = z.enum(["routes", "salvos"]);
+/** What the page shows: live routes, saved salvos or the router's names (Ross). */
+const RouterPageTabSchema = z.enum(["routes", "salvos", "names"]);
 
 /** Router page preferences; Automatic Take here is the page's own, not the Button Matrix's. */
 export function routerViewPreferences(value: unknown): {
   readonly zoom: number;
   readonly automaticTake: boolean;
   readonly view: "patch" | "routes";
-  readonly tab: "routes" | "salvos";
+  readonly tab: "routes" | "salvos" | "names";
 } {
   const view = z
     .object({
