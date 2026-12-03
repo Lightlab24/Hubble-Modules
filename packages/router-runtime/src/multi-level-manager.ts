@@ -40,6 +40,7 @@ import {
   type MultiLevelCommandsContext,
 } from './multi-level-commands.js'
 import { destinationMaximum, sourceMaximum } from './multi-level-limits.js'
+import { routeSource as confirmedSource } from './multi-level-confirmation.js'
 import {
   interrogateRejected,
   routeRejected,
@@ -237,6 +238,12 @@ export class MultiLevelRouterConnectionManager implements RouterConnectionManage
 
   routeState(connectionId: string): RossSwp08RoutingStateSnapshot {
     return this.requireEntry(connectionId).routing.snapshot()
+  }
+
+  routeSource(connectionId: string, destination: number, level: number): number | null {
+    // The same route map that confirms this router's own routes.
+    const entry = this.#entries.get(connectionId)
+    return entry ? confirmedSource(entry, destination, level) : null
   }
 
   queryRouteSources(

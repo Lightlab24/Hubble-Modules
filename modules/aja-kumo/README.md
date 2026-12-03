@@ -1,7 +1,18 @@
 # AJA KUMO
 
-Official module `hubble-aja-kumo`, version **1.2.1**, using stable Hubble module API **1**.
+Official module `hubble-aja-kumo`, version **1.2.3**, using stable Hubble module API **1**.
 AJA KUMO HTTP, cookies, event polling and confirmed crosspoints.
+
+From version **1.2.3** the module tells other modules what is on its outputs, so one that asked
+for a route can check it was made (TSL Tally's Routing tab does). Whenever a crosspoint changes it
+publishes `routes` v1 as `{ ready, revision }`, a small signal and never the table, and it answers a
+`routes` query for just the outputs and levels asked (at most 512) with the source the router
+itself reports on each, or none. Peers that declare `routes` v1 read it with no approval step.
+
+From version **1.2.2** dragging the **+** fill handle down the Routes sheet counts up through the source numbers (1, 2, 3…)
+and **−** counts down; **C** still copies. A count past the router's first or last source leaves that cell as it was.
+That needs a Hubble with host feature `module-spreadsheet-choice-series-v1` (2.4.0 beta 8); an older Hubble copies under
+every handle, as before.
 
 From version **1.2.1** an empty Sources to load or Destinations to load box reads `Max`, and a number typed above the
 most the box takes is used as that most. Blank still loads every input or output the router reports. That needs a

@@ -217,6 +217,9 @@ async function startedSimulatedRouter(
   cleanups.push(() => rm(runtimeDirectory, { recursive: true, force: true }));
   const publishState = vi.fn();
   const publishEvent = vi.fn();
+  const publishData = vi.fn(
+    async (_id: string, _version: number, value: unknown) => value,
+  );
   const context: ModuleContext = {
     connectionEnabled: true,
     runtimeDirectory,
@@ -225,9 +228,7 @@ async function startedSimulatedRouter(
     // As Hubble saves a new simulated connection: every default, Simulated on, Host left empty.
     settings: { ...defaults(type), simulated: true },
     services,
-    modules: {
-      publish: vi.fn(async (_id: string, _version: number, value: unknown) => value),
-    } as unknown as ModuleExchange,
+    modules: { publish: publishData } as unknown as ModuleExchange,
     log: vi.fn(),
     publishFeedback: vi.fn(),
     publishState,
@@ -240,7 +241,7 @@ async function startedSimulatedRouter(
   ).createInstance(context);
   cleanups.push(async () => instance.dispose());
   await instance.start();
-  return { instance, publishState, publishEvent, scope };
+  return { instance, publishState, publishEvent, publishData, scope };
 }
 
 const execution = () => ({
@@ -307,11 +308,161 @@ it.each(routers)(
         .flatMap(([, chunk]) => {
           const result = assembler.accept(chunk);
           return result.complete ? [result.value] : [];
-        }) as { id: string; snapshot: { phase: string; sourcesByLevel: Map<number, number> } }[];
+        }) as {
+        id: string;
+        snapshot: { phase: string; sourcesByLevel: Map<number, number> };
+      }[];
       expect(watches.at(-1)).toMatchObject({
         id,
         snapshot: { phase: "ready", sourcesByLevel: new Map([[1, 3]]) },
       });
     });
+  },
+);
+
+// Dec 2026: TSL Tally checks that a route it asked for was made. Each router tells its peers when
+// a crosspoint changes (`routes` v1, a small signal) and answers for just the outputs they ask.
+it.each(routers)(
+  "%s reports what is on an output after a route, and signals each change",
+  async (type, source, schemas, createManager) => {
+    const { instance, publishData } = await startedSimulatedRouter(
+      type,
+      source,
+      schemas,
+      createManager,
+    );
+    const signals = () =>
+      publishData.mock.calls
+        .filter(([id, version]) => id === "routes" && version === 1)
+        .map(([, , value]) => value as { ready: boolean; revision: number });
+    const signal = new AbortController().signal;
+    const ask = () =>
+      instance.queryData?.(
+        {
+          id: "routes",
+          version: 1,
+          input: { targets: [{ destination: 2, level: 1 }] },
+        },
+        { signal },
+      ) as {
+        ready: boolean;
+        revision: number;
+        routes: { destination: number; level: number; source: number | null }[];
+      };
+    await vi.waitFor(() => expect(ask().ready).toBe(true));
+    const before = ask();
+    await expect(
+      instance.execute(
+        "route",
+        { source: 4, destination: 2, level: 1 },
+        execution(),
+      ),
+    ).resolves.toMatchObject({ status: "success" });
+    await vi.waitFor(() =>
+      expect(ask().routes).toEqual([{ destination: 2, level: 1, source: 4 }]),
+    );
+    expect(ask().revision).toBeGreaterThan(before.revision);
+    // Peers heard of the change: the newest signal is ready and carries the answer's revision.
+    await vi.waitFor(() =>
+      expect(signals().at(-1)).toEqual({
+        ready: true,
+        revision: ask().revision,
+      }),
+    );
+    expect(signals().every((value) => Object.keys(value).length === 2)).toBe(
+      true,
+    );
+  },
+);
+
+it("publishes routes as a change signal, never the table, and only when something changed", async () => {
+  vi.useFakeTimers();
+  try {
+    const { createRoutesPublisher } = await import("../src/route-report.js");
+    const sent: unknown[] = [];
+    let ready = true;
+    const publisher = createRoutesPublisher(
+      (value) => sent.push(value),
+      () => ready,
+    );
+    publisher.checkReady();
+    await vi.advanceTimersByTimeAsync(30);
+    expect(sent).toEqual([{ ready: true, revision: 1 }]);
+    // A salvo or a full read on a big router: four thousand crosspoints, one small signal.
+    for (let index = 0; index < 4000; index++) publisher.changed();
+    await vi.advanceTimersByTimeAsync(30);
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toEqual({ ready: true, revision: 4001 });
+    expect(JSON.stringify(sent[1]).length).toBeLessThan(40);
+    // A state change that leaves readiness alone sends nothing; a flip does.
+    publisher.checkReady();
+    await vi.advanceTimersByTimeAsync(30);
+    expect(sent).toHaveLength(2);
+    ready = false;
+    publisher.checkReady();
+    await vi.advanceTimersByTimeAsync(30);
+    expect(sent.at(-1)).toEqual({ ready: false, revision: 4002 });
+    // Quiet: no timer runs.
+    expect(vi.getTimerCount()).toBe(0);
+    publisher.changed();
+    publisher.close();
+    await vi.advanceTimersByTimeAsync(30);
+    expect(sent).toHaveLength(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("answers only the outputs asked for, at most 512, and nothing for a router that can't read routes", async () => {
+  const { routesReport } = await import("../src/route-report.js");
+  const sources = new Map([["7:1", 12]]);
+  const manager = {
+    routeSource: (_id: string, destination: number, level: number) =>
+      sources.get(`${destination}:${level}`) ?? null,
+  } as unknown as RouterConnectionManagerContract;
+  expect(
+    routesReport(manager, "c", true, 3, {
+      targets: [
+        { destination: 7, level: 1 },
+        { destination: 8, level: 1 },
+      ],
+    }),
+  ).toEqual({
+    ready: true,
+    revision: 3,
+    routes: [
+      { destination: 7, level: 1, source: 12 },
+      { destination: 8, level: 1, source: null },
+    ],
+  });
+  // Not connected: what it last said may be stale, so it says nothing.
+  expect(
+    routesReport(manager, "c", false, 3, {
+      targets: [{ destination: 7, level: 1 }],
+    }),
+  ).toMatchObject({ ready: false, routes: [{ source: null }] });
+  const tooMany = Array.from({ length: 513 }, (_, index) => ({
+    destination: index + 1,
+    level: 1,
+  }));
+  expect(() =>
+    routesReport(manager, "c", true, 3, { targets: tooMany }),
+  ).toThrow();
+  expect(() =>
+    routesReport({} as RouterConnectionManagerContract, "c", true, 3, {
+      targets: [],
+    }),
+  ).toThrow("can't report its routes");
+});
+
+it.each(routers)(
+  "%s declares routes v1 for its peers to read",
+  (_type, source) => {
+    expect(source.exchange?.data).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "routes", version: 1, query: true }),
+        expect.objectContaining({ id: "router", version: 1 }),
+      ]),
+    );
   },
 );

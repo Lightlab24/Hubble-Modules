@@ -593,6 +593,43 @@ describe("the Ping page in several windows", () => {
     await expect(refused({ place: { span: "1m" } })).rejects.toThrow("Say which window of the Ping page this is.");
   });
 
+  it("keeps each window's own timeline size and hidden graph on this computer, never in the workspace", async () => {
+    const folder = mkdtempSync(path.join(tmpdir(), "ping-graph-"));
+    cleanup.push(() => rmSync(folder, { recursive: true, force: true }));
+    const twoSheets = (doc: PingDocument) => {
+      doc.sheets = [{ id: "devices", name: "Network" }, { id: "cams", name: "Cameras" }];
+    };
+    const module = await runModule([device("a", "Router", "10.0.0.1")], twoSheets, folder);
+    const [one, two] = [await openWindow(module), await openWindow(module)];
+    // A page never resized opens at the size the timeline always had.
+    expect(one.place.now).toEqual({ span: "10m" });
+    // The first window drags its timeline smaller; the second hides its graph.
+    one.place.setGraph(false, 120);
+    two.place.setGraph(true);
+    await Promise.all([one.place.settled(), two.place.settled()]);
+    expect(one.place.now).toEqual({ span: "10m", graphHeight: 120 });
+    expect(two.place.now).toEqual({ span: "10m", graphHidden: true });
+    // Hiding keeps the size it was dragged to, and showing again brings it back.
+    one.place.setGraph(true);
+    expect(one.place.now).toEqual({ span: "10m", graphHeight: 120, graphHidden: true });
+    one.place.setGraph(false);
+    await one.place.settled();
+    expect(one.place.now).toEqual({ span: "10m", graphHeight: 120 });
+    // Nothing about the timeline's size is a change to the list.
+    expect(module.writes()).toBe(0);
+    expect(module.saved().view).toEqual(defaultDocument().view);
+    // A sheet's own window opens with the size the whole page was last left at.
+    const cams = await openWindow(module, "cams");
+    expect(cams.place.now).toEqual({ span: "10m", graphHeight: 120 });
+    cams.place.setGraph(false, 300);
+    await cams.place.settled();
+    // After a restart each window opens with its own again.
+    const again = await runModule([device("a", "Router", "10.0.0.1")], twoSheets, folder);
+    expect((await openWindow(again)).place.now).toEqual({ span: "10m", graphHeight: 120 });
+    expect((await openWindow(again, "cams")).place.now).toEqual({ span: "10m", graphHeight: 300 });
+    expect([...one.errors, ...two.errors, ...cams.errors]).toEqual([]);
+  });
+
   it("counts another window's new devices toward a Devices box number, and never takes them off", async () => {
     const module = await runModule([device("a", "Router", "10.0.0.1")]);
     const [one, two] = [await openWindow(module), await openWindow(module)];

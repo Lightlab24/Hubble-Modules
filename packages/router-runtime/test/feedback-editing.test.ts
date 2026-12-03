@@ -39,6 +39,9 @@ const cases = [
     actionType,
   })),
   { name: "Light Encode", matrix: encode, actionType: "record-toggle-all" },
+  // TSL Tally 1.7.0: the Feedback colour cell edits Red tally, Green tally and Following.
+  { name: "TSL Tally Feedback", matrix: tsl, actionType: "tally-feedback" },
+  { name: "TSL Button Tally", matrix: tsl, actionType: "button-tally-toggle" },
 ];
 
 it.each(cases)(
@@ -61,16 +64,21 @@ it.each(cases)(
   },
 );
 
-it("TSL keeps color and glow preferences editable when its feedback checkbox is off", () => {
+// From TSL Tally 1.7.0 a row's colours and glow are not options of its Action cell any more:
+// Tally Feedback rows have Red tally and Green tally, control rows Following, all set in the key's
+// Feedback column, so they stay editable whatever the row's own state.
+it("TSL lights Tally Feedback rows by Red and Green tally and control rows by Following", () => {
   const choice = tsl.fields
     .find((field) => field.id === "actionType")!
     .choiceEditor!.choices.find((item) => item.value === "tally-feedback")!;
-  for (const id of ["colors", "glow"]) {
-    const parameter = choice.parameters.find((field) => field.id === id)!;
-    expect(
-      moduleMatrixMatches(parameter.enabledWhen, { feedback: false }),
-    ).toBe(true);
-  }
+  expect(choice.parameters).toEqual([]);
+  const triggers = (actionType: string) =>
+    (tsl.triggers ?? [])
+      .filter((trigger) => moduleMatrixMatches(trigger.when, { actionType }))
+      .map((trigger) => trigger.id);
+  expect(triggers("tally-feedback")).toEqual(["red", "green"]);
+  expect(triggers("button-tally-follow")).toEqual(["following"]);
+  expect(triggers("")).toEqual([]);
 });
 
 it("still hides feedback colors for actions that do not use feedback", () => {

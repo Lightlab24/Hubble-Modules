@@ -79,16 +79,19 @@ function harness(
   };
 }
 describe("module-owned Matrix Tally feedback", () => {
-  it("preserves plain-source glow and explicit row colours without host control calls", async () => {
+  it("lights a plain row by Red tally and keeps explicit row colours, without host control calls", async () => {
     const h = harness();
     await h.instance.start();
     try {
+      // From 1.7.0 a plain row names what is on, and Hubble lights each as the key's Feedback
+      // column sets it. Red tally glows by the column's Glow on red tally.
       h.instance.subscribe([request("tally-feedback")]);
       expect(h.values.at(-1)).toMatchObject({
         state: "active",
         appearance: {
           backgroundColor: null,
-          glow: { color: "#FF0000", cycleMs: 2000 },
+          triggers: ["red"],
+          glow: { color: "#D26B6B", cycleMs: 2000 },
         },
       });
       h.instance.subscribe([
@@ -109,6 +112,61 @@ describe("module-owned Matrix Tally feedback", () => {
       expect(h.values.at(-1)).toMatchObject({
         state: "unavailable",
         appearance: { backgroundColor: null, glow: null },
+      });
+      expect(h.host).not.toHaveBeenCalled();
+    } finally {
+      await h.instance.close();
+    }
+  });
+  // Dec 2, 2026: "it doesn't show up in feedbacks", then "we should have one for green tally and
+  // red tally". A Tally Feedback row names Red tally and Green tally, a control row Following;
+  // the key's Feedback column sets how each lights.
+  it("names Red tally, Green tally and Following for Hubble to light", async () => {
+    const h = harness();
+    const row = (
+      actionType: string,
+      columnSettings: Record<string, unknown> = settings,
+    ): ModuleFeedbackSubscription => {
+      const base = request(actionType);
+      return {
+        ...base,
+        fields: {
+          ...base.fields,
+          settings: columnSettings,
+        } as ModuleFeedbackSubscription["fields"],
+      };
+    };
+    await h.instance.start();
+    try {
+      // TSL 5.0: left lamp red, right lamp green.
+      h.set({ protocol: "5.0" });
+      h.instance.subscribe([row("tally-feedback", { ...settings, redFields: ["left", "right"] })]);
+      expect(h.values.at(-1)).toMatchObject({
+        state: "active",
+        appearance: { triggers: ["red", "green"], backgroundColor: null },
+      });
+      expect(h.values.at(-1)?.appearance?.cells?.tallyAddress?.color).toBe("#B91C1C");
+      // Only the green lamp read: Green tally alone, and the row is not on air.
+      h.instance.subscribe([row("tally-feedback", { ...settings, redFields: ["right"] })]);
+      expect(h.values.at(-1)).toMatchObject({
+        state: "inactive",
+        appearance: { triggers: ["green"], glow: null },
+      });
+      expect(h.values.at(-1)?.appearance?.cells?.tallyAddress?.color).toBe("#16A34A");
+      // TSL 3.1: the Green tally flag is a column setting beside the Red tally flag.
+      h.set({ protocol: "3.1" });
+      h.instance.subscribe([row("tally-feedback", { ...settings, previewFlag: 2 })]);
+      expect(h.values.at(-1)).toMatchObject({ appearance: { triggers: ["red", "green"] } });
+      h.instance.subscribe([row("tally-feedback", { ...settings, previewFlag: 1 })]);
+      expect(h.values.at(-1)).toMatchObject({ appearance: { triggers: ["red"] } });
+      // The column's Glow on red tally off.
+      h.instance.subscribe([row("tally-feedback", { ...settings, glow: false })]);
+      expect(h.values.at(-1)).toMatchObject({ appearance: { triggers: ["red"], glow: null } });
+      // A control row lights Following while it follows.
+      h.instance.subscribe([row("button-tally-follow")]);
+      expect(h.values.at(-1)).toMatchObject({
+        state: "active",
+        appearance: { triggers: ["following"], backgroundColor: null },
       });
       expect(h.host).not.toHaveBeenCalled();
     } finally {

@@ -88,6 +88,13 @@ export async function openPlace(client: PageClient & { readonly view: string | n
       const { scaleMs: _was, ...rest } = place;
       change(ms === null ? rest : { ...rest, scaleMs: ms });
     },
+    /** The timeline's size from its grip; undefined keeps the one it has. Hidden folds the graph to its line. */
+    setGraph(hidden: boolean, height?: number) {
+      const { graphHidden: _hidden, graphHeight: _height, ...rest } = place;
+      const nextHeight = height ?? place.graphHeight;
+      const next: Place = { ...rest, ...(nextHeight !== undefined ? { graphHeight: nextHeight } : {}), ...(hidden ? { graphHidden: true as const } : {}) };
+      if (next.graphHeight !== place.graphHeight || next.graphHidden !== place.graphHidden) change(next);
+    },
     setSheet(sheetId: string) {
       if (client.view === null && sheetId !== place.sheetId) change({ ...place, sheetId });
     },

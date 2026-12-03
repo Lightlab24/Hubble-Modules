@@ -96,7 +96,11 @@
       const from = moduleBridge.base;
       moduleBridge.accept(fresh.plan, fresh.revision);
       if (fresh.plan) adoptSavedPlan(from, fresh.plan);
-    } catch { again = 2000; }
+    } catch (error) {
+      again = 2000;
+      // The saved plan is another project's: one was opened elsewhere, or Hubble's Undo put an older plan back.
+      if (moduleBridge.isProjectChanged?.(error)) void reloadOpenProject();
+    }
     finally {
       followReading = false;
       if (savedPlanRevision !== moduleBridge.revision) scheduleFollow(again);
@@ -160,6 +164,9 @@
     lans = withoutDuplicateRows(lans);
     // The Defaults tab and Saved devices, where this copy hasn't changed them.
     if (!samePlanValue(lists(from), lists(to)) && (!from || samePlanValue(heldLists, lists(from)))) restoreSavedLists(to);
+    // The Master RCP on its own, so a copy whose Defaults differ still follows a master picked elsewhere.
+    adoptSavedMaster(from, to);
+    adoptSavedBlankDevices(from, to);
     syncConnections();
     // Columns, layouts, controller order and settings are shared; where this copy is stays its own.
     if (!samePlanValue(shared(from?.uiState), shared(to.uiState)) && (!from || samePlanValue(shared(held), shared(from.uiState)))) {

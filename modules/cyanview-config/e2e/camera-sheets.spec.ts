@@ -32,8 +32,9 @@ async function typeInto(cell: Locator, value: string) {
   await cell.locator('input').fill(value);
   await cell.locator('input').press('Enter');
 }
-async function dragFillTo(page: Page, f: ReturnType<typeof frame>, destination: Locator) {
-  const handle = f.locator('.hubble-spreadsheet-fill-handle:visible');
+// Hubble draws three fill handles: − counts down, C copies, + counts up.
+async function dragFillTo(page: Page, f: ReturnType<typeof frame>, destination: Locator, mode: 'increment' | 'copy' = 'increment') {
+  const handle = f.locator(`.hubble-spreadsheet-fill-handle[data-fill-mode="${mode}"]:visible`);
   await expect(handle).toBeVisible();
   const from = (await handle.boundingBox())!, to = (await destination.boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
@@ -96,7 +97,7 @@ test('cameras in columns edit, fill, paste and report the same settings as camer
 
   await typeInto(flipped(group, 'port', 'cam1'), '8080');
   await flipped(group, 'port', 'cam1').click();
-  await dragFillTo(page, f, flipped(group, 'port', 'cam8'));
+  await dragFillTo(page, f, flipped(group, 'port', 'cam8'), 'copy');
   await expect(flipped(group, 'port', 'cam8').locator('input')).toHaveValue('8080');
 
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);

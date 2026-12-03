@@ -65,6 +65,20 @@ table.sheet.routes td[aria-readonly=true]{color:var(--hubble-text-secondary,#b2b
 table.sheet.routes td.check{text-align:center}
 table.sheet.routes td.missing{color:var(--tsl-warn)}
 table.sheet.routes tr[data-air=true] td{background:#602a2a;color:#fff}
+/* Router shows: what the router itself has on the camera's output. */
+/* As specific as the on-air row's red and after it, so a made or missed route shows on that row too. */
+table.sheet.routes tr td[data-tone=ok]{background:#1f5c43;color:#e3f7ec}
+table.sheet.routes tr td[data-tone=wait]{color:var(--tsl-warn)}
+table.sheet.routes tr[data-air=true] td[data-tone=wait]{background:#5e4a1c;color:#f8e6bd}
+table.sheet.routes tr td[data-tone=bad]{background:#a3322b;color:#fff}
+/* Columns keep the widths they are given: a long router name is cut, never pushing Router shows off the page. */
+table.sheet.routes{table-layout:fixed}
+table.sheet.routes td.on-output{box-shadow:inset 4px 0 0 var(--tsl-ok)}
+.follow-state[data-tone=bad]{color:#f2aaa5}
+/* On the Routing tab the line under the sheet is the newest route and what the router made of it. */
+.app-footer:has(#routing-line:not([hidden]):not(:empty)) #status-line{display:none}
+#routing-line{overflow:hidden;text-overflow:ellipsis}
+#routing-line[data-tone=bad]{color:#f2aaa5}
 table.sheet.routes td .cell-input{width:100%;height:100%;min-height:24px;margin:0;padding:0 2px;border:1px solid #6aa9ff;border-radius:2px;background:var(--hubble-sheet,#111);color:var(--hubble-text-strong,#f4f4f4);font:inherit;outline:none}
 .follow-state{display:inline-flex;align-items:center;gap:7px;min-width:0;color:var(--hubble-text-secondary,#b2b2b2);font-size:var(--hubble-text-size-small,12px);white-space:nowrap;overflow:hidden}
 .follow-state span:last-child{overflow:hidden;text-overflow:ellipsis}
@@ -80,8 +94,42 @@ table.sheet.plain{width:100%;border-top:1px solid var(--hubble-sheet-line,#3b3b3
 table.sheet.plain td{height:28px}
 table.sheet.plain tbody tr{scroll-margin-top:29px}
 table.sheet.plain thead th{height:29px}
-/* Always four rows high: fewer leave room, more scroll here, so nothing under the list ever moves. */
-.device-scroll{height:143px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--hubble-line-strong,#555) var(--hubble-sheet,#111)}
+/* Always six rows high: fewer leave room, more scroll here, so nothing under the list ever moves. */
+.device-scroll{height:205px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--hubble-line-strong,#555) var(--hubble-sheet,#111)}
+/* Every TSL device, changed in place: each setting is a box that looks like its cell until it is used. */
+table.sheet.devices td{position:relative;padding:0}
+table.sheet.devices td.num,table.sheet.devices td.state{padding:4px 10px}
+table.sheet.devices tbody tr{cursor:default}
+table.sheet.devices tr[data-selected=true] td:first-child{box-shadow:inset 3px 0 0 var(--hubble-text,#dedede)}
+table.sheet.devices tr[data-selected=true] td{background:var(--hubble-selected,#2a2b2c)}
+/* The sheet turns text selection off, and a box can't take typing without it. */
+table.sheet.devices .cell-box{-webkit-user-select:text;user-select:text;display:block;width:100%;height:27px;margin:0;padding:0 9px;border:1px solid transparent;border-radius:2px;background:transparent;color:inherit;font:inherit;font-variant-numeric:tabular-nums;outline:none;appearance:none;text-overflow:ellipsis}
+table.sheet.devices select.cell-box{padding-right:18px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 11px) 12px,calc(100% - 7px) 12px;background-size:4px 4px;background-repeat:no-repeat}
+table.sheet.devices .cell-box:hover:not(:disabled){border-color:var(--hubble-line-strong,#414141)}
+table.sheet.devices .cell-box:focus{border-color:#6aa9ff;background-color:var(--hubble-sheet,#111);color:var(--hubble-text-strong,#f4f4f4)}
+table.sheet.devices .cell-box:disabled{color:var(--hubble-text-secondary,#b2b2b2);opacity:1}
+table.sheet.devices .cell-box[aria-invalid=true]{border-color:#f08a8a;background-color:#2a1a1b;color:#f2aaa5}
+table.sheet.devices .cell-box.num{text-align:right}
+table.sheet.devices td.send-to .cell-box{padding-right:96px}
+table.sheet.devices td.send-to .where{position:absolute;right:9px;top:0;height:28px;display:flex;align-items:center;pointer-events:none;font-size:12px;color:var(--hubble-text-disabled,#8a8a8a)}
+table.sheet.devices td.send-to .where[data-here=true]{color:#8fd6b7}
+table.sheet.devices td[data-changed=true] .cell-box{color:var(--tsl-warn);border-color:rgba(223,188,114,.55)}
+table.sheet.devices tr[data-added=true] .cell-box,table.sheet.devices tr[data-added=true] td.num{color:var(--tsl-warn)}
+table.sheet.devices td.state{color:var(--hubble-text-secondary,#b2b2b2);font-size:12px}
+table.sheet.devices td.state[data-tone=warn]{color:var(--tsl-warn)}
+table.sheet.devices td.state[data-tone=ok]{color:#8fd6b7}
+table.sheet.devices td.state[data-tone=bad]{color:#f2aaa5}
+/* Send and Delete name what they act on, and keep one width while their words change. */
+button.send-all{min-width:200px;justify-content:center}
+button.delete-one{min-width:136px}
+.panel-note[data-tone=warn]{color:var(--tsl-warn)}
+/* Send to's pick list: this computer's addresses and where the device sends now. It sits over the
+   page under the box in use, so opening it moves nothing. */
+.suggest{position:fixed;z-index:20;min-width:260px;padding:5px;border:1px solid var(--hubble-line-strong,#414141);border-radius:var(--hubble-radius-control,7px);background:var(--hubble-bar,#1b1b1b);box-shadow:0 10px 30px rgba(0,0,0,.55);font-size:12px}
+.suggest .label{padding:4px 8px 3px;color:var(--hubble-text-disabled,#7a7a7a);font-size:11px}
+.suggest [role=option]{display:flex;justify-content:space-between;gap:16px;padding:6px 8px;border-radius:5px;color:var(--hubble-text,#dedede);white-space:nowrap;cursor:pointer;font-variant-numeric:tabular-nums}
+.suggest [role=option] span:last-child{color:var(--hubble-text-secondary,#9a9a9a)}
+.suggest [role=option][aria-selected=true],.suggest [role=option]:hover{background:var(--hubble-hover,#2e2e2e)}
 
 .setup{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:12px 40px;align-items:start;max-width:1240px;padding:14px 24px 10px}
 .column{display:grid;gap:14px;min-width:0}
@@ -121,7 +169,7 @@ table.sheet.plain thead th{height:29px}
 .panel-note{min-height:18px;margin:8px 0 0;color:var(--hubble-text-secondary,#b2b2b2);font-size:var(--hubble-text-size-small,12px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .panel-note[data-tone=bad]{color:#f2aaa5}
 .panel-actions{display:flex;align-items:center;gap:10px;margin-top:12px}
-.device-state{margin:0 0 0 6px;min-width:0}
+.device-state{flex:1;margin:0 0 0 6px;min-width:0}
 
 /* A button keeps its label and width while it works; a line runs along its bottom edge. */
 button[data-busy=true]{position:relative;overflow:hidden;cursor:progress}

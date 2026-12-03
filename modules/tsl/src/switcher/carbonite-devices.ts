@@ -162,6 +162,11 @@ export interface SwitcherReading {
   mine: SwitcherMine | null;
   /** Someone has the switcher's edit form open, so nothing was selected or changed. */
   formBusy: boolean;
+  /**
+   * Every TSL UMD device with its settings, when every one was asked for (`all`). A device's
+   * settings are null where its form could not be read.
+   */
+  details?: SwitcherMine[];
 }
 
 export interface SwitcherTarget {
@@ -244,7 +249,7 @@ function checkSettings(settings: SwitcherDeviceSettings): void {
     parts.some((part) => !/^(?:0|[1-9]\d{0,2})$/u.test(part) || Number(part) > 255) ||
     settings.ip === "0.0.0.0"
   )
-    throw new SwitcherError("Send to needs this computer's IPv4 address, such as 10.0.0.20");
+    throw new SwitcherError("Send to needs an IPv4 address, such as 10.0.0.20");
   if (!Number.isInteger(settings.port) || settings.port < 1 || settings.port > 65535)
     throw new SwitcherError("Port is a number from 1 to 65535");
   if (settings.protocol !== "3.1" && settings.protocol !== "5.0")
@@ -519,6 +524,23 @@ async function selectRow(session: Session, row: number): Promise<void> {
   await session.client.set(SWITCHER_OID.selectedRow, int32(row));
 }
 
+/**
+ * Loads a row into the form while another row may still be showing there: the switcher takes a
+ * moment to swap one device's form for the next, so a form that still shows the last one is
+ * looked at again for a short while.
+ */
+async function openRowSettled(session: Session, row: SwitcherDeviceRow): Promise<FormDetail> {
+  const until = Date.now() + FORM_SETTLE_MS;
+  for (;;) {
+    try {
+      return await openRow(session, row);
+    } catch (error) {
+      if (!(error instanceof SwitcherError) || error.message !== LIST_CHANGED || Date.now() >= until) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+  }
+}
+
 /** Loads a row into the form and makes sure the form shows the row that was found in the list. */
 async function openRow(session: Session, row: SwitcherDeviceRow): Promise<FormDetail> {
   await selectRow(session, row.row);
@@ -754,9 +776,12 @@ async function startWrite(session: Session): Promise<SwitcherDeviceRow[]> {
   return before;
 }
 
-/** Reads the switcher's devices. Chooses a row only to read this module's own device, then chooses none again. */
+/**
+ * Reads the switcher's devices. Chooses a row only to read a device's form, then chooses none
+ * again: this module's own device, or with `all` every TSL UMD device, one after another.
+ */
 export async function readSwitcher(
-  input: SwitcherTarget & { deviceName: string; otherName?: string | undefined },
+  input: SwitcherTarget & { deviceName: string; otherName?: string | undefined; all?: boolean | undefined },
 ): Promise<SwitcherReading> {
   const deviceName = checkName(input.deviceName);
   const otherName = input.otherName === undefined ? undefined : checkName(input.otherName);
@@ -766,6 +791,15 @@ export async function readSwitcher(
     const devices = await readRows(client);
     const formBusy = await formStaysBusy(client);
     const row = findMine(devices, deviceName, otherName);
+    if (input.all) {
+      const details: SwitcherMine[] = [];
+      for (const device of devices) {
+        if (device.type !== TYPE_TSL_UMD_LABEL) continue;
+        details.push({ ...device, settings: formBusy ? null : (await openRowSettled(session, device)).settings });
+      }
+      const mine = row ? (details.find((device) => device.slot === row.slot) ?? { ...row, settings: null }) : null;
+      return { ...about, devices, mine, formBusy, details };
+    }
     if (!row) return { ...about, devices, mine: null, formBusy };
     if (formBusy || row.type !== TYPE_TSL_UMD_LABEL)
       return { ...about, devices, mine: { ...row, settings: null }, formBusy };
@@ -781,7 +815,12 @@ export async function readSwitcher(
  * No other device is touched.
  */
 export async function sendDevice(
-  input: SwitcherTarget & { settings: SwitcherDeviceSettings; deviceName?: string | undefined },
+  input: SwitcherTarget & {
+    settings: SwitcherDeviceSettings;
+    deviceName?: string | undefined;
+    /** A device added on the page: one the switcher already has by that name is never changed instead. */
+    adding?: boolean | undefined;
+  },
 ): Promise<SwitcherReading> {
   const settings = { ...input.settings };
   checkSettings(settings);
@@ -790,6 +829,8 @@ export async function sendDevice(
     const about = await identify(session.client);
     const before = await startWrite(session);
     const mine = findMine(before, deviceName, settings.name);
+    if (mine && input.adding)
+      throw new SwitcherError(`The switcher already has a device named ${mine.name}. Give the new device another name`);
     if (mine && mine.type !== TYPE_TSL_UMD_LABEL) throw new SwitcherError(notTslDevice(mine));
     // A rename may not take a name another device already has: the switcher would then hold two.
     const taken = before.find((row) => row.name === settings.name && row.slot !== mine?.slot);

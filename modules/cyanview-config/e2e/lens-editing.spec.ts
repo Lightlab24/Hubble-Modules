@@ -56,7 +56,7 @@ test('ticking Use Iris fills nothing in and uses the host checkbox', async ({ pa
   await expect(iris).toHaveClass(/hubble-spreadsheet-checkbox/);
   await expect(iris).not.toBeChecked();
   const size = await iris.evaluate(element => { const box = element.getBoundingClientRect(); return [box.width, box.height, getComputedStyle(element).paddingLeft]; });
-  expect(size).toEqual([18, 18, '0px']);
+  expect(size).toEqual([20, 20, '0px']);
 
   await iris.click();
   await expect(iris).toBeChecked();

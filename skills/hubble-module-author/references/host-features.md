@@ -74,6 +74,7 @@ The same list is in the SDK as `MODULE_HOST_FEATURE_CATALOG`.
 - `module-feedback-trigger-groups-v1` (Hubble 2.3.0): Related triggers share one box, light together and are set as one. See [the Matrix API](matrix.md).
 - `module-feedback-triggers-64-v1` (Hubble 2.3.0): More than 16 feedback triggers, up to 64. See [the Matrix API](matrix.md).
 - `module-feedback-defaults-v1` (Hubble 2.4.0-beta.2): A page reads and changes the named feedback looks Hubble keeps for its keys. See [custom pages](custom-pages.md).
+- `module-feedback-legacy-rows-v1` (Hubble 2.4.0-beta.9): Rows of a Matrix kept on an older built-in column type (`legacy.adapter`, such as TSL Tally's) may carry `feedbackColor` and `feedbackTriggers`, so the key's Feedback column edits their triggers. See [the Matrix API](matrix.md).
 
 ## Module pages
 
@@ -112,6 +113,7 @@ The same list is in the SDK as `MODULE_HOST_FEATURE_CATALOG`.
 - `module-spreadsheet-column-sections-v1` (Hubble 2.3.1-beta.3): The Columns editor gets the Button Matrix's sections: expand, collapse and what shows when collapsed. See [spreadsheet controls](spreadsheet-controls.md).
 - `module-spreadsheet-column-search-v1` (Hubble 2.3.1-beta.3): The earlier search field, which searches column names only. See [spreadsheet controls](spreadsheet-controls.md).
 - `module-spreadsheet-column-clear-v1` (Hubble 2.4.0-beta.2): Clear all in the Columns editor hides every column, with Undo. See [spreadsheet controls](spreadsheet-controls.md).
+- `module-spreadsheet-choice-series-v1` (Hubble 2.4.0-beta.8): In a series column, − and + count whole-number choice IDs such as router sources; other choices copy. See [spreadsheet controls](spreadsheet-controls.md).
 - `module-spreadsheet-text-size-v1` (Hubble 2.0.21): The text-size control on its own. See [spreadsheet controls](spreadsheet-controls.md).
 - `module-spreadsheet-search-v1` (Hubble 2.4.0-beta.1): The Button Matrix's search field: find cells, or keep only matching rows or columns. See [spreadsheet controls](spreadsheet-controls.md).
 - `module-spreadsheet-history-v1` (Hubble 2.4.0-beta.1): history: true has Hubble keep undo and redo for the grid. See [spreadsheet controls](spreadsheet-controls.md).

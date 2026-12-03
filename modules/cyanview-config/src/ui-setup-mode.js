@@ -1,4 +1,7 @@
-  // ── Setup mode ─────────────────────────────────────────────────────────────
+  // ── Prep mode (called Setup mode until 0.5.1) ──────────────────────────────────
+  // The mode for getting a show ready. It does two things. Devices that aren't here yet can only be added while it is
+  // on: from Source type on Camera Configuration, and from Not here yet on the New device row (ui-blank-devices.js).
+  // Outside it, picking RIO or RCP for a camera never makes a device (asked for Dec 2, 2026). And, as it always has:
   // While it is on, every RCP added to the list is cleared so it can be set up again: its LAN addresses
   // deleted, its WAN left Static with no address, and its cameras deleted, as the band's ticks say. RIOs
   // are left alone, since a RIO reaches its IP cameras through its LAN address, and so is every RCP's own
@@ -17,11 +20,11 @@
   const insideFactoryNetwork = value => plainAddress(value).startsWith('10.192.');
 
   function initializeSetupMode() {
-    root.querySelector('.hc-send-control')?.insertAdjacentHTML('beforebegin', '<div class="hc-send-control hc-setup-mode-control"><span class="hc-muted">Setup mode</span><div class="hc-segment" role="group" aria-label="Setup mode">' +
+    root.querySelector('.hc-send-control')?.insertAdjacentHTML('beforebegin', '<div class="hc-send-control hc-setup-mode-control"><span class="hc-muted">Prep mode</span><div class="hc-segment" role="group" aria-label="Prep mode">' +
       '<button data-action="setup-mode" data-mode="off" aria-pressed="true">Off</button><button data-action="setup-mode" data-mode="on" aria-pressed="false">On</button></div></div>');
     const choice = (key, label) => '<label class="hc-setup-choice"><input type="checkbox" data-setup-choice="' + key + '" checked>' + esc(label) + '</label>';
-    root.querySelector('#hc-devices')?.insertAdjacentHTML('afterbegin', '<div class="hc-setup-band" data-role="setup-band" role="region" aria-label="Setup mode" hidden>' +
-      '<strong>Setup mode</strong><span data-role="setup-band-text">Every RCP you add is cleared as soon as Hubble reaches it:</span>' +
+    root.querySelector('#hc-devices')?.insertAdjacentHTML('afterbegin', '<div class="hc-setup-band" data-role="setup-band" role="region" aria-label="Prep mode" hidden>' +
+      '<strong>Prep mode</strong><span class="hc-setup-note">Devices that aren’t here yet can be added: Source type on Camera Configuration, or Not here yet below.</span><span data-role="setup-band-text">Every RCP you add is cleared as soon as Hubble reaches it:</span>' +
       choice('lans', 'Delete its LAN addresses') + choice('wan', 'WAN to Static, no address') + choice('cameras', 'Delete every camera') +
       '<span class="hc-setup-note">RIOs, and each RCP’s 10.192 address, are never touched. Nothing joins the list by itself while this is on.</span><span class="hc-right"></span>' +
       '<button class="hc-button" data-action="review-setup-clear">Clear the RCPs already here…</button></div>');
@@ -40,7 +43,7 @@
   async function clearForSetup(id, choices = { ...setupChoices }) {
     const d = device(id);
     if (!d || !isRcp(d) || setupClearRunning(id)) return;
-    if (!moduleBridge || moduleBridge.preview) { toast('Setup mode clears RCPs only when Hubble is connected to them'); return; }
+    if (!moduleBridge || moduleBridge.preview) { toast('Prep mode clears RCPs only when Hubble is connected to them'); return; }
     if (!choices.lans && !choices.wan && !choices.cameras) return;
     const step = phase => { setupClears.set(id, { phase }); renderLans(); };
     // Each tick is its own job. Cameras that couldn't be deleted used to stop the addresses from being
@@ -192,7 +195,10 @@
       if (on === setupMode) return;
       setupMode = on;
       syncSetupMode();
-      toast(on ? 'Setup mode on · RCPs you add are cleared' : 'Setup mode off');
+      // Not here yet on the New device row, and what Source type does, follow the mode.
+      renderLans();
+      renderCameras();
+      toast(on ? 'Prep mode on · devices that aren’t here yet can be added, and RCPs you add are cleared' : 'Prep mode off');
     }
     else if (data.action === 'review-setup-clear') reviewSetupClear();
     else if (data.action === 'confirm-setup-clear') confirmSetupClear();

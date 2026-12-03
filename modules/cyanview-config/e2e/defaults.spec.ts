@@ -210,6 +210,13 @@ test('a camera gets its type and number in its name, its address and its login; 
   await gridOf(jib).press('Enter');
   await f.locator('input:focus').fill('15');
   await f.locator('input:focus').press('Enter');
+  // The camera was numbered after its RIO, RIO 14, which is here, so Hubble asks before renumbering and re-addressing
+  // the RIO too (0.4.0). Left alone, the RIO stays RIO 14.
+  const renumber = f.getByRole('dialog', { name: 'Renumber the RIO too' });
+  await expect(renumber).toContainText('14 → 15');
+  await expect(renumber).toContainText('One that is here gets its new address as a change that waits in Pending sends.');
+  await renumber.getByRole('button', { name: 'Leave it', exact: true }).click();
+  await expect(renumber).toBeHidden();
   await expect(cameraCell(jib, 'ip').locator('input')).toHaveValue('10.20.100.115');
   await expect(cameraCell(jib, 'name').locator('input')).toHaveValue('Jib');
 

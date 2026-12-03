@@ -56,6 +56,8 @@ export function localRouterManager(): RouterConnectionManagerContract {
       };
     },
     routeState: () => routing.snapshot(),
+    // A switched-off connection reads no routes.
+    routeSource: () => null,
     subscribeRouteState: (_id, listener) => routing.subscribe(listener),
     queryRouteSources: (_id, query) => routing.sourcePage(query),
     queryRouteDestinations: (_id, query) => routing.destinationPage(query),

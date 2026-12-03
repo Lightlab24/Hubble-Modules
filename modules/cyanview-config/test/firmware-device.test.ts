@@ -148,7 +148,9 @@ test('a real RIO page takes the file, reports progress and comes back on the new
     assert.equal(rio.uploads[0]!.fileName, 'cy-rio-rev2-cyanos-26.11.1rc4.swu');
     assert.ok(rio.uploads[0]!.contentLength > packageBytes.length);
     assert.ok(progress.some(text => /SWUPDATE successful/.test(text)), 'the progress messages were read');
-    // The temporary copy is removed once the install is over.
+    // The temporary copy is removed once the install is over. The job reads done as soon as its
+    // last device finishes, a moment before the copy is deleted, so wait for it to go.
+    for (let i = 0; i < 40 && (await readdir(dir)).length > 0; i++) await new Promise(resolve => setTimeout(resolve, 25));
     assert.deepEqual(await readdir(dir), []);
   } finally {
     service.dispose();

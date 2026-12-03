@@ -114,7 +114,9 @@ export function routerSettings(type: RouterType): ModuleField[] {
             automaticDimensions ? null : 32,
             1,
             type === "aja-kumo" ? 64 : 65536,
-            automaticDimensions ? "Blank uses every detected output" : undefined,
+            automaticDimensions
+              ? "Blank uses every detected output"
+              : undefined,
           ),
           ...detectedSize,
         },
@@ -409,6 +411,13 @@ export function withRouterInterface(
         {
           id: "routing-groups",
           label: "Routing groups",
+          version: 1,
+          query: true,
+        },
+        // What is on each output: published as a change signal, read by query (route-report.ts).
+        {
+          id: "routes",
+          label: "Current routes",
           version: 1,
           query: true,
         },

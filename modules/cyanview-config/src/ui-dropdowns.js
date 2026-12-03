@@ -84,11 +84,12 @@
     let markup = '';
     for (const child of select.children) {
       const options = child.matches('optgroup') ? [...child.children] : [child];
-      if (child.matches('optgroup')) markup += '<div class="hc-dropdown-group" role="presentation">' + esc(child.label) + '</div>';
+      // A group with no name is a line between two sets of choices.
+      if (child.matches('optgroup')) markup += child.hasAttribute('data-separator') ? '<div class="hc-dropdown-separator" role="presentation"></div>' : '<div class="hc-dropdown-group" role="presentation">' + esc(child.label) + '</div>';
       for (const option of options) {
         if (!option.matches('option')) continue;
         const index = entries.push(option) - 1, chosen = option.selected && option.value !== '';
-        markup += '<div class="hc-dropdown-option' + (option.value === '' ? ' hc-dropdown-placeholder' : '') + '" role="option" id="' + id + '-' + index + '" data-index="' + index + '" aria-selected="' + chosen + '"' + (option.disabled || child.disabled ? ' aria-disabled="true"' : '') + '><span>' + esc(option.textContent) + '</span>' + (chosen ? dropdownCheck : '') + '</div>';
+        markup += '<div class="hc-dropdown-option' + (option.value === '' ? ' hc-dropdown-placeholder' : '') + '" role="option" id="' + id + '-' + index + '" data-index="' + index + '" aria-selected="' + chosen + '"' + (option.disabled || child.disabled ? ' aria-disabled="true"' : '') + '><span>' + esc(option.textContent) + (option.dataset.note ? '<span class="hc-dropdown-note">' + esc(option.dataset.note) + '</span>' : '') + '</span>' + (chosen ? dropdownCheck : '') + '</div>';
       }
     }
     menu.innerHTML = markup;

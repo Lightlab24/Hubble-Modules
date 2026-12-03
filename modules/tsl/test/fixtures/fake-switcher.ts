@@ -109,6 +109,8 @@ export interface FakeSwitcherOptions {
   busyForm?: boolean;
   /** Save answers "ok" and does nothing. */
   dropSave?: boolean;
+  /** Save answers "ok" and does nothing, for the device with this name in the form only. */
+  dropSaveFor?: string;
   /** A form field that answers "ok" to a write and keeps its old value. */
   forgetWritesTo?: number;
   /** Save also changes another device's port, as if the switcher went wrong. */
@@ -528,7 +530,7 @@ export class FakeSwitcher {
     }
     if (oid === FAKE_OID.changes) {
       if (number === 1) {
-        if (this.options.dropSave) return done();
+        if (this.options.dropSave || (this.options.dropSaveFor !== undefined && form.name === this.options.dropSaveFor)) return done();
         if (this.#mode === "adding") {
           const { selected: _selected, changes: _changes, ...fields } = form;
           this.#listChanging();

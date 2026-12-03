@@ -11,7 +11,7 @@ import { matrix } from '../src/control/matrix.js';
 import { commands, localCommands } from '../src/control/config.js';
 import manifest from '../src/manifest.js';
 import { createModuleDocumentClient, moduleMatrixMatches, ModulePromptSchema, parseModuleMatrixValue, resolveModuleMatrixField } from '@hubble/module-sdk';
-import { object, type Plan } from '../src/model.js';
+import { MASTER_RCP, masterDevice, object, validatePlan, type Plan } from '../src/model.js';
 
 afterEach(closeBrokers);
 const eventually = async (predicate: () => boolean, attempts = 200) => {
@@ -113,15 +113,16 @@ test('named choices are offline, distinguish duplicate names, filter camera numb
   const s = await fleet();
   try {
     const query = (provider: string, draft = {}) => s.f.instance.discoverChoices!({ version: 2, provider, draft, search: '', cursor: null, limit: 128, requestRevision: 1 }, { signal: s.f.signal });
-    const controllers = await query('control-controllers');
+    // Master RCP is first in the list, then each controller.
+    const controllers = { choices: (await query('control-controllers')).choices.slice(1) };
     assert.equal(controllers.choices.length, 2);
     assert.notEqual(controllers.choices[0]!.label, controllers.choices[1]!.label);
-    assert.equal((await query('control-controllers', { actionType: 'select-camera' })).choices.length, 1);
+    assert.equal((await query('control-controllers', { actionType: 'select-camera' })).choices.length, 2);
     const cameras = await query('control-cameras', { 'module.controllerId': s.ids[1]! });
     assert.deepEqual(cameras.choices.map(choice => choice.values?.['module.cameraNumber']), [1, 2]);
     assert.equal(s.a.actions.length, 0);
     s.plan.devices[0]!.name = 'Stage left'; s.plan.devices[0]!.address = '10.20.101.200'; await s.save();
-    assert.match((await query('control-controllers')).choices[0]!.label, /Stage left/);
+    assert.match((await query('control-controllers')).choices[1]!.label, /Stage left/);
     const routeResult = await s.run('select-camera', 0, 1);
     assert.equal(routeResult.status, 'success', JSON.stringify(routeResult));
     // MQTT stays on the controller's own base address. The address it is reached by is only the way back.
@@ -142,7 +143,7 @@ test('a Gateway is in both pick lists, named by its name and serial or by its se
     const gateway = async (provider: string, draft = {}) => (await query(provider, draft)).find(choice => choice.id === s.ids[1]);
     for (const [provider, draft] of [['control-controllers', {}], ['control-controllers', { actionType: 'select-camera' }], ['control-rcps', {}]] as const)
       assert.ok(await gateway(provider, draft), `${provider} ${JSON.stringify(draft)} lists the Gateway`);
-    assert.deepEqual((await query('control-controllers', { actionType: 'select-camera' })).map(choice => choice.id), s.ids, 'An RCP and a Gateway, not a RIO');
+    assert.deepEqual((await query('control-controllers', { actionType: 'select-camera' })).map(choice => choice.id), [MASTER_RCP, ...s.ids], 'Master RCP, then an RCP and a Gateway, not a RIO');
     s.plan.devices[1]!.name = 'CY-GATEWAY-1-40'; await s.save();
     assert.equal((await gateway('control-controllers'))!.label, 'CY-GATEWAY-1-40', 'A name that is still the serial shows once');
     s.plan.devices[1]!.name = 'Truck Gateway'; await s.save();
@@ -150,6 +151,109 @@ test('a Gateway is in both pick lists, named by its name and serial or by its se
     const cameras = await query('control-cameras', { 'module.controllerId': s.ids[1]! });
     assert.deepEqual(cameras.map(choice => choice.values?.['module.cameraNumber']), [1, 2]);
     assert.equal(s.b.actions.length, 0);
+  } finally { await s.close(); }
+});
+
+test('Master RCP is first in the controller lists before one is named, and reads the controller it names once one is', async () => {
+  const s = await fleet({ second: { Serial: 'CY-RCP-1-20', Name: 'RCP' }, secondPanel: true });
+  try {
+    const query = async (provider: string, draft = {}) => (await s.f.instance.discoverChoices!({ version: 2, provider, draft, search: '', cursor: null, limit: 128, requestRevision: 1 }, { signal: s.f.signal })).choices;
+    // It is offered with no master named, so keys can be set up before the equipment is.
+    for (const [provider, draft] of [['control-controllers', {}], ['control-controllers', { actionType: 'select-camera' }], ['control-rcps', {}]] as const)
+      assert.deepEqual((await query(provider, draft))[0], { id: MASTER_RCP, label: 'Master RCP · not set' }, `${provider} ${JSON.stringify(draft)}`);
+    assert.deepEqual(await query('control-cameras', { 'module.controllerId': MASTER_RCP }), [], 'No master, so no cameras to offer');
+    s.plan.devices[1]!.name = 'Truck'; s.plan.cameras = s.plan.cameras.filter(row => row.device !== s.ids[1] || row.number === '2');
+    s.plan.master = { id: s.ids[1]!, autoAdd: false }; await s.save();
+    assert.equal((await query('control-controllers'))[0]!.label, 'Master RCP · Truck', 'The name alone: the serial is the master’s own business');
+    // The Camera list of a key on Master RCP is the master’s cameras.
+    assert.deepEqual((await query('control-cameras', { 'module.controllerId': MASTER_RCP })).map(choice => choice.values?.['module.cameraNumber']), [2]);
+    // A master that has left the list reads as not set, and nothing is sent anywhere.
+    s.plan.master = { id: 'CY-RCP-9-99', autoAdd: false }; await s.save();
+    assert.equal((await query('control-controllers'))[0]!.label, 'Master RCP · not set');
+    assert.equal(s.networks[0]!.commands.length + s.networks[1]!.commands.length, 0);
+  } finally { await s.close(); }
+});
+
+test('a key on Master RCP goes to the controller the project names, follows a new one at once, and says so when none is named', async () => {
+  const s = await fleet({ second: { Serial: 'CY-RCP-1-20', Name: 'RCP' }, secondPanel: true });
+  try {
+    const press = () => s.f.instance.execute('select-camera', { controllerId: MASTER_RCP, cameraNumber: 1 }, s.f.execution());
+    const sent = (index: number) => s.networks[index]!.commands.map(command => command.value);
+    const none = await press();
+    assert.equal(none.status, 'failure');
+    assert.match(String((none as { message?: string }).message), /Choose a Master RCP on the Cyanview page/);
+    assert.deepEqual([sent(0), sent(1)], [[], []], 'With no master named the key sends nothing');
+    s.plan.master = { id: s.ids[0]!, autoAdd: false }; await s.save();
+    assert.equal((await press()).status, 'success');
+    assert.deepEqual([sent(0), sent(1)], [['1'], []]);
+    // Naming another master is all it takes: the key itself is untouched.
+    s.plan.master = { id: s.ids[1]!, autoAdd: false }; await s.save();
+    assert.equal((await press()).status, 'success');
+    assert.deepEqual([sent(0), sent(1)], [['1'], ['1']]);
+    // A selection key on Master RCP covers the master alone, not every controller as a blank one does.
+    await s.f.instance.execute('enable-all-cameras', { controllerId: MASTER_RCP }, s.f.execution());
+    const control = object(await s.state());
+    const ticked = Object.entries(object(control.enabled)).filter(([, on]) => on).map(([id]) => s.plan.cameras.find(row => row.id === id)?.device);
+    assert.ok(ticked.length > 0 && ticked.every(device => device === s.ids[1]), JSON.stringify(control.enabled));
+  } finally { await s.close(); }
+});
+
+test('a key on Master RCP shows which controller that is, and its feedback follows a new master', async () => {
+  const s = await fleet({ second: { Serial: 'CY-RCP-1-20', Name: 'RCP' }, secondPanel: true });
+  try {
+    s.plan.devices[0]!.name = 'Stage'; s.plan.devices[1]!.name = 'Truck'; await s.save();
+    await s.f.instance.subscribeFeedback!([{ id: 'camera-control', fields: { actionId: 'key', actionColumnId: 'column-one', values: { enabled: true, actionType: 'select-camera',
+      'module.controllerId': MASTER_RCP, 'module.cameraNumber': 1, 'module.feedbackEnabled': true, 'module.feedbackColor': '#333333 | #00FF00' } } }], { signal: s.f.signal });
+    const latest = () => object(s.f.feedback.filter(item => object(object(item).fields).actionId === 'key').at(-1));
+    const label = () => object(object(latest().appearance).cells)['module.controllerId']?.label;
+    const until = async (what: string, predicate: () => boolean) => { try { await eventually(predicate); } catch { assert.fail(what + ': ' + JSON.stringify(latest())); } };
+    await until('before a master is named', () => label() === 'Master RCP · not set');
+    s.plan.master = { id: s.ids[0]!, autoAdd: false }; await s.save();
+    await until('once Stage is the master', () => label() === 'Master RCP · Stage');
+    // The key lights for the camera selected on the master's panel, and that is the master's alone: with another
+    // controller named, the same key reads that one instead.
+    assert.equal((await s.f.instance.execute('select-camera', { controllerId: MASTER_RCP, cameraNumber: 1 }, s.f.execution())).status, 'success');
+    await until('lit after its press on Stage', () => latest().state === 'active');
+    s.plan.master = { id: s.ids[1]!, autoAdd: false }; await s.save();
+    await until('once Truck is the master', () => label() === 'Master RCP · Truck' && latest().state !== 'active');
+  } finally { await s.close(); }
+});
+
+test('the saved Master RCP survives a save and a read, an RCP or Gateway can be it, and a broken one is refused', async () => {
+  const s = await fleet({ second: { Serial: 'CY-RIO-1-20', Name: 'RIO' } });
+  try {
+    assert.equal((await s.f.repository.read(s.f.signal)).plan.master, undefined, 'A setup saved before Master RCP has none');
+    s.plan.master = { id: s.ids[0]!, autoAdd: true }; await s.save();
+    const saved = (await s.f.repository.read(s.f.signal)).plan;
+    assert.deepEqual(saved.master, { id: s.ids[0], autoAdd: true });
+    assert.equal(masterDevice(saved)?.id, s.ids[0]);
+    // A RIO has no panel to select a camera on, so one named as the master reads as not set.
+    assert.equal(masterDevice({ ...saved, master: { id: s.ids[1]!, autoAdd: false } }), undefined);
+    assert.equal(masterDevice({ ...saved, master: { id: '', autoAdd: false } }), undefined);
+    assert.deepEqual(validatePlan({ ...saved, master: { id: 'CY-RCP-1-10' } }).master, { id: 'CY-RCP-1-10', autoAdd: false });
+    for (const master of [{ id: 7 }, { id: 'has spaces' }, { id: 'CY-RCP-1-10', autoAdd: 'yes' }]) assert.throws(() => validatePlan({ ...saved, master }), /Invalid Master RCP/);
+  } finally { await s.close(); }
+});
+
+test('a key set up on a blank device goes to the controller that took it over, and Master RCP follows a blank master the same way', async () => {
+  const s = await fleet({ second: { Serial: 'CY-RCP-1-20', Name: 'RCP' }, secondPanel: true });
+  try {
+    const press = (controllerId: string) => s.f.instance.execute('select-camera', { controllerId, cameraNumber: 1 }, s.f.execution());
+    const sent = (index: number) => s.networks[index]!.commands.map(command => command.value);
+    // The second RCP took over a blank RCP, which had been named as the master while it was still blank.
+    s.plan.aliases = { 'blank-rcp-9': s.ids[1]! };
+    s.plan.master = { id: 'blank-rcp-9', autoAdd: false };
+    await s.save();
+    assert.equal((await press('blank-rcp-9')).status, 'success');
+    assert.deepEqual([sent(0), sent(1)], [[], ['1']], 'The key still holds the blank id and reaches the real RCP');
+    assert.equal((await press(MASTER_RCP)).status, 'success');
+    assert.deepEqual([sent(0), sent(1)], [[], ['1', '1']]);
+    assert.equal(masterDevice((await s.f.repository.read(s.f.signal)).plan)?.id, s.ids[1]);
+    // Its cell names the controller it became.
+    await s.f.instance.subscribeFeedback!([{ id: 'camera-control', fields: { actionId: 'key', actionColumnId: 'column-one', values: { enabled: true, actionType: 'select-camera',
+      'module.controllerId': 'blank-rcp-9', 'module.cameraNumber': 1, 'module.feedbackEnabled': true, 'module.feedbackColor': '#333333 | #00FF00' } } }], { signal: s.f.signal });
+    const label = () => object(object(object(s.f.feedback.filter(item => object(object(item).fields).actionId === 'key').at(-1)).appearance).cells)['module.controllerId']?.label;
+    await eventually(() => typeof label() === 'string' && label().includes('CY-RCP-1-20'));
   } finally { await s.close(); }
 });
 

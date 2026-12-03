@@ -2,7 +2,7 @@ import { connectModuleFrontend } from '@hubble/module-sdk/frontend';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { icons } from 'lucide-react';
-import { isStaleDraft } from './save-conflict.js';
+import { isProjectChanged, isStaleDraft, projectChangedMessage } from './save-conflict.js';
 import { mergePlans, planText, samePlan, type PlanConflict, type PlanValue } from './plan-merge.js';
 import './approved-ui.css';
 import './frame.css';
@@ -26,6 +26,9 @@ Reflect.set(globalThis, 'lucide', {
 if (window.parent !== window) {
   const client = await connectModuleFrontend(window);
   let revision: string | null = null;
+  // How many times a whole project has been put in place of the plan, as of the plan this copy holds. A plan read at
+  // another count belongs to a different project, so nothing of this copy's is saved or merged onto it.
+  let projectLoad = 0;
   // The saved plan as this copy last read or wrote it, at `revision`. Another copy of the page may save after it.
   let base: PlanValue | null = null, baseText = '';
   const setBase = (plan: PlanValue | null) => { base = plan ? copy(plan) : null; baseText = base ? planText(base) : ''; };
@@ -46,7 +49,7 @@ if (window.parent !== window) {
     setTimeout(go, 50);
   });
   async function readPlan() {
-    const result = await client.call('read-plan') as { revision: string | null; sample: boolean; simulated?: boolean; plan: Record<string, unknown> | null; token?: string; length?: number };
+    const result = await client.call('read-plan') as { revision: string | null; sample: boolean; simulated?: boolean; projectLoad?: number; plan: Record<string, unknown> | null; token?: string; length?: number };
     if (result.token) {
       let text = '';
       for (let offset = 0; offset < result.length!; offset += 60000) text += (await client.call('read-part', { token: result.token, offset }) as { text: string }).text;
@@ -79,7 +82,7 @@ if (window.parent !== window) {
     openWindow(view: string, title: string) { return client.openWindow(view, title); },
     async read() {
       const result = await readPlan();
-      revision = result.revision; setBase(result.plan);
+      revision = result.revision; setBase(result.plan); projectLoad = Number(result.projectLoad) || 0;
       bridge.preview = result.sample; bridge.simulated = result.simulated === true; return result.plan;
     },
     /** The saved revision this copy holds, and the plan it read or wrote at it. */
@@ -90,7 +93,14 @@ if (window.parent !== window) {
     /** A save is queued or being written, or a request that may change the saved plan is out. */
     busy() { return saving > 0 || working > 0; },
     /** The saved plan now, without taking it as this copy's. */
-    async latest() { const result = await readPlan(); return { revision: result.revision, plan: result.plan }; },
+    async latest() {
+      const result = await readPlan();
+      if ((Number(result.projectLoad) || 0) !== projectLoad) throw new Error(projectChangedMessage);
+      return { revision: result.revision, plan: result.plan };
+    },
+    /** The project load this copy's plan was read at. The worker publishes the one in place now. */
+    get projectLoad() { return projectLoad; },
+    isProjectChanged,
     /** The page has drawn this saved plan, so its next save is made on top of it. */
     accept(plan: PlanValue | null, at: string | null) { revision = at; setBase(plan); },
     /** Told when a save was put onto a plan another copy had saved since: what this copy held, what was saved and what both changed. */
@@ -111,8 +121,8 @@ if (window.parent !== window) {
         writing?.();
         const write = async (value: PlanValue, at: string | null): Promise<{ revision: string }> => {
           const text = JSON.stringify(value);
-          if (text.length < 180000) return await client.call('save-plan', payload({ revision: at, plan: value })) as unknown as { revision: string };
-          const transfer = await client.call('save-begin', { revision: at }) as { id: string };
+          if (text.length < 180000) return await client.call('save-plan', payload({ revision: at, plan: value, load: projectLoad })) as unknown as { revision: string };
+          const transfer = await client.call('save-begin', { revision: at, load: projectLoad }) as { id: string };
           for (let offset = 0, index = 0; offset < text.length; offset += 60000, index++) await client.call('save-part', { id: transfer.id, index, text: text.slice(offset, offset + 60000) });
           return await client.call('save-commit', { id: transfer.id }) as { revision: string };
         };
@@ -125,7 +135,9 @@ if (window.parent !== window) {
           // copy typed. What controllers reported back (element keys, creates) is kept by the worker.
           if (!isStaleDraft(error)) throw error;
           for (let attempt = 1; ; attempt++) {
-            const fresh = await readPlan(), merged = mergePlans(base, mine, fresh.plan);
+            const fresh = await readPlan();
+            if ((Number(fresh.projectLoad) || 0) !== projectLoad) throw new Error(projectChangedMessage);
+            const merged = mergePlans(base, mine, fresh.plan);
             // What this copy changed is in the saved plan already, as when two copies read the same controller change.
             if (fresh.revision !== null && fresh.plan && samePlan(merged.plan, fresh.plan)) { result = { revision: fresh.revision }; written = fresh.plan; conflicts = merged.conflicts; break; }
             try { result = await write(merged.plan, fresh.revision); written = merged.plan; conflicts = merged.conflicts; break; }
@@ -221,6 +233,11 @@ if (window.parent !== window) {
     async setupGuide(progress: unknown) { return client.call('setup-guide', progress === null ? null : payload(progress)); },
     /** Where the page was last left, on the computer Hubble runs on: null reads it, a value saves it. */
     async pageView(view: unknown) { return client.call('page-view', view === null ? null : payload(view)); },
+    /** Projects: the list, or one change to it. Saves already queued go first, so the open project is stored as the page has it. */
+    async projects(value: unknown) {
+      await tail.catch(() => undefined);
+      return readBounded(await tracked(client.call('projects', payload(value))) as Record<string, any>);
+    },
     async controlMutate(value: unknown) {
       await tail.catch(() => undefined);
       return tracked(client.call('camera-control-mutate', payload(value)));

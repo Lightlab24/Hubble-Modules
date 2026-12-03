@@ -4,7 +4,7 @@ import { test, expect, type Page, type APIRequestContext, type Locator } from '@
 // name, and a panel fixed at the bottom says what it is for and what to do there, with Next always in
 // the same place. Next moves on whether or not it was done. These drive it with real clicks and keys
 // against the preview's controllers, real or simulated.
-const STOPS = 24;
+const STOPS = 29;
 const stage = (page: Page) => ui(page).locator('.cv-tour-stage');
 const ui = (page: Page) => page.frameLocator('iframe');
 const card = (page: Page) => ui(page).locator('.cv-tour-panel');
@@ -65,13 +65,16 @@ test('starts by itself on a new setup, and Next walks the page in setup order wi
   });
   // The arrow keys move through the stops while the panel has focus.
   await page.keyboard.press('ArrowRight');
+  await expect(title(page)).toHaveText('Not here yet');
+  await expect(card(page).locator('.cv-tour-step-title')).toHaveText('Find your controllers');
+  await page.keyboard.press('ArrowRight');
   await expect(title(page)).toHaveText('Name');
   await expect(card(page).locator('.cv-tour-step-title')).toHaveText('Name your controllers');
   // The tour opens each stop's tab itself.
-  await goTo(page, 6);
+  await goTo(page, 10);
   await expect(title(page)).toHaveText('Number of cameras');
   await expect(f.locator('.hc-tabs [data-tab="setup"]')).toHaveAttribute('aria-selected', 'true');
-  await goTo(page, 13);
+  await goTo(page, 18);
   await expect(title(page)).toHaveText('Master RCP');
   await expect(f.locator('.hc-tabs [data-tab="assignment"]')).toHaveAttribute('aria-selected', 'true');
   // Walking through changed nothing on the page.
@@ -104,10 +107,10 @@ test('moving to another tab is a stop of its own: the next tab is rung before th
   await open(page, request, true);
   const f = ui(page);
   const selected = (id: string) => f.locator('.hc-tabs [data-tab="' + id + '"]');
-  await goTo(page, 4);
+  await goTo(page, 5);
   await expect(title(page)).toHaveText('LAN and WAN');
-  // Still on Devices, with Camera Configuration rung and named.
-  await card(page).getByRole('button', { name: 'Next', exact: true }).click();
+  // The master and Auto add, in the header, come before the move. Still on Devices, with Camera Configuration rung and named.
+  await goTo(page, 9);
   await expect(title(page)).toHaveText('On to Camera Configuration');
   await expect(card(page).locator('.cv-tour-step-title')).toHaveText('Add your cameras');
   await expect(tag(page)).toHaveText('Camera Configuration');
@@ -122,7 +125,7 @@ test('moving to another tab is a stop of its own: the next tab is rung before th
   await expect(title(page)).toHaveText('On to Camera Configuration');
   await expect(selected('devices')).toHaveAttribute('aria-selected', 'true');
   // REMI Matrix is reached the same way, from Camera Configuration.
-  await goTo(page, 12);
+  await goTo(page, 17);
   await expect(title(page)).toHaveText('On to REMI Matrix');
   await expect(tag(page)).toHaveText('REMI Matrix');
   await expect(selected('setup')).toHaveAttribute('aria-selected', 'true');
@@ -136,7 +139,7 @@ test('it goes through every Cyanview action, group by group, and says what each 
   await open(page, request, true);
   const f = ui(page);
   // First, the column most of them act on.
-  await goTo(page, 9);
+  await goTo(page, 14);
   await expect(title(page)).toHaveText('Camera Control Enabled');
   const ticks = f.locator('[data-controller="__camera-setup__"] th[data-field-header="controlEnabled"]');
   await ringsAround(page, async () => {
@@ -152,14 +155,14 @@ test('it goes through every Cyanview action, group by group, and says what each 
   await menu.getByRole('searchbox').press('Escape');
   await expect(ticks).toBeHidden();
   await toggle(page).click();
-  await goTo(page, 9);
+  await goTo(page, 14);
   await expect(tag(page)).toHaveText('Columns');
   await expect(card(page).locator('.cv-tour-what')).toContainText('This sheet hides the column: show it from Columns.');
   await ringsAround(page, around(f.getByRole('button', { name: 'Choose visible columns' })));
   // Then every action in the Action list, each named once with what it does, and used in the example
   // Button Matrix's rows, whose Action column is rung.
   const named: string[] = [];
-  for (let stop = 18; stop <= 23; stop += 1) {
+  for (let stop = 23; stop <= 28; stop += 1) {
     await goTo(page, stop);
     await expect(card(page).locator('.cv-tour-step-title')).toHaveText('Add Cyanview actions');
     await expect(stage(page)).toBeVisible();
@@ -178,22 +181,75 @@ test('it goes through every Cyanview action, group by group, and says what each 
   }
   expect(named.sort()).toEqual(['Add preset (Sony VENICE)', 'Base Gain Down', 'Base Gain Up', 'Disable All Cameras', 'Disable Camera', 'Enable', 'Enable', 'ISO Down', 'ISO Up', 'ND Down',
     'ND In', 'ND In', 'ND Out (Clear)', 'ND Up', 'Out (Toggle)', 'Record camera (Toggle)', 'Select camera', 'Single switch', 'Start Recording', 'Stop Recording', 'Toggle Recording', 'White Balance'].sort());
-  await goTo(page, 20);
+  await goTo(page, 25);
   await expect(title(page)).toHaveText('Recording');
   await expect(card(page).locator('.cv-tour-defs')).toContainText('Toggle RecordingStops each ticked camera that is recording and starts each one that isn’t.');
   // A stop without actions shows no list, and no example.
-  await goTo(page, 24);
+  await goTo(page, 29);
   await expect(card(page).locator('.cv-tour-defs')).toBeHidden();
   await expect(stage(page)).toBeHidden();
+});
+
+test('deleting every device does not start the tour on a setup that had devices when the page first loaded', async ({ page, request }) => {
+  // A setup older than the tour: it has controllers, and the tour has never started by itself on this Mac.
+  await request.post('/__reset', { data: { sample: false, remi: true, tour: true } });
+  await page.goto('/');
+  const f = ui(page);
+  await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
+  await expect(f.locator('[data-role="device-count"]')).toHaveText('3');
+  await expect(card(page)).toBeHidden();
+  for (let left = 3; left > 0; left -= 1) {
+    await f.locator('[data-action="remove-device"]').first().click();
+    await expect(f.locator('tr[data-device-row]')).toHaveCount(left - 1);
+  }
+  // An emptied list is not a new setup.
+  await expect(card(page)).toBeHidden();
+  await expect(toggle(page)).toHaveAttribute('aria-pressed', 'false');
+  // The first load settled it on this Mac, so opening the page again on the empty list doesn't start it either.
+  await expect.poll(async () => (await (await request.post('/__rpc', { data: { commandId: 'setup-guide', value: null } })).json()).result?.offered).toBe(true);
+  await page.reload();
+  await expect(ui(page).locator('[data-role="saved-label"]')).toContainText('Workspace saved');
+  await expect(ui(page).locator('tr[data-device-row]')).toHaveCount(0);
+  await expect(card(page)).toBeHidden();
+  // Setup tour in the header still starts it.
+  await toggle(page).click();
+  await expect(card(page)).toBeVisible();
+});
+
+test('the tour stops at setting up ahead, the Master RCP, Auto add and Source type, and rings each', async ({ page, request }) => {
+  await open(page, request, true);
+  const f = ui(page);
+  await goTo(page, 2);
+  await expect(title(page)).toHaveText('Not here yet');
+  await expect(card(page).locator('.cv-tour-what')).toContainText('type its IP on that row, or press Discover and pick Use as beside Add');
+  await ringsAround(page, around(f.getByRole('button', { name: 'Add a device that isn’t here yet', exact: true })));
+  await goTo(page, 7);
+  await expect(title(page)).toHaveText('Master RCP');
+  await expect(card(page).locator('.cv-tour-step-title')).toHaveText('Name your controllers');
+  await expect(card(page).locator('.cv-tour-what')).toContainText('A key whose Cyanview Controller is Master RCP goes to it');
+  await ringsAround(page, around(f.getByRole('button', { name: 'Master RCP', exact: true })));
+  await goTo(page, 8);
+  await expect(title(page)).toHaveText('Auto add cameras to master');
+  await expect(tag(page)).toHaveText('Auto add');
+  await ringsAround(page, around(f.locator('.hc-master-auto')));
+  await goTo(page, 12);
+  await expect(title(page)).toHaveText('Source type');
+  await expect(f.locator('.hc-tabs [data-tab="setup"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(card(page).locator('.cv-tour-what')).toContainText('RCP or RIO gives it one of its own, numbered after the camera');
+  await goTo(page, 13);
+  await expect(title(page)).toHaveText('Source');
+  // The key list's first entry is explained where the Controller column is.
+  await goTo(page, 22);
+  await expect(card(page).locator('.cv-tour-what')).toContainText('Master RCP, first in the list, follows the master picked on this page');
 });
 
 test('Back goes back, Exit tour and Esc leave, and it starts by itself only once', async ({ page, request }) => {
   await open(page, request, false);
   await card(page).getByRole('button', { name: 'Next', exact: true }).click();
   await card(page).getByRole('button', { name: 'Next', exact: true }).click();
-  await expect(title(page)).toHaveText('Status and Base IP');
-  await card(page).getByRole('button', { name: 'Back', exact: true }).click();
   await expect(title(page)).toHaveText('Name');
+  await card(page).getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(title(page)).toHaveText('Not here yet');
   await card(page).getByRole('button', { name: 'Exit tour' }).click();
   await expect(card(page)).toBeHidden();
   await expect(spot(page)).toBeHidden();
@@ -224,6 +280,8 @@ test('on a simulated rig each step says where it stands, counting cameras as the
   await toggle(page).click();
   await expect(card(page)).toHaveAttribute('data-done', 'true');
   await expect(card(page).locator('.cv-tour-status')).toHaveText('You have 3 controllers. 3 are online.');
+  // Not here yet is the same step's second stop; Name starts the next step.
+  await card(page).getByRole('button', { name: 'Next', exact: true }).click();
   await card(page).getByRole('button', { name: 'Next', exact: true }).click();
   await expect(card(page)).toHaveAttribute('data-done', 'false');
   await expect(card(page).locator('.cv-tour-status')).toHaveText('3 controllers are still named by serial number.');
@@ -231,12 +289,12 @@ test('on a simulated rig each step says where it stands, counting cameras as the
   await card(page).getByRole('button', { name: 'Next', exact: true }).click();
   await expect(card(page).locator('.cv-tour-status')).toBeHidden();
   // The rig's two cameras each have REMI copies on both RCPs; a copy is not another camera.
-  await goTo(page, 5);
+  await goTo(page, 9);
   await expect(f.locator('[data-role="camera-count"]')).toHaveText('2');
   await expect(card(page).locator('.cv-tour-status')).toHaveText('You have 2 cameras.');
-  await goTo(page, 10);
+  await goTo(page, 15);
   await expect(card(page).locator('.cv-tour-status')).toHaveText('Everything has been sent and confirmed.');
-  await goTo(page, 12);
+  await goTo(page, 17);
   await expect(card(page).locator('.cv-tour-status')).toHaveText('4 REMI copies on other RCPs.');
 });
 
@@ -249,7 +307,7 @@ test('a column is rung whole however its heading reads, sorted or with its group
   await f.getByRole('button', { name: 'Sort by Name' }).click();
   await f.getByRole('button', { name: 'Expand LAN IP settings' }).click();
   await toggle(page).click();
-  await goTo(page, 2);
+  await goTo(page, 3);
   await expect(title(page)).toHaveText('Name');
   await expect(tag(page)).toHaveText('Name');
   const sheet = f.locator('[data-role="device-sheet"] table');
@@ -258,7 +316,7 @@ test('a column is rung whole however its heading reads, sorted or with its group
     return h && t ? { x: h.x, y: h.y, width: h.width, height: t.y + t.height - h.y } : null;
   };
   await ringsAround(page, column(f.locator('th[data-device-header="name"]')));
-  await goTo(page, 4);
+  await goTo(page, 5);
   await expect(title(page)).toHaveText('LAN and WAN');
   await expect(spot(page)).toBeVisible();
   const [lan, wan] = await Promise.all([f.locator('th[data-device-group-header="lan"]').boundingBox(), f.locator('th[data-device-group-header="wan"]').boundingBox()]);
@@ -267,7 +325,7 @@ test('a column is rung whole however its heading reads, sorted or with its group
   const ring = (await spot(page).boundingBox())!;
   expect(ring.x + ring.width - 5).toBeGreaterThanOrEqual(Math.min(wan!.x + wan!.width, page.viewportSize()!.width) - 4);
   // Source on Camera Configuration is rung the same way, and its tag sits clear of the panel.
-  await goTo(page, 8);
+  await goTo(page, 13);
   const source = f.locator('[data-controller="__camera-setup__"] th[data-field-header="source"]');
   const setup = source.locator('xpath=ancestor::table[1]');
   await ringsAround(page, async () => {
@@ -289,7 +347,7 @@ test('on a short window a column is scrolled clear of the panel, and leaving put
   const tabPanel = f.locator('.hc-main > .hc-panel:not([hidden])');
   const before = await tabPanel.evaluate(el => el.scrollTop);
   await toggle(page).click();
-  await goTo(page, 2);
+  await goTo(page, 3);
   // The whole Name column is rung, scrolled above the panel to fit.
   const sheet = f.locator('[data-role="device-sheet"] table'), head = f.locator('th[data-device-header="name"]');
   await ringsAround(page, async () => {
@@ -309,7 +367,7 @@ test('the Button Matrix steps draw an example of it with this setup’s names, a
   await findRig(page);
   await toggle(page).click();
   // Before the Button Matrix stops there is no example.
-  await goTo(page, 14);
+  await goTo(page, 19);
   await expect(stage(page)).toBeHidden();
   await card(page).getByRole('button', { name: 'Next', exact: true }).click();
   await expect(title(page)).toHaveText('On to the Button Matrix');

@@ -218,3 +218,214 @@ describe("routing decisions, as TALLY Switch made them", () => {
   });
 });
 
+// Dec 2026: "just cause its tallied doesn't mean the route has been made". The engine reads what
+// each router reports on its outputs and says whether the camera on air is really there.
+describe("Router shows: whether the router really made the route", () => {
+  function confirming(options: { reports?: boolean } = {}) {
+    let now = 1_000_000;
+    const changed = vi.fn();
+    const route = vi.fn(async () => "Sent");
+    const engine = new RoutingEngine(
+      structuredClone(rows),
+      true,
+      route,
+      changed,
+      () => now,
+    );
+    engine.routers.set("router", { ready: true, approved: true });
+    const sources = new Map<string, number | null>([["1:1", 1]]);
+    const report = (ready = true) =>
+      engine.reports.set(
+        "router",
+        options.reports === false
+          ? { reports: false }
+          : { reports: true, ready, sources: new Map(sources) },
+      );
+    report();
+    const shows = (index: number) => {
+      const values = engine.statuses[index]!.values;
+      return [values.router, values.routerTone, values.onOutput];
+    };
+    return {
+      engine,
+      route,
+      changed,
+      shows,
+      setNow: (value: number) => (now = value),
+      advance: (ms: number) => (now += ms),
+      routerHas: (source: number | null) => {
+        sources.set("1:1", source);
+        report();
+        engine.evaluate(false);
+      },
+      report,
+      update: (data: Tally, dispatch = true) => {
+        engine.tallies.set("tsl", data);
+        engine.evaluate(dispatch);
+      },
+    };
+  }
+
+  it("is green once the router shows the camera on air, amber while waiting, red after 3 s", async () => {
+    vi.useFakeTimers();
+    try {
+      const t = confirming();
+      // Camera 1 on air at startup and the router already has it: routed, nothing sent.
+      t.update(tally(true, false));
+      expect(t.shows(0)).toEqual(["✓ Routed · source 1", "ok", true]);
+      expect(t.shows(1)).toEqual(["Output 1 has Camera 1", "idle", false]);
+      expect(t.engine.problem).toBe("");
+
+      // Cut to camera 2: its route is sent, and until the router shows it, it is waiting.
+      t.update(tally(false, true));
+      await vi.waitFor(() => expect(t.route).toHaveBeenCalledTimes(1));
+      expect(t.shows(1)).toEqual(["Waiting for the router", "wait", false]);
+      // Camera 1 is still on the output, off air.
+      expect(t.shows(0)).toEqual(["On output 1 · not on air", "wait", true]);
+      expect(t.engine.problem).toBe("");
+      expect(t.engine.lastSent).toMatchObject({
+        rowId: "camera-2",
+        source: 2,
+        destination: 1,
+      });
+
+      // Three seconds with no change on the router: not routed, with nothing else happening.
+      t.advance(3000);
+      await vi.advanceTimersByTimeAsync(3001);
+      expect(t.shows(1)).toEqual([
+        "✗ Not routed · shows source 1",
+        "bad",
+        false,
+      ]);
+      expect(t.engine.problem).toBe(
+        "Camera 2 not routed: output 1 shows source 1",
+      );
+      // Nothing is sent again because of it.
+      expect(t.route).toHaveBeenCalledTimes(1);
+
+      // The router catches up: green, and camera 1 reads as no longer on the output.
+      t.routerHas(2);
+      expect(t.shows(1)).toEqual(["✓ Routed · source 2", "ok", true]);
+      expect(t.shows(0)).toEqual(["Output 1 has Camera 2", "idle", false]);
+      expect(t.engine.problem).toBe("");
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("turns red at once when someone else changes the output after the route was made", async () => {
+    const t = confirming();
+    t.update(tally(true, false));
+    t.update(tally(false, true));
+    await vi.waitFor(() => expect(t.route).toHaveBeenCalledTimes(1));
+    t.routerHas(2);
+    expect(t.shows(1)[1]).toBe("ok");
+    t.advance(60_000);
+    // A panel or another system puts source 9 on the output.
+    t.routerHas(9);
+    expect(t.shows(1)).toEqual(["✗ Not routed · shows source 9", "bad", false]);
+    expect(t.shows(0)).toEqual(["Output 1 has source 9", "idle", false]);
+    expect(t.route).toHaveBeenCalledTimes(1);
+  });
+
+  it("is red at once when the route failed, and says when the router shows nothing", async () => {
+    const t = confirming();
+    t.route.mockRejectedValueOnce(new Error("Router did not answer"));
+    t.update(tally(true, false));
+    t.update(tally(false, true));
+    await vi.waitFor(() =>
+      expect(t.engine.statuses[1]?.values.status).toContain("Route failed"),
+    );
+    expect(t.shows(1)).toEqual(["✗ Not routed · shows source 1", "bad", false]);
+    t.routerHas(null);
+    expect(t.shows(1)).toEqual([
+      "✗ Not routed · shows no source",
+      "bad",
+      false,
+    ]);
+    expect(t.shows(0)).toEqual(["Output 1 has no source", "idle", false]);
+  });
+
+  it("names a router that reports no routes, one not connected, and one not read yet", () => {
+    const older = confirming({ reports: false });
+    older.update(tally(true, false));
+    expect(older.shows(0)).toEqual([
+      "Router doesn't report routes",
+      "idle",
+      false,
+    ]);
+    const offline = confirming();
+    offline.report(false);
+    offline.update(tally(true, false));
+    expect(offline.shows(0)).toEqual(["Router not connected", "idle", false]);
+    const unread = confirming();
+    unread.engine.reports.set("router", {
+      reports: true,
+      ready: true,
+      sources: new Map(),
+    });
+    unread.update(tally(true, false));
+    expect(unread.shows(0)).toEqual(["Reading the router", "idle", false]);
+  });
+
+  it("checks only what routing wants: not following, the on-air camera's output is just described", () => {
+    const t = confirming();
+    t.engine.setFollowing(false);
+    t.update(tally(false, true));
+    // Camera 2 is on air but nothing routes while not following: no red, just what the output has.
+    expect(t.shows(1)).toEqual(["Output 1 has Camera 1", "idle", false]);
+    expect(t.shows(0)).toEqual(["On output 1 · not on air", "wait", true]);
+    expect(t.engine.problem).toBe("");
+  });
+
+  it("names the worst problem and how many more there are", () => {
+    const four: Mapping[] = [1, 2, 3, 4].map((address) => ({
+      id: `camera-${address}`,
+      values: {
+        ...rows[0]!.values,
+        name: `Camera ${address}`,
+        address,
+        source: address,
+        destination: address,
+      },
+    }));
+    const engine = new RoutingEngine(
+      four,
+      true,
+      async () => "Sent",
+      () => {},
+      () => 0,
+    );
+    engine.routers.set("router", { ready: true, approved: true });
+    engine.reports.set("router", {
+      reports: true,
+      ready: true,
+      sources: new Map([
+        ["1:1", 9],
+        ["2:1", 9],
+        ["3:1", 3],
+        ["4:1", 9],
+      ]),
+    });
+    engine.tallies.set("tsl", {
+      phase: "listening",
+      protocol: "3.1",
+      displays: [1, 2, 3, 4].map((address) => [
+        0,
+        address,
+        2,
+        0,
+        0,
+        0,
+        true,
+        address,
+      ]),
+    });
+    engine.evaluate(false);
+    expect(engine.problem).toBe(
+      "Camera 1 not routed: output 1 shows source 9 · 2 more not routed",
+    );
+    expect(engine.statuses[2]?.values.routerTone).toBe("ok");
+  });
+});

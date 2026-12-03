@@ -65,7 +65,16 @@ const onAir = (camera: 0 | 1 | 2): ModuleJsonValue => ({
 });
 const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
 
-async function world(options: { rows?: RoutingRow[]; runtimeDirectory?: string } = {}) {
+async function world(
+  options: {
+    rows?: RoutingRow[];
+    runtimeDirectory?: string;
+    /** A router that reports its outputs (`routes` v1): what it has on each, "destination:level". */
+    crosspoints?: Map<string, number | null>;
+    /** The router takes a route without making it. */
+    ignore?: () => boolean;
+  } = {},
+) {
   const runtimeDirectory = options.runtimeDirectory ?? (await mkdtemp(path.join(os.tmpdir(), "tsl-routing-")));
   if (!options.runtimeDirectory) cleanups.push(() => rm(runtimeDirectory, { recursive: true, force: true }));
   let saved = {
@@ -77,14 +86,41 @@ async function world(options: { rows?: RoutingRow[]; runtimeDirectory?: string }
   let writes = 0;
   let tally: ModuleJsonValue = onAir(0);
   const listeners = new Map<string, (event: ModuleExchangeNotification) => void | Promise<void>>();
-  const route = vi.fn<ModuleExchange["execute"]>(async () => ({
-    status: "success" as const,
-    evidence: { kind: "submitted" as const, summary: "fixture" },
-  }));
+  let routesRevision = 0;
+  const routesSignal = async () =>
+    listeners.get("routes")?.({
+      kind: "data",
+      provider: routerPeer,
+      generation: "router-1",
+      observedAt: new Date().toISOString(),
+      id: "routes",
+      version: 1,
+      value: { ready: true, revision: ++routesRevision },
+    });
+  const route = vi.fn<ModuleExchange["execute"]>(async (_target, _action, fields) => {
+    const input = fields as { source: number; destination: number; level: number };
+    if (options.crosspoints && !options.ignore?.()) {
+      options.crosspoints.set(`${input.destination}:${input.level}`, input.source);
+      setTimeout(() => void routesSignal(), 5);
+    }
+    return { status: "success" as const, evidence: { kind: "submitted" as const, summary: "fixture" } };
+  });
+  const description: ModulePeerDescription = options.crosspoints
+    ? { ...routerDescription, data: [...routerDescription.data, { id: "routes", label: "Current routes", version: 1, query: true }] }
+    : routerDescription;
+  const query = vi.fn<ModuleExchange["query"]>(async (_target, request) => {
+    if (request.id !== "routes" || !options.crosspoints) return null;
+    const { targets } = request.input as { targets: { destination: number; level: number }[] };
+    return {
+      ready: true,
+      revision: routesRevision,
+      routes: targets.map((target) => ({ ...target, source: options.crosspoints!.get(`${target.destination}:${target.level}`) ?? null })),
+    };
+  });
   const exchange: ModuleExchange = {
-    discover: async () => [routerDescription],
+    discover: async () => [description],
     bindings: async () => [routerBinding],
-    query: async () => null,
+    query,
     subscribe: async (subscription, listener) => {
       if (subscription.kind !== "data") throw new Error("Unexpected filter");
       listeners.set(subscription.id, listener);
@@ -134,7 +170,7 @@ async function world(options: { rows?: RoutingRow[]; runtimeDirectory?: string }
     await settle();
   };
   const routed = () => route.mock.calls.map((call) => (call[2] as { source: number }).source);
-  return { routing, route, routed, router, setTally, changed, runtimeDirectory, context, document: () => saved, setSaved: (rows: RoutingRow[]) => (saved = { ...saved, revision: `rev-${++writes}`, value: { rows } }) };
+  return { routing, route, routed, router, routesSignal, query, setTally, changed, runtimeDirectory, context, document: () => saved, setSaved: (rows: RoutingRow[]) => (saved = { ...saved, revision: `rev-${++writes}`, value: { rows } }) };
 }
 
 it("routes the camera that goes on air, from this module's own tally, while it follows", async () => {
@@ -145,9 +181,11 @@ it("routes the camera that goes on air, from this module's own tally, while it f
   await settle();
   // Not following: nothing is routed, and the page says so for each camera.
   expect(test.route).not.toHaveBeenCalled();
+  // This router reports no routes (an older router module), so nothing is confirmed.
+  const older = { router: "Router doesn't report routes", routerTone: "idle", onOutput: false };
   expect(test.routing.live().statuses).toEqual([
-    { id: "camera-1", program: "ON AIR", status: "Unfollowing" },
-    { id: "camera-2", program: "Off", status: "Unfollowing" },
+    { id: "camera-1", program: "ON AIR", status: "Unfollowing", ...older },
+    { id: "camera-2", program: "Off", status: "Unfollowing", ...older },
   ]);
   expect(test.routing.live().routers).toEqual([{ id: routerBinding.id, label: "Ross Ultrix OGP", ready: true }]);
 
@@ -167,7 +205,10 @@ it("routes the camera that goes on air, from this module's own tally, while it f
   expect(test.routing.live().statuses.find((status) => status.id === "camera-2")).toEqual({
     id: "camera-2",
     program: "ON AIR",
-    status: "Submitted · source 22 → output 2",
+    status: "Sent · source 22 → output 2",
+    router: "Router doesn't report routes",
+    routerTone: "idle",
+    onOutput: false,
   });
   expect(test.changed).toHaveBeenCalled();
 });
@@ -392,4 +433,53 @@ it("starts unfollowed when the saved Follow state is damaged", async () => {
   const test = await world({ runtimeDirectory });
   await expect(test.routing.start()).resolves.toBeUndefined();
   expect(test.routing.isFollowing()).toBe(false);
+});
+
+// Dec 2026: routing confirms with the router itself, not only that the router module took the route.
+it("shows what the router really has on each camera's output, read only for the outputs used", async () => {
+  let ignore = false;
+  const crosspoints = new Map<string, number | null>([["2:1", 22]]);
+  const test = await world({ crosspoints, ignore: () => ignore });
+  await test.setTally(onAir(1));
+  await test.routing.start();
+  await test.router(true);
+  await settle();
+  const shows = (id: string) => {
+    const status = test.routing.live().statuses.find((item) => item.id === id)!;
+    return [status.router, status.routerTone, status.onOutput];
+  };
+  // Asked only for the one output these cameras use.
+  expect(test.query.mock.calls.at(-1)?.[1]).toEqual({ id: "routes", version: 1, input: { targets: [{ destination: 2, level: 1 }] } });
+  // Not following: camera 1 is on air, but the router has camera 2's source. Nothing is wrong yet.
+  expect(shows("camera-1")).toEqual(["Output 2 has Camera 2", "idle", false]);
+  expect(shows("camera-2")).toEqual(["On output 2 · not on air", "wait", true]);
+  expect(test.routing.live().problem).toBe("");
+
+  // Following catches up to camera 1, and the router shows it.
+  await test.routing.follow("follow");
+  await settle();
+  expect(test.routed()).toEqual([21]);
+  expect(shows("camera-1")).toEqual(["✓ Routed · source 21", "ok", true]);
+  expect(shows("camera-2")).toEqual(["Output 2 has Camera 1", "idle", false]);
+  expect(test.routing.live().lastRoute).toMatchObject({ id: "camera-1", source: 21, destination: 2 });
+
+  // The router takes the next route but doesn't make it: amber, then red after three seconds.
+  ignore = true;
+  await test.setTally(onAir(2));
+  expect(test.routed()).toEqual([21, 22]);
+  expect(shows("camera-2")).toEqual(["Waiting for the router", "wait", false]);
+  expect(shows("camera-1")).toEqual(["On output 2 · not on air", "wait", true]);
+  expect(test.routing.live().problem).toBe("");
+  await new Promise((resolve) => setTimeout(resolve, 3100));
+  expect(shows("camera-2")).toEqual(["✗ Not routed · shows source 21", "bad", false]);
+  expect(test.routing.live().problem).toBe("Camera 2 not routed: output 2 shows source 21");
+  // Nothing is sent again because of it.
+  expect(test.routed()).toEqual([21, 22]);
+
+  // Someone puts it right at the router: green again, from the router's own report.
+  crosspoints.set("2:1", 22);
+  await test.routesSignal();
+  await settle();
+  expect(shows("camera-2")).toEqual(["✓ Routed · source 22", "ok", true]);
+  expect(test.routing.live().problem).toBe("");
 });

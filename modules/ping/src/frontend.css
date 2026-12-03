@@ -2,11 +2,15 @@
 :root{--ping-ok:#63bc9c;--ping-warn:#dfbc72;--ping-bad:#e5766a;
   /* The shared popups read these values, which only the main app defines on older builds. */
   --font-ui:var(--hubble-font,-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',Arial,sans-serif)}
-html,body{height:100%;margin:0;overflow:hidden;color-scheme:dark}
+/* clip, not hidden: nothing, not even a focused cell, can scroll the page out of its window. */
+html,body{height:100%;margin:0;overflow:clip;color-scheme:dark}
 body{color:var(--hubble-text,#dedede);font:var(--hubble-text-size,13px) var(--hubble-font,system-ui)}
 /* The page is never wider than its window: a narrow window wraps the toolbars and shortens text,
    rather than cutting off whatever is on the right. */
-.ping-app{height:100%;display:grid;grid-template-rows:auto auto auto minmax(0,1fr) auto auto auto;grid-template-columns:minmax(0,1fr);background:var(--hubble-sheet,#111)}
+/* One column: the device list takes whatever the rest leaves, and a row that tucks away moves nothing else out of place. */
+.ping-app{height:100%;overflow:clip;display:flex;flex-direction:column;background:var(--hubble-sheet,#111)}
+.ping-app>*{flex:none;min-width:0}
+.ping-app>.work-area{flex:1 1 0;min-height:0}
 .ping-app *{box-sizing:border-box}
 [hidden]{display:none!important}
 .app-header{min-height:72px;padding:14px 20px;display:flex;align-items:center;gap:20px;border-bottom:1px solid var(--hubble-line,#292929);background:var(--hubble-bar,#151515)}
@@ -69,17 +73,39 @@ button.quiet:hover{background:var(--hubble-hover,#2e2e2e)}
 #device-grid td.strip{padding:0 6px}
 #device-grid td.strip canvas{display:block;width:100%;height:26px}
 .hubble-spreadsheet-row-resize{min-height:0}
-.timeline{border-top:1px solid var(--hubble-line,#3b3b3b);background:var(--hubble-bar,#131313);padding:10px 16px 8px;container-type:inline-size}
+.timeline{border-top:1px solid var(--hubble-line,#3b3b3b);background:var(--hubble-bar,#131313);padding:0 16px 8px;container-type:inline-size}
+/*
+ * The timeline's grip, as on HubDash's Variables panel: drag it to make the timeline taller or
+ * shorter, click it (or press Enter on it) to hide the graph. graph-fit.ts sets the bars' height
+ * for the window, so a short window shows a smaller graph and keeps rows of the device list.
+ */
+.tl-grip{height:14px;margin:0 -16px 3px;display:grid;place-items:center;cursor:row-resize;touch-action:none;outline:none;background:var(--hubble-bar,#131313)}
+.tl-grip>span{width:56px;height:4px;border-radius:2px;background:var(--hubble-line-strong,#3b3b3b)}
+.tl-grip:hover,.tl-grip:focus-visible,.tl-grip[data-dragging=true]{background:var(--hubble-hover,#232425)}
+.tl-grip:hover>span,.tl-grip:focus-visible>span,.tl-grip[data-dragging=true]>span{background:var(--hubble-focus,#cecece)}
+.tl-body{position:relative;height:190px;min-height:0}
+.timeline[data-folded=true] .tl-body{display:none}
+/* A small graph keeps its bars and leaves out the row of controls, which is still measured for when it comes back. */
+.timeline[data-controls=false] .legend{position:absolute;left:16px;right:16px;bottom:0;visibility:hidden;pointer-events:none}
+/* With the controls left out, Back to now sits over the bars' top right corner and moves nothing. */
+.tl-now{position:absolute;top:2px;right:8px;z-index:2;box-shadow:0 0 0 3px var(--hubble-bar,#131313)}
+.graph-toggle{flex:none;align-self:center;display:grid;place-items:center;width:24px;height:22px;padding:0;border:1px solid transparent;border-radius:var(--hubble-radius-control,7px);background:transparent;color:var(--hubble-text-secondary,#b2b2b2);cursor:pointer}
+.graph-toggle:hover{background:var(--hubble-hover,#232425);color:var(--hubble-text-strong,#f4f4f4)}
+.graph-toggle:focus-visible{outline:2px solid var(--hubble-focus,#cecece);outline-offset:-2px}
+.graph-toggle svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.timeline[data-folded=true] .graph-toggle svg{transform:rotate(180deg)}
+.graph-toggle[aria-disabled=true]{opacity:.4;cursor:default}
 /* A window too narrow for all five numbers drops Average and Best (the grid shows Average), by its width
    alone, so a number growing never moves the chart. */
 @container (max-width:640px){.tl-head .stats>:nth-child(2),.tl-head .stats>:nth-child(3){display:none}}
-.tl-head{display:flex;align-items:baseline;gap:14px;margin-bottom:6px;min-height:18px;white-space:nowrap;overflow:hidden}
+/* clip, not hidden: focusing the hide button must never scroll the line sideways. */
+.tl-head{display:flex;align-items:baseline;gap:14px;height:22px;margin-bottom:4px;white-space:nowrap;overflow:clip}
 /* In a narrow window the address shortens first, then a long name past 40% of the row; the numbers stay whole. */
 .tl-head h2{flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;margin:0;font-size:var(--hubble-text-size,13px);font-weight:600;color:var(--hubble-text-strong,#f4f4f4)}
 .tl-head .sub{flex:0 1 auto;min-width:0;color:var(--hubble-text-secondary,#b2b2b2);font-size:var(--hubble-text-size-small,12px);overflow:hidden;text-overflow:ellipsis}
 .tl-head .stats{flex:none;margin-left:auto;display:flex;gap:18px;font-size:var(--hubble-text-size-small,12px);color:var(--hubble-text-secondary,#b2b2b2);font-variant-numeric:tabular-nums}
 .tl-head .stats b{color:var(--hubble-text,#dedede);font-weight:500}
-#chart{display:block;width:100%;height:190px;outline:none;touch-action:none;cursor:crosshair}
+#chart{display:block;width:100%;height:100%;outline:none;touch-action:none;cursor:crosshair}
 #chart:focus-visible{outline:2px solid var(--hubble-focus,#cecece);outline-offset:2px}
 /* In a narrow window Back to now, Scale, Clear history and the hint wrap below the colours together,
    on the right. Back to now always keeps its room, and the hint is as wide as the room it has (up to
@@ -135,3 +161,22 @@ button.quiet.toggle[aria-pressed=true]{background:var(--hubble-selected,#373737)
 .sheet-tabs .hubble-spreadsheet-sheets{display:flex;align-items:center;gap:10px;min-width:0}
 .sheet-tabs .hubble-spreadsheet-sheets>.button-sheet-bar{flex:0 1 auto;min-width:0}
 .sheet-tabs .hubble-spreadsheet-sheets>select{flex:none;margin:0}
+/*
+ * A short window keeps its room for the devices: the header goes onto one line; below 520 px the
+ * row of shared alerts tucks away (each device's own Alert cells stay in the list); below 400 px the
+ * line about data use tucks away too (errors show as Hubble's toast) and the toolbar keeps to one
+ * line that scrolls sideways. Each comes back when the window is taller again.
+ */
+@media (max-height:640px){
+  .app-header{min-height:40px;padding:6px 16px;gap:14px}
+  .app-title{gap:9px}
+  .app-title>svg{width:20px;height:20px}
+  .app-title>div{display:flex;align-items:baseline;gap:9px;min-width:0}
+  .app-title p{margin:0}
+}
+@media (max-height:520px){.toolbar.alerts{display:none}}
+@media (max-height:400px){
+  .app-footer{display:none}
+  .toolbar{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+  .toolbar-group{flex:none;flex-wrap:nowrap}
+}

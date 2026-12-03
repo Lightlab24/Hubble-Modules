@@ -379,6 +379,13 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "custom-pages.md",
     "A page reads and changes the named feedback looks Hubble keeps for its keys.",
   ),
+  feature(
+    "module-feedback-legacy-rows-v1",
+    "2.4.0-beta.9",
+    "feedback",
+    "matrix.md",
+    "Rows of a Matrix kept on an older built-in column type (`legacy.adapter`, such as TSL Tally's) may carry `feedbackColor` and `feedbackTriggers`, so the key's Feedback column edits their triggers.",
+  ),
 
   // Module pages
   feature(
@@ -587,6 +594,13 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "spreadsheet",
     "spreadsheet-controls.md",
     "Clear all in the Columns editor hides every column, with Undo.",
+  ),
+  feature(
+    "module-spreadsheet-choice-series-v1",
+    "2.4.0-beta.8",
+    "spreadsheet",
+    "spreadsheet-controls.md",
+    "In a series column, − and + count whole-number choice IDs such as router sources; other choices copy.",
   ),
   feature(
     "module-spreadsheet-text-size-v1",

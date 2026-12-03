@@ -35,18 +35,10 @@ export const choice = (
   default: value,
   choices: values.map((id) => ({ id, label: id })),
 });
+// No "TALLY Switch module" setting: TALLY Switch became the Routing tab at 1.4.0 and Hubble
+// has since removed it from every workspace, so the choice could never find one. A saved value
+// is left alone and still read (matrix-feedback.ts), so older settings load as they were.
 export const listenerFields: ModuleField[] = [
-  {
-    id: "routingPeer",
-    label: "TALLY Switch module",
-    type: "choice",
-    required: false,
-    default: "",
-    choices: [],
-    choiceProvider: "tally-switch-peers",
-    description:
-      "Uses the only TALLY Switch when blank. If there are several, choose one.",
-  },
   choice("protocol", "TSL version", ["3.1", "5.0"], "3.1"),
   choice("transport", "Transport", ["tcp", "udp"], "tcp"),
   {
