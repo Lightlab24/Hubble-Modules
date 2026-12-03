@@ -546,6 +546,7 @@ it("page preferences saved from two windows at once are all kept", async () => {
   expect(routerViewPreferences(router.store.value("router-view"))).toEqual({
     zoom: 125,
     automaticTake: true,
+    keyTextNumbers: false,
     view: "routes",
     tab: "routes",
   });

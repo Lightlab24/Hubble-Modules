@@ -799,6 +799,12 @@ export const ModuleFeedbackAppearanceSchema = z.strictObject({
       z.strictObject({
         color: Color.nullable(),
         label: z.string().max(160).optional(),
+        /**
+         * What this cell says now, in the words a key should show: a router's name for the
+         * saved number, or the destination a switch is on. A key whose text is a formula that
+         * only points at this cell shows it, live. Requires module-matrix-cell-text-v1.
+         */
+        text: z.string().max(160).optional(),
         /** Editable/clipboard input for a resolved legacy reference; never changes saved source. */
         inputSource: z.string().max(4096).optional(),
       }),

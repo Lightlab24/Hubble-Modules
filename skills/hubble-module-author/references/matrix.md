@@ -123,6 +123,17 @@ correctable, and may not silently select a different device. Publish local refer
 presentation even when button colouring is disabled. Do not store live feedback in
 settings or duplicate the host's spreadsheet editor in the package.
 
+### Live key text from a cell (`module-matrix-cell-text-v1`)
+
+A cell can say what a key should show for it now: publish `appearance.cells[fieldId].text` (at
+most 160 characters) beside `label`. `label` is what the cell shows in the grid; `text` is the
+short form for a key, such as a router's name for a saved number, or the destination a switch
+is on. When a key's Button Text is a formula that only points at one of the key's own module
+cells (`=K5`), Hubble shows that cell's `text` on the key and updates it whenever the module
+publishes a new one, with no republish. The compiled text stays as what the key shows while
+the module is away or says nothing. Require the feature before publishing `text`: an older
+Hubble refuses an appearance that contains it.
+
 The kit's `examples/matrix-feedback` demonstrates separate editable values and
 resolved labels without a device-specific host adapter. Test old stored references,
 typed input, choice selection, copy/paste, fill, formulas, stale feedback and held

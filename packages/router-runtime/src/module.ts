@@ -98,6 +98,7 @@ export function routerModule(
             groupController,
             manager.snapshots(),
             salvoStore?.state().value.salvos ?? [],
+            keyTextNumbers,
           );
           return subscriptions.map((subscription): ModuleFeedback => {
             let action = feedbackActions.get(subscription);
@@ -137,6 +138,16 @@ export function routerModule(
         (feedback) => context.publishFeedback(feedback),
       );
       const emitFeedback = feedbackPublisher.invalidate;
+      // Key text from a SRC / DST cell: the router's name, or the number with it. Saved with
+      // the page's other preferences, so it travels with the workspace.
+      let keyTextNumbers = false;
+      const readKeyText = async (signal?: AbortSignal) => {
+        const saved = await documents.read("router-view", signal);
+        const next = routerViewPreferences(saved.value).keyTextNumbers;
+        if (next === keyTextNumbers) return;
+        keyTextNumbers = next;
+        emitFeedback();
+      };
       const pageRuntime =
         context.scope.kind === "connection"
           ? new RouterPageRuntime(manager, context.scope.connectionId)
@@ -569,6 +580,9 @@ export function routerModule(
           await legacy.start();
           await groupController.start();
           await salvoStore?.start();
+          await readKeyText().catch(() => {
+            // Unreadable preferences leave the name alone on keys.
+          });
           pageRuntime?.start();
           routerNames()?.prepare?.();
           unsubscribeGroups = groupController.runtime.subscribe(emitFeedback);
@@ -708,6 +722,37 @@ export function routerModule(
           feedbackPublisher.subscribe(matrix);
         },
         async call(method, value, execution) {
+          const saveViewPreference = async (
+            change: Record<string, ModuleJsonValue>,
+          ) => {
+            for (let attempt = 0; attempt < 3; attempt++) {
+              const current = await documents.read(
+                "router-view",
+                execution.signal,
+              );
+              // Keep the other preferences; they all share this document.
+              const base =
+                typeof current.value === "object" &&
+                current.value !== null &&
+                !Array.isArray(current.value)
+                  ? current.value
+                  : {};
+              try {
+                await documents.write(
+                  current,
+                  { ...base, ...change },
+                  execution.signal,
+                );
+                return;
+              } catch (error) {
+                if (
+                  !(error instanceof ModuleDocumentConflictError) ||
+                  attempt === 2
+                )
+                  throw error;
+              }
+            }
+          };
           const routingSettingsCall = async (
             commandId: string,
             input: ModuleJsonValue,
@@ -726,6 +771,22 @@ export function routerModule(
                   execution.signal,
                 ),
               );
+            if (commandId === "key-text") {
+              // Another window, an import or Undo may have changed it.
+              await readKeyText(execution.signal);
+              return json({ numbers: keyTextNumbers });
+            }
+            if (commandId === "set-key-text") {
+              const { numbers } = z
+                .strictObject({ numbers: z.boolean() })
+                .parse(input);
+              await saveViewPreference({ keyTextNumbers: numbers });
+              keyTextNumbers = numbers;
+              // Keys redraw with the new text, and other open pages read the switch again.
+              emitFeedback();
+              pageRuntime?.notifyGroups(["key-text", numbers, Date.now()]);
+              return json({ numbers });
+            }
             throw new Error("Unknown routing settings command");
           };
           if (method === "page.routing-settings") {
@@ -857,37 +918,13 @@ export function routerModule(
                       : input.commandId === "set-tab"
                         ? { tab: RouterPageTabSchema.parse(input.value) }
                         : { automaticTake: z.boolean().parse(input.value) };
-                for (let attempt = 0; attempt < 3; attempt++) {
-                  const current = await documents.read(
-                    "router-view",
-                    execution.signal,
-                  );
-                  // Keep the other preferences; they all share this document.
-                  const base =
-                    typeof current.value === "object" &&
-                    current.value !== null &&
-                    !Array.isArray(current.value)
-                      ? current.value
-                      : {};
-                  try {
-                    await documents.write(
-                      current,
-                      { ...base, ...change },
-                      execution.signal,
-                    );
-                    return null;
-                  } catch (error) {
-                    if (
-                      !(error instanceof ModuleDocumentConflictError) ||
-                      attempt === 2
-                    )
-                      throw error;
-                  }
-                }
-                throw new Error("Router page preferences changed; try again");
+                await saveViewPreference(change);
+                return null;
               }
               case "groups":
               case "edit-group":
+              case "key-text":
+              case "set-key-text":
                 return routingSettingsCall(
                   input.commandId,
                   input.value as ModuleJsonValue,
@@ -936,6 +973,8 @@ export function routerViewPreferences(value: unknown): {
   readonly automaticTake: boolean;
   readonly view: "patch" | "routes";
   readonly tab: "routes" | "salvos" | "names";
+  /** Key text from a SRC / DST cell shows the number with the name. */
+  readonly keyTextNumbers: boolean;
 } {
   const view = z
     .object({
@@ -943,12 +982,14 @@ export function routerViewPreferences(value: unknown): {
       automaticTake: z.boolean().catch(false),
       view: RouterPageViewSchema.catch("patch"),
       tab: RouterPageTabSchema.catch("routes"),
+      keyTextNumbers: z.boolean().catch(false),
     })
     .catch({
       zoom: 100,
       automaticTake: false,
       view: "patch" as const,
       tab: "routes" as const,
+      keyTextNumbers: false,
     })
     .parse(value ?? {});
   return {
@@ -956,6 +997,7 @@ export function routerViewPreferences(value: unknown): {
     automaticTake: view.automaticTake,
     view: view.view,
     tab: view.tab,
+    keyTextNumbers: view.keyTextNumbers,
   };
 }
 

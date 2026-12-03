@@ -260,6 +260,8 @@ export function withRouterInterface(
           "module-settings-v1",
           "module-exchange-v1",
           "module-presentation-v1",
+          // A key whose text is `=` a SRC / DST cell shows the router's name, live.
+          "module-matrix-cell-text-v1",
           // Sources and Destinations to load read Max when empty.
           ...(type === "evertz-quartz" ? [] : ["module-number-blank-v1"]),
         ]),
@@ -343,6 +345,8 @@ export function withRouterInterface(
               "set-automatic-take",
               "groups",
               "edit-group",
+              "key-text",
+              "set-key-text",
               ...(type === "ross-ultrix-ogp"
                 ? [
                     "set-tab",
@@ -371,7 +375,7 @@ export function withRouterInterface(
             height: 300,
             // The same settings as the Router page's, followed the same way.
             windows: true,
-            commands: ["groups", "edit-group"].map((id) => ({
+            commands: ["groups", "edit-group", "key-text", "set-key-text"].map((id) => ({
               id,
               label: id,
             })),

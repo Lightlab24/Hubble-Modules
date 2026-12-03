@@ -55,6 +55,7 @@ The same list is in the SDK as `MODULE_HOST_FEATURE_CATALOG`.
 - `module-matrix-collections-v1` (Hubble 2.0.15): Ordered number lists and colour palettes in one cell, edited with Hubble's shared editors. See [the Matrix API](matrix.md).
 - `module-choice-bindings-v1` (Hubble 2.0.15): Picking one choice fills several fields of the row as a single edit. See [the Matrix API](matrix.md).
 - `module-matrix-input-source-v1` (Hubble 2.0.15): A cell keeps what the operator typed apart from the value it resolves to, so copy and fill use what they see. See [the Matrix API](matrix.md).
+- `module-matrix-cell-text-v1` (Hubble 2.4.0-beta.11): A cell says what a key should show for it now, such as a router's name, and a key whose text is = that cell follows it live. See [the Matrix API](matrix.md).
 - `module-matrix-fill-rules-v1` (Hubble 2.0.15): Each field says whether a fill drag copies it or continues a series. See [the Matrix API](matrix.md).
 - `module-matrix-choice-presentation-v1` (Hubble 2.0.15): A choice can carry its own text colour. See [the Matrix API](matrix.md).
 - `module-matrix-field-presentation-v1` (Hubble 2.0.15): A field or its row rules set a text colour that shows without the device. See [the Matrix API](matrix.md).
