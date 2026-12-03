@@ -665,7 +665,8 @@ test('camera cells use the Hubble choice editor, clipboard and series fill', asy
   await page.keyboard.press(modifier + '+c');
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('Camera 007\tAlpha-IP\nCamera 009\tAlpha-IP');
 
-  const handle = f.locator('.hubble-spreadsheet-fill-handle:visible');
+  // + counts up through the camera names; C would copy them.
+  const handle = f.locator('.hubble-spreadsheet-fill-handle[data-fill-mode="increment"]:visible');
   const preview = rows.locator('[data-hubble-spreadsheet-fill-preview]');
   const destination = rows.last().locator('td[data-column="model"]');
   const drag = async () => {

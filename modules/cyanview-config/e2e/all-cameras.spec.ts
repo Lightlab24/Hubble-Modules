@@ -15,7 +15,13 @@ const line = (f: FrameLocator, id: string) => panel(f).locator('[data-pending-li
 const group = (f: FrameLocator, name: string) => panel(f).locator('.hc-pending-camera:has(strong:text-is("' + name + '"))');
 const pendingCount = (f: FrameLocator) => f.locator('.hc-panel:not([hidden]) [data-pending-sends-count]');
 // The middle of a circle's cell is the circle, so select the cell from its corner.
-const select = (r: Locator, column: string) => cell(r, column).click({ position: { x: 4, y: 4 } });
+// Clicked halfway down its left edge, clear of the circle in its middle. Hubble draws the −, C and
+// + fill handles across the selection's lower edge, so a cell's corners can be under one of them
+// (the cell below the selection, or the selected cell itself); the middle of its left edge never is.
+const select = async (r: Locator, column: string) => {
+  const target = cell(r, column), box = (await target.boundingBox())!;
+  await target.click({ position: { x: 4, y: box.height / 2 } });
+};
 
 const gridOf = (r: Locator) => r.locator('xpath=ancestor::table[1]');
 
@@ -651,7 +657,7 @@ test('click, keyboard, drag and paste all work on the circles', async ({ page, r
   await expect(circle(wide, LEAF)).not.toBeChecked();
   await circle(wide, LEAF).click();
   await select(wide, on(LEAF));
-  const handle = (await f.locator('.hubble-spreadsheet-fill-handle:visible').boundingBox())!, target = (await cell(jib, on(LEAF)).boundingBox())!;
+  const handle = (await f.locator('.hubble-spreadsheet-fill-handle[data-fill-mode="copy"]:visible').boundingBox())!, target = (await cell(jib, on(LEAF)).boundingBox())!;
   await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
   await page.mouse.down();
   await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 8 });

@@ -61,7 +61,7 @@ test('control checkmarks use shared clipboard and fill without staging camera wr
   await table.evaluate(element=>{const data=new DataTransfer();data.setData('text/plain','TRUE\nFALSE\nTRUE');element.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));});
   await expect(flags.nth(0)).toBeChecked();await expect(flags.nth(1)).not.toBeChecked();await expect(flags.nth(2)).toBeChecked();
   await cells.first().click({position:{x:10,y:15}});
-  const handle=ui.locator('.hubble-spreadsheet-fill-handle:visible');await expect(handle).toBeVisible();
+  const handle=ui.locator('.hubble-spreadsheet-fill-handle[data-fill-mode="copy"]:visible');await expect(handle).toBeVisible();
   const from=await handle.boundingBox(),to=await cells.last().boundingBox();
   if(!from||!to)throw new Error('Fill geometry unavailable');
   await page.mouse.move(from.x+from.width/2,from.y+from.height/2);await page.mouse.down();

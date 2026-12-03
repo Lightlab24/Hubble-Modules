@@ -33,31 +33,49 @@ async function edit(group: Locator, row: string, value: string) {
 }
 const textSize = (group: Locator) => group.getByRole('grid').evaluate(table => (table as HTMLElement).style.getPropertyValue('--hc-camera-text-size'));
 const layout = async (request: APIRequestContext) => (await saved(request))?.uiState?.privateContent?.cameraLayouts?.rcp1;
+// Hubble's Columns menu has two ticks per column since 2.3.1 beta 3: shown, and shown when collapsed.
+// A drag across the first ticks shows or hides those columns; it saves them as this RCP's hidden columns.
+const hidden = async (request: APIRequestContext) => (await saved(request))?.uiState?.privateContent?.hiddenCameraColumnsByDevice?.rcp1;
 test('shared Columns paints one save and history step, cancels, searches and keeps group preferences independent', async ({ page, request }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
-  const { f, group, sheet } = await open(page, request);
+  const { group, sheet } = await open(page, request);
   await expect(group.locator('[data-column="irisSummary"]')).toHaveCount(0);
-  await expect(group.getByRole('button', { name: 'Expand Iris', exact: true })).toBeVisible();
+  await group.getByRole('button', { name: 'Expand Iris', exact: true }).click();
+  await expect(group.locator('[data-column="irisMotor"]').first()).toBeVisible();
+  await expect.poll(async () => (await inspect(request)).planSavePending).toBe(0);
   const popup = await menu(page, group, 'Iris');
   const baseline = (await inspect(request)).planSaves;
+  // Held down, the drag only previews: nothing is saved and the columns are still there.
   await paint(page, popup, false);
   expect((await inspect(request)).planSaves).toBe(baseline);
-  await expect(popup.getByRole('menuitemcheckbox', { name: 'Iris', exact: true })).toBeChecked();
+  await expect(group.locator('[data-column="irisMotor"]').first()).toBeVisible();
   await page.mouse.up();
-  await expect.poll(async () => (await layout(request))?.groups?.iris?.collapsed).toEqual(['irisMotor', 'irisMin', 'irisMax']);
+  await expect.poll(async () => hidden(request)).toEqual(['irisMotor', 'irisMin', 'irisMax']);
   expect((await inspect(request)).planSaves).toBe(baseline + 1);
+  await expect(group.locator('[data-column="irisMotor"]')).toHaveCount(0);
+  // One history step.
   await popup.getByRole('searchbox').press('Escape');
   await sheet.focus(); await sheet.press('Meta+z');
-  await expect(group.locator('[data-column="irisMotor"]')).toHaveCount(0);
-  await sheet.press('Meta+Shift+z'); await expect(group.locator('[data-column="irisMotor"]').first()).toBeVisible();
-  const next = await menu(page, group, 'Iris');
-  await next.getByRole('menuitemcheckbox', { name: 'Iris', exact: true }).click();
-  await expect(group.getByRole('button', { name: 'Expand Iris', exact: true })).toHaveCount(0);
-  await expect(next.getByRole('menuitemcheckbox', { name: 'Motor ID', exact: true })).toBeChecked();
-  await next.getByRole('menuitemcheckbox', { name: 'Iris', exact: true }).click();
   await expect(group.locator('[data-column="irisMotor"]').first()).toBeVisible();
-  await next.getByRole('searchbox').fill('No matching setting'); await expect(next.getByText('No matching columns')).toBeVisible();
+  await sheet.press('Meta+Shift+z'); await expect(group.locator('[data-column="irisMotor"]')).toHaveCount(0);
+  // With three of its six columns hidden, the Iris section's tick first shows them all again.
+  const next = await menu(page, group, 'Iris');
+  const section = next.getByRole('menuitemcheckbox', { name: 'Iris', exact: true });
+  await section.click();
+  await expect(group.locator('[data-column="irisMotor"]').first()).toBeVisible();
+  await expect.poll(async () => hidden(request)).toEqual([]);
+  // Hiding the whole section is kept apart from each column's own choice, and showing it again
+  // brings back the same columns.
+  await section.click();
+  await expect(group.getByRole('button', { name: 'Collapse Iris', exact: true })).toHaveCount(0);
+  await expect.poll(async () => (await layout(request))?.hiddenGroups).toEqual(['iris']);
+  expect(await hidden(request)).toEqual([]);
+  await section.click();
+  await expect(group.locator('[data-column="irisMotor"]').first()).toBeVisible();
+  await expect.poll(async () => (await layout(request))?.hiddenGroups).toEqual([]);
+  await next.getByRole('searchbox').fill('No matching setting'); await expect(next.getByText('No columns match your search')).toBeVisible();
   await next.getByRole('searchbox').fill('Zoom');
+  // Escape during a drag cancels it: nothing is saved.
   const before = (await inspect(request)).planSaves;
   const a = (await next.getByRole('menuitemcheckbox', { name: 'Motor ID', exact: true }).boundingBox())!;
   const b = (await next.getByRole('menuitemcheckbox', { name: 'Direction', exact: true }).boundingBox())!;
@@ -98,7 +116,7 @@ test('⌘+ and ⌘− size the text with an editor open and a save held, indepen
   const heading = (await group.locator('th.hc-camera-group-header').first().boundingBox())!, child = (await group.locator('th[data-field-header="irisSummary"]').boundingBox())!;
   expect(Math.abs(heading.y + heading.height - child.y)).toBeLessThanOrEqual(1);
   const checkbox = (await group.locator('[data-hubble-row="cam1"] [role="checkbox"]').first().boundingBox())!;
-  expect(checkbox.width).toBe(18); expect(checkbox.height).toBe(18);
+  expect(checkbox.width).toBe(20); expect(checkbox.height).toBe(20);
   for (let i = 0; i < 15; i++) await page.keyboard.press('Meta+Minus');
   await expect.poll(size).toBe('10px');
   for (let i = 0; i < 7; i++) await page.keyboard.press('Meta+Equal');
