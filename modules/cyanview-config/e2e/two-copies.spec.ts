@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator } from '@playwright/test';
+import { press } from './guide-controls.js';
 
 // The page open in two places at once, both on one running module: two HubDash windows, or HubDash on two computers
 // (Nov 25, 2026). Each copy used to hold the plan it read when it opened and save its whole plan back, so the second
@@ -22,7 +23,7 @@ async function open(page: Page) {
 /** Camera Configuration by controller, as the operator opens it. */
 async function controllers(f: FrameLocator) {
   await f.locator('[data-tab="assignment"]').click();
-  await f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]').click();
+  await press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]'));
   await expect(group(f, 'rcp1').getByRole('button', { name: 'Choose visible columns' })).toBeVisible();
 }
 /** Types into a camera's name with real key presses and leaves the cell open. */

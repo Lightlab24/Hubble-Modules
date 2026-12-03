@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
+import { choose } from './guide-controls.js';
 
 // Support capture against Simulated: only CY-RCP-1-30 "runs" 26.11.1rc4 and has the capture. The download goes to
 // the preview's own folder and Show in Finder only notes the file.
 const ui = (page: Page) => page.frameLocator('iframe');
 async function pick(frame: ReturnType<typeof ui>, label: string, option: string) {
-  await frame.getByRole('button', { name: label, exact: true }).click();
-  await frame.getByRole('listbox', { name: label }).getByRole('option', { name: option, exact: true }).click();
+  await choose(frame, label, option);
 }
 
 test('a support capture starts after a question naming the unit, records, stops, downloads to this Mac and is shown in Finder', async ({ page, request }) => {

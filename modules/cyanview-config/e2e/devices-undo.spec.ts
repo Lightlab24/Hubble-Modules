@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator } from '@playwright/test';
+import { press } from './guide-controls.js';
 
 // The Devices sheet on Hubble's grid, with the undo Hubble keeps for it (module-spreadsheet-history-v1),
 // driven with real clicks and keys against simulated controllers. It needs Hubble's shared controls with
@@ -64,7 +65,7 @@ test('a typed name and a typed address undo and redo, and nothing reaches a cont
   await expect(pick(f, RIO, 'lan1')).toHaveClass(/hc-changed/);
 
   // In Auto send too, an address undone or redone waits in Pending sends, as a typed one does.
-  await f.locator('[data-action="send-mode"][data-mode="Auto send"]').click();
+  await press(f.locator('[data-action="send-mode"][data-mode="Auto send"]'));
   await pick(f, RIO, 'lan1').click();
   await page.keyboard.press(UNDO);
   await expect(box(f, RIO, 'lan1')).toHaveValue('10.20.101.200/16');

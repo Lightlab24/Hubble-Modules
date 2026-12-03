@@ -4,6 +4,13 @@
   // module page guide asks. A Hubble that doesn't serve them gets the page's own stand-ins, so nothing
   // goes missing on an older one.
   const hubbleFeatures = new Set(moduleBridge?.hostFeatures ?? []);
+  // Every list is a plain select, which opens Hubble's list (theme-v1.css), as the guide asks. The page's own
+  // pop-up list stands down before any select is drawn; a select keeps the name its pop-up button had.
+  upgradeSelect = function(select) {
+    if (select.multiple || select.getAttribute('aria-label')) return;
+    const name = select.closest('label')?.querySelector('span')?.textContent?.trim();
+    if (name) select.setAttribute('aria-label', name);
+  };
   const hubbleControlsAvailable = () => hubbleFeatures.has('module-controls-v1');
   const hubbleInline = () => hubbleFeatures.has('module-controls-inline-v1');
   const hubbleCellLayout = () => hubbleFeatures.has('module-controls-cell-v1');

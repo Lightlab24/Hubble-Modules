@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
+import { choose, press } from './guide-controls.js';
 
 // Panel settings against Simulated's two RCPs: CY-RCP-1-20 runs 26.11.1rc1 and CY-RCP-1-30 26.11.1rc4, with
 // settings two real panels reported. The worker reads them over each RCP's MQTT link and writes rcp/action/set.
 const ui = (page: Page) => page.frameLocator('iframe');
 async function pick(frame: ReturnType<typeof ui>, label: string, option: string) {
-  await frame.getByRole('button', { name: label, exact: true }).click();
-  await frame.getByRole('listbox', { name: label }).getByRole('option', { name: option, exact: true }).click();
+  await choose(frame, label, option);
 }
 async function simulatedRig(page: Page, request: Parameters<Parameters<typeof test>[2]>[0]['request']) {
   await request.post('/__reset', { data: { simulated: true } });
@@ -17,6 +17,8 @@ async function simulatedRig(page: Page, request: Parameters<Parameters<typeof te
   await f.locator('[data-action="add-all-found"]').click();
   await expect(f.locator('[data-role="device-count"]')).toHaveText('3');
   await f.locator('[data-tab="panel"]').click();
+  // A panel's settings can be changed once it has said which firmware it runs, since its button list depends on it.
+  for (const [serial, version] of [['CY-RCP-1-20', '26.11.1rc1'], ['CY-RCP-1-30', '26.11.1rc4']]) await expect(cell(f, '__firmware', serial)).toHaveText(version);
   return f;
 }
 const cell = (f: ReturnType<typeof ui>, setting: string, device: string) => f.locator(`td[data-panel-setting="${setting}"][data-panel-device="${device}"]`);
@@ -70,7 +72,7 @@ test('one button on one RCP waits in Pending sends, goes to its panel, and is co
 test('a level is typed or dragged, and Auto send sends it at once', async ({ page, request }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   const f = await simulatedRig(page, request);
-  await f.locator('[data-action="send-mode"][data-mode="Auto send"]').click();
+  await press(f.locator('[data-action="send-mode"][data-mode="Auto send"]'));
   const lcd = cell(f, 'lcd_brightness', 'CY-RCP-1-20');
   await expect(lcd.locator('.hubble-slider-value')).toHaveText('40');
   await lcd.click({ position: { x: 225, y: 18 } });

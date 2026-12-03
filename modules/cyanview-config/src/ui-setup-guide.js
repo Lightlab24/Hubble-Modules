@@ -239,7 +239,8 @@
     const scroller = openPanel()?.getBoundingClientRect(), top = tourPanel.getBoundingClientRect().top;
     const tabs = root.querySelector('.hc-tabs')?.getBoundingClientRect();
     Object.assign(tourStage.style, { top: Math.round((tabs?.bottom ?? 60) + 14) + 'px', bottom: Math.round(innerHeight - top + 14) + 'px' });
-    root.style.setProperty('--cv-tour-room', Math.max(0, Math.round((scroller?.bottom ?? innerHeight) - top + 12)) + 'px');
+    // As much as a stop is kept clear of the panel when it is scrolled into view (16 + 8 px, below).
+    root.style.setProperty('--cv-tour-room', Math.max(0, Math.round((scroller?.bottom ?? innerHeight) - top + 24)) + 'px');
   }
   // Brings a stop into view: past a sheet's frozen columns sideways, and wholly above the panel when it
   // fits there, or else from its top down.

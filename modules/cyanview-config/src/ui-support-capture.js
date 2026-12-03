@@ -14,6 +14,7 @@
   function captureUnitText(d) {
     const unit = capture.units[d.id];
     if (d.online === false) return 'Offline';
+    if (d.online == null && !unit) return 'Not checked yet';
     if (!unit) return 'Checking';
     if (!unit.available) return unit.reason === 'no-capture' ? 'Needs firmware 26.11.1rc4 or later' : 'Not reachable';
     if (unit.phase === 'running') return 'Recording · ' + captureMb(unit.bytes ?? 0);
@@ -27,7 +28,7 @@
       const chosen = d.id === capture.unit, usable = captureCan(d.id), text = captureUnitText(d), recording = capture.units[d.id]?.phase === 'running';
       return '<tr data-capture-unit="' + esc(d.id) + '" class="' + (chosen ? 'cv-capture-chosen' : '') + (usable ? '' : ' cv-capture-unusable') + '">' +
         '<td>' + esc(d.name) + '</td><td>' + esc(d.kind) + '</td><td><span class="hubble-copyable">' + esc(d.base || d.address || '') + '</span></td>' +
-        '<td><span class="hc-status ' + (d.online === false ? 'hc-offline' : 'hc-online') + '"><span class="hc-dot"></span>' + (d.online === false ? 'Offline' : 'Online') + '</span></td>' +
+        '<td>' + status(d.online) + '</td>' +
         '<td' + (recording ? ' class="cv-capture-recording"' : '') + '>' + esc(text) + '</td></tr>';
     }).join('');
   }
@@ -197,5 +198,13 @@
     });
     renderCapture();
   }
+  // Each unit's Online / Offline / Not checked follows the page's own connection marks as the worker reports them.
+  const syncConnectionsBeforeCapture = syncConnections;
+  syncConnections = function(...args) {
+    const result = syncConnectionsBeforeCapture(...args);
+    const body = captureSection?.querySelector('[data-role="capture-units"]');
+    if (body && body.dataset.markup !== captureUnitsMarkup()) renderCapture();
+    return result;
+  };
   const initializeFirmwareBeforeCapture = initializeFirmwareTab;
   initializeFirmwareTab = function() { initializeFirmwareBeforeCapture(); initializeSupportCaptureTab(); };

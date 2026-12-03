@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator } from '@playwright/test';
+import { choose, press } from './guide-controls.js';
 
 const ui = (page: Page) => page.frameLocator('iframe');
 const sheet = (f: FrameLocator) => f.locator('[data-role="device-sheet"]');
@@ -134,7 +135,7 @@ test('an address typed into LAN IP 2 waits in Pending sends, can be cancelled, a
   await cell(f, MASTER, 'lan2').press('Enter');
   await expect(f.locator('[data-role="toast"]')).toContainText('Enter an address such as');
   await expect(cell(f, MASTER, 'lan2')).toHaveValue('');
-  await f.locator('[data-action="send-mode"][data-mode="Auto send"]').click();
+  await press(f.locator('[data-action="send-mode"][data-mode="Auto send"]'));
   await cell(f, MASTER, 'lan2').fill('10.20.101.212/16');
   await cell(f, MASTER, 'lan2').press('Enter');
   await expect(line).toBeVisible();
@@ -508,8 +509,7 @@ test('finding devices is one line in the toolbar, and a found device lists as a 
   await expect(rows(f)).toHaveCount(3);
   await row(f, LEAF).locator('[data-action="remove-device"]').click();
   // A search lists what it finds as rows in the sheet, each with its own Add, and Add all.
-  await f.getByRole('button', { name: 'Network range', exact: true }).click();
-  await f.getByRole('listbox', { name: 'Network range' }).getByRole('option', { name: 'Custom range…', exact: true }).click();
+  await choose(f, 'Network range', 'Custom range…');
   await f.getByRole('textbox', { name: 'Custom CIDR range', exact: true }).fill('10.192.1.30/32');
   await f.getByRole('button', { name: 'Discover', exact: true }).click();
   const found = sheet(f).locator('tr[data-device-found]');

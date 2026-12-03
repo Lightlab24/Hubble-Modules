@@ -93,7 +93,7 @@ test('typing a number another camera on the same controller has brings the warni
   await expect(setup(f).locator('.hc-conflict-mark')).toHaveCount(0);
   // A second camera of Master RCP's own, given Jib's number.
   const known = await setup(f).locator('tbody tr[data-id]').evaluateAll(rows => rows.map(row => (row as HTMLElement).dataset.id));
-  await f.locator('#hc-setup').getByRole('button', { name: 'One camera more' }).click();
+  await f.locator('#hc-setup').getByRole('button', { name: 'Increase Cameras' }).click();
   await expect(setup(f).locator('tbody tr[data-id]')).toHaveCount(known.length + 1);
   const id = (await setup(f).locator('tbody tr[data-id]').evaluateAll(rows => rows.map(row => (row as HTMLElement).dataset.id))).find(item => !known.includes(item))!;
   const added = setup(f).locator('tbody tr[data-id="' + id + '"]');

@@ -1,7 +1,7 @@
 // Module-owned SDK fixture. Every device connection is redirected to a loopback simulator.
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { createConnection, type Socket } from 'node:net';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -82,6 +82,8 @@ const rendererState = () => {
 // A spec about Defaults asks for the ones a new workspace starts with.
 const emptyDefaults = { devices: { RCP: { name: '', lan: '', mask: '' }, RIO: { name: '', lan: '', mask: '' }, Gateway: { name: '', lan: '', mask: '' } }, camera: { name: '', ip: '', login: 'admin', rioNumber: false } };
 async function reset(sample: boolean, remi = false, gateway = false, direct = false, extra = false, live = false, wan = false, reachAll = false, simulated = false, tour = false, defaults = false) {
+  // Each test starts with no support capture downloaded, so a file's name is the one the unit gave it.
+  await rm(path.join(tmpdir(), 'cyanview-preview-captures'), { recursive: true, force: true });
   statePaused = false;
   pingDelayMs = 0;
   releaseControlWrites?.(); releaseControlWrites = undefined;
@@ -182,7 +184,7 @@ let port; window.addEventListener('message', event => {
   const frame=document.querySelector('iframe');if(event.source!==frame.contentWindow||event.data?.type!=='hubble.module.frontend.ready.v1')return;
   port?.close();const channel=new MessageChannel();port=channel.port1;
   port.onmessage=async event=>{const message=event.data;try{const response=await fetch('/__rpc',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(message)});const value=await response.json();port.postMessage(value.error?{type:'error',id:message.id,message:value.error}:{type:'result',id:message.id,value:value.result});}catch{port.postMessage({type:'error',id:message.id,message:'Preview bridge disconnected'});}};
-  port.start();frame.contentWindow.postMessage({type:'hubble.module.frontend.connect.v1',id:event.data.id,window:{view:new URLSearchParams(location.search).get('view'),canOpen:true},features:[...(new URLSearchParams(location.search).has('feedback')?['module-feedback-defaults-v1']:[]),...(new URLSearchParams(location.search).has('nocontrols')?[]:['module-controls-v1','module-controls-inline-v1','module-sliders-v1','module-page-toast-undo-v1'])]},'*',[channel.port2]);
+  port.start();frame.contentWindow.postMessage({type:'hubble.module.frontend.connect.v1',id:event.data.id,window:{view:new URLSearchParams(location.search).get('view'),canOpen:true},features:[...(new URLSearchParams(location.search).has('feedback')?['module-feedback-defaults-v1']:[]),...(new URLSearchParams(location.search).has('nocontrols')?[]:['module-controls-v1','module-controls-inline-v1','module-sliders-v1','module-page-toast-undo-v1']),...(new URLSearchParams(location.search).has('cell')?['module-controls-cell-v1']:[])]},'*',[channel.port2]);
 });
 setInterval(async()=>{if(!port)return;try{const response=await fetch('/__state');port.postMessage({type:'state',value:await response.json()});}catch{}},200);
 let feedbackText='';setInterval(async()=>{if(!port||!new URLSearchParams(location.search).has('feedback'))return;try{const text=await(await fetch('/__feedback-defaults')).text();if(text!==feedbackText){feedbackText=text;port.postMessage({type:'feedback-defaults',value:JSON.parse(text)});}}catch{}},200);

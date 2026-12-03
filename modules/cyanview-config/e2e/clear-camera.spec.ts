@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
+import { press } from './guide-controls.js';
 
 // Nov 21, 2026: "i can't just delete cameras, they have to be staged ... i need to be able to work on cameras
 // when RCPs aren't connected". Every camera row has an eye, which clears it from the workspace only, and a bin,
@@ -45,7 +46,7 @@ async function sendAll(f: FrameLocator) {
 // Wide, on the RIO, gets a REMI copy on Master RCP.
 async function copyWideToMaster(f: FrameLocator) {
   await f.locator('[data-tab="assignment"]').click();
-  await f.locator('.hc-panel:not([hidden]) [data-remi-view="matrix"]').click();
+  await press(f.locator('.hc-panel:not([hidden]) [data-remi-view="matrix"]'));
   await named(matrix(f), 'Wide').locator('[data-column="remi:' + MASTER + '"] [role="checkbox"]').click();
   await sendAll(f);
   await showSetup(f);

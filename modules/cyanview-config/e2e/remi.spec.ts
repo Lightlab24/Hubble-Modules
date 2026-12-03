@@ -1,4 +1,5 @@
 import { expect, test, type FrameLocator } from '@playwright/test';
+import { choose, chosen, press } from './guide-controls.js';
 
 // Pending sends doesn't open by itself; this opens it if it's shut.
 async function openPending(frame: FrameLocator) {
@@ -12,7 +13,7 @@ test('adding and renaming a RIO camera updates a chain in Camera Configuration',
   await page.goto('/');
   const ui = page.frameLocator('iframe');
   await expect(ui.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
-  await ui.locator('[data-tab="assignment"]').click().then(() => ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]').click());
+  await ui.locator('[data-tab="assignment"]').click().then(() => press(ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
   const sheet = (id:string) => ui.locator('[data-controller="'+id+'"]');
   const expectImported = async (id:string, source:string) => {
     await expect(sheet(id).locator('[data-remi-model]')).toHaveText('Venice-IP');
@@ -21,7 +22,7 @@ test('adding and renaming a RIO camera updates a chain in Camera Configuration',
   };
   const open = async (id:string) => {
     const group = sheet(id);
-    if (!await group.locator('[data-camera-count]').isVisible()) await group.locator('[data-action="toggle-controller"]').click();
+    if (!await group.locator('[data-camera-count]').locator('xpath=..').isVisible()) await group.locator('[data-action="toggle-controller"]').click();
     await group.locator('[data-action="open-remi-panel"]').click();
     return group.locator('[data-remi-panel]');
   };
@@ -49,14 +50,13 @@ test('adding and renaming a RIO camera updates a chain in Camera Configuration',
   await deviceName.fill('Stage Left');
   await deviceName.press('Enter');
   await expect(deviceName).toHaveValue('Stage Left');
-  await ui.locator('[data-tab="assignment"]').click().then(() => ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]').click());
-  await expect(master.getByRole('button',{name:'REMI source',exact:true})).toHaveText('Stage Left · RIO');
+  await ui.locator('[data-tab="assignment"]').click().then(() => press(ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  await expect(chosen(master.getByRole('combobox', { name: 'REMI source', exact: true }))).toHaveText('Stage Left · RIO');
   await expectImported('CY-RCP-1-20','Stage Left');
 
-  await ui.locator('[data-action="send-mode"][data-mode="Auto send"]').click();
+  await press(ui.locator('[data-action="send-mode"][data-mode="Auto send"]'));
   const leaf = await open('CY-RCP-1-30');
-  await leaf.getByRole('button',{name:'REMI source',exact:true}).click();
-  await ui.getByRole('listbox',{name:'REMI source'}).getByRole('option',{name:'Master RCP · RCP',exact:true}).click();
+  await choose(leaf, 'REMI source', 'Master RCP · RCP');
   await leaf.getByRole('button',{name:'Add',exact:true}).click();
   await expectImported('CY-RCP-1-30','Stage Left');
 

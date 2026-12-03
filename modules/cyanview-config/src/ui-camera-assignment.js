@@ -899,8 +899,10 @@
   function paintPendingSends() {
     scheduleSetupGuide();
     const { rows, groups, networks, extras, total, ready: readyCount } = pendingSendCounts();
-    for (const count of root.querySelectorAll('[data-pending-sends-count]')) { count.textContent = total; count.hidden = !total; }
-    for (const word of root.querySelectorAll('[data-pending-sends-word]')) word.textContent = total ? ' pending' : 'All sent';
+    // The page's guide (Dec 3, 2026): the button always reads Pending sends with its count, even at 0, and Send all
+    // keeps its label and place, greyed out when nothing can go, so neither moves what is beside it.
+    for (const count of root.querySelectorAll('[data-pending-sends-count]')) { count.textContent = total; count.hidden = false; }
+    for (const word of root.querySelectorAll('[data-pending-sends-word]')) word.textContent = 'Pending sends';
     for (const toggle of root.querySelectorAll('.hc-toolbar [data-action="toggle-pending-sends"]')) { toggle.dataset.pending = String(total > 0); toggle.setAttribute('aria-expanded', String(pendingSendsOpen)); }
     const cameraRows = assignmentRows();
     const foot = total + ' pending · ' + cameraRows.filter(camera => camera.online === false).length + ' cameras offline' + uncheckedCount(cameraRows, ' · ');
@@ -912,8 +914,9 @@
       $('pending-summary').classList.add('hc-changes-label');
     }
     for (const quick of root.querySelectorAll('[data-action="send-all-pending-quick"]')) {
-      quick.hidden = !readyCount;
-      quick.querySelector('[data-pending-quick-label]').textContent = 'Send ' + readyCount;
+      quick.hidden = false;
+      quick.disabled = !readyCount;
+      quick.querySelector('[data-pending-quick-label]').textContent = 'Send all';
       quick.setAttribute('aria-label', 'Send ' + readyCount + (readyCount === 1 ? ' pending change' : ' pending changes'));
     }
     placePendingSends();

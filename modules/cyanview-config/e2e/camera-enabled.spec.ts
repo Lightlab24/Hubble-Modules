@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { press } from './guide-controls.js';
 
 // Camera Enabled is Cyanview's own Enabled on each camera. A REMI copy follows its source, and Refresh
 // switches a camera off and on again, then its copies.
@@ -9,10 +10,10 @@ async function openWithCopy(page: Page, request: APIRequestContext) {
   await page.goto('/');
   const ui = page.frameLocator('iframe');
   await expect(ui.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
-  await ui.locator('[data-tab="assignment"]').click().then(() => ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]').click());
+  await ui.locator('[data-tab="assignment"]').click().then(() => press(ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
   const sheet = (id: string) => ui.locator('[data-controller="' + id + '"]');
   const master = sheet('CY-RCP-1-20');
-  if (!await master.locator('[data-camera-count]').isVisible()) await master.locator('[data-action="toggle-controller"]').click();
+  if (!await master.locator('[data-camera-count]').locator('xpath=..').isVisible()) await master.locator('[data-action="toggle-controller"]').click();
   await master.locator('[data-action="open-remi-panel"]').click();
   await master.locator('[data-remi-panel]').getByRole('button', { name: 'Add', exact: true }).click();
   await master.locator('[data-action="send-controller"]').click();

@@ -550,6 +550,13 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // module page guide asks. A Hubble that doesn't serve them gets the page's own stand-ins, so nothing
   // goes missing on an older one.
   const hubbleFeatures = new Set(moduleBridge?.hostFeatures ?? []);
+  // Every list is a plain select, which opens Hubble's list (theme-v1.css), as the guide asks. The page's own
+  // pop-up list stands down before any select is drawn; a select keeps the name its pop-up button had.
+  upgradeSelect = function(select) {
+    if (select.multiple || select.getAttribute('aria-label')) return;
+    const name = select.closest('label')?.querySelector('span')?.textContent?.trim();
+    if (name) select.setAttribute('aria-label', name);
+  };
   const hubbleControlsAvailable = () => hubbleFeatures.has('module-controls-v1');
   const hubbleInline = () => hubbleFeatures.has('module-controls-inline-v1');
   const hubbleCellLayout = () => hubbleFeatures.has('module-controls-cell-v1');
@@ -650,12 +657,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   async function firmwareInstall(){
     const ids=[...firmware.selected];
     if(!ids.length||firmware.job||firmware.sending)return;
-    if(!firmware.confirming){
-      firmware.confirming=true;renderFirmware();
-      clearTimeout(firmware.confirmTimer);firmware.confirmTimer=setTimeout(()=>{firmware.confirming=false;renderFirmware();},6000);
-      return;
-    }
-    firmware.confirming=false;clearTimeout(firmware.confirmTimer);
+    // Hubble's own question first, naming how many RIOs restart; Cancel sends nothing.
+    if(!await askFirst({title:'Install this firmware on '+firmwareCount(ids.length)+'?',message:'Each one restarts to install it, so only update RIOs that aren’t on air.',confirmLabel:'Install'}))return;
     try{
       const started=await firmwareApi.install({packageId:firmware.pkg.id,deviceIds:ids});
       firmware.job={id:started.jobId,state:'running',targets:[]};
@@ -691,16 +694,16 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const warnings=pkg?pkg.warnings.map(text=>'<div class="hc-pending-text">'+esc(text)+'</div>').join(''):'';
     const problems=pkg?pkg.problems.map(text=>'<div class="hc-error-text">'+esc(text)+'</div>').join(''):'';
     const error=firmware.error?'<div class="hc-error" role="alert">'+esc(firmware.error)+'</div>':'';
-    const label=firmware.confirming?'Confirm install on '+firmwareCount(n):'Install on '+firmwareCount(n);
+    // The button keeps its label and width while it works; the count of RIOs is in the rows' ticks.
     panel.querySelector('[data-role="fw-summary"]').textContent=firmware.summary||(pkg?'':'Choose a file to start');
     panel.querySelector('[data-role="fw-file-name"]').textContent=pkg?pkg.fileName+' · '+(pkg.version||'version unknown')+(pkg.family?' · '+pkg.family:''):(firmware.file?firmware.file.name:'No file chosen');
     panel.querySelector('[data-role="fw-messages"]').innerHTML=error+problems+warnings;
     const install=panel.querySelector('[data-action="fw-install"]');
-    install.textContent=running?'Installing':label;
+    install.textContent='Install';install.setAttribute('aria-busy',String(running));install.setAttribute('aria-label','Install on '+firmwareCount(n));
     install.disabled=!n||firmwareLocked()||!pkg||pkg.problems.length>0;
     panel.querySelector('[data-action="fw-choose"]').disabled=running||firmware.sending;
     const body=panel.querySelector('[data-role="fw-rows"]');
-    body.innerHTML=firmware.targets.length?firmware.targets.map(firmwareRow).join(''):'<tr><td colspan="7" class="hc-muted">Choose a file to see which devices it can be sent to.</td></tr>';
+    body.innerHTML=firmware.targets.length?firmware.targets.map(firmwareRow).join(''):'<tr class="cv-empty-row"><td colspan="7"><div class="cv-empty-card"><h2>No firmware file yet</h2><p>Choose a RIO firmware file (.swu). Hubble checks it against each RIO and lists the ones it can go to before anything is sent.</p></div></td></tr>';
     const foot=panel.querySelector('[data-role="fw-foot"]');
     const selectable=firmware.targets.filter(target=>target.selectable).length;
     foot.textContent=pkg?(n+' selected · '+selectable+' can take this file · '+firmware.targets.length+' managed devices'):'Files are checked against each device before anything is sent';
@@ -715,7 +718,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     panel.id='hc-firmware';panel.className='hc-panel';panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','hc-tab-firmware');panel.hidden=true;
     panel.innerHTML='<div class="hc-toolbar"><div class="hc-toolbar-title"><h3>Firmware update</h3><span data-role="fw-summary">Choose a file to start</span></div>'
       +'<button class="hc-button" data-action="fw-choose">Choose file</button><input type="file" accept=".swu" hidden data-role="fw-input" aria-label="Firmware file">'
-      +'<button class="hc-primary" data-action="fw-install" disabled>Install on 0 RIOs</button></div>'
+      +'<button class="hc-primary" data-action="fw-install" disabled>Install</button></div>'
       +'<div class="hc-scan-status"><div><span data-role="fw-file-name">No file chosen</span></div></div>'
       +'<div data-role="fw-messages"></div>'
       +'<div class="hc-scroll"><table class="hc-results-table" aria-label="Devices for firmware update"><thead><tr><th></th><th>Device</th><th>Type</th><th>Address</th><th>Running now</th><th>Status</th><th>Result</th></tr></thead><tbody data-role="fw-rows"></tbody></table></div>'
@@ -3665,8 +3668,10 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   function paintPendingSends() {
     scheduleSetupGuide();
     const { rows, groups, networks, extras, total, ready: readyCount } = pendingSendCounts();
-    for (const count of root.querySelectorAll('[data-pending-sends-count]')) { count.textContent = total; count.hidden = !total; }
-    for (const word of root.querySelectorAll('[data-pending-sends-word]')) word.textContent = total ? ' pending' : 'All sent';
+    // The page's guide (Dec 3, 2026): the button always reads Pending sends with its count, even at 0, and Send all
+    // keeps its label and place, greyed out when nothing can go, so neither moves what is beside it.
+    for (const count of root.querySelectorAll('[data-pending-sends-count]')) { count.textContent = total; count.hidden = false; }
+    for (const word of root.querySelectorAll('[data-pending-sends-word]')) word.textContent = 'Pending sends';
     for (const toggle of root.querySelectorAll('.hc-toolbar [data-action="toggle-pending-sends"]')) { toggle.dataset.pending = String(total > 0); toggle.setAttribute('aria-expanded', String(pendingSendsOpen)); }
     const cameraRows = assignmentRows();
     const foot = total + ' pending · ' + cameraRows.filter(camera => camera.online === false).length + ' cameras offline' + uncheckedCount(cameraRows, ' · ');
@@ -3678,8 +3683,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       $('pending-summary').classList.add('hc-changes-label');
     }
     for (const quick of root.querySelectorAll('[data-action="send-all-pending-quick"]')) {
-      quick.hidden = !readyCount;
-      quick.querySelector('[data-pending-quick-label]').textContent = 'Send ' + readyCount;
+      quick.hidden = false;
+      quick.disabled = !readyCount;
+      quick.querySelector('[data-pending-quick-label]').textContent = 'Send all';
       quick.setAttribute('aria-label', 'Send ' + readyCount + (readyCount === 1 ? ' pending change' : ' pending changes'));
     }
     placePendingSends();
@@ -7921,7 +7927,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const scroller = openPanel()?.getBoundingClientRect(), top = tourPanel.getBoundingClientRect().top;
     const tabs = root.querySelector('.hc-tabs')?.getBoundingClientRect();
     Object.assign(tourStage.style, { top: Math.round((tabs?.bottom ?? 60) + 14) + 'px', bottom: Math.round(innerHeight - top + 14) + 'px' });
-    root.style.setProperty('--cv-tour-room', Math.max(0, Math.round((scroller?.bottom ?? innerHeight) - top + 12)) + 'px');
+    // As much as a stop is kept clear of the panel when it is scrolled into view (16 + 8 px, below).
+    root.style.setProperty('--cv-tour-room', Math.max(0, Math.round((scroller?.bottom ?? innerHeight) - top + 24)) + 'px');
   }
   // Brings a stop into view: past a sheet's frozen columns sideways, and wholly above the panel when it
   // fits there, or else from its top down.
@@ -8807,7 +8814,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     return seen.size > 1;
   }
   const panelStatusRows = [
-    { id: '__status', label: 'Status', text: d => d.online === false || panelLive[d.id]?.reachable === false ? 'Offline' : 'Online', status: true },
+    { id: '__status', label: 'Status', text: d => d.online == null ? connectionText(d.online) : d.online === false || panelLive[d.id]?.reachable === false ? 'Offline' : 'Online', status: true },
     { id: '__firmware', label: 'Firmware', text: d => panelLive[d.id]?.version ?? (panelTopicsOf(d.id) ? 'Unknown' : 'Not reported yet'), copyable: true },
     { id: '__joystick', label: 'Iris Joystick', text: d => panelLive[d.id]?.joystickVersion ? 'Connected' : panelTopicsOf(d.id) ? 'None' : '—' },
   ];
@@ -8824,7 +8831,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const offline = d.online === false || panelLive[d.id]?.reachable === false;
     if (row.status) {
       const text = row.status.text(d);
-      const inner = row.status.status ? '<span class="hc-status ' + (text === 'Online' ? 'hc-online' : 'hc-offline') + '"><span class="hc-dot"></span>' + esc(text) + '</span>' : '<span' + (row.status.copyable ? ' class="hubble-copyable"' : '') + '>' + esc(text) + '</span>';
+      const inner = row.status.status ? '<span class="hc-status ' + (text === 'Online' ? 'hc-online' : text === 'Offline' ? 'hc-offline' : 'hc-unchecked') + '"><span class="hc-dot"></span>' + esc(text) + '</span>' : '<span' + (row.status.copyable ? ' class="hubble-copyable"' : '') + '>' + esc(text) + '</span>';
       return '<td class="cv-panel-ro' + (offline ? ' cv-panel-offline' : '') + '" aria-readonly="true"' + attributes + '>' + inner + '</td>';
     }
     const def = row.def, cell = panelValue(def, d.id);
@@ -9236,6 +9243,15 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (count) count.textContent = String(panelRcps().length);
     return result;
   };
+  // Each RCP's Status row follows the page's own connection marks as the worker reports them.
+  let panelConnections = '';
+  const syncConnectionsBeforePanel = syncConnections;
+  syncConnections = function(...args) {
+    const result = syncConnectionsBeforePanel(...args);
+    const now = panelRcps().map(d => d.id + ':' + d.online).join(' ');
+    if (now !== panelConnections) { panelConnections = now; redrawPanelSettings(); }
+    return result;
+  };
   const initializeFirmwareBeforePanel = initializeFirmwareTab;
   initializeFirmwareTab = function() { initializeFirmwareBeforePanel(); initializePanelSettingsTab(); };
 
@@ -9255,6 +9271,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   function captureUnitText(d) {
     const unit = capture.units[d.id];
     if (d.online === false) return 'Offline';
+    if (d.online == null && !unit) return 'Not checked yet';
     if (!unit) return 'Checking';
     if (!unit.available) return unit.reason === 'no-capture' ? 'Needs firmware 26.11.1rc4 or later' : 'Not reachable';
     if (unit.phase === 'running') return 'Recording · ' + captureMb(unit.bytes ?? 0);
@@ -9268,7 +9285,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       const chosen = d.id === capture.unit, usable = captureCan(d.id), text = captureUnitText(d), recording = capture.units[d.id]?.phase === 'running';
       return '<tr data-capture-unit="' + esc(d.id) + '" class="' + (chosen ? 'cv-capture-chosen' : '') + (usable ? '' : ' cv-capture-unusable') + '">' +
         '<td>' + esc(d.name) + '</td><td>' + esc(d.kind) + '</td><td><span class="hubble-copyable">' + esc(d.base || d.address || '') + '</span></td>' +
-        '<td><span class="hc-status ' + (d.online === false ? 'hc-offline' : 'hc-online') + '"><span class="hc-dot"></span>' + (d.online === false ? 'Offline' : 'Online') + '</span></td>' +
+        '<td>' + status(d.online) + '</td>' +
         '<td' + (recording ? ' class="cv-capture-recording"' : '') + '>' + esc(text) + '</td></tr>';
     }).join('');
   }
@@ -9438,6 +9455,14 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     });
     renderCapture();
   }
+  // Each unit's Online / Offline / Not checked follows the page's own connection marks as the worker reports them.
+  const syncConnectionsBeforeCapture = syncConnections;
+  syncConnections = function(...args) {
+    const result = syncConnectionsBeforeCapture(...args);
+    const body = captureSection?.querySelector('[data-role="capture-units"]');
+    if (body && body.dataset.markup !== captureUnitsMarkup()) renderCapture();
+    return result;
+  };
   const initializeFirmwareBeforeCapture = initializeFirmwareTab;
   initializeFirmwareTab = function() { initializeFirmwareBeforeCapture(); initializeSupportCaptureTab(); };
 
@@ -9503,6 +9528,241 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     showTourStop = function() {};
     saveSetupGuide = function() {};
   }
+
+  // ── The page drawn to Hubble's module page guide ─────────────────────────────────────────────────
+  // Dec 3, 2026, the user: "style everything as in the guide". The header holds the module's icon, its
+  // name and line, the page-wide settings, a status and Setup tour. Each tab has one toolbar strip (add
+  // and count, then the commands that reach the controllers, then how the sheet looks) and its work area
+  // below, edge to edge. Prep mode is Hubble's switch, every two- or three-way choice Hubble's segmented
+  // control, the camera count Hubble's stepper, every list a plain select (which opens Hubble's list),
+  // every tick Hubble's checkmark, and messages Hubble's toast. Each Hubble control here drives the
+  // page's own one underneath, which stays out of sight, so what a choice does is unchanged. On a Hubble
+  // without its controls the page's own stay in view.
+  const guideMirrors = [];
+  /** Hubble's segmented control in place of one of the page's own segments, kept in step with it. */
+  async function mirrorSegment(group, label, layout = 'inline') {
+    if (!group || group.dataset.guideMirror) return;
+    group.dataset.guideMirror = 'pending';
+    const buttons = () => [...group.querySelectorAll('button')];
+    const valueOf = button => button.dataset.mode ?? button.dataset.view ?? button.dataset.remiView ?? button.textContent.trim();
+    const lit = () => buttons().find(button => button.getAttribute('aria-pressed') === 'true') ?? buttons()[0];
+    const slot = document.createElement('span');
+    slot.className = 'cv-control-slot cv-mirror';
+    group.before(slot);
+    const mounted = await mountHubbleControl('segmented', { root: slot, label, layout,
+      getState: () => ({ value: valueOf(lit()), disabled: buttons().every(button => button.disabled), options: buttons().map(button => ({ value: valueOf(button), label: button.textContent.trim() })) }),
+      onValueChange: value => { buttons().find(button => valueOf(button) === value)?.click(); queueMicrotask(() => mounted?.refresh()); } });
+    if (!mounted) { slot.remove(); delete group.dataset.guideMirror; return; }
+    group.dataset.guideMirror = 'on';
+    group.classList.add('cv-mirrored');
+    group.closest('.hc-send-control')?.querySelector(':scope > .hc-muted')?.classList.add('cv-mirrored');
+    new MutationObserver(() => mounted.refresh()).observe(group, { attributes: true, subtree: true, attributeFilter: ['aria-pressed', 'disabled'] });
+    guideMirrors.push(mounted);
+  }
+  // Source type on Camera Configuration (Master, RCP, RIO) is Hubble's segmented control in its cell layout, on a
+  // Hubble that has it (module-controls-cell-v1). The sheet draws a cell again for every change, so each camera keeps
+  // its one control and the new cell takes it in the same frame: the page's own buttons never show in between.
+  const sourceTypeMirrors = new Map();
+  function mirrorSourceTypeCells() {
+    if (!hubbleControlsAvailable() || !hubbleCellLayout()) return;
+    const drawn = new Set();
+    for (const group of root.querySelectorAll('.hc-source-type-switch')) {
+      const rowId = group.querySelector('[data-row]')?.dataset.row;
+      if (!rowId) continue;
+      drawn.add(rowId);
+      const known = sourceTypeMirrors.get(rowId);
+      if (known?.group === group) continue;
+      group.classList.add('cv-mirrored');
+      if (known) {
+        known.group = group;
+        group.before(known.slot);
+        known.slot.title = group.title || '';
+        known.control?.refresh();
+        continue;
+      }
+      const entry = { group, slot: document.createElement('span'), control: null };
+      entry.slot.className = 'cv-control-slot cv-mirror cv-cell-mirror';
+      entry.slot.title = group.title || '';
+      group.before(entry.slot);
+      sourceTypeMirrors.set(rowId, entry);
+      const buttons = () => [...entry.group.querySelectorAll('button')];
+      void mountHubbleControl('segmented', { root: entry.slot, label: 'Source type', layout: 'cell',
+        getState: () => ({ value: buttons().find(button => button.getAttribute('aria-pressed') === 'true')?.dataset.sourceType ?? '', disabled: buttons().every(button => button.disabled), options: buttons().map(button => ({ value: button.dataset.sourceType, label: button.textContent.trim() })) }),
+        onValueChange: value => buttons().find(button => button.dataset.sourceType === value)?.click() })
+        .then(control => {
+          if (control && sourceTypeMirrors.get(rowId) === entry) { entry.control = control; return; }
+          control?.dispose?.();
+          // No Hubble control after all: the page's own buttons come back.
+          entry.group.classList.remove('cv-mirrored');
+          entry.slot.remove();
+          if (sourceTypeMirrors.get(rowId) === entry) sourceTypeMirrors.delete(rowId);
+        });
+    }
+    for (const [rowId, entry] of sourceTypeMirrors) if (!drawn.has(rowId)) { entry.control?.dispose?.(); entry.slot.remove(); sourceTypeMirrors.delete(rowId); }
+  }
+  const drawsSourceType = node => node.nodeType === 1 && (node.matches('.hc-source-type-switch') || !!node.querySelector('.hc-source-type-switch'));
+  if (hubbleCellLayout()) new MutationObserver(records => {
+    if (records.some(record => [...record.addedNodes].some(drawsSourceType))) mirrorSourceTypeCells();
+  }).observe(root, { childList: true, subtree: true });
+  /** Hubble's On/Off switch for Prep mode, driving the page's Off / On buttons. */
+  async function mirrorPrepMode() {
+    const group = root.querySelector('.hc-setup-mode-control .hc-segment');
+    if (!group || group.dataset.guideMirror) return;
+    group.dataset.guideMirror = 'pending';
+    const on = () => group.querySelector('[data-mode="on"]')?.getAttribute('aria-pressed') === 'true';
+    const slot = document.createElement('span');
+    slot.className = 'cv-control-slot cv-mirror';
+    group.before(slot);
+    const mounted = await mountHubbleControl('switch', { root: slot, label: 'Prep mode', layout: 'inline', getState: () => ({ checked: on() }),
+      onCheckedChange: checked => { group.querySelector('[data-mode="' + (checked ? 'on' : 'off') + '"]')?.click(); if (checked) root.querySelector('[data-role="setup-band"]')?.classList.remove('cv-band-closed'); queueMicrotask(() => mounted?.refresh()); } });
+    if (!mounted) { slot.remove(); delete group.dataset.guideMirror; return; }
+    group.classList.add('cv-mirrored');
+    group.closest('.hc-send-control')?.querySelector(':scope > .hc-muted')?.classList.add('cv-mirrored');
+    new MutationObserver(() => mounted.refresh()).observe(group, { attributes: true, subtree: true, attributeFilter: ['aria-pressed'] });
+    guideMirrors.push(mounted);
+  }
+  /** Hubble's stepper for a sheet's camera count, driving the page's own count box. */
+  async function mirrorCameraCount(control) {
+    if (!control || control.dataset.guideMirror) return;
+    control.dataset.guideMirror = 'pending';
+    const sheetId = control.dataset.cameraCount, slot = document.createElement('span');
+    slot.className = 'cv-control-slot cv-mirror';
+    control.before(slot);
+    const mounted = await mountHubbleControl('stepper', { root: slot, label: 'Cameras', layout: 'inline',
+      getState: () => ({ value: countedCameras(sheetId).length, min: 0, max: Math.max(countedCameras(sheetId).length, cameraCountLimit), step: 1 }),
+      onValueChange: value => { setCameraCount(sheetId, value); queueMicrotask(() => mounted?.refresh()); } });
+    if (!mounted) { slot.remove(); delete control.dataset.guideMirror; return; }
+    control.classList.add('cv-mirrored');
+    control.parentElement?.querySelector(':scope > .hc-count-hint')?.classList.add('cv-mirrored');
+    guideMirrors.push(mounted);
+  }
+  const refreshGuideMirrors = () => { for (const mounted of guideMirrors) mounted.refresh?.(); };
+
+  /** Turns a tab's own tool row into its one toolbar strip, moving in what sat in the rows above and below it. */
+  function makeStrip(strip, { from = [], end = [] } = {}) {
+    if (!strip || strip.classList.contains('cv-strip')) return strip;
+    strip.classList.add('cv-strip', 'hc-toolbar');
+    const spacer = strip.querySelector(':scope > .hc-right');
+    for (const element of from) { if (!element) continue; if (spacer) spacer.before(element); else strip.append(element); }
+    for (const element of end) if (element) strip.append(element);
+    return strip;
+  }
+  const hideAll = (...elements) => { for (const element of elements) element?.classList.add('cv-guide-hidden'); };
+  function arrangeToolbars() {
+    // Devices: the scan row is the strip; the title row's buttons and the row of view options join it.
+    const devices = root.querySelector('#hc-devices');
+    if (devices) {
+      const title = devices.querySelector(':scope > .hc-toolbar'), secondary = devices.querySelector(':scope > .hc-toolbar-secondary');
+      const strip = devices.querySelector('[data-role="device-sheet-group"] > .hc-controller-tools');
+      makeStrip(strip, { from: title ? [...title.querySelectorAll(':scope > button')] : [], end: secondary ? [...secondary.children] : [] });
+      hideAll(title, secondary, devices.querySelector(':scope > .hc-panel-foot'));
+    }
+    // Camera Configuration and REMI Matrix: their sheet's tool row is the strip, and the title row's buttons join it.
+    for (const [panelId, group] of [['hc-setup', 'setup-group'], ['hc-assignment', 'assignment-group']]) {
+      const panel = root.querySelector('#' + panelId);
+      if (!panel) continue;
+      const title = panel.querySelector(':scope > .hc-toolbar');
+      const strip = panel.querySelector('[data-role="' + group + '"] > .hc-controller-tools');
+      makeStrip(strip, { from: title ? [...title.children].filter(child => !child.classList.contains('hc-toolbar-title')) : [] });
+      hideAll(title, panel.querySelector(':scope > .hc-mode-note'), panel.querySelector(':scope > .hc-panel-foot'));
+      // Clear workspace acts on the cameras, so it sits with the commands, not with how the sheet looks.
+      const clear = strip?.querySelector('[data-action="clear-workspace"]'), spacer = strip?.querySelector(':scope > .hc-right');
+      if (clear && spacer) spacer.before(clear);
+      // Numbers used twice comes and goes, so it leads the group held to the right edge: appearing moves nothing, and
+      // its list opens over the middle of the sheet, not over the names.
+      const conflicts = strip?.querySelector('.hc-conflict-chip');
+      if (conflicts && spacer) spacer.prepend(conflicts);
+      for (const segment of strip?.querySelectorAll('.hc-segment') ?? []) void mirrorSegment(segment, segment.classList.contains('hc-remi-view') ? 'View' : 'Layout');
+      for (const count of strip?.querySelectorAll('[data-camera-count]') ?? []) void mirrorCameraCount(count);
+    }
+    // The other tabs keep their toolbar row, drawn as the strip with no title.
+    for (const id of ['hc-cameras', 'hc-firmware', 'hc-projects', 'hc-defaults']) {
+      const panel = root.querySelector('#' + id), toolbar = panel?.querySelector(':scope > .hc-toolbar');
+      if (!toolbar) continue;
+      toolbar.classList.add('cv-strip');
+      for (const segment of toolbar.querySelectorAll('.hc-segment')) void mirrorSegment(segment, 'View');
+      hideAll(panel.querySelector(':scope > .hc-panel-foot'), panel.querySelector(':scope > .hc-mode-note'));
+    }
+    // Firmware's file name sits beside Choose file, in a place of its own.
+    const firmware = root.querySelector('#hc-firmware');
+    if (firmware) {
+      const name = firmware.querySelector('[data-role="fw-file-name"]');
+      firmware.querySelector('[data-action="fw-choose"]')?.after(name ?? '');
+      name?.classList.add('cv-file-name');
+      hideAll(firmware.querySelector(':scope > .hc-scan-status'));
+    }
+    // Defaults' only command is in its form; its strip would be empty.
+    hideAll(root.querySelector('#hc-defaults > .hc-toolbar'));
+  }
+  // Refresh all reaches every controller, so it sits with the commands in the strip of whichever tab is open.
+  const refreshAllButton = () => root.querySelector('[data-action="refresh-all"]');
+  function placeRefreshAll() {
+    const button = refreshAllButton();
+    if (!button) return;
+    const panel = [...root.querySelectorAll('.hc-panel')].find(element => !element.hidden);
+    const strip = panel && ['hc-devices', 'hc-setup', 'hc-assignment', 'hc-cameras', 'hc-panel-settings', 'hc-firmware'].includes(panel.id) ? panel.querySelector('.cv-strip') : null;
+    if (!strip) { button.classList.add('cv-guide-hidden'); return; }
+    button.classList.remove('cv-guide-hidden');
+    const toggle = strip.querySelector('[data-action="toggle-pending-sends"]');
+    if (toggle && button.nextElementSibling !== toggle) toggle.before(button);
+    else if (!toggle && button.parentElement !== strip) strip.append(button);
+  }
+  function arrangeHeader() {
+    const header = root.querySelector('.hc-module-header');
+    if (!header || header.dataset.guide) return;
+    header.dataset.guide = 'on';
+    const title = header.querySelector('.hc-module-title'), heading = title?.querySelector('h2');
+    if (heading) { const h1 = document.createElement('h1'); h1.textContent = heading.textContent; heading.replaceWith(h1); }
+    title?.insertAdjacentHTML('beforebegin', '<svg class="cv-app-icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/><line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/><line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/><line x1="2" x2="6" y1="14" y2="14"/><line x1="10" x2="14" y1="8" y2="8"/><line x1="18" x2="22" y1="16" y2="16"/></svg>');
+    // Simulated marks the page beside its name, so the header's one line keeps room for everything else.
+    const pill = header.querySelector('.cv-simulated-pill');
+    if (pill && title) title.querySelector('h1')?.after(pill);
+    // Prep mode's choices float under its switch, from a button beside it, so turning it on moves nothing.
+    const prep = header.querySelector('.hc-setup-mode-control');
+    if (prep && !prep.querySelector('[data-action="prep-options"]')) {
+      prep.insertAdjacentHTML('beforeend', '<button type="button" class="cv-quiet cv-prep-options" data-action="prep-options" aria-label="Prep mode choices" title="Prep mode choices">' + icon('chevron-down') + '</button>');
+      icons();
+    }
+    void mirrorPrepMode();
+    void mirrorSegment(header.querySelector('.hc-send-control:not(.hc-setup-mode-control):not(.hc-master-control):not(.hc-project-control) .hc-segment'), 'Send mode');
+  }
+  // What a status line says: how many of the controllers answer, as the guide's header status does.
+  const syncSummaryBeforeGuide = syncSummary;
+  syncSummary = function(...args) {
+    const result = syncSummaryBeforeGuide(...args);
+    const live = $('live-summary');
+    if (live) { const online = devices.filter(d => d.online).length, text = online + ' of ' + devices.length + (devices.length === 1 ? ' device online' : ' devices online') + uncheckedCount(devices, ' · '); if (live.textContent !== text) live.textContent = text; }
+    const band = $('setup-band'), options = action('prep-options');
+    if (options) options.disabled = !band || band.hidden;
+    return result;
+  };
+  // Messages are Hubble's fading toast. The page's own line still holds the words, out of sight.
+  const toastBeforeGuide = toast;
+  toast = function(message) {
+    toastBeforeGuide(message);
+    if (!hubbleControlsAvailable()) return;
+    $('toast')?.classList.add('cv-visually-hidden');
+    // A refusal or a failure is red; news, such as Prep mode turning on, isn't.
+    const failed = /couldn’t|could not|can’t|cannot|^not |^no |^there is no|^nothing was|failed|refused|error|invalid|is offline|unavailable|didn’t|wasn’t/i.test(String(message));
+    void hubbleToast({ kind: failed ? 'failure' : 'info', title: String(message) }).catch(() => $('toast')?.classList.remove('cv-visually-hidden'));
+  };
+  const renderCamerasBeforeGuide = renderCameras;
+  renderCameras = function(...args) { const drawn = renderCamerasBeforeGuide(...args); refreshGuideMirrors(); return drawn; };
+  function initializeGuideLayout() {
+    root.querySelector('#cyanview-design .hc-window, .hc-window')?.classList.add('cv-guide');
+    root.classList.add('cv-guide-page');
+    arrangeHeader();
+    arrangeToolbars();
+    placeRefreshAll();
+    new MutationObserver(placeRefreshAll).observe(root.querySelector('.hc-tabs'), { attributes: true, subtree: true, attributeFilter: ['aria-selected'] });
+    root.addEventListener('click', event => {
+      if (event.target.closest('[data-action="prep-options"]')) root.querySelector('[data-role="setup-band"]')?.classList.toggle('cv-band-closed');
+      else if (!event.target.closest('[data-role="setup-band"], [data-action="setup-mode"], .cv-mirror')) root.querySelector('[data-role="setup-band"]:not([hidden])')?.classList.add('cv-band-closed');
+    });
+    mirrorSourceTypeCells();
+  }
+  const initializeFirmwareBeforeGuide = initializeFirmwareTab;
+  initializeFirmwareTab = function() { initializeFirmwareBeforeGuide(); initializeGuideLayout(); };
 
   initializeDeviceWorkflow();initializeFirmwareTab();syncFilter();renderLans();renderCameras();setTab('devices',false);restore(window.openai?.widgetState);
   if(moduleBridge)void initializeBackend();else root.hidden=false;

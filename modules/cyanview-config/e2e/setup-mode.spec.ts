@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator } from '@playwright/test';
+import { press } from './guide-controls.js';
 
 // Setup mode (Nov 21, 2026): while it is on, an RCP added to the list loses its LAN addresses, its WAN settings and
 // its cameras, over its base address. RCPs already in the list are cleared from a review. It is never saved.
@@ -43,7 +44,7 @@ test('Setup mode starts off, clears RCPs already here from a review, and is neve
   const f = await open(page, request);
   await expect(modeButton(f, 'off')).toHaveAttribute('aria-pressed', 'true');
   await expect(band(f)).toBeHidden();
-  await modeButton(f, 'on').click();
+  await press(modeButton(f, 'on'));
   await expect(modeButton(f, 'on')).toHaveAttribute('aria-pressed', 'true');
   await expect(band(f)).toBeVisible();
   await expect(band(f)).toContainText('Every RCP you add is cleared as soon as Hubble reaches it');
@@ -93,7 +94,7 @@ test('an RCP added while Setup mode is on is cleared over its base address, and 
   const f = await open(page, request);
   // Both leave the list, which deletes nothing on them, and come back by the address Hubble first reached them by.
   for (const id of [TRUCK, RIO]) { await row(f, id).locator('[data-action="remove-device"]').click(); await expect(row(f, id)).toHaveCount(0); }
-  await modeButton(f, 'on').click();
+  await press(modeButton(f, 'on'));
   const add = sheet(f).locator('[data-device-add]');
   await add.fill('10.20.101.203');
   await add.press('Enter');
@@ -115,7 +116,7 @@ test('an RCP added while Setup mode is on is cleared over its base address, and 
 test('with nothing ticked, an RCP added in Setup mode is left as it is', async ({ page, request }) => {
   const f = await open(page, request);
   await row(f, CART).locator('[data-action="remove-device"]').click();
-  await modeButton(f, 'on').click();
+  await press(modeButton(f, 'on'));
   for (const choice of ['lans', 'wan', 'cameras']) await band(f).locator('[data-setup-choice="' + choice + '"]').uncheck();
   await expect(band(f)).toContainText('Nothing is ticked');
   await expect(f.locator('[data-action="review-setup-clear"]')).toBeDisabled();
@@ -132,7 +133,7 @@ test('an RCP whose base address doesn’t answer is not cleared, and says why', 
   await row(f, CART).locator('[data-action="remove-device"]').click();
   // Its own address isn't on it, so the clear can only go through its LAN address, which it would delete.
   await request.post('/__simulate', { data: { editIp: { device: 4, rows: { protected: { IP: '10.192.9.9', Interface: 'LAN1', Type: 'Local', mask: '16', ReadOnly: true, NoDelete: true } } } } });
-  await modeButton(f, 'on').click();
+  await press(modeButton(f, 'on'));
   const add = sheet(f).locator('[data-device-add]');
   await add.fill('10.20.101.204');
   await add.press('Enter');

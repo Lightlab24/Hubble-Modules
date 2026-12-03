@@ -116,3 +116,116 @@
 #cyanview-design .cv-capture-file { display: grid; gap: 6px; padding-top: 14px; border-top: 1px solid var(--hubble-line, #212223); }
 #cyanview-design .cv-capture-file-value { min-height: 18px; color: var(--hubble-text, #dedede); font-size: var(--hubble-text-size, 13px); }
 #cyanview-design .cv-capture-file-value b { color: var(--hubble-text-strong, #f4f4f4); font-weight: 600; }
+
+/* ── The whole page to the guide (root class cv-guide-page) ── */
+#cyanview-design.cv-guide-page .hc-window { border: 0; border-radius: 0; background: var(--hubble-sheet, #111); }
+#cyanview-design.cv-guide-page .hc-main { background: var(--hubble-sheet, #111); }
+#cyanview-design.cv-guide-page .cv-guide-hidden, #cyanview-design.cv-guide-page .cv-mirrored { display: none !important; }
+#cyanview-design.cv-guide-page .cv-visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* Header: icon, name and line; the page-wide settings; status; Setup tour. */
+#cyanview-design.cv-guide-page .hc-module-header { position: relative; min-height: 72px; padding: 14px 20px; gap: 14px; display: flex; align-items: center; flex-wrap: nowrap; background: var(--hubble-bar, #151515); border-bottom: 1px solid var(--hubble-line, #292929); }
+#cyanview-design.cv-guide-page .cv-app-icon { order: 0; width: 27px; height: 27px; flex: none; margin-right: -8px; fill: none; stroke: var(--hubble-text-secondary, #b2b2b2); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+#cyanview-design.cv-guide-page .hc-module-title { order: 0; display: grid; grid-template-columns: auto auto; justify-content: start; align-items: center; column-gap: 8px; flex: none; }
+#cyanview-design.cv-guide-page .hc-module-title p { grid-column: 1 / -1; white-space: nowrap; }
+#cyanview-design.cv-guide-page .hc-module-title .cv-simulated-pill { padding: 2px 8px; gap: 5px; font-size: var(--hubble-text-size-small, 11px); line-height: 16px; }
+#cyanview-design.cv-guide-page .hc-module-title h1 { margin: 0; font-size: 16px; font-weight: 600; color: var(--hubble-text-strong, #f4f4f4); }
+#cyanview-design.cv-guide-page .hc-module-title p { margin: 3px 0 0; font-size: var(--hubble-text-size-small, 12px); color: var(--hubble-text-secondary, #b2b2b2); }
+#cyanview-design.cv-guide-page .hc-project-control { order: 1; }
+#cyanview-design.cv-guide-page .hc-master-control { order: 2; }
+#cyanview-design.cv-guide-page .hc-setup-mode-control { order: 3; margin-left: auto; position: relative; }
+#cyanview-design.cv-guide-page .hc-module-header > .hc-send-control:not(.hc-setup-mode-control):not(.hc-master-control):not(.hc-project-control) { order: 4; }
+
+#cyanview-design.cv-guide-page .hc-live { order: 6; flex: none; display: inline-flex; align-items: center; gap: 7px; padding-left: 14px; border-left: 1px solid var(--hubble-line-strong, #3b3b3b); font-size: 0; color: transparent; white-space: nowrap; }
+#cyanview-design.cv-guide-page .hc-live .hc-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--hc-green, #63bc9c); }
+#cyanview-design.cv-guide-page .hc-live .hc-live-label { display: inline; font-size: var(--hubble-text-size-small, 12px); color: var(--hubble-text-secondary, #b2b2b2); }
+#cyanview-design.cv-guide-page .cv-setup-tour-toggle { order: 7; flex: none; }
+#cyanview-design.cv-guide-page .hc-module-header > * { flex-shrink: 0; }
+/* In a narrow window the header has no room for another list, so the Project list sits under the name, where the
+   page's line was, its words level with the name's, and the header stays on one line. Send mode's segments say
+   what they are without their label. */
+@media (max-width: 1400px) {
+  #cyanview-design.cv-guide-page .hc-module-header:has(.hc-project-control:not([hidden])) .hc-module-title p { visibility: hidden; }
+  #cyanview-design.cv-guide-page .hc-project-control { position: absolute; left: 47px; top: 40px; margin: 0; }
+  #cyanview-design.cv-guide-page .hc-project-control > .hc-muted { display: none; }
+  #cyanview-design.cv-guide-page .hc-module-header .hc-project-control select { min-width: 0; max-width: 150px; min-height: 0; height: 22px; padding: 0 6px; border-color: transparent; background: transparent; font-size: var(--hubble-text-size-small, 12px); }
+  #cyanview-design.cv-guide-page .hc-module-header .hc-project-control select:hover { border-color: var(--hubble-line, #292929); background: var(--hubble-hover, #222); }
+  #cyanview-design.cv-guide-page .hc-module-header .hc-master-control select { min-width: 120px; }
+  #cyanview-design.cv-guide-page .hc-module-header > .hc-send-control:not(.hc-setup-mode-control, .hc-master-control, .hc-project-control) .cv-mirror .hubble-control-label { display: none; }
+}
+#cyanview-design.cv-guide-page .hc-send-control { display: inline-flex; align-items: center; gap: 8px; color: var(--hubble-text-secondary, #b2b2b2); font-size: var(--hubble-control-text-size, 11px); white-space: nowrap; }
+#cyanview-design.cv-guide-page .hc-module-header select { min-height: var(--hubble-control-height-row, 30px); min-width: 140px; }
+#cyanview-design.cv-guide-page .hc-module-header :is(.hc-button, .cv-setup-tour-toggle) { min-height: var(--hubble-control-height-row, 30px); }
+#cyanview-design.cv-guide-page .cv-prep-options { min-height: var(--hubble-control-height, 26px); padding: 0 5px; }
+/* Prep mode's choices: a panel floating under its switch while Prep mode is on, until closed. */
+#cyanview-design.cv-guide-page .hc-setup-band { position: fixed; top: 64px; right: 200px; z-index: 1300; display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 420px; box-sizing: border-box; padding: 14px 16px; border: 1px solid var(--hubble-line-strong, #2e2f30); border-radius: var(--hubble-radius-surface, 8px); background: var(--hubble-raised, #191a1b); box-shadow: var(--hubble-shadow-floating, 0 8px 24px rgb(0 0 0 / 32%)); color: var(--hubble-text, #dedede); font-size: var(--hubble-text-size-small, 12px); line-height: 1.5; }
+#cyanview-design.cv-guide-page .hc-setup-band.cv-band-closed, #cyanview-design.cv-guide-page .hc-setup-band[hidden] { display: none; }
+#cyanview-design.cv-guide-page .hc-setup-band strong { color: var(--hubble-text-strong, #f4f4f4); font-size: var(--hubble-text-size, 13px); }
+#cyanview-design.cv-guide-page .hc-setup-band .hc-setup-note { color: var(--hubble-text-secondary, #b2b2b2); }
+#cyanview-design.cv-guide-page .hc-setup-band .hc-right { display: none; }
+#cyanview-design.cv-guide-page .hc-setup-band .hc-setup-choice { display: flex; align-items: center; gap: 9px; }
+#cyanview-design.cv-guide-page .hc-setup-band button { align-self: flex-end; }
+/* Tabs: text, 18 px apart, a 2 px line under the open one. */
+#cyanview-design.cv-guide-page .hc-tabs { gap: 18px; padding: 0 20px; background: var(--hubble-bar, #151515); border-bottom: 1px solid var(--hubble-line, #292929); }
+#cyanview-design.cv-guide-page .hc-tab { padding: 9px 0 11px; color: var(--hubble-text-secondary, #b2b2b2); font-size: var(--hubble-text-size, 13px); border-bottom: 2px solid transparent; border-radius: 0; }
+#cyanview-design.cv-guide-page .hc-tab[aria-selected="true"] { color: var(--hubble-text-strong, #f4f4f4); border-bottom-color: var(--hubble-text-strong, #f4f4f4); font-weight: 500; }
+#cyanview-design.cv-guide-page .hc-tab-count { font-size: var(--hubble-control-text-size, 11px); background: var(--hubble-selected, #2a2b2c); color: var(--hubble-text-secondary, #b2b2b2); border-radius: 4px; padding: 1px 5px; }
+/* Each tab: its strip, then its work area edge to edge. */
+#cyanview-design.cv-guide-page .hc-panel { padding: 0; gap: 0; }
+#cyanview-design.cv-guide-page .hc-panel .hc-controller { border: 0; border-radius: 0; margin: 0; background: transparent; }
+#cyanview-design.cv-guide-page .hc-panel :is(.hc-controller-list, .hc-assignment-body, .hc-device-column) { gap: 0; padding: 0; }
+#cyanview-design.cv-guide-page .hc-panel .hc-sheet { border: 0; border-radius: 0; }
+#cyanview-design.cv-guide-page .hc-toolbar.cv-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 51px; margin: 0; padding: 9px 16px; background: var(--hubble-bar, #151515); border: 0; border-bottom: 1px solid var(--hubble-line, #292929); border-radius: 0; }
+#cyanview-design.cv-guide-page .hc-toolbar.cv-strip > .hc-toolbar-title { display: none; }
+#cyanview-design.cv-guide-page .hc-toolbar.cv-strip > .hc-right { margin-left: auto; }
+#cyanview-design.cv-guide-page .cv-strip :is(.hc-button, button.hc-danger, .hc-pending-toggle, [data-action="lan-columns"], [data-action="add-lan"], .hc-scan-bar button) { min-height: var(--hubble-control-height, 26px); padding: 0 9px; border: 1px solid var(--hubble-line-strong, #414141); border-radius: var(--hubble-radius-control, 7px); background: var(--hubble-raised, #222); color: var(--hubble-text, #dedede); font: var(--hubble-control-text-size, 11px) var(--hubble-font, system-ui); }
+#cyanview-design.cv-guide-page .cv-strip button.hc-danger { color: var(--hc-red, #e5766a); }
+#cyanview-design.cv-guide-page .cv-strip .hc-primary:not(.hc-pending-quick) { min-height: var(--hubble-control-height, 26px); padding: 0 9px; border: 1px solid var(--hubble-line-strong, #414141); border-radius: var(--hubble-radius-control, 7px); background: var(--hubble-raised, #222); color: var(--hubble-text, #dedede); font: var(--hubble-control-text-size, 11px) var(--hubble-font, system-ui); }
+#cyanview-design.cv-guide-page .cv-strip .hc-pending-quick, #cyanview-design.cv-guide-page .cv-strip [data-action="fw-install"], #cyanview-design.cv-guide-page .cv-strip [data-action="new-project"] { min-height: var(--hubble-control-height-row, 30px); padding: 0 12px; border: 1px solid var(--hubble-text, #dedede); border-radius: var(--hubble-radius-control, 7px); background: var(--hubble-text, #dedede); color: var(--hubble-sheet, #111); font: 550 var(--hubble-text-size, 13px) var(--hubble-font, system-ui); }
+#cyanview-design.cv-guide-page .cv-strip .hc-pending-toggle .hc-pending-dot, #cyanview-design.cv-guide-page .cv-strip .hc-pending-toggle > svg { display: none; }
+#cyanview-design.cv-guide-page .cv-strip .hc-pending-toggle .hc-pending-count { order: 2; min-width: 20px; padding: 0 6px; border-radius: var(--hubble-radius-control, 7px); background: var(--hubble-selected, #2a2b2c); color: var(--hubble-text-secondary, #b2b2b2); text-align: center; }
+#cyanview-design.cv-guide-page .cv-strip .hc-pending-toggle[data-pending="true"] .hc-pending-count { color: var(--hc-amber, #e9b44c); }
+#cyanview-design.cv-guide-page .cv-strip .hc-pending-toggle[aria-expanded="true"] { background: var(--hubble-selected, #2a2b2c); }
+#cyanview-design.cv-guide-page .hc-mode-note, #cyanview-design.cv-guide-page .hc-panel-foot { display: none; }
+#cyanview-design.cv-guide-page .cv-file-name { display: inline-block; width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--hubble-text-secondary, #b2b2b2); font-size: var(--hubble-control-text-size, 11px); }
+#cyanview-design.cv-guide-page [data-role="fw-messages"]:not(:empty) { position: absolute; right: 16px; top: 140px; z-index: 30; width: 360px; padding: 10px 12px; border: 1px solid var(--hubble-line-strong, #2e2f30); border-radius: var(--hubble-radius-surface, 8px); background: var(--hubble-raised, #191a1b); box-shadow: var(--hubble-shadow-floating, 0 8px 24px rgb(0 0 0 / 32%)); }
+/* Plain selects, which open Hubble's list. */
+#cyanview-design.cv-guide-page select:not(.hc-cell-input):not([multiple]) { box-sizing: border-box; min-height: var(--hubble-control-height, 26px); max-width: 100%; padding: 0 8px; border: 1px solid var(--hubble-line-strong, #2e2f30); border-radius: var(--hubble-radius-control, 7px); background: var(--hubble-bar, #0e0f10); color: var(--hubble-text, #dedede); font: var(--hubble-control-text-size, 11px) var(--hubble-font, system-ui); }
+#cyanview-design.cv-guide-page .hc-module-header select { min-height: var(--hubble-control-height-row, 30px); }
+/* Every true/false is Hubble's checkmark. The REMI Matrix's circles keep their own mark. */
+#cyanview-design.cv-guide-page input[type=checkbox]:where(:not(.hubble-control *)) { appearance: none; -webkit-appearance: none; box-sizing: border-box; display: inline-grid; place-items: center; width: 20px; height: 20px; margin: 0; flex: none; border: 1.5px solid var(--hubble-ring, #6b6b72); border-radius: 50%; background: transparent; color: white; vertical-align: middle; accent-color: auto; cursor: pointer; }
+#cyanview-design.cv-guide-page input[type=checkbox]:where(:not(.hubble-control *)):checked { border-color: var(--hubble-on, #10a37f); background: var(--hubble-on, #10a37f); }
+#cyanview-design.cv-guide-page input[type=checkbox]:where(:not(.hubble-control *)):checked::before { box-sizing: border-box; width: 8px; height: 4.5px; border: solid currentColor; border-width: 0 0 1.5px 1.5px; border-radius: 0 0 0 1px; transform: translateY(-1px) rotate(-45deg); content: ''; }
+#cyanview-design.cv-guide-page input[type=checkbox]:where(:not(.hubble-control *)):disabled { opacity: .5; cursor: default; }
+#cyanview-design.cv-guide-page .hc-grid button.hubble-spreadsheet-checkbox { box-sizing: border-box; display: grid; place-items: center; width: 20px; height: 20px; min-width: 20px; padding: 0; border: 1.5px solid var(--hubble-ring, #6b6b72); border-radius: 50%; background: transparent; color: white; }
+#cyanview-design.cv-guide-page .hc-grid button.hubble-spreadsheet-checkbox[aria-checked='true'] { border-color: var(--hubble-on, #10a37f); background: var(--hubble-on, #10a37f); }
+#cyanview-design.cv-guide-page .hc-grid button.hubble-spreadsheet-checkbox[aria-checked='true']::before { box-sizing: border-box; width: 8px; height: 4.5px; border: solid currentColor; border-width: 0 0 1.5px 1.5px; border-radius: 0 0 0 1px; transform: translateY(-1px) rotate(-45deg); content: ''; }
+#cyanview-design.cv-guide-page .hc-grid td[data-column^="remi:"] button.hubble-spreadsheet-checkbox { border: 1.5px solid light-dark(#8a8a90, #73737a); background: transparent; }
+#cyanview-design.cv-guide-page .hc-grid td[data-column^="remi:"] button.hubble-spreadsheet-checkbox[aria-checked='true'] { border-color: #2f6bff; background: #2f6bff; }
+#cyanview-design.cv-guide-page .hc-grid td[data-column^="remi:"] button.hubble-spreadsheet-checkbox::before { content: none; }
+/* Pending sends: a list that floats under the strip when asked for. */
+#cyanview-design.cv-guide-page .hc-pending-sends { background: var(--hubble-raised, #191a1b); border: 1px solid var(--hubble-line-strong, #2e2f30); border-radius: var(--hubble-radius-surface, 8px); box-shadow: var(--hubble-shadow-floating, 0 8px 24px rgb(0 0 0 / 32%)); }
+#cyanview-design.cv-guide-page .hc-pending-sends .hc-pending-actions button { min-height: var(--hubble-control-height, 26px); padding: 0 9px; border: 1px solid var(--hubble-line-strong, #414141); border-radius: var(--hubble-radius-control, 7px); background: var(--hubble-bar, #151515); color: var(--hubble-text, #dedede); font-size: var(--hubble-control-text-size, 11px); }
+#cyanview-design.cv-guide-page .hc-pending-sends .hc-pending-actions button.hc-primary:not(:disabled) { background: var(--hubble-text, #dedede); border-color: var(--hubble-text, #dedede); color: var(--hubble-sheet, #111); }
+/* Dialogs take Hubble's card. */
+#cyanview-design.cv-guide-page .hc-modal { border: 1px solid var(--hubble-line-strong, #555); border-radius: var(--hubble-radius-surface, 8px); background: var(--hubble-raised, #222); box-shadow: var(--hubble-shadow-floating, 0 12px 32px rgb(0 0 0 / 55%)); }
+#cyanview-design.cv-guide-page .hc-modal-head h3 { font-size: var(--hubble-text-size, 13px); font-weight: 700; color: var(--hubble-text-strong, #f4f4f4); }
+#cyanview-design.cv-guide-page .hc-modal-head p { font-size: var(--hubble-text-size-small, 12px); color: var(--hubble-text-secondary, #b2b2b2); }
+#cyanview-design.cv-guide-page .hc-modal-foot button { min-height: var(--hubble-control-height-row, 30px); padding: 0 12px; border-radius: 6px; font: 600 var(--hubble-text-size-small, 12px) var(--hubble-font, system-ui); }
+#cyanview-design.cv-guide-page .hc-modal-foot .hc-button { border: 1px solid var(--hubble-line-strong, #3b3b3b); background: var(--hubble-raised, #222); color: var(--hubble-text, #dedede); }
+#cyanview-design.cv-guide-page .hc-modal-foot .hc-primary { border: 1px solid var(--hubble-text, #e5e5e5); background: var(--hubble-text, #e5e5e5); color: var(--hubble-sheet, #111); }
+/* Footer: what was saved at the left, a quiet note at the right. */
+#cyanview-design.cv-guide-page .hc-global-foot { min-height: 34px; padding: 8px 16px; background: var(--hubble-bar, #151515); border-top: 1px solid var(--hubble-line, #3b3b3b); color: var(--hubble-text-secondary, #b2b2b2); font-size: var(--hubble-control-text-size, 11px); }
+/* Defaults and Projects: their forms fill the work area with room around them. */
+#cyanview-design.cv-guide-page :is(#hc-defaults, #hc-projects) > .hc-defaults { padding: 18px 20px 24px; }
+#cyanview-design.cv-guide-page .hc-defaults-intro { color: var(--hubble-text-secondary, #b2b2b2); font-size: var(--hubble-text-size-small, 12px); }
+#cyanview-design.cv-guide-page .hc-defaults :is(.hc-input, input:not([type=checkbox]):not(.hc-cell-input)) { min-height: var(--hubble-control-height-field, 34px); border: 1px solid var(--hubble-line-strong, #2e2f30); border-radius: var(--hubble-radius-control, 7px); background: var(--hubble-sheet, #060606); color: var(--hubble-text, #dedede); font-size: var(--hubble-text-size, 13px); }
+/* Lists drawn as plain tables (Firmware) read as sheets. */
+#cyanview-design.cv-guide-page .hc-results-table th { height: 33px; padding: 0 12px; background: var(--hubble-sheet-header, #121212); color: var(--hubble-text, #dedede); font-size: var(--hubble-text-size, 13px); font-weight: 500; border-bottom: 1px solid var(--hubble-sheet-line, #212223); }
+#cyanview-design.cv-guide-page .hc-results-table td { height: 36px; padding: 0 12px; font-size: var(--hubble-text-size, 13px); border-bottom: 1px solid var(--hubble-sheet-line, #212223); }
+#cyanview-design.cv-guide-page .hc-results-table tr.cv-empty-row td { height: auto; border: 0; padding: 48px 20px; }
+#cyanview-design .cv-empty-card { max-width: 460px; margin: auto; padding: 28px; border: 1px dashed var(--hubble-line-strong, #414141); border-radius: var(--hubble-radius-surface, 8px); text-align: center; color: var(--hubble-text-secondary, #999); background: var(--hubble-bar, #171717); font-size: var(--hubble-text-size, 13px); line-height: 1.5; }
+#cyanview-design .cv-empty-card h2 { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: var(--hubble-text, #dedede); }
+#cyanview-design .cv-empty-card p { margin: 0; }
+
+/* Source type as Hubble's segmented control in a cell (module-controls-cell-v1). */
+#cyanview-design .cv-cell-mirror { display: inline-flex; align-items: center; max-width: 100%; vertical-align: middle; }

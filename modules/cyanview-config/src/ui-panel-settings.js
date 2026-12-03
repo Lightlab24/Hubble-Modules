@@ -49,7 +49,7 @@
     return seen.size > 1;
   }
   const panelStatusRows = [
-    { id: '__status', label: 'Status', text: d => d.online === false || panelLive[d.id]?.reachable === false ? 'Offline' : 'Online', status: true },
+    { id: '__status', label: 'Status', text: d => d.online == null ? connectionText(d.online) : d.online === false || panelLive[d.id]?.reachable === false ? 'Offline' : 'Online', status: true },
     { id: '__firmware', label: 'Firmware', text: d => panelLive[d.id]?.version ?? (panelTopicsOf(d.id) ? 'Unknown' : 'Not reported yet'), copyable: true },
     { id: '__joystick', label: 'Iris Joystick', text: d => panelLive[d.id]?.joystickVersion ? 'Connected' : panelTopicsOf(d.id) ? 'None' : '—' },
   ];
@@ -66,7 +66,7 @@
     const offline = d.online === false || panelLive[d.id]?.reachable === false;
     if (row.status) {
       const text = row.status.text(d);
-      const inner = row.status.status ? '<span class="hc-status ' + (text === 'Online' ? 'hc-online' : 'hc-offline') + '"><span class="hc-dot"></span>' + esc(text) + '</span>' : '<span' + (row.status.copyable ? ' class="hubble-copyable"' : '') + '>' + esc(text) + '</span>';
+      const inner = row.status.status ? '<span class="hc-status ' + (text === 'Online' ? 'hc-online' : text === 'Offline' ? 'hc-offline' : 'hc-unchecked') + '"><span class="hc-dot"></span>' + esc(text) + '</span>' : '<span' + (row.status.copyable ? ' class="hubble-copyable"' : '') + '>' + esc(text) + '</span>';
       return '<td class="cv-panel-ro' + (offline ? ' cv-panel-offline' : '') + '" aria-readonly="true"' + attributes + '>' + inner + '</td>';
     }
     const def = row.def, cell = panelValue(def, d.id);
@@ -476,6 +476,15 @@
     if (panels && !moduleBridge?.preview) { panelLive = panels; settlePanelDrafts(); redrawPanelSettings(); schedulePendingSends(); }
     const count = root.querySelector('[data-role="panel-tab-count"]');
     if (count) count.textContent = String(panelRcps().length);
+    return result;
+  };
+  // Each RCP's Status row follows the page's own connection marks as the worker reports them.
+  let panelConnections = '';
+  const syncConnectionsBeforePanel = syncConnections;
+  syncConnections = function(...args) {
+    const result = syncConnectionsBeforePanel(...args);
+    const now = panelRcps().map(d => d.id + ':' + d.online).join(' ');
+    if (now !== panelConnections) { panelConnections = now; redrawPanelSettings(); }
     return result;
   };
   const initializeFirmwareBeforePanel = initializeFirmwareTab;
