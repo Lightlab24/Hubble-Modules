@@ -56,6 +56,11 @@ it.each([
           features: features.filter((item) => item !== feature),
         }),
       ).toContain(feature);
+    // The Router page fills the window rather than stopping at a fixed height.
+    expect(manifest.pages?.find((page) => page.id === "routing")?.layout).toBe(
+      "full-page",
+    );
+    expect(features).toContain("module-custom-pages-full-page-v1");
     // The sidebar's Open in its own window › offers Patch, Spreadsheet and (Ross) Salvos.
     const routerSection = manifest.pages?.find((page) => page.id === "routing")
       ?.sections[0];

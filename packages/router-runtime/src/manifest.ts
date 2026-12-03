@@ -246,6 +246,8 @@ export function withRouterInterface(
           "module-pages-v1",
           ...(icon ? ["module-page-icons-v1"] : []),
           "module-custom-pages-v1",
+          // The Router page fills the window.
+          "module-custom-pages-full-page-v1",
           "module-page-windows-v1",
           "module-spreadsheet-controls-v1",
           "module-spreadsheet-extended-editing-v1",
@@ -307,6 +309,9 @@ export function withRouterInterface(
         label: "Router",
         ...(icon ? { icon } : {}),
         navigation: { replaces: "router" },
+        // The Router page fills the window, however tall it is, rather than stopping at a fixed
+        // height (user, Dec 3 2026). Every Hubble from 2.0.18 has module-custom-pages-full-page-v1.
+        layout: "full-page",
         sections: [
           {
             type: "custom",
