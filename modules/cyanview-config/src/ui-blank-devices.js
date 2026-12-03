@@ -65,7 +65,7 @@
         case 'remove': return cell(column, '<button type="button" class="hc-row-remove-button" data-action="remove-blank-device" data-id="' + id + '" aria-label="' + esc('Remove ' + blank.name + ' from this list') + '" data-tip="' + esc('Remove ' + blank.name + '. It isn’t here yet, so nothing is deleted anywhere.') + '">' + icon('trash-2') + '</button>');
         case 'type': return cell(column, quiet(blank.kind));
         case 'serial': return cell(column, '<span class="hc-mono hc-muted">—</span>');
-        // A box said to be at an address that hasn't answered there yet reads Not answering (0.5.3).
+        // A box said to be at an address that hasn't answered there yet reads Not answering (0.5.4).
         case 'status': return cell(column, blank.expect ? '<span class="hc-blank-status" title="' + esc('Nothing answers at ' + blank.expect + ' yet. ' + blank.name + ' takes that box over when Refresh all or Discover finds it.') + '">Not answering</span>' : '<span class="hc-blank-status">Not here yet</span>');
         // Typing the real controller's address here makes it this device. One that doesn't answer yet is kept, greyed.
         case 'base': return cell(column, input('base', blank.expect ?? '', 'IP address of the real ' + (kindSingular[blank.kind] ?? blank.kind), ' placeholder="Type its IP"' + (blank.expect ? ' data-blank-expect' : '') + (deviceAddBusy ? ' disabled' : '')));
@@ -158,7 +158,7 @@
     if (known) { toast(address + ' is already in the list as ' + known.name + '.'); renderLans(); return; }
     const other = blankDeviceList().find(item => item !== blank && item.expect === address);
     if (other) { toast(other.name + ' is already waiting for the box at ' + address + '.'); renderLans(); return; }
-    // The address is kept at once, so the row shows it while Hubble looks, and stays if nothing answers yet (0.5.3).
+    // The address is kept at once, so the row shows it while Hubble looks, and stays if nothing answers yet (0.5.4).
     const had = blank.expect;
     blank.expect = address;
     blankKnown = true;
@@ -177,7 +177,7 @@
       // A box that answers as something else is not the one expected there.
       if (!candidate) { if (had) blank.expect = had; else delete blank.expect; remember(); }
     } catch (error) {
-      // Nothing answers there yet: the address waits on the row for the box (0.5.3).
+      // Nothing answers there yet: the address waits on the row for the box (0.5.4).
       note = 'Nothing answers at ' + address + ' yet. ' + blank.name + ' takes that box over when Refresh all or Discover finds it.';
     }
     deviceAddBusy = false;
@@ -235,7 +235,7 @@
     remember();
     // The LAN IP goes in as an address change, which waits in Pending sends like any other.
     if (blank.lan && plainAddress(deviceNetwork(d).lan[0]?.planned) !== plainAddress(blank.lan)) commitDeviceCellBeforeBlank(d.id, 'lan1', blank.lan);
-    // Cameras that stayed on a device that is here until this one arrived move to it now (0.5.3).
+    // Cameras that stayed on a device that is here until this one arrived move to it now (0.5.4).
     const moving = movingCameras(blank.id);
     for (const camera of moving) delete camera.moveTo;
     if (waiting.length || moving.length) editCameraRoutes([...waiting, ...moving].map(camera => ({ rowId: camera.id, columnId: 'source', value: d.id })), new Map(cameras.map(camera => [camera.id, camera])), true);

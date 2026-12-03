@@ -47,7 +47,7 @@ test('Devices is one sheet with a row per controller, and its groups and sort ar
   for (const label of ['Name', 'Type', 'Serial', 'Status', 'Base IP', 'LAN IP settings', 'WAN settings', 'Connected on', 'Cameras', 'Sync']) expect(await head()).toContain(label);
   await expect(row(f, RIO).locator('[data-device-column="base"]')).toHaveText('10.192.1.10');
   await expect(row(f, RIO).locator('[data-device-column="connected"]')).toHaveText('Base');
-  // The Cameras column names the one camera a device carries, or counts them (0.5.3).
+  // The Cameras column names the one camera a device carries, or counts them (0.5.4).
   await expect(row(f, RIO).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('1 · Wide');
   // The sheet is the only view: no Sheet/Details switch, no per-device cards and no finder card.
   await expect(f.locator('[data-device-view]')).toHaveCount(0);

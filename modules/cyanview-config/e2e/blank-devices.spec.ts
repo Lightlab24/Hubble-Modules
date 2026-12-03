@@ -404,7 +404,7 @@ test('a blank RCP, RIO or Gateway is added from the New device row, with the nex
   const list = f.getByRole('listbox', { name: 'Add a device that isn’t here yet' });
   await expect(list.getByRole('option')).toHaveText(['Not here yet…', 'RCP', 'RIO', 'Gateway']);
   await list.getByRole('option', { name: 'RCP', exact: true }).click();
-  // A dialog asks which camera it is for (0.5.3). The rig's one camera is on its RIO, so none is picked. The rig already
+  // A dialog asks which camera it is for (0.5.4). The rig's one camera is on its RIO, so none is picked. The rig already
   // has two RCPs, so this is RCP 3, and its name can be typed over there.
   const dialog = f.getByRole('dialog', { name: 'Add an RCP that isn’t here yet' });
   await expect(dialog.getByRole('button', { name: 'For camera' })).toHaveText('No camera yet');
@@ -487,7 +487,7 @@ async function showMatrix(f: FrameLocator) {
 async function addBlank(f: FrameLocator, page: Page, kind: 'RCP' | 'RIO' | 'Gateway', name: string) {
   await f.getByRole('button', { name: 'Add a device that isn’t here yet', exact: true }).click();
   await f.getByRole('listbox', { name: 'Add a device that isn’t here yet' }).getByRole('option', { name: kind, exact: true }).click();
-  // Not here yet asks which camera it is for (0.5.3); these are added with none and named in the dialog.
+  // Not here yet asks which camera it is for (0.5.4); these are added with none and named in the dialog.
   const dialog = f.getByRole('dialog', { name: /that isn’t here yet$/ });
   await dialog.getByRole('button', { name: 'For camera', exact: true }).click();
   await f.getByRole('listbox', { name: 'For camera' }).getByRole('option', { name: 'No camera yet' }).click();

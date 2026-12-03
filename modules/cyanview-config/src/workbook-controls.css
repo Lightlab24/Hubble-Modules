@@ -610,7 +610,7 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
   #cyanview-design .hc-project-control .hc-dropdown:hover, #cyanview-design .hc-project-control .hc-dropdown[aria-expanded="true"] { border-color: var(--hc-line); background: var(--hc-hover); }
 }
 
-/* A device that isn't here yet, for the camera it serves (0.5.3, ui-prep-assign.js). */
+/* A device that isn't here yet, for the camera it serves (0.5.4, ui-prep-assign.js). */
 /* A list opened inside a dialog opens over it: the veil is 1400. */
 #cyanview-design .hc-dropdown-menu { z-index: 1500; }
 #cyanview-design .hc-modal.hc-blank-add-modal { width: min(600px, 100%); }

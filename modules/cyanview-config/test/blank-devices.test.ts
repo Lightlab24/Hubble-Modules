@@ -47,7 +47,7 @@ test('a blank device that is not one is refused', () => {
 });
 
 test('the address a blank device’s box is expected at is kept with it, and one that is not an address is refused', async () => {
-  // 0.5.3: typed before the box answers there, so the box can take the device over once it does.
+  // 0.5.4: typed before the box answers there, so the box can take the device over once it does.
   const waiting = { ...blank, expect: '10.192.90.153' };
   assert.deepEqual(validatePlan({ ...empty(), blankDevices: [waiting] }).blankDevices, [waiting]);
   assert.deepEqual(validatePlan({ ...empty(), blankDevices: [{ ...blank, expect: '' }] }).blankDevices, [blank], 'An empty one is left out');

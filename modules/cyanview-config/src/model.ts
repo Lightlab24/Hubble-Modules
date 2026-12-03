@@ -17,7 +17,7 @@ export type RecordValue = Record<string, any>;
  * blankDevices: RCPs and RIOs planned for a show before the equipment is there. Each has a kind, a number, a name
  * and the LAN IP it will get, and no serial or address. Only the page uses them: nothing here connects to one, and a
  * camera waiting on one is kept with the cameras that have no controller. A real controller takes one over later.
- * One may also hold `expect`, the address its box was said to be at before it answered (0.5.3), so the box can take it
+ * One may also hold `expect`, the address its box was said to be at before it answered (0.5.4), so the box can take it
  * over as soon as it is found there.
  * aliases: the controller each blank device became, by the blank device's id. A key set up on a blank device keeps
  * that id, so this is how it finds the controller afterwards.

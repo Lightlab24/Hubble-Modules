@@ -1,6 +1,6 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
 
-// A device that isn't here yet, for the camera it serves (0.5.3). In Prep mode, Not here yet asks which camera the RIO or
+// A device that isn't here yet, for the camera it serves (0.5.4). In Prep mode, Not here yet asks which camera the RIO or
 // RCP is for and takes its number, name and LAN IP from Defaults; the Cameras column on Devices picks cameras for a
 // device afterwards; a box's IP typed before it answers is kept and taken over once it does. All with real clicks and
 // keys on the preview's simulated controllers.
