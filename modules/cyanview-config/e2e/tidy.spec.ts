@@ -78,8 +78,12 @@ test('the camera count on a controller adds rows there, and Clear all cameras as
   await expect(card.locator('.hc-sheet-tabs, [data-camera-sheets], .hc-controller-bottom')).toHaveCount(0);
   await expect(card.getByRole('tab')).toHaveCount(0);
   await card.getByRole('button', { name: 'Clear all cameras' }).click();
-  const dialog = f.getByRole('dialog', { name: 'Clear all cameras on Master RCP' });
+  // The same question as Clear all on the Devices row: nothing here was set up outside Hubble, so All cameras.
+  const dialog = f.getByRole('dialog', { name: 'Clear cameras on Master RCP' });
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('radio', { name: /^All cameras, yours too/ })).toBeChecked();
+  await expect(dialog.locator('.hc-device-clear-list')).toContainText('Cameras 7 and 8 · yours');
+  await expect(dialog.locator('[data-clear-device-confirm]')).toHaveText('Clear 2 cameras');
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   // The REMI panel opens from its own button now that there's no Add camera menu.

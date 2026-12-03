@@ -274,7 +274,7 @@ export function createInstance(context: ModuleContext, options: ServiceOptions =
         case 'send': return send(input, signal);
         // Setup mode: an RCP's LAN addresses deleted and its WAN left Static with nothing set, over its base address.
         case 'clear-network': {
-          const began = performance.now(), result = await watched('setup-clear', 'Clearing an RCP for setup', signal, () => service.clearNetwork({ device: String(input.device ?? ''), lans: input.lans !== false, wan: input.wan !== false }, signal));
+          const began = performance.now(), result = await watched('setup-clear', 'Clearing an RCP or Gateway for setup', signal, () => service.clearNetwork({ device: String(input.device ?? ''), lans: input.lans !== false, wan: input.wan !== false }, signal));
           context.log({ level: 'info', stage: 'setup-clear', message: 'Cleared ' + String(result.device) + ' for setup in ' + Math.round(performance.now() - began) + ' ms: ' + result.deleted + (result.deleted === 1 ? ' LAN address' : ' LAN addresses') + ' deleted' + (result.wan ? ', WAN set to Static with no address' : '') });
           await followSaved(signal);
           return bounded(result);

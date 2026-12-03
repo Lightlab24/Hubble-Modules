@@ -184,7 +184,7 @@
   function deviceCamerasMarkup(d) {
     const count = deviceCameraCount(d);
     if (!count) return '<span class="hc-device-camera-count">0</span>';
-    return '<span class="hc-device-camera-count">' + count + '</span><button type="button" class="hc-clear-cameras" data-action="clear-device-cameras" data-id="' + esc(d.id) + '" aria-label="Clear all cameras on ' + esc(d.name) + '" title="Deletes every camera configuration on ' + esc(d.name) + ', after you confirm"' + (deviceBusy(d.id) || sendsRunning > 0 ? ' disabled' : '') + '>' + icon('eraser') + 'Clear all</button>';
+    return '<span class="hc-device-camera-count">' + count + '</span><button type="button" class="hc-clear-cameras" data-action="clear-device-cameras" data-id="' + esc(d.id) + '" aria-label="Clear all cameras on ' + esc(d.name) + '" title="Clears cameras on ' + esc(d.name) + ', after you choose which"' + (deviceBusy(d.id) || sendsRunning > 0 ? ' disabled' : '') + '>' + icon('eraser') + 'Clear all</button>';
   }
   const foundDevices = () => results.filter(candidate => !devices.some(d => d.serial === candidate.serial));
   function deviceSheetFocus() {
@@ -444,36 +444,99 @@
     } finally { for (const other of kept) selectedResults.add(other); renderResults(); }
   }
 
-  // Everything on one controller goes at once, after a confirmation, over one connection. A camera
-  // that lives on another controller stays there and only its copy here is removed.
+  // Clear on a controller asks what to clear (Dec 3, 2026). The single "Clear all" before it took the cameras of yours
+  // that were only waiting to be sent to the controller out of Camera Configuration without saying so, which emptied a
+  // project of the cameras set to its Master RCP. What is on a controller, as the dialog lists it: cameras not set up by
+  // Hubble, copies of your cameras, and your own cameras, sent there or waiting to be.
+  function deviceClearGroups(id) {
+    const rows = cameras.filter(camera => camera.device === id && !movesInFlight.has(camera));
+    const outside = rows.filter(camera => camera.foreign), copies = rows.filter(camera => !camera.foreign && importedCamera(camera));
+    const own = rows.filter(camera => !camera.foreign && !importedCamera(camera)), unsent = own.filter(camera => !camera.elementKey && !camera.createState);
+    return { rows, outside, copies, own, unsent, sent: own.filter(camera => !unsent.includes(camera)) };
+  }
+  // Camera 3, Cameras 2 and 5, Cameras 2–9, Cameras 2–6 and 9: runs of three or more numbers read as a range.
+  function cameraNumbersLabel(rows) {
+    const numbers = [...new Set(rows.map(camera => String(camera.number ?? '').trim()).filter(Boolean))];
+    if (!numbers.length) return rows.length === 1 ? 'One camera' : rows.length + ' cameras';
+    const whole = numbers.filter(value => /^\d+$/.test(value)).map(Number).sort((a, b) => a - b), other = numbers.filter(value => !/^\d+$/.test(value)), parts = [];
+    for (let index = 0; index < whole.length;) {
+      let last = index;
+      while (last + 1 < whole.length && whole[last + 1] === whole[last] + 1) last++;
+      if (last - index >= 2) parts.push(whole[index] + '–' + whole[last]);
+      else for (let at = index; at <= last; at++) parts.push(String(whole[at]));
+      index = last + 1;
+    }
+    parts.push(...other);
+    const single = parts.length === 1 && !parts[0].includes('–');
+    return (single ? 'Camera ' : 'Cameras ') + (parts.length === 1 ? parts[0] : parts.slice(0, -1).join(', ') + ' and ' + parts.at(-1));
+  }
+  let deviceClearId = '';
   function reviewDeviceClear(id) {
     const d = device(id);
     if (!d) return;
-    const rows = cameras.filter(camera => camera.device === id), copies = rows.filter(importedCamera).length;
-    const shared = rows.filter(camera => !importedCamera(camera) && Object.keys(actualRoute(camera).links).length).length;
-    const lines = ['<div class="hc-change-item"><div><strong>Deletes all ' + rows.length + (rows.length === 1 ? ' camera configuration' : ' camera configurations') + ' from ' + esc(d.name) + '</strong></div><small>This goes to the controller as soon as you confirm. It can’t be undone from Hubble.</small></div>'];
-    if (copies) lines.push('<div class="hc-change-item"><small>' + copies + (copies === 1 ? ' is a copy' : ' are copies') + ' of a camera set up on another controller. Those cameras stay where they are, and only the ' + (copies === 1 ? 'copy' : 'copies') + ' on ' + esc(d.name) + (copies === 1 ? ' is' : ' are') + ' removed.</small></div>');
-    if (shared) lines.push('<div class="hc-change-item"><small>' + shared + (shared === 1 ? ' camera' : ' cameras') + ' set up here ' + (shared === 1 ? 'is' : 'are') + ' also on other RCPs, and ' + (shared === 1 ? 'comes' : 'come') + ' off those too.</small></div>');
-    if (d.online === false) lines.push('<div class="hc-change-item"><small class="hc-error-text">' + esc(d.name) + ' reads Offline, so this will probably fail and change nothing.</small></div>');
-    $('modal-layer').innerHTML = '<section class="hc-modal" role="dialog" aria-modal="true" aria-label="Clear all cameras on ' + esc(d.name) + '"><div class="hc-modal-head"><div><h3>Clear all cameras on ' + esc(d.name) + '?</h3><p>' + esc(d.serial + ' · ' + (d.address || d.base)) + '</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
-      '<div class="hc-modal-body">' + lines.join('') + '</div><div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Cancel</button><button class="hc-danger hc-danger-solid" data-clear-device-confirm="' + esc(id) + '">Delete ' + rows.length + (rows.length === 1 ? ' camera' : ' cameras') + '</button></div></section>';
+    deviceClearId = id;
+    const { rows, outside, copies, own, unsent } = deviceClearGroups(id), name = esc(d.name), master = masterController()?.id === id;
+    const shared = own.filter(camera => Object.keys(actualRoute(camera).links).length);
+    const pick = outside.length ? 'outside' : 'all';
+    const choice = (value, title, text, off) => '<label class="hc-project-choice"><input type="radio" name="hc-device-clear" value="' + value + '"' + (value === pick ? ' checked' : '') + (off ? ' disabled' : '') + '><span><b>' + title + '</b><span>' + text + '</span></span></label>';
+    // Every row is there whichever is chosen, and only the words on its right change, so choosing moves nothing.
+    const row = (what, where, fate) => '<div><span><b>' + what + '</b> · ' + where + '</span><span data-clear-fate="' + fate + '"></span></div>';
+    const one = copies.length === 1 ? sourceRowOf(copies[0]) : null, from = [...new Set(copies.map(copy => sourceRowOf(copy)?.device).filter(Boolean))];
+    const list = [
+      ...(outside.length ? [row(outside.length + ' not set up by Hubble', 'on ' + name, 'outside')] : []),
+      ...(copies.length ? [row(copies.length === 1 ? 'Camera ' + esc(copies[0].number) + '’s copy' : copies.length + ' copies of your cameras', from.length === 1 ? 'from ' + esc(controllerName(from[0])) : 'from other controllers', 'copies')] : []),
+      ...(own.length ? [row(esc(cameraNumbersLabel(own)), 'yours' + (unsent.length === own.length ? ', waiting to be sent' + (master && own.every(camera => camera.followMaster === true) ? ' to the Master' : '') : ''), 'own')] : [])];
+    const notes = ['What is deleted from ' + name + ' goes as soon as you confirm and can’t be undone from Hubble.'];
+    if (shared.length) notes.push('With All cameras, ' + esc(cameraNumbersLabel(shared)) + ' also ' + (shared.length === 1 ? 'comes' : 'come') + ' off the other RCPs ' + (shared.length === 1 ? 'it is' : 'they are') + ' on.');
+    if (d.online === false) notes.push('<span class="hc-error-text">' + name + ' reads Offline, so this will probably fail and change nothing.</span>');
+    $('modal-layer').innerHTML = '<section class="hc-modal hc-device-clear" role="dialog" aria-modal="true" aria-label="Clear cameras on ' + name + '" data-copy-source="' + (one ? esc(controllerName(one.device)) : '') + '" data-copy-number="' + (one ? esc(one.number) : '') + '"><div class="hc-modal-head"><div><h3>Clear cameras on ' + name + '?</h3><p>' + esc(d.serial + ' · ' + (d.address || d.base)) + (master ? ' · Master RCP' : '') + '</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
+      '<div class="hc-modal-body"><div class="hc-device-clear-what" role="radiogroup" aria-label="What to clear">What to clear<div class="hc-project-choices">' +
+      choice('outside', 'Only cameras not set up by Hubble', outside.length ? outside.length + (outside.length === 1 ? ' camera' : ' cameras') + ' on ' + name + ' that ' + (outside.length === 1 ? 'isn’t' : 'aren’t') + ' in Camera Configuration. Your cameras stay.' : 'There are none on ' + name + '.', !outside.length) +
+      choice('all', 'All cameras, yours too', 'Everything on ' + name + ', and your cameras on it come out of Camera Configuration as well.', !rows.length) +
+      '</div></div>' + (list.length ? '<div class="hc-device-clear-list">' + list.join('') + '</div>' : '') + notes.map(note => '<p class="hc-device-clear-note">' + note + '</p>').join('') + '</div>' +
+      '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Cancel</button><button class="hc-danger hc-danger-solid" data-clear-device-confirm="' + esc(id) + '"></button></div></section>';
     $('modal-layer').hidden = false;
     icons();
+    syncDeviceClear();
     $('modal-layer').querySelector('.hc-modal-foot [data-action="close-modal"]').focus();
   }
-  function clearDeviceCameras(id) {
+  // The choice decides the count on the button and what each row says happens to it.
+  function syncDeviceClear() {
+    const layer = $('modal-layer'), dialog = layer.querySelector('.hc-device-clear');
+    if (!dialog) return;
+    const d = device(deviceClearId), { rows, outside, sent } = deviceClearGroups(deviceClearId), all = layer.querySelector('input[name="hc-device-clear"]:checked')?.value === 'all';
+    const fates = {
+      outside: 'Deleted from ' + (d?.name ?? 'it'),
+      copies: !all ? 'Stays' : dialog.dataset.copyNumber ? 'Copy removed · Camera ' + dialog.dataset.copyNumber + ' stays on ' + dialog.dataset.copySource : 'Copies removed · the cameras stay where they are',
+      own: !all ? 'Stays' : sent.length ? 'Deleted, and removed from Camera Configuration' : 'Removed from Camera Configuration',
+    };
+    for (const cell of layer.querySelectorAll('[data-clear-fate]')) { const fate = cell.dataset.clearFate; cell.textContent = fates[fate]; cell.className = fate === 'outside' || all ? 'hc-device-clear-go' : 'hc-device-clear-stay'; }
+    const count = all ? rows.length : outside.length, confirm = layer.querySelector('[data-clear-device-confirm]');
+    confirm.textContent = 'Clear ' + count + (count === 1 ? ' camera' : ' cameras');
+    confirm.disabled = !count;
+  }
+  // Everything chosen on one controller goes at once, over one connection. A camera that lives on another controller
+  // stays there and only its copy here is removed. 'all' clears everything on it, and the cameras of yours that were only
+  // waiting to be sent to it leave Camera Configuration too. 'outside' clears the cameras not set up by Hubble alone.
+  // 'prep' (Prep mode) empties the controller too, but your own cameras stay in Camera Configuration: one that was on it
+  // is put back as a camera to send again, with its REMI, and one only waiting to be sent to it stays as it was.
+  // Resolves to how many of the cameras it was to delete are still on the controller.
+  function clearDeviceCameras(id, mode = 'all') {
     const d = device(id);
     if (!d) return;
+    const clears = camera => mode !== 'outside' || !!camera.foreign;
     return enqueueSend(async () => {
-      const rows = cameras.filter(camera => camera.device === id && !movesInFlight.has(camera)), own = rows.filter(camera => !importedCamera(camera));
-      // A camera that never reached the controller has nothing to delete there.
+      const rows = cameras.filter(camera => camera.device === id && !movesInFlight.has(camera) && clears(camera)), own = rows.filter(camera => !importedCamera(camera));
       const unsent = own.filter(camera => !camera.elementKey && !camera.createState);
-      cameras = cameras.filter(camera => !unsent.includes(camera));
-      for (const camera of own) { delete camera.routeDraft; delete camera.removeStaged; }
+      // A camera that never reached the controller has nothing to delete there. Only All cameras takes it out of the project.
+      if (mode === 'all') cameras = cameras.filter(camera => !unsent.includes(camera));
+      // Prep mode keeps your own cameras that were on the controller, to send again: what each had, and where its REMI went.
+      const again = mode === 'prep' ? own.filter(camera => !camera.foreign && !unsent.includes(camera)).map(camera => ({ camera, row: cameraToAddAgain(camera), route: wantedRoute(camera) })) : [];
+      for (const camera of own) { if (unsent.includes(camera) && mode !== 'all') continue; delete camera.routeDraft; delete camera.removeStaged; }
       await removeCameras(own.filter(camera => camera.elementKey));
       if (moduleBridge && !moduleBridge.preview) {
         routeTreeMemo = null;
-        const copies = cameras.filter(camera => camera.device === id && importedCamera(camera) && camera.elementKey), items = [], routed = new Map();
+        const copies = cameras.filter(camera => camera.device === id && importedCamera(camera) && camera.elementKey && clears(camera)), items = [], routed = new Map();
         for (const copy of copies) {
           const source = sourceRowOf(copy);
           if (!source) continue;
@@ -501,12 +564,22 @@
         try { for (const snapshot of (await moduleBridge.refresh([id])).snapshots || []) mergeOwn(snapshot); } catch { /* The count below says what is still there. */ }
       }
       routeTreeMemo = null;
+      for (const { camera, row, route } of again) {
+        if (cameras.includes(camera)) continue;
+        cameras.push(row);
+        delete row.routeDraft;
+        setRouteDraft(row, { source: row.device, links: route.links });
+      }
+      routeTreeMemo = null;
       renderLans();
       renderCameras();
       remember();
-      const remaining = cameras.filter(camera => camera.device === id).length;
-      toast(remaining ? remaining + (remaining === 1 ? ' camera is' : ' cameras are') + ' still on ' + d.name + '. Check that it is reachable, then try again.' : 'All cameras cleared from ' + d.name);
+      const remaining = cameras.filter(camera => camera.device === id && clears(camera) && (mode === 'all' || camera.elementKey)).length;
+      // Prep mode says how its clear went itself.
+      if (mode === 'all') toast(remaining ? remaining + (remaining === 1 ? ' camera is' : ' cameras are') + ' still on ' + d.name + '. Check that it is reachable, then try again.' : 'All cameras cleared from ' + d.name);
+      else if (mode === 'outside') toast(remaining ? remaining + (remaining === 1 ? ' camera' : ' cameras') + ' not set up by Hubble ' + (remaining === 1 ? 'is' : 'are') + ' still on ' + d.name + '. Check that it is reachable, then try again.' : (rows.length === 1 ? 'The camera' : 'The ' + rows.length + ' cameras') + ' not set up by Hubble ' + (rows.length === 1 ? 'is' : 'are') + ' cleared from ' + d.name + '. Yours stay.');
       void loadRemiJobs();
+      return remaining;
     });
   }
 
@@ -550,7 +623,7 @@
     else if (data.action === 'show-device-addresses') { if (!deviceSheet.lanOpen) { deviceSheet.lanOpen = true; renderDeviceSheet(); remember(); } }
     // Reached by Tab too. It lets go of the keyboard first, so its cell is redrawn to say the entry is going.
     else if (data.action === 'remove-device-address') { const address = lans.find(item => item.id === data.row); if (address && !deviceBusy(address.device)) { button.blur(); stageLanRemoval(address); renderLans(); remember(); } }
-    else if (data.clearDeviceConfirm) { $('modal-layer').hidden = true; void clearDeviceCameras(data.clearDeviceConfirm); }
+    else if (data.clearDeviceConfirm) { const mode = $('modal-layer').querySelector('input[name="hc-device-clear"]:checked')?.value === 'outside' ? 'outside' : 'all'; $('modal-layer').hidden = true; void clearDeviceCameras(data.clearDeviceConfirm, mode); }
   });
   root.addEventListener('focusin', event => {
     const row = event.target.closest?.('tr[data-device-row]');
@@ -581,6 +654,7 @@
   });
   root.addEventListener('change', event => {
     const element = event.target;
+    if (element.name === 'hc-device-clear') { syncDeviceClear(); return; }
     if (redrawing || element.tagName !== 'SELECT' || !element.dataset?.deviceCell) return;
     scheduleDeviceCommit(element);
   });

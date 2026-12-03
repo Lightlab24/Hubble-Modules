@@ -261,7 +261,7 @@ test('while Setup mode is on nothing joins the list by itself, and each RCP adde
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await expect(rows(f)).toHaveCount(2);
   await f.locator('[data-action="setup-mode"][data-mode="on"]').click();
-  await expect(f.locator('[data-role="setup-band"]')).toContainText('Nothing joins the list by itself while this is on');
+  await expect(f.locator('[data-role="setup-band"]')).toContainText('Your own cameras stay in Camera Configuration');
 
   const add = sheet(f).locator('[data-device-add]');
   await add.click();
