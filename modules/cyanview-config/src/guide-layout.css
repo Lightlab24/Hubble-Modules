@@ -1,3 +1,19 @@
+/* The page's own colour names (approved-ui.css, kept as approved) take Hubble's theme names on the dark side, with
+   their earlier colours as fallbacks. Hubble's theme is dark only, so light mode keeps the page's own light colours. */
+#cyanview-design {
+  --hc-window: light-dark(#f7f7f7, var(--hubble-sheet, #111111));
+  --hc-chrome: light-dark(#ededed, var(--hubble-bar, #181818));
+  --hc-surface: light-dark(#ffffff, var(--hubble-raised, #202020));
+  --hc-hover: light-dark(#e5e5e5, var(--hubble-hover, #303030));
+  --hc-selected: light-dark(#dedede, var(--hubble-selected, #373737));
+  --hc-line: light-dark(#d5d5d5, var(--hubble-line-strong, #3b3b3b));
+  --hc-grid: light-dark(#e6e6e6, var(--hubble-sheet-line, #292929));
+  --hc-text: light-dark(#252525, var(--hubble-text, #dedede));
+  --hc-strong: light-dark(#111111, var(--hubble-text-strong, #f4f4f4));
+  --hc-secondary: light-dark(#626262, var(--hubble-text-secondary, #aaaaaa));
+  --hc-faint: light-dark(#888888, var(--hubble-text-disabled, #747474));
+  --hc-focus: light-dark(#526973, var(--hubble-focus, #a2cad6));
+}
 /* The module page guide's pieces (Hubble skill references/page-layout.md, theme.md): a toolbar strip
    per tab, one main button per strip and quiet buttons beside it, counts, the work area edge to edge,
    Hubble's true/false mark, and the dialog card. Every colour and size is one of Hubble's names, with a

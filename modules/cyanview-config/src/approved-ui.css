@@ -1,23 +1,23 @@
 
 #cyanview-design {
-  --hc-window: light-dark(#f7f7f7, var(--hubble-sheet, #111111));
-  --hc-chrome: light-dark(#ededed, var(--hubble-bar, #181818));
-  --hc-surface: light-dark(#ffffff, var(--hubble-raised, #202020));
-  --hc-hover: light-dark(#e5e5e5, var(--hubble-hover, #303030));
-  --hc-selected: light-dark(#dedede, var(--hubble-selected, #373737));
-  --hc-line: light-dark(#d5d5d5, var(--hubble-line-strong, #3b3b3b));
-  --hc-grid: light-dark(#e6e6e6, var(--hubble-sheet-line, #292929));
-  --hc-text: light-dark(#252525, var(--hubble-text, #dedede));
-  --hc-strong: light-dark(#111111, var(--hubble-text-strong, #f4f4f4));
-  --hc-secondary: light-dark(#626262, var(--hubble-text-secondary, #aaaaaa));
-  --hc-faint: light-dark(#888888, var(--hubble-text-disabled, #747474));
+  --hc-window: light-dark(#f7f7f7, #111111);
+  --hc-chrome: light-dark(#ededed, #181818);
+  --hc-surface: light-dark(#ffffff, #202020);
+  --hc-hover: light-dark(#e5e5e5, #303030);
+  --hc-selected: light-dark(#dedede, #373737);
+  --hc-line: light-dark(#d5d5d5, #3b3b3b);
+  --hc-grid: light-dark(#e6e6e6, #292929);
+  --hc-text: light-dark(#252525, #dedede);
+  --hc-strong: light-dark(#111111, #f4f4f4);
+  --hc-secondary: light-dark(#626262, #aaaaaa);
+  --hc-faint: light-dark(#888888, #747474);
   --hc-primary: light-dark(#262626, #e5e5e5);
   --hc-primary-ink: light-dark(#ffffff, #151515);
   --hc-green: light-dark(#15795e, #63bc9c);
   --hc-amber: light-dark(#93600c, #dfbc72);
   --hc-pending: light-dark(#fff4d9, #332c1e);
   --hc-red: light-dark(#b74848, #e68d89);
-  --hc-focus: light-dark(#526973, var(--hubble-focus, #a2cad6));
+  --hc-focus: light-dark(#526973, #a2cad6);
   --hc-focus-fill: light-dark(#ebf5f8, #1f2d32);
   --hc-shadow: light-dark(#00000024, #00000080);
   --hc-row: 37px;
