@@ -4,6 +4,8 @@ import { mountSpreadsheetColumnEditor, mountSpreadsheetSheets, mountSpreadsheetT
 import type { LiveReply, LiveRequest } from "./backend.js";
 import { bandsChange, columnMoveChange, columnVisibilityChange, settingsChange, viewChange } from "./changes.js";
 import { createColorsEditor } from "./colors-editor.js";
+import { mountGraphGrip } from "./graph-grip.js";
+import type { GraphFit } from "./graph-fit.js";
 import { openDeviceList, openPlace } from "./page-store.js";
 import { sheetWindow } from "./sheet-window.js";
 import {
@@ -163,6 +165,14 @@ try {
       setSettings({ notify: checked });
     },
   });
+  /** Whether the timeline follows the present; when it doesn't, Back to now shows. */
+  let following = true;
+  /** How the timeline is drawn in this window (graph-fit.ts). */
+  let graphFit: GraphFit | undefined;
+  /** Without its row of controls a small graph shows its own Back to now over the bars. */
+  const showBackToNow = () => {
+    el("tl-now").hidden = following || !graphFit || graphFit.folded || graphFit.controls;
+  };
   const timeline = createTimeline({
     canvas: el<HTMLCanvasElement>("chart"),
     onWindow: () => {
@@ -172,9 +182,11 @@ try {
     onHover: (text) => {
       el("tl-hint").textContent = text ?? "Pinch to zoom · two fingers to move through time";
     },
-    onFollow: (following) => {
+    onFollow: (now) => {
+      following = now;
       // It keeps its room while hidden, so its coming and going never moves the controls beside it.
       el("tl-live").dataset.shown = String(!following);
+      showBackToNow();
     },
     onScale: (ms, done) => {
       gestureScale = done ? undefined : ms;
@@ -270,6 +282,7 @@ try {
   timeline.setPingTime(settings().intervalMs);
   timeline.showLast(spanOf(place.now.span).ms, true);
   el("tl-live").addEventListener("click", () => timeline.backToNow());
+  el("tl-now").addEventListener("click", () => timeline.backToNow());
   el("clear-history").addEventListener("click", async () => {
     const sure = await confirm({
       title: "Clear the ping history?",
@@ -658,6 +671,23 @@ try {
   setInterval(() => timeline.tick(), 250);
 
   tidyToolbars();
+  // The timeline's size in this window: its grip drags it and a click hides the graph. A short
+  // window shows a smaller graph and keeps rows of the device list (graph-fit.ts).
+  mountGraphGrip({
+    get: () => ({ height: place.now.graphHeight, hidden: place.now.graphHidden === true }),
+    set: (hidden, height) => place.setGraph(hidden, height),
+    onFit: (fit) => {
+      // Bars that come back are fetched for the room they have now, not the room they had hidden.
+      const reopened = graphFit?.folded === true && !fit.folded;
+      graphFit = fit;
+      if (reopened) {
+        windowVersion++;
+        void fetchNow();
+      }
+      if (!fit.controls) colorsEditor.close();
+      showBackToNow();
+    },
+  });
   el("loading").hidden = true;
   update();
   void followLive();

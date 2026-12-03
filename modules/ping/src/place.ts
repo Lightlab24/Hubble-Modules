@@ -1,10 +1,12 @@
+import { GRAPH_HEIGHT_MAX, GRAPH_HEIGHT_MIN } from "./graph-fit.js";
 import { SCALE_MAX_MS, SCALE_MIN_MS, SPANS, type PingDocument, type SpanId } from "./model.js";
 
 /**
- * Where one window of the Ping page is: the sheet it has open, how much time it shows (Show last)
- * and the timeline's scale. Each window has its own, so two windows showing Ping share the devices,
- * settings, sheets and layout but never move each other, as Cyanview's windows don't (asked for
- * Nov 28, 2026: "i wanted the data to match but they could be doing different things").
+ * Where one window of the Ping page is: the sheet it has open, how much time it shows (Show last),
+ * the timeline's scale and how tall the timeline is. Each window has its own, so two windows showing
+ * Ping share the devices, settings, sheets and layout but never move each other, as Cyanview's
+ * windows don't (asked for Nov 28, 2026: "i wanted the data to match but they could be doing
+ * different things").
  *
  * It is not workspace data. The worker remembers where the page was last left on this computer
  * (place-store.ts), and a page reads that only as it opens. Until 0.2.1 the three were saved in the
@@ -17,6 +19,13 @@ export interface Place {
   span: SpanId;
   /** The answer time at the top of the timeline, in ms. Absent is Auto: it fits the tallest bar on show. */
   scaleMs?: number;
+  /**
+   * How tall the timeline is, from its grip to the bottom, in px, as its grip was last dragged.
+   * Absent is the size it always had. A window too short for it shows less (graph-fit.ts).
+   */
+  graphHeight?: number;
+  /** The graph is hidden: the timeline shows only its grip and the line about the device. */
+  graphHidden?: true;
 }
 
 /** Which window a place is for: "" for the whole page, a sheet's ID for that sheet's own window (`page.view`). */
@@ -25,13 +34,15 @@ export const PLACE_KEY_LIMIT = 128;
 /** A place, with anything in it that isn't one left out; null if it doesn't say what time to show. */
 export function readPlace(value: unknown): Place | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const { sheetId, span, scaleMs } = value as Record<string, unknown>;
+  const { sheetId, span, scaleMs, graphHeight, graphHidden } = value as Record<string, unknown>;
   const known = SPANS.find((item) => item.id === span);
   if (!known) return null;
   return {
     span: known.id,
     ...(typeof sheetId === "string" && sheetId && sheetId.length <= 96 ? { sheetId } : {}),
     ...(typeof scaleMs === "number" && Number.isFinite(scaleMs) && scaleMs >= SCALE_MIN_MS && scaleMs <= SCALE_MAX_MS ? { scaleMs } : {}),
+    ...(typeof graphHeight === "number" && Number.isFinite(graphHeight) && graphHeight >= GRAPH_HEIGHT_MIN && graphHeight <= GRAPH_HEIGHT_MAX ? { graphHeight: Math.round(graphHeight) } : {}),
+    ...(graphHidden === true ? { graphHidden: true as const } : {}),
   };
 }
 

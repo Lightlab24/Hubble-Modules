@@ -51,9 +51,13 @@ const PINCH_SETTLE_MS = 350;
 /** The height of the cap on a bar that goes past the top of the scale. */
 const CAP = 3;
 const HINT = "Drag the numbers to set the scale · double-click for Auto";
-/** The gap between the ms gridlines: a round number that gives about five of them. */
-function tickStep(top: number) {
-  const raw = top / 5;
+/** The most ms gridlines, on a timeline of the size it always had. */
+const MOST_LINES = 5;
+/** The least room between two ms gridlines, so their numbers never touch on a small timeline. */
+const LINE_ROOM = 30;
+/** The gap between the ms gridlines: a round number that gives about `lines` of them. */
+export function tickStep(top: number, lines = MOST_LINES) {
+  const raw = top / lines;
   const power = 10 ** Math.floor(Math.log10(Math.max(raw, 1e-9)));
   for (const step of [1, 2, 2.5, 5]) if (raw <= step * power) return step * power;
   return 10 * power;
@@ -171,6 +175,8 @@ export function createTimeline(options: TimelineOptions) {
     if (!context) return;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.clearRect(0, 0, cssWidth, cssHeight);
+    // A hidden graph has nothing to draw until it shows again.
+    if (cssWidth <= LEFT + RIGHT || cssHeight <= TOP + BOTTOM) return;
     const style = getComputedStyle(canvas);
     const color = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
     const tones = { warn: color("--ping-warn", "#dfbc72") };
@@ -205,10 +211,15 @@ export function createTimeline(options: TimelineOptions) {
     context.textBaseline = "middle";
     context.lineWidth = 1;
     // Gridlines at round numbers; a set scale's own top, if it isn't one, gets a line without a number.
-    const gap = tickStep(top);
+    // A small timeline has room for fewer lines; the smallest numbers only its bottom and its top.
+    const lines = Math.min(MOST_LINES, Math.floor(plotHeight / LINE_ROOM));
+    const gap = tickStep(top, Math.max(1, lines));
     const ticks: (number | null)[] = [];
-    for (let step = 0; step * gap <= top * 1.0001; step++) ticks.push(Number((step * gap).toPrecision(6)));
-    if (top - (ticks.at(-1) as number) > gap * 0.25) ticks.push(null);
+    if (lines < 2) ticks.push(0, Number(top.toPrecision(6)));
+    else {
+      for (let step = 0; step * gap <= top * 1.0001; step++) ticks.push(Number((step * gap).toPrecision(6)));
+      if (top - (ticks.at(-1) as number) > gap * 0.25) ticks.push(null);
+    }
     for (const value of ticks) {
       const y = Math.round(yOf(value ?? top)) + 0.5;
       context.strokeStyle = line;

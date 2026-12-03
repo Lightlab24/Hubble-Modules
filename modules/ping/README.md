@@ -1,9 +1,10 @@
 # Ping
 
-Module ID `network-ping`, version 0.2.2. Pings network devices, keeps a timeline of each one, and
+Module ID `network-ping`, version 0.2.3. Pings network devices, keeps a timeline of each one, and
 alerts when a device stops answering or answers slowly. It is a workspace module: add it once, and
 its **Ping** page lists every device. It needs a Hubble with module windows
-(`module-page-windows-v1`); 0.1.8 is the last version for Hubble before that.
+(`module-page-windows-v1`, Hubble 2.4.0 beta 1 or later); 0.1.8 is the last version for Hubble
+before that.
 
 ## The Ping page
 
@@ -49,6 +50,21 @@ pixels apart, one per ping where the history allows, and zooming in stops where 
 wider than that. A bar with any lost ping is red from top to bottom. **Clear history** under the
 timeline forgets every device's past pings after asking; devices and alert settings stay.
 
+**The timeline's size.** The grip above the timeline works as the one on HubDash's Variables
+panel: drag it up or down to make the timeline taller or shorter, or click it (or press Enter on it)
+to hide the graph, which leaves the grip and the line about the device with its numbers. Dragging
+it all the way down hides the graph too, and so does the chevron at the end of that line. The arrow
+keys move the grip 24 px, Home makes the graph its smallest and End its tallest. A small graph keeps
+its bars and leaves out the row of controls under them; while it isn't following the present,
+**Back to now** shows over the bars' top right corner.
+
+A shorter window keeps the device list's header and two rows on show: the graph gives way first,
+down to its smallest, and in a window too short even for that it folds to its line until the window
+is taller again. The window never changes the size the grip was dragged to. A short window also
+puts the header on one line (under 640 px tall), tucks the row of shared alerts away (under 520 px;
+each device's own Alert cells stay in the list), and under 400 px tucks away the line about data
+use and keeps the toolbar to one line that scrolls sideways. Each comes back with a taller window.
+
 **Scale** sets the answer time at the top of the timeline, to any value from 0.1 ms to 10000 ms,
 so a fast device stays readable when a few large pings come in. Drag the ms numbers on the left of
 the timeline (the number you grab stays under the pointer), pinch over them, type a value in the
@@ -81,8 +97,8 @@ so two windows can watch different things side by side.
 - While a cell is being typed in, other windows' saves change only the other cells' text. New rows,
   hidden columns, widths and text size wait until the typing is finished, so that cell never moves
   or clears.
-- The open sheet, Show last, Scale, the device whose timeline is shown, and the timeline's zoom
-  and place in time are each window's own. Changing one in a window never moves another window.
+- The open sheet, Show last, Scale, the timeline's size and whether its graph is hidden, the
+  device whose timeline is shown, and the timeline's zoom and place in time are each window's own. Changing one in a window never moves another window.
   They are not saved with the workspace: Hubble remembers on this Mac where the page was last left,
   and a page opens there. A sheet added in a window opens in that window only. If the sheet a window
   shows is removed in another window, it goes back to the sheet it had open before, and reopens it if
@@ -96,8 +112,8 @@ and each sheet, such as *Cameras*. A sheet opens in a window titled "Hubble - Pi
 shows only that sheet: its devices, a timeline of its own and the toolbars, with no sheet tabs.
 
 - It keeps to its sheet whichever sheet the whole page has open, and never changes which sheet that
-  is. Its Show last and Scale are its own, and it opens with the ones it was last left on (or the
-  whole page's, the first time). Devices added there go onto its sheet, and the Devices box and the
+  is. Its Show last, Scale and timeline size are its own, and it opens with the ones it was last
+  left on (or the whole page's, the first time). Devices added there go onto its sheet, and the Devices box and the
   status count that sheet.
 - Rename the sheet in any window and the window's title follows. If the sheet is removed, the window
   says it is no longer here, and shows it again if the sheet is put back.
@@ -155,6 +171,12 @@ devices it names, including a held and a failed save, Undo, and that the timelin
 `tools/scale-check.mjs` drives the timeline's Scale and Colors with real input against a preview started with
 `PING_PREVIEW_FAKE=1`, including a held and a failed save, and checks that nothing on the right of
 the row under the timeline moves.
+
+`tools/graph-check.mjs` drives the timeline's grip with real input against a preview started with
+`PING_PREVIEW_FAKE=1` and eight devices: dragging (the grip stays under the pointer and the size is
+kept once the drag ends), hiding and showing by drag, click, Enter and the chevron, the keys, Back
+to now on a small graph, windows from 900 down to 300 px tall (the list keeps two rows, the graph
+folds and comes back) and that the page never scrolls out of its window.
 
 `tools/flash-check.mjs` watches the timeline frame by frame across each Show last switch, against a
 running preview, and reports any earlier picture that comes back.
