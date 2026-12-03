@@ -200,12 +200,15 @@ export class NamesModel {
     return loading;
   }
 
-  /** The names changed on the router, here or anywhere else. */
+  /**
+   * Hubble's names moved on: a rename from any window, or Refresh router names. The first
+   * number a page hears may already be past what it loaded, so it reads again then too; that
+   * read answers from what the module holds.
+   */
   follow(revision: number | undefined): void {
     if (revision === undefined || revision === this.#revision) return;
-    const first = this.#revision === undefined;
     this.#revision = revision;
-    if (!first && this.#loaded) void this.load();
+    if (this.#loaded) void this.load();
   }
 
   /** Hold typed values. Shows at once; nothing reaches the router. */

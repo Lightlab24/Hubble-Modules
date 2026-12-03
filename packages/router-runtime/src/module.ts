@@ -166,21 +166,6 @@ export function routerModule(
         connectionEnabled && context.scope.kind === "connection"
           ? (manager.names?.(context.scope.connectionId) ?? null)
           : null;
-      let unsubscribeNames = () => {};
-      let namesRefresh: ReturnType<typeof setTimeout> | null = null;
-      // A rename made anywhere (DashBoard, another Hubble) reaches the router's own lists; the
-      // route feed says nothing about it, so read the names again once the changes go quiet.
-      const namesChanged = () => {
-        pageRuntime?.notifyNames();
-        if (namesRefresh !== null) clearTimeout(namesRefresh);
-        namesRefresh = setTimeout(() => {
-          namesRefresh = null;
-          if (!started || context.scope.kind !== "connection") return;
-          void manager.refreshNames(context.scope.connectionId).catch(() => {
-            // A router that is away refreshes its names when it is back.
-          });
-        }, 250);
-      };
       // Frontends follow this revision, so every open view shows saved routing settings.
       const statePublisher = createRoutingStatePublisher(context.publishState, {
         simulated: context.settings.simulated === true,
@@ -524,7 +509,7 @@ export function routerModule(
           await groupController.start();
           await salvoStore?.start();
           pageRuntime?.start();
-          unsubscribeNames = routerNames()?.subscribe(namesChanged) ?? (() => {});
+          routerNames()?.prepare?.();
           unsubscribeGroups = groupController.runtime.subscribe(emitFeedback);
           unsubscribePublic = manager.subscribe(() => {
             publish();
@@ -738,11 +723,27 @@ export function routerModule(
                   RouterNameChangesSchema.parse(input.value),
                   execution.signal,
                 );
-                // Routes, Patch and keys show the new names without waiting for the notice.
                 pageRuntime.notifyNames();
+                // Patch, the Spreadsheet and keys read their names over OGP: refresh those
+                // too, so a rename shows everywhere without Refresh router names.
                 if (context.scope.kind === "connection")
                   await manager.refreshNames(context.scope.connectionId).catch(() => {});
                 return null;
+              }
+              case "refresh": {
+                // Refresh router names. The route lists refresh at once; the Names lists
+                // are read again behind it, and every open page takes them when they arrive.
+                const names = routerNames();
+                if (names !== null)
+                  void names.read(undefined, { refresh: true }).then(
+                    () => pageRuntime.notifyNames(),
+                    () => pageRuntime.notifyNames(),
+                  );
+                return pageRuntime.call(
+                  input.commandId,
+                  input.value,
+                  execution.signal,
+                );
               }
               case "salvos":
               case "edit-salvos":
@@ -852,8 +853,6 @@ export function routerModule(
           unsubscribePublic();
           unsubscribeFeedback();
           pageRuntime?.stop();
-          unsubscribeNames();
-          if (namesRefresh !== null) clearTimeout(namesRefresh);
           await salvoStore?.stop();
           await groupController.stop();
           await legacy.dispose();

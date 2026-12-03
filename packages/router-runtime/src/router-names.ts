@@ -38,11 +38,15 @@ export const RouterNameChangesSchema = z.array(RouterNameChangeSchema).min(1).ma
 export type RouterNameChange = z.infer<typeof RouterNameChangeSchema>;
 
 export interface RouterNamesService {
-  read(signal?: AbortSignal): Promise<RouterNameLists>;
+  /**
+   * The lists as last read. `refresh` reads them from the router again, which can take
+   * seconds on a large router; without it a read answers from what is held.
+   */
+  read(signal?: AbortSignal, options?: { readonly refresh?: boolean }): Promise<RouterNameLists>;
   /** All of one request's renames, or none: a row that no longer matches refuses the lot. */
   rename(changes: readonly RouterNameChange[], signal?: AbortSignal): Promise<void>;
-  /** Called when names changed on the router, whoever changed them. */
-  subscribe(listener: () => void): () => void;
+  /** Start the first read now, in the background, so the Names tab opens without a wait. */
+  prepare?(): void;
   close(): void;
 }
 

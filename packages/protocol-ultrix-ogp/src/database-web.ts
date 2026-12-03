@@ -1,8 +1,9 @@
 /**
  * The Ultrix database over the router's own web interface (port 8080), the one DashBoard's
  * Database screen uses. Source and destination names are not edited over OGP: DashBoard posts
- * whole rows to `/source/update` and `/destination/update`, and the router announces every
- * database change on the `/dsws` WebSocket. Observed on an Ultrix on December 3, 2026.
+ * whole rows to `/source/update` and `/destination/update`. Observed on an Ultrix on
+ * December 3, 2026. (The router also announces database changes on a `/dsws` WebSocket; Hubble
+ * does not listen, and reads names again when asked.)
  */
 export const ULTRIX_DATABASE_WEB_PORT = 8080
 
@@ -20,28 +21,12 @@ export interface UltrixNameRow {
   readonly rest: Readonly<Record<string, string | number | boolean | null>>
 }
 
-export interface UltrixNameChange {
-  /** The row's panel number, zero-based as the router keeps it. */
-  readonly uiId: number
-  /** What the operator saw before typing. A row that no longer reads so is refused. */
-  readonly expectedName: string
-  readonly name?: string
-  readonly description?: string
-}
-
 /** Auto Save writes each edit at once; the other modes hold or refuse edits. */
 export type UltrixDatabaseMode = 'auto-save' | 'protect' | 'cancel-apply' | 'multi-edit' | 'unknown'
 
 export interface UltrixDatabaseState {
   readonly name: string | null
   readonly mode: UltrixDatabaseMode
-}
-
-export interface UltrixDatabaseChange {
-  readonly table: string
-  readonly rowIds: readonly number[]
-  /** What happened to the rows; anything else changes the list itself. */
-  readonly operation: 'insert' | 'update' | 'delete' | 'other'
 }
 
 /** A row with the name and description it should have after the save. */
@@ -55,14 +40,6 @@ export class UltrixDatabaseError extends Error {}
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>
 
-interface WebSocketLike {
-  onopen?: (() => void) | null
-  onmessage: ((event: { data: unknown }) => void) | null
-  onclose: (() => void) | null
-  onerror: (() => void) | null
-  close(): void
-}
-
 export interface UltrixDatabaseClientOptions {
   readonly host: string
   readonly port?: number
@@ -70,13 +47,9 @@ export interface UltrixDatabaseClientOptions {
   /** A whole list can take seconds on a large router. */
   readonly listTimeoutMs?: number
   readonly fetch?: Fetch
-  /** Omit to use the runtime's own WebSocket; null turns change notices off. */
-  readonly createWebSocket?: ((url: string) => WebSocketLike) | null
-  readonly reconnectDelayMs?: number
 }
 
 const MODES: readonly UltrixDatabaseMode[] = ['auto-save', 'protect', 'cancel-apply', 'multi-edit']
-const OPERATIONS = [undefined, 'insert', 'update', 'delete'] as const
 const TALLY_MODES = ['Normal', 'Redirect', 'Routed']
 const KEPT = ['parentId', 'tags', 'tally', 'tallyMode'] as const
 const MAX_ROWS = 65_536
@@ -126,35 +99,17 @@ export function assertRouterName(value: string, label: string): string {
 
 export class UltrixDatabaseClient {
   readonly #base: string
-  readonly #socketUrl: string
   readonly #timeoutMs: number
   readonly #listTimeoutMs: number
-  readonly #stateListeners = new Set<(open: boolean) => void>()
   readonly #fetch: Fetch
-  readonly #createWebSocket: ((url: string) => WebSocketLike) | null
-  readonly #reconnectDelayMs: number
-  readonly #listeners = new Set<(change: UltrixDatabaseChange) => void>()
-  #socket: WebSocketLike | null = null
-  #open_ = false
-  #reconnect: ReturnType<typeof setTimeout> | null = null
-  #closed = false
 
   constructor(options: UltrixDatabaseClientOptions) {
     const host = options.host.includes(':') && !options.host.startsWith('[') ? `[${options.host}]` : options.host
     const port = options.port ?? ULTRIX_DATABASE_WEB_PORT
     this.#base = `http://${host}:${String(port)}`
-    this.#socketUrl = `ws://${host}:${String(port)}/dsws`
     this.#timeoutMs = options.timeoutMs ?? 5000
     this.#listTimeoutMs = options.listTimeoutMs ?? 30_000
     this.#fetch = options.fetch ?? ((input, init) => fetch(input, init))
-    this.#reconnectDelayMs = options.reconnectDelayMs ?? 1000
-    const Native = (globalThis as { WebSocket?: new (url: string) => WebSocketLike }).WebSocket
-    this.#createWebSocket =
-      options.createWebSocket === undefined
-        ? Native === undefined
-          ? null
-          : (url) => new Native(url)
-        : options.createWebSocket
   }
 
   async database(signal?: AbortSignal): Promise<UltrixDatabaseState> {
@@ -225,153 +180,6 @@ export class UltrixDatabaseClient {
       },
       signal,
     )
-  }
-
-  /**
-   * Renames rows the way DashBoard's Database screen does. Reads both lists first: a row whose
-   * name is no longer what the operator saw refuses the whole request, and nothing is sent.
-   */
-  async rename(
-    changes: Readonly<Partial<Record<UltrixNameKind, readonly UltrixNameChange[]>>>,
-    signal?: AbortSignal,
-  ): Promise<void> {
-    const kinds = (['source', 'destination'] as const).filter(
-      (kind) => (changes[kind]?.length ?? 0) > 0,
-    )
-    if (kinds.length === 0) return
-    const database = await this.database(signal)
-    if (database.mode !== 'auto-save')
-      throw new UltrixDatabaseError(databaseModeRefusal(database.mode))
-    const bodies: [UltrixNameKind, UltrixNameSave[]][] = []
-    for (const kind of kinds) {
-      const rows = new Map((await this.names(kind, signal)).map((row) => [row.uiId, row]))
-      bodies.push([
-        kind,
-        (changes[kind] ?? []).map((change) => {
-          const row = rows.get(change.uiId)
-          const label = `${kind === 'source' ? 'Source' : 'Destination'} ${String(change.uiId + 1)}`
-          if (row === undefined) throw new UltrixDatabaseError(`The router no longer has ${label}`)
-          if (row.name !== change.expectedName)
-            throw new UltrixDatabaseError(`${label} is now called ${row.name} on the router`)
-          return {
-            row,
-            name: assertRouterName(change.name ?? row.name, 'A name'),
-            description: assertRouterName(change.description ?? row.description, 'A description'),
-          }
-        }),
-      ])
-    }
-    for (const [kind, saves] of bodies) await this.save(kind, saves, signal)
-  }
-
-  /** Whether the change-notice channel is open: while it is, no change goes unannounced. */
-  get watching(): boolean {
-    return this.#open_
-  }
-
-  /** Hears the change-notice channel open and close. */
-  onWatching(listener: (open: boolean) => void): () => void {
-    this.#stateListeners.add(listener)
-    return () => this.#stateListeners.delete(listener)
-  }
-
-  /** Database change notices, for as long as anything listens. */
-  subscribe(listener: (change: UltrixDatabaseChange) => void): () => void {
-    this.#listeners.add(listener)
-    this.#open()
-    return () => {
-      this.#listeners.delete(listener)
-      if (this.#listeners.size === 0) this.#shut()
-    }
-  }
-
-  close(): void {
-    this.#closed = true
-    this.#listeners.clear()
-    this.#stateListeners.clear()
-    this.#shut()
-  }
-
-  #open(): void {
-    if (this.#closed || this.#socket !== null || this.#createWebSocket === null) return
-    let socket: WebSocketLike
-    try {
-      socket = this.#createWebSocket(this.#socketUrl)
-    } catch {
-      this.#retry()
-      return
-    }
-    this.#socket = socket
-    socket.onopen = () => {
-      if (this.#socket === socket) this.#watching(true)
-    }
-    socket.onmessage = (event) => {
-      let message: unknown
-      try {
-        message = JSON.parse(String(event.data))
-      } catch {
-        return
-      }
-      if (!plain(message) || typeof message.table !== 'string') return
-      const change = Object.freeze({
-        table: message.table,
-        rowIds: Object.freeze(
-          Array.isArray(message.rowIds)
-            ? message.rowIds.filter((id): id is number => Number.isSafeInteger(id))
-            : [],
-        ),
-        operation:
-          (typeof message.operation === 'number' ? OPERATIONS[message.operation] : undefined) ??
-          ('other' as const),
-      })
-      for (const each of [...this.#listeners]) {
-        try {
-          each(change)
-        } catch {
-          // A listener cannot stop the notices.
-        }
-      }
-    }
-    socket.onerror = () => undefined
-    socket.onclose = () => {
-      if (this.#socket !== socket) return
-      this.#socket = null
-      this.#watching(false)
-      this.#retry()
-    }
-  }
-
-  #retry(): void {
-    if (this.#closed || this.#listeners.size === 0 || this.#reconnect !== null) return
-    this.#reconnect = setTimeout(() => {
-      this.#reconnect = null
-      this.#open()
-    }, this.#reconnectDelayMs)
-  }
-
-  #shut(): void {
-    if (this.#reconnect !== null) clearTimeout(this.#reconnect)
-    this.#reconnect = null
-    const socket = this.#socket
-    this.#socket = null
-    this.#watching(false)
-    try {
-      socket?.close()
-    } catch {
-      // Already closed.
-    }
-  }
-
-  #watching(open: boolean): void {
-    if (this.#open_ === open) return
-    this.#open_ = open
-    for (const listener of [...this.#stateListeners]) {
-      try {
-        listener(open)
-      } catch {
-        // A listener cannot stop the channel.
-      }
-    }
   }
 
   async #json(

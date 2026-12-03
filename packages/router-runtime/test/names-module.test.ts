@@ -205,3 +205,19 @@ it("builds one change per row from what was typed", () => {
     { kind: "source", address: 2, expectedName: "B", name: "B2", description: "new" },
   ]);
 });
+
+it("Refresh router names reads the Names lists again and tells every open page", async () => {
+  const ross = await startRoss();
+  const read = vi.spyOn(ross.manager.names(ross.connectionId)!, "read");
+  const watcher = openNames(ross);
+  let told: number | undefined;
+  const api = createRouterPageApi(watcher.bridge as never, (_c, _g, _s, names) => {
+    told = names;
+  });
+  await api.connectRouterState(ross.connectionId, () => {});
+  cleanups.push(() => api.disconnectRouterState());
+  const before = told;
+  await ross.call("refresh");
+  expect(read).toHaveBeenCalledWith(undefined, { refresh: true });
+  await vi.waitFor(() => expect(told).not.toBe(before));
+});

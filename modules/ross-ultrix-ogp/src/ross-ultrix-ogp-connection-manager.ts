@@ -32,7 +32,6 @@ export class RossUltrixOgpConnectionManager extends MultiLevelRouterConnectionMa
         new UltrixDatabaseClient({
           host: definition.host,
           timeoutMs: Math.max(definition.requestTimeoutMs, 5000),
-          reconnectDelayMs: definition.reconnectDelayMs,
         }),
       ),
   ) {

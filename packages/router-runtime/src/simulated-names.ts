@@ -34,7 +34,6 @@ export function simulatedNamesService(
         throw new RouterNamesError(error instanceof Error ? error.message : String(error));
       }
     },
-    subscribe: (listener) => client.subscribeNames(listener),
     close() {},
   };
 }

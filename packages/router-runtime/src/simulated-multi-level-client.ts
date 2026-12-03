@@ -40,7 +40,6 @@ export class SimulatedMultiLevelRouterClient implements MultiLevelRouterManagedC
   readonly #routes = new Map<number, number[]>()
   #sources: readonly OgpRouterLabel[]
   #destinations: readonly OgpRouterLabel[]
-  readonly #nameListeners = new Set<() => void>()
   readonly #levels: readonly OgpLevel[]
   readonly #multiSetEnabled: boolean
   readonly #latencyMs: number
@@ -165,7 +164,7 @@ export class SimulatedMultiLevelRouterClient implements MultiLevelRouterManagedC
 
   /**
    * Renames like the real router's database: every change applies or none does, a name that
-   * changed meanwhile is refused, and every listener hears of it.
+   * changed meanwhile is refused.
    */
   rename(
     changes: readonly {
@@ -199,13 +198,7 @@ export class SimulatedMultiLevelRouterClient implements MultiLevelRouterManagedC
       }
       this.#sources = Object.freeze(next.source)
       this.#destinations = Object.freeze(next.destination)
-      for (const listener of [...this.#nameListeners]) listener()
     }, signal)
-  }
-
-  subscribeNames(listener: () => void): () => void {
-    this.#nameListeners.add(listener)
-    return () => this.#nameListeners.delete(listener)
   }
 
   refreshRoutes(): Promise<void> {

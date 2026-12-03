@@ -68,7 +68,7 @@ export async function fakeUltrix(options: { dbMode?: number } = {}) {
 
 it('reads both lists with only the fields a save carries', async () => {
   const router = await fakeUltrix()
-  const client = new UltrixDatabaseClient({ host: '127.0.0.1', port: router.port, createWebSocket: null })
+  const client = new UltrixDatabaseClient({ host: '127.0.0.1', port: router.port })
   expect(await client.database()).toEqual({ name: 'SHOW', mode: 'auto-save' })
   expect(await client.names('source')).toEqual([
     { id: 1, uiId: 0, name: 'CAM 1', description: 'HDR 1-1', rest: { parentId: 0, tags: '', tally: '' } },
@@ -83,106 +83,41 @@ it('reads both lists with only the fields a save carries', async () => {
   })
 })
 
-it('saves a rename as the whole row, the way DashBoard does', async () => {
-  const router = await fakeUltrix()
-  const client = new UltrixDatabaseClient({ host: '127.0.0.1', port: router.port, createWebSocket: null })
-  await client.rename({
-    destination: [{ uiId: 5, expectedName: 'Adam Dit 1', description: 'Adam DIT 1 DESC' }],
-    source: [{ uiId: 0, expectedName: 'CAM 1', name: 'CAM 1 WIDE' }],
-  })
-  expect(router.posts).toEqual([
-    {
-      path: '/source/update',
-      contentType: 'application/x-www-form-urlencoded; charset=UTF-8',
-      body: [{ description: 'HDR 1-1', id: 1, name: 'CAM 1 WIDE', parentId: 0, tags: '', tally: '', uiId: 0 }],
-    },
-    {
-      path: '/destination/update',
-      contentType: 'application/x-www-form-urlencoded; charset=UTF-8',
-      // The name is untouched, the tags are kept and the tally mode goes back as its number.
-      body: [{ description: 'Adam DIT 1 DESC', id: 6, name: 'Adam Dit 1', tags: 'dit', tally: '', tallyMode: 2, uiId: 5 }],
-    },
-  ])
-  expect((await client.names('source'))[0]?.name).toBe('CAM 1 WIDE')
-})
-
-it('sends nothing when any row no longer reads as the operator saw it', async () => {
-  const router = await fakeUltrix()
-  const client = new UltrixDatabaseClient({ host: '127.0.0.1', port: router.port, createWebSocket: null })
-  await expect(
-    client.rename({
-      source: [{ uiId: 0, expectedName: 'CAM 1', name: 'A' }],
-      destination: [{ uiId: 5, expectedName: 'DIT 1', name: 'B' }],
-    }),
-  ).rejects.toThrow('Destination 6 is now called Adam Dit 1 on the router')
-  await expect(
-    client.rename({ source: [{ uiId: 40, expectedName: 'X', name: 'Y' }] }),
-  ).rejects.toThrow('The router no longer has Source 41')
-  await expect(
-    client.rename({ source: [{ uiId: 0, expectedName: 'CAM 1', name: 'two\nlines' }] }),
-  ).rejects.toThrow(UltrixDatabaseError)
-  expect(router.posts).toEqual([])
-})
-
-it('refuses to rename while the database is protected or mid-edit', async () => {
-  for (const [dbMode, words] of [
-    [1, 'protected'],
-    [2, 'not Auto Save'],
-  ] as const) {
-    const router = await fakeUltrix({ dbMode })
-    const client = new UltrixDatabaseClient({ host: '127.0.0.1', port: router.port, createWebSocket: null })
-    await expect(
-      client.rename({ source: [{ uiId: 0, expectedName: 'CAM 1', name: 'A' }] }),
-    ).rejects.toThrow(words)
-    expect(router.posts).toEqual([])
-  }
-})
-
 it('says so in plain words when the web port does not answer', async () => {
   const router = await fakeUltrix()
   const port = router.port
   await new Promise((resolve) => servers.pop()!.close(resolve))
-  const client = new UltrixDatabaseClient({ host: '127.0.0.1', port, createWebSocket: null })
+  const client = new UltrixDatabaseClient({ host: '127.0.0.1', port })
   await expect(client.names('source')).rejects.toThrow(
     "The router's database page (port 8080) could not be reached",
   )
 })
 
-it('passes on change notices and opens the channel again after it drops', async () => {
-  const sockets: { url: string; onmessage: ((event: { data: unknown }) => void) | null; onclose: (() => void) | null; onerror: (() => void) | null; closed: boolean; close(): void }[] = []
-  const client = new UltrixDatabaseClient({
-    host: '10.0.0.9',
-    reconnectDelayMs: 5,
-    createWebSocket: (url) => {
-      const socket = { url, onmessage: null, onclose: null, onerror: null, closed: false, close() { this.closed = true } }
-      sockets.push(socket)
-      return socket
-    },
-  })
-  const seen: unknown[] = []
-  const stop = client.subscribe((change) => seen.push(change))
-  expect(sockets.map((socket) => socket.url)).toEqual(['ws://10.0.0.9:8080/dsws'])
-  sockets[0]!.onmessage!({
-    data: '{"timestamp":"2026-12-03 17:54:43","dbName":"RIVIAN_26","table":"destinations","rowIds":[6],"operation":2}',
-  })
-  sockets[0]!.onmessage!({ data: 'not json' })
-  expect(seen).toEqual([{ table: 'destinations', rowIds: [6], operation: 'update' }])
-  sockets[0]!.onclose!()
-  await new Promise((resolve) => setTimeout(resolve, 30))
-  expect(sockets).toHaveLength(2)
-  stop()
-  expect(sockets[1]!.closed).toBe(true)
-  sockets[1]!.onclose!()
-  await new Promise((resolve) => setTimeout(resolve, 30))
-  expect(sockets).toHaveLength(2)
-})
-
 it('reads a few rows by identity without the whole list', async () => {
   const router = await fakeUltrix()
-  const client = new UltrixDatabaseClient({ host: '127.0.0.1', port: router.port, createWebSocket: null })
+  const client = new UltrixDatabaseClient({ host: '127.0.0.1', port: router.port })
   expect((await client.rowsByIds('destination', [6])).map((row) => [row.uiId, row.name])).toEqual([
     [5, 'Adam Dit 1'],
   ])
   expect(await client.rowsByIds('source', [])).toEqual([])
   expect(router.requests).toEqual(['POST /logicalEnd/getByIds'])
+})
+
+it('saves whole rows the way DashBoard does, and refuses a name of two lines before sending', async () => {
+  const router = await fakeUltrix()
+  const client = new UltrixDatabaseClient({ host: '127.0.0.1', port: router.port })
+  const [row] = await client.rowsByIds('destination', [6])
+  await client.save('destination', [{ row: row!, name: 'Adam Dit 1', description: 'Adam DIT 1 DESC' }])
+  expect(router.posts).toEqual([
+    {
+      path: '/destination/update',
+      contentType: 'application/x-www-form-urlencoded; charset=UTF-8',
+      // The tags are kept and the tally mode goes back as its number.
+      body: [{ description: 'Adam DIT 1 DESC', id: 6, name: 'Adam Dit 1', tags: 'dit', tally: '', tallyMode: 2, uiId: 5 }],
+    },
+  ])
+  await expect(
+    client.save('destination', [{ row: row!, name: 'two\nlines', description: '' }]),
+  ).rejects.toThrow(UltrixDatabaseError)
+  expect(router.posts).toHaveLength(1)
 })
