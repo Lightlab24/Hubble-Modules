@@ -76,8 +76,8 @@ test('Setup mode starts off, clears RCPs already here from a review, and is neve
   expect(addresses(downstream!)).toContain('10.20.101.202');
   await expect(column(f, MASTER, 'lan1').locator('input')).toHaveValue('');
   await expect(column(f, MASTER, 'wan')).toHaveText('Static');
-  // Jib waits on Master RCP to be sent again, so the Cameras column still names it (0.5.3 + 0.5.4).
-  await expect(column(f, MASTER, 'cameras')).toHaveText('1 · Jib');
+  // Jib (camera 7) waits on Master RCP to be sent again, so the Cameras column still names it (0.5.3 + 0.5.4).
+  await expect(column(f, MASTER, 'cameras').locator('[data-camera-pick]')).toHaveText('7 · Jib');
   await expect(f.locator('[data-role="toast"]')).toContainText('Master RCP cleared for setup · 1 camera deleted · Camera 7 waits in Pending sends');
   const jib = (await (await request.post('/__rpc', { data: { commandId: 'read-plan', value: null } })).json()).result.plan.cameras.find((camera: { name: string }) => camera.name === 'Jib');
   expect(jib).toMatchObject({ device: MASTER, number: '7', isNew: true, pending: true });
