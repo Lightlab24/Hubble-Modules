@@ -85,14 +85,42 @@ it("holds typed names until Rename, then the router and every Hubble list have t
     name: "CAM 3 WIDE",
     description: "Stage right",
   });
-  // Patch, the Spreadsheet and keys read these lists.
-  expect(labels(ross, "sources")).toEqual(["Source 1", "Source 2", "CAM 3 WIDE", "Source 4"]);
-  expect(labels(ross, "destinations")).toEqual([
-    "Destination 1",
-    "REC B",
-    "Destination 3",
-    "Destination 4",
-  ]);
+  // Patch, the Spreadsheet and keys read these lists; they follow a moment later.
+  await vi.waitFor(
+    () => {
+      expect(labels(ross, "sources")).toEqual(["Source 1", "Source 2", "CAM 3 WIDE", "Source 4"]);
+      expect(labels(ross, "destinations")).toEqual([
+        "Destination 1",
+        "REC B",
+        "Destination 3",
+        "Destination 4",
+      ]);
+    },
+    { timeout: 3000 },
+  );
+});
+
+it("keeps reading names over OGP until a router that is slow to show a rename shows it", async () => {
+  const ross = await startRoss();
+  const refresh = ross.manager.refreshNames.bind(ross.manager);
+  // A real Ultrix answers the rename before its OGP lists have the new name.
+  let stale = 2;
+  const spy = vi
+    .spyOn(ross.manager, "refreshNames")
+    .mockImplementation((id) => (stale-- > 0 ? Promise.resolve() : refresh(id)));
+  const { page } = openNames(ross);
+  await page.load();
+  page.stage([{ kind: "source", address: 2, field: "name", value: "CAM 2" }]);
+  await page.send();
+  expect(labels(ross, "sources")[1]).toBe("Source 2");
+  await vi.waitFor(() => expect(labels(ross, "sources")[1]).toBe("CAM 2"), {
+    timeout: 5000,
+  });
+  // It stops once the name shows.
+  const calls = spy.mock.calls.length;
+  expect(calls).toBe(3);
+  await new Promise((resolve) => setTimeout(resolve, 2300));
+  expect(spy.mock.calls.length).toBe(calls);
 });
 
 it("keeps a second edit made while the first rename is still on its way", async () => {
@@ -113,7 +141,9 @@ it("keeps a second edit made while the first rename is still on its way", async 
   expect(page.view().sending).toBe(false);
   expect(page.view().changedCount).toBe(1);
   expect(page.view().staged.get(stagedKey("source", 2, "name"))).toBe("CAM 2");
-  expect(labels(ross, "sources").slice(0, 2)).toEqual(["CAM 1", "Source 2"]);
+  await vi.waitFor(() =>
+    expect(labels(ross, "sources").slice(0, 2)).toEqual(["CAM 1", "Source 2"]),
+  );
   expect(failures).toEqual([]);
 });
 

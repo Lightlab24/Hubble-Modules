@@ -166,6 +166,67 @@ export function routerModule(
         connectionEnabled && context.scope.kind === "connection"
           ? (manager.names?.(context.scope.connectionId) ?? null)
           : null;
+      /**
+       * After a rename, the names Patch, the Spreadsheet and keys show are read again over
+       * OGP. The router answers the rename before its OGP lists have the new names (its own
+       * change notice follows about 0.4 s later), so one read straight away gets the old ones:
+       * read until the renamed rows show, then stop.
+       */
+      let nameFollow: ReturnType<typeof setTimeout> | null = null;
+      const followRename = (
+        renamed: readonly {
+          readonly kind: "source" | "destination";
+          readonly address: number;
+          readonly name: string;
+        }[],
+      ) => {
+        if (context.scope.kind !== "connection") return;
+        const connectionId = context.scope.connectionId;
+        const shown = ({ kind, address, name }: (typeof renamed)[number]) => {
+          const query = {
+            afterAddress: address === 1 ? null : address - 1,
+            limit: 1,
+            search: null,
+          };
+          try {
+            const entry =
+              kind === "source"
+                ? manager.queryRouteSources(connectionId, query).entries[0]
+                : manager.queryRouteDestinations(connectionId, {
+                    ...query,
+                    source: null,
+                    levels: [],
+                  }).entries[0];
+            // A row outside the loaded range can't be checked; don't wait for it.
+            return entry?.address !== address || entry.label === name;
+          } catch {
+            return true;
+          }
+        };
+        const waits = [400, 600, 1000, 2000, 4000];
+        // A description alone shows nowhere that can be checked: two reads cover the lag.
+        const attempts = renamed.length === 0 ? 2 : waits.length;
+        let attempt = 0;
+        const next = () => {
+          nameFollow = setTimeout(() => {
+            nameFollow = null;
+            if (!started) return;
+            void manager
+              .refreshNames(connectionId)
+              .catch(() => {
+                // A router that is away refreshes its names when it is back.
+              })
+              .then(() => {
+                attempt += 1;
+                if (!started || nameFollow !== null) return;
+                if (attempt < attempts && (renamed.length === 0 || !renamed.every(shown)))
+                  next();
+              });
+          }, waits[attempt]);
+        };
+        if (nameFollow !== null) clearTimeout(nameFollow);
+        next();
+      };
       // Frontends follow this revision, so every open view shows saved routing settings.
       const statePublisher = createRoutingStatePublisher(context.publishState, {
         simulated: context.settings.simulated === true,
@@ -719,15 +780,16 @@ export function routerModule(
                   throw new Error("This router's names can't be changed from Hubble");
                 if (input.commandId === "names")
                   return pageRuntime.commandResult(() => names.read(execution.signal));
-                await names.rename(
-                  RouterNameChangesSchema.parse(input.value),
-                  execution.signal,
-                );
+                const changes = RouterNameChangesSchema.parse(input.value);
+                await names.rename(changes, execution.signal);
                 pageRuntime.notifyNames();
                 // Patch, the Spreadsheet and keys read their names over OGP: refresh those
                 // too, so a rename shows everywhere without Refresh router names.
-                if (context.scope.kind === "connection")
-                  await manager.refreshNames(context.scope.connectionId).catch(() => {});
+                followRename(
+                  changes.flatMap(({ kind, address, name }) =>
+                    name === undefined ? [] : [{ kind, address, name }],
+                  ),
+                );
                 return null;
               }
               case "refresh": {
@@ -853,6 +915,7 @@ export function routerModule(
           unsubscribePublic();
           unsubscribeFeedback();
           pageRuntime?.stop();
+          if (nameFollow !== null) clearTimeout(nameFollow);
           await salvoStore?.stop();
           await groupController.stop();
           await legacy.dispose();
