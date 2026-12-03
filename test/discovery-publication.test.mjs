@@ -61,12 +61,84 @@ test("signed v2 discovery retains unknown future manifests without adding them t
   const legacy = legacyCatalogSubset(catalog);
   assert.equal(legacy.formatVersion, 1);
   assert.deepEqual(legacy.releases, [catalog.releases[0]]);
+  // The newest version of a module can't leave the catalog.
   assert.throws(
     () =>
       validateUpdate(
-        { ...catalog, sequence: 11, releases: catalog.releases.slice(1) },
+        {
+          ...catalog,
+          sequence: 11,
+          releases: catalog.releases.filter(
+            (item) => item !== catalog.releases[2],
+          ),
+        },
         catalog,
       ),
-    /Retain historical/,
+    /Drop only replaced versions/,
+  );
+});
+
+test("a version a newer one replaced can leave the catalog, a withdrawn one can't", () => {
+  const at = (version, extra = {}) =>
+    release({ ...old, version, host: { minimumVersion: "2.0.0" }, ...extra });
+  const base = {
+    formatVersion: 2,
+    sequence: 20,
+    issuedAt: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + 86400000).toISOString(),
+    releases: [
+      at("1.0.0"),
+      { ...at("1.0.1"), status: "withdrawn" },
+      at("1.1.0"),
+      { ...at("1.2.0"), channel: "beta" },
+    ],
+  };
+  // 1.0.0 and 1.1.0 are replaced by 1.2.0, so both may go.
+  const slim = validateUpdate(
+    { ...base, sequence: 21, releases: [base.releases[1], base.releases[3]] },
+    base,
+  );
+  assert.deepEqual(
+    slim.releases.map((item) => item.identity.version),
+    ["1.0.1", "1.2.0"],
+  );
+  // A withdrawn version stays, so no Hubble admits it again.
+  assert.throws(
+    () =>
+      validateUpdate(
+        {
+          ...base,
+          sequence: 21,
+          releases: [base.releases[2], base.releases[3]],
+        },
+        base,
+      ),
+    /Keep withdrawn entries/,
+  );
+  // A replaced version must be replaced by an active one still listed.
+  assert.throws(
+    () =>
+      validateUpdate(
+        {
+          ...base,
+          sequence: 21,
+          releases: [base.releases[0], base.releases[1]],
+        },
+        base,
+      ),
+    /Drop only replaced versions: .* 1\.1\.0/,
+  );
+  // What stays still can't change.
+  assert.throws(
+    () =>
+      validateUpdate(
+        {
+          ...base,
+          sequence: 21,
+          releases: [base.releases[1], { ...base.releases[3], bytes: 11 }],
+        },
+        base,
+      ),
+    /Published bytes is immutable/,
   );
 });

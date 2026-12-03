@@ -5,6 +5,7 @@ import {
   verifyModuleCatalog,
   inspectModulePackage,
 } from "./sdk-validation.mjs";
+import { compareModuleVersions } from "../packages/module-sdk/dist/compatibility.js";
 
 export const repository = "Lightlab24/Hubble-Modules";
 
@@ -53,8 +54,29 @@ export function validateUpdate(raw, previous) {
         item.identity.moduleId === old.identity.moduleId &&
         item.identity.version === old.identity.version,
     );
-    if (!entry)
-      throw Error("Retain historical entries; withdraw instead of deleting");
+    if (!entry) {
+      // The signed catalog has a size limit every Hubble enforces, so a version that a newer
+      // one replaced may leave it (user, Dec 3 2026). Copies already installed keep working;
+      // only downloading that version again stops. A withdrawn version always stays, or a
+      // Hubble that saw the withdrawal would admit it again, and a module always keeps a
+      // newer active version, so no module leaves the catalog this way.
+      if (old.status !== "active")
+        throw Error(
+          "Keep withdrawn entries; a Hubble would admit a dropped withdrawn version again",
+        );
+      const replaced = next.releases.some(
+        (item) =>
+          item.identity.moduleId === old.identity.moduleId &&
+          item.status === "active" &&
+          compareModuleVersions(item.identity.version, old.identity.version) >
+            0,
+      );
+      if (!replaced)
+        throw Error(
+          `Drop only replaced versions: ${old.identity.moduleId} ${old.identity.version} has no newer active version`,
+        );
+      continue;
+    }
     for (const key of ["identity", "manifest", "url", "bytes", "publishedAt"]) {
       if (!isDeepStrictEqual(entry[key], old[key]))
         throw Error(`Published ${key} is immutable`);
