@@ -239,7 +239,6 @@
   }
   function openBlankAddDialog(kind) {
     if (!deviceKinds.includes(kind)) return;
-    if (!prepModeOn()) { toast('Turn on Prep mode to add a device that isn’t here yet.'); return; }
     const camera = blankAddFirstCamera(kind);
     blankAdd = { kind, camera: camera?.id ?? '', number: '', name: '', lan: '', box: '', typed: { number: false, name: false, lan: false } };
     followBlankAddCamera();

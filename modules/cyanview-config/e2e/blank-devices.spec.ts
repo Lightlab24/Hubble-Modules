@@ -597,48 +597,29 @@ test('the Source type switch’s cell is still a list to the keyboard, and empty
   }
 });
 
-test('outside Prep mode, RIO or RCP never adds a device, and Not here yet can’t be used', async ({ page, request }) => {
+test('with Prep mode off, RIO or RCP adds a device that isn’t here yet, and Not here yet asks which camera it is for', async ({ page, request }) => {
+  // Asked for Dec 4, 2026: tying a RIO to a camera shouldn't need Prep mode on. Until 0.6.7 it did.
   const f = await open(page, request, { prep: false });
-  await expect(f.getByRole('switch', { name: 'Prep mode' })).toBeVisible();
   await expect(f.getByRole('switch', { name: 'Prep mode' })).toHaveAttribute('aria-checked', 'false');
   await expect(f.locator('[data-action="setup-mode"][data-mode="off"]')).toHaveAttribute('aria-pressed', 'true');
   await showSetup(f);
   const camera = await addCamera(f);
-  for (const type of ['RIO', 'RCP'] as const) {
-    await sourceType(camera).getByRole('button', { name: type, exact: true }).click();
-    await expect(f.locator('[data-role="toast"]')).toHaveText('There is no ' + type + ' 1 on Devices. Pick a controller in Source, or turn on Prep mode to add one that isn’t here yet.');
-    await expect(litType(camera)).toHaveCount(0);
-  }
-  await expect(cell(camera, 'source')).toHaveText('Choose source');
-  await showDevices(f);
-  await expect(blankRows(f)).toHaveCount(0);
-  // The list on the New device row is there and can't be opened, and the row says how to get it.
-  const add = f.getByRole('combobox', { name: 'Add a device that isn’t here yet', exact: true });
-  await expect(add).toBeDisabled();
-  await expect(f.locator('[data-role="device-add-note"]')).toContainText('Turn on Prep mode to add one that isn’t here yet.');
-  expect((await savedPlan(request)).blankDevices ?? []).toEqual([]);
-  // Master needs no device, so it works in either mode.
-  await showSetup(f);
-  await sourceType(camera).getByRole('button', { name: 'Master', exact: true }).click();
-  await expect(litType(camera)).toHaveText('Master');
-  await expect(cell(camera, 'source')).toHaveText('Master RCP · not set');
-  // In Prep mode the same click makes the RIO, and it stays usable after Prep mode is off again.
-  await prepMode(f, true);
   await sourceType(camera).getByRole('button', { name: 'RIO', exact: true }).click();
   await expect(litType(camera)).toHaveText('RIO');
   await showDevices(f);
   await expect(blankRows(f)).toHaveCount(1);
+  // The list on the New device row works with Prep mode off, and the row no longer points to Prep mode.
+  const add = f.getByRole('combobox', { name: 'Add a device that isn’t here yet', exact: true });
   await expect(add).toBeEnabled();
-  await prepMode(f, false);
-  await expect(blankRows(f)).toHaveCount(1);
-  await expect(add).toBeDisabled();
-  await showSetup(f);
-  const second = await addCamera(f);
-  await typeCell(f, page, second, 'number', '1');
-  await sourceType(second).getByRole('button', { name: 'RIO', exact: true }).click();
-  await expect(litType(second)).toHaveText('RIO');
-  await showDevices(f);
-  await expect(blankRows(f)).toHaveCount(1);
+  await expect(f.locator('[data-role="device-add-note"]')).toContainText('Not here yet adds one to set up ahead.');
+  await expect(f.locator('[data-role="device-add-note"]')).not.toContainText('Prep mode');
+  await choose(f, 'Add a device that isn’t here yet', 'RCP');
+  await expect(f.getByRole('dialog', { name: 'Add an RCP that isn’t here yet' })).toBeVisible();
+  await expect(f.getByRole('dialog', { name: 'Add an RCP that isn’t here yet' }).getByRole('combobox', { name: 'For camera', exact: true })).toBeVisible();
+  await f.getByRole('dialog', { name: 'Add an RCP that isn’t here yet' }).getByRole('button', { name: 'Cancel' }).click();
+  expect((await savedPlan(request)).blankDevices ?? []).toHaveLength(1);
+  // Prep mode's own job, clearing RCPs and Gateways as they are added, still needs it on: nothing was cleared here.
+  await expect(f.locator('[data-role="setup-band"]')).toBeHidden();
 });
 
 test('a Source type is copied and pasted onto other cameras', async ({ page, request }) => {

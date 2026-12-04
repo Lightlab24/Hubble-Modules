@@ -31,7 +31,7 @@
       '<button data-action="setup-mode" data-mode="off" aria-pressed="true">Off</button><button data-action="setup-mode" data-mode="on" aria-pressed="false">On</button></div></div>');
     const choice = (key, label) => '<label class="hc-setup-choice"><input type="checkbox" data-setup-choice="' + key + '" checked>' + esc(label) + '</label>';
     root.querySelector('#hc-devices')?.insertAdjacentHTML('afterbegin', '<div class="hc-setup-band" data-role="setup-band" role="region" aria-label="Prep mode" hidden>' +
-      '<strong>Prep mode</strong><span class="hc-setup-note">Devices that aren’t here yet can be added: Source type on Camera Configuration, or Not here yet below.</span><span data-role="setup-band-text">Every RCP and Gateway you add is cleared as soon as Hubble reaches it:</span>' +
+      '<strong>Prep mode</strong><span data-role="setup-band-text">Every RCP and Gateway you add is cleared as soon as Hubble reaches it:</span>' +
       choice('lans', 'Delete its LAN addresses') + choice('wan', 'WAN to Static, no address') + choice('cameras', 'Delete every camera') +
       '<span class="hc-setup-note">RIOs, and each box’s 10.192 address, are never touched. Your own cameras stay in Camera Configuration.</span><span class="hc-right"></span>' +
       '<button class="hc-button" data-action="review-setup-clear">Clear the RCPs and Gateways already here</button></div>');
@@ -213,7 +213,7 @@
       // Not here yet on the New device row, and what Source type does, follow the mode.
       renderLans();
       renderCameras();
-      toast(on ? 'Prep mode on · devices that aren’t here yet can be added, and RCPs and Gateways you add are cleared' : 'Prep mode off');
+      toast(on ? 'Prep mode on · RCPs and Gateways you add are cleared' : 'Prep mode off');
     }
     else if (data.action === 'review-setup-clear') reviewSetupClear();
     else if (data.action === 'confirm-setup-clear') confirmSetupClear();

@@ -87,10 +87,11 @@
   }
   // On the New device row: a device that isn't here yet, of the kind picked, with the next number of that kind.
   function blankAddControl() {
-    return '<select class="hc-blank-add" data-blank-add aria-label="Add a device that isn’t here yet"' + (deviceAddBusy || !prepModeOn() ? ' disabled' : '') + '><option value="">Not here yet…</option>' + deviceKinds.map(kind => '<option value="' + esc(kind) + '">' + esc(kindSingular[kind] ?? kind) + '</option>').join('') + '</select>';
+    return '<select class="hc-blank-add" data-blank-add aria-label="Add a device that isn’t here yet"' + (deviceAddBusy ? ' disabled' : '') + '><option value="">Not here yet…</option>' + deviceKinds.map(kind => '<option value="' + esc(kind) + '">' + esc(kindSingular[kind] ?? kind) + '</option>').join('') + '</select>';
   }
-  // Devices that aren't here yet are only made in Prep mode (ui-setup-mode.js). Ones made earlier stay and can be used.
-  function prepModeOn() { return setupMode === true; }
+  // Devices that aren't here yet can be added with Prep mode on or off. They were only made in Prep mode from 0.5.1 until
+  // 0.6.7, when the user asked to tie a RIO to a camera without turning Prep mode on (Dec 4, 2026). Prep mode still clears
+  // the RCPs and Gateways added while it is on (ui-setup-mode.js).
   function nextBlankNumber(kind) {
     let number = Math.max(0, ...devices.filter(d => kindOf(d) === kind).map(d => deviceNumber(d.number) ?? 0), ...blankDeviceList().filter(blank => blank.kind === kind).map(blank => blank.number)) + 1;
     while (blankNumberOwner(kind, number) && number < highestNumber) number++;
@@ -276,7 +277,7 @@
     const select = event.target;
     if (select.tagName === 'SELECT' && select.hasAttribute('data-blank-add')) {
       const kind = select.value;
-      if (!deviceKinds.includes(kind) || !prepModeOn()) return;
+      if (!deviceKinds.includes(kind)) return;
       if (blankDeviceList().length >= 128) { toast('That is as many devices as can wait at once'); renderLans(); return; }
       // Which camera it is for, its number, name, LAN IP and box are asked first (ui-prep-assign.js).
       select.value = '';
@@ -290,8 +291,8 @@
 
   // ----- Source type on Camera Configuration -----
   // A switch with three sides, in the order the user asked for (Dec 2, 2026): Master, RCP and RIO. Master puts the camera on the project's Master RCP. RIO or RCP
-  // gives it one of its own, numbered after it: the one on Devices with that number if there is one. In Prep mode a
-  // device that isn't here yet is made for it when there is none; outside Prep mode nothing is made. A camera with no
+  // gives it one of its own, numbered after it: the one on Devices with that number if there is one, or else a
+  // device that isn't here yet is made for it, Prep mode on or off (outside Prep mode none was made until 0.6.7). A camera with no
   // Source yet has no side lit. It was a list until 0.5.0, and a switch between RIO and RCP alone in the first 0.5.0.
   const sourceTypeNames = { master: 'Master RCP', RIO: 'RIO', RCP: 'RCP', Gateway: 'Gateway' };
   const sourceTypeLabel = type => type ? sourceTypeNames[type] ?? type : '';
@@ -299,7 +300,7 @@
   const sourceTypeWord = type => type === 'master' ? 'Master' : type || '';
   function sourceTypeSwitch(camera, shown) {
     const why = shown.locked, lit = ['master', 'RIO', 'RCP'].includes(shown.value) ? shown.value : '', other = shown.value === 'Gateway' ? 'on a Gateway' : 'not chosen';
-    const ahead = prepModeOn() ? ' If there is none on Devices, one that isn’t here yet is added.' : ' It must already be on Devices: outside Prep mode none is added.';
+    const ahead = ' If there is none on Devices, one that isn’t here yet is added.';
     const tip = type => type === 'master' ? 'Put this camera on the project’s Master RCP.' : 'Give this camera ' + (type === 'RIO' ? 'a RIO' : 'an RCP') + ' of its own, numbered after it.' + ahead;
     const side = type => '<button type="button" tabindex="-1" data-action="source-type" data-source-type="' + type + '" data-field="sourceType" data-row="' + esc(camera.id) + '" aria-pressed="' + String(lit === type) + '"' +
       (why ? ' disabled' : ' data-tip="' + esc(tip(type)) + '"') + '>' + sourceTypeWord(type) + '</button>';
@@ -359,8 +360,6 @@
     if (real) { leaveBlankDevice(camera); delete camera.followMaster; stageRoute(camera, 'source', real.id); return true; }
     if (sent) { toast('Camera ' + camera.number + ' is already on ' + controllerName(camera.device) + '. Choose its ' + label + ' in Source once the ' + label + ' is on Devices.'); return false; }
     const waiting = blankDeviceList().find(item => item.kind === type && item.number === number);
-    // Outside Prep mode nothing is made: the camera can only go on a device that is already on Devices.
-    if (!waiting && !prepModeOn()) { toast('There is no ' + label + ' ' + number + ' on Devices. Pick a controller in Source, or turn on Prep mode to add one that isn’t here yet.'); return false; }
     const blank = waiting ?? addBlankDevice(type, number);
     if (cameraBlankDevice(camera) !== blank) leaveBlankDevice(camera);
     delete camera.followMaster;
