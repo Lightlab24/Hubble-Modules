@@ -193,7 +193,7 @@ test('an RCP whose settings start afresh shows only what it reports, tells CyanO
     await simulate({ power: { device: 1, on: true } });
   };
   await request.post('/__reset', { data: { sample: false, remi: true } });
-  await restart({ panelSettings: { 'rcp/encoders': '5 7 8 12', 'rcp/assignables': '0 0 0 0 0 62 61 64 120 7 145', 'rcp/dual_assignables': '1', 'rcp/lcd_brightness': '40', 'ij/camlock': '1' }, panelVersion: '26.11.1rc1', osVersion: 'CyanOS 26.11.1rc1' });
+  await restart({ panelSettings: { 'rcp/encoders': '5 7 8 12', 'rcp/assignables': '0 0 0 0 0 62 61 64 120 7 145', 'rcp/dual_assignables': '1', 'rcp/lcd_brightness': '40', 'ij/camlock': 'a' }, panelVersion: '26.11.1rc1', osVersion: 'CyanOS 26.11.1rc1', activeCamera: 'a' });
   await page.goto('/'); const f = ui(page);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await f.locator('[data-tab="panel"]').click();
@@ -203,27 +203,34 @@ test('an RCP whose settings start afresh shows only what it reports, tells CyanO
   await expect(cell(f, 'encoder_4', rcp)).toHaveText('CONTRAST');
   await expect(cell(f, 'dual_assignables', rcp).locator('[role="checkbox"]')).toHaveAttribute('aria-checked', 'true');
   // 26.11.1rc4 goes on, and the panel's settings start afresh.
-  await restart({ panelSettings: { 'rcp/lcd_brightness': '100', 'rcp/btn_pass_brightness': '42', 'rcp/oled_brightness': '29', 'ij/js_shaft_capa': 'iris', 'ij/js_shaft_mode': 'relative' }, panelVersion: '26.11.1rc3', osVersion: 'CyanOS 26.11.1rc4' });
+  await restart({ panelSettings: { 'rcp/lcd_brightness': '100', 'rcp/btn_pass_brightness': '42', 'rcp/oled_brightness': '29', 'ij/js_shaft_capa': 'iris', 'ij/js_shaft_mode': 'relative' }, panelVersion: '26.11.1rc3', osVersion: 'CyanOS 26.11.1rc4', activeCamera: 'a' });
   await expect(cell(f, '__cyanos', rcp)).toHaveText('26.11.1rc4', { timeout: 10000 });
   await expect(cell(f, '__firmware', rcp)).toHaveText('26.11.1rc3');
-  // Nothing the panel no longer has is shown: Display all assignables is back to its factory Off, and the encoders,
-  // buttons and camlock, whose factory values aren't known, say so and can still be chosen.
+  // Nothing the panel no longer has is shown: Display all assignables is back to its factory Off, and the encoders
+  // and buttons, whose factory values aren't known, say so and can still be chosen. Camlock, which the joystick
+  // clears when it is off, reads Off.
   await expect(cell(f, 'dual_assignables', rcp).locator('[role="checkbox"]')).toHaveAttribute('aria-checked', 'false');
   await expect(cell(f, 'lcd_brightness', rcp).locator('.hubble-slider-value')).toHaveText('100');
-  for (const setting of ['encoder_4', 'button_6', 'lock_pwr', 'camlock']) {
+  for (const setting of ['encoder_4', 'button_6', 'lock_pwr']) {
     await expect(cell(f, setting, rcp)).toHaveText('Not reported');
     await expect(cell(f, setting, rcp)).not.toHaveAttribute('aria-readonly', 'true');
   }
+  await expect(cell(f, 'camlock', rcp).locator('[role="checkbox"]')).toHaveAttribute('aria-checked', 'false');
   await press(f.locator('[data-action="send-mode"][data-mode="Auto send"]'));
   const choose = async (setting: string, option: string) => {
     await cell(f, setting, rcp).click();
     await page.keyboard.press('Enter');
     await f.getByRole('listbox').getByRole('option', { name: option, exact: true }).click();
   };
-  // Camlock holds one value, so it goes at once.
-  await choose('camlock', 'On');
+  // Camlock goes at once. On locks the joystick to the camera the RCP has selected, as the panel's own menu does,
+  // and Off clears it rather than sending the "0" the joystick takes as a camera (RCP 1, Dec 4, 2026).
+  await cell(f, 'camlock', rcp).locator('[role="checkbox"]').click();
   await expect.poll(() => sent).toEqual([{ deviceId: rcp, edits: [{ id: 'camlock', value: true }] }]);
   await expect(cell(f, 'camlock', rcp).locator('[role="checkbox"]')).toHaveAttribute('aria-checked', 'true');
+  await expect(cell(f, 'camlock', rcp)).not.toHaveClass(/hc-changed/);
+  await cell(f, 'camlock', rcp).locator('[role="checkbox"]').click();
+  await expect.poll(() => sent.at(-1)).toEqual({ deviceId: rcp, edits: [{ id: 'camlock', value: false }] });
+  await expect(cell(f, 'camlock', rcp).locator('[role="checkbox"]')).toHaveAttribute('aria-checked', 'false');
   await expect(cell(f, 'camlock', rcp)).not.toHaveClass(/hc-changed/);
   // The four encoders are one setting on the panel, and it hasn't reported them: one chosen goes at once, the
   // others as Not assigned, and the panel then reports all four.

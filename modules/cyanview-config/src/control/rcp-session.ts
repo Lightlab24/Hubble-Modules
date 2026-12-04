@@ -120,6 +120,8 @@ export interface PanelSettingsSnapshot {
   readonly joystickVersion: string | null;
   /** The unit's CyanOS, as `<host>/<host>/system/status/volatile/OSVersion` gives it (`CyanOS 26.11.1rc4`). */
   readonly osVersion: string | null;
+  /** The camera this panel has selected, by its id: what Camlock locks the joystick to. */
+  readonly activeCamera: string | null;
 }
 interface PendingCommand {
   readonly resolve: () => void;
@@ -869,7 +871,7 @@ export class RcpSession {
     const mine = root === null ? owners : owners.filter((owner) => owner.startsWith(root + "/"));
     if (mine.length !== 1) return null;
     const entry = this.#settings.get(mine[0]!)!;
-    return Object.freeze({ panel: mine[0]!, values: Object.freeze(Object.fromEntries(entry.values)), version: entry.version, joystickVersion: entry.joystickVersion, osVersion: this.#systems.get(mine[0]!.split("/")[0]!) ?? null });
+    return Object.freeze({ panel: mine[0]!, values: Object.freeze(Object.fromEntries(entry.values)), version: entry.version, joystickVersion: entry.joystickVersion, osVersion: this.#systems.get(mine[0]!.split("/")[0]!) ?? null, activeCamera: this.#panels.get(mine[0]!)?.activeCamera ?? null });
   }
 
   /** Sets one panel setting: `rcp/<key>` or `ij/<key>` to the payload. Resolves when the broker has it; the panel confirms by publishing the setting again. */

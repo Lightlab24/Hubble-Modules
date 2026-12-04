@@ -268,18 +268,18 @@ export class CameraControl {
   }
   /** Each RCP's panel settings as its panel last published them, for the Panel settings tab. */
   private panelSettingsState() {
-    const panels: Record<string, { reachable: boolean | null; panel: string | null; version: string | null; joystickVersion: string | null; osVersion: string | null; values: Record<string, string> }> = {};
+    const panels: Record<string, { reachable: boolean | null; panel: string | null; version: string | null; joystickVersion: string | null; osVersion: string | null; activeCamera: string | null; values: Record<string, string> }> = {};
     for (const [id, session] of this.sessions) {
       if (this.plan.devices.find(device => device.id === id)?.kind !== 'RCP') continue;
       const settings = session.panelSettings();
-      panels[id] = { reachable: session.snapshot().reachable, panel: settings?.panel ?? null, version: settings?.version ?? null, joystickVersion: settings?.joystickVersion ?? null, osVersion: settings?.osVersion ?? null, values: { ...(settings?.values ?? {}) } };
+      panels[id] = { reachable: session.snapshot().reachable, panel: settings?.panel ?? null, version: settings?.version ?? null, joystickVersion: settings?.joystickVersion ?? null, osVersion: settings?.osVersion ?? null, activeCamera: settings?.activeCamera ?? null, values: { ...(settings?.values ?? {}) } };
     }
     return panels;
   }
   /** What one RCP's panel published, as the panel settings model reads it, or null while it hasn't. */
   panelTopics(deviceId: string): PanelTopics | null {
     const settings = this.sessions.get(deviceId)?.panelSettings();
-    return settings ? { version: settings.version ?? undefined, joystickVersion: settings.joystickVersion ?? undefined, values: { ...settings.values } } : null;
+    return settings ? { version: settings.version ?? undefined, joystickVersion: settings.joystickVersion ?? undefined, activeCamera: settings.activeCamera ?? undefined, values: { ...settings.values } } : null;
   }
   /** One RCP's panel settings with the connection they were read on, so a later read can be told from one made before a restart. */
   panelReport(deviceId: string): { topics: PanelTopics; connection: number } | null {

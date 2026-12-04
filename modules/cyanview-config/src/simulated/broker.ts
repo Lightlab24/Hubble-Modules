@@ -83,6 +83,8 @@ export function createBroker(options: { onlyHubble?: boolean; model?: BrokerMode
     panelVersion: "26.11.1rc1",
     // The unit's CyanOS, at `<root>/<root>/system/status/volatile/OSVersion`. A real RCP on 26.11.1rc4 runs panel software rc3.
     osVersion: "CyanOS 26.11.1rc1" as string | null,
+    // The camera the panel has selected, by id, at `<root>/RCP/rcp/status/volatile/active_camera`: what Camlock locks to.
+    activeCamera: null as string | null,
   };
   let connections = 0;
   let inFlight = 0;
@@ -127,7 +129,7 @@ export function createBroker(options: { onlyHubble?: boolean; model?: BrokerMode
     if (!model) return;
     const now = modelTopics();
     for (const [topic, value] of now) if (reported.get(topic) !== value) for (const socket of subscribed) socket.write(publish(topic, value));
-    for (const topic of reported.keys()) if (!now.has(topic) && /\/(number|control|active_camera)$/u.test(topic)) for (const socket of subscribed) socket.write(publish(topic, ""));
+    for (const topic of reported.keys()) if (!now.has(topic) && /\/(number|control|active_camera)$|\/status\/persist\//u.test(topic)) for (const socket of subscribed) socket.write(publish(topic, ""));
     reported.clear();
     for (const [topic, value] of now) reported.set(topic, value);
   };
@@ -195,6 +197,7 @@ export function createBroker(options: { onlyHubble?: boolean; model?: BrokerMode
             socket.write(publish(`${controls.root}/RCP/rcp/status/volatile/version/soft`, controls.panelVersion, true));
             if (controls.osVersion) socket.write(publish(`${controls.root}/${controls.root}/system/status/volatile/OSVersion`, controls.osVersion, true));
             for (const [key, value] of Object.entries(controls.panelSettings)) socket.write(publish(`${controls.root}/RCP/${key.replace(/^(rcp|ij)\//u, "$1/status/persist/")}`, value, true));
+            if (controls.activeCamera) socket.write(publish(`${controls.root}/RCP/rcp/status/volatile/active_camera`, controls.activeCamera, true));
           }
           for (const [id, number] of [
             ["a", "1"],
@@ -275,7 +278,8 @@ export function createBroker(options: { onlyHubble?: boolean; model?: BrokerMode
           }
           const setting = new RegExp(`^${controls.root}/RCP/(rcp|ij)/action/set/([a-z0-9_]+)$`, "u").exec(topic);
           if (setting && controls.panelSettings && controls.feedback) {
-            controls.panelSettings[setting[1] + "/" + setting[2]] = value;
+            if (value === "") delete controls.panelSettings[setting[1] + "/" + setting[2]];
+            else controls.panelSettings[setting[1] + "/" + setting[2]] = value;
             send(`${controls.root}/RCP/${setting[1]}/status/persist/${setting[2]}`, value);
           }
           const wb = /\/([^/]+)\/camhead\/action\/add\/(wb_temp|wb_tint)$/u.exec(topic);

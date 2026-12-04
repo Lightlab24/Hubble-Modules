@@ -208,7 +208,7 @@ test('an RCP keeps its panel settings across its install: saved before the file 
   // Master RCP restarts as an install restarts it: its broker drops the link and answers again, with what it holds then.
   const restart = async (panel: object) => { await simulate({ mqttControls: panel, power: { device: 1, on: false } }); await simulate({ power: { device: 1, on: true } }); };
   await request.post('/__reset', { data: { sample: false, remi: true } });
-  await restart({ panelSettings: { 'rcp/encoders': '5 7 8 12', 'rcp/assignables': '0 0 0 0 0 62 61 64 120 7 145', 'rcp/dual_assignables': '1', 'rcp/lcd_brightness': '40', 'ij/camlock': '1' }, panelVersion: '26.11.1rc1', osVersion: 'CyanOS 26.11.1rc1' });
+  await restart({ panelSettings: { 'rcp/encoders': '5 7 8 12', 'rcp/assignables': '0 0 0 0 0 62 61 64 120 7 145', 'rcp/dual_assignables': '1', 'rcp/lcd_brightness': '40', 'ij/camlock': 'a' }, panelVersion: '26.11.1rc1', osVersion: 'CyanOS 26.11.1rc1', activeCamera: 'a' });
   await request.post('/__firmware', { data: { pages: [
     { address: '10.192.1.20', hardware: 'cy-rcp', version: '26.11.1rc1', installs: '26.11.1rc4', stepMs: 150, restartMs: 2500 },
     { address: '10.192.1.30', hardware: 'cy-rcp', version: '26.11.1rc4' },
@@ -234,7 +234,7 @@ test('an RCP keeps its panel settings across its install: saved before the file 
   await f.getByRole('button', { name: 'Install', exact: true }).last().click();
   // While its update page is down, the RCP restarts with its settings started afresh, as RCP 1 did.
   await expect(row('Master RCP').locator('td').nth(5)).toHaveText('Restarting', { timeout: 15000 });
-  await restart({ panelSettings: { 'rcp/lcd_brightness': '100', 'rcp/btn_pass_brightness': '42', 'rcp/oled_brightness': '29', 'ij/js_shaft_capa': 'iris', 'ij/js_shaft_mode': 'relative' }, panelVersion: '26.11.1rc3', osVersion: 'CyanOS 26.11.1rc4' });
+  await restart({ panelSettings: { 'rcp/lcd_brightness': '100', 'rcp/btn_pass_brightness': '42', 'rcp/oled_brightness': '29', 'ij/js_shaft_capa': 'iris', 'ij/js_shaft_mode': 'relative' }, panelVersion: '26.11.1rc3', osVersion: 'CyanOS 26.11.1rc4', activeCamera: 'a' });
   await expect(row('Master RCP').locator('td').nth(6).locator('.hc-status')).toHaveText('Installed 26.11.1rc4, back online', { timeout: 30000 });
   await expect(row('Master RCP').locator('[data-role="fw-panel"]')).toHaveText('18 panel settings kept');
 

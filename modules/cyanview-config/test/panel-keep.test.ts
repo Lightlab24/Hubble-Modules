@@ -12,10 +12,10 @@ import { restorePanel, restoreSummary, savePanel, type SavedPanel } from '../src
 
 const before: PanelTopics = {
   version: '26.11.1rc1',
-  values: { 'rcp/encoders': '5 7 8 12', 'rcp/assignables': '0 0 0 0 0 62 61 64 120 7 145', 'rcp/dual_assignables': '1', 'rcp/lcd_brightness': '40', 'ij/camlock': '1' },
+  values: { 'rcp/encoders': '5 7 8 12', 'rcp/assignables': '0 0 0 0 0 62 61 64 120 7 145', 'rcp/dual_assignables': '1', 'rcp/lcd_brightness': '40', 'ij/camlock': 'uge5se' },
 };
 // What RCP 1 published after its install: three brightnesses and the joystick's shaft, under a newer panel software.
-const afresh = (): PanelTopics => ({ version: '26.11.1rc3', values: { 'rcp/lcd_brightness': '100', 'rcp/btn_pass_brightness': '42', 'rcp/oled_brightness': '29', 'ij/js_shaft_capa': 'iris', 'ij/js_shaft_mode': 'relative' } });
+const afresh = (): PanelTopics => ({ version: '26.11.1rc3', activeCamera: 'uge5se', values: { 'rcp/lcd_brightness': '100', 'rcp/btn_pass_brightness': '42', 'rcp/oled_brightness': '29', 'ij/js_shaft_capa': 'iris', 'ij/js_shaft_mode': 'relative' } });
 
 /** A panel that takes each write and reports it back, as a real one publishes the status topic again. */
 function fakePanel(topics: PanelTopics, connection: number, { applies = true } = {}) {

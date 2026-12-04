@@ -74,7 +74,7 @@ test('a write the panel can’t take is refused with the reason and sends nothin
 });
 
 // RCP 1 after 26.11.1rc4 was installed on Dec 4, 2026: its settings started afresh, and it published only what was set since.
-const reset: PanelTopics = { version: '26.11.1rc3', values: { 'rcp/btn_pass_brightness': '42', 'rcp/disable_prevnext': '0', 'rcp/dual_assignables': '0', 'rcp/exp_sensitivity': '1 1', 'rcp/lcd_brightness': '100', 'rcp/oled_brightness': '29', 'ij/js_shaft_capa': 'iris', 'ij/js_shaft_mode': 'relative' } };
+const reset: PanelTopics = { version: '26.11.1rc3', activeCamera: 'uge5se', values: { 'rcp/btn_pass_brightness': '42', 'rcp/disable_prevnext': '0', 'rcp/dual_assignables': '0', 'rcp/exp_sensitivity': '1 1', 'rcp/lcd_brightness': '100', 'rcp/oled_brightness': '29', 'ij/js_shaft_capa': 'iris', 'ij/js_shaft_mode': 'relative' } };
 
 test('a panel whose encoders or buttons are unreported takes one at a time, the rest as Not assigned, and a single-value setting at once', () => {
   assert.deepEqual(unreportedKey(def('encoder_2'), reset), { count: 4, message: 'The panel hasn’t reported its encoders. The ones you don’t choose are sent as Not assigned' });
@@ -97,11 +97,26 @@ test('a panel whose encoders or buttons are unreported takes one at a time, the 
   const buttons = ['white', 'black', 'gain', 'shutter', 'scenes-files', 'preview', 'iris-joystick', 'remote-support', 'toggle-the-test-pattern', 'ip-configuration'];
   const whole = planWrites(reset, [...buttons.map((value, index) => ({ id: 'button_' + (index + 1), value })), { id: 'lock_pwr', value: 'record' }, { id: 'camlock', value: true }]);
   assert.deepEqual(whole.refused, []);
-  assert.deepEqual(whole.writes, [{ key: 'rcp/assignables', payload: '60 63 61 64 40 22 147 149 605 148 120' }, { key: 'ij/camlock', payload: '1' }]);
+  assert.deepEqual(whole.writes, [{ key: 'rcp/assignables', payload: '60 63 61 64 40 22 147 149 605 148 120' }, { key: 'ij/camlock', payload: 'uge5se' }]);
   // Copying from a panel that reported its buttons stages all of them, so it can be sent.
   const copied = copyPlan(rc4, reset, [...buttons.map((_, index) => 'button_' + (index + 1)), 'lock_pwr', 'encoder_1', 'encoder_2', 'encoder_3', 'encoder_4']);
   assert.deepEqual(copied.refused, []);
   assert.deepEqual(planWrites(reset, copied.changes.map(line => ({ id: line.id, value: line.from.value! }))).writes.map(write => write.key), ['rcp/assignables', 'rcp/encoders']);
+});
+
+test('Camlock is the camera the joystick is locked to: On sends the RCP’s selected camera, Off clears it', () => {
+  // RCP 1 on Dec 4, 2026: the panel's own menu turned Camlock on as camera 6's id, and off by clearing the topic.
+  const joystick: PanelTopics = { version: '26.11.1rc3', joystickVersion: '26.11.1rc2', activeCamera: 'uge5se', values: {} };
+  assert.deepEqual(readSetting(def('camlock'), joystick), { value: false, label: 'Off', reported: true });
+  assert.deepEqual(readSetting(def('camlock'), { ...joystick, values: { 'ij/camlock': 'uge5se' } }), { value: true, label: 'On', reported: true });
+  // A camera id that isn't the selected one, or the "0" an older Hubble sent, still means locked.
+  assert.equal(readSetting(def('camlock'), { ...joystick, values: { 'ij/camlock': '0' } }).value, true);
+  assert.deepEqual(planWrites(joystick, [{ id: 'camlock', value: true }]).writes, [{ key: 'ij/camlock', payload: 'uge5se' }]);
+  assert.deepEqual(planWrites({ ...joystick, values: { 'ij/camlock': 'uge5se' } }, [{ id: 'camlock', value: false }]).writes, [{ key: 'ij/camlock', payload: '' }]);
+  assert.deepEqual(planWrites({ ...joystick, values: { 'ij/camlock': '0' } }, [{ id: 'camlock', value: false }]).writes, [{ key: 'ij/camlock', payload: '' }]);
+  // Off never sends "0", which the joystick takes as a camera to lock to.
+  assert.ok(planWrites(joystick, [{ id: 'camlock', value: false }]).writes.every(write => write.payload !== '0'));
+  assert.deepEqual(planWrites({ ...joystick, activeCamera: undefined }, [{ id: 'camlock', value: true }]).refused, [{ id: 'camlock', error: 'The RCP has no camera selected to lock the joystick to' }]);
 });
 
 test('copying goes by function, so a button moves to the number the other firmware gives it', () => {

@@ -9690,7 +9690,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   }
   const panelTopicsOf = id => {
     const live = panelLive[id];
-    return live && live.panel ? { version: live.version ?? undefined, joystickVersion: live.joystickVersion ?? undefined, values: live.values ?? {} } : null;
+    return live && live.panel ? { version: live.version ?? undefined, joystickVersion: live.joystickVersion ?? undefined, activeCamera: live.activeCamera ?? undefined, values: live.values ?? {} } : null;
   };
   function panelLabelFor(def, topics, value) {
     if (value === null || value === undefined) return '';

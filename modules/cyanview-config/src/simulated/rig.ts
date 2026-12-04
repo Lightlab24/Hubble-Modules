@@ -80,7 +80,7 @@ export class SimulatedRig {
         selected: () => this.selected.get(controller) ?? null,
         select: number => this.select(controller, number),
         panelSettings: () => this.panels.get(controller) ?? null,
-        setPanelSetting: (key, value) => { const panel = this.panels.get(controller); if (panel) { panel.values[key] = value; this.refresh(); } },
+        setPanelSetting: (key, value) => { const panel = this.panels.get(controller); if (panel) { if (value === '') delete panel.values[key]; else panel.values[key] = value; this.refresh(); } },
       } }));
       const seed = SEED_PANELS[this.serial(controller)];
       if (seed) this.panels.set(controller, structuredClone(seed));

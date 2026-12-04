@@ -52,7 +52,9 @@ export const SETTINGS: readonly SettingDef[] = [
   ...[0, 1, 2, 3].map(i => setting(ENCODERS, 'encoder_' + (i + 1), 'Encoder ' + (i + 1), 'choice', 'rcp/encoders', null, { index: i, length: 4 })),
   ...Array.from({ length: 10 }, (_, i) => setting(BUTTONS, 'button_' + (i + 1), 'Button ' + (i + 1), 'choice', 'rcp/assignables', null, { index: i, length: 11 })),
   setting(BUTTONS, 'lock_pwr', 'LOCK/PWR', 'choice', 'rcp/assignables', null, { index: 10, length: 11 }),
-  setting(JOYSTICK, 'camlock', 'Camlock', 'bool', 'ij/camlock', null),
+  // Camlock holds the camera the joystick is locked to, and nothing when it is off (RCP 1, Dec 4, 2026: the panel's
+  // own menu turned it on as `uge5se`, the RCP's selected camera, and off as an empty, cleared topic).
+  setting(JOYSTICK, 'camlock', 'Camlock', 'bool', 'ij/camlock', ''),
   setting(JOYSTICK, 'ring', 'Black Joystick sensitivity', 'choice', 'ij/js_ring_mult', null),
   setting(JOYSTICK, 'shaft_mode', 'Shaft mode', 'choice', 'ij/js_shaft_mode', null),
   setting(JOYSTICK, 'shaft_touch', 'Shaft touch', 'choice', 'ij/js_shaft_capa', null),
@@ -99,7 +101,13 @@ export function choicesFor(def: SettingDef, family: PanelFamily | null): Choice[
 }
 
 /** A panel as its retained topics describe it: the key (`rcp/<key>` or `ij/<key>`) to the payload. */
-export interface PanelTopics { version?: string; joystickVersion?: string; values: Record<string, string> }
+export interface PanelTopics {
+  version?: string;
+  joystickVersion?: string;
+  /** The camera the RCP has selected (`rcp/status/volatile/active_camera`): what Camlock locks the joystick to. */
+  activeCamera?: string;
+  values: Record<string, string>;
+}
 export interface SettingValue {
   /** Choice value, `true`/`false`, a level 0–100 or the text. Null when it can't be known. */
   value: string | boolean | number | null;
@@ -123,6 +131,7 @@ function rawPart(def: SettingDef, topics: PanelTopics): { raw: string | null; re
 export function readSetting(def: SettingDef, topics: PanelTopics): SettingValue {
   const { raw, reported } = rawPart(def, topics);
   if (raw === null) return { value: null, label: '', reported };
+  if (def.id === 'camlock') { const on = raw !== ''; return { value: on, label: on ? 'On' : 'Off', reported: reported || topics.joystickVersion !== undefined }; }
   if (def.kind === 'bool') return { value: raw === '1', label: raw === '1' ? 'On' : 'Off', reported };
   if (def.kind === 'level') { const level = Number(raw); return Number.isFinite(level) ? { value: level, label: String(level), reported } : { value: null, label: raw, reported }; }
   if (def.kind === 'text') return { value: raw, label: raw, reported };
@@ -143,6 +152,11 @@ export function readSetting(def: SettingDef, topics: PanelTopics): SettingValue 
 /** What a value becomes in the panel's payload, or why that panel can't take it. */
 export function encodeValue(def: SettingDef, value: string | boolean | number, topics: PanelTopics): { raw: string } | { error: string } {
   const family = firmwareFamily(topics.version);
+  if (def.id === 'camlock') {
+    const on = value === true || value === '1' || value === 'true' || value === 'TRUE';
+    if (!on) return { raw: '' };
+    return topics.activeCamera ? { raw: topics.activeCamera } : { error: 'The RCP has no camera selected to lock the joystick to' };
+  }
   if (def.kind === 'bool') return { raw: value === true || value === '1' || value === 'true' || value === 'TRUE' ? '1' : '0' };
   if (def.kind === 'level') {
     const level = Math.round(Number(value));
