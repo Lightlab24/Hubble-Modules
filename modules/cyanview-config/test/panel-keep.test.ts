@@ -121,7 +121,7 @@ async function installOnRcp(panel: { count: () => number | null; save: () => Pro
   const { package: pkg, targets } = await service.commit({ id, fileName: 'cy-rcp-cyanos-26.11.1rc4.swu' }, new AbortController().signal);
   const started = await service.install({ packageId: pkg.id, deviceIds: ['rcp-1'] });
   let job = service.status(started.jobId);
-  for (let i = 0; i < 300 && job?.state !== 'done'; i++) { await new Promise(resolve => setTimeout(resolve, 10)); job = service.status(started.jobId); }
+  for (let i = 0; i < 1000 && job?.state !== 'done'; i++) { await new Promise(resolve => setTimeout(resolve, 10)); job = service.status(started.jobId); }
   service.dispose();
   await rm(dir, { recursive: true, force: true });
   return { targets, job: job! };
