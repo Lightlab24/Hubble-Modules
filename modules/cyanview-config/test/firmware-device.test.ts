@@ -262,6 +262,8 @@ test('a Gateway takes its file through the same page, restarts onto its other ro
     // A 1 MB upload over loopback is over between two looks, so only the phases that last are asserted.
     assert.deepEqual(phases.filter(phase => phase !== 'checking' && phase !== 'uploading'), ['installing', 'rebooting', 'done']);
     assert.equal(job!.targets[0]!.result, 'Installed 26.11.1rc4, back online');
+    // What it runs now, from its own page once it was back: the new version, on the other rootfs, with a new boot id.
+    assert.deepEqual(job!.targets[0]!.current, { hardware: 'cy-gateway-pc-x86-64', osVersion: '26.11.1rc4', rootfs: 'rootfs2', bootId: 'd3d7ca39' });
     assert.ok(logged.includes('Gateway 1 installed 26.11.1rc4 and came back on rootfs2'), logged.join('\n'));
     assert.equal(gateway.uploads.length, 1);
     assert.equal(gateway.uploads[0]!.bytes, gatewayBytes.length);

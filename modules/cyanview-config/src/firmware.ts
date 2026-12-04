@@ -152,6 +152,8 @@ export type FirmwareProgress = {
   result: string | null;
   error: string | null;
   messages: string[];
+  /** What its own page says once it is back: the version and rootfs it now runs, which its row shows. */
+  current?: DeviceUpdateInfo | null;
 };
 
 export type FirmwareJob = {
@@ -572,6 +574,7 @@ export function createFirmwareService(options: FirmwareServiceOptions) {
         if (now && now.bootId && now.bootId !== before.bootId) { after = now; break; }
       }
       if (!after) return fail('Didn’t come back within 8 minutes');
+      progress.current = after;
       if (after.osVersion !== pkg.version) return fail('Came back on ' + (after.osVersion ?? 'unknown') + ', expected ' + pkg.version);
       progress.phase = 'done'; progress.step = 'Installed'; progress.percent = 100;
       progress.result = 'Installed ' + pkg.version + ', back online';

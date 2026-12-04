@@ -802,7 +802,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const job=firmware.job, progress=job?job.targets.find(item=>item.deviceId===target.deviceId):null;
     const checked=firmware.selected.has(target.deviceId);
     const disabled=!target.selectable||Boolean(firmware.job);
-    const current=target.current?(esc(target.current.osVersion||'Unknown')+' · '+esc(target.current.rootfs||'')):target.checking?'<span class="hc-muted">Reading…</span>':'Not read';
+    // Once a device is back, its row shows what its own page says it runs now, not what it ran when the file was chosen.
+    const info=progress&&progress.current||target.current;
+    const current=info?(esc(info.osVersion||'Unknown')+' · '+esc(info.rootfs||'')):target.checking?'<span class="hc-muted">Reading…</span>':'Not read';
     let status=target.checking?'<span class="hc-muted">Checking…</span>':target.selectable?(target.reason?'<span class="hc-pending-text">'+esc(target.reason)+'</span>':'Ready'):esc(target.reason||'Not available');
     let result='<span class="hc-muted">'+(target.selectable?'Not started':'Not sent')+'</span>';
     if(progress){

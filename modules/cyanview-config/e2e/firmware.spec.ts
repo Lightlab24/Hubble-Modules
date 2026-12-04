@@ -131,7 +131,7 @@ test('a Gateway file goes only to the Gateway, and the question says its REMI ca
   plan.devices.find((device: { id: string }) => device.id === 'CY-GWY-1-10').name = 'Gateway 1';
   expect((await rpc('save-plan', { revision, plan })).revision).toBeTruthy();
   await request.post('/__firmware', { data: { pages: [
-    { address: '10.192.1.10', hardware: 'cy-gateway-pc-x86-64', version: '26.7.1rc2', installs: '26.11.1rc4', page: versionPage, stepMs: 150, restartMs: 2500 },
+    { address: '10.192.1.10', hardware: 'cy-gateway-pc-x86-64', version: '26.7.1rc2', installs: '26.11.1rc4', page: versionPage, stepMs: 1200, restartMs: 2500 },
     { address: '10.192.1.20', hardware: 'cy-rcp', version: '26.11.1rc1' },
     { address: '10.192.1.30', hardware: 'cy-rcp', version: '26.11.1rc1' },
   ] } });
@@ -171,9 +171,15 @@ test('a Gateway file goes only to the Gateway, and the question says its REMI ca
 
   await install.click();
   await f.getByRole('button', { name: 'Install', exact: true }).last().click();
-  // It restarts, and the row says so while its page is gone.
+  // Its install progress, as its own page reports it, then the restart while its page is gone.
+  await expect(row('Gateway 1').locator('td').nth(5)).toHaveText('Installing', { timeout: 10000 });
+  await expect(row('Gateway 1').getByRole('progressbar', { name: 'Install progress for Gateway 1' })).toHaveAttribute('aria-valuenow', /^(10|50)$/, { timeout: 10000 });
   await expect(row('Gateway 1').locator('td').nth(5)).toHaveText('Restarting', { timeout: 10000 });
+  await expect(row('Gateway 1').locator('td').nth(4)).toHaveText('26.7.1rc2 · rootfs1');
   await expect(row('Gateway 1').locator('td').nth(6)).toHaveText('Installed 26.11.1rc4, back online', { timeout: 15000 });
+  // Back on the new version, on its other rootfs, as its own page now says.
+  await expect(row('Gateway 1').locator('td').nth(4)).toHaveText('26.11.1rc4 · rootfs2');
+  await expect(row('Gateway 1').locator('input[type="checkbox"]')).toBeDisabled();
   await expect(panel.locator('[data-role="fw-summary"]')).toHaveText('Updates finished');
 
   pages = (await (await request.post('/__firmware', { data: {} })).json()).pages;
