@@ -10,6 +10,7 @@ import { broker, closeBrokers } from '../test/control-broker.js';
 import { CyanviewClient } from '../src/transport.js';
 import { RcpSession } from '../src/control/rcp-session.js';
 import { matrix as cyanviewMatrix } from '../src/control/matrix.js';
+import { fakeUpdatePage, redirectUpdatePages, type FakeUpdatePage, type FakeUpdatePageOptions } from '../test/fake-update-page.js';
 
 let controller: FakeController, session: ReturnType<typeof fixture>, pingDelayMs = 0;
 let controllers: FakeController[] = [];
@@ -60,6 +61,10 @@ function changeFeedbackDefaults(changes: any[]) {
   feedbackDefaults = next;
   return { added };
 }
+// Firmware goes only to these stand-ins for a device's update page, by the address the plan gives it. Any other address
+// has no update page, so a firmware file never leaves this Mac. Parts can be held, to see the page while a file is sent.
+const updatePages = new Map<string, FakeUpdatePage>();
+let partsHeld: Promise<void> | null = null, releaseParts: (() => void) | undefined;
 // The addresses the page asked to open in a browser. The preview opens nothing.
 let openedPages: string[] = [], openPageError = '', revealedFiles: string[] = [];
 // How long a live read's answer is held back after it is worked out, as when the page hears back late.
@@ -91,6 +96,8 @@ async function reset(sample: boolean, remi = false, gateway = false, direct = fa
   planSaves = 0; planSavePending = 0; windowRequests = []; pageViewWrites = 0;
   switchedOff.clear(); mqttSockets.clear();
   openedPages = []; openPageError = ''; liveReadDelayMs = 0;
+  await Promise.all([...updatePages.values()].map(page => page.close())); updatePages.clear();
+  releaseParts?.(); releaseParts = undefined; partsHeld = null;
   if (session) await session.instance.dispose();
   await Promise.all(controllers.map(device => device.close()));
   await closeBrokers();
@@ -135,6 +142,7 @@ async function reset(sample: boolean, remi = false, gateway = false, direct = fa
     // Support captures the preview downloads go to a folder of its own, and Show in Finder only notes the file.
     capture: { folder: () => path.join(tmpdir(), 'cyanview-preview-captures') },
     revealFile: async file => { revealedFiles.push(file); },
+    firmware: { ...redirectUpdatePages(address => updatePages.get(address)), pollMs: 200 },
     control: { cameraSettleMs: 400, session: (definition, changed) => new RcpSession(definition, changed, true, () => {
       // Nothing listens on port 9, so a switched-off controller's broker refuses the connection.
       const socket = createConnection({ host: '127.0.0.1', port: switchedOff.has(definition.connectionId) ? 9 : mqtt.port }), open = mqttSockets.get(definition.connectionId) ?? new Set<Socket>();
@@ -202,6 +210,16 @@ const server = createServer(async (request, response) => {
       const chunks: Buffer[] = []; for await (const chunk of request) chunks.push(Buffer.from(chunk));
       const input = JSON.parse(Buffer.concat(chunks).toString() || '{}');
       if (url.pathname === '/__reset') { feedbackDefaults = Array.isArray(input.feedbackDefaults) ? input.feedbackDefaults : []; feedbackEdits = []; await reset(input.sample !== false && input.simulated !== true, input.remi === true, input.gateway === true, input.direct === true, input.extra === true, input.live === true, input.wan === true, input.reachAll === true, input.simulated === true, input.tour === true, input.defaults === true); send({ reset: true }); return; }
+      if (url.pathname === '/__firmware') {
+        // Update pages for some addresses: `{ pages: [{ address, hardware, version, installs, stepMs, reject }] }`.
+        for (const item of Array.isArray(input.pages) ? input.pages as (FakeUpdatePageOptions & { address: string })[] : []) {
+          await updatePages.get(item.address)?.close();
+          updatePages.set(item.address, await fakeUpdatePage(item));
+        }
+        if (input.holdParts && !partsHeld) partsHeld = new Promise<void>(resolve => { releaseParts = resolve; });
+        if (input.releaseParts) { releaseParts?.(); releaseParts = undefined; partsHeld = null; }
+        send({ pages: [...updatePages].map(([address, page]) => ({ address, uploads: page.uploads, requests: page.requests, installed: page.installed })) }); return;
+      }
       if (url.pathname === '/__load') {
         // A copy of a workspace's Cyanview documents, to see the page at a real setup's size and layout.
         // The worker restarts on them as a real one, not Simulated; every connection still reaches only
@@ -282,6 +300,7 @@ const server = createServer(async (request, response) => {
       if (input.commandId === 'page-view' && input.value != null) pageViewWrites++;
       // Hubble passes a page only the commands its manifest declares, and so does the preview.
       if (input.operation !== 'state' && !declaredCommands.has(input.commandId)) { send({ error: 'Module page command is not declared: ' + input.commandId }); return; }
+      if (input.commandId === 'firmware-part' && partsHeld) await partsHeld;
       const planSave = ['save-plan', 'save-commit'].includes(input.commandId);
       if (planSave) { planSaves++; planSavePending++; }
       try {

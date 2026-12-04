@@ -13,6 +13,7 @@ import type { CameraEnabledOptions } from './camera-enabled.js';
 import { LiveConfig, type ConfigObserver, type LiveConfigOptions } from './live-config.js';
 import type { OpenDevicePage, RevealFile } from './open-page.js';
 import type { CaptureServiceOptions } from './support-capture/service.js';
+import type { FirmwareReach } from './firmware.js';
 
 export type ServiceOptions = { client?: ClientFactory; reachable?: (address: string, signal: AbortSignal) => Promise<boolean>; discovery?: DiscoveryOptions; neighbors?: (signal: AbortSignal) => Promise<string[]>; control?: ControlOptions;
   /** Each managed controller's held settings socket. False holds none, for tests that count sockets. */
@@ -27,7 +28,9 @@ export type ServiceOptions = { client?: ClientFactory; reachable?: (address: str
   /** Shows a saved support capture in Finder. Tests record the path and open nothing. */
   revealFile?: RevealFile;
   /** How a unit's support capture is reached and where its download is saved. */
-  capture?: CaptureServiceOptions };
+  capture?: CaptureServiceOptions;
+  /** How a device's own update page is reached. Tests and the preview point it at a stand-in; Simulated reaches none. */
+  firmware?: FirmwareReach };
 export { baseFromSerial };
 const safeDevice = (device: RecordValue) => Object.fromEntries(['id', 'serial', 'name', 'kind', 'base', 'alias', 'address', 'online', 'lastSeen', 'addresses', 'capacity'].filter(key => device[key] !== undefined).map(key => [key, device[key]]));
 export class CyanviewService {

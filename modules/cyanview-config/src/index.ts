@@ -60,6 +60,7 @@ export function createInstance(context: ModuleContext, options: ServiceOptions =
       .filter(device => device.address || device.base)
       .map(device => ({ id: String(device.id ?? device.serial), name: String(device.name || device.serial || ''), kind: String(device.kind ?? ''), address: String(device.address || device.base), online: true })),
     log: entry => context.log({ level: entry.level, stage: 'firmware', message: entry.message }),
+    ...io.firmware,
   });
   control = new CameraControl(repository, context, sample, () => publish(), io.control);
   // Every open copy of the page follows the saved plan's revision: in another HubDash window, or on another computer.
@@ -365,7 +366,12 @@ export function createInstance(context: ModuleContext, options: ServiceOptions =
           await revealFile(path, signal);
           return { revealed: path };
         }
-        case 'firmware-begin': return firmware.begin();
+        case 'firmware-begin': return firmware.begin({
+          ...(input.fileName === undefined ? {} : { fileName: String(input.fileName) }),
+          ...(input.size === undefined ? {} : { size: Number(input.size) }),
+          ...(input.partBytes === undefined ? {} : { partBytes: Number(input.partBytes) }),
+          ...(input.text === undefined ? {} : { text: String(input.text) }),
+        });
         case 'firmware-part': return firmware.part({ id: String(input.id ?? ''), index: Number(input.index), text: String(input.text ?? '') });
         case 'firmware-commit': return firmware.commit({ id: String(input.id ?? ''), fileName: String(input.fileName ?? '') }, signal);
         case 'firmware-targets': return firmware.targets(String(input.packageId ?? ''), signal);
@@ -404,7 +410,7 @@ export function createInstance(context: ModuleContext, options: ServiceOptions =
     discoverChoices(query, execution) { return control!.discover(query.provider, query.draft, query.search, query.cursor, query.limit, AbortSignal.any([execution.signal, lifetime.signal])); },
     async choices(provider) { return (await control!.discover(provider, {}, '', null, 512, lifetime.signal)).choices.map(({ id, label, group }) => ({ id, label, ...(group ? { group } : {}) })); },
     subscribeFeedback(subscriptions, execution) { control!.subscribe(subscriptions, execution.signal); },
-    async dispose() { if (stopped) return; stopped = true; lifetime.abort(); service.dispose(); firmware.dispose(); await control!.dispose(); await rig?.dispose(); transfers.clear(); imports.clear(); reads.clear(); },
+    async dispose() { if (stopped) return; stopped = true; lifetime.abort(); service.dispose(); const firmwareGone = firmware.dispose(); await control!.dispose(); await rig?.dispose(); await firmwareGone; transfers.clear(); imports.clear(); reads.clear(); },
   };
   // A change going out to the controllers from any open copy of the page is counted in the state. While one is out,
   // every copy holds its automatic reads, since a read partway through a change would show half of it.

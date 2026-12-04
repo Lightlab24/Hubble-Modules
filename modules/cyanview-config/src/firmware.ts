@@ -1,25 +1,36 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { appendFile, mkdir, open, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, open, rm, stat, type FileHandle } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-// Firmware for RIOs goes through each device's own System Update page, which takes one SWU file per upload.
+// Firmware for RIOs and RCPs goes through each device's own System Update page, which takes one SWU file per upload.
 // Every target is checked against the package it is given before any byte is sent to it.
 
 export const FIRMWARE_PORT = 8080;
 export const FIRMWARE_MAX_BYTES = 300 * 1024 * 1024;
-const PART_CHARS = 60000;
+/** Bytes in each part the page sends: 240,000 characters of base64, inside the 262,144 characters Hubble lets a page value hold. */
+export const FIRMWARE_PART_BYTES = 180_000;
+const PART_CHARS = 240_000;
 const HEADER_BYTES = 110;
 const REBOOT_TIMEOUT_MS = 8 * 60 * 1000;
-const TRANSFER_TIMEOUT_MS = 10 * 60 * 1000;
+/** A transfer no part has reached for this long was left behind, by a reload or a part that failed, so a new file may take its place. */
+const TRANSFER_IDLE_MS = 5000;
+/** The kinds whose own update page Hubble sends a file to. A Gateway's isn't yet. */
+const UPDATABLE = new Set<string>(['RIO', 'RCP']);
 
 export type FirmwareKind = 'RIO' | 'RCP' | 'Gateway';
 
-/** The family key a package is built for, as written in its sw-description, such as cy-rio-rev2. */
+/**
+ * The family key a package is built for, as written in its sw-description: cy-rio-rev2 for a RIO, and plain cy-rcp for an
+ * RCP (26.11.1rc4). A key is the kind's name alone or followed by a dash, so cy-rcpx is no RCP.
+ */
 export const familyKind = (family: string | null): FirmwareKind | null =>
-  !family ? null : /^cy-rio-/i.test(family) ? 'RIO' : /^cy-rcp-/i.test(family) ? 'RCP' : /^cy-(gateway|gwy)-/i.test(family) ? 'Gateway' : null;
+  !family ? null : /^cy-rio(-|$)/i.test(family) ? 'RIO' : /^cy-rcp(-|$)/i.test(family) ? 'RCP' : /^cy-(gateway|gwy)(-|$)/i.test(family) ? 'Gateway' : null;
+
+/** A kind with its article, as a sentence names it: a RIO, an RCP, a Gateway. */
+const aKind = (kind: string | null, unknown = 'this kind of') => kind === 'RCP' ? 'an RCP' : kind === 'RIO' ? 'a RIO' : kind ? 'a ' + kind : unknown;
 
 /** The kind a file name claims. Only the start of the name is read, so a renamed file can't pass as another kind. */
 export const fileNameKind = (fileName: string): FirmwareKind | null =>
@@ -79,8 +90,8 @@ export function describePackage(fileName: string, size: number, sha256: string, 
   const kind = familyKind(family);
   const nameKind = fileNameKind(fileName);
   if (family && !kind) problems.push('This file is for hardware (' + family + ') that Hubble doesn’t update yet.');
-  if (nameKind && kind && nameKind !== kind) problems.push('The file name says ' + nameKind + ' but the package is for a ' + kind + '. It is not sent to any device.');
-  if (!nameKind) problems.push('The file name must start with the device it is for, such as cy-rio-. Use the file Cyanview published.');
+  if (nameKind && kind && nameKind !== kind) problems.push('The file name says ' + nameKind + ' but the package is for ' + aKind(kind) + '. It is not sent to any device.');
+  if (!nameKind) problems.push('The file name must start with the device it is for, such as cy-rio- or cy-rcp-. Use the file Cyanview published.');
   const nameVersion = /(\d+\.\d+\.\d+(?:rc\d+)?)/.exec(fileName)?.[1] ?? null;
   if (version && nameVersion && version !== nameVersion) warnings.push('The package says version ' + version + ' inside, but the file name says ' + nameVersion + '. The device will report ' + nameVersion + '.');
   // The post-install step records the version from the file name, which is what the device reports afterwards.
@@ -123,6 +134,8 @@ export type FirmwareTarget = {
   checked: boolean;
   reason: string | null;
   current: DeviceUpdateInfo | null;
+  /** Its own update page is still being read. Only the first list, given as the file starts, has these. */
+  checking?: boolean;
 };
 
 export type FirmwareProgress = {
@@ -159,7 +172,19 @@ export interface FirmwareServiceOptions {
   upload?: (address: string, port: number, filePath: string, fileName: string, size: number, signal: AbortSignal) => Promise<{ status: number; body: string }>;
   watch?: (address: string, port: number, onMessage: (message: Record<string, unknown>) => void) => () => void;
   pollMs?: number;
+  /** How long a transfer may go without a part before a new file may take its place. */
+  transferIdleMs?: number;
 }
+
+/** The ways out to a device's update page, which tests and the preview replace. */
+export type FirmwareReach = Partial<Pick<FirmwareServiceOptions, 'port' | 'readPage' | 'upload' | 'watch' | 'pollMs' | 'tempDir'>>;
+
+/** No update page anywhere: for Simulated, whose controllers have none, and for tests that don't ask for one. */
+export const noUpdatePages: FirmwareReach = {
+  readPage: async () => null,
+  upload: async () => { throw new Error('No update page here'); },
+  watch: () => () => undefined,
+};
 
 const sleep = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
   const timer = setTimeout(resolve, ms);
@@ -219,7 +244,48 @@ export function defaultWatch(address: string, port: number, onMessage: (message:
   return () => socket.close();
 }
 
-type Transfer = { id: string; path: string; index: number; size: number; expires: number };
+/** A file name without any folder. */
+const baseName = (fileName: unknown) => String(fileName ?? '').split(/[\\/]/).pop() ?? '';
+
+function decodePart(text: unknown): Buffer {
+  if (typeof text !== 'string' || text.length === 0 || text.length > PART_CHARS || !/^[A-Za-z0-9+/]+={0,2}$/.test(text)) throw new Error('Invalid file part');
+  return Buffer.from(text, 'base64');
+}
+
+export type PublicPackage = FirmwarePackage & { ready: boolean };
+
+type Transfer = {
+  id: string;
+  path: string;
+  handle: FileHandle;
+  /** The whole file's size when the page gave it at the start: parts then go to their own place, in any order. */
+  size: number | null;
+  partBytes: number;
+  /** Which parts have arrived, when the size is known. */
+  received: Uint8Array;
+  /** Bytes written so far, and the part due next when parts come in order. */
+  written: number;
+  next: number;
+  /** The package already described from the file's first part, for a transfer that began with it. */
+  packageId: string | null;
+  begunAt: number;
+  /** When a part last arrived. */
+  touched: number;
+};
+
+type StoredPackage = FirmwarePackage & { path: string; ready: boolean };
+
+/** A transfer begun. With problems found in the first part, nothing is to be sent and there is no id. */
+export type FirmwareBegun = { id: string | null; partBytes: number; package: PublicPackage | null; targets: FirmwareTarget[] };
+
+export type FirmwareBeginInput = {
+  fileName?: string;
+  /** The whole file's size. Without it, parts must come in order. */
+  size?: number;
+  partBytes?: number;
+  /** The file's first part, base64. With it the package is described, and its devices listed, before the rest is sent. */
+  text?: string;
+};
 
 export function createFirmwareService(options: FirmwareServiceOptions) {
   const port = options.port ?? FIRMWARE_PORT;
@@ -227,39 +293,39 @@ export function createFirmwareService(options: FirmwareServiceOptions) {
   const upload = options.upload ?? defaultUpload;
   const watch = options.watch ?? defaultWatch;
   const pollMs = options.pollMs ?? 3000;
+  const idleMs = options.transferIdleMs ?? TRANSFER_IDLE_MS;
   const dir = options.tempDir ?? path.join(tmpdir(), 'cyanview-firmware');
   const transfers = new Map<string, Transfer>();
-  const packages = new Map<string, FirmwarePackage & { path: string }>();
+  const packages = new Map<string, StoredPackage>();
+  /** The latest check of every device against each package, so committing the file doesn't read every device again. */
+  const checks = new Map<string, Promise<FirmwareTarget[]>>();
   let active: FirmwareJob | null = null;
   let latest: FirmwareJob | null = null;
   const controllers = new Map<string, AbortController>();
 
   const removeFile = (filePath: string) => rm(filePath, { force: true }).catch(() => undefined);
+  const drop = (transfer: Transfer) => {
+    transfers.delete(transfer.id);
+    const removed = transfer.handle.close().catch(() => undefined).then(() => removeFile(transfer.path));
+    return Promise.all([removed, transfer.packageId && !packages.get(transfer.packageId)?.ready ? forget(transfer.packageId) : undefined]);
+  };
+  const forget = async (packageId: string) => {
+    const pkg = packages.get(packageId);
+    packages.delete(packageId); checks.delete(packageId);
+    if (pkg?.path) await removeFile(pkg.path);
+  };
   const expire = () => {
-    for (const [id, transfer] of transfers) if (transfer.expires < Date.now()) { transfers.delete(id); void removeFile(transfer.path); }
+    const now = Date.now();
+    for (const transfer of [...transfers.values()]) if (now - transfer.touched > idleMs) void drop(transfer);
   };
 
   return {
-    async begin(): Promise<{ id: string }> {
-      expire();
-      if (transfers.size >= 1) throw new Error('Finish the file that is already being sent first');
-      const id = randomUUID();
-      const filePath = path.join(dir, id + '.swu');
-      await mkdir(dir, { recursive: true });
-      await writeFile(filePath, Buffer.alloc(0));
-      transfers.set(id, { id, path: filePath, index: 0, size: 0, expires: Date.now() + TRANSFER_TIMEOUT_MS });
-      return { id };
-    },
+    begin,
 
     async part(input: { id: string; index: number; text: string }): Promise<{ accepted: number }> {
       const transfer = transfers.get(input.id);
       if (!transfer) throw new Error('File transfer expired. Choose the file again.');
-      if (typeof input.text !== 'string' || input.text.length === 0 || input.text.length > PART_CHARS || !/^[A-Za-z0-9+/=]+$/.test(input.text)) throw new Error('Invalid file part');
-      if (input.index !== transfer.index) throw new Error('File parts arrived out of order. Choose the file again.');
-      const bytes = Buffer.from(input.text, 'base64');
-      if (transfer.size + bytes.length > FIRMWARE_MAX_BYTES) throw new Error('This file is too large for a Cyanview update');
-      await appendFile(transfer.path, bytes);
-      transfer.index += 1; transfer.size += bytes.length; transfer.expires = Date.now() + TRANSFER_TIMEOUT_MS;
+      await writePart(transfer, input.index, input.text);
       return { accepted: input.index };
     },
 
@@ -267,36 +333,56 @@ export function createFirmwareService(options: FirmwareServiceOptions) {
       const transfer = transfers.get(input.id);
       if (!transfer) throw new Error('File transfer expired. Choose the file again.');
       transfers.delete(input.id);
-      const fileName = String(input.fileName ?? '').split(/[\\/]/).pop() ?? '';
-      if (!fileName.toLowerCase().endsWith('.swu')) { await removeFile(transfer.path); throw new Error('Choose a .swu file'); }
-      const info = await stat(transfer.path);
-      const hash = createHash('sha256');
-      for await (const chunk of createReadStream(transfer.path, { signal })) hash.update(chunk as Buffer);
-      const head = Buffer.alloc(Math.min(info.size, 256 * 1024));
-      const handle = await open(transfer.path, 'r');
-      try { await handle.read(head, 0, head.length, 0); } finally { await handle.close(); }
-      const pkg = describePackage(fileName, info.size, hash.digest('hex'), head);
-      pkg.id = randomUUID();
-      packages.set(pkg.id, { ...pkg, path: transfer.path });
-      options.log({ level: 'info', message: 'Firmware file ready: ' + fileName + ' (' + info.size + ' bytes, ' + (pkg.kind ?? 'unknown kind') + ')' });
-      return { package: publicPackage(pkg), targets: await targetsFor(pkg.id, signal) };
+      let pkg: StoredPackage;
+      try {
+        await transfer.handle.close();
+        const fileName = baseName(input.fileName);
+        if (!fileName.toLowerCase().endsWith('.swu')) throw new Error('Choose a .swu file');
+        if (transfer.size !== null) {
+          const missing = transfer.received.indexOf(0);
+          if (missing >= 0) throw new Error('Part ' + (missing + 1) + ' of ' + transfer.received.length + ' of the file didn’t arrive. Choose the file again.');
+        }
+        const info = await stat(transfer.path);
+        if (transfer.size !== null && info.size !== transfer.size) throw new Error('The file arrived incomplete. Choose the file again.');
+        const hash = createHash('sha256');
+        for await (const chunk of createReadStream(transfer.path, { signal })) hash.update(chunk as Buffer);
+        const head = Buffer.alloc(Math.min(info.size, 256 * 1024));
+        const handle = await open(transfer.path, 'r');
+        try { await handle.read(head, 0, head.length, 0); } finally { await handle.close(); }
+        const early = transfer.packageId ? packages.get(transfer.packageId) : undefined;
+        pkg = { ...describePackage(fileName, info.size, hash.digest('hex'), head), id: early?.id ?? randomUUID(), path: transfer.path, ready: true };
+        // The devices were checked against the first part. Read from the whole file, the package must still say the same.
+        if (early && (pkg.kind !== early.kind || pkg.family !== early.family || pkg.version !== early.version || pkg.problems.length)) checks.delete(early.id);
+        packages.set(pkg.id, pkg);
+        const seconds = (Date.now() - transfer.begunAt) / 1000;
+        options.log({ level: 'info', message: 'Firmware file ready: ' + fileName + ' (' + info.size + ' bytes, ' + (pkg.kind ?? 'unknown kind') + '), received in ' + seconds.toFixed(1) + ' s (' + (info.size / 1048576 / Math.max(seconds, 0.001)).toFixed(1) + ' MB/s)' });
+      } catch (error) {
+        await transfer.handle.close().catch(() => undefined);
+        await removeFile(transfer.path);
+        if (transfer.packageId) await forget(transfer.packageId);
+        throw error;
+      }
+      const earlier = checks.get(pkg.id);
+      const targets = (earlier ? await earlier.catch(() => null) : null) ?? await check(pkg.id, signal);
+      return { package: publicPackage(pkg), targets };
     },
 
     async targets(packageId: string, signal: AbortSignal) {
-      return targetsFor(packageId, signal);
+      return check(packageId, signal);
     },
 
     async install(input: { packageId: string; deviceIds: string[] }) {
       const pkg = packages.get(input.packageId);
       if (!pkg) throw new Error('Choose the firmware file again');
+      if (!pkg.ready) throw new Error('The file is still being sent. Install when it has arrived.');
       if (active) throw new Error('A firmware update is already running. Wait for it to finish.');
       const devices = await options.devices();
       const chosen = input.deviceIds.map(id => devices.find(device => device.id === id)).filter((device): device is FirmwareDevice => Boolean(device));
       if (chosen.length !== input.deviceIds.length) throw new Error('A selected device is no longer in this module. Refresh and choose again.');
       // Checked again here, before anything is sent: a file never goes to a device of another kind.
       if (pkg.problems.length) throw new Error('Nothing was sent. ' + pkg.problems[0]!);
-      const refused = chosen.filter(device => device.kind !== pkg.kind || device.kind !== 'RIO' || !device.address);
-      if (refused.length) throw new Error('Nothing was sent. ' + refused.map(device => device.name).join(', ') + ' can’t take a ' + (pkg.kind ?? 'this kind of') + ' file.');
+      const refused = chosen.filter(device => device.kind !== pkg.kind || !UPDATABLE.has(device.kind) || !device.address);
+      if (refused.length) throw new Error('Nothing was sent. ' + refused.map(device => device.name).join(', ') + ' can’t take ' + aKind(pkg.kind) + ' file.');
       const job: FirmwareJob = {
         id: randomUUID(), packageId: pkg.id, fileName: pkg.fileName, version: pkg.version, state: 'running', startedAt: new Date().toISOString(),
         targets: chosen.map(device => ({ deviceId: device.id, name: device.name, phase: 'checking', percent: null, step: 'Checking', result: null, error: null, messages: [] })),
@@ -305,7 +391,7 @@ export function createFirmwareService(options: FirmwareServiceOptions) {
       options.log({ level: 'info', message: 'Firmware ' + pkg.version + ' sent to ' + chosen.length + (chosen.length === 1 ? ' device' : ' devices') + ' at the same time' });
       // Every device starts at once. Each one's failure stays with that device.
       void Promise.allSettled(chosen.map((device, index) => runOne(job, job.targets[index]!, device, pkg)))
-        .then(() => { job.state = 'done'; active = null; packages.delete(pkg.id); return removeFile(pkg.path); });
+        .then(() => { job.state = 'done'; active = null; return forget(pkg.id); });
       return { jobId: job.id, targets: job.targets.length };
     },
 
@@ -318,16 +404,96 @@ export function createFirmwareService(options: FirmwareServiceOptions) {
       for (const controller of controllers.values()) controller.abort();
     },
 
-    dispose() {
+    /** Stops every install and removes every copy of a file, before the worker goes: a 200 MB copy is never left behind. */
+    async dispose() {
       for (const controller of controllers.values()) controller.abort();
-      for (const transfer of transfers.values()) void removeFile(transfer.path);
-      transfers.clear();
+      await Promise.all([...[...transfers.values()].map(drop), ...[...packages.keys()].map(forget)]);
     },
   };
 
-  function publicPackage(pkg: FirmwarePackage) {
-    const { id, fileName, size, sha256, family, kind, version, revisions, problems, warnings } = pkg;
-    return { id, fileName, size, sha256, family, kind, version, revisions, problems, warnings };
+  /** Without the first part, the file's parts must come in order and nothing is described until the commit. */
+  async function begin(): Promise<FirmwareBegun & { id: string }>;
+  async function begin(input: FirmwareBeginInput): Promise<FirmwareBegun>;
+  async function begin(input: FirmwareBeginInput = {}): Promise<FirmwareBegun> {
+    expire();
+    if (transfers.size >= 1) throw new Error('Finish the file that is already being sent first');
+    // Only one file waits to be installed at a time: an earlier one that was never installed is removed.
+    for (const id of [...packages.keys()]) if (id !== active?.packageId) void forget(id);
+    const size = input.size === undefined ? null : input.size;
+    if (size !== null && (!Number.isSafeInteger(size) || size <= 0)) throw new Error('Invalid file size');
+    if (size !== null && size > FIRMWARE_MAX_BYTES) throw new Error('This file is too large for a Cyanview update');
+    const partBytes = input.partBytes ?? FIRMWARE_PART_BYTES;
+    if (!Number.isSafeInteger(partBytes) || partBytes < 1 || partBytes > (PART_CHARS / 4) * 3) throw new Error('Invalid part size');
+    const id = randomUUID();
+    const filePath = path.join(dir, id + '.swu');
+    let described: StoredPackage | null = null;
+    if (input.text !== undefined) {
+      // The first part names the package, so its problems, and the devices it can go to, show before the rest is sent.
+      if (size === null) throw new Error('Invalid file size');
+      const fileName = baseName(input.fileName);
+      if (!fileName.toLowerCase().endsWith('.swu')) throw new Error('Choose a .swu file');
+      const head = decodePart(input.text);
+      if (head.length !== Math.min(partBytes, size)) throw new Error('Invalid file part');
+      described = { ...describePackage(fileName, size, '', head), id: randomUUID(), path: filePath, ready: false };
+      packages.set(described.id, described);
+      if (described.problems.length) {
+        // A file that can't go anywhere isn't sent at all.
+        described.path = '';
+        return { id: null, partBytes, package: publicPackage(described), targets: await quickTargets(described) };
+      }
+    }
+    await mkdir(dir, { recursive: true });
+    const handle = await open(filePath, 'w');
+    const now = Date.now();
+    const transfer: Transfer = {
+      id, path: filePath, handle, size, partBytes, received: new Uint8Array(size === null ? 0 : Math.ceil(size / partBytes)),
+      written: 0, next: 0, packageId: described?.id ?? null, begunAt: now, touched: now,
+    };
+    transfers.set(id, transfer);
+    if (input.text !== undefined) await writePart(transfer, 0, input.text);
+    return { id, partBytes, package: described ? publicPackage(described) : null, targets: described ? await quickTargets(described) : [] };
+  }
+
+  async function writePart(transfer: Transfer, index: number, text: string) {
+    const bytes = decodePart(text);
+    let offset: number;
+    if (transfer.size === null) {
+      if (index !== transfer.next) throw new Error('File parts arrived out of order. Choose the file again.');
+      if (transfer.written + bytes.length > FIRMWARE_MAX_BYTES) throw new Error('This file is too large for a Cyanview update');
+      offset = transfer.written;
+      transfer.next += 1;
+    } else {
+      // Several parts are in flight at once, so each is written at its own place, and the commit checks that all came.
+      if (!Number.isSafeInteger(index) || index < 0 || index >= transfer.received.length) throw new Error('Invalid file part');
+      offset = index * transfer.partBytes;
+      if (bytes.length !== Math.min(transfer.partBytes, transfer.size - offset)) throw new Error('Invalid file part');
+    }
+    transfer.touched = Date.now();
+    await transfer.handle.write(bytes, 0, bytes.length, offset);
+    if (transfer.size === null) transfer.written += bytes.length;
+    else transfer.received[index] = 1;
+    transfer.touched = Date.now();
+  }
+
+  function publicPackage(pkg: StoredPackage) {
+    const { id, fileName, size, sha256, family, kind, version, revisions, problems, warnings, ready } = pkg;
+    return { id, fileName, size, sha256, family, kind, version, revisions, problems, warnings, ready };
+  }
+
+  function check(packageId: string, signal: AbortSignal) {
+    const done = targetsFor(packageId, signal);
+    checks.set(packageId, done);
+    done.catch(() => { if (checks.get(packageId) === done) checks.delete(packageId); });
+    return done;
+  }
+
+  /** Every device, with what can be told without reading its page; the ones whose page is still to read say Checking. */
+  async function quickTargets(pkg: FirmwarePackage): Promise<FirmwareTarget[]> {
+    const devices = await options.devices();
+    return devices.map(device => {
+      const base = { deviceId: device.id, name: device.name, kind: device.kind, address: device.address };
+      return { ...base, ...(ruleOut(pkg, device) ?? { selectable: false, checked: false, reason: 'Checking', current: null, checking: true }) };
+    });
   }
 
   async function targetsFor(packageId: string, signal: AbortSignal): Promise<FirmwareTarget[]> {
@@ -341,12 +507,22 @@ export function createFirmwareService(options: FirmwareServiceOptions) {
     }));
   }
 
-  async function judge(pkg: FirmwarePackage, device: FirmwareDevice, signal: AbortSignal): Promise<Omit<FirmwareTarget, 'deviceId' | 'name' | 'kind' | 'address'>> {
-    const none = (reason: string, current: DeviceUpdateInfo | null = null) => ({ selectable: false, checked: false, reason, current });
+  type Eligibility = Omit<FirmwareTarget, 'deviceId' | 'name' | 'kind' | 'address'>;
+
+  /** Why a device can't take this file, as far as is known without asking it. */
+  function ruleOut(pkg: FirmwarePackage, device: FirmwareDevice): Eligibility | null {
+    const none = (reason: string) => ({ selectable: false, checked: false, reason, current: null });
     if (pkg.problems.length) return none(pkg.problems[0]!);
-    if (device.kind !== pkg.kind) return none(pkg.kind + ' file. ' + device.name + ' is ' + (device.kind === 'RIO' ? 'a RIO' : device.kind === 'RCP' ? 'an RCP' : 'a Gateway') + '.');
-    if (device.kind !== 'RIO') return none('Updates for ' + device.kind + 's aren’t available yet');
+    if (device.kind !== pkg.kind) return none(pkg.kind + ' file. ' + device.name + ' is ' + aKind(device.kind, 'another kind of device') + '.');
+    if (!UPDATABLE.has(device.kind)) return none('Updates for ' + device.kind + 's aren’t available yet');
     if (!device.online || !device.address) return none('Offline');
+    return null;
+  }
+
+  async function judge(pkg: FirmwarePackage, device: FirmwareDevice, signal: AbortSignal): Promise<Eligibility> {
+    const ruled = ruleOut(pkg, device);
+    if (ruled) return ruled;
+    const none = (reason: string, current: DeviceUpdateInfo | null = null) => ({ selectable: false, checked: false, reason, current });
     const current = await readPage(device.address, port, signal);
     if (!current) return none('Can’t reach its update page');
     if (current.hardware !== pkg.family) return none('This device is ' + (current.hardware ?? 'unknown hardware') + '. The file is for ' + pkg.family + '.', current);

@@ -239,8 +239,8 @@ if (window.parent !== window) {
     async captureReveal(path: string) { return client.call('capture-reveal', payload({ path })); },
     /** What this Hubble offers module pages, for parts drawn with its controls when it has them. */
     hostFeatures: [...client.hostFeatures] as readonly string[],
-    /** Firmware: the file is sent in parts, then checked and installed on the RIOs chosen with it. */
-    async firmwareBegin() { return client.call('firmware-begin'); },
+    /** Firmware: the file is sent in parts, then checked and installed on the RIOs or RCPs chosen with it. */
+    async firmwareBegin(value: unknown) { return client.call('firmware-begin', payload(value ?? {})); },
     async firmwarePart(value: unknown) { return client.call('firmware-part', payload(value)); },
     async firmwareCommit(value: unknown) { return client.call('firmware-commit', payload(value)); },
     async firmwareTargets(value: unknown) { return client.call('firmware-targets', payload(value)); },
