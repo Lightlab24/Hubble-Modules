@@ -306,17 +306,17 @@ export function createFirmwareService(options: FirmwareServiceOptions) {
   const removeFile = (filePath: string) => rm(filePath, { force: true }).catch(() => undefined);
   const drop = (transfer: Transfer) => {
     transfers.delete(transfer.id);
-    void transfer.handle.close().catch(() => undefined).then(() => removeFile(transfer.path));
-    if (transfer.packageId && !packages.get(transfer.packageId)?.ready) forget(transfer.packageId);
+    const removed = transfer.handle.close().catch(() => undefined).then(() => removeFile(transfer.path));
+    return Promise.all([removed, transfer.packageId && !packages.get(transfer.packageId)?.ready ? forget(transfer.packageId) : undefined]);
   };
-  const forget = (packageId: string) => {
+  const forget = async (packageId: string) => {
     const pkg = packages.get(packageId);
     packages.delete(packageId); checks.delete(packageId);
-    if (pkg?.path) void removeFile(pkg.path);
+    if (pkg?.path) await removeFile(pkg.path);
   };
   const expire = () => {
     const now = Date.now();
-    for (const transfer of [...transfers.values()]) if (now - transfer.touched > idleMs) drop(transfer);
+    for (const transfer of [...transfers.values()]) if (now - transfer.touched > idleMs) void drop(transfer);
   };
 
   return {
@@ -359,7 +359,7 @@ export function createFirmwareService(options: FirmwareServiceOptions) {
       } catch (error) {
         await transfer.handle.close().catch(() => undefined);
         await removeFile(transfer.path);
-        if (transfer.packageId) forget(transfer.packageId);
+        if (transfer.packageId) await forget(transfer.packageId);
         throw error;
       }
       const earlier = checks.get(pkg.id);
@@ -391,7 +391,7 @@ export function createFirmwareService(options: FirmwareServiceOptions) {
       options.log({ level: 'info', message: 'Firmware ' + pkg.version + ' sent to ' + chosen.length + (chosen.length === 1 ? ' device' : ' devices') + ' at the same time' });
       // Every device starts at once. Each one's failure stays with that device.
       void Promise.allSettled(chosen.map((device, index) => runOne(job, job.targets[index]!, device, pkg)))
-        .then(() => { job.state = 'done'; active = null; forget(pkg.id); });
+        .then(() => { job.state = 'done'; active = null; return forget(pkg.id); });
       return { jobId: job.id, targets: job.targets.length };
     },
 
@@ -404,10 +404,10 @@ export function createFirmwareService(options: FirmwareServiceOptions) {
       for (const controller of controllers.values()) controller.abort();
     },
 
-    dispose() {
+    /** Stops every install and removes every copy of a file, before the worker goes: a 200 MB copy is never left behind. */
+    async dispose() {
       for (const controller of controllers.values()) controller.abort();
-      for (const transfer of [...transfers.values()]) drop(transfer);
-      for (const id of [...packages.keys()]) if (id !== active?.packageId) forget(id);
+      await Promise.all([...[...transfers.values()].map(drop), ...[...packages.keys()].map(forget)]);
     },
   };
 
@@ -418,7 +418,7 @@ export function createFirmwareService(options: FirmwareServiceOptions) {
     expire();
     if (transfers.size >= 1) throw new Error('Finish the file that is already being sent first');
     // Only one file waits to be installed at a time: an earlier one that was never installed is removed.
-    for (const id of [...packages.keys()]) if (id !== active?.packageId) forget(id);
+    for (const id of [...packages.keys()]) if (id !== active?.packageId) void forget(id);
     const size = input.size === undefined ? null : input.size;
     if (size !== null && (!Number.isSafeInteger(size) || size <= 0)) throw new Error('Invalid file size');
     if (size !== null && size > FIRMWARE_MAX_BYTES) throw new Error('This file is too large for a Cyanview update');

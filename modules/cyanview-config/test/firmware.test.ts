@@ -393,3 +393,25 @@ test('a transfer left behind, by a reload or a failed part, gives way to a new f
   service.dispose();
   await rm(dir, { recursive: true, force: true });
 });
+
+test('a worker that stops removes every copy of a file before it goes, sent or still arriving', async () => {
+  const dir = await tempDir();
+  const bytes = swuPackage(rcpDescription, Buffer.alloc(10_000, 5));
+  const text = parts(bytes, 3000);
+  const service = createFirmwareService({ devices: async () => [rcp], log: () => undefined, tempDir: dir, readPage: async () => rcpPage() });
+  // One file committed and waiting for Install, as when the operator chose a file and then didn't install it.
+  const first = await service.begin({ fileName: 'cy-rcp-cyanos-26.11.1rc4.swu', size: bytes.length, partBytes: 3000, text: text[0]! });
+  for (let index = 1; index < text.length; index++) await service.part({ id: first.id!, index, text: text[index]! });
+  await service.commit({ id: first.id!, fileName: 'cy-rcp-cyanos-26.11.1rc4.swu' }, new AbortController().signal);
+  assert.equal((await readdir(dir)).length, 1);
+  await service.dispose();
+  assert.deepEqual(await readdir(dir), []);
+  // And one still arriving.
+  const second = createFirmwareService({ devices: async () => [rcp], log: () => undefined, tempDir: dir, readPage: async () => rcpPage() });
+  const begun = await second.begin({ fileName: 'cy-rcp-cyanos-26.11.1rc4.swu', size: bytes.length, partBytes: 3000, text: text[0]! });
+  await second.part({ id: begun.id!, index: 1, text: text[1]! });
+  assert.equal((await readdir(dir)).length, 1);
+  await second.dispose();
+  assert.deepEqual(await readdir(dir), []);
+  await rm(dir, { recursive: true, force: true });
+});

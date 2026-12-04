@@ -410,7 +410,7 @@ export function createInstance(context: ModuleContext, options: ServiceOptions =
     discoverChoices(query, execution) { return control!.discover(query.provider, query.draft, query.search, query.cursor, query.limit, AbortSignal.any([execution.signal, lifetime.signal])); },
     async choices(provider) { return (await control!.discover(provider, {}, '', null, 512, lifetime.signal)).choices.map(({ id, label, group }) => ({ id, label, ...(group ? { group } : {}) })); },
     subscribeFeedback(subscriptions, execution) { control!.subscribe(subscriptions, execution.signal); },
-    async dispose() { if (stopped) return; stopped = true; lifetime.abort(); service.dispose(); firmware.dispose(); await control!.dispose(); await rig?.dispose(); transfers.clear(); imports.clear(); reads.clear(); },
+    async dispose() { if (stopped) return; stopped = true; lifetime.abort(); service.dispose(); const firmwareGone = firmware.dispose(); await control!.dispose(); await rig?.dispose(); await firmwareGone; transfers.clear(); imports.clear(); reads.clear(); },
   };
   // A change going out to the controllers from any open copy of the page is counted in the state. While one is out,
   // every copy holds its automatic reads, since a read partway through a change would show half of it.
