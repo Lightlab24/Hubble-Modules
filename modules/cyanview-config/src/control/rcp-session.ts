@@ -142,6 +142,8 @@ export class RcpSession {
   #discovery: ReturnType<typeof setTimeout> | undefined;
   #panels = new Map<string, Panel>();
   #settings = new Map<string, PanelSettings>();
+  // How many times the broker has accepted this session. A firmware install waits for a later one before it reads the panel again.
+  #connections = 0;
   /** Each unit's CyanOS, by its host: `<host>/<host>/system/status/volatile/OSVersion`. */
   #systems = new Map<string, string>();
   #cameras = new Map<string, number>();
@@ -615,6 +617,7 @@ export class RcpSession {
       )
         throw new Error("connection refused");
       this.#connected = true;
+      this.#connections++;
       // A panel keeps its settings as retained topics on its own broker, and a firmware install can start them afresh.
       // What it held before this connection is forgotten, so a setting it no longer publishes isn't shown, or written on.
       this.#settings.clear();
@@ -854,6 +857,9 @@ export class RcpSession {
     this.changed();
     return true;
   }
+
+  /** How many connections the broker has accepted; it grows each time the RCP is reached again, as after a restart. */
+  get connections(): number { return this.#connections; }
 
   /** This controller's panel settings: the one panel under its own serial (or its camera root). Null while none, or more than one, has reported. */
   panelSettings(): PanelSettingsSnapshot | null {

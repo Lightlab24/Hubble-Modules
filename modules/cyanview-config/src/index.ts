@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import type { HubbleModule, ModuleContext, ModuleInstance } from '@hubble/module-sdk';
 import { PlanRepository } from './repository.js';
 import { CyanviewService, type ServiceOptions } from './service.js';
@@ -11,6 +13,7 @@ import { CameraEnabledOperations } from './camera-enabled.js';
 import { CyanviewClient } from './transport.js';
 import { createHostOpenPage, createHostReveal } from './open-page.js';
 import { planWrites } from './panel-settings/model.js';
+import { restorePanel, restoreSummary, savePanel, type SavedPanel } from './panel-settings/keep.js';
 import { CaptureService, CaptureUnavailable, type SavedCapture } from './support-capture/service.js';
 import type { CaptureFilter } from './support-capture/protocol.js';
 import { setupGuideStore } from './setup-guide-store.js';
@@ -60,6 +63,32 @@ export function createInstance(context: ModuleContext, options: ServiceOptions =
       .filter(device => device.address || device.base)
       .map(device => ({ id: String(device.id ?? device.serial), name: String(device.name || device.serial || ''), kind: String(device.kind ?? ''), address: String(device.address || device.base), online: true })),
     log: entry => context.log({ level: entry.level, stage: 'firmware', message: entry.message }),
+    // An RCP's panel settings are kept across its install: an install can start them afresh (RCP 1, Dec 4, 2026).
+    panel: {
+      count: device => device.kind === 'RCP' ? savePanel(control?.panelReport(device.id) ?? null)?.ids.length ?? null : null,
+      save: async device => {
+        if (device.kind !== 'RCP' || !control) return null;
+        const saved = savePanel(control.panelReport(device.id));
+        // A copy goes beside the module's other files on this computer, so what the panel held is never only in memory.
+        if (saved && context.runtimeDirectory) {
+          const folder = path.join(context.runtimeDirectory, 'panel-settings-before-install');
+          const name = device.id.replace(/[^A-Za-z0-9._-]/g, '_') + '-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json';
+          await mkdir(folder, { recursive: true }).then(() => writeFile(path.join(folder, name), JSON.stringify({ device: device.name, ...saved }, null, 1))).catch(() => undefined);
+        }
+        return saved;
+      },
+      restore: async (device, saved, signal) => {
+        if (!control) throw new Error('The RCP link isn’t running');
+        const live = control;
+        const result = await restorePanel(saved as SavedPanel, {
+          report: () => live.panelReport(device.id),
+          write: (writes, writeSignal) => live.setPanelSettings(device.id, writes, writeSignal),
+          sleep: (ms, sleepSignal) => new Promise<void>((resolve, reject) => { const timer = setTimeout(resolve, ms); sleepSignal.addEventListener('abort', () => { clearTimeout(timer); reject(new Error('Cancelled')); }, { once: true }); }),
+          now: () => Date.now(),
+        }, signal);
+        return { summary: restoreSummary(result), complete: !result.missing.length && !result.refused.length };
+      },
+    },
     ...io.firmware,
   });
   control = new CameraControl(repository, context, sample, () => publish(), io.control);

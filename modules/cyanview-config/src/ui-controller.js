@@ -782,9 +782,14 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     // Hubble's own question first, naming the device, or how many restart; Cancel sends nothing.
     // A Gateway carries cameras besides its own: REMI cameras reach their RCPs through it, and they drop while it restarts.
     const one=ids.length===1?(firmware.targets.find(target=>target.deviceId===ids[0])||{}).name:'';
-    const message=firmwareKind()==='Gateway'
+    let message=firmwareKind()==='Gateway'
       ?(one?one+' restarts to install it. Its cameras, and the REMI cameras that reach RCPs through it, drop until it is back, so only go ahead if none of them is on air.':'Each one restarts to install it. Their cameras, and the REMI cameras that reach RCPs through them, drop until each is back, so only update Gateways whose cameras aren’t on air.')
       :one?one+' restarts to install it, so only go ahead if it isn’t on air.':'Each one restarts to install it, so only update '+firmwareKind()+'s that aren’t on air.';
+    // An RCP's panel settings are saved before the file goes and put back once it is up again (0.6.8). One whose settings
+    // haven't been read is named, since its settings may start afresh with nothing to put back.
+    const unread=firmwareKind()==='RCP'?firmware.targets.filter(target=>ids.includes(target.deviceId)&&target.panel&&!/^Keeps/.test(target.panel)).map(target=>target.name):[];
+    const panelLine=firmwareKind()!=='RCP'?'':' Hubble saves '+(one?'its':'each one’s')+' panel settings first and puts them back once it is up again.'+(unread.length?' '+unread.join(', ')+(unread.length===1?' hasn’t':' haven’t')+' reported its panel settings, so they can’t be put back.':'');
+    message+=panelLine;
     if(!await askFirst({title:'Install this firmware on '+(one||firmwareCount(ids.length))+'?',message,confirmLabel:'Install'}))return;
     try{
       const started=await firmwareApi.install({packageId:firmware.pkg.id,deviceIds:ids});
@@ -807,6 +812,10 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const current=info?(esc(info.osVersion||'Unknown')+' · '+esc(info.rootfs||'')):target.checking?'<span class="hc-muted">Reading…</span>':'Not read';
     let status=target.checking?'<span class="hc-muted">Checking…</span>':target.selectable?(target.reason?'<span class="hc-pending-text">'+esc(target.reason)+'</span>':'Ready'):esc(target.reason||'Not available');
     let result='<span class="hc-muted">'+(target.selectable?'Not started':'Not sent')+'</span>';
+    // What becomes of an RCP's panel settings: kept, or why not, and once it is back how many were put back.
+    const panelText=progress&&progress.panel||(target.selectable?target.panel:'');
+    const panelWarn=/couldn’t|weren’t|haven’t|not confirmed|not on this firmware/.test(panelText||'');
+    const panelNote=panelText?'<div class="'+(panelWarn?'hc-pending-text':'hc-muted')+' cv-fw-panel" data-role="fw-panel">'+esc(panelText)+'</div>':'';
     if(progress){
       status=esc(progress.step||'');
       const percent=progress.percent==null?0:Math.max(0,Math.min(100,progress.percent));
@@ -815,7 +824,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
         :'<div class="hc-progress" role="progressbar" aria-label="Install progress for '+esc(target.name)+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+percent+'"><span style="width:'+percent+'%"></span></div>';
     }
     return '<tr data-device="'+esc(target.deviceId)+'"><td><input type="checkbox" data-fw-select="'+esc(target.deviceId)+'" aria-label="Install on '+esc(target.name)+'"'+(checked?' checked':'')+(disabled?' disabled':'')+'></td>'
-      +'<td>'+esc(target.name)+'</td><td>'+esc(target.kind)+'</td><td class="hc-mono">'+esc(target.address)+'</td><td>'+current+'</td><td>'+status+'</td><td>'+result+'</td></tr>';
+      +'<td>'+esc(target.name)+'</td><td>'+esc(target.kind)+'</td><td class="hc-mono">'+esc(target.address)+'</td><td>'+current+'</td><td>'+status+'</td><td>'+result+panelNote+'</td></tr>';
   }
   function renderFirmware(){
     const panel=root.querySelector('#hc-firmware');

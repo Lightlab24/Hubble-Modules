@@ -281,6 +281,13 @@ export class CameraControl {
     const settings = this.sessions.get(deviceId)?.panelSettings();
     return settings ? { version: settings.version ?? undefined, joystickVersion: settings.joystickVersion ?? undefined, values: { ...settings.values } } : null;
   }
+  /** One RCP's panel settings with the connection they were read on, so a later read can be told from one made before a restart. */
+  panelReport(deviceId: string): { topics: PanelTopics; connection: number } | null {
+    const session = this.sessions.get(deviceId), topics = this.panelTopics(deviceId);
+    return session && topics ? { topics, connection: session.connections } : null;
+  }
+  /** The connection count of one RCP's session, or -1 when it has none. */
+  panelConnection(deviceId: string): number { return this.sessions.get(deviceId)?.connections ?? -1; }
   /** Sends panel settings to one RCP, one key at a time, each confirmed by its broker. */
   async setPanelSettings(deviceId: string, writes: readonly PanelWrite[], signal: AbortSignal) {
     const session = this.sessions.get(deviceId);

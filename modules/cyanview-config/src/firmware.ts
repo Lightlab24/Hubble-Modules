@@ -141,12 +141,14 @@ export type FirmwareTarget = {
   current: DeviceUpdateInfo | null;
   /** Its own update page is still being read. Only the first list, given as the file starts, has these. */
   checking?: boolean;
+  /** What happens to an RCP's panel settings: how many are kept across the install, or why none can be. */
+  panel?: string | null;
 };
 
 export type FirmwareProgress = {
   deviceId: string;
   name: string;
-  phase: 'checking' | 'uploading' | 'installing' | 'rebooting' | 'done' | 'failed';
+  phase: 'checking' | 'uploading' | 'installing' | 'rebooting' | 'restoring' | 'done' | 'failed';
   percent: number | null;
   step: string;
   result: string | null;
@@ -154,6 +156,8 @@ export type FirmwareProgress = {
   messages: string[];
   /** What its own page says once it is back: the version and rootfs it now runs, which its row shows. */
   current?: DeviceUpdateInfo | null;
+  /** An RCP's panel settings: saved before the file went, then how many were put back once it was up again. */
+  panel?: string | null;
 };
 
 export type FirmwareJob = {
@@ -181,6 +185,21 @@ export interface FirmwareServiceOptions {
   pollMs?: number;
   /** How long a transfer may go without a part before a new file may take its place. */
   transferIdleMs?: number;
+  /** Keeps an RCP's panel settings across its install. Without it, an install leaves them to the device. */
+  panel?: PanelKeeper;
+}
+
+/**
+ * An RCP's panel settings, kept across a firmware install: an install can start them afresh (RCP 1, Dec 4, 2026), so
+ * they are saved just before the file is sent and put back once the device is up on its new firmware.
+ */
+export interface PanelKeeper {
+  /** How many settings would be kept, or null when the device has no panel settings to keep or hasn't reported them. */
+  count(device: FirmwareDevice): number | null;
+  /** Saves them, or null when there is nothing to save. */
+  save(device: FirmwareDevice): Promise<unknown | null>;
+  /** Puts them back once the device is up again. The install stands whatever this says. */
+  restore(device: FirmwareDevice, saved: unknown, signal: AbortSignal): Promise<{ summary: string; complete: boolean }>;
 }
 
 /** The ways out to a device's update page, which tests and the preview replace. */
@@ -533,7 +552,14 @@ export function createFirmwareService(options: FirmwareServiceOptions) {
     if (!current) return none('Can’t reach its update page');
     if (current.hardware !== pkg.family) return none('This device is ' + (current.hardware ?? 'unknown hardware') + '. The file is for ' + pkg.family + '.', current);
     const onVersion = Boolean(pkg.version && current.osVersion === pkg.version);
-    return { selectable: true, checked: !onVersion, reason: onVersion ? 'Already on this version' : null, current };
+    return { selectable: true, checked: !onVersion, reason: onVersion ? 'Already on this version' : null, current, ...panelNote(device) };
+  }
+
+  // What the row says about an RCP's panel settings before anything is sent.
+  function panelNote(device: FirmwareDevice): { panel?: string } {
+    if (device.kind !== 'RCP' || !options.panel) return {};
+    const count = options.panel.count(device);
+    return { panel: count ? 'Keeps its ' + count + (count === 1 ? ' panel setting' : ' panel settings') : 'Its panel settings haven’t been read, so they aren’t put back' };
   }
 
   async function runOne(job: FirmwareJob, progress: FirmwareProgress, device: FirmwareDevice, pkg: FirmwarePackage & { path: string }) {
@@ -551,6 +577,13 @@ export function createFirmwareService(options: FirmwareServiceOptions) {
       if (!before) return fail('Can’t reach its update page');
       if (before.hardware !== pkg.family) return fail('This device is ' + (before.hardware ?? 'unknown hardware') + '. The file is for ' + pkg.family + '. Nothing was sent.');
       if (!device.online) return fail('Offline');
+      // An RCP's panel settings are saved last thing before the file goes, so they are what the panel holds now.
+      let savedPanel: unknown | null = null;
+      if (device.kind === 'RCP' && options.panel) {
+        try { savedPanel = await options.panel.save(device); } catch { savedPanel = null; }
+        progress.panel = savedPanel ? 'Panel settings saved' : 'Its panel settings couldn’t be read, so they aren’t put back';
+        options.log({ level: 'info', message: device.name + ': ' + progress.panel });
+      }
       progress.phase = 'uploading'; progress.step = 'Sending file';
       stopWatching = watch(device.address, port, message => {
         const type = message.type;
@@ -576,6 +609,18 @@ export function createFirmwareService(options: FirmwareServiceOptions) {
       if (!after) return fail('Didn’t come back within 8 minutes');
       progress.current = after;
       if (after.osVersion !== pkg.version) return fail('Came back on ' + (after.osVersion ?? 'unknown') + ', expected ' + pkg.version);
+      if (savedPanel && options.panel) {
+        progress.phase = 'restoring'; progress.step = 'Putting back panel settings'; progress.percent = null;
+        try {
+          const kept = await options.panel.restore(device, savedPanel, signal);
+          progress.panel = kept.summary;
+          options.log({ level: kept.complete ? 'info' : 'error', message: device.name + ' after ' + pkg.version + ': ' + kept.summary });
+        } catch (error) {
+          if (signal.aborted) throw error;
+          progress.panel = 'Its panel settings weren’t put back: ' + (error instanceof Error ? error.message : String(error));
+          options.log({ level: 'error', message: device.name + ': ' + progress.panel });
+        }
+      }
       progress.phase = 'done'; progress.step = 'Installed'; progress.percent = 100;
       progress.result = 'Installed ' + pkg.version + ', back online';
       options.log({ level: 'info', message: device.name + ' installed ' + pkg.version + ' and came back on ' + after.rootfs });

@@ -93,7 +93,9 @@ test('an RCP file lists the devices as soon as it is chosen, sends in parts seve
   expect(pages.find(item => item.address === '10.192.1.20')!.uploads).toEqual([]);
   await install.click();
   await f.getByRole('button', { name: 'Install', exact: true }).last().click();
-  await expect(row('Master RCP').locator('td').nth(6)).toHaveText('Installed 26.11.1rc4, back online', { timeout: 15000 });
+  await expect(row('Master RCP').locator('td').nth(6).locator('.hc-status')).toHaveText('Installed 26.11.1rc4, back online', { timeout: 15000 });
+  // This RCP's panel reported no settings, so the row says none were put back rather than claim they were.
+  await expect(row('Master RCP').locator('[data-role="fw-panel"]')).toHaveText('Its panel settings couldn’t be read, so they aren’t put back');
   await expect(panel.locator('[data-role="fw-summary"]')).toHaveText('Updates finished');
 
   pages = (await (await request.post('/__firmware', { data: {} })).json()).pages;
@@ -188,6 +190,61 @@ test('a Gateway file goes only to the Gateway, and the question says its REMI ca
   // The RCPs are ruled out by kind, so nothing at all reached them.
   expect(byAddress['10.192.1.20']!.requests).toBe(0);
   expect(byAddress['10.192.1.30']!.requests).toBe(0);
+  expect(errors).toEqual([]);
+  await rm(dir, { recursive: true, force: true });
+});
+
+// Dec 4, 2026: 26.11.1rc4 went on RCP 1 from this tab, and RCP 1 came back with its panel settings started afresh,
+// its encoders and buttons gone. Now an RCP's panel settings are saved before the file goes and put back once the RCP
+// is up on its new firmware and has connected again, by what each one is, so they read as they did.
+test('an RCP keeps its panel settings across its install: saved before the file goes, put back once it is up again', async ({ page, request }) => {
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  const description = await readFile(path.resolve('test/fixtures/firmware/sw-description-rcp.txt'));
+  const bytes = Buffer.concat([cpioEntry('sw-description', description), cpioEntry('sw-description.sig', Buffer.alloc(384, 1)), cpioEntry('cyanos-cy-rcp.rootfs.ext4.gz', Buffer.alloc(200_000, 5)), cpioEntry('TRAILER!!!', Buffer.alloc(0))]);
+  const dir = await mkdtemp(path.join(tmpdir(), 'cyanview-firmware-spec-'));
+  const file = path.join(dir, 'cy-rcp-cyanos-26.11.1rc4.swu');
+  await writeFile(file, bytes);
+  const simulate = (data: object) => request.post('/__simulate', { data });
+  // Master RCP restarts as an install restarts it: its broker drops the link and answers again, with what it holds then.
+  const restart = async (panel: object) => { await simulate({ mqttControls: panel, power: { device: 1, on: false } }); await simulate({ power: { device: 1, on: true } }); };
+  await request.post('/__reset', { data: { sample: false, remi: true } });
+  await restart({ panelSettings: { 'rcp/encoders': '5 7 8 12', 'rcp/assignables': '0 0 0 0 0 62 61 64 120 7 145', 'rcp/dual_assignables': '1', 'rcp/lcd_brightness': '40', 'ij/camlock': '1' }, panelVersion: '26.11.1rc1', osVersion: 'CyanOS 26.11.1rc1' });
+  await request.post('/__firmware', { data: { pages: [
+    { address: '10.192.1.20', hardware: 'cy-rcp', version: '26.11.1rc1', installs: '26.11.1rc4', stepMs: 150, restartMs: 2500 },
+    { address: '10.192.1.30', hardware: 'cy-rcp', version: '26.11.1rc4' },
+  ] } });
+  await page.goto('/'); const f = ui(page);
+  const rcp = 'CY-RCP-1-20';
+  const setting = (id: string) => f.locator(`td[data-panel-setting="${id}"][data-panel-device="${rcp}"]`);
+  await f.locator('[data-tab="panel"]').click();
+  await expect(setting('encoder_4')).toHaveText('CONTRAST', { timeout: 10000 });
+  const before = Object.fromEntries(await Promise.all(['encoder_1', 'encoder_4', 'button_6', 'button_9', 'lock_pwr'].map(async id => [id, (await setting(id).textContent())!.trim()] as const)));
+
+  await f.locator('[data-tab="firmware"]').click();
+  const panel = f.locator('#hc-firmware');
+  const row = (name: string) => panel.locator('tr', { has: page.locator(`xpath=./td[2][normalize-space()="${name}"]`) });
+  await panel.locator('[data-role="fw-input"]').setInputFiles(file);
+  // Before anything is sent, the row says what it keeps: the eighteen settings the panel reported.
+  await expect(row('Master RCP').locator('[data-role="fw-panel"]')).toHaveText('Keeps its 18 panel settings');
+  const install = panel.locator('[data-action="fw-install"]');
+  await expect(install).toBeEnabled();
+  await install.click();
+  const question = f.getByRole('alertdialog').or(f.getByRole('dialog', { name: /Install this firmware/ }));
+  await expect(question).toContainText('Hubble saves its panel settings first and puts them back once it is up again.');
+  await f.getByRole('button', { name: 'Install', exact: true }).last().click();
+  // While its update page is down, the RCP restarts with its settings started afresh, as RCP 1 did.
+  await expect(row('Master RCP').locator('td').nth(5)).toHaveText('Restarting', { timeout: 15000 });
+  await restart({ panelSettings: { 'rcp/lcd_brightness': '100', 'rcp/btn_pass_brightness': '42', 'rcp/oled_brightness': '29', 'ij/js_shaft_capa': 'iris', 'ij/js_shaft_mode': 'relative' }, panelVersion: '26.11.1rc3', osVersion: 'CyanOS 26.11.1rc4' });
+  await expect(row('Master RCP').locator('td').nth(6).locator('.hc-status')).toHaveText('Installed 26.11.1rc4, back online', { timeout: 30000 });
+  await expect(row('Master RCP').locator('[data-role="fw-panel"]')).toHaveText('18 panel settings kept');
+
+  // Panel settings reads as it did before the install, under the new panel software.
+  await f.locator('[data-tab="panel"]').click();
+  await expect(setting('__firmware')).toHaveText('26.11.1rc3', { timeout: 10000 });
+  for (const [id, text] of Object.entries(before)) await expect(setting(id)).toHaveText(text);
+  await expect(setting('camlock').locator('[role="checkbox"]')).toHaveAttribute('aria-checked', 'true');
+  await expect(setting('dual_assignables').locator('[role="checkbox"]')).toHaveAttribute('aria-checked', 'true');
+  await expect(setting('lcd_brightness').locator('.hubble-slider-value')).toHaveText('40');
   expect(errors).toEqual([]);
   await rm(dir, { recursive: true, force: true });
 });
