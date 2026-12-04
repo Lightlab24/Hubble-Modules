@@ -28,51 +28,6 @@
     new MutationObserver(() => mounted.refresh()).observe(group, { attributes: true, subtree: true, attributeFilter: ['aria-pressed', 'disabled'] });
     guideMirrors.push(mounted);
   }
-  // Source type on Camera Configuration (Master, RCP, RIO) is Hubble's segmented control in its cell layout, on a
-  // Hubble that has it (module-controls-cell-v1). The sheet draws a cell again for every change, so each camera keeps
-  // its one control and the new cell takes it in the same frame: the page's own buttons never show in between.
-  const sourceTypeMirrors = new Map();
-  function mirrorSourceTypeCells() {
-    if (!hubbleControlsAvailable() || !hubbleCellLayout()) return;
-    const drawn = new Set();
-    for (const group of root.querySelectorAll('.hc-source-type-switch')) {
-      const rowId = group.querySelector('[data-row]')?.dataset.row;
-      if (!rowId) continue;
-      drawn.add(rowId);
-      const known = sourceTypeMirrors.get(rowId);
-      if (known?.group === group) continue;
-      group.classList.add('cv-mirrored');
-      if (known) {
-        known.group = group;
-        group.before(known.slot);
-        known.slot.title = group.title || '';
-        known.control?.refresh();
-        continue;
-      }
-      const entry = { group, slot: document.createElement('span'), control: null };
-      entry.slot.className = 'cv-control-slot cv-mirror cv-cell-mirror';
-      entry.slot.title = group.title || '';
-      group.before(entry.slot);
-      sourceTypeMirrors.set(rowId, entry);
-      const buttons = () => [...entry.group.querySelectorAll('button')];
-      void mountHubbleControl('segmented', { root: entry.slot, label: 'Source type', layout: 'cell',
-        getState: () => ({ value: buttons().find(button => button.getAttribute('aria-pressed') === 'true')?.dataset.sourceType ?? '', disabled: buttons().every(button => button.disabled), options: buttons().map(button => ({ value: button.dataset.sourceType, label: button.textContent.trim() })) }),
-        onValueChange: value => buttons().find(button => button.dataset.sourceType === value)?.click() })
-        .then(control => {
-          if (control && sourceTypeMirrors.get(rowId) === entry) { entry.control = control; return; }
-          control?.dispose?.();
-          // No Hubble control after all: the page's own buttons come back.
-          entry.group.classList.remove('cv-mirrored');
-          entry.slot.remove();
-          if (sourceTypeMirrors.get(rowId) === entry) sourceTypeMirrors.delete(rowId);
-        });
-    }
-    for (const [rowId, entry] of sourceTypeMirrors) if (!drawn.has(rowId)) { entry.control?.dispose?.(); entry.slot.remove(); sourceTypeMirrors.delete(rowId); }
-  }
-  const drawsSourceType = node => node.nodeType === 1 && (node.matches('.hc-source-type-switch') || !!node.querySelector('.hc-source-type-switch'));
-  if (hubbleCellLayout()) new MutationObserver(records => {
-    if (records.some(record => [...record.addedNodes].some(drawsSourceType))) mirrorSourceTypeCells();
-  }).observe(root, { childList: true, subtree: true });
   /** Hubble's On/Off switch for Prep mode, driving the page's Off / On buttons. */
   async function mirrorPrepMode() {
     const group = root.querySelector('.hc-setup-mode-control .hc-segment');
@@ -228,7 +183,6 @@
       if (event.target.closest('[data-action="prep-options"]')) root.querySelector('[data-role="setup-band"]')?.classList.toggle('cv-band-closed');
       else if (!event.target.closest('[data-role="setup-band"], [data-action="setup-mode"], .cv-mirror')) root.querySelector('[data-role="setup-band"]:not([hidden])')?.classList.add('cv-band-closed');
     });
-    mirrorSourceTypeCells();
   }
   const initializeFirmwareBeforeGuide = initializeFirmwareTab;
   initializeFirmwareTab = function() { initializeFirmwareBeforeGuide(); initializeGuideLayout(); };

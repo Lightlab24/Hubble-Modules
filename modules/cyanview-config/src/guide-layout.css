@@ -243,8 +243,6 @@
 #cyanview-design .cv-empty-card h2 { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: var(--hubble-text, #dedede); }
 #cyanview-design .cv-empty-card p { margin: 0; }
 
-/* Source type as Hubble's segmented control in a cell (module-controls-cell-v1). */
-#cyanview-design .cv-cell-mirror { display: inline-flex; align-items: center; max-width: 100%; vertical-align: middle; }
 /* A choice's note (a project's counts, where a camera is now) shows at the right of Hubble's list, as the page's own
    pop-up list showed it; the closed list shows the choice alone, and the option's text is unchanged. */
 #cyanview-design select option[data-note]::after { content: attr(data-note); margin-left: auto; padding-left: 16px; color: var(--hubble-text-secondary, #b2b2b2); white-space: nowrap; }

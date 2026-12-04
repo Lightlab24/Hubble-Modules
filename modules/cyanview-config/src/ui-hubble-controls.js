@@ -13,12 +13,11 @@
   };
   const hubbleControlsAvailable = () => hubbleFeatures.has('module-controls-v1');
   const hubbleInline = () => hubbleFeatures.has('module-controls-inline-v1');
-  const hubbleCellLayout = () => hubbleFeatures.has('module-controls-cell-v1');
   /** Mounts one of Hubble's controls into `root`, or returns null when this Hubble has none. */
   async function mountHubbleControl(kind, options) {
     const mount = { switch: hubbleSwitch, segmented: hubbleSegmented, stepper: hubbleStepper, meter: hubbleMeter, slider: hubbleSlider }[kind];
     if (!mount || (kind === 'slider' ? !hubbleFeatures.has('module-sliders-v1') : !hubbleControlsAvailable())) return null;
-    const layout = options.layout === 'inline' && !hubbleInline() ? undefined : options.layout === 'cell' && kind !== 'slider' && !hubbleCellLayout() ? (hubbleInline() ? 'inline' : undefined) : options.layout;
+    const layout = options.layout === 'inline' && !hubbleInline() ? undefined : options.layout === 'cell' && kind !== 'slider' ? (hubbleInline() ? 'inline' : undefined) : options.layout;
     try { return await mount({ ...options, ...(layout ? { layout } : { layout: undefined }) }); }
     catch { return null; }
   }
