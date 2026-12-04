@@ -459,6 +459,19 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 #cyanview-design .hc-defaults-chips { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 11px; color: var(--hc-secondary); }
 #cyanview-design .hc-defaults-chip { min-height: 0; padding: 2px 8px; border: 1px solid var(--hc-line); border-radius: 10px; background: var(--hc-chrome); color: var(--hc-text); font-family: var(--hc-mono, ui-monospace, monospace); font-size: 11px; cursor: pointer; }
 #cyanview-design .hc-defaults-chip:is(:hover, :focus-visible) { border-color: var(--hc-focus); }
+/* Rename cameras to this pattern (ui-defaults.js): a button under the Camera name box, the review it opens, and the line Undo is on. */
+#cyanview-design .hc-defaults-chip.hc-defaults-rename { font-family: inherit; }
+#cyanview-design .hc-defaults-renamed { display: flex; align-items: center; gap: 10px; margin: -4px 0 12px; font-size: 12px; color: var(--hc-text); }
+#cyanview-design .hc-modal.hc-rename-review { width: min(640px, 100%); }
+#cyanview-design .hc-rename-review .hc-modal-body { max-height: min(560px, 70vh); }
+#cyanview-design .hc-rename-all { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; padding: 0 12px; font-size: 12px; color: var(--hc-secondary); cursor: pointer; }
+#cyanview-design .hc-rename-list { display: grid; border: 1px solid var(--hc-line); border-radius: 8px; overflow: hidden; }
+#cyanview-design .hc-rename-list > label { display: grid; grid-template-columns: 18px minmax(0, 170px) minmax(0, 1fr); gap: 12px; align-items: center; min-height: 36px; padding: 0 12px; font-size: 12.5px; color: var(--hc-text); cursor: pointer; }
+#cyanview-design .hc-rename-list > label + label { border-top: 1px solid var(--hc-line); }
+#cyanview-design .hc-rename-where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--hc-secondary); }
+#cyanview-design .hc-rename-names { flex-wrap: nowrap; min-width: 0; font-size: 12.5px; }
+#cyanview-design .hc-rename-names > span { overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+#cyanview-design .hc-rename-names svg { flex: none; width: 14px; height: 14px; color: var(--hc-secondary); }
 #cyanview-design .hc-defaults-actions { display: flex; align-items: center; gap: 14px; margin-top: 8px; font-size: 12px; }
 #cyanview-design .hc-defaults-problem { display: flex; flex-direction: column; gap: 2px; min-height: 18px; margin: 6px 0 0; font-size: 12px; line-height: 18px; }
 #cyanview-design .hc-defaults-warning { color: var(--hc-amber); }
