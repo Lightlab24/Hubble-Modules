@@ -328,12 +328,12 @@ test('a dropdown with a known list opens without waiting for the controller', as
   await expect.poll(() => held.length).toBe(1);
   await page.keyboard.press('Escape');
 
-  // Nothing has listed this lens's connections yet, and a RIO's ports still open at once while the
+  // Nothing has listed this lens's connections yet, and a RIO's Port 1 and Port 2 still open at once while the
   // controller is asked for its own list.
   await cell(row, 'connection').click();
   const opened = Date.now();
   await sheet.press('Enter');
-  await expect(f.getByRole('dialog').getByRole('option', { name: 'RIO-1-10 : 2', exact: true })).toBeVisible();
+  await expect(f.getByRole('dialog').getByRole('option', { name: 'Port 2', exact: true })).toBeVisible();
   expect(Date.now() - opened).toBeLessThan(500);
   await expect(f.getByRole('dialog').getByText('Loading choices…')).toHaveCount(0);
   await expect.poll(() => held.length).toBeGreaterThanOrEqual(2);
@@ -365,13 +365,13 @@ test('a lens picked but not sent yet lists its connections, and one Send sets bo
   const started = Date.now();
   await f.getByRole('grid').press('Enter');
   const dialog = f.getByRole('dialog');
-  for (const port of ['RIO-1-10 : 1', 'RIO-1-10 : 2']) await expect(dialog.getByRole('option', { name: port, exact: true })).toBeVisible();
+  for (const port of ['Port 1', 'Port 2']) await expect(dialog.getByRole('option', { name: port, exact: true })).toBeVisible();
   expect(Date.now() - started).toBeLessThan(500);
   await expect(dialog.getByText('Loading choices…')).toHaveCount(0);
   await page.unroute('**/__rpc');
   await expect(f.locator('[data-role="toast"]')).not.toContainText('different configuration');
-  await dialog.getByRole('option', { name: 'RIO-1-10 : 1', exact: true }).click();
-  await expect(cell(row, 'connection')).toContainText('RIO-1-10 : 1');
+  await dialog.getByRole('option', { name: 'Port 1', exact: true }).click();
+  await expect(cell(row, 'connection')).toContainText('Port 1');
   await group.locator('[data-action="send-controller"]').click();
   await expect(cell(row, 'sync')).toHaveText('Verified');
   const { config } = await (await request.get('/__inspect')).json();

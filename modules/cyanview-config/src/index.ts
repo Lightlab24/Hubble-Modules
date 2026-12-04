@@ -119,11 +119,47 @@ export function createInstance(context: ModuleContext, options: ServiceOptions =
       throw error;
     }
   };
+  // A camera send that couldn't reach its controller waits on the page, and every open copy of the page sees that
+  // controller connect. The first copy to send a waiting camera sends it; the others are told it is shared and follow
+  // the plan that copy saves. A claim lasts while its send runs and a little after, so a copy closed partway lets go.
+  // A copy claims its waiting cameras before it marks them as sending, so a copy that loses the claim never holds a
+  // row as busy: a busy row doesn't take in another copy's save, and saving it later would put the sent change back.
+  const waitingClaims = new Map<string, { copy: string; until: number }>();
+  const claimWaiting = <T>(entries: T[], idOf: (entry: T) => string, copy: string, until: number) => {
+    const now = Date.now(), mine: T[] = [], shared: string[] = [];
+    for (const [id, claim] of waitingClaims) if (claim.until <= now) waitingClaims.delete(id);
+    for (const entry of entries) {
+      const id = idOf(entry), claim = waitingClaims.get(id);
+      if (claim && claim.copy !== copy) { shared.push(id); continue; }
+      waitingClaims.set(id, { copy, until: Math.max(until, claim?.until ?? 0) });
+      mine.push(entry);
+    }
+    return { mine, shared };
+  };
   const send = async (input: RecordValue, signal: AbortSignal) => {
-    const began = performance.now(), result = await watched('send-timing', 'A send', signal, () => service.send(input, signal));
-    if (Array.isArray(result.results)) timing('send-timing', result.results, result.controllers, performance.now() - began, result.openMs);
-    await followSaved(signal);
-    return bounded(result);
+    // A claim alone sends nothing. It lasts long enough for the copy to send what it claimed.
+    if (typeof input.claim === 'string' && input.claim && Array.isArray(input.ids)) {
+      const { mine, shared } = claimWaiting(input.ids.slice(0, 1536).map(String), id => id, input.claim.slice(0, 64), Date.now() + 15000);
+      return { claimed: mine, shared };
+    }
+    const copy = typeof input.waiting === 'string' && input.waiting ? input.waiting.slice(0, 64) : '';
+    let shared: string[] = [], claimed: string[] = [];
+    if (copy && Array.isArray(input.items)) {
+      const { mine, shared: others } = claimWaiting(input.items as unknown[], value => String(object(object(value).item).id ?? ''), copy, Infinity);
+      shared = others; claimed = mine.map(value => String(object(object(value).item).id ?? ''));
+      if (!mine.length) return { results: [], shared };
+      context.log({ level: 'info', stage: 'send-timing', message: ('Sending ' + mine.length + (mine.length === 1 ? ' camera' : ' cameras') + ' that waited for ' + [...new Set(mine.map(value => String(object(object(value).item).device ?? '')))].join(', ') + ' to connect').slice(0, 500) });
+      input = { ...input, items: mine };
+    }
+    try {
+      const began = performance.now(), result = await watched('send-timing', 'A send', signal, () => service.send(input, signal));
+      if (Array.isArray(result.results)) timing('send-timing', result.results, result.controllers, performance.now() - began, result.openMs);
+      await followSaved(signal);
+      return bounded(shared.length ? { ...result, shared } : result);
+    } finally {
+      const until = Date.now() + 15000;
+      for (const id of claimed) { const claim = waitingClaims.get(id); if (claim?.copy === copy) claim.until = until; }
+    }
   };
   // `load` is the project load the page read its plan at. A page still holding the project that was open before is refused.
   const save = async (revision: unknown, value: unknown, signal: AbortSignal, load?: unknown) => {

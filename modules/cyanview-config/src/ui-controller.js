@@ -3,6 +3,7 @@ import { columnSectionItems, sectionItemId, withSectionVisibility, withShownWhen
 import { cameraChoiceKey } from './choice-context.js';
 import { cyanviewCameraModels } from './camera-models.js';
 import { PresentationLedger } from './presentation-ledger.js';
+import { lensConnectionShown, lensConnectionTarget, lensConnectionValue, portLabel } from './lens-connection.js';
 import { nextSetupGuideProgress, parseSetupGuideProgress, setupGuideStartsItself, setupGuideSteps } from './setup-guide-model.js';
 import { addressPatternProblem, deviceKinds, deviceNumber, fillAddress, fillName, firstNumberIn, highestNumber, initialDefaults, numberFromName, validateDefaults } from './defaults-model.js';
 import { same as samePlanValue } from './plan-merge.js';
@@ -333,8 +334,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     for(const axis of new Set(filled.map(lensAxisForField).filter(Boolean)))if(axisDefinitions[axis].some(definition=>lensFieldUsed(item,definition.id)&&!item[definition.id]))return 'Incomplete';
     if(p.ip&&!ipv4(item.lensIp))return 'Incomplete';return '';
   }
-  async function sendItems(items,kind,deleting=false,fields=null){
-    const jobs=[];
+  // `waited` is a send that waited for its controller to connect (sendWhenConnected below).
+  async function sendItems(items,kind,deleting=false,fields=null,waited=false){
+    const jobs=[],held=new Set();
     for(const item of items){
       if(item.deleting)continue;
       const selectedFields=fields instanceof Map?fields.get(item.id):fields;
@@ -346,16 +348,19 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       const error=deleting?'':valid(item,kind,sentFields);
       if(error){item.result=error;paintItem(item);continue;}
       const captured={...item};
-      jobs.push({item,captured,sentFields});item.jobs++;if(deleting)item.deleting=true;item.result='Sending';paintItem(item);
+      jobs.push({item,captured,sentFields,before:item.result});item.jobs++;if(deleting)item.deleting=true;item.result='Sending';paintItem(item);
     }
     // A single auto-sent edit says so in its Sync cell, and more typing is usually on the way.
     if(!jobs.length){if(!fields)toast('Complete the pending rows before sending');return;}
     remember();
-    let results;
+    let results,shared=new Set();
     try{
       if(moduleBridge&&!moduleBridge.preview){
-        const report=await moduleBridge.send({items:jobs.map(({captured,sentFields})=>({kind,deleting,item:plainRow(captured),fields:sentFields}))});
-        results=report.results;
+        // Every open copy of the page sees a controller connect. The worker gives each waiting camera to the first copy
+        // that claims it (sendWhenConnected), and tells any other that sends it anyway that it is shared: that copy
+        // leaves the row as it was and follows the plan the sending copy saves.
+        const report=await moduleBridge.send({items:jobs.map(({captured,sentFields})=>({kind,deleting,item:plainRow(captured),fields:sentFields})),...(waited&&moduleBridge.copyId?{waiting:moduleBridge.copyId}:{})});
+        results=report.results;shared=new Set(report.shared||[]);
       }else{
         await sleep(350);for(const {item} of jobs){item.result='Verifying';paintItem(item);}await sleep(400);
         results=jobs.map(({item})=>({id:item.id,verified:true}));
@@ -363,14 +368,20 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     }catch(error){results=jobs.map(({item})=>({id:item.id,error:error.message||'Settings could not be confirmed'}));}
     const errors=[], remiWarnings=[];
     let remiChanged=false,axisCleared=false;
-    for(const {item,captured,sentFields} of jobs){
+    for(const {item,captured,sentFields,before} of jobs){
+      if(shared.has(item.id)){item.jobs=Math.max(0,item.jobs-1);item.result=before;paintItem(item);continue;}
       const report=results?.find(result=>result.id===item.id)||{error:'Settings could not be confirmed'};
       if(report.remiRefresh)remiChanged=true;
       if(report.remiError)remiWarnings.push({device:item.device,error:report.remiError});
       for(const field of ['elementKey','newElementKey','createState','needsInitialization'])if(report[field]!==undefined)item[field]=report[field];
       // A new camera or model shows the port the controller gave it, unless someone has typed one.
       if(kind==='camera'&&typeof report.port==='string'&&!item.dirty.has('port'))item.port=report.port;
-      if(report.error){if(deleting)item.deleting=false;item.result='Error';errors.push(report.error);}
+      if(report.unreachable&&kind==='camera'&&!deleting&&!movesInFlight.has(item)){holdUntilConnected(item,sentFields);held.add(item.device);}
+      else if(report.error){
+        if(deleting)item.deleting=false;item.result='Error';errors.push(report.error);
+        // A send that reached its controller and failed doesn't wait any more: it shows its error in Pending sends.
+        if(item.waitingFields)stopWaiting(item,sentFields);
+      }
       else{
         if(report.devicePatch)Object.assign(device(item.device),report.devicePatch);
         item.newElementKey=null;item.createState=null;item.needsInitialization=false;
@@ -380,6 +391,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
         else{
           if(kind==='lan'&&sentFields.some(field=>['planned','dhcp'].includes(field))){item.current=captured.planned;const cell=root.querySelector('[data-current="'+item.id+'"]');if(cell)cell.textContent=item.current;if(item.type==='LAN')device(item.device).alias=captured.planned.split('/')[0];}
           for(const field of sentFields)if(item[field]===captured[field])item.dirty.delete(field);
+          // Its controller answered, so nothing that went waits any more. A value typed again meanwhile is pending as usual.
+          if(item.waitingFields)stopWaiting(item,sentFields);
           if(kind==='camera'&&settleClearedLensAxes(item,captured,sentFields))axisCleared=true;
           if(item.isNew){item.isNew=false;for(const field of [...item.dirty])if(kind==='camera'&&isLensSetting(field)&&!lensFieldUsed(item,field))item.dirty.delete(field);}
           item.pending=item.dirty.size>0;item.result=item.pending?'Pending':'Verified';
@@ -394,6 +407,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       scheduleAutoRead(50);
     }
     if(errors.length)toast(errors.length+' '+(errors.length===1?'change':'changes')+' could not be confirmed: '+errors[0]);
+    else if(held.size)tellHeld(held);
     remember();
     if(remiChanged){
       try{await remiRefreshSheets();}
@@ -406,6 +420,67 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
         toast('Camera saved. REMI refresh needs attention.');
       }
     }
+  }
+  // A camera send that never reached its controller keeps what it was sending, and the edits stay as they are. A RIO
+  // that is off or not on the network yet is the usual reason (Nov 19 and Dec 3, 2026: the user presets a show before
+  // the boxes are there). Offline in the header is only the controller's MQTT link, and a send can still reach its
+  // settings socket, so only a send that tried and couldn't get through waits, or one the worker knows answers on
+  // neither. When that controller's settings socket connects, the send goes on its own with whatever of it is still
+  // unsent, from whichever open copy of the page sees it first, or when the page next opens. A lens connection is
+  // Port 1 or Port 2 until then, and the controller's own IDs for it are asked for then.
+  // The worker can't do this with the page closed: Hubble refuses a module's saves outside a page call or key press,
+  // so it couldn't record what it sent.
+  function holdUntilConnected(item,fields){
+    item.waitingFields=[...new Set([...(item.waitingFields||[]),...fields])];
+    item.result=item.pending||item.dirty.size?'Pending':item.result;
+    paintItem(item);
+  }
+  /** What of a camera's unsent changes waits for its controller to connect. */
+  function waitingFields(item){return (item.waitingFields||[]).filter(field=>item.dirty.has(field));}
+  /** A field that was sent, failed for a reason of its own, or was cancelled no longer waits. */
+  function stopWaiting(item,fields=[]){
+    const left=(item.waitingFields||[]).filter(field=>!fields.includes(field)&&item.dirty.has(field));
+    if(left.length)item.waitingFields=left;else delete item.waitingFields;
+  }
+  function tellHeld(ids){
+    const names=[...ids].map(id=>device(id)?.name||id);
+    // News rather than a failure, so it isn't painted red: nothing is lost, and it goes on its own.
+    toast(names.join(' and ')+(names.length===1?' isn’t':' aren’t')+' answering · '+(names.length===1?'its':'their')+' changes send when '+(names.length===1?'it connects':'they connect'));
+  }
+  // The controllers whose settings socket the worker holds open, from its state. Undefined until it has said, and null
+  // when it holds none (some tests), when the page goes by Online in the header instead.
+  let heldConnections;
+  const connectedBefore=new Map();
+  function controllerConnected(id){return heldConnections?heldConnections.has(id):device(id)?.online===true;}
+  function noticeHeldConnections(changes){
+    if(changes===undefined)return;
+    heldConnections=Array.isArray(changes?.connected)?new Set(changes.connected):null;
+  }
+  function sendWhenConnected(){
+    if(!moduleBridge||moduleBridge.preview||heldConnections===undefined)return;
+    const arrived=new Set();
+    for(const d of devices){const now=controllerConnected(d.id);if(now&&connectedBefore.get(d.id)!==true)arrived.add(d.id);connectedBefore.set(d.id,now);}
+    if(!arrived.size)return;
+    const ready=cameras.filter(camera=>arrived.has(camera.device)&&waitingFields(camera).length&&!camera.jobs&&!camera.deleting&&!queuedSends.has(camera));
+    if(!ready.length)return;
+    const fields=new Map(ready.map(camera=>[camera.id,waitingFields(camera)]));
+    for(const camera of ready){queuedSends.add(camera);paintItem(camera);}
+    void enqueueSend(async()=>{
+      try{
+        // Every open copy sees the controller connect. This copy sends only what the worker lets it claim, and claims
+        // before it marks anything as sending; a camera another copy claimed is left alone, and follows that copy's save.
+        let claimed=new Set(ready.map(camera=>camera.id));
+        if(moduleBridge.copyId){
+          try{claimed=new Set((await moduleBridge.send({claim:moduleBridge.copyId,ids:ready.map(camera=>camera.id)})).claimed||[]);}
+          catch{ /* Sent as before; a copy that also sends it is told it is shared. */ }
+        }
+        const rows=ready.filter(camera=>claimed.has(camera.id)&&queuedSends.has(camera)&&cameras.includes(camera)&&waitingFields(camera).length);
+        if(!rows.length)return;
+        const names=[...new Set(rows.map(camera=>device(camera.device)?.name||camera.device))];
+        toast(names.join(' and ')+(names.length===1?' is':' are')+' connected · sending '+rows.length+(rows.length===1?' camera':' cameras')+' that waited for '+(names.length===1?'it':'them'));
+        await sendItems(rows,'camera',false,new Map(rows.map(camera=>[camera.id,waitingFields(camera).filter(field=>fields.get(camera.id).includes(field))])),true);
+      }finally{for(const camera of ready){queuedSends.delete(camera);if(cameras.includes(camera))paintItem(camera);}}
+    });
   }
   function showReview(items,kind,deleting=false){
     if(!items.length)return;reviewItems=items.map(i=>i.id);
@@ -1421,6 +1496,10 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     // row. A camera already on a controller keeps a changed lens, since None then takes its lens off.
     if(!row.lens||row.lens==='None'){dirty.delete('lensPort');if(!row.elementKey)dirty.delete('lens');}
     const restored={...row,deleting:false,dirty,revision:Number(row.revision||0),jobs:0};
+    // Earlier versions kept a RIO's own lens port as RIO-90-153 : 1, which reads Port 1 now (lens-connection.ts).
+    const serial=device(row.device)?.serial;
+    if(serial&&row.lensPort)restored.lensPort=lensConnectionShown(serial,row.lensPort);
+    if(serial&&row.sentValues&&typeof row.sentValues.lensPort==='string')restored.sentValues={...row.sentValues,lensPort:lensConnectionShown(serial,row.sentValues.lensPort)};
     if(row.lens!==undefined&&!Array.isArray(row.enabledLensAxes)){
       restored.enabledLensAxes=[...new Set([...dirty].map(lensAxisForField).filter(Boolean))];
     }
@@ -1488,6 +1567,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     }
     const rows=new Map();
     for(const camera of cameras){camera.online=cameraConnection(camera,device(camera.device));rows.set(camera.id,camera);}
+    // A camera send that waited for its controller goes once that controller's settings socket is open (ui-send-workflows.js).
+    sendWhenConnected();
     root.querySelectorAll('td[data-column="control"]').forEach(cell=>{
       const camera=rows.get(cell.dataset.camera);if(!camera)return;
       const markup=status(camera.online);if(cell.innerHTML!==markup)cell.innerHTML=markup;
@@ -1571,6 +1652,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if(values.cameraControl)applyCameraControlState(values.cameraControl);
     if(moduleBridge.preview)return;
     noticeConfigChanges(values.configChanges);
+    noticeHeldConnections(values.configChanges);
     applyCameraEnabledJobs(values.cameraEnabledJobs);
     syncConnections();
     syncSummary();
@@ -2049,7 +2131,27 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   function choiceEntry(value,label=value,group){
     return {value,label,group};
   }
-  function controllerChoices(field,entries){
+  // A port on the camera's own RIO is Port 1 or Port 2, which can be picked before that RIO has ever answered, or
+  // before it is even here (Prep mode). Send turns it into the RIO's own connection (lens-connection.ts). A port on
+  // another device keeps that device's name, and sits under it in the list.
+  function lensConnectionChoice(camera,label){
+    const controller=device(camera?.device),target=lensConnectionTarget(controller?.serial,label);
+    if(!target)return choiceEntry('None');
+    const value=lensConnectionValue(controller?.serial,target.device,target.port);
+    return value.includes(' : ')?choiceEntry(value,value,target.device):choiceEntry(value);
+  }
+  // The RIO a camera's lens plugs into: the one it is on, or the one it waits for in Prep mode.
+  function cameraRio(camera){
+    const blank=cameraBlankDevice(camera);
+    if(blank)return blank.kind==='RIO';
+    const controller=device(camera?.device);
+    return !!controller&&(/^CY-RIO-/i.test(String(controller.serial??''))||controller.kind==='RIO');
+  }
+  // Every RIO has the same two lens ports, so a RIO's list never waits on the RIO.
+  function ownLensPorts(camera){
+    return cameraRio(camera)?[1,2].map(port=>choiceEntry(portLabel(port))):[];
+  }
+  function controllerChoices(field,entries,camera){
     return entries.flatMap(item=>{
       const label=String(item.label??'');
       if(field==='model'){
@@ -2058,7 +2160,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
         return [choiceEntry(value,value,label.includes(' - ')?label.split(' - ')[0]:undefined)];
       }
       if(field==='usb')return item.port==null?[]:[item.port==='*'?choiceEntry('USB · Automatic'):choiceEntry(String(item.port),label||String(item.port))];
-      if(field==='lensPort')return label?[choiceEntry(label,label,label.includes(' : ')?label.split(' : ')[0]:undefined)]:[];
+      if(field==='lensPort')return label&&label.toLowerCase()!=='none'?[lensConnectionChoice(camera,label)]:[];
       return [choiceEntry(label||'None')];
     });
   }
@@ -2078,10 +2180,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       if(order<rank){rank=order;best=[];}
       if(order===rank)best.push(...entries);
     }
-    // A RIO that has never listed any has its two lens ports, named as every RIO names them, so the
-    // list opens at once instead of waiting on the controller.
-    if(!best&&/^CY-RIO-/i.test(String(controller.serial)))best=[1,2].map(port=>({label:String(controller.serial).replace(/^CY-/i,'')+' : '+port}));
-    return best&&controllerChoices('lensPort',best);
+    return best&&controllerChoices('lensPort',best,camera);
   }
   // Picking a lens asks its controller for the connections straight away, so they are ready to open.
   function prefetchLensConnections(camera){
@@ -2093,7 +2192,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   }
   function cameraCellChoices(camera,field){
     const catalog=cameraChoiceCatalogs.get(choiceContext(camera,field));
-    const live=catalog&&controllerChoices(field,catalog.entries);
+    const live=catalog&&controllerChoices(field,catalog.entries,camera);
     let entries=[];
     if(field==='model'){
       entries=(live||modelChoices(camera)).filter(option=>option.value!=='Choose model…');
@@ -2103,7 +2202,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       const sample=(!moduleBridge||moduleBridge.preview)
         ?camera.lens==='ARRI - cforce'?['USB · CAN adapter']:['RIO 01 : 1','RIO 01 : 2','RIO 02 : 1','RIO 02 : 2','USB · Serial converter']
         :[];
-      entries=[choiceEntry('None'),...(live||knownLensConnections(camera)||sample.map(value=>choiceEntry(value,value,value.includes(' : ')?value.split(' : ')[0]:undefined)))];
+      entries=[choiceEntry('None'),...ownLensPorts(camera),...(live||knownLensConnections(camera)||sample.map(value=>lensConnectionChoice(camera,value)))];
     }else if(field==='usb'){
       entries=[choiceEntry('USB · Automatic'),...(live||[])];
     }else if(field.endsWith('Torque')){
@@ -2140,7 +2239,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     // Asking the controller opens a new connection, and an unreachable one takes 5 seconds to give up.
     // So a list we already have shows straight away and the controller only freshens it for next time.
     return (_query, signal) => {
-      const known = field !== 'lensPort' || cameraChoiceCatalogs.has(context) || !!knownLensConnections(camera)?.length;
+      const known = field !== 'lensPort' || cameraChoiceCatalogs.has(context) || !!knownLensConnections(camera)?.length || !!ownLensPorts(camera).length;
+      // A camera with no controller yet (Prep mode) has no one to ask.
+      if(!device(camera.device)) return cameraCellChoices(camera,field);
       if(device(camera.device)?.online === false) {
         if(!known) tell('Controller offline · its lens connections will list once it is reachable');
         return cameraCellChoices(camera,field);
@@ -3009,6 +3110,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (unassigned(camera)) return cameraWaits(camera) ? 'Waiting' : 'Not assigned';
     if (removalStaged(camera) && !camera.jobs && !camera.deleting) return 'Delete';
     if (queuedSends.has(camera) && !camera.jobs) return 'Queued';
+    // A send that couldn't reach its controller: the narrow Sync column says Waiting, Pending sends says what for.
+    if (!camera.jobs && waitingFields(camera).length) return 'Waiting';
     return !camera.jobs && routeHasChanges(camera) && ['In sync', 'Verified'].includes(camera.result) ? 'Pending' : camera.result;
   }
   function setRouteDraft(camera, wanted) {
@@ -3359,14 +3462,22 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     for (const camera of reachable) if (cameras.includes(camera)) routeErrors.set(camera.id, 'Not deleted from ' + controllerName(camera.device) + '.');
   }
 
-  // Everything the sheet shows travels with the camera. A lens connection is a physical port on the
-  // old controller, so it only comes along if the new controller offers the same one.
-  async function restoreLensConnection(moved, port) {
+  // Everything the sheet shows travels with the camera. Port 1 is Port 1 on whichever RIO the camera is on now, so
+  // it comes straight along to another RIO. Any other lens connection is a physical port on a device, so it only
+  // comes along if the new controller offers that same port.
+  async function restoreLensConnection(moved, port, oldSerial) {
     try {
-      const { key, entries, saved } = await moduleBridge.options({ device: moved.device, rowId: moved.id, field: 'LensInterface' });
-      if (key && entries.length) cameraChoiceCatalogs.set(key, { entries, saved });
-      if (!entries.some(entry => entry.label === port)) return false;
-      moved.lensPort = port;
+      const serial = device(moved.device)?.serial;
+      if (ownLensPorts(moved).some(choice => choice.value === port) && /^port\s+\d+$/i.test(port)) moved.lensPort = port;
+      else {
+        const wanted = lensConnectionTarget(oldSerial, port);
+        if (!wanted) return false;
+        const { key, entries, saved } = await moduleBridge.options({ device: moved.device, rowId: moved.id, field: 'LensInterface' });
+        if (key && entries.length) cameraChoiceCatalogs.set(key, { entries, saved });
+        const offered = entries.map(entry => lensConnectionTarget(serial, entry.label)).find(target => target && target.device === wanted.device && target.port.toLowerCase() === wanted.port.toLowerCase());
+        if (!offered) return false;
+        moved.lensPort = lensConnectionValue(serial, offered.device, offered.port);
+      }
       moved.dirty.add('lensPort');
       await sendItems([moved], 'camera', false, ['lensPort']);
       return moved.result === 'Verified';
@@ -3415,7 +3526,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       remember();
       return;
     }
-    const lensKept = !lensCapabilities(moved).port || !camera.lensPort || camera.lensPort === 'None' || await restoreLensConnection(moved, camera.lensPort);
+    const lensKept = !lensCapabilities(moved).port || !camera.lensPort || camera.lensPort === 'None' || await restoreLensConnection(moved, camera.lensPort, device(camera.device)?.serial);
     if (hasCopies && !holdsCopy && !await takeCopiesOff()) {
       movesInFlight.delete(moved);
       toast('Camera ' + camera.number + ' is now on both ' + target.name + ' and ' + oldName + '.');
@@ -3513,6 +3624,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   function pendingState(camera) {
     if (camera.deleting || camera.jobs) return { text: 'Sending…', kind: 'active', blocked: true };
     if (queuedSends.has(camera)) return { text: 'Queued', kind: 'active', blocked: true };
+    // It goes on its own when its controller connects. Send tries again now if that controller reads Online.
+    if (waitingFields(camera).length) return { text: 'Sends when ' + controllerName(camera.device) + ' connects', kind: 'offline', blocked: device(camera.device)?.online !== true };
     const wanted = wantedRoute(camera), actual = actualRoute(camera);
     // A setting change rebuilds every copy, so it needs the camera and every controller holding one.
     const route = routeHasChanges(camera) && !ownMayBeOff(camera) && !camera.pending ? routeReach(camera) : null;
@@ -3760,6 +3873,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     camera.result = camera.pending ? 'Pending' : 'In sync';
     routeErrors.delete(camera.id);
     if (!pendingLines(camera).length) queuedSends.delete(camera);
+    // A cancelled change no longer waits for its controller, and typing it again later doesn't send it on its own.
+    stopWaiting(camera);
     return unknown;
   }
   // Cancel clears a staged change as one Undo step. Whatever is being sent right now has already gone.
@@ -3787,6 +3902,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     camera.result = camera.pending ? 'Pending' : 'In sync';
     routeErrors.delete(camera.id);
     queuedSends.delete(camera);
+    stopWaiting(camera);
     recordCameraDrafts(before, rows);
     routeTreeMemo = null;
     renderCameras();
@@ -3837,6 +3953,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
         else camera[field] = value;
       }
       delete camera.sentValues;
+      delete camera.waitingFields;
       camera.dirty.clear();
       camera.pending = false;
       camera.result = 'In sync';
@@ -3945,10 +4062,10 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (['devices', 'setup', 'cameras', 'assignment', 'panel'].includes(tab)) schedulePendingSends();
   };
   const sendCameraItems = sendItems;
-  sendItems = async function(items, kind, deleting = false, fields = null) {
+  sendItems = async function(items, kind, deleting = false, fields = null, waited = false) {
     if (kind === 'camera') items = items.filter(item => !unassigned(item));
     if (!items.length) return;
-    await sendCameraItems(items, kind, deleting, fields);
+    await sendCameraItems(items, kind, deleting, fields, waited);
     if (kind !== 'camera' || deleting) return;
     for (const item of items) pruneSentValues(item);
     // A new camera can't be REMI'd until it exists on its controller.

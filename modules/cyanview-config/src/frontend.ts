@@ -73,6 +73,8 @@ if (window.parent !== window) {
   // Names this copy of the page to the worker for automatic reads, so one copy reads each change a controller reports.
   const copyId = Array.from(crypto.getRandomValues(new Uint8Array(12)), byte => byte.toString(16).padStart(2, '0')).join('');
   const bridge = {
+    /** This copy of the page, as the worker knows it. A send that waited for its controller names it (ui-send-workflows.js). */
+    copyId,
     preview: false,
     // The module is running against its simulated controllers, which the save status says.
     simulated: false,

@@ -762,7 +762,7 @@ test('live lens connection choices can be selected and saved offline after reloa
 
   const port = row.locator('[data-field="lensPort"]'), dialog = f.getByRole('dialog', { name: 'Select Lens connection' });
   await (await selectCameraCell(port)).press('Enter');
-  await expect(dialog.getByRole('option', { name: 'RIO-1-10 : 2', exact: true })).toBeVisible();
+  await expect(dialog.getByRole('option', { name: 'Port 2', exact: true })).toBeVisible();
   await dialog.getByRole('combobox').press('Escape');
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   const before = (await inspect(request)).actions.length;
@@ -772,11 +772,11 @@ test('live lens connection choices can be selected and saved offline after reloa
   });
   await page.reload();
   await (await selectCameraCell(port)).press('Enter');
-  await expect(dialog.getByRole('option', { name: 'RIO-1-10 : 2', exact: true })).toBeVisible();
-  await dialog.getByRole('combobox').fill('rio 2');
-  await dialog.getByRole('option', { name: 'RIO-1-10 : 2', exact: true }).click();
-  await expect(port).toHaveAttribute('value', 'RIO-1-10 : 2');
+  await expect(dialog.getByRole('option', { name: 'Port 2', exact: true })).toBeVisible();
+  await dialog.getByRole('combobox').fill('port 2');
+  await dialog.getByRole('option', { name: 'Port 2', exact: true }).click();
+  await expect(port).toHaveAttribute('value', 'Port 2');
   await expect(row.locator('[data-column="sync"]')).toHaveText('Pending');
-  await expect.poll(async () => (await saved(request))?.cameras?.[0]?.lensPort).toBe('RIO-1-10 : 2');
+  await expect.poll(async () => (await saved(request))?.cameras?.[0]?.lensPort).toBe('Port 2');
   expect((await inspect(request)).actions).toHaveLength(before);
 });

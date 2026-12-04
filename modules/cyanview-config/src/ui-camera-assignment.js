@@ -240,6 +240,8 @@
     if (unassigned(camera)) return cameraWaits(camera) ? 'Waiting' : 'Not assigned';
     if (removalStaged(camera) && !camera.jobs && !camera.deleting) return 'Delete';
     if (queuedSends.has(camera) && !camera.jobs) return 'Queued';
+    // A send that couldn't reach its controller: the narrow Sync column says Waiting, Pending sends says what for.
+    if (!camera.jobs && waitingFields(camera).length) return 'Waiting';
     return !camera.jobs && routeHasChanges(camera) && ['In sync', 'Verified'].includes(camera.result) ? 'Pending' : camera.result;
   }
   function setRouteDraft(camera, wanted) {
@@ -590,14 +592,22 @@
     for (const camera of reachable) if (cameras.includes(camera)) routeErrors.set(camera.id, 'Not deleted from ' + controllerName(camera.device) + '.');
   }
 
-  // Everything the sheet shows travels with the camera. A lens connection is a physical port on the
-  // old controller, so it only comes along if the new controller offers the same one.
-  async function restoreLensConnection(moved, port) {
+  // Everything the sheet shows travels with the camera. Port 1 is Port 1 on whichever RIO the camera is on now, so
+  // it comes straight along to another RIO. Any other lens connection is a physical port on a device, so it only
+  // comes along if the new controller offers that same port.
+  async function restoreLensConnection(moved, port, oldSerial) {
     try {
-      const { key, entries, saved } = await moduleBridge.options({ device: moved.device, rowId: moved.id, field: 'LensInterface' });
-      if (key && entries.length) cameraChoiceCatalogs.set(key, { entries, saved });
-      if (!entries.some(entry => entry.label === port)) return false;
-      moved.lensPort = port;
+      const serial = device(moved.device)?.serial;
+      if (ownLensPorts(moved).some(choice => choice.value === port) && /^port\s+\d+$/i.test(port)) moved.lensPort = port;
+      else {
+        const wanted = lensConnectionTarget(oldSerial, port);
+        if (!wanted) return false;
+        const { key, entries, saved } = await moduleBridge.options({ device: moved.device, rowId: moved.id, field: 'LensInterface' });
+        if (key && entries.length) cameraChoiceCatalogs.set(key, { entries, saved });
+        const offered = entries.map(entry => lensConnectionTarget(serial, entry.label)).find(target => target && target.device === wanted.device && target.port.toLowerCase() === wanted.port.toLowerCase());
+        if (!offered) return false;
+        moved.lensPort = lensConnectionValue(serial, offered.device, offered.port);
+      }
       moved.dirty.add('lensPort');
       await sendItems([moved], 'camera', false, ['lensPort']);
       return moved.result === 'Verified';
@@ -646,7 +656,7 @@
       remember();
       return;
     }
-    const lensKept = !lensCapabilities(moved).port || !camera.lensPort || camera.lensPort === 'None' || await restoreLensConnection(moved, camera.lensPort);
+    const lensKept = !lensCapabilities(moved).port || !camera.lensPort || camera.lensPort === 'None' || await restoreLensConnection(moved, camera.lensPort, device(camera.device)?.serial);
     if (hasCopies && !holdsCopy && !await takeCopiesOff()) {
       movesInFlight.delete(moved);
       toast('Camera ' + camera.number + ' is now on both ' + target.name + ' and ' + oldName + '.');
@@ -744,6 +754,8 @@
   function pendingState(camera) {
     if (camera.deleting || camera.jobs) return { text: 'Sending…', kind: 'active', blocked: true };
     if (queuedSends.has(camera)) return { text: 'Queued', kind: 'active', blocked: true };
+    // It goes on its own when its controller connects. Send tries again now if that controller reads Online.
+    if (waitingFields(camera).length) return { text: 'Sends when ' + controllerName(camera.device) + ' connects', kind: 'offline', blocked: device(camera.device)?.online !== true };
     const wanted = wantedRoute(camera), actual = actualRoute(camera);
     // A setting change rebuilds every copy, so it needs the camera and every controller holding one.
     const route = routeHasChanges(camera) && !ownMayBeOff(camera) && !camera.pending ? routeReach(camera) : null;
@@ -991,6 +1003,8 @@
     camera.result = camera.pending ? 'Pending' : 'In sync';
     routeErrors.delete(camera.id);
     if (!pendingLines(camera).length) queuedSends.delete(camera);
+    // A cancelled change no longer waits for its controller, and typing it again later doesn't send it on its own.
+    stopWaiting(camera);
     return unknown;
   }
   // Cancel clears a staged change as one Undo step. Whatever is being sent right now has already gone.
@@ -1018,6 +1032,7 @@
     camera.result = camera.pending ? 'Pending' : 'In sync';
     routeErrors.delete(camera.id);
     queuedSends.delete(camera);
+    stopWaiting(camera);
     recordCameraDrafts(before, rows);
     routeTreeMemo = null;
     renderCameras();
@@ -1068,6 +1083,7 @@
         else camera[field] = value;
       }
       delete camera.sentValues;
+      delete camera.waitingFields;
       camera.dirty.clear();
       camera.pending = false;
       camera.result = 'In sync';
@@ -1176,10 +1192,10 @@
     if (['devices', 'setup', 'cameras', 'assignment', 'panel'].includes(tab)) schedulePendingSends();
   };
   const sendCameraItems = sendItems;
-  sendItems = async function(items, kind, deleting = false, fields = null) {
+  sendItems = async function(items, kind, deleting = false, fields = null, waited = false) {
     if (kind === 'camera') items = items.filter(item => !unassigned(item));
     if (!items.length) return;
-    await sendCameraItems(items, kind, deleting, fields);
+    await sendCameraItems(items, kind, deleting, fields, waited);
     if (kind !== 'camera' || deleting) return;
     for (const item of items) pruneSentValues(item);
     // A new camera can't be REMI'd until it exists on its controller.

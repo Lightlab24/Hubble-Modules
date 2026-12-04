@@ -236,12 +236,14 @@ const server = createServer(async (request, response) => {
         if (input.failPlanWrite) session.failNextWrite(session.repository.root);
         if (input.releasePlanWrites) { releasePlanWrites?.(); releasePlanWrites = undefined; }
         if (input.closeController) await controller.close();
-        // Switches one simulated controller off or back on, as when a RIO loses power.
-        if (input.power && fleet) {
-          const target = controllers[Number(input.power.device) || 0]!, id = String(target.config.Product.Serial);
-          if (input.power.on) switchedOff.delete(id); else switchedOff.add(id);
-          fleet.power(target, !!input.power.on);
-          if (!input.power.on) for (const socket of mqttSockets.get(id) ?? []) socket.destroy();
+        // Switches one simulated controller off or back on, as when a RIO loses power. `unreachable` does the same to
+        // the first one, the RIO, with or without other controllers: its settings socket and its MQTT link stop answering.
+        const power = input.power ?? (typeof input.unreachable === 'boolean' ? { device: 0, on: !input.unreachable } : null);
+        if (power) {
+          const target = controllers[Number(power.device) || 0]!, id = String(target.config.Product.Serial);
+          if (power.on) switchedOff.delete(id); else switchedOff.add(id);
+          if (fleet) fleet.power(target, !!power.on); else target.setReachable(!!power.on);
+          if (!power.on) for (const socket of mqttSockets.get(id) ?? []) socket.destroy();
         }
         // One simulated controller refuses to delete its cameras, or goes back to deleting them.
         if (input.refuseCameraDeletes) controllers[Number(input.refuseCameraDeletes.device) || 0]!.refuseCameraDeletes = input.refuseCameraDeletes.on !== false;

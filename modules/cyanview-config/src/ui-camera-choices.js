@@ -22,7 +22,27 @@
   function choiceEntry(value,label=value,group){
     return {value,label,group};
   }
-  function controllerChoices(field,entries){
+  // A port on the camera's own RIO is Port 1 or Port 2, which can be picked before that RIO has ever answered, or
+  // before it is even here (Prep mode). Send turns it into the RIO's own connection (lens-connection.ts). A port on
+  // another device keeps that device's name, and sits under it in the list.
+  function lensConnectionChoice(camera,label){
+    const controller=device(camera?.device),target=lensConnectionTarget(controller?.serial,label);
+    if(!target)return choiceEntry('None');
+    const value=lensConnectionValue(controller?.serial,target.device,target.port);
+    return value.includes(' : ')?choiceEntry(value,value,target.device):choiceEntry(value);
+  }
+  // The RIO a camera's lens plugs into: the one it is on, or the one it waits for in Prep mode.
+  function cameraRio(camera){
+    const blank=cameraBlankDevice(camera);
+    if(blank)return blank.kind==='RIO';
+    const controller=device(camera?.device);
+    return !!controller&&(/^CY-RIO-/i.test(String(controller.serial??''))||controller.kind==='RIO');
+  }
+  // Every RIO has the same two lens ports, so a RIO's list never waits on the RIO.
+  function ownLensPorts(camera){
+    return cameraRio(camera)?[1,2].map(port=>choiceEntry(portLabel(port))):[];
+  }
+  function controllerChoices(field,entries,camera){
     return entries.flatMap(item=>{
       const label=String(item.label??'');
       if(field==='model'){
@@ -31,7 +51,7 @@
         return [choiceEntry(value,value,label.includes(' - ')?label.split(' - ')[0]:undefined)];
       }
       if(field==='usb')return item.port==null?[]:[item.port==='*'?choiceEntry('USB · Automatic'):choiceEntry(String(item.port),label||String(item.port))];
-      if(field==='lensPort')return label?[choiceEntry(label,label,label.includes(' : ')?label.split(' : ')[0]:undefined)]:[];
+      if(field==='lensPort')return label&&label.toLowerCase()!=='none'?[lensConnectionChoice(camera,label)]:[];
       return [choiceEntry(label||'None')];
     });
   }
@@ -51,10 +71,7 @@
       if(order<rank){rank=order;best=[];}
       if(order===rank)best.push(...entries);
     }
-    // A RIO that has never listed any has its two lens ports, named as every RIO names them, so the
-    // list opens at once instead of waiting on the controller.
-    if(!best&&/^CY-RIO-/i.test(String(controller.serial)))best=[1,2].map(port=>({label:String(controller.serial).replace(/^CY-/i,'')+' : '+port}));
-    return best&&controllerChoices('lensPort',best);
+    return best&&controllerChoices('lensPort',best,camera);
   }
   // Picking a lens asks its controller for the connections straight away, so they are ready to open.
   function prefetchLensConnections(camera){
@@ -66,7 +83,7 @@
   }
   function cameraCellChoices(camera,field){
     const catalog=cameraChoiceCatalogs.get(choiceContext(camera,field));
-    const live=catalog&&controllerChoices(field,catalog.entries);
+    const live=catalog&&controllerChoices(field,catalog.entries,camera);
     let entries=[];
     if(field==='model'){
       entries=(live||modelChoices(camera)).filter(option=>option.value!=='Choose model…');
@@ -76,7 +93,7 @@
       const sample=(!moduleBridge||moduleBridge.preview)
         ?camera.lens==='ARRI - cforce'?['USB · CAN adapter']:['RIO 01 : 1','RIO 01 : 2','RIO 02 : 1','RIO 02 : 2','USB · Serial converter']
         :[];
-      entries=[choiceEntry('None'),...(live||knownLensConnections(camera)||sample.map(value=>choiceEntry(value,value,value.includes(' : ')?value.split(' : ')[0]:undefined)))];
+      entries=[choiceEntry('None'),...ownLensPorts(camera),...(live||knownLensConnections(camera)||sample.map(value=>lensConnectionChoice(camera,value)))];
     }else if(field==='usb'){
       entries=[choiceEntry('USB · Automatic'),...(live||[])];
     }else if(field.endsWith('Torque')){
@@ -113,7 +130,9 @@
     // Asking the controller opens a new connection, and an unreachable one takes 5 seconds to give up.
     // So a list we already have shows straight away and the controller only freshens it for next time.
     return (_query, signal) => {
-      const known = field !== 'lensPort' || cameraChoiceCatalogs.has(context) || !!knownLensConnections(camera)?.length;
+      const known = field !== 'lensPort' || cameraChoiceCatalogs.has(context) || !!knownLensConnections(camera)?.length || !!ownLensPorts(camera).length;
+      // A camera with no controller yet (Prep mode) has no one to ask.
+      if(!device(camera.device)) return cameraCellChoices(camera,field);
       if(device(camera.device)?.online === false) {
         if(!known) tell('Controller offline · its lens connections will list once it is reachable');
         return cameraCellChoices(camera,field);

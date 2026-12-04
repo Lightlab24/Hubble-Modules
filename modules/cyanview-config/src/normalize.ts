@@ -1,5 +1,6 @@
 import { baseFromSerial, decodeLensParameters, object, validIp, type RecordValue } from './model.js';
 import { isRemiModel, remiEntries, type RemiCameraInfo } from './remi-model.js';
+import { lensConnectionValue } from './lens-connection.js';
 
 const flag = (value: unknown) => value === true || value === 1 || value === '1' || value === 'true';
 export const deviceId = (serial: string) => serial.replace(/[^A-Za-z0-9_.:-]/g, '-');
@@ -34,7 +35,7 @@ export function normalizeSnapshot(config: RecordValue, address: string) {
   const device: RecordValue = { id, serial, name: serial, kind: productName.includes('RIO') ? 'RIO' : productName.includes('GATEWAY')||productName.includes('GWY')?'Gateway':'RCP', base: primary?.IP ?? address, address, alias: secondary?.IP ?? '', interfaces:[...new Set(ips.map(row=>String(row.Interface??'')).filter(Boolean))],online: true, lastSeen: new Date().toISOString(), capacity: product.MaxCam ?? null };
   const imports = new Map(remiEntries(config).filter(entry => entry.enabled && entry.localKey).map(entry => [entry.localKey, entry]));
   const cameras = Object.entries(object(config.Camera)).map(([key, raw]) => {
-    const row = object(raw), model = String(row.Model ?? ''), lens = String(row.LensModel ?? ''), lensInterface = object(row.LensInterface), connection = lensInterface.device && lensInterface.port ? `${lensInterface.device} : ${lensInterface.port}` : 'None';
+    const row = object(raw), model = String(row.Model ?? ''), lens = String(row.LensModel ?? ''), lensInterface = object(row.LensInterface), connection = lensConnectionValue(serial, lensInterface.device, lensInterface.port);
     const name = model.replace(/^Sony\s*-\s*/, '');
     const assignment = imports.get(key);
     const remi: RemiCameraInfo | undefined = assignment && {
