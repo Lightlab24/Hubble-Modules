@@ -285,3 +285,45 @@ export function persistKey(rest: string): string | null {
   const key = match[1] + '/' + match[2];
   return key === 'rcp/post' || key.startsWith('ij/error/') ? null : key;
 }
+
+// ── Presets (Dec 4, 2026) ──
+// A preset is an RCP's panel settings saved by what each one is, not by its number, so it applies to an RCP on other
+// firmware as Copy to other RCPs does: a button keeps its function where that firmware numbers it differently.
+export type PresetValue = string | boolean | number;
+/** The settings a preset takes from one panel: each one whose value is known, by id. A button known only by its code isn't kept. */
+export function presetValues(topics: PanelTopics, ids: readonly string[] = SETTINGS.map(def => def.id)): Record<string, PresetValue> {
+  const values: Record<string, PresetValue> = {};
+  for (const id of ids) {
+    const def = SETTING_BY_ID.get(id);
+    if (!def) continue;
+    const { value } = readSetting(def, topics);
+    if (value === null || (typeof value === 'string' && value.startsWith('code:'))) continue;
+    values[id] = value;
+  }
+  return values;
+}
+/** What a preset value reads as on one panel. A button that panel's firmware hasn't is named from whichever firmware has it. */
+export function presetLabel(def: SettingDef, value: PresetValue, topics: PanelTopics): string {
+  if (def.kind === 'bool') return value === true ? 'On' : 'Off';
+  if (def.kind === 'level' || def.kind === 'text') return String(value);
+  const choice = choicesFor(def, firmwareFamily(topics.version)).find(item => item.value === String(value));
+  if (choice) return choice.label;
+  if (def.key === 'rcp/encoders') return ENCODER_TABLE.find(entry => entry.id === value)?.label ?? String(value);
+  if (def.key === 'rcp/assignables') return value === 'none' ? NOT_ASSIGNED.label : Object.values(BUTTON_TABLES).flat().find(entry => entry.id === value)?.label ?? String(value);
+  return STATIC_CHOICES[def.id]?.find(item => item.value === String(value))?.label ?? String(value);
+}
+/** What applying a preset's settings `ids` to one panel would change, as copyPlan says it for copying. */
+export function presetPlan(values: Readonly<Record<string, PresetValue>>, target: PanelTopics, ids: readonly string[] = Object.keys(values)): { changes: CopyLine[]; refused: CopyLine[]; same: number } {
+  const changes: CopyLine[] = [], refused: CopyLine[] = [];
+  let same = 0;
+  for (const def of SETTINGS) {
+    if (!ids.includes(def.id) || !(def.id in values)) continue;
+    const value = values[def.id]!, to = readSetting(def, target);
+    if (to.value !== null && String(to.value) === String(value)) { same++; continue; }
+    const from: SettingValue = { value, label: presetLabel(def, value, target), reported: true };
+    const encoded = encodeValue(def, value, target);
+    if ('error' in encoded) refused.push({ id: def.id, from, to, error: encoded.error });
+    else changes.push({ id: def.id, from, to });
+  }
+  return { changes, refused, same };
+}

@@ -173,11 +173,11 @@ export function mergePlans(base: PlanValue | null | undefined, mine: PlanValue, 
     let value: unknown;
     if (key === 'devices' || key === 'cameras' || key === 'lans') value = mergeRows(key, rowLists(was)[key], rowLists(mine)[key], rowLists(saved)[key], conflicts);
     else if (key === 'uiState') value = mergeUiState(was.uiState, mine.uiState, saved.uiState, conflicts);
-    // One row per camera model on the Defaults tab, and every controller ever added, which only grows.
-    else if (key === 'cameraLogins' || key === 'savedDevices') {
+    // One row per camera model on the Defaults tab, every controller ever added, which only grows, and the panel presets.
+    else if (key === 'cameraLogins' || key === 'savedDevices' || key === 'panelPresets') {
       const list = (plan: PlanValue) => Array.isArray(plan[key]) ? plan[key] as PlanValue[] : [];
       if (![was, mine, saved].some(plan => Array.isArray(plan[key]))) continue;
-      const id = key === 'cameraLogins' ? (row: PlanValue) => String(row.model) : (row: PlanValue) => String(row.serial).toUpperCase();
+      const id = key === 'cameraLogins' ? (row: PlanValue) => String(row.model) : key === 'panelPresets' ? (row: PlanValue) => String(row.id) : (row: PlanValue) => String(row.serial).toUpperCase();
       value = mergeList(list(was), list(mine), list(saved), id, (before, m, t) => mergeValue(before, m, t, () => {
         if (key === 'cameraLogins') conflicts.push({ kind: 'logins', id: String(m.model), fields: [], removed: false, row: m });
       }) as PlanValue);

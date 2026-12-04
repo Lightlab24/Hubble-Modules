@@ -21,8 +21,13 @@ export type RecordValue = Record<string, any>;
  * over as soon as it is found there.
  * aliases: the controller each blank device became, by the blank device's id. A key set up on a blank device keeps
  * that id, so this is how it finds the controller afterwards.
+ * panelPresets: RCP panel settings saved by name (0.6.11, Dec 4, 2026), each setting by its id and what it is (a
+ * button by its function, not its number), with the RCP and panel software it was saved from. They belong to every
+ * project, as saved devices do, and an older version reads the plan and drops them.
  */
-export type Plan = { formatVersion: 1; devices: RecordValue[]; cameras: RecordValue[]; lans: RecordValue[]; uiState: RecordValue | null; cameraLogins?: RecordValue[]; savedDevices?: RecordValue[]; defaults?: CyanviewDefaults; master?: MasterRcp; blankDevices?: BlankDevice[]; aliases?: Record<string, string> };
+export type Plan = { formatVersion: 1; devices: RecordValue[]; cameras: RecordValue[]; lans: RecordValue[]; uiState: RecordValue | null; cameraLogins?: RecordValue[]; savedDevices?: RecordValue[]; defaults?: CyanviewDefaults; master?: MasterRcp; blankDevices?: BlankDevice[]; aliases?: Record<string, string>; panelPresets?: PanelPreset[] };
+export type PanelPreset = { id: string; name: string; values: Record<string, string | number | boolean>; from?: string; version?: string; savedAt?: string };
+export const panelPresetCapacity = 64;
 export type BlankDevice = { id: string; kind: 'RCP' | 'RIO' | 'Gateway'; number: number; name: string; lan: string; expect?: string };
 export const blankDeviceCapacity = 128;
 export type MasterRcp = { id: string; autoAdd: boolean };
@@ -38,6 +43,21 @@ function validateCameraLogins(value: unknown) {
     if (!shortText(row.model) || !shortText(row.login) || !shortText(row.password) || !shortText(row.type ?? '') || !shortText(row.ip ?? '')) throw new Error('Invalid camera logins');
     return { model: row.model, login: row.login, password: row.password, ...(row.type ? { type: row.type } : {}), ...(row.ip ? { ip: row.ip } : {}) };
   });
+}
+/** Presets as saved: a known shape, at most 64, each name unique. A setting id this version doesn't know is kept, for a newer one. */
+function validatePanelPresets(value: unknown): PanelPreset[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length > panelPresetCapacity) throw new Error('Invalid panel presets');
+  const rows = value.map(item => {
+    const row = object(item), values = object(row.values);
+    if (typeof row.id !== 'string' || !/^preset-[A-Za-z0-9-]{1,48}$/.test(row.id) || typeof row.name !== 'string' || !row.name.trim() || row.name.length > 64) throw new Error('Invalid panel presets');
+    const entries = Object.entries(values);
+    if (entries.length > 64 || entries.some(([id, setting]) => !/^[a-z0-9_]{1,40}$/.test(id) || !(typeof setting === 'boolean' || (typeof setting === 'number' && Number.isFinite(setting)) || (typeof setting === 'string' && setting.length <= 160)))) throw new Error('Invalid panel presets');
+    if (!shortText(row.from ?? '') || !shortText(row.version ?? '', 64) || !shortText(row.savedAt ?? '', 40)) throw new Error('Invalid panel presets');
+    return { id: row.id, name: row.name.trim(), values: Object.fromEntries(entries) as PanelPreset['values'], ...(row.from ? { from: row.from as string } : {}), ...(row.version ? { version: row.version as string } : {}), ...(row.savedAt ? { savedAt: row.savedAt as string } : {}) };
+  });
+  if (new Set(rows.map(row => row.id)).size !== rows.length) throw new Error('Invalid panel presets');
+  return rows;
 }
 function validateSavedDevices(value: unknown) {
   if (value === undefined) return undefined;
@@ -121,9 +141,9 @@ export function validatePlan(value: unknown): Plan {
   if ([...data.cameras, ...data.lans].some(row => !ids.has(row.device))) throw new Error('A row refers to an unknown controller');
   for (const device of data.devices) if (!validIp(device.address || device.base || '')) throw new Error('A controller has an invalid address');
   if (JSON.stringify(data).length > 2_000_000) throw new Error('Configuration exceeds the module storage budget');
-  const cameraLogins = validateCameraLogins(data.cameraLogins), savedDevices = validateSavedDevices(data.savedDevices), defaults = validateDefaults(data.defaults), master = validateMaster(data.master), blankDevices = validateBlankDevices(data.blankDevices), aliases = validateAliases(data.aliases);
+  const cameraLogins = validateCameraLogins(data.cameraLogins), savedDevices = validateSavedDevices(data.savedDevices), defaults = validateDefaults(data.defaults), master = validateMaster(data.master), blankDevices = validateBlankDevices(data.blankDevices), aliases = validateAliases(data.aliases), panelPresets = validatePanelPresets(data.panelPresets);
   // json() drops a key left undefined, so defaults that weren't given stay out.
-  return json({ ...data, uiState: data.uiState ?? null, ...(cameraLogins ? { cameraLogins } : {}), ...(savedDevices ? { savedDevices } : {}), defaults, master, blankDevices, aliases }) as unknown as Plan;
+  return json({ ...data, uiState: data.uiState ?? null, ...(cameraLogins ? { cameraLogins } : {}), ...(savedDevices ? { savedDevices } : {}), defaults, master, blankDevices, aliases, ...(panelPresets ? { panelPresets } : {}) }) as unknown as Plan;
 }
 export function stripEphemeral(row: RecordValue): RecordValue {
   const { jobs, ...saved } = row;

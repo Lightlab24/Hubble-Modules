@@ -260,3 +260,19 @@
 /* A choice's note (a project's counts, where a camera is now) shows at the right of Hubble's list, as the page's own
    pop-up list showed it; the closed list shows the choice alone, and the option's text is unchanged. */
 #cyanview-design select option[data-note]::after { content: attr(data-note); margin-left: auto; padding-left: 16px; color: var(--hubble-text-secondary, #b2b2b2); white-space: nowrap; }
+/* Panel settings presets (0.6.11). */
+#cyanview-design .cv-preset-dialog { width: min(820px, 100%); }
+#cyanview-design .cv-preset-dialog h3 { margin: 0 0 8px; font-size: var(--hubble-text-size-body, 13px); font-weight: 600; color: var(--hubble-text, #dedede); }
+#cyanview-design .cv-preset-save, #cyanview-design .cv-preset-saved { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--hubble-line-strong, #3b3b3b); }
+#cyanview-design .cv-preset-name-row { display: flex; gap: 8px; align-items: center; }
+#cyanview-design .cv-preset-name, #cyanview-design .cv-preset-source { box-sizing: border-box; min-height: var(--hubble-control-height-row, 30px); padding: 0 8px; border: 1px solid var(--hubble-line-strong, #3b3b3b); border-radius: var(--hubble-radius-control, 4px); background: var(--hubble-field, #161616); color: var(--hubble-text, #dedede); font: inherit; }
+#cyanview-design .cv-preset-name { flex: 1; min-width: 0; }
+#cyanview-design .cv-preset-name-row button, #cyanview-design .cv-preset-actions button { min-height: var(--hubble-control-height-row, 30px); padding: 0 12px; border-radius: var(--hubble-radius-control, 4px); font: inherit; cursor: pointer; }
+#cyanview-design .cv-preset-name-row button.cv-dialog-accept, #cyanview-design .cv-preset-actions button.cv-dialog-accept { border: 1px solid var(--hubble-text, #e5e5e5); background: var(--hubble-text, #e5e5e5); color: var(--hubble-canvas, #111); }
+#cyanview-design .cv-preset-name-row button.cv-dialog-cancel, #cyanview-design .cv-preset-actions button.cv-dialog-cancel { border: 1px solid var(--hubble-line-strong, #3b3b3b); background: transparent; color: var(--hubble-text, #dedede); }
+#cyanview-design .cv-preset-name-row button:disabled, #cyanview-design .cv-preset-actions button:disabled { opacity: .45; cursor: default; }
+#cyanview-design .cv-preset-table td { padding: 5px 8px; border-bottom: 1px solid var(--hubble-line, #2a2a2a); vertical-align: middle; }
+#cyanview-design .cv-preset-actions { display: flex; gap: 6px; justify-content: flex-end; align-items: center; white-space: nowrap; }
+#cyanview-design .cv-preset-confirm { margin-right: 4px; color: var(--hubble-text, #dedede); }
+#cyanview-design .cv-preset-error { margin: 0; color: var(--hubble-danger, #ff6b6b); }
+#cyanview-design .cv-preset-save .cv-note { margin: 0; color: var(--hubble-text-secondary, #b2b2b2); }

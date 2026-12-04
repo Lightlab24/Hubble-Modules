@@ -261,6 +261,7 @@
     if (tabCount) tabCount.textContent = String(rcps.length);
     panelSection.querySelector('[data-role="panel-empty"]').hidden = rcps.length > 0;
     syncPanelCopyButton();
+    paintPresetButton();
     panelControls?.refresh();
   }
   // ── Copying one RCP's settings to the others ──
@@ -434,7 +435,7 @@
     panelSection.id = 'hc-panel-settings'; panelSection.className = 'hc-panel cv-tab'; panelSection.setAttribute('role', 'tabpanel'); panelSection.setAttribute('aria-labelledby', 'hc-tab-panel'); panelSection.hidden = true;
     panelSection.innerHTML = '<div class="cv-strip hc-toolbar" role="toolbar" aria-label="Panel settings controls">' +
       '<div class="cv-group"><span class="cv-count-label">RCPs</span><span class="cv-count" data-role="panel-rcp-count">0</span></div><span class="cv-divider"></span>' +
-      '<div class="cv-group"><button type="button" class="cv-quiet" data-action="panel-copy" disabled>' + icon('copy') + 'Copy to other RCPs</button>' + pendingSendsToggle() + '</div>' +
+      '<div class="cv-group"><button type="button" class="cv-quiet" data-action="panel-copy" disabled>' + icon('copy') + 'Copy to other RCPs</button><button type="button" class="cv-quiet" data-action="panel-presets" aria-haspopup="dialog">' + icon('bookmark') + 'Presets<span class="hc-list-count" data-role="panel-preset-count" hidden></span></button>' + pendingSendsToggle() + '</div>' +
       '<div class="cv-group cv-end"><span class="cv-control-slot" data-slot="panel-diffs"></span><span class="cv-divider"></span><span class="cv-control-slot" data-slot="panel-layout"></span></div></div>' +
       '<div class="cv-work" data-pending-host="panel"><div class="hc-controller cv-panel-sheet"><div class="hc-sheet"><div class="hc-scroll cv-panel-host" tabindex="0"><table class="hc-grid cv-grid cv-panel-grid" role="grid" data-camera-device="__panel-settings__" data-cv-sheet aria-label="Panel settings"></table></div></div></div>' +
       '<div class="cv-empty" data-role="panel-empty" hidden><h2>No RCPs yet</h2><p>Each RCP on Devices shows here, with its panel settings as its panel reports them.</p></div></div>';
@@ -457,6 +458,7 @@
     new MutationObserver(() => { if (!panelSection.hidden && nav.querySelector('[data-tab]:not([data-tab="panel"])[aria-selected="true"]')) show(false); }).observe(nav, { attributes: true, subtree: true, attributeFilter: ['aria-selected'] });
     panelSection.addEventListener('click', event => {
       if (event.target.closest('[data-action="panel-copy"]')) { openPanelCopy(); return; }
+      if (event.target.closest('[data-action="panel-presets"]')) { openPanelPresets(); return; }
       const heading = event.target.closest('[data-panel-heading]');
       if (heading && panelControls) {
         // A heading selects that RCP's whole column (or row), ready to copy.
@@ -474,6 +476,8 @@
       if (!d) return;
       void createSpreadsheetContextMenu({ root: panelSection.querySelector('.cv-panel-host') }).then(menu => menu.open({ x: event.clientX, y: event.clientY, label: d.name + (panelLive[d.id]?.version ? ' · ' + panelLive[d.id].version : ''), items: [
         { id: 'copy', label: 'Copy to other RCPs', disabled: panelRcps().length < 2 || !panelTopicsOf(d.id), run: () => openPanelCopy({ id: d.id, settings: [] }) },
+        { id: 'preset-save', label: 'Save as a preset…', disabled: !panelTopicsOf(d.id), run: () => openPanelPresets({ rcp: d.id }) },
+        { id: 'preset-apply', label: 'Apply a preset…', disabled: !panelTopicsOf(d.id) || !presetList().length, run: () => openPanelPresets({ rcp: d.id, only: true }) },
         { id: 'page', label: 'Open ' + d.name + '’s web page', run: () => void openDevicePage(d.base || d.address) },
       ] })).catch(() => openPanelCopy({ id: d.id, settings: [] }));
     });

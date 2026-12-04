@@ -73,9 +73,9 @@ function freshUiState(uiState: RecordValue | null): RecordValue | null {
 function marked(plan: Plan): Plan {
   return { ...plan, devices: plan.devices.map(device => ({ ...device, online: null, projectOpened: true })) };
 }
-/** What a project keeps of a plan. Saved devices belong to every project, so they stay with the plan that is open. */
+/** What a project keeps of a plan. Saved devices and panel presets belong to every project, so they stay with the plan that is open. */
 function projectPlan(plan: Plan): Plan {
-  const { savedDevices, ...kept } = plan;
+  const { savedDevices, panelPresets, ...kept } = plan;
   return { ...kept, devices: plan.devices.map(({ modelCatalog, models, lensOptions, snapshot, ...device }) => device) };
 }
 export function startingPlan(from: Plan, kind: ProjectKind): Plan {
@@ -175,11 +175,11 @@ export class Projects {
     entry.store = null;
   }
   /** Puts a project in place of the saved plan. The plan's main document is written last, and names the project. */
-  private async place(snapshot: Snapshot, stamp: ProjectStamp, savedDevices: Plan['savedDevices'], signal: AbortSignal) {
+  private async place(snapshot: Snapshot, stamp: ProjectStamp, { savedDevices, panelPresets }: Pick<Plan, 'savedDevices' | 'panelPresets'>, signal: AbortSignal) {
     await this.repository.replaceRemi(snapshot.remi, signal);
     const selection = await this.documents.read(this.selectionDocument, signal);
     await this.documents.write(selection, json(snapshot.selection) as ModuleJsonValue, signal);
-    return this.repository.replace(validatePlan({ ...marked(snapshot.plan), ...(savedDevices ? { savedDevices } : {}) }), stamp, signal);
+    return this.repository.replace(validatePlan({ ...marked(snapshot.plan), ...(savedDevices ? { savedDevices } : {}), ...(panelPresets ? { panelPresets } : {}) }), stamp, signal);
   }
   private queued<T>(work: () => Promise<T>): Promise<T> {
     const task = this.tail.catch(() => undefined).then(work);
@@ -207,7 +207,7 @@ export class Projects {
       const open = async (entry: ProjectEntry, snapshot: Snapshot, keepOpen = true) => {
         if (keepOpen) { await this.store(current, await this.liveSnapshot(live.plan, signal), signal); current.modified = now(); }
         load += 1;
-        await this.place(snapshot, { id: entry.id, load }, live.plan.savedDevices, signal);
+        await this.place(snapshot, { id: entry.id, load }, live.plan, signal);
         // The copy it was opened from stays in its store until the project is next stored. Hubble's own Undo can put
         // an older plan back, and whatever project that plan belongs to, every other project is still there to open.
         openId = entry.id; placed = true;
