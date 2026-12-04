@@ -5,8 +5,8 @@ import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-// Firmware for RIOs and RCPs goes through each device's own System Update page, which takes one SWU file per upload.
-// Every target is checked against the package it is given before any byte is sent to it.
+// Firmware for RIOs, RCPs and Gateways goes through each device's own System Update page, which takes one SWU file per
+// upload. Every target is checked against the package it is given before any byte is sent to it.
 
 export const FIRMWARE_PORT = 8080;
 export const FIRMWARE_MAX_BYTES = 300 * 1024 * 1024;
@@ -17,14 +17,12 @@ const HEADER_BYTES = 110;
 const REBOOT_TIMEOUT_MS = 8 * 60 * 1000;
 /** A transfer no part has reached for this long was left behind, by a reload or a part that failed, so a new file may take its place. */
 const TRANSFER_IDLE_MS = 5000;
-/** The kinds whose own update page Hubble sends a file to. A Gateway's isn't yet. */
-const UPDATABLE = new Set<string>(['RIO', 'RCP']);
-
 export type FirmwareKind = 'RIO' | 'RCP' | 'Gateway';
 
 /**
- * The family key a package is built for, as written in its sw-description: cy-rio-rev2 for a RIO, and plain cy-rcp for an
- * RCP (26.11.1rc4). A key is the kind's name alone or followed by a dash, so cy-rcpx is no RCP.
+ * The family key a package is built for, as written in its sw-description: cy-rio-rev2 for a RIO, plain cy-rcp for an
+ * RCP, and cy-gateway-pc-x86-64 for a Gateway (26.11.1rc4). A key is the kind's name alone or followed by a dash, so cy-rcpx
+ * is no RCP. A device's own page names the same key on its HW line, and a file goes only to a device whose key is its own.
  */
 export const familyKind = (family: string | null): FirmwareKind | null =>
   !family ? null : /^cy-rio(-|$)/i.test(family) ? 'RIO' : /^cy-rcp(-|$)/i.test(family) ? 'RCP' : /^cy-(gateway|gwy)(-|$)/i.test(family) ? 'Gateway' : null;
@@ -56,7 +54,9 @@ export function parseSoftwareDescription(text: string) {
   const version = /\bversion\s*=\s*"([^"]+)"/.exec(text)?.[1] ?? null;
   const list = /hardware-compatibility\s*:\s*\[([^\]]*)\]/.exec(text)?.[1] ?? '';
   const revisions = [...list.matchAll(/"([^"]+)"/g)].map(match => match[1]!);
-  return { families, version, revisions };
+  /** The software a package with no hardware of its own updates, from "Update for cy-gateway-all". */
+  const software = /\bdescription\s*=\s*"Update for (cy-[a-z0-9-]+)"/.exec(text)?.[1] ?? null;
+  return { families, version, revisions, software };
 }
 
 export type FirmwarePackage = {
@@ -85,16 +85,21 @@ export function describePackage(fileName: string, size: number, sha256: string, 
     version = parsed.version;
     revisions = parsed.revisions;
     if (parsed.families.length === 1) family = parsed.families[0]!;
+    // cy-gateway-all_…_armhf.swu is such a file: it installs the cy-gateway-all software with dpkg, and only its own script
+    // knows which devices it is for (RCPs and RIOs, not a Gateway). Nothing on a device's page can be checked against it.
+    else if (!parsed.families.length && parsed.software) problems.push('This file updates the ' + parsed.software + ' software, not CyanOS, and names no hardware a device can be checked against, so it isn’t sent. Choose the device’s CyanOS file (cy-…-cyanos-….swu).');
     else problems.push('The file names no single hardware family, so its target is unclear.');
   }
   const kind = familyKind(family);
   const nameKind = fileNameKind(fileName);
   if (family && !kind) problems.push('This file is for hardware (' + family + ') that Hubble doesn’t update yet.');
   if (nameKind && kind && nameKind !== kind) problems.push('The file name says ' + nameKind + ' but the package is for ' + aKind(kind) + '. It is not sent to any device.');
-  if (!nameKind) problems.push('The file name must start with the device it is for, such as cy-rio- or cy-rcp-. Use the file Cyanview published.');
+  if (!nameKind) problems.push('The file name must start with the device it is for, such as cy-rio-, cy-rcp- or cy-gateway-. Use the file Cyanview published.');
   const nameVersion = /(\d+\.\d+\.\d+(?:rc\d+)?)/.exec(fileName)?.[1] ?? null;
-  if (version && nameVersion && version !== nameVersion) warnings.push('The package says version ' + version + ' inside, but the file name says ' + nameVersion + '. The device will report ' + nameVersion + '.');
-  // The post-install step records the version from the file name, which is what the device reports afterwards.
+  // What a device will report only matters for a file that can be sent.
+  if (!problems.length && version && nameVersion && version !== nameVersion) warnings.push('The package says version ' + version + ' inside, but the file name says ' + nameVersion + '. The device will report ' + nameVersion + '.');
+  // The version inside lags behind (26.10.1 in the 26.11.1rc4 files). A device reports its new system's own version, the
+  // one in the file name: the Gateway's 26.11.1rc4 image says VERSION_ID=26.11.1rc4, and RCP 1 reported 26.11.1rc4 after.
   return { id: '', fileName, size, sha256, family, kind, version: nameVersion ?? version, revisions, problems, warnings };
 }
 
@@ -147,6 +152,8 @@ export type FirmwareProgress = {
   result: string | null;
   error: string | null;
   messages: string[];
+  /** What its own page says once it is back: the version and rootfs it now runs, which its row shows. */
+  current?: DeviceUpdateInfo | null;
 };
 
 export type FirmwareJob = {
@@ -381,7 +388,7 @@ export function createFirmwareService(options: FirmwareServiceOptions) {
       if (chosen.length !== input.deviceIds.length) throw new Error('A selected device is no longer in this module. Refresh and choose again.');
       // Checked again here, before anything is sent: a file never goes to a device of another kind.
       if (pkg.problems.length) throw new Error('Nothing was sent. ' + pkg.problems[0]!);
-      const refused = chosen.filter(device => device.kind !== pkg.kind || !UPDATABLE.has(device.kind) || !device.address);
+      const refused = chosen.filter(device => !pkg.kind || device.kind !== pkg.kind || !device.address);
       if (refused.length) throw new Error('Nothing was sent. ' + refused.map(device => device.name).join(', ') + ' can’t take ' + aKind(pkg.kind) + ' file.');
       const job: FirmwareJob = {
         id: randomUUID(), packageId: pkg.id, fileName: pkg.fileName, version: pkg.version, state: 'running', startedAt: new Date().toISOString(),
@@ -514,7 +521,6 @@ export function createFirmwareService(options: FirmwareServiceOptions) {
     const none = (reason: string) => ({ selectable: false, checked: false, reason, current: null });
     if (pkg.problems.length) return none(pkg.problems[0]!);
     if (device.kind !== pkg.kind) return none(pkg.kind + ' file. ' + device.name + ' is ' + aKind(device.kind, 'another kind of device') + '.');
-    if (!UPDATABLE.has(device.kind)) return none('Updates for ' + device.kind + 's aren’t available yet');
     if (!device.online || !device.address) return none('Offline');
     return null;
   }
@@ -568,6 +574,7 @@ export function createFirmwareService(options: FirmwareServiceOptions) {
         if (now && now.bootId && now.bootId !== before.bootId) { after = now; break; }
       }
       if (!after) return fail('Didn’t come back within 8 minutes');
+      progress.current = after;
       if (after.osVersion !== pkg.version) return fail('Came back on ' + (after.osVersion ?? 'unknown') + ', expected ' + pkg.version);
       progress.phase = 'done'; progress.step = 'Installed'; progress.percent = 100;
       progress.result = 'Installed ' + pkg.version + ', back online';
