@@ -82,6 +82,8 @@ import "./router.css";
 import { routerZoomStorage } from "./zoom-storage.js";
 import type { SalvoModel } from "./salvo-client.js";
 import { SalvosWorkspace } from "./SalvosView.js";
+import type { NamesModel } from "./names-client.js";
+import { NamesWorkspace } from "./NamesView.js";
 
 const SHEET_STAGING_REFUSALS: Partial<
   Record<StagedRouteChangeOutcome, string>
@@ -102,8 +104,8 @@ export const ROUTER_LIST_OVERSCAN = 6;
 
 /** How routes show. "routes" is the Spreadsheet; saved preferences keep that name. */
 export type RouterPageView = "patch" | "routes";
-/** What the page shows: live routes, or saved salvos (Ross only). */
-export type RouterPageTab = "routes" | "salvos";
+/** What the page shows: live routes, or saved salvos or the router's names (Ross only). */
+export type RouterPageTab = "routes" | "salvos" | "names";
 
 /** What this router's Patch view calls a level with no reported source. */
 export const NoRouteLabelContext = createContext("Unknown");
@@ -123,6 +125,7 @@ const ROUTER_PAGE_TABS: readonly {
 }[] = [
   { id: "routes", label: "Routes" },
   { id: "salvos", label: "Salvos" },
+  { id: "names", label: "Names" },
 ];
 
 type OperatingRouterConnectionView =
@@ -156,9 +159,11 @@ export interface RouterViewProps {
   readonly showViewTabs?: boolean;
   /** Saved salvos. Without them the page has no Salvos tab. */
   readonly salvos?: SalvoModel | null;
+  /** The router's own names. Without them the page has no Names tab. */
+  readonly names?: NamesModel | null;
   /** The tab this page opens on. */
   readonly initialTab?: RouterPageTab;
-  /** Called when the operator picks Routes or Salvos. */
+  /** Called when the operator picks Routes, Salvos or Names. */
   readonly onTabChange?: (tab: RouterPageTab) => void;
   /** A window that shows one tab only, such as Salvos from the sidebar. */
   readonly fixedTab?: RouterPageTab | null;
@@ -205,14 +210,29 @@ export function RouterView({
   onPageViewChange,
   showViewTabs = true,
   salvos = null,
+  names = null,
   initialTab = "routes",
   onTabChange,
   fixedTab = null,
 }: RouterViewProps): React.JSX.Element {
   const [pageView, setPageView] = useState<RouterPageView>(initialPageView);
   const [chosenTab, setChosenTab] = useState<RouterPageTab>(initialTab);
+  const wantedTab = fixedTab ?? chosenTab;
   const tab: RouterPageTab =
-    salvos === null ? "routes" : (fixedTab ?? chosenTab);
+    (wantedTab === "salvos" && salvos === null) ||
+    (wantedTab === "names" && names === null)
+      ? "routes"
+      : wantedTab;
+  const pageTabs = useMemo(
+    () =>
+      ROUTER_PAGE_TABS.filter(
+        ({ id }) =>
+          id === "routes" ||
+          (id === "salvos" && salvos !== null) ||
+          (id === "names" && names !== null),
+      ),
+    [names, salvos],
+  );
   const [routerViewZoom, setRouterViewZoom] = useState<RouterViewZoom>(() =>
     loadRouterViewZoom(routerZoomStorage),
   );
@@ -395,10 +415,10 @@ export function RouterView({
 
       {showViewTabs ? (
         <div className="router-view-tabs" role="toolbar" aria-label="Router views">
-          {salvos !== null && fixedTab === null ? (
+          {pageTabs.length > 1 && fixedTab === null ? (
             <RouterSegment
               label="Show"
-              options={ROUTER_PAGE_TABS}
+              options={pageTabs}
               value={tab}
               onChange={(id) => {
                 setChosenTab(id);
@@ -406,15 +426,18 @@ export function RouterView({
               }}
             />
           ) : null}
-          <RouterSegment
-            label="Show as"
-            options={ROUTER_PAGE_VIEWS}
-            value={pageView}
-            onChange={(id) => {
-              setPageView(id);
-              onPageViewChange?.(id);
-            }}
-          />
+          {/* Names is one sheet for each list: there is no Patch form of it. */}
+          {tab === "names" ? null : (
+            <RouterSegment
+              label="Show as"
+              options={ROUTER_PAGE_VIEWS}
+              value={pageView}
+              onChange={(id) => {
+                setPageView(id);
+                onPageViewChange?.(id);
+              }}
+            />
+          )}
         </div>
       ) : null}
 
@@ -429,6 +452,7 @@ export function RouterView({
           automaticTake={automaticTake}
           onRouteFailure={onRouteFailure}
           salvos={tab === "salvos" ? salvos : null}
+          names={tab === "names" ? names : null}
           view={pageView}
           connectionCount={routerConnections.length}
           selectedConnection={selectedConnection}
@@ -525,6 +549,7 @@ function RouterBody({
   onAutomaticTakeChange,
   onRouteFailure,
   salvos,
+  names,
   selectedConnection,
   router,
   state,
@@ -533,6 +558,7 @@ function RouterBody({
   readonly automaticTake: boolean;
   readonly onRouteFailure: ((message: string) => void) | undefined;
   readonly salvos: SalvoModel | null;
+  readonly names: NamesModel | null;
   readonly view: RouterPageView;
   readonly onAutomaticTakeChange: ((enabled: boolean) => void) | undefined;
   readonly connectionCount: number;
@@ -582,6 +608,16 @@ function RouterBody({
       </RouterEmptyState>
     );
   }
+
+  if (names !== null)
+    return (
+      <NamesWorkspace
+        key={state.connectionId}
+        names={names}
+        onFailure={onRouteFailure}
+        searchField={RouterSearchField}
+      />
+    );
 
   if (salvos !== null)
     return (

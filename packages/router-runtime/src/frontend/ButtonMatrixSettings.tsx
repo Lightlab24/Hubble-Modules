@@ -78,6 +78,7 @@ export function ButtonMatrixSettings({
     );
   return (
     <div className="button-matrix-settings">
+      <KeyTextSetting bridge={bridge} failed={failed} revision={revision} />
       {rows.map((row) => (
         <ContextSettings
           key={row.contextId}
@@ -87,6 +88,76 @@ export function ButtonMatrixSettings({
         />
       ))}
     </div>
+  );
+}
+
+/**
+ * What a key shows when its Button Text is `=` its SRC / DST cell: the router's name, or the
+ * number with it. One switch for the whole router; it shows at once and saves behind.
+ */
+function KeyTextSetting({
+  bridge,
+  failed,
+  revision,
+}: {
+  readonly bridge: ButtonMatrixSettingsBridge;
+  readonly failed: (message: string) => void;
+  readonly revision: string | undefined;
+}) {
+  const [numbers, setNumbers] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  /** Saves go in order; a read must not undo a choice still on its way. */
+  const saves = useRef<Promise<unknown>>(Promise.resolve());
+  const pending = useRef(0);
+  useEffect(() => {
+    let live = true;
+    void bridge
+      .call("key-text")
+      .then((value) => {
+        if (!live || pending.current > 0) return;
+        setNumbers((value as { numbers?: unknown } | null)?.numbers === true);
+        setLoaded(true);
+      })
+      .catch(() => {
+        // An older module build has no such setting: leave the switch off and unavailable.
+      });
+    return () => {
+      live = false;
+    };
+  }, [bridge, revision]);
+  return (
+    <section className="button-matrix-context" aria-label="Key text">
+      <div className="button-matrix-row">
+        <div>
+          <strong>Number with the name on keys</strong>
+          <span>
+            A key whose Button Text is = its SRC / DST cell shows the router's
+            name, and a switch shows the destination it is on. Turn on to put
+            the number first, like 6 DIT 1. Saves immediately.
+          </span>
+        </div>
+        <SettingSwitch
+          label="Number with the name on keys"
+          checked={numbers}
+          disabled={!loaded}
+          onChange={(next) => {
+            const before = numbers;
+            setNumbers(next);
+            pending.current += 1;
+            saves.current = saves.current
+              .then(() => bridge.call("set-key-text", { numbers: next }))
+              .catch((error) => {
+                // Put it back only if nothing newer was chosen since.
+                if (pending.current === 1) setNumbers(before);
+                failed(`Key text setting wasn't saved: ${String(error)}`);
+              })
+              .finally(() => {
+                pending.current -= 1;
+              });
+          }}
+        />
+      </div>
+    </section>
   );
 }
 

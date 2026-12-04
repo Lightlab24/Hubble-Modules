@@ -266,6 +266,13 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "A cell keeps what the operator typed apart from the value it resolves to, so copy and fill use what they see.",
   ),
   feature(
+    "module-matrix-cell-text-v1",
+    "2.4.0-beta.11",
+    "matrix",
+    "matrix.md",
+    "A cell says what a key should show for it now, such as a router's name, and a key whose text is = that cell follows it live.",
+  ),
+  feature(
     "module-matrix-fill-rules-v1",
     "2.0.15",
     "matrix",

@@ -7,6 +7,7 @@ import {
   type RouterPageView,
 } from "./RouterView.js";
 import { SalvoModel } from "./salvo-client.js";
+import { NamesModel } from "./names-client.js";
 import { useRouterState } from "./use-router-state.js";
 import { createRouterPageApi } from "./page-client.js";
 import {
@@ -40,6 +41,7 @@ function RouterPage({
   initialView,
   part,
   salvosAvailable,
+  namesAvailable,
 }: {
   bridge: ButtonMatrixSettingsBridge;
   initial: ConnectionView;
@@ -50,9 +52,11 @@ function RouterPage({
    * In a window the sidebar opened for Patch, Spreadsheet or Salvos: that part alone, and
    * nothing about it saved.
    */
-  part: RouterPageView | "salvos" | null;
+  part: RouterPageView | "salvos" | "names" | null;
   /** Ross keeps salvos; other routers have no Salvos tab. */
   salvosAvailable: boolean;
+  /** Ross lets a controller rename its sources and destinations. */
+  namesAvailable: boolean;
 }) {
   const [connection, setConnection] = useState(initial);
   const [revision, setRevision] = useState("initial");
@@ -98,14 +102,21 @@ function RouterPage({
   const [salvos] = useState(() =>
     salvosAvailable ? new SalvoModel(bridge, failed) : null,
   );
+  const [names] = useState(() =>
+    namesAvailable ? new NamesModel(bridge, failed) : null,
+  );
   const api = useMemo(
     () =>
-      createRouterPageApi(bridge, (next, revision, salvoRevision) => {
-        setConnection(next);
-        if (revision) setRevision(revision);
-        salvos?.follow(salvoRevision);
-      }),
-    [bridge, salvos],
+      createRouterPageApi(
+        bridge,
+        (next, revision, salvoRevision, namesRevision) => {
+          setConnection(next);
+          if (revision) setRevision(revision);
+          salvos?.follow(salvoRevision);
+          names?.follow(namesRevision);
+        },
+      ),
+    [bridge, names, salvos],
   );
   const router = useRouterState(api, true, connection.connectionId, {
     randomUUID: uuid,
@@ -142,9 +153,16 @@ function RouterPage({
           : {})}
         showViewTabs={part === null || part === "salvos"}
         salvos={salvos}
-        initialTab={part === "salvos" ? "salvos" : initialTab}
+        names={names}
+        initialTab={
+          part === "salvos" || part === "names" ? part : initialTab
+        }
         fixedTab={
-          part === "salvos" ? "salvos" : part === null ? null : "routes"
+          part === "salvos" || part === "names"
+            ? part
+            : part === null
+              ? null
+              : "routes"
         }
         automaticTake={automaticTake}
         onAutomaticTakeChange={(enabled) => {
@@ -207,8 +225,12 @@ async function start() {
     view?: RouterPageView;
     tab?: RouterPageTab;
     salvos?: boolean;
+    names?: boolean;
   };
-  if (part === "salvos" && settings.salvos !== true) {
+  if (
+    (part === "salvos" && settings.salvos !== true) ||
+    (part === "names" && settings.names !== true)
+  ) {
     element.textContent = "This part of the Router page is no longer here.";
     window.addEventListener("pagehide", () => bridge.dispose(), { once: true });
     return;
@@ -243,6 +265,7 @@ async function start() {
       initialTab={settings.tab ?? "routes"}
       part={part}
       salvosAvailable={settings.salvos === true}
+      namesAvailable={settings.names === true}
     />,
   );
   window.addEventListener(

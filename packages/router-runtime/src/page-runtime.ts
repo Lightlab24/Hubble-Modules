@@ -30,6 +30,8 @@ type Session = {
   sequence: number;
   /** The salvos revision this page was last told about. */
   salvoRevision?: string | null;
+  /** The router-names revision this page was last told about. */
+  namesRevision?: number;
   expires: number;
   events: SequencedRouterStateEvent[];
   bytes: number;
@@ -54,6 +56,12 @@ export class RouterPageRuntime {
   notifySalvos(revision: string | null) {
     if (revision === this.salvoRevision) return;
     this.salvoRevision = revision;
+    for (const session of this.sessions.values()) session.wake?.();
+  }
+  private namesRevision = 0;
+  /** Every open page reads the router's names again when they change on the router. */
+  notifyNames() {
+    this.namesRevision += 1;
     for (const session of this.sessions.values()) session.wake?.();
   }
   private sessions = new Map<string, Session>();
@@ -133,7 +141,8 @@ export class RouterPageRuntime {
     for (const [id, result] of this.results)
       if (result.expires <= Date.now()) this.results.delete(id);
   }
-  private async commandResult(
+  /** Runs a command whose reply may be too large for one message; the page reads it in parts. */
+  async commandResult(
     run: () => Promise<unknown>,
   ): Promise<ModuleJsonValue> {
     this.prune();
@@ -259,6 +268,7 @@ export class RouterPageRuntime {
         });
         this.sessions.set(listenerId, {
           salvoRevision: this.salvoRevision,
+          namesRevision: this.namesRevision,
           sequence: this.sequence,
           expires: Date.now() + SESSION_LIFETIME,
           events: [],
@@ -296,7 +306,8 @@ export class RouterPageRuntime {
           // A salvo change while this page was between polls still answers at once.
           if (
             !session.events.length &&
-            session.salvoRevision === this.salvoRevision
+            session.salvoRevision === this.salvoRevision &&
+            session.namesRevision === this.namesRevision
           )
             await new Promise<void>((resolve, reject) => {
               const finish = () => {
@@ -318,11 +329,13 @@ export class RouterPageRuntime {
           if (this.sessions.get(input.sessionId) !== session)
             throw new Error("Router page session ended");
           session.salvoRevision = this.salvoRevision;
+          session.namesRevision = this.namesRevision;
           return json({
             events: session.events,
             connection: connectionView(this.snapshot()),
             groupRevision: this.groupRevision,
             salvoRevision: this.salvoRevision,
+            namesRevision: this.namesRevision,
           });
         } finally {
           session.waiting = false;

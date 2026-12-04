@@ -71,7 +71,10 @@ it.each([
         { view: "patch", title: "Patch" },
         { view: "routes", title: "Spreadsheet" },
         ...(type === "ross-ultrix-ogp"
-          ? [{ view: "salvos", title: "Salvos" }]
+          ? [
+              { view: "salvos", title: "Salvos" },
+              { view: "names", title: "Names" },
+            ]
           : []),
       ],
     });

@@ -1,7 +1,54 @@
 # Ross Ultrix OGP
 
-Official module `hubble-ross-ultrix-ogp`, version **1.5.1**, using stable Hubble module API **1**.
+Official module `hubble-ross-ultrix-ogp`, version **1.7.0**, using stable Hubble module API **1**.
 Ross Ultrix OGP JSON subscriptions and confirmed crosspoints.
+
+From version **1.7.0** a key whose Button Text is `=` its SRC / DST cell shows the router's name for that source or
+destination, and follows it when the name changes. A destination switch shows the destination it is on. The cell still
+saves the number. **Number with the name on keys**, in the module's Button Matrix settings and in the same section on
+the Router page, puts the number first (`6 DIT 1`). That needs a Hubble with host feature
+`module-matrix-cell-text-v1` (2.4.0 beta 11); a Hubble without it refuses this version and keeps the one before.
+
+## Names
+
+From version **1.6.0** the Router page has a third choice beside Routes and Salvos: **Names**. It lists the router's own
+sources and destinations side by side, each with its number, Name and Description, and renames them on the router
+itself, so every panel, multiviewer label and switcher mnemonic follows.
+
+- Type on a selected cell to replace it, or press F2 or double-click to edit what is there. Enter keeps the value and
+  moves down, Tab moves across, Escape drops it. Paste, fill and Delete work as on the Spreadsheet. A name can't be
+  empty; a description can.
+- A typed value is held, shown amber with what the router has (`was CAM 3`), and nothing reaches the router until
+  **Rename N on router**. **Clear changes** drops everything typed. Typing the router's own value back is no change.
+- Rename sends every typed change as one request. Each row says the name it had on screen: if any of them was renamed
+  elsewhere meanwhile, nothing is sent, the page says which one (`Source 5 is now called JIB on the router`) and what
+  was typed stays to send again.
+- After a rename from this page the module refreshes its names over OGP as well, so Patch, the Spreadsheet and key
+  choices show the new names without pressing Refresh router names.
+- A rename made somewhere else, in DashBoard or another Hubble, shows after **Refresh router names**, which now reads
+  the Names lists again as well as the OGP names. Until then Hubble can't overwrite it unseen: Rename checks each row
+  first and refuses.
+
+Names are not part of OGP. The module changes them through the Ultrix database's web interface on **port 8080**, the
+one DashBoard's Database screen uses: `GET /source/agdata` and `/destination/agdata` list the rows,
+`POST /logicalEnd/getByIds` reads a few, and `POST /source/update` and `/destination/update` save whole rows. No login
+is sent, as DashBoard sends none. The module holds no connection open to that port; each read or rename is a request
+of its own. The Mac running Hubble
+must reach that port; when it can't, the Names tab says so and routing carries on over OGP as before.
+
+The router's database must be in **Auto Save**. While it is protected, or being edited in DashBoard's Cancel/Apply
+mode, the page still lists the names, says why beside the Rename button and sends nothing.
+
+A whole source list takes seconds on a large router (4.5 s for 1,345 sources on December 3, 2026), so the module reads
+the lists once, in the background when it starts, and holds them. It reads them again only on Refresh router names,
+also in the background: the page keeps what it shows until the new lists arrive. A rename reads just the rows it
+changes, about 40 ms each on that router.
+
+A simulated Ultrix renames too, in memory, with the same refusals.
+
+Checked on December 3, 2026 against an Ultrix (1,345 sources, 213 destinations): the lists, the database mode and
+single rows were read; the save request is the one recorded from DashBoard renaming a destination.
+Hubble itself had not renamed anything on a real router when this was written.
 
 From version **1.5.1** the Router page fills the HubDash window, however tall it is, instead of
 stopping at a fixed height.

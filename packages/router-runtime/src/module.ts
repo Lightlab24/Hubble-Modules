@@ -56,6 +56,10 @@ import type { RouterConnectionDefinition } from "./types.js";
 import { SalvoStore } from "./salvo-store.js";
 import { recallSalvo } from "./salvo-recall.js";
 import { findSalvo, SalvoEditError, SalvoEditsSchema } from "./salvos.js";
+import {
+  RouterNameChangesSchema,
+  type RouterNamesService,
+} from "./router-names.js";
 
 const address = z.int().positive().max(65536);
 const levels = z.array(z.int().positive().max(256)).max(256);
@@ -94,6 +98,7 @@ export function routerModule(
             groupController,
             manager.snapshots(),
             salvoStore?.state().value.salvos ?? [],
+            keyTextNumbers,
           );
           return subscriptions.map((subscription): ModuleFeedback => {
             let action = feedbackActions.get(subscription);
@@ -133,6 +138,16 @@ export function routerModule(
         (feedback) => context.publishFeedback(feedback),
       );
       const emitFeedback = feedbackPublisher.invalidate;
+      // Key text from a SRC / DST cell: the router's name, or the number with it. Saved with
+      // the page's other preferences, so it travels with the workspace.
+      let keyTextNumbers = false;
+      const readKeyText = async (signal?: AbortSignal) => {
+        const saved = await documents.read("router-view", signal);
+        const next = routerViewPreferences(saved.value).keyTextNumbers;
+        if (next === keyTextNumbers) return;
+        keyTextNumbers = next;
+        emitFeedback();
+      };
       const pageRuntime =
         context.scope.kind === "connection"
           ? new RouterPageRuntime(manager, context.scope.connectionId)
@@ -156,6 +171,72 @@ export function routerModule(
         if (salvo === undefined)
           throw new Error(`No salvo called ${reference.trim()}`);
         await recallSalvo(manager, context.scope.connectionId, salvo, signal);
+      };
+      // Names kept on the router itself (Ross). The manager makes the service with its client.
+      const routerNames = (): RouterNamesService | null =>
+        connectionEnabled && context.scope.kind === "connection"
+          ? (manager.names?.(context.scope.connectionId) ?? null)
+          : null;
+      /**
+       * After a rename, the names Patch, the Spreadsheet and keys show are read again over
+       * OGP. The router answers the rename before its OGP lists have the new names (its own
+       * change notice follows about 0.4 s later), so one read straight away gets the old ones:
+       * read until the renamed rows show, then stop.
+       */
+      let nameFollow: ReturnType<typeof setTimeout> | null = null;
+      const followRename = (
+        renamed: readonly {
+          readonly kind: "source" | "destination";
+          readonly address: number;
+          readonly name: string;
+        }[],
+      ) => {
+        if (context.scope.kind !== "connection") return;
+        const connectionId = context.scope.connectionId;
+        const shown = ({ kind, address, name }: (typeof renamed)[number]) => {
+          const query = {
+            afterAddress: address === 1 ? null : address - 1,
+            limit: 1,
+            search: null,
+          };
+          try {
+            const entry =
+              kind === "source"
+                ? manager.queryRouteSources(connectionId, query).entries[0]
+                : manager.queryRouteDestinations(connectionId, {
+                    ...query,
+                    source: null,
+                    levels: [],
+                  }).entries[0];
+            // A row outside the loaded range can't be checked; don't wait for it.
+            return entry?.address !== address || entry.label === name;
+          } catch {
+            return true;
+          }
+        };
+        const waits = [400, 600, 1000, 2000, 4000];
+        // A description alone shows nowhere that can be checked: two reads cover the lag.
+        const attempts = renamed.length === 0 ? 2 : waits.length;
+        let attempt = 0;
+        const next = () => {
+          nameFollow = setTimeout(() => {
+            nameFollow = null;
+            if (!started) return;
+            void manager
+              .refreshNames(connectionId)
+              .catch(() => {
+                // A router that is away refreshes its names when it is back.
+              })
+              .then(() => {
+                attempt += 1;
+                if (!started || nameFollow !== null) return;
+                if (attempt < attempts && (renamed.length === 0 || !renamed.every(shown)))
+                  next();
+              });
+          }, waits[attempt]);
+        };
+        if (nameFollow !== null) clearTimeout(nameFollow);
+        next();
       };
       // Frontends follow this revision, so every open view shows saved routing settings.
       const statePublisher = createRoutingStatePublisher(context.publishState, {
@@ -499,7 +580,11 @@ export function routerModule(
           await legacy.start();
           await groupController.start();
           await salvoStore?.start();
+          await readKeyText().catch(() => {
+            // Unreadable preferences leave the name alone on keys.
+          });
           pageRuntime?.start();
+          routerNames()?.prepare?.();
           unsubscribeGroups = groupController.runtime.subscribe(emitFeedback);
           unsubscribePublic = manager.subscribe(() => {
             publish();
@@ -637,6 +722,37 @@ export function routerModule(
           feedbackPublisher.subscribe(matrix);
         },
         async call(method, value, execution) {
+          const saveViewPreference = async (
+            change: Record<string, ModuleJsonValue>,
+          ) => {
+            for (let attempt = 0; attempt < 3; attempt++) {
+              const current = await documents.read(
+                "router-view",
+                execution.signal,
+              );
+              // Keep the other preferences; they all share this document.
+              const base =
+                typeof current.value === "object" &&
+                current.value !== null &&
+                !Array.isArray(current.value)
+                  ? current.value
+                  : {};
+              try {
+                await documents.write(
+                  current,
+                  { ...base, ...change },
+                  execution.signal,
+                );
+                return;
+              } catch (error) {
+                if (
+                  !(error instanceof ModuleDocumentConflictError) ||
+                  attempt === 2
+                )
+                  throw error;
+              }
+            }
+          };
           const routingSettingsCall = async (
             commandId: string,
             input: ModuleJsonValue,
@@ -655,6 +771,22 @@ export function routerModule(
                   execution.signal,
                 ),
               );
+            if (commandId === "key-text") {
+              // Another window, an import or Undo may have changed it.
+              await readKeyText(execution.signal);
+              return json({ numbers: keyTextNumbers });
+            }
+            if (commandId === "set-key-text") {
+              const { numbers } = z
+                .strictObject({ numbers: z.boolean() })
+                .parse(input);
+              await saveViewPreference({ keyTextNumbers: numbers });
+              keyTextNumbers = numbers;
+              // Keys redraw with the new text, and other open pages read the switch again.
+              emitFeedback();
+              pageRuntime?.notifyGroups(["key-text", numbers, Date.now()]);
+              return json({ numbers });
+            }
             throw new Error("Unknown routing settings command");
           };
           if (method === "page.routing-settings") {
@@ -693,9 +825,48 @@ export function routerModule(
                   zoom: view.zoom,
                   automaticTake: view.automaticTake,
                   view: view.view,
-                  tab: salvoStore === null ? "routes" : view.tab,
+                  tab:
+                    (view.tab === "salvos" && salvoStore === null) ||
+                    (view.tab === "names" && routerNames() === null)
+                      ? "routes"
+                      : view.tab,
                   salvos: salvoStore !== null,
+                  names: routerNames() !== null,
                 });
+              }
+              case "names":
+              case "rename-names": {
+                const names = routerNames();
+                if (names === null)
+                  throw new Error("This router's names can't be changed from Hubble");
+                if (input.commandId === "names")
+                  return pageRuntime.commandResult(() => names.read(execution.signal));
+                const changes = RouterNameChangesSchema.parse(input.value);
+                await names.rename(changes, execution.signal);
+                pageRuntime.notifyNames();
+                // Patch, the Spreadsheet and keys read their names over OGP: refresh those
+                // too, so a rename shows everywhere without Refresh router names.
+                followRename(
+                  changes.flatMap(({ kind, address, name }) =>
+                    name === undefined ? [] : [{ kind, address, name }],
+                  ),
+                );
+                return null;
+              }
+              case "refresh": {
+                // Refresh router names. The route lists refresh at once; the Names lists
+                // are read again behind it, and every open page takes them when they arrive.
+                const names = routerNames();
+                if (names !== null)
+                  void names.read(undefined, { refresh: true }).then(
+                    () => pageRuntime.notifyNames(),
+                    () => pageRuntime.notifyNames(),
+                  );
+                return pageRuntime.call(
+                  input.commandId,
+                  input.value,
+                  execution.signal,
+                );
               }
               case "salvos":
               case "edit-salvos":
@@ -747,37 +918,13 @@ export function routerModule(
                       : input.commandId === "set-tab"
                         ? { tab: RouterPageTabSchema.parse(input.value) }
                         : { automaticTake: z.boolean().parse(input.value) };
-                for (let attempt = 0; attempt < 3; attempt++) {
-                  const current = await documents.read(
-                    "router-view",
-                    execution.signal,
-                  );
-                  // Keep the other preferences; they all share this document.
-                  const base =
-                    typeof current.value === "object" &&
-                    current.value !== null &&
-                    !Array.isArray(current.value)
-                      ? current.value
-                      : {};
-                  try {
-                    await documents.write(
-                      current,
-                      { ...base, ...change },
-                      execution.signal,
-                    );
-                    return null;
-                  } catch (error) {
-                    if (
-                      !(error instanceof ModuleDocumentConflictError) ||
-                      attempt === 2
-                    )
-                      throw error;
-                  }
-                }
-                throw new Error("Router page preferences changed; try again");
+                await saveViewPreference(change);
+                return null;
               }
               case "groups":
               case "edit-group":
+              case "key-text":
+              case "set-key-text":
                 return routingSettingsCall(
                   input.commandId,
                   input.value as ModuleJsonValue,
@@ -805,6 +952,7 @@ export function routerModule(
           unsubscribePublic();
           unsubscribeFeedback();
           pageRuntime?.stop();
+          if (nameFollow !== null) clearTimeout(nameFollow);
           await salvoStore?.stop();
           await groupController.stop();
           await legacy.dispose();
@@ -816,15 +964,17 @@ export function routerModule(
 
 /** How routes show: "routes" is the Spreadsheet, kept under its older name in saved data. */
 const RouterPageViewSchema = z.enum(["patch", "routes"]);
-/** What the page shows: live routes, or saved salvos (Ross). */
-const RouterPageTabSchema = z.enum(["routes", "salvos"]);
+/** What the page shows: live routes, saved salvos or the router's names (Ross). */
+const RouterPageTabSchema = z.enum(["routes", "salvos", "names"]);
 
 /** Router page preferences; Automatic Take here is the page's own, not the Button Matrix's. */
 export function routerViewPreferences(value: unknown): {
   readonly zoom: number;
   readonly automaticTake: boolean;
   readonly view: "patch" | "routes";
-  readonly tab: "routes" | "salvos";
+  readonly tab: "routes" | "salvos" | "names";
+  /** Key text from a SRC / DST cell shows the number with the name. */
+  readonly keyTextNumbers: boolean;
 } {
   const view = z
     .object({
@@ -832,12 +982,14 @@ export function routerViewPreferences(value: unknown): {
       automaticTake: z.boolean().catch(false),
       view: RouterPageViewSchema.catch("patch"),
       tab: RouterPageTabSchema.catch("routes"),
+      keyTextNumbers: z.boolean().catch(false),
     })
     .catch({
       zoom: 100,
       automaticTake: false,
       view: "patch" as const,
       tab: "routes" as const,
+      keyTextNumbers: false,
     })
     .parse(value ?? {});
   return {
@@ -845,6 +997,7 @@ export function routerViewPreferences(value: unknown): {
     automaticTake: view.automaticTake,
     view: view.view,
     tab: view.tab,
+    keyTextNumbers: view.keyTextNumbers,
   };
 }
 

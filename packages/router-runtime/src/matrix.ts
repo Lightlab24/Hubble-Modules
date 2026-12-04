@@ -634,6 +634,8 @@ export function createRouterMatrixFeedback(
   groups: RouterGroupController,
   snapshots: readonly ManagedRouterConnectionSnapshot[],
   salvos: readonly Salvo[] = [],
+  /** Key text from a SRC / DST cell: the name alone, or the number with it. */
+  keyTextNumbers = false,
 ): (
   action: RouterActionDefinition,
 ) => Pick<ModuleFeedback, "state" | "observedAt" | "appearance"> {
@@ -679,22 +681,45 @@ export function createRouterMatrixFeedback(
     };
     const label = (address: number, source: boolean) =>
       `${address} — ${catalogLabel(source ? snapshot?.sourceCatalog : snapshot?.destinationCatalog, address)}`;
+    // What a key shows when its Button Text is `=` this cell: the router's name, which
+    // follows a rename, with the number in front when the operator asked for it.
+    const keyText = (address: number, source: boolean) => {
+      const name = catalogLabel(
+        source ? snapshot?.sourceCatalog : snapshot?.destinationCatalog,
+        address,
+      );
+      return (keyTextNumbers ? `${String(address)} ${name}` : name).slice(0, 160);
+    };
     if ("source" in action && actionName === "select-source")
       cells.actionValue = {
         color: null,
         label: label(action.source, true).slice(0, 160),
+        text: keyText(action.source, true),
       };
-    if ("destination" in action && actionName === "select-destination")
+    if ("destination" in action && actionName === "select-destination") {
+      const listed =
+        "destinations" in action && action.destinations?.length
+          ? action.destinations
+          : [action.destination];
+      // A switch says the destination it is on: the one its group has selected, when that
+      // is one of its own, and its first until then.
+      let selected: number | null = null;
+      try {
+        selected = "groupId" in action ? feedback.selectedDestination(action as never) : null;
+      } catch {
+        selected = null;
+      }
+      const active =
+        selected !== null && listed.includes(selected) ? selected : listed[0]!;
       cells.actionValue = {
         color: null,
-        label: ("destinations" in action && action.destinations?.length
-          ? action.destinations
-          : [action.destination]
-        )
+        label: listed
           .map((address) => label(address, false))
           .join(", ")
           .slice(0, 160),
+        text: keyText(active, false),
       };
+    }
     if (
       actionName === "route" &&
       "source" in action &&
@@ -703,10 +728,12 @@ export function createRouterMatrixFeedback(
       cells.source = {
         color: null,
         label: label(action.source, true).slice(0, 160),
+        text: keyText(action.source, true),
       };
       cells.destination = {
         color: null,
         label: label(action.destination, false).slice(0, 160),
+        text: keyText(action.destination, false),
       };
     }
     const salvo =

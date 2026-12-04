@@ -36,12 +36,46 @@ export type PageBridge = Pick<
   ReturnType<typeof createModuleFrontendClient>,
   "call"
 >;
+/** A command whose reply may come in parts, when it is too large for one message. */
+export async function callPaged(
+  bridge: PageBridge,
+  command: string,
+  input?: unknown,
+): Promise<unknown> {
+  const value = await (input === undefined
+    ? bridge.call(command)
+    : bridge.call(command, input as Parameters<PageBridge["call"]>[1]));
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    value.routerResultPages !== 1
+  )
+    return value;
+  if (
+    typeof value.id !== "string" ||
+    typeof value.count !== "number" ||
+    !Number.isInteger(value.count) ||
+    value.count < 1 ||
+    value.count > 64
+  )
+    throw new Error("Invalid router command result");
+  const parts: string[] = [];
+  for (let index = 0; index < value.count; index++) {
+    const part = await bridge.call("result-page", { id: value.id, index });
+    if (typeof part !== "string" || part.length > 32768)
+      throw new Error("Invalid router command result page");
+    parts.push(part);
+  }
+  return JSON.parse(parts.join(""));
+}
 export function createRouterPageApi(
   bridge: PageBridge,
   update: (
     connection: ConnectionView,
     groupRevision?: string,
     salvoRevision?: string | null,
+    namesRevision?: number,
   ) => void,
 ): RouterPageApi {
   let epoch = 0,
@@ -50,32 +84,8 @@ export function createRouterPageApi(
   const close = (id: string) => {
     void bridge.call("close", id).catch(() => {});
   };
-  const result = async (command: string, input: unknown) => {
-    const value = await bridge.call(command, json(input));
-    if (
-      !value ||
-      typeof value !== "object" ||
-      Array.isArray(value) ||
-      value.routerResultPages !== 1
-    )
-      return value;
-    if (
-      typeof value.id !== "string" ||
-      typeof value.count !== "number" ||
-      !Number.isInteger(value.count) ||
-      value.count < 1 ||
-      value.count > 64
-    )
-      throw new Error("Invalid router command result");
-    const parts: string[] = [];
-    for (let index = 0; index < value.count; index++) {
-      const part = await bridge.call("result-page", { id: value.id, index });
-      if (typeof part !== "string" || part.length > 32768)
-        throw new Error("Invalid router command result page");
-      parts.push(part);
-    }
-    return JSON.parse(parts.join(""));
-  };
+  const result = (command: string, input: unknown) =>
+    callPaged(bridge, command, json(input));
   return {
     async connectRouterState(connectionId, listener) {
       const request = ++epoch;
@@ -106,12 +116,14 @@ export function createRouterPageApi(
                 connection: ConnectionView;
                 groupRevision: string;
                 salvoRevision?: string | null;
+                namesRevision?: number;
               };
               if (request !== epoch) return;
               update(
                 response.connection,
                 response.groupRevision,
                 response.salvoRevision,
+                response.namesRevision,
               );
               for (const raw of response.events) {
                 const event = SequencedRouterStateEventSchema.parse(raw);

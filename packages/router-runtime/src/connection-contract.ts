@@ -1,3 +1,4 @@
+import type { RouterNamesService } from './router-names.js'
 import type { VideohubDeviceStatus } from '@hubble/protocol-videohub'
 import type {
   Swp08ConnectionPhase,
@@ -97,6 +98,8 @@ export interface RouterConnectionManagerContract {
     signal?: AbortSignal,
   ): Promise<void>
   recallSalvo?(connectionId: string, salvo: number, signal?: AbortSignal): Promise<void>
+  /** Names kept on the router that a controller may change, or null when it has none. */
+  names?(connectionId: string): RouterNamesService | null
   snapshots(): readonly ManagedRouterConnectionSnapshot[]
   subscribe(listener: RouterConnectionManagerListener): () => void
   subscribePrimaryRouteFeedback(listener: RouterConnectionManagerListener): () => void

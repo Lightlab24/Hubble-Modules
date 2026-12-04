@@ -132,5 +132,7 @@ export type ModuleCatalogStatus = z.infer<typeof ModuleCatalogStatusSchema>
 
 export const ModuleCatalogSourceSchema = z.strictObject({
   url: z.url().nullable(),
+  /** An uncached copy of the same signed catalog, read only by Check for module updates. */
+  freshUrl: z.url().optional(),
   keys: z.record(z.string().min(1).max(96), z.string().max(4096)),
 })

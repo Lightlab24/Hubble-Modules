@@ -421,8 +421,10 @@ it("a window the sidebar opens for Patch, Spreadsheet or Salvos shows that part,
     ["patch", "Patch"],
     ["routes", "Spreadsheet"],
     ["salvos", "Salvos"],
+    ["names", "Names"],
   ]);
-  // Only Ross keeps salvos.
+  expect(routerPagePart("names")).toBe("names");
+  // Only Ross keeps salvos and lets a controller rename.
   expect(routerPageParts(false).map((part) => part.view)).toEqual([
     "patch",
     "routes",
@@ -544,6 +546,7 @@ it("page preferences saved from two windows at once are all kept", async () => {
   expect(routerViewPreferences(router.store.value("router-view"))).toEqual({
     zoom: 125,
     automaticTake: true,
+    keyTextNumbers: false,
     view: "routes",
     tab: "routes",
   });

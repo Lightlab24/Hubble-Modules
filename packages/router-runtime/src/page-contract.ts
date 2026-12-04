@@ -32,14 +32,15 @@ export const ROUTER_PAGE_PARTS = [
   // Saved windows keep the "routes" name; the sheet is called Spreadsheet now.
   { view: "routes", title: "Spreadsheet" },
   { view: "salvos", title: "Salvos" },
+  { view: "names", title: "Names" },
 ] as const;
 export type RouterPagePart = (typeof ROUTER_PAGE_PARTS)[number]["view"];
-/** The parts one router offers: Salvos are Ross only. */
+/** The parts one router offers: Salvos and Names are Ross only. */
 export function routerPageParts(
-  salvos: boolean,
+  ross: boolean,
 ): readonly (typeof ROUTER_PAGE_PARTS)[number][] {
   return ROUTER_PAGE_PARTS.filter(
-    (part) => salvos || part.view !== "salvos",
+    (part) => ross || (part.view !== "salvos" && part.view !== "names"),
   );
 }
 /**

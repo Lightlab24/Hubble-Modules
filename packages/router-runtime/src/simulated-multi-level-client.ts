@@ -38,8 +38,8 @@ export class SimulatedMultiLevelRouterClient implements MultiLevelRouterManagedC
   readonly #queue = new SimulatedCommandQueue()
   /** Sources by destination, one entry per level. */
   readonly #routes = new Map<number, number[]>()
-  readonly #sources: readonly OgpRouterLabel[]
-  readonly #destinations: readonly OgpRouterLabel[]
+  #sources: readonly OgpRouterLabel[]
+  #destinations: readonly OgpRouterLabel[]
   readonly #levels: readonly OgpLevel[]
   readonly #multiSetEnabled: boolean
   readonly #latencyMs: number
@@ -152,6 +152,53 @@ export class SimulatedMultiLevelRouterClient implements MultiLevelRouterManagedC
         }),
       })
     })
+  }
+
+  /** The names as the router's database lists them. */
+  nameLists(): {
+    readonly sources: readonly OgpRouterLabel[]
+    readonly destinations: readonly OgpRouterLabel[]
+  } {
+    return { sources: this.#sources, destinations: this.#destinations }
+  }
+
+  /**
+   * Renames like the real router's database: every change applies or none does, a name that
+   * changed meanwhile is refused.
+   */
+  rename(
+    changes: readonly {
+      readonly kind: 'source' | 'destination'
+      readonly address: number
+      readonly expectedName: string
+      readonly name?: string | undefined
+      readonly description?: string | undefined
+    }[],
+    signal?: AbortSignal,
+  ): Promise<void> {
+    return this.command(() => {
+      const next = { source: [...this.#sources], destination: [...this.#destinations] }
+      for (const change of changes) {
+        const list = next[change.kind]
+        const row = list[change.address - 1]
+        const label = `${change.kind === 'source' ? 'Source' : 'Destination'} ${String(change.address)}`
+        if (row === undefined) throw new Error(`The router no longer has ${label}`)
+        if (row.label !== change.expectedName)
+          throw new Error(`${label} is now called ${row.label} on the router`)
+        list[change.address - 1] = Object.freeze({
+          address: row.address,
+          label: change.name ?? row.label,
+          description:
+            change.description === undefined
+              ? row.description
+              : change.description.length > 0
+                ? change.description
+                : null,
+        })
+      }
+      this.#sources = Object.freeze(next.source)
+      this.#destinations = Object.freeze(next.destination)
+    }, signal)
   }
 
   refreshRoutes(): Promise<void> {

@@ -260,6 +260,8 @@ export function withRouterInterface(
           "module-settings-v1",
           "module-exchange-v1",
           "module-presentation-v1",
+          // A key whose text is `=` a SRC / DST cell shows the router's name, live.
+          "module-matrix-cell-text-v1",
           // Sources and Destinations to load read Max when empty.
           ...(type === "evertz-quartz" ? [] : ["module-number-blank-v1"]),
         ]),
@@ -323,7 +325,7 @@ export function withRouterInterface(
             // route, groups follow the published routing revision, and each saved preference is
             // merged into a fresh read (test/router-page-windows.test.ts).
             windows: true,
-            // Patch, Spreadsheet and (Ross) Salvos, each in a window of its own from the sidebar:
+            // Patch, Spreadsheet and (Ross) Salvos and Names, each in a window of its own from the sidebar:
             // that window shows only its view and saves neither the open view nor the zoom.
             parts: routerPageParts(type === "ross-ultrix-ogp").map((part) => ({
               ...part,
@@ -343,8 +345,17 @@ export function withRouterInterface(
               "set-automatic-take",
               "groups",
               "edit-group",
+              "key-text",
+              "set-key-text",
               ...(type === "ross-ultrix-ogp"
-                ? ["set-tab", "salvos", "edit-salvos", "recall-salvo"]
+                ? [
+                    "set-tab",
+                    "salvos",
+                    "edit-salvos",
+                    "recall-salvo",
+                    "names",
+                    "rename-names",
+                  ]
                 : []),
             ].map((id) => ({ id, label: id })),
           },
@@ -364,7 +375,7 @@ export function withRouterInterface(
             height: 300,
             // The same settings as the Router page's, followed the same way.
             windows: true,
-            commands: ["groups", "edit-group"].map((id) => ({
+            commands: ["groups", "edit-group", "key-text", "set-key-text"].map((id) => ({
               id,
               label: id,
             })),
