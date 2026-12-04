@@ -4,6 +4,7 @@ import { addressParts, baseFromSerial, lensParameters, normalizedLabel, object, 
 import { baseRow, normalizeSnapshot, optionEntries, wanRow } from './normalize.js';
 import { isRemiModel, remiCamera, remiEntries } from './remi-model.js';
 import type { RemiOperations } from './remi.js';
+import { findLensChoice } from './lens-connection.js';
 
 export type ClientFactory = (address: string) => CyanviewClient;
 /** What is already known of each controller's connections, so settings work can use them instead of opening its own. */
@@ -34,6 +35,11 @@ export async function ownSocket(held: HeldControllers | undefined, factory: Clie
   try { await client.connect(signal); return client; }
   catch (error) { client.close(); throw error; }
 }
+/**
+ * A camera send that never reached its controller: it is off, or not on the network yet. Nothing was changed, so the
+ * page keeps what it was sending and sends it when that controller connects (Nov 19 and Dec 3, 2026).
+ */
+export class ControllerUnreachable extends Error { readonly unreachable = true; }
 const enabled = (value: unknown) => value === true || value === 1 || value === '1' || value === 'true';
 const advanced = (field: string) => /^(iris|zoom|focus)(Motor|Min|Max|Torque|Direction)$/.test(field) || field === 'lensIp';
 // The controller's own base address, and what it marks ReadOnly or NoDelete. A LAN address someone put in 10.192 is
@@ -82,6 +88,21 @@ export class ConfigurationOperations {
   private rowQueues = new Map<string, Map<string, Promise<unknown>>>();
   private cameraNumbers = new Map<string, Set<number>>();
   constructor(private repository: PlanRepository, private client: ClientFactory = address => new CyanviewClient(address), private remi?: RemiOperations, private held?: HeldControllers) {}
+  /**
+   * A camera's controller for a send of its settings. One that isn't answering at all says so as ControllerUnreachable,
+   * so the page can hold the send until it connects. One that answers as another controller is a real error. A
+   * controller that answers on neither its held settings socket nor MQTT isn't tried, so a send to a RIO that is off
+   * waits at once instead of after the 5 seconds a connection takes to give up.
+   */
+  private async cameraController(device: RecordValue, signal: AbortSignal, session?: ControllerSession): Promise<CyanviewClient> {
+    const name = String(device.name ?? '') || String(device.serial);
+    if (this.held?.down(device)) throw new ControllerUnreachable(name + ' could not be reached');
+    try { return session ? await session.client(device, signal) : await this.connect(device, signal); }
+    catch (error) {
+      if (signal.aborted || (error instanceof Error && error.message.includes('identity'))) throw error;
+      throw new ControllerUnreachable(name + ' could not be reached');
+    }
+  }
   private async connect(device: RecordValue, signal: AbortSignal, address = device.address || device.base): Promise<CyanviewClient> {
     const client = await ownSocket(this.held, this.client, device, signal, address);
     if (client.serial !== device.serial) { client.close(); throw new Error('Controller identity changed; refresh before sending'); }
@@ -122,7 +143,7 @@ export class ConfigurationOperations {
       const network = input.kind === 'lan' && item.type !== 'WAN' && item.operation !== 'Keep';
       let client: CyanviewClient | undefined;
       try {
-        client = network ? await this.connectForNetwork(device, signal) : session ? await session.client(device, signal) : await this.connect(device, signal);
+        client = network ? await this.connectForNetwork(device, signal) : input.kind === 'camera' && !input.deleting ? await this.cameraController(device, signal, session) : session ? await session.client(device, signal) : await this.connect(device, signal);
         return input.kind === 'camera' ? await this.camera(client, device, target, input, signal, session) : await this.lan(client, device, target, input, signal);
       } finally {
         if (!session || network) client?.close();
@@ -166,7 +187,7 @@ export class ConfigurationOperations {
             const input = object(items[index]), item = object(input.item), began = performance.now();
             // Each result names its controller, so the log can say where a send failed.
             try { results[index] = { ...await this.run(input, signal, session), kind: input.kind, id: item.id, device: item.device }; }
-            catch (error) { results[index] = { kind: input.kind, id: item.id, device: item.device, error: error instanceof Error ? error.message : 'Settings could not be confirmed' }; }
+            catch (error) { results[index] = { kind: input.kind, id: item.id, device: item.device, error: error instanceof Error ? error.message : 'Settings could not be confirmed', ...(error instanceof ControllerUnreachable ? { unreachable: true } : {}) }; }
             results[index]!.ms = Math.round(performance.now() - began);
           };
           // A network change, a new camera and a changed camera number each take their turn, since the
@@ -324,8 +345,13 @@ export class ConfigurationOperations {
           }
           break;
         }
-        const choice = choices.find(choice => normalizedLabel(choice.label) === normalizedLabel(item.lensPort));
-        if (!choice) throw new Error('The selected lens connection is unavailable');
+        // Port 1 is matched to whatever the controller connects it through now, which only it knows.
+        const choice = findLensChoice(device.serial, item.lensPort, choices);
+        if (!choice) {
+          // A RIO that has just taken a lens can list its ports for it a moment later.
+          if (lensChanged && attempt < 2) { await client.settle(300, 1500, signal); continue; }
+          throw new Error((String(device.name ?? '') || String(device.serial)) + ' does not offer ' + item.lensPort + ' for this lens');
+        }
         if (choice.description?.status !== 'current') await client.action(choice.request, signal);
         expected.lensConnection = choice.description;
         if (!lensChanged || attempt === 2) break;
@@ -390,14 +416,14 @@ export class ConfigurationOperations {
     return result;
   }
   /**
-   * Setup mode: an RCP back to its base address alone, so it can be set up again. Every LAN address it has is
-   * deleted, however many, and its WAN goes to Static with no address, gateway or DNS. All of it goes over the base
-   * address, because the address Hubble reached the RCP by may be one of those being deleted. An RCP that doesn't
-   * answer there is left exactly as it is. Its cameras are cleared by the page, the way Clear all clears them.
+   * Prep mode: an RCP or a Gateway back to its base address alone, so it can be set up again. Every LAN address it
+   * has is deleted, however many, and its WAN goes to Static with no address, gateway or DNS. All of it goes over the
+   * base address, because the address Hubble reached it by may be one of those being deleted. One that doesn't answer
+   * there is left exactly as it is. Its cameras are cleared by the page. Gateways joined RCPs on Dec 3, 2026.
    */
   clearNetwork(input: RecordValue, signal: AbortSignal, progress: (deviceId: string, done: number, total: number) => void = () => {}): Promise<RecordValue> {
     const deviceId = String(input.device ?? ''), lans = input.lans !== false, wan = input.wan !== false;
-    if (!deviceId) return Promise.reject(new Error('Choose an RCP to clear'));
+    if (!deviceId) return Promise.reject(new Error('Choose an RCP or Gateway to clear'));
     // Like any other network change, it waits for every send already working on this controller.
     const rows = this.rowQueues.get(deviceId);
     const previous = [this.queues.get(deviceId), ...(rows ? rows.values() : []), ...(this.batches.get(deviceId) ?? [])];
@@ -406,7 +432,7 @@ export class ConfigurationOperations {
       const device = (await this.repository.read(signal)).plan.devices.find(row => row.id === deviceId);
       if (!device) throw new Error('Controller is no longer in the managed list');
       const name = String(device.name || device.serial), serial = String(device.serial ?? '');
-      if (!/^CY-RCP-/i.test(serial)) throw new Error('Prep mode clears RCPs only; ' + name + ' is left as it is');
+      if (!/^CY-(RCP|GATEWAY|GWY)-/i.test(serial)) throw new Error('Prep mode clears RCPs and Gateways only; ' + name + ' is left as it is');
       const base = baseFromSerial(serial) || String(device.base ?? '');
       if (!validIp(base)) throw new Error(name + ' has no base address, so nothing on it was changed');
       let client: CyanviewClient;

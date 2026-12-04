@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
+import { chosen, press } from './guide-controls.js';
 
 // The tidied page: a camera count instead of Add camera, no sheet tabs, Hubble's own lists instead
 // of system menus, Add and Add all for found devices, Clear all on each controller, a small Pending
@@ -7,7 +8,10 @@ const ui = (page: Page) => page.frameLocator('iframe');
 const RIO = 'CY-RIO-1-10', MASTER = 'CY-RCP-1-20', LEAF = 'CY-RCP-1-30';
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
 const setupRows = (f: FrameLocator) => setup(f).locator('tbody tr[data-id]');
-const count = (f: FrameLocator, id = '__camera-setup__') => f.locator('[data-camera-count="' + id + '"]');
+// A sheet's camera count in its toolbar strip is Hubble's stepper, placed just before the page's own count, which it
+// drives. A controller's own sheet on the REMI Matrix keeps the page's count.
+const count = (f: FrameLocator, id = '__camera-setup__') => f.locator('.cv-mirror:has(+ [data-camera-count="' + id + '"]), [data-camera-count="' + id + '"]:not(.cv-mirrored)');
+const more = (f: FrameLocator, id = '__camera-setup__') => count(f, id).getByRole('button', { name: /^(Increase Cameras|One camera more)$/ });
 const pendingButton = (f: FrameLocator) => f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]');
 const quickSend = (f: FrameLocator) => f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="send-all-pending-quick"]');
 const deviceRow = (f: FrameLocator, id: string) => f.locator('[data-role="device-sheet"] tr[data-device-row="' + id + '"]');
@@ -31,8 +35,8 @@ test('the camera count adds rows at the end and takes them off the end, and noth
   await showSetup(f);
   const before = (await fleet(request)).map(device => device.actions.length);
   await expect(count(f).locator('input')).toHaveValue('2');
-  await count(f).getByRole('button', { name: 'One camera more' }).click();
-  await count(f).getByRole('button', { name: 'One camera more' }).click();
+  await more(f).click();
+  await more(f).click();
   await expect(count(f).locator('input')).toHaveValue('4');
   await expect(setupRows(f)).toHaveCount(4);
   // Numbered on from the highest camera, with the model of the last one.
@@ -46,20 +50,22 @@ test('the camera count adds rows at the end and takes them off the end, and noth
   await expect(setup(f).locator('tbody tr.hc-remove-staged input[data-field="name"]')).toHaveValue('Jib');
   await expect(count(f).locator('input')).toHaveValue('1');
   // Pending sends says so in its button and stays shut.
-  await expect(pendingButton(f)).toHaveText(/1\s*pending/);
-  await expect(quickSend(f)).toHaveText('Send 1');
+  await expect(pendingButton(f)).toHaveText(/^1\s*Pending sends$/);
+  await expect(quickSend(f)).toHaveText('Send all');
+  await expect(quickSend(f)).toHaveAttribute('aria-label', 'Send 1 pending change');
   await expect(f.locator('[data-role="pending-sends"]')).toBeHidden();
   // Raising it again brings the marked camera back before making a new one.
-  await count(f).getByRole('button', { name: 'One camera more' }).click();
+  await more(f).click();
   await expect(setup(f).locator('tbody tr.hc-remove-staged')).toHaveCount(0);
   await expect(setupRows(f)).toHaveCount(2);
-  await expect(pendingButton(f)).toHaveText(/All sent/);
-  await expect(quickSend(f)).toBeHidden();
+  await expect(pendingButton(f)).toHaveText(/^0\s*Pending sends$/);
+  // Send all stays in its place, greyed out, when nothing waits.
+  await expect(quickSend(f)).toBeDisabled();
   // A camera cleared with its own eye stays cleared; raising the count makes a new row instead, numbered on
   // from the cameras still in the workspace.
   await setup(f).locator('tbody tr[data-id]:has(input[data-field="name"][value="Jib"]) [data-action="clear-workspace-row"]').click();
   await expect(count(f).locator('input')).toHaveValue('1');
-  await count(f).getByRole('button', { name: 'One camera more' }).click();
+  await more(f).click();
   expect(await names(setupRows(f))).toEqual(['Wide', 'Camera 2']);
   expect((await fleet(request)).map(device => device.actions.length)).toEqual(before);
 });
@@ -67,19 +73,23 @@ test('the camera count adds rows at the end and takes them off the end, and noth
 test('the camera count on a controller adds rows there, and Clear all cameras asks first', async ({ page, request }) => {
   const f = await open(page, request, { direct: true });
   await f.locator('[data-tab="assignment"]').click();
-  await f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]').click();
+  await press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]'));
   const card = f.locator('[data-controller="' + MASTER + '"]');
   if (!await count(f, MASTER).isVisible()) await card.locator('[data-action="toggle-controller"]').click();
   await expect(count(f, MASTER).locator('input')).toHaveValue('1');
-  await count(f, MASTER).getByRole('button', { name: 'One camera more' }).click();
+  await more(f, MASTER).click();
   await expect(card.locator('tbody tr[data-id]')).toHaveCount(2);
   await expect(card.locator('tbody tr[data-id]').nth(1).locator('input[data-field="number"]')).toHaveValue('8');
   // No sheet tabs and no footer under a controller's sheet.
   await expect(card.locator('.hc-sheet-tabs, [data-camera-sheets], .hc-controller-bottom')).toHaveCount(0);
   await expect(card.getByRole('tab')).toHaveCount(0);
   await card.getByRole('button', { name: 'Clear all cameras' }).click();
-  const dialog = f.getByRole('dialog', { name: 'Clear all cameras on Master RCP' });
+  // The same question as Clear all on the Devices row: nothing here was set up outside Hubble, so All cameras.
+  const dialog = f.getByRole('dialog', { name: 'Clear cameras on Master RCP' });
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('radio', { name: /^All cameras, yours too/ })).toBeChecked();
+  await expect(dialog.locator('.hc-device-clear-list')).toContainText('Cameras 7 and 8 · yours');
+  await expect(dialog.locator('[data-clear-device-confirm]')).toHaveText('Clear 2 cameras');
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   // The REMI panel opens from its own button now that there's no Add camera menu.
@@ -87,30 +97,31 @@ test('the camera count on a controller adds rows there, and Clear all cameras as
   await expect(card.locator('[data-remi-panel]')).toBeVisible();
 });
 
-test('lists open Hubble’s own pop-up, and a choice made with the keyboard reaches the page', async ({ page, request }) => {
+test('lists are plain selects that open Hubble’s list, and a choice made with the keyboard reaches the page', async ({ page, request }) => {
   const f = await open(page, request);
   await f.locator('[data-tab="devices"]').click();
-  const range = f.locator('[data-role="scan-bar"] button.hc-dropdown').first();
-  await expect(range).toHaveText('Choose a network…');
-  await expect(f.locator('[data-role="scan-range"]')).toHaveCSS('opacity', '0');
+  const range = f.getByRole('combobox', { name: 'Network range', exact: true });
+  await expect(range).toBeVisible();
+  await expect(chosen(range)).toHaveText('Choose a network…');
+  await expect(range).toHaveCSS('appearance', 'base-select');
   await expect(f.locator('[data-role="scan-bar"] [data-action="scan"]')).toBeDisabled();
+  await expect(range.locator('option')).toHaveText(['Choose a network…', '10.192.0.0/16', '10.20.0.0/16', 'Custom range…']);
+  // Space opens Hubble's list (as Arrow Down and a click do), the arrow keys move in it and Enter chooses.
   await range.focus();
-  await range.press('ArrowDown');
-  const menu = f.locator('.hc-dropdown-menu[role="listbox"]');
-  await expect(menu).toBeVisible();
-  await expect(menu.getByRole('option')).toHaveText(['Choose a network…', '10.192.0.0/16', '10.20.0.0/16', 'Custom range…']);
-  await range.press('ArrowDown');
-  await range.press('Enter');
-  await expect(menu).toHaveCount(0);
-  await expect(range).toHaveText('10.192.0.0/16');
-  await expect(f.locator('[data-role="scan-range"]')).toHaveValue('10.192.0.0/16');
+  await page.keyboard.press('Space');
+  await expect.poll(() => range.evaluate(select => select.matches(':open'))).toBe(true);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => range.evaluate(select => select.matches(':open'))).toBe(false);
+  await expect(range).toHaveValue('10.192.0.0/16');
+  await expect(chosen(range)).toHaveText('10.192.0.0/16');
   await expect(f.locator('[data-role="scan-bar"] [data-action="scan"]')).toBeEnabled();
-  // A click outside puts an open list away without choosing.
-  await range.click();
-  await expect(menu).toBeVisible();
-  await f.locator('[data-role="device-sheet"] thead').click();
-  await expect(menu).toHaveCount(0);
-  await expect(range).toHaveText('10.192.0.0/16');
+  // Escape puts an open list away without choosing.
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(() => range.evaluate(select => select.matches(':open'))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => range.evaluate(select => select.matches(':open'))).toBe(false);
+  await expect(range).toHaveValue('10.192.0.0/16');
 });
 
 test('found devices list as rows with their own Add, and Add all takes every one', async ({ page, request }) => {
@@ -118,9 +129,7 @@ test('found devices list as rows with their own Add, and Add all takes every one
   await f.locator('[data-tab="devices"]').click();
   await deviceRow(f, RIO).getByRole('button', { name: /Remove Stage RIO/ }).click();
   await expect(f.locator('[data-role="device-sheet"] tr[data-device-row]')).toHaveCount(2);
-  const range = f.locator('[data-role="scan-bar"] button.hc-dropdown').first();
-  await range.click();
-  await f.locator('.hc-dropdown-menu').getByRole('option', { name: '10.192.0.0/16' }).click();
+  await f.locator('[data-role="scan-range"]').selectOption('10.192.0.0/16');
   await f.locator('[data-role="scan-bar"] [data-action="scan"]').click();
   const found = f.locator('[data-role="device-sheet"] tr[data-device-found]');
   await expect(found).toHaveCount(1);

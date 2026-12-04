@@ -1,7 +1,7 @@
 /* Full-page iframe: fixed module chrome with scrolling inside the active tab. */
 :root {
   color-scheme: light dark;
-  background: light-dark(#f7f7f7, #111111);
+  background: light-dark(#f7f7f7, var(--hubble-sheet, #111111));
 }
 
 html,

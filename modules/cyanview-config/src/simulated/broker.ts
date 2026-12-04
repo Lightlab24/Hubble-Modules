@@ -23,6 +23,10 @@ export interface BrokerModel {
   selected(): string | null;
   /** A Select camera press. The model selects the camera with that number, if it has one. */
   select(number: string): void;
+  /** The RCP panel's settings, `rcp/<key>` or `ij/<key>` to the payload, and its firmware version. */
+  panelSettings?(): { version: string; values: Record<string, string> } | null;
+  /** A panel setting written with `rcp/action/set/<key>`. The model keeps it and reports it with `refresh()`. */
+  setPanelSetting?(key: string, value: string): void;
 }
 type Stream = Pick<Duplex, 'write' | 'destroy' | 'on'> & { setNoDelay?(noDelay?: boolean): unknown };
 
@@ -74,6 +78,9 @@ export function createBroker(options: { onlyHubble?: boolean; model?: BrokerMode
     root: "unit",
     // Cameras listed with no connection report, as the RCP holds them while their RIO is off the network.
     unreported: [] as string[],
+    // The panel's settings as retained topics, `rcp/<key>` or `ij/<key>` to the payload, and its firmware. A set is applied and reported back.
+    panelSettings: null as Record<string, string> | null,
+    panelVersion: "26.11.1rc1",
   };
   let connections = 0;
   let inFlight = 0;
@@ -91,6 +98,11 @@ export function createBroker(options: { onlyHubble?: boolean; model?: BrokerMode
       topics.set(`${root}/RCP/rcp_helper/status/volatile/control`, "online");
       const selected = model!.selected();
       if (selected) topics.set(`${root}/RCP/rcp/status/volatile/active_camera`, selected);
+      const settings = model!.panelSettings?.();
+      if (settings) {
+        topics.set(`${root}/RCP/rcp/status/volatile/version/soft`, settings.version);
+        for (const [key, value] of Object.entries(settings.values)) topics.set(`${root}/RCP/${key.replace(/^(rcp|ij)\//u, "$1/status/persist/")}`, value);
+      }
     }
     for (const camera of model!.cameras()) {
       const base = `${root}/${camera.id}/camhead/status`;
@@ -176,6 +188,10 @@ export function createBroker(options: { onlyHubble?: boolean; model?: BrokerMode
               true,
             ),
           );
+          if (controls.panelSettings) {
+            socket.write(publish(`${controls.root}/RCP/rcp/status/volatile/version/soft`, controls.panelVersion, true));
+            for (const [key, value] of Object.entries(controls.panelSettings)) socket.write(publish(`${controls.root}/RCP/${key.replace(/^(rcp|ij)\//u, "$1/status/persist/")}`, value, true));
+          }
           for (const [id, number] of [
             ["a", "1"],
             ["b", "2"],
@@ -247,7 +263,16 @@ export function createBroker(options: { onlyHubble?: boolean; model?: BrokerMode
             const recording = new RegExp(`^${root}/([^/]+)/camhead/action/set/keyboard$`, "u").exec(topic);
             if (recording && ["Rec", "Stop", "RecToggle"].includes(value)) model.record(recording[1]!, value as "Rec" | "Stop" | "RecToggle");
             else if (topic === `${root}/RCP/rcp/action/set/active_camera_number`) model.select(value);
+            else {
+              const setting = new RegExp(`^${root}/RCP/(rcp|ij)/action/set/([a-z0-9_]+)$`, "u").exec(topic);
+              if (setting) model.setPanelSetting?.(setting[1] + "/" + setting[2], value);
+            }
             continue;
+          }
+          const setting = new RegExp(`^${controls.root}/RCP/(rcp|ij)/action/set/([a-z0-9_]+)$`, "u").exec(topic);
+          if (setting && controls.panelSettings && controls.feedback) {
+            controls.panelSettings[setting[1] + "/" + setting[2]] = value;
+            send(`${controls.root}/RCP/${setting[1]}/status/persist/${setting[2]}`, value);
           }
           const wb = /\/([^/]+)\/camhead\/action\/add\/(wb_temp|wb_tint)$/u.exec(topic);
           if (wb) {

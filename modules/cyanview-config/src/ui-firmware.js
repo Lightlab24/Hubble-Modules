@@ -44,12 +44,8 @@
   async function firmwareInstall(){
     const ids=[...firmware.selected];
     if(!ids.length||firmware.job||firmware.sending)return;
-    if(!firmware.confirming){
-      firmware.confirming=true;renderFirmware();
-      clearTimeout(firmware.confirmTimer);firmware.confirmTimer=setTimeout(()=>{firmware.confirming=false;renderFirmware();},6000);
-      return;
-    }
-    firmware.confirming=false;clearTimeout(firmware.confirmTimer);
+    // Hubble's own question first, naming how many RIOs restart; Cancel sends nothing.
+    if(!await askFirst({title:'Install this firmware on '+firmwareCount(ids.length)+'?',message:'Each one restarts to install it, so only update RIOs that aren’t on air.',confirmLabel:'Install'}))return;
     try{
       const started=await firmwareApi.install({packageId:firmware.pkg.id,deviceIds:ids});
       firmware.job={id:started.jobId,state:'running',targets:[]};
@@ -85,16 +81,16 @@
     const warnings=pkg?pkg.warnings.map(text=>'<div class="hc-pending-text">'+esc(text)+'</div>').join(''):'';
     const problems=pkg?pkg.problems.map(text=>'<div class="hc-error-text">'+esc(text)+'</div>').join(''):'';
     const error=firmware.error?'<div class="hc-error" role="alert">'+esc(firmware.error)+'</div>':'';
-    const label=firmware.confirming?'Confirm install on '+firmwareCount(n):'Install on '+firmwareCount(n);
+    // The button keeps its label and width while it works; the count of RIOs is in the rows' ticks.
     panel.querySelector('[data-role="fw-summary"]').textContent=firmware.summary||(pkg?'':'Choose a file to start');
     panel.querySelector('[data-role="fw-file-name"]').textContent=pkg?pkg.fileName+' · '+(pkg.version||'version unknown')+(pkg.family?' · '+pkg.family:''):(firmware.file?firmware.file.name:'No file chosen');
     panel.querySelector('[data-role="fw-messages"]').innerHTML=error+problems+warnings;
     const install=panel.querySelector('[data-action="fw-install"]');
-    install.textContent=running?'Installing':label;
+    install.textContent='Install';install.setAttribute('aria-busy',String(running));install.setAttribute('aria-label','Install on '+firmwareCount(n));
     install.disabled=!n||firmwareLocked()||!pkg||pkg.problems.length>0;
     panel.querySelector('[data-action="fw-choose"]').disabled=running||firmware.sending;
     const body=panel.querySelector('[data-role="fw-rows"]');
-    body.innerHTML=firmware.targets.length?firmware.targets.map(firmwareRow).join(''):'<tr><td colspan="7" class="hc-muted">Choose a file to see which devices it can be sent to.</td></tr>';
+    body.innerHTML=firmware.targets.length?firmware.targets.map(firmwareRow).join(''):'<tr class="cv-empty-row"><td colspan="7"><div class="cv-empty-card"><h2>No firmware file yet</h2><p>Choose a RIO firmware file (.swu). Hubble checks it against each RIO and lists the ones it can go to before anything is sent.</p></div></td></tr>';
     const foot=panel.querySelector('[data-role="fw-foot"]');
     const selectable=firmware.targets.filter(target=>target.selectable).length;
     foot.textContent=pkg?(n+' selected · '+selectable+' can take this file · '+firmware.targets.length+' managed devices'):'Files are checked against each device before anything is sent';
@@ -109,7 +105,7 @@
     panel.id='hc-firmware';panel.className='hc-panel';panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','hc-tab-firmware');panel.hidden=true;
     panel.innerHTML='<div class="hc-toolbar"><div class="hc-toolbar-title"><h3>Firmware update</h3><span data-role="fw-summary">Choose a file to start</span></div>'
       +'<button class="hc-button" data-action="fw-choose">Choose file</button><input type="file" accept=".swu" hidden data-role="fw-input" aria-label="Firmware file">'
-      +'<button class="hc-primary" data-action="fw-install" disabled>Install on 0 RIOs</button></div>'
+      +'<button class="hc-primary" data-action="fw-install" disabled>Install</button></div>'
       +'<div class="hc-scan-status"><div><span data-role="fw-file-name">No file chosen</span></div></div>'
       +'<div data-role="fw-messages"></div>'
       +'<div class="hc-scroll"><table class="hc-results-table" aria-label="Devices for firmware update"><thead><tr><th></th><th>Device</th><th>Type</th><th>Address</th><th>Running now</th><th>Status</th><th>Result</th></tr></thead><tbody data-role="fw-rows"></tbody></table></div>'

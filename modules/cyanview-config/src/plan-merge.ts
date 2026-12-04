@@ -25,7 +25,7 @@ const LIVE = new Set(['online', 'lastSeen', 'jobs', 'deleting']);
 /** What the worker wrote back after a send. Where both copies hold one, the saved one is the true one. */
 const RECEIPTS = new Set(['elementKey', 'newElementKey', 'createState', 'needsInitialization']);
 /** How far a row has got rather than what anyone typed. Where both copies moved it, this copy's own is kept quietly. */
-const PROGRESS = new Set(['dirty', 'pending', 'result', 'revision', 'sentValues', 'isNew', ...RECEIPTS]);
+const PROGRESS = new Set(['dirty', 'pending', 'result', 'revision', 'sentValues', 'isNew', 'waitingFields', ...RECEIPTS]);
 
 const isObject = (value: unknown): value is PlanValue => !!value && typeof value === 'object' && !Array.isArray(value);
 const clone = <T>(value: T): T => value === undefined ? value : JSON.parse(JSON.stringify(value));

@@ -46,6 +46,21 @@ test('a blank device that is not one is refused', () => {
   assert.throws(() => validatePlan({ ...empty(), blankDevices: Array.from({ length: 129 }, (_, index) => ({ ...blank, id: 'blank-rio-' + index })) }), /Invalid blank devices/);
 });
 
+test('the address a blank device’s box is expected at is kept with it, and one that is not an address is refused', async () => {
+  // 0.5.4: typed before the box answers there, so the box can take the device over once it does.
+  const waiting = { ...blank, expect: '10.192.90.153' };
+  assert.deepEqual(validatePlan({ ...empty(), blankDevices: [waiting] }).blankDevices, [waiting]);
+  assert.deepEqual(validatePlan({ ...empty(), blankDevices: [{ ...blank, expect: '' }] }).blankDevices, [blank], 'An empty one is left out');
+  for (const expect of ['10.192.90', '10.192.90.300', '10.192.90.153/16', 42, 'rio.local']) assert.throws(() => validatePlan({ ...empty(), blankDevices: [{ ...blank, expect }] }), /Invalid blank devices/, String(expect));
+  // It survives a save and a read, and a camera's move to a device that isn't here yet rides on the camera untouched.
+  const f = fixture({});
+  await f.instance.start();
+  try {
+    await f.call('save-plan', { revision: null, plan: { ...empty(), blankDevices: [waiting] } });
+    assert.deepEqual((await f.repository.read(f.signal)).plan.blankDevices, [waiting]);
+  } finally { await f.instance.dispose(); }
+});
+
 test('aliases are kept with the plan, and one that is not a blank id is refused', () => {
   assert.deepEqual(validatePlan({ ...empty(), aliases: { 'blank-rio-7f3c': 'CY-RIO-1-10' } }).aliases, { 'blank-rio-7f3c': 'CY-RIO-1-10' });
   for (const wrong of [{ 'CY-RIO-1-10': 'CY-RIO-1-10' }, { 'blank-rio-1': 7 }, { 'blank-rio-1': 'has spaces' }, ['blank-rio-1']]) assert.throws(() => validatePlan({ ...empty(), aliases: wrong }), /Invalid device aliases/, JSON.stringify(wrong));

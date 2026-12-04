@@ -86,7 +86,7 @@
       todo: 'Pick your network, press Discover, then Add them to Devices.' },
     // Setting up ahead of the equipment: a device that isn't here yet is a row like any other.
     { step: 'find', tab: 'devices', at: () => dropdownFor(root.querySelector('[data-blank-add]')), title: 'Not here yet',
-      what: 'Setting up before the equipment arrives? Turn on Prep mode in the header, then add an RCP, RIO or Gateway that isn’t here yet. It gets its number, name and LAN IP now, and cameras and keys can use it. When the real one arrives, type its IP on that row, or press Discover and pick Use as beside Add.',
+      what: 'Setting up before the equipment arrives? Turn on Prep mode in the header, then add an RCP, RIO or Gateway that isn’t here yet, for the camera it serves. It gets its number, name and LAN IP now, and cameras and keys can use it. Type its box’s IP on that row whenever you know it: it takes the row over once it answers there. Or press Discover and pick Use as beside Add.',
       todo: 'Optional. In Prep mode, add the devices you are waiting for.' },
     { step: 'name', tab: 'devices', at: () => sheetLine(deviceHead('name')), title: 'Name', what: 'The name your crew uses. Keys, lists and the REMI Matrix all show it.', todo: 'Click a name and type over it.' },
     { step: 'name', tab: 'devices', at: () => sheetLine(deviceHead('status'), deviceHead('base')), title: 'Status and Base IP', what: 'Online or Offline, read from the controller. Click an IP to open the controller’s own page in Safari. Refresh all, top right, reads every controller again.' },
@@ -239,7 +239,8 @@
     const scroller = openPanel()?.getBoundingClientRect(), top = tourPanel.getBoundingClientRect().top;
     const tabs = root.querySelector('.hc-tabs')?.getBoundingClientRect();
     Object.assign(tourStage.style, { top: Math.round((tabs?.bottom ?? 60) + 14) + 'px', bottom: Math.round(innerHeight - top + 14) + 'px' });
-    root.style.setProperty('--cv-tour-room', Math.max(0, Math.round((scroller?.bottom ?? innerHeight) - top + 12)) + 'px');
+    // As much as a stop is kept clear of the panel when it is scrolled into view (16 + 8 px, below).
+    root.style.setProperty('--cv-tour-room', Math.max(0, Math.round((scroller?.bottom ?? innerHeight) - top + 24)) + 'px');
   }
   // Brings a stop into view: past a sheet's frozen columns sideways, and wholly above the panel when it
   // fits there, or else from its top down.

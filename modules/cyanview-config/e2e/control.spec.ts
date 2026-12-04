@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { press } from './guide-controls.js';
 
 // A managed fleet where only Stage RIO has a camera, and nothing has been ticked or refreshed.
 async function openFleet(page: Page, request: APIRequestContext) {
@@ -6,7 +7,7 @@ async function openFleet(page: Page, request: APIRequestContext) {
   const ui=page.frameLocator('iframe'),rio=ui.locator('[data-controller="CY-RIO-1-10"]'),row=rio.locator('tr[data-id]').first();
   const show=async()=>{
     await expect(ui.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
-    await ui.locator('[data-tab="assignment"]').click().then(() => ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]').click());
+    await ui.locator('[data-tab="assignment"]').click().then(() => press(ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
     if(!await row.isVisible())await rio.locator('[data-action="toggle-controller"]').click();
     await expect(row).toBeVisible();
   };
@@ -25,7 +26,7 @@ test('Camera Control Enabled is immediate through held saves and retains configu
   await page.goto('/');
   const ui=page.frameLocator('iframe');
   await expect(ui.locator('[data-role="saved-label"]')).toContainText('Sample data');
-  await ui.locator('[data-tab="assignment"]').click().then(() => ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]').click());
+  await ui.locator('[data-tab="assignment"]').click().then(() => press(ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
   const rows=ui.locator('[data-controller="rcp1"] tr[data-id]');
   const flags=rows.locator('[data-field="controlEnabled"] [role="checkbox"]');
   await expect(flags).toHaveCount(4);
@@ -45,7 +46,7 @@ test('Camera Control Enabled is immediate through held saves and retains configu
     const inspected=await(await request.get('/__inspect')).json();
     return inspected.records.find(([id]:[string])=>id==='sample-camera-control')?.[1].value.enabled.cam1;
   }).toBe(true);
-  await page.reload(); await ui.locator('[data-tab="assignment"]').click().then(() => ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]').click());
+  await page.reload(); await ui.locator('[data-tab="assignment"]').click().then(() => press(ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
   await expect(flags.nth(0)).toBeChecked();
   expect((await(await request.get('/__inspect')).json()).actions).toHaveLength(0);
   expect(errors).toEqual([]);
@@ -54,7 +55,7 @@ test('Camera Control Enabled is immediate through held saves and retains configu
 test('control checkmarks use shared clipboard and fill without staging camera writes', async ({page,request})=>{
   await request.post('/__reset',{data:{sample:true}});await page.goto('/');
   const ui=page.frameLocator('iframe');await expect(ui.locator('[data-role="saved-label"]')).toContainText('Sample data');
-  await ui.locator('[data-tab="assignment"]').click().then(() => ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]').click());
+  await ui.locator('[data-tab="assignment"]').click().then(() => press(ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
   const group=ui.locator('[data-controller="rcp1"]'),rows=group.locator('tr[data-id]'),table=group.getByRole('grid');
   const cells=rows.locator('[data-column="controlEnabled"]'),flags=cells.locator('[role="checkbox"]');
   await expect(table).toHaveAttribute('tabindex','0');await cells.first().click({position:{x:10,y:15}});
@@ -77,7 +78,7 @@ test('Enable all and Single switch show at once through held saves, take further
   const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
   await request.post('/__reset',{data:{sample:true}});await page.goto('/');
   const ui=page.frameLocator('iframe');await expect(ui.locator('[data-role="saved-label"]')).toContainText('Sample data');
-  await ui.locator('[data-tab="assignment"]').click().then(() => ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]').click());
+  await ui.locator('[data-tab="assignment"]').click().then(() => press(ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
   const group=ui.locator('[data-controller="rcp1"]'),rows=group.locator('tr[data-id]'),flags=rows.locator('[data-field="controlEnabled"] [role="checkbox"]');
   const single=group.locator('input[data-control-single]'),all=group.locator('button[data-action="control-enable-all"]'),count=group.locator('[data-control-count]');
   const ticks=async()=>flags.evaluateAll(inputs=>inputs.map(input=>input.getAttribute('aria-checked')==='true'));
@@ -105,7 +106,7 @@ test('Enable all and Single switch show at once through held saves, take further
   await all.click();expect(await ticks()).toEqual([true,true,true,true]);
   await single.check();expect(await ticks()).toEqual([true,false,false,false]);
   await expect.poll(async()=>{const value=(await(await request.get('/__inspect')).json()).records.find(([id]:[string])=>id==='sample-camera-control')?.[1].value;return value?.singleSwitch?.rcp1;}).toBe(true);
-  await page.reload();await ui.locator('[data-tab="assignment"]').click().then(() => ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]').click());
+  await page.reload();await ui.locator('[data-tab="assignment"]').click().then(() => press(ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
   await expect.poll(ticks).toEqual([true,false,false,false]);await expect(single).toBeChecked();await expect(count).toHaveText('1 enabled');
   // Enable all turns Single switch off, and turning it off leaves the tick alone. Sample data sends nothing.
   await all.click();expect(await ticks()).toEqual([true,true,true,true]);await expect(single).not.toBeChecked();
@@ -118,7 +119,7 @@ test('Recording and Status follow the camera live and stay read-only', async ({p
   const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
   await request.post('/__reset',{data:{sample:false,remi:true}});await page.goto('/');
   const ui=page.frameLocator('iframe');await expect(ui.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
-  await ui.locator('[data-tab="assignment"]').click().then(() => ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]').click());
+  await ui.locator('[data-tab="assignment"]').click().then(() => press(ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
   const group=ui.locator('[data-controller="CY-RIO-1-10"]');
   if(!await group.locator('tr[data-id]').first().isVisible())await group.locator('[data-action="toggle-controller"]').click();
   const row=group.locator('tr[data-id]').first();
@@ -160,7 +161,7 @@ test('Recording and Status follow the camera live and stay read-only', async ({p
 test('Recording and Status can be hidden, and stay hidden after a reload', async ({page,request})=>{
   await request.post('/__reset',{data:{sample:true}});await page.goto('/');
   const ui=page.frameLocator('iframe');await expect(ui.locator('[data-role="saved-label"]')).toContainText('Sample data');
-  await ui.locator('[data-tab="assignment"]').click().then(() => ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]').click());
+  await ui.locator('[data-tab="assignment"]').click().then(() => press(ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
   const group=ui.locator('[data-controller="rcp1"]');
   await expect(group.locator('td[data-column="recording"]')).toHaveCount(4);await expect(group.locator('td[data-column="cameraStatus"]')).toHaveCount(4);
   await group.getByRole('button',{name:'Choose visible columns',exact:true}).click();
@@ -170,14 +171,14 @@ test('Recording and Status can be hidden, and stay hidden after a reload', async
   await expect(group.locator('td[data-column="cameraStatus"]')).toHaveCount(0);await expect(group.locator('td[data-column="recording"]')).toHaveCount(4);
   const hidden=async()=>(await(await request.post('/__rpc',{data:{commandId:'read-plan'}})).json()).result.plan?.uiState?.privateContent?.hiddenCameraColumnsByDevice?.rcp1;
   await expect.poll(hidden).toContain('cameraStatus');
-  await page.reload();await ui.locator('[data-tab="assignment"]').click().then(() => ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]').click());
+  await page.reload();await ui.locator('[data-tab="assignment"]').click().then(() => press(ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
   await expect(group.locator('td[data-column="recording"]')).toHaveCount(4);await expect(group.locator('td[data-column="cameraStatus"]')).toHaveCount(0);
 });
 
 test('an open page follows a restarted worker instead of ignoring its lower sequence', async ({page,request})=>{
   await request.post('/__reset',{data:{sample:true}});await page.goto('/');
   const ui=page.frameLocator('iframe');await expect(ui.locator('[data-role="saved-label"]')).toContainText('Sample data');
-  await ui.locator('[data-tab="assignment"]').click().then(() => ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]').click());
+  await ui.locator('[data-tab="assignment"]').click().then(() => press(ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
   const group=ui.locator('[data-controller="rcp1"]'),all=group.locator('button[data-action="control-enable-all"]'),count=group.locator('[data-control-count]');
   // Several real changes, so the page has counted well past where a new worker starts.
   await all.click();await expect(count).toHaveText('4 enabled');
@@ -197,7 +198,7 @@ test('after a worker restart every RCP and RIO answers by itself, and nothing re
   await expect(mark(rio)).toHaveText('Online');await expect(mark(rcp)).toHaveText('Online');
   await expect(control).toHaveText('Online');await expect(status).toHaveText('Ready');
   await expect(note).toHaveText('Connected at 10.192.1.10');
-  await expect(live).toContainText('3 online / 0 offline');await expect(live).not.toContainText('not checked');
+  await expect(live).toContainText('3 of 3 devices online');await expect(live).not.toContainText('not checked');
   expect((await inspect(request)).opened).toEqual([0,0,0]);
   await page.screenshot({path:'artifacts/cyanview-0.1.30-control-status.png'});
   // Have the page save what it shows, so old status is there to come back.
@@ -211,7 +212,7 @@ test('after a worker restart every RCP and RIO answers by itself, and nothing re
   await expect(status).toHaveText('Connecting to the controller');
   await expect(mark(rio)).toHaveText('Not checked');await expect(mark(rcp)).toHaveText('Not checked');
   await expect(control).toHaveText('Not checked');await expect(note).toHaveText('Not checked yet');
-  await expect(live).toContainText('0 online / 0 offline / 3 not checked');
+  await expect(live).toContainText('0 of 3 devices online · 3 not checked');
   await expect(ui.locator('[data-role="camera-foot"]')).toHaveText('0 pending · 0 cameras offline · 1 not checked');
   await expect(ui.getByText('Offline',{exact:true})).toHaveCount(0);
   expect(await control.evaluate(cell=>cell.scrollWidth<=cell.clientWidth),'The label fits at the default width').toBe(true);
@@ -285,7 +286,7 @@ test('Offline only follows a connection that failed or a camera that reported it
   await expect(control).toHaveText('Not checked');await expect(mark(rio)).toHaveText('Not checked');await expect(mark(rcp)).toHaveText('Not checked');
   await expect(mark(rio)).toHaveText('Offline',{timeout:6000});await expect(control).toHaveText('Offline');
   await expect(status).toHaveText('CyanView RCP connection timed out');await expect(note).toHaveText('Last reported offline');
-  await expect(live).toContainText('0 online / 3 offline');
+  await expect(live).toContainText('0 of 3 devices online');
   // It reconnects by itself.
   await simulate({mqttControls:{silent:false}});
   await expect(control).toHaveText('Online',{timeout:8000});await expect(status).toHaveText('Ready');await expect(mark(rio)).toHaveText('Online');
@@ -306,7 +307,7 @@ test('a Gateway is watched over MQTT like an RCP, and its cameras can be ticked'
   const tick=row.locator('[data-field="controlEnabled"] [role="checkbox"]');
   const show=async()=>{
     await expect(ui.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
-    await ui.locator('[data-tab="assignment"]').click().then(() => ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]').click());
+    await ui.locator('[data-tab="assignment"]').click().then(() => press(ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
     if(!await row.isVisible())await group.locator('[data-action="toggle-controller"]').click();
   };
   await expect(ui.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
@@ -339,10 +340,10 @@ test('sample data keeps its own status', async ({page,request})=>{
   await request.post('/__reset',{data:{sample:true}});await page.goto('/');
   const ui=page.frameLocator('iframe');
   await expect(ui.locator('[data-role="saved-label"]')).toContainText('Sample data');
-  await ui.locator('[data-tab="assignment"]').click().then(() => ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]').click());
+  await ui.locator('[data-tab="assignment"]').click().then(() => press(ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
   await expect(mark(ui.locator('[data-controller="rcp1"]'))).toHaveText('Online');
   await expect(mark(ui.locator('[data-controller="rio3"]'))).toHaveText('Offline');
-  await expect(ui.locator('[data-role="live-summary"]')).toContainText('4 online / 1 offline');
+  await expect(ui.locator('[data-role="live-summary"]')).toContainText('4 of 5 devices online');
   await expect(ui.locator('[data-role="live-summary"]')).not.toContainText('not checked');
 });
 

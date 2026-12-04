@@ -8,6 +8,7 @@ import './approved-ui.css';
 import './frame.css';
 import './workbook-controls.css';
 import './setup-guide.css';
+import './guide-layout.css';
 
 // The approved UI keeps its original DOM, CSS and rendering functions.
 Reflect.set(globalThis, 'lucide', {
@@ -72,6 +73,8 @@ if (window.parent !== window) {
   // Names this copy of the page to the worker for automatic reads, so one copy reads each change a controller reports.
   const copyId = Array.from(crypto.getRandomValues(new Uint8Array(12)), byte => byte.toString(16).padStart(2, '0')).join('');
   const bridge = {
+    /** This copy of the page, as the worker knows it. A send that waited for its controller names it (ui-send-workflows.js). */
+    copyId,
     preview: false,
     // The module is running against its simulated controllers, which the save status says.
     simulated: false,
@@ -222,6 +225,20 @@ if (window.parent !== window) {
       return readBounded(await tracked(client.call('clear-network', payload({ device, lans, wan }))) as Record<string, any>);
     },
     async controlState() { return client.call('camera-control-state'); },
+    /** Panel settings: one RCP's edits, written to its panel. The panel confirms each by reporting it again. */
+    async panelSettingsSend(deviceId: string, edits: unknown[]) { return client.call('panel-settings-send', payload({ deviceId, edits })); },
+    /** Support capture on a unit: whether each has one, what it is doing, and its commands. */
+    async captureProbe(deviceIds: string[]) { return client.call('capture-probe', payload({ deviceIds })); },
+    async captureStatus(deviceId: string) { return client.call('capture-status', payload({ deviceId })); },
+    async captureStart(value: unknown) { return client.call('capture-start', payload(value)); },
+    async captureStop(deviceId: string) { return client.call('capture-stop', payload({ deviceId })); },
+    async captureDiscard(deviceId: string) { return client.call('capture-discard', payload({ deviceId })); },
+    /** Saves the unit's capture on the Mac Hubble runs on. */
+    async captureDownload(deviceId: string) { return client.call('capture-download', payload({ deviceId })); },
+    /** Shows a saved capture in Finder, on the Mac Hubble runs on. */
+    async captureReveal(path: string) { return client.call('capture-reveal', payload({ path })); },
+    /** What this Hubble offers module pages, for parts drawn with its controls when it has them. */
+    hostFeatures: [...client.hostFeatures] as readonly string[],
     /** Firmware: the file is sent in parts, then checked and installed on the RIOs chosen with it. */
     async firmwareBegin() { return client.call('firmware-begin'); },
     async firmwarePart(value: unknown) { return client.call('firmware-part', payload(value)); },

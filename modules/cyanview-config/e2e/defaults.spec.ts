@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
+import { choose, press } from './guide-controls.js';
 
 // Defaults (0.1.105, asked for Nov 21, 2026): RCPs, RIOs and Gateways numbered separately with gaps,
 // names and LAN IPs from %number% patterns, and new cameras named %type% %number% with their address.
@@ -141,10 +142,9 @@ test('the Defaults tab: + puts a wildcard at the cursor, a pattern that can’t 
 
   // A camera model's row: its type, and a login shown as typed.
   await tab(f).getByRole('button', { name: 'Add a camera model' }).click();
-  const pick = tab(f).getByRole('button', { name: 'Camera model 1', exact: true });
+  const pick = tab(f).getByRole('combobox', { name: 'Camera model 1', exact: true });
   await expect(pick).toBeFocused();
-  await pick.click();
-  await f.getByRole('listbox', { name: 'Camera model 1' }).getByRole('option', { name: 'Burano', exact: true }).click();
+  await pick.selectOption({ label: 'Burano' });
   await type(box(f, '%type% for Burano'), 'BUR');
   await type(box(f, 'Password for Burano'), 'Burano2026');
   await tab(f).getByLabel('A camera added to a RIO takes the RIO’s number').uncheck();
@@ -168,8 +168,7 @@ test('a camera gets its type and number in its name, its address and its login; 
   const f = await open(page, request);
   await showDefaults(f);
   await tab(f).getByRole('button', { name: 'Add a camera model' }).click();
-  await tab(f).getByRole('button', { name: 'Camera model 1', exact: true }).click();
-  await f.getByRole('listbox', { name: 'Camera model 1' }).getByRole('option', { name: 'Venice-IP', exact: true }).click();
+  await choose(tab(f), 'Camera model 1', 'Venice-IP');
   await type(box(f, '%type% for Venice-IP'), 'V2');
   await type(box(f, 'Username for Venice-IP'), 'operator');
   await type(box(f, 'Password for Venice-IP'), 'venice1');
@@ -180,7 +179,7 @@ test('a camera gets its type and number in its name, its address and its login; 
   await f.locator('[data-tab="setup"]').click();
   await expect(setup(f).locator('table[role="grid"]')).toBeVisible();
   const list = setup(f).locator('tbody tr[data-id]'), before = await list.count();
-  await setup(f).locator('[data-count-step="1"]').click();
+  await press(setup(f).locator('[data-count-step="1"]'));
   await expect(list).toHaveCount(before + 1);
   // It takes the last camera's model, Venice-IP, so its type, V2, and the next number on the list.
   const first = await cameraCell(list.last(), 'name').locator('input').inputValue();
@@ -238,8 +237,7 @@ test('a camera with no address can be added and sent, and None in a model’s Ca
   const f = await open(page, request);
   await showDefaults(f);
   await tab(f).getByRole('button', { name: 'Add a camera model' }).click();
-  await tab(f).getByRole('button', { name: 'Camera model 1', exact: true }).click();
-  await f.getByRole('listbox', { name: 'Camera model 1' }).getByRole('option', { name: 'Venice-IP', exact: true }).click();
+  await choose(tab(f), 'Camera model 1', 'Venice-IP');
   await type(box(f, 'Camera IP for Venice-IP'), 'none');
   await expect(box(f, 'Camera IP for Venice-IP')).toHaveValue('None');
   await type(box(f, 'Username for Venice-IP'), 'NONE');
@@ -250,7 +248,7 @@ test('a camera with no address can be added and sent, and None in a model’s Ca
   await f.locator('[data-tab="setup"]').click();
   await expect(setup(f).locator('table[role="grid"]')).toBeVisible();
   const list = setup(f).locator('tbody tr[data-id]'), before = await list.count();
-  await setup(f).locator('[data-count-step="1"]').click();
+  await press(setup(f).locator('[data-count-step="1"]'));
   await expect(list).toHaveCount(before + 1);
   const added = setup(f).locator('tbody tr[data-id="' + await list.last().getAttribute('data-id') + '"]');
   const name = await cameraCell(added, 'name').locator('input').inputValue();
@@ -290,8 +288,7 @@ test('a USB camera model has a Defaults row that names its cameras, with no addr
   const f = await open(page, request);
   await showDefaults(f);
   await tab(f).getByRole('button', { name: 'Add a camera model' }).click();
-  await tab(f).getByRole('button', { name: 'Camera model 1', exact: true }).click();
-  await f.getByRole('listbox', { name: 'Camera model 1' }).getByRole('option', { name: 'Alpha-USB', exact: true }).click();
+  await choose(tab(f), 'Camera model 1', 'Alpha-USB');
   await type(box(f, '%type% for Alpha-USB'), 'FX3');
   for (const name of ['Camera IP', 'Username', 'Password']) {
     await expect(box(f, name + ' for Alpha-USB')).toBeDisabled();
@@ -302,7 +299,7 @@ test('a USB camera model has a Defaults row that names its cameras, with no addr
   await f.locator('[data-tab="setup"]').click();
   await expect(setup(f).locator('table[role="grid"]')).toBeVisible();
   const list = setup(f).locator('tbody tr[data-id]'), before = await list.count();
-  await setup(f).locator('[data-count-step="1"]').click();
+  await press(setup(f).locator('[data-count-step="1"]'));
   await expect(list).toHaveCount(before + 1);
   const added = setup(f).locator('tbody tr[data-id="' + await list.last().getAttribute('data-id') + '"]');
   const number = await cameraCell(added, 'number').locator('input').inputValue();

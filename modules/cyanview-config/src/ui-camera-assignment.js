@@ -240,6 +240,8 @@
     if (unassigned(camera)) return cameraWaits(camera) ? 'Waiting' : 'Not assigned';
     if (removalStaged(camera) && !camera.jobs && !camera.deleting) return 'Delete';
     if (queuedSends.has(camera) && !camera.jobs) return 'Queued';
+    // A send that couldn't reach its controller: the narrow Sync column says Waiting, Pending sends says what for.
+    if (!camera.jobs && waitingFields(camera).length) return 'Waiting';
     return !camera.jobs && routeHasChanges(camera) && ['In sync', 'Verified'].includes(camera.result) ? 'Pending' : camera.result;
   }
   function setRouteDraft(camera, wanted) {
@@ -590,14 +592,22 @@
     for (const camera of reachable) if (cameras.includes(camera)) routeErrors.set(camera.id, 'Not deleted from ' + controllerName(camera.device) + '.');
   }
 
-  // Everything the sheet shows travels with the camera. A lens connection is a physical port on the
-  // old controller, so it only comes along if the new controller offers the same one.
-  async function restoreLensConnection(moved, port) {
+  // Everything the sheet shows travels with the camera. Port 1 is Port 1 on whichever RIO the camera is on now, so
+  // it comes straight along to another RIO. Any other lens connection is a physical port on a device, so it only
+  // comes along if the new controller offers that same port.
+  async function restoreLensConnection(moved, port, oldSerial) {
     try {
-      const { key, entries, saved } = await moduleBridge.options({ device: moved.device, rowId: moved.id, field: 'LensInterface' });
-      if (key && entries.length) cameraChoiceCatalogs.set(key, { entries, saved });
-      if (!entries.some(entry => entry.label === port)) return false;
-      moved.lensPort = port;
+      const serial = device(moved.device)?.serial;
+      if (ownLensPorts(moved).some(choice => choice.value === port) && /^port\s+\d+$/i.test(port)) moved.lensPort = port;
+      else {
+        const wanted = lensConnectionTarget(oldSerial, port);
+        if (!wanted) return false;
+        const { key, entries, saved } = await moduleBridge.options({ device: moved.device, rowId: moved.id, field: 'LensInterface' });
+        if (key && entries.length) cameraChoiceCatalogs.set(key, { entries, saved });
+        const offered = entries.map(entry => lensConnectionTarget(serial, entry.label)).find(target => target && target.device === wanted.device && target.port.toLowerCase() === wanted.port.toLowerCase());
+        if (!offered) return false;
+        moved.lensPort = lensConnectionValue(serial, offered.device, offered.port);
+      }
       moved.dirty.add('lensPort');
       await sendItems([moved], 'camera', false, ['lensPort']);
       return moved.result === 'Verified';
@@ -646,7 +656,7 @@
       remember();
       return;
     }
-    const lensKept = !lensCapabilities(moved).port || !camera.lensPort || camera.lensPort === 'None' || await restoreLensConnection(moved, camera.lensPort);
+    const lensKept = !lensCapabilities(moved).port || !camera.lensPort || camera.lensPort === 'None' || await restoreLensConnection(moved, camera.lensPort, device(camera.device)?.serial);
     if (hasCopies && !holdsCopy && !await takeCopiesOff()) {
       movesInFlight.delete(moved);
       toast('Camera ' + camera.number + ' is now on both ' + target.name + ' and ' + oldName + '.');
@@ -744,6 +754,8 @@
   function pendingState(camera) {
     if (camera.deleting || camera.jobs) return { text: 'Sending…', kind: 'active', blocked: true };
     if (queuedSends.has(camera)) return { text: 'Queued', kind: 'active', blocked: true };
+    // It goes on its own when its controller connects. Send tries again now if that controller reads Online.
+    if (waitingFields(camera).length) return { text: 'Sends when ' + controllerName(camera.device) + ' connects', kind: 'offline', blocked: device(camera.device)?.online !== true };
     const wanted = wantedRoute(camera), actual = actualRoute(camera);
     // A setting change rebuilds every copy, so it needs the camera and every controller holding one.
     const route = routeHasChanges(camera) && !ownMayBeOff(camera) && !camera.pending ? routeReach(camera) : null;
@@ -883,18 +895,26 @@
     pendingPaintQueued = true;
     queueMicrotask(() => { pendingPaintQueued = false; paintPendingSends(); });
   }
+  /**
+   * Other kinds of change that wait in Pending sends, each from a part of the page of its own (Panel settings).
+   * A kind lists its groups and draws, sends, cancels and clears them; Pending sends lists them with the rest.
+   */
+  var extraPendingKinds = extraPendingKinds || [];
+  const extraPendingGroups = () => extraPendingKinds.flatMap(kind => kind.groups().map(group => ({ kind, group })));
   /** What Pending sends lists, and how much of it Send would send now. The setup tour reads the same counts. */
   function pendingSendCounts() {
-    const rows = pendingRows(), groups = remiDraftGroups(), networks = lanDraftGroups();
-    const total = rows.reduce((count, row) => count + row.lines.length, 0) + groups.reduce((count, group) => count + group.items.length, 0) + networks.reduce((count, group) => count + group.rows.length, 0) + remiJobs.length;
-    const ready = rows.filter(row => !pendingState(row.camera).blocked).reduce((sum, row) => sum + row.lines.length, 0) + groups.filter(group => !remiGroupBlocked(group)).reduce((sum, group) => sum + group.items.length, 0) + networks.filter(group => !lanGroupBlocked(group)).reduce((sum, group) => sum + group.rows.length, 0);
-    return { rows, groups, networks, total, ready };
+    const rows = pendingRows(), groups = remiDraftGroups(), networks = lanDraftGroups(), extras = extraPendingGroups();
+    const total = rows.reduce((count, row) => count + row.lines.length, 0) + groups.reduce((count, group) => count + group.items.length, 0) + networks.reduce((count, group) => count + group.rows.length, 0) + remiJobs.length + extras.reduce((count, item) => count + item.kind.count(item.group), 0);
+    const ready = rows.filter(row => !pendingState(row.camera).blocked).reduce((sum, row) => sum + row.lines.length, 0) + groups.filter(group => !remiGroupBlocked(group)).reduce((sum, group) => sum + group.items.length, 0) + networks.filter(group => !lanGroupBlocked(group)).reduce((sum, group) => sum + group.rows.length, 0) + extras.filter(item => !item.kind.blocked(item.group)).reduce((sum, item) => sum + item.kind.count(item.group), 0);
+    return { rows, groups, networks, extras, total, ready };
   }
   function paintPendingSends() {
     scheduleSetupGuide();
-    const { rows, groups, networks, total, ready: readyCount } = pendingSendCounts();
-    for (const count of root.querySelectorAll('[data-pending-sends-count]')) { count.textContent = total; count.hidden = !total; }
-    for (const word of root.querySelectorAll('[data-pending-sends-word]')) word.textContent = total ? ' pending' : 'All sent';
+    const { rows, groups, networks, extras, total, ready: readyCount } = pendingSendCounts();
+    // The page's guide (Dec 3, 2026): the button always reads Pending sends with its count, even at 0, and Send all
+    // keeps its label and place, greyed out when nothing can go, so neither moves what is beside it.
+    for (const count of root.querySelectorAll('[data-pending-sends-count]')) { count.textContent = total; count.hidden = false; }
+    for (const word of root.querySelectorAll('[data-pending-sends-word]')) word.textContent = 'Pending sends';
     for (const toggle of root.querySelectorAll('.hc-toolbar [data-action="toggle-pending-sends"]')) { toggle.dataset.pending = String(total > 0); toggle.setAttribute('aria-expanded', String(pendingSendsOpen)); }
     const cameraRows = assignmentRows();
     const foot = total + ' pending · ' + cameraRows.filter(camera => camera.online === false).length + ' cameras offline' + uncheckedCount(cameraRows, ' · ');
@@ -906,21 +926,22 @@
       $('pending-summary').classList.add('hc-changes-label');
     }
     for (const quick of root.querySelectorAll('[data-action="send-all-pending-quick"]')) {
-      quick.hidden = !readyCount;
-      quick.querySelector('[data-pending-quick-label]').textContent = 'Send ' + readyCount;
+      quick.hidden = false;
+      quick.disabled = !readyCount;
+      quick.querySelector('[data-pending-quick-label]').textContent = 'Send all';
       quick.setAttribute('aria-label', 'Send ' + readyCount + (readyCount === 1 ? ' pending change' : ' pending changes'));
     }
     placePendingSends();
-    pendingAside.hidden = !pendingSendsOpen || !['devices', 'setup', 'cameras', 'assignment'].includes(tab);
+    pendingAside.hidden = !pendingSendsOpen || !['devices', 'setup', 'cameras', 'assignment', 'panel'].includes(tab);
     if (pendingAside.hidden) { paintedPending = null; return; }
     pendingAside.querySelector('h3').textContent = total ? total + ' pending' : 'Pending sends';
-    const markup = remiJobs.map(remiJobMarkup).join('') + networks.map(lanGroupMarkup).join('') + rows.map(pendingGroupMarkup).join('') + groups.map(remiGroupMarkup).join('');
+    const markup = remiJobs.map(remiJobMarkup).join('') + networks.map(lanGroupMarkup).join('') + extras.map(item => item.kind.markup(item.group)).join('') + rows.map(pendingGroupMarkup).join('') + groups.map(remiGroupMarkup).join('');
     if (markup !== paintedPending) { $('pending-sends-list').innerHTML = markup; paintedPending = markup; }
-    $('pending-sends-summary').textContent = !total ? (sendsRunning ? 'Sending…' : 'Nothing is waiting to send.') : total + (groups.length + networks.length + remiJobs.length ? (total === 1 ? ' item. ' : ' items. ') : total === 1 ? ' change on ' : ' changes on ') + (groups.length + networks.length + remiJobs.length ? '' : rows.length + (rows.length === 1 ? ' camera. ' : ' cameras. ')) + (ui.sendMode === 'Auto send' ? 'New edits send as you make them. Deletes, moves and Master RCP changes stay here until you press Send.' : 'Nothing goes to a controller until you press Send.');
+    $('pending-sends-summary').textContent = !total ? (sendsRunning ? 'Sending…' : 'Nothing is waiting to send.') : total + (groups.length + networks.length + remiJobs.length + extras.length ? (total === 1 ? ' item. ' : ' items. ') : total === 1 ? ' change on ' : ' changes on ') + (groups.length + networks.length + remiJobs.length ? '' : rows.length + (rows.length === 1 ? ' camera. ' : ' cameras. ')) + (ui.sendMode === 'Auto send' ? 'New edits send as you make them. Deletes, moves and Master RCP changes stay here until you press Send.' : 'Nothing goes to a controller until you press Send.');
     const all = action('send-all-pending');
     all.textContent = readyCount ? 'Send all (' + readyCount + ')' : 'Send all';
     all.disabled = !readyCount;
-    action('cancel-all-pending').disabled = total === remiJobs.length || !groups.length && !networks.length && rows.every(row => row.camera.jobs || row.camera.deleting);
+    action('cancel-all-pending').disabled = total === remiJobs.length || !groups.length && !networks.length && !extras.some(item => !item.kind.busy(item.group)) && rows.every(row => row.camera.jobs || row.camera.deleting);
   }
   function setPendingSendsOpen(open) {
     if (pendingSendsOpen === open) return;
@@ -982,6 +1003,8 @@
     camera.result = camera.pending ? 'Pending' : 'In sync';
     routeErrors.delete(camera.id);
     if (!pendingLines(camera).length) queuedSends.delete(camera);
+    // A cancelled change no longer waits for its controller, and typing it again later doesn't send it on its own.
+    stopWaiting(camera);
     return unknown;
   }
   // Cancel clears a staged change as one Undo step. Whatever is being sent right now has already gone.
@@ -1009,6 +1032,7 @@
     camera.result = camera.pending ? 'Pending' : 'In sync';
     routeErrors.delete(camera.id);
     queuedSends.delete(camera);
+    stopWaiting(camera);
     recordCameraDrafts(before, rows);
     routeTreeMemo = null;
     renderCameras();
@@ -1027,9 +1051,11 @@
     for (const { camera } of pendingRows()) if (!camera.jobs && !camera.deleting) cancelCamera(camera);
     for (const { id } of remiDraftGroups()) cancelRemiDrafts(id);
     for (const { id } of lanDraftGroups()) cancelLanDrafts(id);
+    for (const kind of extraPendingKinds) kind.cancelAll();
   }
   async function sendAllPending() {
     for (const group of lanDraftGroups()) if (!lanGroupBlocked(group)) await sendLanGroup(group);
+    for (const kind of extraPendingKinds) await kind.sendAll();
     await sendPending(pendingRows().map(item => item.camera));
     for (const group of remiDraftGroups()) if (!remiGroupBlocked(group)) await remiSend(group.id, group.items);
   }
@@ -1039,6 +1065,7 @@
     queuedSends.clear();
     routeErrors.clear();
     routeQueue = Promise.resolve();
+    for (const kind of extraPendingKinds) kind.clear();
     for (const camera of [...cameras]) {
       camera.jobs = 0;
       camera.deleting = false;
@@ -1056,6 +1083,7 @@
         else camera[field] = value;
       }
       delete camera.sentValues;
+      delete camera.waitingFields;
       camera.dirty.clear();
       camera.pending = false;
       camera.result = 'In sync';
@@ -1161,13 +1189,13 @@
       const group = $(name + '-group');
       if (group.querySelector('table[data-camera-device]')) syncCameraDeleteButton(group);
     }
-    if (['devices', 'setup', 'cameras', 'assignment'].includes(tab)) schedulePendingSends();
+    if (['devices', 'setup', 'cameras', 'assignment', 'panel'].includes(tab)) schedulePendingSends();
   };
   const sendCameraItems = sendItems;
-  sendItems = async function(items, kind, deleting = false, fields = null) {
+  sendItems = async function(items, kind, deleting = false, fields = null, waited = false) {
     if (kind === 'camera') items = items.filter(item => !unassigned(item));
     if (!items.length) return;
-    await sendCameraItems(items, kind, deleting, fields);
+    await sendCameraItems(items, kind, deleting, fields, waited);
     if (kind !== 'camera' || deleting) return;
     for (const item of items) pruneSentValues(item);
     // A new camera can't be REMI'd until it exists on its controller.
@@ -1307,6 +1335,7 @@
     const button = event.target.closest('button');
     if (!button) return;
     const data = button.dataset, row = id => cameras.find(camera => camera.id === id);
+    if (extraPendingKinds.some(kind => kind.click?.(button))) return;
     if (data.remiView) { remiByController = data.remiView === 'controllers'; setTab(remiByController ? 'cameras' : 'assignment'); }
     else if (data.action === 'toggle-pending-sends') setPendingSendsOpen(!pendingSendsOpen);
     else if (data.action === 'open-controller-page') void openDevicePage(data.address);

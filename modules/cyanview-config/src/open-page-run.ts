@@ -1,4 +1,7 @@
 import { spawn } from 'node:child_process';
+import { stat } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { object, validIp } from './model.js';
 
 export type PageLauncher = { file: string; args: (url: string) => string[] };
@@ -33,6 +36,29 @@ function launch(launcher: PageLauncher, url: string, signal: AbortSignal) {
     child.once('error', () => finish(new Error('The browser could not be started')));
     child.once('close', code => finish(code === 0 ? undefined : new Error('The browser could not be opened')));
   });
+}
+
+/** Where saved support captures go: Downloads › Cyanview captures, in the home folder of the Mac Hubble runs on. */
+export const captureFolder = () => path.join(os.homedir(), 'Downloads', 'Cyanview captures');
+
+/** Only a file the module saved there can be shown: an absolute path, already in its plain form, inside that folder. */
+export async function revealPath(value: unknown, folder = captureFolder()) {
+  const file = String(object(value).path ?? '');
+  if (!path.isAbsolute(file) || path.normalize(file) !== file || path.dirname(file) !== folder || !/\.(tar\.gz|tgz|tar|gz|zip|txt)$/i.test(file)) throw new Error('Only a saved capture can be shown in Finder');
+  const found = await stat(file).catch(() => null);
+  if (!found?.isFile()) throw new Error('The saved capture is no longer there');
+  return file;
+}
+const revealLaunchers = (platform: NodeJS.Platform = process.platform): PageLauncher[] => platform === 'darwin'
+  ? [{ file: '/usr/bin/open', args: file => ['-R', file] }]
+  : [{ file: 'xdg-open', args: file => [path.dirname(file)] }];
+
+/** Shows a saved capture in Finder, on the computer Hubble runs on. Owned by the declared host helper. */
+export async function runReveal(value: unknown, signal: AbortSignal, launchers = revealLaunchers(), folder = captureFolder()) {
+  const file = await revealPath(value, folder);
+  signal.throwIfAborted();
+  await launch(launchers[0]!, file, signal);
+  return { revealed: file };
 }
 
 /** Opens a controller's own web page in the browser on this computer. Owned by the declared host helper. */

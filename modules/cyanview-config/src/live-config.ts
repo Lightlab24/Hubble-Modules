@@ -36,7 +36,11 @@ export class LiveConfig {
   private observers = new Set<ConfigObserver>();
   constructor(private client: (address: string) => CyanviewClient, private changed: () => void, private options: LiveConfigOptions = {}) {}
   observe(observer: ConfigObserver) { this.observers.add(observer); return () => this.observers.delete(observer); }
-  state() { return { epoch: this.epoch, counts: { ...this.counts } }; }
+  /**
+   * `connected` lists the controllers whose settings socket is open now. A camera send that couldn't reach its
+   * controller waits on the page until that controller is listed here, and goes then.
+   */
+  state() { return { epoch: this.epoch, counts: { ...this.counts }, connected: [...this.watches.values()].filter(watch => watch.client?.connected).map(watch => watch.id) }; }
   setPlan(plan: Plan) {
     if (this.stopped) return;
     const wanted = new Map(plan.devices.filter(device => controlDevice(device) && device.serial && hostsOf(device).length).map(device => [String(device.id), device]));
@@ -97,6 +101,7 @@ export class LiveConfig {
       if (client.serial !== watch.serial) return false;
       watch.client = client;
       this.seen(watch, client.config);
+      this.changed();
       const open = client;
       await new Promise<void>(resolve => {
         const done = () => { stopConfig(); stopDisconnect(); signal.removeEventListener('abort', done); resolve(); };
@@ -107,8 +112,11 @@ export class LiveConfig {
       });
       return true;
     } catch { return false; } finally {
-      if (client && watch.client === client) watch.client = undefined;
+      const was = !!client && watch.client === client;
+      if (was) watch.client = undefined;
       client?.close();
+      // A socket that had answered and is gone takes the controller off the connected list.
+      if (was && !this.stopped && this.watches.get(watch.id) === watch) this.changed();
     }
   }
   private seen(watch: Watch, config: RecordValue) {

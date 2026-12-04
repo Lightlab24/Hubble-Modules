@@ -6,6 +6,7 @@ import type { PlanRepository } from '../repository.js';
 import { commands, commandGroup, cameraCommands, localCommands, feedbackCommands, ndCommands, baseGainCommands, type Command, type CyanViewRcpConnectionDefinition } from './config.js';
 import { ControlSelection, everyControllerMutations, numberedCameras, type SelectionMutation } from './selection.js';
 import { RcpSession, type CyanViewCameraTarget, type CyanViewCameraParameterStep } from './rcp-session.js';
+import type { PanelTopics, PanelWrite } from '../panel-settings/model.js';
 import { RecordingCoordinator } from './recording-coordinator.js';
 import { recordingCheckpoint } from './recording-checkpoint.js';
 import { actionResult, type RecordingTargetResult } from './recording-result.js';
@@ -260,10 +261,31 @@ export class CameraControl {
   state() {
     const { enabled, singleSwitch } = this.selection.value();
     // keys and pressed tell the page's setup tour that a key uses Cyanview and that one has been pressed.
-    const value = { enabled, singleSwitch, controllers: this.controllerStatuses(), cameras: this.cameraStatuses(), cameraChanges: { ...this.cameraChanges }, keys: this.subscriptions.length, pressed: this.pressed };
+    const value = { enabled, singleSwitch, controllers: this.controllerStatuses(), cameras: this.cameraStatuses(), cameraChanges: { ...this.cameraChanges }, keys: this.subscriptions.length, pressed: this.pressed, panelSettings: this.panelSettingsState() };
     const text = JSON.stringify(value);
     if (text !== this.stateText) { this.stateText = text; this.stateSequence += 1; }
     return { ...value, epoch: this.epoch, sequence: this.stateSequence };
+  }
+  /** Each RCP's panel settings as its panel last published them, for the Panel settings tab. */
+  private panelSettingsState() {
+    const panels: Record<string, { reachable: boolean | null; panel: string | null; version: string | null; joystickVersion: string | null; values: Record<string, string> }> = {};
+    for (const [id, session] of this.sessions) {
+      if (this.plan.devices.find(device => device.id === id)?.kind !== 'RCP') continue;
+      const settings = session.panelSettings();
+      panels[id] = { reachable: session.snapshot().reachable, panel: settings?.panel ?? null, version: settings?.version ?? null, joystickVersion: settings?.joystickVersion ?? null, values: { ...(settings?.values ?? {}) } };
+    }
+    return panels;
+  }
+  /** What one RCP's panel published, as the panel settings model reads it, or null while it hasn't. */
+  panelTopics(deviceId: string): PanelTopics | null {
+    const settings = this.sessions.get(deviceId)?.panelSettings();
+    return settings ? { version: settings.version ?? undefined, joystickVersion: settings.joystickVersion ?? undefined, values: { ...settings.values } } : null;
+  }
+  /** Sends panel settings to one RCP, one key at a time, each confirmed by its broker. */
+  async setPanelSettings(deviceId: string, writes: readonly PanelWrite[], signal: AbortSignal) {
+    const session = this.sessions.get(deviceId);
+    if (!session) throw new Error('This RCP isn’t connected');
+    for (const write of writes) await session.setPanelSetting(write.key, write.payload, signal);
   }
   private controllerStatuses() {
     return Object.fromEntries([...this.sessions].map(([id, session]) => [id, session.snapshot().reachable]));

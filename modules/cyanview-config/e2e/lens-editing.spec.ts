@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
+import { press } from './guide-controls.js';
 
 const ui = (page: Page) => page.frameLocator('iframe');
 const use = (row: Locator, axis: string) => row.locator(`[data-lens-axis="${axis}"] [role="checkbox"]`);
@@ -21,7 +22,7 @@ async function choose(frame: FrameLocator, row: Locator, column: string, label: 
 // The count box adds a row at the end; the Add camera menu it replaced also chose the model.
 async function addCamera(frame: FrameLocator, group: Locator, model: string) {
   const rows = group.locator('tbody tr[data-id]'), before = await rows.count();
-  await group.locator('[data-count-step="1"]').click();
+  await press(group.locator('[data-count-step="1"]'));
   await expect(rows).toHaveCount(before + 1);
   const added = rows.last();
   if (!(await cell(added, 'model').innerText()).includes(model)) await choose(frame, added, 'model', model);
@@ -36,7 +37,7 @@ async function sentCamera(page: Page, request: APIRequestContext) {
   await f.locator('[data-device-add]').fill('10.192.1.10');
   await f.locator('[data-device-add]').press('Enter');
   await expect(f.locator('[data-role="device-count"]')).toHaveText('1');
-  await f.locator('[data-tab="assignment"]').click().then(() => f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]').click());
+  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
   await f.getByRole('button', { name: 'Expand all device spreadsheets', exact: true }).click();
   const group = f.locator('[data-controller]'), row = group.locator('tr[data-id]').first();
   await addCamera(f, group, 'Alpha-USB');
@@ -287,7 +288,7 @@ test('values an earlier version made up are gone on load, and ones in use stay',
 
   await page.reload();
   const f = ui(page);
-  await f.locator('[data-tab="assignment"]').click().then(() => f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]').click());
+  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
   await f.getByRole('button', { name: 'Expand Zoom', exact: true }).click();
   await use(row, 'iris').click();
   await expect(use(row, 'iris')).toBeChecked();
@@ -327,12 +328,12 @@ test('a dropdown with a known list opens without waiting for the controller', as
   await expect.poll(() => held.length).toBe(1);
   await page.keyboard.press('Escape');
 
-  // Nothing has listed this lens's connections yet, and a RIO's ports still open at once while the
+  // Nothing has listed this lens's connections yet, and a RIO's Port 1 and Port 2 still open at once while the
   // controller is asked for its own list.
   await cell(row, 'connection').click();
   const opened = Date.now();
   await sheet.press('Enter');
-  await expect(f.getByRole('dialog').getByRole('option', { name: 'RIO-1-10 : 2', exact: true })).toBeVisible();
+  await expect(f.getByRole('dialog').getByRole('option', { name: 'Port 2', exact: true })).toBeVisible();
   expect(Date.now() - opened).toBeLessThan(500);
   await expect(f.getByRole('dialog').getByText('Loading choices…')).toHaveCount(0);
   await expect.poll(() => held.length).toBeGreaterThanOrEqual(2);
@@ -348,7 +349,7 @@ test('a lens picked but not sent yet lists its connections, and one Send sets bo
   await f.locator('[data-device-add]').fill('10.192.1.10');
   await f.locator('[data-device-add]').press('Enter');
   await expect(f.locator('[data-role="device-count"]')).toHaveText('1');
-  await f.locator('[data-tab="assignment"]').click().then(() => f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]').click());
+  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
   await f.getByRole('button', { name: 'Expand all device spreadsheets', exact: true }).click();
   const group = f.locator('[data-controller]'), row = group.locator('tr[data-id]').first();
   // A camera with no lens is on the controller, and nothing has listed its lens connections yet.
@@ -364,13 +365,13 @@ test('a lens picked but not sent yet lists its connections, and one Send sets bo
   const started = Date.now();
   await f.getByRole('grid').press('Enter');
   const dialog = f.getByRole('dialog');
-  for (const port of ['RIO-1-10 : 1', 'RIO-1-10 : 2']) await expect(dialog.getByRole('option', { name: port, exact: true })).toBeVisible();
+  for (const port of ['Port 1', 'Port 2']) await expect(dialog.getByRole('option', { name: port, exact: true })).toBeVisible();
   expect(Date.now() - started).toBeLessThan(500);
   await expect(dialog.getByText('Loading choices…')).toHaveCount(0);
   await page.unroute('**/__rpc');
   await expect(f.locator('[data-role="toast"]')).not.toContainText('different configuration');
-  await dialog.getByRole('option', { name: 'RIO-1-10 : 1', exact: true }).click();
-  await expect(cell(row, 'connection')).toContainText('RIO-1-10 : 1');
+  await dialog.getByRole('option', { name: 'Port 1', exact: true }).click();
+  await expect(cell(row, 'connection')).toContainText('Port 1');
   await group.locator('[data-action="send-controller"]').click();
   await expect(cell(row, 'sync')).toHaveText('Verified');
   const { config } = await (await request.get('/__inspect')).json();

@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type Locator } from '@playwright/test';
+import { press } from './guide-controls.js';
 // Column sections in the Columns dropdown (a Hubble with module-spreadsheet-column-sections-v1, such as
 // CYANVIEW_RENDERER_ASSETS from Hubble 2.3.1-beta.2 + the Columns dropdown redo). Older Hubbles skip.
 const frame = (page: Page) => page.frameLocator('iframe');
@@ -9,7 +10,7 @@ async function open(page: Page, request: APIRequestContext) {
   await request.post('/__reset', { data: { sample: true } });
   await page.goto('/'); const f = frame(page);
   await expect(f.locator('#cyanview-design')).toBeVisible();
-  await f.locator('[data-tab="assignment"]').click().then(() => f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]').click());
+  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
   const group = f.locator('[data-controller="rcp1"]');
   await expect(group.getByRole('button', { name: 'Choose visible columns' })).toBeVisible();
   await expect.poll(async () => (await inspect(request)).planSavePending).toBe(0);
@@ -137,7 +138,7 @@ test('Camera Configuration and the REMI Matrix list their own sections', async (
   await page.screenshot({ path: 'artifacts/cyanview-column-sections-camera-configuration.png' });
   await page.keyboard.press('Escape');
   await f.locator('[data-tab="assignment"]').click();
-  await f.locator('.hc-panel:not([hidden]) [data-remi-view="matrix"]').click();
+  await press(f.locator('.hc-panel:not([hidden]) [data-remi-view="matrix"]'));
   await f.locator('.hc-panel:not([hidden])').getByRole('button', { name: 'Choose visible columns' }).first().click();
   menu = f.getByRole('menu');
   await expect(menu.locator('[data-column-choice^="section:"]')).toHaveCount(3);

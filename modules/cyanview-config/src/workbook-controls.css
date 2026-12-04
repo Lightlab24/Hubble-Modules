@@ -599,6 +599,22 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 #cyanview-design .hc-project-choice b { display: block; color: var(--hc-strong); font-size: 13px; font-weight: 500; }
 #cyanview-design .hc-project-choice span span { color: var(--hc-secondary); font-size: 11.5px; }
 #cyanview-design .hc-project-note { margin: 0; color: var(--hc-secondary); font-size: 11.5px; }
+/* Clear on a controller: what to clear, then what happens to each kind of camera on it (Dec 3, 2026). */
+#cyanview-design .hc-modal.hc-device-clear { width: min(620px, 100%); }
+#cyanview-design .hc-device-clear-what { display: grid; gap: 6px; margin-bottom: 14px; color: var(--hc-secondary); font-size: 11.5px; }
+#cyanview-design .hc-device-clear .hc-project-choice > span > span { display: block; margin-top: 3px; color: var(--hc-secondary); font-size: 12px; line-height: 1.55; }
+#cyanview-design .hc-device-clear .hc-project-choice:has(input:disabled) { cursor: default; opacity: .55; }
+#cyanview-design .hc-device-clear .hc-project-choice input:disabled { cursor: default; }
+#cyanview-design .hc-device-clear-list { display: grid; margin-top: 4px; overflow: hidden; border: 1px solid var(--hc-line); border-radius: 8px; }
+#cyanview-design .hc-device-clear-list > div { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; min-height: 34px; padding: 0 12px; color: var(--hc-text); font-size: 12.5px; }
+#cyanview-design .hc-device-clear-list > div + div { border-top: 1px solid var(--hc-line); }
+#cyanview-design .hc-device-clear-list b { color: var(--hc-strong); font-weight: 500; }
+#cyanview-design .hc-device-clear-go { color: var(--hc-red); font-size: 12px; }
+#cyanview-design .hc-device-clear-stay { color: var(--hc-green); font-size: 12px; }
+#cyanview-design .hc-device-clear-note { margin: 12px 2px 0; color: var(--hc-secondary); font-size: 12px; line-height: 1.6; }
+#cyanview-design .hc-device-clear-note + .hc-device-clear-note { margin-top: 4px; }
+/* The count on the button changes with the choice; its width doesn't, so Cancel beside it never moves. */
+#cyanview-design .hc-device-clear [data-clear-device-confirm] { min-width: 148px; font-variant-numeric: tabular-nums; }
 /* In a narrow window the header has no room for another list, so the picker sits under the title, where the page's
    subtitle was, and the header stays on one line as it did before projects. */
 @media (max-width: 1400px) {
@@ -609,3 +625,32 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
   #cyanview-design .hc-project-control .hc-dropdown { min-width: 0; max-width: 136px; height: 22px; min-height: 0; padding: 0 6px; gap: 4px; border-color: transparent; background: transparent; font-size: 11.5px; color: var(--hc-text); }
   #cyanview-design .hc-project-control .hc-dropdown:hover, #cyanview-design .hc-project-control .hc-dropdown[aria-expanded="true"] { border-color: var(--hc-line); background: var(--hc-hover); }
 }
+
+/* A device that isn't here yet, for the camera it serves (0.5.4, ui-prep-assign.js). */
+/* A list opened inside a dialog opens over it: the veil is 1400. */
+#cyanview-design .hc-dropdown-menu { z-index: 1500; }
+#cyanview-design .hc-modal.hc-blank-add-modal { width: min(600px, 100%); }
+#cyanview-design .hc-blank-add-modal .hc-modal-body { max-height: none; overflow: visible; }
+#cyanview-design .hc-blank-add-modal .hc-project-form { gap: 12px; }
+#cyanview-design .hc-blank-add-modal .hc-project-field { min-width: 0; }
+#cyanview-design .hc-blank-add-modal .hc-input { width: 100%; min-width: 0; box-sizing: border-box; }
+#cyanview-design .hc-blank-add-modal .hc-input[readonly] { color: var(--hc-text); background: transparent; }
+#cyanview-design .hc-blank-add-modal .hc-input.hc-input-bad { border-color: color-mix(in srgb, var(--hc-red) 70%, transparent); }
+#cyanview-design .hc-blank-add-modal .hc-dropdown { width: 100%; height: 34px; font-size: 13px; color: var(--hc-strong); }
+#cyanview-design .hc-blank-add-row { display: grid; grid-template-columns: 112px 1fr 1fr; gap: 12px; }
+/* Each field's message has one line of its own, so a message never moves the fields below it. */
+#cyanview-design .hc-field-line { display: block; height: 15px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; line-height: 15px; color: var(--hc-secondary); }
+#cyanview-design .hc-field-line[data-tone="warn"] { color: var(--hc-amber); }
+#cyanview-design .hc-field-line[data-tone="bad"] { color: var(--hc-red); }
+#cyanview-design .hc-blank-add-note { margin-top: 14px; line-height: 1.6; min-height: 37px; }
+#cyanview-design .hc-box-combo { position: relative; }
+#cyanview-design .hc-box-combo .hc-input { padding-right: 34px; }
+#cyanview-design .hc-box-combo-open { position: absolute; right: 1px; top: 1px; bottom: 1px; width: 32px; display: grid; place-items: center; border: 0; border-radius: 0 6px 6px 0; background: transparent; color: var(--hc-secondary); cursor: pointer; }
+#cyanview-design .hc-box-combo-open:disabled { opacity: .45; cursor: default; }
+#cyanview-design .hc-grid[data-device-sheet] .hc-camera-cell { display: flex; align-items: center; gap: 2px; height: 100%; min-width: 0; }
+#cyanview-design .hc-grid[data-device-sheet] .hc-camera-cell .hc-dropdown.hc-camera-pick { flex: 1 1 auto; min-width: 0; height: 100%; min-height: 0; padding: 0 8px 0 0; gap: 6px; justify-content: space-between; font-size: inherit; cursor: pointer; }
+#cyanview-design .hc-grid[data-device-sheet] .hc-camera-cell .hc-dropdown.hc-camera-pick .hc-dropdown-value { white-space: nowrap; }
+#cyanview-design .hc-grid[data-device-sheet] .hc-camera-cell .hc-clear-cameras { flex: none; margin-left: 0; }
+#cyanview-design .hc-grid[data-device-sheet] td.hc-camera-pick-open { outline: 2px solid var(--hc-focus); outline-offset: -2px; }
+#cyanview-design .hc-grid[data-device-sheet] input[data-blank-expect] { color: var(--hc-secondary); -webkit-text-fill-color: var(--hc-secondary); }
+#cyanview-design .hc-grid[data-camera-device] button.hc-choice-cell[data-later]::after { content: attr(data-later); margin-left: 6px; color: var(--hc-secondary); font-size: 11px; white-space: nowrap; }

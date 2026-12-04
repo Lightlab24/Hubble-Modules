@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator } from '@playwright/test';
+import { choose, press } from './guide-controls.js';
 
 const ui = (page: Page) => page.frameLocator('iframe');
 const sheet = (f: FrameLocator) => f.locator('[data-role="device-sheet"]');
@@ -35,6 +36,17 @@ async function open(page: Page, request: APIRequestContext, data: Record<string,
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   return f;
 }
+// A copy made here through the worker, as these specs make them, is new to the page, so it reads as not set up by
+// Hubble. This makes it one of yours, as Move under Not set up by Hubble would.
+async function makeOurs(page: Page, request: APIRequestContext, device: string, name: string) {
+  const rpc = rpcOf(request), { revision, plan } = await rpc('read-plan');
+  const copy = plan.cameras.find((camera: { device: string; name: string }) => camera.device === device && camera.name === name);
+  expect(copy?.foreign).toBe(true);
+  delete copy.foreign;
+  expect((await rpc('save-plan', { revision, plan })).revision).toBeTruthy();
+  await page.reload();
+  await expect(rows(ui(page)).first()).toBeVisible();
+}
 async function showPending(f: FrameLocator) {
   if (await panel(f).isHidden()) await f.locator('#hc-devices .hc-toolbar [data-action="toggle-pending-sends"]').click();
   await expect(panel(f)).toBeVisible();
@@ -47,7 +59,8 @@ test('Devices is one sheet with a row per controller, and its groups and sort ar
   for (const label of ['Name', 'Type', 'Serial', 'Status', 'Base IP', 'LAN IP settings', 'WAN settings', 'Connected on', 'Cameras', 'Sync']) expect(await head()).toContain(label);
   await expect(row(f, RIO).locator('[data-device-column="base"]')).toHaveText('10.192.1.10');
   await expect(row(f, RIO).locator('[data-device-column="connected"]')).toHaveText('Base');
-  await expect(row(f, RIO).locator('[data-device-column="cameras"] .hc-device-camera-count')).toHaveText('1');
+  // The Cameras column names the one camera a device carries, or counts them (0.5.4).
+  await expect(row(f, RIO).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('1 · Wide');
   // The sheet is the only view: no Sheet/Details switch, no per-device cards and no finder card.
   await expect(f.locator('[data-device-view]')).toHaveCount(0);
   await expect(f.locator('[data-network-controller]')).toHaveCount(0);
@@ -134,7 +147,7 @@ test('an address typed into LAN IP 2 waits in Pending sends, can be cancelled, a
   await cell(f, MASTER, 'lan2').press('Enter');
   await expect(f.locator('[data-role="toast"]')).toContainText('Enter an address such as');
   await expect(cell(f, MASTER, 'lan2')).toHaveValue('');
-  await f.locator('[data-action="send-mode"][data-mode="Auto send"]').click();
+  await press(f.locator('[data-action="send-mode"][data-mode="Auto send"]'));
   await cell(f, MASTER, 'lan2').fill('10.20.101.212/16');
   await cell(f, MASTER, 'lan2').press('Enter');
   await expect(line).toBeVisible();
@@ -426,28 +439,33 @@ test('a device is added by typing its IP in the last row', async ({ page, reques
   expect((await fleet(request)).map(device => device.actions.length)).toEqual([0, 0, 0]);
 });
 
-test('Clear all cameras asks first, then deletes every camera on that controller', async ({ page, request }) => {
+test('Clear all cameras asks first, then All cameras deletes every camera on that controller', async ({ page, request }) => {
   const f = await open(page, request, { direct: true });
   // Jib lives on Master RCP and is also sent on to Downstream RCP.
   const reply = await request.post('/__rpc', { data: { commandId: 'remi-send', value: { receiver: LEAF, items: [{ id: 'direct', kind: 'camera', source: MASTER, key: 'direct', enable: true }] } } });
   expect((await reply.json()).result.results[0].verified).toBe(true);
   await f.locator('[data-action="refresh-all"]').click();
-  await expect(row(f, LEAF).locator('[data-device-column="cameras"] .hc-device-camera-count')).toHaveText('1');
+  await expect(row(f, LEAF).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('1 camera');
+  await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
+  await makeOurs(page, request, LEAF, 'Jib');
   const clear = row(f, LEAF).getByRole('button', { name: 'Clear all cameras on Downstream RCP' });
 
   // A controller that only holds a copy loses the copy, and the camera stays where it lives.
   await expect(clear).toHaveText('Clear all');
   const before = (await fleet(request)).map(device => device.actions.length);
   await clear.click();
-  const dialog = f.getByRole('dialog', { name: 'Clear all cameras on Downstream RCP' });
-  await expect(dialog).toContainText('Deletes all 1 camera configuration from Downstream RCP');
-  await expect(dialog).toContainText('is a copy of a camera set up on another controller');
+  const dialog = f.getByRole('dialog', { name: 'Clear cameras on Downstream RCP' });
+  // Nothing on it was put there outside Hubble, so All cameras is the one that can be chosen.
+  await expect(dialog.getByRole('radio', { name: /^Only cameras not set up by Hubble/ })).toBeDisabled();
+  await expect(dialog.getByRole('radio', { name: /^All cameras, yours too/ })).toBeChecked();
+  await expect(dialog.locator('.hc-device-clear-list')).toContainText('Camera 7’s copy · from Master RCP');
+  await expect(dialog.locator('.hc-device-clear-list')).toContainText('Copy removed · Camera 7 stays on Master RCP');
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect((await fleet(request)).map(device => device.actions.length)).toEqual(before);
   await clear.click();
-  await dialog.getByRole('button', { name: 'Delete 1 camera', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Clear 1 camera', exact: true }).click();
   await expect(f.locator('[data-role="toast"]')).toContainText('All cameras cleared from Downstream RCP');
-  await expect(row(f, LEAF).locator('[data-device-column="cameras"] .hc-device-camera-count')).toHaveText('0');
+  await expect(row(f, LEAF).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('Choose camera');
   let after = await fleet(request);
   expect(names(after[2]!)).toEqual([]);
   expect(names(after[1]!)).toEqual(['Jib']);
@@ -456,11 +474,11 @@ test('Clear all cameras asks first, then deletes every camera on that controller
   const again = await request.post('/__rpc', { data: { commandId: 'remi-send', value: { receiver: LEAF, items: [{ id: 'direct', kind: 'camera', source: MASTER, key: 'direct', enable: true }] } } });
   expect((await again.json()).result.results[0].verified).toBe(true);
   await f.locator('[data-action="refresh-all"]').click();
-  await expect(row(f, LEAF).locator('[data-device-column="cameras"] .hc-device-camera-count')).toHaveText('1');
+  await expect(row(f, LEAF).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('1 camera');
   await row(f, MASTER).getByRole('button', { name: 'Clear all cameras on Master RCP' }).click();
-  const master = f.getByRole('dialog', { name: 'Clear all cameras on Master RCP' });
-  await expect(master).toContainText('also on other RCPs');
-  await master.getByRole('button', { name: 'Delete 1 camera', exact: true }).click();
+  const master = f.getByRole('dialog', { name: 'Clear cameras on Master RCP' });
+  await expect(master).toContainText('With All cameras, Camera 7 also comes off the other RCPs it is on.');
+  await master.getByRole('button', { name: 'Clear 1 camera', exact: true }).click();
   await expect(f.locator('[data-role="toast"]')).toContainText('All cameras cleared from Master RCP');
   after = await fleet(request);
   expect(names(after[1]!)).toEqual([]);
@@ -478,7 +496,7 @@ test('Clear all cameras also clears a copy whose camera can’t be reached, and 
   // An imported camera that no REMI connection on the controller points at any more.
   await request.post('/__simulate', { data: { addCamera: { device: 1, key: 'stray', row: { Number: '9', Name: 'Stray', Model: 'Cyan - Imported' } } } });
   await f.locator('[data-action="refresh-all"]').click();
-  await expect(row(f, MASTER).locator('[data-device-column="cameras"] .hc-device-camera-count')).toHaveText('2');
+  await expect(row(f, MASTER).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('2 cameras');
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   // The RIO the first copy comes from drops off the network.
   const { revision, plan } = await rpc('read-plan');
@@ -487,12 +505,68 @@ test('Clear all cameras also clears a copy whose camera can’t be reached, and 
   await page.reload();
   await expect(rows(f).first()).toBeVisible();
   await row(f, MASTER).getByRole('button', { name: 'Clear all cameras on Master RCP' }).click();
-  await f.getByRole('dialog').getByRole('button', { name: 'Delete 2 cameras', exact: true }).click();
+  await f.getByRole('dialog').getByRole('radio', { name: /^All cameras, yours too/ }).check();
+  await f.getByRole('dialog').getByRole('button', { name: 'Clear 2 cameras', exact: true }).click();
   await expect(f.locator('[data-role="toast"]')).toContainText('All cameras cleared from Master RCP', { timeout: 15000 });
   const after = await fleet(request);
   expect(names(after[1]!)).toEqual([]);
   // The camera itself is untouched on its own controller.
   expect(names(after[0]!)).toEqual(['Wide']);
+});
+
+// Dec 3, 2026: Clear all on a Gateway took the cameras of the project waiting to be sent to it out of Camera
+// Configuration without a word. Clear now asks: only the cameras not set up by Hubble, or all of them, yours too.
+test('Clear asks which cameras go: only the ones not set up by Hubble, or all of them, yours too', async ({ page, request }) => {
+  const f = await open(page, request, { direct: true });
+  const rpc = rpcOf(request);
+  // On Master RCP: Jib, set up by Hubble; a copy of Wide from Stage RIO; and two cameras put there outside Hubble.
+  expect((await rpc('remi-send', { receiver: MASTER, items: [{ id: 'wide', kind: 'camera', source: RIO, key: 'wide', enable: true }] })).results[0].verified).toBe(true);
+  for (const number of ['11', '12']) await request.post('/__simulate', { data: { addCamera: { device: 1, key: 'old' + number, row: { Number: number, Name: 'Old ' + number, Model: 'Sony - Venice-IP', IP: '10.20.20.' + number, Port: '80', Enabled: '1' } } } });
+  await f.locator('[data-action="refresh-all"]').click();
+  await expect(row(f, MASTER).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('4 cameras');
+  await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
+  await makeOurs(page, request, MASTER, 'Wide');
+  // And a camera of yours that is only waiting to be sent to Master RCP.
+  const { revision, plan } = await rpc('read-plan');
+  const jib = plan.cameras.find((camera: { name: string }) => camera.name === 'Jib');
+  const { elementKey, ...settings } = jib;
+  plan.cameras.push({ ...settings, id: 'new-camera-planned', number: '5', name: 'Planned', ip: '10.20.20.5', isNew: true, pending: true, result: 'Pending', dirty: ['number', 'name', 'model', 'ip'], revision: 0 });
+  expect((await rpc('save-plan', { revision, plan })).revision).toBeTruthy();
+  await page.reload();
+  await expect(row(f, MASTER).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('5 cameras');
+
+  await row(f, MASTER).getByRole('button', { name: 'Clear all cameras on Master RCP' }).click();
+  const dialog = f.getByRole('dialog', { name: 'Clear cameras on Master RCP' }), list = dialog.locator('.hc-device-clear-list > div');
+  await expect(dialog.getByRole('radio', { name: /^Only cameras not set up by Hubble/ })).toBeChecked();
+  await expect(list).toHaveText([/2 not set up by Hubble · on Master RCP\s*Deleted from Master RCP/, /Camera 1’s copy · from Stage RIO\s*Stays/, /Cameras 5 and 7 · yours\s*Stays/]);
+  const confirm = dialog.locator('[data-clear-device-confirm]');
+  await expect(confirm).toHaveText('Clear 2 cameras');
+  // Choosing the other moves nothing in the dialog: only the words change.
+  const box = await dialog.boundingBox();
+  await dialog.getByRole('radio', { name: /^All cameras, yours too/ }).check();
+  await expect(confirm).toHaveText('Clear 5 cameras');
+  await expect(list).toHaveText([/Deleted from Master RCP/, /Copy removed · Camera 1 stays on Stage RIO/, /Deleted, and removed from Camera Configuration/]);
+  expect(await dialog.boundingBox()).toEqual(box);
+  await dialog.getByRole('radio', { name: /^Only cameras not set up by Hubble/ }).check();
+  await confirm.click();
+  await expect(f.locator('[data-role="toast"]')).toContainText('The 2 cameras not set up by Hubble are cleared from Master RCP. Yours stay.', { timeout: 15000 });
+  let after = await fleet(request);
+  expect(names(after[1]!).sort()).toEqual(['Jib', 'Wide']);
+  await expect(row(f, MASTER).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('3 cameras');
+  await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
+  expect((await rpc('read-plan')).plan.cameras.map((camera: { name: string }) => camera.name).sort()).toEqual(['Jib', 'Planned', 'Wide', 'Wide']);
+
+  // All cameras, yours too: everything on it goes, and the camera that was only waiting leaves the project.
+  await row(f, MASTER).getByRole('button', { name: 'Clear all cameras on Master RCP' }).click();
+  await expect(dialog.getByRole('radio', { name: /^Only cameras not set up by Hubble/ })).toBeDisabled();
+  await expect(confirm).toHaveText('Clear 3 cameras');
+  await confirm.click();
+  await expect(f.locator('[data-role="toast"]')).toContainText('All cameras cleared from Master RCP', { timeout: 15000 });
+  after = await fleet(request);
+  expect(names(after[1]!)).toEqual([]);
+  expect(names(after[0]!)).toEqual(['Wide']);
+  await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
+  expect((await rpc('read-plan')).plan.cameras.map((camera: { name: string }) => camera.name)).toEqual(['Wide']);
 });
 
 test('finding devices is one line in the toolbar, and a found device lists as a row to add', async ({ page, request }) => {
@@ -508,8 +582,7 @@ test('finding devices is one line in the toolbar, and a found device lists as a 
   await expect(rows(f)).toHaveCount(3);
   await row(f, LEAF).locator('[data-action="remove-device"]').click();
   // A search lists what it finds as rows in the sheet, each with its own Add, and Add all.
-  await f.getByRole('button', { name: 'Network range', exact: true }).click();
-  await f.getByRole('listbox', { name: 'Network range' }).getByRole('option', { name: 'Custom range…', exact: true }).click();
+  await choose(f, 'Network range', 'Custom range…');
   await f.getByRole('textbox', { name: 'Custom CIDR range', exact: true }).fill('10.192.1.30/32');
   await f.getByRole('button', { name: 'Discover', exact: true }).click();
   const found = sheet(f).locator('tr[data-device-found]');

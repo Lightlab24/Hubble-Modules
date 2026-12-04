@@ -70,8 +70,15 @@ export class SimulatedController {
     if (!address || this.answers(String(address))) return;
     for (const [socket, reached] of this.reachedBy) if (reached === address) socket.terminate();
   }
+  /** Off the network, as a RIO that is switched off or not plugged in yet: nothing answers at any of its addresses. */
+  unreachable = false;
+  /** Takes the controller off the network, which drops the sockets already open on it, or puts it back. */
+  setReachable(reachable: boolean) {
+    this.unreachable = !reachable;
+    if (!reachable) for (const socket of this.sockets) socket.terminate();
+  }
   /** Whether one of this controller's addresses is this one. */
-  answers(address: string | null) { return Object.values(object(this.config.IP)).some(row => object(row).IP === address); }
+  answers(address: string | null) { return !this.unreachable && Object.values(object(this.config.IP)).some(row => object(row).IP === address); }
   /** A new settings socket from the module, at one of this controller's addresses. */
   accept(ws: PeerSocket, path: string, address: string | null, origin: string) {
     this.sockets.add(ws); this.opened++; this.reachedBy.set(ws, address);

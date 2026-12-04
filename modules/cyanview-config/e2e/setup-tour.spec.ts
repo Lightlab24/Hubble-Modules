@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type Locator } from '@playwright/test';
+import { choose, chosen } from './guide-controls.js';
 
 // The setup tour walks the page in setup order: each stop rings one part and points at it with its
 // name, and a panel fixed at the bottom says what it is for and what to do there, with Next always in
@@ -38,8 +39,7 @@ async function ringsAround(page: Page, box: () => Promise<{ x: number; y: number
 const around = (target: Locator) => () => target.boundingBox();
 async function findRig(page: Page) {
   const f = ui(page);
-  await f.getByRole('button', { name: 'Network range', exact: true }).click();
-  await f.getByRole('listbox', { name: 'Network range' }).getByRole('option', { name: '10.192.0.0/16', exact: true }).click();
+  await choose(f, 'Network range', '10.192.0.0/16');
   await f.getByRole('button', { name: 'Discover', exact: true }).click();
   await f.locator('[data-action="add-all-found"]').click();
   await expect(f.locator('[data-role="device-count"]')).toHaveText('3');
@@ -60,7 +60,7 @@ test('starts by itself on a new setup, and Next walks the page in setup order wi
   await expect(card(page).locator('.cv-tour-todo')).toHaveText('What to do: Pick your network, press Discover, then Add them to Devices.');
   // The network list, the discovery method and Discover are rung together.
   await ringsAround(page, async () => {
-    const [a, b] = await Promise.all([f.getByRole('button', { name: 'Network range', exact: true }).boundingBox(), f.getByRole('button', { name: 'Discover', exact: true }).boundingBox()]);
+    const [a, b] = await Promise.all([f.getByRole('combobox', { name: 'Network range', exact: true }).boundingBox(), f.getByRole('button', { name: 'Discover', exact: true }).boundingBox()]);
     return a && b ? { x: a.x, y: Math.min(a.y, b.y), width: b.x + b.width - a.x, height: Math.max(a.y + a.height, b.y + b.height) - Math.min(a.y, b.y) } : null;
   });
   // The arrow keys move through the stops while the panel has focus.
@@ -221,13 +221,13 @@ test('the tour stops at setting up ahead, the Master RCP, Auto add and Source ty
   const f = ui(page);
   await goTo(page, 2);
   await expect(title(page)).toHaveText('Not here yet');
-  await expect(card(page).locator('.cv-tour-what')).toContainText('type its IP on that row, or press Discover and pick Use as beside Add');
-  await ringsAround(page, around(f.getByRole('button', { name: 'Add a device that isn’t here yet', exact: true })));
+  await expect(card(page).locator('.cv-tour-what')).toContainText('Type its box’s IP on that row whenever you know it: it takes the row over once it answers there. Or press Discover and pick Use as beside Add.');
+  await ringsAround(page, around(f.getByRole('combobox', { name: 'Add a device that isn’t here yet', exact: true })));
   await goTo(page, 7);
   await expect(title(page)).toHaveText('Master RCP');
   await expect(card(page).locator('.cv-tour-step-title')).toHaveText('Name your controllers');
   await expect(card(page).locator('.cv-tour-what')).toContainText('A key whose Cyanview Controller is Master RCP goes to it');
-  await ringsAround(page, around(f.getByRole('button', { name: 'Master RCP', exact: true })));
+  await ringsAround(page, around(f.getByRole('combobox', { name: 'Master RCP', exact: true })));
   await goTo(page, 8);
   await expect(title(page)).toHaveText('Auto add cameras to master');
   await expect(tag(page)).toHaveText('Auto add');
@@ -416,8 +416,7 @@ test('the page stays usable under the tour, which keeps still for reduced motion
   await expect(f.locator('.cv-tour-lead')).toHaveCSS('animation-name', 'none');
   await expect(card(page)).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   // The rung control works through the tour, and the tour stays where it was.
-  await f.getByRole('button', { name: 'Network range', exact: true }).click();
-  await f.getByRole('listbox', { name: 'Network range' }).getByRole('option', { name: '10.192.0.0/16', exact: true }).click();
-  await expect(f.getByRole('button', { name: 'Network range', exact: true })).toContainText('10.192.0.0/16');
+  await choose(f, 'Network range', '10.192.0.0/16');
+  await expect(chosen(f.getByRole('combobox', { name: 'Network range', exact: true }))).toHaveText('10.192.0.0/16');
   await expect(title(page)).toHaveText('Discover');
 });

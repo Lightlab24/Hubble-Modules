@@ -22,6 +22,10 @@
     // row. A camera already on a controller keeps a changed lens, since None then takes its lens off.
     if(!row.lens||row.lens==='None'){dirty.delete('lensPort');if(!row.elementKey)dirty.delete('lens');}
     const restored={...row,deleting:false,dirty,revision:Number(row.revision||0),jobs:0};
+    // Earlier versions kept a RIO's own lens port as RIO-90-153 : 1, which reads Port 1 now (lens-connection.ts).
+    const serial=device(row.device)?.serial;
+    if(serial&&row.lensPort)restored.lensPort=lensConnectionShown(serial,row.lensPort);
+    if(serial&&row.sentValues&&typeof row.sentValues.lensPort==='string')restored.sentValues={...row.sentValues,lensPort:lensConnectionShown(serial,row.sentValues.lensPort)};
     if(row.lens!==undefined&&!Array.isArray(row.enabledLensAxes)){
       restored.enabledLensAxes=[...new Set([...dirty].map(lensAxisForField).filter(Boolean))];
     }
@@ -89,6 +93,8 @@
     }
     const rows=new Map();
     for(const camera of cameras){camera.online=cameraConnection(camera,device(camera.device));rows.set(camera.id,camera);}
+    // A camera send that waited for its controller goes once that controller's settings socket is open (ui-send-workflows.js).
+    sendWhenConnected();
     root.querySelectorAll('td[data-column="control"]').forEach(cell=>{
       const camera=rows.get(cell.dataset.camera);if(!camera)return;
       const markup=status(camera.online);if(cell.innerHTML!==markup)cell.innerHTML=markup;
@@ -172,6 +178,7 @@
     if(values.cameraControl)applyCameraControlState(values.cameraControl);
     if(moduleBridge.preview)return;
     noticeConfigChanges(values.configChanges);
+    noticeHeldConnections(values.configChanges);
     applyCameraEnabledJobs(values.cameraEnabledJobs);
     syncConnections();
     syncSummary();

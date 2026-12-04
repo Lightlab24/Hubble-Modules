@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
+import { press } from './guide-controls.js';
 
 // One part of the page in a window of its own (Nov 27, 2026). Right-click Cyanview in Hubble's sidebar, and Open in
 // its own window › offers Devices, Camera Configuration, REMI Matrix, Firmware and Defaults. Hubble opens the page
@@ -47,7 +48,7 @@ async function rename(page: Page, f: FrameLocator, row: string, text: string) {
   await editor.press('Enter');
 }
 async function byController(f: FrameLocator) {
-  await f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]').click();
+  await press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]'));
   await expect(group(f, 'rcp1').getByRole('button', { name: 'Choose visible columns' })).toBeVisible();
 }
 /** Where a box is drawn in the page, in the page's own pixels. */
@@ -66,7 +67,9 @@ test('each part opens alone in its window, under the header, with no tabs and no
     await expect(shownPanels(f)).toHaveAttribute('id', part.panel);
     // The tab the window shows is the part's own, as the hidden tab strip would name it.
     await expect(f.locator('.hc-tabs [aria-selected="true"]')).toContainText(part.title);
-    await expect(f.locator('.hc-module-header [data-action="refresh-all"]')).toBeVisible();
+    // Refresh all is in the part's toolbar strip, where it reads the controllers; Defaults reads none.
+    if (part.view === 'defaults') await expect(f.locator('[data-action="refresh-all"]')).toBeHidden();
+    else await expect(shownPanels(f).locator('.cv-strip [data-action="refresh-all"]')).toBeVisible();
     await expect(f.locator('.cv-setup-tour-toggle')).toBeHidden();
     await expect(f.locator('.cv-part-gone')).toBeHidden();
     // The part fills the room the tabs had, down to the footer.
@@ -188,7 +191,7 @@ test('a plan saved before 0.1.112 keeps the whole page where it was when a part 
   await byController(first);
   await rename(page, first, 'cam2', 'Saved 2');
   await expect.poll(async () => (await savedPlan(request))?.cameras.find((camera: { id: string }) => camera.id === 'cam2')?.name).toBe('Saved 2');
-  await first.locator('.hc-panel:not([hidden]) [data-remi-view="matrix"]').click();
+  await press(first.locator('.hc-panel:not([hidden]) [data-remi-view="matrix"]'));
   await first.locator('[data-tab="devices"]').click();
   await expect.poll(async () => (await savedView(request))?.tab).toBe('devices');
   await settled(request);

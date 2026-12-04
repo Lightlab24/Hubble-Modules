@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type FrameLocator, type Page } from '@playwright/test';
+import { press } from './guide-controls.js';
 
 // Every managed controller keeps a settings socket open, so a change made in Cyanview's own page shows up here with nothing pressed.
 const simulate = (request: APIRequestContext, data: Record<string, unknown>) => request.post('/__simulate', { data });
@@ -9,7 +10,7 @@ async function openFleet(page: Page, request: APIRequestContext) {
   await page.goto('/');
   const ui = page.frameLocator('iframe');
   await expect(ui.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
-  await ui.locator('[data-tab="assignment"]').click().then(() => ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]').click());
+  await ui.locator('[data-tab="assignment"]').click().then(() => press(ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
   const rio = ui.locator('[data-controller="CY-RIO-1-10"]');
   if (!await rio.locator('input[data-field="name"]').isVisible()) await rio.locator('[data-action="toggle-controller"]').click();
   await expect(rio.locator('input[data-field="name"]')).toHaveValue('Wide');

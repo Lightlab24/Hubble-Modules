@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
+import { press } from './guide-controls.js';
 
 // Nov 23, 2026: a LAN IP change left RCPs with two LAN1 addresses and the sheet listed one of them; a third
 // address had no column at all; nothing could take an address off a device; and RCPs brought in while Setup mode
@@ -233,7 +234,7 @@ test('Setup mode clears an RCP’s addresses even when one of its cameras can’
     await request.post('/__simulate', { data: { editIp: { device: 1, rows: { leftover: blank, wan: { ...realWan, IP: '10.30.1.5', mask: '16', Gateway: '10.30.0.1' } } } } });
   });
   await request.post('/__simulate', { data: { refuseCameraDeletes: { device: 1 } } });
-  await f.locator('[data-action="setup-mode"][data-mode="on"]').click();
+  await press(f.locator('[data-action="setup-mode"][data-mode="on"]'));
   await f.locator('[data-action="review-setup-clear"]').click();
   const dialog = f.locator('.hc-setup-review');
   await expect(dialog.locator('.hc-setup-review-item').filter({ hasText: 'Master RCP' })).toContainText('LAN: deletes 10.20.101.201/16 and 1 blank entry');
@@ -260,8 +261,8 @@ test('while Setup mode is on nothing joins the list by itself, and each RCP adde
   const f = ui(page);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await expect(rows(f)).toHaveCount(2);
-  await f.locator('[data-action="setup-mode"][data-mode="on"]').click();
-  await expect(f.locator('[data-role="setup-band"]')).toContainText('Nothing joins the list by itself while this is on');
+  await press(f.locator('[data-action="setup-mode"][data-mode="on"]'));
+  await expect(f.locator('[data-role="setup-band"]')).toContainText('Your own cameras stay in Camera Configuration');
 
   const add = sheet(f).locator('[data-device-add]');
   await add.click();
@@ -285,7 +286,7 @@ test('while Setup mode is on nothing joins the list by itself, and each RCP adde
   await expect(row(f, CART)).toHaveCount(0);
 
   // With Setup mode off, a read finds the last one again and adds it as it is.
-  await f.locator('[data-action="setup-mode"][data-mode="off"]').click();
+  await press(f.locator('[data-action="setup-mode"][data-mode="off"]'));
   await f.locator('[data-action="refresh-all"]').click();
   await expect(row(f, CART)).toHaveCount(1, { timeout: 15000 });
   expect(addresses((await fleet(request))[4]!)).toEqual(['10.192.1.50', '10.20.101.204']);

@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
+import { chosen, press } from './guide-controls.js';
 
 // Master RCP as a camera's Source, cameras added to the master automatically, and what a new master takes over.
 // The preview's rig: a RIO named Stage RIO with camera Wide, and two RCPs named Master RCP and Downstream RCP.
@@ -8,7 +9,7 @@ const matrix = (f: FrameLocator) => f.locator('[data-controller="__all-cameras__
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
 const named = (scope: Locator, name: string) => scope.locator('tbody tr[data-id]:has(input[data-field="name"][value="' + name + '"])');
 const cell = (r: Locator, column: string) => r.locator('[data-column="' + column + '"]');
-const picker = (f: FrameLocator) => f.getByRole('button', { name: 'Master RCP', exact: true });
+const picker = (f: FrameLocator) => f.getByRole('combobox', { name: 'Master RCP', exact: true });
 const auto = (f: FrameLocator) => f.getByRole('checkbox', { name: 'Auto add cameras to master' });
 const panel = (f: FrameLocator) => f.locator('[data-role="pending-sends"]');
 const pendingCount = (f: FrameLocator) => f.locator('.hc-panel:not([hidden]) [data-pending-sends-count]');
@@ -27,8 +28,7 @@ async function open(page: Page, request: APIRequestContext, data: Record<string,
   return f;
 }
 async function pickMaster(f: FrameLocator, name: string) {
-  await picker(f).click();
-  await f.getByRole('listbox', { name: 'Master RCP' }).getByRole('option', { name, exact: true }).click();
+  await picker(f).selectOption({ label: name });
 }
 async function showSetup(f: FrameLocator) {
   await f.locator('[data-tab="setup"]').click();
@@ -36,7 +36,7 @@ async function showSetup(f: FrameLocator) {
 }
 async function showMatrix(f: FrameLocator) {
   await f.locator('[data-tab="assignment"]').click();
-  await f.locator('.hc-panel:not([hidden]) [data-remi-view="matrix"]').click();
+  await press(f.locator('.hc-panel:not([hidden]) [data-remi-view="matrix"]'));
   await expect(matrix(f).locator('[role="checkbox"]').first()).toBeVisible();
 }
 async function choose(f: FrameLocator, r: Locator, column: string, label: string) {
@@ -47,7 +47,7 @@ async function choose(f: FrameLocator, r: Locator, column: string, label: string
 // A new camera with no controller, from the count box on Camera Configuration. Returns its row.
 async function addCamera(f: FrameLocator) {
   const rows = setup(f).locator('tbody tr[data-id]'), before = await rows.count();
-  await setup(f).locator('[data-count-step="1"]').click();
+  await press(setup(f).locator('[data-count-step="1"]'));
   await expect(rows).toHaveCount(before + 1);
   const added = setup(f).locator('tbody tr[data-id="' + await rows.last().getAttribute('data-id') + '"]');
   if (!(await cell(added, 'model').innerText()).includes('Venice-IP')) await choose(f, added, 'model', 'Venice-IP');
@@ -162,17 +162,17 @@ test('changing the master asks first and says what moves; Cancel changes nothing
   await expect(dialog).toContainText('1 camera that is sent on to the master is sent on to Master RCP instead.');
   await expect(dialog).toContainText('wait in Pending sends until you press Send');
   // Until it is answered nothing has changed, and Cancel leaves it that way.
-  await expect(picker(f)).toHaveText('Downstream RCP');
+  await expect(chosen(picker(f))).toHaveText('Downstream RCP');
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(picker(f)).toHaveText('Downstream RCP');
+  await expect(chosen(picker(f))).toHaveText('Downstream RCP');
   await expect(cell(named(setup(f), name), 'source')).toHaveText('Master RCP · Downstream RCP');
   expect((await savedPlan(request)).master).toEqual({ id: SECOND, autoAdd: true });
   // Change master: the picker and the cells follow at once, and the controllers only once it is sent.
   await pickMaster(f, 'Master RCP');
   await dialog.getByRole('button', { name: 'Change master', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(picker(f)).toHaveText('Master RCP');
+  await expect(chosen(picker(f))).toHaveText('Master RCP');
   await expect(cell(named(setup(f), name), 'source')).toHaveText('Master RCP · Master RCP');
   await expect.poll(async () => (await savedPlan(request)).master).toEqual({ id: FIRST, autoAdd: true });
   expect(await camerasOn(request, SECOND)).toEqual([name, 'Wide'].sort());

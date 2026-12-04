@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type Locator } from '@playwright/test';
+import { press } from './guide-controls.js';
 const frame = (page: Page) => page.frameLocator('iframe');
 const inspect = async (request: APIRequestContext) => (await request.get('/__inspect')).json();
 async function read(request: APIRequestContext) { return (await (await request.post('/__rpc', { data: { commandId: 'read-plan' } })).json()).result; }
@@ -7,7 +8,7 @@ async function open(page: Page, request: APIRequestContext) {
   await request.post('/__reset', { data: { sample: true } });
   await page.goto('/'); const f = frame(page);
   await expect(f.locator('#cyanview-design')).toBeVisible();
-  await f.locator('[data-tab="assignment"]').click().then(() => f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]').click());
+  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
   const group = f.locator('[data-controller="rcp1"]');
   await expect(group.getByRole('button', { name: 'Choose visible columns' })).toBeVisible();
   await expect.poll(async () => (await inspect(request)).planSavePending).toBe(0);

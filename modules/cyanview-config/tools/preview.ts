@@ -1,9 +1,10 @@
 // Module-owned SDK fixture. Every device connection is redirected to a loopback simulator.
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { createConnection, type Socket } from 'node:net';
 import path from 'node:path';
+import { tmpdir } from 'node:os';
 import { FakeController, FakeRemiFleet, fixture } from '../test/helpers.js';
 import { broker, closeBrokers } from '../test/control-broker.js';
 import { CyanviewClient } from '../src/transport.js';
@@ -60,7 +61,7 @@ function changeFeedbackDefaults(changes: any[]) {
   return { added };
 }
 // The addresses the page asked to open in a browser. The preview opens nothing.
-let openedPages: string[] = [], openPageError = '';
+let openedPages: string[] = [], openPageError = '', revealedFiles: string[] = [];
 // How long a live read's answer is held back after it is worked out, as when the page hears back late.
 let liveReadDelayMs = 0;
 // Controllers switched off: their settings sockets fail and their MQTT broker stops answering.
@@ -81,6 +82,8 @@ const rendererState = () => {
 // A spec about Defaults asks for the ones a new workspace starts with.
 const emptyDefaults = { devices: { RCP: { name: '', lan: '', mask: '' }, RIO: { name: '', lan: '', mask: '' }, Gateway: { name: '', lan: '', mask: '' } }, camera: { name: '', ip: '', login: 'admin', rioNumber: false } };
 async function reset(sample: boolean, remi = false, gateway = false, direct = false, extra = false, live = false, wan = false, reachAll = false, simulated = false, tour = false, defaults = false) {
+  // Each test starts with no support capture downloaded, so a file's name is the one the unit gave it.
+  await rm(path.join(tmpdir(), 'cyanview-preview-captures'), { recursive: true, force: true });
   statePaused = false;
   pingDelayMs = 0;
   releaseControlWrites?.(); releaseControlWrites = undefined;
@@ -129,6 +132,9 @@ async function reset(sample: boolean, remi = false, gateway = false, direct = fa
     // Short enough for specs. Hubble itself holds a camera off for a second and waits up to six for it to come back online.
     cameraEnabled: { holdMs: 300, onlineWaitMs: 400 },
     openPage: async address => { if (openPageError) throw new Error(openPageError); openedPages.push(address); },
+    // Support captures the preview downloads go to a folder of its own, and Show in Finder only notes the file.
+    capture: { folder: () => path.join(tmpdir(), 'cyanview-preview-captures') },
+    revealFile: async file => { revealedFiles.push(file); },
     control: { cameraSettleMs: 400, session: (definition, changed) => new RcpSession(definition, changed, true, () => {
       // Nothing listens on port 9, so a switched-off controller's broker refuses the connection.
       const socket = createConnection({ host: '127.0.0.1', port: switchedOff.has(definition.connectionId) ? 9 : mqtt.port }), open = mqttSockets.get(definition.connectionId) ?? new Set<Socket>();
@@ -178,7 +184,7 @@ let port; window.addEventListener('message', event => {
   const frame=document.querySelector('iframe');if(event.source!==frame.contentWindow||event.data?.type!=='hubble.module.frontend.ready.v1')return;
   port?.close();const channel=new MessageChannel();port=channel.port1;
   port.onmessage=async event=>{const message=event.data;try{const response=await fetch('/__rpc',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(message)});const value=await response.json();port.postMessage(value.error?{type:'error',id:message.id,message:value.error}:{type:'result',id:message.id,value:value.result});}catch{port.postMessage({type:'error',id:message.id,message:'Preview bridge disconnected'});}};
-  port.start();frame.contentWindow.postMessage({type:'hubble.module.frontend.connect.v1',id:event.data.id,window:{view:new URLSearchParams(location.search).get('view'),canOpen:true},features:new URLSearchParams(location.search).has('feedback')?['module-feedback-defaults-v1']:[]},'*',[channel.port2]);
+  port.start();frame.contentWindow.postMessage({type:'hubble.module.frontend.connect.v1',id:event.data.id,window:{view:new URLSearchParams(location.search).get('view'),canOpen:true},features:[...(new URLSearchParams(location.search).has('feedback')?['module-feedback-defaults-v1']:[]),...(new URLSearchParams(location.search).has('nocontrols')?[]:['module-controls-v1','module-controls-inline-v1','module-sliders-v1','module-page-toast-undo-v1'])]},'*',[channel.port2]);
 });
 setInterval(async()=>{if(!port)return;try{const response=await fetch('/__state');port.postMessage({type:'state',value:await response.json()});}catch{}},200);
 let feedbackText='';setInterval(async()=>{if(!port||!new URLSearchParams(location.search).has('feedback'))return;try{const text=await(await fetch('/__feedback-defaults')).text();if(text!==feedbackText){feedbackText=text;port.postMessage({type:'feedback-defaults',value:JSON.parse(text)});}}catch{}},200);
@@ -230,12 +236,14 @@ const server = createServer(async (request, response) => {
         if (input.failPlanWrite) session.failNextWrite(session.repository.root);
         if (input.releasePlanWrites) { releasePlanWrites?.(); releasePlanWrites = undefined; }
         if (input.closeController) await controller.close();
-        // Switches one simulated controller off or back on, as when a RIO loses power.
-        if (input.power && fleet) {
-          const target = controllers[Number(input.power.device) || 0]!, id = String(target.config.Product.Serial);
-          if (input.power.on) switchedOff.delete(id); else switchedOff.add(id);
-          fleet.power(target, !!input.power.on);
-          if (!input.power.on) for (const socket of mqttSockets.get(id) ?? []) socket.destroy();
+        // Switches one simulated controller off or back on, as when a RIO loses power. `unreachable` does the same to
+        // the first one, the RIO, with or without other controllers: its settings socket and its MQTT link stop answering.
+        const power = input.power ?? (typeof input.unreachable === 'boolean' ? { device: 0, on: !input.unreachable } : null);
+        if (power) {
+          const target = controllers[Number(power.device) || 0]!, id = String(target.config.Product.Serial);
+          if (power.on) switchedOff.delete(id); else switchedOff.add(id);
+          if (fleet) fleet.power(target, !!power.on); else target.setReachable(!!power.on);
+          if (!power.on) for (const socket of mqttSockets.get(id) ?? []) socket.destroy();
         }
         // One simulated controller refuses to delete its cameras, or goes back to deleting them.
         if (input.refuseCameraDeletes) controllers[Number(input.refuseCameraDeletes.device) || 0]!.refuseCameraDeletes = input.refuseCameraDeletes.on !== false;
@@ -292,8 +300,14 @@ const server = createServer(async (request, response) => {
       send(rendererState()); return;
     }
     if (url.pathname === '/__feedback-defaults') { send(feedbackDefaultsValue()); return; }
-    if (url.pathname === '/__inspect') { send({ feedbackDefaults, feedbackEdits, planSaves, planSavePending, windowRequests, pageViewWrites, openedPages, opened: controllers.map(device => device.opened), openSockets: controllers.map(device => device.sockets.size), mqttConnections: mqtt.connections, actions: controller.actions, heldReplies: controller.heldActionReplies.length, config: controller.config, records: [...session.records], traces: session.traces, states: session.states.slice(-1), fleet:controllers.map(device=>({config:device.config,actions:device.actions})) }); return; }
+    if (url.pathname === '/__inspect') { send({ revealedFiles, feedbackDefaults, feedbackEdits, planSaves, planSavePending, windowRequests, pageViewWrites, openedPages, opened: controllers.map(device => device.opened), openSockets: controllers.map(device => device.sockets.size), mqttConnections: mqtt.connections, actions: controller.actions, heldReplies: controller.heldActionReplies.length, config: controller.config, records: [...session.records], traces: session.traces, states: session.states.slice(-1), fleet:controllers.map(device=>({config:device.config,actions:device.actions})) }); return; }
     if (url.pathname === '/') { response.writeHead(200, { 'Content-Type': 'text/html' }); response.end(html); return; }
+    // Hubble's theme and its controls and slider runtimes, from the same renderer build as the spreadsheet runtime, as HubDash serves them.
+    const hubbleAsset = /^\/api\/module-controls\/(theme-v1\.css|controls-v1\.js|slider-v1\.js)$/.exec(url.pathname);
+    if (hubbleAsset && process.env.CYANVIEW_RENDERER_ASSETS) {
+      const body = await readFile(path.join(process.env.CYANVIEW_RENDERER_ASSETS, 'module-' + hubbleAsset[1]!), 'utf8').catch(() => null);
+      if (body !== null) { response.writeHead(200, { 'Content-Type': hubbleAsset[1]!.endsWith('.css') ? 'text/css' : 'text/javascript', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' }); response.end(body); return; }
+    }
     if (url.pathname === runtimePath) {
       response.writeHead(200, { 'Content-Type': 'text/javascript', 'Access-Control-Allow-Origin': '*' });
       response.end(spreadsheetRuntime);

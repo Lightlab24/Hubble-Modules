@@ -11,7 +11,8 @@ import { cameraChoiceKey, isCameraChoiceField, type CameraChoice } from './choic
 import type { ControlOptions } from './control/service.js';
 import type { CameraEnabledOptions } from './camera-enabled.js';
 import { LiveConfig, type ConfigObserver, type LiveConfigOptions } from './live-config.js';
-import type { OpenDevicePage } from './open-page.js';
+import type { OpenDevicePage, RevealFile } from './open-page.js';
+import type { CaptureServiceOptions } from './support-capture/service.js';
 
 export type ServiceOptions = { client?: ClientFactory; reachable?: (address: string, signal: AbortSignal) => Promise<boolean>; discovery?: DiscoveryOptions; neighbors?: (signal: AbortSignal) => Promise<string[]>; control?: ControlOptions;
   /** Each managed controller's held settings socket. False holds none, for tests that count sockets. */
@@ -22,7 +23,11 @@ export type ServiceOptions = { client?: ClientFactory; reachable?: (address: str
   /** How long a watched controller with no held socket may take to answer a look for REMI copies. */
   lookReachMs?: number;
   /** Opens a controller's own web page. Tests record the address and open nothing. */
-  openPage?: OpenDevicePage };
+  openPage?: OpenDevicePage;
+  /** Shows a saved support capture in Finder. Tests record the path and open nothing. */
+  revealFile?: RevealFile;
+  /** How a unit's support capture is reached and where its download is saved. */
+  capture?: CaptureServiceOptions };
 export { baseFromSerial };
 const safeDevice = (device: RecordValue) => Object.fromEntries(['id', 'serial', 'name', 'kind', 'base', 'alias', 'address', 'online', 'lastSeen', 'addresses', 'capacity'].filter(key => device[key] !== undefined).map(key => [key, device[key]]));
 export class CyanviewService {

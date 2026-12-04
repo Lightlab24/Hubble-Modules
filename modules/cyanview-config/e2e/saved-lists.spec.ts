@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
+import { press } from './guide-controls.js';
 
 const ui = (page: Page) => page.frameLocator('iframe');
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
@@ -44,10 +45,9 @@ async function showDefaults(f: FrameLocator) {
 async function addLogin(f: FrameLocator, model: string, password: string, username?: string) {
   await logins(f).getByRole('button', { name: 'Add a camera model' }).click();
   const index = await logins(f).locator('tbody tr[data-defaults-type]').count();
-  const pick = logins(f).getByRole('button', { name: 'Camera model ' + index, exact: true });
+  const pick = logins(f).getByRole('combobox', { name: 'Camera model ' + index, exact: true });
   await expect(pick).toBeFocused();
-  await pick.click();
-  await f.getByRole('listbox', { name: 'Camera model ' + index }).getByRole('option', { name: model, exact: true }).click();
+  await pick.selectOption({ label: model });
   if (username !== undefined) await logins(f).getByRole('textbox', { name: 'Username for ' + model }).fill(username);
   const box = logins(f).getByRole('textbox', { name: 'Password for ' + model });
   await box.fill(password);
@@ -62,10 +62,8 @@ test('Camera logins fill a new camera and a model change, in plain text, and the
   await addLogin(f, 'Venice-IP', 'venice1', 'operator');
   // The models already used aren't offered again.
   await logins(f).getByRole('button', { name: 'Add a camera model' }).click();
-  await logins(f).getByRole('button', { name: 'Camera model 3', exact: true }).click();
-  const third = f.getByRole('listbox', { name: 'Camera model 3' });
-  await expect(third.getByRole('option', { name: 'Burano', exact: true })).toHaveCount(0);
-  await third.press('Escape');
+  const third = logins(f).getByRole('combobox', { name: 'Camera model 3', exact: true });
+  await expect(third.locator('option', { hasText: /^Burano$/ })).toHaveCount(0);
   await logins(f).getByRole('button', { name: 'Remove the row for row 3' }).click();
   await expect(logins(f).locator('tbody tr[data-defaults-type]')).toHaveCount(2);
   // Passwords show as typed.
@@ -76,7 +74,7 @@ test('Camera logins fill a new camera and a model change, in plain text, and the
 
   // A new row takes the last camera's model, Venice-IP, and its login.
   const rows = setup(f).locator('tbody tr[data-id]'), before = await rows.count();
-  await setup(f).locator('[data-count-step="1"]').click();
+  await press(setup(f).locator('[data-count-step="1"]'));
   await expect(rows).toHaveCount(before + 1);
   const name = await cell(rows.last(), 'name').locator('input').inputValue(), added = named(setup(f), name);
   await expect(cell(added, 'login').locator('input')).toHaveValue('operator');
@@ -163,9 +161,7 @@ test('every added device is saved by serial with no name, and Discover lists sav
   expect((await call('read-plan')).plan.savedDevices.every((row: any) => !('name' in row))).toBe(true);
 
   // 10.20.0.0/16 holds none of the saved devices' factory addresses.
-  const range = f.locator('[data-role="scan-bar"] button.hc-dropdown').first();
-  await range.click();
-  await f.locator('.hc-dropdown-menu').getByRole('option', { name: '10.20.0.0/16' }).click();
+  await f.locator('[data-role="scan-range"]').selectOption('10.20.0.0/16');
   await f.locator('[data-role="scan-bar"] [data-action="scan"]').click();
   await expect(f.locator('[data-role="scan-label"]')).toContainText('Discovery complete');
   const order = await sheet(f).locator('tr.hc-device-found').evaluateAll(list => list.map(row => (row as HTMLElement).dataset.deviceSaved ?? 'sweep'));
@@ -201,9 +197,7 @@ test('Saved devices says Checking the moment Discover is pressed, and the sheet 
   await settled(request);
   // The search's reply is held, so what shows comes from the page alone.
   await request.post('/__simulate', { data: { pauseState: true } });
-  const range = f.locator('[data-role="scan-bar"] button.hc-dropdown').first();
-  await range.click();
-  await f.locator('.hc-dropdown-menu').getByRole('option', { name: '10.192.0.0/16' }).click();
+  await f.locator('[data-role="scan-range"]').selectOption('10.192.0.0/16');
   await f.locator('[data-role="scan-bar"] [data-action="scan"]').click();
   await f.getByRole('button', { name: /^Saved devices/ }).click();
   // Saved devices says so; the sheet lists it only once it answers.
