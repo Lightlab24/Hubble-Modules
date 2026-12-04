@@ -10,6 +10,8 @@
   // One row per camera model: { model, type, ip, login, password }, saved as the plan's cameraLogins.
   let cameraTypes = [];
   let defaultsPanel = null, lastDevicePattern = '';
+  // The cameras listed by Rename cameras to this pattern, and the last rename, which Undo takes back.
+  let cameraRenames = [], cameraRenamesDone = null;
   // Cameras whose number was typed. Choosing a RIO as their Source leaves that number alone.
   const typedCameraNumbers = new Set();
   const defaultsText = value => String(value ?? '').slice(0, 160);
@@ -295,6 +297,8 @@
     const ip = addressPatternProblem(defaults.camera.ip);
     if (ip) camerasFound.push({ key: 'camera:ip', text: 'Camera IP: ' + ip });
     if (defaults.camera.name && !/%number%/i.test(defaults.camera.name)) camerasFound.push({ key: 'camera:name', text: 'Camera name has no %number%, so cameras get the same name', warning: true });
+    // An empty name box looks like one with nothing to do, but it names cameras Camera 1, Camera 2 (Dec 4, 2026).
+    if (!defaults.camera.name && cameraTypes.some(row => row.type)) camerasFound.push({ key: 'camera:name', text: 'Camera name is empty, so cameras are named Camera 1, Camera 2 and so on, and no model’s %type% is used', warning: true });
     cameraTypes.forEach((row, index) => { const problem = noCameraIp(row.ip) || usbCamera(row.model) ? '' : addressPatternProblem(row.ip); if (problem) camerasFound.push({ key: 'type:' + index + ':ip', text: (row.model || 'Row ' + (index + 1)) + ' camera IP: ' + problem }); });
     return { devices: devicesFound, cameras: camerasFound };
   }
@@ -321,7 +325,8 @@
         '<td>' + defaultsInput(key('password'), row.password, 'Password for ' + named, { mono: false, disabled: usb }) + '</td>' +
         '<td class="hc-defaults-remove"><button type="button" class="hc-row-remove-button" data-action="remove-camera-type" data-index="' + index + '" aria-label="Remove the row for ' + esc(named) + '" title="Remove this row. Cameras already set up keep their names, addresses and logins.">' + icon('trash-2') + '</button></td></tr>';
     }).join('');
-    const field = (key, value, label, under, options = {}) => '<label class="hc-defaults-field"><span>' + esc(label) + '</span>' + defaultsInput(key, value, label, options) + '<span class="hc-defaults-under">' + under + '</span></label>';
+    const field = (key, value, label, under, options = {}, after = '') => '<label class="hc-defaults-field"><span>' + esc(label) + '</span>' + defaultsInput(key, value, label, options) + '<span class="hc-defaults-under">' + under + '</span>' + after + '</label>';
+    const renameButton = '<span class="hc-defaults-under"><button type="button" class="hc-defaults-chip hc-defaults-rename" data-action="review-camera-renames">Rename cameras to this pattern…</button></span>';
     return '<div class="hc-toolbar"><div class="hc-toolbar-title"><h3>Defaults</h3><span>Names and addresses for new devices and cameras</span></div></div>' +
       '<div class="hc-defaults">' +
       '<p class="hc-defaults-intro">Type a wildcard between % signs, or click a <b>+</b> button to put one where the cursor is. ' + code('%number%') + ' is the device or camera number, and ' + code('%type%') + ' is the camera type. ' +
@@ -332,15 +337,16 @@
       '<div class="hc-defaults-chips"><span>Insert into the box you’re in:</span>' + chip('%number%') + '</div>' + problemLine(problems.devices, 'defaults-device-problems') + '</section>' +
       '<section class="hc-defaults-section" aria-labelledby="hc-defaults-cameras"><div class="hc-defaults-heading"><h4 id="hc-defaults-cameras">Cameras</h4><span>A model without a row below uses its own model name for %type%. Type None in a model’s Camera IP or Username when its cameras have none.</span></div>' +
       '<div class="hc-defaults-fields">' +
-      field('camera:name', defaults.camera.name, 'Camera name', chip('%number%', 'camera:name') + chip('%type%', 'camera:name'), { placeholder: 'Camera %number%', pattern: true }) +
+      field('camera:name', defaults.camera.name, 'Camera name', chip('%number%', 'camera:name') + chip('%type%', 'camera:name'), { placeholder: 'Empty: Camera 1, 2, 3…', pattern: true }, renameButton) +
       field('camera:ip', defaults.camera.ip, 'Camera IP', chip('%number%', 'camera:ip'), { placeholder: 'No default', pattern: true, problem: problemFor(problems.cameras, 'camera:ip') }) +
       field('camera:login', defaults.camera.login, 'Username', 'Used when a model’s row has none', { mono: false }) +
       '<label class="hc-defaults-check"><input type="checkbox" data-defaults-field="camera:rioNumber"' + (defaults.camera.rioNumber ? ' checked' : '') + '>A camera added to a RIO takes the RIO’s number</label></div>' +
+      cameraRenamesDoneLine() +
       '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid hc-defaults-table" data-defaults-table="types"><colgroup><col style="width:220px"><col style="width:150px"><col><col style="width:160px"><col style="width:160px"><col style="width:44px"></colgroup><thead><tr><th scope="col">Camera model</th><th scope="col">%type%</th><th scope="col">Camera IP</th><th scope="col">Username</th><th scope="col">Password</th><th scope="col"><span class="hc-visually-hidden">Remove</span></th></tr></thead><tbody>' +
       (typeRows || '<tr><td colspan="6" class="hc-muted hc-defaults-empty">No camera models yet. Add one to give it a type, an address or a login.</td></tr>') + '</tbody></table></div></div>' +
       '<div class="hc-defaults-actions"><button type="button" class="hc-button" data-action="add-camera-type"' + (cameraTypes.length >= 128 ? ' disabled' : '') + '>' + icon('plus') + 'Add a camera model</button><span class="hc-muted">Usernames and passwords show as typed.</span></div>' +
       problemLine(problems.cameras, 'defaults-camera-problems') + '</section></div>' +
-      '<div class="hc-panel-foot"><span>Saved and exported with the workspace</span><span class="hc-caption">Changing a default leaves the devices and cameras you already have as they are</span></div>';
+      '<div class="hc-panel-foot"><span>Saved and exported with the workspace</span><span class="hc-caption">Changing a default leaves the devices and cameras you already have as they are. Rename cameras to this pattern puts the cameras you have on it.</span></div>';
   }
   function renderDefaults() {
     if (!defaultsPanel) return;
@@ -458,10 +464,134 @@
         cameraTypes.splice(Number(button.dataset.index), 1);
         renderDefaults();
         remember();
-      }
+      } else if (button.dataset.action === 'review-camera-renames') reviewCameraRenames();
+      else if (button.dataset.action === 'undo-camera-renames') undoCameraRenames();
     });
     renderDefaults();
   }
+  // ----- Putting the cameras you have on the pattern -----
+  // Asked for Dec 4, 2026: "there's no way to default them right? how do we do that". A pattern only names new
+  // cameras, so Rename cameras to this pattern lists every camera whose name it would change, each ticked, and
+  // renames the ticked ones as typed name edits: they wait in Pending sends, or go at once in Auto send. A REMI
+  // copy takes its name from the camera it copies, and a camera Hubble didn't set up is left alone until it is
+  // moved in, so neither is listed. A camera with no Source yet is renamed on the page, with nothing to send.
+  const renameCount = count => count + ' camera' + (count === 1 ? '' : 's');
+  function cameraRenameCandidates() {
+    const order = new Map(orderedDevices().map((d, index) => [d.id, index])), left = { remi: 0, outside: 0 }, list = [];
+    for (const camera of cameras) {
+      if (camera.leftBehind || camera.deleting) continue;
+      if (importedCamera(camera)) { left.remi++; continue; }
+      if (camera.foreign) { left.outside++; continue; }
+      const number = Number(camera.number);
+      if (!Number.isInteger(number) || number < 1 || number > highestNumber) continue;
+      const from = String(camera.name ?? ''), to = cameraDefaultName(camera.model, number);
+      if (to && to !== from) list.push({ camera, from, to, number, ticked: true });
+    }
+    const place = camera => order.get(camera.device) ?? order.size;
+    list.sort((a, b) => place(a.camera) - place(b.camera) || a.number - b.number);
+    return { list, left };
+  }
+  function cameraRenameWhere(camera) {
+    if (device(camera.device)) return device(camera.device).name;
+    const blank = camera.device === '' ? cameraBlankDevice(camera) : null;
+    return blank ? blank.name + ' (not here yet)' : 'No Source yet';
+  }
+  function reviewCameraRenames() {
+    const { list, left } = cameraRenameCandidates(), pattern = defaults.camera.name, auto = ui.sendMode === 'Auto send';
+    cameraRenames = list;
+    const lines = list.map((item, index) => '<label><input type="checkbox" data-camera-rename="' + index + '" checked aria-label="' + esc('Rename ' + (item.from || 'camera ' + item.number) + ' on ' + cameraRenameWhere(item.camera) + ' to ' + item.to) + '">' +
+      '<span class="hc-rename-where">' + esc(cameraRenameWhere(item.camera)) + ' · ' + item.number + '</span>' +
+      '<span class="hc-diff hc-rename-names"><span class="hc-before">' + esc(item.from || 'No name') + '</span>' + icon('arrow-right') + '<span class="hc-after">' + esc(item.to) + '</span></span></label>').join('');
+    const notes = [];
+    if (!pattern) notes.push('<b>The Camera name box is empty</b>, so cameras are named Camera and their number, and no model’s %type% is used. To use it, close this, type a pattern such as ' + code('%type% %number%') + ' in Camera name and press Enter, then come back here.');
+    if (list.length) notes.push(auto ? 'Send mode is <b>Auto send</b>, so the new names are sent to their controllers when you rename.' : 'The new names wait in <b>Pending sends</b> until you press Send.');
+    const away = list.filter(item => !device(item.camera.device)).length;
+    if (away) notes.push((away === 1 ? 'A camera that isn’t on a controller yet is' : away + ' cameras that aren’t on a controller yet are') + ' renamed here, with nothing to send.');
+    if (left.remi) notes.push((left.remi === 1 ? 'A REMI copy isn’t listed: it takes' : left.remi + ' REMI copies aren’t listed: each takes') + ' its name from the camera it copies.');
+    if (left.outside) notes.push((left.outside === 1 ? 'A camera' : left.outside + ' cameras') + ' not set up by Hubble ' + (left.outside === 1 ? 'isn’t' : 'aren’t') + ' listed until moved in on Camera Configuration.');
+    const title = 'Rename cameras to ' + (pattern || 'Camera %number%') + '?';
+    $('modal-layer').innerHTML = '<section class="hc-modal hc-takeover-review hc-rename-review" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><div class="hc-modal-head"><div><h3>' + esc(title) + '</h3><p>' +
+      (list.length ? renameCount(list.length) + ' would get a new name. Untick any to leave as ' + (list.length === 1 ? 'it is.' : 'they are.') : 'Every camera already has the name this pattern gives it.') + '</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
+      '<div class="hc-modal-body">' + (list.length ? '<label class="hc-rename-all"><input type="checkbox" data-camera-rename-all checked>All ' + list.length + '</label><div class="hc-rename-list">' + lines + '</div>' : '') +
+      notes.map(note => '<p class="hc-takeover-note">' + note + '</p>').join('') + '</div>' +
+      '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">' + (list.length ? 'Cancel' : 'Close') + '</button>' + (list.length ? '<button class="hc-primary" data-action="confirm-camera-renames">Rename ' + renameCount(list.length) + '</button>' : '') + '</div></section>';
+    $('modal-layer').hidden = false;
+    icons();
+    ($('modal-layer').querySelector('[data-action="confirm-camera-renames"]') ?? $('modal-layer').querySelector('.hc-modal-foot [data-action="close-modal"]'))?.focus();
+  }
+  function syncCameraRenameTicks() {
+    const layer = $('modal-layer'), ticked = cameraRenames.filter(item => item.ticked).length, all = layer.querySelector('[data-camera-rename-all]');
+    if (all) { all.checked = ticked === cameraRenames.length; all.indeterminate = ticked > 0 && ticked < cameraRenames.length; }
+    const button = layer.querySelector('[data-action="confirm-camera-renames"]');
+    if (button) { button.disabled = !ticked; button.textContent = 'Rename ' + renameCount(ticked); }
+  }
+  root.addEventListener('change', event => {
+    const box = event.target;
+    if (!box?.closest?.('.hc-rename-review')) return;
+    if (box.hasAttribute('data-camera-rename-all')) {
+      for (const item of cameraRenames) item.ticked = box.checked;
+      for (const input of $('modal-layer').querySelectorAll('[data-camera-rename]')) input.checked = box.checked;
+    } else if (box.dataset.cameraRename !== undefined) {
+      const item = cameraRenames[Number(box.dataset.cameraRename)];
+      if (item) item.ticked = box.checked;
+    }
+    syncCameraRenameTicks();
+  });
+  function confirmCameraRenames() {
+    // A camera renamed or deleted while the review was open keeps what it has now.
+    const chosen = cameraRenames.filter(item => item.ticked && cameras.includes(item.camera) && !item.camera.deleting && String(item.camera.name ?? '') === item.from);
+    cameraRenames = [];
+    $('modal-layer').hidden = true;
+    if (!chosen.length) return;
+    const auto = ui.sendMode === 'Auto send';
+    const entries = chosen.map(({ camera, from, to }) => ({ camera, from, to, wasPending: camera.dirty.has('name'), result: camera.result }));
+    // The same path as names typed into the sheet: staged, kept for the sheet's undo, and sent in Auto send.
+    applyCameraGridEdits(entries.map(({ camera, to }) => ({ rowId: camera.id, columnId: 'name', value: to })), new Map(entries.map(({ camera }) => [camera.id, camera])));
+    const renamed = entries.filter(entry => entry.camera.name === entry.to);
+    cameraRenamesDone = renamed.length ? { entries: renamed, auto } : null;
+    renderDefaults();
+    defaultsPanel?.querySelector('[data-action="undo-camera-renames"]')?.focus({ preventScroll: true });
+    toast(renameCount(renamed.length) + ' renamed' + (auto ? ' · sending' : ' · waiting in Pending sends'));
+  }
+  function cameraRenamesDoneLine() {
+    const done = cameraRenamesDone;
+    if (!done) return '';
+    return '<p class="hc-defaults-renamed" data-role="camera-renames-done" role="status">' + esc(renameCount(done.entries.length) + ' renamed. ' + (done.auto ? 'Auto send sends the new names, and any it can’t send wait in Pending sends.' : 'The new names wait in Pending sends.')) +
+      ' <button type="button" class="hc-defaults-chip hc-defaults-rename" data-action="undo-camera-renames">Undo</button></p>';
+  }
+  function undoCameraRenames() {
+    const done = cameraRenamesDone;
+    cameraRenamesDone = null;
+    if (!done) return;
+    const changed = [], busy = [], unsent = [], sent = [];
+    for (const entry of done.entries) {
+      const { camera } = entry;
+      if (!cameras.includes(camera) || camera.deleting || String(camera.name ?? '') !== entry.to) changed.push(entry);
+      else if (camera.jobs) busy.push(entry);
+      else (camera.dirty.has('name') ? unsent : sent).push(entry);
+    }
+    // A new name not sent yet is taken back, so nothing of it is left in Pending sends.
+    for (const { camera, from, wasPending, result } of unsent) {
+      camera.name = from;
+      if (!wasPending) { camera.dirty.delete('name'); if (camera.sentValues) delete camera.sentValues.name; stopWaiting(camera, ['name']); }
+      camera.pending = !!camera.isNew || camera.dirty.size > 0;
+      camera.result = camera.pending ? 'Pending' : result;
+      camera.revision++;
+    }
+    if (unsent.length) { renderCameras(); remember(); }
+    // A name its controller has already taken goes back the way it went: as a name edit, sent at once in Auto send.
+    if (sent.length) applyCameraGridEdits(sent.map(({ camera, from }) => ({ rowId: camera.id, columnId: 'name', value: from })), new Map(sent.map(({ camera }) => [camera.id, camera])));
+    renderDefaults();
+    const back = unsent.length + sent.length, notes = [];
+    if (changed.length) notes.push(renameCount(changed.length) + ' changed since, so ' + (changed.length === 1 ? 'it keeps its' : 'they keep their') + ' name');
+    if (busy.length) notes.push(renameCount(busy.length) + ' still sending, so ' + (busy.length === 1 ? 'it keeps its' : 'they keep their') + ' new name');
+    toast([back ? renameCount(back) + ' back to ' + (back === 1 ? 'its old name' : 'their old names') : 'No camera was renamed back', ...notes].join(' · '));
+  }
+  root.addEventListener('click', event => {
+    const button = event.target.closest?.('button[data-action="confirm-camera-renames"]');
+    if (button && !button.disabled) confirmCameraRenames();
+  });
+
   root.addEventListener('click', event => { if (event.target.closest?.('[data-action="open-defaults"]')) showDefaults(); });
   // The tab goes after Firmware.
   const initializeFirmwareBeforeDefaults = initializeFirmwareTab;
