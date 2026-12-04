@@ -183,7 +183,7 @@ export async function buildUiAdapter() {
     "import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js';",
     "import { confirm as hubbleConfirm, mountMeter as hubbleMeter, mountSegmented as hubbleSegmented, mountStepper as hubbleStepper, mountSwitch as hubbleSwitch, showToast as hubbleToast } from '@hubble/module-sdk/controls';",
     "import { mountSlider as hubbleSlider } from '@hubble/module-sdk/slider-controls';",
-    "import { SECTIONS as PANEL_SECTIONS, SETTINGS as PANEL_SETTINGS, SETTING_BY_ID as PANEL_SETTING_BY_ID, choicesFor as panelChoicesFor, copyPlan as panelCopyPlan, encodeValue as panelEncodeValue, firmwareFamily as panelFirmwareFamily, readSetting as panelReadSetting } from './panel-settings/model.js';",
+    "import { SECTIONS as PANEL_SECTIONS, SETTINGS as PANEL_SETTINGS, SETTING_BY_ID as PANEL_SETTING_BY_ID, choicesFor as panelChoicesFor, copyPlan as panelCopyPlan, encodeValue as panelEncodeValue, firmwareFamily as panelFirmwareFamily, readSetting as panelReadSetting, unreportedKey as panelUnreportedKey } from './panel-settings/model.js';",
     "import { stopReasonText as captureStopReasonText } from './support-capture/protocol.js';",
   ].join('\n');
   await writeFile(path.join(root, 'src/ui-controller.js'), imports + '\n' + source);

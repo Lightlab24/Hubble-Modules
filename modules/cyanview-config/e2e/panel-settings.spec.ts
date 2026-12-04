@@ -29,6 +29,10 @@ test('every RCP’s panel settings show side by side, named as the panel names t
   await expect(f.locator('[data-role="panel-rcp-count"]')).toHaveText('2');
   await expect(cell(f, '__firmware', 'CY-RCP-1-20')).toHaveText('26.11.1rc1');
   await expect(cell(f, '__firmware', 'CY-RCP-1-30')).toHaveText('26.11.1rc4');
+  // CyanOS is a row of its own: the panel's own software doesn't follow it.
+  await expect(cell(f, '__cyanos', 'CY-RCP-1-20')).toHaveText('26.11.1rc1');
+  await expect(cell(f, '__cyanos', 'CY-RCP-1-30')).toHaveText('26.11.1rc4');
+  await expect(f.locator('tr[data-panel-row="__firmware"] .cv-panel-label-text')).toHaveText('Panel software');
   await expect(f.locator('tr[data-panel-row="dual_assignables"] .cv-panel-label-text')).toHaveText('Display all assignables buttons');
   await expect(cell(f, 'button_7', 'CY-RCP-1-20')).toHaveText('Filters');
   // Code 147 is Iris Joystick on 26.11.1rc4, and the rc1 panel's 64 is Shutter.
@@ -172,6 +176,71 @@ test('in Manual, a dragged level waits in Pending sends, and RCPs in rows drag t
   await expect.poll(() => sent).toEqual([{ deviceId: 'CY-RCP-1-30', edits: [{ id: 'lcd_brightness', value: level }] }]);
   await expect(lcd).not.toHaveClass(/hc-changed/);
   await expect(lcd.locator('.hubble-slider-value')).toHaveText(String(level));
+  expect(errors).toEqual([]);
+});
+
+// RCP 1 on Dec 4, 2026: 26.11.1rc4 went on from the Firmware tab, and the RCP came back with its settings started
+// afresh, its panel software on 26.11.1rc3. The page went on showing settings the panel no longer had, read CyanOS's
+// version as the panel's, and couldn't change the encoders, buttons or camlock the panel hadn't reported again.
+test('an RCP whose settings start afresh shows only what it reports, tells CyanOS apart, and takes the rest when chosen', async ({ page, request }) => {
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  const sent: { deviceId: string; edits: { id: string; value: unknown }[] }[] = [];
+  page.on('request', item => { const body = item.postData(); if (body?.includes('"panel-settings-send"')) sent.push(JSON.parse(body).value); });
+  const simulate = (data: object) => request.post('/__simulate', { data });
+  // Master RCP restarts as a firmware install restarts it: its broker drops the link and answers again a moment later.
+  const restart = async (panel: object) => {
+    await simulate({ mqttControls: panel, power: { device: 1, on: false } });
+    await simulate({ power: { device: 1, on: true } });
+  };
+  await request.post('/__reset', { data: { sample: false, remi: true } });
+  await restart({ panelSettings: { 'rcp/encoders': '5 7 8 12', 'rcp/assignables': '0 0 0 0 0 62 61 64 120 7 145', 'rcp/dual_assignables': '1', 'rcp/lcd_brightness': '40', 'ij/camlock': '1' }, panelVersion: '26.11.1rc1', osVersion: 'CyanOS 26.11.1rc1' });
+  await page.goto('/'); const f = ui(page);
+  await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
+  await f.locator('[data-tab="panel"]').click();
+  const rcp = 'CY-RCP-1-20';
+  await expect(cell(f, '__firmware', rcp)).toHaveText('26.11.1rc1', { timeout: 10000 });
+  await expect(cell(f, '__cyanos', rcp)).toHaveText('26.11.1rc1');
+  await expect(cell(f, 'encoder_4', rcp)).toHaveText('CONTRAST');
+  await expect(cell(f, 'dual_assignables', rcp).locator('[role="checkbox"]')).toHaveAttribute('aria-checked', 'true');
+  // 26.11.1rc4 goes on, and the panel's settings start afresh.
+  await restart({ panelSettings: { 'rcp/lcd_brightness': '100', 'rcp/btn_pass_brightness': '42', 'rcp/oled_brightness': '29', 'ij/js_shaft_capa': 'iris', 'ij/js_shaft_mode': 'relative' }, panelVersion: '26.11.1rc3', osVersion: 'CyanOS 26.11.1rc4' });
+  await expect(cell(f, '__cyanos', rcp)).toHaveText('26.11.1rc4', { timeout: 10000 });
+  await expect(cell(f, '__firmware', rcp)).toHaveText('26.11.1rc3');
+  // Nothing the panel no longer has is shown: Display all assignables is back to its factory Off, and the encoders,
+  // buttons and camlock, whose factory values aren't known, say so and can still be chosen.
+  await expect(cell(f, 'dual_assignables', rcp).locator('[role="checkbox"]')).toHaveAttribute('aria-checked', 'false');
+  await expect(cell(f, 'lcd_brightness', rcp).locator('.hubble-slider-value')).toHaveText('100');
+  for (const setting of ['encoder_4', 'button_6', 'lock_pwr', 'camlock']) {
+    await expect(cell(f, setting, rcp)).toHaveText('Not reported');
+    await expect(cell(f, setting, rcp)).not.toHaveAttribute('aria-readonly', 'true');
+  }
+  await press(f.locator('[data-action="send-mode"][data-mode="Auto send"]'));
+  const choose = async (setting: string, option: string) => {
+    await cell(f, setting, rcp).click();
+    await page.keyboard.press('Enter');
+    await f.getByRole('listbox').getByRole('option', { name: option, exact: true }).click();
+  };
+  // Camlock holds one value, so it goes at once.
+  await choose('camlock', 'On');
+  await expect.poll(() => sent).toEqual([{ deviceId: rcp, edits: [{ id: 'camlock', value: true }] }]);
+  await expect(cell(f, 'camlock', rcp).locator('[role="checkbox"]')).toHaveAttribute('aria-checked', 'true');
+  await expect(cell(f, 'camlock', rcp)).not.toHaveClass(/hc-changed/);
+  // The four encoders are one setting on the panel: they wait until all four are chosen, then go together.
+  await choose('encoder_1', 'ND');
+  await expect(cell(f, 'encoder_1', rcp)).toHaveText('ND');
+  await expect(cell(f, 'encoder_1', rcp)).toHaveClass(/hc-changed/);
+  await f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  await expect(f.locator('[data-pending-panel-line="encoder_1"] .hc-pending-status')).toHaveText('The panel hasn’t reported its encoders. Choose all 4 to send them · 3 more to choose');
+  await expect(f.locator('[data-pending-panel-line="encoder_1"] .hc-pending-change')).toHaveText('Not reported → ND');
+  await choose('encoder_2', 'TINT');
+  await choose('encoder_3', 'SHUTTER');
+  expect(sent).toHaveLength(1);
+  await choose('encoder_4', 'Not assigned');
+  await expect.poll(() => sent.at(-1)).toEqual({ deviceId: rcp, edits: [{ id: 'encoder_1', value: 'nd' }, { id: 'encoder_2', value: 'tint' }, { id: 'encoder_3', value: 'shutter' }, { id: 'encoder_4', value: 'none' }] });
+  for (const [setting, label] of [['encoder_1', 'ND'], ['encoder_2', 'TINT'], ['encoder_3', 'SHUTTER'], ['encoder_4', 'Not assigned']]) {
+    await expect(cell(f, setting, rcp)).toHaveText(label);
+    await expect(cell(f, setting, rcp)).not.toHaveClass(/hc-changed/);
+  }
   expect(errors).toEqual([]);
 });
 

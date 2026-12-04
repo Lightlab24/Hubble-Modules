@@ -179,13 +179,30 @@ export interface PanelWrite { key: string; payload: string }
 export interface PanelEdit { id: string; value: string | boolean | number }
 
 /**
+ * A key that holds several values (the four encoders, the eleven buttons) the panel hasn't reported, as after a
+ * firmware install starts its settings afresh: how many settings make it up, and what to say until all are chosen.
+ * Its factory values aren't known, so it can only be written whole. Null for a key the panel has reported, or one
+ * that holds a single value.
+ */
+export function unreportedKey(def: SettingDef, topics: PanelTopics): { count: number; message: string } | null {
+  if (def.index === undefined || def.length === undefined) return null;
+  const current = topics.values[def.key] ?? def.factory;
+  if (current !== null && current !== undefined && parts(current).length === def.length) return null;
+  const message = def.key === 'rcp/encoders' ? 'The panel hasn’t reported its encoders. Choose all 4 to send them'
+    : def.key === 'rcp/assignables' ? 'The panel hasn’t reported its buttons. Choose all 10 and LOCK/PWR to send them'
+    : 'The panel hasn’t reported this setting. Choose every part of it to send it';
+  return { count: def.length, message };
+}
+
+/**
  * The writes a batch of edits needs on one panel. Edits to one key (the four encoders, the eleven
  * buttons, white and black sensitivity) become one payload, built from what the panel holds now,
- * so a write never changes a position nobody asked about. An edit the panel can't take is
+ * so a write never changes a position nobody asked about. A key the panel hasn't reported is
+ * written only when the batch sets every position of it. An edit the panel can't take is
  * returned with its reason and sends nothing.
  */
 export function planWrites(topics: PanelTopics, edits: readonly PanelEdit[]): { writes: PanelWrite[]; refused: { id: string; error: string }[] } {
-  const byKey = new Map<string, string[] | string>(), refused: { id: string; error: string }[] = [];
+  const byKey = new Map<string, (string | null)[] | string>(), editsOf = new Map<string, string[]>(), refused: { id: string; error: string }[] = [];
   for (const edit of edits) {
     const def = SETTING_BY_ID.get(edit.id);
     if (!def) { refused.push({ id: edit.id, error: 'Unknown setting' }); continue; }
@@ -194,15 +211,17 @@ export function planWrites(topics: PanelTopics, edits: readonly PanelEdit[]): { 
     if (def.index === undefined) { byKey.set(def.key, encoded.raw); continue; }
     let positions = byKey.get(def.key);
     if (!Array.isArray(positions)) {
-      const current = topics.values[def.key] ?? def.factory;
-      if (current === null || current === undefined || parts(current).length !== def.length) {
-        refused.push({ id: edit.id, error: 'The panel hasn’t reported its ' + (def.key === 'rcp/encoders' ? 'encoders' : def.key === 'rcp/assignables' ? 'buttons' : 'sensitivity') + ' yet' });
-        continue;
-      }
-      positions = parts(current);
+      positions = unreportedKey(def, topics) ? Array.from({ length: def.length! }, () => null) : parts((topics.values[def.key] ?? def.factory)!);
       byKey.set(def.key, positions);
     }
     positions[def.index] = encoded.raw;
+    editsOf.set(def.key, [...(editsOf.get(def.key) ?? []), edit.id]);
+  }
+  for (const [key, positions] of byKey) {
+    if (!Array.isArray(positions) || positions.every(part => part !== null)) continue;
+    const message = unreportedKey(SETTINGS.find(def => def.key === key)!, topics)!.message;
+    for (const id of editsOf.get(key) ?? []) refused.push({ id, error: message });
+    byKey.delete(key);
   }
   const writes = [...byKey].map(([key, payload]) => ({ key, payload: Array.isArray(payload) ? payload.join(' ') : payload }))
     .filter(write => (topics.values[write.key] ?? null) !== write.payload);

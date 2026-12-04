@@ -73,6 +73,8 @@ const FILTERS = [
   "+/+/ij/status/persist/#",
   "+/+/rcp/status/volatile/version/soft",
   "+/+/ij/status/volatile/version/soft",
+  // The unit's CyanOS, which the panel's own software version doesn't follow.
+  "+/+/system/status/volatile/OSVersion",
 ] as const;
 const MAX_PACKET_BYTES = 262_144;
 const MAX_ENTITIES = 1_024;
@@ -113,8 +115,11 @@ interface PanelSettings {
 export interface PanelSettingsSnapshot {
   readonly panel: string;
   readonly values: Readonly<Record<string, string>>;
+  /** The panel's own software (`rcp/status/volatile/version/soft`), which isn't CyanOS's version: rc4 runs panel software rc3. */
   readonly version: string | null;
   readonly joystickVersion: string | null;
+  /** The unit's CyanOS, as `<host>/<host>/system/status/volatile/OSVersion` gives it (`CyanOS 26.11.1rc4`). */
+  readonly osVersion: string | null;
 }
 interface PendingCommand {
   readonly resolve: () => void;
@@ -137,6 +142,8 @@ export class RcpSession {
   #discovery: ReturnType<typeof setTimeout> | undefined;
   #panels = new Map<string, Panel>();
   #settings = new Map<string, PanelSettings>();
+  /** Each unit's CyanOS, by its host: `<host>/<host>/system/status/volatile/OSVersion`. */
+  #systems = new Map<string, string>();
   #cameras = new Map<string, number>();
   #feedback = new Map<string, CyanViewCameraObservation>();
   #sequence = 0;
@@ -608,6 +615,10 @@ export class RcpSession {
       )
         throw new Error("connection refused");
       this.#connected = true;
+      // A panel keeps its settings as retained topics on its own broker, and a firmware install can start them afresh.
+      // What it held before this connection is forgotten, so a setting it no longer publishes isn't shown, or written on.
+      this.#settings.clear();
+      this.#systems.clear();
       this.#socket?.write(
         packet(
           0x82,
@@ -818,6 +829,13 @@ export class RcpSession {
   /** Keeps a panel setting or firmware version the panel published. True when the topic was one. */
   private panelSettingTopic(topic: string, payload: string): boolean {
     const segments = topic.split("/");
+    if (segments.length === 6 && segments[2] === "system" && segments.slice(3).join("/") === "status/volatile/OSVersion") {
+      if (segments[0] !== segments[1] || (!this.#systems.has(segments[0]!) && this.#systems.size >= 32)) return true;
+      if (payload === "") this.#systems.delete(segments[0]!); else this.#systems.set(segments[0]!, payload.slice(0, 64));
+      this.#lastEventAt = new Date().toISOString();
+      this.changed();
+      return true;
+    }
     if (segments.length < 6 || (segments[2] !== "rcp" && segments[2] !== "ij") || segments[3] !== "status") return false;
     const rest = segments.slice(2).join("/");
     const version = rest === "rcp/status/volatile/version/soft" ? "version" : rest === "ij/status/volatile/version/soft" ? "joystickVersion" : null;
@@ -845,7 +863,7 @@ export class RcpSession {
     const mine = root === null ? owners : owners.filter((owner) => owner.startsWith(root + "/"));
     if (mine.length !== 1) return null;
     const entry = this.#settings.get(mine[0]!)!;
-    return Object.freeze({ panel: mine[0]!, values: Object.freeze(Object.fromEntries(entry.values)), version: entry.version, joystickVersion: entry.joystickVersion });
+    return Object.freeze({ panel: mine[0]!, values: Object.freeze(Object.fromEntries(entry.values)), version: entry.version, joystickVersion: entry.joystickVersion, osVersion: this.#systems.get(mine[0]!.split("/")[0]!) ?? null });
   }
 
   /** Sets one panel setting: `rcp/<key>` or `ij/<key>` to the payload. Resolves when the broker has it; the panel confirms by publishing the setting again. */

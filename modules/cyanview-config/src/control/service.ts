@@ -268,11 +268,11 @@ export class CameraControl {
   }
   /** Each RCP's panel settings as its panel last published them, for the Panel settings tab. */
   private panelSettingsState() {
-    const panels: Record<string, { reachable: boolean | null; panel: string | null; version: string | null; joystickVersion: string | null; values: Record<string, string> }> = {};
+    const panels: Record<string, { reachable: boolean | null; panel: string | null; version: string | null; joystickVersion: string | null; osVersion: string | null; values: Record<string, string> }> = {};
     for (const [id, session] of this.sessions) {
       if (this.plan.devices.find(device => device.id === id)?.kind !== 'RCP') continue;
       const settings = session.panelSettings();
-      panels[id] = { reachable: session.snapshot().reachable, panel: settings?.panel ?? null, version: settings?.version ?? null, joystickVersion: settings?.joystickVersion ?? null, values: { ...(settings?.values ?? {}) } };
+      panels[id] = { reachable: session.snapshot().reachable, panel: settings?.panel ?? null, version: settings?.version ?? null, joystickVersion: settings?.joystickVersion ?? null, osVersion: settings?.osVersion ?? null, values: { ...(settings?.values ?? {}) } };
     }
     return panels;
   }

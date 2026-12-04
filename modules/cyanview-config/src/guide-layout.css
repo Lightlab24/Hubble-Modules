@@ -86,6 +86,8 @@
 #cyanview-design .cv-panel-grid td.cv-panel-has-slider > .cv-panel-level-text { display: none; }
 #cyanview-design .cv-panel-grid .cv-panel-slider { display: block; --slider-thumb-size: 14px; --slider-hit-size: 26px; }
 #cyanview-design .cv-panel-grid td.cv-panel-offline .cv-panel-slider { opacity: .55; }
+/* A setting the panel hasn't reported (after a firmware install starts its settings afresh) can still be chosen. */
+#cyanview-design .cv-panel-grid td.cv-panel-unreported .hc-choice-cell { color: var(--hubble-text-secondary, #b2b2b2); font-style: italic; }
 #cyanview-design .cv-empty { position: absolute; inset: 70px 20px auto; max-width: 460px; margin: auto; padding: 28px; border: 1px dashed var(--hubble-line-strong, #414141); border-radius: var(--hubble-radius-surface, 8px); text-align: center; color: var(--hubble-text-secondary, #999); background: var(--hubble-bar, #171717); font-size: var(--hubble-text-size, 13px); }
 #cyanview-design .cv-empty h2 { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: var(--hubble-text, #dedede); }
 #cyanview-design .cv-empty p { line-height: 1.5; margin: 0; }

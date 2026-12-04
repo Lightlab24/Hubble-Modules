@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SETTING_BY_ID, actionTopic, choicesFor, copyPlan, firmwareFamily, persistKey, planWrites, readSetting, type PanelTopics } from '../src/panel-settings/model.js';
+import { SETTING_BY_ID, actionTopic, choicesFor, copyPlan, firmwareFamily, persistKey, planWrites, readSetting, unreportedKey, type PanelTopics } from '../src/panel-settings/model.js';
 
 // Retained topics two real panels published (Oct 29, 2026 capture): RCP 1 on 26.10.3, the other on 26.11.1rc1.
 const rcp1: PanelTopics = { version: '26.10.3', values: { 'rcp/access_all_cams': '0', 'rcp/btn_pass_brightness': '30', 'rcp/dual_assignables': '0', 'rcp/encoders': '5 7 4 3', 'rcp/follow_router': '1', 'rcp/lcd_brightness': '82', 'rcp/nd_unit': '0', 'rcp/oled_brightness': '30', 'ij/js_shaft_capa': 'iris', 'ij/js_shaft_mode': 'relative' } };
@@ -67,11 +67,36 @@ test('one button is written as the whole list with only that position changed', 
 });
 
 test('a write the panel can’t take is refused with the reason and sends nothing', () => {
-  assert.deepEqual(planWrites(rcp1, [{ id: 'button_1', value: 'white' }]).refused, [{ id: 'button_1', error: 'The panel hasn’t reported its buttons yet' }]);
+  assert.deepEqual(planWrites(rcp1, [{ id: 'button_1', value: 'white' }]).refused, [{ id: 'button_1', error: 'The panel hasn’t reported its buttons. Choose all 10 and LOCK/PWR to send them' }]);
   assert.match(planWrites(rc1, [{ id: 'button_1', value: 'iris-joystick' }]).refused[0]!.error, /Not on 26\.11\.1rc1: no Iris Joystick/);
   assert.deepEqual(planWrites(rcp1, [{ id: 'lcd_brightness', value: 101 }]).refused, [{ id: 'lcd_brightness', error: 'Use a number from 0 to 100' }]);
   assert.deepEqual(planWrites(rcp1, [{ id: 'camera_list', value: '1, 2' }]).refused, [{ id: 'camera_list', error: 'Use camera numbers separated by spaces' }]);
   assert.deepEqual(planWrites(rc1, [{ id: 'lock_pwr', value: 'white' }]).refused, [{ id: 'lock_pwr', error: 'LOCK/PWR is Power or Record' }]);
+});
+
+// RCP 1 after 26.11.1rc4 was installed on Dec 4, 2026: its settings started afresh, and it published only what was set since.
+const reset: PanelTopics = { version: '26.11.1rc3', values: { 'rcp/btn_pass_brightness': '42', 'rcp/disable_prevnext': '0', 'rcp/dual_assignables': '0', 'rcp/exp_sensitivity': '1 1', 'rcp/lcd_brightness': '100', 'rcp/oled_brightness': '29', 'ij/js_shaft_capa': 'iris', 'ij/js_shaft_mode': 'relative' } };
+
+test('a panel whose encoders or buttons are unreported takes them whole, and a single-value setting at once', () => {
+  assert.deepEqual(unreportedKey(def('encoder_2'), reset), { count: 4, message: 'The panel hasn’t reported its encoders. Choose all 4 to send them' });
+  assert.equal(unreportedKey(def('encoder_2'), rc1), null);
+  assert.equal(unreportedKey(def('white_sensitivity'), reset), null, 'sensitivity has a factory value');
+  assert.equal(unreportedKey(def('camlock'), reset), null, 'one value needs nothing else');
+  // Three of four encoders send nothing, and nothing is guessed for the fourth.
+  const three = planWrites(reset, [{ id: 'encoder_1', value: 'nd' }, { id: 'encoder_2', value: 'tint' }, { id: 'encoder_3', value: 'shutter' }]);
+  assert.deepEqual(three.writes, []);
+  assert.deepEqual(three.refused.map(item => item.id), ['encoder_1', 'encoder_2', 'encoder_3']);
+  assert.deepEqual(planWrites(reset, [{ id: 'encoder_1', value: 'nd' }, { id: 'encoder_2', value: 'tint' }, { id: 'encoder_3', value: 'shutter' }, { id: 'encoder_4', value: 'none' }]).writes,
+    [{ key: 'rcp/encoders', payload: '3 7 8 0' }]);
+  // All eleven buttons go as one write, by rc3's numbers; another setting in the batch still goes.
+  const buttons = ['white', 'black', 'gain', 'shutter', 'scenes-files', 'preview', 'iris-joystick', 'remote-support', 'toggle-the-test-pattern', 'ip-configuration'];
+  const whole = planWrites(reset, [...buttons.map((value, index) => ({ id: 'button_' + (index + 1), value })), { id: 'lock_pwr', value: 'record' }, { id: 'camlock', value: true }]);
+  assert.deepEqual(whole.refused, []);
+  assert.deepEqual(whole.writes, [{ key: 'rcp/assignables', payload: '60 63 61 64 40 22 147 149 605 148 120' }, { key: 'ij/camlock', payload: '1' }]);
+  // Copying from a panel that reported its buttons stages all of them, so it can be sent.
+  const copied = copyPlan(rc4, reset, [...buttons.map((_, index) => 'button_' + (index + 1)), 'lock_pwr', 'encoder_1', 'encoder_2', 'encoder_3', 'encoder_4']);
+  assert.deepEqual(copied.refused, []);
+  assert.deepEqual(planWrites(reset, copied.changes.map(line => ({ id: line.id, value: line.from.value! }))).writes.map(write => write.key), ['rcp/assignables', 'rcp/encoders']);
 });
 
 test('copying goes by function, so a button moves to the number the other firmware gives it', () => {
@@ -114,5 +139,32 @@ test('an RCP’s panel settings arrive over its MQTT link with its firmware, and
       [['unit/RCP/rcp/action/set/assignables', '60 0 0 0 0 61 62 148 120 7 145'], ['unit/RCP/rcp/action/set/lcd_brightness', '55']]);
     await eventually(() => session.panelSettings()?.values['rcp/lcd_brightness'] === '55');
     await assert.rejects(session.setPanelSetting('camhead/foo', '1'), /Not a panel setting/);
+  } finally { session.stop(); await closeBrokers(); }
+});
+
+test('after an RCP restarts with its settings started afresh, only what it publishes again is shown, with its CyanOS', async () => {
+  const { createConnection } = await import('node:net');
+  const { setTimeout: delay } = await import('node:timers/promises');
+  const { broker, closeBrokers } = await import('./control-broker.js');
+  const { RcpSession } = await import('../src/control/rcp-session.js');
+  const network = await broker();
+  network.controls.panelSettings = { 'rcp/encoders': '5 7 8 12', 'rcp/assignables': '0 0 0 0 0 62 61 64 120 7 145', 'rcp/dual_assignables': '1', 'rcp/lcd_brightness': '40' };
+  network.controls.panelVersion = '26.11.1rc1';
+  network.controls.osVersion = 'CyanOS 26.11.1rc1';
+  const session = new RcpSession({ connectionId: 'rcp', name: 'RCP', serial: 'CY-RCP-1-10', host: '127.0.0.1', port: network.port, requestTimeoutMs: 500 }, () => undefined, true,
+    () => createConnection({ host: '127.0.0.1', port: network.port }));
+  const eventually = async (check: () => boolean) => { for (let i = 0; i < 800 && !check(); i++) await delay(5); assert.ok(check()); };
+  try {
+    await eventually(() => session.panelSettings()?.osVersion === 'CyanOS 26.11.1rc1');
+    assert.equal(session.panelSettings()!.values['rcp/encoders'], '5 7 8 12');
+    // 26.11.1rc4 goes on: the panel's software says rc3, CyanOS says rc4, and the settings start afresh.
+    network.controls.panelSettings = { 'rcp/lcd_brightness': '100', 'rcp/oled_brightness': '29' };
+    network.controls.panelVersion = '26.11.1rc3';
+    network.controls.osVersion = 'CyanOS 26.11.1rc4';
+    network.disconnect();
+    await eventually(() => session.panelSettings()?.osVersion === 'CyanOS 26.11.1rc4');
+    const settings = session.panelSettings()!;
+    assert.equal(settings.version, '26.11.1rc3');
+    assert.deepEqual(settings.values, { 'rcp/lcd_brightness': '100', 'rcp/oled_brightness': '29' });
   } finally { session.stop(); await closeBrokers(); }
 });

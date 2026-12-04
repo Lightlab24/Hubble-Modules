@@ -24,7 +24,7 @@ export interface BrokerModel {
   /** A Select camera press. The model selects the camera with that number, if it has one. */
   select(number: string): void;
   /** The RCP panel's settings, `rcp/<key>` or `ij/<key>` to the payload, and its firmware version. */
-  panelSettings?(): { version: string; values: Record<string, string> } | null;
+  panelSettings?(): { version: string; osVersion?: string; values: Record<string, string> } | null;
   /** A panel setting written with `rcp/action/set/<key>`. The model keeps it and reports it with `refresh()`. */
   setPanelSetting?(key: string, value: string): void;
 }
@@ -81,6 +81,8 @@ export function createBroker(options: { onlyHubble?: boolean; model?: BrokerMode
     // The panel's settings as retained topics, `rcp/<key>` or `ij/<key>` to the payload, and its firmware. A set is applied and reported back.
     panelSettings: null as Record<string, string> | null,
     panelVersion: "26.11.1rc1",
+    // The unit's CyanOS, at `<root>/<root>/system/status/volatile/OSVersion`. A real RCP on 26.11.1rc4 runs panel software rc3.
+    osVersion: "CyanOS 26.11.1rc1" as string | null,
   };
   let connections = 0;
   let inFlight = 0;
@@ -101,6 +103,7 @@ export function createBroker(options: { onlyHubble?: boolean; model?: BrokerMode
       const settings = model!.panelSettings?.();
       if (settings) {
         topics.set(`${root}/RCP/rcp/status/volatile/version/soft`, settings.version);
+        if (settings.osVersion) topics.set(`${root}/${root}/system/status/volatile/OSVersion`, settings.osVersion);
         for (const [key, value] of Object.entries(settings.values)) topics.set(`${root}/RCP/${key.replace(/^(rcp|ij)\//u, "$1/status/persist/")}`, value);
       }
     }
@@ -190,6 +193,7 @@ export function createBroker(options: { onlyHubble?: boolean; model?: BrokerMode
           );
           if (controls.panelSettings) {
             socket.write(publish(`${controls.root}/RCP/rcp/status/volatile/version/soft`, controls.panelVersion, true));
+            if (controls.osVersion) socket.write(publish(`${controls.root}/${controls.root}/system/status/volatile/OSVersion`, controls.osVersion, true));
             for (const [key, value] of Object.entries(controls.panelSettings)) socket.write(publish(`${controls.root}/RCP/${key.replace(/^(rcp|ij)\//u, "$1/status/persist/")}`, value, true));
           }
           for (const [id, number] of [

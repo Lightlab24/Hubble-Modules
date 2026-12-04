@@ -10,7 +10,7 @@ import { same as samePlanValue } from './plan-merge.js';
 import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js';
 import { confirm as hubbleConfirm, mountMeter as hubbleMeter, mountSegmented as hubbleSegmented, mountStepper as hubbleStepper, mountSwitch as hubbleSwitch, showToast as hubbleToast } from '@hubble/module-sdk/controls';
 import { mountSlider as hubbleSlider } from '@hubble/module-sdk/slider-controls';
-import { SECTIONS as PANEL_SECTIONS, SETTINGS as PANEL_SETTINGS, SETTING_BY_ID as PANEL_SETTING_BY_ID, choicesFor as panelChoicesFor, copyPlan as panelCopyPlan, encodeValue as panelEncodeValue, firmwareFamily as panelFirmwareFamily, readSetting as panelReadSetting } from './panel-settings/model.js';
+import { SECTIONS as PANEL_SECTIONS, SETTINGS as PANEL_SETTINGS, SETTING_BY_ID as PANEL_SETTING_BY_ID, choicesFor as panelChoicesFor, copyPlan as panelCopyPlan, encodeValue as panelEncodeValue, firmwareFamily as panelFirmwareFamily, readSetting as panelReadSetting, unreportedKey as panelUnreportedKey } from './panel-settings/model.js';
 import { stopReasonText as captureStopReasonText } from './support-capture/protocol.js';
 (() => {
   const root=document.getElementById('cyanview-design'); if(!root)return;
@@ -9671,8 +9671,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   function panelPreviewSample() {
     const [first, second] = panelRcps();
     const sample = {};
-    if (first) sample[first.id] = { reachable: true, panel: 'preview/RCP', version: '26.10.3', joystickVersion: '26.10.3', values: { 'rcp/encoders': '5 7 4 6', 'rcp/assignables': '60 63 61 64 40 22 147 146 605 610 145', 'rcp/lcd_brightness': '40', 'rcp/access_all_cams': '1', 'rcp/camera_list': '1 2 3 4 5 6 7 8', 'ij/js_shaft_capa': 'iris', 'ij/js_shaft_mode': 'absolute' } };
-    if (second) sample[second.id] = { reachable: true, panel: 'preview/RCP', version: '26.11.1rc4', joystickVersion: '26.11.1rc2', values: { 'rcp/encoders': '5 7 4 3', 'rcp/assignables': '60 63 61 64 40 22 147 149 605 148 120', 'rcp/lcd_brightness': '25', 'rcp/btn_pass_brightness': '15', 'rcp/nd_unit': '0', 'rcp/exp_sensitivity': '2 1', 'rcp/dual_assignables': '1', 'ij/js_shaft_capa': 'iris', 'ij/js_shaft_mode': 'relative', 'ij/js_ring_mult': '2', 'ij/camlock': '1' } };
+    if (first) sample[first.id] = { reachable: true, panel: 'preview/RCP', version: '26.10.3', joystickVersion: '26.10.3', osVersion: 'CyanOS 26.10.3', values: { 'rcp/encoders': '5 7 4 6', 'rcp/assignables': '60 63 61 64 40 22 147 146 605 610 145', 'rcp/lcd_brightness': '40', 'rcp/access_all_cams': '1', 'rcp/camera_list': '1 2 3 4 5 6 7 8', 'ij/js_shaft_capa': 'iris', 'ij/js_shaft_mode': 'absolute' } };
+    if (second) sample[second.id] = { reachable: true, panel: 'preview/RCP', version: '26.11.1rc4', joystickVersion: '26.11.1rc2', osVersion: 'CyanOS 26.11.1rc4', values: { 'rcp/encoders': '5 7 4 3', 'rcp/assignables': '60 63 61 64 40 22 147 149 605 148 120', 'rcp/lcd_brightness': '25', 'rcp/btn_pass_brightness': '15', 'rcp/nd_unit': '0', 'rcp/exp_sensitivity': '2 1', 'rcp/dual_assignables': '1', 'ij/js_shaft_capa': 'iris', 'ij/js_shaft_mode': 'relative', 'ij/js_ring_mult': '2', 'ij/camlock': '1' } };
     return sample;
   }
   const panelTopicsOf = id => {
@@ -9700,15 +9700,43 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     for (const d of panelRcps()) { const cell = panelValue(def, d.id); if (cell && cell.value !== null) seen.add(String(cell.value)); }
     return seen.size > 1;
   }
+  /**
+   * A setting the panel hasn't reported that can still be chosen: a tick or a list. One holding a single value is sent
+   * as it is; the encoders and the buttons hold several in one key, so they go once all of that key is chosen.
+   */
+  function panelUnknownEditable(def, topics) {
+    if (def.kind === 'bool') return true;
+    return def.kind === 'choice' && panelChoicesFor(def, panelFirmwareFamily(topics?.version)).length > 0;
+  }
+  const panelUnknownTip = (def, topics) => panelUnreportedKey(def, topics)?.message ?? 'The panel hasn’t reported this setting. A choice here is sent as it is';
+  /** Changes to a key the panel hasn't reported, waiting for the rest of that key: setting id → how many more to choose. */
+  function panelWaiting(id) {
+    const topics = panelTopicsOf(id), drafts = panelDrafts.get(id), waiting = new Map();
+    if (!topics || !drafts) return waiting;
+    const keys = new Map();
+    for (const [setting, draft] of drafts) {
+      const def = PANEL_SETTING_BY_ID.get(setting);
+      if (!def || draft.state === 'sending' || draft.state === 'sent' || !panelUnreportedKey(def, topics)) continue;
+      keys.set(def.key, [...(keys.get(def.key) ?? []), def]);
+    }
+    for (const defs of keys.values()) {
+      const left = panelUnreportedKey(defs[0], topics).count - defs.length;
+      if (left > 0) for (const def of defs) waiting.set(def.id, left);
+    }
+    return waiting;
+  }
+  const panelWaitingText = (def, topics, left) => panelUnreportedKey(def, topics).message + ' · ' + left + ' more to choose';
   const panelStatusRows = [
     { id: '__status', label: 'Status', text: d => d.online == null ? connectionText(d.online) : d.online === false || panelLive[d.id]?.reachable === false ? 'Offline' : 'Online', status: true },
-    { id: '__firmware', label: 'Firmware', text: d => panelLive[d.id]?.version ?? (panelTopicsOf(d.id) ? 'Unknown' : 'Not reported yet'), copyable: true },
+    // The unit's CyanOS, and the panel's own software, which doesn't follow it: CyanOS 26.11.1rc4 runs panel software 26.11.1rc3.
+    { id: '__cyanos', label: 'CyanOS', text: d => panelLive[d.id]?.osVersion?.replace(/^CyanOS\s+/i, '') ?? (panelTopicsOf(d.id) ? 'Unknown' : 'Not reported yet'), copyable: true },
+    { id: '__firmware', label: 'Panel software', text: d => panelLive[d.id]?.version ?? (panelTopicsOf(d.id) ? 'Unknown' : 'Not reported yet'), copyable: true },
     { id: '__joystick', label: 'Iris Joystick', text: d => panelLive[d.id]?.joystickVersion ? 'Connected' : panelTopicsOf(d.id) ? 'None' : '—' },
   ];
   function panelSections() {
     const shown = def => !panelView.onlyDiffs || panelDiffers(def);
     return [
-      { label: 'Panel', rows: panelStatusRows.filter(row => !panelView.onlyDiffs || row.id === '__firmware').map(row => ({ id: row.id, status: row })) },
+      { label: 'Panel', rows: panelStatusRows.filter(row => !panelView.onlyDiffs || row.id === '__firmware' || row.id === '__cyanos').map(row => ({ id: row.id, status: row })) },
       ...PANEL_SECTIONS.map(section => ({ label: section, rows: PANEL_SETTINGS.filter(def => def.section === section && shown(def)).map(def => ({ id: def.id, def })) })),
     ].filter(section => section.rows.length);
   }
@@ -9726,7 +9754,10 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (offline) classes.push('cv-panel-offline');
     if (cell?.draft) classes.push('hc-changed');
     if (cell?.draft?.state === 'failed') classes.push('cv-panel-failed');
-    const tip = cell?.draft?.error ? ' title="' + esc(cell.draft.error) + '"' : cell && !cell.read.reported && cell.value !== null ? ' title="Not reported by the panel: its factory value"' : '';
+    const left = cell?.draft ? panelWaiting(d.id).get(def.id) : undefined;
+    const tip = cell?.draft?.error ? ' title="' + esc(cell.draft.error) + '"' : left ? ' title="' + esc(panelWaitingText(def, cell.topics, left)) + '"' : cell && !cell.read.reported && cell.value !== null ? ' title="Not reported by the panel: its factory value"' : '';
+    if (cell && cell.value === null && panelUnknownEditable(def, cell.topics))
+      return '<td class="' + classes.concat('cv-panel-unreported').join(' ') + '"' + attributes + ' title="' + esc(panelUnknownTip(def, cell.topics)) + '"><button type="button" tabindex="-1" class="hc-cell-input hc-choice-cell" aria-label="' + esc(def.label + ' for ' + d.name + ' · Not reported') + '">Not reported</button></td>';
     if (!cell || cell.value === null) return '<td class="' + classes.concat('hc-axis-inactive', 'cv-panel-ro').join(' ') + '" aria-readonly="true"' + attributes + tip + '>—</td>';
     if (def.kind === 'bool') return '<td class="' + classes.concat('hc-check').join(' ') + '"' + attributes + tip + '><span data-hubble-boolean></span></td>';
     if (def.kind === 'level') return '<td class="' + classes.concat('cv-panel-level').join(' ') + '"' + attributes + tip + '><span class="cv-panel-level-text">' + esc(cell.label) + '</span><input class="hc-cell-input" data-panel-input inputmode="numeric" value="' + esc(cell.label) + '" tabindex="-1" aria-label="' + esc(def.label + ' for ' + d.name) + '"></td>';
@@ -9773,6 +9804,10 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (!d) return null;
     if (status) return { value: status.text(d), readOnly: true };
     const def = PANEL_SETTING_BY_ID.get(setting), cell = def && panelValue(def, id);
+    if (def && cell && cell.value === null && panelUnknownEditable(def, cell.topics)) {
+      const choices = def.kind === 'bool' ? [{ value: 'TRUE', label: 'On' }, { value: 'FALSE', label: 'Off' }] : panelChoicesFor(def, panelFirmwareFamily(cell.topics.version));
+      return { value: '', choices: choices.map(choice => ({ value: choice.value, label: choice.label, ...(choice.group ? { group: choice.group } : {}) })) };
+    }
     if (!def || !cell || cell.value === null) return { value: '', readOnly: true };
     if (def.kind === 'bool') return { kind: 'boolean', value: cell.value === true || cell.value === 'TRUE' ? 'TRUE' : 'FALSE' };
     if (def.kind === 'choice') {
@@ -9918,7 +9953,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const tick = (kind, value, on, label, small, disabled = false) => '<label class="cv-tick"><input type="checkbox" class="cv-check" data-copy-' + kind + '="' + esc(value) + '"' + (on ? ' checked' : '') + (disabled ? ' disabled' : '') + '>' + esc(label) + (small ? ' <small>' + esc(small) + '</small>' : '') + '</label>';
     const line = (id, change, refused) => {
       const def = PANEL_SETTING_BY_ID.get(id);
-      return '<div class="cv-copy-line' + (refused ? ' cv-copy-refused' : '') + '"><span class="cv-copy-name">' + esc(def.label) + '</span><span class="cv-copy-diff"><span class="cv-copy-before">' + esc(change.to.label || '—') + '</span> → <span class="cv-copy-after">' + esc(change.from.label) + '</span>' + (refused ? ' <span class="cv-copy-why">' + esc(change.error) + '</span>' : '') + '</span></div>';
+      return '<div class="cv-copy-line' + (refused ? ' cv-copy-refused' : '') + '"><span class="cv-copy-name">' + esc(def.label) + '</span><span class="cv-copy-diff"><span class="cv-copy-before">' + esc(change.to.label || (change.to.reported ? '—' : 'Not reported')) + '</span> → <span class="cv-copy-after">' + esc(change.from.label) + '</span>' + (refused ? ' <span class="cv-copy-why">' + esc(change.error) + '</span>' : '') + '</span></div>';
     };
     const draw = () => {
       const ids = settingsToCopy();
@@ -9962,7 +9997,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // ── Sending and confirming ──
   async function sendPanelDrafts(id) {
     const drafts = panelDrafts.get(id);
-    const items = drafts ? [...drafts].filter(([, draft]) => draft.state === 'staged' || draft.state === 'failed') : [];
+    const waiting = panelWaiting(id);
+    const items = drafts ? [...drafts].filter(([setting, draft]) => (draft.state === 'staged' || draft.state === 'failed') && !waiting.has(setting)) : [];
     if (!items.length) return;
     if (!moduleBridge || moduleBridge.preview) { toast('Sample data does not send commands to equipment'); return; }
     for (const [, draft] of items) { draft.state = 'sending'; draft.error = ''; }
@@ -10006,17 +10042,18 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   extraPendingKinds.push({
     groups: () => panelRcps().map(d => ({ id: d.id, items: [...(panelDrafts.get(d.id) ?? [])].filter(([, draft]) => draft.state !== 'sent') })).filter(group => group.items.length),
     count: group => group.items.length,
-    blocked: group => panelDevice(group.id)?.online === false || panelLive[group.id]?.reachable === false || group.items.every(([, draft]) => draft.state === 'sending'),
+    blocked: group => { const waiting = panelWaiting(group.id); return panelDevice(group.id)?.online === false || panelLive[group.id]?.reachable === false || group.items.every(([setting, draft]) => draft.state === 'sending' || waiting.has(setting)); },
     busy: group => group.items.some(([, draft]) => draft.state === 'sending'),
     markup(group) {
-      const d = panelDevice(group.id), name = esc(d?.name ?? group.id), topics = panelTopicsOf(group.id), offline = this.blocked(group) && !this.busy(group);
+      const d = panelDevice(group.id), name = esc(d?.name ?? group.id), topics = panelTopicsOf(group.id), waiting = panelWaiting(group.id);
+      const offline = (panelDevice(group.id)?.online === false || panelLive[group.id]?.reachable === false) && !this.busy(group);
       return '<div class="hc-pending-camera" data-pending-panel="' + esc(group.id) + '"><div><strong>' + name + '</strong><small>Panel settings</small></div>' +
         '<button type="button" data-pending-panel-send="' + esc(group.id) + '" aria-label="Send panel settings to ' + name + '"' + (this.blocked(group) ? ' disabled' : '') + '>Send</button>' +
         '<button type="button" data-pending-panel-cancel="' + esc(group.id) + '" aria-label="Cancel panel settings for ' + name + '"' + (this.busy(group) ? ' disabled' : '') + '>Cancel</button></div>' +
         group.items.map(([setting, draft], index) => {
           const def = PANEL_SETTING_BY_ID.get(setting), read = topics ? panelReadSetting(def, topics) : null;
-          const state = draft.state === 'sending' ? ['Sending…', 'active'] : draft.state === 'failed' ? [draft.error, 'failed'] : index === 0 && offline ? ['Won’t send while ' + (d?.name ?? 'it') + ' is offline', 'offline'] : null;
-          return '<div class="hc-pending-item" data-pending-panel-line="' + esc(setting) + '"><div class="hc-pending-setting">' + esc(def.label) + '</div><div class="hc-pending-change">' + esc((read?.label || '—') + ' → ' + panelLabelFor(def, topics, draft.value)) + '</div>' +
+          const state = draft.state === 'sending' ? ['Sending…', 'active'] : waiting.has(setting) ? [panelWaitingText(def, topics, waiting.get(setting)), 'offline'] : draft.state === 'failed' ? [draft.error, 'failed'] : index === 0 && offline ? ['Won’t send while ' + (d?.name ?? 'it') + ' is offline', 'offline'] : null;
+          return '<div class="hc-pending-item" data-pending-panel-line="' + esc(setting) + '"><div class="hc-pending-setting">' + esc(def.label) + '</div><div class="hc-pending-change">' + esc((read?.label || (read && !read.reported ? 'Not reported' : '—')) + ' → ' + panelLabelFor(def, topics, draft.value)) + '</div>' +
             (state ? '<div class="hc-pending-status" data-kind="' + state[1] + '">' + esc(state[0]) + '</div>' : '') +
             '<button type="button" data-pending-panel-item="' + esc(setting) + '" data-pending-panel-device="' + esc(group.id) + '" aria-label="Cancel ' + esc(def.label) + ' for ' + name + '"' + (draft.state === 'sending' ? ' disabled' : '') + '>Cancel</button></div>';
         }).join('');
