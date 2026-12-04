@@ -89,6 +89,92 @@ test('a level is typed or dragged, and Auto send sends it at once', async ({ pag
   expect(errors).toEqual([]);
 });
 
+// Hubble's sheet took a press on a slider as the start of a cell selection and captured the pointer, so the slider
+// never saw its drag or its release: it sent nothing and kept showing where it was pressed (0.6.0 to 0.6.4).
+test('a brightness slider drags, sends where it is let go, and keeps the keyboard for the arrows and typing', async ({ page, request }) => {
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  const sent: { deviceId: string; edits: { id: string; value: unknown }[] }[] = [];
+  page.on('request', item => { const body = item.postData(); if (body?.includes('"panel-settings-send"')) sent.push(JSON.parse(body).value); });
+  const f = await simulatedRig(page, request);
+  await press(f.locator('[data-action="send-mode"][data-mode="Auto send"]'));
+  const lcd = cell(f, 'lcd_brightness', 'CY-RCP-1-20'), thumb = lcd.locator('[role="slider"]'), number = lcd.locator('.hubble-slider-value');
+  await expect(number).toHaveText('40');
+  const start = (await thumb.boundingBox())!, track = (await lcd.locator('.hubble-slider-track').boundingBox())!;
+  const y = start.y + start.height / 2;
+  // While it is dragged, the thumb and its number follow the pointer and nothing is sent.
+  await page.mouse.move(start.x + start.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(track.x + track.width * 0.8, y, { steps: 8 });
+  const dragged = Number(await number.textContent());
+  expect(dragged).toBeGreaterThan(70);
+  expect((await thumb.boundingBox())!.x).toBeGreaterThan(start.x + track.width * 0.3);
+  await expect(lcd).toHaveClass(/cv-panel-has-slider/);
+  expect(sent).toEqual([]);
+  // Let go, it sends that level once, and the panel's report confirms it.
+  await page.mouse.up();
+  await expect.poll(() => sent).toEqual([{ deviceId: 'CY-RCP-1-20', edits: [{ id: 'lcd_brightness', value: dragged }] }]);
+  await expect(lcd).not.toHaveClass(/hc-changed/);
+  await expect(number).toHaveText(String(dragged));
+  await expect(lcd).toHaveAttribute('data-hubble-spreadsheet-active', 'true');
+  // A press on the track sets the level there.
+  await page.mouse.click(track.x + track.width * 0.2, track.y + track.height / 2);
+  await expect.poll(() => sent.length).toBe(2);
+  const pressed = sent[1]!.edits[0]!.value as number;
+  expect(pressed).toBeLessThan(30);
+  await expect(number).toHaveText(String(pressed));
+  await expect(lcd).not.toHaveClass(/hc-changed/);
+  // The thumb keeps the keyboard through the redraw: an arrow steps it, and digits type into its cell.
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => sent.at(-1)).toEqual({ deviceId: 'CY-RCP-1-20', edits: [{ id: 'lcd_brightness', value: pressed + 1 }] });
+  await expect(number).toHaveText(String(pressed + 1));
+  await page.keyboard.type('66');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => sent.at(-1)).toEqual({ deviceId: 'CY-RCP-1-20', edits: [{ id: 'lcd_brightness', value: 66 }] });
+  await expect(number).toHaveText('66');
+  await expect(lcd).not.toHaveClass(/hc-changed/);
+  // The other three brightnesses drag the same way.
+  for (const setting of ['btn_act_brightness', 'btn_pass_brightness', 'oled_brightness']) {
+    const level = cell(f, setting, 'CY-RCP-1-30'), bar = (await level.locator('.hubble-slider-track').boundingBox())!;
+    await page.mouse.move(bar.x + bar.width * 0.5, bar.y + bar.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(bar.x + bar.width * 0.9, bar.y + bar.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(() => sent.at(-1)?.edits[0]?.id).toBe(setting);
+    const value = sent.at(-1)!.edits[0]!.value as number;
+    expect(value).toBeGreaterThan(80);
+    await expect(level.locator('.hubble-slider-value')).toHaveText(String(value));
+    await expect(level).not.toHaveClass(/hc-changed/);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('in Manual, a dragged level waits in Pending sends, and RCPs in rows drag the same way', async ({ page, request }) => {
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  const sent: unknown[] = [];
+  page.on('request', item => { const body = item.postData(); if (body?.includes('"panel-settings-send"')) sent.push(JSON.parse(body).value); });
+  const f = await simulatedRig(page, request);
+  await f.getByRole('radio', { name: 'RCPs in rows' }).click();
+  const lcd = cell(f, 'lcd_brightness', 'CY-RCP-1-30');
+  await lcd.scrollIntoViewIfNeeded();
+  await expect(lcd.locator('.hubble-slider-value')).toHaveText('25');
+  const bar = (await lcd.locator('.hubble-slider-track').boundingBox())!;
+  await page.mouse.move(bar.x + bar.width * 0.25, bar.y + bar.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bar.x + bar.width * 0.6, bar.y + bar.height / 2, { steps: 6 });
+  await page.mouse.up();
+  const level = Number(await lcd.locator('.hubble-slider-value').textContent());
+  expect(level).toBeGreaterThan(45);
+  await expect(lcd).toHaveClass(/hc-changed/);
+  await f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  await expect(f.locator('[data-pending-panel-line="lcd_brightness"] .hc-pending-change')).toHaveText('25 → ' + level);
+  expect(sent).toEqual([]);
+  await f.locator('[data-pending-panel="CY-RCP-1-30"]').getByRole('button', { name: /Send panel settings/ }).click();
+  await expect.poll(() => sent).toEqual([{ deviceId: 'CY-RCP-1-30', edits: [{ id: 'lcd_brightness', value: level }] }]);
+  await expect(lcd).not.toHaveClass(/hc-changed/);
+  await expect(lcd.locator('.hubble-slider-value')).toHaveText(String(level));
+  expect(errors).toEqual([]);
+});
+
 test('copying an RCP’s settings shows what changes on each other RCP, by what a button does on its firmware', async ({ page, request }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   const f = await simulatedRig(page, request);

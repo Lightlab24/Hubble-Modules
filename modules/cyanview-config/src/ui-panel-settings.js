@@ -195,6 +195,16 @@
         host.className = 'cv-panel-slider';
         slider = { host, value: 0, mounted: null };
         panelSliders.set(key, slider);
+        // Hubble's sheet takes a press in a cell as the start of a selection and captures the pointer, and its
+        // slider is not one of the editors it leaves alone. The slider then never sees the drag or the release,
+        // so it never sends and keeps showing where it was pressed. A press on the track or thumb stays with the
+        // slider; its cell is still selected, without taking the keyboard from the thumb.
+        host.addEventListener('pointerdown', event => {
+          if (!event.target.closest?.('.hubble-slider-root')) return;
+          event.stopPropagation();
+          const td = host.closest('td[data-hubble-row]');
+          if (event.button === 0 && td && panelControls) panelControls.select({ rowId: td.dataset.hubbleRow, columnId: td.dataset.hubbleColumn }, undefined, { focus: false });
+        });
         const def = PANEL_SETTING_BY_ID.get(td.dataset.panelSetting), id = td.dataset.panelDevice;
         void mountHubbleControl('slider', { root: host, label: def.label + ' for ' + (panelDevice(id)?.name ?? ''), layout: 'cell',
           getState: () => ({ value: slider.value, min: 0, max: 100, step: 1, disabled: panelDevice(id)?.online === false }),
@@ -218,10 +228,13 @@
     const table = panelSection.querySelector('table.cv-panel-grid'), rcps = panelRcps();
     const markup = panelTableMarkup();
     if (table.dataset.markup !== markup) {
+      // A slider just set is moved into its redrawn cell, which would drop the keyboard: it keeps it, for the arrows and typing.
+      const focused = [...panelSliders.values()].find(slider => slider.host.contains(document.activeElement));
       table.innerHTML = markup;
       table.dataset.markup = markup;
       table.style.width = panelView.layout === 'columns' ? (PANEL_LABEL_WIDTH + PANEL_LEVEL_WIDTH * rcps.length) + 'px' : '';
       mountPanelSliders();
+      if (focused?.host.isConnected) focused.host.querySelector('[role="slider"]')?.focus({ preventScroll: true });
     }
     $('panel-rcp-count').textContent = String(rcps.length);
     const tabCount = root.querySelector('[data-role="panel-tab-count"]');
@@ -458,7 +471,8 @@
       const replacement = event.key.length === 1 ? event.key : undefined;
       if ((replacement !== undefined || event.key === 'F2') && startPanelTyping(td, replacement)) { event.preventDefault(); event.stopPropagation(); }
     }, { capture: true });
-    panelSection.addEventListener('dblclick', event => { const td = event.target.closest('td[data-panel-setting]'); if (td) startPanelTyping(td); });
+    // A double press on a slider's track is two settings, not a request to type.
+    panelSection.addEventListener('dblclick', event => { const td = event.target.closest('td[data-panel-setting]'); if (td && !event.target.closest('.hubble-slider-root')) startPanelTyping(td); });
     panelSection.addEventListener('focusout', event => {
       const box = event.target.closest?.('input[data-panel-input].hc-cell-editing');
       if (box) finishPanelTyping(box);
