@@ -9,6 +9,15 @@ const on = async (request: APIRequestContext, serial: string) => (await fleet(re
 const names = (device: Device) => Object.values(device.config.Camera).map(camera => camera.Name);
 const rpcOf = (request: APIRequestContext) => async (commandId: string, value: unknown = null) => (await (await request.post('/__rpc', { data: { commandId, value } })).json()).result;
 const deviceRows = (f: FrameLocator) => f.locator('[data-role="device-sheet"] tr[data-device-row]');
+const foundRows = (f: FrameLocator) => f.locator('[data-role="device-sheet"] tr[data-device-found]');
+// Refresh all lists the rest of the rig, and Add all brings it in.
+async function addRest(f: FrameLocator) {
+  await f.locator('[data-tab="devices"]').click();
+  await f.locator('[data-action="refresh-all"]').first().click();
+  await expect(foundRows(f)).toHaveCount(2);
+  await f.locator('[data-action="add-all-found"]').click();
+  await expect(deviceRows(f)).toHaveCount(3);
+}
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"] tbody tr[data-id]');
 const matrix = (f: FrameLocator) => f.locator('[data-controller="__all-cameras__"] tbody tr[data-id]');
 const cell = (r: Locator, column: string) => r.locator('td[data-column="' + column + '"]');
@@ -44,13 +53,17 @@ async function prebuilt(page: Page, request: APIRequestContext, tree: Record<str
   return { f, rpc };
 }
 
-test('Refresh all brings in the rest of a rig set up outside Hubble, by reading only, and a controller removed by hand stays out', async ({ page, request }) => {
+test('Refresh all lists the rest of a rig set up outside Hubble, by reading only, Add all brings it in, and a controller removed by hand stays out', async ({ page, request }) => {
   const { f } = await prebuilt(page, request, { [MASTER]: RIO, [LEAF]: MASTER }, [MASTER]);
   await f.locator('[data-tab="devices"]').click();
   await expect(deviceRows(f)).toHaveCount(1);
   const written = async () => (await fleet(request)).map(device => device.actions.length), before = await written();
+  // Since 0.6.12 a read lists the controllers it turns up under the devices, and adds none (Dec 4, 2026).
   await f.locator('[data-action="refresh-all"]').click();
-  await expect(toast(f)).toContainText('Added 2 controllers found on the network');
+  await expect(toast(f)).toContainText('Found 2 controllers not in this project');
+  await expect(deviceRows(f)).toHaveCount(1);
+  await expect(foundRows(f)).toHaveCount(2);
+  await f.locator('[data-action="add-all-found"]').click();
   await expect(deviceRows(f)).toHaveCount(3);
   expect(await written()).toEqual(before);
 
@@ -94,8 +107,7 @@ test('Refresh all brings in the rest of a rig set up outside Hubble, by reading 
 
 test('what a read turns up waits apart, Move makes it yours without sending anything, and it stays yours', async ({ page, request }) => {
   const { f } = await prebuilt(page, request, { [MASTER]: RIO, [LEAF]: MASTER }, [MASTER]);
-  await f.locator('[data-action="refresh-all"]').click();
-  await expect(toast(f)).toContainText('Added 2 controllers found on the network');
+  await addRest(f);
   await f.locator('[data-tab="setup"]').click();
   const written = async () => (await fleet(request)).map(device => device.actions.length), before = await written();
   const row = outsideRows(f).first();
@@ -122,8 +134,7 @@ test('what a read turns up waits apart, Move makes it yours without sending anyt
 
 test('Clear marks what Hubble didn’t set up, Keep takes that back, and Send deletes it from its controller with its copies', async ({ page, request }) => {
   const { f } = await prebuilt(page, request, { [MASTER]: RIO, [LEAF]: MASTER }, [MASTER]);
-  await f.locator('[data-action="refresh-all"]').click();
-  await expect(toast(f)).toContainText('Added 2 controllers found on the network');
+  await addRest(f);
   await f.locator('[data-tab="setup"]').click();
   const written = async () => (await fleet(request)).map(device => device.actions.length), before = await written();
   const row = outsideRows(f).first();

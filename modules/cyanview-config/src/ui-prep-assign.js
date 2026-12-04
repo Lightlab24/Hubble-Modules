@@ -132,7 +132,7 @@
       editCameraRoutes([{ rowId: camera.id, columnId: 'source', value: 'None' }], cameraById);
       return true;
     }
-    // Off any other device, it goes back to the master, as a removed device's cameras do.
+    // Off any other device, it goes back to the master.
     editCameraRoutes([{ rowId: camera.id, columnId: 'source', value: MASTER_SOURCE }], cameraById);
     return true;
   }

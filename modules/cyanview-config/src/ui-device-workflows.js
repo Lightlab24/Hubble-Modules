@@ -45,17 +45,43 @@
     root.querySelectorAll('[data-action="undo-remove-device"]').forEach(button=>button.hidden=!removedDevices.length);
     root.querySelectorAll('[data-action="remove-device"]').forEach(button=>button.disabled=deviceBusy(button.dataset.id));
   }
+  // The project's cameras are its own, not the device's (asked Dec 4, 2026). Removing a device used to take every camera
+  // on it out of Camera Configuration with it, so removing an RCP lost the cameras set up on it. Now a camera of the
+  // project's that was on it stays, with no Source, to be given another device. Where its REMI copies went is kept on
+  // it (`preset`, ui-blank-devices.js) and goes in again once it has a Source. Its copies on other controllers come from
+  // a device that isn't in the project any more, so they are listed under Not set up by Hubble. Nothing is sent.
+  const keptOnRemoval=camera=>!importedCamera(camera)&&!camera.foreign&&!camera.leftBehind&&!camera.removeStaged&&!camera.deleting;
+  function cameraWithoutDevice(camera,removedId){
+    const route=wantedRoute(camera),master=masterOf(route,camera.remiMaster),circles=routeCircles(route,camera.remiMaster);
+    // A new id: the worker remembers this one as deleted once the plan is saved without it (repository.ts).
+    const row=cameraToAddAgain(camera);
+    for(const field of ['routeDraft','moveTo','removeStaged','masterAuto','remiMaster','blankDevice','leftBehind','foreign'])delete row[field];
+    row.device='';
+    setPreset(row,{master:master===removedId?'':master,to:circles.filter(other=>other!==removedId),auto:camera.masterAuto===true});
+    return row;
+  }
+  const cameraCountText=count=>count===1?'1 camera':count+' cameras';
   function removeManagedDevice(id){
     if(deviceBusy(id)){toast('Wait for this device’s current send to finish');return;}
     const index=devices.findIndex(d=>d.id===id);if(index<0)return;
-    const d=devices[index];removedDevices.push({device:{...d},index,orderIndex:deviceOrder.indexOf(id),lans:lans.filter(row=>row.device===id),cameras:cameras.filter(row=>row.device===id),cameraOpen:openControllers.has(id)});
-    devices.splice(index,1);lans=lans.filter(row=>row.device!==id);cameras=cameras.filter(row=>row.device!==id);deviceOrder=deviceOrder.filter(value=>value!==id);openControllers.delete(id);
-    syncFilter();renderLans();renderCameras();renderResults();syncSummary();remember();toast(d.name+' removed from managed list');
+    const d=devices[index],own=cameras.filter(row=>row.device===id),kept=own.filter(keptOnRemoval).map(camera=>({camera,row:cameraWithoutDevice(camera,id)}));
+    removedDevices.push({device:{...d},index,orderIndex:deviceOrder.indexOf(id),lans:lans.filter(row=>row.device===id),cameras:own,kept,cameraOpen:openControllers.has(id)});
+    devices.splice(index,1);lans=lans.filter(row=>row.device!==id);cameras=[...cameras.filter(row=>row.device!==id),...kept.map(entry=>entry.row)];deviceOrder=deviceOrder.filter(value=>value!==id);openControllers.delete(id);
+    routeTreeMemo=null;
+    syncFilter();renderLans();renderCameras();renderResults();syncSummary();remember();
+    toast(d.name+' removed from managed list'+(kept.length?' · '+(kept.length===1?'Camera '+kept[0].row.number+' stays':cameraCountText(kept.length)+' stay')+' in Camera Configuration with no Source':''));
   }
   function undoDeviceRemoval(){
     const entry=removedDevices.pop();if(!entry)return;if(device(entry.device.id)){syncSummary();toast('This device is already managed');return;}
-    devices.splice(Math.min(entry.index,devices.length),0,{...entry.device,online:null});deviceOrder.splice(Math.max(0,entry.orderIndex),0,entry.device.id);lans.push(...entry.lans);cameras.push(...entry.cameras);
+    // A camera that was kept goes back on the device, unless it has been given another Source since.
+    let back=entry.cameras;
+    for(const {camera,row} of entry.kept||[]){
+      if(cameras.includes(row)&&row.device===''&&!row.jobs)cameras=cameras.filter(item=>item!==row);
+      else back=back.filter(item=>item!==camera);
+    }
+    devices.splice(Math.min(entry.index,devices.length),0,{...entry.device,online:null});deviceOrder.splice(Math.max(0,entry.orderIndex),0,entry.device.id);lans.push(...entry.lans);cameras.push(...back);
     if(entry.cameraOpen)openControllers.add(entry.device.id);
+    routeTreeMemo=null;
     syncFilter();renderLans();renderCameras();renderResults();syncSummary();remember();toast('Device restored to managed list');
   }
   root.addEventListener('click',event=>{

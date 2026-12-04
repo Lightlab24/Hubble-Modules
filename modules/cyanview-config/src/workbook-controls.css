@@ -667,3 +667,12 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 #cyanview-design .hc-grid[data-device-sheet] td.hc-camera-pick-open { outline: 2px solid var(--hc-focus); outline-offset: -2px; }
 #cyanview-design .hc-grid[data-device-sheet] input[data-blank-expect] { color: var(--hc-secondary); -webkit-text-fill-color: var(--hc-secondary); }
 #cyanview-design .hc-grid[data-camera-device] button.hc-choice-cell[data-later]::after { content: attr(data-later); margin-left: 6px; color: var(--hc-secondary); font-size: 11px; white-space: nowrap; }
+
+/* Zoom out and in on a sheet: − 100% + at the end of its toolbar (ui-sheet-zoom.js). */
+#cyanview-design .hc-sheet-zoom { display: inline-flex; flex: 0 0 auto; align-items: center; height: 26px; border: 1px solid var(--hc-line); border-radius: 6px; overflow: hidden; }
+#cyanview-design .hc-sheet-zoom button { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 24px; padding: 0 6px; border: 0; border-radius: 0; background: transparent; color: var(--hc-secondary); font-size: 11px; cursor: pointer; }
+#cyanview-design .hc-sheet-zoom button:hover:not(:disabled) { background: var(--hc-hover); color: var(--hc-strong); }
+#cyanview-design .hc-sheet-zoom button:disabled { opacity: .4; cursor: default; }
+#cyanview-design .hc-sheet-zoom button:focus-visible { outline: 2px solid var(--hc-focus); outline-offset: -2px; }
+#cyanview-design .hc-sheet-zoom .hc-sheet-zoom-value { min-width: 44px; border-inline: 1px solid var(--hc-line); font-variant-numeric: tabular-nums; }
+#cyanview-design .hc-sheet-zoom .hc-icon { width: 13px; height: 13px; }

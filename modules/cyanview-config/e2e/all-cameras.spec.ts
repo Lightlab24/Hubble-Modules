@@ -71,6 +71,15 @@ async function setMaster(f: FrameLocator, name: string, label: string) {
 async function setSource(f: FrameLocator, name: string, label: string) {
   await showSetup(f);
   await choose(f, named(setup(f), name), 'source', label);
+  // Since 0.6.12 giving a camera that is on a controller another one asks first (device-swap.spec.ts). These tests
+  // move only the camera.
+  const ask = f.locator('.hc-reassign-review');
+  if (await ask.waitFor({ timeout: 1500 }).then(() => true, () => false)) {
+    const only = ask.getByRole('radio', { name: /^Move only camera/ });
+    if (await only.count()) await only.check();
+    await ask.getByRole('button', { name: /^Move camera/ }).click();
+    await expect(ask).toBeHidden();
+  }
 }
 async function showPending(f: FrameLocator) {
   if (await panel(f).isHidden()) await f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
@@ -218,6 +227,9 @@ test('a new camera with lens None has no lens change to send, even one saved by 
   await cell(added(), 'lens').click();
   await gridOf(added()).press('Enter');
   await f.getByRole('dialog').getByRole('option', { name: 'None', exact: true }).click();
+  await expect(cell(added(), 'lens')).not.toHaveClass(/hc-changed/);
+  // A new camera has no model until one is chosen (0.6.12), and can't be sent without one.
+  await choose(f, added(), 'model', 'Venice-IP');
   await expect(cell(added(), 'lens')).not.toHaveClass(/hc-changed/);
   await cell(added(), 'ip').locator('input').fill('10.20.20.43');
   await cell(added(), 'ip').locator('input').press('Enter');
@@ -897,7 +909,10 @@ test('its layout and the open list come back after a reload', async ({ page, req
   await expect(config(f, RIO).locator('[data-field-header="source"]')).toHaveCount(0);
 });
 
-test('a copy whose source is not known yet says so, and deleting it asks first, then Send takes it off', async ({ page, request }) => {
+// Since 0.6.12 a copy that leads back to no camera of the project's is listed under Not set up by Hubble, on Camera
+// Configuration, and not as a camera of the project's (asked Dec 4, 2026). Clear there stages its removal.
+const outsideCopy = (f: FrameLocator, name: string) => f.locator('[data-role="outside"] tbody tr', { hasText: name });
+test('a copy whose source is not known yet is listed apart, and Clear then Send takes it off', async ({ page, request }) => {
   const f = await open(page, request);
   const rpc = rpcOf(request);
   const { revision, plan } = await rpc('read-plan');
@@ -905,18 +920,17 @@ test('a copy whose source is not known yet says so, and deleting it asks first, 
   await writePlan(request, revision, plan);
   await page.reload();
   await showMatrix(f);
-  const copy = row(f, 'Old copy');
-  await expect(cell(copy, 'source')).toHaveText('Copy on Master RCP');
-  await expect(circle(copy, LEAF)).toHaveCount(0);
-  await cell(copy, 'name').click();
-  await matrix(f).locator('[data-action="delete-controller"]').click();
-  await expect(f.getByRole('dialog')).toContainText('Remove REMI camera');
-  await f.getByRole('dialog').getByRole('button', { name: 'Stage removal' }).click();
+  await expect(row(f, 'Old copy')).toHaveCount(0);
+  await showSetup(f);
+  const copy = outsideCopy(f, 'Old copy');
+  await expect(copy).toContainText('Copy on Master RCP');
+  await expect(copy.getByRole('button', { name: /^Move/ })).toBeDisabled();
+  await copy.getByRole('button', { name: /^Clear/ }).click();
   await showPending(f);
   await expect(panel(f).locator('[data-pending-remi-line="remove:copy"]')).toContainText('Remove REMI copy');
   await sendAll(f);
   await settle(f);
-  await expect(row(f, 'Old copy')).toHaveCount(0);
+  await expect(copy).toHaveCount(0);
 });
 
 // Nov 20, 2026: a RIO went off with camera 8 REMI'd from it. Its copy stayed on the Gateway, and once the RIO
@@ -935,17 +949,15 @@ test('a copy left on an RCP by a RIO that went off comes off from Pending sends'
   plan.cameras = plan.cameras.filter((camera: { device: string }) => camera.device !== RIO).map(({ remi: _remi, ...camera }: Record<string, unknown>) => camera);
   await writePlan(request, revision, plan);
   await page.reload();
-  // A copy has no circles, so the matrix is open once its row is there.
-  await f.locator('[data-tab="assignment"]').click();
-  await press(f.locator('.hc-panel:not([hidden]) [data-remi-view="matrix"]'));
-  const copy = row(f, 'Wide');
+  // The copy leads back to no camera of the project's, so it is listed under Not set up by Hubble (0.6.12).
+  await showSetup(f);
+  const copy = outsideCopy(f, 'Wide');
   await expect(copy).toHaveCount(1);
-  await cell(copy, 'name').click();
-  await matrix(f).locator('[data-action="delete-controller"]').click();
-  await f.getByRole('dialog').getByRole('button', { name: 'Stage removal' }).click();
+  await expect(copy).toContainText('Copy on Master RCP');
+  await copy.getByRole('button', { name: /^Clear/ }).click();
   await sendAll(f);
   await settle(f);
-  await expect(row(f, 'Wide')).toHaveCount(0);
+  await expect(copy).toHaveCount(0);
   expect(names((await fleet(request))[1]!)).toEqual([]);
   await expect(f.locator('[data-role="toast"]')).not.toContainText('Refresh');
 });

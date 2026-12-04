@@ -86,7 +86,7 @@ const rendererState = () => {
 // then: new devices keep their serial and get no LAN IP, and new cameras are "Camera n" with no address.
 // A spec about Defaults asks for the ones a new workspace starts with.
 const emptyDefaults = { devices: { RCP: { name: '', lan: '', mask: '' }, RIO: { name: '', lan: '', mask: '' }, Gateway: { name: '', lan: '', mask: '' } }, camera: { name: '', ip: '', login: 'admin', rioNumber: false } };
-async function reset(sample: boolean, remi = false, gateway = false, direct = false, extra = false, live = false, wan = false, reachAll = false, simulated = false, tour = false, defaults = false) {
+async function reset(sample: boolean, remi = false, gateway = false, direct = false, extra = false, live = false, wan = false, reachAll = false, simulated = false, tour = false, defaults = false, spareRio = false) {
   // Each test starts with no support capture downloaded, so a file's name is the one the unit gave it.
   await rm(path.join(tmpdir(), 'cyanview-preview-captures'), { recursive: true, force: true });
   statePaused = false;
@@ -121,6 +121,14 @@ async function reset(sample: boolean, remi = false, gateway = false, direct = fa
     }
     // A camera set up directly on an RCP, with no RIO in front of it.
     if (direct) controllers[1]!.config.Camera.direct = { Number:'7',Name:'Jib',Model:'Sony - Venice-IP',IP:'10.20.20.7',Port:'80',Enabled:'1' };
+    // A second RIO with no cameras, last, to take another's place (Dec 4, 2026). It isn't in the plan the reset saves.
+    if (spareRio) {
+      const spare = new FakeController();
+      spare.config.Product = { Serial:'CY-RIO-1-60',Name:'RIO',MaxCam:'unlimited' };
+      spare.config.IP.protected.IP = '10.192.1.60';
+      spare.config.IP.old.IP = '10.20.101.60';
+      controllers.push(spare);
+    }
   }
   fleet = remi ? new FakeRemiFleet(controllers) : null;
   await Promise.all(controllers.map(device => device.start()));
@@ -168,9 +176,10 @@ async function reset(sample: boolean, remi = false, gateway = false, direct = fa
   if (remi) {
     const snapshots = controllers.map(device=>device.snapshot(device.config.IP.protected.IP));
     const names = ['Stage RIO','Master RCP','Downstream RCP','Truck RCP','Cart RCP'];
+    const planned = spareRio ? snapshots.slice(0, -1) : snapshots;
     await session.call('save-plan',{revision:null,plan:{
-      formatVersion:1,devices:snapshots.map((snapshot,index)=>({...snapshot.device,name:names[index]})),
-      cameras:snapshots.flatMap(snapshot=>snapshot.cameras),lans:[],uiState:null,...(defaults?{}:{defaults:emptyDefaults}),
+      formatVersion:1,devices:planned.map((snapshot,index)=>({...snapshot.device,name:names[index]})),
+      cameras:planned.flatMap(snapshot=>snapshot.cameras),lans:[],uiState:null,...(defaults?{}:{defaults:emptyDefaults}),
     }});
   } else if (!defaults && !sample && !simulated) await session.call('save-plan',{revision:null,plan:{formatVersion:1,devices:[],cameras:[],lans:[],uiState:null,defaults:emptyDefaults}});
 }
@@ -209,7 +218,7 @@ const server = createServer(async (request, response) => {
     if (request.method === 'POST') {
       const chunks: Buffer[] = []; for await (const chunk of request) chunks.push(Buffer.from(chunk));
       const input = JSON.parse(Buffer.concat(chunks).toString() || '{}');
-      if (url.pathname === '/__reset') { feedbackDefaults = Array.isArray(input.feedbackDefaults) ? input.feedbackDefaults : []; feedbackEdits = []; await reset(input.sample !== false && input.simulated !== true, input.remi === true, input.gateway === true, input.direct === true, input.extra === true, input.live === true, input.wan === true, input.reachAll === true, input.simulated === true, input.tour === true, input.defaults === true); send({ reset: true }); return; }
+      if (url.pathname === '/__reset') { feedbackDefaults = Array.isArray(input.feedbackDefaults) ? input.feedbackDefaults : []; feedbackEdits = []; await reset(input.sample !== false && input.simulated !== true, input.remi === true, input.gateway === true, input.direct === true, input.extra === true, input.live === true, input.wan === true, input.reachAll === true, input.simulated === true, input.tour === true, input.defaults === true, input.spareRio === true); send({ reset: true }); return; }
       if (url.pathname === '/__firmware') {
         // Update pages for some addresses: `{ pages: [{ address, hardware, version, installs, stepMs, reject }] }`.
         for (const item of Array.isArray(input.pages) ? input.pages as (FakeUpdatePageOptions & { address: string })[] : []) {

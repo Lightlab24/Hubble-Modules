@@ -246,7 +246,7 @@
       '<span class="hc-camera-location hc-visually-hidden" data-camera-location>Select a cell</span>'+
       '<span class="hc-camera-value hc-visually-hidden" data-camera-value></span>'+
       '<span data-camera-search-hint hidden></span>'+
-      '<span data-camera-zoom hidden>100%</span>'+
+      sheetZoomControl(deviceId,cameraZoomFor(deviceId))+
       cameraViewControl(deviceId)+'<div data-camera-columns title="Choose which settings this sheet shows"></div>'+
       '</div>';
   }

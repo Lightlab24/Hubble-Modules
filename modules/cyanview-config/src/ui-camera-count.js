@@ -48,9 +48,10 @@
     const room = cameraCountLimit - cameras.length;
     if (room <= 0) { toast('Camera capacity reached'); paintCameraCounts(); return; }
     if (count > room) toast('Only ' + room + ' more ' + (room === 1 ? 'camera fits' : 'cameras fit'));
-    const last = [...own].sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0)).at(-1);
-    // A new row takes the model of the last camera, so a rig of one kind fills in without choosing each time.
-    const model = last?.model && last.model !== 'Choose model…' ? last.model : 'Choose model…', usb = model === 'Alpha-USB';
+    // A new row starts with no model. It took the model of the last camera until Dec 4, 2026, when the user found new
+    // cameras set to an FX3 (Alpha-USB) because camera 9 was one, and asked for that to stop. Choosing its model fills in
+    // its name, address and login from Defaults, as it does on any camera whose name and address still follow them.
+    const model = 'Choose model…', usb = false;
     const used = new Set((deviceId ? cameras.filter(camera => camera.device === deviceId) : cameras).map(camera => Number(camera.number)).filter(Number.isFinite));
     let next = Math.max(0, ...used) + 1;
     // On a RIO the first new camera takes the RIO's own number, when Defaults says so and it is free.

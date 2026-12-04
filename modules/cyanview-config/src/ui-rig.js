@@ -1,38 +1,29 @@
-  // ── A rig that was set up outside Hubble ───────────────────────────────────
-  // What is already on the controllers is read in as it is. Each controller lists the others it has
-  // seen, so after a read the ones that answer are added, with their cameras and where each copy
-  // comes from. Nothing is sent to a controller for any of this.
-  // A controller removed here is left out of the search until it is added back by hand.
+  // ── Controllers the project's controllers have seen ────────────────────────
+  // Each controller lists the others it has seen, old jobs included, so after a read the ones that answer are
+  // looked up. Nothing is sent to a controller for any of this.
+  // Until Dec 4, 2026 each one that answered was added to Devices with its cameras. Hubble is the project's own list
+  // of how its Gateways, RCPs and RIOs are set up, and the user kept removing controllers it had added that way (five
+  // RCPs and three RIOs on one project), so now they are listed under the devices as Found, as Discover lists what it
+  // finds, to Add or Use as another device. One removed here is left out until it is added back by hand.
   const ignoredControllers = new Set();
   let findingRig = false;
   async function findRig() {
     if (!moduleBridge || moduleBridge.preview || findingRig) return;
     findingRig = true;
-    const added = [];
+    const listed = [];
     try {
       for (const serial of [...ignoredControllers]) if (devices.some(d => d.serial === serial)) ignoredControllers.delete(serial);
       const reply = await moduleBridge.findRig({ ignore: [...ignoredControllers] });
       for (const candidate of reply.found || []) {
         if (devices.some(d => d.serial === candidate.serial) || ignoredControllers.has(candidate.serial)) continue;
-        if (devices.length >= 128) break;
-        const snapshot = await moduleBridge.importDevice(candidate);
-        if (cameras.length + snapshot.cameras.length > 512) break;
-        devices.push(snapshot.device);
-        cameras.push(...snapshot.cameras.map(row => ({ ...restoredRow(row), foreign: true })));
-        lans.push(...snapshot.lans.map(restoredRow));
-        added.push(snapshot.device);
+        if (!results.some(item => item.serial === candidate.serial)) listed.push(candidate);
+        manualDiscoveries.set(candidate.serial, candidate);
       }
     } catch { /* A search that fails leaves the list as it was. */ }
     finally { findingRig = false; }
-    if (!added.length) return;
-    routeTreeMemo = null;
-    try { await restoreCameraChoiceCatalogs(); } catch { /* The rows are still usable without their choice lists. */ }
-    syncFilter();
-    renderResults();
-    renderLans();
-    renderCameras();
-    remember();
-    toast('Added ' + added.length + (added.length === 1 ? ' controller' : ' controllers') + ' found on the network: ' + added.map(d => d.name).join(', '));
+    if (!listed.length) return;
+    mergeDiscoveries();
+    toast('Found ' + listed.length + (listed.length === 1 ? ' controller' : ' controllers') + ' not in this project: ' + listed.map(candidate => candidate.name && candidate.name !== candidate.serial ? candidate.name + ' · ' + candidate.serial : candidate.serial).join(', ') + '. ' + (listed.length === 1 ? 'It is' : 'They are') + ' listed under Devices to add.');
   }
   const refreshBeforeRig = refreshLive;
   refreshLive = async function() { await refreshBeforeRig(); void findRig(); };
@@ -74,9 +65,10 @@
   };
   const copyLabel = camera => (String(camera.number ?? '') + ' ' + String(camera.name ?? '')).trim() || 'Camera';
   const listed = names => names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
-  // A camera and the copies of it that also weren't configured here are one thing to decide.
+  // A camera and the copies of it that also weren't configured here are one thing to decide. A copy of a camera that
+  // isn't in this project is listed here too, though Hubble may have put it there: it can be cleared, not moved in.
   function foreignItems() {
-    const rows = cameras.filter(camera => camera.foreign && camera.elementKey && !camera.deleting), grouped = new Set(), items = [];
+    const rows = cameras.filter(camera => (camera.foreign || orphanCopy(camera)) && camera.elementKey && !camera.deleting && !movesInFlight.has(camera)), grouped = new Set(), items = [];
     for (const camera of rows.filter(row => !importedCamera(row))) {
       const copies = rows.filter(row => importedCamera(row) && sourceRowOf(row) === camera), on = Object.keys(actualRoute(camera).links).map(controllerName);
       for (const row of [camera, ...copies]) grouped.add(row);
@@ -85,7 +77,7 @@
     }
     for (const copy of rows.filter(row => importedCamera(row) && !grouped.has(row))) {
       const source = sourceRowOf(copy);
-      items.push({ id: copy.id, kind: 'copy', camera: copy, source, rows: [copy], title: copyLabel(copy) + ' on ' + controllerName(copy.device) + ' · REMI copy',
+      items.push({ id: copy.id, kind: 'copy', camera: copy, source, orphan: !copy.foreign, rows: [copy], title: copyLabel(copy) + ' on ' + controllerName(copy.device) + ' · REMI copy',
         detail: source ? 'A copy of ' + copyLabel(source) + ' from ' + controllerName(source.device) + '.' : 'Hubble can’t tell which camera it was made from.' });
     }
     return items;
@@ -94,7 +86,7 @@
   // sends nothing. Clear marks it like a delete, and it goes from Pending sends like every other delete.
   root.querySelector('[data-role="setup-group"]').insertAdjacentHTML('afterend',
     '<div class="hc-outside" data-role="outside" hidden><div class="hc-outside-title"><div class="hc-toolbar-title"><h3>Not set up by Hubble</h3><span data-role="outside-summary"></span></div></div>' +
-    '<section class="hc-controller" data-role="outside-group"><div class="hc-controller-tools"><span class="hc-outside-note">Cyanview has these, but Hubble didn’t set them up. Move one into your cameras to manage it here, or clear it from its controller.</span><span class="hc-right"></span>' +
+    '<section class="hc-controller" data-role="outside-group"><div class="hc-controller-tools"><span class="hc-outside-note">Cyanview has these, but they aren’t cameras of this project: Hubble didn’t set them up, or they are copies of a camera on a controller that isn’t here. Move one into your cameras to manage it here, or clear it from its controller.</span><span class="hc-right"></span>' +
     '<button type="button" class="hc-button" data-action="outside-move-all">' + icon('plus') + 'Move all to my cameras</button><button type="button" class="hc-danger" data-action="outside-clear-all">' + icon('trash-2') + 'Clear all</button></div>' +
     '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid hc-outside-grid" aria-label="Not set up by Hubble"></table></div></div></section></div>');
   const outsideDraft = item => remiPanels.get(item.camera.device)?.drafts.get('remove:' + item.camera.elementKey);
@@ -119,7 +111,7 @@
     }
   }
   function moveOutside(items) {
-    items = items.filter(item => !outsideBusy(item) && !outsideCleared(item));
+    items = items.filter(item => !outsideBusy(item) && !outsideCleared(item) && !item.orphan);
     if (!items.length) return;
     for (const item of items) for (const row of item.rows) delete row.foreign;
     routeTreeMemo = null;
@@ -129,10 +121,13 @@
   }
   function outsideRow(item) {
     const camera = item.camera, copy = item.kind === 'copy', cleared = outsideCleared(item), busy = outsideBusy(item), id = esc(item.id), label = esc(copyLabel(camera));
-    const source = copy ? 'Copy on ' + controllerName(camera.device) + (item.source ? ' · of ' + copyLabel(item.source) : '') : controllerName(camera.device);
+    const from = camera.remi?.origin?.serial || camera.remi?.peer || '';
+    const source = copy ? 'Copy on ' + controllerName(camera.device) + (item.source ? ' · of ' + copyLabel(item.source) : from ? ' · from ' + remiDeviceName(from) : '') : controllerName(camera.device);
     const address = camera.model === 'Alpha-USB' ? camera.usb : camera.ip;
     const enabled = camera.cameraEnabled === true ? 'On' : camera.cameraEnabled === false ? 'Off' : '';
-    const tools = '<button type="button" class="hc-button" data-outside-move="' + id + '" aria-label="Move ' + label + ' to my cameras" title="Move to my cameras. Nothing is sent."' + (busy || cleared ? ' disabled' : '') + '>Move</button>' +
+    // A copy of a camera that isn't in the project has nothing to be moved in as: its camera is on a controller that isn't here.
+    const moveTip = item.orphan ? 'Its camera isn’t in this project. Add ' + (from ? remiDeviceName(from) : 'the controller it comes from') + ' on Devices to manage it here.' : 'Move to my cameras. Nothing is sent.';
+    const tools = '<button type="button" class="hc-button" data-outside-move="' + id + '" aria-label="Move ' + label + ' to my cameras" title="' + esc(moveTip) + '"' + (busy || cleared || item.orphan ? ' disabled' : '') + '>Move</button>' +
       '<button type="button" class="' + (cleared ? 'hc-button' : 'hc-danger') + '" data-outside-clear="' + id + '" aria-label="' + (cleared ? 'Keep ' : 'Clear ') + label + '" title="' + (cleared ? 'Keep it on ' + esc(controllerName(camera.device)) : 'Delete it from ' + esc(controllerName(camera.device)) + ' when you send it') + '"' + (busy ? ' disabled' : '') + '>' + (cleared ? 'Keep' : 'Clear') + '</button>';
     return '<tr data-outside-row="' + id + '"' + (cleared ? ' class="hc-remove-staged"' : '') + '><td class="hc-num">' + esc(camera.number) + '</td><td>' + esc(camera.name) + '</td><td class="hc-outside-tools">' + tools + '</td>' +
       '<td>' + esc(importedCamera(camera) ? remiModelName(camera) : camera.model) + '</td><td class="hc-mono">' + esc(address ?? '') + '</td><td class="hc-mono">' + esc(copy ? '' : camera.port ?? '') + '</td><td>' + esc(copy ? '' : camera.login ?? '') + '</td>' +
@@ -147,7 +142,7 @@
     host.hidden = !items.length || tab !== 'setup';
     const summary = items.length + (items.length === 1 ? ' camera' : ' cameras');
     host.querySelector('[data-role="outside-summary"]').textContent = summary;
-    host.querySelector('[data-action="outside-move-all"]').disabled = !items.some(item => !outsideBusy(item) && !outsideCleared(item));
+    host.querySelector('[data-action="outside-move-all"]').disabled = !items.some(item => !outsideBusy(item) && !outsideCleared(item) && !item.orphan);
     const clearAll = host.querySelector('[data-action="outside-clear-all"]');
     clearAll.disabled = !items.some(item => !outsideBusy(item) && !outsideCleared(item));
     const markup = '<colgroup>' + outsideColumns.map(([, width]) => '<col style="width:' + width + 'px">').join('') + '</colgroup><thead><tr>' + outsideColumns.map(([label]) => '<th>' + esc(label) + '</th>').join('') + '</tr></thead><tbody>' + items.map(outsideRow).join('') + '</tbody>';

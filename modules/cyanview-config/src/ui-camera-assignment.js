@@ -140,11 +140,14 @@
     queueMicrotask(() => { routeTreeMemo = null; });
     return routeTreeMemo;
   }
-  // A copy whose source isn't in this workspace keeps its own row, since nothing else can show it.
-  // Something Hubble didn't set up is listed apart, under Not set up by Hubble, until it is moved in.
+  // Something Hubble didn't set up is listed apart, under Not set up by Hubble, until it is moved in. So is a copy whose
+  // camera isn't in this project, such as one left on an RCP by a RIO that was removed: Camera Configuration is the
+  // project's own list of cameras, and a copy of a camera that isn't on it isn't one of them (asked Dec 4, 2026). Until
+  // then such a copy had a row of its own among the cameras, named after a controller that wasn't in the project.
+  // A copy, or a copy of a copy, that leads back to no camera of the project's.
+  const orphanCopy = camera => importedCamera(camera) && !camera.foreign && !sourceRowOf(camera);
   function assignmentRows() {
-    const { parents } = routeTree();
-    return cameras.filter(camera => !movesInFlight.has(camera) && !camera.leftBehind && !camera.foreign && (!importedCamera(camera) || !parents.has(camera)));
+    return cameras.filter(camera => !movesInFlight.has(camera) && !camera.leftBehind && !camera.foreign && !importedCamera(camera));
   }
   function sheetCameras(id) {
     return id === cameraSetupSheet ? assignmentRows() : id === allCamerasSheet ? matrixRows() : cameras.filter(camera => camera.device === id && !camera.leftBehind && !camera.foreign);
@@ -1054,6 +1057,12 @@
     for (const kind of extraPendingKinds) kind.cancelAll();
   }
   async function sendAllPending() {
+    // An address coming off one device goes before the rest, so a device given that address isn't refused because the
+    // other one still answers on it, as when a box takes another's place (ui-device-swap.js).
+    for (const group of lanDraftGroups()) {
+      const removals = group.rows.filter(row => row.operation === 'Delete' && !row.jobs);
+      if (removals.length && !lanGroupBlocked(group)) await sendItems(removals, 'lan');
+    }
     for (const group of lanDraftGroups()) if (!lanGroupBlocked(group)) await sendLanGroup(group);
     for (const kind of extraPendingKinds) await kind.sendAll();
     await sendPending(pendingRows().map(item => item.camera));
@@ -1171,6 +1180,11 @@
     const sheet = view?.devices ?? {};
     Object.assign(deviceSheet, { lanOpen: sheet.lanOpen === true, wanOpen: sheet.wanOpen === true,
       sort: deviceSortable.has(sheet.sort?.field) && ['asc', 'desc'].includes(sheet.sort.direction) ? { field: sheet.sort.field, direction: sheet.sort.direction } : null });
+    // How far each sheet is zoomed in this window (ui-sheet-zoom.js).
+    delete deviceSheet.zoom; delete deviceSheet.cameraZoom;
+    if (cleanZoom(sheet.zoom) !== 1) deviceSheet.zoom = cleanZoom(sheet.zoom);
+    const zooms = sheet.cameraZoom && typeof sheet.cameraZoom === 'object' && !Array.isArray(sheet.cameraZoom) ? Object.entries(sheet.cameraZoom).filter(([id, ratio]) => typeof id === 'string' && id.length <= 160 && cleanZoom(ratio) !== 1).slice(0, 160) : [];
+    if (zooms.length) deviceSheet.cameraZoom = Object.fromEntries(zooms.map(([id, ratio]) => [id, cleanZoom(ratio)]));
     // Saved before Camera Configuration was one list, this tab meant that page and not the view under REMI Matrix.
     if (data.tab === 'cameras' && view?.byController === undefined) data.tab = 'setup';
     cameras = [...cameras.filter(camera => !unassigned(camera)), ...saved.map(restoredRow)];

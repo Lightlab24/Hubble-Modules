@@ -39,9 +39,9 @@ test('the camera count adds rows at the end and takes them off the end, and noth
   await more(f).click();
   await expect(count(f).locator('input')).toHaveValue('4');
   await expect(setupRows(f)).toHaveCount(4);
-  // Numbered on from the highest camera, with the model of the last one.
+  // Numbered on from the highest camera, with no model chosen: a new camera doesn't copy the last one's (Dec 4, 2026).
   expect(await names(setupRows(f))).toEqual(['Wide', 'Jib', 'Camera 8', 'Camera 9']);
-  await expect(setupRows(f).nth(3).locator('[data-column="model"]')).toContainText('Venice-IP');
+  await expect(setupRows(f).nth(3).locator('[data-column="model"]')).toContainText('Choose model');
   // Typing a lower number drops the unsent rows first, then marks the highest camera for delete.
   await count(f).locator('input').fill('1');
   await count(f).locator('input').press('Enter');
