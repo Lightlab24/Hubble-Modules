@@ -212,6 +212,18 @@
 #cyanview-design.cv-guide-page input[type=checkbox]:where(:not(.hubble-control *)):checked { border-color: var(--hubble-on, #10a37f); background: var(--hubble-on, #10a37f); }
 #cyanview-design.cv-guide-page input[type=checkbox]:where(:not(.hubble-control *)):checked::before { box-sizing: border-box; width: 8px; height: 4.5px; border: solid currentColor; border-width: 0 0 1.5px 1.5px; border-radius: 0 0 0 1px; transform: translateY(-1px) rotate(-45deg); content: ''; }
 #cyanview-design.cv-guide-page input[type=checkbox]:where(:not(.hubble-control *)):disabled { opacity: .5; cursor: default; }
+/* Dec 4, 2026, the user, of Send mode: "it's selecting BUT it's not highlighting when it's selected". approved-ui.css,
+   kept as approved, dresses every button in the page (#cyanview-design button: no fill, the text colour around it, a
+   clear border, its own padding, corners and hover), and its id outranks the rules Hubble's segmented control draws
+   itself with. So Send mode, Layout, View, Panel settings' Layout and Support capture's choices showed both sides
+   alike: no lit side, no line between them. A Hubble segment takes its own look back here, in Hubble's own colours:
+   the chosen side filled with strong text, the others muted, a line between. The chosen side stays lit under the
+   pointer, so a click shows at once. A strip's smaller buttons (.hc-controller-tools button) keep their size. */
+#cyanview-design .hubble-segmented-option { padding: 0 12px; border: 0; border-right: 1px solid var(--_line, #3b3b3b); border-radius: 0; background: transparent; color: var(--_muted, #b2b2b2); font-weight: 600; }
+#cyanview-design .hubble-segmented-option:last-child { border-right: 0; }
+#cyanview-design .hubble-segmented-option:hover:not(:disabled) { background: var(--_hover, #303030); color: var(--_label, #dedede); }
+#cyanview-design .hubble-segmented .hubble-segmented-option[aria-checked='true'] { background: var(--segmented-selected-color, var(--_selected, #373737)); color: var(--_strong, #f4f4f4); }
+#cyanview-design .hubble-segmented-option:disabled { opacity: .55; }
 #cyanview-design.cv-guide-page .hc-grid button.hubble-spreadsheet-checkbox { box-sizing: border-box; display: grid; place-items: center; width: 20px; height: 20px; min-width: 20px; padding: 0; border: 1.5px solid var(--hubble-ring, #6b6b72); border-radius: 50%; background: transparent; color: white; }
 #cyanview-design.cv-guide-page .hc-grid button.hubble-spreadsheet-checkbox[aria-checked='true'] { border-color: var(--hubble-on, #10a37f); background: var(--hubble-on, #10a37f); }
 #cyanview-design.cv-guide-page .hc-grid button.hubble-spreadsheet-checkbox[aria-checked='true']::before { box-sizing: border-box; width: 8px; height: 4.5px; border: solid currentColor; border-width: 0 0 1.5px 1.5px; border-radius: 0 0 0 1px; transform: translateY(-1px) rotate(-45deg); content: ''; }
