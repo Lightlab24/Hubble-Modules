@@ -57,23 +57,8 @@
     return def.kind === 'choice' && panelChoicesFor(def, panelFirmwareFamily(topics?.version)).length > 0;
   }
   const panelUnknownTip = (def, topics) => panelUnreportedKey(def, topics)?.message ?? 'The panel hasn’t reported this setting. A choice here is sent as it is';
-  /** Changes to a key the panel hasn't reported, waiting for the rest of that key: setting id → how many more to choose. */
-  function panelWaiting(id) {
-    const topics = panelTopicsOf(id), drafts = panelDrafts.get(id), waiting = new Map();
-    if (!topics || !drafts) return waiting;
-    const keys = new Map();
-    for (const [setting, draft] of drafts) {
-      const def = PANEL_SETTING_BY_ID.get(setting);
-      if (!def || draft.state === 'sending' || draft.state === 'sent' || !panelUnreportedKey(def, topics)) continue;
-      keys.set(def.key, [...(keys.get(def.key) ?? []), def]);
-    }
-    for (const defs of keys.values()) {
-      const left = panelUnreportedKey(defs[0], topics).count - defs.length;
-      if (left > 0) for (const def of defs) waiting.set(def.id, left);
-    }
-    return waiting;
-  }
-  const panelWaitingText = (def, topics, left) => panelUnreportedKey(def, topics).message + ' · ' + left + ' more to choose';
+  /** What a change to a key the panel hasn't reported sends besides itself, or '' for any other change. */
+  const panelUnreportedNote = (def, topics) => (topics && panelUnreportedKey(def, topics)?.message) || '';
   const panelStatusRows = [
     { id: '__status', label: 'Status', text: d => d.online == null ? connectionText(d.online) : d.online === false || panelLive[d.id]?.reachable === false ? 'Offline' : 'Online', status: true },
     // The unit's CyanOS, and the panel's own software, which doesn't follow it: CyanOS 26.11.1rc4 runs panel software 26.11.1rc3.
@@ -102,8 +87,8 @@
     if (offline) classes.push('cv-panel-offline');
     if (cell?.draft) classes.push('hc-changed');
     if (cell?.draft?.state === 'failed') classes.push('cv-panel-failed');
-    const left = cell?.draft ? panelWaiting(d.id).get(def.id) : undefined;
-    const tip = cell?.draft?.error ? ' title="' + esc(cell.draft.error) + '"' : left ? ' title="' + esc(panelWaitingText(def, cell.topics, left)) + '"' : cell && !cell.read.reported && cell.value !== null ? ' title="Not reported by the panel: its factory value"' : '';
+    const note = cell?.draft ? panelUnreportedNote(def, cell.topics) : '';
+    const tip = cell?.draft?.error ? ' title="' + esc(cell.draft.error) + '"' : note ? ' title="' + esc(note) + '"' : cell && !cell.read.reported && cell.value !== null ? ' title="Not reported by the panel: its factory value"' : '';
     if (cell && cell.value === null && panelUnknownEditable(def, cell.topics))
       return '<td class="' + classes.concat('cv-panel-unreported').join(' ') + '"' + attributes + ' title="' + esc(panelUnknownTip(def, cell.topics)) + '"><button type="button" tabindex="-1" class="hc-cell-input hc-choice-cell" aria-label="' + esc(def.label + ' for ' + d.name + ' · Not reported') + '">Not reported</button></td>';
     if (!cell || cell.value === null) return '<td class="' + classes.concat('hc-axis-inactive', 'cv-panel-ro').join(' ') + '" aria-readonly="true"' + attributes + tip + '>—</td>';
@@ -345,8 +330,7 @@
   // ── Sending and confirming ──
   async function sendPanelDrafts(id) {
     const drafts = panelDrafts.get(id);
-    const waiting = panelWaiting(id);
-    const items = drafts ? [...drafts].filter(([setting, draft]) => (draft.state === 'staged' || draft.state === 'failed') && !waiting.has(setting)) : [];
+    const items = drafts ? [...drafts].filter(([, draft]) => draft.state === 'staged' || draft.state === 'failed') : [];
     if (!items.length) return;
     if (!moduleBridge || moduleBridge.preview) { toast('Sample data does not send commands to equipment'); return; }
     for (const [, draft] of items) { draft.state = 'sending'; draft.error = ''; }
@@ -390,17 +374,17 @@
   extraPendingKinds.push({
     groups: () => panelRcps().map(d => ({ id: d.id, items: [...(panelDrafts.get(d.id) ?? [])].filter(([, draft]) => draft.state !== 'sent') })).filter(group => group.items.length),
     count: group => group.items.length,
-    blocked: group => { const waiting = panelWaiting(group.id); return panelDevice(group.id)?.online === false || panelLive[group.id]?.reachable === false || group.items.every(([setting, draft]) => draft.state === 'sending' || waiting.has(setting)); },
+    blocked: group => panelDevice(group.id)?.online === false || panelLive[group.id]?.reachable === false || group.items.every(([, draft]) => draft.state === 'sending'),
     busy: group => group.items.some(([, draft]) => draft.state === 'sending'),
     markup(group) {
-      const d = panelDevice(group.id), name = esc(d?.name ?? group.id), topics = panelTopicsOf(group.id), waiting = panelWaiting(group.id);
+      const d = panelDevice(group.id), name = esc(d?.name ?? group.id), topics = panelTopicsOf(group.id);
       const offline = (panelDevice(group.id)?.online === false || panelLive[group.id]?.reachable === false) && !this.busy(group);
       return '<div class="hc-pending-camera" data-pending-panel="' + esc(group.id) + '"><div><strong>' + name + '</strong><small>Panel settings</small></div>' +
         '<button type="button" data-pending-panel-send="' + esc(group.id) + '" aria-label="Send panel settings to ' + name + '"' + (this.blocked(group) ? ' disabled' : '') + '>Send</button>' +
         '<button type="button" data-pending-panel-cancel="' + esc(group.id) + '" aria-label="Cancel panel settings for ' + name + '"' + (this.busy(group) ? ' disabled' : '') + '>Cancel</button></div>' +
         group.items.map(([setting, draft], index) => {
           const def = PANEL_SETTING_BY_ID.get(setting), read = topics ? panelReadSetting(def, topics) : null;
-          const state = draft.state === 'sending' ? ['Sending…', 'active'] : waiting.has(setting) ? [panelWaitingText(def, topics, waiting.get(setting)), 'offline'] : draft.state === 'failed' ? [draft.error, 'failed'] : index === 0 && offline ? ['Won’t send while ' + (d?.name ?? 'it') + ' is offline', 'offline'] : null;
+          const state = draft.state === 'sending' ? ['Sending…', 'active'] : draft.state === 'failed' ? [draft.error, 'failed'] : index === 0 && offline ? ['Won’t send while ' + (d?.name ?? 'it') + ' is offline', 'offline'] : panelUnreportedNote(def, topics) ? [panelUnreportedNote(def, topics), 'offline'] : null;
           return '<div class="hc-pending-item" data-pending-panel-line="' + esc(setting) + '"><div class="hc-pending-setting">' + esc(def.label) + '</div><div class="hc-pending-change">' + esc((read?.label || (read && !read.reported ? 'Not reported' : '—')) + ' → ' + panelLabelFor(def, topics, draft.value)) + '</div>' +
             (state ? '<div class="hc-pending-status" data-kind="' + state[1] + '">' + esc(state[0]) + '</div>' : '') +
             '<button type="button" data-pending-panel-item="' + esc(setting) + '" data-pending-panel-device="' + esc(group.id) + '" aria-label="Cancel ' + esc(def.label) + ' for ' + name + '"' + (draft.state === 'sending' ? ' disabled' : '') + '>Cancel</button></div>';

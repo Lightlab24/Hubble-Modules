@@ -67,7 +67,6 @@ test('one button is written as the whole list with only that position changed', 
 });
 
 test('a write the panel can’t take is refused with the reason and sends nothing', () => {
-  assert.deepEqual(planWrites(rcp1, [{ id: 'button_1', value: 'white' }]).refused, [{ id: 'button_1', error: 'The panel hasn’t reported its buttons. Choose all 10 and LOCK/PWR to send them' }]);
   assert.match(planWrites(rc1, [{ id: 'button_1', value: 'iris-joystick' }]).refused[0]!.error, /Not on 26\.11\.1rc1: no Iris Joystick/);
   assert.deepEqual(planWrites(rcp1, [{ id: 'lcd_brightness', value: 101 }]).refused, [{ id: 'lcd_brightness', error: 'Use a number from 0 to 100' }]);
   assert.deepEqual(planWrites(rcp1, [{ id: 'camera_list', value: '1, 2' }]).refused, [{ id: 'camera_list', error: 'Use camera numbers separated by spaces' }]);
@@ -77,17 +76,23 @@ test('a write the panel can’t take is refused with the reason and sends nothin
 // RCP 1 after 26.11.1rc4 was installed on Dec 4, 2026: its settings started afresh, and it published only what was set since.
 const reset: PanelTopics = { version: '26.11.1rc3', values: { 'rcp/btn_pass_brightness': '42', 'rcp/disable_prevnext': '0', 'rcp/dual_assignables': '0', 'rcp/exp_sensitivity': '1 1', 'rcp/lcd_brightness': '100', 'rcp/oled_brightness': '29', 'ij/js_shaft_capa': 'iris', 'ij/js_shaft_mode': 'relative' } };
 
-test('a panel whose encoders or buttons are unreported takes them whole, and a single-value setting at once', () => {
-  assert.deepEqual(unreportedKey(def('encoder_2'), reset), { count: 4, message: 'The panel hasn’t reported its encoders. Choose all 4 to send them' });
+test('a panel whose encoders or buttons are unreported takes one at a time, the rest as Not assigned, and a single-value setting at once', () => {
+  assert.deepEqual(unreportedKey(def('encoder_2'), reset), { count: 4, message: 'The panel hasn’t reported its encoders. The ones you don’t choose are sent as Not assigned' });
+  assert.deepEqual(unreportedKey(def('button_1'), reset), { count: 11, message: 'The panel hasn’t reported its buttons. The ones you don’t choose are sent as Not assigned, and LOCK/PWR as Power' });
   assert.equal(unreportedKey(def('encoder_2'), rc1), null);
   assert.equal(unreportedKey(def('white_sensitivity'), reset), null, 'sensitivity has a factory value');
   assert.equal(unreportedKey(def('camlock'), reset), null, 'one value needs nothing else');
-  // Three of four encoders send nothing, and nothing is guessed for the fourth.
+  // Three of four encoders go, and the fourth as Not assigned.
   const three = planWrites(reset, [{ id: 'encoder_1', value: 'nd' }, { id: 'encoder_2', value: 'tint' }, { id: 'encoder_3', value: 'shutter' }]);
-  assert.deepEqual(three.writes, []);
-  assert.deepEqual(three.refused.map(item => item.id), ['encoder_1', 'encoder_2', 'encoder_3']);
-  assert.deepEqual(planWrites(reset, [{ id: 'encoder_1', value: 'nd' }, { id: 'encoder_2', value: 'tint' }, { id: 'encoder_3', value: 'shutter' }, { id: 'encoder_4', value: 'none' }]).writes,
-    [{ key: 'rcp/encoders', payload: '3 7 8 0' }]);
+  assert.deepEqual(three.refused, []);
+  assert.deepEqual(three.writes, [{ key: 'rcp/encoders', payload: '3 7 8 0' }]);
+  // RCP 1 on Dec 4, 2026: Button 1 to Scene Menu goes on its own, the other buttons as Not assigned and LOCK/PWR as Power.
+  const one = planWrites(reset, [{ id: 'button_1', value: 'scene-menu' }]);
+  assert.deepEqual(one.refused, []);
+  assert.deepEqual(one.writes, [{ key: 'rcp/assignables', payload: '2 0 0 0 0 0 0 0 0 0 145' }]);
+  assert.deepEqual(planWrites(reset, [{ id: 'button_2', value: 'gain' }, { id: 'lock_pwr', value: 'record' }]).writes, [{ key: 'rcp/assignables', payload: '0 61 0 0 0 0 0 0 0 0 120' }]);
+  // A firmware with no known button list still sends no buttons.
+  assert.match(planWrites({ ...reset, version: '27.1.0' }, [{ id: 'button_1', value: 'scene-menu' }]).refused[0]!.error, /no known button list/);
   // All eleven buttons go as one write, by rc3's numbers; another setting in the batch still goes.
   const buttons = ['white', 'black', 'gain', 'shutter', 'scenes-files', 'preview', 'iris-joystick', 'remote-support', 'toggle-the-test-pattern', 'ip-configuration'];
   const whole = planWrites(reset, [...buttons.map((value, index) => ({ id: 'button_' + (index + 1), value })), { id: 'lock_pwr', value: 'record' }, { id: 'camlock', value: true }]);

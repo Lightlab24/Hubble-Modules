@@ -225,22 +225,30 @@ test('an RCP whose settings start afresh shows only what it reports, tells CyanO
   await expect.poll(() => sent).toEqual([{ deviceId: rcp, edits: [{ id: 'camlock', value: true }] }]);
   await expect(cell(f, 'camlock', rcp).locator('[role="checkbox"]')).toHaveAttribute('aria-checked', 'true');
   await expect(cell(f, 'camlock', rcp)).not.toHaveClass(/hc-changed/);
-  // The four encoders are one setting on the panel: they wait until all four are chosen, then go together.
+  // The four encoders are one setting on the panel, and it hasn't reported them: one chosen goes at once, the
+  // others as Not assigned, and the panel then reports all four.
   await choose('encoder_1', 'ND');
-  await expect(cell(f, 'encoder_1', rcp)).toHaveText('ND');
-  await expect(cell(f, 'encoder_1', rcp)).toHaveClass(/hc-changed/);
-  await f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
-  await expect(f.locator('[data-pending-panel-line="encoder_1"] .hc-pending-status')).toHaveText('The panel hasn’t reported its encoders. Choose all 4 to send them · 3 more to choose');
-  await expect(f.locator('[data-pending-panel-line="encoder_1"] .hc-pending-change')).toHaveText('Not reported → ND');
-  await choose('encoder_2', 'TINT');
-  await choose('encoder_3', 'SHUTTER');
-  expect(sent).toHaveLength(1);
-  await choose('encoder_4', 'Not assigned');
-  await expect.poll(() => sent.at(-1)).toEqual({ deviceId: rcp, edits: [{ id: 'encoder_1', value: 'nd' }, { id: 'encoder_2', value: 'tint' }, { id: 'encoder_3', value: 'shutter' }, { id: 'encoder_4', value: 'none' }] });
-  for (const [setting, label] of [['encoder_1', 'ND'], ['encoder_2', 'TINT'], ['encoder_3', 'SHUTTER'], ['encoder_4', 'Not assigned']]) {
+  await expect.poll(() => sent.at(-1)).toEqual({ deviceId: rcp, edits: [{ id: 'encoder_1', value: 'nd' }] });
+  for (const [setting, label] of [['encoder_1', 'ND'], ['encoder_2', 'Not assigned'], ['encoder_3', 'Not assigned'], ['encoder_4', 'Not assigned']]) {
     await expect(cell(f, setting, rcp)).toHaveText(label);
     await expect(cell(f, setting, rcp)).not.toHaveClass(/hc-changed/);
   }
+  await choose('encoder_2', 'TINT');
+  await expect(cell(f, 'encoder_2', rcp)).toHaveText('TINT');
+  await expect(cell(f, 'encoder_1', rcp)).toHaveText('ND');
+  // Button 1 to Scene Menu on RCP 1 (Dec 4, 2026). In Manual, the change waits and says what else it sends.
+  await press(f.locator('[data-action="send-mode"][data-mode="Manual"]'));
+  await choose('button_1', 'Scene Menu');
+  await expect(cell(f, 'button_1', rcp)).toHaveClass(/hc-changed/);
+  await f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  await expect(f.locator('[data-pending-panel-line="button_1"] .hc-pending-change')).toHaveText('Not reported → Scene Menu');
+  await expect(f.locator('[data-pending-panel-line="button_1"] .hc-pending-status')).toHaveText('The panel hasn’t reported its buttons. The ones you don’t choose are sent as Not assigned, and LOCK/PWR as Power');
+  await f.locator('[data-pending-panel-send="' + rcp + '"]').click();
+  await expect.poll(() => sent.at(-1)).toEqual({ deviceId: rcp, edits: [{ id: 'button_1', value: 'scene-menu' }] });
+  await expect(cell(f, 'button_1', rcp)).toHaveText('Scene Menu');
+  await expect(cell(f, 'button_1', rcp)).not.toHaveClass(/hc-changed/);
+  await expect(cell(f, 'button_2', rcp)).toHaveText('Not assigned');
+  await expect(cell(f, 'lock_pwr', rcp)).toHaveText('System › Power');
   expect(errors).toEqual([]);
 });
 

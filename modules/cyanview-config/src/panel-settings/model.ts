@@ -180,26 +180,35 @@ export interface PanelEdit { id: string; value: string | boolean | number }
 
 /**
  * A key that holds several values (the four encoders, the eleven buttons) the panel hasn't reported, as after a
- * firmware install starts its settings afresh: how many settings make it up, and what to say until all are chosen.
- * Its factory values aren't known, so it can only be written whole. Null for a key the panel has reported, or one
- * that holds a single value.
+ * firmware install starts its settings afresh: how many settings make it up, and what a choice in it sends. Its
+ * factory values aren't known, so a choice sends the parts nobody chose as Not assigned, and LOCK/PWR as Power
+ * (asked for Dec 4, 2026: set the buttons from Hubble rather than wait for the panel to report them). Null for a key
+ * the panel has reported, or one that holds a single value.
  */
 export function unreportedKey(def: SettingDef, topics: PanelTopics): { count: number; message: string } | null {
   if (def.index === undefined || def.length === undefined) return null;
   const current = topics.values[def.key] ?? def.factory;
   if (current !== null && current !== undefined && parts(current).length === def.length) return null;
-  const message = def.key === 'rcp/encoders' ? 'The panel hasn’t reported its encoders. Choose all 4 to send them'
-    : def.key === 'rcp/assignables' ? 'The panel hasn’t reported its buttons. Choose all 10 and LOCK/PWR to send them'
+  const message = def.key === 'rcp/encoders' ? 'The panel hasn’t reported its encoders. The ones you don’t choose are sent as Not assigned'
+    : def.key === 'rcp/assignables' ? 'The panel hasn’t reported its buttons. The ones you don’t choose are sent as Not assigned, and LOCK/PWR as Power'
     : 'The panel hasn’t reported this setting. Choose every part of it to send it';
   return { count: def.length, message };
+}
+
+/** What an unchosen part of an unreported key is sent as: Not assigned, or Power for LOCK/PWR. Null where there is no such value. */
+function unchosenPart(key: string, index: number, topics: PanelTopics): string | null {
+  const def = SETTINGS.find(item => item.key === key && item.index === index);
+  if (!def) return null;
+  const encoded = encodeValue(def, def.id === 'lock_pwr' ? 'system-power' : 'none', topics);
+  return 'raw' in encoded ? encoded.raw : null;
 }
 
 /**
  * The writes a batch of edits needs on one panel. Edits to one key (the four encoders, the eleven
  * buttons, white and black sensitivity) become one payload, built from what the panel holds now,
- * so a write never changes a position nobody asked about. A key the panel hasn't reported is
- * written only when the batch sets every position of it. An edit the panel can't take is
- * returned with its reason and sends nothing.
+ * so a write never changes a position nobody asked about. A key the panel hasn't reported has
+ * nothing to build from, so the positions nobody chose go as Not assigned (LOCK/PWR as Power). An
+ * edit the panel can't take is returned with its reason and sends nothing.
  */
 export function planWrites(topics: PanelTopics, edits: readonly PanelEdit[]): { writes: PanelWrite[]; refused: { id: string; error: string }[] } {
   const byKey = new Map<string, (string | null)[] | string>(), editsOf = new Map<string, string[]>(), refused: { id: string; error: string }[] = [];
@@ -218,7 +227,9 @@ export function planWrites(topics: PanelTopics, edits: readonly PanelEdit[]): { 
     editsOf.set(def.key, [...(editsOf.get(def.key) ?? []), edit.id]);
   }
   for (const [key, positions] of byKey) {
-    if (!Array.isArray(positions) || positions.every(part => part !== null)) continue;
+    if (!Array.isArray(positions)) continue;
+    positions.forEach((part, index) => { if (part === null) positions[index] = unchosenPart(key, index, topics); });
+    if (positions.every(part => part !== null)) continue;
     const message = unreportedKey(SETTINGS.find(def => def.key === key)!, topics)!.message;
     for (const id of editsOf.get(key) ?? []) refused.push({ id, error: message });
     byKey.delete(key);
