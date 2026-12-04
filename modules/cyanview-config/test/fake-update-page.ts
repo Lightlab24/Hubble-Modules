@@ -7,6 +7,8 @@ import { defaultReadPage, defaultUpload, defaultWatch, type FirmwareReach } from
 // A stand-in for a RIO's or RCP's System Update page that speaks the same HTTP and WebSocket traffic the real capture
 // showed: version.html for identity, a multipart POST to /upload that answers "Ok, …", and step messages on /ws.
 // RCP 1 (CY-RCP-76-108) serves the same page as a RIO: `HW: cy-rcp`, its rootfs, its boot id and its CyanOS version.
+// Gateway 1 (CY-GATEWAY-10-54) does too, as `HW: cy-gateway-pc-x86-64` with hostnamectl's other lines below
+// (test/fixtures/firmware/version-gateway.html, read on Dec 4, 2026).
 // The upload is read as it streams, so a whole 200 MB file is never held in memory.
 
 export interface FakeUpdateUpload { bytes: number; sha256: string; contentLength: number; fileName: string }
@@ -20,6 +22,13 @@ export interface FakeUpdatePageOptions {
   reject?: boolean;
   /** Time between the install's progress messages, so a page can be seen to follow them. */
   stepMs?: number;
+  /**
+   * A captured version.html to serve instead of the short one, with its Rootfs, Boot ID and Operating System lines
+   * following the install: the other rootfs, a new boot id and the new version once it is back.
+   */
+  page?: string;
+  /** How long it is gone while it restarts: its page doesn't answer and its progress socket closes, as a real one's does. */
+  restartMs?: number;
 }
 
 export interface FakeUpdatePage {
@@ -34,18 +43,23 @@ export interface FakeUpdatePage {
 export async function fakeUpdatePage(options: FakeUpdatePageOptions = {}): Promise<FakeUpdatePage> {
   const hardware = options.hardware ?? 'cy-rio-rev2', before = options.version ?? '26.9.1', after = options.installs ?? '26.11.1rc4';
   const stepMs = options.stepMs ?? 0;
-  let installed = false;
+  let installed = false, restarting = false;
   const uploads: FakeUpdateUpload[] = [];
   let requests = 0;
   const sockets = new Set<WebSocket>();
   const wss = new WebSocketServer({ noServer: true });
   const sendAll = (message: object) => { for (const socket of sockets) socket.send(JSON.stringify(message)); };
   const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-  const page = () => [
-    '<!doctype html>', '<code>', 'HW: ' + hardware + '</br>', 'Rootfs : ' + (installed ? 'rootfs1' : 'rootfs2') + '</br>',
-    'Boot ID: ' + (installed ? 'd3d7ca39' : 'b38ca59f') + '</br>',
-    'Operating System: CyanOS ' + (installed ? after : before) + ' (CyanOS)</br>', '</code>',
-  ].join('\n');
+  const captured = options.page, slot = /Rootfs\s*:\s*(rootfs\d)/.exec(captured ?? '')?.[1] ?? 'rootfs2';
+  const page = () => captured
+    ? captured.replace(/(Rootfs\s*:\s*)rootfs\d/, '$1' + (installed ? (slot === 'rootfs1' ? 'rootfs2' : 'rootfs1') : slot))
+      .replace(/(Boot ID:\s*)[0-9a-f]+/, installed ? '$1d3d7ca39' : '$&')
+      .replace(/(Operating System:\s*CyanOS )\S+/, '$1' + (installed ? after : before))
+    : [
+      '<!doctype html>', '<code>', 'HW: ' + hardware + '</br>', 'Rootfs : ' + (installed ? 'rootfs1' : 'rootfs2') + '</br>',
+      'Boot ID: ' + (installed ? 'd3d7ca39' : 'b38ca59f') + '</br>',
+      'Operating System: CyanOS ' + (installed ? after : before) + ' (CyanOS)</br>', '</code>',
+    ].join('\n');
   const install = async () => {
     // Install steps as the device reports them, then a restart onto the other slot.
     await wait(20);
@@ -55,10 +69,17 @@ export async function fakeUpdatePage(options: FakeUpdatePageOptions = {}): Promi
       await wait(stepMs);
     }
     sendAll({ type: 'message', level: '6', text: 'SWUPDATE successful !' });
+    if (options.restartMs) {
+      restarting = true;
+      for (const socket of sockets) socket.terminate();
+      await wait(options.restartMs);
+      restarting = false;
+    }
     installed = true;
   };
   const server = createServer((request: IncomingMessage, response: ServerResponse) => {
     requests += 1;
+    if (restarting) { request.socket.destroy(); return; }
     if (request.method === 'GET' && request.url === '/version.html') {
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       response.end(page());
@@ -99,7 +120,7 @@ export async function fakeUpdatePage(options: FakeUpdatePageOptions = {}): Promi
     response.end();
   });
   server.on('upgrade', (request, socket, head) => {
-    if (request.url !== '/ws') { socket.destroy(); return; }
+    if (request.url !== '/ws' || restarting) { socket.destroy(); return; }
     wss.handleUpgrade(request, socket, head, client => {
       sockets.add(client);
       client.on('close', () => sockets.delete(client));

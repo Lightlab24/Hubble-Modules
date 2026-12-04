@@ -208,3 +208,70 @@ test('an RCP takes an RCP file sent in parts six at a time, in any order, and co
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+// The real Gateway package's sw-description (cy-gateway-pc-x86-64-cyanos-26.11.1rc4.swu), and Gateway 1's own update page
+// as it served it on Dec 4, 2026. Its install writes the other rootfs, and its own post-install script restarts it there.
+const gatewayDescription = await readFile(path.resolve('test/fixtures/firmware/sw-description-gateway.txt'));
+const gatewayVersionPage = await readFile(path.resolve('test/fixtures/firmware/version-gateway.html'), 'utf8');
+const gatewayBytes = Buffer.concat([
+  cpioEntry('sw-description', gatewayDescription),
+  cpioEntry('sw-description.sig', Buffer.alloc(384, 1)),
+  cpioEntry('post-script.sh', Buffer.from('#!/usr/bin/env bash\n')),
+  cpioEntry('cyanos-cy-gateway-pc-x86-64.rootfs.ext4.gz', Buffer.from(Array.from({ length: 1_100_000 }, (_, i) => (i * 7 + 5) & 0xff))),
+  cpioEntry('TRAILER!!!', Buffer.alloc(0)),
+]);
+
+test('a Gateway takes its file through the same page, restarts onto its other rootfs, and comes back on the new version', async () => {
+  const gateway = await fakeRio({ hardware: 'cy-gateway-pc-x86-64', version: '26.7.1rc2', installs: '26.11.1rc4', page: gatewayVersionPage, stepMs: 20, restartMs: 300 });
+  const rcp = await fakeRio({ hardware: 'cy-rcp', version: '26.11.1rc1' });
+  const dir = await mkdtemp(path.join(tmpdir(), 'firmware-device-'));
+  const logged: string[] = [];
+  const service = createFirmwareService({
+    devices: async (): Promise<FirmwareDevice[]> => [
+      { id: 'gw-1', name: 'Gateway 1', kind: 'Gateway', address: 'gateway.test', online: true },
+      { id: 'rcp-1', name: 'RCP 1', kind: 'RCP', address: 'rcp.test', online: true },
+    ],
+    log: entry => logged.push(entry.message),
+    tempDir: dir,
+    pollMs: 50,
+    ...redirectUpdatePages(address => address === 'gateway.test' ? gateway : address === 'rcp.test' ? rcp : undefined),
+  });
+  try {
+    const part = (index: number) => gatewayBytes.subarray(index * FIRMWARE_PART_BYTES, (index + 1) * FIRMWARE_PART_BYTES).toString('base64');
+    const count = Math.ceil(gatewayBytes.length / FIRMWARE_PART_BYTES);
+    const begun = await service.begin({ fileName: 'cy-gateway-pc-x86-64-cyanos-26.11.1rc4.swu', size: gatewayBytes.length, text: part(0) });
+    assert.equal(begun.package?.kind, 'Gateway');
+    assert.equal(begun.package?.family, 'cy-gateway-pc-x86-64');
+    assert.deepEqual(begun.targets.map(target => [target.name, target.checking ?? false, target.reason]), [['Gateway 1', true, 'Checking'], ['RCP 1', false, 'Gateway file. RCP 1 is an RCP.']]);
+    for (let index = 1; index < count; index++) await service.part({ id: begun.id!, index, text: part(index) });
+    const { package: pkg, targets } = await service.commit({ id: begun.id!, fileName: 'cy-gateway-pc-x86-64-cyanos-26.11.1rc4.swu' }, new AbortController().signal);
+    assert.deepEqual([targets[0]!.selectable, targets[0]!.checked, targets[0]!.current], [true, true, { hardware: 'cy-gateway-pc-x86-64', osVersion: '26.7.1rc2', rootfs: 'rootfs1', bootId: '4c431bef0000000000000000000000aa' }]);
+    const started = await service.install({ packageId: pkg.id, deviceIds: ['gw-1'] });
+    // Every phase the page shows, in order, while the Gateway installs, restarts and comes back.
+    const phases: string[] = [];
+    let job = service.status(started.jobId);
+    for (let i = 0; i < 400 && job?.state !== 'done'; i++) {
+      const phase = job?.targets[0]?.phase;
+      if (phase && phases.at(-1) !== phase) phases.push(phase);
+      await new Promise(resolve => setTimeout(resolve, 5));
+      job = service.status(started.jobId);
+    }
+    assert.equal(job?.state, 'done');
+    phases.push(job!.targets[0]!.phase);
+    assert.equal(job!.targets[0]!.phase, 'done', job!.targets[0]!.error ?? '');
+    // A 1 MB upload over loopback is over between two looks, so only the phases that last are asserted.
+    assert.deepEqual(phases.filter(phase => phase !== 'checking' && phase !== 'uploading'), ['installing', 'rebooting', 'done']);
+    assert.equal(job!.targets[0]!.result, 'Installed 26.11.1rc4, back online');
+    assert.ok(logged.includes('Gateway 1 installed 26.11.1rc4 and came back on rootfs2'), logged.join('\n'));
+    assert.equal(gateway.uploads.length, 1);
+    assert.equal(gateway.uploads[0]!.bytes, gatewayBytes.length);
+    assert.equal(gateway.uploads[0]!.sha256, createHash('sha256').update(gatewayBytes).digest('hex'));
+    assert.equal(gateway.uploads[0]!.fileName, 'cy-gateway-pc-x86-64-cyanos-26.11.1rc4.swu');
+    assert.equal(rcp.requests, 0, 'the RCP received no request at all');
+  } finally {
+    service.dispose();
+    await gateway.close();
+    await rcp.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

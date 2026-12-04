@@ -415,3 +415,86 @@ test('a worker that stops removes every copy of a file before it goes, sent or s
   assert.deepEqual(await readdir(dir), []);
   await rm(dir, { recursive: true, force: true });
 });
+
+// Gateway 1 (CY-GATEWAY-10-54, Dec 4, 2026): the real Gateway package's sw-description (cy-gateway-pc-x86-64-cyanos-26.11.1rc4.swu),
+// and the page its own System Update page served on port 8080, with its machine and boot ids replaced.
+const gatewayDescription = await readFile(path.resolve('test/fixtures/firmware/sw-description-gateway.txt'));
+const gatewayVersionPage = await readFile(path.resolve('test/fixtures/firmware/version-gateway.html'), 'utf8');
+// The cy-gateway-all software package (cy-gateway-all_26.7.1rc1-07525d43-r0_armhf.swu). Its own script installs it on RCPs and RIOs.
+const gatewayAllDescription = await readFile(path.resolve('test/fixtures/firmware/sw-description-gateway-all.txt'));
+const gatewayPage = (overrides: Partial<DeviceUpdateInfo> = {}): DeviceUpdateInfo => ({ ...parseVersionPage(gatewayVersionPage), ...overrides });
+
+test('the real Gateway package reads as a Gateway file for cy-gateway-pc-x86-64, laid out for its SSD', () => {
+  const entry = firstCpioEntry(swuPackage(gatewayDescription));
+  const parsed = parseSoftwareDescription(entry!.body.toString('utf8'));
+  assert.deepEqual(parsed.families, ['cy-gateway-pc-x86-64']);
+  assert.equal(parsed.version, '26.10.1');
+  assert.deepEqual(parsed.revisions, ['1.0', '1.2']);
+  const pkg = describePackage('cy-gateway-pc-x86-64-cyanos-26.11.1rc4.swu', 193155072, 'hash', swuPackage(gatewayDescription));
+  assert.equal(pkg.family, 'cy-gateway-pc-x86-64');
+  assert.equal(pkg.kind, 'Gateway');
+  assert.equal(pkg.version, '26.11.1rc4');
+  assert.deepEqual(pkg.problems, []);
+  assert.match(pkg.warnings.join(' '), /The device will report 26\.11\.1rc4\./);
+  assert.equal(fileNameKind('cy-gateway-pc-x86-64-cyanos-26.11.1rc4.swu'), 'Gateway');
+  // The Gateway's file named for another kind, or another kind's file named for a Gateway, goes nowhere.
+  assert.match(describePackage('cy-rcp-cyanos-26.11.1rc4.swu', 1, 'hash', swuPackage(gatewayDescription)).problems.join(' '), /file name says RCP but the package is for a Gateway/);
+  assert.match(describePackage('cy-gateway-pc-x86-64-cyanos-26.11.1rc4.swu', 1, 'hash', swuPackage(rcpDescription)).problems.join(' '), /file name says Gateway but the package is for an RCP/);
+});
+
+test('the real Gateway page is read for hardware, version, rootfs and boot id among hostnamectl’s lines', () => {
+  assert.deepEqual(parseVersionPage(gatewayVersionPage), { hardware: 'cy-gateway-pc-x86-64', osVersion: '26.7.1rc2', rootfs: 'rootfs1', bootId: '4c431bef0000000000000000000000aa' });
+});
+
+test('the cy-gateway-all software package is no Gateway file, and no device is offered it or contacted', async () => {
+  const bytes = swuPackage(gatewayAllDescription);
+  const pkg = describePackage('cy-gateway-all_26.7.1rc1-07525d43-r0_armhf.swu', 12840960, 'hash', bytes);
+  assert.equal(pkg.kind, null);
+  assert.equal(pkg.family, null);
+  assert.deepEqual(pkg.problems, ['This file updates the cy-gateway-all software, not CyanOS, and names no hardware a device can be checked against, so it isn’t sent. Choose the device’s CyanOS file (cy-…-cyanos-….swu).']);
+  // A file that can't be sent says nothing about what a device would report.
+  assert.deepEqual(pkg.warnings, []);
+  const dir = await tempDir();
+  const service = createFirmwareService({ devices: async () => [rio, rcp, gateway], log: () => undefined, tempDir: dir, readPage: async () => { throw new Error('must not read'); }, upload: async () => { throw new Error('must not upload'); } });
+  const begun = await service.begin({ fileName: 'cy-gateway-all_26.7.1rc1-07525d43-r0_armhf.swu', size: bytes.length, text: bytes.toString('base64') });
+  assert.equal(begun.id, null);
+  assert.deepEqual(begun.targets.map(target => [target.name, target.selectable, target.reason]), [rio, rcp, gateway].map(device => [device.name, false, pkg.problems[0]]));
+  // Install is refused too: no part of it was kept, so there is nothing to send.
+  await assert.rejects(service.install({ packageId: begun.package!.id, deviceIds: ['gw-1'] }));
+  assert.deepEqual(await readdir(dir).catch(() => []), []);
+  service.dispose();
+  await rm(dir, { recursive: true, force: true });
+});
+
+test('a Gateway file is offered only to a Gateway whose own page says cy-gateway-pc-x86-64', async () => {
+  const dir = await tempDir();
+  const read: string[] = [], sent: string[] = [];
+  const gateway2: FirmwareDevice = { id: 'gw-2', name: 'Gateway 2', kind: 'Gateway', address: '10.192.30.6', online: true };
+  const gateway3: FirmwareDevice = { id: 'gw-3', name: 'Gateway 3', kind: 'Gateway', address: '10.192.30.7', online: true };
+  const service = createFirmwareService({
+    devices: async () => [rio, rcp, gateway, gateway2, gateway3],
+    log: () => undefined,
+    tempDir: dir,
+    readPage: async address => {
+      read.push(address);
+      return address === gateway.address ? gatewayPage() : address === gateway2.address ? gatewayPage({ hardware: 'cy-gateway-arm' }) : address === gateway3.address ? gatewayPage({ osVersion: '26.11.1rc4' }) : null;
+    },
+    upload: async address => { sent.push(address); return { status: 200, body: 'Ok' }; },
+  });
+  const bytes = swuPackage(gatewayDescription);
+  const begun = await service.begin({ fileName: 'cy-gateway-pc-x86-64-cyanos-26.11.1rc4.swu', size: bytes.length, text: bytes.toString('base64') });
+  assert.equal(begun.package?.kind, 'Gateway');
+  const { package: pkg, targets } = await service.commit({ id: begun.id!, fileName: 'cy-gateway-pc-x86-64-cyanos-26.11.1rc4.swu' }, new AbortController().signal);
+  const byName = Object.fromEntries(targets.map(target => [target.name, target]));
+  assert.deepEqual([byName['Gateway 1']!.selectable, byName['Gateway 1']!.checked, byName['Gateway 1']!.reason, byName['Gateway 1']!.current?.osVersion], [true, true, null, '26.7.1rc2']);
+  assert.deepEqual([byName['Gateway 2']!.selectable, byName['Gateway 2']!.reason], [false, 'This device is cy-gateway-arm. The file is for cy-gateway-pc-x86-64.']);
+  assert.deepEqual([byName['Gateway 3']!.selectable, byName['Gateway 3']!.checked, byName['Gateway 3']!.reason], [true, false, 'Already on this version']);
+  assert.equal(byName['RIO 1']!.reason, 'Gateway file. RIO 1 is a RIO.');
+  assert.equal(byName['RCP 1']!.reason, 'Gateway file. RCP 1 is an RCP.');
+  // Only the Gateways' pages were read; the RIO and RCP are ruled out by kind.
+  assert.deepEqual(read.sort(), [gateway.address, gateway2.address, gateway3.address]);
+  await assert.rejects(service.install({ packageId: pkg.id, deviceIds: ['gw-1', 'rcp-1'] }), /Nothing was sent\. RCP 1 can’t take a Gateway file/);
+  assert.deepEqual(sent, []);
+  service.dispose();
+  await rm(dir, { recursive: true, force: true });
+});

@@ -685,15 +685,15 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     });
   }
 
-  // Firmware: one SWU file goes to the RIOs or RCPs chosen with it, and they all install at the same time.
+  // Firmware: one SWU file goes to the RIOs, RCPs or Gateways chosen with it, and they all install at the same time.
   // A device that the file can't be for is never offered a checkbox; the backend refuses it again.
   // The file goes to the worker in parts of 180,000 bytes, six at a time. The first part names the package, so the devices
   // are listed, and their own update pages read, while the rest is sent; Install waits until all of it has arrived.
   const firmwarePartBytes=180000,firmwareLanes=6;
   const firmware={file:null,pkg:null,targets:[],selected:new Set(),touched:new Set(),error:'',summary:'',sending:false,sent:0,drawn:0,job:null,timer:null,confirming:false,confirmTimer:null};
   const firmwareApi={begin:value=>moduleBridge.firmwareBegin(value),part:value=>moduleBridge.firmwarePart(value),targets:value=>moduleBridge.firmwareTargets(value),commit:value=>moduleBridge.firmwareCommit(value),install:value=>moduleBridge.firmwareInstall(value),status:value=>moduleBridge.firmwareStatus(value)};
-  // Devices are named by the kind the file is for: RIOs or RCPs.
-  const firmwareKind=()=>firmware.pkg&&(firmware.pkg.kind==='RIO'||firmware.pkg.kind==='RCP')?firmware.pkg.kind:'device';
+  // Devices are named by the kind the file is for: RIOs, RCPs or Gateways.
+  const firmwareKind=()=>firmware.pkg&&['RIO','RCP','Gateway'].includes(firmware.pkg.kind)?firmware.pkg.kind:'device';
   const firmwareCount=n=>n+' '+firmwareKind()+(n===1?'':'s');
   /** One part of the file as base64, read and encoded by the browser itself. */
   function firmwareRead(file,index){
@@ -780,8 +780,12 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const ids=[...firmware.selected];
     if(!ids.length||firmware.job||firmware.sending||!firmware.pkg||!firmware.pkg.ready)return;
     // Hubble's own question first, naming the device, or how many restart; Cancel sends nothing.
+    // A Gateway carries cameras besides its own: REMI cameras reach their RCPs through it, and they drop while it restarts.
     const one=ids.length===1?(firmware.targets.find(target=>target.deviceId===ids[0])||{}).name:'';
-    if(!await askFirst({title:'Install this firmware on '+(one||firmwareCount(ids.length))+'?',message:one?one+' restarts to install it, so only go ahead if it isn’t on air.':'Each one restarts to install it, so only update '+firmwareKind()+'s that aren’t on air.',confirmLabel:'Install'}))return;
+    const message=firmwareKind()==='Gateway'
+      ?(one?one+' restarts to install it. Its cameras, and the REMI cameras that reach RCPs through it, drop until it is back, so only go ahead if none of them is on air.':'Each one restarts to install it. Their cameras, and the REMI cameras that reach RCPs through them, drop until each is back, so only update Gateways whose cameras aren’t on air.')
+      :one?one+' restarts to install it, so only go ahead if it isn’t on air.':'Each one restarts to install it, so only update '+firmwareKind()+'s that aren’t on air.';
+    if(!await askFirst({title:'Install this firmware on '+(one||firmwareCount(ids.length))+'?',message,confirmLabel:'Install'}))return;
     try{
       const started=await firmwareApi.install({packageId:firmware.pkg.id,deviceIds:ids});
       firmware.job={id:started.jobId,state:'running',targets:[]};
@@ -827,7 +831,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     install.disabled=!n||firmwareLocked()||!pkg||!pkg.ready||pkg.problems.length>0;
     panel.querySelector('[data-action="fw-choose"]').disabled=running||firmware.sending;
     const body=panel.querySelector('[data-role="fw-rows"]');
-    body.innerHTML=firmware.targets.length?firmware.targets.map(firmwareRow).join(''):'<tr class="cv-empty-row"><td colspan="7"><div class="cv-empty-card"><h2>No firmware file yet</h2><p>Choose a RIO or RCP firmware file (.swu). Hubble checks it against each device and lists the ones it can go to before anything is sent.</p></div></td></tr>';
+    body.innerHTML=firmware.targets.length?firmware.targets.map(firmwareRow).join(''):'<tr class="cv-empty-row"><td colspan="7"><div class="cv-empty-card"><h2>No firmware file yet</h2><p>Choose a RIO, RCP or Gateway firmware file (.swu). Hubble checks it against each device and lists the ones it can go to before anything is sent.</p></div></td></tr>';
     const foot=panel.querySelector('[data-role="fw-foot"]');
     const selectable=firmware.targets.filter(target=>target.selectable).length;
     foot.textContent=pkg?(n+' selected · '+selectable+' can take this file · '+firmware.targets.length+' managed devices'):'Files are checked against each device before anything is sent';

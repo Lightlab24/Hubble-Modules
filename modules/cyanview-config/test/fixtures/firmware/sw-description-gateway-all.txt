@@ -1,0 +1,22 @@
+software =
+{
+    version = "26.7.1rc1-07525d43";
+    description = "Update for cy-gateway-all";
+    hardware-compatibility: [ "1.0", "1.2" ];
+    files:
+    (
+        {
+            filename = "cy-gateway-all.deb";
+            path = "/tmp/cy-gateway-all.deb";
+            sha256 = "e2e69ac4fa19401ee59d80b9e4080d784bb2462516439f48da710fff3c728d64";
+        }
+    );
+    scripts:
+    (
+        {
+            filename = "install-cy-gateway-all.sh";
+            data = "/tmp/cy-gateway-all.deb";
+            type = "postinstall";
+        }
+    );
+}
