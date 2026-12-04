@@ -630,7 +630,8 @@ test('a move carries every setting: login, lens, lens axis, connection and camer
   // A controller only lists its lens connections for a camera it already has.
   await sendAll(f);
   await expect(cell(added, 'sync')).toHaveText('Verified');
-  await choose(f, added, 'connection', 'Port 2');
+  // The camera is on an RCP, so its lens is on another device's port and keeps that device's name.
+  await choose(f, added, 'connection', 'RIO-1-10 : 2');
   await sheet.getByRole('button', { name: 'Expand Iris', exact: true }).click();
   await added.locator('[data-lens-axis="iris"] [role="checkbox"]').click();
   for (const [column, value] of [['irisMotor', '7'], ['irisMin', '1.6'], ['irisMax', '22']] as const) await type(column, value);
