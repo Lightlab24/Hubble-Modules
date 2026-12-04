@@ -12,6 +12,7 @@ import { SimulatedController, SimulatedRemiFleet, type SimulatedControllerState,
 import { createBroker, type Broker, type BrokerCamera } from './broker.js';
 import { memoryStreamPair, refusedStream, refusedWebSocket } from './sockets.js';
 import { SimulatedCaptureUnits } from './capture-unit.js';
+import { noUpdatePages } from '../firmware.js';
 
 const MQTT_PORT = 1883;
 const SAVE_BUDGET = 240_000;
@@ -184,6 +185,8 @@ export class SimulatedRig {
       // Where a download is saved and Finder are this Mac's own, not the network's, so a test may choose them.
       capture: { socket: this.captureUnits.socket(), fetch: this.captureUnits.fetch(), ready: this.captureReady, ...(base.capture?.folder ? { folder: base.capture.folder } : {}) },
       ...(base.revealFile ? { revealFile: base.revealFile } : {}),
+      // A simulated controller has no update page, so a firmware file reaches no device from here.
+      firmware: noUpdatePages,
     };
   }
   state(): RigState {

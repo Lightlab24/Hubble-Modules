@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -238,6 +239,157 @@ test('an out-of-order or oversized part is refused', async () => {
   const { id } = await service.begin();
   await assert.rejects(service.part({ id, index: 1, text: 'AAAA' }), /out of order/);
   await assert.rejects(service.part({ id, index: 0, text: 'not base64!' }), /Invalid file part/);
+  service.dispose();
+  await rm(dir, { recursive: true, force: true });
+});
+
+// The real RCP package's sw-description (cy-rcp-cyanos-26.11.1rc4.swu, Dec 3, 2026). Its family is plain cy-rcp.
+const rcpDescription = await readFile(path.resolve('test/fixtures/firmware/sw-description-rcp.txt'));
+const rcpPage = (overrides: Partial<DeviceUpdateInfo> = {}): DeviceUpdateInfo => ({
+  hardware: 'cy-rcp', osVersion: '26.11.1rc1', rootfs: 'rootfs1', bootId: 'boot-old', ...overrides,
+});
+
+test('the real RCP package reads as an RCP file for cy-rcp, a family with no suffix', () => {
+  const pkg = describePackage('cy-rcp-cyanos-26.11.1rc4.swu', 205939200, 'hash', swuPackage(rcpDescription));
+  assert.equal(pkg.family, 'cy-rcp');
+  assert.equal(pkg.kind, 'RCP');
+  assert.equal(pkg.version, '26.11.1rc4');
+  assert.deepEqual(pkg.problems, []);
+  assert.equal(familyKind('cy-rcp'), 'RCP');
+  assert.equal(familyKind('CY-RCP'), 'RCP');
+  assert.equal(familyKind('cy-rio'), 'RIO');
+  assert.equal(familyKind('cy-rcpx'), null);
+  assert.equal(familyKind('cy-riot-1'), null);
+  assert.equal(fileNameKind('cy-rcp-cyanos-26.11.1rc4.swu'), 'RCP');
+});
+
+test('an RCP file is offered only to RCPs, and an RCP on it already is offered unticked', async () => {
+  const dir = await tempDir();
+  const sent: string[] = [];
+  const rcp2: FirmwareDevice = { id: 'rcp-2', name: 'RCP 2', kind: 'RCP', address: '10.192.20.12', online: true };
+  const service = createFirmwareService({
+    devices: async () => [rio, rcp, rcp2, gateway],
+    log: () => undefined,
+    tempDir: dir,
+    readPage: async address => address === rcp.address ? rcpPage() : address === rcp2.address ? rcpPage({ osVersion: '26.11.1rc4' }) : null,
+    upload: async address => { sent.push(address); return { status: 200, body: 'Ok' }; },
+  });
+  const { id } = await service.begin();
+  await service.part({ id, index: 0, text: swuPackage(rcpDescription).toString('base64') });
+  const { package: pkg, targets } = await service.commit({ id, fileName: 'cy-rcp-cyanos-26.11.1rc4.swu' }, new AbortController().signal);
+  assert.equal(pkg.kind, 'RCP');
+  const byName = Object.fromEntries(targets.map(target => [target.name, target]));
+  assert.deepEqual([byName['RCP 1']!.selectable, byName['RCP 1']!.checked, byName['RCP 1']!.reason], [true, true, null]);
+  assert.deepEqual([byName['RCP 2']!.selectable, byName['RCP 2']!.checked, byName['RCP 2']!.reason], [true, false, 'Already on this version']);
+  assert.match(byName['RIO 1']!.reason!, /RCP file\. RIO 1 is a RIO/);
+  assert.match(byName['Gateway 1']!.reason!, /RCP file\. Gateway 1 is a Gateway/);
+  await assert.rejects(service.install({ packageId: pkg.id, deviceIds: ['rcp-1', 'rio-1'] }), /Nothing was sent. RIO 1 can’t take an RCP file/);
+  assert.deepEqual(sent, []);
+  service.dispose();
+  await rm(dir, { recursive: true, force: true });
+});
+
+test('an RCP whose own page reports other hardware is never sent the file', async () => {
+  const dir = await tempDir();
+  const service = createFirmwareService({
+    devices: async () => [rcp],
+    log: () => undefined,
+    tempDir: dir,
+    readPage: async () => page(),
+    upload: async () => { throw new Error('must not upload'); },
+  });
+  const { id } = await service.begin();
+  await service.part({ id, index: 0, text: swuPackage(rcpDescription).toString('base64') });
+  const { targets } = await service.commit({ id, fileName: 'cy-rcp-cyanos-26.11.1rc4.swu' }, new AbortController().signal);
+  assert.equal(targets[0]!.selectable, false);
+  assert.match(targets[0]!.reason!, /This device is cy-rio-rev2\. The file is for cy-rcp\./);
+  service.dispose();
+  await rm(dir, { recursive: true, force: true });
+});
+
+/** A package split as the page splits it, in parts of `partBytes`, each as base64. */
+function parts(bytes: Buffer, partBytes: number) {
+  return Array.from({ length: Math.ceil(bytes.length / partBytes) }, (_, index) => bytes.subarray(index * partBytes, (index + 1) * partBytes).toString('base64'));
+}
+
+test('parts that arrive out of order, several at once, make the same file', async () => {
+  const dir = await tempDir();
+  const bytes = swuPackage(rcpDescription, Buffer.from(Array.from({ length: 50_000 }, (_, i) => (i * 7) & 0xff)));
+  const service = createFirmwareService({ devices: async () => [rcp], log: () => undefined, tempDir: dir, readPage: async () => rcpPage() });
+  const text = parts(bytes, 3000);
+  const begun = await service.begin({ fileName: 'cy-rcp-cyanos-26.11.1rc4.swu', size: bytes.length, partBytes: 3000, text: text[0]! });
+  assert.ok(begun.id);
+  assert.equal(begun.targets[0]!.checking, true);
+  const rest = text.map((_, index) => index).slice(1).reverse();
+  await Promise.all(rest.map(index => service.part({ id: begun.id!, index, text: text[index]! })));
+  const { package: pkg } = await service.commit({ id: begun.id!, fileName: 'cy-rcp-cyanos-26.11.1rc4.swu' }, new AbortController().signal);
+  assert.equal(pkg.sha256, createHash('sha256').update(bytes).digest('hex'));
+  assert.equal(pkg.size, bytes.length);
+  service.dispose();
+  await rm(dir, { recursive: true, force: true });
+});
+
+test('a part that never arrived is found at the commit, and nothing is kept or offered', async () => {
+  const dir = await tempDir();
+  const bytes = swuPackage(rcpDescription, Buffer.alloc(20_000, 5));
+  const service = createFirmwareService({ devices: async () => [rcp], log: () => undefined, tempDir: dir, readPage: async () => rcpPage() });
+  const text = parts(bytes, 3000);
+  const begun = await service.begin({ fileName: 'cy-rcp-cyanos-26.11.1rc4.swu', size: bytes.length, partBytes: 3000, text: text[0]! });
+  for (let index = 1; index < text.length; index++) if (index !== 3) await service.part({ id: begun.id!, index, text: text[index]! });
+  await assert.rejects(service.commit({ id: begun.id!, fileName: 'cy-rcp-cyanos-26.11.1rc4.swu' }, new AbortController().signal), new RegExp('Part 4 of ' + text.length + ' of the file didn’t arrive'));
+  await assert.rejects(service.install({ packageId: begun.package!.id, deviceIds: ['rcp-1'] }), /Choose the firmware file again/);
+  for (let i = 0; i < 40 && (await readdir(dir)).length > 0; i++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.deepEqual(await readdir(dir), []);
+  service.dispose();
+  await rm(dir, { recursive: true, force: true });
+});
+
+test('a part of the wrong size, or past the end of the file, is refused', async () => {
+  const dir = await tempDir();
+  const bytes = swuPackage(rcpDescription, Buffer.alloc(10_000, 5));
+  const service = createFirmwareService({ devices: async () => [], log: () => undefined, tempDir: dir });
+  const text = parts(bytes, 3000);
+  const begun = await service.begin({ fileName: 'cy-rcp-cyanos-26.11.1rc4.swu', size: bytes.length, partBytes: 3000, text: text[0]! });
+  await assert.rejects(service.part({ id: begun.id!, index: 1, text: Buffer.alloc(2999).toString('base64') }), /Invalid file part/);
+  await assert.rejects(service.part({ id: begun.id!, index: text.length, text: text[1]! }), /Invalid file part/);
+  await assert.rejects(service.part({ id: begun.id!, index: -1, text: text[1]! }), /Invalid file part/);
+  await assert.rejects(service.begin({ fileName: 'cy-rcp-cyanos-26.11.1rc4.swu', size: 1, text: 'AAAA' }), /already being sent/);
+  service.dispose();
+  await rm(dir, { recursive: true, force: true });
+});
+
+test('a file whose first part shows it can’t be used is not sent at all, and every device says why', async () => {
+  const dir = await tempDir();
+  const service = createFirmwareService({ devices: async () => [rio, rcp], log: () => undefined, tempDir: dir, readPage: async () => { throw new Error('must not read'); } });
+  // An RCP package named as a RIO file.
+  const bytes = swuPackage(rcpDescription);
+  const begun = await service.begin({ fileName: 'cy-rio-rev2-cyanos-26.11.1rc4.swu', size: bytes.length, text: bytes.toString('base64') });
+  assert.equal(begun.id, null);
+  assert.match(begun.package!.problems.join(' '), /file name says RIO but the package is for an RCP/);
+  assert.deepEqual(begun.targets.map(target => target.selectable), [false, false]);
+  assert.deepEqual(await readdir(dir).catch(() => []), []);
+  await assert.rejects(service.begin({ fileName: 'notes.txt', size: 4, text: 'AAAA' }), /Choose a \.swu file/);
+  await assert.rejects(service.begin({ fileName: 'cy-rcp-cyanos-26.11.1rc4.swu', size: 400 * 1024 * 1024, text: 'AAAA' }), /too large/);
+  service.dispose();
+  await rm(dir, { recursive: true, force: true });
+});
+
+test('a transfer left behind, by a reload or a failed part, gives way to a new file', async () => {
+  const dir = await tempDir();
+  const bytes = swuPackage(rcpDescription, Buffer.alloc(10_000, 5));
+  const service = createFirmwareService({ devices: async () => [], log: () => undefined, tempDir: dir, transferIdleMs: 30 });
+  const text = parts(bytes, 3000);
+  const first = await service.begin({ fileName: 'cy-rcp-cyanos-26.11.1rc4.swu', size: bytes.length, partBytes: 3000, text: text[0]! });
+  await assert.rejects(service.begin({ fileName: 'cy-rcp-cyanos-26.11.1rc4.swu', size: bytes.length, partBytes: 3000, text: text[0]! }), /already being sent/);
+  await new Promise(resolve => setTimeout(resolve, 60));
+  const second = await service.begin({ fileName: 'cy-rcp-cyanos-26.11.1rc4.swu', size: bytes.length, partBytes: 3000, text: text[0]! });
+  await assert.rejects(service.part({ id: first.id!, index: 1, text: text[1]! }), /expired/);
+  for (let index = 1; index < text.length; index++) await service.part({ id: second.id!, index, text: text[index]! });
+  const { package: pkg } = await service.commit({ id: second.id!, fileName: 'cy-rcp-cyanos-26.11.1rc4.swu' }, new AbortController().signal);
+  assert.equal(pkg.size, bytes.length);
+  // Only the second file's copy is left.
+  for (let i = 0; i < 40 && (await readdir(dir)).length > 1; i++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal((await readdir(dir)).length, 1);
   service.dispose();
   await rm(dir, { recursive: true, force: true });
 });

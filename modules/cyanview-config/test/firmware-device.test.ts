@@ -1,17 +1,15 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { WebSocketServer, type WebSocket } from 'ws';
-import { createFirmwareService, type FirmwareDevice } from '../src/firmware.js';
+import { createFirmwareService, FIRMWARE_PART_BYTES, type FirmwareDevice } from '../src/firmware.js';
+import { fakeUpdatePage as fakeRio, redirectUpdatePages } from './fake-update-page.js';
 
-// A stand-in for a RIO's System Update page that speaks the same HTTP and WebSocket traffic the real capture showed:
-// version.html for identity, a multipart POST to /upload that answers "Ok, …", and step messages on /ws.
-// The network code under test (multipart framing, the page reader and the progress socket) runs for real.
+// Each device is a stand-in for its System Update page (test/fake-update-page.ts), speaking the same HTTP and WebSocket
+// traffic the real capture showed. The network code under test (multipart framing, the page reader and the progress
+// socket) runs for real.
 const swDescription = await readFile(path.resolve('test/fixtures/firmware/sw-description.txt'));
 
 function cpioEntry(name: string, body: Buffer): Buffer {
@@ -31,77 +29,7 @@ const packageBytes = Buffer.concat([
 ]);
 const packageSha = createHash('sha256').update(packageBytes).digest('hex');
 
-interface FakeRio {
-  url: string;
-  port: number;
-  uploads: { bytes: number; sha256: string; contentLength: number; fileName: string }[];
-  requests: number;
-  close(): Promise<void>;
-}
-
-async function fakeRio(options: { reject?: boolean } = {}): Promise<FakeRio> {
-  let installed = false;
-  const uploads: FakeRio['uploads'] = [];
-  let requests = 0;
-  const sockets = new Set<WebSocket>();
-  const wss = new WebSocketServer({ noServer: true });
-  const sendAll = (message: object) => { for (const socket of sockets) socket.send(JSON.stringify(message)); };
-  const page = () => [
-    '<!doctype html>', '<code>', 'HW: cy-rio-rev2</br>', 'Rootfs : ' + (installed ? 'rootfs1' : 'rootfs2') + '</br>',
-    'Boot ID: ' + (installed ? 'd3d7ca39' : 'b38ca59f') + '</br>',
-    'Operating System: CyanOS ' + (installed ? '26.11.1rc4' : '26.9.1') + ' (CyanOS)</br>', '</code>',
-  ].join('\n');
-  const server = createServer((request: IncomingMessage, response: ServerResponse) => {
-    requests += 1;
-    if (request.method === 'GET' && request.url === '/version.html') {
-      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      response.end(page());
-      return;
-    }
-    if (request.method === 'POST' && request.url === '/upload') {
-      const chunks: Buffer[] = [];
-      request.on('data', chunk => chunks.push(chunk as Buffer));
-      request.on('end', () => {
-        const body = Buffer.concat(chunks);
-        const boundary = /boundary=(.+)$/.exec(String(request.headers['content-type']))?.[1] ?? '';
-        const start = body.indexOf('\r\n\r\n') + 4;
-        const end = body.lastIndexOf('\r\n--' + boundary);
-        const file = body.subarray(start, end);
-        const fileName = /filename="([^"]+)"/.exec(body.toString('latin1', 0, start))?.[1] ?? '';
-        uploads.push({ bytes: file.length, sha256: createHash('sha256').update(file).digest('hex'), contentLength: Number(request.headers['content-length']), fileName });
-        if (options.reject) { response.writeHead(500, { 'Content-Type': 'text/plain' }); response.end('Upload failed'); return; }
-        response.writeHead(200, { 'Content-Type': 'text/plain' });
-        response.end('Ok, ' + fileName + ' - ' + file.length + ' bytes.\r\n');
-        // Install steps as the device reports them, then a restart onto the other slot.
-        setTimeout(() => {
-          sendAll({ type: 'message', level: '6', text: 'Software Update started !' });
-          for (const percent of ['10', '50', '100']) sendAll({ type: 'step', number: '5', step: '1', name: 'cyanos-cy-rio-rev2.rootfs.ext4.gz', percent });
-          sendAll({ type: 'message', level: '6', text: 'SWUPDATE successful !' });
-          installed = true;
-        }, 20);
-      });
-      return;
-    }
-    response.writeHead(404);
-    response.end();
-  });
-  server.on('upgrade', (request, socket, head) => {
-    if (request.url !== '/ws') { socket.destroy(); return; }
-    wss.handleUpgrade(request, socket, head, client => {
-      sockets.add(client);
-      client.on('close', () => sockets.delete(client));
-    });
-  });
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-  const port = (server.address() as AddressInfo).port;
-  return {
-    url: '127.0.0.1', port, uploads,
-    get requests() { return requests; },
-    async close() { for (const socket of sockets) socket.terminate(); wss.close(); await new Promise<void>(resolve => server.close(() => resolve())); },
-  } as FakeRio;
-}
-
-/** The file goes up in the same parts the page sends: at most 60,000 characters each. */
+/** The file goes up in order, in parts of 60,000 characters, as pages before 0.6.4 sent it. */
 async function sendPackage(service: ReturnType<typeof createFirmwareService>, id: string) {
   const encoded = packageBytes.toString('base64');
   for (let index = 0; index * 60000 < encoded.length; index++) await service.part({ id, index, text: encoded.slice(index * 60000, (index + 1) * 60000) });
@@ -121,7 +49,7 @@ test('a real RIO page takes the file, reports progress and comes back on the new
   const dir = await mkdtemp(path.join(tmpdir(), 'firmware-device-'));
   const progress: string[] = [];
   const service = createFirmwareService({
-    devices: async (): Promise<FirmwareDevice[]> => [{ id: 'rio-1', name: 'RIO 1', kind: 'RIO', address: rio.url, online: true }],
+    devices: async (): Promise<FirmwareDevice[]> => [{ id: 'rio-1', name: 'RIO 1', kind: 'RIO', address: rio.address, online: true }],
     log: () => undefined,
     port: rio.port,
     tempDir: dir,
@@ -163,7 +91,7 @@ test('a device that refuses the file reports why, and nothing else is sent to it
   const rio = await fakeRio({ reject: true });
   const dir = await mkdtemp(path.join(tmpdir(), 'firmware-device-'));
   const service = createFirmwareService({
-    devices: async (): Promise<FirmwareDevice[]> => [{ id: 'rio-1', name: 'RIO 1', kind: 'RIO', address: rio.url, online: true }],
+    devices: async (): Promise<FirmwareDevice[]> => [{ id: 'rio-1', name: 'RIO 1', kind: 'RIO', address: rio.address, online: true }],
     log: () => undefined,
     port: rio.port,
     tempDir: dir,
@@ -190,7 +118,7 @@ test('an RCP is never contacted with a RIO file', async () => {
   const rcp = await fakeRio();
   const dir = await mkdtemp(path.join(tmpdir(), 'firmware-device-'));
   const service = createFirmwareService({
-    devices: async (): Promise<FirmwareDevice[]> => [{ id: 'rcp-1', name: 'RCP 1', kind: 'RCP', address: rcp.url, online: true }],
+    devices: async (): Promise<FirmwareDevice[]> => [{ id: 'rcp-1', name: 'RCP 1', kind: 'RCP', address: rcp.address, online: true }],
     log: () => undefined,
     port: rcp.port,
     tempDir: dir,
@@ -210,3 +138,73 @@ test('an RCP is never contacted with a RIO file', async () => {
   }
 });
 
+
+// The real RCP package's sw-description (cy-rcp-cyanos-26.11.1rc4.swu, Dec 3, 2026): its family is plain cy-rcp.
+const rcpDescription = await readFile(path.resolve('test/fixtures/firmware/sw-description-rcp.txt'));
+const rcpBytes = Buffer.concat([
+  cpioEntry('sw-description', rcpDescription),
+  cpioEntry('sw-description.sig', Buffer.alloc(384, 1)),
+  cpioEntry('cyanos-cy-rcp.rootfs.ext4.gz', Buffer.from(Array.from({ length: 1_300_000 }, (_, i) => (i * 17 + 3) & 0xff))),
+  cpioEntry('TRAILER!!!', Buffer.alloc(0)),
+]);
+
+test('an RCP takes an RCP file sent in parts six at a time, in any order, and comes back on the new version', async () => {
+  const rcp = await fakeRio({ hardware: 'cy-rcp', version: '26.11.1rc1', installs: '26.11.1rc4' });
+  const rio = await fakeRio();
+  const dir = await mkdtemp(path.join(tmpdir(), 'firmware-device-'));
+  const pagesRead: string[] = [];
+  const service = createFirmwareService({
+    devices: async (): Promise<FirmwareDevice[]> => [
+      { id: 'rcp-1', name: 'RCP 1', kind: 'RCP', address: 'rcp.test', online: true },
+      { id: 'rio-1', name: 'RIO 1', kind: 'RIO', address: 'rio.test', online: true },
+    ],
+    log: () => undefined,
+    tempDir: dir,
+    pollMs: 50,
+    // Each stand-in has its own port; the service is told the address the plan has.
+    ...redirectUpdatePages(address => { pagesRead.push(address); return address === 'rcp.test' ? rcp : address === 'rio.test' ? rio : undefined; }),
+  });
+  try {
+    const part = (index: number) => rcpBytes.subarray(index * FIRMWARE_PART_BYTES, (index + 1) * FIRMWARE_PART_BYTES).toString('base64');
+    const count = Math.ceil(rcpBytes.length / FIRMWARE_PART_BYTES);
+    assert.ok(count >= 7, 'enough parts for several to be in flight');
+    // The first part describes the file: it is for an RCP, and the RCP is listed before the rest is sent.
+    const begun = await service.begin({ fileName: 'cy-rcp-cyanos-26.11.1rc4.swu', size: rcpBytes.length, text: part(0) });
+    assert.ok(begun.id);
+    assert.equal(begun.package?.kind, 'RCP');
+    assert.equal(begun.package?.family, 'cy-rcp');
+    assert.equal(begun.package?.ready, false);
+    assert.deepEqual(begun.targets.map(target => [target.name, target.checking ?? false, target.reason]), [['RCP 1', true, 'Checking'], ['RIO 1', false, 'RCP file. RIO 1 is a RIO.']]);
+    const checked = service.targets(begun.package!.id, new AbortController().signal);
+    // The rest, six at a time and last part first.
+    const order = Array.from({ length: count - 1 }, (_, i) => count - 1 - i);
+    for (let i = 0; i < order.length; i += 6) await Promise.all(order.slice(i, i + 6).map(index => service.part({ id: begun.id!, index, text: part(index) })));
+    const targets = await checked;
+    assert.equal(targets[0]!.selectable, true);
+    assert.equal(targets[0]!.checked, true);
+    assert.equal(targets[0]!.current?.osVersion, '26.11.1rc1');
+    await assert.rejects(service.install({ packageId: begun.package!.id, deviceIds: ['rcp-1'] }), /still being sent/);
+    const { package: pkg, targets: committed } = await service.commit({ id: begun.id!, fileName: 'cy-rcp-cyanos-26.11.1rc4.swu' }, new AbortController().signal);
+    assert.equal(pkg.id, begun.package!.id, 'the rows the page already has stay valid');
+    assert.equal(pkg.ready, true);
+    assert.equal(pkg.sha256, createHash('sha256').update(rcpBytes).digest('hex'));
+    assert.deepEqual(committed, targets);
+    // Only the RCP's page was read, once: the RIO is ruled out by kind, and the commit reused the check.
+    assert.deepEqual(pagesRead, ['rcp.test']);
+    pagesRead.length = 0;
+    const started = await service.install({ packageId: pkg.id, deviceIds: ['rcp-1'] });
+    const job = await waitForJob(service, started.jobId);
+    assert.equal(job.targets[0]!.phase, 'done', job.targets[0]!.error ?? '');
+    assert.equal(job.targets[0]!.result, 'Installed 26.11.1rc4, back online');
+    assert.equal(rcp.uploads.length, 1);
+    assert.equal(rcp.uploads[0]!.bytes, rcpBytes.length);
+    assert.equal(rcp.uploads[0]!.sha256, pkg.sha256);
+    assert.equal(rcp.uploads[0]!.fileName, 'cy-rcp-cyanos-26.11.1rc4.swu');
+    assert.equal(rio.requests, 0, 'the RIO received no request at all');
+  } finally {
+    service.dispose();
+    await rcp.close();
+    await rio.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

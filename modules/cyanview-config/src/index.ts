@@ -60,6 +60,7 @@ export function createInstance(context: ModuleContext, options: ServiceOptions =
       .filter(device => device.address || device.base)
       .map(device => ({ id: String(device.id ?? device.serial), name: String(device.name || device.serial || ''), kind: String(device.kind ?? ''), address: String(device.address || device.base), online: true })),
     log: entry => context.log({ level: entry.level, stage: 'firmware', message: entry.message }),
+    ...io.firmware,
   });
   control = new CameraControl(repository, context, sample, () => publish(), io.control);
   // Every open copy of the page follows the saved plan's revision: in another HubDash window, or on another computer.
@@ -365,7 +366,12 @@ export function createInstance(context: ModuleContext, options: ServiceOptions =
           await revealFile(path, signal);
           return { revealed: path };
         }
-        case 'firmware-begin': return firmware.begin();
+        case 'firmware-begin': return firmware.begin({
+          ...(input.fileName === undefined ? {} : { fileName: String(input.fileName) }),
+          ...(input.size === undefined ? {} : { size: Number(input.size) }),
+          ...(input.partBytes === undefined ? {} : { partBytes: Number(input.partBytes) }),
+          ...(input.text === undefined ? {} : { text: String(input.text) }),
+        });
         case 'firmware-part': return firmware.part({ id: String(input.id ?? ''), index: Number(input.index), text: String(input.text ?? '') });
         case 'firmware-commit': return firmware.commit({ id: String(input.id ?? ''), fileName: String(input.fileName ?? '') }, signal);
         case 'firmware-targets': return firmware.targets(String(input.packageId ?? ''), signal);
