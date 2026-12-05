@@ -285,9 +285,14 @@ test('while Setup mode is on nothing joins the list by itself, and each RCP adde
   await page.waitForTimeout(1500);
   await expect(row(f, CART)).toHaveCount(0);
 
-  // With Setup mode off, a read finds the last one again and adds it as it is.
+  // With Setup mode off, a read finds the last one again and lists it under the devices, to add (0.6.12). Added, it is
+  // as it was.
   await press(f.locator('[data-action="setup-mode"][data-mode="off"]'));
   await f.locator('[data-action="refresh-all"]').click();
+  const found = sheet(f).locator('tr[data-device-found]', { hasText: CART });
+  await expect(found).toHaveCount(1, { timeout: 15000 });
+  await expect(row(f, CART)).toHaveCount(0);
+  await found.getByRole('button', { name: /^Add / }).click();
   await expect(row(f, CART)).toHaveCount(1, { timeout: 15000 });
   expect(addresses((await fleet(request))[4]!)).toEqual(['10.192.1.50', '10.20.101.204']);
 });

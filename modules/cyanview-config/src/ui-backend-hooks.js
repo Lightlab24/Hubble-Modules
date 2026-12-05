@@ -217,7 +217,9 @@
       devices.push(snapshot.device);
       // Adding a controller doesn't make what is already on it yours: its cameras are listed under Not set up by Hubble (Nov 21, 2026).
       // The Simulated rig is the exception, since it stands in for a rig already set up and its tour counts those cameras as yours.
-      const foreign=!moduleBridge?.simulated;cameras.push(...snapshot.cameras.map(row=>({...restoredRow(row),...(foreign?{foreign:true}:{})})));lans.push(...snapshot.lans.map(restoredRow));selectedResults.delete(candidate.id);count++;
+      const foreign=!moduleBridge?.simulated;cameras.push(...snapshot.cameras.map(row=>({...restoredRow(row),...(foreign?{foreign:true}:{})})));lans.push(...snapshot.lans.map(restoredRow));
+      // One removed earlier gets back the cameras that were kept from it (ui-device-workflows.js).
+      reclaimKeptCameras(snapshot.device.id);selectedResults.delete(candidate.id);count++;
     }}catch(error){toast(error.message);}
     if(count)await restoreCameraChoiceCatalogs();
     addingDiscovered=false;syncFilter();renderResults();renderLans();renderCameras();if(count)toast(count+' devices added');remember();

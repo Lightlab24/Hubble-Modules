@@ -251,3 +251,34 @@
     const button = event.target.closest?.('[data-action="confirm-use-as"], [data-action="cancel-use-as"]');
     if (button) void settleUseAs(button.dataset.action === 'confirm-use-as');
   });
+
+  // ----- Which box a camera's Source is (asked Dec 4, 2026) -----
+  // The Source names a device, and beside the name, in brackets, the box: its serial without CY-RIO-, so Rio C6 (54-19).
+  // The link beside it opens that box's own page. A camera whose device was removed reads Unassigned, and says which
+  // device it was on, until it is given another.
+  const shortSerial = serial => String(serial ?? '').replace(/^cy-[a-z]+-/i, '');
+  const assignmentDisplayBeforeSerial = assignmentDisplay;
+  assignmentDisplay = function(camera, field, sheetId = allCamerasSheet) {
+    const shown = assignmentDisplayBeforeSerial(camera, field, sheetId);
+    if (field !== 'source' || !shown.none || !camera.wasOn || !unassigned(camera) || cameraWaits(camera)) return shown;
+    const was = camera.wasOn.name ? ' · was ' + camera.wasOn.name + (camera.wasOn.serial ? ' (' + shortSerial(camera.wasOn.serial) + ')' : '') : '';
+    return { ...shown, label: 'Unassigned' + was };
+  };
+  const assignmentCellBeforeSerial = assignmentCell;
+  assignmentCell = function(camera, field, sheetId = allCamerasSheet) {
+    const markup = assignmentCellBeforeSerial(camera, field, sheetId);
+    if (field !== 'source' || importedCamera(camera)) return markup;
+    const shown = assignmentDisplay(camera, field, sheetId), box = device(shown.opens ?? shown.value);
+    if (!box?.serial || shown.none) return markup;
+    // Drawn beside the name (workbook-controls.css), so the cell still reads, copies and sorts as the device's name.
+    const at = markup.startsWith('<button ') ? 8 : markup.startsWith('<span class="hc-route-text') ? 6 : -1;
+    return at < 0 ? markup : markup.slice(0, at) + 'data-serial="' + esc(shortSerial(box.serial)) + '" ' + markup.slice(at);
+  };
+
+  // A box typed into a device that isn't here yet asks what to do with the cameras it holds (Keep them or Clear them),
+  // so a camera kept from it when it was removed isn't taken back first.
+  const takeOverBeforeSwap = takeOver;
+  takeOver = async function(...args) {
+    reclaimPaused++;
+    try { return await takeOverBeforeSwap(...args); } finally { reclaimPaused--; }
+  };

@@ -149,25 +149,24 @@ test('the bin clears a camera from its controller at once, copies first, in Manu
   await expect(outside(f)).toBeHidden();
 });
 
-test('a REMI copy whose camera is no longer in the workspace comes off its controller from the bin', async ({ page, request }) => {
+// Since 0.6.12 removing the RIO keeps its camera, with no Source, and a copy that leads back to no camera of the project's
+// is listed under Not set up by Hubble, where Clear stages taking it off and Send does (asked Dec 4, 2026).
+test('a REMI copy whose camera is no longer in the workspace is listed apart, and Clear then Send takes it off its controller', async ({ page, request }) => {
   const f = await open(page, request);
   await copyWideToMaster(f);
-  // The RIO is taken out of Devices, which takes its camera out of the workspace, and the copy is its own row.
   await f.locator('[data-tab="devices"]').click();
   await f.getByRole('button', { name: 'Remove Stage RIO from this list' }).click();
   await showSetup(f);
-  const copy = named(setup(f), 'Wide');
+  await expect(named(setup(f), 'Wide')).toHaveCount(1);
+  await expect(cell(named(setup(f), 'Wide'), 'source')).toHaveText('Unassigned · was Stage RIO (1-10)');
+  const copy = outsideRows(f).filter({ hasText: 'Copy on Master RCP' });
   await expect(copy).toHaveCount(1);
-  await expect(bin(copy)).toHaveAttribute('data-tip', 'Clear the REMI copy of camera 1 from Master RCP. The camera it copies stays where it is.');
-  await bin(copy).click();
-  const dialog = f.getByRole('dialog');
-  await expect(dialog.locator('h3')).toHaveText('Clear the REMI copy of camera 1 from Master RCP?');
-  await dialog.getByRole('button', { name: 'Clear from Master RCP' }).click();
-  await expect(named(setup(f), 'Wide')).toHaveCount(0);
-  await expect(toast(f)).toHaveText('The REMI copy of camera 1 cleared from Master RCP');
-  const devices = await fleet(request);
-  expect(names(devices[1]!)).toEqual(['Jib']);
-  expect(names(devices[0]!)).toEqual(['Wide']);
+  await expect(copy.getByRole('button', { name: /^Move/ })).toBeDisabled();
+  await copy.getByRole('button', { name: /^Clear/ }).click();
+  await sendAll(f);
+  await expect(outside(f)).toBeHidden();
+  await expect.poll(async () => names((await fleet(request))[1]!)).toEqual(['Jib']);
+  expect(names((await fleet(request))[0]!)).toEqual(['Wide']);
 });
 
 test('with its controller off the bin says so and clears nothing, and the eye still works', async ({ page, request }) => {
@@ -191,6 +190,10 @@ test('with its controller off the bin says so and clears nothing, and the eye st
 // Nov 21, 2026: "i just added a RIO and the camera not configured by myself showed up in my workspace".
 test('a controller added by hand brings what is on it in under Not set up by Hubble, not as your cameras', async ({ page, request }) => {
   const f = await open(page, request);
+  // Jib is cleared from the workspace, so it isn't one of the project's cameras (removing Master RCP would keep it, and
+  // adding the box back would bring it back as yours, device-swap.spec.ts).
+  await eye(named(setup(f), 'Jib')).click();
+  await expect(named(setup(f), 'Jib')).toHaveCount(0);
   // Master RCP, which has Jib on it, goes out of Devices and is added back by typing its address.
   await f.locator('[data-tab="devices"]').click();
   await f.getByRole('button', { name: 'Remove Master RCP from this list' }).click();

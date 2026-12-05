@@ -72,10 +72,12 @@ test('Camera logins fill a new camera and a model change, in plain text, and the
   await showSetup(f);
   await expect(setup(f).getByRole('button', { name: /^Camera logins/ })).toHaveCount(0);
 
-  // A new row takes the last camera's model, Venice-IP, and its login.
+  // A new row starts with no model (0.6.12). Venice-IP brings its login.
   const rows = setup(f).locator('tbody tr[data-id]'), before = await rows.count();
   await press(setup(f).locator('[data-count-step="1"]'));
   await expect(rows).toHaveCount(before + 1);
+  await choose(f, rows.last(), 'model', 'Venice-IP');
+  await expect(cell(rows.last(), 'name').locator('input')).toHaveValue(/Venice-IP/);
   const name = await cell(rows.last(), 'name').locator('input').inputValue(), added = named(setup(f), name);
   await expect(cell(added, 'login').locator('input')).toHaveValue('operator');
   await expect(cell(added, 'password').locator('input')).toHaveValue('venice1');

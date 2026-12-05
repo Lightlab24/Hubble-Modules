@@ -181,7 +181,11 @@ test('a camera gets its type and number in its name, its address and its login; 
   const list = setup(f).locator('tbody tr[data-id]'), before = await list.count();
   await press(setup(f).locator('[data-count-step="1"]'));
   await expect(list).toHaveCount(before + 1);
-  // It takes the last camera's model, Venice-IP, so its type, V2, and the next number on the list.
+  // It starts with no model (0.6.12). Venice-IP gives it its type, V2, and it has the next number on the list.
+  await cameraCell(list.last(), 'model').click({ position: { x: 6, y: 6 } });
+  await gridOf(list.last()).press('Enter');
+  await f.getByRole('dialog').getByRole('option', { name: 'Venice-IP', exact: true }).click();
+  await expect(cameraCell(list.last(), 'name').locator('input')).toHaveValue(/^V2 /);
   const first = await cameraCell(list.last(), 'name').locator('input').inputValue();
   const number = await cameraCell(list.last(), 'number').locator('input').inputValue();
   expect(first).toBe('V2 ' + number);
@@ -251,6 +255,10 @@ test('a camera with no address can be added and sent, and None in a model’s Ca
   await press(setup(f).locator('[data-count-step="1"]'));
   await expect(list).toHaveCount(before + 1);
   const added = setup(f).locator('tbody tr[data-id="' + await list.last().getAttribute('data-id') + '"]');
+  // It starts with no model (0.6.12).
+  await cameraCell(added, 'model').click({ position: { x: 6, y: 6 } });
+  await gridOf(added).press('Enter');
+  await f.getByRole('dialog').getByRole('option', { name: 'Venice-IP', exact: true }).click();
   const name = await cameraCell(added, 'name').locator('input').inputValue();
   // No address, and it waits to be sent rather than for more typing.
   await expect(cameraCell(added, 'ip').locator('input')).toHaveValue('');

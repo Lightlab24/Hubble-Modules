@@ -499,6 +499,12 @@ test('a whole show is set ahead: a camera on a blank RIO, through a blank master
   const f = await open(page, request, { remi: true, reachAll: true });
   // The rig's three controllers are taken off the list, so nothing is here yet.
   for (const serial of [RIO, FIRST, 'CY-RCP-1-30']) { await deviceRow(f, serial).locator('[data-action="remove-device"]').click(); await expect(deviceRow(f, serial)).toHaveCount(0); }
+  // Removing the RIO keeps its camera, Wide, with no Source (0.6.12). It is cleared from the workspace too, so the show
+  // starts with nothing.
+  await showSetup(f);
+  await setup(f).locator('tbody tr[data-id]:has(input[data-field="name"][value="Wide"]) [data-action="clear-workspace-row"]').click();
+  await expect(setup(f).locator('tbody tr[data-id]')).toHaveCount(0);
+  await showDevices(f);
   const master = await addBlank(f, page, 'RCP', 'Show Master'), truck = await addBlank(f, page, 'RCP', 'Truck RCP');
   await choose(f, 'Master RCP', 'Show Master');
   await f.getByRole('checkbox', { name: 'Auto add cameras to master' }).check();

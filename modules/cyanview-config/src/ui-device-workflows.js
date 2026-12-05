@@ -58,7 +58,25 @@
     for(const field of ['routeDraft','moveTo','removeStaged','masterAuto','remiMaster','blankDevice','leftBehind','foreign'])delete row[field];
     row.device='';
     setPreset(row,{master:master===removedId?'':master,to:circles.filter(other=>other!==removedId),auto:camera.masterAuto===true});
+    // Where it was, so the same box added back brings it back as the project's camera rather than as one Hubble didn't set up.
+    // It also says, in its Source, which device it was on (ui-device-swap.js).
+    const was=device(removedId);
+    row.wasOn={device:removedId,...(camera.elementKey?{key:camera.elementKey}:{}),name:String(was?.name??''),serial:String(was?.serial??'')};
     return row;
+  }
+  // A device added again: each camera on it that was kept when it was removed, and still has no Source, is that camera
+  // again. The kept row gives way to the one the device reports, which isn't listed under Not set up by Hubble.
+  // A box taking over a device that isn't here yet asks about the cameras it holds itself (ui-blank-devices.js).
+  var reclaimPaused=0;
+  function reclaimKeptCameras(id){
+    if(reclaimPaused)return;
+    for(const row of cameras.filter(camera=>camera.device===''&&camera.wasOn?.device===id&&camera.wasOn.key&&!camera.blankDevice&&!camera.jobs)){
+      const back=cameras.find(camera=>camera.device===id&&camera.elementKey===row.wasOn.key&&camera.foreign&&!importedCamera(camera));
+      if(!back)continue;
+      delete back.foreign;
+      cameras=cameras.filter(camera=>camera!==row);
+    }
+    routeTreeMemo=null;
   }
   const cameraCountText=count=>count===1?'1 camera':count+' cameras';
   function removeManagedDevice(id){

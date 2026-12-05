@@ -101,6 +101,8 @@ test('a RIO that turns up takes the place of one that stopped working, with Use 
   expect(await camerasOn(request, SPARE)).toEqual([]);
   await showSetup(f);
   await expect(cell(named(f, 'Wide'), 'source')).toContainText('Stage RIO');
+  // Beside the name, the box it is: CY-RIO-1-60 now.
+  await expect(cell(named(f, 'Wide'), 'source').locator('[data-serial]')).toHaveAttribute('data-serial', '1-60');
   await sendAll(f);
   await expect.poll(() => camerasOn(request, SPARE)).toEqual(['Wide']);
   await expect.poll(() => addressesOn(request, SPARE)).toContain('10.20.101.101');
@@ -198,7 +200,8 @@ test('removing a device keeps its cameras in Camera Configuration, and lists its
   await expect(setupRows(f)).toHaveCount(1);
   const wide = named(f, 'Wide');
   await expect(cell(wide, 'ip').locator('input')).toHaveValue('10.20.20.1');
-  await expect(cell(wide, 'source')).toHaveText('Choose source');
+  // Its Source says it has none now, and which device it was on.
+  await expect(cell(wide, 'source')).toHaveText('Unassigned · was Stage RIO (1-10)');
   // Its REMI copies on the RCPs come from a RIO that isn't in the project, so they wait apart, to clear.
   await expect(outsideRows(f)).toHaveCount(1);
   await expect(outsideRows(f).first()).toContainText('Copy on Master RCP · from ' + RIO);
@@ -212,6 +215,21 @@ test('removing a device keeps its cameras in Camera Configuration, and lists its
   await expect(named(f, 'Wide')).toHaveCount(1);
   // Nothing was sent anywhere.
   expect(await written()).toEqual(before);
+});
+
+test('the same box added back brings back the camera that was kept from it, as the project’s, not listed apart', async ({ page, request }) => {
+  const f = await open(page, request);
+  await showDevices(f);
+  await deviceRow(f, RIO).locator('[data-action="remove-device"]').click();
+  await expect(deviceRow(f, RIO)).toHaveCount(0);
+  const add = f.locator('[data-role="device-sheet"] [data-device-add]');
+  await add.fill('10.192.1.10');
+  await add.press('Enter');
+  await expect(deviceRow(f, RIO)).toBeVisible();
+  await showSetup(f);
+  await expect(setupRows(f)).toHaveCount(1);
+  await expect(cell(named(f, 'Wide'), 'source')).not.toContainText('Unassigned');
+  await expect(f.locator('[data-role="outside"]')).toBeHidden();
 });
 
 test('Undo removal puts the device back with its camera where it was', async ({ page, request }) => {

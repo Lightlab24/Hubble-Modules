@@ -39,6 +39,12 @@ async function open(page: Page, request: APIRequestContext) {
   await press(setup(f).locator('[data-count-step="1"]'));
   await press(setup(f).locator('[data-count-step="1"]'));
   await expect(names(f)).toHaveCount(3);
+  // A new camera has no model until one is chosen (0.6.12). Chosen, its name follows the pattern.
+  for (const index of [1, 2]) {
+    await setup(f).locator('tbody tr[data-id]').nth(index).locator('[data-column="model"]').click({ position: { x: 6, y: 6 } });
+    await setup(f).locator('table[role="grid"]').press('Enter');
+    await f.getByRole('dialog').getByRole('option', { name: 'Venice-IP', exact: true }).click();
+  }
   await expect.poll(() => names(f).evaluateAll(list => list.map(input => (input as HTMLInputElement).value))).toEqual(['Wide', 'Venice-IP 2', 'Venice-IP 3']);
   await f.locator('[data-tab="defaults"]').click();
   await expect(tab(f)).toBeVisible();

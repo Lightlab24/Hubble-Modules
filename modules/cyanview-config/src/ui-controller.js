@@ -1078,7 +1078,25 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     for(const field of ['routeDraft','moveTo','removeStaged','masterAuto','remiMaster','blankDevice','leftBehind','foreign'])delete row[field];
     row.device='';
     setPreset(row,{master:master===removedId?'':master,to:circles.filter(other=>other!==removedId),auto:camera.masterAuto===true});
+    // Where it was, so the same box added back brings it back as the project's camera rather than as one Hubble didn't set up.
+    // It also says, in its Source, which device it was on (ui-device-swap.js).
+    const was=device(removedId);
+    row.wasOn={device:removedId,...(camera.elementKey?{key:camera.elementKey}:{}),name:String(was?.name??''),serial:String(was?.serial??'')};
     return row;
+  }
+  // A device added again: each camera on it that was kept when it was removed, and still has no Source, is that camera
+  // again. The kept row gives way to the one the device reports, which isn't listed under Not set up by Hubble.
+  // A box taking over a device that isn't here yet asks about the cameras it holds itself (ui-blank-devices.js).
+  var reclaimPaused=0;
+  function reclaimKeptCameras(id){
+    if(reclaimPaused)return;
+    for(const row of cameras.filter(camera=>camera.device===''&&camera.wasOn?.device===id&&camera.wasOn.key&&!camera.blankDevice&&!camera.jobs)){
+      const back=cameras.find(camera=>camera.device===id&&camera.elementKey===row.wasOn.key&&camera.foreign&&!importedCamera(camera));
+      if(!back)continue;
+      delete back.foreign;
+      cameras=cameras.filter(camera=>camera!==row);
+    }
+    routeTreeMemo=null;
   }
   const cameraCountText=count=>count===1?'1 camera':count+' cameras';
   function removeManagedDevice(id){
@@ -1781,7 +1799,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       devices.push(snapshot.device);
       // Adding a controller doesn't make what is already on it yours: its cameras are listed under Not set up by Hubble (Nov 21, 2026).
       // The Simulated rig is the exception, since it stands in for a rig already set up and its tour counts those cameras as yours.
-      const foreign=!moduleBridge?.simulated;cameras.push(...snapshot.cameras.map(row=>({...restoredRow(row),...(foreign?{foreign:true}:{})})));lans.push(...snapshot.lans.map(restoredRow));selectedResults.delete(candidate.id);count++;
+      const foreign=!moduleBridge?.simulated;cameras.push(...snapshot.cameras.map(row=>({...restoredRow(row),...(foreign?{foreign:true}:{})})));lans.push(...snapshot.lans.map(restoredRow));
+      // One removed earlier gets back the cameras that were kept from it (ui-device-workflows.js).
+      reclaimKeptCameras(snapshot.device.id);selectedResults.delete(candidate.id);count++;
     }}catch(error){toast(error.message);}
     if(count)await restoreCameraChoiceCatalogs();
     addingDiscovered=false;syncFilter();renderResults();renderLans();renderCameras();if(count)toast(count+' devices added');remember();
@@ -8501,6 +8521,37 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const button = event.target.closest?.('[data-action="confirm-use-as"], [data-action="cancel-use-as"]');
     if (button) void settleUseAs(button.dataset.action === 'confirm-use-as');
   });
+
+  // ----- Which box a camera's Source is (asked Dec 4, 2026) -----
+  // The Source names a device, and beside the name, in brackets, the box: its serial without CY-RIO-, so Rio C6 (54-19).
+  // The link beside it opens that box's own page. A camera whose device was removed reads Unassigned, and says which
+  // device it was on, until it is given another.
+  const shortSerial = serial => String(serial ?? '').replace(/^cy-[a-z]+-/i, '');
+  const assignmentDisplayBeforeSerial = assignmentDisplay;
+  assignmentDisplay = function(camera, field, sheetId = allCamerasSheet) {
+    const shown = assignmentDisplayBeforeSerial(camera, field, sheetId);
+    if (field !== 'source' || !shown.none || !camera.wasOn || !unassigned(camera) || cameraWaits(camera)) return shown;
+    const was = camera.wasOn.name ? ' · was ' + camera.wasOn.name + (camera.wasOn.serial ? ' (' + shortSerial(camera.wasOn.serial) + ')' : '') : '';
+    return { ...shown, label: 'Unassigned' + was };
+  };
+  const assignmentCellBeforeSerial = assignmentCell;
+  assignmentCell = function(camera, field, sheetId = allCamerasSheet) {
+    const markup = assignmentCellBeforeSerial(camera, field, sheetId);
+    if (field !== 'source' || importedCamera(camera)) return markup;
+    const shown = assignmentDisplay(camera, field, sheetId), box = device(shown.opens ?? shown.value);
+    if (!box?.serial || shown.none) return markup;
+    // Drawn beside the name (workbook-controls.css), so the cell still reads, copies and sorts as the device's name.
+    const at = markup.startsWith('<button ') ? 8 : markup.startsWith('<span class="hc-route-text') ? 6 : -1;
+    return at < 0 ? markup : markup.slice(0, at) + 'data-serial="' + esc(shortSerial(box.serial)) + '" ' + markup.slice(at);
+  };
+
+  // A box typed into a device that isn't here yet asks what to do with the cameras it holds (Keep them or Clear them),
+  // so a camera kept from it when it was removed isn't taken back first.
+  const takeOverBeforeSwap = takeOver;
+  takeOver = async function(...args) {
+    reclaimPaused++;
+    try { return await takeOverBeforeSwap(...args); } finally { reclaimPaused--; }
+  };
 
   // ── Zooming a sheet out and in (asked Dec 4, 2026) ──────────────────────────────────────────────────────────────────
   // Each sheet zooms on its own from − and + at the end of its toolbar, and the percentage between them puts it back to
