@@ -257,6 +257,79 @@ test('a key set up on a blank device goes to the controller that took it over, a
   } finally { await s.close(); }
 });
 
+// Dec 4, 2026: keys whose Cyanview Controller read "Master", typed before there was a master to pick from the list, failed
+// with "Choose a named Cyanview controller" until the cell was typed again. A cell holds what was typed when the list
+// couldn't offer it, so text is read by what it says, every time a key is pressed.
+test('a key whose controller is typed text, Master or RCP 1, goes to whatever is the master or RCP 1 when it is pressed', async () => {
+  const s = await fleet({ second: { Serial: 'CY-RCP-1-20', Name: 'RCP' }, secondPanel: true });
+  try {
+    const press = (controller: string, actionType = 'select-camera') => s.f.instance.execute('camera-control', { values: { enabled: true, actionType,
+      'module.controllerId': controller, 'module.cameraNumber': 1 } }, s.f.execution());
+    const message = (result: unknown) => String(object(result).message ?? '');
+    const sent = (index: number) => s.networks[index]!.commands.map(command => command.value);
+    const [stage, truck] = s.plan.devices as [Plan['devices'][number], Plan['devices'][number]];
+    // Before the show: Stage is RCP 2, no master is picked and there is no RCP 1 yet.
+    Object.assign(stage, { name: 'Stage', number: 2 });
+    const cameras = s.plan.cameras;
+    s.plan.devices = [stage]; s.plan.cameras = cameras.filter(row => row.device === s.ids[0]); await s.save();
+    const early = await press('Master');
+    assert.equal(early.status, 'failure');
+    assert.match(message(early), /Choose a Master RCP on the Cyanview page/, 'It reads as Master RCP, which isn’t picked yet');
+    const missing = await press('RCP 1');
+    assert.equal(missing.status, 'failure');
+    assert.match(message(missing), /Choose a named Cyanview controller.*RCP 1/);
+    assert.deepEqual([sent(0), sent(1)], [[], []]);
+    // The second RCP connects as RCP 1 and Stage is made the master. The keys themselves are untouched.
+    Object.assign(truck, { name: 'Truck', number: 1 });
+    s.plan.devices = [stage, truck]; s.plan.cameras = cameras; s.plan.master = { id: s.ids[0]!, autoAdd: false }; await s.save();
+    for (const said of ['Master', 'master', ' MASTER RCP ', 'Master RCP · not set']) assert.equal((await press(said)).status, 'success', said);
+    assert.deepEqual([sent(0), sent(1)], [['1', '1', '1', '1'], []]);
+    for (const said of ['RCP 1', 'rcp1', 'Truck', 'Truck · CY-RCP-1-20', 'cy-rcp-1-20']) assert.equal((await press(said)).status, 'success', said);
+    assert.deepEqual(sent(1), ['1', '1', '1', '1', '1']);
+    // A key that ticks cameras, as the user's were, reads the text the same way.
+    assert.equal((await press('Master', 'toggle-camera-enabled')).status, 'success');
+    const ticked = Object.entries(object(object(await s.state()).enabled)).filter(([, on]) => on).map(([id]) => s.plan.cameras.find(row => row.id === id)?.device);
+    assert.deepEqual(ticked, [s.ids[0]]);
+    // Whatever is RCP 1 now: renumbering moves the key with it, and so does picking another master.
+    Object.assign(stage, { number: 1 }); Object.assign(truck, { number: 2 }); s.plan.master = { id: s.ids[1]!, autoAdd: false }; await s.save();
+    assert.equal((await press('RCP 1')).status, 'success');
+    assert.equal((await press('Master')).status, 'success');
+    assert.deepEqual([sent(0).length, sent(1).length], [5, 6]);
+    // A name two controllers share names neither, so the key sends nothing and says so.
+    Object.assign(truck, { name: 'Stage' }); await s.save();
+    const shared = await press('Stage');
+    assert.equal(shared.status, 'failure');
+    assert.match(message(shared), /More than one Cyanview controller is called Stage/);
+    assert.deepEqual([sent(0).length, sent(1).length], [5, 6]);
+    // A device that isn't here yet says so by name, and the box that takes it over is the one the key reaches.
+    Object.assign(truck, { name: 'Truck' }); s.plan.blankDevices = [{ id: 'blank-rcp-3', kind: 'RCP', number: 3, name: 'RCP 3', lan: '' }]; await s.save();
+    assert.match(message(await press('RCP 3')), /RCP 3 isn’t here yet/);
+    Object.assign(truck, { name: 'RCP 3', number: 3 }); s.plan.blankDevices = []; s.plan.aliases = { 'blank-rcp-3': s.ids[1]! }; await s.save();
+    assert.equal((await press('RCP 3')).status, 'success');
+    assert.deepEqual([sent(0).length, sent(1).length], [5, 7]);
+  } finally { await s.close(); }
+});
+
+test('a key whose controller is typed text shows the controller it reaches, and its Camera list is that controller’s', async () => {
+  const s = await fleet({ second: { Serial: 'CY-RCP-1-20', Name: 'RCP' }, secondPanel: true });
+  try {
+    const query = async (provider: string, draft = {}) => (await s.f.instance.discoverChoices!({ version: 2, provider, draft, search: '', cursor: null, limit: 128, requestRevision: 1 }, { signal: s.f.signal })).choices;
+    Object.assign(s.plan.devices[0]!, { name: 'Stage', number: 1 }); Object.assign(s.plan.devices[1]!, { name: 'Truck', number: 2 });
+    s.plan.cameras = s.plan.cameras.filter(row => row.device !== s.ids[1] || row.number === '2');
+    await s.save();
+    const keys = [['master-key', 'Master'], ['rcp-key', 'RCP 2']] as const;
+    await s.f.instance.subscribeFeedback!(keys.map(([actionId, controller]) => ({ id: 'camera-control', fields: { actionId, actionColumnId: 'column-one', values: { enabled: true,
+      actionType: 'select-camera', 'module.controllerId': controller, 'module.cameraNumber': 1, 'module.feedbackEnabled': true, 'module.feedbackColor': '#333333 | #00FF00' } } })), { signal: s.f.signal });
+    const label = (actionId: string) => object(object(object(s.f.feedback.filter(item => object(object(item).fields).actionId === actionId).at(-1)).appearance).cells)['module.controllerId']?.label;
+    const until = async (what: string, predicate: () => boolean) => { try { await eventually(predicate); } catch { assert.fail(what + ': ' + label('master-key') + ' / ' + label('rcp-key')); } };
+    await until('before a master is picked', () => label('master-key') === 'Master RCP · not set' && label('rcp-key') === 'Truck · CY-RCP-1-20');
+    s.plan.master = { id: s.ids[0]!, autoAdd: false }; await s.save();
+    await until('once Stage is the master', () => label('master-key') === 'Master RCP · Stage');
+    assert.deepEqual((await query('control-cameras', { actionType: 'select-camera', 'module.controllerId': 'Master' })).map(choice => choice.values?.['module.cameraNumber']), [1, 2]);
+    assert.deepEqual((await query('control-cameras', { actionType: 'select-camera', 'module.controllerId': 'RCP 2' })).map(choice => choice.values?.['module.cameraNumber']), [2]);
+  } finally { await s.close(); }
+});
+
 test('a press goes over MQTT alone and opens no connection to read the controller first', async () => {
   const s = await fleet();
   try {

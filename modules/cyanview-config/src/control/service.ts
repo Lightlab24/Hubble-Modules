@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { MODULE_PROMPT_CHANNEL, type ModuleContext, type ModuleExecutionContext, type ModuleFeedbackSubscription, type ModulePromptInput, type ModuleValues } from '@hubble/module-sdk';
-import { aliased, blankDeviceOf, controlDevice, controllerLabel, emptyPlan, MASTER_RCP, masterDevice, object, selectsCamera, type Plan, type RecordValue } from '../model.js';
+import { blankDeviceOf, controlDevice, controllerLabel, emptyPlan, keyController, keyControllers, MASTER_RCP, masterDevice, notHereLabel, object, selectsCamera, type Plan, type RecordValue } from '../model.js';
 import type { PlanRepository } from '../repository.js';
 import { commands, commandGroup, cameraCommands, localCommands, feedbackCommands, ndCommands, baseGainCommands, type Command, type CyanViewRcpConnectionDefinition } from './config.js';
 import { ControlSelection, everyControllerMutations, numberedCameras, type SelectionMutation } from './selection.js';
@@ -13,7 +13,6 @@ import { actionResult, type RecordingTargetResult } from './recording-result.js'
 
 /** What a key that follows the Master RCP reads: the name alone, since the serial is the master's business. */
 const masterLabel = (device?: RecordValue, waiting?: { name: string }) => 'Master RCP · ' + (device ? String(device.name || device.serial) : waiting ? waiting.name + ' (not here yet)' : 'not set');
-const notHereLabel = (blank: { name: string }) => blank.name + ' · not here yet';
 export type FeedbackWait = { baseMs: number; perCameraMs: number; maxMs: number };
 export type ControlOptions = {
   cameraSettleMs?: number; session?: (definition: CyanViewRcpConnectionDefinition, changed: () => void) => RcpSession; feedbackWait?: FeedbackWait;
@@ -390,7 +389,7 @@ export class CameraControl {
       // Devices that aren't here yet, so keys can be set up ahead of them. A key keeps working when the real one arrives.
       ...(plan.blankDevices ?? []).filter(blank => !panelOnly || selectsCamera(blank)).map(blank => ({ id: blank.id, label: notHereLabel(blank) }))];
     } else if (provider === 'control-cameras') {
-      const asked = draft['module.controllerId'] ?? draft.controllerId, id = asked === MASTER_RCP ? masterDevice(plan)?.id ?? MASTER_RCP : aliased(plan, asked);
+      const id = keyController(plan, draft['module.controllerId'] ?? draft.controllerId);
       const local = localCommands.includes(String(draft.actionType)), everywhere = !id && local;
       const controllers = plan.devices.filter(controlDevice).map(device => device.id);
       // A tick is only a saved value, so a camera that hasn't been sent to its controller can have one too.
@@ -419,13 +418,14 @@ export class CameraControl {
       if (!commands.some(([supported]) => command === supported)) throw new Error('Unknown Cyanview action');
       if (!this.pressed) { this.pressed = true; this.emit(); }
       // A key on Master RCP goes to the controller the project names now. With none named it has nowhere to go and says so.
-      const controllerId = this.named(values['module.controllerId'] ?? values.controllerId);
+      // The cell is read again on the plan each press acts on, so text such as "RCP 1" means what it names then.
+      const cell = values['module.controllerId'] ?? values.controllerId, controllerId = this.named(cell);
       const cameraNumber = values['module.cameraNumber'] ?? values.cameraNumber;
       if (cameraCommands.includes(command) && !number(cameraNumber)) throw new Error('Enter a camera number from 1 to 999999');
       if (localCommands.includes(command)) {
         await this.acceptSelection(randomUUID(), async () => {
           if (!controllerId) return everyControllerMutations(await this.selection.current(execution.signal), this.plan, command, cameraNumber);
-          const device = this.controller(controllerId);
+          const device = this.controller(cell);
           if (command === 'single-switch') return [{ kind: 'single', controllerId: device.id, enabled: 'toggle' }];
           if (command !== 'toggle-camera-enabled') return [{ kind: 'all', controllerId: device.id }];
           const rows = numberedCameras(this.plan.cameras, device.id, cameraNumber);
@@ -441,7 +441,7 @@ export class CameraControl {
       // A press settles which cameras it covers in order with ticks, so a tick just before it counts and one just after doesn't.
       const accepted = this.accept(SELECTION_QUEUE, async () => {
         await this.currentPlan(execution.signal);
-        const device = this.controller(controllerId);
+        const device = this.controller(cell);
         if (command === 'select-camera' && !selectsCamera(device)) throw new Error('Select camera needs an RCP or Gateway');
         const rows = this.plan.cameras.filter(row => row.device === device.id);
         const specific = command === 'select-camera' || command === 'record-camera';
@@ -690,18 +690,20 @@ export class CameraControl {
     }
   }
   /** The controller a key asks for: the project's Master RCP for a key that follows it, otherwise the one it names. */
-  private named(controllerId: unknown) { return controllerId === MASTER_RCP ? masterDevice(this.plan)?.id ?? MASTER_RCP : aliased(this.plan, controllerId); }
-  private controller(controllerId: unknown) {
-    if (this.named(controllerId) === MASTER_RCP) {
+  private named(controllerId: unknown) { return keyController(this.plan, controllerId); }
+  private controller(asked: unknown) {
+    const controllerId = this.named(asked);
+    if (controllerId === MASTER_RCP) {
       const waiting = blankDeviceOf(this.plan, this.plan.master?.id);
       throw new Error(waiting ? `${waiting.name}, the Master RCP, isn’t here yet` : 'Choose a Master RCP on the Cyanview page');
     }
-    controllerId = this.named(controllerId);
     const waiting = blankDeviceOf(this.plan, controllerId);
     if (waiting) throw new Error(`${waiting.name} isn’t here yet`);
     const device = this.plan.devices.find(row => row.id === controllerId && controlDevice(row));
-    if (!device) throw new Error('Choose a named Cyanview controller');
-    return device;
+    if (device) return device;
+    const text = typeof asked === 'string' ? asked.trim() : '';
+    if (keyControllers(this.plan, asked).length > 1) throw new Error(`More than one Cyanview controller is called ${text}. Rename one on Cyanview’s Devices page, or pick one in the Cyanview Controller cell`);
+    throw new Error('Choose a named Cyanview controller' + (text ? `: there is no ${text} in this project` : ''));
   }
   private accept<T>(controllerId: string, operation: () => Promise<T>): Promise<T> {
     const run = (this.acceptance.get(controllerId) ?? Promise.resolve()).then(operation);
@@ -766,7 +768,8 @@ export class CameraControl {
     for (const subscription of this.subscriptions) {
       if (subscription.id !== 'camera-control') continue;
       const values = object(subscription.fields?.values), command = String(values.actionType);
-      const followsMaster = values['module.controllerId'] === MASTER_RCP;
+      // Text such as "Master" or "RCP 1" is shown as the controller it reaches, as a choice from the list is.
+      const followsMaster = keyControllers(this.plan, values['module.controllerId'])[0] === MASTER_RCP;
       const device = this.plan.devices.find(row => row.id === this.named(values['module.controllerId']));
       // With no controller named, a selection action covers every controller.
       const everywhere = !values['module.controllerId'] && localCommands.includes(command);
@@ -778,7 +781,7 @@ export class CameraControl {
       const selected = this.selection.value();
       const session = device && this.sessions.get(device.id);
       const cells: RecordValue = {};
-      const waiting = blankDeviceOf(this.plan, followsMaster ? this.plan.master?.id : values['module.controllerId']);
+      const waiting = blankDeviceOf(this.plan, followsMaster ? this.plan.master?.id : this.named(values['module.controllerId']));
       if (followsMaster) cells['module.controllerId'] = { label: masterLabel(device, waiting), color: null };
       else if (device) cells['module.controllerId'] = { label: controllerLabel(device), color: null };
       else if (waiting) cells['module.controllerId'] = { label: notHereLabel(waiting), color: null };

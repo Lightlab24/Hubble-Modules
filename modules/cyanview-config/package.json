@@ -1,6 +1,6 @@
 {
   "name": "@hubble-module/cyanview-config",
-  "version": "0.6.12",
+  "version": "0.6.13",
   "private": true,
   "type": "module",
   "hubble": {

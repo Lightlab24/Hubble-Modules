@@ -1,5 +1,5 @@
 import type { ModuleJsonValue } from '@hubble/module-sdk';
-import { validateDefaults, type CyanviewDefaults } from './defaults-model.js';
+import { deviceNumber, validateDefaults, type CyanviewDefaults } from './defaults-model.js';
 export type RecordValue = Record<string, any>;
 /**
  * cameraLogins: one row per camera model on the Defaults tab: its Username and Password, and since 0.1.105 the
@@ -117,6 +117,49 @@ export const controllerLabel = (device: RecordValue) => {
   const serial = String(device.serial ?? ''), name = String(device.name ?? '').trim();
   return name && name !== serial ? `${name} · ${serial}` : serial;
 };
+/** How a device that isn't here yet is named in the Cyanview Controller list and cell. */
+export const notHereLabel = (blank: { name: string }) => blank.name + ' · not here yet';
+/** Text compared without case or spaces, so "RCP 1", "rcp1" and " RCP  1 " are the same. */
+const squash = (value: unknown) => String(value ?? '').toLowerCase().replace(/\s+/g, '');
+/**
+ * Every controller a key's Cyanview Controller cell could mean now (0.6.13): one for a key that names one, none or several
+ * for one that doesn't. The list puts an id in the cell: Master RCP, a controller's serial or a blank device's id. Text the
+ * list didn't turn into an id stays as it was typed: typed while the list couldn't be read, pasted, filled or given by a
+ * formula. Text is read by what it says each time the key is used, so "Master" is the project's Master RCP and "RCP 1" is
+ * whichever RCP is number 1 on Devices then. Asked Dec 4, 2026: keys typed as Master before the master was picked failed
+ * with "Choose a named Cyanview controller" until their cells were typed again.
+ * Text is matched, ignoring case and spaces, to Master RCP (`Master`, `Master RCP`, or the list's `Master RCP · …`); then a
+ * controller's name, serial or list label (`Truck · CY-RCP-1-20`); then a kind and the number on Devices (`RCP 1`, `RIO 2`,
+ * `Gateway 1`). Controllers here come before devices that aren't here yet, and a device that isn't here yet that a
+ * controller took over means that controller.
+ */
+export function keyControllers(plan: Pick<Plan, 'devices' | 'blankDevices' | 'aliases'>, value: unknown): string[] {
+  if (typeof value !== 'string' || !value.trim()) return [];
+  if (value === MASTER_RCP) return [MASTER_RCP];
+  const id = aliased(plan, value) as string;
+  if (plan.devices.some(device => device.id === id) || blankDeviceOf(plan, id)) return [id];
+  const said = squash(value);
+  if (/^master(rcp)?(·.*)?$/.test(said)) return [MASTER_RCP];
+  const devices = plan.devices.filter(controlDevice), blanks = plan.blankDevices ?? [];
+  const unique = (ids: string[]) => [...new Set(ids)];
+  const named = unique(devices.filter(device => [device.name, device.serial, controllerLabel(device)].some(text => squash(text) === said)).map(device => String(device.id)));
+  if (named.length) return named;
+  const waiting = unique(blanks.filter(blank => [blank.name, notHereLabel(blank)].some(text => squash(text) === said)).map(blank => aliased(plan, blank.id) as string));
+  if (waiting.length) return waiting;
+  const numbered = /^(rcp|rio|gateway)#?(\d{1,3})$/.exec(said);
+  if (!numbered) return [];
+  const [, kind, digits] = numbered, at = (row: RecordValue) => squash(row.kind) === kind && deviceNumber(row.number) === Number(digits);
+  const here = unique(devices.filter(at).map(device => String(device.id)));
+  return here.length ? here : unique(blanks.filter(at).map(blank => aliased(plan, blank.id) as string));
+}
+/**
+ * The controller a key's cell means now: the master's id for Master RCP, or Master RCP itself while none is picked; the one
+ * controller or device that isn't here yet its text names; or what the cell holds, when it names none or more than one.
+ */
+export function keyController(plan: Pick<Plan, 'devices' | 'blankDevices' | 'aliases' | 'master'>, value: unknown): unknown {
+  const [only, ...more] = keyControllers(plan, value), id = only !== undefined && !more.length ? only : value;
+  return id === MASTER_RCP ? masterDevice(plan)?.id ?? MASTER_RCP : id;
+}
 export const validIp = (address: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(address) && address.split('.').every(part => Number(part) <= 255);
 /** A Cyanview serial carries its own base address: CY-RCP-1-20 is 10.192.1.20. */
 export const baseFromSerial = (serial: string) => {
