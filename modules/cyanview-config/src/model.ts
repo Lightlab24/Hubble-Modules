@@ -160,6 +160,22 @@ export function keyController(plan: Pick<Plan, 'devices' | 'blankDevices' | 'ali
   const [only, ...more] = keyControllers(plan, value), id = only !== undefined && !more.length ? only : value;
   return id === MASTER_RCP ? masterDevice(plan)?.id ?? MASTER_RCP : id;
 }
+/**
+ * What the Cyanview Controller list saves for a controller or a device that isn't here yet (0.6.14): its label on Devices,
+ * its name (`RCP 5`), or else its kind and number, so a key follows the label to whichever box has it when pressed. The
+ * user asked on Dec 4, 2026: "if RCP 55-125 is connected and it's labeled RCP 5 and I have RCP 5 in the Button Matrix it
+ * should route to RCP 55-125". Until 0.6.14 the list saved the box's serial, which kept the key on that box. A label is
+ * saved only when it reads back as this device alone now; a device with neither gets its id, as before.
+ */
+export function controllerKeyText(plan: Pick<Plan, 'devices' | 'blankDevices' | 'aliases'>, row: RecordValue): string {
+  const id = String(row.id), number = deviceNumber(row.number), name = String(row.name ?? '').trim();
+  for (const text of [name, number === null ? '' : `${row.kind} ${number}`]) {
+    if (!text || text === row.serial) continue;
+    const named = keyControllers(plan, text);
+    if (named.length === 1 && named[0] === aliased(plan, id)) return text;
+  }
+  return id;
+}
 export const validIp = (address: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(address) && address.split('.').every(part => Number(part) <= 255);
 /** A Cyanview serial carries its own base address: CY-RCP-1-20 is 10.192.1.20. */
 export const baseFromSerial = (serial: string) => {

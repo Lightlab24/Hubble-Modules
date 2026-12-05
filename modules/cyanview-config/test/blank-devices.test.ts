@@ -19,9 +19,10 @@ test('blank devices survive a save and a read beside a plan with no controllers,
     assert.deepEqual(saved.devices, [], 'A blank device is never a controller');
     // The key lists offer Master RCP and then each blank device, marked as not here yet, so keys can be set up ahead.
     const query = async (provider: string, draft = {}) => (await f.instance.discoverChoices!({ version: 2, provider, draft, search: '', cursor: null, limit: 128, requestRevision: 1 }, { signal: f.signal })).choices;
-    assert.deepEqual(await query('control-controllers'), [{ id: 'master-rcp', label: 'Master RCP · not set' }, { id: blank.id, label: 'Cam 3 · not here yet' }, { id: 'blank-rcp-1', label: 'RCP 1 · not here yet' }]);
+    // Each is saved by its label (0.6.14), so a key set up on one follows the label to the box that gets it.
+    assert.deepEqual(await query('control-controllers'), [{ id: 'master-rcp', label: 'Master RCP · not set' }, { id: 'Cam 3', label: 'Cam 3 · not here yet' }, { id: 'RCP 1', label: 'RCP 1 · not here yet' }]);
     // Select camera needs a panel, so a blank RIO isn't offered for it.
-    assert.deepEqual((await query('control-rcps')).map(choice => choice.id), ['master-rcp', 'blank-rcp-1']);
+    assert.deepEqual((await query('control-rcps')).map(choice => choice.id), ['master-rcp', 'RCP 1']);
     // A key on one refuses with the device's name, and one on a blank master says the master isn't here yet.
     const press = (controllerId: string) => f.instance.execute('enable-all-cameras', { controllerId }, f.execution());
     const refused = await press(blank.id);

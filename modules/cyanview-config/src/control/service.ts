@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { MODULE_PROMPT_CHANNEL, type ModuleContext, type ModuleExecutionContext, type ModuleFeedbackSubscription, type ModulePromptInput, type ModuleValues } from '@hubble/module-sdk';
-import { blankDeviceOf, controlDevice, controllerLabel, emptyPlan, keyController, keyControllers, MASTER_RCP, masterDevice, notHereLabel, object, selectsCamera, type Plan, type RecordValue } from '../model.js';
+import { blankDeviceOf, controlDevice, controllerKeyText, controllerLabel, emptyPlan, keyController, keyControllers, MASTER_RCP, masterDevice, notHereLabel, object, selectsCamera, type Plan, type RecordValue } from '../model.js';
 import type { PlanRepository } from '../repository.js';
 import { commands, commandGroup, cameraCommands, localCommands, feedbackCommands, ndCommands, baseGainCommands, type Command, type CyanViewRcpConnectionDefinition } from './config.js';
 import { ControlSelection, everyControllerMutations, numberedCameras, type SelectionMutation } from './selection.js';
@@ -383,11 +383,13 @@ export class CameraControl {
       // named, so keys can be set up ahead of the equipment.
       const master = masterDevice(plan);
       const panelOnly = draft.actionType === 'select-camera' || provider === 'control-rcps';
+      // Each controller is saved by its label on Devices, such as RCP 5, so a key goes to whichever box has that label when
+      // it is pressed (0.6.14). The list still shows the box that has it now.
       choices = [{ id: MASTER_RCP, label: masterLabel(master, blankDeviceOf(plan, plan.master?.id)) }, ...plan.devices.filter(device => controlDevice(device) && (!panelOnly || selectsCamera(device))).map(device => ({
-        id: device.id, label: controllerLabel(device),
+        id: controllerKeyText(plan, device), label: controllerLabel(device),
       })),
       // Devices that aren't here yet, so keys can be set up ahead of them. A key keeps working when the real one arrives.
-      ...(plan.blankDevices ?? []).filter(blank => !panelOnly || selectsCamera(blank)).map(blank => ({ id: blank.id, label: notHereLabel(blank) }))];
+      ...(plan.blankDevices ?? []).filter(blank => !panelOnly || selectsCamera(blank)).map(blank => ({ id: controllerKeyText(plan, blank), label: notHereLabel(blank) }))];
     } else if (provider === 'control-cameras') {
       const id = keyController(plan, draft['module.controllerId'] ?? draft.controllerId);
       const local = localCommands.includes(String(draft.actionType)), everywhere = !id && local;
