@@ -128,7 +128,11 @@ try {
   now = await state();
   check("a click on the grip shows the graph at its size, in the next frame", !now.folded && now.height === small && shownIn.height > 0 && shownIn.ms < 50, JSON.stringify(shownIn));
   await frame.locator("#graph-toggle").click();
-  check("the chevron hides it", (await state()).folded && (await place()).graphHidden === true);
+  // The graph hides in the next frame; this window's place reaches the worker a moment later.
+  const hiddenNow = (await state()).folded;
+  let hiddenKept = false;
+  for (let tries = 0; tries < 20 && !hiddenKept; tries++) hiddenKept = (await place()).graphHidden === true || (await page.waitForTimeout(50), false);
+  check("the chevron hides it", hiddenNow && hiddenKept, JSON.stringify({ folded: hiddenNow, kept: hiddenKept }));
   await frame.locator("#tl-grip").focus();
   await page.keyboard.press("Enter");
   check("Enter on the grip shows it", !(await state()).folded);
