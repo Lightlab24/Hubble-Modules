@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { CHART_MIN, CHART_WITH_CONTROLS, DEFAULT_CHART, defaultHeight, dragGraph, fitGraph, FOLD_SNAP, type GraphRoom } from "../src/graph-fit.js";
-import { readPlace } from "../src/place.js";
+import { MOST_PANES, readPlace } from "../src/place.js";
 import { tickStep } from "../src/timeline.js";
 
 /** A wide window: the timeline folded is 52 px, its controls one line of 32 px, the list's header and two rows 105 px. */
@@ -85,5 +85,17 @@ describe("the timeline's size in a window's place", () => {
     expect(readPlace({ span: "10m", graphHeight: 9000 })).toEqual({ span: "10m" });
     expect(readPlace({ span: "10m", graphHeight: "120", graphHidden: "true" })).toEqual({ span: "10m" });
     expect(readPlace({ span: "10m", graphHeight: Number.NaN })).toEqual({ span: "10m" });
+  });
+});
+
+describe("a window's panes and where its timeline is, in its place", () => {
+  it("are kept with the place, and anything that isn't one is left out", () => {
+    expect(readPlace({ span: "10m", sheetId: "cams", panes: ["rios"], dock: "right" })).toEqual({ span: "10m", sheetId: "cams", panes: ["rios"], dock: "right" });
+    // Up to four panes: the first is sheetId, so three more at most.
+    expect(readPlace({ span: "10m", panes: ["a", "b", "c", "d", "e"] })).toEqual({ span: "10m", panes: ["a", "b", "c"] });
+    expect(readPlace({ span: "10m", panes: ["a", "", 4, "x".repeat(97), "b"] })).toEqual({ span: "10m", panes: ["a", "b"] });
+    expect(readPlace({ span: "10m", panes: [], dock: "bottom" })).toEqual({ span: "10m" });
+    expect(readPlace({ span: "10m", panes: "rios", dock: true })).toEqual({ span: "10m" });
+    expect(MOST_PANES).toBe(4);
   });
 });

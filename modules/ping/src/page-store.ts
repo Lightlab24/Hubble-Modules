@@ -1,7 +1,7 @@
 import { ModuleFrontendValueSchema, type ModuleFrontendValue } from "@hubble/module-sdk/frontend";
 import { DraftStore, followSaved, type SaveReceipt } from "./draft-store.js";
 import type { Mutation, PingDocument, SpanId } from "./model.js";
-import { readPlace, startingPlace, type Place } from "./place.js";
+import { MOST_PANES, readPlace, startingPlace, type Place } from "./place.js";
 
 /** The parts of Hubble's page client the device list uses. */
 export interface PageClient {
@@ -50,8 +50,11 @@ export async function openPlace(client: PageClient & { readonly view: string | n
     /* Opens where the list says, as before. */
   }
   let place = startingPlace(remembered, document);
-  // A sheet's window keeps to its sheet, so it has no open sheet to remember.
-  if (client.view !== null) delete place.sheetId;
+  // A sheet's window keeps to its sheet, so it has no open sheet or panes to remember.
+  if (client.view !== null) {
+    delete place.sheetId;
+    delete place.panes;
+  }
   let waiting: Place | null = null;
   let writing = false;
   async function write() {
@@ -97,6 +100,21 @@ export async function openPlace(client: PageClient & { readonly view: string | n
     },
     setSheet(sheetId: string) {
       if (client.view === null && sheetId !== place.sheetId) change({ ...place, sheetId });
+    },
+    /** The sheet in each of the whole page's panes, left to right: the first is its open sheet. */
+    setPanes(sheetIds: readonly string[]) {
+      if (client.view !== null || !sheetIds.length) return;
+      const [sheetId, ...more] = sheetIds.slice(0, MOST_PANES);
+      const same = sheetId === place.sheetId && JSON.stringify(more) === JSON.stringify(place.panes ?? []);
+      if (same) return;
+      const { sheetId: _sheet, panes: _panes, ...rest } = place;
+      change({ ...rest, sheetId: sheetId!, ...(more.length ? { panes: more } : {}) });
+    },
+    /** Where the timeline is: under the sheets, or a pane of its own on their right. */
+    setDock(dock: "bottom" | "right") {
+      if ((place.dock ?? "bottom") === dock) return;
+      const { dock: _dock, ...rest } = place;
+      change(dock === "right" ? { ...rest, dock } : rest);
     },
     /** Resolves once every change has been passed on. */
     async settled() {

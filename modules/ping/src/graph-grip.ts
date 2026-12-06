@@ -15,6 +15,13 @@ export interface GraphGripOptions {
   set(hidden: boolean, height?: number): void;
   /** The timeline was drawn at a new size. */
   onFit?(fit: GraphFit): void;
+  /**
+   * The least of the sheets kept on show, in px: in each pane its sheet tabs, its header and two
+   * rows (or its empty box), and the most any pane needs.
+   */
+  listMin(): number;
+  /** The timeline is a pane on the right: it fills that pane's height, and has no grip or size of its own. */
+  docked(): boolean;
 }
 
 const el = (id: string) => document.getElementById(id) as HTMLElement;
@@ -27,14 +34,13 @@ const outer = (element: Element) => {
 
 export function mountGraphGrip(options: GraphGripOptions) {
   const app = el("app");
-  const work = app.querySelector<HTMLElement>(".work-area")!;
+  // The panes of sheets and the timeline share this: it is the window less everything else on the page.
+  const work = el("work");
   const timeline = el("timeline");
   const grip = el("tl-grip");
   const toggle = el("graph-toggle");
   const body = el("tl-body");
   const legend = timeline.querySelector<HTMLElement>(".legend")!;
-  const grid = el("device-grid") as HTMLTableElement;
-  const empty = el("empty");
   /** A drag in progress: what it shows until it is kept. */
   let dragged: { hidden: boolean; height: number | undefined } | null = null;
   let fit: GraphFit | null = null;
@@ -43,18 +49,13 @@ export function mountGraphGrip(options: GraphGripOptions) {
   /** What the window has room for, as the page is drawn now. */
   function measure(): GraphRoom {
     let others = 0;
-    for (const child of app.children) if (child !== work && child !== timeline) others += outer(child);
+    for (const child of app.children) if (child !== work) others += outer(child);
     // Everything in the timeline but the bars and their controls, as they are drawn now.
     const shownBody = timeline.dataset.folded === "true" ? 0 : body.offsetHeight;
     const controls = outer(legend);
     const shownControls = timeline.dataset.folded !== "true" && timeline.dataset.controls !== "false" ? controls : 0;
     const folded = Math.max(0, timeline.offsetHeight - shownBody - shownControls);
-    const head = grid.tHead?.offsetHeight ?? 0;
-    const rows = grid.tBodies[0]?.rows;
-    let listMin = head;
-    for (let index = 0; index < Math.min(2, rows?.length ?? 0); index++) listMin += rows![index]!.offsetHeight;
-    if (!empty.hidden) listMin = Math.max(listMin, empty.offsetTop + empty.offsetHeight + 12);
-    return { room: app.clientHeight - others, folded, controls, listMin };
+    return { room: app.clientHeight - others, folded, controls, listMin: options.listMin() };
   }
 
   function wanted() {
@@ -64,6 +65,7 @@ export function mountGraphGrip(options: GraphGripOptions) {
   /** Draws the timeline at the size it wants, as far as this window has room for it. */
   function apply() {
     frame = 0;
+    if (options.docked()) return applyDocked();
     const room = measure();
     const want = wanted();
     const next = fitGraph(want.height, want.hidden, room);
@@ -86,6 +88,18 @@ export function mountGraphGrip(options: GraphGripOptions) {
     toggle.title = next.squeezed ? "Make the window taller to show the graph" : next.folded ? "Show the graph" : "Hide the graph";
     toggle.setAttribute("aria-disabled", String(next.squeezed));
     if (!before || before.height !== next.height || before.folded !== next.folded || before.controls !== next.controls) options.onFit?.(next);
+  }
+  /** A timeline on the right shows all of itself, its bars taking the height its pane has left (CSS). */
+  function applyDocked() {
+    body.style.height = "";
+    timeline.dataset.folded = "false";
+    timeline.dataset.controls = "true";
+    timeline.dataset.squeezed = "false";
+    const height = timeline.offsetHeight;
+    const next: GraphFit = { height, chart: body.offsetHeight, controls: true, folded: false, squeezed: false, min: height, max: height };
+    const before = fit;
+    fit = next;
+    if (!before || before.height !== next.height || before.chart !== next.chart || before.folded || !before.controls) options.onFit?.(next);
   }
   function schedule() {
     if (!frame) frame = requestAnimationFrame(apply);
@@ -182,20 +196,25 @@ export function mountGraphGrip(options: GraphGripOptions) {
   });
   toggle.addEventListener("click", () => setHidden(!wanted().hidden));
 
-  // Anything that changes size on the page changes the room the timeline has.
+  // Anything that changes size on the page changes the room the timeline has. Each pane's list is
+  // watched as the pane opens (observe).
   const watch = new ResizeObserver(schedule);
   watch.observe(app);
-  for (const child of app.children) if (child !== timeline && child !== work) watch.observe(child);
+  for (const child of app.children) if (child !== work) watch.observe(child);
+  watch.observe(timeline);
   watch.observe(legend);
-  watch.observe(grid);
-  watch.observe(empty);
   apply();
 
   return {
     /** The size drawn now. */
     fit: () => fit!,
-    /** Fits the timeline again, after something it can't see changed. */
+    /** Fits the timeline again, after something it can't see changed: a pane opened or closed, or the timeline moved. */
     refresh: schedule,
+    /** Fits the timeline again whenever this changes size, until the returned function is called. */
+    observe(element: Element) {
+      watch.observe(element);
+      return () => watch.unobserve(element);
+    },
     dispose() {
       cancel?.();
       watch.disconnect();

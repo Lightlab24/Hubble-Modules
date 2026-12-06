@@ -369,7 +369,8 @@ export async function createDeviceGrid(options: GridOptions) {
     commandHeld = event.metaKey || event.ctrlKey;
     rightPress = event.button === 2 || (event.button === 0 && event.ctrlKey && !event.metaKey && navigator.platform.startsWith("Mac"));
     if (event.button !== 0 || !pickedRows.length) return;
-    const target = event.target instanceof Element ? event.target.closest<HTMLElement>("#device-grid td") : null;
+    // Every pane has a list of its own; this one's cells are the ones in its own table.
+    const target = event.target instanceof Element ? event.target.closest<HTMLElement>("td") : null;
     if (target && table.contains(target)) {
       pickedRows = [];
       markPicked();

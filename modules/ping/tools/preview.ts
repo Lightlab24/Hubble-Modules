@@ -16,12 +16,25 @@ const assets = process.env.PING_RENDERER_ASSETS || "/Applications/Hubble.app/Con
 const port = Number(process.env.PING_PREVIEW_PORT || 43191);
 const device = (id: string, name: string, host: string, values: Record<string, string> = {}): DeviceRow => ({ id, values: { name, enabled: "TRUE", host, over: "", lost: "", ...values } });
 // PING_PREVIEW_DEVICES is "Name=address,Name=address". 192.0.2.1 is reserved for examples and never answers.
+// A name may start with its sheet, "Cameras/Camera 1=address": the list then has those sheets, in the
+// order they first come, each device on its own.
+const sheetNames: string[] = [];
 const seeded = (process.env.PING_PREVIEW_DEVICES || "This Mac=127.0.0.1,Nobody=192.0.2.1").split(",").map((item, index) => {
-  const [name, host] = item.split("=");
-  return device(`seed-${index + 1}`, name!.trim(), (host ?? "").trim(), index === 0 ? { over: "20" } : {});
+  const [label, host] = item.split("=");
+  const slash = label!.indexOf("/");
+  const sheet = slash > 0 ? label!.slice(0, slash).trim() : undefined;
+  const name = slash > 0 ? label!.slice(slash + 1) : label!;
+  if (sheet && !sheetNames.includes(sheet)) sheetNames.push(sheet);
+  const row = device(`seed-${index + 1}`, name.trim(), (host ?? "").trim(), index === 0 ? { over: "20" } : {});
+  return sheet ? { ...row, sheetId: `sheet-${sheetNames.indexOf(sheet) + 1}` } : row;
 });
 
-const seededDocument = () => ({ ...defaultDocument(), devices: process.env.PING_PREVIEW_EMPTY ? [] : structuredClone(seeded) }) as PingDocument;
+const seededDocument = () =>
+  ({
+    ...defaultDocument(),
+    ...(sheetNames.length ? { sheets: sheetNames.map((name, index) => ({ id: `sheet-${index + 1}`, name })) } : {}),
+    devices: process.env.PING_PREVIEW_EMPTY ? [] : structuredClone(seeded),
+  }) as PingDocument;
 let saved = { id: DOCUMENT_ID, version: 1, revision: "rev-1", value: seededDocument() };
 let writes = 1;
 let holdSaves: Promise<void> | undefined;

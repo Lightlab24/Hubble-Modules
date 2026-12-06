@@ -43,10 +43,11 @@ export function placeStore(directory: () => string | undefined, now: () => numbe
       const all = load();
       const own = all.get(key)?.place;
       if (own) return own;
-      // A sheet's window opens with the time and scale the whole page was left on.
+      // A sheet's window opens with the time, scale and layout the whole page was left on. It shows
+      // its one sheet, so it takes none of the whole page's sheets or panes.
       const whole = key ? all.get("")?.place : undefined;
       if (!whole) return null;
-      const { sheetId: _sheet, ...rest } = whole;
+      const { sheetId: _sheet, panes: _panes, ...rest } = whole;
       return rest;
     },
     write(key: string, value: unknown): void {

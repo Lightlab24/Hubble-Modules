@@ -26,7 +26,21 @@ export interface Place {
   graphHeight?: number;
   /** The graph is hidden: the timeline shows only its grip and the line about the device. */
   graphHidden?: true;
+  /**
+   * The sheets of the panes after the first, left to right; the first pane shows `sheetId`. Absent
+   * is one pane. Only the whole page has panes. Asked for Dec 6, 2026: "two sheets show up on the
+   * cam combined page, and they have their own rows or panels? I have so much extra room on the
+   * right side", then "let us add a pane, let them scroll independently".
+   */
+  panes?: string[];
+  /** "right": the timeline is a pane of its own, right of the sheets ("put it in the right pane"). Absent is under them. */
+  dock?: "right";
 }
+
+/** The most panes of sheets a window shows side by side. */
+export const MOST_PANES = 4;
+/** A sheet ID as a place keeps one. */
+const isSheetId = (value: unknown): value is string => typeof value === "string" && value.length > 0 && value.length <= 96;
 
 /** Which window a place is for: "" for the whole page, a sheet's ID for that sheet's own window (`page.view`). */
 export const PLACE_KEY_LIMIT = 128;
@@ -34,16 +48,24 @@ export const PLACE_KEY_LIMIT = 128;
 /** A place, with anything in it that isn't one left out; null if it doesn't say what time to show. */
 export function readPlace(value: unknown): Place | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const { sheetId, span, scaleMs, graphHeight, graphHidden } = value as Record<string, unknown>;
+  const { sheetId, span, scaleMs, graphHeight, graphHidden, panes, dock } = value as Record<string, unknown>;
   const known = SPANS.find((item) => item.id === span);
   if (!known) return null;
   return {
     span: known.id,
-    ...(typeof sheetId === "string" && sheetId && sheetId.length <= 96 ? { sheetId } : {}),
+    ...(isSheetId(sheetId) ? { sheetId } : {}),
     ...(typeof scaleMs === "number" && Number.isFinite(scaleMs) && scaleMs >= SCALE_MIN_MS && scaleMs <= SCALE_MAX_MS ? { scaleMs } : {}),
     ...(typeof graphHeight === "number" && Number.isFinite(graphHeight) && graphHeight >= GRAPH_HEIGHT_MIN && graphHeight <= GRAPH_HEIGHT_MAX ? { graphHeight: Math.round(graphHeight) } : {}),
     ...(graphHidden === true ? { graphHidden: true as const } : {}),
+    ...readPanes(panes),
+    ...(dock === "right" ? { dock: "right" as const } : {}),
   };
+}
+
+/** The panes after the first, as many as a window shows, each a sheet ID; nothing for one pane. */
+function readPanes(value: unknown): { panes?: string[] } {
+  const panes = Array.isArray(value) ? value.filter(isSheetId).slice(0, MOST_PANES - 1) : [];
+  return panes.length ? { panes } : {};
 }
 
 /** Where a window opens: where the page was last left, or else where a list saved before 0.2.1 said. */

@@ -2,7 +2,7 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Ping</title><link rel="stylesheet" href="/api/module-controls/theme-v1.css"><link rel="stylesheet" href="./app.css"></head>
 <body>
-<div class="ping-app" id="app">
+<div class="ping-app" id="app" data-dock="bottom">
   <header class="app-header">
     <div class="app-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12h4l2.5-6 4 12 2.5-6h6"/></svg><div><h1>Ping</h1><p id="app-sub">Network devices</p></div></div>
     <div class="header-status" id="fleet" data-tone="idle"><span class="status-dot"></span><span id="fleet-status">Loading workspace…</span></div>
@@ -12,6 +12,7 @@
     <div class="toolbar-group">
       <button id="add-device" class="primary"><span aria-hidden="true">+</span> Add device</button>
       <label class="field count">Devices <input id="device-count" type="number" min="0" max="128" step="1" inputmode="numeric" autocomplete="off" aria-label="Number of devices"></label>
+      <span class="pane-target" id="pane-target" hidden></span>
     </div>
     <span class="toolbar-divider"></span>
     <div class="toolbar-group">
@@ -35,20 +36,31 @@
     <div class="toolbar-group"><div id="notify"></div></div>
     <span class="note">For every device. A device's own Alert cells override these.</span>
   </div>
-  <main class="work-area">
-    <div class="sheet-scroll" id="viewport"><table id="device-grid" role="grid" aria-label="Ping devices" tabindex="0"><colgroup></colgroup></table></div>
+  <div class="work" id="work">
+    <div class="panes" id="panes" role="group" aria-label="Sheets"></div>
+    <section class="timeline" id="timeline" aria-label="Ping timeline" data-folded="false" data-controls="true">
+      <div class="tl-grip" id="tl-grip" role="separator" aria-orientation="horizontal" aria-label="Resize the timeline" aria-controls="tl-body" tabindex="0" title="Drag to resize · click or press Enter to hide the graph"><span aria-hidden="true"></span></div>
+      <div class="tl-head"><h2 id="tl-name">No device selected</h2><span class="sub" id="tl-sub"></span><div class="stats" id="tl-stats"></div><button id="graph-toggle" class="graph-toggle" type="button" aria-controls="tl-body" aria-expanded="true" aria-label="Hide the graph" title="Hide the graph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+      <div class="tl-body" id="tl-body"><canvas id="chart" role="img" aria-label="Answer time over time" tabindex="0"></canvas><button id="tl-now" class="quiet tl-now" type="button" hidden>Back to now</button></div>
+      <div class="legend"><div class="legend-start"><span class="legend-chips" id="legend-chips"></span><button id="colors" class="quiet" aria-haspopup="dialog" aria-expanded="false" aria-controls="colors-panel" title="Set a colour for each range of answer times">Colors</button></div><div class="legend-end"><button id="tl-live" class="quiet" data-shown="false">Back to now</button><span class="field scale"><span id="scale"></span><button id="scale-auto" class="quiet toggle" aria-pressed="true" title="Auto sets the top at about four times the average answer on show">Auto</button></span><button id="clear-history" class="quiet" title="Forgets every device's past pings. Devices and alert settings stay.">Clear history</button><span class="hint" id="tl-hint">Pinch to zoom · two fingers to move through time</span></div></div>
+      <div id="colors-panel" class="colors-panel" role="dialog" aria-label="Bar colors" hidden><h3>Bar colors by answer time</h3><div class="color-rows"></div><p class="colors-note">Type a time to use these colors. Until then, bars are green under the alert limit and amber over it.</p><div class="color-actions"><button type="button" class="quiet follow-alert" title="Green under the alert limit, amber over it">Follow alert limit</button></div></div>
+    </section>
     <div id="loading" class="loading" role="status">Connecting to workspace…</div>
-    <div id="empty" class="empty" hidden><h2 id="empty-title">No devices yet</h2><p>One row per device: a name for it and its IP address. Ping starts as soon as the address is in.</p><button id="empty-add" class="primary">Add device</button></div>
-  </main>
-  <div class="sheet-tabs" id="sheet-tabs"></div>
-  <section class="timeline" id="timeline" aria-label="Ping timeline" data-folded="false" data-controls="true">
-    <div class="tl-grip" id="tl-grip" role="separator" aria-orientation="horizontal" aria-label="Resize the timeline" aria-controls="tl-body" tabindex="0" title="Drag to resize · click or press Enter to hide the graph"><span aria-hidden="true"></span></div>
-    <div class="tl-head"><h2 id="tl-name">No device selected</h2><span class="sub" id="tl-sub"></span><div class="stats" id="tl-stats"></div><button id="graph-toggle" class="graph-toggle" type="button" aria-controls="tl-body" aria-expanded="true" aria-label="Hide the graph" title="Hide the graph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
-    <div class="tl-body" id="tl-body"><canvas id="chart" role="img" aria-label="Answer time over time" tabindex="0"></canvas><button id="tl-now" class="quiet tl-now" type="button" hidden>Back to now</button></div>
-    <div class="legend"><div class="legend-start"><span class="legend-chips" id="legend-chips"></span><button id="colors" class="quiet" aria-haspopup="dialog" aria-expanded="false" aria-controls="colors-panel" title="Set a colour for each range of answer times">Colors</button></div><div class="legend-end"><button id="tl-live" class="quiet" data-shown="false">Back to now</button><span class="field scale"><span id="scale"></span><button id="scale-auto" class="quiet toggle" aria-pressed="true" title="Auto fits the tallest bar on show">Auto</button></span><button id="clear-history" class="quiet" title="Forgets every device's past pings. Devices and alert settings stay.">Clear history</button><span class="hint" id="tl-hint">Pinch to zoom · two fingers to move through time</span></div></div>
-    <div id="colors-panel" class="colors-panel" role="dialog" aria-label="Bar colors" hidden><h3>Bar colors by answer time</h3><div class="color-rows"></div><p class="colors-note">Type a time to use these colors. Until then, bars are green under the alert limit and amber over it.</p><div class="color-actions"><button type="button" class="quiet follow-alert" title="Green under the alert limit, amber over it">Follow alert limit</button></div></div>
-  </section>
+  </div>
   <footer class="app-footer"><output id="save-status" aria-live="polite">Loading…</output><span id="data-use"></span></footer>
 </div>
+<template id="pane-template">
+  <section class="pane" data-active="false">
+    <div class="work-area">
+      <div class="sheet-scroll"><table class="device-grid" role="grid" aria-label="Ping devices" tabindex="0"><colgroup></colgroup></table></div>
+      <div class="empty" hidden><h2 class="empty-title">No devices yet</h2><p>One row per device: a name for it and its IP address. Ping starts as soon as the address is in.</p><button class="primary empty-add" type="button">Add device</button></div>
+    </div>
+    <div class="pane-bar">
+      <div class="sheet-tabs"></div>
+      <button class="quiet add-pane" type="button" title="Show another sheet in a pane beside this one"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M15.5 12h4M17.5 10v4"/></svg>Add pane</button>
+      <button class="pane-close" type="button" aria-label="Close this pane" title="Close this pane"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+  </section>
+</template>
 <script type="module" src="./app.js"></script>
 </body></html>

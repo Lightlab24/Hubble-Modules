@@ -1,13 +1,14 @@
 import { connectModuleFrontend, ModuleFrontendValueSchema } from "@hubble/module-sdk/frontend";
 import { confirm, mountSegmented, mountStepper, mountSwitch, showToast } from "@hubble/module-sdk/controls";
-import { mountSpreadsheetColumnEditor, mountSpreadsheetSheets, mountSpreadsheetToolbar } from "@hubble/module-sdk/spreadsheet-controls";
+import { createSpreadsheetContextMenu, mountSpreadsheetColumnEditor, mountSpreadsheetSheets, mountSpreadsheetToolbar } from "@hubble/module-sdk/spreadsheet-controls";
 import type { LiveReply, LiveRequest } from "./backend.js";
 import { bandsChange, columnMoveChange, columnVisibilityChange, settingsChange, viewChange } from "./changes.js";
 import { createColorsEditor } from "./colors-editor.js";
 import { mountGraphGrip } from "./graph-grip.js";
 import type { GraphFit } from "./graph-fit.js";
 import { openDeviceList, openPlace } from "./page-store.js";
-import { sheetWindow } from "./sheet-window.js";
+import { MOST_PANES } from "./place.js";
+import { sheetWindow, type WindowPage } from "./sheet-window.js";
 import {
   bytesPerSecond,
   columnOf,
@@ -40,6 +41,7 @@ import {
   SPANS,
   spanOf,
   valueOf,
+  type DeviceRow,
   type Mutation,
   type Settings,
   type SpanId,
@@ -93,19 +95,81 @@ function tidyToolbars() {
   for (const toolbar of document.querySelectorAll(".toolbar")) for (const part of [toolbar, ...toolbar.children]) watch.observe(part);
 }
 
+type Grid = Awaited<ReturnType<typeof createDeviceGrid>>;
+/**
+ * One pane of sheets: the sheet it shows, its list of devices, which scrolls on its own, and its
+ * sheet tabs under it. A sheet's own window has one pane and no tabs; the whole page has one to
+ * MOST_PANES side by side, and which sheet each shows is the window's own (place.ts).
+ */
+interface Pane {
+  readonly section: HTMLElement;
+  readonly shown: ReturnType<typeof sheetWindow>;
+  readonly parts: {
+    readonly table: HTMLTableElement;
+    readonly viewport: HTMLElement;
+    readonly empty: HTMLElement;
+    readonly emptyTitle: HTMLElement;
+    readonly emptyAdd: HTMLButtonElement;
+    readonly bar: HTMLElement;
+    readonly tabs: HTMLElement;
+    readonly addPane: HTMLButtonElement;
+    readonly close: HTMLButtonElement;
+  };
+  grid: Grid;
+  tabs?: { refresh(): void; dispose(): void };
+  dispose(): void;
+}
+/** The first pane's parts keep the ids the page's checks (tools/*.mjs) and older notes look for. */
+const FIRST_PANE_IDS = [
+  ["table", "device-grid"],
+  ["viewport", "viewport"],
+  ["empty", "empty"],
+  ["emptyTitle", "empty-title"],
+  ["emptyAdd", "empty-add"],
+  ["tabs", "sheet-tabs"],
+] as const;
+/** What each pane of the whole page shows a sheet for: the whole page has no title of its own to set. */
+const PANE_PAGE: WindowPage = { view: null, setWindowTitle: async () => undefined };
+/** The narrowest the panes and timeline can be for the timeline to sit on their right; narrower keeps it under. */
+const DOCK_MIN_WIDTH = 600;
+const setAttribute = (node: Element, name: string, value: string) => {
+  if (node.getAttribute(name) !== value) node.setAttribute(name, value);
+};
+
 try {
   const client = await connectModuleFrontend(window);
   // Every open copy of this page, in any HubDash window, follows what the others save.
   const list = await openDeviceList(client);
   const { store, follow } = list;
   store.onClash(reportClashes);
-  // What this window is looking at: its sheet, Show last and scale. Another window never moves it.
+  // What this window is looking at: its panes and their sheets, Show last, scale and where the
+  // timeline is. Another window never moves it.
   const place = await openPlace(client, store.document);
   // In a sheet's own window, from the sidebar's Open in its own window ›, the page shows only that
-  // sheet. The whole page shows the sheet open in this window.
-  const shown = sheetWindow(client, store, place.now.sheetId);
+  // sheet. The whole page shows the panes open in this window, each with the sheet open there.
+  const own = client.view !== null;
+  const panes: Pane[] = [];
+  /** The pane Add device and the Devices box work on: the one last clicked or typed in. */
+  let active = 0;
+  const activePane = (): Pane | undefined => panes[Math.min(active, panes.length - 1)];
+  /** Every device a pane shows, each once, in pane order. */
+  function paneRows(): DeviceRow[] {
+    const seen = new Set<string>();
+    const rows: DeviceRow[] = [];
+    for (const pane of panes) for (const row of pane.shown.rows()) if (!seen.has(row.id)) rows.push((seen.add(row.id), row));
+    return rows;
+  }
+  /** The device the timeline shows: the one picked in this window while a pane shows it, or else the active pane's first. */
+  function timelineRow(): DeviceRow | undefined {
+    const rows = paneRows();
+    return rows.find((row) => row.id === selectedId) ?? activePane()?.shown.rows()[0] ?? rows[0];
+  }
+  const refreshGrids = () => panes.forEach((pane) => pane.grid.refresh());
+  const refreshLive = () => panes.forEach((pane) => pane.grid.refreshLive());
+  /** Lets each pane's sheet tabs offer "Move selected rows…" as soon as rows are selected there. */
+  const refreshTabs = () => panes.forEach((pane) => pane.tabs?.refresh());
   let live: LiveReply = { sequence: 0, now: Date.now(), problem: "", devices: {}, timeline: null };
-  let selectedId: string | undefined = shown.rows()[0]?.id;
+  let selectedId: string | undefined;
   let fetching = false;
   /** Counts every change to what the timeline should show: its stretch of time, or its device. */
   let windowVersion = 0;
@@ -241,8 +305,7 @@ try {
 
   /** The bar colours for the device on show: from the user's times, or following its alert limit. */
   function shownColors(): Colors {
-    const rows = shown.rows();
-    const row = rows.find((item) => item.id === selectedId) ?? rows[0];
+    const row = timelineRow();
     return colorsOf(view().bands, row ? rulesOf(row, settings()).overMs : settings().alertOverMs);
   }
   const colorsEditor = createColorsEditor({
@@ -277,7 +340,7 @@ try {
         return chip;
       }),
     );
-    grid.refreshLive();
+    refreshLive();
   }
   timeline.setPingTime(settings().intervalMs);
   timeline.showLast(spanOf(place.now.span).ms, true);
@@ -295,7 +358,7 @@ try {
       await client.call("clear-history");
       // What is on screen is the history that was just forgotten.
       live = { ...live, devices: {}, timeline: null };
-      grid.refreshLive();
+      refreshLive();
       update();
       void fetchNow();
     } catch (error) {
@@ -315,7 +378,7 @@ try {
     place.setSpan(value);
     // Asks for the new stretch's numbers at once; an answer for the old one is dropped (adopt).
     timeline.showLast(spanOf(value).ms);
-    grid.refresh();
+    refreshGrids();
     update();
   }
   const textSize = await mountSpreadsheetToolbar({
@@ -323,13 +386,15 @@ try {
     textSize: { get: () => view().textSize ?? 13, onChange: (value) => void setView({ textSize: value }) },
   });
 
-  function insert(beforeId: string | null) {
+  /** A new device on a pane's sheet, before `beforeId` (or at the end), with its IP Address cell selected. */
+  function insert(pane: Pane | undefined, beforeId: string | null) {
+    if (!pane) return;
     if (store.document.devices.length >= MAX_DEVICES) {
       report(`Use up to ${MAX_DEVICES} devices.`);
       return;
     }
-    const row = shown.newDevice(crypto.randomUUID());
-    if (row && store.submit(insertRows(store.document, [row], beforeId))) grid.select({ rowId: row.id, columnId: "host" });
+    const row = pane.shown.newDevice(crypto.randomUUID());
+    if (row && store.submit(insertRows(store.document, [row], beforeId))) pane.grid.select({ rowId: row.id, columnId: "host" });
   }
 
   /** Removes devices as one undo step. One row goes at once; several are named first when any is filled in. */
@@ -352,29 +417,7 @@ try {
     if (still.length) store.submit(removeRows(store.document, still));
   }
 
-  /** Lets the sheet tabs offer "Move selected rows…" as soon as rows are selected. Set once they are mounted. */
-  let refreshTabs = () => {};
-  const grid = await createDeviceGrid({
-    table: el<HTMLTableElement>("device-grid"),
-    viewport: el("viewport"),
-    store,
-    live: () => live.devices,
-    rows: () => shown.rows(),
-    span: () => place.now.span,
-    onInsert: insert,
-    onRemove: (rowIds) => void removeDevices(rowIds),
-    onSelect(rowId) {
-      refreshTabs();
-      if (rowId === selectedId) return;
-      selectedId = rowId;
-      windowVersion++;
-      updateTimeline();
-      void fetchNow();
-    },
-    onError: report,
-  });
-
-  // Sheets: Hubble's tabs, just above the timeline. Each sheet holds its own devices; all are pinged.
+  // Sheets: Hubble's tabs, under each pane's list. Each sheet holds its own devices; all are pinged.
   const tryChange = (make: () => Mutation | null): boolean => {
     try {
       const operation = make();
@@ -384,67 +427,217 @@ try {
       return false;
     }
   };
-  /** Opens a sheet in this window. It is no change to the list, and no undo step. */
-  function openSheet(id: string) {
-    if (!shown.open(id)) return;
-    place.setSheet(id);
-    grid.refresh();
+  /** Keeps the sheet each pane shows, for the next time the page opens here. */
+  const savePanes = () => {
+    if (!own && panes.length) place.setPanes(panes.map((pane) => pane.shown.openId()));
+  };
+  /** Opens a sheet in a pane. It is no change to the list, and no undo step. */
+  function openSheet(pane: Pane, id: string) {
+    setActive(pane);
+    if (!pane.shown.open(id)) return;
+    savePanes();
+    pane.grid.refresh();
     update();
   }
-  // A sheet's own window has no sheet tabs: it shows its one sheet and never opens another.
-  const sheetTabs = shown.own ? undefined : await mountSpreadsheetSheets({
-    root: el("sheet-tabs"),
-    getState: () => ({
-      sheets: sheetsOf(store.document).map(({ id, name }) => ({ id, name })),
-      activeSheetId: shown.openId(),
-      counts: new Map(sheetsOf(store.document).map((sheet) => [sheet.id, sheetRows(store.document, sheet.id).length])),
-      canMoveSelection: grid.selectedRows().length > 0,
-    }),
-    onSelect: openSheet,
-    onCreate(name) {
-      // The new sheet opens here, and only here.
-      const id = crypto.randomUUID();
-      if (tryChange(() => addSheet(store.document, id, name))) openSheet(id);
-    },
-    onRename: (id, name) => tryChange(() => renameSheet(store.document, id, name)),
-    onReorder: (id, beforeId) => tryChange(() => moveSheet(store.document, id, beforeId)),
-    onMoveSelection: (id) => tryChange(() => moveRowsToSheet(store.document, grid.selectedRows(), id)),
-    async onRemove(id) {
-      const operation = removeSheet(store.document, id);
-      if (!operation) return;
-      const { removed, ...mutation } = operation;
-      const name = sheetsOf(store.document).find((sheet) => sheet.id === id)?.name ?? "this sheet";
-      // An empty sheet, or one with only counted rows, goes at once. Filled-in devices are named first.
-      const filled = removed.filter(deviceHasData);
-      if (filled.length) {
-        const names = filled.slice(0, 8).map((row) => valueOf(row, "name")).join(", ");
-        const sure = await confirm({
-          title: `Remove the ${name} sheet?`,
-          message: `This takes the sheet and its ${removed.length} device${removed.length === 1 ? "" : "s"} off, with their addresses and alert settings, and stops pinging them. Filled in: ${names}${filled.length > 8 ? ` and ${filled.length - 8} more` : ""}. Undo brings them back.`,
-          confirmLabel: "Remove sheet",
-          danger: true,
-        });
-        if (!sure) return;
-      }
-      // The sheets may have changed while the question was open, so work it out again.
-      void mutation;
-      const removing = tryChange(() => {
-        const again = removeSheet(store.document, id);
-        if (!again) return null;
-        // The sheet beside it opens here if this was the open one; an Undo opens this one again.
-        shown.leave(id);
-        const { removed: _gone, ...change } = again;
-        return change;
+  /** Remove sheet, from its tab's menu in any pane. */
+  async function removeSheetFrom(id: string) {
+    const operation = removeSheet(store.document, id);
+    if (!operation) return;
+    const { removed } = operation;
+    const name = sheetsOf(store.document).find((sheet) => sheet.id === id)?.name ?? "this sheet";
+    // An empty sheet, or one with only counted rows, goes at once. Filled-in devices are named first.
+    const filled = removed.filter(deviceHasData);
+    if (filled.length) {
+      const names = filled.slice(0, 8).map((row) => valueOf(row, "name")).join(", ");
+      const sure = await confirm({
+        title: `Remove the ${name} sheet?`,
+        message: `This takes the sheet and its ${removed.length} device${removed.length === 1 ? "" : "s"} off, with their addresses and alert settings, and stops pinging them. Filled in: ${names}${filled.length > 8 ? ` and ${filled.length - 8} more` : ""}. Undo brings them back.`,
+        confirmLabel: "Remove sheet",
+        danger: true,
       });
-      if (!removing) shown.open(id);
-      place.setSheet(shown.openId());
-    },
-  });
+      if (!sure) return;
+    }
+    // The sheets may have changed while the question was open, so work it out again.
+    let leaving: Pane[] = [];
+    const removing = tryChange(() => {
+      const again = removeSheet(store.document, id);
+      if (!again) return null;
+      // The sheet beside it opens in each pane that showed it; an Undo opens this one there again.
+      leaving = panes.filter((pane) => pane.shown.openId() === id);
+      for (const pane of leaving) pane.shown.leave(id);
+      const { removed: _gone, ...change } = again;
+      return change;
+    });
+    if (!removing) for (const pane of leaving) pane.shown.open(id);
+    savePanes();
+  }
 
-  el("sheet-tabs").hidden = !sheetTabs;
-  refreshTabs = () => sheetTabs?.refresh();
-  // A selection made by dragging or with the keyboard changes no device, so look again after each.
-  for (const type of ["pointerup", "keyup"]) el("device-grid").addEventListener(type, () => refreshTabs());
+  /** Makes a pane the one Add device and the Devices box work on. */
+  function setActive(pane: Pane) {
+    const index = panes.indexOf(pane);
+    if (index < 0 || index === active) return;
+    active = index;
+    markPanes();
+    refreshTarget();
+  }
+  /** With several panes, the active one is marked by a line over its headers. */
+  function markPanes() {
+    panes.forEach((pane, index) => (pane.section.dataset.active = String(panes.length > 1 && index === active)));
+  }
+  /** The Devices box counts the active pane's sheet, and with several panes says which sheet that is. */
+  function refreshTarget() {
+    const pane = activePane();
+    const several = panes.length > 1;
+    const name = pane?.shown.sheet()?.name ?? "";
+    const target = el("pane-target");
+    target.hidden = !several;
+    setText(target, several ? `on ${name}` : "");
+    target.title = several ? `Add device and the Devices box work on the ${name} pane, the one last clicked in` : "";
+    // Never overwrite the number while it is being typed.
+    const counter = el<HTMLInputElement>("device-count");
+    const onSheet = String(pane?.shown.rows().length ?? 0);
+    if (document.activeElement !== counter && counter.value !== onSheet) counter.value = onSheet;
+  }
+
+  const template = el<HTMLTemplateElement>("pane-template");
+  /** Opens a pane at `index` showing `sheetId`, or the first sheet if that one is gone. */
+  async function openPane(sheetId: string | undefined, index: number): Promise<Pane> {
+    const section = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+    const find = <T extends HTMLElement = HTMLElement>(selector: string) => section.querySelector<T>(selector)!;
+    const parts = {
+      table: find<HTMLTableElement>(".device-grid"),
+      viewport: find(".sheet-scroll"),
+      empty: find(".empty"),
+      emptyTitle: find(".empty-title"),
+      emptyAdd: find<HTMLButtonElement>(".empty-add"),
+      bar: find(".pane-bar"),
+      tabs: find(".sheet-tabs"),
+      addPane: find<HTMLButtonElement>(".add-pane"),
+      close: find<HTMLButtonElement>(".pane-close"),
+    };
+    // A sheet's window shows its own sheet; every pane of the whole page shows the sheet open in it.
+    const shown = sheetWindow(own ? client : PANE_PAGE, store, sheetId);
+    const container = el("panes");
+    container.insertBefore(section, container.children[index] ?? null);
+    const stops: (() => void)[] = [];
+    const pane: Pane = {
+      section,
+      shown,
+      parts,
+      grid: undefined as unknown as Grid,
+      dispose() {
+        for (const stop of stops) stop();
+        pane.tabs?.dispose();
+        pane.grid.dispose();
+        shown.dispose();
+        section.remove();
+      },
+    };
+    pane.grid = await createDeviceGrid({
+      table: parts.table,
+      viewport: parts.viewport,
+      store,
+      live: () => live.devices,
+      rows: () => shown.rows(),
+      span: () => place.now.span,
+      onInsert: (beforeId) => insert(pane, beforeId),
+      onRemove: (rowIds) => void removeDevices(rowIds),
+      onSelect(rowId) {
+        setActive(pane);
+        refreshTabs();
+        if (rowId === selectedId) return;
+        selectedId = rowId;
+        windowVersion++;
+        updateTimeline();
+        void fetchNow();
+      },
+      onError: report,
+    });
+    // A sheet's own window has no sheet tabs and no more panes: it shows its one sheet and never opens another.
+    if (own) parts.bar.hidden = true;
+    else
+      pane.tabs = await mountSpreadsheetSheets({
+        root: parts.tabs,
+        getState: () => ({
+          sheets: sheetsOf(store.document).map(({ id, name }) => ({ id, name })),
+          activeSheetId: shown.openId(),
+          counts: new Map(sheetsOf(store.document).map((sheet) => [sheet.id, sheetRows(store.document, sheet.id).length])),
+          canMoveSelection: pane.grid.selectedRows().length > 0,
+        }),
+        onSelect: (id) => openSheet(pane, id),
+        onCreate(name) {
+          // The new sheet opens in this pane, and only here.
+          const id = crypto.randomUUID();
+          if (tryChange(() => addSheet(store.document, id, name))) openSheet(pane, id);
+        },
+        onRename: (id, name) => tryChange(() => renameSheet(store.document, id, name)),
+        onReorder: (id, beforeId) => tryChange(() => moveSheet(store.document, id, beforeId)),
+        onMoveSelection: (id) => tryChange(() => moveRowsToSheet(store.document, pane.grid.selectedRows(), id)),
+        onRemove: (id) => void removeSheetFrom(id),
+      });
+    // Clicking or typing anywhere in a pane makes it the one Add device and the Devices box work on.
+    for (const type of ["pointerdown", "focusin"]) section.addEventListener(type, () => setActive(pane), true);
+    // A selection made by dragging or with the keyboard changes no device, so look again after each.
+    for (const type of ["pointerup", "keyup"]) parts.table.addEventListener(type, () => refreshTabs());
+    parts.emptyAdd.addEventListener("click", () => insert(pane, null));
+    parts.addPane.addEventListener("click", () => void addPane());
+    parts.close.addEventListener("click", () => closePane(pane));
+    // The timeline keeps the panes' headers and two rows on show, so it fits again as a list changes size.
+    stops.push(grip.observe(parts.table), grip.observe(parts.empty), grip.observe(parts.bar));
+    return pane;
+  }
+
+  let opening = false;
+  /** Add pane: another pane on the right, on the first sheet no pane shows, or else the active pane's. */
+  async function addPane() {
+    if (own || opening || panes.length >= MOST_PANES) return;
+    opening = true;
+    try {
+      const showing = panes.map((pane) => pane.shown.openId());
+      const sheetId = sheetsOf(store.document).find((sheet) => !showing.includes(sheet.id))?.id ?? activePane()?.shown.openId();
+      const pane = await openPane(sheetId, panes.length);
+      panes.push(pane);
+      active = panes.length - 1;
+      layoutPanes();
+      savePanes();
+      update();
+    } catch (error) {
+      report(error instanceof Error ? error.message : String(error));
+    } finally {
+      opening = false;
+    }
+  }
+  /** Closes a pane. Its sheet and devices stay; only this window stops showing it. */
+  function closePane(pane: Pane) {
+    const index = panes.indexOf(pane);
+    if (index < 0 || panes.length < 2) return;
+    panes.splice(index, 1);
+    pane.dispose();
+    if (active > index) active--;
+    active = Math.min(active, panes.length - 1);
+    layoutPanes();
+    savePanes();
+    update();
+    // The button that was pressed is gone, so the keyboard goes on from the active pane's list.
+    activePane()?.parts.table.focus({ preventScroll: true });
+  }
+  /** After a pane opens or closes: the first pane's ids, Add pane on the last, × on each when there are several. */
+  function layoutPanes() {
+    panes.forEach((pane, index) => {
+      for (const [part, id] of FIRST_PANE_IDS) {
+        if (index === 0) pane.parts[part].id = id;
+        else pane.parts[part].removeAttribute("id");
+      }
+      pane.parts.addPane.hidden = index !== panes.length - 1;
+      pane.parts.addPane.disabled = panes.length >= MOST_PANES;
+      pane.parts.addPane.title = panes.length >= MOST_PANES ? `Up to ${MOST_PANES} panes side by side` : "Show another sheet in a pane beside this one";
+      pane.parts.close.hidden = panes.length < 2;
+    });
+    el("work").style.setProperty("--pane-count", String(panes.length));
+    markPanes();
+    refreshTarget();
+    grip.refresh();
+  }
 
   const columnEditor = await mountSpreadsheetColumnEditor({
     root: el("columns"),
@@ -454,17 +647,95 @@ try {
         .order.filter((id) => id !== "name")
         .map((id) => ({ id, label: id === "strip" ? spanOf(place.now.span).heading : columnOf(id)!.label, visible: !view().hidden.includes(id) })),
     onVisibilityChange(id, visible) {
-      const selected = grid.selected();
-      if (!visible && selected?.columnId === id) grid.select({ rowId: selected.rowId, columnId: "name" }, false);
+      for (const pane of panes) {
+        const selected = pane.grid.selected();
+        if (!visible && selected?.columnId === id) pane.grid.select({ rowId: selected.rowId, columnId: "name" }, false);
+      }
       store.submit(columnVisibilityChange(store.document, id, visible));
     },
     onMove: (id, beforeId) => store.submit(columnMoveChange(store.document, id, beforeId)),
   });
 
+  // The timeline's size in this window: its grip drags it and a click hides the graph. A short
+  // window shows a smaller graph and keeps rows of the device list (graph-fit.ts).
+  const grip = mountGraphGrip({
+    get: () => ({ height: place.now.graphHeight, hidden: place.now.graphHidden === true }),
+    set: (hidden, height) => place.setGraph(hidden, height),
+    onFit: (fit) => {
+      // Bars that come back are fetched for the room they have now, not the room they had hidden.
+      const reopened = graphFit?.folded === true && !fit.folded;
+      graphFit = fit;
+      if (reopened) {
+        windowVersion++;
+        void fetchNow();
+      }
+      if (!fit.controls) colorsEditor.close();
+      showBackToNow();
+    },
+    listMin: () => Math.max(0, ...panes.map(paneMin)),
+    docked: () => el("app").dataset.dock === "right",
+  });
+  /** The least of a pane kept on show: its sheet tabs, its header and two rows, or its empty box. */
+  function paneMin(pane: Pane) {
+    const { table, empty, bar } = pane.parts;
+    let list = table.tHead?.offsetHeight ?? 0;
+    const rows = table.tBodies[0]?.rows;
+    for (let index = 0; index < Math.min(2, rows?.length ?? 0); index++) list += rows![index]!.offsetHeight;
+    if (!empty.hidden) list = Math.max(list, empty.offsetTop + empty.offsetHeight + 12);
+    return list + (bar.hidden ? 0 : bar.offsetHeight);
+  }
+
+  // Where the timeline is: under the panes, or, from its right-click menu, a pane of its own on
+  // their right. A window too narrow for that keeps it under them until it is wider again.
+  function applyDock() {
+    const dock = place.now.dock === "right" && el("work").clientWidth >= DOCK_MIN_WIDTH ? "right" : "bottom";
+    if (el("app").dataset.dock === dock) return;
+    el("app").dataset.dock = dock;
+    grip.refresh();
+    // The bars are fetched again for the room they have now.
+    windowVersion++;
+    void fetchNow();
+  }
+  function setDock(dock: "bottom" | "right") {
+    place.setDock(dock);
+    applyDock();
+    if (dock === "right" && el("app").dataset.dock !== "right")
+      void showToast({ title: "The window is too narrow for the timeline on the right", message: "It moves there once the window is wider." }).catch(() => undefined);
+  }
+  new ResizeObserver(applyDock).observe(el("work"));
+  const timelineMenu = await createSpreadsheetContextMenu({ root: el("chart"), onError: (error) => report(error.message) });
+  el("timeline").addEventListener("contextmenu", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    // A box being typed in and the Colors panel keep their own menus, and so does text picked to copy.
+    if (target?.closest("input, select, textarea, .colors-panel")) return;
+    const picked = document.getSelection();
+    if (picked && !picked.isCollapsed && picked.anchorNode && el("timeline").contains(picked.anchorNode)) return;
+    event.preventDefault();
+    const right = place.now.dock === "right";
+    let { clientX: x, clientY: y } = event;
+    // From the keyboard (the menu key, or Shift-F10) there is no pointer: the menu opens by what has focus.
+    if (!x && !y && target) {
+      const box = target.getBoundingClientRect();
+      x = box.left + 16;
+      y = box.top + 16;
+    }
+    timelineMenu.open({
+      x,
+      y,
+      label: "Timeline",
+      items: [{ id: "dock", label: right ? "Move back under the sheets" : "Move to a pane on the right", run: () => setDock(right ? "bottom" : "right") }],
+    });
+  });
+
+  // The panes this window was left with: a sheet's window shows its one sheet.
+  for (const sheetId of own ? [undefined] : [place.now.sheetId, ...(place.now.panes ?? [])]) panes.push(await openPane(sheetId, panes.length));
+  layoutPanes();
+  applyDock();
+
+
   function updateTimeline() {
-    // The timeline shows a device on the sheet shown: the one picked in this window, or else its first.
-    const onSheet = shown.rows();
-    const row = onSheet.find((item) => item.id === selectedId) ?? onSheet[0];
+    // The timeline shows a device a pane shows: the one picked in this window, or else the active pane's first.
+    const row = timelineRow();
     if (row?.id !== selectedId) windowVersion++;
     selectedId = row?.id;
     const summary = row ? live.devices[row.id] : undefined;
@@ -490,6 +761,7 @@ try {
         }),
       );
     stats.forEach(([, value], index) => setText(statLine.children[index]!.lastElementChild!, value));
+    timeline.setDevice(row?.id);
     timeline.setBands(view().bands);
     renderLegend();
     colorsEditor.refresh();
@@ -499,11 +771,12 @@ try {
 
   function update() {
     // A sheet's window says when its sheet has been removed, and shows it again if it is put back.
-    const gone = shown.gone();
+    const first = panes[0];
+    const gone = !!first?.shown.gone();
     el("app").dataset.gone = String(gone);
     el("gone").hidden = !gone;
-    const sheet = shown.sheet();
-    if (shown.own && sheet && el("app-sub").textContent !== sheet.name) el("app-sub").textContent = sheet.name;
+    const sheet = first?.shown.sheet();
+    if (own && sheet && el("app-sub").textContent !== sheet.name) el("app-sub").textContent = sheet.name;
     textSize.refresh();
     timeline.setPingTime(settings().intervalMs);
     pinging.refresh();
@@ -526,7 +799,7 @@ try {
     const pinged = (rows: typeof devices) => rows.filter((row) => valueOf(row, "enabled") === "TRUE" && valueOf(row, "host"));
     const pingedRows = pinged(devices);
     // The status counts the devices on show: all of them in the whole page, the sheet's in its own window.
-    const listed = shown.own ? shown.rows() : devices;
+    const listed = own ? (first?.shown.rows() ?? []) : devices;
     const states = pinged(listed).map((row) => (settings().pinging ? (live.devices[row.id]?.state ?? "not-checked") : "not-checked"));
     const checked = states.filter((state) => state !== "not-checked").length;
     const online = states.filter((state) => state === "online" || state === "slow").length;
@@ -535,7 +808,7 @@ try {
     setText(
       el("fleet-status"),
       !listed.length
-        ? shown.own
+        ? own
           ? "No devices on this sheet"
           : "No devices yet"
         : !settings().pinging
@@ -554,19 +827,21 @@ try {
         ? `${count} device${count === 1 ? "" : "s"} · ${settings().sizeBytes} bytes every ${formatInterval(settings().intervalMs)} · about ${formatRate(bytesPerSecond(count, settings()))} in total · Alerts go to the Status Log${settings().notify ? ", a notification" : ""} and any key that shows the device`
         : "Paused · nothing is being sent",
     );
-    // The Devices box counts the sheet shown. Never overwrite the number while it is being typed.
-    const onSheet = shown.rows().length;
-    const counter = el<HTMLInputElement>("device-count");
-    if (document.activeElement !== counter && counter.value !== String(onSheet)) counter.value = String(onSheet);
-    el("empty").hidden = onSheet > 0;
-    setText(el("empty-title"), devices.length ? "No devices on this sheet" : "No devices yet");
+    refreshTarget();
+    for (const pane of panes) {
+      pane.parts.empty.hidden = pane.shown.rows().length > 0;
+      setText(pane.parts.emptyTitle, devices.length ? "No devices on this sheet" : "No devices yet");
+      const name = pane.shown.sheet()?.name ?? "Ping";
+      setAttribute(pane.section, "aria-label", `${name} pane`);
+      setAttribute(pane.parts.table, "aria-label", panes.length > 1 ? `${name} devices` : "Ping devices");
+    }
     el<HTMLButtonElement>("add-device").disabled = devices.length >= MAX_DEVICES;
     refreshTabs();
     updateTimeline();
   }
   store.subscribe(update);
 
-  el("add-device").addEventListener("click", () => insert(null));
+  el("add-device").addEventListener("click", () => insert(activePane(), null));
 
   // The Devices box sets how many rows there are: new blank ones at the end, or the last ones taken off.
   const countInput = el<HTMLInputElement>("device-count");
@@ -575,7 +850,8 @@ try {
     if (counting) return;
     counting = true;
     try {
-      const operation = shown.count(countInput.value.trim() === "" ? NaN : Number(countInput.value), () => crypto.randomUUID());
+      const pane = activePane();
+      const operation = pane?.shown.count(countInput.value.trim() === "" ? NaN : Number(countInput.value), () => crypto.randomUUID());
       if (!operation) return;
       const { removed, ...mutation } = operation;
       const filled = removed.filter(deviceHasData);
@@ -595,7 +871,7 @@ try {
       report(error instanceof Error ? error.message : String(error));
     } finally {
       counting = false;
-      countInput.value = String(shown.rows().length);
+      countInput.value = String(activePane()?.shown.rows().length ?? 0);
     }
   }
   countInput.addEventListener("change", () => void applyCount());
@@ -605,7 +881,6 @@ try {
       countInput.blur();
     }
   });
-  el("empty-add").addEventListener("click", () => insert(null));
 
   /** A request, with what it was asked for, so its answer can be told from a later one's. */
   function request(after: number) {
@@ -625,7 +900,7 @@ try {
     const current = asked.version === windowVersion && (!selectedId || reply.timeline?.deviceId === selectedId);
     live = current ? reply : { ...reply, timeline: live.timeline };
     if (current) timelineFresh = true;
-    grid.refreshLive();
+    refreshLive();
     update();
   }
 
@@ -671,23 +946,6 @@ try {
   setInterval(() => timeline.tick(), 250);
 
   tidyToolbars();
-  // The timeline's size in this window: its grip drags it and a click hides the graph. A short
-  // window shows a smaller graph and keeps rows of the device list (graph-fit.ts).
-  mountGraphGrip({
-    get: () => ({ height: place.now.graphHeight, hidden: place.now.graphHidden === true }),
-    set: (hidden, height) => place.setGraph(hidden, height),
-    onFit: (fit) => {
-      // Bars that come back are fetched for the room they have now, not the room they had hidden.
-      const reopened = graphFit?.folded === true && !fit.folded;
-      graphFit = fit;
-      if (reopened) {
-        windowVersion++;
-        void fetchNow();
-      }
-      if (!fit.controls) colorsEditor.close();
-      showBackToNow();
-    },
-  });
   el("loading").hidden = true;
   update();
   void followLive();
@@ -695,7 +953,7 @@ try {
     "pagehide",
     () => {
       run++;
-      shown.dispose();
+      for (const pane of panes) pane.shown.dispose();
       list.close();
     },
     { once: true },

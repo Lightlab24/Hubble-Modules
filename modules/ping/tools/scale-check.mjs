@@ -130,9 +130,12 @@ for (let step = 0; step < 6; step++) { await page.mouse.wheel(0, -20); await pag
 await page.keyboard.up("Control");
 const during = Number(await box.inputValue());
 await page.waitForTimeout(700);
-check("Pinching apart lowers the scale and keeps it at rest", during < top && (await scale()) === during && (await writes()) === before, `${top} → ${during}, ${(await writes()) - before} saves of the list`);
+// A pinch keeps three significant figures and the box shows one decimal, so under 10 ms they agree
+// to a tenth (Auto's top is about 5 ms here since 0.3.0, where it used to be a spike's, 20 ms or more).
+const asShown = (value) => typeof value === "number" && Math.abs(value - during) < 0.05 + 1e-9;
+check("Pinching apart lowers the scale and keeps it at rest", during < top && asShown(await scale()) && (await writes()) === before, `${top} → ${during}, kept ${await scale()}, ${(await writes()) - before} saves of the list`);
 await page.mouse.move(bars.x, bars.y); await page.keyboard.down("Control"); await page.mouse.wheel(0, 60); await page.keyboard.up("Control"); await page.waitForTimeout(500);
-check("Pinching over the bars zooms time and leaves the scale", (await scale()) === during);
+check("Pinching over the bars zooms time and leaves the scale", asShown(await scale()), `kept ${await scale()}`);
 ms = await timed(() => page.mouse.dblclick(numbersX, plot.top + 60)); await page.waitForTimeout(300);
 check("Double-clicking the numbers returns to Auto", (await scale()) === "auto", `to new frame ${ms} ms`);
 

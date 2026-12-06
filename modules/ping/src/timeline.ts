@@ -1,5 +1,5 @@
 import type { Series } from "./history.js";
-import { colorFor, colorsOf, formatMs, roundScale, type Bands, type Colors } from "./model.js";
+import { colorFor, colorsOf, formatMs, roundScale, SCALE_MIN_MS, type Bands, type Colors } from "./model.js";
 
 /**
  * The ping timeline for one device, drawn on a canvas. Pinch (or Ctrl and the
@@ -62,10 +62,68 @@ export function tickStep(top: number, lines = MOST_LINES) {
   for (const step of [1, 2, 2.5, 5]) if (raw <= step * power) return step * power;
   return 10 * power;
 }
-function niceCeiling(value: number) {
+/** The round number at or above a value, on a 1, 2, 4, 5, 8 sequence, without float dust (0.4, not 0.4000000000000001). */
+export function niceCeiling(value: number) {
   const power = 10 ** Math.floor(Math.log10(Math.max(value, 1e-9)));
-  for (const step of [1, 2, 4, 5, 8, 10]) if (value <= step * power) return step * power;
-  return 10 * power;
+  for (const step of [1, 2, 4, 5, 8, 10]) if (value <= Number((step * power).toPrecision(6))) return Number((step * power).toPrecision(6));
+  return Number((10 * power).toPrecision(6));
+}
+
+/** Auto puts the top of the scale at this many times the average answer. */
+export const AUTO_TIMES_AVERAGE = 4;
+/**
+ * Auto's top of the scale for answers that averaged `average` ms: the round number at or above four
+ * times it, so a usual answer sits about a fifth of the way up and a fast device's bars stay low. A
+ * spike far over that stops at the top with a light cap; hovering it still gives its time. Nothing
+ * answered (null) is 1 ms. The alert limit no longer raises it; its line shows when it is in range.
+ *
+ * Until 0.3.0 Auto fitted the tallest bar on show, at least 1 ms: a device answering in 0.6 ms
+ * filled most of the graph, and one spike flattened everything else. Asked for Dec 6, 2026: "auto
+ * should auto size to what ever the average is, it puts stuff that is super low up really high".
+ */
+export function autoTop(average: number | null): number {
+  if (average === null || !(average > 0)) return 1;
+  return niceCeiling(Math.max(average * AUTO_TIMES_AVERAGE, SCALE_MIN_MS));
+}
+/** The round number on the same 1, 2, 4, 5, 8 sequence just under `top`. */
+function roundBelow(top: number) {
+  const power = 10 ** Math.floor(Math.log10(top) + 1e-9);
+  for (const step of [8, 5, 4, 2, 1]) if (Number((step * power).toPrecision(6)) < top * (1 - 1e-9)) return Number((step * power).toPrecision(6));
+  return Number((0.8 * power).toPrecision(6));
+}
+/** How far under the next round number down four times the average has to go before Auto falls to it. */
+const AUTO_FALL = 0.85;
+/**
+ * Auto's top kept steady from one drawing to the next: it rises as soon as four times the average
+ * goes over the top on show, and falls only once that is clearly under the next round number down.
+ * An average sitting on a boundary (1.0 ms is 4 ms one ping and 5 ms the next) never rescales the
+ * graph with every ping. With nothing answered it stays where it was.
+ */
+export function steadyAutoTop(average: number | null, kept: number | null): number {
+  if (average === null || !(average > 0)) return kept ?? autoTop(null);
+  const next = autoTop(average);
+  if (kept === null) return next;
+  const wanted = Math.max(average * AUTO_TIMES_AVERAGE, SCALE_MIN_MS);
+  if (wanted > kept) return next;
+  return wanted <= roundBelow(kept) * AUTO_FALL ? next : kept;
+}
+/**
+ * The average answer time over a series' bins that overlap [from, to), each bin's average weighted
+ * by the pings answered in it; null when none answered.
+ */
+export function averageAnswer(series: Series, from = -Infinity, to = Infinity): number | null {
+  let sum = 0;
+  let answered = 0;
+  for (let index = 0; index < series.sent.length; index++) {
+    const start = series.from + index * series.stepMs;
+    if (start + series.stepMs <= from || start >= to) continue;
+    const average = series.avg[index];
+    const count = (series.sent[index] ?? 0) - (series.lost[index] ?? 0);
+    if (average === null || average === undefined || count <= 0) continue;
+    sum += average * count;
+    answered += count;
+  }
+  return answered ? sum / answered : null;
 }
 
 /**
@@ -96,17 +154,23 @@ export function drawStrip(canvas: HTMLCanvasElement, series: Series | undefined,
   if (!series) return;
   const paints = colorsOf(bands, limit);
   const count = series.sent.length;
-  let top = limit !== null ? limit * 1.6 : 0;
-  for (const value of series.max) if (value !== null && value > top) top = value;
-  top = Math.max(top, 1);
+  // The same Auto as the timeline's, over the strip's own stretch of time, kept steady on the canvas.
+  const kept = Number(canvas.dataset.autoTop) || null;
+  const top = steadyAutoTop(averageAnswer(series), kept);
+  canvas.dataset.autoTop = String(top);
   const step = width / count;
+  const capped: number[] = [];
   for (let index = 0; index < count; index++) {
     const bar = barOf(series, index);
     if (!bar) continue;
     const barHeight = bar.value === null ? height : clamp((bar.value / top) * height, 2 * ratio, height);
     context.fillStyle = paintOf(paints, bar.value);
     context.fillRect(index * step, height - barHeight, Math.max(1, step * 0.8), barHeight);
+    if (bar.value !== null && bar.value > top) capped.push(index * step, Math.max(1, step * 0.8));
   }
+  // A bar past the top ends in a light cap, as on the timeline.
+  context.fillStyle = "#f4f4f4";
+  for (let index = 0; index < capped.length; index += 2) context.fillRect(capped[index]!, 0, capped[index + 1]!, Math.max(1, Math.round(ratio)));
 }
 
 export function createTimeline(options: TimelineOptions) {
@@ -122,6 +186,10 @@ export function createTimeline(options: TimelineOptions) {
   let scaleMs: number | null = null;
   /** The top of the scale as last drawn, Auto or not. */
   let drawnTop = 1;
+  /** Auto's top as last drawn, kept steady; null while a scale is set, or once the device or Show last changes. */
+  let autoKept: number | null = null;
+  /** The device on show, so Auto starts again for another one. */
+  let device: string | undefined;
   /** The user's times for the bar colours, or undefined to follow the alert limit. */
   let userBands: Bands | undefined;
   let pinchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -190,17 +258,11 @@ export function createTimeline(options: TimelineOptions) {
     const plotHeight = cssHeight - TOP - BOTTOM;
     const xOf = (time: number) => LEFT + ((time - from) / spanMs) * width_;
 
-    let top = limit !== null ? limit * 1.25 : 0;
-    if (scaleMs !== null) top = scaleMs;
-    else {
-      if (series)
-        for (let index = 0; index < series.max.length; index++) {
-          const start = series.from + index * series.stepMs;
-          const value = series.max[index];
-          if (value !== null && value !== undefined && value > top && start + series.stepMs > from && start < to) top = value;
-        }
-      top = niceCeiling(Math.max(top, 1));
-    }
+    // A set scale, or Auto: four times the average answer on show (autoTop), kept steady while the
+    // same device and stretch of time are on show (steadyAutoTop).
+    if (scaleMs !== null) autoKept = null;
+    else autoKept = steadyAutoTop(series ? averageAnswer(series, from, to) : null, autoKept);
+    const top = scaleMs ?? autoKept!;
     if (top !== drawnTop) {
       drawnTop = top;
       options.onTop?.(top);
@@ -314,6 +376,8 @@ export function createTimeline(options: TimelineOptions) {
     clearTimeout(pending.timer);
     spanMs = pending.spanMs;
     pending = undefined;
+    // Another stretch of time has an average of its own.
+    autoKept = null;
     const was = end;
     end = null;
     if (was !== null) options.onFollow(true);
@@ -496,6 +560,12 @@ export function createTimeline(options: TimelineOptions) {
     },
     /** The top of the scale on screen, which is Auto's choice while no scale is set. */
     top: () => drawnTop,
+    /** The device the timeline shows: another one starts Auto again from its own average. */
+    setDevice(id: string | undefined) {
+      if (id === device) return;
+      device = id;
+      autoKept = null;
+    },
     setBands(bands: Bands | undefined) {
       if (JSON.stringify(bands) === JSON.stringify(userBands)) return;
       userBands = bands;

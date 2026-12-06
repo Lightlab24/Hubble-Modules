@@ -630,6 +630,53 @@ describe("the Ping page in several windows", () => {
     expect([...one.errors, ...two.errors, ...cams.errors]).toEqual([]);
   });
 
+  it("keeps each window's panes and where its timeline is on this computer, never in the workspace", async () => {
+    const folder = mkdtempSync(path.join(tmpdir(), "ping-panes-"));
+    cleanup.push(() => rmSync(folder, { recursive: true, force: true }));
+    const threeSheets = (doc: PingDocument) => {
+      doc.sheets = [{ id: "devices", name: "Network" }, { id: "cams", name: "Cameras" }, { id: "rios", name: "RIOs" }];
+    };
+    const module = await runModule([device("a", "Router", "10.0.0.1")], threeSheets, folder);
+    const [one, two] = [await openWindow(module), await openWindow(module)];
+    // The second window has one pane of its own; the first shows Cameras and RIOs side by side, the timeline on their right.
+    two.place.setPanes(["devices"]);
+    await two.place.settled();
+    one.place.setPanes(["cams", "rios"]);
+    one.place.setDock("right");
+    await one.place.settled();
+    expect(one.place.now).toEqual({ span: "10m", sheetId: "cams", panes: ["rios"], dock: "right" });
+    expect(two.place.now).toEqual({ span: "10m", sheetId: "devices" });
+    // Setting what is already there changes nothing.
+    one.place.setPanes(["cams", "rios"]);
+    one.place.setDock("right");
+    expect(one.place.now).toEqual({ span: "10m", sheetId: "cams", panes: ["rios"], dock: "right" });
+    // No more than four panes are kept.
+    one.place.setPanes(["cams", "rios", "devices", "cams", "rios"]);
+    expect(one.place.now.panes).toEqual(["rios", "devices", "cams"]);
+    one.place.setPanes(["cams", "rios"]);
+    await one.place.settled();
+    // None of it is a change to the list.
+    expect(module.writes()).toBe(0);
+    expect(module.saved().view).toEqual(defaultDocument().view);
+    // A sheet's own window starts with the whole page's timeline on the right, and none of its panes.
+    const cams = await openWindow(module, "cams");
+    expect(cams.place.now).toEqual({ span: "10m", dock: "right" });
+    cams.place.setPanes(["rios", "devices"]);
+    expect(cams.place.now).toEqual({ span: "10m", dock: "right" });
+    // After a restart the whole page opens with the panes and timeline it was left with.
+    const again = await runModule([device("a", "Router", "10.0.0.1")], threeSheets, folder);
+    const reopened = await openWindow(again);
+    expect(reopened.place.now).toEqual({ span: "10m", sheetId: "cams", panes: ["rios"], dock: "right" });
+    // Closing a pane and moving the timeline back under the sheets leave nothing of them behind.
+    reopened.place.setPanes(["rios"]);
+    reopened.place.setDock("bottom");
+    await reopened.place.settled();
+    expect(reopened.place.now).toEqual({ span: "10m", sheetId: "rios" });
+    const saved = JSON.parse(readFileSync(path.join(folder, "page-view.json"), "utf8")) as { places: Record<string, { place: unknown }> };
+    expect(saved.places[""]?.place).toEqual({ span: "10m", sheetId: "rios" });
+    expect([...one.errors, ...two.errors, ...cams.errors, ...reopened.errors]).toEqual([]);
+  });
+
   it("counts another window's new devices toward a Devices box number, and never takes them off", async () => {
     const module = await runModule([device("a", "Router", "10.0.0.1")]);
     const [one, two] = [await openWindow(module), await openWindow(module)];

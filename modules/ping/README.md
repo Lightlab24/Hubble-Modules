@@ -1,6 +1,6 @@
 # Ping
 
-Module ID `network-ping`, version 0.2.3. Pings network devices, keeps a timeline of each one, and
+Module ID `network-ping`, version 0.3.0. Pings network devices, keeps a timeline of each one, and
 alerts when a device stops answering or answers slowly. It is a workspace module: add it once, and
 its **Ping** page lists every device. It needs a Hubble with module windows
 (`module-page-windows-v1`, Hubble 2.4.0 beta 1 or later); 0.1.8 is the last version for Hubble
@@ -35,7 +35,7 @@ The toolbar sets what every device shares: **Pinging** (On or Paused), **Ping ev
 60 s) and **Size** (32 to 1400 bytes). The **Alerts** row under it sets the global **Answer over**
 and **No answer for**, and whether an alert also raises a macOS **notification**.
 
-**Sheets** sit just above the timeline, on Hubble's own sheet tabs, so different things can be
+**Sheets** sit under the device list, on Hubble's own sheet tabs, so different things can be
 tracked apart: Cameras, Network, RIO. Each device is on one sheet, and every sheet's devices are
 pinged and alert whichever sheet is open; the header counts them all. **+** asks for a name; a tab's
 menu has Rename sheet…, Move sheet to end and Remove sheet, and tabs drag to reorder. Select rows to
@@ -44,7 +44,21 @@ Removing a sheet removes its devices, naming any filled-in ones first; Undo brin
 Device names stay unique across sheets, because keys pick devices by name. A list from before
 sheets opens as one sheet called Devices. Which sheet is open is each window's own (see below).
 
-Click a row to see its **timeline**. Pinch (or Ctrl and the wheel) zooms around the pointer, two
+**Panes** show sheets side by side. **Add pane**, at the end of the last pane's tabs line, opens
+another pane on its right, on the first sheet no pane shows (or the same sheet, if every sheet is
+on show), up to four. Each pane has its own sheet tabs, its own list that scrolls on its own (the
+column headers stay at the top, and the row numbers and Device stay at the left), and an **×** to
+close it; closing a pane only stops showing its sheet here. Panes share the columns, their widths
+and the text size. With several panes, Add device and the Devices box work on the pane last clicked
+or typed in: a light line marks its column headers, and "on Cameras" beside the Devices box says
+which sheet that is. The timeline shows the device last clicked in any pane. Which panes are open,
+and their sheets, are each window's own, like the open sheet.
+
+Click a row to see its **timeline**. It sits under the panes; right-click it and choose **Move to a
+pane on the right** to make it a pane of its own beside them, as wide as one pane and as tall as
+the window allows, with no grip (**Move back under the sheets** puts it back). A window too narrow
+for both (under 600 px) keeps it under the panes until it is wider; where it is, is each window's
+own. The menu also opens from the keyboard (the menu key, or Shift-F10) on the bars. Pinch (or Ctrl and the wheel) zooms around the pointer, two
 fingers or a drag move through time, and **Back to now** returns to the present. Bars are about two
 pixels apart, one per ping where the history allows, and zooming in stops where one ping would be
 wider than that. A bar with any lost ping is red from top to bottom. **Clear history** under the
@@ -68,9 +82,15 @@ use and keeps the toolbar to one line that scrolls sideways. Each comes back wit
 **Scale** sets the answer time at the top of the timeline, to any value from 0.1 ms to 10000 ms,
 so a fast device stays readable when a few large pings come in. Drag the ms numbers on the left of
 the timeline (the number you grab stays under the pointer), pinch over them, type a value in the
-Scale box, or use its − and +. **Auto** fits the tallest bar on show; while it is on, the box shows
-Auto's value, dimmed. A bar taller than the scale stops at the top with a white tip, and hovering
-it still gives its real time. Double-clicking the ms numbers returns to Auto.
+Scale box, or use its − and +. **Auto** puts the top at the round number at or above four times
+the average answer on show, so a usual answer sits about a fifth of the way up or lower: a device
+answering in 0.6 ms shows low bars under a 4 ms top, and a spike stops at the top rather than
+squashing everything else. Nothing answered is 1 ms. The alert limit no longer raises Auto; its
+line shows when it is in range. While Auto is on, the box shows its value, dimmed. A bar taller
+than the scale stops at the top with a white tip, and hovering it still gives its real time.
+Double-clicking the ms numbers returns to Auto. The strips in the list follow the same rule over
+their own stretch of time, with the same tip on a bar past their top. (Until 0.3.0 Auto fitted the
+tallest bar on show, at least 1 ms, so a fast device filled most of the graph.)
 
 **Colors** under the timeline colours bars by answer time: type the time green goes up to, then
 yellow, then orange; anything over the last time is red. Leave a time empty to skip that colour.
@@ -97,8 +117,9 @@ so two windows can watch different things side by side.
 - While a cell is being typed in, other windows' saves change only the other cells' text. New rows,
   hidden columns, widths and text size wait until the typing is finished, so that cell never moves
   or clears.
-- The open sheet, Show last, Scale, the timeline's size and whether its graph is hidden, the
-  device whose timeline is shown, and the timeline's zoom and place in time are each window's own. Changing one in a window never moves another window.
+- The open sheet, the panes and their sheets, where the timeline is, Show last, Scale, the
+  timeline's size and whether its graph is hidden, the device whose timeline is shown, and the
+  timeline's zoom and place in time are each window's own. Changing one in a window never moves another window.
   They are not saved with the workspace: Hubble remembers on this Mac where the page was last left,
   and a page opens there. A sheet added in a window opens in that window only. If the sheet a window
   shows is removed in another window, it goes back to the sheet it had open before, and reopens it if
@@ -109,7 +130,9 @@ so two windows can watch different things side by side.
 
 Right-click Ping in the sidebar and point to **Open in its own window**: it offers **Whole module**
 and each sheet, such as *Cameras*. A sheet opens in a window titled "Hubble - Ping - Cameras" that
-shows only that sheet: its devices, a timeline of its own and the toolbars, with no sheet tabs.
+shows only that sheet: its devices, a timeline of its own and the toolbars, with no sheet tabs and
+no more panes. Its timeline can move to its right the same way; the first time, it opens with the
+timeline where the whole page has it.
 
 - It keeps to its sheet whichever sheet the whole page has open, and never changes which sheet that
   is. Its Show last, Scale and timeline size are its own, and it opens with the ones it was last
@@ -164,6 +187,13 @@ sends nothing on the network.
 pings, in the same kind of sandboxed frame Hubble uses. `PING_RENDERER_ASSETS` points it at a
 folder of Hubble's control bundles; it defaults to the installed Hubble. `/__inspect` shows the
 saved document, log lines, alerts and feedback, and `/__simulate` holds, releases or fails saves.
+
+`tools/panes-check.mjs` drives panes, the timeline's right-click menu and Auto with real input
+against a preview started with `PING_PREVIEW_FAKE=1` and `PING_PREVIEW_DEVICES="$(node
+tools/panes-check.mjs --devices)"` (Cameras, RIOs and Network sheets; a name in that list may start
+with its sheet, `Cameras/Camera 1=address`): Add pane and ×, each pane's own sheet and scrolling, the
+active pane, a held and a failed save in a second pane, the timeline on the right and back, a
+window too narrow for it, a reload, and press-to-pixels time for Add pane and Add device.
 
 `tools/sheets-check.mjs` drives the sheets with real input against a preview started with the six
 devices it names, including a held and a failed save, Undo, and that the timeline never moves.

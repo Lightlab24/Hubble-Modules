@@ -7,10 +7,10 @@ html,body{height:100%;margin:0;overflow:clip;color-scheme:dark}
 body{color:var(--hubble-text,#dedede);font:var(--hubble-text-size,13px) var(--hubble-font,system-ui)}
 /* The page is never wider than its window: a narrow window wraps the toolbars and shortens text,
    rather than cutting off whatever is on the right. */
-/* One column: the device list takes whatever the rest leaves, and a row that tucks away moves nothing else out of place. */
+/* One column: the panes and the timeline take whatever the rest leaves, and a row that tucks away moves nothing else out of place. */
 .ping-app{height:100%;overflow:clip;display:flex;flex-direction:column;background:var(--hubble-sheet,#111)}
 .ping-app>*{flex:none;min-width:0}
-.ping-app>.work-area{flex:1 1 0;min-height:0}
+.ping-app>.work{flex:1 1 0;min-height:0}
 .ping-app *{box-sizing:border-box}
 [hidden]{display:none!important}
 .app-header{min-height:72px;padding:14px 20px;display:flex;align-items:center;gap:20px;border-bottom:1px solid var(--hubble-line,#292929);background:var(--hubble-bar,#151515)}
@@ -43,35 +43,75 @@ button.quiet:hover{background:var(--hubble-hover,#2e2e2e)}
 .field.count input{width:58px;min-height:var(--hubble-control-height,26px);padding:0 6px;border:1px solid var(--hubble-line-strong,#414141);border-radius:var(--hubble-radius-control,7px);background:var(--hubble-bar,#111);color:var(--hubble-text,#dedede);font:var(--hubble-control-text-size,11px) var(--hubble-font,system-ui);font-variant-numeric:tabular-nums}
 .field{display:inline-flex;align-items:center;gap:7px;color:var(--hubble-text-secondary,#b2b2b2);font-size:var(--hubble-text-size-small,12px);white-space:nowrap}
 #text-size .hubble-spreadsheet-workbook-tools{margin:0;padding:0;border:0;background:transparent;min-height:30px}
+/*
+ * The panes of sheets, side by side, each with its own list that scrolls on its own and its own sheet
+ * tabs under it; the timeline under them all, or a pane of its own on their right (data-dock).
+ */
+.work{position:relative;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.panes{flex:1 1 0;min-width:0;min-height:0;display:flex;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:var(--hubble-line-strong,#555) var(--hubble-sheet,#111)}
+.pane{flex:1 1 0;min-width:260px;min-height:0;display:flex;flex-direction:column}
+.pane+.pane{border-left:1px solid var(--hubble-line-strong,#3b3b3b)}
+.pane>.work-area{flex:1 1 0}
+.work>.timeline{flex:none}
 .work-area{position:relative;display:flex;min-height:0;overflow:hidden}
+/* With several panes, the one Add device and the Devices box work on is marked by a line over its headers. */
+.pane[data-active=true] .device-grid thead th{box-shadow:inset 0 2px 0 var(--hubble-focus,#cecece)}
+.pane-target{width:9em;color:var(--hubble-text-disabled,#7a7a7a);font-size:var(--hubble-text-size-small,12px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* A pane's line under its list: its sheet tabs (they scroll sideways in a narrow pane), Add pane on the last, and × to close it. */
+.pane-bar{display:flex;align-items:center;min-width:0;border-top:1px solid var(--hubble-line,#3b3b3b);background:var(--hubble-bar,#131313)}
+.pane-bar>.sheet-tabs{flex:1 1 auto;min-width:0}
+.pane-bar>button{flex:none}
+.pane-bar .add-pane{margin:0 8px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.pane-bar .add-pane:disabled{opacity:.43;cursor:default}
+.pane-bar svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+.pane-close{display:grid;place-items:center;width:26px;height:26px;margin-right:8px;padding:0;border:1px solid transparent;border-radius:var(--hubble-radius-control,7px);background:transparent;color:var(--hubble-text-secondary,#b2b2b2);cursor:pointer}
+.pane-close:hover{background:var(--hubble-hover,#2e2e2e);color:var(--hubble-text-strong,#f4f4f4)}
+.pane-close:focus-visible{outline:2px solid var(--hubble-focus,#cecece);outline-offset:-2px}
+.pane-close svg{width:13px;height:13px;stroke-width:2}
+/*
+ * The timeline as a pane on the right, from its right-click menu: as wide as one pane of sheets, as
+ * tall as they are, its bars taking the height its lines leave. It has no grip: its height is the
+ * window's. A window too narrow for it keeps it under the sheets (frontend.ts).
+ */
+.ping-app[data-dock=right] .work{flex-direction:row}
+.ping-app[data-dock=right] .panes{flex-grow:var(--pane-count,1)}
+.ping-app[data-dock=right] .work>.timeline{flex:1 1 0;min-width:340px;min-height:0;display:flex;flex-direction:column;padding-top:10px;border-top:0;border-left:1px solid var(--hubble-line-strong,#3b3b3b)}
+.ping-app[data-dock=right] .tl-grip,.ping-app[data-dock=right] .graph-toggle{display:none}
+.ping-app[data-dock=right] .tl-body{flex:1 1 0;min-height:60px}
+.ping-app[data-dock=right] .tl-head{flex:none;flex-wrap:wrap;height:auto;row-gap:4px}
+.ping-app[data-dock=right] .tl-head h2{max-width:100%}
+.ping-app[data-dock=right] .tl-head .stats{flex-wrap:wrap;gap:4px 18px}
+.ping-app[data-dock=right] .legend{flex:none}
+/* The hint, which shows a bar's time and answer on hover, gets a line of its own in a pane this narrow. */
+.ping-app[data-dock=right] .legend .hint{flex:1 0 100%;width:auto;max-width:none}
 .sheet-scroll{min-height:0;min-width:0;flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--hubble-line-strong,#555) var(--hubble-sheet,#111)}
-#device-grid{--header-height:max(33px,calc(var(--grid-text-size,13px)*1.35 + 8px));table-layout:fixed;border-collapse:separate;border-spacing:0;background:var(--hubble-sheet,#111);color:var(--hubble-text,#dedede);font:var(--grid-text-size,13px)/1.35 var(--hubble-font,system-ui);outline:none}
-#device-grid td,#device-grid th{border-right:1px solid var(--hubble-sheet-line,#3b3b3b);border-bottom:1px solid var(--hubble-sheet-line,#3b3b3b);padding:4px 22px 4px 8px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#device-grid thead th{height:var(--header-height);background:var(--hubble-sheet-header,#222);font-weight:500;position:sticky;top:0;z-index:12;user-select:none}
-#device-grid thead th.frozen{z-index:24;background:var(--hubble-sheet-header,#222)}
-#device-grid td{height:36px;position:relative}
-#device-grid .frozen{position:sticky;background:var(--hubble-sheet,#111);z-index:5}
-#device-grid .row-number{width:34px;min-width:34px;max-width:34px;padding:4px;text-align:center;color:var(--hubble-text-disabled,#7a7a7a);background:var(--hubble-raised,#1c1c1c);font-size:max(9px,calc(var(--grid-text-size,13px) - 1px));font-weight:400;position:sticky;left:0;z-index:7;user-select:none}
-#device-grid .corner{z-index:26}
-#device-grid td[aria-readonly=true]{color:var(--hubble-text-secondary,#b2b2b2)}
-#device-grid td.num,#device-grid th.num{text-align:right;padding:4px 8px;font-variant-numeric:tabular-nums}
-#device-grid tr[data-picked=true] td{background-image:linear-gradient(#cecece1f,#cecece1f)}
-#device-grid tr[data-picked=true] th.row-number{background:var(--hubble-selected,#373737);color:var(--hubble-text-strong,#f4f4f4)}
-#device-grid tr[data-off=true] td{color:var(--hubble-text-disabled,#7a7a7a)}
-#device-grid td[data-inherited=true]{color:var(--hubble-text-disabled,#7a7a7a)}
-#device-grid td[data-empty=true]::before{content:"—";color:var(--hubble-text-disabled,#4c4c4c);pointer-events:none}
-#device-grid td[data-hubble-spreadsheet-selected=true]{background-image:linear-gradient(#cecece1f,#cecece1f);outline:1px solid #bdbdbd;outline-offset:-1px}
-#device-grid td[data-hubble-spreadsheet-active=true]{outline:2px solid var(--hubble-focus,#cecece);outline-offset:-2px}
-#device-grid td:has(.cell-input){padding:0;background:#171a20}
-#device-grid td[data-hubble-spreadsheet-active=true]:has(.cell-input){outline:none}
+.device-grid{--header-height:max(33px,calc(var(--grid-text-size,13px)*1.35 + 8px));table-layout:fixed;border-collapse:separate;border-spacing:0;background:var(--hubble-sheet,#111);color:var(--hubble-text,#dedede);font:var(--grid-text-size,13px)/1.35 var(--hubble-font,system-ui);outline:none}
+.device-grid td,.device-grid th{border-right:1px solid var(--hubble-sheet-line,#3b3b3b);border-bottom:1px solid var(--hubble-sheet-line,#3b3b3b);padding:4px 22px 4px 8px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.device-grid thead th{height:var(--header-height);background:var(--hubble-sheet-header,#222);font-weight:500;position:sticky;top:0;z-index:12;user-select:none}
+.device-grid thead th.frozen{z-index:24;background:var(--hubble-sheet-header,#222)}
+.device-grid td{height:36px;position:relative}
+.device-grid .frozen{position:sticky;background:var(--hubble-sheet,#111);z-index:5}
+.device-grid .row-number{width:34px;min-width:34px;max-width:34px;padding:4px;text-align:center;color:var(--hubble-text-disabled,#7a7a7a);background:var(--hubble-raised,#1c1c1c);font-size:max(9px,calc(var(--grid-text-size,13px) - 1px));font-weight:400;position:sticky;left:0;z-index:7;user-select:none}
+.device-grid .corner{z-index:26}
+.device-grid td[aria-readonly=true]{color:var(--hubble-text-secondary,#b2b2b2)}
+.device-grid td.num,.device-grid th.num{text-align:right;padding:4px 8px;font-variant-numeric:tabular-nums}
+.device-grid tr[data-picked=true] td{background-image:linear-gradient(#cecece1f,#cecece1f)}
+.device-grid tr[data-picked=true] th.row-number{background:var(--hubble-selected,#373737);color:var(--hubble-text-strong,#f4f4f4)}
+.device-grid tr[data-off=true] td{color:var(--hubble-text-disabled,#7a7a7a)}
+.device-grid td[data-inherited=true]{color:var(--hubble-text-disabled,#7a7a7a)}
+.device-grid td[data-empty=true]::before{content:"—";color:var(--hubble-text-disabled,#4c4c4c);pointer-events:none}
+.device-grid td[data-hubble-spreadsheet-selected=true]{background-image:linear-gradient(#cecece1f,#cecece1f);outline:1px solid #bdbdbd;outline-offset:-1px}
+.device-grid td[data-hubble-spreadsheet-active=true]{outline:2px solid var(--hubble-focus,#cecece);outline-offset:-2px}
+.device-grid td:has(.cell-input){padding:0;background:#171a20}
+.device-grid td[data-hubble-spreadsheet-active=true]:has(.cell-input){outline:none}
 .cell-input{box-sizing:border-box;position:absolute;inset:0;display:block;width:100%;height:100%;min-height:0;padding:3px 7px;border:1px solid #6aa9ff;border-radius:0;background:#171a20;outline:none;color:var(--hubble-text,#dedede);font:inherit}
-#device-grid td[aria-invalid=true]{background:#342021;color:#f2aaa5}
-#device-grid td[aria-invalid=true]::after{content:"";position:absolute;top:0;right:0;border-top:8px solid #f08a8a;border-left:8px solid transparent;pointer-events:none}
-#device-grid td[data-tone=ok]{color:var(--ping-ok)}
-#device-grid td[data-tone=warn]{color:var(--ping-warn)}
-#device-grid td[data-tone=bad]{color:var(--ping-bad)}
-#device-grid td.strip{padding:0 6px}
-#device-grid td.strip canvas{display:block;width:100%;height:26px}
+.device-grid td[aria-invalid=true]{background:#342021;color:#f2aaa5}
+.device-grid td[aria-invalid=true]::after{content:"";position:absolute;top:0;right:0;border-top:8px solid #f08a8a;border-left:8px solid transparent;pointer-events:none}
+.device-grid td[data-tone=ok]{color:var(--ping-ok)}
+.device-grid td[data-tone=warn]{color:var(--ping-warn)}
+.device-grid td[data-tone=bad]{color:var(--ping-bad)}
+.device-grid td.strip{padding:0 6px}
+.device-grid td.strip canvas{display:block;width:100%;height:26px}
 .hubble-spreadsheet-row-resize{min-height:0}
 .timeline{border-top:1px solid var(--hubble-line,#3b3b3b);background:var(--hubble-bar,#131313);padding:0 16px 8px;container-type:inline-size}
 /*
@@ -97,7 +137,7 @@ button.quiet:hover{background:var(--hubble-hover,#2e2e2e)}
 .graph-toggle[aria-disabled=true]{opacity:.4;cursor:default}
 /* A window too narrow for all five numbers drops Average and Best (the grid shows Average), by its width
    alone, so a number growing never moves the chart. */
-@container (max-width:640px){.tl-head .stats>:nth-child(2),.tl-head .stats>:nth-child(3){display:none}}
+@container (max-width:640px){.ping-app:not([data-dock=right]) .tl-head .stats>:nth-child(2),.ping-app:not([data-dock=right]) .tl-head .stats>:nth-child(3){display:none}}
 /* clip, not hidden: focusing the hide button must never scroll the line sideways. */
 .tl-head{display:flex;align-items:baseline;gap:14px;height:22px;margin-bottom:4px;white-space:nowrap;overflow:clip}
 /* In a narrow window the address shortens first, then a long name past 40% of the row; the numbers stay whole. */
@@ -156,8 +196,7 @@ button.quiet.toggle[aria-pressed=true]{background:var(--hubble-selected,#373737)
 .gone{width:min(460px,calc(100% - 40px));margin:70px auto 0;padding:28px;border:1px dashed var(--hubble-line-strong,#414141);border-radius:var(--hubble-radius-surface,8px);text-align:center;color:var(--hubble-text-secondary,#999);background:var(--hubble-bar,#171717)}
 .gone h2{margin:0 0 8px;font-size:15px;color:var(--hubble-text,#dedede)}.gone p{line-height:1.5;margin:0}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
-/* Sheets sit just above the timeline. "Move selected rows…" comes and goes with a selection, so it shares the tabs' line and never moves the timeline. */
-.sheet-tabs{border-top:1px solid var(--hubble-line,#3b3b3b);background:var(--hubble-bar,#131313)}
+/* Each pane's sheets sit under its list. "Move selected rows…" comes and goes with a selection, so it shares the tabs' line and never moves the timeline. */
 .sheet-tabs .hubble-spreadsheet-sheets{display:flex;align-items:center;gap:10px;min-width:0}
 .sheet-tabs .hubble-spreadsheet-sheets>.button-sheet-bar{flex:0 1 auto;min-width:0}
 .sheet-tabs .hubble-spreadsheet-sheets>select{flex:none;margin:0}
