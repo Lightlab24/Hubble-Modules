@@ -86,8 +86,10 @@ test('a RIO that turns up takes the place of one that stopped working, with Use 
   await request.post('/__simulate', { data: { power: { device: 0, on: false } } });
   await findSpare(f);
   const useAs = found(f).filter({ hasText: SPARE }).locator('select[data-use-as]');
-  await expect(useAs.locator('option')).toHaveText(['Use as…', 'Stage RIO · CY-RIO-1-10 · offline · 1 camera']);
-  await useAs.selectOption({ label: 'Stage RIO · CY-RIO-1-10 · offline · 1 camera' });
+  // A found RIO lists the RIOs here by the cameras they carry (0.6.16).
+  await expect(useAs.locator('option')).toHaveText(['Use as…', '1 · Wide · on Stage RIO · CY-RIO-1-10 · offline']);
+  await expect(useAs.locator('optgroup')).toHaveAttribute('label', 'Replace a camera’s RIO');
+  await useAs.selectOption({ label: '1 · Wide · on Stage RIO · CY-RIO-1-10 · offline' });
   await expect(dialog(f)).toContainText('Use ' + SPARE + ' in place of Stage RIO?');
   await expect(dialog(f)).toContainText('added to Devices as Stage RIO, number 1, LAN IP 10.20.101.101');
   await expect(dialog(f)).toContainText('Camera 1 is removed from ' + RIO + ' and added to ' + SPARE);
