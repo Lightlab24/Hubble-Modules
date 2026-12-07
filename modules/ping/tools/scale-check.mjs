@@ -149,7 +149,7 @@ check("5 ms, then 4.5, show at once while the list's saves are held", Number(awa
 await simulate({ releaseSaves: true }); await page.waitForTimeout(300);
 check("None of it was saved with the list", (await view()).scaleMs === undefined && (await writes()) === before, `${(await writes()) - before} saves of the list`);
 
-// 7. Colours: fixed green, yellow, orange and red, with the user's times.
+// 7. Colours: fixed green, yellow, orange and red, with the user's times, and purple for no answer.
 await typeScale("10"); await page.waitForTimeout(300);
 await frame.locator("#colors").click(); await page.waitForTimeout(300);
 check("Before any time, the panel says colours follow the alert limit", (await frame.locator(".colors-note").isVisible()) && (await frame.locator(".follow-alert").isHidden()) && /Answered/u.test(await frame.locator("#legend-chips").textContent()));
@@ -173,6 +173,15 @@ const strip = 'td[data-row-id="seed-1"][data-column-id="strip"] canvas';
 check("Bars are green, yellow, orange and red by time, on the timeline and the strip",
   (await pixels("#63BC9C")) > 0 && (await pixels("#E6D35C")) > 0 && (await pixels("#E5766A")) > 0 && (await pixels("#E6D35C", strip)) > 0,
   `green ${await pixels("#63BC9C")}, yellow ${await pixels("#E6D35C")}, orange ${await pixels("#F08A4B")}, red ${await pixels("#E5766A")}, strip yellow ${await pixels("#E6D35C", strip)}`);
+const lostStrip = 'td[data-row-id="seed-2"][data-column-id="strip"] canvas';
+check("No answer is purple, not red: the strip of the device that never answers",
+  (await pixels("#A97CF0", lostStrip)) > 0 && (await pixels("#E5766A", lostStrip)) === 0,
+  `purple ${await pixels("#A97CF0", lostStrip)}, red ${await pixels("#E5766A", lostStrip)}`);
+const chipColor = (text) => f.evaluate((text) => [...document.querySelectorAll("#legend-chips span")].find((chip) => chip.textContent === text)?.querySelector("i")?.style.background, text);
+const panelColor = (name) => f.evaluate((name) => [...document.querySelectorAll(".color-row")].find((row) => row.querySelector(".color-name")?.textContent === name)?.querySelector("i")?.style.background, name);
+check("The legend and the Colors panel show no answer in purple, apart from red over the last time",
+  (await chipColor("No answer")) === "rgb(169, 124, 240)" && (await chipColor("Over 5 ms")) === "rgb(229, 118, 106)" && (await panelColor("Purple")) === "rgb(169, 124, 240)" && /no answer/u.test(await frame.locator(".color-row").last().textContent()),
+  `${await chipColor("No answer")}, ${await chipColor("Over 5 ms")}, ${await panelColor("Purple")}`);
 check("The right of the row didn't move as the legend grew", (await spots()) === start, await spots());
 await setTime("yellow", "0.5");
 await page.waitForTimeout(1500);

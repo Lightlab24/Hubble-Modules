@@ -128,7 +128,7 @@ export function averageAnswer(series: Series, from = -Infinity, to = Infinity): 
 
 /**
  * Where a bin's bar goes: its colour and how much of the height it takes.
- * A bin with any lost ping is a full-height red bar, so every loss looks the same
+ * A bin with any lost ping is a full-height purple bar, so every loss looks the same
  * whether the bar holds one ping or several.
  */
 export function barOf(series: Series, index: number): { value: number | null; partLost: boolean } | null {
