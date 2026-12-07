@@ -1,5 +1,5 @@
 import { ModuleMatrixSchema } from '@hubble/module-sdk';
-import { commands, cameraCommands, feedbackCommands, feedbackTriggers, holdToStop, localCommands } from './config.js';
+import { commands, cameraCommands, feedbackCommands, feedbackTriggers, holdToStop, localCommands, panelCommands, namedGroupCommands, GROUP_NAME_MAX } from './config.js';
 
 export const matrix = ModuleMatrixSchema.parse({
   id: 'camera-control', label: 'Cyanview', actionId: 'camera-control', feedbackId: 'camera-control', primaryField: 'actionType',
@@ -19,6 +19,9 @@ export const matrix = ModuleMatrixSchema.parse({
     { id: 'module.cameraNumber', label: 'Camera', type: 'number', default: null, required: true, integer: true, min: 1, max: 999999,
       formula: true, fill: 'series', width: 240, choiceProvider: 'control-cameras', choiceFields: ['module.cameraNumber'],
       enabledWhen: [{ field: 'actionType', values: [...cameraCommands] }] },
+    // The group's name as the RCP knows it. The list offers the groups the controller's cameras report, All first.
+    { id: 'module.group', label: 'Group', type: 'text', default: 'All', required: true, formula: true, fill: 'copy', width: 160,
+      choiceProvider: 'control-groups', enabledWhen: [{ field: 'actionType', values: [...namedGroupCommands] }] },
     { id: 'module.feedbackEnabled', label: 'Feedback', type: 'boolean', default: true, fill: 'copy', width: 130,
       enabledWhen: [{ field: 'actionType', values: feedbackCommands }] },
     // On Hubble with feedback triggers this cell shows and edits the row's trigger looks; older hosts use the colour pair.
@@ -34,6 +37,8 @@ const controller = { id: 'controllerId', label: 'Cyanview controller', type: 'ch
 export const controlActions = commands.map(([id, label]) => ({
   id, label, description: 'Control cameras on one named Cyanview controller.',
   completion: 'response' as const, completionAlternatives: ['local' as const, 'state-confirmed' as const], timeoutMs: 120000,
-  fields: [{ ...controller, required: !localCommands.includes(id), choiceProvider: id === 'select-camera' ? 'control-rcps' : 'control-controllers' }, ...(cameraCommands.includes(id) ? [{ id: 'cameraNumber', label: 'Camera number', type: 'number' as const,
-    default: 1, required: true, integer: true, min: 1, max: 999999 }] : [])],
+  fields: [{ ...controller, required: !localCommands.includes(id), choiceProvider: panelCommands.includes(id) ? 'control-rcps' : 'control-controllers' }, ...(cameraCommands.includes(id) ? [{ id: 'cameraNumber', label: 'Camera number', type: 'number' as const,
+    default: 1, required: true, integer: true, min: 1, max: 999999 }] : []),
+    ...(namedGroupCommands.includes(id) ? [{ id: 'group', label: 'Group', type: 'text' as const, default: 'All', required: true,
+      description: `The group's name on the RCP, up to ${GROUP_NAME_MAX} characters.` }] : [])],
 }));

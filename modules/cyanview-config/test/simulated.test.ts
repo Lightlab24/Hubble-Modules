@@ -195,6 +195,38 @@ test('a camera added with a Source is sent and confirmed, and presses select, re
   } finally { await f.instance.dispose(); }
 });
 
+test('the group actions select, deselect and toggle a group on a simulated RCP, and leave its panel settings alone', async () => {
+  const f = await start();
+  try {
+    const rig = await addRig(f);
+    await eventually(() => rig.cameras.every(row => object(object(control(f).cameras)[row.id]).online === true), 'Every camera reports itself online');
+    const fields = (actionId: string, actionType: string) => ({ actionId, actionColumnId: 'column', values: { enabled: true, actionType,
+      'module.controllerId': rig.rcp1, 'module.group': 'All', 'module.feedbackEnabled': true, 'module.feedbackColor': '#333333 | #00FF00' } });
+    await f.instance.subscribeFeedback!([
+      { id: 'camera-control', fields: fields('select', 'select-group') }, { id: 'camera-control', fields: fields('toggle', 'toggle-group') },
+    ], { signal: f.signal });
+    const triggers = (id: string) => object(object(f.feedback.filter(item => object(object(item).fields).actionId === id).at(-1)).appearance).triggers as string[] ?? [];
+    const press = (actionType: string, controllerId = rig.rcp1) => f.instance.execute!(actionType, { controllerId, group: 'All' }, f.execution());
+    const panel = async () => object(object(object(await f.call('camera-control-state')).panelSettings)[rig.rcp1]).values as Record<string, string>;
+    // Every simulated camera is in group All, so that is what the list offers.
+    const groups = await f.instance.discoverChoices!({ version: 2, provider: 'control-groups', draft: { actionType: 'select-group', 'module.controllerId': rig.rcp1 }, search: '', cursor: null, limit: 10, requestRevision: 1 }, { signal: f.signal });
+    assert.deepEqual(groups.choices.map(choice => choice.id), ['All']);
+    assert.match(groups.choices[0]!.label, /^All · \d+ cameras?$/);
+    assert.equal((await press('select-group')).status, 'success');
+    await eventually(() => triggers('select').includes('selected') && triggers('toggle').includes('selected'), 'Group All is selected');
+    assert.equal((await press('toggle-group')).status, 'success');
+    await eventually(() => !triggers('select').includes('selected') && !triggers('toggle').includes('selected'), 'Toggle left group All');
+    assert.equal((await press('toggle-group')).status, 'success');
+    await eventually(() => triggers('toggle').includes('selected'), 'Toggle selected group All again');
+    assert.equal((await press('deselect-group')).status, 'success');
+    await eventually(() => !triggers('select').includes('selected'), 'Deselect group left it');
+    assert.equal((await press('select-group', rig.rio)).status, 'failure', 'A RIO has no panel to put in a group');
+    // The group is the panel's state, never one of its settings.
+    assert.equal((await panel())['rcp/lcd_brightness'], '40', 'The RCP reports its panel settings');
+    assert.equal((await panel())['rcp/group'], undefined);
+  } finally { await f.instance.dispose(); }
+});
+
 test('a restarted worker finds the simulated controllers as they were left', async () => {
   const f = await start();
   let restarted: ReturnType<typeof fixture> | undefined;

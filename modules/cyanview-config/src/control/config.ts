@@ -12,6 +12,10 @@ export interface CyanViewRcpConnectionDefinition {
 
 export const commands = [
   ['select-camera', 'Select camera'],
+  // The RCP panel's group, as its Preview menu picks one: it then controls every camera in that group together.
+  ['select-group', 'Select group'],
+  ['deselect-group', 'Deselect group'],
+  ['toggle-group', 'Toggle group'],
   ['record-camera', 'Record camera (Toggle)'],
   ['toggle-camera-enabled', 'Enable / Disable Camera'],
   ['enable-all-cameras', 'Enable / Disable All Cameras'],
@@ -33,14 +37,28 @@ export const commands = [
   ['save-white-balance-preset-enabled-cameras', 'Add preset (Sony VENICE)'],
 ] as const;
 export type Command = typeof commands[number][0];
-export const commandGroup = (command: Command) => command === 'select-camera' ? 'RCP set active camera' : 'Cyanview';
+export const commandGroup = (command: Command) => command === 'select-camera' ? 'RCP set active camera'
+  : groupCommands.includes(command) ? 'RCP group' : 'Cyanview';
 export const cameraCommands: readonly string[] = ['select-camera', 'record-camera', 'toggle-camera-enabled'];
 export const localCommands: readonly string[] = ['toggle-camera-enabled', 'enable-all-cameras', 'single-switch'];
+/**
+ * Select, deselect or toggle the RCP panel's group with `<panel>/rcp/action/set/group`. The panel keeps a name of up to
+ * 15 characters, takes an empty one as no group, and reports it at `rcp/status/volatile/group` (not retained). A panel is
+ * in one group at most, so Deselect group leaves whichever it is in, and Toggle group deselects when the panel reports
+ * that group. Decoded from the panel's firmware (26.11.1rc1, the same key in rc4) and seen on RCP 76-108 when its
+ * operator picked group All (Dec 6 2026).
+ */
+export const groupCommands: readonly string[] = ['select-group', 'deselect-group', 'toggle-group'];
+/** The group actions that name a group, and light while the panel reports it. */
+export const namedGroupCommands: readonly string[] = ['select-group', 'toggle-group'];
+/** Actions that go to an RCP panel, so only RCPs and Gateways are offered for them. */
+export const panelCommands: readonly string[] = ['select-camera', ...groupCommands];
+export const GROUP_NAME_MAX = 15;
 /** Put the ND in, take it out, or one then the other, on every checked camera that has ND in/out. */
 export const ndCommands: readonly string[] = ['nd-in-enabled-cameras', 'nd-out-enabled-cameras', 'nd-toggle-enabled-cameras'];
 /** Step the base gain of every checked camera that reports one: Up to High, Down to Low on a two-base camera. */
 export const baseGainCommands: readonly string[] = ['base-gain-up-enabled-cameras', 'base-gain-down-enabled-cameras'];
-export const feedbackCommands = [...localCommands, 'select-camera', 'record-camera', 'roll-enabled-cameras', 'stop-enabled-cameras', 'roll-toggle-enabled-cameras', ...ndCommands, ...baseGainCommands];
+export const feedbackCommands = [...localCommands, 'select-camera', ...namedGroupCommands, 'record-camera', 'roll-enabled-cameras', 'stop-enabled-cameras', 'roll-toggle-enabled-cameras', ...ndCommands, ...baseGainCommands];
 export const forActions = (...actions: string[]) => [{ field: 'actionType', values: actions }];
 /** A tap starts these and only a hold this long stops them, so a stray tap can't cut a take. */
 export const holdToStop = { ms: 2000 as const, when: forActions('record-camera') };
@@ -55,7 +73,8 @@ const path = (rio: 'on' | 'off', camera: 'on' | 'off' | 'unknown') =>
  * row only lists and lights its own. Operators change their looks row by row in Hubble.
  */
 export const feedbackTriggers = [
-  { id: 'selected', label: 'Selected', part: 'background', color: '#37A65B', when: forActions('select-camera') },
+  // Select group and Toggle group: the RCP reports that group as the one it controls.
+  { id: 'selected', label: 'Selected', part: 'background', color: '#37A65B', when: forActions('select-camera', 'select-group', 'toggle-group') },
   // From the moment a hold sends Stop until the camera reports it has stopped. Above Recording, which stays on until then.
   { id: 'stopping', label: 'Stopping', part: 'background', color: '#37A65B', effect: { kind: 'blink', cycleMs: 400 }, when: forActions('record-camera') },
   { id: 'rolling', label: 'Recording', part: 'background', color: '#E3242B', when: forActions('record-camera') },

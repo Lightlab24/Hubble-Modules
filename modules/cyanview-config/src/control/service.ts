@@ -1,9 +1,9 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { MODULE_PROMPT_CHANNEL, type ModuleContext, type ModuleExecutionContext, type ModuleFeedbackSubscription, type ModulePromptInput, type ModuleValues } from '@hubble/module-sdk';
 import { blankDeviceOf, controlDevice, controllerKeyText, controllerLabel, emptyPlan, keyController, keyControllers, MASTER_RCP, masterDevice, notHereLabel, object, selectsCamera, type Plan, type RecordValue } from '../model.js';
 import type { PlanRepository } from '../repository.js';
-import { commands, commandGroup, cameraCommands, localCommands, feedbackCommands, ndCommands, baseGainCommands, type Command, type CyanViewRcpConnectionDefinition } from './config.js';
+import { commands, commandGroup, cameraCommands, localCommands, feedbackCommands, ndCommands, baseGainCommands, groupCommands, namedGroupCommands, panelCommands, GROUP_NAME_MAX, type Command, type CyanViewRcpConnectionDefinition } from './config.js';
 import { ControlSelection, everyControllerMutations, numberedCameras, type SelectionMutation } from './selection.js';
 import { RcpSession, type CyanViewCameraTarget, type CyanViewCameraParameterStep } from './rcp-session.js';
 import type { PanelTopics, PanelWrite } from '../panel-settings/model.js';
@@ -47,6 +47,13 @@ const steps: Partial<Record<Command, CyanViewCameraParameterStep>> = {
   'base-gain-down-enabled-cameras': { parameter: 'gain_mode', direction: 'prev' },
 };
 const message = (error: unknown) => error instanceof Error ? error.message : 'Cyanview action failed';
+/** A Select group key's group, as the panel takes it: trimmed, and no longer than it keeps. */
+const groupName = (value: unknown) => {
+  const name = typeof value === 'string' ? value.trim() : '';
+  if (!name) throw new Error('Enter the group to select, such as All');
+  if (name.length > GROUP_NAME_MAX) throw new Error(`A group name is up to ${GROUP_NAME_MAX} characters`);
+  return name;
+};
 const number = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 && value <= 999999;
 /** Some cameras take several seconds to report. Too short a wait leaves them refusing until fresh status. */
 export const RECORDING_FEEDBACK_TIMEOUT_MS = 15_000;
@@ -113,6 +120,8 @@ export class CameraControl {
    * over MQTT or the hold runs out, whichever comes first. Keyed by controller.
    */
   private pendingSelection = new Map<string, { camera: number; reports: number; until: number }>();
+  /** Group presses the controller acknowledged, held the same way until the panel reports its group. */
+  private pendingGroup = new Map<string, { group: string; reports: number; until: number }>();
   // A restarted worker counts from zero again, so an open page must be able to tell.
   private readonly epoch = randomUUID();
   private stateText = '';
@@ -376,13 +385,15 @@ export class CameraControl {
     const { plan, revision } = provider === 'control-actions'
       ? { plan: emptyPlan(), revision: 'control-actions-v1' } : await this.repository.read(signal);
     let choices: { id: string; label: string; group?: string; values?: Record<string, string | number> }[] = [];
+    // The group list comes from what the cameras report, not the saved plan, so its own contents mark it too.
+    let listRevision = revision ?? 'initial';
     if (provider === 'control-actions') {
       choices = commands.map(([id, label]) => ({ id, label, group: commandGroup(id) }));
     } else if (provider === 'control-controllers' || provider === 'control-rcps') {
       // First in the list: the project's Master RCP, whichever controller the Cyanview page names. It is offered before one is
       // named, so keys can be set up ahead of the equipment.
       const master = masterDevice(plan);
-      const panelOnly = draft.actionType === 'select-camera' || provider === 'control-rcps';
+      const panelOnly = panelCommands.includes(String(draft.actionType)) || provider === 'control-rcps';
       // Each controller is saved by its label on Devices, such as RCP 5, so a key goes to whichever box has that label when
       // it is pressed (0.6.14). The list still shows the box that has it now.
       choices = [{ id: MASTER_RCP, label: masterLabel(master, blankDeviceOf(plan, plan.master?.id)) }, ...plan.devices.filter(device => controlDevice(device) && (!panelOnly || selectsCamera(device))).map(device => ({
@@ -403,12 +414,22 @@ export class CameraControl {
         id: camera.id, label: `${camera.number} · ${camera.name || 'Camera'}`,
         values: { 'module.cameraNumber': Number(camera.number) },
       })).sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+    } else if (provider === 'control-groups') {
+      // The groups the row's controller's cameras report, All first since every camera is in it. Nothing is read from
+      // the controller for this: a controller not connected yet offers All alone, and any other name can be typed.
+      const device = plan.devices.find(row => row.id === keyController(plan, draft['module.controllerId'] ?? draft.controllerId) && controlDevice(row));
+      const groups = new Map(device ? this.sessions.get(device.id)?.cameraGroups() ?? [] : []);
+      const names = ['All', ...[...groups.keys()].filter(name => name !== 'All')];
+      const cameras = (count?: number) => count === undefined ? '' : ` · ${count} camera${count === 1 ? '' : 's'}`;
+      choices = names.map(name => ({ id: name, label: name + cameras(groups.get(name)) }));
+      // A revision is at most 160 characters, so the plan's and the list's are hashed together.
+      listRevision = 'groups-' + createHash('sha256').update(JSON.stringify([revision, choices.map(choice => choice.label)])).digest('hex').slice(0, 32);
     } else throw new Error('Unknown Cyanview choice provider');
     const query = search.trim().toLowerCase();
     choices = choices.filter(choice => [choice.label, choice.group, choice.id].some(value => value?.toLowerCase().includes(query)));
     const offset = cursor === null ? 0 : Number(cursor);
     if (!Number.isSafeInteger(offset) || offset < 0) throw new Error('Invalid choice cursor');
-    return { revision: revision ?? 'initial', choices: choices.slice(offset, offset + limit), nextCursor: offset + limit < choices.length ? String(offset + limit) : null };
+    return { revision: listRevision, choices: choices.slice(offset, offset + limit), nextCursor: offset + limit < choices.length ? String(offset + limit) : null };
   }
   async execute(id: string, fields: ModuleValues, execution: Pick<ModuleExecutionContext, 'signal' | 'log'> & { readonly gesture?: ModuleExecutionContext['gesture'] }) {
     try {
@@ -439,6 +460,27 @@ export class CameraControl {
           return rows.map(row => ({ kind: 'camera' as const, controllerId: device.id, cameraId: String(row.id), enabled }));
         }, execution.signal);
         return actionResult({ outcome: 'success', targets: [] }, execution);
+      }
+      if (groupCommands.includes(command)) {
+        const named = namedGroupCommands.includes(command) ? groupName(values['module.group'] ?? values.group) : '';
+        const label = commands.find(([id]) => id === command)![1];
+        // In press order per controller, after any camera press already on its way there, so a toggle reads what the one before it set.
+        const sent = await this.accept(controllerQueue(controllerId), async () => {
+          await this.currentPlan(execution.signal);
+          const device = this.controller(cell);
+          if (!selectsCamera(device)) throw new Error(`${label} needs an RCP or Gateway`);
+          const session = this.session(device);
+          await this.ready(session, execution.signal);
+          const before = session.snapshot();
+          // Toggle group deselects only when the panel is in that group. A panel that hasn't said which group it is in
+          // (it doesn't retain it) is taken as in none, so the press selects.
+          const group = command === 'toggle-group' && this.selectedGroup(device.id, session) === named ? '' : named;
+          await session.selectGroup(group, execution.signal);
+          this.holdGroup(device.id, group, before.activeGroup, before.groupReports);
+          execution.log({ level: 'info', stage: 'camera-result', message: `${String(device.name || device.serial)}: ${group ? `group ${group} selected` : 'group deselected'}` });
+          return group;
+        });
+        return { status: 'success' as const, evidence: { kind: 'response' as const, summary: sent ? `RCP acknowledged group ${sent}` : 'RCP acknowledged leaving its group' } };
       }
       // A press settles which cameras it covers in order with ticks, so a tick just before it counts and one just after doesn't.
       const accepted = this.accept(SELECTION_QUEUE, async () => {
@@ -835,6 +877,10 @@ export class CameraControl {
           const current = this.selectedCamera(device!.id, session);
           if (current !== null) active = current === values['module.cameraNumber'];
         }
+        if (namedGroupCommands.includes(command)) {
+          const current = this.selectedGroup(device!.id, session);
+          if (current !== null) active = current === String(values['module.group'] ?? '').trim();
+        }
         if (reach?.target) {
           const target = reach.target, observation = target.observation;
           stopping = this.recording.isStopping(`${device!.id}/${target.address}`);
@@ -892,6 +938,8 @@ export class CameraControl {
       // Each action reports its own triggers, as the matrix declares them.
       const own: Record<string, readonly (string | false)[]> = {
         'select-camera': [active === true && 'selected', recording === true && 'recording'],
+        'select-group': [active === true && 'selected'],
+        'toggle-group': [active === true && 'selected'],
         'record-camera': [stopping && 'stopping', recording === true && 'rolling'],
         'toggle-camera-enabled': [active === true && 'enabled', recording === true && 'recording'],
         'enable-all-cameras': [all && 'all-enabled', some && 'some-enabled'],
@@ -926,6 +974,21 @@ export class CameraControl {
     // Any report from the RCP after the press, the same camera or another, decides from then on.
     if (pending && (Date.now() >= pending.until || snapshot.activeCameraReports !== pending.reports)) this.pendingSelection.delete(deviceId);
     return this.pendingSelection.get(deviceId)?.camera ?? snapshot.activeCameraNumber;
+  }
+  /** Shows an acknowledged group press straight away, then lets the panel's report take over. */
+  private holdGroup(deviceId: string, group: string, before: string | null, reports: number) {
+    // The panel already reports what was sent, so an earlier press's hold no longer stands for it.
+    if (before === group) { if (this.pendingGroup.delete(deviceId)) this.emit(); return; }
+    const holdMs = this.options.selectHoldMs ?? SELECT_HOLD_MS;
+    this.pendingGroup.set(deviceId, { group, reports, until: Date.now() + holdMs });
+    setTimeout(() => this.emit(), holdMs + 10).unref();
+    this.emit();
+  }
+  /** The group a controller's panel controls ("" for none): an acknowledged press until the panel reports, then its report. */
+  private selectedGroup(deviceId: string, session: RcpSession): string | null {
+    const snapshot = session.snapshot(), pending = this.pendingGroup.get(deviceId);
+    if (pending && (Date.now() >= pending.until || snapshot.groupReports !== pending.reports)) this.pendingGroup.delete(deviceId);
+    return this.pendingGroup.get(deviceId)?.group ?? snapshot.activeGroup;
   }
   private emit() {
     if (this.stopped) return;

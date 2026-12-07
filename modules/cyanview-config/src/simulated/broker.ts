@@ -10,7 +10,7 @@ import type { Duplex } from 'node:stream';
  * changes how it answers. With a model, the cameras, recording and selected camera are the simulated
  * controller's own, and `refresh()` reports whatever has changed since.
  */
-export type BrokerCamera = { id: string; number: string; name: string; online: boolean | null; recording: '0' | '1'; model?: string };
+export type BrokerCamera = { id: string; number: string; name: string; online: boolean | null; recording: '0' | '1'; model?: string; groups?: string };
 export interface BrokerModel {
   /** The topic root, the controller's serial in lower case. */
   root(): string;
@@ -85,6 +85,10 @@ export function createBroker(options: { onlyHubble?: boolean; model?: BrokerMode
     osVersion: "CyanOS 26.11.1rc1" as string | null,
     // The camera the panel has selected, by id, at `<root>/RCP/rcp/status/volatile/active_camera`: what Camlock locks to.
     activeCamera: null as string | null,
+    // Each camera's groups, `camhead/status/volatile/groups` such as "All,1", by camera id. A camera not listed reports none.
+    cameraGroups: {} as Record<string, string>,
+    // The panel answers `rcp/action/set/group` with `rcp/status/volatile/group`, not retained, as a real panel does.
+    groupFeedback: true,
   };
   let connections = 0;
   let inFlight = 0;
@@ -116,6 +120,7 @@ export function createBroker(options: { onlyHubble?: boolean; model?: BrokerMode
       if (camera.model) topics.set(`${base}/persist/model`, camera.model);
       if (camera.online !== null) topics.set(`${base}/volatile/control`, camera.online ? "online" : "offline");
       topics.set(`${base}/volatile/capabilities`, CAPABILITIES(true));
+      topics.set(`${base}/volatile/groups`, camera.groups ?? "All");
       // Only a camera that is online reports whether it is recording.
       if (camera.online) topics.set(`${base}/volatile/recording`, camera.recording);
     }
@@ -237,6 +242,8 @@ export function createBroker(options: { onlyHubble?: boolean; model?: BrokerMode
                   true,
                 ),
               );
+            if (controls.cameraGroups[id] !== undefined)
+              socket.write(publish(`${controls.root}/${id}/camhead/status/volatile/groups`, controls.cameraGroups[id]!, true));
             if (controls.initialRecording !== null) {
               const recordingTopic = `${controls.root}/${id}/camhead/status/volatile/recording`;
               recordings.set(recordingTopic, controls.initialRecording);
@@ -270,9 +277,19 @@ export function createBroker(options: { onlyHubble?: boolean; model?: BrokerMode
             const recording = new RegExp(`^${root}/([^/]+)/camhead/action/set/keyboard$`, "u").exec(topic);
             if (recording && ["Rec", "Stop", "RecToggle"].includes(value)) model.record(recording[1]!, value as "Rec" | "Stop" | "RecToggle");
             else if (topic === `${root}/RCP/rcp/action/set/active_camera_number`) model.select(value);
+            // The panel's group is its state, not a setting: it reports it live and keeps no retained copy.
+            else if (topic === `${root}/RCP/rcp/action/set/group`) { if (model.panel() && value.length <= 15) send(`${root}/RCP/rcp/status/volatile/group`, value); }
             else {
               const setting = new RegExp(`^${root}/RCP/(rcp|ij)/action/set/([a-z0-9_]+)$`, "u").exec(topic);
               if (setting) model.setPanelSetting?.(setting[1] + "/" + setting[2], value);
+            }
+            continue;
+          }
+          if (topic === `${controls.root}/RCP/rcp/action/set/group`) {
+            if (controls.panel && controls.groupFeedback && value.length <= 15) {
+              const report = () => send(`${controls.root}/RCP/rcp/status/volatile/group`, value);
+              if (controls.feedbackDelay) timers.push(setTimeout(report, controls.feedbackDelay));
+              else report();
             }
             continue;
           }

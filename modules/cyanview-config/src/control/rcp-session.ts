@@ -59,6 +59,10 @@ export interface ManagedCyanViewRcpConnectionSnapshot {
   readonly activeCameraNumber: number | null;
   /** Counts the RCP's active-camera reports, so a repeat of the same camera still shows it reported. */
   readonly activeCameraReports: number;
+  /** The group the RCP's panel controls, "" for none, or null until it reports one: the panel doesn't retain it. */
+  readonly activeGroup: string | null;
+  /** Counts the panel's group reports, as `activeCameraReports` does camera ones. */
+  readonly groupReports: number;
   readonly lastEventAt: string | null;
   readonly lastError: string | null;
   /** Null until the first attempt settles, so "hasn't answered yet" stays apart from "didn't answer". */
@@ -66,6 +70,8 @@ export interface ManagedCyanViewRcpConnectionSnapshot {
 }
 const FILTERS = [
   "+/+/rcp/status/volatile/active_camera",
+  // The group the panel controls, which it publishes as it changes and doesn't retain.
+  "+/+/rcp/status/volatile/group",
   "+/+/rcp_helper/status/volatile/control",
   "+/+/camhead/status/persist/number",
   // Panel settings (MENU > SYSTEM > SETTINGS, ASSIGN) and the iris joystick's, and each one's firmware version.
@@ -105,6 +111,8 @@ function unavailable(
 interface Panel {
   activeCamera: string | null;
   online: boolean | null;
+  /** "" for no group, null until the panel reports one. */
+  group: string | null;
 }
 interface PanelSettings {
   values: Map<string, string>;
@@ -149,6 +157,8 @@ export class RcpSession {
   /** Each unit's CyanOS, by its host: `<host>/<host>/system/status/volatile/OSVersion`. */
   #systems = new Map<string, string>();
   #cameras = new Map<string, number>();
+  /** Each camera's groups as it reports them (`camhead/status/volatile/groups`, such as "All,1"). */
+  #cameraGroups = new Map<string, readonly string[]>();
   #feedback = new Map<string, CyanViewCameraObservation>();
   #sequence = 0;
   #generation = nextGeneration++;
@@ -158,6 +168,7 @@ export class RcpSession {
   #lastError: string | null = null;
   #lastEventAt: string | null = null;
   #activeCameraReports = 0;
+  #groupReports = 0;
   #reachable: boolean | null = null;
 
   constructor(
@@ -186,6 +197,9 @@ export class RcpSession {
             ) ?? null)
           : null,
       activeCameraReports: this.#activeCameraReports,
+      activeGroup:
+        this.#phase === "ready" && selected !== null ? selected[1].group : null,
+      groupReports: this.#groupReports,
       lastEventAt: this.#lastEventAt,
       lastError: this.#lastError,
       reachable: this.#reachable,
@@ -334,6 +348,32 @@ export class RcpSession {
     if (current.number !== target.observation.number)
       throw unavailable('Camera number changed after the command was accepted');
     return current;
+  }
+
+  /**
+   * Sets the group the panel controls, or clears it with "". The panel keeps a name of up to 15 characters and confirms
+   * with `rcp/status/volatile/group`. A name that isn't one of the cameras' groups is still set and controls none of them.
+   */
+  async selectGroup(group: string, signal?: AbortSignal): Promise<void> {
+    if (group.length > 15 || /[\u0000-\u001f#+\/]/u.test(group))
+      throw new CyanViewRcpConnectionError(
+        "cyanview_invalid_request",
+        "A group name is up to 15 characters, without / # or +",
+      );
+    const panel = this.requirePanel();
+    await this.publishCommand(`${panel}/rcp/action/set/group`, group, signal);
+  }
+
+  /** The groups this controller's numbered cameras report, with how many cameras are in each, in the order first seen. */
+  cameraGroups(): ReadonlyMap<string, number> {
+    const root = this.cameraRoot();
+    const groups = new Map<string, number>();
+    if (root === null) return groups;
+    for (const [key, names] of this.#cameraGroups) {
+      if (!key.startsWith(root + "/") || !this.#cameras.has(key)) continue;
+      for (const name of names) groups.set(name, (groups.get(name) ?? 0) + 1);
+    }
+    return groups;
   }
 
   async selectCamera(
@@ -562,6 +602,7 @@ export class RcpSession {
     this.#buffer = Buffer.alloc(0);
     this.#panels.clear();
     this.#cameras.clear();
+    this.#cameraGroups.clear();
     this.#feedback.clear();
     this.#generation = nextGeneration++;
     for (const pending of this.#pending.values()) {
@@ -697,6 +738,13 @@ export class RcpSession {
       topic.split("/");
     if (!root || !entity || status !== "status" || extra !== undefined) return;
     const key = `${root}/${entity}`;
+    if (domain === "camhead" && scope === "volatile" && field === "groups") {
+      // Only the group list for Select group's choices, so it wakes nothing.
+      const names = [...new Set(payload.split(",").map((name) => name.trim()).filter((name) => name !== "" && name.length <= 15))];
+      if (!names.length) this.#cameraGroups.delete(key);
+      else if (this.#cameraGroups.has(key) || this.#cameraGroups.size < MAX_ENTITIES) this.#cameraGroups.set(key, names.slice(0, 32));
+      return;
+    }
     if (domain === "camhead") {
       if (!this.#feedback.has(key) && this.#feedback.size >= MAX_ENTITIES)
         return;
@@ -811,7 +859,7 @@ export class RcpSession {
       )
         this.#cameras.set(key, Number(payload));
     } else if (
-      (domain === "rcp" && scope === "volatile" && field === "active_camera") ||
+      (domain === "rcp" && scope === "volatile" && (field === "active_camera" || field === "group")) ||
       (domain === "rcp_helper" && scope === "volatile" && field === "control")
     ) {
       if (!this.#panels.has(key) && this.#panels.size >= 32)
@@ -819,11 +867,16 @@ export class RcpSession {
       const panel = this.#panels.get(key) ?? {
         activeCamera: null,
         online: null,
+        group: null,
       };
-      if (domain === "rcp") panel.activeCamera = payload || null;
-      else panel.online = payload === "online";
+      if (domain === "rcp" && field === "group") {
+        panel.group = payload.slice(0, 15);
+        this.#groupReports += 1;
+      } else if (domain === "rcp") {
+        panel.activeCamera = payload || null;
+        this.#activeCameraReports += 1;
+      } else panel.online = payload === "online";
       this.#panels.set(key, panel);
-      if (domain === "rcp") this.#activeCameraReports += 1;
     } else return;
     this.#lastEventAt = new Date().toISOString();
     // Once ready, a camera change shows at once rather than after discovery's settling pause.
