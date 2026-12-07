@@ -3,7 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { MODULE_PROMPT_CHANNEL, type ModuleContext, type ModuleExecutionContext, type ModuleFeedbackSubscription, type ModulePromptInput, type ModuleValues } from '@hubble/module-sdk';
 import { blankDeviceOf, controlDevice, controllerKeyText, controllerLabel, emptyPlan, keyController, keyControllers, MASTER_RCP, masterDevice, notHereLabel, object, selectsCamera, type Plan, type RecordValue } from '../model.js';
 import type { PlanRepository } from '../repository.js';
-import { commands, commandGroup, cameraCommands, localCommands, feedbackCommands, ndCommands, baseGainCommands, groupCommands, namedGroupCommands, litGroupCommands, panelCommands, GROUP_NAME_MAX, type Command, type CyanViewRcpConnectionDefinition } from './config.js';
+import { commands, commandGroup, cameraCommands, localCommands, feedbackCommands, ndCommands, priorityCommands, PROC_USE_POST, PROC_CAMERA_FIRST, baseGainCommands, groupCommands, namedGroupCommands, litGroupCommands, panelCommands, GROUP_NAME_MAX, type Command, type CyanViewRcpConnectionDefinition } from './config.js';
 import { ControlSelection, everyControllerMutations, numberedCameras, type SelectionMutation } from './selection.js';
 import { RcpSession, type CyanViewCameraTarget, type CyanViewCameraParameterStep } from './rcp-session.js';
 import type { PanelTopics, PanelWrite } from '../panel-settings/model.js';
@@ -561,6 +561,8 @@ export class CameraControl {
         const connected = session;
         const nd = ndCommands.includes(command) ? this.ndPlan(command, captured) : null;
         if (nd) captured = nd.captured;
+        const priority = priorityCommands.includes(command) ? this.priorityPlan(command, captured) : null;
+        if (priority) captured = priority.captured;
         if (baseGainCommands.includes(command))
           captured = this.leaveOut(captured, observation => observation.baseGain === null, 'No base gain on this camera', 'No checked camera on this controller reports a base gain');
         // White Balance: a press asks HubDash for the values; the dialog's Send comes back with them under `prompt`.
@@ -604,6 +606,16 @@ export class CameraControl {
                 return await this.ndReported(connected, target, nd.clear, execution.signal)
                   ? { target: row.id, outcome: 'success', evidence: 'confirmed', message: wanted }
                   : { target: row.id, outcome: 'failure', evidence: 'unconfirmed', message: `The camera hasn’t reported ${wanted}` };
+              } else if (priority) {
+                // On puts the camera first and the post processor in use; Off puts the post processor first. The other
+                // bits stay as the camera has them.
+                const now = target.observation.procPriority ?? 0;
+                const value = priority.cameraFirst ? now & ~(PROC_CAMERA_FIRST | PROC_USE_POST) : now | PROC_CAMERA_FIRST;
+                const wanted = priority.cameraFirst ? 'Camera priority' : 'Post processor priority';
+                await this.recording.deliver(() => connected.setProcPriority(target, value, execution.signal), execution.signal);
+                return await this.priorityReported(connected, target, value, execution.signal)
+                  ? { target: row.id, outcome: 'success', evidence: 'confirmed', message: wanted }
+                  : { target: row.id, outcome: 'failure', evidence: 'unconfirmed', message: `The camera hasn’t reported ${wanted.toLowerCase()}` };
               } else {
                 await this.recording.deliver(() => steps[command]
                   ? connected.stepCameraParameter(target, steps[command]!, execution.signal)
@@ -635,6 +647,17 @@ export class CameraControl {
     const known = left.flatMap(item => item.target?.observation.online === true && item.target.observation.ndClear !== null ? [item.target.observation.ndClear] : []);
     const clear = command === 'nd-out-enabled-cameras' || (command === 'nd-toggle-enabled-cameras' && known.length > 0 && known.every(value => !value));
     return { captured: left, clear };
+  }
+  /**
+   * Which cameras a Camera Priority press goes to, and which way. A connected camera that has never reported its
+   * priority is left out. The toggle puts the post processor first on every camera when all of them have the camera
+   * first, and otherwise the camera, so one press brings them all the same way.
+   */
+  private priorityPlan<T extends { row: RecordValue; target?: CyanViewCameraTarget }>(command: Command, captured: readonly T[]) {
+    const left = this.leaveOut(captured, observation => observation.procPriority === null, 'No post processor priority on this camera', 'No checked camera on this controller reports a post processor priority');
+    const known = left.flatMap(item => item.target?.observation.online === true && item.target.observation.procPriority !== null ? [(item.target.observation.procPriority & PROC_CAMERA_FIRST) === 0] : []);
+    const cameraFirst = command === 'cam-priority-on-enabled-cameras' || (command === 'cam-priority-toggle-enabled-cameras' && !(known.length > 0 && known.every(Boolean)));
+    return { captured: left, cameraFirst };
   }
   /**
    * Leaves out the connected cameras that lack what a press needs, so a rig of mixed cameras can be pressed together,
@@ -755,6 +778,14 @@ export class CameraControl {
     const deadline = Date.now() + (this.options.ndConfirmMs ?? ND_CONFIRM_MS);
     for (;;) {
       if (session.observeTarget(target).ndClear === clear) return true;
+      if (Date.now() >= deadline) return false;
+      await delay(20, undefined, { signal });
+    }
+  }
+  private async priorityReported(session: RcpSession, target: CyanViewCameraTarget, value: number, signal: AbortSignal) {
+    const deadline = Date.now() + (this.options.ndConfirmMs ?? ND_CONFIRM_MS);
+    for (;;) {
+      if (session.observeTarget(target).procPriority === value) return true;
       if (Date.now() >= deadline) return false;
       await delay(20, undefined, { signal });
     }
@@ -951,6 +982,20 @@ export class CameraControl {
           all = states.length > 0 && states.every(clear => clear === false);
           some = !all && states.some(clear => clear === false);
         }
+        if (priorityCommands.includes(command)) {
+          // Only checked cameras that report a priority count. One that is offline, or not reported yet, leaves the key unknown.
+          const states = rows.filter(row => selected.enabled[row.id]).flatMap(row => {
+            try {
+              const observation = session.captureCamera(Number(row.number)).observation;
+              if (observation.online === true && observation.procPriority === null) return [];
+              return [this.appliedRow(row) && observation.online === true && observation.procPriority !== null ? (observation.procPriority & PROC_CAMERA_FIRST) === 0 : null];
+            } catch { return [null]; }
+          });
+          if (states.length && states.every(value => value !== null))
+            active = states.every(first => first === (command !== 'cam-priority-off-enabled-cameras'));
+          all = states.length > 0 && states.every(first => first === true);
+          some = !all && states.some(first => first === true);
+        }
         if (baseGainCommands.includes(command)) {
           // Only checked cameras reporting Low or High count. One that is offline leaves the key unknown.
           const wanted = command === 'base-gain-up-enabled-cameras' ? 'high' : 'low';
@@ -983,6 +1028,7 @@ export class CameraControl {
       };
       for (const action of ['roll-enabled-cameras', 'stop-enabled-cameras', 'roll-toggle-enabled-cameras']) own[action] = [all && 'all-rolling', some && 'some-rolling'];
       for (const action of ndCommands) own[action] = [all && 'nd-in', some && 'some-nd-in'];
+      for (const action of priorityCommands) own[action] = [all && 'camera-priority', some && 'some-camera-priority'];
       own['base-gain-up-enabled-cameras'] = [all && 'base-high', some && 'base-mixed'];
       own['base-gain-down-enabled-cameras'] = [all && 'base-low', some && 'base-mixed'];
       const path = cameraCommands.includes(command) && connection !== null ? [connectionTrigger[connection]] : [];

@@ -335,6 +335,15 @@ export function createBroker(options: { onlyHubble?: boolean; model?: BrokerMode
             }
             continue;
           }
+          // A camera takes its post processor priority as a number and reports it, as CamHead.Tally does.
+          if (topic.endsWith("/action/set/proc_priority")) {
+            if (controls.ndFeedback && /^\d{1,3}$/u.test(value)) {
+              const report = () => send(topic.replace("/action/set/", "/status/volatile/"), value);
+              if (controls.feedbackDelay) timers.push(setTimeout(report, controls.feedbackDelay));
+              else report();
+            }
+            continue;
+          }
           if (topic.endsWith("/action/set/nd_filter_clear")) {
             if (controls.ndFeedback && ["0", "1"].includes(value)) {
               const report = () => send(topic.replace("/action/set/", "/status/volatile/"), value);

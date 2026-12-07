@@ -535,7 +535,7 @@ test('Action choices separate RCP camera selection from Cyanview and retain exis
     assert.deepEqual([...new Set(page.choices.map(choice=>choice.group))],['RCP set active camera','RCP group','Cyanview']);
     assert.deepEqual(page.choices.filter(choice=>choice.group==='RCP set active camera').map(choice=>choice.id),['select-camera']);
     assert.deepEqual(page.choices.filter(choice=>choice.group==='RCP group').map(choice=>[choice.id,choice.label]),[['select-group-all','Select group All'],['select-group','Select group Custom'],['deselect-group','Deselect group'],['toggle-group','Toggle group']]);
-    assert.equal(page.choices.filter(choice=>choice.group==='Cyanview').length,18);
+    assert.equal(page.choices.filter(choice=>choice.group==='Cyanview').length,21);
     const actionField=matrix.fields.find(field=>field.id==='actionType')!;
     for(const choice of page.choices)assert.equal(parseModuleMatrixValue(actionField,choice.id),choice.id);
     assert.equal((await query('rcp')).choices[0]?.id,'select-camera');
@@ -1919,6 +1919,99 @@ test('ND rows light ND in when every checked camera with ND has it in, Some ND i
   } finally { await s.close(); }
 });
 
+test('Camera Priority On, Off and the toggle set each checked camera’s proc_priority as the panel does, and wait for its report', async () => {
+  const s = await fleet();
+  try {
+    const network = s.networks[0]!;
+    await s.run('toggle-camera-enabled', 0, 1);
+    await s.run('toggle-camera-enabled', 0, 2);
+    await eventually(() => s.sessions[0]?.snapshot().phase === 'ready');
+    const none = await s.run('cam-priority-on-enabled-cameras');
+    assert.equal(none.status, 'failure');
+    assert.match(String(object(none).message), /No checked camera on this controller reports a post processor priority/);
+    assert.equal(network.commands.length, 0, 'A camera that never reported its priority is sent none');
+    // What every camera on RCP 76-108 reported (Dec 7 2026): 4, the post processor first.
+    network.send('unit/a/camhead/status/volatile/proc_priority', '4', true);
+    await eventually(() => s.sessions[0]!.cameraObservations().some(camera => camera.address === 'unit/a' && camera.procPriority === 4));
+    const sent = () => network.commands.map(command => [command.topic, command.value]);
+    const press = async (command: string, value: string) => {
+      const before = network.commands.length, result = await s.run(command);
+      assert.equal(result.status, 'success', JSON.stringify(result));
+      assert.equal(object(object(result).evidence).kind, 'state-confirmed', 'The camera reported the priority the press asked for');
+      assert.deepEqual(sent().slice(before), [['unit/a/camhead/action/set/proc_priority', value]], `${command} sends ${value} to camera 1 only`);
+    };
+    await press('cam-priority-on-enabled-cameras', '0');
+    await press('cam-priority-toggle-enabled-cameras', '4');
+    await press('cam-priority-toggle-enabled-cameras', '0');
+    await press('cam-priority-off-enabled-cameras', '4');
+    // On puts the post processor in use too, and keeps bit 0 as the camera has it.
+    network.send('unit/a/camhead/status/volatile/proc_priority', '7', true);
+    await eventually(() => s.sessions[0]!.cameraObservations().some(camera => camera.address === 'unit/a' && camera.procPriority === 7));
+    await press('cam-priority-on-enabled-cameras', '1');
+    await press('cam-priority-off-enabled-cameras', '5');
+    assert.ok(network.commands.every(command => command.header === 0x32), 'QoS 1, never retained');
+    const { cameras } = await s.state();
+    const [wide, tight] = s.plan.cameras.filter(row => row.device === s.ids[0]);
+    assert.equal(cameras[wide!.id]!.message, 'Post processor priority');
+    assert.equal(cameras[tight!.id]!.message, 'No post processor priority on this camera');
+    // A toggle brings mixed cameras the same way: camera first, unless every one already is.
+    network.send('unit/a/camhead/status/volatile/proc_priority', '0', true);
+    network.send('unit/b/camhead/status/persist/proc_priority', '4', true);
+    await eventually(() => s.sessions[0]!.cameraObservations().some(camera => camera.address === 'unit/b' && camera.procPriority === 4));
+    const before = network.commands.length;
+    assert.equal((await s.run('cam-priority-toggle-enabled-cameras')).status, 'success');
+    assert.deepEqual(sent().slice(before).sort(), [['unit/a/camhead/action/set/proc_priority', '0'], ['unit/b/camhead/action/set/proc_priority', '0']]);
+  } finally { await s.close(); }
+});
+
+test('a Camera Priority press the camera never reports back fails as unconfirmed', async () => {
+  const s = await fleet({ ndConfirmMs: 150 });
+  try {
+    const network = s.networks[0]!;
+    network.controls.ndFeedback = false;
+    await s.run('toggle-camera-enabled', 0, 1);
+    await eventually(() => s.sessions[0]?.snapshot().phase === 'ready');
+    network.send('unit/a/camhead/status/persist/proc_priority', '4', true);
+    await eventually(() => s.sessions[0]?.cameraObservations().some(camera => camera.address === 'unit/a' && camera.procPriority === 4) === true);
+    const silent = await s.run('cam-priority-on-enabled-cameras');
+    assert.equal(silent.status, 'failure');
+    assert.equal(object(silent).category, 'timeout');
+    assert.match(String(object(silent).message), /hasn’t reported camera priority/);
+    assert.deepEqual(network.commands.map(command => [command.topic, command.value]), [['unit/a/camhead/action/set/proc_priority', '0']]);
+  } finally { await s.close(); }
+});
+
+test('Camera Priority keys light Camera priority when every checked camera has the camera first, Some when only some do', async () => {
+  const lit = matrix.triggers!.filter(trigger => ['camera-priority', 'some-camera-priority'].includes(trigger.id));
+  assert.deepEqual(lit.map(trigger => [trigger.id, trigger.label, trigger.part, trigger.color]), [['camera-priority', 'Camera priority', 'background', '#37A65B'], ['some-camera-priority', 'Some camera priority', 'bar', '#F59E0B']]);
+  for (const trigger of lit) assert.deepEqual(trigger.when, [{ field: 'actionType', values: ['cam-priority-on-enabled-cameras', 'cam-priority-off-enabled-cameras', 'cam-priority-toggle-enabled-cameras'] }]);
+  const s = await fleet();
+  try {
+    const network = s.networks[0]!;
+    const row = (actionType: string) => ({ actionId: `row-${actionType}`, actionColumnId: 'column-one', values: { enabled: true, actionType,
+      'module.controllerId': s.ids[0]!, 'module.feedbackEnabled': true, 'module.feedbackColor': '#333333 | #00FF00' } });
+    const last = () => object(object(s.f.feedback.at(-1)).appearance);
+    await s.run('toggle-camera-enabled', 0, 1);
+    await s.run('toggle-camera-enabled', 0, 2);
+    await s.f.instance.subscribeFeedback!([{ id: 'camera-control', fields: row('cam-priority-toggle-enabled-cameras') }], { signal: s.f.signal });
+    await eventually(() => s.sessions[0]?.snapshot().phase === 'ready');
+    // Camera 2 reports no priority, so camera 1 alone decides. Bit 2 is what counts.
+    network.send('unit/a/camhead/status/volatile/proc_priority', '2');
+    await eventually(() => JSON.stringify(last().triggers) === '["camera-priority"]');
+    network.send('unit/b/camhead/status/volatile/proc_priority', '4');
+    await eventually(() => JSON.stringify(last().triggers) === '["some-camera-priority"]');
+    network.send('unit/b/camhead/status/volatile/proc_priority', '0');
+    await eventually(() => JSON.stringify(last().triggers) === '["camera-priority"]');
+    network.send('unit/a/camhead/status/volatile/proc_priority', '4');
+    network.send('unit/b/camhead/status/volatile/proc_priority', '6');
+    await eventually(() => JSON.stringify(last().triggers) === '[]');
+    // An Off key is on when every camera has the post processor first, for hosts that colour by state.
+    await s.f.instance.subscribeFeedback!([{ id: 'camera-control', fields: row('cam-priority-off-enabled-cameras') }], { signal: s.f.signal });
+    await eventually(() => last().backgroundColor === '#00FF00');
+    assert.equal(network.commands.length, 0, 'Watching sends nothing');
+  } finally { await s.close(); }
+});
+
 test('Base Gain Up and Down work on a camera an RCP reports, and leave out a camera with no base gain', async () => {
   const s = await fleet();
   try {
@@ -2416,7 +2509,7 @@ test('cancelled recording is not replayed and controller removal invalidates nam
 
 test('a command sent without a known state means the old state is not trusted until the camera reports again', async () => {
   const observation = { address: 'unit/a', number: 1, name: 'Wide', online: true, recording: null as boolean | null, recordingLocked: false,
-    recordingSequence: 5, variableNd: false, ndClear: null, wbTemp: null, wbTint: null, baseGain: null, model: 'Sony Venice', recordMode: 'rec-stop' as const, persistentLock: false, volatileLock: false };
+    recordingSequence: 5, variableNd: false, ndClear: null, procPriority: null, wbTemp: null, wbTint: null, baseGain: null, model: 'Sony Venice', recordMode: 'rec-stop' as const, persistentLock: false, volatileLock: false };
   const target = { address: 'unit/a', generation: 1, observation };
   const sent: string[] = [];
   const coordinator = new RecordingCoordinator({ feedbackTimeoutMs: 100 });
@@ -2435,7 +2528,7 @@ test('a command sent without a known state means the old state is not trusted un
 test('after an unclean stop, old state is not trusted: explicit commands still go out, and a toggle waits for a fresh report', async () => {
   const camera = (recordMode: 'rec-stop' | 'toggle') => {
     const observation = { address: 'unit/a', number: 1, name: 'Wide', online: true, recording: false, recordingLocked: false,
-      recordingSequence: 0, variableNd: false, ndClear: null, wbTemp: null, wbTint: null, baseGain: null, model: 'Sony Venice', recordMode, persistentLock: false, volatileLock: false };
+      recordingSequence: 0, variableNd: false, ndClear: null, procPriority: null, wbTemp: null, wbTint: null, baseGain: null, model: 'Sony Venice', recordMode, persistentLock: false, volatileLock: false };
     const sent: string[] = [];
     return { observation, sent, target: { key: 'camera', target: { address: 'unit/a', generation: 1, observation }, session: {
       observeTarget: () => observation,

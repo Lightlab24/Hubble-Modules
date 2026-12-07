@@ -14,6 +14,8 @@ export interface CyanViewCameraObservation {
   readonly variableNd: boolean;
   /** The camera's ND in/out: true when clear (ND out), false when ND is in, null when it has never reported one. */
   readonly ndClear: boolean | null;
+  /** The camera's `proc_priority` (camera or post processor first, post processor used), or null when never reported. */
+  readonly procPriority: number | null;
   /** The colour temperature the camera is set to, in kelvin, or null when it has never reported one. */
   readonly wbTemp: number | null;
   /** The camera's tint as Cyanview reports it (0.99 is +99), or null when it has never reported one. */
@@ -297,6 +299,27 @@ export class RcpSession {
     await this.publishCommand(
       `${target.address}/camhead/action/set/nd_filter_clear`,
       clear ? "1" : "0",
+      signal,
+    );
+  }
+
+  /**
+   * Sets a camera's `proc_priority` number, as the panel's Proc/VP4 › Priority page does when a box is clicked. Only a
+   * camera that reports one is sent one.
+   */
+  async setProcPriority(
+    target: CyanViewCameraTarget,
+    value: number,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const current = this.requireCameraTarget(target);
+    if (current.procPriority === null)
+      throw unavailable("Camera has not reported its post processor priority");
+    if (!Number.isInteger(value) || value < 0 || value > 255)
+      throw new CyanViewRcpConnectionError("cyanview_invalid_request", "Priority must be a whole number from 0 to 255");
+    await this.publishCommand(
+      `${target.address}/camhead/action/set/proc_priority`,
+      String(value),
       signal,
     );
   }
@@ -763,6 +786,7 @@ export class RcpSession {
         recordingSequence: 0,
         variableNd: false,
         ndClear: null,
+        procPriority: null,
         wbTemp: null,
         wbTint: null,
         baseGain: null,
@@ -815,6 +839,11 @@ export class RcpSession {
           ndClear,
           ...(scope === "persist" ? { variableNd: ndClear !== null } : {}),
         };
+      }
+      // Kept under persist and volatile, as the unit's CamHead.Tally service keeps it (firmware 26.11.1rc4).
+      else if ((scope === "persist" || scope === "volatile") && field === "proc_priority") {
+        const value = /^\d{1,3}$/u.test(payload.trim()) ? Number(payload.trim()) : null;
+        next = { ...prior, procPriority: value !== null && value <= 255 ? value : null };
       }
       // The set temperature, not wb_temp_k, which follows the camera's own reading and lags behind a change.
       else if ((scope === "persist" || scope === "volatile") && (field === "wb_temp" || field === "wb_tint")) {
