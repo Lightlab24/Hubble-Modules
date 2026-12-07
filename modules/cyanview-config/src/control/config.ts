@@ -13,7 +13,9 @@ export interface CyanViewRcpConnectionDefinition {
 export const commands = [
   ['select-camera', 'Select camera'],
   // The RCP panel's group, as its Preview menu picks one: it then controls every camera in that group together.
-  ['select-group', 'Select group'],
+  // Custom keeps the id 0.6.15 saved as Select group, with its group's name now in the Camera cell.
+  ['select-group-all', 'Select group All'],
+  ['select-group', 'Select group Custom'],
   ['deselect-group', 'Deselect group'],
   ['toggle-group', 'Toggle group'],
   ['record-camera', 'Record camera (Toggle)'],
@@ -48,9 +50,11 @@ export const localCommands: readonly string[] = ['toggle-camera-enabled', 'enabl
  * that group. Decoded from the panel's firmware (26.11.1rc1, the same key in rc4) and seen on RCP 76-108 when its
  * operator picked group All (Dec 6 2026).
  */
-export const groupCommands: readonly string[] = ['select-group', 'deselect-group', 'toggle-group'];
-/** The group actions that name a group, and light while the panel reports it. */
+export const groupCommands: readonly string[] = ['select-group-all', 'select-group', 'deselect-group', 'toggle-group'];
+/** The group actions whose group's name is typed in the Camera cell, as a camera's number is for a camera key. */
 export const namedGroupCommands: readonly string[] = ['select-group', 'toggle-group'];
+/** The group actions that light while the panel reports their group. */
+export const litGroupCommands: readonly string[] = ['select-group-all', ...namedGroupCommands];
 /** Actions that go to an RCP panel, so only RCPs and Gateways are offered for them. */
 export const panelCommands: readonly string[] = ['select-camera', ...groupCommands];
 export const GROUP_NAME_MAX = 15;
@@ -58,7 +62,7 @@ export const GROUP_NAME_MAX = 15;
 export const ndCommands: readonly string[] = ['nd-in-enabled-cameras', 'nd-out-enabled-cameras', 'nd-toggle-enabled-cameras'];
 /** Step the base gain of every checked camera that reports one: Up to High, Down to Low on a two-base camera. */
 export const baseGainCommands: readonly string[] = ['base-gain-up-enabled-cameras', 'base-gain-down-enabled-cameras'];
-export const feedbackCommands = [...localCommands, 'select-camera', ...namedGroupCommands, 'record-camera', 'roll-enabled-cameras', 'stop-enabled-cameras', 'roll-toggle-enabled-cameras', ...ndCommands, ...baseGainCommands];
+export const feedbackCommands = [...localCommands, 'select-camera', ...litGroupCommands, 'record-camera', 'roll-enabled-cameras', 'stop-enabled-cameras', 'roll-toggle-enabled-cameras', ...ndCommands, ...baseGainCommands];
 export const forActions = (...actions: string[]) => [{ field: 'actionType', values: actions }];
 /** A tap starts these and only a hold this long stops them, so a stray tap can't cut a take. */
 export const holdToStop = { ms: 2000 as const, when: forActions('record-camera') };
@@ -73,8 +77,8 @@ const path = (rio: 'on' | 'off', camera: 'on' | 'off' | 'unknown') =>
  * row only lists and lights its own. Operators change their looks row by row in Hubble.
  */
 export const feedbackTriggers = [
-  // Select group and Toggle group: the RCP reports that group as the one it controls.
-  { id: 'selected', label: 'Selected', part: 'background', color: '#37A65B', when: forActions('select-camera', 'select-group', 'toggle-group') },
+  // Select group All, Custom and Toggle group: the RCP reports that group as the one it controls.
+  { id: 'selected', label: 'Selected', part: 'background', color: '#37A65B', when: forActions('select-camera', ...litGroupCommands) },
   // From the moment a hold sends Stop until the camera reports it has stopped. Above Recording, which stays on until then.
   { id: 'stopping', label: 'Stopping', part: 'background', color: '#37A65B', effect: { kind: 'blink', cycleMs: 400 }, when: forActions('record-camera') },
   { id: 'rolling', label: 'Recording', part: 'background', color: '#E3242B', when: forActions('record-camera') },

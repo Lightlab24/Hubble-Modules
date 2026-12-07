@@ -33,6 +33,8 @@ export default defineModuleManifest({
     'module-prompt-update-v1',
     // The page can be live in several HubDash windows at once, each copy following what the others save (0.1.112).
     'module-page-windows-v1',
+    // A group key's Camera cell holds its group's name, copied rather than continued as a series by a fill (0.6.16).
+    'module-matrix-fill-rules-v1',
   ] },
   capabilities: ['host.documents', 'host.helpers', 'service.page.studio', 'state-feedback'],
   // The id stays sampleData, which saved workspaces already hold.

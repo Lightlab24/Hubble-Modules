@@ -89,7 +89,14 @@ export function createBroker(options: { onlyHubble?: boolean; model?: BrokerMode
     cameraGroups: {} as Record<string, string>,
     // The panel answers `rcp/action/set/group` with `rcp/status/volatile/group`, not retained, as a real panel does.
     groupFeedback: true,
+    // Select camera switches the panel a moment after the command, as an RCP's main loop does, reporting its new camera
+    // and leaving its group (a Cyanview RCP does). `switchOrder` says which of the two it reports first. Off unless asked.
+    panelSwitch: false,
+    switchDelay: 30,
+    switchOrder: "camera-first" as "camera-first" | "group-first",
   };
+  // The panel's group, "" for none.
+  let panelGroup = "";
   let connections = 0;
   let inFlight = 0;
   let maxInFlight = 0;
@@ -276,16 +283,34 @@ export function createBroker(options: { onlyHubble?: boolean; model?: BrokerMode
             const root = model.root();
             const recording = new RegExp(`^${root}/([^/]+)/camhead/action/set/keyboard$`, "u").exec(topic);
             if (recording && ["Rec", "Stop", "RecToggle"].includes(value)) model.record(recording[1]!, value as "Rec" | "Stop" | "RecToggle");
-            else if (topic === `${root}/RCP/rcp/action/set/active_camera_number`) model.select(value);
+            else if (topic === `${root}/RCP/rcp/action/set/active_camera_number`) {
+              // A camera change takes the panel out of its group, as on a Cyanview RCP.
+              const before = model.selected();
+              model.select(value);
+              if (model.selected() !== before && panelGroup !== "") { panelGroup = ""; send(`${root}/RCP/rcp/status/volatile/group`, ""); }
+            }
             // The panel's group is its state, not a setting: it reports it live and keeps no retained copy.
-            else if (topic === `${root}/RCP/rcp/action/set/group`) { if (model.panel() && value.length <= 15) send(`${root}/RCP/rcp/status/volatile/group`, value); }
+            else if (topic === `${root}/RCP/rcp/action/set/group`) { if (model.panel() && value.length <= 15) { panelGroup = value; send(`${root}/RCP/rcp/status/volatile/group`, value); } }
             else {
               const setting = new RegExp(`^${root}/RCP/(rcp|ij)/action/set/([a-z0-9_]+)$`, "u").exec(topic);
               if (setting) model.setPanelSetting?.(setting[1] + "/" + setting[2], value);
             }
             continue;
           }
+          if (topic === `${controls.root}/RCP/rcp/action/set/active_camera_number` && controls.panel && controls.panelSwitch) {
+            const camera = value === "1" ? "a" : value === "2" ? "b" : null;
+            const apply = () => {
+              if (!camera || camera === controls.activeCamera) return;
+              controls.activeCamera = camera;
+              const reportCamera = () => send(`${controls.root}/RCP/rcp/status/volatile/active_camera`, camera);
+              const leaveGroup = () => { if (panelGroup !== "") { panelGroup = ""; send(`${controls.root}/RCP/rcp/status/volatile/group`, ""); } };
+              if (controls.switchOrder === "camera-first") { reportCamera(); leaveGroup(); } else { leaveGroup(); reportCamera(); }
+            };
+            timers.push(setTimeout(apply, controls.switchDelay));
+            continue;
+          }
           if (topic === `${controls.root}/RCP/rcp/action/set/group`) {
+            if (controls.panel && value.length <= 15) panelGroup = value;
             if (controls.panel && controls.groupFeedback && value.length <= 15) {
               const report = () => send(`${controls.root}/RCP/rcp/status/volatile/group`, value);
               if (controls.feedbackDelay) timers.push(setTimeout(report, controls.feedbackDelay));
@@ -348,6 +373,10 @@ export function createBroker(options: { onlyHubble?: boolean; model?: BrokerMode
   return {
     accept,
     refresh,
+    /** The panel's group now, "" for none. */
+    get group() {
+      return panelGroup;
+    },
     resetMaxInFlight() {
       maxInFlight = inFlight;
     },

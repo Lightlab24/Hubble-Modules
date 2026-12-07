@@ -18,10 +18,10 @@ export const matrix = ModuleMatrixSchema.parse({
       rules: [{ when: [{ field: 'actionType', values: [...localCommands] }], set: { required: false } }] },
     { id: 'module.cameraNumber', label: 'Camera', type: 'number', default: null, required: true, integer: true, min: 1, max: 999999,
       formula: true, fill: 'series', width: 240, choiceProvider: 'control-cameras', choiceFields: ['module.cameraNumber'],
-      enabledWhen: [{ field: 'actionType', values: [...cameraCommands] }] },
-    // The group's name as the RCP knows it. The list offers the groups the controller's cameras report, All first.
-    { id: 'module.group', label: 'Group', type: 'text', default: 'All', required: true, formula: true, fill: 'copy', width: 160,
-      choiceProvider: 'control-groups', enabledWhen: [{ field: 'actionType', values: [...namedGroupCommands] }] },
+      enabledWhen: [{ field: 'actionType', values: [...cameraCommands, ...namedGroupCommands] }],
+      // Select group Custom and Toggle group take the group's name here, as the RCP knows it, the way a camera key takes its
+      // camera's number. The list then offers the groups the controller's cameras report, All first.
+      rules: [{ when: [{ field: 'actionType', values: [...namedGroupCommands] }], set: { type: 'text', integer: false, fill: 'copy' } }] },
     { id: 'module.feedbackEnabled', label: 'Feedback', type: 'boolean', default: true, fill: 'copy', width: 130,
       enabledWhen: [{ field: 'actionType', values: feedbackCommands }] },
     // On Hubble with feedback triggers this cell shows and edits the row's trigger looks; older hosts use the colour pair.

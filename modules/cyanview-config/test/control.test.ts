@@ -21,7 +21,7 @@ const eventually = async (predicate: () => boolean, attempts = 200) => {
 /** An RCP and a second controller, a RIO with no panel unless a test asks for another kind. */
 async function fleet({ second = { Serial: 'CY-RIO-1-20', Name: 'RIO' }, secondPanel = false, cameraSettleMs = undefined as number | undefined, selectHoldMs = undefined as number | undefined, ndConfirmMs = undefined as number | undefined, whiteBalanceConfirmMs = undefined as number | undefined,
   // Hubble refuses to watch the saved plan, so every press reads it first. `networkRows` saves the controllers' network rows too.
-  planRecheckMs = undefined as number | undefined, refusePlanWatch = false, networkRows = false } = {}) {
+  planRecheckMs = undefined as number | undefined, refusePlanWatch = false, networkRows = false, groupRestoreWaitMs = undefined as number | undefined, groupSettleMs = undefined as number | undefined } = {}) {
   const a = new FakeController(), b = new FakeController();
   a.config.Product = { Serial: 'CY-RCP-1-10', Name: 'RCP' };
   b.config.Product = { ...second };
@@ -53,7 +53,7 @@ async function fleet({ second = { Serial: 'CY-RIO-1-20', Name: 'RIO' }, secondPa
       if (wait) { const connect = client.connect.bind(client); client.connect = async signal => { await delay(wait); return connect(signal); }; }
       return client;
     },
-    control: { cameraSettleMs, ...(planRecheckMs === undefined ? {} : { planRecheckMs }), ...(selectHoldMs === undefined ? {} : { selectHoldMs }), ...(ndConfirmMs === undefined ? {} : { ndConfirmMs }), ...(whiteBalanceConfirmMs === undefined ? {} : { whiteBalanceConfirmMs }), session: (definition, changed) => {
+    control: { cameraSettleMs, ...(planRecheckMs === undefined ? {} : { planRecheckMs }), ...(selectHoldMs === undefined ? {} : { selectHoldMs }), ...(ndConfirmMs === undefined ? {} : { ndConfirmMs }), ...(whiteBalanceConfirmMs === undefined ? {} : { whiteBalanceConfirmMs }), ...(groupRestoreWaitMs === undefined ? {} : { groupRestoreWaitMs }), ...(groupSettleMs === undefined ? {} : { groupSettleMs }), session: (definition, changed) => {
       const network = networks[definition.serial === a.config.Product.Serial ? 0 : 1]!;
       const session = new RcpSession({ ...definition, requestTimeoutMs: 350 }, changed, true,
         () => createConnection({ host: '127.0.0.1', port: network.port }));
@@ -534,16 +534,16 @@ test('Action choices separate RCP camera selection from Cyanview and retain exis
     const page=await query();
     assert.deepEqual([...new Set(page.choices.map(choice=>choice.group))],['RCP set active camera','RCP group','Cyanview']);
     assert.deepEqual(page.choices.filter(choice=>choice.group==='RCP set active camera').map(choice=>choice.id),['select-camera']);
-    assert.deepEqual(page.choices.filter(choice=>choice.group==='RCP group').map(choice=>choice.id),['select-group','deselect-group','toggle-group']);
+    assert.deepEqual(page.choices.filter(choice=>choice.group==='RCP group').map(choice=>[choice.id,choice.label]),[['select-group-all','Select group All'],['select-group','Select group Custom'],['deselect-group','Deselect group'],['toggle-group','Toggle group']]);
     assert.equal(page.choices.filter(choice=>choice.group==='Cyanview').length,18);
     const actionField=matrix.fields.find(field=>field.id==='actionType')!;
     for(const choice of page.choices)assert.equal(parseModuleMatrixValue(actionField,choice.id),choice.id);
     assert.equal((await query('rcp')).choices[0]?.id,'select-camera');
-    assert.deepEqual((await query('rcp')).choices.map(choice=>choice.id),['select-camera','select-group','deselect-group','toggle-group']);
-    assert.deepEqual((await query('group')).choices.map(choice=>choice.id),['select-group','deselect-group','toggle-group']);
+    assert.deepEqual((await query('rcp')).choices.map(choice=>choice.id),['select-camera','select-group-all','select-group','deselect-group','toggle-group']);
+    assert.deepEqual((await query('group')).choices.map(choice=>choice.id),['select-group-all','select-group','deselect-group','toggle-group']);
     assert.equal((await query('',null,1)).nextCursor,'1');
     assert.equal((await query('','1',1)).choices[0]?.group,'RCP group');
-    assert.equal((await query('','4',1)).choices[0]?.group,'Cyanview');
+    assert.equal((await query('','5',1)).choices[0]?.group,'Cyanview');
     assert.equal(f.records.size,0);
     assert.deepEqual((await f.instance.choices!('control-actions')).map(choice=>choice.group),page.choices.map(choice=>choice.group));
   } finally { await f.instance.dispose(); }
@@ -2144,16 +2144,16 @@ test('Select camera lights as soon as the controller acknowledges, and the RCP r
   } finally { await s.close(); }
 });
 
-test('Select group sends the group to the RCP panel, lights while the panel reports it, and Deselect group leaves it', async () => {
+test('Select group Custom sends the Camera cell’s group to the RCP panel, lights while the panel reports it, and Deselect group leaves it', async () => {
   const s = await fleet({ selectHoldMs: 300 });
   try {
     const fields = { actionId: 'row-group', actionColumnId: 'column-one', values: { enabled: true, actionType: 'select-group',
-      'module.controllerId': s.ids[0]!, 'module.group': 'All', 'module.feedbackEnabled': true, 'module.feedbackColor': '#333333 | #00FF00' } };
+      'module.controllerId': s.ids[0]!, 'module.cameraNumber': 'All', 'module.feedbackEnabled': true, 'module.feedbackColor': '#333333 | #00FF00' } };
     const latest = () => object(s.f.feedback.filter(item => object(object(item).fields).actionId === 'row-group').at(-1));
     const triggers = () => object(latest().appearance).triggers as string[] | null;
     const sent = () => s.networks[0]!.commands.filter(command => command.topic.endsWith('/group')).map(command => [command.topic, command.value]);
     const matrixPress = (actionType: string, group?: string) => s.f.instance.execute('camera-control', { values: { enabled: true, actionType,
-      'module.controllerId': s.ids[0]!, ...(group === undefined ? {} : { 'module.group': group }) } }, s.f.execution());
+      'module.controllerId': s.ids[0]!, ...(group === undefined ? {} : { 'module.cameraNumber': group }) } }, s.f.execution());
     await s.f.instance.subscribeFeedback!([{ id: 'camera-control', fields }], { signal: s.f.signal });
     await eventually(() => s.sessions[0]?.snapshot().phase === 'ready');
     // The panel doesn't retain its group, so until it reports one the key can't say.
@@ -2186,6 +2186,17 @@ test('Select group sends the group to the RCP panel, lights while the panel repo
     // The Advanced action names its group in its own field.
     assert.equal((await s.f.instance.execute('select-group', { controllerId: s.ids[0]!, group: '1' }, s.f.execution())).status, 'success');
     assert.deepEqual(sent().at(-1), ['unit/RCP/rcp/action/set/group', '1']);
+    // A group named by a number, typed in the Camera cell, is that number's text.
+    assert.equal((await matrixPress('select-group', 2 as unknown as string)).status, 'success');
+    assert.deepEqual(sent().at(-1), ['unit/RCP/rcp/action/set/group', '2']);
+    // Select group All needs no name.
+    assert.equal((await matrixPress('select-group-all')).status, 'success');
+    assert.deepEqual(sent().at(-1), ['unit/RCP/rcp/action/set/group', 'All']);
+    // A key set up on 0.6.15 kept its group in a Group cell, which still works.
+    assert.equal((await s.f.instance.execute('camera-control', { values: { enabled: true, actionType: 'select-group', 'module.controllerId': s.ids[0]!, 'module.cameraNumber': null, 'module.group': '1' } }, s.f.execution())).status, 'success');
+    assert.deepEqual(sent().at(-1), ['unit/RCP/rcp/action/set/group', '1']);
+    // The Camera cell shows the group, not a camera of that number.
+    await eventually(() => object(object(latest().appearance).cells)['module.cameraNumber']?.label === 'Group All');
 
     // The panel keeps 15 characters, so a longer name, or none, is refused and nothing goes.
     const before = s.networks[0]!.commands.length;
@@ -2203,12 +2214,12 @@ test('Toggle group selects the group, deselects it once the panel is in it, and 
   const s = await fleet({ selectHoldMs: 300 });
   try {
     const fields = { actionId: 'row-toggle', actionColumnId: 'column-one', values: { enabled: true, actionType: 'toggle-group',
-      'module.controllerId': s.ids[0]!, 'module.group': 'All', 'module.feedbackEnabled': true, 'module.feedbackColor': '#333333 | #00FF00' } };
+      'module.controllerId': s.ids[0]!, 'module.cameraNumber': 'All', 'module.feedbackEnabled': true, 'module.feedbackColor': '#333333 | #00FF00' } };
     const latest = () => object(s.f.feedback.filter(item => object(object(item).fields).actionId === 'row-toggle').at(-1));
     const triggers = () => object(latest().appearance).triggers as string[] | null;
     const sent = () => s.networks[0]!.commands.filter(command => command.topic.endsWith('/group')).map(command => command.value);
     const toggle = (group = 'All') => s.f.instance.execute('camera-control', { values: { enabled: true, actionType: 'toggle-group',
-      'module.controllerId': s.ids[0]!, 'module.group': group } }, s.f.execution());
+      'module.controllerId': s.ids[0]!, 'module.cameraNumber': group } }, s.f.execution());
     await s.f.instance.subscribeFeedback!([{ id: 'camera-control', fields }], { signal: s.f.signal });
     await eventually(() => s.sessions[0]?.snapshot().phase === 'ready');
     // The panel hasn't said which group it is in, so the first press selects.
@@ -2238,30 +2249,121 @@ test('Toggle group selects the group, deselects it once the panel is in it, and 
   } finally { await s.close(); }
 });
 
+for (const switchOrder of ['camera-first', 'group-first'] as const)
+  test(`Select camera keeps the RCP in its group: the group goes back once the panel has switched (${switchOrder})`, async () => {
+    const s = await fleet({ selectHoldMs: 300, groupRestoreWaitMs: 800, groupSettleMs: 40 });
+    try {
+      const network = s.networks[0]!;
+      // As a Cyanview RCP does: a camera change lands a moment after the command and takes the panel out of its group.
+      Object.assign(network.controls, { panelSwitch: true, switchDelay: 30, switchOrder });
+      const fields = { actionId: 'row-all', actionColumnId: 'column-one', values: { enabled: true, actionType: 'select-group-all',
+        'module.controllerId': s.ids[0]!, 'module.feedbackEnabled': true, 'module.feedbackColor': '#333333 | #00FF00' } };
+      const keyFeedback = () => s.f.feedback.filter(item => object(object(item).fields).actionId === 'row-all');
+      const lit = (item: unknown) => ((object(object(item).appearance).triggers as string[] | null) ?? []).includes('selected');
+      const groupSends = () => network.commands.filter(command => command.topic === 'unit/RCP/rcp/action/set/group').map(command => command.value);
+      const press = (actionType: string, extra: Record<string, unknown> = {}) => s.f.instance.execute('camera-control', { values: { enabled: true, actionType,
+        'module.controllerId': s.ids[0]!, ...extra } }, s.f.execution());
+      await s.f.instance.subscribeFeedback!([{ id: 'camera-control', fields }], { signal: s.f.signal });
+      await eventually(() => s.sessions[0]?.snapshot().phase === 'ready');
+
+      assert.equal((await press('select-group-all')).status, 'success');
+      await eventually(() => network.group === 'All' && s.sessions[0]!.snapshot().activeGroup === 'All');
+      const from = keyFeedback().length;
+      // Select camera 2: the panel switches, leaves group All, and Hubble puts it back.
+      assert.equal((await press('select-camera', { 'module.cameraNumber': 2 })).status, 'success');
+      await eventually(() => groupSends().length === 2 && network.group === 'All' && s.sessions[0]!.snapshot().activeGroup === 'All', 400);
+      assert.equal(network.controls.activeCamera, 'b');
+      const order = network.commands.map(command => command.topic.split('/').at(-1));
+      assert.deepEqual(order.slice(-2), ['active_camera_number', 'group'], 'The group goes after the camera');
+      await delay(120);
+      assert.equal(network.group, 'All', 'The group sent after the switch stays');
+      assert.ok(keyFeedback().slice(from).every(lit), 'The Select group All key stays lit while the panel switches');
+
+      // The camera already selected changes nothing on the panel, so the group isn't sent again.
+      assert.equal((await press('select-camera', { 'module.cameraNumber': 2 })).status, 'success');
+      await delay(150);
+      assert.equal(groupSends().length, 2);
+
+      // A custom group stays only for a camera in it: camera 1 is in group 1, camera 2 isn't.
+      network.send('unit/a/camhead/status/volatile/groups', 'All,1');
+      network.send('unit/b/camhead/status/volatile/groups', 'All');
+      await eventually(() => s.sessions[0]!.cameraGroupsOf('unit/b')?.length === 1);
+      assert.equal((await press('select-group', { 'module.cameraNumber': '1' })).status, 'success');
+      await eventually(() => network.group === '1' && s.sessions[0]!.snapshot().activeGroup === '1');
+      assert.equal((await press('select-camera', { 'module.cameraNumber': 1 })).status, 'success');
+      await eventually(() => groupSends().at(-1) === '1' && groupSends().length === 4 && network.group === '1' && network.controls.activeCamera === 'a', 400);
+      assert.equal((await press('select-camera', { 'module.cameraNumber': 2 })).status, 'success');
+      await eventually(() => network.controls.activeCamera === 'b' && network.group === '');
+      await delay(150);
+      assert.equal(groupSends().length, 4, 'Camera 2 isn’t in group 1, so the panel leaves it, as Cyanview does');
+
+      // After Deselect group, Select camera leaves the panel out of any group.
+      assert.equal((await press('select-group-all')).status, 'success');
+      assert.equal((await press('deselect-group')).status, 'success');
+      await eventually(() => network.group === '' && s.sessions[0]!.snapshot().activeGroup === '');
+      const sends = groupSends().length;
+      assert.equal((await press('select-camera', { 'module.cameraNumber': 1 })).status, 'success');
+      await eventually(() => network.controls.activeCamera === 'a');
+      await delay(150);
+      assert.equal(groupSends().length, sends);
+    } finally { await s.close(); }
+  });
+
+test('a group press made while Select camera is putting the group back wins', async () => {
+  const s = await fleet({ selectHoldMs: 300, groupRestoreWaitMs: 800, groupSettleMs: 40 });
+  try {
+    const network = s.networks[0]!;
+    Object.assign(network.controls, { panelSwitch: true, switchDelay: 60 });
+    const press = (actionType: string, extra: Record<string, unknown> = {}) => s.f.instance.execute('camera-control', { values: { enabled: true, actionType,
+      'module.controllerId': s.ids[0]!, ...extra } }, s.f.execution());
+    await eventually(() => s.sessions[0]?.snapshot().phase === 'ready');
+    assert.equal((await press('select-group-all')).status, 'success');
+    await eventually(() => network.group === 'All');
+    // Deselect group lands before the panel has switched: the group must not come back after it.
+    assert.equal((await press('select-camera', { 'module.cameraNumber': 2 })).status, 'success');
+    assert.equal((await press('deselect-group')).status, 'success');
+    await delay(400);
+    assert.equal(network.group, '');
+    assert.deepEqual(network.commands.filter(command => command.topic.endsWith('/group')).map(command => command.value), ['All', '']);
+  } finally { await s.close(); }
+});
+
 test('the group actions need an RCP panel, and only RCPs and Gateways are offered for them', async () => {
   const s = await fleet();
   try {
     await eventually(() => s.sessions.length === 2 && s.sessions.every(session => session.snapshot().phase === 'ready'));
-    for (const command of ['select-group', 'deselect-group', 'toggle-group']) {
+    for (const command of ['select-group-all', 'select-group', 'deselect-group', 'toggle-group']) {
       const result = await s.f.instance.execute(command, { controllerId: s.ids[1]!, group: 'All' }, s.f.execution());
       assert.equal(result.status, 'failure', command);
       assert.match(String((result as { message?: string }).message), /needs an RCP or Gateway/);
     }
     assert.equal(s.networks[1]!.commands.length, 0);
     const query = (provider: string, draft = {}) => s.f.instance.discoverChoices!({ version: 2, provider, draft, search: '', cursor: null, limit: 128, requestRevision: 1 }, { signal: s.f.signal });
-    for (const actionType of ['select-group', 'deselect-group', 'toggle-group'])
+    for (const actionType of ['select-group-all', 'select-group', 'deselect-group', 'toggle-group'])
       assert.deepEqual((await query('control-controllers', { actionType })).choices.map(choice => choice.id), [MASTER_RCP, s.ids[0]], `${actionType}: the RCP, not the RIO`);
     for (const id of ['select-group', 'toggle-group']) {
       const advanced = manifest.actions.find(action => action.id === id)!;
       assert.equal((advanced.fields.find(field => field.id === 'controllerId') as { choiceProvider?: string }).choiceProvider, 'control-rcps', id);
       assert.equal(advanced.fields.find(field => field.id === 'group')!.default, 'All', id);
     }
-    // A panel is in one group at most, so Deselect group needs no name.
-    assert.equal(manifest.actions.find(action => action.id === 'deselect-group')!.fields.some(field => field.id === 'group'), false);
-    const group = matrix.fields.find(field => field.id === 'module.group')!;
-    assert.equal(group.default, 'All');
-    for (const actionType of ['select-group', 'toggle-group']) assert.equal(moduleMatrixMatches(group.enabledWhen!, { actionType }), true, actionType);
-    for (const actionType of ['deselect-group', 'select-camera', 'record-camera']) assert.equal(moduleMatrixMatches(group.enabledWhen!, { actionType }), false, actionType);
+    // Select group All names its group, and a panel is in one group at most, so Deselect group needs no name either.
+    for (const id of ['select-group-all', 'deselect-group']) assert.equal(manifest.actions.find(action => action.id === id)!.fields.some(field => field.id === 'group'), false, id);
+    // Select group Custom and Toggle group take the group's name in the Camera cell, as text; camera keys keep a number there.
+    assert.equal(matrix.fields.some(field => field.id === 'module.group'), false, 'No separate Group column');
+    const camera = matrix.fields.find(field => field.id === 'module.cameraNumber')!;
+    for (const actionType of ['select-group', 'toggle-group']) {
+      assert.equal(moduleMatrixMatches(camera.enabledWhen!, { actionType }), true, actionType);
+      const resolved = resolveModuleMatrixField(camera, { actionType });
+      assert.equal(resolved.type, 'text', actionType);
+      assert.equal(resolved.fill, 'copy', actionType);
+      assert.equal(parseModuleMatrixValue(resolved, 'Wide'), 'Wide');
+      assert.equal(parseModuleMatrixValue(resolved, '1'), '1');
+    }
+    for (const actionType of ['select-group-all', 'deselect-group']) assert.equal(moduleMatrixMatches(camera.enabledWhen!, { actionType }), false, actionType);
+    const cameraKey = resolveModuleMatrixField(camera, { actionType: 'select-camera' });
+    assert.equal(cameraKey.type, 'number');
+    assert.equal(cameraKey.fill, 'series');
+    assert.throws(() => parseModuleMatrixValue(cameraKey, 'Wide'));
   } finally { await s.close(); }
 });
 
@@ -2284,6 +2386,15 @@ test('the Group list offers the groups the controller’s cameras report, All fi
     assert.ok(after.revision.length <= 160);
     assert.deepEqual((await query(s.ids[1]!)).choices.map(choice => choice.id), ['All'], 'Each controller has its own list');
     assert.deepEqual((await query('')).choices.map(choice => choice.id), ['All'], 'No controller named: All alone');
+    // A group key's Camera list is the same list, and a pick fills the Camera cell with the group's name.
+    for (const actionType of ['select-group', 'toggle-group']) {
+      const cameraList = await s.f.instance.discoverChoices!({ version: 2, provider: 'control-cameras', draft: { actionType, 'module.controllerId': s.ids[0]! },
+        search: '', cursor: null, limit: 128, requestRevision: 1 }, { signal: s.f.signal });
+      assert.deepEqual(cameraList.choices.map(choice => [choice.id, choice.values?.['module.cameraNumber']]), [['All', 'All'], ['1', '1']], actionType);
+    }
+    const cameraKeys = await s.f.instance.discoverChoices!({ version: 2, provider: 'control-cameras', draft: { actionType: 'select-camera', 'module.controllerId': s.ids[0]! },
+      search: '', cursor: null, limit: 128, requestRevision: 1 }, { signal: s.f.signal });
+    assert.deepEqual(cameraKeys.choices.map(choice => choice.values?.['module.cameraNumber']), [1, 2], 'A camera key still lists cameras');
     assert.equal(s.networks.flatMap(network => network.commands).length, 0, 'Listing groups sends nothing');
   } finally { await s.close(); }
 });

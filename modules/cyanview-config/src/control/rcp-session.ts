@@ -364,6 +364,11 @@ export class RcpSession {
     await this.publishCommand(`${panel}/rcp/action/set/group`, group, signal);
   }
 
+  /** A camera's groups as it reports them, by its address (`<root>/<camera>`), or null when it hasn't reported any. */
+  cameraGroupsOf(address: string): readonly string[] | null {
+    return this.#cameraGroups.get(address) ?? null;
+  }
+
   /** The groups this controller's numbered cameras report, with how many cameras are in each, in the order first seen. */
   cameraGroups(): ReadonlyMap<string, number> {
     const root = this.cameraRoot();
