@@ -66,7 +66,7 @@ function invoke(
 }
 serveModuleHelper({
   methods: Object.fromEntries(
-    ["discover", "status", "run", "resume", "cancel", "clipLayers", "selectClipLayer"].map((method) => [
+    ["discover", "status", "run", "resume", "cancel", "clipLayers", "nodeStates", "selectClipLayer"].map((method) => [
       method,
       (value: unknown, signal: AbortSignal) => invoke(method, value, signal),
     ]),

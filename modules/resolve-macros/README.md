@@ -5,7 +5,7 @@ Resolve is a Hubble workspace module for building named, ordered DaVinci Resolve
 ## Install and bind a button
 
 1. On the service Mac, open DaVinci Resolve Studio. Under **Preferences → System → General**, set **External scripting using** to **Local**. Open the project and timeline you want to control.
-2. To update an enabled copy, unzip the release and run **Install-Resolve.command** on the service Mac with your workspace active. For a first installation, choose **Add module → Import a module file** in Hubble, select **lightlab-resolve-1.2.10.hubble-module**, then enable **Resolve** for your workspace.
+2. To update an enabled copy, unzip the release and run **Install-Resolve.command** on the service Mac with your workspace active. For a first installation, choose **Add module → Import a module file** in Hubble, select **lightlab-resolve-1.2.11.hubble-module**, then enable **Resolve** for your workspace.
 3. Open **Resolve** in Hubble. The lamp at the top right shows the project, timeline and playhead clip, and updates by itself.
 4. Press **+** beside **Macros**, type a name, and choose **Add step**. Every edit is saved as you make it; **Saved** beside the name says so.
 5. In the Button Matrix, add a **Resolve** action column and choose the macro in a button's row. A binding stores the macro's permanent ID, so it follows renames.
@@ -50,11 +50,17 @@ Settings are written in this order: resolution, color science, added settings in
 
 The **Macro** list offers only the macros saved on the Resolve page. A row with no macro chosen is not flagged, and pressing it runs nothing.
 
+A key whose macro has **Switch node** steps shows the node as Resolve has it. It lights while the node is in the state its step sets: On for **On** and **Toggle**, Off for **Off**. So a Toggle key is lit while its node is On, and a pair of On and Off keys for one node light one at a time. With several Switch node steps the key lights only when every node is in its step's state, and when two steps switch the same node the last one decides. Other steps in the macro don't count. The cell keeps the macro's name.
+
+Hubble reads those nodes every 1.5 seconds while such a key is in the Button Matrix, finding each node the way a run does, and the reading changes nothing in Resolve. A press shows the new state as soon as the run ends, and other keys on the same node follow straight away. The key shows unavailable while Resolve, its project or timeline, or the node can't be read, for example when no layer of the playhead clip has the node, or while a run of that macro is paused. A macro with no Switch node step lights after a run that completed, as before.
+
+Resolve 21.2 and later report the node as it is, including a switch made by hand in Resolve. Resolve 21.1.x can switch a node but not read it, so there the key shows the state Hubble last switched the node to, and is unavailable until Hubble has switched it once. A switch made by hand in 21.1.x doesn't show, and the next Toggle press still goes by what Hubble set.
+
 Before 1.2.10 the list also offered **Clip - IDT** and **Clip - ADJ**, which show that clip layer on Resolve's Color page. A button saved with one of them still does that and lights while the layer is showing. It needs Accessibility allowed for Hubble on the service Mac and the Color page's Nodes panel open.
 
 ## Run behavior
 
-- Resolve 21.2 supplies the node’s actual enabled state, including manual changes. On 21.1.x the module follows Node Switch’s convention. The first toggle requests Off and future presses invert the last successfully requested state. An explicit On or Off synchronizes that history. History is scoped to the actual graph and labelled node.
+- Resolve 21.2 supplies the node’s actual enabled state, including manual changes. On 21.1.x the module follows Node Switch’s convention. The first toggle requests Off and future presses invert the last successfully requested state. An explicit On or Off, or **Apply LUT to node** with Node on, synchronizes that history. History is scoped to the actual graph and labelled node.
 - An active timeline override first enables its **custom settings**. Project defaults affect timelines that inherit them. Resolve’s active color mode determines which settings it accepts. Use separate ordered steps for prerequisites such as custom RCM or separate gamut and gamma. The module reads settings back and attempts to restore a partially accepted settings step.
 - Group graph edits affect all clips in that color group. The Timeline graph applies across that timeline. Named group and Timeline API actions can run with the playhead over a gap. Clip actions require a video clip.
 - Only **Replace graph from still** calls Resolve’s graph replacement API. The single-node operation uses the source node and the destination shown in the editor. Resolve’s Node tab in the floating graph can restrict copied attributes. Use the Clip tab for the normal full-node drag, or select the desired attributes in Node mode.

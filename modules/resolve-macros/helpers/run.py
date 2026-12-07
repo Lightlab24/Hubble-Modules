@@ -7,7 +7,7 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
-from grade import LEVELS, Session, assign_group, find_node, key, nodes, clear_lut, replace_tree, set_lut, set_node, switch_on, uid
+from grade import LEVELS, Session, assign_group, find_node, key, key_feedback, nodes, clear_lut, replace_tree, set_lut, set_node, switch_on, switch_rows, uid
 from settings import Problem, need, write_settings, write_settings_step
 
 
@@ -56,8 +56,8 @@ class Store:
                 raise Problem("Another Resolve macro is running on this Mac.") from error
             yield
 
-    def remembered(self, graph, token):
-        return self.read(self.switch_file, {}).get(graph, {}).get(token, True)
+    def remembered(self, graph, token, default=True):
+        return self.read(self.switch_file, {}).get(graph, {}).get(token, default)
 
     def remember(self, graph, token, value):
         states = self.read(self.switch_file, {})
@@ -74,6 +74,39 @@ class Store:
 def public(run):
     return {k: v for k, v in run.items() if k in {
         "id", "macroId", "name", "status", "total", "completed", "index", "message", "results", "confirmation"}}
+
+
+def switch_steps(steps):
+    return [(i, s) for i, s in enumerate(steps) if isinstance(s, dict) and s.get("kind") == "switch"]
+
+
+def with_feedback(run, session, store, readback):
+    """The reply to a run, with its key's node state when the macro switches nodes. Steps this run
+    switched use their own readback; any other is read the way a poll reads it."""
+    reply = public(run)
+    switches = switch_steps(run["steps"])
+    if switches:
+        try:
+            reply["feedback"] = key_feedback([s for _, s in switches], switch_rows(session, switches, store, readback))
+        except Exception as error:  # the run's result stands; the next poll shows the node
+            reply["feedback"] = {"state": "unavailable", "message": str(error)}
+    return reply
+
+
+def node_states(store, connect, spec):
+    """Read-only: what each subscribed key's Switch node steps find in Resolve now. Takes no lock, so
+    a press is never refused because a poll is reading, and writes nothing."""
+    macros = spec.get("macros")
+    need(isinstance(macros, list) and len(macros) <= 256, "Invalid node state request.")
+    session = Session(connect())
+    states = {}
+    for macro in macros:
+        need(isinstance(macro, dict) and isinstance(macro.get("id"), str) and isinstance(macro.get("steps"), list),
+             "Invalid node state request.")
+        switches = switch_steps(macro["steps"][:64])
+        states[macro["id"]] = key_feedback([s for _, s in switches], switch_rows(session, switches, store)) if switches \
+            else {"state": "unavailable", "message": "This macro switches no node."}
+    return {"macros": states}
 
 
 def anchor(session):
@@ -124,7 +157,7 @@ def perform(session, step, store, waiting=None):
         else:
             done = set_lut(session.project, target, index, step["lut"])
         if kind == "lut" and step.get("nodeOn") is True:
-            done += " · " + switch_on(session, target, index)
+            done += " · " + switch_on(session, target, step, index, store)
         return done
     need(kind == "stillNode", "Unknown macro step.")
     index = find_node(target.graph, step)
@@ -169,6 +202,7 @@ def run_macro(store, connect, command, spec):
             session = Session(connect())
             run = {"id": str(uuid.uuid4()), "macroId": spec["id"], "name": spec["name"], "steps": spec["steps"],
                    "total": len(spec["steps"]), "anchor": anchor(session), "results": [], "completed": 0}
+        readback = {}
         for i in range(run["completed"], run["total"]):
             waiting = run.get("wait")
             step = run["steps"][i]
@@ -186,7 +220,9 @@ def run_macro(store, connect, command, spec):
             except Exception as error:
                 run.update(status="error", message=f"Step {i + 1} of {run['total']} · {error}")
                 store.write(run)
-                return public(run)
+                return with_feedback(run, session, store, readback)
+            if step.get("kind") == "switch" and session.switched is not None:
+                readback[i], session.switched = session.switched, None
             run.pop("wait", None)
             run.pop("confirmation", None)
             run["completed"] = i + 1
@@ -194,4 +230,4 @@ def run_macro(store, connect, command, spec):
             store.write(run)
         run.update(status="done", message=f"{run['name']} completed all {run['total']} steps.")
         store.write(run)
-        return public(run)
+        return with_feedback(run, session, store, readback)

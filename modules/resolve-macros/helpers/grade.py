@@ -101,6 +101,8 @@ class Session:
         need(self.project is not None, "Open a Resolve project first.")
         self.timeline = self.project.GetCurrentTimeline()
         self.clip = self.timeline.GetCurrentVideoItem() if self.timeline is not None else None
+        self.switched = None  # the last Switch node step's readback in this run
+        self.lookups = {}  # node lookups already made by switch_rows in this session
 
     def timelines(self):
         count = self.project.GetTimelineCount()
@@ -195,27 +197,96 @@ class Session:
         return unique(matches, f"still “{name}” in the selected albums")
 
 
+def reads_node_state(session):
+    """Resolve 21.2 added Graph.GetNodeEnabled. 21.1.x can switch a node but not read it."""
+    return session.release >= (21, 2, 0)
+
+
+def switch_token(session, graph, step, index):
+    # An index is only part of a named switch identity when it disambiguates duplicates.
+    duplicate = sum(n["label"] == step["node"] for n in nodes(graph)) > 1 if not reads_node_state(session) else False
+    return key([step["node"], index if duplicate else None])
+
+
+def read_enabled(graph, index):
+    state = graph.GetNodeEnabled(index)
+    need(type(state) is bool, "Resolve could not read the node’s enabled state.")
+    return state
+
+
+def switch_readback(target, step, index, enabled, observed):
+    """One switch step's node as a key shows it. key names the node, so two steps on it count once."""
+    return {"key": f"{target.identity}:{index}", "where": f"{target.title} · {step['node']}",
+            "enabled": enabled, "observed": observed}
+
+
+def node_state(session, step, store):
+    """What a switch step's node is now, found exactly as a run finds it. Reads only: nothing is
+    switched or remembered. On 21.1.x the state is the one this module last set, and unknown until it
+    has set one, since that Resolve cannot read a node and so cannot see one switched by hand."""
+    need(step.get("mode") in ("on", "off", "toggle"), "Choose On, Off or Toggle.")
+    step = session.concrete(step)
+    target = session.target(step)
+    index = find_node(target.graph, step)
+    if reads_node_state(session):
+        return switch_readback(target, step, index, read_enabled(target.graph, index), True)
+    enabled = store.remembered(target.identity, switch_token(session, target.graph, step, index), None)
+    need(enabled is not None, f"Resolve {session.version} can’t read whether {step['node']} is on. "
+                              "The key shows it once Hubble has switched the node.")
+    return switch_readback(target, step, index, enabled, False)
+
+
+def key_feedback(steps, rows):
+    """A key running Switch node steps is lit when every node is in the state its step sets: On for
+    On and Toggle, Off for Off. When steps switch the same node, the last one decides. Any node that
+    can't be read makes the key unavailable. rows yields one readback (or {"error"}) per step."""
+    wanted = {}
+    for step, row in zip(steps, rows):
+        if "error" in row:
+            return {"state": "unavailable", "message": row["error"]}
+        wanted[row["key"]] = (step.get("mode") != "off", row)
+    nodes_now = [{"where": row["where"], "on": row["enabled"], "observed": row["observed"]} for _, row in wanted.values()]
+    lit = all(row["enabled"] is want for want, row in wanted.values())
+    return {"state": "active" if lit else "inactive", "message": "", "nodes": nodes_now}
+
+
+def switch_rows(session, steps, store, known=None):
+    """Readbacks for switch steps, read lazily so the first one that fails ends the reading. Steps
+    that name the same node are looked up once per session, whichever key or mode they belong to."""
+    for position, step in steps:
+        if known and position in known:
+            yield known[position]
+            continue
+        if step.get("mode") not in ("on", "off", "toggle"):
+            yield {"error": "Choose On, Off or Toggle."}
+            continue
+        lookup = json.dumps({k: v for k, v in step.items() if k != "mode"}, sort_keys=True, ensure_ascii=False, default=str)
+        if lookup not in session.lookups:
+            try:
+                session.lookups[lookup] = node_state(session, step, store)
+            except Exception as error:  # a missing node, a closed timeline or Resolve refusing a call
+                session.lookups[lookup] = {"error": str(error) or "Resolve could not read this node."}
+        yield session.lookups[lookup]
+
+
 def set_node(session, target, step, store):
     graph = target.graph
     index = find_node(graph, step)
     mode = step["mode"]
     need(mode in ("on", "off", "toggle"), "Choose On, Off or Toggle.")
-    # An index is only part of a named switch identity when it disambiguates duplicates.
-    duplicate = sum(n["label"] == step["node"] for n in nodes(graph)) > 1 if session.release < (21, 2, 0) else False
-    token = key([step["node"], index if duplicate else None])
-    state = None
-    if session.release >= (21, 2, 0):
-        state = graph.GetNodeEnabled(index)
-        need(type(state) is bool, "Resolve could not read the node’s enabled state.")
+    observed = reads_node_state(session)
+    token = None if observed else switch_token(session, graph, step, index)
     # Node Switch's original first press switches off. Older Resolve cannot observe hand edits.
-    previous = store.remembered(target.identity, token) if state is None else state
+    previous = read_enabled(graph, index) if observed else store.remembered(target.identity, token)
     enabled = not previous if mode == "toggle" else mode == "on"
-    if state is not enabled:
+    if not observed or previous is not enabled:
         need(graph.SetNodeEnabled(index, enabled), f"Resolve rejected the node switch on {target.title}.")
-    if state is not None:
+    if observed:
         need(graph.GetNodeEnabled(index) is enabled, "The node switch did not match Resolve readback.")
     else:
         store.remember(target.identity, token, enabled)
+    # The run's own readback, so a key shows the new state without reading Resolve again.
+    session.switched = switch_readback(target, step, index, enabled, observed)
     return f"{target.title} · {step['node']} {'On' if enabled else 'Off'}"
 
 
@@ -242,11 +313,14 @@ def clear_lut(target, index):
     return f"{target.title} · node {index} · No LUT"
 
 
-def switch_on(session, target, index):
+def switch_on(session, target, step, index, store):
     graph = target.graph
     need(graph.SetNodeEnabled(index, True), f"Resolve would not switch node {index} on in {target.title}.")
-    if session.release >= (21, 2, 0):
+    if reads_node_state(session):
         need(graph.GetNodeEnabled(index) is True, "The node did not read back as on.")
+    else:
+        # Older Resolve can't read the node, so a later toggle and its key go by what was set here.
+        store.remember(target.identity, switch_token(session, graph, step, index), True)
     return "Node on"
 
 

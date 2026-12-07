@@ -71,7 +71,7 @@ export default defineModuleManifest({
     {
       id: "macro-result",
       label: "Last macro run",
-      description: "The current Resolve graph for a layer button, or the last execution result for a macro.",
+      description: "Whether a Switch node macro's nodes are in the state it sets, the current Resolve graph for a layer button, or the last execution result for any other macro.",
       fields: [],
     },
   ],
@@ -113,6 +113,8 @@ export default defineModuleManifest({
         { id: "resume", readOnly: false, timeoutMs: 108000 },
         { id: "cancel", readOnly: false, timeoutMs: 9000 },
         { id: "clipLayers", readOnly: true, timeoutMs: 9000 },
+        // Whether the nodes that subscribed keys' Switch node steps target are on. Reads only.
+        { id: "nodeStates", readOnly: true, timeoutMs: 9000 },
         { id: "selectClipLayer", readOnly: false, timeoutMs: 9000 },
       ],
       maxConcurrent: 3,

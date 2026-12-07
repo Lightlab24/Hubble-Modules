@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from grade import LEVELS, Session, available_luts, nodes, sequence, uid
-from run import Store, public, run_macro
+from run import Store, node_states, public, run_macro
 from settings import CATALOG, Problem, capture_profile, custom_flag, need, properties
 
 
@@ -225,6 +225,8 @@ def main():
         session.current_clip()
         return clip_layers()
     store = Store(Path.home() / "Library/Application Support/Hubble Resolve", os.environ.get("HUBBLE_HELPER_SCOPE", "local"))
+    if command == "nodeStates":
+        return node_states(store, connect, data)
     if command == "selectClipLayer":
         from visual import clip_layers
         layer = data.get("layer")

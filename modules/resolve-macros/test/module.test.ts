@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import {
@@ -57,6 +57,19 @@ function fixture() {
   let reply = "done";
   let layerView = { graph: "Group Post Clip", active: null as string | null, available: ["IDT", "ADJ"] };
   let acceptLayer = true;
+  // A stand-in for Resolve's nodes by label: true is On, false is Off, absent is no such node.
+  const nodes = new Map<string, boolean>();
+  let resolveOpen = true;
+  let holdNodes: Promise<void> | undefined;
+  // The helper's rule: lit when every node is in its step's state, the last step for a node deciding.
+  const keyState = (steps: any[], world: Map<string, boolean>): { [key: string]: ModuleJsonValue } => {
+    const wanted = new Map<string, boolean>();
+    for (const s of steps.filter((s) => s.kind === "switch")) {
+      if (!world.has(s.node)) return { state: "unavailable", message: `No match for node “${s.node}”.` };
+      wanted.set(s.node, s.mode !== "off");
+    }
+    return { state: [...wanted].every(([n, on]) => world.get(n) === on) ? "active" : "inactive", message: "", nodes: [] };
+  };
   const services = createModuleHostServices(
     async (_method, raw, signal): Promise<ModuleJsonValue> => {
       signal?.throwIfAborted();
@@ -84,6 +97,21 @@ function fixture() {
           pid: 123,
         };
       calls.push(input);
+      if (input.methodId === "nodeStates") {
+        const world = new Map(nodes); // what Resolve had when the read began
+        await holdNodes;
+        if (!resolveOpen) throw new Error("Open Resolve and set Preferences › System › General › External scripting using to Local.");
+        return { status: "result", value: { macros: Object.fromEntries(
+          input.value.macros.map((m: any) => [m.id, keyState(m.steps, world)])) } };
+      }
+      if (input.methodId === "run" && nodes.size) {
+        const steps = input.value.steps.filter((s: any) => s.kind === "switch");
+        for (const s of steps) if (nodes.has(s.node)) nodes.set(s.node, s.mode === "toggle" ? !nodes.get(s.node) : s.mode === "on");
+        return { status: "result", value: {
+          status: "done", id: "run-1", macroId: input.value.id, completed: input.value.steps.length,
+          total: input.value.steps.length, message: "Completed", results: [], feedback: keyState(steps, nodes),
+        } };
+      }
       if (input.methodId === "clipLayers" || input.methodId === "selectClipLayer") {
         if (input.methodId === "selectClipLayer" && acceptLayer) {
           assert.ok(layerView.available.includes(input.value.layer));
@@ -125,8 +153,39 @@ function fixture() {
       layerView = { graph, active, available };
     },
     ignoreSelection: () => { acceptLayer = false; },
+    nodes,
+    closeResolve: () => { resolveOpen = false; },
+    hold: () => {
+      let release!: () => void;
+      holdNodes = new Promise<void>((done) => { release = done; });
+      return () => { holdNodes = undefined; release(); };
+    },
   };
 }
+/** Lets pending helper replies and the feedback they publish run. */
+async function settle(rounds = 20) {
+  for (let i = 0; i < rounds; i++) await new Promise((done) => setImmediate(done));
+}
+/** The last feedback each key showed, as [label, state], in subscription order. */
+function keys(h: ReturnType<typeof fixture>, ...ids: string[]) {
+  return ids.map((id) => {
+    const shown = object([...h.feedback].reverse().find((f) => object(object(f).fields).values?.["module.macro"] === id));
+    return [object(shown.appearance).cells?.["module.macro"]?.label, shown.state, shown.observedAt === null];
+  });
+}
+const key = (id: string) => ({ id: "macro-result", fields: { actionColumnId: "resolve", actionId: id, values: { "module.macro": id } } });
+const press = (h: ReturnType<typeof fixture>, id: string) =>
+  h.instance.execute("run-macro", { actionColumnId: "resolve", actionId: id, settings: {}, values: { "module.macro": id } }, h.execution());
+const bake = (mode = "toggle", node = "BAKE") => ({ ...defaults("switch"), node, mode });
+async function nodeKeys(t: TestContext, ...macros: ReturnType<typeof macro>[]) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const h = fixture();
+  await h.instance.start();
+  for (const m of macros) await h.page("save", { macro: m });
+  t.after(() => h.instance.dispose());
+  return h;
+}
+const reads = (h: ReturnType<typeof fixture>) => h.calls.filter((c) => c.methodId === "nodeStates").length;
 test("save, search by name in Resolve column, rename and execute permanent ID", async () => {
   const h = fixture();
   await h.instance.start();
@@ -447,4 +506,155 @@ test("Change settings holds every project and timeline setting, and the four old
   // Every converted step is one the model and the helper accept.
   for (const old of [{ ...defaults("resolution"), width: 1920, height: 1080 }, { ...defaults("colorSpaces"), outputProfile: "Rec.709-A" }, defaults("color"), defaults("inherit")])
     validateMacro(macro("s", "S", [toSettings(old as Step)]), true);
+});
+
+test("a Switch node key is lit while its node is On and follows a switch made by hand in Resolve", async (t) => {
+  const h = await nodeKeys(t, macro("bake", "BAKE", [bake()]), macro("709", "709", [{ ...defaults("lut"), node: "Look", lut: "709.cube" }]));
+  h.nodes.set("BAKE", true);
+  await h.instance.subscribeFeedback!([key("bake"), key("709")], h.execution());
+  // Shown at once without a reading, then from Resolve; the label stays the macro's name.
+  assert.deepEqual(object(h.feedback[0]).state, "unavailable");
+  await settle();
+  assert.deepEqual(keys(h, "bake", "709"), [["BAKE", "active", false], ["709", "inactive", false]]);
+  // Only the macro that switches a node is read, and nothing is run.
+  assert.deepEqual(h.calls.map((c) => [c.methodId, c.value.macros?.map((m: any) => m.id)]), [["nodeStates", ["bake"]]]);
+  h.nodes.set("BAKE", false); // someone switches it off in Resolve
+  t.mock.timers.tick(1499);
+  await settle();
+  assert.equal(reads(h), 1);
+  t.mock.timers.tick(1);
+  await settle();
+  assert.deepEqual(keys(h, "bake"), [["BAKE", "inactive", false]]);
+  h.nodes.set("BAKE", true);
+  t.mock.timers.tick(1500);
+  await settle();
+  assert.deepEqual(keys(h, "bake"), [["BAKE", "active", false]]);
+  // An unchanged reading publishes nothing new.
+  const shown = h.feedback.length;
+  t.mock.timers.tick(1500);
+  await settle();
+  assert.equal(h.feedback.length, shown);
+  assert.ok(h.calls.every((c) => c.methodId === "nodeStates"));
+});
+
+test("a press still toggles, and the key shows the run's readback before the next poll", async (t) => {
+  const h = await nodeKeys(t, macro("bake", "BAKE", [bake()]), macro("on", "BAKE ON", [bake("on")]));
+  h.nodes.set("BAKE", true);
+  await h.instance.subscribeFeedback!([key("bake"), key("on")], h.execution());
+  await settle();
+  assert.deepEqual(keys(h, "bake", "on"), [["BAKE", "active", false], ["BAKE ON", "active", false]]);
+  const release = h.hold(); // the read that follows the press waits
+  const result = await press(h, "bake");
+  assert.equal(result.status, "success");
+  assert.equal(h.nodes.get("BAKE"), false);
+  // The pressed key is already showing Off; no timer has run.
+  assert.deepEqual(keys(h, "bake"), [["BAKE", "inactive", false]]);
+  assert.ok(!("feedback" in object(object(h.states.at(-1)).values).last));
+  release();
+  await settle();
+  // The read started right after the press brings the other key on the same node along.
+  assert.deepEqual(keys(h, "bake", "on"), [["BAKE", "inactive", false], ["BAKE ON", "inactive", false]]);
+  assert.deepEqual(h.calls.map((c) => c.methodId), ["nodeStates", "run", "nodeStates"]);
+  await press(h, "bake");
+  assert.deepEqual(keys(h, "bake"), [["BAKE", "active", false]]);
+  assert.equal(h.nodes.get("BAKE"), true);
+});
+
+test("a reading begun before a press never replaces the press's own readback", async (t) => {
+  const h = await nodeKeys(t, macro("bake", "BAKE", [bake()]));
+  h.nodes.set("BAKE", true);
+  const release = h.hold();
+  await h.instance.subscribeFeedback!([key("bake")], h.execution()); // reads On, held
+  await settle();
+  await press(h, "bake");
+  assert.deepEqual(keys(h, "bake"), [["BAKE", "inactive", false]]);
+  release(); // the old reading (On) arrives late and is dropped; the new one agrees with the press
+  await settle();
+  assert.deepEqual(keys(h, "bake"), [["BAKE", "inactive", false]]);
+  assert.ok(!h.feedback.slice(1).some((f) => object(f).state === "active"));
+  assert.equal(reads(h), 2);
+});
+
+test("a key is unavailable while Resolve or its node can't be read, and comes back when it can", async (t) => {
+  const h = await nodeKeys(t, macro("bake", "BAKE", [bake()]), macro("gone", "Gone", [bake("toggle", "Gone")]));
+  h.nodes.set("BAKE", false);
+  h.closeResolve();
+  await h.instance.subscribeFeedback!([key("bake"), key("gone")], h.execution());
+  await settle();
+  assert.deepEqual(keys(h, "bake", "gone"), [["BAKE", "unavailable", true], ["Gone", "unavailable", true]]);
+  assert.match(object(object(h.states.at(-1)).values).nodes.bake.message, /External scripting/);
+  const fixed = fixture(); // a new instance with Resolve open
+  t.after(() => fixed.instance.dispose());
+  await fixed.instance.start();
+  await fixed.page("save", { macro: macro("bake", "BAKE", [bake()]) });
+  await fixed.page("save", { macro: macro("gone", "Gone", [bake("toggle", "Gone")]) });
+  fixed.nodes.set("BAKE", false);
+  await fixed.instance.subscribeFeedback!([key("bake"), key("gone")], fixed.execution());
+  await settle();
+  assert.deepEqual(keys(fixed, "bake", "gone"), [["BAKE", "inactive", false], ["Gone", "unavailable", true]]);
+  fixed.nodes.set("Gone", true); // the node is added in Resolve
+  t.mock.timers.tick(1500);
+  await settle();
+  assert.deepEqual(keys(fixed, "gone"), [["Gone", "active", false]]);
+});
+
+test("a key added while a reading is under way is read straight after it", async (t) => {
+  const h = await nodeKeys(t, macro("bake", "BAKE", [bake()]), macro("grain", "Grain", [bake("toggle", "Grain")]));
+  h.nodes.set("BAKE", true).set("Grain", false);
+  const release = h.hold();
+  await h.instance.subscribeFeedback!([key("bake")], h.execution());
+  await settle();
+  await h.instance.subscribeFeedback!([key("bake"), key("grain")], h.execution());
+  release();
+  await settle();
+  assert.deepEqual(keys(h, "bake", "grain"), [["BAKE", "active", false], ["Grain", "inactive", false]]);
+  assert.deepEqual(h.calls.map((c) => c.value.macros.map((m: any) => m.id)), [["bake"], ["bake", "grain"]]);
+});
+
+test("a macro with several Switch node steps is lit only when every node is in its step's state", async (t) => {
+  const steps = [bake("toggle", "BAKE"), bake("off", "Grain"), { ...defaults("lut"), node: "Look", lut: "709.cube" }];
+  const h = await nodeKeys(t, macro("show", "Show", steps));
+  h.nodes.set("BAKE", true).set("Grain", false);
+  await h.instance.subscribeFeedback!([key("show")], h.execution());
+  await settle();
+  assert.deepEqual(keys(h, "show"), [["Show", "active", false]]);
+  // Only the Switch node steps are sent to be read.
+  assert.deepEqual(h.calls[0].value.macros[0].steps.map((s: any) => s.node), ["BAKE", "Grain"]);
+  h.nodes.set("Grain", true);
+  t.mock.timers.tick(1500);
+  await settle();
+  assert.deepEqual(keys(h, "show"), [["Show", "inactive", false]]);
+  h.nodes.delete("Grain");
+  t.mock.timers.tick(1500);
+  await settle();
+  assert.deepEqual(keys(h, "show"), [["Show", "unavailable", true]]);
+});
+
+test("editing a key's switch steps reads the new node at once, and polling stops with the last node key", async (t) => {
+  const h = await nodeKeys(t, macro("bake", "BAKE", [bake()]));
+  h.nodes.set("BAKE", true).set("Grain", false);
+  await h.instance.subscribeFeedback!([key("bake")], h.execution());
+  await settle();
+  assert.deepEqual(keys(h, "bake"), [["BAKE", "active", false]]);
+  await h.page("save", { macro: macro("bake", "BAKE", [bake("toggle", "Grain")]) });
+  assert.deepEqual(keys(h, "bake"), [["BAKE", "unavailable", true]]); // not the old node's state
+  await settle();
+  assert.deepEqual(keys(h, "bake"), [["BAKE", "inactive", false]]);
+  // Renaming changes the label and needs no reading.
+  const before = reads(h);
+  await h.page("save", { macro: macro("bake", "Grain", [bake("toggle", "Grain")]) });
+  assert.deepEqual(keys(h, "bake"), [["Grain", "inactive", false]]);
+  await settle();
+  assert.equal(reads(h), before);
+  // A macro with no Switch node step goes back to showing its last run, and nothing is polled.
+  await h.page("save", { macro: macro("bake", "Grain", [{ ...defaults("lut"), node: "Look", lut: "709.cube" }]) });
+  assert.deepEqual(keys(h, "bake"), [["Grain", "inactive", false]]);
+  t.mock.timers.tick(1500);
+  await settle();
+  t.mock.timers.tick(1500);
+  await settle();
+  const after = reads(h);
+  t.mock.timers.tick(15000);
+  await settle();
+  assert.equal(reads(h), after);
 });

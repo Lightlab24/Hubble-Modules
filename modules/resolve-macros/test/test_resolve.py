@@ -9,7 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "helpers"))
 from bridge import discover
 from grade import Session
-from run import Store, run_macro
+from run import Store, node_states, run_macro
 from settings import Problem
 from visual import append_node, copy_node
 
@@ -526,6 +526,134 @@ class MacroTests(unittest.TestCase):
         label='Look: "A/B" & ½';self.p.groups[0].post.labels[1]=label
         r=self.macro(step("lut",node=label,lut='Film/A "1".cube'))
         self.assertEqual(r["status"],"done");self.assertEqual(self.p.groups[0].post.luts[2],'Film/A "1".cube')
+
+
+class NodeStateTests(unittest.TestCase):
+    """The read-only Switch node feedback a key polls, and the readback a press returns."""
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup)
+        self.store=Store(tmp.name,"w1");self.resolve=Resolve();self.p=self.resolve.project;self.t=self.p.timeline
+        self.bake=step("switch","timeline",mode="toggle")
+    def states(self,*macros,connect=None):
+        spec={"macros":[{"id":ident,"steps":list(steps)} for ident,steps in macros]}
+        return node_states(self.store,connect or (lambda:self.resolve),spec)["macros"]
+    def state(self,*steps):
+        return self.states(("k",steps))["k"]
+    def press(self,*steps):
+        return run_macro(self.store,lambda:self.resolve,"run",{"id":"k","name":"BAKE","steps":list(steps)})
+    def old_resolve(self):
+        self.resolve.version=[21,1,1,1,""]
+        for graph in (self.t.graph,self.p.groups[0].post,self.p.groups[1].post):
+            graph.GetNodeEnabled=None
+
+    def test_on_off_and_a_node_switched_by_hand_read_without_switching_anything(self):
+        g=self.t.graph
+        with patch.object(g,"SetNodeEnabled",side_effect=AssertionError("a read switched the node")), self.store.lock():
+            on=self.state(self.bake)
+            self.assertEqual(on["state"],"active")
+            self.assertEqual(on["nodes"],[{"where":"Timeline · Show LUT","on":True,"observed":True}])
+            g.states[2]=False   # switched off by hand in Resolve
+            self.assertEqual(self.state(self.bake)["state"],"inactive")
+            g.states[2]=True    # and back on
+            self.assertEqual(self.state(self.bake)["state"],"active")
+        self.assertFalse(self.store.switch_file.exists())
+        self.assertFalse(self.store.run_file.exists())
+
+    def test_a_press_still_toggles_and_its_reply_carries_the_readback(self):
+        g=self.t.graph
+        with patch.object(g,"GetNodeEnabled",wraps=g.GetNodeEnabled) as reads:
+            r=self.press(self.bake)
+            # One read to decide the toggle and one readback: the key's state reuses the readback.
+            self.assertEqual(reads.call_count,2)
+        self.assertEqual((r["status"],g.states[2]),("done",False))
+        self.assertEqual(r["feedback"]["state"],"inactive")
+        g.states[2]=False
+        self.assertEqual(self.press(self.bake)["feedback"]["state"],"active");self.assertTrue(g.states[2])
+        # A node switched by hand is toggled from what Resolve shows.
+        g.states[2]=False
+        self.assertEqual(self.press(self.bake)["feedback"]["state"],"active");self.assertTrue(g.states[2])
+
+    def test_on_and_off_keys_light_while_their_state_is_in_force(self):
+        on,off=step("switch","timeline",mode="on"),step("switch","timeline",mode="off")
+        r=self.states(("on",[on]),("off",[off]),("bake",[self.bake]))
+        self.assertEqual({k:v["state"] for k,v in r.items()},{"on":"active","off":"inactive","bake":"active"})
+        self.t.graph.states[2]=False
+        r=self.states(("on",[on]),("off",[off]),("bake",[self.bake]))
+        self.assertEqual({k:v["state"] for k,v in r.items()},{"on":"inactive","off":"active","bake":"inactive"})
+
+    def test_a_node_that_cant_be_read_makes_the_key_unavailable(self):
+        def unavailable(*steps,**kw):
+            r=self.states(("k",steps),**kw)["k"]
+            self.assertEqual(r["state"],"unavailable",r)
+            return r["message"]
+        self.assertIn("No match for node “Gone”",unavailable({**self.bake,"node":"Gone"}))
+        self.assertIn("node label",unavailable({**self.bake,"node":""}))
+        self.assertIn("On, Off or Toggle",unavailable({**self.bake,"mode":"flip"}))
+        self.t.graph.GetNodeEnabled=lambda i:None
+        self.assertIn("enabled state",unavailable(self.bake))
+        self.t.graph.GetNodeEnabled=lambda i:(_ for _ in ()).throw(RuntimeError("Resolve went away"))
+        self.assertIn("went away",unavailable(self.bake))
+        for graph in (self.p.groups[0].pre,self.p.groups[0].post,self.p.clip.layers[1],self.p.clip.layers[2]):
+            graph.labels=["A","B"]
+        self.t.graph.labels=["A","B"]
+        self.assertIn("No node named",unavailable({**self.bake,"level":"auto","node":"Trim"}))
+        self.p.clip.layers[2].labels=["A","Trim"];self.p.groups[0].post.labels=["Trim","B"]
+        self.assertIn("more than one node layer",unavailable({**self.bake,"level":"auto","node":"Trim"}))
+        self.p.timeline=None
+        self.assertIn("Open a timeline",unavailable(self.bake))
+        def closed(): raise Problem("Open Resolve and set Preferences › System › General › External scripting using to Local.")
+        with self.assertRaisesRegex(Problem,"External scripting"): self.states(("k",[self.bake]),connect=closed)
+
+    def test_several_switch_steps_light_only_when_every_node_is_in_its_state(self):
+        g,post=self.t.graph,self.p.groups[0].post
+        both=[self.bake,step("switch","post",node="Balance",mode="off")]
+        post.states[1]=False
+        r=self.state(*both)
+        self.assertEqual(r["state"],"active")
+        self.assertEqual([(n["where"],n["on"]) for n in r["nodes"]],[("Timeline · Show LUT",True),("Group Post-Clip · A Cam · Balance",False)])
+        post.states[1]=True
+        self.assertEqual(self.state(*both)["state"],"inactive")
+        g.states[2]=False;post.states[1]=False
+        self.assertEqual(self.state(*both)["state"],"inactive")
+        # The press toggles one and sets the other, and the key lights from the readback.
+        r=self.press(*both)
+        self.assertEqual((r["feedback"]["state"],g.states[2],post.states[1]),("active",True,False))
+        # When two steps switch the same node, the last one decides.
+        self.assertEqual(self.state(step("switch","timeline",mode="off"),step("switch","timeline",mode="on"))["state"],"active")
+        self.assertEqual(len(self.state(step("switch","timeline",mode="off"),self.bake)["nodes"]),1)
+        # One node that can't be read makes the whole key unavailable.
+        self.assertEqual(self.state(self.bake,{**self.bake,"node":"Gone"})["state"],"unavailable")
+        # Steps that are not Switch node don't count.
+        self.assertEqual(self.state(step("lut",lut="X.cube"),self.bake)["state"],"active")
+
+    def test_a_failed_press_reports_the_nodes_it_switched(self):
+        r=self.press(step("switch","timeline",mode="off"),step("lut",node="NO",lut="X.cube"))
+        self.assertEqual((r["status"],r["feedback"]["state"]),("error","active"));self.assertFalse(self.t.graph.states[2])
+
+    def test_keys_on_the_same_node_look_it_up_once(self):
+        import grade
+        with patch.object(grade,"node_state",wraps=grade.node_state) as looked:
+            r=self.states(("a",[self.bake]),("b",[{**self.bake,"mode":"off"}]),("c",[{**self.bake,"node":"Balance"}]))
+        self.assertEqual(looked.call_count,2)
+        self.assertEqual({k:v["state"] for k,v in r.items()},{"a":"active","b":"inactive","c":"active"})
+
+    def test_older_resolve_shows_what_hubble_last_set_and_cannot_see_a_hand_switch(self):
+        self.old_resolve();g=self.t.graph
+        r=self.state(self.bake)
+        self.assertEqual(r["state"],"unavailable");self.assertIn("21.1.1 can’t read whether Show LUT is on",r["message"])
+        # Node Switch's first toggle switches off, and the key follows what was set.
+        r=self.press(self.bake)
+        self.assertEqual((r["feedback"]["state"],g.states[2]),("inactive",False))
+        self.assertEqual(self.state(self.bake),{"state":"inactive","message":"","nodes":[{"where":"Timeline · Show LUT","on":False,"observed":False}]})
+        g.states[2]=True   # a switch by hand that 21.1 can't report
+        self.assertEqual(self.state(self.bake)["state"],"inactive")
+        self.assertEqual(self.press(self.bake)["feedback"]["state"],"active")
+        # Apply LUT with Node on is remembered too, so the next toggle and the key agree with it.
+        self.press(step("switch","timeline",mode="off"))
+        self.assertEqual(self.state(self.bake)["state"],"inactive")
+        self.press(step("lut","timeline",lut="X.cube",nodeOn=True))
+        self.assertEqual(self.state(self.bake)["state"],"active");self.assertTrue(g.states[2])
+        self.press(self.bake);self.assertFalse(g.states[2])
 
 
 class LutFolderTests(unittest.TestCase):
