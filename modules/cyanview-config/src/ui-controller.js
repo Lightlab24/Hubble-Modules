@@ -8482,7 +8482,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const group = (heading, options) => options.length ? '<optgroup label="' + esc(heading) + '">' + options.join('') + '</optgroup>' : '';
     const carrying = rio ? here.flatMap(d => projectCamerasOn(d).sort(byCameraNumber).map(camera => ({ camera, d }))) : [];
     const markup = (rio ? group('For a camera with no RIO', camerasWithoutSource().map(camera => option('camera:' + camera.id, cameraChoiceText(camera) + (camera.wasOn?.name ? ' · last on ' + camera.wasOn.name : '')))) : '') +
-      group('Replace a camera’s RIO', carrying.map(({ camera, d }) => option('replace:' + d.id, cameraChoiceText(camera) + ' · on ' + box(d)))) +
+      group('Replace a camera’s RIO', carrying.map(({ camera, d }) => option('replace:' + d.id + '|' + camera.id, cameraChoiceText(camera) + ' · on ' + box(d)))) +
       group('Not here yet', waiting.map(blank => option(blank.id, blank.name + count(blankCameras(blank.id).length)))) +
       // A RIO carrying none of the project's cameras, or a device of another kind, is listed by itself.
       group('In place of', here.filter(d => !rio || !projectCamerasOn(d).length).map(d => option('replace:' + d.id, box(d) + count(projectCamerasOn(d).length))));
@@ -8490,13 +8490,28 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     return '<select class="hc-use-as" data-use-as="' + esc(candidate.id) + '" aria-label="' + esc('Use ' + (candidate.name || candidate.serial) + ' as') + '"' + (deviceAddBusy ? ' disabled' : '') + '><option value="">Use as…</option>' + markup + '</select>';
   };
   let useAsPending = null;
-  function reviewUseAs(candidate, from) {
-    useAsPending = { candidate: candidate.id, from: from.id };
+  // A box picked for one camera that is on a RIO (Replace a camera's RIO, or the camera's Source) is named after that
+  // camera from Defaults, Rio C3 for camera 3, when the old box was a spare, or carried only that camera under a name
+  // from Defaults (asked Dec 7, 2026: "what i wanted it to auto rename it Rio C3 but it was making it unassigned").
+  // A name given by hand, such as Stage RIO, passes on with the number and LAN IP, as before.
+  function useAsName(from, camera) {
+    if (!camera || !cameras.includes(camera)) return null;
+    const moving = projectCamerasOn(from), only = moving.length === 1 && moving[0] === camera;
+    if (!/^unassigned /i.test(String(from.name)) && !(only && deviceNameFollows(from, deviceNumber(from.number)))) return null;
+    return nameForCamera(kindOf(from), camera, from);
+  }
+  // A spare's Unassigned name never passes on: the box that takes its place is named for its kind and number.
+  const spareName = from => /^unassigned /i.test(String(from.name)) ? deviceDefaultName(from) || (kindSingular[kindOf(from)] ?? kindOf(from)) + ' ' + deviceNumber(from.number) : null;
+  function reviewUseAs(candidate, from, camera = null) {
+    useAsPending = { candidate: candidate.id, from: from.id, camera: camera?.id ?? null };
+    const named = useAsName(from, camera);
     const fromName = esc(from.name), box = esc(candidate.serial), number = deviceNumber(from.number), lan = plainAddress(lanOf(from)), moving = projectCamerasOn(from), spare = unassignedName(kindOf(from));
     const lines = [
-      box + ' is added to Devices as ' + fromName + ', number ' + esc(number ?? '') + (lan ? ', LAN IP ' + esc(lan) : '') + '.',
+      named ? box + ' is added to Devices as ' + esc(named.name) + ', number ' + named.number + ', the camera’s number' + (named.lan ? ', LAN IP ' + esc(plainAddress(named.lan)) : '') + ', from Defaults.'
+        : box + ' is added to Devices as ' + esc(spareName(from) ?? from.name) + ', number ' + esc(number ?? '') + (lan ? ', LAN IP ' + esc(lan) : '') + '.',
       moving.length ? esc(cameraNumbersLabel(moving)) + (moving.length === 1 ? ' is' : ' are') + ' removed from ' + esc(boxWord(from)) + ' and added to ' + box + ', with ' + (moving.length === 1 ? 'its' : 'their') + ' settings and REMI.' + (from.online === false ? ' ' + fromName + ' is offline, so removing ' + (moving.length === 1 ? 'it' : 'them') + ' there waits in Pending sends until it is back.' : '') : fromName + ' has no cameras of this project.',
-      'The old box, ' + esc(boxWord(from)) + ', stays on Devices as ' + esc(spare) + (lan ? ' and gives up ' + esc(lan) : '') + '. Cameras already on ' + box + ' are listed under Not set up by Hubble.',
+      'The old box, ' + esc(boxWord(from)) + ', stays on Devices as ' + esc(spare) + (lan ? ' and gives up ' + esc(lan) : '') + '.',
+      CLEARS_BOX(box),
       ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so this is sent when you confirm.' : 'It waits in Pending sends until you press Send.',
     ];
     $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review hc-reassign-review" role="dialog" aria-modal="true" aria-label="Use ' + box + ' in place of ' + fromName + '"><div class="hc-modal-head"><div><h3>Use ' + box + ' in place of ' + fromName + '?</h3><p>' + fromName + ' is ' + esc(boxWord(from)) + (from.online === false ? ', which is offline' : '') + '.</p></div><button data-action="cancel-use-as" aria-label="Close">' + icon('x') + '</button></div>' +
@@ -8523,17 +8538,24 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const added = devices.find(d => !before.has(d.id));
     if (!added) { renderLans(); return; }
     if (kindOf(added) !== kindOf(from) || !device(from.id)) { toast(added.name + ' was added as ' + (kindSingular[kindOf(added)] ?? kindOf(added)) + '. ' + from.name + ' is as it was.'); renderLans(); return; }
+    // What was set up on the box before goes first, so the project's cameras don't land beside it.
+    const cleared = await clearBoxCameras(added);
+    if (!device(added.id) || !device(from.id)) { renderLans(); renderCameras(); return; }
+    const camera = cameras.find(row => row.id === pending.camera) ?? null, spare = spareName(from);
+    const nameAfter = !!useAsName(from, camera);
     const sent = takePlace(from, added, projectCamerasOn(from));
+    const named = nameAfter ? nameForCamera(kindOf(added), camera, added) : null;
+    if (named && !numberTaken(added, named.number)) { nameAfterCamera(added, named.number, named); renderLans(); renderCameras(); remember(); }
+    else if (spare) { added.name = spare; syncFilter(); renderLans(); renderCameras(); remember(); }
     if (ui.sendMode === 'Auto send') void sendHandover(from, added, sent);
-    const outside = cameras.filter(camera => camera.device === added.id && camera.foreign).length;
-    toast(added.serial + ' is now ' + added.name + ' · ' + from.serial + ' is ' + from.name + (outside ? ' · ' + outside + (outside === 1 ? ' camera' : ' cameras') + ' already on it ' + (outside === 1 ? 'is' : 'are') + ' under Not set up by Hubble' : ''));
+    toast(added.serial + ' is now ' + added.name + ' · ' + from.serial + ' is ' + from.name + (cleared ? ' · ' + cleared + (cleared === 1 ? ' camera' : ' cameras') + ' it had before ' + (cleared === 1 ? 'was' : 'were') + ' cleared from it' : ''));
   }
   root.addEventListener('change', event => {
     const select = event.target;
     if (select.tagName !== 'SELECT' || !select.dataset?.useAs || !select.value.startsWith('replace:')) return;
-    const candidate = results.find(item => item.id === select.dataset.useAs), from = device(select.value.slice(8));
+    const [fromId, cameraId] = select.value.slice(8).split('|'), candidate = results.find(item => item.id === select.dataset.useAs), from = device(fromId);
     select.value = '';
-    if (candidate && from) reviewUseAs(candidate, from);
+    if (candidate && from) reviewUseAs(candidate, from, cameraId ? cameras.find(row => row.id === cameraId) ?? null : null);
   });
   root.addEventListener('click', event => {
     const button = event.target.closest?.('[data-action="confirm-use-as"], [data-action="cancel-use-as"]');
@@ -8542,15 +8564,27 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
 
   // ----- A found box for one camera (asked Dec 6, 2026) -----
   // From Use as… on a found RIO, or a found device picked in a camera's Source. It asks first, then adds the box and puts
-  // the camera on it, as picking a device that is here does. A camera with no Source names the box after itself from
-  // Defaults (RIO 1, number 1 and its LAN IP) when that number is free; one that has a Source moves from it, and the box
-  // keeps its own name. Nothing is made unless the box is added.
+  // the camera on it, as picking a device that is here does. The box is named after the camera from Defaults (RIO 1,
+  // number 1 and its LAN IP) when that number is free, and a camera that has a Source moves from it. Nothing is made
+  // unless the box is added.
   let useForCameraPending = null;
-  function nameForCamera(kind, camera) {
+  // Defaults for the camera's number (Rio C3, number 3 and its LAN IP), unless another device, or one not here yet, has
+  // that number. `except` is the box being replaced, or the box itself.
+  function nameForCamera(kind, camera, except = null) {
     const number = Number(camera.number);
-    if (wantedRoute(camera).source || cameraSentSomewhere(camera) || kind === 'Gateway') return null;
-    if (!Number.isInteger(number) || number < 1 || number > highestNumber || blankNumberOwner(kind, number)) return null;
+    if (kind === 'Gateway' || !Number.isInteger(number) || number < 1 || number > highestNumber) return null;
+    const owner = blankNumberOwner(kind, number);
+    if (owner && owner !== except) return null;
     return { number, ...blankDefaults(kind, number) };
+  }
+  // A box picked for a camera may have cameras set up on it before, from another job. They are cleared from it first
+  // (asked Dec 7, 2026: "it was adding in a second camera instead of just replacing the rio on the camera"): one with the
+  // same number made the controller refuse the camera ("That camera number is already used on this controller").
+  function CLEARS_BOX(box) { return 'Any cameras already set up on ' + box + ' are cleared from it first, so it carries only the project’s.'; }
+  async function clearBoxCameras(d) {
+    const held = cameras.filter(camera => camera.device === d.id && camera.foreign && camera.elementKey && !camera.deleting).length;
+    if (held) { try { await clearDeviceCameras(d.id, 'outside'); } catch (error) { toast(error.message || 'The cameras on ' + d.serial + ' could not be cleared'); } }
+    return held;
   }
   function reviewUseForCamera(candidate, camera) {
     useForCameraPending = { candidate: candidate.id, camera: camera.id };
@@ -8561,7 +8595,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       named ? box + ' is added to Devices as ' + esc(named.name) + ', number ' + named.number + ', the camera’s number' + (named.lan ? ', LAN IP ' + esc(plainAddress(named.lan)) : '') + ', from Defaults.'
         : box + ' is added to Devices with its own name and number.',
       from ? word + ' ' + title + ' moves to it from ' + esc(from.name) + ', with its settings and REMI.' : word + ' ' + title + ' goes on it, with its settings and REMI.',
-      'Cameras already on ' + box + ' are listed under Not set up by Hubble.',
+      CLEARS_BOX(box),
       ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so this is sent when you confirm.' : 'It waits in Pending sends until you press Send.',
     ];
     const sub = from ? title + ' is on ' + esc(from.name) + '.' : word + ' has no ' + label + '.' + was;
@@ -8584,22 +8618,25 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const candidate = results.find(item => item.id === pending.candidate);
     if (!candidate || !camera()) { toast('That device or camera is gone. Discover again.'); return; }
     if (devices.some(d => d.serial === candidate.serial)) { toast(candidate.serial + ' is already on Devices. Pick it as the camera’s Source.'); return; }
-    const named = nameForCamera(candidate.kind, camera()), before = new Set(devices.map(d => d.id));
+    const before = new Set(devices.map(d => d.id));
     deviceAddBusy = true;
     renderDeviceSheet();
     try { await addFoundDevice(candidate.id); }
     catch (error) { toast(error.message || 'The device could not be added'); }
     finally { deviceAddBusy = false; }
-    const added = devices.find(d => !before.has(d.id)), now = camera();
-    if (!added || !now) { renderLans(); return; }
+    const added = devices.find(d => !before.has(d.id));
+    if (!added) { renderLans(); return; }
+    const cleared = await clearBoxCameras(added), now = camera();
+    if (!now || !device(added.id)) { renderLans(); renderCameras(); return; }
     // The box a camera was on, added back, brings the camera back by itself.
     if (wantedRoute(now).source !== added.id) editCameraRoutes([{ rowId: now.id, columnId: 'source', value: added.id }], new Map(cameras.map(row => [row.id, row])), true);
-    if (named && wantedRoute(now).source === added.id && !numberTaken(added, named.number)) nameAfterCamera(added, named.number, named);
+    const named = wantedRoute(now).source === added.id ? nameForCamera(kindOf(added), now, added) : null;
+    if (named && !numberTaken(added, named.number)) nameAfterCamera(added, named.number, named);
     renderLans();
     renderCameras();
     remember();
     if (ui.sendMode === 'Auto send') void sendHandover(null, added, [now]);
-    toast(added.serial + ' is ' + added.name + ' · Camera ' + now.number + ' goes on it' + (ui.sendMode === 'Auto send' ? '' : ' when you send it'));
+    toast(added.serial + ' is ' + added.name + ' · Camera ' + now.number + ' goes on it' + (ui.sendMode === 'Auto send' ? '' : ' when you send it') + (cleared ? ' · ' + cleared + (cleared === 1 ? ' camera' : ' cameras') + ' it had before ' + (cleared === 1 ? 'was' : 'were') + ' cleared from it' : ''));
   }
   root.addEventListener('change', event => {
     const select = event.target;
@@ -8646,7 +8683,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const candidate = results.find(item => item.id === candidateId);
     if (!candidate || devices.some(d => d.serial === candidate.serial)) { toast('That device isn’t listed as found any more. Discover again.'); return; }
     const from = device(wantedRoute(camera).source);
-    if (from && candidate.kind === 'RIO' && kindOf(from) === 'RIO') reviewUseAs(candidate, from);
+    if (from && candidate.kind === 'RIO' && kindOf(from) === 'RIO') reviewUseAs(candidate, from, camera);
     else reviewUseForCamera(candidate, camera);
   }
   const applyCameraGridEditsBeforeFound = applyCameraGridEdits;

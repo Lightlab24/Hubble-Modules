@@ -20,8 +20,8 @@ type Device = { config: { Product: { Serial: string }; Camera: Record<string, Re
 const camerasOn = async (request: APIRequestContext, serial: string) => Object.values(((await (await request.get('/__inspect')).json()).fleet as Device[])
   .find(device => device.config.Product.Serial === serial)!.config.Camera).map(camera => camera.Name).sort();
 
-async function open(page: Page, request: APIRequestContext) {
-  await request.post('/__reset', { data: { sample: false, remi: true, spareRio: true } });
+async function open(page: Page, request: APIRequestContext, reset: Record<string, unknown> = {}) {
+  await request.post('/__reset', { data: { sample: false, remi: true, spareRio: true, ...reset } });
   await page.goto('/');
   const f = ui(page);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
@@ -157,4 +157,83 @@ test('Discover in a camera’s Source searches the network chosen on Devices, an
   list = await openSource(f, 'Wide');
   await expect(list.getByRole('option', { name: 'RIO · ' + RIO + ' · 10.192.1.10' })).toBeVisible();
   await expect(list.getByRole('option', { name: 'Discover again · 10.192.0.0/16' })).toBeVisible();
+});
+
+// Asked Dec 7, 2026: "it was adding in a second camera instead of just replacing the rio on the camera", and "what i
+// wanted it to auto rename it Rio C3 but it was making it unassigned". A box found on the network often still has a
+// camera set up on it from another job, with the same number, which made the controller refuse the project's camera.
+const OLD_CAMERA = { Number: '1', Name: 'Old job', Model: 'Sony - Venice-IP', IP: '10.20.20.99', Port: '80', Login: '', Password: '', Enabled: '1', LensModel: '', LensParams: '', Interface: { device: 'SN', port: '*' } };
+async function giveSpareOldCamera(request: APIRequestContext) {
+  await request.post('/__simulate', { data: { addCamera: { device: 3, key: 'old-job', row: OLD_CAMERA } } });
+  expect(await camerasOn(request, SPARE)).toEqual(['Old job']);
+}
+
+test('a found RIO picked for a camera is cleared of the cameras it had, so the camera goes on it alone', async ({ page, request }) => {
+  const f = await open(page, request);
+  await giveSpareOldCamera(request);
+  await removeStageRio(f);
+  await findSpare(f);
+  await found(f, SPARE).locator('select[data-use-as]').selectOption({ label: '1 · Wide · last on Stage RIO' });
+  await expect(dialog(f)).toContainText('Any cameras already set up on ' + SPARE + ' are cleared from it first, so it carries only the project’s.');
+  await expect(dialog(f)).toContainText(SPARE + ' is added to Devices as RIO 1, number 1, the camera’s number');
+  await dialog(f).getByRole('button', { name: 'Use for Camera 1' }).click();
+  await expect(toast(f)).toContainText(SPARE + ' is RIO 1 · Camera 1 goes on it when you send it · 1 camera it had before was cleared from it');
+  await expect.poll(() => camerasOn(request, SPARE)).toEqual([]);
+  await expect(deviceRow(f, SPARE).locator('[data-device-cell="' + SPARE + ':name"]')).toHaveValue('RIO 1');
+  await showSetup(f);
+  await expect(named(f, 'Old job')).toHaveCount(0);
+  await expect(cell(named(f, 'Wide'), 'source')).toContainText('RIO 1');
+  await sendAll(f);
+  await expect.poll(() => camerasOn(request, SPARE)).toEqual(['Wide']);
+  await expect(panel(f)).not.toContainText('already used');
+});
+
+test('a found RIO replacing a spare that carries a camera is named after the camera, never Unassigned', async ({ page, request }) => {
+  const f = await open(page, request);
+  await giveSpareOldCamera(request);
+  // Wide is on a box left with a spare's name, as after an earlier swap.
+  const name = deviceRow(f, RIO).locator('[data-device-cell="' + RIO + ':name"]');
+  await name.fill('Unassigned RIO 1');
+  await name.press('Enter');
+  await expect(name).toHaveValue('Unassigned RIO 1');
+  await findSpare(f);
+  await found(f, SPARE).locator('select[data-use-as]').selectOption({ label: '1 · Wide · on Unassigned RIO 1 · ' + RIO });
+  await expect(dialog(f)).toContainText('Use ' + SPARE + ' in place of Unassigned RIO 1?');
+  await expect(dialog(f)).toContainText(SPARE + ' is added to Devices as RIO 1, number 1, the camera’s number');
+  await expect(dialog(f)).toContainText('Any cameras already set up on ' + SPARE + ' are cleared from it first');
+  await dialog(f).getByRole('button', { name: 'Use in place of Unassigned RIO 1' }).click();
+  await expect(toast(f)).toContainText(SPARE + ' is now RIO 1 · ' + RIO + ' is Unassigned RIO 2 · 1 camera it had before was cleared from it');
+  await expect(deviceRow(f, SPARE).locator('[data-device-cell="' + SPARE + ':name"]')).toHaveValue('RIO 1');
+  await expect(deviceRow(f, SPARE).locator('[data-device-column="row"] input')).toHaveValue('1');
+  await expect.poll(() => camerasOn(request, SPARE)).toEqual([]);
+  await showSetup(f);
+  await expect(cell(named(f, 'Wide'), 'source')).toContainText('RIO 1');
+  await sendAll(f);
+  await expect.poll(() => camerasOn(request, SPARE)).toEqual(['Wide']);
+});
+
+test('a camera’s Source picking a found RIO in place of its RIO named from Defaults renames the box after the camera', async ({ page, request }) => {
+  // Defaults name a RIO Cam 1, Cam 2… The box Wide is on was named from them for another number, as after a swap.
+  const f = await open(page, request, { defaults: true });
+  const row = deviceRow(f, RIO), name = row.locator('[data-device-cell="' + RIO + ':name"]'), number = row.locator('[data-device-column="row"] input');
+  await number.fill('5');
+  await number.press('Enter');
+  await name.fill('Cam 5');
+  await name.press('Enter');
+  await expect(name).toHaveValue('Cam 5');
+  await giveSpareOldCamera(request);
+  await findSpare(f);
+  await showSetup(f);
+  const list = await openSource(f, 'Wide');
+  await list.getByRole('option', { name: 'RIO · ' + SPARE + ' · 10.192.1.60' }).click();
+  await expect(dialog(f)).toContainText('Use ' + SPARE + ' in place of Cam 5?');
+  await expect(dialog(f)).toContainText(SPARE + ' is added to Devices as Cam 1, number 1, the camera’s number');
+  await dialog(f).getByRole('button', { name: 'Use in place of Cam 5' }).click();
+  await expect(toast(f)).toContainText(SPARE + ' is now Cam 1 · ' + RIO + ' is Unassigned RIO 1 · 1 camera it had before was cleared from it');
+  await f.locator('[data-tab="devices"]').click();
+  await expect(deviceRow(f, SPARE).locator('[data-device-cell="' + SPARE + ':name"]')).toHaveValue('Cam 1');
+  await expect(deviceRow(f, SPARE).locator('[data-device-column="row"] input')).toHaveValue('1');
+  await expect.poll(() => camerasOn(request, SPARE)).toEqual([]);
+  await sendAll(f);
+  await expect.poll(() => camerasOn(request, SPARE)).toEqual(['Wide']);
 });
