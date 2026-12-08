@@ -711,7 +711,7 @@ test("editing a key's switch steps reads the new node at once, and polling stops
   assert.equal(reads(h), after);
 });
 
-test("Switch node keys light On and Off from their own Feedback cell; clip layer keys keep their look", () => {
+test("Switch node keys light On and Off from their own Feedback cell; clip layer and empty rows have neither", () => {
   const matrix = manifest.matrix!;
   assert.equal(matrixTriggerFieldId(matrix), "module.feedbackColor");
   const ids = (macroId: string) => matrixTriggersFor(matrix.triggers, { "module.macro": macroId }).map((t) => [t.id, t.label, t.part, t.color, t.group?.label]);
@@ -721,6 +721,9 @@ test("Switch node keys light On and Off from their own Feedback cell; clip layer
     ["node-off", "Off", "background", "#C62828", "Node"],
   ]);
   assert.deepEqual(ids("clip-layer:IDT"), []);
+  // A row with no macro has nothing to show, so it has no On or Off to change either.
+  assert.deepEqual(ids(""), []);
+  assert.deepEqual(matrixTriggersFor(matrix.triggers, { "module.macro": null }), []);
   for (const feature of ["module-feedback-triggers-v1", "module-feedback-trigger-conditions-v1", "module-feedback-trigger-groups-v1"])
     assert.ok(manifest.host.requiredFeatures?.includes(feature), feature);
   // A key saved before the cell existed takes its default, which is not required, so it still runs.

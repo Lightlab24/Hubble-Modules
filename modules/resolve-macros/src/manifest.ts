@@ -17,7 +17,9 @@ const commands = [
 const NODE_ON_COLOR = "#1FA34A";
 const NODE_OFF_COLOR = "#C62828";
 const node = { id: "node", label: "Node" };
-const notLayer = [{ field: "module.macro", values: clipLayers.map(layerChoice), negate: true }];
+// On and Off belong only to keys with a macro, other than a clip layer. A row with no macro shows
+// nothing, and listing them there made "same looks on every key" take in every row of the column.
+const withMacro = [{ field: "module.macro", values: ["", null, ...clipLayers.map(layerChoice)], negate: true }];
 export default defineModuleManifest({
   formatVersion: 1,
   apiVersion: 1,
@@ -109,8 +111,8 @@ export default defineModuleManifest({
     // Default looks: On lights the key green and Off lights it red, so Off never looks like a key with
     // nothing to show. A key Resolve can't be read for lights neither. Clip layer keys keep their own look.
     triggers: [
-      { id: NODE_ON, label: "On", part: "background", color: NODE_ON_COLOR, group: node, when: notLayer },
-      { id: NODE_OFF, label: "Off", part: "background", color: NODE_OFF_COLOR, group: node, when: notLayer },
+      { id: NODE_ON, label: "On", part: "background", color: NODE_ON_COLOR, group: node, when: withMacro },
+      { id: NODE_OFF, label: "Off", part: "background", color: NODE_OFF_COLOR, group: node, when: withMacro },
     ],
     triggerField: "module.feedbackColor",
   }),
