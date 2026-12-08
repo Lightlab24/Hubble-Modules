@@ -1,6 +1,6 @@
 # TSL Tally
 
-Official module `hubble-tsl`, version **1.8.1**, using stable Hubble module API **1**.
+Official module `hubble-tsl`, version **1.9.0**, using stable Hubble module API **1**.
 It receives TSL UMD 3.1 and 5.0 tally over UDP or TCP, shows what a switcher sends, routes a
 router on tally (what TALLY Switch did, merged in at 1.4.0), feeds Button Matrix tally
 feedback, and can set a Ross Carbonite switcher to send its tally to this computer.
@@ -98,24 +98,25 @@ Button Tally is a switch with three positions for the TSL column it sits in, sep
 - **Tally + Button**: they light, and when a camera goes on air its key is pressed, as if on
   Companion, so everything on that key follows tally.
 
-Its actions:
+From 1.9.0 it is one action, **Button Tally**, whose dropdown has a checklist of the three
+positions. Tick the ones a key switches between and drag them into order. Each press goes to the
+next ticked position; from one that isn't ticked, to the first. One ticked position makes a key
+that sets it. A new key starts with Tally + Button, then Tally. Hubble draws the checklist with
+its own checkboxes and drag handles (`module-matrix-choice-checklist-v1`), and the cell saves
+it as `button-tally;steps=press|tally`.
 
-- **Button Tally — Toggle all three** steps Off → Tally → Tally + Button → Off.
-- **— Toggle Tally ⇄ Tally + Button** (from 1.8.1): at Tally + Button a press goes to Tally;
-  from Tally or Off it goes to Tally + Button.
-- **— Toggle Off ⇄ Tally + Button** (from 1.8.1): at Tally + Button a press goes to Off; from
-  Off or Tally it goes to Tally + Button.
-- **— Tally**, **— Tally + Button** and **— Off** set one position.
-
-Tally + Button and Off keep the saved IDs of the older Follow and Unfollow, and Toggle all three
-keeps Toggle's. A Button Tally key lights **Tally only** at Tally and **Following** at Tally +
-Button, each set in the key's Feedback column.
+Keys saved with the older choices keep working and open showing the checklist each acts like:
+Toggle (Toggle all three) as Off, Tally, Tally + Button; Toggle Tally ⇄ Tally + Button as
+Tally + Button, Tally; Toggle Off ⇄ Tally + Button as Tally + Button, Off; and Tally,
+Tally + Button (once Follow) and Off (once Unfollow) as that one position. A Button Tally key
+lights **Tally only** at Tally and **Following** at Tally + Button, each set in the key's
+Feedback column.
 
 The key pressed is the one whose Tally Feedback cell in the same column has the camera's screen
 and address. The rules are the Routing tab's: a key is pressed once, when its camera has just
 gone on air; two cameras on air press nothing; and the tally first seen after starting,
 reconnecting or editing the workbook is where it starts from, so a restart never presses a key.
-Turning Tally + Button on, by any of these, presses the key of the camera on air then. A camera on two keys of one
+Turning Tally + Button on presses the key of the camera on air then. A camera on two keys of one
 column presses neither, and the Status Log says so once. The column's own **Toggle indication**
 turned off turns presses off too. The position is kept on this computer
 (`matrix-following.json`), never in the workspace. It needs a Hubble with

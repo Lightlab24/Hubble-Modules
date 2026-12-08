@@ -107,6 +107,28 @@ Parameters may have `enabledWhen` rules. Use `decodeModuleChoice` and
 distinguishes untouched plain sources from edited preferences. Aliases and
 `preserveParameters` support old saved values without rewriting them.
 
+A parameter can also be an `ordered-checklist`, with `module-matrix-choice-checklist-v1`:
+items the operator ticks and drags into order, such as the positions a switch steps
+through. Hubble draws each row with its own checkbox, a drag handle, an optional colour
+swatch and the item's step number; Alt+Up and Alt+Down move a row from the keyboard. The
+value is the ticked ids in order, saved as `steps=press|tally`, so copy, paste and fill
+carry it like any cell. `minChecked` (1 when absent) keeps that many ticked; `default` is
+the list a new cell starts with. Say in the choice's `description` what the order means.
+
+```ts
+{
+  id: "steps",
+  label: "Switches between",
+  type: "ordered-checklist",
+  options: [
+    { id: "press", label: "Tally + Button", color: "#B91C1C" },
+    { id: "tally", label: "Tally", color: "#B45309" },
+    { id: "off", label: "Off" },
+  ],
+  default: ["press", "tally"],
+}
+```
+
 ### Editable input and resolved presentation (SDK 1.5.0)
 
 Keep the user's literal or formula as the saved source. Resolve a camera number,

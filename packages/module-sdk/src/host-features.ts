@@ -287,6 +287,13 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "Each field says whether a fill drag copies it or continues a series.",
   ),
   feature(
+    "module-matrix-choice-checklist-v1",
+    "2.4.0-beta.14",
+    "matrix",
+    "matrix.md",
+    "A choice's form can hold an ordered checklist: items the operator ticks and drags into order, drawn with Hubble's own checkboxes.",
+  ),
+  feature(
     "module-matrix-choice-presentation-v1",
     "2.0.15",
     "matrix",

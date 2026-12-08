@@ -15,6 +15,12 @@ it, read the [host features reference](../skills/hubble-module-author/references
   and not the others. Hubble refuses a press of another module's cell, one while the module
   is starting or answering a read, and more than ten presses a second. TSL Tally 1.8.0 uses it
   for Button Tally. See "Pressing a cell's button" in the Matrix skill reference.
+- Choice checklists: `module-matrix-choice-checklist-v1` (Hubble 2.4.0-beta.14) adds the
+  `ordered-checklist` choice parameter: items the operator ticks and drags into order, drawn
+  by Hubble with its own checkboxes and drag handles. The value is the ticked ids in order,
+  saved as `steps=a|c|b`; `minChecked` (1 when absent) keeps that many ticked. The SDK
+  refuses a manifest that uses it without the feature. TSL Tally 1.9.0 uses it for Button
+  Tally's positions. See the choice editor section of the Matrix skill reference.
 
 ## Kit 1.8.1-dev.8
 

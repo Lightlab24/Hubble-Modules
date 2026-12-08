@@ -10,7 +10,11 @@ import {
   type ModulePeer,
   type ModuleValues,
 } from "@hubble/module-sdk";
-import { BUTTON_TALLY_MODES, matrix, type ButtonTallyMode } from "./matrix.js";
+import {
+  BUTTON_TALLY_POSITIONS,
+  matrix,
+  type ButtonTallyPosition,
+} from "./matrix.js";
 import type { TslReceiver } from "./receiver.js";
 
 /** This module's own routing on tally (merged in from TALLY Switch), which Follow buttons drive. */
@@ -47,7 +51,7 @@ const Stored = z.object({
 });
 type Input = z.infer<typeof Input>;
 /** Button Tally's three positions for one column. */
-export type ButtonTallyPosition = "off" | "tally" | "press";
+export type { ButtonTallyPosition };
 type Health = ReturnType<TslReceiver["health"]>;
 const editor = matrix.fields.find(
   (field) => field.id === "actionType",
@@ -473,9 +477,7 @@ export class MatrixFeedback {
     const mode =
       choice.value === "follow-tally" || choice.value === "tally-switch"
         ? String(input.values.followMode)
-        : choice.value.startsWith("button-tally-")
-          ? choice.value.slice("button-tally-".length)
-          : choice.value.split("-").at(-1);
+        : choice.value.split("-").at(-1);
     if (choice.value.startsWith("tally-switch") && this.routing) {
       await this.routing.follow(z.enum(["follow", "unfollow", "toggle"]).parse(mode));
       this.emit();
@@ -550,7 +552,8 @@ export class MatrixFeedback {
       }
       if (buttonTally) {
         // Toggle steps Off → Tally → Tally + Button → Off.
-        const position = nextPosition(z.enum(BUTTON_TALLY_MODES).parse(mode), before);
+        const steps = z.array(z.enum(BUTTON_TALLY_POSITIONS)).min(1).parse(choice.parameters.steps);
+        const position = nextPosition(steps, before);
         next.columns[target] = position !== "off";
         next.pressing[target] = position === "press";
         pressingNow = position === "press" && before !== "press";
@@ -592,26 +595,16 @@ export class MatrixFeedback {
   }
 }
 
-/** Where a Button Tally press moves its column from `before`. */
+/**
+ * Where a Button Tally press moves its column from `before`: the next ticked position in the
+ * key's order, or the first when `before` isn't ticked.
+ */
 export function nextPosition(
-  mode: ButtonTallyMode,
+  steps: readonly ButtonTallyPosition[],
   before: ButtonTallyPosition,
 ): ButtonTallyPosition {
-  switch (mode) {
-    // Off → Tally → Tally + Button → Off.
-    case "toggle":
-      return before === "off" ? "tally" : before === "tally" ? "press" : "off";
-    case "tally-press":
-      return before === "press" ? "tally" : "press";
-    case "off-press":
-      return before === "press" ? "off" : "press";
-    case "tally":
-      return "tally";
-    case "follow":
-      return "press";
-    case "unfollow":
-      return "off";
-  }
+  const at = steps.indexOf(before);
+  return steps[at < 0 ? 0 : (at + 1) % steps.length]!;
 }
 
 const RED = "#B91C1C";

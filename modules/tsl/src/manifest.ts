@@ -56,6 +56,8 @@ export default defineModuleManifest({
       "module-page-windows-v1",
       // Button Tally at Tally + Button presses the on-air camera's key.
       "module-button-press-v1",
+      // Button Tally's checklist of positions, ticked and dragged into order.
+      "module-matrix-choice-checklist-v1",
     ],
   },
   configVersion: 1,

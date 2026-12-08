@@ -168,20 +168,61 @@ describe("Button Tally", () => {
     }
   });
 
-  it("lists the toggles apart, and keeps every saved Button Tally ID", async () => {
+  it("is one Button Tally choice whose checklist the old choices open as", async () => {
     const { matrix } = await import("../src/matrix.js");
-    const choices = matrix.fields
-      .find((field) => field.id === "actionType")!
-      .choiceEditor!.choices.filter((choice) => choice.value.startsWith("button-tally"))
-      .map((choice) => [choice.value, choice.label]);
-    expect(choices).toEqual([
-      ["button-tally-toggle", "Button Tally — Toggle all three"],
-      ["button-tally-tally-press", "Button Tally — Toggle Tally ⇄ Tally + Button"],
-      ["button-tally-off-press", "Button Tally — Toggle Off ⇄ Tally + Button"],
-      ["button-tally-tally", "Button Tally — Tally"],
-      ["button-tally-follow", "Button Tally — Tally + Button"],
-      ["button-tally-unfollow", "Button Tally — Off"],
-    ]);
+    const { decodeModuleChoice } = await import("@hubble/module-sdk");
+    const editor = matrix.fields.find((field) => field.id === "actionType")!.choiceEditor!;
+    expect(
+      editor.choices
+        .filter((choice) => choice.value.startsWith("button-tally") && !choice.hidden)
+        .map((choice) => choice.value),
+    ).toEqual(["button-tally"]);
+    expect(decodeModuleChoice(editor, "button-tally")?.parameters.steps).toEqual(["press", "tally"]);
+    for (const [saved, steps] of [
+      ["button-tally-toggle", ["off", "tally", "press"]],
+      ["button-tally-tally-press", ["press", "tally"]],
+      ["button-tally-off-press", ["press", "off"]],
+      ["button-tally-tally", ["tally"]],
+      ["button-tally-follow", ["press"]],
+      ["button-tally-unfollow", ["off"]],
+      ["button-tally-follow-glow", ["press"]],
+    ] as const)
+      expect(decodeModuleChoice(editor, saved), saved).toMatchObject({
+        value: "button-tally",
+        parameters: { steps },
+      });
+  });
+
+  it("steps through the ticked positions in the key's order", async () => {
+    const h = harness();
+    await h.instance.start();
+    try {
+      const key = (steps: string) => ({
+        actionColumnId: column,
+        actionId: "control",
+        settings,
+        values: { actionType: `button-tally;steps=${steps}` },
+      });
+      h.instance.subscribe([...cameras, cell("control", "button-tally;steps=off|press|tally")]);
+      await h.air(2);
+      // Starting at Tally: next is Off, then Tally + Button (catching up), then Tally.
+      await h.instance.execute(key("off|press|tally"));
+      expect(h.key()).toEqual([]);
+      await h.instance.execute(key("off|press|tally"));
+      expect(h.key()).toEqual(["following"]);
+      expect(h.pressed).toEqual(["cam-2"]);
+      await h.instance.execute(key("off|press|tally"));
+      expect(h.key()).toEqual(["tally-only"]);
+      // A position that isn't ticked goes to the first: at Tally, "press|off" goes to Tally + Button.
+      await h.instance.execute(key("press|off"));
+      expect(h.key()).toEqual(["following"]);
+      // One ticked: every press sets it.
+      await h.instance.execute(key("off"));
+      await h.instance.execute(key("off"));
+      expect(h.key()).toEqual([]);
+    } finally {
+      await h.instance.close();
+    }
   });
 
   it("presses the camera that has just gone on air, once, and holds with two on air", async () => {

@@ -4,39 +4,32 @@ import { ModuleMatrixSchema } from "@hubble/module-sdk";
  * Button Tally is a switch with three positions for its own TSL column (Dec 8, 2026: "a toggle
  * that turns on the tally, turns on the button switch and turns it off, so three positions"):
  * Off, Tally (the camera keys light with tally) and Tally + Button (they light, and the on-air
- * camera's key is pressed). Follow and Unfollow keep their saved IDs: Follow is Tally + Button.
+ * camera's key is pressed).
+ *
+ * From 1.9.0 it is one choice whose checklist says which positions a press steps through, in
+ * which order (Dec 8, 2026: "a checklist here that can combine what you want the button to do
+ * in the switch", "you can drag in the drop down what it does"). Each press goes to the next
+ * ticked position; from one that isn't ticked, to the first.
  */
-export const BUTTON_TALLY_MODES = [
-  "toggle",
-  // Two toggles that pivot on Tally + Button (Dec 8, 2026: "make Tally + Button the switch from
-  // each"): at Tally + Button a press goes to Tally, or to Off; anywhere else, to Tally + Button.
-  "tally-press",
-  "off-press",
-  "tally",
-  "follow",
-  "unfollow",
-] as const;
-export type ButtonTallyMode = (typeof BUTTON_TALLY_MODES)[number];
-const BUTTON_TALLY_LABELS: Record<ButtonTallyMode, [string, string]> = {
-  toggle: ["Toggle all three", "Steps this column through Off, Tally and Tally + Button."],
-  "tally-press": [
-    "Toggle Tally ⇄ Tally + Button",
-    "At Tally + Button, goes to Tally. Otherwise, goes to Tally + Button.",
-  ],
-  "off-press": [
-    "Toggle Off ⇄ Tally + Button",
-    "At Tally + Button, goes to Off. Otherwise, goes to Tally + Button.",
-  ],
-  tally: ["Tally", "This column's camera keys light with tally. Nothing is pressed."],
-  follow: [
-    "Tally + Button",
-    "This column's camera keys light with tally, and the on-air camera's key is pressed.",
-  ],
-  unfollow: ["Off", "No tally on this column's camera keys, and nothing is pressed."],
+export const BUTTON_TALLY_POSITIONS = ["press", "tally", "off"] as const;
+export type ButtonTallyPosition = (typeof BUTTON_TALLY_POSITIONS)[number];
+/**
+ * The choices before 1.9.0, kept as spellings of Button Tally with the checklist each one acts
+ * like, so saved keys keep working and open showing it. Follow and Unfollow were Tally + Button
+ * and Off; Toggle stepped Off → Tally → Tally + Button.
+ */
+export const BUTTON_TALLY_SPELLINGS: Record<string, ButtonTallyPosition[]> = {
+  "button-tally-toggle": ["off", "tally", "press"],
+  "button-tally-tally-press": ["press", "tally"],
+  "button-tally-off-press": ["press", "off"],
+  "button-tally-tally": ["tally"],
+  "button-tally-follow": ["press"],
+  "button-tally-unfollow": ["off"],
 };
 /** Actions that turn following on or off, whose keys light while following. */
 export const CONTROL_ACTIONS = [
-  ...BUTTON_TALLY_MODES.map((mode) => `button-tally-${mode}`),
+  "button-tally",
+  ...Object.keys(BUTTON_TALLY_SPELLINGS),
   ...["toggle", "follow", "unfollow"].map((mode) => `tally-switch-${mode}`),
   "follow-tally",
   "tally-switch",
@@ -81,7 +74,7 @@ export const TRIGGERS = [
       {
         field: "actionType",
         choice: true,
-        values: BUTTON_TALLY_MODES.map((mode) => `button-tally-${mode}`),
+        values: ["button-tally", ...Object.keys(BUTTON_TALLY_SPELLINGS)],
       },
     ],
   },
@@ -107,7 +100,12 @@ export const matrix = ModuleMatrixSchema.parse({
     defaults: { actionType: "tally-feedback" },
   },
   columnControls: [{ id: "toggle-following", label: "Toggle indication" }],
-  triggers: TRIGGERS.map((trigger) => ({ ...trigger, when: trigger.when.map((item) => ({ ...item, values: [...item.values] })) })),
+  triggers: TRIGGERS.map((trigger) => ({
+    ...trigger,
+    when: (trigger.when as readonly { field: string; choice: boolean; values: readonly string[] }[]).map(
+      (item) => ({ ...item, values: [...item.values] }),
+    ),
+  })),
   triggerField: FEEDBACK_FIELD,
   variants: [
     {
@@ -210,16 +208,30 @@ export const matrix = ModuleMatrixSchema.parse({
             parameters: [],
             preserveParameters: true,
           },
-          ...BUTTON_TALLY_MODES.map((mode) => ({
-            value: `button-tally-${mode}`,
-            label: `Button Tally — ${BUTTON_TALLY_LABELS[mode][0]}`,
-            description: BUTTON_TALLY_LABELS[mode][1],
-            parameters: [],
-            preserveParameters: true,
-            aliases: [
-              { value: `button-tally-${mode}-glow`, parameters: { glow: true } },
+          {
+            value: "button-tally",
+            label: "Button Tally",
+            description:
+              "Switches this column between the ticked positions, in this order. Tally lights the camera keys; Tally + Button also presses the on-air camera's key.",
+            parameters: [
+              {
+                id: "steps",
+                label: "Switches between",
+                type: "ordered-checklist",
+                options: [
+                  { id: "press", label: "Tally + Button", color: "#B91C1C" },
+                  { id: "tally", label: "Tally", color: "#B45309" },
+                  { id: "off", label: "Off" },
+                ],
+                default: ["press", "tally"],
+              },
             ],
-          })),
+            preserveParameters: true,
+            aliases: Object.entries(BUTTON_TALLY_SPELLINGS).flatMap(([value, steps]) => [
+              { value, parameters: { steps } },
+              { value: `${value}-glow`, parameters: { steps, glow: true } },
+            ]),
+          },
           ...["toggle", "follow", "unfollow"].map((mode) => ({
             value: `tally-switch-${mode}`,
             label: `TALLY Switch — ${mode[0]!.toUpperCase()}${mode.slice(1)}`,

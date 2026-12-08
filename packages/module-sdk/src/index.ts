@@ -789,6 +789,19 @@ export const ModuleManifestSchema = z
       });
     if (
       manifest.matrix?.fields.some((field) =>
+        field.choiceEditor?.choices.some((choice) =>
+          choice.parameters.some((parameter) => parameter.type === "ordered-checklist"),
+        ),
+      ) &&
+      !features.includes("module-matrix-choice-checklist-v1")
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["host", "requiredFeatures"],
+        message: "Matrix choice checklists require module-matrix-choice-checklist-v1",
+      });
+    if (
+      manifest.matrix?.fields.some((field) =>
         [field, ...(field.rules ?? []).map((rule) => rule.set)].some(
           (candidate) =>
             candidate.choices?.some((choice) => choice.textColor !== undefined),
