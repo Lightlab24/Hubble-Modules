@@ -10,6 +10,7 @@
     if(isLensSetting(field)&&!lensFieldUsed(camera,field))return '';
     if(field==='control')return connectionText(camera.online);
     if(field==='recording')return cameraRecordingText(camera.id);
+    if(field==='priority')return cameraPriorityShown(camera)??'';
     if(field==='cameraStatus')return cameraStatusText(camera.id);
     if(field==='sync')return camera.result||'';
     if(field==='ip'&&camera.model==='Alpha-USB')return camera.usb||'';

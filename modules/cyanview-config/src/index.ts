@@ -92,6 +92,8 @@ export function createInstance(context: ModuleContext, options: ServiceOptions =
     ...io.firmware,
   });
   control = new CameraControl(repository, context, sample, () => publish(), io.control);
+  // A camera this Hubble creates gets Camera Priority from Defaults once it reports in.
+  service.onCameraCreated = id => control?.cameraCreated(id);
   // Every open copy of the page follows the saved plan's revision: in another HubDash window, or on another computer.
   // A copy that sees one it doesn't hold reads the plan again, so an edit made in one shows in the others.
   const publishRevision = (revision: string | null) => { if (serviceState.planRevision !== revision) publish({ planRevision: revision }); };
@@ -344,6 +346,16 @@ export function createInstance(context: ModuleContext, options: ServiceOptions =
           await openPage(address, signal);
           context.log({ level: 'info', stage: 'open-page', message: 'Opened http://' + address + '/ in the browser' });
           return { opened: address };
+        }
+        // Camera Priority: each camera's priority over its post processor, sent to the camera's own controller.
+        case 'camera-priority-send': {
+          const items = (Array.isArray(input.items) ? input.items : []).slice(0, 512).map(item => object(item))
+            .filter(item => typeof item.cameraId === 'string' && typeof item.cameraFirst === 'boolean')
+            .map(item => ({ cameraId: String(item.cameraId), cameraFirst: item.cameraFirst === true }));
+          const results = await control!.setCameraPriority(items, signal);
+          const failed = results.filter(result => !result.ok);
+          context.log({ level: 'info', stage: 'camera-priority', message: ('Camera priority ' + (items[0]?.cameraFirst ? 'on' : 'off') + ' for ' + items.length + ' camera(s)' + (failed.length ? '; ' + failed.length + ' not set: ' + failed.map(result => result.message).slice(0, 3).join(', ') : '')).slice(0, 500) });
+          return { results };
         }
         // Panel settings: one RCP's edits, written to its panel over its MQTT link. Several edits to one setting
         // (the four encoders, the eleven buttons) go as one write built from what the panel holds now.

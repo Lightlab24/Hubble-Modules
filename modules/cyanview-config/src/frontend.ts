@@ -225,6 +225,8 @@ if (window.parent !== window) {
       return readBounded(await tracked(client.call('clear-network', payload({ device, lans, wan }))) as Record<string, any>);
     },
     async controlState() { return client.call('camera-control-state'); },
+    /** Camera Priority: each camera's priority over its post processor, sent at once; each result says if it took. */
+    async cameraPriority(items: { cameraId: string; cameraFirst: boolean }[]) { return client.call('camera-priority-send', payload({ items })); },
     /** Panel settings: one RCP's edits, written to its panel. The panel confirms each by reporting it again. */
     async panelSettingsSend(deviceId: string, edits: unknown[]) { return client.call('panel-settings-send', payload({ deviceId, edits })); },
     /** Support capture on a unit: whether each has one, what it is doing, and its commands. */

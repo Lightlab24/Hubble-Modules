@@ -8,7 +8,13 @@
 export const deviceKinds = ['RCP', 'RIO', 'Gateway'] as const;
 export type DeviceKind = typeof deviceKinds[number];
 export type DeviceKindDefaults = { name: string; lan: string; mask: string };
-export type CameraDefaults = { name: string; ip: string; login: string; rioNumber: boolean };
+/**
+ * Camera Priority for a camera Hubble adds (asked Dec 7, 2026: "put that into defaults that it sets post processor has
+ * priority"): post puts its post processor first (Camera Priority Off), camera puts the camera first, keep leaves it.
+ */
+export const cameraPriorities = ['post', 'camera', 'keep'] as const;
+export type CameraPriorityDefault = typeof cameraPriorities[number];
+export type CameraDefaults = { name: string; ip: string; login: string; rioNumber: boolean; priority: CameraPriorityDefault };
 export type CyanviewDefaults = { devices: Record<DeviceKind, DeviceKindDefaults>; camera: CameraDefaults };
 
 /** The highest number a device or camera can be given. An address can't hold more than three digits of it. */
@@ -23,7 +29,7 @@ export const initialDefaults = (): CyanviewDefaults => ({
     RIO: { name: 'Cam %number%', lan: '10.20.101.1%number%', mask: '16' },
     Gateway: { name: 'Gateway %number%', lan: '', mask: '16' },
   },
-  camera: { name: '%type% %number%', ip: '10.20.100.1%number%', login: 'admin', rioNumber: true },
+  camera: { name: '%type% %number%', ip: '10.20.100.1%number%', login: 'admin', rioNumber: true, priority: 'post' },
 });
 
 const text = (value: unknown) => typeof value === 'string' && value.length <= patternLimit;
@@ -43,7 +49,10 @@ export function validateDefaults(value: unknown): CyanviewDefaults | undefined {
     result.devices[kind] = { name: row.name, lan: row.lan, mask: row.mask };
   }
   if (!text(camera.name) || !text(camera.ip) || !text(camera.login) || typeof camera.rioNumber !== 'boolean') fail();
-  result.camera = { name: camera.name, ip: camera.ip, login: camera.login, rioNumber: camera.rioNumber };
+  // Saved before Camera Priority was a default: what a new workspace starts with.
+  const priority = camera.priority === undefined ? result.camera.priority : camera.priority;
+  if (!cameraPriorities.includes(priority)) fail();
+  result.camera = { name: camera.name, ip: camera.ip, login: camera.login, rioNumber: camera.rioNumber, priority };
   return result;
 }
 

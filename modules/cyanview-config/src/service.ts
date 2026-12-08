@@ -36,6 +36,8 @@ const safeDevice = (device: RecordValue) => Object.fromEntries(['id', 'serial', 
 export class CyanviewService {
   private client: ClientFactory;
   private operations: ConfigurationOperations;
+  /** Told each camera created on a controller, once it is verified there. */
+  set onCameraCreated(listener: ((id: string) => void) | undefined) { this.operations.onCameraCreated = listener; }
   readonly remi: RemiOperations;
   // Bumped when a controller is removed, so a read already under way can't bring it back.
   private generations = new Map<string, number>();

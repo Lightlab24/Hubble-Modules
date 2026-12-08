@@ -64,6 +64,12 @@ test('saved defaults are checked, and a workspace saved before them starts from 
   badMask.devices.RCP.mask = '40';
   assert.throws(() => validateDefaults(badMask), /Invalid defaults/);
   assert.equal(initialDefaults().devices.RIO.lan, '10.20.101.1%number%');
+  // Camera Priority for a new camera (Dec 7, 2026): the post processor first unless chosen otherwise.
+  assert.equal(initialDefaults().camera.priority, 'post');
+  const { priority: _priority, ...older } = initialDefaults().camera;
+  assert.equal(validateDefaults({ ...initialDefaults(), camera: older })!.camera.priority, 'post', 'Saved before Camera Priority was a default');
+  for (const priority of ['camera', 'keep'] as const) assert.equal(validateDefaults({ ...initialDefaults(), camera: { ...initialDefaults().camera, priority } })!.camera.priority, priority);
+  assert.throws(() => validateDefaults({ ...initialDefaults(), camera: { ...initialDefaults().camera, priority: 'on' } }), /Invalid defaults/);
 });
 
 test('defaults, each camera model’s type and address, and device numbers are kept with the workspace', async () => {
@@ -73,6 +79,7 @@ test('defaults, each camera model’s type and address, and device numbers are k
     const defaults = initialDefaults();
     defaults.devices.Gateway.lan = '10.20.101.20%number%';
     defaults.camera.name = 'CAM %number% %type%';
+    defaults.camera.priority = 'camera';
     const plan = {
       formatVersion: 1, uiState: null, cameras: [], lans: [], defaults,
       devices: [{ id: 'CY-RIO-1-10', serial: 'CY-RIO-1-10', name: 'Cam 14', kind: 'RIO', number: 14, base: '10.192.1.10', address: '10.192.1.10' }],

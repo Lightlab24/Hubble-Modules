@@ -148,11 +148,15 @@ test('the Defaults tab: + puts a wildcard at the cursor, a pattern that can’t 
   await type(box(f, '%type% for Burano'), 'BUR');
   await type(box(f, 'Password for Burano'), 'Burano2026');
   await tab(f).getByLabel('A camera added to a RIO takes the RIO’s number').uncheck();
+  // Camera Priority for a new camera starts on Off, the post processor first (Dec 7, 2026).
+  const priority = tab(f).getByRole('combobox', { name: 'Camera Priority for a new camera' });
+  await expect(priority).toHaveValue('post');
+  await priority.selectOption({ label: 'On · camera has priority over post processor' });
   // Each change saves on its own, so the plan is read until the last one lands.
-  await expect.poll(async () => (await rpc(request)('read-plan')).plan.defaults?.camera?.rioNumber).toBe(false);
+  await expect.poll(async () => (await rpc(request)('read-plan')).plan.defaults?.camera?.priority).toBe('camera');
   const plan = (await rpc(request)('read-plan')).plan;
   expect(plan.defaults.devices.RIO).toEqual({ name: 'RIO %number%', lan: '10.20.101.1%number%', mask: '16' });
-  expect(plan.defaults.camera).toEqual({ name: '%number% cam', ip: '10.20.100.1%number%', login: 'admin', rioNumber: false });
+  expect(plan.defaults.camera).toEqual({ name: '%number% cam', ip: '10.20.100.1%number%', login: 'admin', rioNumber: false, priority: 'camera' });
   expect(plan.cameraLogins).toEqual([{ model: 'Burano', login: '', password: 'Burano2026', type: 'BUR' }]);
   await page.reload();
   await expect(rows(f).first()).toBeVisible();

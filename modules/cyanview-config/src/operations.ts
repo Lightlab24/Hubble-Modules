@@ -87,6 +87,8 @@ export class ConfigurationOperations {
   private batches = new Map<string, Set<Promise<void>>>();
   private rowQueues = new Map<string, Map<string, Promise<unknown>>>();
   private cameraNumbers = new Map<string, Set<number>>();
+  /** Told each camera this Hubble creates on a controller, once it is verified there (Camera Priority from Defaults). */
+  onCameraCreated?: (id: string) => void;
   constructor(private repository: PlanRepository, private client: ClientFactory = address => new CyanviewClient(address), private remi?: RemiOperations, private held?: HeldControllers) {}
   /**
    * A camera's controller for a send of its settings. One that isn't answering at all says so as ControllerUnreachable,
@@ -390,6 +392,7 @@ export class ConfigurationOperations {
     } finally { if (!session) fresh.close(); }
     const patch = { elementKey: key, createState: null, needsInitialization: false, isNew: false };
     const result: RecordValue = { elementKey: key, verified: true };
+    if (created && typeof item.id === 'string') { try { this.onCameraCreated?.(item.id); } catch { /* Only a default rides on this. */ } }
     // A new camera or a new model takes the controller's port for that model. When the controller doesn't
     // list it on the camera (a Burano's 22), its endpoint says it, so the row shows what the RIO loaded.
     if (!usb && (created || fields.includes('model')) && !('Port' in object(client.config.Camera?.[key]))) {

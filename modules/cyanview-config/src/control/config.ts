@@ -30,10 +30,6 @@ export const commands = [
   ['nd-in-enabled-cameras', 'ND In'],
   ['nd-out-enabled-cameras', 'ND Out (Clear)'],
   ['nd-toggle-enabled-cameras', 'ND In / Out (Toggle)'],
-  // The camera's look over its post processor's (VP4), as the panel's Proc/VP4 › Priority page sets it.
-  ['cam-priority-on-enabled-cameras', 'Camera Priority On'],
-  ['cam-priority-off-enabled-cameras', 'Camera Priority Off (Post)'],
-  ['cam-priority-toggle-enabled-cameras', 'Camera Priority On / Off (Toggle)'],
   // Opens a dialog in HubDash to type a colour temperature and tint for the enabled cameras (module-prompt-v1).
   ['wb-dialog-enabled-cameras', 'White Balance'],
   ['iso-up-enabled-cameras', 'ISO Up'],
@@ -65,17 +61,16 @@ export const GROUP_NAME_MAX = 15;
 /** Put the ND in, take it out, or one then the other, on every checked camera that has ND in/out. */
 export const ndCommands: readonly string[] = ['nd-in-enabled-cameras', 'nd-out-enabled-cameras', 'nd-toggle-enabled-cameras'];
 /**
- * Camera priority over the post processor, on every checked camera that reports it. A camera keeps one
- * `proc_priority` number, whose bits the RCP panel's Proc/VP4 › Priority page shows as checkboxes ticked while the bit
- * is off: bit 1 (2) Use post processor, bit 2 (4) Camera has priority over post processor. The panel flips a bit and
- * publishes the number to `camhead/action/set/proc_priority`. Decoded from the panel's firmware, 26.11.1rc4 (on RCP
- * 76-108) and rc1, Dec 7 2026; every camera on RCP 76-108 reported 4, the post processor first.
+ * A camera's priority between its own look and its post processor (VP4), set from Camera Configuration's Camera Priority
+ * column. A camera keeps one `proc_priority` number, whose bits the RCP panel's Proc/VP4 › Priority page shows as
+ * checkboxes ticked while the bit is off: bit 1 (2) Use post processor, bit 2 (4) Camera has priority over post
+ * processor. The panel flips a bit and publishes the number to `camhead/action/set/proc_priority`. Decoded from the
+ * panel's firmware, 26.11.1rc4 (on RCP 76-108) and rc1, Dec 7 2026; every camera on RCP 76-108 reported 4.
  */
-export const priorityCommands: readonly string[] = ['cam-priority-on-enabled-cameras', 'cam-priority-off-enabled-cameras', 'cam-priority-toggle-enabled-cameras'];
 export const PROC_USE_POST = 2, PROC_CAMERA_FIRST = 4;
 /** Step the base gain of every checked camera that reports one: Up to High, Down to Low on a two-base camera. */
 export const baseGainCommands: readonly string[] = ['base-gain-up-enabled-cameras', 'base-gain-down-enabled-cameras'];
-export const feedbackCommands = [...localCommands, 'select-camera', ...litGroupCommands, 'record-camera', 'roll-enabled-cameras', 'stop-enabled-cameras', 'roll-toggle-enabled-cameras', ...ndCommands, ...priorityCommands, ...baseGainCommands];
+export const feedbackCommands = [...localCommands, 'select-camera', ...litGroupCommands, 'record-camera', 'roll-enabled-cameras', 'stop-enabled-cameras', 'roll-toggle-enabled-cameras', ...ndCommands, ...baseGainCommands];
 export const forActions = (...actions: string[]) => [{ field: 'actionType', values: actions }];
 /** A tap starts these and only a hold this long stops them, so a stray tap can't cut a take. */
 export const holdToStop = { ms: 2000 as const, when: forActions('record-camera') };
@@ -113,9 +108,6 @@ export const feedbackTriggers = [
   // Counted over the checked cameras that have ND in/out; a camera without one doesn't count either way.
   { id: 'nd-in', label: 'ND in', part: 'background', color: '#37A65B', when: forActions(...ndCommands) },
   { id: 'some-nd-in', label: 'Some ND in', part: 'bar', color: '#F59E0B', when: forActions(...ndCommands) },
-  // Counted over the checked cameras that report a priority; one that reports none doesn't count either way.
-  { id: 'camera-priority', label: 'Camera priority', part: 'background', color: '#37A65B', when: forActions(...priorityCommands) },
-  { id: 'some-camera-priority', label: 'Some camera priority', part: 'bar', color: '#F59E0B', when: forActions(...priorityCommands) },
   // Counted over the checked cameras that report Low or High; one reporting anything else doesn't count.
   { id: 'base-high', label: 'High base', part: 'background', color: '#37A65B', when: forActions('base-gain-up-enabled-cameras') },
   { id: 'base-low', label: 'Low base', part: 'background', color: '#37A65B', when: forActions('base-gain-down-enabled-cameras') },

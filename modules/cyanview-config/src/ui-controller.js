@@ -248,7 +248,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     columns.push({id:'model',label:'Camera model',width:120},{id:'ip',label:'Camera IP / interface',width:142});
     columns.push({id:'port',label:'Port',width:55},{id:'login',label:'Username',width:88},{id:'password',label:'Password',width:96});
     columns.push({id:'controlEnabled',label:'Camera Control Enabled',width:175});
-    columns.push({id:'control',label:'Control',width:104},{id:'cameraEnabled',label:'Camera Enabled',width:236},{id:'recording',label:'Recording',width:96},{id:'cameraStatus',label:'Status',width:200});
+    columns.push({id:'control',label:'Control',width:104},{id:'cameraEnabled',label:'Camera Enabled',width:236},{id:'priority',label:'Camera Priority',width:190},{id:'recording',label:'Recording',width:96},{id:'cameraStatus',label:'Status',width:200});
     columns.push({id:'lens',label:'Lens model',width:126},{id:'connection',label:'Lens connection',width:116});
     for (const axis of ['iris', 'zoom', 'focus']) {
       columns.push(...cameraAxisColumns(deviceId, axis));
@@ -286,6 +286,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       else if(field==='ip')content=camera.model==='Alpha-USB'?cameraChoiceCell(camera,'usb'):inputCell(camera,'ip',camera.ip,'hc-mono');
       else if(field==='control')content=status(camera.online);
       else if(field==='cameraEnabled')content=cameraEnabledCell(camera);
+      else if(field==='priority')content=cameraPriorityCell(camera);
       else if(field==='recording')content=cameraRecordingCell(camera.id);
       else if(field==='cameraStatus')content=cameraStatusCell(camera.id);
       else if(field==='lens')content=cameraChoiceCell(camera,field);
@@ -1169,7 +1170,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
         { id: 'number', label: 'Camera number' }, { id: 'name', label: 'Camera name' },
         { id: 'model', label: 'Camera model' }, { id: 'ip', label: 'Camera IP / interface' },
         { id: 'port', label: 'Port' }, { id: 'login', label: 'Username' }, { id: 'password', label: 'Password' },
-        { id: 'controlEnabled', label: 'Camera Control Enabled' }, { id: 'control', label: 'Control status' }, { id: 'cameraEnabled', label: 'Camera Enabled' },
+        { id: 'controlEnabled', label: 'Camera Control Enabled' }, { id: 'control', label: 'Control status' }, { id: 'cameraEnabled', label: 'Camera Enabled' }, { id: 'priority', label: 'Camera Priority' },
         { id: 'recording', label: 'Recording' }, { id: 'cameraStatus', label: 'Recording status' }, { id: 'sync', label: 'Sync status' },
       ] },
       { id: 'lens', label: 'Lens', fields: [{ id: 'lens', label: 'Lens model' }, { id: 'connection', label: 'Lens connection' }] },
@@ -1239,7 +1240,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       const id = column.id;
       const quiet = column.placeholder || column.tool;
       const attributes = quiet ? ' aria-hidden="true"' : ' data-field-header="' + id + '"' + cameraSortAria(column, deviceId);
-      const heading = quiet ? '' : cameraSortHeading(column, deviceId);
+      // Camera Priority's heading carries All on and All off for the sheet (ui-camera-priority.js).
+      const heading = quiet ? '' : cameraSortHeading(column, deviceId) + (id === 'priority' ? cameraPriorityHeader(deviceId) : '');
       if (column.group) {
         if (columns[index - 1]?.group !== column.group) top.push('<th class="hc-camera-group-header" scope="colgroup" colspan="' + columns.filter(field => field.group === column.group).length + '"><div data-axis-header="' + column.group + '"></div></th>');
         fields.push('<th scope="col"' + attributes + '>' + heading + '</th>');
@@ -1357,7 +1359,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     return { refresh, dispose() { disposed = true; for (const group of groups.values()) group.controls?.dispose(); resize?.dispose(); } };
   }
   function cameraColumnBands(columns,deviceId){
-    const cameraFields=new Set(['number','name','model','ip','port','login','password','controlEnabled','control','cameraEnabled','recording','cameraStatus']);
+    const cameraFields=new Set(['number','name','model','ip','port','login','password','controlEnabled','control','cameraEnabled','priority','recording','cameraStatus']);
     const all=deviceId===allCamerasSheet;
     const labels={gutter:'',route:'REMI',camera:'Camera',lens:'Lens',sync:all?'':'Sync',remi:'REMI to'};
     const kindOf=column=>column.id==='row'?'gutter':column.tool?'camera':String(column.id).startsWith('remi:')?'remi':isAssignmentField(column.id)?(all?'route':'camera'):column.id==='sync'?'sync':all||cameraFields.has(column.id)?'camera':'lens';
@@ -1545,6 +1547,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if(isLensSetting(field)&&!lensFieldUsed(camera,field))return '';
     if(field==='control')return connectionText(camera.online);
     if(field==='recording')return cameraRecordingText(camera.id);
+    if(field==='priority')return cameraPriorityShown(camera)??'';
     if(field==='cameraStatus')return cameraStatusText(camera.id);
     if(field==='sync')return camera.result||'';
     if(field==='ip'&&camera.model==='Alpha-USB')return camera.usb||'';
@@ -2667,7 +2670,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       if (axis) return { kind: 'boolean', value: lensAxisEnabled(camera, axis) ? 'TRUE' : 'FALSE', readOnly: !!camera.deleting };
       const control = cell.querySelector('[data-field]');
       if (!control) {
-        return ['control', 'cameraEnabled', 'recording', 'cameraStatus', 'sync'].includes(cell.dataset.column)
+        return ['control', 'cameraEnabled', 'priority', 'recording', 'cameraStatus', 'sync'].includes(cell.dataset.column)
           ? { value: cell.textContent.trim(), readOnly: true }
           : null;
       }
@@ -4418,6 +4421,94 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const on = button.dataset.cameraEnabled === 'on';
     if (camera.cameraEnabled !== on) void runCameraEnabled(camera, on);
   });
+
+  // ── Camera Priority (asked Dec 7, 2026) ────────────────────────────────────────────────────────────────────────────
+  // "i wanted camera priority to be a switch that set all cameras ... easily, not an action". A column on the camera
+  // sheets: On gives the camera priority over its post processor (VP4) and keeps the post processor in use, Off gives the
+  // post processor priority, as the RCP panel's Proc/VP4 › Priority page does. The column's header has All on and All
+  // off for every camera on the sheet. Each goes at once, the switch moves straight away, and the camera's own report
+  // then settles it. A camera that reports no priority, or a REMI copy, which follows its camera, has none to change.
+  // A new camera Hubble adds takes Camera Priority from Defaults.
+  const cameraPriorityDrafts = new Map();
+  let cameraPriorityBusy = 0;
+  // 'camera', 'post', or null while the camera reports none.
+  function cameraPriorityShown(camera) {
+    if (cameraPriorityDrafts.has(camera.id)) return cameraPriorityDrafts.get(camera.id);
+    const reported = cameraControlState.cameras?.[camera.id]?.priority;
+    return reported === 'camera' || reported === 'post' ? reported : null;
+  }
+  const cameraPriorityOwn = camera => !importedCamera(camera) && !!camera.elementKey && !camera.deleting && !camera.foreign;
+  function cameraPriorityRows(sheetId) {
+    return sheetCameras(sheetId).filter(camera => cameraPriorityOwn(camera) && cameraPriorityShown(camera) !== null);
+  }
+  function cameraPriorityCell(camera) {
+    const shown = cameraPriorityOwn(camera) ? cameraPriorityShown(camera) : null;
+    if (shown === null) return '<span class="hc-caption" title="' + esc(importedCamera(camera) ? 'A REMI copy follows the camera it comes from' : 'This camera hasn’t reported a post processor priority') + '">—</span>';
+    const where = 'camera ' + camera.number + ' on ' + (device(camera.device)?.name || camera.device), busy = cameraPriorityDrafts.has(camera.id);
+    const choice = on => '<button type="button" data-action="camera-priority" data-priority="' + (on ? 'camera' : 'post') + '" data-priority-row="' + esc(camera.id) +
+      '" aria-pressed="' + String((shown === 'camera') === on) + '"' + (busy ? ' disabled' : '') + '>' + (on ? 'On' : 'Off') + '</button>';
+    return '<span class="hc-segment hc-camera-priority-switch" role="group" aria-label="Camera Priority for ' + esc(where) + '" title="On: the camera has priority over its post processor. Off: the post processor has priority.">' + choice(true) + choice(false) + '</span>';
+  }
+  function cameraPriorityHeader(sheetId) {
+    const rows = cameraPriorityRows(sheetId), states = rows.map(cameraPriorityShown);
+    const all = value => states.length > 0 && states.every(state => state === value);
+    const button = on => '<button type="button" data-action="camera-priority-all" data-priority="' + (on ? 'camera' : 'post') + '" data-priority-sheet="' + esc(sheetId) +
+      '" aria-pressed="' + String(all(on ? 'camera' : 'post')) + '"' + (!rows.length || cameraPriorityBusy ? ' disabled' : '') + '>' + (on ? 'All on' : 'All off') + '</button>';
+    return '<span class="hc-segment hc-camera-priority-all" data-priority-header="' + esc(sheetId) + '" role="group" aria-label="Camera Priority for every camera on this sheet">' + button(true) + button(false) + '</span>';
+  }
+  function paintCameraPriority() {
+    for (const cell of root.querySelectorAll('td[data-column="priority"][data-camera]')) {
+      const camera = cameras.find(row => row.id === cell.dataset.camera);
+      const markup = camera ? cameraPriorityCell(camera) : '';
+      if (cell.innerHTML !== markup) cell.innerHTML = markup;
+    }
+    for (const header of root.querySelectorAll('[data-priority-header]')) {
+      const markup = cameraPriorityHeader(header.dataset.priorityHeader);
+      if (header.outerHTML !== markup) header.outerHTML = markup;
+    }
+  }
+  const paintCameraControlBeforePriority = paintCameraControl;
+  paintCameraControl = function() { paintCameraControlBeforePriority(); paintCameraPriority(); };
+  async function sendCameraPriority(rows, cameraFirst) {
+    rows = rows.filter(camera => cameraPriorityOwn(camera) && !cameraPriorityDrafts.has(camera.id));
+    if (!rows.length) return;
+    if (!moduleBridge || moduleBridge.preview) { toast('Sample data does not send commands to equipment'); return; }
+    const wanted = cameraFirst ? 'camera' : 'post';
+    for (const camera of rows) cameraPriorityDrafts.set(camera.id, wanted);
+    cameraPriorityBusy++;
+    paintCameraPriority();
+    try {
+      const reply = await moduleBridge.cameraPriority(rows.map(camera => ({ cameraId: camera.id, cameraFirst })));
+      const results = Array.isArray(reply?.results) ? reply.results : [], failed = results.filter(result => !result.ok);
+      const done = rows.length - failed.length, what = cameraFirst ? 'Camera priority on' : 'Post processor priority';
+      const named = id => { const camera = cameras.find(row => row.id === id); return camera ? 'camera ' + camera.number : 'a camera'; };
+      toast((done ? what + ' for ' + (rows.length === 1 ? named(rows[0].id) : done + (done === 1 ? ' camera' : ' cameras')) : 'Camera Priority not changed') +
+        (failed.length ? ' · ' + (failed.length === 1 ? named(failed[0].cameraId) + ': ' + failed[0].message : failed.length + ' not set: ' + [...new Set(failed.map(result => result.message))].slice(0, 2).join(', ')) : ''));
+    } catch (error) {
+      toast(error.message || 'Camera Priority could not be changed');
+    } finally {
+      cameraPriorityBusy--;
+      for (const camera of rows) cameraPriorityDrafts.delete(camera.id);
+      try { applyCameraControlState(await moduleBridge.controlState()); } catch { /* The next state brings it. */ }
+      paintCameraPriority();
+    }
+  }
+  // The header's buttons sit on the column's heading, so a press doesn't also select or sort the column.
+  for (const type of ['pointerdown', 'mousedown']) root.addEventListener(type, event => {
+    if (event.target.closest?.('[data-priority-header]')) event.stopPropagation();
+  }, true);
+  root.addEventListener('click', event => {
+    const button = event.target.closest('button[data-action="camera-priority"],button[data-action="camera-priority-all"]');
+    if (!button || button.disabled) return;
+    event.stopPropagation();
+    const cameraFirst = button.dataset.priority === 'camera';
+    if (button.dataset.action === 'camera-priority-all') {
+      void sendCameraPriority(cameraPriorityRows(button.dataset.prioritySheet).filter(camera => cameraPriorityShown(camera) !== button.dataset.priority), cameraFirst);
+      return;
+    }
+    const camera = cameras.find(row => row.id === button.dataset.priorityRow);
+    if (camera && cameraPriorityShown(camera) !== button.dataset.priority) void sendCameraPriority([camera], cameraFirst);
+  }, true);
 
   // ── Controllers the project's controllers have seen ────────────────────────
   // Each controller lists the others it has seen, old jobs included, so after a read the ones that answer are
@@ -6598,7 +6689,10 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       field('camera:name', defaults.camera.name, 'Camera name', chip('%number%', 'camera:name') + chip('%type%', 'camera:name'), { placeholder: 'Empty: Camera 1, 2, 3…', pattern: true }, renameButton) +
       field('camera:ip', defaults.camera.ip, 'Camera IP', chip('%number%', 'camera:ip'), { placeholder: 'No default', pattern: true, problem: problemFor(problems.cameras, 'camera:ip') }) +
       field('camera:login', defaults.camera.login, 'Username', 'Used when a model’s row has none', { mono: false }) +
-      '<label class="hc-defaults-check"><input type="checkbox" data-defaults-field="camera:rioNumber"' + (defaults.camera.rioNumber ? ' checked' : '') + '>A camera added to a RIO takes the RIO’s number</label></div>' +
+      '<label class="hc-defaults-check"><input type="checkbox" data-defaults-field="camera:rioNumber"' + (defaults.camera.rioNumber ? ' checked' : '') + '>A camera added to a RIO takes the RIO’s number</label>' +
+      '<label class="hc-defaults-field"><span>Camera Priority</span><select class="hc-cell-input" data-defaults-field="camera:priority" aria-label="Camera Priority for a new camera">' +
+      [['post', 'Off · post processor has priority'], ['camera', 'On · camera has priority over post processor'], ['keep', 'Leave as the camera has it']].map(([value, label]) => '<option value="' + value + '"' + (defaults.camera.priority === value ? ' selected' : '') + '>' + label + '</option>').join('') +
+      '</select><span class="hc-defaults-under">Set on each camera Hubble adds, once it reports in. Change the cameras you have in Camera Configuration’s Camera Priority column.</span></label></div>' +
       cameraRenamesDoneLine() +
       '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid hc-defaults-table" data-defaults-table="types"><colgroup><col style="width:220px"><col style="width:150px"><col><col style="width:160px"><col style="width:160px"><col style="width:44px"></colgroup><thead><tr><th scope="col">Camera model</th><th scope="col">%type%</th><th scope="col">Camera IP</th><th scope="col">Username</th><th scope="col">Password</th><th scope="col"><span class="hc-visually-hidden">Remove</span></th></tr></thead><tbody>' +
       (typeRows || '<tr><td colspan="6" class="hc-muted hc-defaults-empty">No camera models yet. Add one to give it a type, an address or a login.</td></tr>') + '</tbody></table></div></div>' +
