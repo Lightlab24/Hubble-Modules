@@ -815,7 +815,7 @@ try {
           ? "Paused"
           : `${online} of ${checked} online · ${alerts} alert${alerts === 1 ? "" : "s"}`,
     );
-    fleet.dataset.tone = !settings().pinging || !checked ? "idle" : states.includes("offline") ? "bad" : alerts ? "warn" : "ok";
+    fleet.dataset.tone = !settings().pinging || !checked ? "idle" : states.includes("offline") ? "lost" : alerts ? "warn" : "ok";
     const saveStatus = el<HTMLOutputElement>("save-status");
     const problem = store.error || live.problem;
     setText(saveStatus, problem || (store.pending.length ? "Saving…" : store.invalid.size ? "Correct the highlighted cell" : "All changes saved"));

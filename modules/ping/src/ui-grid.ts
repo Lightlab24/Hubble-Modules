@@ -48,7 +48,7 @@ const GUTTER = 34;
 const ROW_HEIGHT = 36;
 const key = (address: SpreadsheetAddress) => `${address.rowId}/${address.columnId}`;
 const STATE_LABELS = { "not-checked": "Not checked", online: "Online", slow: "Slow", offline: "Offline" } as const;
-const STATE_TONES = { "not-checked": "", online: "ok", slow: "warn", offline: "bad" } as const;
+const STATE_TONES = { "not-checked": "", online: "ok", slow: "warn", offline: "lost" } as const;
 
 /** The columns on show, in the saved order. Device is always first and always shown. */
 export function visibleColumns(view: View): Column[] {

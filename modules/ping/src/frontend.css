@@ -1,5 +1,5 @@
 /* Hubble's look comes from theme-v1.css by name. Only the status colours are Ping's own. */
-:root{--ping-ok:#63bc9c;--ping-warn:#dfbc72;--ping-bad:#e5766a;
+:root{--ping-ok:#63bc9c;--ping-warn:#dfbc72;--ping-bad:#e5766a;--ping-lost:#a97cf0;
   /* The shared popups read these values, which only the main app defines on older builds. */
   --font-ui:var(--hubble-font,-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',Arial,sans-serif)}
 /* clip, not hidden: nothing, not even a focused cell, can scroll the page out of its window. */
@@ -24,7 +24,7 @@ h1{margin:0;font-size:16px;font-weight:600;color:var(--hubble-text-strong,#f4f4f
 .status-dot{width:6px;height:6px;border-radius:50%;background:var(--hubble-text-disabled,#777)}
 .header-status[data-tone=ok] .status-dot{background:var(--ping-ok)}
 .header-status[data-tone=warn] .status-dot{background:var(--ping-warn)}
-.header-status[data-tone=bad] .status-dot{background:var(--ping-bad)}
+.header-status[data-tone=lost] .status-dot{background:var(--ping-lost)}
 .toolbar.alerts{min-height:42px;padding:6px 16px}
 .toolbar .group-label{color:var(--hubble-text,#dedede);font-size:var(--hubble-text-size-small,12px);font-weight:600;margin-right:4px}
 /* The note takes the room left at the end of its line and shortens, so it never starts a line of its own. */
@@ -109,7 +109,7 @@ button.quiet:hover{background:var(--hubble-hover,#2e2e2e)}
 .device-grid td[aria-invalid=true]::after{content:"";position:absolute;top:0;right:0;border-top:8px solid #f08a8a;border-left:8px solid transparent;pointer-events:none}
 .device-grid td[data-tone=ok]{color:var(--ping-ok)}
 .device-grid td[data-tone=warn]{color:var(--ping-warn)}
-.device-grid td[data-tone=bad]{color:var(--ping-bad)}
+.device-grid td[data-tone=lost]{color:var(--ping-lost)}
 .device-grid td.strip{padding:0 6px}
 .device-grid td.strip canvas{display:block;width:100%;height:26px}
 .hubble-spreadsheet-row-resize{min-height:0}

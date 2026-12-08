@@ -2,8 +2,8 @@ import { BAND_STEPS, PING_COLORS, type Bands, type BandStep } from "./model.js";
 
 /**
  * The Colors panel under the timeline: green, yellow and orange, each with the time in ms it
- * covers answers up to, then red for anything over the last one. An empty time leaves that colour
- * out. Every change saves at once; Follow alert limit goes back to the colours that follow the
+ * covers answers up to, then red for anything over the last one, then purple for no answer. An
+ * empty time leaves that colour out. Every change saves at once; Follow alert limit goes back to the colours that follow the
  * alert setting.
  */
 export interface ColorsEditorOptions {
@@ -16,7 +16,7 @@ export interface ColorsEditorOptions {
   onError(message: string): void;
 }
 
-const NAMES: Record<BandStep | "red", string> = { green: "Green", yellow: "Yellow", orange: "Orange", red: "Red" };
+const NAMES: Record<BandStep | "red" | "lost", string> = { green: "Green", yellow: "Yellow", orange: "Orange", red: "Red", lost: "Purple" };
 const label = (ms: number) => `${Number(ms.toPrecision(4))} ms`;
 
 export function createColorsEditor(options: ColorsEditorOptions) {
@@ -63,6 +63,10 @@ export function createColorsEditor(options: ColorsEditorOptions) {
   const overText = document.createElement("span");
   overText.className = "over-label";
   line(PING_COLORS.red, NAMES.red, overText);
+  const lostText = document.createElement("span");
+  lostText.className = "over-label";
+  lostText.textContent = "no answer";
+  line(PING_COLORS.lost, NAMES.lost, lostText);
 
   /** Writes the saved times, never over a number being typed. */
   function refresh() {

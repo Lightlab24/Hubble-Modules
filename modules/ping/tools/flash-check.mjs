@@ -18,13 +18,13 @@ const start = () => chart.evaluate((canvas) => {
     const w = canvas.width, h = canvas.height, ratio = w / canvas.clientWidth;
     const left = Math.round(44 * ratio), right = w - Math.round(8 * ratio), top = Math.round(8 * ratio), bottom = h - Math.round(22 * ratio);
     const data = context.getImageData(left, top, right - left, bottom - top).data, width = right - left, height = bottom - top;
-    // A column counts when it holds a bar pixel: green, amber or red, never the grey grid or the dashed limit line alone.
+    // A column counts when it holds a bar pixel: green, amber, red or purple, never the grey grid or the dashed limit line alone.
     let lit = 0;
     for (let x = 0; x < width; x++) {
       let bar = 0;
       for (let y = 0; y < height; y++) {
         const i = (y * width + x) * 4, r = data[i], g = data[i + 1], bl = data[i + 2];
-        if ((g > 150 && g > r + 40) || (r > 180 && bl < 150 && Math.abs(r - g) > 60)) bar++;
+        if ((g > 150 && g > r + 40) || (r > 180 && bl < 150 && Math.abs(r - g) > 60) || (r > 120 && bl > 200 && bl > g + 60)) bar++;
         else if (r > 190 && g > 160 && bl < 150 && y > 0) bar += 0.34;
       }
       if (bar >= 1) lit++;

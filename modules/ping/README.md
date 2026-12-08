@@ -1,6 +1,6 @@
 # Ping
 
-Module ID `network-ping`, version 0.3.0. Pings network devices, keeps a timeline of each one, and
+Module ID `network-ping`, version 0.3.1. Pings network devices, keeps a timeline of each one, and
 alerts when a device stops answering or answers slowly. It is a workspace module: add it once, and
 its **Ping** page lists every device. It needs a Hubble with module windows
 (`module-page-windows-v1`, Hubble 2.4.0 beta 1 or later); 0.1.8 is the last version for Hubble
@@ -61,7 +61,7 @@ for both (under 600 px) keeps it under the panes until it is wider; where it is,
 own. The menu also opens from the keyboard (the menu key, or Shift-F10) on the bars. Pinch (or Ctrl and the wheel) zooms around the pointer, two
 fingers or a drag move through time, and **Back to now** returns to the present. Bars are about two
 pixels apart, one per ping where the history allows, and zooming in stops where one ping would be
-wider than that. A bar with any lost ping is red from top to bottom. **Clear history** under the
+wider than that. A bar with any lost ping is purple from top to bottom. **Clear history** under the
 timeline forgets every device's past pings after asking; devices and alert settings stay.
 
 **The timeline's size.** The grip above the timeline works as the one on HubDash's Variables
@@ -94,9 +94,11 @@ tallest bar on show, at least 1 ms, so a fast device filled most of the graph.)
 
 **Colors** under the timeline colours bars by answer time: type the time green goes up to, then
 yellow, then orange; anything over the last time is red. Leave a time empty to skip that colour.
-Each time has to be above the one before it. No answer stays red, as a full-height bar. The legend
-lists the ranges, and the colours apply to the timeline and the strips in the sheet; keys keep
-their Online, Slow and Offline colours. Until a time is typed, and after **Follow alert limit**,
+Each time has to be above the one before it. No answer is always purple, as a full-height bar, so a
+lost ping never looks like a slow answer in red (until 0.3.1 both were red). The page's Offline
+status and the header dot while a device is offline are purple too. The legend lists the ranges,
+and the colours apply to the timeline and the strips in the sheet; keys keep their Online, Slow and
+Offline colours. Until a time is typed, and after **Follow alert limit**,
 bars are green under the Answer over alert and amber over it. The colour times are one setting for
 every device, saved with the page, and Undo covers them. The scale, like Show last, is the window's
 own view and not an undo step.

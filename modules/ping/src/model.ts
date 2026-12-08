@@ -44,8 +44,11 @@ export function stepScale(ms: number, direction: 1 | -1) {
   return roundScale(Number(next.toPrecision(6)));
 }
 
-/** The bar colours: the status colours, plus yellow and orange for the steps between. */
-export const PING_COLORS = { ok: "#63BC9C", warn: "#DFBC72", bad: "#E5766A", green: "#63BC9C", yellow: "#E6D35C", orange: "#F08A4B", red: "#E5766A" } as const;
+/**
+ * The bar colours: the status colours, plus yellow and orange for the steps between. No answer is
+ * purple, never red, so a lost ping can't be mistaken for a slow answer over the last time.
+ */
+export const PING_COLORS = { ok: "#63BC9C", warn: "#DFBC72", lost: "#A97CF0", green: "#63BC9C", yellow: "#E6D35C", orange: "#F08A4B", red: "#E5766A" } as const;
 /** The three steps, in order: each colour covers answers up to its time. Over the last one is red. */
 export const BAND_STEPS = ["green", "yellow", "orange"] as const;
 export type BandStep = (typeof BAND_STEPS)[number];
@@ -65,14 +68,14 @@ export interface Colors {
 /**
  * The colours bars are drawn in. With the user's times: green, yellow and orange up to each, red
  * over the last. Without them, they follow the alert limit as before: green under it, amber over it.
- * No answer is always red.
+ * No answer is always purple.
  */
 export function colorsOf(bands: Bands | undefined, limit: number | null): Colors {
   if (bands) {
     const steps = BAND_STEPS.filter((step) => bands[step] !== null).map((step) => ({ upToMs: bands[step]!, color: PING_COLORS[step] }));
-    if (steps.length) return { bands: steps, over: PING_COLORS.red, lost: PING_COLORS.red };
+    if (steps.length) return { bands: steps, over: PING_COLORS.red, lost: PING_COLORS.lost };
   }
-  return limit === null ? { bands: [], over: PING_COLORS.ok, lost: PING_COLORS.bad } : { bands: [{ upToMs: limit, color: PING_COLORS.ok }], over: PING_COLORS.warn, lost: PING_COLORS.bad };
+  return limit === null ? { bands: [], over: PING_COLORS.ok, lost: PING_COLORS.lost } : { bands: [{ upToMs: limit, color: PING_COLORS.ok }], over: PING_COLORS.warn, lost: PING_COLORS.lost };
 }
 export function colorFor(colors: Colors, ms: number) {
   return colors.bands.find((band) => ms <= band.upToMs)?.color ?? colors.over;

@@ -239,9 +239,9 @@ describe("the saved device list", () => {
     expect(stepScale(0.1, -1)).toBe(0.1);
   });
 
-  it("colours bars green, yellow, orange and red by the user's times, or by the alert limit until there are any", () => {
+  it("colours bars green, yellow, orange and red by the user's times, or by the alert limit until there are any, and no answer purple", () => {
     // Without the user's times, colours follow the alert limit as before.
-    expect(colorsOf(undefined, 20)).toEqual({ bands: [{ upToMs: 20, color: PING_COLORS.ok }], over: PING_COLORS.warn, lost: PING_COLORS.bad });
+    expect(colorsOf(undefined, 20)).toEqual({ bands: [{ upToMs: 20, color: PING_COLORS.ok }], over: PING_COLORS.warn, lost: PING_COLORS.lost });
     expect(colorFor(colorsOf(undefined, null), 900)).toBe(PING_COLORS.ok);
     const mine = { green: 1, yellow: 1.5, orange: 5 };
     const colors = colorsOf(mine, 20);
@@ -250,7 +250,10 @@ describe("the saved device list", () => {
     expect(colorFor(colors, 1.2)).toBe(PING_COLORS.yellow);
     expect(colorFor(colors, 4)).toBe(PING_COLORS.orange);
     expect(colorFor(colors, 25)).toBe(PING_COLORS.red);
-    expect(colors.lost).toBe(PING_COLORS.red);
+    // No answer is purple, so it never looks like an answer over the last time.
+    expect(colors.lost).toBe(PING_COLORS.lost);
+    expect(PING_COLORS.lost).not.toBe(PING_COLORS.red);
+    expect(colorsOf(undefined, null).lost).toBe(PING_COLORS.lost);
     // An empty time leaves its colour out.
     expect(colorFor(colorsOf({ green: 1, yellow: null, orange: 5 }, null), 3)).toBe(PING_COLORS.orange);
     expect(colorFor(colorsOf({ green: 2, yellow: null, orange: null }, null), 3)).toBe(PING_COLORS.red);
