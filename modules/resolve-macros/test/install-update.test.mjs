@@ -8,7 +8,7 @@ const workspaceId = "388d8f89-87a1-4b35-8e04-a86915e3ef14";
 const id = "lightlab-resolve";
 const update = {
   moduleId: id,
-  version: "1.2.10",
+  version: "1.2.13",
   digest: createHash("sha256").update(archive).digest("hex"),
 };
 const old = { moduleId: id, version: "1.0.3", digest: "b".repeat(64) };
