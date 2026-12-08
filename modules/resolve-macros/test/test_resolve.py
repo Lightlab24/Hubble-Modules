@@ -630,6 +630,21 @@ class NodeStateTests(unittest.TestCase):
         r=self.press(step("switch","timeline",mode="off"),step("lut",node="NO",lut="X.cube"))
         self.assertEqual((r["status"],r["feedback"]["state"]),("error","active"));self.assertFalse(self.t.graph.states[2])
 
+    def test_each_step_names_its_node_so_a_press_can_be_shown_before_resolve_answers(self):
+        off=step("switch","timeline",mode="off")
+        r=self.states(("a",[self.bake]),("b",[off]),("c",[{**self.bake,"node":"Balance"}]))
+        a,b,c=(r[k]["switches"] for k in "abc")
+        self.assertEqual([(s["mode"],s["on"]) for s in a],[("toggle",True)])
+        self.assertEqual(a[0]["key"],b[0]["key"])   # one node, whichever key and mode switches it
+        self.assertNotEqual(a[0]["key"],c[0]["key"])
+        # A press's readback names the same node, with the state the press left.
+        fb=self.press(self.bake)["feedback"]
+        self.assertEqual([(s["key"],s["mode"],s["on"]) for s in fb["switches"]],[(a[0]["key"],"toggle",False)])
+        # Two steps on one node are both listed, in step order.
+        self.assertEqual([(s["mode"],s["on"]) for s in self.state(off,self.bake)["switches"]],[("off",False),("toggle",False)])
+        # A key with a node that can't be read lists none.
+        self.assertNotIn("switches",self.state(self.bake,{**self.bake,"node":"Gone"}))
+
     def test_keys_on_the_same_node_look_it_up_once(self):
         import grade
         with patch.object(grade,"node_state",wraps=grade.node_state) as looked:
@@ -644,7 +659,9 @@ class NodeStateTests(unittest.TestCase):
         # Node Switch's first toggle switches off, and the key follows what was set.
         r=self.press(self.bake)
         self.assertEqual((r["feedback"]["state"],g.states[2]),("inactive",False))
-        self.assertEqual(self.state(self.bake),{"state":"inactive","message":"","nodes":[{"where":"Timeline · Show LUT","on":False,"observed":False}]})
+        r=self.state(self.bake)
+        self.assertEqual([(s["mode"],s["on"]) for s in r.pop("switches")],[("toggle",False)])
+        self.assertEqual(r,{"state":"inactive","message":"","nodes":[{"where":"Timeline · Show LUT","on":False,"observed":False}]})
         g.states[2]=True   # a switch by hand that 21.1 can't report
         self.assertEqual(self.state(self.bake)["state"],"inactive")
         self.assertEqual(self.press(self.bake)["feedback"]["state"],"active")

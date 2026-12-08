@@ -1,5 +1,7 @@
 import { ModuleMatrixSchema } from "@hubble/module-sdk";
 import { defineModuleManifest } from "@hubble/module-sdk/authoring";
+import { clipLayers, layerChoice } from "./clip-layers.js";
+import { NODE_OFF, NODE_ON } from "./node-feedback.js";
 
 const commands = [
   ["read", "Read saved macros"],
@@ -12,6 +14,10 @@ const commands = [
   ["cancel", "Cancel an unfinished run"],
   ["clipLayers", "Read the clip’s node layers"],
 ];
+const NODE_ON_COLOR = "#1FA34A";
+const NODE_OFF_COLOR = "#C62828";
+const node = { id: "node", label: "Node" };
+const notLayer = [{ field: "module.macro", values: clipLayers.map(layerChoice), negate: true }];
 export default defineModuleManifest({
   formatVersion: 1,
   apiVersion: 1,
@@ -31,6 +37,10 @@ export default defineModuleManifest({
       "module-matrix-v1",
       "module-matrix-quiet-incomplete-v1",
       "module-feedback-observers-v1",
+      // A Switch node key lights On or Off, and the operator sets both looks in its Feedback cell.
+      "module-feedback-triggers-v1",
+      "module-feedback-trigger-conditions-v1",
+      "module-feedback-trigger-groups-v1",
       "module-fields-v2",
       "module-choices-v2",
       "host-service-registry-v1",
@@ -71,7 +81,7 @@ export default defineModuleManifest({
     {
       id: "macro-result",
       label: "Last macro run",
-      description: "Whether a Switch node macro's nodes are in the state it sets, the current Resolve graph for a layer button, or the last execution result for any other macro.",
+      description: "On or Off for a Switch node macro (On when its nodes are as it sets them, so a Toggle key is On while its node is on), the current Resolve graph for a layer button, or the last execution result for any other macro.",
       fields: [],
     },
   ],
@@ -93,7 +103,16 @@ export default defineModuleManifest({
         choiceProvider: "macros",
         fill: "copy",
       },
+      // Shows and edits how On and Off look on this row's key. Hubble keeps the value but draws the triggers.
+      { id: "module.feedbackColor", label: "Feedback Color", type: "color", default: NODE_ON_COLOR, fill: "copy", width: 155 },
     ],
+    // Default looks: On lights the key green and Off lights it red, so Off never looks like a key with
+    // nothing to show. A key Resolve can't be read for lights neither. Clip layer keys keep their own look.
+    triggers: [
+      { id: NODE_ON, label: "On", part: "background", color: NODE_ON_COLOR, group: node, when: notLayer },
+      { id: NODE_OFF, label: "Off", part: "background", color: NODE_OFF_COLOR, group: node, when: notLayer },
+    ],
+    triggerField: "module.feedbackColor",
   }),
   helpers: [
     {

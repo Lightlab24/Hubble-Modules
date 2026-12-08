@@ -1,6 +1,7 @@
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
 import {
   createModuleHostServices,
   ModuleDocumentRequestSchema,
@@ -11,6 +12,7 @@ import {
   type ModuleJsonValue,
 } from "@hubble/module-sdk";
 import { createModuleHarness } from "@hubble/module-sdk/testing";
+import { matrixTriggerFieldId, matrixTriggersFor } from "@hubble/module-sdk";
 import integration from "../src/index.js";
 import manifest from "../src/manifest.js";
 import {
@@ -28,6 +30,17 @@ import {
 } from "../src/model.js";
 
 const actions = manifest.actions!;
+// Hubble ends a helper call made during a request (a press, a subscription, a page command) when that
+// request ends. asHost runs a request that way; calls made outside any request are never ended.
+const operation = new AsyncLocalStorage<AbortSignal>();
+async function asHost<T>(task: () => T | Promise<T>): Promise<T> {
+  const ended = new AbortController();
+  try {
+    return await operation.run(ended.signal, task);
+  } finally {
+    ended.abort();
+  }
+}
 const macro = (
   id: string,
   name: string,
@@ -61,14 +74,22 @@ function fixture() {
   const nodes = new Map<string, boolean>();
   let resolveOpen = true;
   let holdNodes: Promise<void> | undefined;
+  let holdRun: Promise<void> | undefined;
+  let runFails: string | undefined;
+  // Where a press finds its nodes: an Auto step finds them on whatever clip is current then.
+  let pressedOn = "timeline:";
   // The helper's rule: lit when every node is in its step's state, the last step for a node deciding.
   const keyState = (steps: any[], world: Map<string, boolean>): { [key: string]: ModuleJsonValue } => {
     const wanted = new Map<string, boolean>();
-    for (const s of steps.filter((s) => s.kind === "switch")) {
+    const switches = steps.filter((s) => s.kind === "switch");
+    for (const s of switches) {
       if (!world.has(s.node)) return { state: "unavailable", message: `No match for node “${s.node}”.` };
       wanted.set(s.node, s.mode !== "off");
     }
-    return { state: [...wanted].every(([n, on]) => world.get(n) === on) ? "active" : "inactive", message: "", nodes: [] };
+    return {
+      state: [...wanted].every(([n, on]) => world.get(n) === on) ? "active" : "inactive", message: "", nodes: [],
+      switches: switches.map((s) => ({ key: "timeline:" + s.node, mode: s.mode, on: world.get(s.node)! })),
+    };
   };
   const services = createModuleHostServices(
     async (_method, raw, signal): Promise<ModuleJsonValue> => {
@@ -97,43 +118,60 @@ function fixture() {
           pid: 123,
         };
       calls.push(input);
-      if (input.methodId === "nodeStates") {
-        const world = new Map(nodes); // what Resolve had when the read began
-        await holdNodes;
-        if (!resolveOpen) throw new Error("Open Resolve and set Preferences › System › General › External scripting using to Local.");
-        return { status: "result", value: { macros: Object.fromEntries(
-          input.value.macros.map((m: any) => [m.id, keyState(m.steps, world)])) } };
+      // Only a call made while its request is still under way ends with it.
+      const ended = operation.getStore();
+      if (ended && !ended.aborted) {
+        const work = helperCall(input);
+        return await new Promise<ModuleJsonValue>((resolve, reject) => {
+          ended.addEventListener("abort", () => reject(new Error("The helper call ended with its request.")), { once: true });
+          work.then(resolve, reject);
+        });
       }
-      if (input.methodId === "run" && nodes.size) {
-        const steps = input.value.steps.filter((s: any) => s.kind === "switch");
-        for (const s of steps) if (nodes.has(s.node)) nodes.set(s.node, s.mode === "toggle" ? !nodes.get(s.node) : s.mode === "on");
-        return { status: "result", value: {
-          status: "done", id: "run-1", macroId: input.value.id, completed: input.value.steps.length,
-          total: input.value.steps.length, message: "Completed", results: [], feedback: keyState(steps, nodes),
-        } };
-      }
-      if (input.methodId === "clipLayers" || input.methodId === "selectClipLayer") {
-        if (input.methodId === "selectClipLayer" && acceptLayer) {
-          assert.ok(layerView.available.includes(input.value.layer));
-          layerView = { ...layerView, graph: "Clip - " + input.value.layer, active: input.value.layer };
-        }
-        return { status: "result", value: layerView };
-      }
-      return {
-        status: "result",
-        value: {
-          status: reply,
-          id: "run-1",
-          macroId: input.value.id || "one",
-          completed: reply === "done" ? 1 : 0,
-          message:
-            reply === "done"
-              ? "Completed"
-              : "Operator needs to copy the named still.",
-        },
-      };
+      return await helperCall(input);
     },
   );
+  async function helperCall(input: any): Promise<ModuleJsonValue> {
+    if (input.methodId === "nodeStates") {
+      const world = new Map(nodes); // what Resolve had when the read began
+      await holdNodes;
+      if (!resolveOpen) throw new Error("Open Resolve and set Preferences › System › General › External scripting using to Local.");
+      return { status: "result", value: { macros: Object.fromEntries(
+        input.value.macros.map((m: any) => [m.id, keyState(m.steps, world)])) } };
+    }
+    if (input.methodId === "run" && nodes.size) {
+      await holdRun;
+      if (runFails) throw new Error(runFails);
+      const steps = input.value.steps.filter((s: any) => s.kind === "switch");
+      // A LUT step on node NO fails after the Switch node steps have run, as Resolve would.
+      const fails = input.value.steps.some((s: any) => s.kind === "lut" && s.node === "NO");
+      for (const s of steps) nodes.set(s.node, s.mode === "toggle" ? !nodes.get(s.node) : s.mode === "on");
+      return { status: "result", value: {
+        status: fails ? "error" : "done", id: "run-1", macroId: input.value.id, completed: fails ? steps.length : input.value.steps.length,
+        total: input.value.steps.length, message: fails ? "No match for node “NO”." : "Completed", results: [],
+        feedback: { ...keyState(steps, nodes), switches: (keyState(steps, nodes).switches as any[]).map((s) => ({ ...s, key: pressedOn + s.key.split(":")[1] })) },
+      } };
+    }
+    if (input.methodId === "clipLayers" || input.methodId === "selectClipLayer") {
+      if (input.methodId === "selectClipLayer" && acceptLayer) {
+        assert.ok(layerView.available.includes(input.value.layer));
+        layerView = { ...layerView, graph: "Clip - " + input.value.layer, active: input.value.layer };
+      }
+      return { status: "result", value: layerView };
+    }
+    return {
+      status: "result",
+      value: {
+        status: reply,
+        id: "run-1",
+        macroId: input.value.id || "one",
+        completed: reply === "done" ? 1 : 0,
+        message:
+          reply === "done"
+            ? "Completed"
+            : "Operator needs to copy the named still.",
+      },
+    };
+  }
   const h = createModuleHarness(integration, {}, { scope, services });
   const page = (id: string, value: any = {}) =>
     h.instance.call!(
@@ -160,6 +198,13 @@ function fixture() {
       holdNodes = new Promise<void>((done) => { release = done; });
       return () => { holdNodes = undefined; release(); };
     },
+    holdRun: () => {
+      let release!: () => void;
+      holdRun = new Promise<void>((done) => { release = done; });
+      return () => { holdRun = undefined; release(); };
+    },
+    failRun: (message: string | undefined) => { runFails = message; },
+    pressOn: (where: string) => { pressedOn = where; },
   };
 }
 /** Lets pending helper replies and the feedback they publish run. */
@@ -174,8 +219,15 @@ function keys(h: ReturnType<typeof fixture>, ...ids: string[]) {
   });
 }
 const key = (id: string) => ({ id: "macro-result", fields: { actionColumnId: "resolve", actionId: id, values: { "module.macro": id } } });
-const press = (h: ReturnType<typeof fixture>, id: string) =>
-  h.instance.execute("run-macro", { actionColumnId: "resolve", actionId: id, settings: {}, values: { "module.macro": id } }, h.execution());
+const press = (h: ReturnType<typeof fixture>, id: string) => asHost(() =>
+  h.instance.execute("run-macro", { actionColumnId: "resolve", actionId: id, settings: {}, values: { "module.macro": id } }, h.execution()));
+/** The triggers each key reported last: what lights it. */
+function lights(h: ReturnType<typeof fixture>, ...ids: string[]) {
+  return ids.map((id) => object(object([...h.feedback].reverse().find((f) => object(object(f).fields).values?.["module.macro"] === id)).appearance).triggers);
+}
+/** Every state a key showed from feedback number from on. */
+const shown = (h: ReturnType<typeof fixture>, id: string, from: number) =>
+  h.feedback.slice(from).filter((f) => object(object(f).fields).values?.["module.macro"] === id).map((f) => object(f).state);
 const bake = (mode = "toggle", node = "BAKE") => ({ ...defaults("switch"), node, mode });
 async function nodeKeys(t: TestContext, ...macros: ReturnType<typeof macro>[]) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -657,4 +709,149 @@ test("editing a key's switch steps reads the new node at once, and polling stops
   t.mock.timers.tick(15000);
   await settle();
   assert.equal(reads(h), after);
+});
+
+test("Switch node keys light On and Off from their own Feedback cell; clip layer keys keep their look", () => {
+  const matrix = manifest.matrix!;
+  assert.equal(matrixTriggerFieldId(matrix), "module.feedbackColor");
+  const ids = (macroId: string) => matrixTriggersFor(matrix.triggers, { "module.macro": macroId }).map((t) => [t.id, t.label, t.part, t.color, t.group?.label]);
+  // On and Off look different by default, in one group, on the key's background.
+  assert.deepEqual(ids("a182726203b5b563c31fb57a5d70728e"), [
+    ["node-on", "On", "background", "#1FA34A", "Node"],
+    ["node-off", "Off", "background", "#C62828", "Node"],
+  ]);
+  assert.deepEqual(ids("clip-layer:IDT"), []);
+  for (const feature of ["module-feedback-triggers-v1", "module-feedback-trigger-conditions-v1", "module-feedback-trigger-groups-v1"])
+    assert.ok(manifest.host.requiredFeatures?.includes(feature), feature);
+  // A key saved before the cell existed takes its default, which is not required, so it still runs.
+  const cell = matrix.fields.find((f) => f.id === "module.feedbackColor")!;
+  assert.equal(cell.type, "color");
+  assert.ok(!cell.required);
+});
+
+test("a press shows its new state on every key on the node before Resolve answers, and the readback confirms it", async (t) => {
+  const h = await nodeKeys(t, macro("bake", "BAKE", [bake()]), macro("on", "BAKE ON", [bake("on")]), macro("grain", "Grain", [bake("toggle", "Grain")]));
+  h.nodes.set("BAKE", true).set("Grain", false);
+  await h.instance.subscribeFeedback!([key("bake"), key("on"), key("grain")], h.execution());
+  await settle();
+  assert.deepEqual(lights(h, "bake", "on", "grain"), [["node-on"], ["node-on"], ["node-off"]]);
+  const from = h.feedback.length;
+  const release = h.holdRun(); // Resolve hasn't answered yet
+  const pressing = press(h, "bake");
+  // Shown in the same turn as the press: both keys on BAKE go Off, Grain's key is left alone.
+  assert.equal(h.nodes.get("BAKE"), true);
+  assert.deepEqual(keys(h, "bake", "on", "grain"), [["BAKE", "inactive", false], ["BAKE ON", "inactive", false], ["Grain", "inactive", false]]);
+  assert.deepEqual(lights(h, "bake", "on"), [["node-off"], ["node-off"]]);
+  await settle();
+  assert.deepEqual(keys(h, "bake"), [["BAKE", "inactive", false]]);
+  release();
+  assert.equal((await pressing).status, "success");
+  assert.equal(h.nodes.get("BAKE"), false);
+  await settle();
+  // From the press to the read that follows it, neither key showed anything but Off.
+  assert.deepEqual([...new Set(shown(h, "bake", from))], ["inactive"]);
+  assert.deepEqual([...new Set(shown(h, "on", from))], ["inactive"]);
+  assert.deepEqual(h.calls.map((c) => c.methodId), ["nodeStates", "run", "nodeStates"]);
+  // A node switched by hand just before a press: the press toggles what Resolve has, and the readback wins.
+  h.nodes.set("BAKE", true);
+  const again = h.holdRun();
+  const second = press(h, "bake");
+  assert.deepEqual(keys(h, "bake", "on"), [["BAKE", "active", false], ["BAKE ON", "active", false]]); // shown from Off
+  again();
+  await second;
+  assert.equal(h.nodes.get("BAKE"), false);
+  assert.deepEqual(keys(h, "bake", "on"), [["BAKE", "inactive", false], ["BAKE ON", "inactive", false]]);
+});
+
+test("a press that fails or is refused puts its keys back to what Resolve has", async (t) => {
+  const h = await nodeKeys(t, macro("bake", "BAKE", [bake()]), macro("on", "BAKE ON", [bake("on")]), macro("gone", "Gone", [bake("on", "BAKE"), bake("toggle", "Gone")]));
+  h.nodes.set("BAKE", true);
+  await h.instance.subscribeFeedback!([key("bake"), key("on"), key("gone")], h.execution());
+  await settle();
+  // The helper process fails: the keys go back at once, and Resolve is read again.
+  h.failRun("Resolve’s scripting process exited without completing the request.");
+  const release = h.holdRun();
+  const pressing = press(h, "bake");
+  assert.deepEqual(keys(h, "bake", "on"), [["BAKE", "inactive", false], ["BAKE ON", "inactive", false]]);
+  release();
+  const failed = await pressing;
+  assert.equal(failed.status, "failure");
+  assert.deepEqual(keys(h, "bake", "on"), [["BAKE", "active", false], ["BAKE ON", "active", false]]);
+  await settle();
+  assert.deepEqual(keys(h, "bake", "on"), [["BAKE", "active", false], ["BAKE ON", "active", false]]);
+  assert.equal(h.calls.at(-1).methodId, "nodeStates");
+  h.failRun(undefined);
+  // A second press while one is running is refused before anything is shown.
+  const hold = h.holdRun();
+  const first = press(h, "bake");
+  const shownBefore = h.feedback.length;
+  const refused = await press(h, "on");
+  assert.equal(refused.status, "failure");
+  assert.match(String(object(refused).message), /already executing/);
+  assert.equal(h.feedback.length, shownBefore);
+  hold();
+  await first;
+  await settle();
+  assert.deepEqual(keys(h, "bake", "on"), [["BAKE", "inactive", false], ["BAKE ON", "inactive", false]]);
+  // An unfinished macro is refused without touching Resolve, and its keys go back.
+  await h.page("save", { macro: macro("on", "BAKE ON", [bake("on"), { ...defaults("lut"), node: "Look", lut: "" }]) });
+  await settle();
+  const runs = h.calls.filter((c) => c.methodId === "run").length;
+  assert.equal((await press(h, "on")).status, "failure");
+  assert.equal(h.calls.filter((c) => c.methodId === "run").length, runs);
+  assert.deepEqual(keys(h, "bake", "on"), [["BAKE", "inactive", false], ["BAKE ON", "inactive", false]]);
+});
+
+test("a press that finds its node somewhere else leaves the other keys as they were read", async (t) => {
+  const h = await nodeKeys(t, macro("bake", "BAKE", [bake()]), macro("on", "BAKE ON", [bake("on")]));
+  h.nodes.set("BAKE", true);
+  await h.instance.subscribeFeedback!([key("bake"), key("on")], h.execution());
+  await settle();
+  h.pressOn("clip:"); // the current clip changed since the read: the press switches that clip's BAKE
+  const pressing = press(h, "bake");
+  assert.deepEqual(keys(h, "bake", "on"), [["BAKE", "inactive", false], ["BAKE ON", "inactive", false]]);
+  await pressing;
+  // The readback is for another node, so BAKE ON goes back to what was read for its own.
+  assert.deepEqual(keys(h, "bake", "on"), [["BAKE", "inactive", false], ["BAKE ON", "active", false]]);
+});
+
+test("a press that Resolve answers with a failure shows the nodes it did switch", async (t) => {
+  const failing = [bake("off"), { ...defaults("lut"), node: "NO", lut: "X.cube" }];
+  const h = await nodeKeys(t, macro("bake", "BAKE", [bake()]), macro("fail", "Fail", failing));
+  h.nodes.set("BAKE", true);
+  await h.instance.subscribeFeedback!([key("bake"), key("fail")], h.execution());
+  await settle();
+  assert.deepEqual(keys(h, "bake", "fail"), [["BAKE", "active", false], ["Fail", "inactive", false]]);
+  const result = await press(h, "fail");
+  assert.equal(result.status, "failure");
+  // BAKE was switched Off before the LUT step failed: the readback says so, on both keys.
+  assert.equal(h.nodes.get("BAKE"), false);
+  assert.deepEqual(keys(h, "bake", "fail"), [["BAKE", "inactive", false], ["Fail", "active", false]]);
+  assert.deepEqual(lights(h, "bake", "fail"), [["node-off"], ["node-on"]]);
+});
+
+test("the read after a press, a subscription or an edit isn't ended with the request it follows", async (t) => {
+  const h = await nodeKeys(t, macro("bake", "BAKE", [bake()]), macro("on", "BAKE ON", [bake("on")]));
+  h.nodes.set("BAKE", true);
+  let release = h.hold();
+  await asHost(() => h.instance.subscribeFeedback!([key("bake"), key("on")], h.execution()));
+  release();
+  await settle();
+  assert.deepEqual(keys(h, "bake", "on"), [["BAKE", "active", false], ["BAKE ON", "active", false]]);
+  const from = h.feedback.length;
+  release = h.hold(); // the read that follows the press is still going when the press returns
+  assert.equal((await press(h, "bake")).status, "success");
+  await settle();
+  release();
+  await settle();
+  assert.deepEqual(keys(h, "bake", "on"), [["BAKE", "inactive", false], ["BAKE ON", "inactive", false]]);
+  assert.ok(!shown(h, "bake", from).includes("unavailable"));
+  assert.ok(!shown(h, "on", from).includes("unavailable"));
+  // Editing a key's node reads it again, and that read outlives the save too.
+  h.nodes.set("Grain", true);
+  release = h.hold();
+  await asHost(() => h.page("save", { macro: macro("on", "BAKE ON", [bake("on", "Grain")]) }));
+  release();
+  await settle();
+  assert.deepEqual(keys(h, "on"), [["BAKE ON", "active", false]]);
 });

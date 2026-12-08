@@ -1,3 +1,4 @@
+import { AsyncResource } from "node:async_hooks";
 import {
   createModuleDocumentClient,
   createModuleHelperClient,
@@ -8,7 +9,10 @@ import {
 import type { ModuleFrontendValue } from "@hubble/module-sdk/frontend";
 import { editMacros, object, validateMacro, type Macro } from "./model.js";
 import { boundLayer, clipLayers, readLayerView, unknownLayer, type ClipLayer, type LayerView } from "./clip-layers.js";
-import { readNodeView, switchSignature, switchSteps, unknownNodes, type NodeView } from "./node-feedback.js";
+import {
+  afterPress, NODE_OFF, NODE_ON, nodeStates, readNodeView, switchSignature, switchSteps, unknownNodes, withNodes,
+  type NodeView,
+} from "./node-feedback.js";
 
 function selected(fields: ModuleValues) {
   return String(object(fields.values)["module.macro"] || fields.macroId || "");
@@ -30,6 +34,10 @@ export default {
     let generation = 0;
     let layers = unknownLayer("Reading the Resolve graph…");
     const lifetime = new AbortController();
+    // Hubble ends a helper call when the request it was made in ends. Background reads start outside
+    // any request, so the read that follows a press isn't cancelled as the press returns.
+    const outside = new AsyncResource("ResolveBackgroundReads");
+    const background = (task: () => unknown) => void outside.runInAsyncScope(task);
     let layerEpoch = 0;
     let layerRead: Promise<LayerView> | undefined;
     let pollTimer: ReturnType<typeof setTimeout> | undefined;
@@ -37,6 +45,7 @@ export default {
     let nodes: Record<string, NodeView> = {};
     let nodeEpoch = 0;
     let nodeRead: { epoch: number; reading: Map<string, string>; done: Promise<void> } | undefined;
+    type Guess = { before: Record<string, NodeView>; after: Record<string, NodeView> };
     function publish() {
       if (lifetime.signal.aborted) return;
       context.publishState({
@@ -78,7 +87,11 @@ export default {
             ...sub,
             observedAt: state === "unavailable" ? null : new Date().toISOString(),
             state,
-            appearance: { cells: { "module.macro": { color: null, label: macro.name } } },
+            // On and Off each light the key the way its Feedback cell says; a node that can't be read lights neither.
+            appearance: {
+              triggers: state === "active" ? [NODE_ON] : state === "inactive" ? [NODE_OFF] : [],
+              cells: { "module.macro": { color: null, label: macro.name } },
+            },
           });
           continue;
         }
@@ -185,12 +198,35 @@ export default {
     }
     function schedulePolling() {
       if (pollTimer || lifetime.signal.aborted || (!wantsLayers() && nodeMacros().length === 0)) return;
-      pollTimer = setTimeout(async () => {
-        if (wantsLayers()) await refreshLayers(false);
-        await refreshNodes();
-        pollTimer = undefined;
-        schedulePolling();
-      }, pollMs);
+      background(() => {
+        pollTimer = setTimeout(async () => {
+          if (wantsLayers()) await refreshLayers(false);
+          await refreshNodes();
+          pollTimer = undefined;
+          schedulePolling();
+        }, pollMs);
+      });
+    }
+    /** Shows at once what pressing a macro's key will leave its nodes at, on every key that shows them. */
+    function predict(id: string): Guess | undefined {
+      const macro = saved.find((m) => m.id === id), view = nodes[id];
+      if (!macro || !view?.switches || view.steps !== switchSignature(macro)) return undefined;
+      const states = afterPress(view.switches);
+      const before = nodes;
+      nodes = Object.fromEntries(Object.entries(nodes).map(([key, v]) => [key, withNodes(v, states)]));
+      publish();
+      return { before, after: nodes };
+    }
+    /** Keys still showing a press that didn't happen go back to what was read before it. */
+    function unpredict(guess: Guess | undefined) {
+      if (!guess) return;
+      nodes = Object.fromEntries(Object.entries(nodes).map(([id, view]) =>
+        [id, view === guess.after[id] && guess.before[id] ? guess.before[id] : view]));
+    }
+    /** A run's readback shows on its own key and on every other key whose nodes it switched. */
+    function acceptReadback(id: string, view: NodeView) {
+      const states = nodeStates(view.switches ?? []);
+      nodes = { ...Object.fromEntries(Object.entries(nodes).map(([key, v]) => [key, withNodes(v, states)])), [id]: view };
     }
     async function selectLayer(layer: ClipLayer, signal: AbortSignal) {
       if (executing) throw new Error("Another Resolve command is already executing.");
@@ -216,6 +252,8 @@ export default {
       executing = true;
       const switching = method === "run" || method === "resume";
       if (switching) nodeEpoch++;
+      // A Switch node key shows what the press will leave before Resolve answers; the readback confirms it.
+      let guess = method === "run" ? predict(String(input.id ?? "")) : undefined;
       let request: ModuleFrontendValue = input;
       let macroName = "";
       let ran: Macro | undefined;
@@ -229,10 +267,17 @@ export default {
             );
           macroName = macro.name;
           ran = macro;
+          // The macro was edited since its key was read: what the key showed for the press doesn't hold.
+          if (guess && nodes[macro.id]?.steps !== switchSignature(macro)) {
+            unpredict(guess);
+            guess = undefined;
+            publish();
+          }
           try {
             request = validateMacro(macro, true);
           } catch (error) {
             // Nothing was sent to Resolve. Say which step is unfinished, as a run result.
+            unpredict(guess);
             last = { status: "error", name: macro.name, macroId: macro.id, completed: 0, total: macro.steps.length, message: (error as Error).message, results: [] };
             generation++;
             publish();
@@ -243,14 +288,25 @@ export default {
         if (!["done", "waiting", "error", "cancelled"].includes(reply.status))
           throw new Error("Invalid Resolve execution result.");
         const { feedback, ...result } = reply;
-        // The run's own readback shows on the key now, without waiting for the next poll.
-        if (ran && feedback && switchSteps(ran).length)
-          nodes = { ...nodes, [ran.id]: readNodeView(feedback, switchSignature(ran)) };
+        if (ran && switchSteps(ran).length) {
+          // The run's own readback replaces what the keys showed for the press, without waiting for the
+          // next poll. A finished press whose nodes couldn't be read back keeps what its keys show until
+          // the read that follows it.
+          const view = readNodeView(feedback, switchSignature(ran));
+          if (view.state !== "unavailable" || result.status !== "done") {
+            unpredict(guess);
+            acceptReadback(ran.id, view);
+          }
+        }
         last = result;
         generation++;
         publish();
         return result;
       } catch (error) {
+        if (guess) {
+          unpredict(guess);
+          publish();
+        }
         if (method === "run" && macroName) {
           let observed: Record<string, any> = {};
           if (!signal.aborted) {
@@ -277,7 +333,7 @@ export default {
       } finally {
         executing = false;
         // A run can switch nodes other keys show, so read them all again straight away.
-        if (switching) void refreshNodes();
+        if (switching) background(refreshNodes);
       }
     }
     return {
@@ -298,7 +354,7 @@ export default {
         if (wantsLayers()) await refreshLayers(false);
         // Node keys show what is known now and update when Resolve has been read.
         publish();
-        void refreshNodes();
+        background(refreshNodes);
         schedulePolling();
       },
       async discoverChoices(q, { signal }) {
@@ -372,7 +428,7 @@ export default {
         generation++;
         publish();
         // A key whose macro now switches other nodes, or none, is read again at once.
-        if (nodeMacros().some(macro => before.get(macro.id) !== switchSignature(macro))) void refreshNodes();
+        if (nodeMacros().some(macro => before.get(macro.id) !== switchSignature(macro))) background(refreshNodes);
         schedulePolling();
         return { macros: saved, revision };
       },

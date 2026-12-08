@@ -239,15 +239,19 @@ def node_state(session, step, store):
 def key_feedback(steps, rows):
     """A key running Switch node steps is lit when every node is in the state its step sets: On for
     On and Toggle, Off for Off. When steps switch the same node, the last one decides. Any node that
-    can't be read makes the key unavailable. rows yields one readback (or {"error"}) per step."""
+    can't be read makes the key unavailable. rows yields one readback (or {"error"}) per step.
+    switches lists each step's node and state in step order, so the module can show what a press
+    will leave before Resolve answers, on this key and on every other key that switches the node."""
     wanted = {}
+    switches = []
     for step, row in zip(steps, rows):
         if "error" in row:
             return {"state": "unavailable", "message": row["error"]}
         wanted[row["key"]] = (step.get("mode") != "off", row)
+        switches.append({"key": row["key"], "mode": step.get("mode"), "on": row["enabled"]})
     nodes_now = [{"where": row["where"], "on": row["enabled"], "observed": row["observed"]} for _, row in wanted.values()]
     lit = all(row["enabled"] is want for want, row in wanted.values())
-    return {"state": "active" if lit else "inactive", "message": "", "nodes": nodes_now}
+    return {"state": "active" if lit else "inactive", "message": "", "nodes": nodes_now, "switches": switches}
 
 
 def switch_rows(session, steps, store, known=None):
