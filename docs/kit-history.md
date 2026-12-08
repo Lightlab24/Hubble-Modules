@@ -4,6 +4,18 @@ What each developer kit added, newest first. For how to build a module today, re
 [developer guide](developer-kit.md). For what a host feature means and which Hubble has
 it, read the [host features reference](../skills/hubble-module-author/references/host-features.md).
 
+## Next kit
+
+- Button presses: `module-button-press-v1` (Hubble 2.4.0-beta.14) adds the `buttons` host
+  service. A module presses a button that holds one of its own Matrix cells, as a press on a
+  Companion key does, with `context.services.request("buttons", 1, { method: "press",
+  actionId })`, where `actionId` comes from the cell's feedback subscription. Hubble answers
+  `{ pressed, message }` once the press starts. Require the feature and
+  `host-service-registry-v1` and declare `host.buttons`; the SDK refuses a manifest with one
+  and not the others. Hubble refuses a press of another module's cell, one while the module
+  is starting or answering a read, and more than ten presses a second. TSL Tally 1.8.0 uses it
+  for Button Tally. See "Pressing a cell's button" in the Matrix skill reference.
+
 ## Kit 1.8.1-dev.8
 
 - `node ./module-tool.mjs help` lists every command, and each command says in plain
