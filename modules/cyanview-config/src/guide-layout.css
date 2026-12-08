@@ -276,3 +276,6 @@
 #cyanview-design .cv-preset-confirm { margin-right: 4px; color: var(--hubble-text, #dedede); }
 #cyanview-design .cv-preset-error { margin: 0; color: var(--hubble-danger, #ff6b6b); }
 #cyanview-design .cv-preset-save .cv-note { margin: 0; color: var(--hubble-text-secondary, #b2b2b2); }
+/* The module's version beside its name, quieter than the name. */
+#cyanview-design .hc-module-title .app-version { margin-left: 3px; color: var(--hubble-text-secondary, #b2b2b2); font-size: var(--hubble-text-size-small, 12px); font-weight: 400; letter-spacing: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#cyanview-design .hc-module-title .app-version:empty { display: none; }

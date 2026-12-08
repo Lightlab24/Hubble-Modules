@@ -1,6 +1,6 @@
 # Ping
 
-Module ID `network-ping`, version 0.3.1. Pings network devices, keeps a timeline of each one, and
+Module ID `network-ping`, version 0.3.2. Pings network devices, keeps a timeline of each one, and
 alerts when a device stops answering or answers slowly. It is a workspace module: add it once, and
 its **Ping** page lists every device. It needs a Hubble with module windows
 (`module-page-windows-v1`, Hubble 2.4.0 beta 1 or later); 0.1.8 is the last version for Hubble

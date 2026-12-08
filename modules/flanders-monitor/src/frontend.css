@@ -59,3 +59,7 @@ button svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6
    open or save. Hubble's stylesheet turns highlighting off for the rest of the page; the sheet's
    cells copy with the sheet's own selection. */
 #check-result,#save-status[data-error=true],#loading{-webkit-user-select:text;user-select:text}
+
+/* The module's version beside its name, quieter than the name. */
+.app-version{margin-left:3px;color:var(--hubble-text-secondary,#b2b2b2);font-size:var(--hubble-text-size-small,12px);font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap}
+.app-version:empty{display:none}

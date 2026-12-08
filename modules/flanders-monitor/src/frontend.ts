@@ -7,10 +7,13 @@ import { insertRows, MAX_MONITORS, newMonitor, removeRows } from "./model.js";
 import { openMonitorList } from "./page-store.js";
 import { createMonitorGrid } from "./ui-grid.js";
 import "./frontend.css";
+import modulePackage from "../package.json" with { type: "json" };
 
 type StatusReply = { statuses?: Statuses; sequence?: number; message?: string; revision?: unknown };
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+// The header shows this build's version beside the module's name.
+el("app-version").textContent = `v${modulePackage.version}`;
 const errorBox = el("error");
 let statuses: Statuses = {};
 // Hubble delivers state on its own cycle, so an older copy can arrive after a newer reply.

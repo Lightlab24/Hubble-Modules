@@ -18,8 +18,8 @@ The page is a full-page custom section (`layout: "full-page"`, see
 [custom pages](custom-pages.md)) laid out as one column that fills the window. Only the
 work area scrolls.
 
-1. **Header.** The module's icon, its name as the page's one `h1`, and a line under it
-   saying what the page holds. At the right, a status: a small dot and a few words, such
+1. **Header.** The module's icon, its name as the page's one `h1` with the module's
+   version beside it, and a line under it saying what the page holds. At the right, a status: a small dot and a few words, such
    as `3 of 4 answering`. A header button is for something about the whole page, such as
    **Setup tour**. Hubble's search field goes between the title and the status.
 2. **Tabs**, only when the page has more than one view. A view is a tab on this page,
@@ -46,7 +46,7 @@ shrinks or moves when one appears.
     <div class="app-title">
       <svg viewBox="0 0 24 24" aria-hidden="true">…</svg>
       <div>
-        <h1>Device list</h1>
+        <h1>Device list <span class="app-version" id="app-version"></span></h1>
         <p>Network devices</p>
       </div>
     </div>
@@ -80,6 +80,21 @@ shrinks or moves when one appears.
 </div>
 ```
 
+**The version** tells an operator which build of the module is running. It comes from
+the module's own `package.json`, which the build bundles into the page, so it is always the
+version being run and needs nothing from Hubble. Fill it before anything waits:
+
+```ts
+import modulePackage from "../package.json" with { type: "json" };
+
+document.getElementById("app-version")!.textContent =
+  `v${modulePackage.version}`;
+```
+
+The project's `tsconfig.json` needs `"resolveJsonModule": true`, as the starter's has. A
+page whose header is drawn by shared code, such as the routers' page, passes the version
+in when it starts.
+
 ## Sizes and names
 
 Use these names so every page is the same height in the same places. Each takes a
@@ -90,8 +105,9 @@ fallback, as [Hubble's look](theme.md) explains.
 - **Header.** At least 72 px high, 14 px by 20 px of padding, on `--hubble-bar` with a
   `--hubble-line` rule under it. The icon is 27 px, drawn as a 1.4 px line in
   `--hubble-text-secondary`. The `h1` is 16 px, weight 600, `--hubble-text-strong`. The
-  line under it and the status are `--hubble-text-size-small` in
-  `--hubble-text-secondary`. The dot is 6 px.
+  version in it, the line under it and the status are `--hubble-text-size-small` in
+  `--hubble-text-secondary`; the version is weight 400, after a space and 3 px more, so it reads as `Ping v0.3.2`. The dot is
+  6 px.
 - **Tabs.** Text with a 2 px line under the open one, 18 px apart.
 - **Toolbar.** At least 51 px high, 9 px by 16 px of padding, on `--hubble-bar` with a
   `--hubble-line` rule under it, 8 px between controls. It wraps a whole group onto the
@@ -165,3 +181,4 @@ usable under the tour. Keep to a few stops, in the order a person sets the modul
 - Cause an error. Measure the sheet's position before and after: it has not moved.
 - Change one value in a local copy of the theme stylesheet. Every strip follows it.
 - Put the page beside Ping's. Header, toolbar and footer line up.
+- The header shows the version in `package.json` beside the name, as `v1.2.3`.

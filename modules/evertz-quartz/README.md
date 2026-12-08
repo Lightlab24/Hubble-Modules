@@ -1,6 +1,6 @@
 # Evertz Quartz
 
-Official module `hubble-evertz-quartz`, version **1.4.0**, using stable Hubble module API **1**.
+Official module `hubble-evertz-quartz`, version **1.4.1**, using stable Hubble module API **1**.
 Evertz Quartz TCP protocol, serialized reply matching and link keepalives.
 
 From version **1.4.0** a new router action column starts collapsed to **SRC / DST**, **Action** and **Enabled**, in

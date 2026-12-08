@@ -52,6 +52,17 @@
   letter-spacing: -0.02em;
 }
 
+/* The router module's version beside the page's name, quieter than the name. */
+.router-version {
+  margin-left: 2px;
+  color: var(--secondary);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 /* The router's status, with a Simulated pill before it when the router is the stand-in. */
 .router-status-group {
   display: flex;

@@ -34,6 +34,7 @@ function useFadingMessage() {
 }
 
 function RouterPage({
+  moduleVersion,
   bridge,
   initial,
   initialAutomaticTake,
@@ -43,6 +44,7 @@ function RouterPage({
   salvosAvailable,
   namesAvailable,
 }: {
+  moduleVersion: string;
   bridge: ButtonMatrixSettingsBridge;
   initial: ConnectionView;
   initialAutomaticTake: boolean;
@@ -140,6 +142,7 @@ function RouterPage({
         </div>
       )}
       <RouterView
+        moduleVersion={moduleVersion}
         connections={[connection]}
         selectedConnectionId={connection.connectionId}
         onConnectionChange={() => {}}
@@ -195,7 +198,7 @@ function SettingsPage({ bridge }: { bridge: ButtonMatrixSettingsBridge }) {
   );
 }
 
-async function start() {
+async function start(moduleVersion: string) {
   const element = document.getElementById("root")!;
   const bridge = await connectModuleFrontend(window);
   if (document.documentElement.dataset.view === "settings") {
@@ -258,6 +261,7 @@ async function start() {
   const root = createRoot(element);
   root.render(
     <RouterPage
+      moduleVersion={moduleVersion}
       bridge={bridge}
       initial={settings.connection}
       initialAutomaticTake={settings.automaticTake === true}
@@ -277,7 +281,10 @@ async function start() {
     { once: true },
   );
 }
-void start().catch((error) => {
-  document.getElementById("root")!.textContent =
-    `Router page unavailable: ${String(error)}`;
-});
+/** Starts the Router page. Each router module passes its own version, for the header. */
+export function startRouterPage({ version }: { version: string }) {
+  void start(version).catch((error) => {
+    document.getElementById("root")!.textContent =
+      `Router page unavailable: ${String(error)}`;
+  });
+}

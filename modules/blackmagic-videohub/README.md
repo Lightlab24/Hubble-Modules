@@ -1,6 +1,6 @@
 # Blackmagic Videohub
 
-Official module `hubble-blackmagic-videohub`, version **1.4.0**, using stable Hubble module API **1**.
+Official module `hubble-blackmagic-videohub`, version **1.4.1**, using stable Hubble module API **1**.
 Blackmagic Videohub TCP protocol, bounded framing and confirmed routing.
 
 From version **1.4.0** a new router action column starts collapsed to **SRC / DST**, **Action** and **Enabled**, in

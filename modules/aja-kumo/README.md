@@ -1,6 +1,6 @@
 # AJA KUMO
 
-Official module `hubble-aja-kumo`, version **1.4.0**, using stable Hubble module API **1**.
+Official module `hubble-aja-kumo`, version **1.4.1**, using stable Hubble module API **1**.
 AJA KUMO HTTP, cookies, event polling and confirmed crosspoints.
 
 From version **1.4.0** a new router action column starts collapsed to **SRC / DST**, **Action** and **Enabled**, in

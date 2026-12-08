@@ -139,6 +139,8 @@ type OperatingRouterConnectionView =
     >;
 
 export interface RouterViewProps {
+  /** The router module's own version, shown beside the page's name. */
+  readonly moduleVersion?: string;
   readonly connections: readonly ConnectionView[];
   readonly selectedConnectionId: string | null;
   readonly onConnectionChange: (connectionId: string) => void;
@@ -197,6 +199,7 @@ interface SourceRouteDelta {
 }
 
 export function RouterView({
+  moduleVersion,
   connections,
   selectedConnectionId,
   onConnectionChange,
@@ -323,7 +326,15 @@ export function RouterView({
                   : "Ross Ultrix OGP operating view"
                 : "Router operating view"}
           </span>
-          <h2>Router</h2>
+          <h2>
+            Router
+            {moduleVersion ? (
+              <>
+                {" "}
+                <span className="router-version">v{moduleVersion}</span>
+              </>
+            ) : null}
+          </h2>
           {selectedConnection?.type === "ross-ultrix-ogp" ||
           selectedConnection?.type === "evertz-quartz" ? (
             <MultiLevelScopeSummary connection={selectedConnection} />

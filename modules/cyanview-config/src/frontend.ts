@@ -9,6 +9,15 @@ import './frame.css';
 import './workbook-controls.css';
 import './setup-guide.css';
 import './guide-layout.css';
+import modulePackage from '../package.json' with { type: 'json' };
+
+// The header shows this build's version beside the module's name. The approved markup stays as it
+// is, so the version goes into its heading here, before the guide layout moves that heading's
+// contents into its h1.
+const versionLabel = document.createElement('span');
+versionLabel.className = 'app-version';
+versionLabel.textContent = `v${modulePackage.version}`;
+document.querySelector('#cyanview-design .hc-module-title h2')?.append(' ', versionLabel);
 
 // The approved UI keeps its original DOM, CSS and rendering functions.
 Reflect.set(globalThis, 'lucide', {

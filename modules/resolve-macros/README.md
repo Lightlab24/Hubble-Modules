@@ -5,7 +5,7 @@ Resolve is a Hubble workspace module for building named, ordered DaVinci Resolve
 ## Install and bind a button
 
 1. On the service Mac, open DaVinci Resolve Studio. Under **Preferences → System → General**, set **External scripting using** to **Local**. Open the project and timeline you want to control.
-2. To update an enabled copy, unzip the release and run **Install-Resolve.command** on the service Mac with your workspace active. For a first installation, choose **Add module → Import a module file** in Hubble, select **lightlab-resolve-1.2.13.hubble-module**, then enable **Resolve** for your workspace.
+2. To update an enabled copy, unzip the release and run **Install-Resolve.command** on the service Mac with your workspace active. For a first installation, choose **Add module → Import a module file** in Hubble, select **lightlab-resolve-1.2.14.hubble-module**, then enable **Resolve** for your workspace.
 3. Open **Resolve** in Hubble. The lamp at the top right shows the project, timeline and playhead clip, and updates by itself.
 4. Press **+** beside **Macros**, type a name, and choose **Add step**. Every edit is saved as you make it; **Saved** beside the name says so.
 5. In the Button Matrix, add a **Resolve** action column and choose the macro in a button's row. A binding stores the macro's permanent ID, so it follows renames.

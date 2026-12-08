@@ -191,3 +191,7 @@ button[data-busy=true]::after{content:"";position:absolute;left:0;bottom:0;heigh
 #tally-grid td:not(.row-number,.lamp),#listener-text,#status-line,#link-text,#match-hint,#found-text,#link-note{-webkit-user-select:text;user-select:text}
 @media(max-width:900px){.setup{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+/* The module's version beside its name, quieter than the name. */
+.app-version{margin-left:3px;color:var(--hubble-text-secondary,#b2b2b2);font-size:var(--hubble-text-size-small,12px);font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap}
+.app-version:empty{display:none}

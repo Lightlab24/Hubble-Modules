@@ -219,3 +219,7 @@ button.quiet.toggle[aria-pressed=true]{background:var(--hubble-selected,#373737)
   .toolbar{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
   .toolbar-group{flex:none;flex-wrap:nowrap}
 }
+
+/* The module's version beside its name, quieter than the name. */
+.app-version{margin-left:3px;color:var(--hubble-text-secondary,#b2b2b2);font-size:var(--hubble-text-size-small,12px);font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap}
+.app-version:empty{display:none}

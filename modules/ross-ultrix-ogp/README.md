@@ -1,6 +1,6 @@
 # Ross Ultrix OGP
 
-Official module `hubble-ross-ultrix-ogp`, version **1.8.0**, using stable Hubble module API **1**.
+Official module `hubble-ross-ultrix-ogp`, version **1.8.1**, using stable Hubble module API **1**.
 Ross Ultrix OGP JSON subscriptions and confirmed crosspoints.
 
 From version **1.8.0** a new router action column starts collapsed to **SRC / DST**, **Action** and **Enabled**, in

@@ -71,6 +71,18 @@ h1 {
   font-weight: 600;
   color: var(--hubble-text-strong, #f4f4f4);
 }
+/* The module's version beside its name, quieter than the name. */
+.app-version {
+  margin-left: 3px;
+  color: var(--hubble-text-secondary, #b2b2b2);
+  font-size: var(--hubble-text-size-small, 12px);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.app-version:empty {
+  display: none;
+}
 .app-title p {
   margin: 3px 0 0;
   color: var(--hubble-text-secondary, #b2b2b2);

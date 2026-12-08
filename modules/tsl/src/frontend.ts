@@ -31,8 +31,11 @@ import type { SwitcherReading } from "./switcher/index.js";
 import { mountRoutingView } from "./routing-view.js";
 import { isPageView, PAGE_VIEWS, type PageView } from "./views.js";
 import "./frontend.css";
+import modulePackage from "../package.json" with { type: "json" };
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+// The header shows this build's version beside the module's name.
+el("app-version").textContent = `v${modulePackage.version}`;
 const COLOURS = ["off", "red", "green", "amber"] as const;
 const WORDS = ["Off", "Red", "Green", "Amber"] as const;
 /** 3.1 lamps are only on or off. Tally 2 is program on a Ross switcher, tally 1 preview. */

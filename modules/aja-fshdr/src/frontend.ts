@@ -6,10 +6,13 @@ import { DraftStore, followSaved, takeReported, type SaveReceipt } from './draft
 import { createGrid, type LiveWrite } from './ui-grid.js';
 import type { Observed, WireObserved } from './backend.js';
 import './frontend.css';
+import modulePackage from '../package.json' with { type: 'json' };
 
 type Reply = Partial<WireObserved> & { sequence?: number };
 type Snapshot = SaveReceipt & Reply;
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+// The header shows this build's version beside the module's name.
+el('app-version').textContent = `v${modulePackage.version}`;
 const errorBox = el('error'), saveStatus = el<HTMLOutputElement>('save-status'), pendingStatus = el('pending-status');
 const dialog = el<HTMLDialogElement>('unit-dialog'), form = el<HTMLFormElement>('unit-form');
 const input = (id: string) => el<HTMLInputElement>(id);

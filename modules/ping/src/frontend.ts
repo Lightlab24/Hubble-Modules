@@ -50,8 +50,11 @@ import {
 import { createTimeline } from "./timeline.js";
 import { createDeviceGrid } from "./ui-grid.js";
 import "./frontend.css";
+import modulePackage from "../package.json" with { type: "json" };
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+// The header shows this build's version beside the module's name.
+el("app-version").textContent = `v${modulePackage.version}`;
 /**
  * Writes text only where it differs from what is drawn. Writing the same text again still
  * replaces it, which drops a highlight on it, and the page is drawn again on every ping.

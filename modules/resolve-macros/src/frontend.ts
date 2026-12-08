@@ -37,6 +37,7 @@ import {
 import { readLayerView } from "./clip-layers.js";
 import { el, icon } from "./dom.js";
 import "./style.css";
+import modulePackage from "../package.json" with { type: "json" };
 
 type Run = Record<string, any>;
 type Context = {
@@ -1528,7 +1529,7 @@ function shell() {
   const logo = el("img", "logo");
   logo.src = "./logo.png";
   logo.alt = "";
-  root.replaceChildren(el("header", "bar", logo, el("h1", "", "Resolve"), tabs, el("span", "grow"), pill), el("div", "work"), el("footer", "foot"));
+  root.replaceChildren(el("header", "bar", logo, el("h1", "", "Resolve ", el("span", "app-version", `v${modulePackage.version}`)), tabs, el("span", "grow"), pill), el("div", "work"), el("footer", "foot"));
 }
 root.append(el("p", "none", "Opening Resolve macros"));
 async function init() {

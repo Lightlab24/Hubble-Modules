@@ -155,3 +155,7 @@ dialog::backdrop{background:#0009}dialog header{display:flex;align-items:center;
    Pending sends, and a message when a send or a save failed. Hubble's stylesheet turns highlighting
    off for the rest of the page; the sheets' cells copy with the sheet's own selection. */
 #detail-content dd,#detail-content p,.pending-camera small,.pending-item .status[data-kind="failed"],#remove-names,#save-status[data-error=true]{-webkit-user-select:text;user-select:text}
+
+/* The module's version beside its name, quieter than the name. */
+.app-version{margin-left:3px;color:var(--hubble-text-secondary,#b2b2b2);font-size:var(--hubble-text-size-small,12px);font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap}
+.app-version:empty{display:none}

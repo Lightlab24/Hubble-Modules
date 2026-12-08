@@ -1,6 +1,6 @@
 # Cyanview configuration module
 
-Version 0.6.20 · module ID `lightlab-cyanview-config` · workspace host module for Hubble 2.0.18 or later with the spreadsheet controls, column groups, layout, and extended editing features.
+Version 0.6.21 · module ID `lightlab-cyanview-config` · workspace host module for Hubble 2.0.18 or later with the spreadsheet controls, column groups, layout, and extended editing features.
 
 Cyanview owns the two tabs, camera and network layouts, and device workflows. The Camera Configuration sheets use Hubble's Patch Sheet spreadsheet controls for selection, clipboard, series fill and the Button Matrix choice editor. Cyanview's amber cell tint and corner marker follow staged edits until device readback verifies them.
 

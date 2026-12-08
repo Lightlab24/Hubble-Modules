@@ -1,6 +1,10 @@
 import { confirm, mountSwitch, showToast } from "@hubble/module-sdk/controls";
 import { connectModuleFrontend } from "@hubble/module-sdk/frontend";
 import "./frontend.css";
+import modulePackage from "../package.json" with { type: "json" };
+
+// The header shows this build's version beside the module's name.
+document.getElementById("app-version")!.textContent = `v${modulePackage.version}`;
 
 interface Device {
   id: string;

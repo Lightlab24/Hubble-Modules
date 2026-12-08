@@ -6,9 +6,12 @@ import { createCameraGrid } from './ui-grid.js';
 import { mountPresetsView } from './presets-view.js';
 import type { Observations } from './backend.js';
 import './frontend.css';
+import modulePackage from '../package.json' with { type: 'json' };
 
 type Snapshot=SaveReceipt&{observations:Observations;sequence?:number};
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
+// The header shows this build's version beside the module's name.
+el('app-version').textContent = `v${modulePackage.version}`;
 const errorBox=el('error'),saveStatus=el<HTMLOutputElement>('save-status'),pendingStatus=el('pending-status');
 const dialog=el<HTMLDialogElement>('camera-dialog'),form=el<HTMLFormElement>('camera-form');
 const input=(id:string)=>el<HTMLInputElement>(id);
