@@ -10,7 +10,7 @@ import {
   type ModulePeer,
   type ModuleValues,
 } from "@hubble/module-sdk";
-import { matrix } from "./matrix.js";
+import { BUTTON_TALLY_MODES, matrix, type ButtonTallyMode } from "./matrix.js";
 import type { TslReceiver } from "./receiver.js";
 
 /** This module's own routing on tally (merged in from TALLY Switch), which Follow buttons drive. */
@@ -473,7 +473,9 @@ export class MatrixFeedback {
     const mode =
       choice.value === "follow-tally" || choice.value === "tally-switch"
         ? String(input.values.followMode)
-        : choice.value.split("-").at(-1);
+        : choice.value.startsWith("button-tally-")
+          ? choice.value.slice("button-tally-".length)
+          : choice.value.split("-").at(-1);
     if (choice.value.startsWith("tally-switch") && this.routing) {
       await this.routing.follow(z.enum(["follow", "unfollow", "toggle"]).parse(mode));
       this.emit();
@@ -548,18 +550,7 @@ export class MatrixFeedback {
       }
       if (buttonTally) {
         // Toggle steps Off → Tally → Tally + Button → Off.
-        const position: ButtonTallyPosition =
-          mode === "toggle"
-            ? before === "off"
-              ? "tally"
-              : before === "tally"
-                ? "press"
-                : "off"
-            : mode === "tally"
-              ? "tally"
-              : mode === "follow"
-                ? "press"
-                : "off";
+        const position = nextPosition(z.enum(BUTTON_TALLY_MODES).parse(mode), before);
         next.columns[target] = position !== "off";
         next.pressing[target] = position === "press";
         pressingNow = position === "press" && before !== "press";
@@ -598,6 +589,28 @@ export class MatrixFeedback {
     await this.writes;
     this.subscriptions = [];
     this.signatures.clear();
+  }
+}
+
+/** Where a Button Tally press moves its column from `before`. */
+export function nextPosition(
+  mode: ButtonTallyMode,
+  before: ButtonTallyPosition,
+): ButtonTallyPosition {
+  switch (mode) {
+    // Off → Tally → Tally + Button → Off.
+    case "toggle":
+      return before === "off" ? "tally" : before === "tally" ? "press" : "off";
+    case "tally-press":
+      return before === "press" ? "tally" : "press";
+    case "off-press":
+      return before === "press" ? "off" : "press";
+    case "tally":
+      return "tally";
+    case "follow":
+      return "press";
+    case "unfollow":
+      return "off";
   }
 }
 

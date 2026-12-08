@@ -130,6 +130,60 @@ describe("Button Tally", () => {
     }
   });
 
+  it("has two toggles that pivot on Tally + Button, to Tally or to Off", async () => {
+    const h = harness();
+    await h.instance.start();
+    try {
+      h.instance.subscribe([...cameras, cell("control", "button-tally-tally-press")]);
+      await h.air(1);
+      // Tally ⇄ Tally + Button, starting at Tally: on, catching up to camera 1.
+      await h.instance.execute(control("tally-press"));
+      expect(h.key()).toEqual(["following"]);
+      expect(h.pressed).toEqual(["cam-1"]);
+      await h.instance.execute(control("tally-press"));
+      expect(h.key()).toEqual(["tally-only"]);
+      // From Off it goes to Tally + Button too, never to Tally.
+      await h.instance.execute(control("unfollow"));
+      await h.air(2);
+      await h.instance.execute(control("tally-press"));
+      expect(h.key()).toEqual(["following"]);
+      expect(h.pressed).toEqual(["cam-1", "cam-2"]);
+
+      // Off ⇄ Tally + Button: from Tally + Button to Off, then back.
+      await h.instance.execute(control("off-press"));
+      expect(h.key()).toEqual([]);
+      await h.air(3);
+      expect(h.pressed).toEqual(["cam-1", "cam-2"]);
+      await h.instance.execute(control("off-press"));
+      expect(h.key()).toEqual(["following"]);
+      expect(h.pressed).toEqual(["cam-1", "cam-2", "cam-3"]);
+      // From Tally it goes to Tally + Button, never to Off.
+      await h.instance.execute(control("tally"));
+      await h.instance.execute(control("off-press"));
+      expect(h.key()).toEqual(["following"]);
+      // Turning on again catches up to the camera on air, as every way of turning it on does.
+      expect(h.pressed).toEqual(["cam-1", "cam-2", "cam-3", "cam-3"]);
+    } finally {
+      await h.instance.close();
+    }
+  });
+
+  it("lists the toggles apart, and keeps every saved Button Tally ID", async () => {
+    const { matrix } = await import("../src/matrix.js");
+    const choices = matrix.fields
+      .find((field) => field.id === "actionType")!
+      .choiceEditor!.choices.filter((choice) => choice.value.startsWith("button-tally"))
+      .map((choice) => [choice.value, choice.label]);
+    expect(choices).toEqual([
+      ["button-tally-toggle", "Button Tally — Toggle all three"],
+      ["button-tally-tally-press", "Button Tally — Toggle Tally ⇄ Tally + Button"],
+      ["button-tally-off-press", "Button Tally — Toggle Off ⇄ Tally + Button"],
+      ["button-tally-tally", "Button Tally — Tally"],
+      ["button-tally-follow", "Button Tally — Tally + Button"],
+      ["button-tally-unfollow", "Button Tally — Off"],
+    ]);
+  });
+
   it("presses the camera that has just gone on air, once, and holds with two on air", async () => {
     const h = harness();
     await h.instance.start();

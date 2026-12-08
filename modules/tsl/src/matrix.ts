@@ -6,9 +6,27 @@ import { ModuleMatrixSchema } from "@hubble/module-sdk";
  * Off, Tally (the camera keys light with tally) and Tally + Button (they light, and the on-air
  * camera's key is pressed). Follow and Unfollow keep their saved IDs: Follow is Tally + Button.
  */
-export const BUTTON_TALLY_MODES = ["toggle", "tally", "follow", "unfollow"] as const;
-const BUTTON_TALLY_LABELS: Record<(typeof BUTTON_TALLY_MODES)[number], [string, string]> = {
-  toggle: ["Toggle", "Steps this column through Off, Tally and Tally + Button."],
+export const BUTTON_TALLY_MODES = [
+  "toggle",
+  // Two toggles that pivot on Tally + Button (Dec 8, 2026: "make Tally + Button the switch from
+  // each"): at Tally + Button a press goes to Tally, or to Off; anywhere else, to Tally + Button.
+  "tally-press",
+  "off-press",
+  "tally",
+  "follow",
+  "unfollow",
+] as const;
+export type ButtonTallyMode = (typeof BUTTON_TALLY_MODES)[number];
+const BUTTON_TALLY_LABELS: Record<ButtonTallyMode, [string, string]> = {
+  toggle: ["Toggle all three", "Steps this column through Off, Tally and Tally + Button."],
+  "tally-press": [
+    "Toggle Tally ⇄ Tally + Button",
+    "At Tally + Button, goes to Tally. Otherwise, goes to Tally + Button.",
+  ],
+  "off-press": [
+    "Toggle Off ⇄ Tally + Button",
+    "At Tally + Button, goes to Off. Otherwise, goes to Tally + Button.",
+  ],
   tally: ["Tally", "This column's camera keys light with tally. Nothing is pressed."],
   follow: [
     "Tally + Button",
