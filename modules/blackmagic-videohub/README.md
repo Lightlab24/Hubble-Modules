@@ -1,7 +1,12 @@
 # Blackmagic Videohub
 
-Official module `hubble-blackmagic-videohub`, version **1.3.0**, using stable Hubble module API **1**.
+Official module `hubble-blackmagic-videohub`, version **1.4.0**, using stable Hubble module API **1**.
 Blackmagic Videohub TCP protocol, bounded framing and confirmed routing.
+
+From version **1.4.0** a new router action column starts collapsed to **SRC / DST**, **Action** and **Enabled**, in
+that order, and starts with them when expanded. Columns already in a workspace keep their own layout. That needs a
+Hubble with host feature `module-matrix-collapsed-fields-v1` (2.4.0 beta 13); a Hubble without it refuses this version
+and keeps the one before.
 
 From version **1.3.0** a key whose Button Text is `=` its SRC / DST cell shows the router's name for that source or
 destination, and follows it when the name changes. A destination switch shows the destination it is on. The cell still

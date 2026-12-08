@@ -226,3 +226,24 @@ it.each(types)(
     ).toThrow();
   },
 );
+
+it.each(types)(
+  "%s starts a new column collapsed to SRC / DST, Action and Enabled",
+  (type) => {
+    // Asked for Dec 7, 2026: "all router stuff to default to SRC/DST then action as the
+    // collapsed, then enabled/disabled".
+    const matrix = routerMatrix(type);
+    expect(matrix.collapsedFields).toEqual([
+      "actionValue",
+      "actionType",
+      "enabled",
+    ]);
+    expect(
+      matrix.collapsedFields?.map(
+        (id) => matrix.fields.find((field) => field.id === id)?.label,
+      ),
+    ).toEqual(["SRC / DST", "Action", "Enabled"]);
+    // The primary field stays Action, which saved columns and older hosts rely on.
+    expect(matrix.primaryField).toBe("actionType");
+  },
+);

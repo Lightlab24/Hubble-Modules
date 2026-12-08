@@ -262,6 +262,8 @@ export function withRouterInterface(
           "module-presentation-v1",
           // A key whose text is `=` a SRC / DST cell shows the router's name, live.
           "module-matrix-cell-text-v1",
+          // New columns collapse to SRC / DST, Action and Enabled.
+          "module-matrix-collapsed-fields-v1",
           // Sources and Destinations to load read Max when empty.
           ...(type === "evertz-quartz" ? [] : ["module-number-blank-v1"]),
         ]),

@@ -23,6 +23,13 @@ workspace transfer. A descriptor is limited to 64 KiB and the complete binding t
 
 Up to 32 module fields are supported. The host supplies its shared Enabled control when omitted; a declared `enabled` field must be boolean.
 
+A collapsed column shows only its primary field until the operator picks more. With
+`module-matrix-collapsed-fields-v1` (Hubble 2.4.0 beta 13) a matrix can name up to
+eight shown fields as `collapsedFields`, such as a router's
+`["actionValue", "actionType", "enabled"]`. A new column keeps those on screen while
+collapsed, in that order, and starts with them when expanded. Operators can still
+change both per column, and columns already in a workspace keep their own layout.
+
 Fields declare type, default, validation, `formula`, `fill: 'copy' | 'series'`,
 visibility and `enabledWhen`. Disabled fields retain their draft source but are
 passed to execution as null. `variants` overlay field constraints from connection

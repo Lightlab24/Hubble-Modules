@@ -35,6 +35,8 @@ it.each([
       expect.arrayContaining([
         "module-matrix-field-presentation-v1",
         "module-matrix-quiet-incomplete-v1",
+        // New columns collapse to SRC / DST, Action and Enabled.
+        "module-matrix-collapsed-fields-v1",
       ]),
     );
     expect(
@@ -48,6 +50,7 @@ it.each([
       "module-matrix-field-presentation-v1",
       "module-matrix-quiet-incomplete-v1",
       "module-spreadsheet-controls-v1",
+      "module-matrix-collapsed-fields-v1",
     ])
       expect(
         moduleCompatibility(manifest, {

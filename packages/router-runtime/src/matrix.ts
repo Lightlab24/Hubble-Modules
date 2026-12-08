@@ -133,6 +133,8 @@ export function routerMatrix(type: RouterType) {
     actionId: "matrix",
     feedbackId: "matrix",
     primaryField: "actionType",
+    // A new column shows these while collapsed, SRC / DST first (asked for Dec 7, 2026).
+    collapsedFields: ["actionValue", "actionType", "enabled"],
     context: true,
     legacy: { adapter: type, normalize: true, connectionType: type },
     inactiveWhen: when(""),

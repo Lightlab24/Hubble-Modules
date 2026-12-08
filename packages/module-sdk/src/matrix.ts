@@ -389,6 +389,13 @@ const MatrixDefinitionSchema = z
     actionId: Id,
     feedbackId: Id,
     primaryField: Id,
+    /**
+     * The fields a new column keeps on screen while collapsed, in this order; its columns start
+     * with these, then the rest as declared. The primary field alone when absent. Operators can
+     * change both per column, and columns already in a workspace keep theirs. Requires
+     * module-matrix-collapsed-fields-v1.
+     */
+    collapsedFields: z.array(Id).min(1).max(8).optional(),
     /** Include the logical workspace alias in execution/feedback and choice context. */
     context: z.boolean().optional(),
     /** Workspace-owned actions may retain optional logical connection contexts of these types.
@@ -576,6 +583,19 @@ const MatrixDefinitionSchema = z
         code: "custom",
         message:
           "Matrix fields require unique IDs and a declared primary field",
+      });
+    if (
+      matrix.collapsedFields &&
+      (new Set(matrix.collapsedFields).size !== matrix.collapsedFields.length ||
+        matrix.collapsedFields.some(
+          (id) =>
+            !ids.has(id) ||
+            matrix.fields.find((field) => field.id === id)?.hidden === true,
+        ))
+    )
+      ctx.addIssue({
+        code: "custom",
+        message: "Collapsed fields must name declared, shown fields once each",
       });
     for (const target of [
       ...Object.keys(

@@ -315,6 +315,13 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "The module colours the disc that fills while a key is held.",
   ),
   feature(
+    "module-matrix-collapsed-fields-v1",
+    "2.4.0-beta.13",
+    "matrix",
+    "matrix.md",
+    "A matrix names the fields its new columns keep on screen while collapsed, and in what order.",
+  ),
+  feature(
     "module-workspace-matrix-choices-v1",
     "2.0.15",
     "matrix",

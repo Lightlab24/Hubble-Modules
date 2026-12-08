@@ -62,6 +62,7 @@ The same list is in the SDK as `MODULE_HOST_FEATURE_CATALOG`.
 - `module-matrix-quiet-incomplete-v1` (Hubble 2.0.15): A blank required cell shows no editing hint. The row is still not published until it is complete. See [the Matrix API](matrix.md).
 - `module-matrix-hold-v1` (Hubble 2.2.0): A press row can also answer a hold of one, two or three seconds. See [the Matrix API](matrix.md).
 - `module-matrix-hold-color-v1` (Hubble 2.2.0): The module colours the disc that fills while a key is held. See [the Matrix API](matrix.md).
+- `module-matrix-collapsed-fields-v1` (Hubble 2.4.0-beta.13): A matrix names the fields its new columns keep on screen while collapsed, and in what order. See [the Matrix API](matrix.md).
 - `module-workspace-matrix-choices-v1` (Hubble 2.0.15): A workspace module supplies Matrix choices through discoverChoices. See [native controls](native-controls.md).
 
 ## Button Matrix feedback
