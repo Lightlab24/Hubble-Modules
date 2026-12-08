@@ -37,7 +37,7 @@
         { id: 'number', label: 'Camera number' }, { id: 'name', label: 'Camera name' },
         { id: 'model', label: 'Camera model' }, { id: 'ip', label: 'Camera IP / interface' },
         { id: 'port', label: 'Port' }, { id: 'login', label: 'Username' }, { id: 'password', label: 'Password' },
-        { id: 'controlEnabled', label: 'Camera Control Enabled' }, { id: 'control', label: 'Control status' }, { id: 'cameraEnabled', label: 'Camera Enabled' }, { id: 'priority', label: 'Camera Priority' },
+        { id: 'controlEnabled', label: 'Camera Control Enabled' }, { id: 'control', label: 'Control status' }, { id: 'cameraEnabled', label: 'Camera Enabled' }, { id: 'priority', label: 'Priority (camera or post)' },
         { id: 'recording', label: 'Recording' }, { id: 'cameraStatus', label: 'Recording status' }, { id: 'sync', label: 'Sync status' },
       ] },
       { id: 'lens', label: 'Lens', fields: [{ id: 'lens', label: 'Lens model' }, { id: 'connection', label: 'Lens connection' }] },
@@ -107,7 +107,7 @@
       const id = column.id;
       const quiet = column.placeholder || column.tool;
       const attributes = quiet ? ' aria-hidden="true"' : ' data-field-header="' + id + '"' + cameraSortAria(column, deviceId);
-      // Camera Priority's heading carries All on and All off for the sheet (ui-camera-priority.js).
+      // Priority's heading carries All camera and All post for the sheet (ui-camera-priority.js).
       const heading = quiet ? '' : cameraSortHeading(column, deviceId) + (id === 'priority' ? cameraPriorityHeader(deviceId) : '');
       if (column.group) {
         if (columns[index - 1]?.group !== column.group) top.push('<th class="hc-camera-group-header" scope="colgroup" colspan="' + columns.filter(field => field.group === column.group).length + '"><div data-axis-header="' + column.group + '"></div></th>');

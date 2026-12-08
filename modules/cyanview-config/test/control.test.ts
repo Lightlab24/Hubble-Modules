@@ -1934,10 +1934,10 @@ test('Camera Priority from Camera Configuration sets each camera’s proc_priori
     await eventually(() => s.sessions[0]!.cameraObservations().some(camera => camera.address === 'unit/a' && camera.procPriority === 4));
     assert.equal(object(object(object(await s.state()).cameras)[wide!.id]).priority, 'post');
     const sent = () => network.commands.map(command => [command.topic, command.value]);
-    assert.deepEqual(await send(true, wide!), [{ cameraId: wide!.id, ok: true, message: 'Camera priority' }]);
+    assert.deepEqual(await send(true, wide!), [{ cameraId: wide!.id, ok: true, message: 'Camera has priority' }]);
     assert.deepEqual(sent(), [['unit/a/camhead/action/set/proc_priority', '0']]);
     assert.equal(object(object(object(await s.state()).cameras)[wide!.id]).priority, 'camera');
-    assert.deepEqual(await send(false, wide!), [{ cameraId: wide!.id, ok: true, message: 'Post processor priority' }]);
+    assert.deepEqual(await send(false, wide!), [{ cameraId: wide!.id, ok: true, message: 'Post has priority' }]);
     assert.deepEqual(sent().at(-1), ['unit/a/camhead/action/set/proc_priority', '4']);
     // On keeps the post processor in use, and bit 0 as the camera has it; Off only puts the post processor first.
     network.send('unit/a/camhead/status/volatile/proc_priority', '7', true);

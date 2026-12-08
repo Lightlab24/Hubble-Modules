@@ -1,8 +1,9 @@
   // ── Camera Priority (asked Dec 7, 2026) ────────────────────────────────────────────────────────────────────────────
-  // "i wanted camera priority to be a switch that set all cameras ... easily, not an action". A column on the camera
-  // sheets: On gives the camera priority over its post processor (VP4) and keeps the post processor in use, Off gives the
-  // post processor priority, as the RCP panel's Proc/VP4 › Priority page does. The column's header has All on and All
-  // off for every camera on the sheet. Each goes at once, the switch moves straight away, and the camera's own report
+  // "i wanted camera priority to be a switch that set all cameras ... easily, not an action", then "it should just be a
+  // switch for the user, which has priority camera or post". A Priority column on the camera sheets with a Camera | Post
+  // switch: Camera gives the camera priority over its post processor (VP4) and keeps the post processor in use, Post gives
+  // the post processor priority, as the RCP panel's Proc/VP4 › Priority page does. The column's header has All camera and
+  // All post for every camera on the sheet. Each goes at once, the switch moves straight away, and the camera's own report
   // then settles it. A camera that reports no priority, or a REMI copy, which follows its camera, has none to change.
   // A new camera Hubble adds takes Camera Priority from Defaults.
   const cameraPriorityDrafts = new Map();
@@ -22,15 +23,15 @@
     if (shown === null) return '<span class="hc-caption" title="' + esc(importedCamera(camera) ? 'A REMI copy follows the camera it comes from' : 'This camera hasn’t reported a post processor priority') + '">—</span>';
     const where = 'camera ' + camera.number + ' on ' + (device(camera.device)?.name || camera.device), busy = cameraPriorityDrafts.has(camera.id);
     const choice = on => '<button type="button" data-action="camera-priority" data-priority="' + (on ? 'camera' : 'post') + '" data-priority-row="' + esc(camera.id) +
-      '" aria-pressed="' + String((shown === 'camera') === on) + '"' + (busy ? ' disabled' : '') + '>' + (on ? 'On' : 'Off') + '</button>';
-    return '<span class="hc-segment hc-camera-priority-switch" role="group" aria-label="Camera Priority for ' + esc(where) + '" title="On: the camera has priority over its post processor. Off: the post processor has priority.">' + choice(true) + choice(false) + '</span>';
+      '" aria-pressed="' + String((shown === 'camera') === on) + '"' + (busy ? ' disabled' : '') + '>' + (on ? 'Camera' : 'Post') + '</button>';
+    return '<span class="hc-segment hc-camera-priority-switch" role="group" aria-label="Priority for ' + esc(where) + '" title="Which has priority: the camera, or its post processor">' + choice(true) + choice(false) + '</span>';
   }
   function cameraPriorityHeader(sheetId) {
     const rows = cameraPriorityRows(sheetId), states = rows.map(cameraPriorityShown);
     const all = value => states.length > 0 && states.every(state => state === value);
     const button = on => '<button type="button" data-action="camera-priority-all" data-priority="' + (on ? 'camera' : 'post') + '" data-priority-sheet="' + esc(sheetId) +
-      '" aria-pressed="' + String(all(on ? 'camera' : 'post')) + '"' + (!rows.length || cameraPriorityBusy ? ' disabled' : '') + '>' + (on ? 'All on' : 'All off') + '</button>';
-    return '<span class="hc-segment hc-camera-priority-all" data-priority-header="' + esc(sheetId) + '" role="group" aria-label="Camera Priority for every camera on this sheet">' + button(true) + button(false) + '</span>';
+      '" aria-pressed="' + String(all(on ? 'camera' : 'post')) + '"' + (!rows.length || cameraPriorityBusy ? ' disabled' : '') + '>' + (on ? 'All camera' : 'All post') + '</button>';
+    return '<span class="hc-segment hc-camera-priority-all" data-priority-header="' + esc(sheetId) + '" role="group" aria-label="Priority for every camera on this sheet">' + button(true) + button(false) + '</span>';
   }
   function paintCameraPriority() {
     for (const cell of root.querySelectorAll('td[data-column="priority"][data-camera]')) {
@@ -56,12 +57,12 @@
     try {
       const reply = await moduleBridge.cameraPriority(rows.map(camera => ({ cameraId: camera.id, cameraFirst })));
       const results = Array.isArray(reply?.results) ? reply.results : [], failed = results.filter(result => !result.ok);
-      const done = rows.length - failed.length, what = cameraFirst ? 'Camera priority on' : 'Post processor priority';
+      const done = rows.length - failed.length, what = cameraFirst ? 'Camera has priority' : 'Post has priority';
       const named = id => { const camera = cameras.find(row => row.id === id); return camera ? 'camera ' + camera.number : 'a camera'; };
-      toast((done ? what + ' for ' + (rows.length === 1 ? named(rows[0].id) : done + (done === 1 ? ' camera' : ' cameras')) : 'Camera Priority not changed') +
+      toast((done ? what + ' on ' + (rows.length === 1 ? named(rows[0].id) : done + (done === 1 ? ' camera' : ' cameras')) : 'Priority not changed') +
         (failed.length ? ' · ' + (failed.length === 1 ? named(failed[0].cameraId) + ': ' + failed[0].message : failed.length + ' not set: ' + [...new Set(failed.map(result => result.message))].slice(0, 2).join(', ')) : ''));
     } catch (error) {
-      toast(error.message || 'Camera Priority could not be changed');
+      toast(error.message || 'Priority could not be changed');
     } finally {
       cameraPriorityBusy--;
       for (const camera of rows) cameraPriorityDrafts.delete(camera.id);

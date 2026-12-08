@@ -352,7 +352,7 @@ export class CameraControl {
         const value = cameraFirst ? now & ~(PROC_CAMERA_FIRST | PROC_USE_POST) : now | PROC_CAMERA_FIRST;
         await session.setProcPriority(target, value, signal);
         if (!await this.priorityReported(session, target, value, signal)) return fail('The camera hasn’t reported the new priority');
-        return { cameraId, ok: true, message: cameraFirst ? 'Camera priority' : 'Post processor priority' };
+        return { cameraId, ok: true, message: cameraFirst ? 'Camera has priority' : 'Post has priority' };
       } catch (error) { return fail(message(error)); }
     }));
     this.emit();
