@@ -106,6 +106,17 @@ export const ModuleHostServiceRequests = {
       input: RouterScope.extend({ groupId: z.uuid() }),
     }),
   ]),
+  /**
+   * Presses the button that holds one of this module's own Matrix cells, as a press on a
+   * Companion key would: every press action on that button runs. `actionId` is the cell's
+   * `actionId` from a Matrix feedback subscription. Requires module-button-press-v1.
+   */
+  buttons: z.discriminatedUnion('method', [
+    z.strictObject({
+      method: z.literal('press'),
+      actionId: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/u),
+    }),
+  ]),
   livegrade: z.discriminatedUnion('method', [
     z.strictObject({ method: z.literal('probe'), ...LiveGradeScope }),
     z.strictObject({ method: z.literal('permission'), ...LiveGradeScope }),
@@ -128,6 +139,7 @@ export const ModuleHostServiceIdSchema = z.enum([
   'tsl',
   'router-groups',
   'livegrade',
+  'buttons',
 ])
 export type ModuleHostServiceId = z.infer<typeof ModuleHostServiceIdSchema>
 export type ModuleHostServiceRequest<S extends ModuleHostServiceId> = z.infer<
@@ -173,6 +185,8 @@ export const ModuleHostServiceResponses = {
   tsl: z.null(),
   'router-groups': z.null(),
   livegrade: JsonObject,
+  /** pressed: Hubble started the press. It does not wait for the button's actions to finish. */
+  buttons: z.strictObject({ pressed: z.boolean(), message: z.string().max(240).nullable() }),
 } as const
 export type ModuleHostServiceResponse<S extends ModuleHostServiceId> = z.infer<
   (typeof ModuleHostServiceResponses)[S]

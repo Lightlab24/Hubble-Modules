@@ -54,6 +54,8 @@ export default defineModuleManifest({
       "module-exchange-peers-v1",
       // The page is live in every HubDash window that shows it.
       "module-page-windows-v1",
+      // Button Tally at Tally + Button presses the on-air camera's key.
+      "module-button-press-v1",
     ],
   },
   configVersion: 1,
@@ -64,6 +66,7 @@ export default defineModuleManifest({
     "state-feedback",
     `service.page.${PAGE_ID}`,
     "host.documents",
+    "host.buttons",
   ],
   documents: [
     {

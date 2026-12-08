@@ -419,6 +419,28 @@ permissions, never a Tally-specific host service. See
 [working with other modules](peers.md). Observation subscriptions do not grant action
 permission. Ambiguous peer selection must fail clearly.
 
+### Pressing a cell's button
+
+A module can press a button that holds one of its own Matrix cells, as a press on a
+Companion key does: every press action on that button runs, and HubDash and the Status
+Log show it like any other press. TSL Tally does this when a camera goes on air. Require
+`module-button-press-v1` and `host-service-registry-v1`, declare `host.buttons`, and
+call it with the cell's `actionId` from its feedback subscription:
+
+```ts
+const { pressed, message } = await context.services.request("buttons", 1, {
+  method: "press",
+  actionId,
+});
+```
+
+Hubble answers once the press starts, not when the button's actions finish. `pressed` is
+false, with a reason, for a cell that is not on a published, enabled button, a cell of
+another module, or past ten presses in one second. A press is refused while the module
+is starting and from inside `subscribeFeedback`, a query or a choice lookup: press in
+answer to the device or to an operator command, and only on a change, so a reconnect or
+a restart never presses again by itself.
+
 ## Acceptance
 
 Test the same generic renderer with Tally and an unrelated module. Include plain

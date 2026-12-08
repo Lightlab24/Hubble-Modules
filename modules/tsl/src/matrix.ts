@@ -1,10 +1,25 @@
 import { ModuleMatrixSchema } from "@hubble/module-sdk";
 
+/**
+ * Button Tally is a switch with three positions for its own TSL column (Dec 8, 2026: "a toggle
+ * that turns on the tally, turns on the button switch and turns it off, so three positions"):
+ * Off, Tally (the camera keys light with tally) and Tally + Button (they light, and the on-air
+ * camera's key is pressed). Follow and Unfollow keep their saved IDs: Follow is Tally + Button.
+ */
+export const BUTTON_TALLY_MODES = ["toggle", "tally", "follow", "unfollow"] as const;
+const BUTTON_TALLY_LABELS: Record<(typeof BUTTON_TALLY_MODES)[number], [string, string]> = {
+  toggle: ["Toggle", "Steps this column through Off, Tally and Tally + Button."],
+  tally: ["Tally", "This column's camera keys light with tally. Nothing is pressed."],
+  follow: [
+    "Tally + Button",
+    "This column's camera keys light with tally, and the on-air camera's key is pressed.",
+  ],
+  unfollow: ["Off", "No tally on this column's camera keys, and nothing is pressed."],
+};
 /** Actions that turn following on or off, whose keys light while following. */
 export const CONTROL_ACTIONS = [
-  ...["button-tally", "tally-switch"].flatMap((target) =>
-    ["toggle", "follow", "unfollow"].map((mode) => `${target}-${mode}`),
-  ),
+  ...BUTTON_TALLY_MODES.map((mode) => `button-tally-${mode}`),
+  ...["toggle", "follow", "unfollow"].map((mode) => `tally-switch-${mode}`),
   "follow-tally",
   "tally-switch",
 ] as const;
@@ -36,6 +51,21 @@ export const TRIGGERS = [
     part: "background",
     color: "#B91C1C",
     when: [{ field: "actionType", choice: true, values: [...CONTROL_ACTIONS] }],
+  },
+  {
+    // Button Tally's middle position: its keys light, and nothing is pressed. Following is
+    // Tally + Button.
+    id: "tally-only",
+    label: "Tally only",
+    part: "background",
+    color: "#B45309",
+    when: [
+      {
+        field: "actionType",
+        choice: true,
+        values: BUTTON_TALLY_MODES.map((mode) => `button-tally-${mode}`),
+      },
+    ],
   },
 ] as const;
 
@@ -162,17 +192,25 @@ export const matrix = ModuleMatrixSchema.parse({
             parameters: [],
             preserveParameters: true,
           },
-          ...["button-tally", "tally-switch"].flatMap((target) =>
-            ["toggle", "follow", "unfollow"].map((mode) => ({
-              value: `${target}-${mode}`,
-              label: `${target === "button-tally" ? "Button Tally" : "TALLY Switch"} — ${mode[0]!.toUpperCase()}${mode.slice(1)}`,
-              parameters: [],
-              preserveParameters: true,
-              aliases: [
-                { value: `${target}-${mode}-glow`, parameters: { glow: true } },
-              ],
-            })),
-          ),
+          ...BUTTON_TALLY_MODES.map((mode) => ({
+            value: `button-tally-${mode}`,
+            label: `Button Tally — ${BUTTON_TALLY_LABELS[mode][0]}`,
+            description: BUTTON_TALLY_LABELS[mode][1],
+            parameters: [],
+            preserveParameters: true,
+            aliases: [
+              { value: `button-tally-${mode}-glow`, parameters: { glow: true } },
+            ],
+          })),
+          ...["toggle", "follow", "unfollow"].map((mode) => ({
+            value: `tally-switch-${mode}`,
+            label: `TALLY Switch — ${mode[0]!.toUpperCase()}${mode.slice(1)}`,
+            parameters: [],
+            preserveParameters: true,
+            aliases: [
+              { value: `tally-switch-${mode}-glow`, parameters: { glow: true } },
+            ],
+          })),
           {
             value: "set-indication",
             label: "Set column indication",

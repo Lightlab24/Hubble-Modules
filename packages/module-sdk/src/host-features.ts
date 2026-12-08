@@ -87,6 +87,13 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "The operator can let Hubble install a module's newer releases when it starts. A module declares nothing for it.",
   ),
   feature(
+    "module-button-press-v1",
+    "2.4.0-beta.14",
+    "core",
+    "matrix.md",
+    "The buttons service: a module presses a button that holds one of its own Matrix cells, as a Companion key press does, such as when a camera goes on air.",
+  ),
+  feature(
     "module-resource-limits-v1",
     "2.0.15",
     "core",

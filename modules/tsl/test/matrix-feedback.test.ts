@@ -162,8 +162,14 @@ describe("module-owned Matrix Tally feedback", () => {
       // The column's Glow on red tally off.
       h.instance.subscribe([row("tally-feedback", { ...settings, glow: false })]);
       expect(h.values.at(-1)).toMatchObject({ appearance: { triggers: ["red"], glow: null } });
-      // A control row lights Following while it follows.
+      // A Button Tally key at its first position, Tally, lights Tally only.
       h.instance.subscribe([row("button-tally-follow")]);
+      expect(h.values.at(-1)).toMatchObject({
+        state: "active",
+        appearance: { triggers: ["tally-only"], backgroundColor: null },
+      });
+      // The older follow control lights Following while it follows.
+      h.instance.subscribe([row("follow-tally")]);
       expect(h.values.at(-1)).toMatchObject({
         state: "active",
         appearance: { triggers: ["following"], backgroundColor: null },
