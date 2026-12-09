@@ -1,4 +1,8 @@
-import { ModuleMatrixSchema, type ModuleValues } from "@hubble/module-sdk";
+import {
+  ModuleMatrixSchema,
+  moduleMatrixColumnActionId,
+  type ModuleValues,
+} from "@hubble/module-sdk";
 import type { MatrixObservation } from "@hubble/module-runtime-helpers/matrix";
 import { z } from "zod";
 
@@ -109,6 +113,28 @@ export function matrixFeedback({ state, data, fields }: MatrixObservation) {
       | { phase: string; activeCameraNumber: number | null }[]
       | undefined
   )?.[0];
+  // The column's own subscription has no row. It carries what only this module knows about its
+  // lane in Hubble's Button Matrix: the camera the panel is on now. One connection is one panel,
+  // so a panel that is offline is this module not being ready, which Hubble already says.
+  if (
+    typeof fields.actionColumnId === "string" &&
+    fields.actionId === moduleMatrixColumnActionId(fields.actionColumnId)
+  ) {
+    const camera =
+      state?.phase === "ready" && snapshot?.phase === "ready"
+        ? snapshot.activeCameraNumber
+        : null;
+    return {
+      state: "unavailable" as const,
+      observedAt: null,
+      appearance: {
+        lane:
+          camera === null
+            ? null
+            : { summary: "Active camera: " + String(camera) },
+      },
+    };
+  }
   const observing =
     values.enabled !== false &&
     values.actionType === "select-camera" &&

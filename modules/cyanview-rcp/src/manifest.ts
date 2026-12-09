@@ -16,6 +16,8 @@ export default defineModuleManifest({
       'module-matrix-v1',
       'module-feedback-observers-v1',
       'module-matrix-context-v1',
+      // The lane in Hubble's Button Matrix says which camera the panel is on.
+      'module-matrix-summary-v1',
     ],
   },
   configVersion: 1,

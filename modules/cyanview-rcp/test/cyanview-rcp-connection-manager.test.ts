@@ -173,13 +173,29 @@ describe('CyanView RCP MQTT control', () => {
       drivesTally: true,
       feedbackColor: '#123456',
     }
-    await instance.subscribeFeedback?.([{ id: 'matrix', fields: { actionId: 'row', values } }], {
-      signal: execution.signal,
-    })
+    // The column's own subscription comes with the rows, as Hubble sends it.
+    const COLUMN = '4d5c4a0e-7c1c-4f0c-9d5e-0f5a2f8f7a11'
+    const lane = () =>
+      feedback.filter((item) => item.fields?.actionId === `column-${COLUMN}`).at(-1)?.appearance
+    await instance.subscribeFeedback?.(
+      [
+        {
+          id: 'matrix',
+          fields: { actionId: `column-${COLUMN}`, actionColumnId: COLUMN, values: {} },
+        },
+        { id: 'matrix', fields: { actionId: 'row', actionColumnId: COLUMN, values } },
+      ],
+      { signal: execution.signal },
+    )
     expect(feedback.at(-1)).toMatchObject({
       state: 'inactive',
       appearance: { backgroundColor: null },
     })
+    // The lane's footer line says which camera the panel is on.
+    expect(lane()).toEqual({
+      lane: { summary: expect.stringMatching(/^Active camera: \d+$/u) as unknown },
+    })
+    const first = lane()
     expect(fake.commands).toHaveLength(0)
     expect(await instance.execute('matrix', { values }, execution)).toMatchObject({
       status: 'success',
@@ -194,12 +210,18 @@ describe('CyanView RCP MQTT control', () => {
       appearance: { backgroundColor: '#123456' },
       fields: { actionId: 'row' },
     })
+    // It follows the panel. No row is stale or not sent, and the lane asks for no attention.
+    expect(lane()).toEqual({ lane: { summary: 'Active camera: 102' } })
+    expect(lane()).not.toEqual(first)
+    expect(JSON.stringify(feedback)).not.toMatch(/stale|notSent|attention|warning/u)
     expect(
       await instance.execute('matrix', { values: { ...values, cameraNumber: 0 } }, execution),
     ).toMatchObject({ status: 'failure', category: 'invalid-config' })
     fake.disconnect()
     await expect.poll(() => feedback.at(-1)?.appearance?.backgroundColor).toBeNull()
     expect(feedback.at(-1)?.state).toBe('unavailable')
+    // A panel that is gone is the module not being ready, which Hubble says itself.
+    expect(lane()).toEqual({ lane: null })
     expect(fake.commands).toHaveLength(1)
   })
 

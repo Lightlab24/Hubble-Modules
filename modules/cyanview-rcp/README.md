@@ -1,6 +1,6 @@
 # CyanView RCP
 
-Official module `hubble-cyanview-rcp`, version **1.3.0**, using stable Hubble module API **1**.
+Official module `hubble-cyanview-rcp`, version **1.4.0**, using stable Hubble module API **1**. From 1.4.0 the lane's footer in Hubble's Button Matrix says which camera the panel is on ("Active camera: 102"); it needs a Hubble with host feature `module-matrix-summary-v1`.
 Switches an RCP panel to a camera, using MQTT discovery and command acknowledgments.
 
 ## Scope
