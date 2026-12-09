@@ -1,6 +1,6 @@
 # Ping
 
-Module ID `network-ping`, version 0.3.2. Pings network devices, keeps a timeline of each one, and
+Module ID `network-ping`, version 0.4.0. Pings network devices, keeps a timeline of each one, and
 alerts when a device stops answering or answers slowly. It is a workspace module: add it once, and
 its **Ping** page lists every device. It needs a Hubble with module windows
 (`module-page-windows-v1`, Hubble 2.4.0 beta 1 or later); 0.1.8 is the last version for Hubble
@@ -162,6 +162,12 @@ added device never announces one that was already down; every change after that 
 In the Button Matrix, add a Ping action column and pick a **Ping Device** on each row. The key
 shows Online (green), Slow (amber) or Offline (red, blinking); the looks can be changed per row in
 Feedback Color. Pressing a Ping key does nothing: it only shows status.
+
+From 0.4.0 the Ping lane itself says when one of its devices is down (it needs a Hubble with host
+feature `module-matrix-summary-v1`): the lane's dot turns amber with "1 device offline" beside its
+name, and the lane's footer names the device ("RIO Truck B offline"). Only devices that a row of
+that lane names count. With pinging switched off the footer says "Pinging is paused". No row is
+dimmed or tagged Not sent: an offline device's key already shows offline, and Ping only reads.
 
 ## How it pings
 

@@ -2,6 +2,7 @@ import {
   createModuleDocumentClient,
   ModuleDocumentConflictError,
   ModuleDocumentValueSchema,
+  moduleMatrixColumnActionId,
   type ModuleActionResult,
   type ModuleContext,
   type ModuleFeedbackSubscription,
@@ -167,12 +168,26 @@ export function createBackend(context: ModuleContext, options: BackendOptions = 
   /** Tells Hubble what each subscribed key shows, only when it changed. */
   function emitFeedback() {
     const seen = new Set<string>();
+    // The devices each action column's rows name that are offline now, for the column's lane.
+    const offline = new Map<string, Map<string, string>>();
+    const columns: typeof subscriptions[number][] = [];
     for (const subscription of subscriptions) {
       if (subscription.id !== FEEDBACK) continue;
-      const values = (subscription.fields as { values?: Record<string, unknown> } | undefined)?.values;
+      const fields = subscription.fields as { actionId?: unknown; actionColumnId?: unknown; values?: Record<string, unknown> } | undefined;
+      const values = fields?.values;
+      // The column's own subscription has no row: it carries the lane's state, sent below.
+      if (typeof fields?.actionColumnId === "string" && fields.actionId === moduleMatrixColumnActionId(fields.actionColumnId)) {
+        columns.push(subscription);
+        continue;
+      }
       const name = typeof values?.[DEVICE_FIELD] === "string" ? (values[DEVICE_FIELD] as string) : "";
       const row = name.trim() ? plan?.devices.find((item) => sameName(valueOf(item, "name"), name)) : undefined;
       const state = row ? stateOf(row) : "not-checked";
+      if (row && state === "offline" && values?.enabled !== false && typeof fields?.actionColumnId === "string") {
+        const devices = offline.get(fields.actionColumnId) ?? new Map<string, string>();
+        devices.set(row.id, valueOf(row, "name"));
+        offline.set(fields.actionColumnId, devices);
+      }
       const key = JSON.stringify(subscription.fields ?? null);
       seen.add(key);
       if (published.get(key) === state) continue;
@@ -185,6 +200,25 @@ export function createBackend(context: ModuleContext, options: BackendOptions = 
         observedAt: known ? new Date(now()).toISOString() : null,
         appearance: known ? { triggers: [state] } : { triggers: null },
       } as unknown as Parameters<ModuleContext["publishFeedback"]>[0]);
+    }
+    // What only Ping knows about its lane in Hubble's Button Matrix: which of the devices its rows name are offline, or
+    // that nothing is being pinged. Ping itself is always ready, so without this the lane looks healthy either way.
+    for (const subscription of columns) {
+      const column = (subscription.fields as { actionColumnId: string }).actionColumnId;
+      const names = [...(offline.get(column)?.values() ?? [])].map((name) => (name.length > 28 ? name.slice(0, 27) + "…" : name));
+      const lane = names.length
+        ? {
+            attention: names.length + (names.length === 1 ? " device offline" : " devices offline"),
+            warning: (names.length === 1 ? names[0]! : names.length === 2 ? names[0] + " and " + names[1] : names.length + " devices") + " offline",
+          }
+        : plan && plan.settings.pinging !== true && context.connectionEnabled !== false
+          ? { summary: "Pinging is paused" }
+          : null;
+      const key = JSON.stringify(subscription.fields ?? null), said = "lane:" + JSON.stringify(lane);
+      seen.add(key);
+      if (published.get(key) === said) continue;
+      published.set(key, said);
+      context.publishFeedback({ ...subscription, state: "unavailable", observedAt: null, appearance: { lane } } as unknown as Parameters<ModuleContext["publishFeedback"]>[0]);
     }
     for (const key of [...published.keys()]) if (!seen.has(key)) published.delete(key);
   }

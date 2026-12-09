@@ -609,6 +609,42 @@ describe("the module", () => {
     expect(feedback.filter((item) => (item.fields as { values: Record<string, string> }).values["module.device"] === "Nobody"), "a key naming no device stays unknown").toHaveLength(1);
   });
 
+  it("says in its Button Matrix lane which of the lane's devices are offline, and nothing when all answer", async () => {
+    const fake = fakePing();
+    const { instance, feedback, call, documents } = backend(
+      [row("a", "RIO Truck B", "10.0.0.5", { lost: "2" }), row("b", "RCP 1", "10.0.0.6", { lost: "2" }), row("c", "Spare", "10.0.0.7", { lost: "2" })],
+      { start: fake.start, now: () => 110_000 },
+    );
+    await instance.start!();
+    const column = "4d5c4a0e-7c1c-4f0c-9d5e-0f5a2f8f7a11", other = "9f1b1f34-52a8-4a0f-8a44-4f8f3f0c2b22";
+    const key = (actionId: string, device: string, actionColumnId = column) => ({ id: "device", fields: { actionId, actionColumnId, values: { "module.device": device } } });
+    const lane = (actionColumnId: string) => ({ id: "device", fields: { actionId: "column-" + actionColumnId, actionColumnId, values: { "module.device": "", enabled: false } } });
+    const said = (actionColumnId: string) =>
+      (feedback as unknown as { fields: { actionId: string }; state: string; appearance: { lane?: unknown } }[]).filter((item) => item.fields.actionId === "column-" + actionColumnId).at(-1);
+    instance.subscribeFeedback!([lane(column), lane(other), key("r1", "RIO Truck B"), key("r2", "RCP 1"), key("r3", "Spare", other)] as never, { signal: new AbortController().signal });
+    // Nothing has answered or dropped yet: the lanes have nothing to add.
+    expect(said(column)).toMatchObject({ state: "unavailable", appearance: { lane: null } });
+    for (const address of ["10.0.0.5", "10.0.0.6", "10.0.0.7"]) fake.current().say(answer(address, 100, 4));
+    expect(said(column)!.appearance).toEqual({ lane: null });
+    for (const second of [101, 102]) fake.current().say(timeout("10.0.0.5", second));
+    expect(said(column)!.appearance).toEqual({ lane: { attention: "1 device offline", warning: "RIO Truck B offline" } });
+    // A device no row of the lane names is not that lane's concern.
+    expect(said(other)!.appearance).toEqual({ lane: null });
+    for (const second of [101, 102]) fake.current().say(timeout("10.0.0.6", second));
+    expect(said(column)!.appearance).toEqual({ lane: { attention: "2 devices offline", warning: "RIO Truck B and RCP 1 offline" } });
+    // No row is marked stale or not sent: an offline device's key already shows offline, and Ping sends nothing.
+    expect(JSON.stringify(feedback)).not.toMatch(/stale|notSent/);
+    const before = feedback.length;
+    fake.current().say(timeout("10.0.0.6", 103));
+    expect(feedback, "nothing is said again while nothing changed").toHaveLength(before);
+    for (const address of ["10.0.0.5", "10.0.0.6"]) fake.current().say(answer(address, 108, 4));
+    expect(said(column)!.appearance).toEqual({ lane: null });
+    // With pinging switched off nothing is checked, and the lane says so.
+    const settings = documents.saved().settings;
+    await call("save", { operation: { kind: "settings", settings: { ...settings, pinging: false }, expected: settings } });
+    expect(said(column)!.appearance).toEqual({ lane: { summary: "Pinging is paused" } });
+  });
+
   it("alerts a device with empty cells from the global settings, and follows a change to them", async () => {
     const fake = fakePing();
     const { instance, logs, call, documents } = backend([row("a", "Router", "10.0.0.1"), row("b", "Quiet", "10.0.0.2", { over: "off" })], { start: fake.start, settings: { alertOverMs: 50 } });
