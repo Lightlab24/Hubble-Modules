@@ -57,6 +57,9 @@ The same list is in the SDK as `MODULE_HOST_FEATURE_CATALOG`.
 - `module-choice-bindings-v1` (Hubble 2.0.15): Picking one choice fills several fields of the row as a single edit. See [the Matrix API](matrix.md).
 - `module-matrix-input-source-v1` (Hubble 2.0.15): A cell keeps what the operator typed apart from the value it resolves to, so copy and fill use what they see. See [the Matrix API](matrix.md).
 - `module-matrix-cell-text-v1` (Hubble 2.4.0-beta.11): A cell says what a key should show for it now, such as a router's name, and a key whose text is = that cell follows it live. See [the Matrix API](matrix.md).
+- `module-matrix-summary-v1` (Hubble 2.4.0-beta.14): A module says what only it knows about its lane in the Button Matrix: a summary line, a warning, and why the lane needs a look. See [the Matrix API](matrix.md).
+- `module-matrix-cell-states-v1` (Hubble 2.4.0-beta.14): A module marks one of its own Matrix cells stale or not sent, with the reason, and Hubble draws the mark. See [the Matrix API](matrix.md).
+- `module-matrix-read-only-fields-v1` (Hubble 2.4.0-beta.14): A Matrix field says the module supplies its value, and Hubble draws it as a read-only cell. See [the Matrix API](matrix.md).
 - `module-matrix-fill-rules-v1` (Hubble 2.0.15): Each field says whether a fill drag copies it or continues a series. See [the Matrix API](matrix.md).
 - `module-matrix-choice-checklist-v1` (Hubble 2.4.0-beta.14): A choice's form can hold an ordered checklist: items the operator ticks and drags into order, drawn with Hubble's own checkboxes. See [the Matrix API](matrix.md).
 - `module-matrix-choice-presentation-v1` (Hubble 2.0.15): A choice can carry its own text colour. See [the Matrix API](matrix.md).

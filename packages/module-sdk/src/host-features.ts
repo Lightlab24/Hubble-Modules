@@ -280,6 +280,27 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "A cell says what a key should show for it now, such as a router's name, and a key whose text is = that cell follows it live.",
   ),
   feature(
+    "module-matrix-summary-v1",
+    "2.4.0-beta.14",
+    "matrix",
+    "matrix.md",
+    "A module says what only it knows about its lane in the Button Matrix: a summary line, a warning, and why the lane needs a look.",
+  ),
+  feature(
+    "module-matrix-cell-states-v1",
+    "2.4.0-beta.14",
+    "matrix",
+    "matrix.md",
+    "A module marks one of its own Matrix cells stale or not sent, with the reason, and Hubble draws the mark.",
+  ),
+  feature(
+    "module-matrix-read-only-fields-v1",
+    "2.4.0-beta.14",
+    "matrix",
+    "matrix.md",
+    "A Matrix field says the module supplies its value, and Hubble draws it as a read-only cell.",
+  ),
+  feature(
     "module-matrix-fill-rules-v1",
     "2.0.15",
     "matrix",

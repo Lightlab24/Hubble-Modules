@@ -343,6 +343,12 @@ export const ModuleMatrixFieldSchema = z.strictObject({
   integer: z.boolean().optional(),
   fill: z.enum(["copy", "series"]).default("copy"),
   hidden: z.boolean().optional(),
+  /**
+   * A value the module supplies and the operator cannot change, such as one a device reports.
+   * Hubble draws it as a read-only cell: typing, paste, fill and clear pass over it. Requires
+   * module-matrix-read-only-fields-v1.
+   */
+  readOnly: z.boolean().optional(),
   enabledWhen: z.array(ModuleMatrixConditionSchema).max(16).optional(),
   choices: z
     .array(
@@ -368,6 +374,24 @@ export const ModuleMatrixFieldSchema = z.strictObject({
     .max(16)
     .optional(),
 });
+/** A few words Hubble shows as they are: a device's name, or why a value is dimmed. */
+const ModuleMatrixShortText = z.string().trim().min(1).max(80);
+export const ModuleMatrixLaneStateSchema = z.strictObject({
+  /** One line for the lane's footer, after Hubble's own counts: "Active camera: CAM 2". */
+  summary: ModuleMatrixShortText.nullable().optional(),
+  /** One line for the lane's footer that needs a look: "FS-HDR 2 offline". */
+  warning: ModuleMatrixShortText.nullable().optional(),
+  /**
+   * Why the lane needs attention, in the few words that go beside its name: "1 unit offline".
+   * While it is set, a lane that is otherwise healthy has an amber dot.
+   */
+  attention: z.string().trim().min(1).max(40).nullable().optional(),
+});
+export type ModuleMatrixLaneState = z.infer<typeof ModuleMatrixLaneStateSchema>;
+/** The `actionId` of a column's own feedback subscription, which carries its lane state. */
+export function moduleMatrixColumnActionId(actionColumnId: string): string {
+  return `column-${actionColumnId}`;
+}
 const FeedbackEffect = z.strictObject({
   kind: z.enum(["blink", "fade"]),
   /** One full cycle in milliseconds: on and off, or bright to dim and back. */
@@ -885,10 +909,39 @@ export const ModuleFeedbackAppearanceSchema = z.strictObject({
         text: z.string().max(160).optional(),
         /** Editable/clipboard input for a resolved legacy reference; never changes saved source. */
         inputSource: z.string().max(4096).optional(),
+        /**
+         * The value has not reached its device. Hubble draws a "Not sent" tag in the cell;
+         * `waitingFor` names the device when a device is the reason, and Hubble says "Waiting
+         * for" it. Requires module-matrix-cell-states-v1.
+         */
+        notSent: z
+          .union([
+            z.boolean(),
+            z.strictObject({ waitingFor: ModuleMatrixShortText }),
+          ])
+          .optional(),
+        /**
+         * The value belongs to a device that cannot be reached now. Hubble draws it dimmed;
+         * `reason` says why in a few words, such as "FS-HDR 2 is offline". Requires
+         * module-matrix-cell-states-v1.
+         */
+        stale: z
+          .union([
+            z.boolean(),
+            z.strictObject({ reason: ModuleMatrixShortText }),
+          ])
+          .optional(),
       }),
     )
     .refine((cells) => Object.keys(cells).length <= 32)
     .optional(),
+  /**
+   * What only the module knows about its whole action column, shown on the column's lane in the
+   * Button Matrix. Publish it on the column's own subscription, the one whose `actionId` is
+   * `column-<actionColumnId>`; Hubble ignores it on a row's feedback. Null, or leaving it out,
+   * clears it. Requires module-matrix-summary-v1.
+   */
+  lane: ModuleMatrixLaneStateSchema.nullable().optional(),
 });
 export type ModuleFeedbackAppearance = z.infer<
   typeof ModuleFeedbackAppearanceSchema

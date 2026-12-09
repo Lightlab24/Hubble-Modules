@@ -163,6 +163,14 @@ publishes a new one, with no republish. The compiled text stays as what the key 
 the module is away or says nothing. Require the feature before publishing `text`: an older
 Hubble refuses an appearance that contains it.
 
+### Fields the module supplies (`module-matrix-read-only-fields-v1`)
+
+Add `readOnly: true` to a field whose value comes from the module, such as a reading a
+device reports. Hubble draws it as a read-only cell: no caret, no fill handle, a thin
+outline when selected, and typing, paste, fill and clear pass over it. The saved value
+stays the field's `default`; show the live one by publishing `cells[fieldId].label`. An
+older Hubble refuses a manifest that contains `readOnly`, so require the feature.
+
 The kit's `examples/matrix-feedback` demonstrates separate editable values and
 resolved labels without a device-specific host adapter. Test old stored references,
 typed input, choice selection, copy/paste, fill, formulas, stale feedback and held
@@ -325,6 +333,76 @@ fade starts bright, dims and comes back. All keys follow one clock, so parts wit
 same timing move together, on Stream Deck and Companion keys alike. An effect applies
 only while its part is lit, and emitting null makes it steady again. Operators set
 the same effects for their own rows in the Tally Color popup.
+
+### The lane's own state (`module-matrix-summary-v1`)
+
+On the Button Matrix each action column is a lane. Hubble knows whether the module is
+running and counts the lane's saved rows. Only the module knows that one of its units is
+offline, or which camera is active. Say it on the column's own subscription, the one
+whose `actionId` is `column-<actionColumnId>` (`moduleMatrixColumnActionId` builds the
+name):
+
+```ts
+subscribeFeedback(subscriptions) {
+  for (const subscription of subscriptions) {
+    const { actionId, actionColumnId } = subscription.fields;
+    if (actionId !== moduleMatrixColumnActionId(actionColumnId)) continue;
+    context.publishFeedback({
+      ...subscription,
+      state: "inactive",
+      observedAt: new Date().toISOString(),
+      appearance: {
+        lane: {
+          summary: "Active camera: CAM 2",
+          warning: "FS-HDR 2 offline",
+          attention: "1 unit offline",
+        },
+      },
+    });
+  }
+}
+```
+
+- `summary` (at most 80 characters) goes in the lane's footer after Hubble's own counts.
+- `warning` (at most 80) goes in the footer in the warning colour. Name the device.
+- `attention` (at most 40) goes beside the lane's name, and the lane's dot turns amber
+  while it is set. Say how many and what: "1 unit offline".
+
+Publish `lane: null`, or an appearance without `lane`, when there is nothing to say.
+Hubble's own states come first: a lane that is switched off, not running or reconnecting
+shows Hubble's words, not the module's. Hubble ignores `lane` on a row's feedback, stores
+none of it, and shows nothing once the module stops. Require the feature before
+publishing `lane`: an older Hubble refuses an appearance that contains it.
+
+### Stale and not sent cells (`module-matrix-cell-states-v1`)
+
+A cell of a row can carry two marks beside its `color` and `label`:
+
+```ts
+appearance: {
+  cells: {
+    "module.transform": {
+      color: null,
+      stale: { reason: "FS-HDR 2 is offline" },
+      notSent: { waitingFor: "FS-HDR 2" },
+    },
+  },
+}
+```
+
+- `stale` says the value belongs to a device that cannot be reached now. Hubble draws
+  the value dimmed. `true` is enough; `{ reason }` (at most 80 characters) adds the
+  reason the pointer is told.
+- `notSent` says the value has not reached its device. Hubble draws a "Not sent" tag in
+  the cell. `{ waitingFor }` names the device when a device is the reason, and Hubble
+  says "Not sent. Waiting for FS-HDR 2".
+
+Use `notSent` only for a value the module itself sends to a device outside a key press,
+and only while that send is waiting. A saved value that a key press will send later is
+not "not sent"; a module with nothing of that kind shows no tag. Call it "Not sent"
+everywhere, never "Pending". Leave a mark out, or publish `false`, to clear it. Hubble
+repaints only the rows whose marks change. Require the feature before publishing either
+mark, because an older Hubble refuses an appearance that contains them.
 
 ### Feedback triggers
 
