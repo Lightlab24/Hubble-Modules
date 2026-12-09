@@ -69,6 +69,7 @@ each a fallback, and a page that cannot work without them lists `module-theme-de
 | `--hubble-button-danger-solid`, `-danger-solid-hover`, `-solid-ink` | The button that confirms a delete, and nowhere else     |
 | `--hubble-segment-track`, `-segment-line`, `-segment-selected`      | A row of tabs drawn by hand, to match `mountSegmented`  |
 | `--hubble-segment-ink`                                              | Its unchosen text                                       |
+| `--hubble-switch-off-ring`                                          | The edge of an off switch, to match `mountSwitch`       |
 | `--hubble-space-1` to `--hubble-space-7`                            | Gaps and padding: 2, 4, 6, 8, 12, 16 and 24 px          |
 | `--hubble-selection`                                                | The selected cell's outline and a copied range          |
 | `--hubble-text-field-name`                                          | Column names and a lane's footer                        |
@@ -88,6 +89,11 @@ each a fallback, and a page that cannot work without them lists `module-theme-de
 A shortened name in the table continues the one before it: `-main-hover` is
 `--hubble-button-main-hover`, `-solid-ink` is `--hubble-button-danger-solid-ink`, and
 `-dot-off` is `--hubble-status-dot-off`.
+
+The controls Hubble mounts ([controls](controls.md), [sliders](sliders.md)) read these names
+themselves once the page links the stylesheet. Do not restyle them to match: link the
+stylesheet, and a switch, a segmented control, a button, a stepper and a slider already are
+Hubble's.
 
 On a Hubble older than `module-theme-design-v1`, keep a module's own red, amber and green as the
 fallbacks. Colours a device owns, such as a tally lamp's, are never Hubble's.
