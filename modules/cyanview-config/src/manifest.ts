@@ -35,6 +35,8 @@ export default defineModuleManifest({
     'module-page-windows-v1',
     // A group key's Camera cell holds its group's name, copied rather than continued as a series by a fill (0.6.16).
     'module-matrix-fill-rules-v1',
+    // The lane in Hubble's Button Matrix says which controllers and cameras its rows cannot reach, and dims those rows (0.7.0).
+    'module-matrix-summary-v1', 'module-matrix-cell-states-v1',
   ] },
   capabilities: ['host.documents', 'host.helpers', 'service.page.studio', 'state-feedback'],
   // The id stays sampleData, which saved workspaces already hold.

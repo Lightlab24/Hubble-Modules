@@ -1728,24 +1728,41 @@ test('a camera key shows its path: RIO offline with no report, Camera offline wi
     const rows = [row('named-2', 'toggle-camera-enabled', s.ids[0]!, 2), row('select-2', 'select-camera', s.ids[0]!, 2), row('any-2', 'toggle-camera-enabled', '', 2),
       row('named-1', 'toggle-camera-enabled', s.ids[0]!, 1)];
     const triggers = (id: string) => JSON.stringify(object(object([...s.f.feedback].reverse().find(item => object(object(item).fields).actionId === id)).appearance).triggers);
+    // The lane's own state, on the column's subscription, and the mark on a row's Camera cell.
+    const said = (id: string) => object(object([...s.f.feedback].reverse().find(item => object(object(item).fields).actionId === id)).appearance);
+    const lane = () => { const lane = said('column-column-one').lane; return lane ? object(lane).attention + ' | ' + object(lane).warning : 'null'; }, staleOn = (id: string) => JSON.stringify(object(object(said(id).cells)['module.cameraNumber']).stale ?? null);
+    rows.push({ id: 'camera-control', fields: { actionId: 'column-column-one', actionColumnId: 'column-one', values: { enabled: false, actionType: '' } as never } });
     const live = () => object(cameraControl(s.f).cameras), tight = s.plan.cameras.find(camera => camera.number === '2' && camera.device === s.ids[0]);
     // Camera 2 on the RCP is a REMI copy of camera 2 on the RIO, so it comes in through the RIO.
     Object.assign(tight!, { remi: { peer: 'cy-rio-1-20', selector: 'sel', connection: 'con', sourceKey: 'b', origin: { serial: 'CY-RIO-1-20', model: 'Venice-IP' } } });
     await s.save();
     await s.f.instance.subscribeFeedback!(rows, { signal: s.f.signal });
     await eventually(() => triggers('named-2') === '["online"]');
+    // Every camera is reached: the lane has nothing to add and no row is dimmed.
+    await eventually(() => lane() === 'null');
+    assert.equal(staleOn('named-2'), 'null');
     // Both controllers reconnect and hand over what they keep: camera 2 is listed, with no report.
     for (const network of s.networks) { network.controls.unreported = ['b']; network.disconnect(); }
     await eventually(() => s.sessions.length >= 2 && s.sessions.every(session => session.snapshot().phase !== 'ready'));
     await eventually(() => s.sessions.every(session => session.snapshot().phase === 'ready'), 2000);
+    // While its controller was away, the lane said so and the rows naming it were dimmed.
+    const history = JSON.stringify(s.f.feedback.map(item => object(object(item).appearance)));
+    assert.match(history, /"attention":"1 controller offline"/);
+    assert.match(history, /"module\.controllerId":\{[^}]*"stale":\{"reason":"[^"]+ is offline"\}/);
     await eventually(() => triggers('named-2') === '["rio-offline"]');
     assert.equal(triggers('select-2'), '["rio-offline"]');
     assert.equal(triggers('any-2'), '["rio-offline"]', 'No controller reaches its RIO, so a row with none named reads RIO offline too');
+    // The lane says so once, however many rows name the camera, and those rows are dimmed with the reason.
+    await eventually(() => lane() === '1 camera offline | Camera 2 offline');
+    assert.equal(staleOn('named-2'), JSON.stringify({ reason: 'RIO offline' }));
+    assert.equal(staleOn('select-2'), JSON.stringify({ reason: 'RIO offline' }));
+    assert.equal(staleOn('named-1'), 'null', 'A camera that is reached is not dimmed');
     await eventually(() => triggers('named-1') === '["online"]');
     if (tight) assert.deepEqual(live()[tight.id], { recording: 'unknown', available: false, message: 'RIO offline', online: false });
     // The RIO comes back with no camera on it.
     s.networks[0]!.send('unit/b/camhead/status/volatile/control', 'offline', true);
     await eventually(() => triggers('named-2') === '["offline"]');
+    await eventually(() => staleOn('named-2') === JSON.stringify({ reason: 'Camera offline' }));
     if (tight) assert.equal(live()[tight.id]?.message, 'Camera offline');
     // A row with none named takes the furthest any controller gets: the second still has no report.
     await eventually(() => triggers('any-2') === '["offline"]');
@@ -1753,6 +1770,10 @@ test('a camera key shows its path: RIO offline with no report, Camera offline wi
     s.networks[0]!.send('unit/b/camhead/status/volatile/control', 'online', true);
     await eventually(() => triggers('named-2') === '["online"]');
     await eventually(() => triggers('any-2') === '["online"]');
+    // Back: the lane clears and no mark is left. Nothing in this lane is ever "not sent".
+    await eventually(() => lane() === 'null');
+    assert.equal(staleOn('named-2'), 'null');
+    assert.ok(!JSON.stringify(s.f.feedback).includes('notSent'));
     // The RIO goes again and the RCP drops its report.
     s.networks[0]!.send('unit/b/camhead/status/volatile/control', '', true);
     await eventually(() => triggers('named-2') === '["rio-offline"]');

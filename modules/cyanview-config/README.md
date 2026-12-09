@@ -1,6 +1,12 @@
 # Cyanview configuration module
 
-Version 0.6.21 · module ID `lightlab-cyanview-config` · workspace host module for Hubble 2.0.18 or later with the spreadsheet controls, column groups, layout, and extended editing features.
+Version 0.7.0 · module ID `lightlab-cyanview-config` · workspace host module for Hubble 2.0.18 or later with the spreadsheet controls, column groups, layout, and extended editing features.
+
+From 0.7.0 the Cyanview lane in Hubble's Button Matrix says what its rows cannot reach (it needs a Hubble with host
+features `module-matrix-summary-v1` and `module-matrix-cell-states-v1`). When a controller a row names is offline the
+lane's dot turns amber with "1 controller offline" and the footer names it; when a camera or its RIO is offline the lane
+says "1 camera offline" and "Camera 2 offline". The rows that need it are dimmed, with the reason under the pointer
+("RIO offline", "Camera offline"). No row is tagged Not sent: a row acts only when its key is pressed.
 
 Cyanview owns the two tabs, camera and network layouts, and device workflows. The Camera Configuration sheets use Hubble's Patch Sheet spreadsheet controls for selection, clipboard, series fill and the Button Matrix choice editor. Cyanview's amber cell tint and corner marker follow staged edits until device readback verifies them.
 

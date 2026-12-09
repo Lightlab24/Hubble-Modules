@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { MODULE_PROMPT_CHANNEL, type ModuleContext, type ModuleExecutionContext, type ModuleFeedbackSubscription, type ModulePromptInput, type ModuleValues } from '@hubble/module-sdk';
+import { MODULE_PROMPT_CHANNEL, moduleMatrixColumnActionId, type ModuleContext, type ModuleExecutionContext, type ModuleFeedbackSubscription, type ModulePromptInput, type ModuleValues } from '@hubble/module-sdk';
 import { blankDeviceOf, controlDevice, controllerKeyText, controllerLabel, emptyPlan, keyController, keyControllers, MASTER_RCP, masterDevice, notHereLabel, object, selectsCamera, type Plan, type RecordValue } from '../model.js';
 import type { PlanRepository } from '../repository.js';
 import { commands, commandGroup, cameraCommands, localCommands, feedbackCommands, ndCommands, baseGainCommands, PROC_USE_POST, PROC_CAMERA_FIRST, groupCommands, namedGroupCommands, litGroupCommands, panelCommands, GROUP_NAME_MAX, type Command, type CyanViewRcpConnectionDefinition } from './config.js';
@@ -914,8 +914,15 @@ export class CameraControl {
   }
   private feedback() {
     if (this.stopped || this.feedbackSignal?.aborted) return;
+    // What only this module knows about each lane in Hubble's Button Matrix: the controllers and cameras its rows need that
+    // cannot be reached now. The module itself is always ready, so without this the lane looks healthy either way.
+    const lanes = new Map<string, { controllers: Map<string, string>; cameras: Map<string, string> }>();
+    const columns: ModuleFeedbackSubscription[] = [];
     for (const subscription of this.subscriptions) {
       if (subscription.id !== 'camera-control') continue;
+      const columnId = typeof subscription.fields?.actionColumnId === 'string' ? subscription.fields.actionColumnId : null;
+      // The column's own subscription has no row: it carries the lane's state, sent after the rows.
+      if (columnId !== null && subscription.fields?.actionId === moduleMatrixColumnActionId(columnId)) { columns.push(subscription); continue; }
       const values = object(subscription.fields?.values), command = String(values.actionType);
       // Text such as "Master" or "RCP 1" is shown as the controller it reaches, as a choice from the list is.
       const followsMaster = keyControllers(this.plan, values['module.controllerId'])[0] === MASTER_RCP;
@@ -1066,6 +1073,23 @@ export class CameraControl {
       own['base-gain-down-enabled-cameras'] = [all && 'base-low', some && 'base-mixed'];
       const path = cameraCommands.includes(command) && connection !== null ? [connectionTrigger[connection]] : [];
       const triggers = !observing ? null : [...(own[command] ?? []), ...path].filter((id): id is string => typeof id === 'string');
+      // A camera row whose controller or camera cannot be reached shows its saved values dimmed, with the reason. A controller
+      // still connecting is not offline, and a row that is switched off, or names no camera, has nothing to reach.
+      if (values.enabled !== false && cameraCommands.includes(command)) {
+        const lane = columnId === null ? undefined : lanes.get(columnId) ?? lanes.set(columnId, { controllers: new Map(), cameras: new Map() }).get(columnId)!;
+        const mark = (cell: string, reason: string) => { cells[cell] = { color: null, ...object(cells[cell]), stale: { reason } }; };
+        const clip = (text: string) => (text.length > 28 ? text.slice(0, 27) + '…' : text);
+        const number = Number(values['module.cameraNumber']);
+        if (device && session?.snapshot().phase === 'unavailable') {
+          const name = clip(controllerLabel(device));
+          mark('module.controllerId', name + ' is offline'); mark('module.cameraNumber', name + ' is offline');
+          lane?.controllers.set(device.id, name);
+        } else if (connection === 'camera-offline' || connection === 'rio-offline') {
+          mark('module.cameraNumber', connection === 'rio-offline' ? 'RIO offline' : 'Camera offline');
+          // Counted by number: a row that names no controller and one that names it are the same camera to the operator.
+          if (Number.isFinite(number)) lane?.cameras.set(String(number), String(number));
+        }
+      }
       // Hubble with feedback triggers draws the key from `triggers`; the colour is for older hosts.
       const appearance = { cells, backgroundColor: !observing || active === null ? null : active ? colors.at(-1) ?? null : colors.length === 2 ? colors[0]! : null, triggers };
       // observedAt marks a change of state, not a heartbeat, so repeated camera traffic stays off the host.
@@ -1073,6 +1097,19 @@ export class CameraControl {
       if (this.feedbackSent.get(subscription) === signature) continue;
       this.feedbackSent.set(subscription, signature);
       this.context.publishFeedback({ ...subscription, state, observedAt: observing && active === null ? null : new Date().toISOString(), appearance });
+    }
+    for (const subscription of columns) {
+      const found = lanes.get(String(subscription.fields?.actionColumnId)), controllers = [...(found?.controllers.values() ?? [])], cameras = [...(found?.cameras.values() ?? [])];
+      const count = (items: string[], one: string, many: string) => items.length + ' ' + (items.length === 1 ? one : many) + ' offline';
+      const lane = controllers.length
+        ? { attention: count(controllers, 'controller', 'controllers'), warning: (controllers.length <= 2 ? controllers.join(' and ') : controllers.length + ' controllers') + ' offline' }
+        : cameras.length
+          ? { attention: count(cameras, 'camera', 'cameras'), warning: (cameras.length === 1 ? 'Camera ' + cameras[0] : cameras.length === 2 ? 'Cameras ' + cameras.join(' and ') : cameras.length + ' cameras') + ' offline' }
+          : null;
+      const signature = JSON.stringify(lane);
+      if (this.feedbackSent.get(subscription) === signature) continue;
+      this.feedbackSent.set(subscription, signature);
+      this.context.publishFeedback({ ...subscription, state: 'unavailable', observedAt: null, appearance: { lane } });
     }
   }
   /** Shows an acknowledged Select camera press straight away, then lets the RCP's report take over. */
