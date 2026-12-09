@@ -48,7 +48,49 @@ Hubble that does not serve the stylesheet yet. A page written that way needs no 
 `--hubble-sidebar` is Hubble's own sidebar colour. A module page sits beside it and has no
 use for it, other than a strip that should match the sidebar exactly.
 
-Status colours are not in this list. Keep a module's own red, amber and green.
+## The design names
+
+From `module-theme-design-v1` on, the same stylesheet also carries the names of Hubble's
+December 2026 design: pill buttons, lanes, state colours, cell states and spacing.
+[The design of a module page](design.md) says how to use them. They follow the same rule: give
+each a fallback, and a page that cannot work without them lists `module-theme-design-v1` in
+`requires`.
+
+| Name                                                                | Use it for                                              |
+| ------------------------------------------------------------------- | ------------------------------------------------------- |
+| `--hubble-radius-button`                                            | Every button: a pill                                    |
+| `--hubble-button-text-size`, `--hubble-button-text-weight`          | Text in a button (11.5 px, 500)                         |
+| `--hubble-button-main`, `-main-hover`, `-main-pressed`, `-main-ink` | The one main action in a strip                          |
+| `--hubble-button-other`, `-other-hover`, `-other-pressed`           | Other actions: the fill                                 |
+| `--hubble-button-other-line`, `-other-line-strong`, `-other-ink`    | Other actions: the thin line, solid on hover, text      |
+| `--hubble-button-quiet-ink`, `-quiet-hover`, `-quiet-pressed`       | Quiet actions: words only                               |
+| `--hubble-button-danger-ink`, `-danger-ink-hover`                   | Destructive actions: the text                           |
+| `--hubble-button-danger-hover`, `-danger-pressed`                   | Destructive actions: the fill under the pointer         |
+| `--hubble-button-danger-solid`, `-danger-solid-hover`, `-solid-ink` | The button that confirms a delete, and nowhere else     |
+| `--hubble-segment-track`, `-segment-line`, `-segment-selected`      | A row of tabs drawn by hand, to match `mountSegmented`  |
+| `--hubble-segment-ink`                                              | Its unchosen text                                       |
+| `--hubble-space-1` to `--hubble-space-7`                            | Gaps and padding: 2, 4, 6, 8, 12, 16 and 24 px          |
+| `--hubble-selection`                                                | The selected cell's outline and a copied range          |
+| `--hubble-text-field-name`                                          | Column names and a lane's footer                        |
+| `--hubble-text-readonly`                                            | A value that cannot be edited where it is shown         |
+| `--hubble-healthy`, `--hubble-warning`, `--hubble-failure`          | What a colour means: fine, needs attention, failed      |
+| `--hubble-simulated`                                                | A simulated device                                      |
+| `--hubble-status-dot-healthy`, `-dot-attention`, `-dot-off`         | The dot in a page or lane header                        |
+| `--hubble-not-sent-ink`, `--hubble-not-sent-fill`                   | The **Not sent** tag                                    |
+| `--hubble-cell-readonly-outline`                                    | A selected cell that cannot be edited                   |
+| `--hubble-stale-opacity`                                            | The last known value of a device that is offline        |
+| `--hubble-lane`                                                     | A lane's plane, on `--hubble-sheet`                     |
+| `--hubble-lane-hover`, `-lane-selected-row`, `-lane-range`          | Rows in a lane: under the pointer, selected, in a range |
+| `--hubble-lane-divider`                                             | The line between joined groups                          |
+| `--hubble-lane-gap`                                                 | The bare sheet between lanes (12 px)                    |
+| `--hubble-lane-header-height`, `--hubble-lane-footer-height`        | A lane's header (38 px) and footer (28 px)              |
+
+A shortened name in the table continues the one before it: `-main-hover` is
+`--hubble-button-main-hover`, `-solid-ink` is `--hubble-button-danger-solid-ink`, and
+`-dot-off` is `--hubble-status-dot-off`.
+
+On a Hubble older than `module-theme-design-v1`, keep a module's own red, amber and green as the
+fallbacks. Colours a device owns, such as a tally lamp's, are never Hubble's.
 
 ## What the stylesheet does without being asked
 

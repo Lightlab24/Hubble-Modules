@@ -500,6 +500,13 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "theme.md",
     "Hubble's stylesheet for a module page: its colours, sizes and dropdowns by name.",
   ),
+  feature(
+    "module-theme-design-v1",
+    "2.4.0-beta.14",
+    "pages",
+    "theme.md",
+    "More names in that stylesheet: pill buttons, lanes, state colours, cell states and spacing.",
+  ),
 
   // Controls in a page
   feature(

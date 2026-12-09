@@ -94,6 +94,7 @@ The same list is in the SDK as `MODULE_HOST_FEATURE_CATALOG`.
 - `module-page-wide-icons-v1` (Hubble 2.2.3-beta.1): pages[].wideIcon: a wide logo beside the label in the expanded sidebar. See [pages Hubble draws](declared-pages.md).
 - `module-page-badges-v1` (Hubble 2.3.1-beta.1): pages[].badge: a count on the sidebar tab, read from a published state value. See [pages Hubble draws](declared-pages.md).
 - `module-theme-v1` (Hubble 2.2.3-beta.9): Hubble's stylesheet for a module page: its colours, sizes and dropdowns by name. See [Hubble's look](theme.md).
+- `module-theme-design-v1` (Hubble 2.4.0-beta.14): More names in that stylesheet: pill buttons, lanes, state colours, cell states and spacing. See [Hubble's look](theme.md).
 
 ## Controls in a page
 

@@ -73,6 +73,7 @@ Add only what the operator needs, in this order. Each step down is more code to 
 | A page of your own: bridge, full page, settings, windows       | [custom pages](references/custom-pages.md)                                                                           |
 | How that page is laid out, and what Hubble supplies for it     | [the module page layout](references/page-layout.md)                                                                  |
 | Colours, sizes and dropdowns by name                           | [Hubble's look](references/theme.md)                                                                                 |
+| Buttons, lanes, cell states and wording on a page              | [the design of a module page](references/design.md)                                                                  |
 | Switches, steppers, timecode, buttons, lamps, meters, pickers  | [controls](references/controls.md)                                                                                   |
 | Sliders                                                        | [sliders](references/sliders.md)                                                                                     |
 | The Button Matrix's grid controls inside your page             | [spreadsheet controls](references/spreadsheet-controls.md), [spreadsheet styling](references/spreadsheet-styling.md) |

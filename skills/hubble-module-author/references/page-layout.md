@@ -113,15 +113,16 @@ fallback, as [Hubble's look](theme.md) explains.
   `--hubble-line` rule under it, 8 px between controls. It wraps a whole group onto the
   next line in a narrow window, and the group on the right stays on the right. A
   divider is 1 px by 20 px of `--hubble-line-strong`.
-- **Main button**, one per strip: `--hubble-control-height-row` high, `--hubble-text`
-  behind `--hubble-sheet` text. **Other buttons:** `--hubble-control-height` high, on
-  `--hubble-raised` with a `--hubble-line-strong` border, `--hubble-control-text-size`
-  text. Both use `--hubble-radius-control`.
+- **Buttons** are pills in four kinds: one main action per strip, other actions, quiet
+  actions and destructive ones. [The design of a module page](design.md) has the rules and
+  the styles. On a Hubble without the design names the fallbacks draw the earlier look: a
+  main button of `--hubble-text` behind `--hubble-sheet` text, and other buttons on
+  `--hubble-raised` with a `--hubble-line-strong` border.
 - **Footer.** At least 34 px high, 8 px by 16 px of padding, on `--hubble-bar` with a
   `--hubble-line` rule above it, `--hubble-control-text-size` text in
   `--hubble-text-secondary`.
-- **Status colours** are the module's own: one green, one amber and one red, used the
-  same way everywhere on the page.
+- **Status colours** are Hubble's by name, as [the design](design.md) lists them, used the
+  same way everywhere on the page. A status is a dot and words, never a dot alone.
 
 ## What Hubble supplies
 
