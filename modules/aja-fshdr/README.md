@@ -1,6 +1,6 @@
 # AJA FS-HDR
 
-Module ID `aja-fshdr`, version 2.4.3. Controls AJA FS-HDR frame synchronizers and HDR converters over their REST interface, from one page built on Hubble's shared spreadsheet controls. It needs Hubble 2.2.0 or later, and from 2.3.0 a Hubble with module windows (host feature `module-page-windows-v1`): the page is live in every HubDash window at once, and every window shows the same tab and layout, which are saved with the plan. Each tab, the ones you add too, also opens alone in a window of its own from HubDash's sidebar (Open in its own window ›): that window keeps to its tab whichever tab the page has open, never changes which one that is, takes the tab's new name when it is renamed, and says so when the tab is removed.
+Module ID `aja-fshdr`, version 2.5.0. Controls AJA FS-HDR frame synchronizers and HDR converters over their REST interface, from one page built on Hubble's shared spreadsheet controls. It needs Hubble 2.2.0 or later, and from 2.3.0 a Hubble with module windows (host feature `module-page-windows-v1`): the page is live in every HubDash window at once, and every window shows the same tab and layout, which are saved with the plan. Each tab, the ones you add too, also opens alone in a window of its own from HubDash's sidebar (Open in its own window ›): that window keeps to its tab whichever tab the page has open, never changes which one that is, takes the tab's new name when it is renamed, and says so when the tab is removed.
 
 ## The page
 
@@ -47,6 +47,8 @@ A setting can be locked on a unit, with the reason as its tooltip: the unit repo
 ## Buttons
 
 The Button Matrix action **Set HDR transform** takes a unit or All configured units, a processor and a transform. Its feedback is on when every chosen processor reports that transform, including changes made outside Hubble. **All FS-HDRs online** is on when every real unit in Setup is live. Simulated units are left out of both. Their IDs are unchanged from 1.x.
+
+From 2.5.0 the module's lane in the Button Matrix says which units are offline (it needs a Hubble with host features `module-matrix-summary-v1` and `module-matrix-cell-states-v1`). While at least one unit is live and another is offline, the lane's dot is amber with "1 unit offline" beside its name, the lane's footer names the unit ("FS-HDR 2 offline"), and the rows aimed at that unit are dimmed, with the reason under the pointer. With no unit live the lane shows Hubble's own state instead. No row carries a Not sent tag: a row's values go to a unit only when its key is pressed, so nothing in the lane waits to be sent.
 
 ## Saved data
 

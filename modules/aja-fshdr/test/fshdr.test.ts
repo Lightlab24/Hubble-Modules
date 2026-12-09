@@ -293,6 +293,44 @@ test('a button press sets one transform on the chosen units, and its feedback fo
     assert.deepEqual(choices.choices.map(choice => choice.id), ['all', 'http://' + a.host, 'http://' + b.host]);
   } finally { await h.stop(); await a.close(); await b.close(); }
 });
+test('the lane in the Button Matrix says which units are offline, and dims the rows aimed at them', async () => {
+  const a = await fakeUnit(), b = await fakeUnit(), c = await fakeUnit(), h = host(planFor(a, b, c));
+  type Said = { id: string; state: string; observedAt: string | null; fields: { actionId: string }; appearance?: { lane?: unknown; cells?: Record<string, unknown> } };
+  const last = (actionId: string) => (h.feedback as unknown as Said[]).filter(item => item.fields?.actionId === actionId).at(-1)!;
+  const column = '4d5c4a0e-7c1c-4f0c-9d5e-0f5a2f8f7a11';
+  const row = (actionId: string, targets: string) => ({ id: 'hdr-transform-matches', fields: { actionId, actionColumnId: column, values: { 'module.targets': targets, 'module.processor': '2', 'module.transform': '3' } } });
+  try {
+    await h.backend.start!();
+    await until(() => ['u1', 'u2', 'u3'].every(id => h.observed().units[id]?.state === 'live'));
+    h.backend.subscribeFeedback!([
+      { id: 'hdr-transform-matches', fields: { actionId: 'column-' + column, actionColumnId: column, values: { 'module.targets': '', 'module.processor': '1', 'module.transform': '3', enabled: false } } },
+      row('to-a', 'http://' + a.host), row('to-b', 'http://' + b.host), row('to-all', 'all'),
+    ] as never, { signal: new AbortController().signal } as never);
+    // Every unit is here: the lane has nothing to add, and no row carries a mark.
+    assert.deepEqual(last('column-' + column).appearance, { lane: null });
+    for (const id of ['to-a', 'to-b', 'to-all']) { assert.equal(last(id).state, 'active'); assert.equal(last(id).appearance, undefined, id); }
+
+    await b.close();
+    await until(() => h.observed().units.u2?.state === 'offline', 'the second unit goes offline');
+    await until(() => last('column-' + column).appearance?.lane !== null, 'the lane says so');
+    assert.deepEqual(last('column-' + column).appearance, { lane: { attention: '1 unit offline', warning: 'FS-HDR 2 offline' } });
+    assert.equal(last('column-' + column).state, 'unavailable');
+    const stale = { color: null, stale: { reason: 'FS-HDR 2 is offline' } };
+    for (const id of ['to-b', 'to-all']) {
+      assert.equal(last(id).state, 'unavailable');
+      assert.deepEqual(last(id).appearance, { cells: { 'module.targets': stale, 'module.processor': stale, 'module.transform': stale } }, id);
+    }
+    // The row aimed at a unit that is here is as it was. Nothing in this lane is ever "not sent": a row is sent by a key press.
+    assert.equal(last('to-a').state, 'active'); assert.equal(last('to-a').appearance, undefined);
+    assert.ok((h.feedback as unknown as Said[]).every(item => !JSON.stringify(item.appearance ?? {}).includes('notSent')));
+
+    await c.close();
+    await until(() => h.observed().units.u3?.state === 'offline', 'the third unit goes offline');
+    await until(() => JSON.stringify(last('column-' + column).appearance).includes('2 units'), 'the lane counts both');
+    assert.deepEqual(last('column-' + column).appearance, { lane: { attention: '2 units offline', warning: 'FS-HDR 2 and FS-HDR 3 offline' } });
+    assert.deepEqual((last('to-all').appearance!.cells!['module.transform'] as { stale: unknown }).stale, { reason: 'FS-HDR 2 and FS-HDR 3 are offline' });
+  } finally { await h.stop(); await a.close(); await b.close().catch(() => undefined); await c.close().catch(() => undefined); }
+});
 test('with the connection switched off in Hubble nothing is contacted or sent', async () => {
   const unit = await fakeUnit(), h = host(planFor(unit), { connectionEnabled: false });
   try {

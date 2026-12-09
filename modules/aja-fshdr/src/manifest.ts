@@ -11,6 +11,8 @@ export default defineModuleManifest({
     'module-spreadsheet-controls-v1', 'module-spreadsheet-column-groups-v1', 'module-spreadsheet-column-editor-v1', 'module-spreadsheet-column-visibility-v1', 'module-spreadsheet-column-paint-v1', 'module-spreadsheet-text-size-v1',
     'module-spreadsheet-layout-v1', 'module-spreadsheet-extended-editing-v1', 'module-spreadsheet-workbook-tools-v1', 'module-documents-v1', 'host-service-registry-v1', 'module-disabled-state-v1', 'module-sliders-v1',
     'module-page-windows-v1',
+    // The lane in Hubble's Button Matrix says which units are offline, and dims the rows aimed at them.
+    'module-matrix-summary-v1', 'module-matrix-cell-states-v1',
   ] },
   configVersion: 2,
   lifecycle: { runWhenDisabled: true },

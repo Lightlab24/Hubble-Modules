@@ -1,7 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { createModuleDocumentClient, ModuleDocumentConflictError, ModuleDocumentValueSchema, ModuleTableRowsSchema, type ModuleContext, type ModuleFeedbackSubscription, type ModuleInstance, type ModuleJsonValue } from '@hubble/module-sdk';
+import { createModuleDocumentClient, ModuleDocumentConflictError, ModuleDocumentValueSchema, ModuleTableRowsSchema, moduleMatrixColumnActionId, type ModuleContext, type ModuleFeedbackSubscription, type ModuleInstance, type ModuleJsonValue } from '@hubble/module-sdk';
 import { Device, PREREQUISITE, object, parameterId, type Choice, type Limits, type WriteResult } from './device.js';
-import { ACTION, MATCHES, TARGET_CHOICES, createActions, readCommand, type Command } from './actions.js';
+import { ACTION, MATCHES, PROCESSOR, TARGET_CHOICES, TARGETS, TRANSFORM, createActions, readCommand, type Command } from './actions.js';
 import { catalog, plannedReading } from './catalog.js';
 import { simulatedTransport } from './simulated.js';
 import { packNumbers } from './wire.js';
@@ -193,6 +193,11 @@ export function createBackend(context: ModuleContext): ModuleInstance {
     for (const unitId of unitCache.keys()) if (!units[unitId]) unitCache.delete(unitId);
     return { units, rows, choiceSets };
   }
+  /** One or two units by name, more by count, short enough for a lane's header and footer. */
+  const named = (units: Unit[]): string => {
+    const short = (unit: Unit) => { const name = unitName(unit); return name.length > 28 ? name.slice(0, 27) + '…' : name; };
+    return units.length === 1 ? short(units[0]!) : units.length === 2 ? short(units[0]!) + ' and ' + short(units[1]!) : units.length + ' FS-HDRs';
+  };
   function publishFeedback() {
     if (lifetime.signal.aborted) return;
     // Buttons only count real units. A simulated one never makes a show look ready.
@@ -200,12 +205,28 @@ export function createBackend(context: ModuleContext): ModuleInstance {
     if (lastOnline !== online) { lastOnline = online; context.publishFeedback({ id: 'all-online', state: online ? 'active' : 'unavailable', observedAt: online ? new Date().toISOString() : null }); }
     if (subscriptionSignal?.aborted) return;
     const observedAt = new Date().toISOString();
+    // What only this module knows about its lane in Hubble's Button Matrix: which real units cannot be reached. A unit with no
+    // address, a duplicate and a simulated one are not offline, and neither is any unit while connections are switched off.
+    const away = (unit: Unit | undefined): unit is Unit => !!unit && canConnect && devices.get(unit.id)?.device.connection === 'offline';
+    const offline = real.filter(away);
+    const lane = offline.length ? { attention: offline.length + (offline.length === 1 ? ' unit offline' : ' units offline'), warning: named(offline) + ' offline' } : null;
     for (const request of subscriptions) {
       if (request.id !== MATCHES) continue;
+      // The column's own subscription carries the lane's state. It has no row, so it is never active.
+      if (typeof request.fields.actionColumnId === 'string' && request.fields.actionId === moduleMatrixColumnActionId(request.fields.actionColumnId)) {
+        context.publishFeedback({ ...request, state: 'unavailable', observedAt: null, appearance: { lane } });
+        continue;
+      }
       const values = request.fields.values, command = object(values) && values.enabled !== false ? readCommand(values, true) : null;
-      const seen = command ? targets(command.targets).map(unit => unit ? devices.get(unit.id)?.device.transformValue(command.processor) ?? null : null) : [];
+      const aimed = command ? targets(command.targets) : [];
+      const seen = command ? aimed.map(unit => unit ? devices.get(unit.id)?.device.transformValue(command.processor) ?? null : null) : [];
       const available = canConnect && seen.length > 0 && seen.every(value => value !== null);
-      context.publishFeedback({ ...request, state: !available ? 'unavailable' : seen.every(value => value === command?.transform) ? 'active' : 'inactive', observedAt: available ? observedAt : null });
+      // A row aimed at a unit that is offline shows its saved values dimmed: nothing confirms them until the unit is back.
+      const missing = aimed.filter(away), stale = missing.length ? { color: null, stale: { reason: named(missing) + (missing.length === 1 ? ' is offline' : ' are offline') } } : null;
+      context.publishFeedback({
+        ...request, state: !available ? 'unavailable' : seen.every(value => value === command?.transform) ? 'active' : 'inactive', observedAt: available ? observedAt : null,
+        ...(stale ? { appearance: { cells: { [TARGETS]: stale, [PROCESSOR]: stale, [TRANSFORM]: stale } } } : {}),
+      });
     }
   }
   /** The rows as they are now. Clock-based numbering keeps rising across a worker restart; the page ignores state that arrives late. */
