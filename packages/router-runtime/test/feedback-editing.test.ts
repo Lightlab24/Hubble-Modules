@@ -66,7 +66,8 @@ it.each(cases)(
 
 // From TSL Tally 1.7.0 a row's colours and glow are not options of its Action cell any more:
 // Tally Feedback rows have Red tally and Green tally, control rows Following, all set in the key's
-// Feedback column, so they stay editable whatever the row's own state.
+// Feedback column, so they stay editable whatever the row's own state. From 1.9.0 a Button Tally
+// row also has Tally only, its middle position, where keys light and nothing is pressed.
 it("TSL lights Tally Feedback rows by Red and Green tally and control rows by Following", () => {
   const choice = tsl.fields
     .find((field) => field.id === "actionType")!
@@ -77,7 +78,9 @@ it("TSL lights Tally Feedback rows by Red and Green tally and control rows by Fo
       .filter((trigger) => moduleMatrixMatches(trigger.when, { actionType }))
       .map((trigger) => trigger.id);
   expect(triggers("tally-feedback")).toEqual(["red", "green"]);
-  expect(triggers("button-tally-follow")).toEqual(["following"]);
+  expect(triggers("button-tally")).toEqual(["following", "tally-only"]);
+  expect(triggers("button-tally-follow")).toEqual(["following", "tally-only"]);
+  expect(triggers("tally-switch-toggle")).toEqual(["following"]);
   expect(triggers("")).toEqual([]);
 });
 

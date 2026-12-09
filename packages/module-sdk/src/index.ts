@@ -498,6 +498,19 @@ export const ModuleManifestSchema = z
           "Native controls require host-service-registry-v1 and host.keyboard",
       });
     if (
+      (features.includes("module-button-press-v1") ||
+        manifest.capabilities.includes("host.buttons")) &&
+      (!features.includes("module-button-press-v1") ||
+        !features.includes("host-service-registry-v1") ||
+        !manifest.capabilities.includes("host.buttons"))
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["host"],
+        message:
+          "Pressing buttons requires module-button-press-v1, host-service-registry-v1 and host.buttons",
+      });
+    if (
       (features.includes("module-native-menus-v1") ||
         manifest.capabilities.includes("host.native-menus")) &&
       (!features.includes("module-native-menus-v1") ||
@@ -773,6 +786,19 @@ export const ModuleManifestSchema = z
         path: ["host", "requiredFeatures"],
         message:
           "Matrix field text colors require module-matrix-field-presentation-v1",
+      });
+    if (
+      manifest.matrix?.fields.some((field) =>
+        field.choiceEditor?.choices.some((choice) =>
+          choice.parameters.some((parameter) => parameter.type === "ordered-checklist"),
+        ),
+      ) &&
+      !features.includes("module-matrix-choice-checklist-v1")
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["host", "requiredFeatures"],
+        message: "Matrix choice checklists require module-matrix-choice-checklist-v1",
       });
     if (
       manifest.matrix?.fields.some((field) =>

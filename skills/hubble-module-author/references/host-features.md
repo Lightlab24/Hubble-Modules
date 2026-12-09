@@ -24,6 +24,7 @@ The same list is in the SDK as `MODULE_HOST_FEATURE_CATALOG`.
 - `host-services-v1` (Hubble 2.0.0): The first host services, called by name. Older modules require it; a new module uses host-service-registry-v1. See [contract and compatibility](contract.md).
 - `host-service-registry-v1` (Hubble 2.0.15): Typed, versioned host services, granted per scope and called with context.services.request. See [contract and compatibility](contract.md).
 - `module-auto-updates-v1` (Hubble 2.0.0): The operator can let Hubble install a module's newer releases when it starts. A module declares nothing for it. See [local tools and handoff](workflows.md).
+- `module-button-press-v1` (Hubble 2.4.0-beta.14): The buttons service: a module presses a button that holds one of its own Matrix cells, as a Companion key press does, such as when a camera goes on air. See [the Matrix API](matrix.md).
 - `module-resource-limits-v1` (Hubble 2.0.15): The resources service: bounded, leased claims so a module limits how many commands reach one device at once. See [the Matrix API](matrix.md).
 - `module-runtime-directory-v1` (Hubble 2.0.15): context.runtimeDirectory: a folder for local state that outlives module versions and is never exported. See [contexts and local state](contexts-and-local-state.md).
 - `module-disabled-state-v1` (Hubble 2.0.15): A module keeps running for local work, with no device traffic, while its connection is switched off. See [contexts and local state](contexts-and-local-state.md).
@@ -57,6 +58,7 @@ The same list is in the SDK as `MODULE_HOST_FEATURE_CATALOG`.
 - `module-matrix-input-source-v1` (Hubble 2.0.15): A cell keeps what the operator typed apart from the value it resolves to, so copy and fill use what they see. See [the Matrix API](matrix.md).
 - `module-matrix-cell-text-v1` (Hubble 2.4.0-beta.11): A cell says what a key should show for it now, such as a router's name, and a key whose text is = that cell follows it live. See [the Matrix API](matrix.md).
 - `module-matrix-fill-rules-v1` (Hubble 2.0.15): Each field says whether a fill drag copies it or continues a series. See [the Matrix API](matrix.md).
+- `module-matrix-choice-checklist-v1` (Hubble 2.4.0-beta.14): A choice's form can hold an ordered checklist: items the operator ticks and drags into order, drawn with Hubble's own checkboxes. See [the Matrix API](matrix.md).
 - `module-matrix-choice-presentation-v1` (Hubble 2.0.15): A choice can carry its own text colour. See [the Matrix API](matrix.md).
 - `module-matrix-field-presentation-v1` (Hubble 2.0.15): A field or its row rules set a text colour that shows without the device. See [the Matrix API](matrix.md).
 - `module-matrix-quiet-incomplete-v1` (Hubble 2.0.15): A blank required cell shows no editing hint. The row is still not published until it is complete. See [the Matrix API](matrix.md).

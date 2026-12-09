@@ -10,7 +10,11 @@ import {
   type ModulePeer,
   type ModuleValues,
 } from "@hubble/module-sdk";
-import { matrix } from "./matrix.js";
+import {
+  BUTTON_TALLY_POSITIONS,
+  matrix,
+  type ButtonTallyPosition,
+} from "./matrix.js";
 import type { TslReceiver } from "./receiver.js";
 
 /** This module's own routing on tally (merged in from TALLY Switch), which Follow buttons drive. */
@@ -39,8 +43,16 @@ const Input = z.object({
 const Stored = z.object({
   following: z.boolean().default(true),
   columns: z.record(z.string().uuid(), z.boolean()).default({}),
+  /**
+   * Columns whose Button Tally is at Tally + Button: the on-air camera's key is pressed. Kept on
+   * this computer with the rest of this file, never in the workspace.
+   */
+  pressing: z.record(z.string().uuid(), z.boolean()).default({}),
 });
 type Input = z.infer<typeof Input>;
+/** Button Tally's three positions for one column. */
+export type { ButtonTallyPosition };
+type Health = ReturnType<TslReceiver["health"]>;
 const editor = matrix.fields.find(
   (field) => field.id === "actionType",
 )!.choiceEditor!;
@@ -178,6 +190,9 @@ export class MatrixFeedback {
       .map((request) => ({ request, input: Input.parse(request.fields) }));
     this.signatures.clear();
     this.emit();
+    // An edited workbook starts each column again from the tally on air now, without a press.
+    this.decided.clear();
+    this.decide(false);
   }
   columns(): string[] {
     return [
@@ -190,6 +205,145 @@ export class MatrixFeedback {
       (this.state.columns[input.actionColumnId] ??
         input.settings.indicationEnabled)
     );
+  }
+  /** Where this row's column's Button Tally is: Off, Tally, or Tally + Button. */
+  position(input: Input): ButtonTallyPosition {
+    if (!this.enabled(input)) return "off";
+    return this.state.pressing[input.actionColumnId] === true ? "press" : "tally";
+  }
+  /**
+   * What the receiver says for a Tally Feedback row now: Red (program) and Green (preview), or
+   * null while it isn't listening or has nothing fresh for the row's address.
+   */
+  private reading(
+    input: Input,
+    health: Health,
+  ): {
+    display: ReturnType<TslReceiver["resolve"]>;
+    lamps: { red: boolean; green: boolean } | null;
+  } {
+    const address = z.int().min(0).max(65534).safeParse(input.values.tallyAddress);
+    const screen = z.int().min(0).max(65534).safeParse(input.values.tallyScreen);
+    const display =
+      address.success && screen.success
+        ? this.receiver().resolve(screen.data, address.data)
+        : undefined;
+    if (health.phase !== "listening" || !display?.fresh) return { display, lamps: null };
+    if (display.protocol === "3.1")
+      return {
+        display,
+        lamps: {
+          red: display.flags[input.settings.programFlag - 1] === true,
+          green: display.flags[input.settings.previewFlag - 1] === true,
+        },
+      };
+    // A 5.0 lamp is 1 red, 2 green or 3 amber, which is both.
+    const lamps = input.settings.redFields.map((field) => display[field]);
+    return {
+      display,
+      lamps: {
+        red: lamps.some((lamp) => lamp === 1 || lamp === 3),
+        green: lamps.some((lamp) => lamp === 2 || lamp === 3),
+      },
+    };
+  }
+  /**
+   * The Tally Feedback row each Tally + Button column last decided on: the one camera on air,
+   * null when none was, or absent until the column's tally is known.
+   */
+  private readonly decided = new Map<string, string | null>();
+  /**
+   * Called for every change the receiver reports. A column at Tally + Button presses the key of
+   * the camera that has just gone on air, once. Like the Routing tab's Follow tally: two cameras
+   * on air press nothing, and the tally seen first after starting, reconnecting or editing the
+   * workbook is where it starts from, so only a fresh change presses.
+   */
+  tallyChanged(): void {
+    this.emit();
+    this.decide(true);
+  }
+  private decide(fresh: boolean, catchUp?: string): void {
+    if (this.closed) return;
+    let health: Health;
+    try {
+      health = this.receiver().health();
+    } catch {
+      return;
+    }
+    const columns = new Map<string, Input[]>();
+    for (const { input } of this.subscriptions) {
+      if (input.values.enabled === false) continue;
+      const choice = decodeModuleChoice(editor, String(input.values.actionType ?? ""));
+      if (choice?.value !== "tally-feedback") continue;
+      columns.set(input.actionColumnId, [...(columns.get(input.actionColumnId) ?? []), input]);
+    }
+    for (const column of this.decided.keys())
+      if (!columns.has(column)) this.decided.delete(column);
+    for (const [column, rows] of columns) {
+      if (this.position(rows[0]!) !== "press" || health.phase !== "listening") {
+        this.decided.delete(column);
+        continue;
+      }
+      // Each camera on air, by its screen and address, with the rows that show it.
+      const onAir = new Map<string, Input[]>();
+      const readings = rows.map((row) => this.reading(row, health).lamps);
+      // Nothing received yet for any of its cameras, as just after starting: not known, so the
+      // first tally that arrives is where it starts from rather than a change.
+      if (readings.every((lamps) => lamps === null)) {
+        this.decided.delete(column);
+        continue;
+      }
+      for (const [index, row] of rows.entries()) {
+        if (readings[index]?.red !== true) continue;
+        const camera = `${String(row.values.tallyScreen)}:${String(row.values.tallyAddress)}`;
+        onAir.set(camera, [...(onAir.get(camera) ?? []), row]);
+      }
+      const known = this.decided.has(column);
+      if (onAir.size === 0) {
+        this.decided.set(column, null);
+        continue;
+      }
+      // Two cameras on air, or one camera on two keys of this column: which key to press
+      // isn't clear, so hold the last press.
+      const only = onAir.size === 1 ? [...onAir.values()][0]! : [];
+      if (only.length !== 1) {
+        const camera = [...onAir.keys()][0]!;
+        if (onAir.size === 1 && !this.warned.has(`${column}\0${camera}`)) {
+          this.warned.add(`${column}\0${camera}`);
+          this.context.log({
+            level: "error",
+            stage: "button-tally",
+            message: `Button Tally: camera ${camera} is on more than one key in its column, so no key was pressed`,
+          });
+        }
+        continue;
+      }
+      const actionId = only[0]!.actionId;
+      if (this.decided.get(column) === actionId && catchUp !== column) continue;
+      this.decided.set(column, actionId);
+      if ((fresh && known) || catchUp === column) void this.press(actionId);
+    }
+  }
+  /** Columns and cameras already reported as on two keys, so each is said once. */
+  private readonly warned = new Set<string>();
+  private async press(actionId: string): Promise<void> {
+    try {
+      const services = this.context.services;
+      if (!services) throw new Error("This Hubble can't press buttons");
+      const result = await services.request("buttons", 1, { method: "press", actionId });
+      if (!result.pressed)
+        this.context.log({
+          level: "error",
+          stage: "button-tally",
+          message: `Button Tally: the on-air camera's key wasn't pressed. ${result.message ?? ""}`.trim(),
+        });
+    } catch (error) {
+      this.context.log({
+        level: "error",
+        stage: "button-tally",
+        message: `Button Tally: the on-air camera's key wasn't pressed. ${error instanceof Error ? error.message : String(error)}`,
+      });
+    }
   }
   emit(): void {
     if (this.closed || this.subscriptions.length === 0) return;
@@ -209,32 +363,15 @@ export class MatrixFeedback {
       };
       if (choice && input.values.enabled !== false) {
         const observer = choice.value === "tally-feedback";
+        // What a control row's key shows: Following, or Tally only for Button Tally's middle
+        // position.
+        let control: "following" | "tally-only" | null = null;
         if (observer) {
-          const address = z
-            .int()
-            .min(0)
-            .max(65534)
-            .safeParse(input.values.tallyAddress);
-          const screen = z
-            .int()
-            .min(0)
-            .max(65534)
-            .safeParse(input.values.tallyScreen);
-          const display =
-            address.success && screen.success
-              ? this.receiver().resolve(screen.data, address.data)
-              : undefined;
-          if (health.phase === "listening" && display?.fresh) {
+          const { display, lamps } = this.reading(input, health);
+          if (lamps) {
             const shown = this.enabled(input);
-            if (display.protocol === "3.1") {
-              active = shown && display.flags[input.settings.programFlag - 1] === true;
-              preview = shown && display.flags[input.settings.previewFlag - 1] === true;
-            } else {
-              // A 5.0 lamp is 1 red, 2 green or 3 amber, which is both.
-              const lamps = input.settings.redFields.map((field) => display[field]);
-              active = shown && lamps.some((lamp) => lamp === 1 || lamp === 3);
-              preview = shown && lamps.some((lamp) => lamp === 2 || lamp === 3);
-            }
+            active = shown && lamps.red;
+            preview = shown && lamps.green;
           }
           appearance.cells = {
             tallyAddress: {
@@ -246,11 +383,14 @@ export class MatrixFeedback {
                 ),
             },
           };
-        } else if (
-          choice.value.startsWith("button-tally") ||
-          choice.value === "follow-tally"
-        )
+        } else if (choice.value.startsWith("button-tally")) {
+          const position = this.position(input);
+          active = position !== "off";
+          control = position === "press" ? "following" : position === "tally" ? "tally-only" : null;
+        } else if (choice.value === "follow-tally") {
           active = this.enabled(input);
+          control = active ? "following" : null;
+        }
         else if (choice.value.startsWith("tally-switch"))
           active = this.routing ? this.routing.isFollowing() : this.peerState;
         const override = Number(input.values.glowCycleMs ?? 0);
@@ -272,9 +412,11 @@ export class MatrixFeedback {
           // sets it, and lights nothing for one that is turned off there.
           appearance.triggers = observer
             ? [...(active ? ["red"] : []), ...(preview ? ["green"] : [])]
-            : active
-              ? ["following"]
-              : [];
+            : control
+              ? [control]
+              : active
+                ? ["following"]
+                : [];
           if (observer && active && input.settings.glow && glows)
             appearance.glow = { color: brighten(RED), cycleMs };
           // A control saved as its "-glow" choice keeps glowing while it follows.
@@ -396,21 +538,35 @@ export class MatrixFeedback {
         "Target Tally column is unavailable; check that its receiver is on",
       );
     }
+    const buttonTally = choice.value.startsWith("button-tally");
+    let pressingNow = false;
     const saving = this.writes.then(async () => {
       signal?.throwIfAborted();
       if (this.closed) throw new Error("Tally module stopped");
+      const before = this.position(input);
       const next = structuredClone(this.state);
       if (!next.following) {
         for (const { input } of this.subscriptions)
           next.columns[input.actionColumnId] = false;
         next.following = true;
       }
-      next.columns[target] =
-        choice.value === "set-indication"
-          ? z.boolean().parse(input.values.indication)
-          : mode === "toggle"
-            ? !this.enabled(input)
-            : mode === "follow";
+      if (buttonTally) {
+        // Toggle steps Off → Tally → Tally + Button → Off.
+        const steps = z.array(z.enum(BUTTON_TALLY_POSITIONS)).min(1).parse(choice.parameters.steps);
+        const position = nextPosition(steps, before);
+        next.columns[target] = position !== "off";
+        next.pressing[target] = position === "press";
+        pressingNow = position === "press" && before !== "press";
+      } else {
+        next.columns[target] =
+          choice.value === "set-indication"
+            ? z.boolean().parse(input.values.indication)
+            : mode === "toggle"
+              ? !this.enabled(input)
+              : mode === "follow";
+        // Turning a column's tally off turns its button presses off too.
+        if (!next.columns[target]) next.pressing[target] = false;
+      }
       if (this.file) {
         await mkdir(path.dirname(this.file), { recursive: true });
         await writeFile(`${this.file}.tmp`, JSON.stringify(next), {
@@ -424,6 +580,10 @@ export class MatrixFeedback {
     });
     this.writes = saving.catch(() => {});
     await saving;
+    // Turning Tally + Button on presses the camera on air now, as the Routing tab's Follow
+    // catches up; otherwise only a fresh tally change presses.
+    if (pressingNow) this.decide(false, target);
+    else this.decide(false);
   }
   async close(): Promise<void> {
     this.closed = true;
@@ -433,6 +593,18 @@ export class MatrixFeedback {
     this.subscriptions = [];
     this.signatures.clear();
   }
+}
+
+/**
+ * Where a Button Tally press moves its column from `before`: the next ticked position in the
+ * key's order, or the first when `before` isn't ticked.
+ */
+export function nextPosition(
+  steps: readonly ButtonTallyPosition[],
+  before: ButtonTallyPosition,
+): ButtonTallyPosition {
+  const at = steps.indexOf(before);
+  return steps[at < 0 ? 0 : (at + 1) % steps.length]!;
 }
 
 const RED = "#B91C1C";

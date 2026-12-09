@@ -68,7 +68,8 @@ export function createTslModule(dependencies: Partial<PageDependencies> = {}): H
             { definition, phase: state.phase, lastError: state.error, state },
           ]);
           presentation.emit();
-          matrixFeedback.emit();
+          // Lights the keys, and presses the on-air camera's key for Tally + Button.
+          matrixFeedback.tallyChanged();
           page.changed();
           routing.tallyChanged();
         };

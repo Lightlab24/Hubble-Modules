@@ -48,7 +48,56 @@ export const ModuleChoiceParameterSchema = z.discriminatedUnion("type", [
     labels: z.tuple([Label, Label]),
     enabledWhen: ParameterConditions.optional(),
   }),
+  /**
+   * Items the operator ticks and drags into order, such as the positions a switch steps
+   * through. The value is the ticked items' ids in order, saved as `id=a|c|b`. Hubble draws it
+   * with its own checkboxes and drag handles. Requires module-matrix-choice-checklist-v1.
+   */
+  z
+    .strictObject({
+      id: Id,
+      label: Label,
+      type: z.literal("ordered-checklist"),
+      /** The items, listed in this order until the operator drags them. */
+      options: z
+        .array(
+          z.strictObject({
+            id: Id,
+            label: Label,
+            /** A small swatch beside the label, such as the colour a key shows for the item. */
+            color: Color.optional(),
+          }),
+        )
+        .min(1)
+        .max(16),
+      /** The ticked items, in order, for a new cell. */
+      default: z.array(Id).max(16),
+      /** The fewest items that may be ticked; 1 when absent. */
+      minChecked: z.int().min(0).max(16).optional(),
+      enabledWhen: ParameterConditions.optional(),
+    })
+    .superRefine((field, ctx) => {
+      if (new Set(field.options.map((option) => option.id)).size !== field.options.length)
+        ctx.addIssue({ code: "custom", message: "Checklist item IDs must be unique" });
+      if (!checklistValueValid(field, field.default))
+        ctx.addIssue({
+          code: "custom",
+          path: ["default"],
+          message: "The default must tick known items once each, at least minChecked of them",
+        });
+    }),
 ]);
+/** Whether `ids` is a valid ticked list for this checklist: known ids, once each, enough of them. */
+function checklistValueValid(
+  field: { options: readonly { id: string }[]; minChecked?: number | undefined },
+  ids: readonly string[],
+): boolean {
+  return (
+    ids.length >= (field.minChecked ?? 1) &&
+    new Set(ids).size === ids.length &&
+    ids.every((id) => field.options.some((option) => option.id === id))
+  );
+}
 export const ModuleChoiceEditorSchema = z
   .strictObject({
     choices: z
@@ -141,6 +190,10 @@ export function decodeModuleChoice(
     } else if (field.type === "boolean") {
       if (value !== "on" && value !== "off") return null;
       parameters[key] = value === "on";
+    } else if (field.type === "ordered-checklist") {
+      const ids = value === "" ? [] : value.split("|");
+      if (!checklistValueValid(field, ids)) return null;
+      parameters[key] = ids;
     } else {
       const colors = z.tuple([Color, Color]).safeParse(value.split("|"));
       if (!colors.success) return null;
@@ -162,6 +215,11 @@ export function encodeModuleChoice(
   if (!choice) throw new Error("Unknown module choice");
   const entries = choice.parameters.map((field) => {
     const value = input.parameters[field.id] ?? field.default;
+    if (field.type === "ordered-checklist") {
+      const ids = z.array(Id).parse(value);
+      if (!checklistValueValid(field, ids)) throw new Error(`Invalid ${field.label}`);
+      return `${field.id}=${ids.join("|")}`;
+    }
     return `${field.id}=${field.type === "boolean" ? (z.boolean().parse(value) ? "on" : "off") : z.tuple([Color, Color]).parse(value).join("|")}`;
   });
   if (choice.preserveParameters)

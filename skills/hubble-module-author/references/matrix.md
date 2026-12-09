@@ -107,6 +107,28 @@ Parameters may have `enabledWhen` rules. Use `decodeModuleChoice` and
 distinguishes untouched plain sources from edited preferences. Aliases and
 `preserveParameters` support old saved values without rewriting them.
 
+A parameter can also be an `ordered-checklist`, with `module-matrix-choice-checklist-v1`:
+items the operator ticks and drags into order, such as the positions a switch steps
+through. Hubble draws each row with its own checkbox, a drag handle, an optional colour
+swatch and the item's step number; Alt+Up and Alt+Down move a row from the keyboard. The
+value is the ticked ids in order, saved as `steps=press|tally`, so copy, paste and fill
+carry it like any cell. `minChecked` (1 when absent) keeps that many ticked; `default` is
+the list a new cell starts with. Say in the choice's `description` what the order means.
+
+```ts
+{
+  id: "steps",
+  label: "Switches between",
+  type: "ordered-checklist",
+  options: [
+    { id: "press", label: "Tally + Button", color: "#B91C1C" },
+    { id: "tally", label: "Tally", color: "#B45309" },
+    { id: "off", label: "Off" },
+  ],
+  default: ["press", "tally"],
+}
+```
+
 ### Editable input and resolved presentation (SDK 1.5.0)
 
 Keep the user's literal or formula as the saved source. Resolve a camera number,
@@ -418,6 +440,28 @@ Cross-module actions use `context.modules` and declared peers or explicit worksp
 permissions, never a Tally-specific host service. See
 [working with other modules](peers.md). Observation subscriptions do not grant action
 permission. Ambiguous peer selection must fail clearly.
+
+### Pressing a cell's button
+
+A module can press a button that holds one of its own Matrix cells, as a press on a
+Companion key does: every press action on that button runs, and HubDash and the Status
+Log show it like any other press. TSL Tally does this when a camera goes on air. Require
+`module-button-press-v1` and `host-service-registry-v1`, declare `host.buttons`, and
+call it with the cell's `actionId` from its feedback subscription:
+
+```ts
+const { pressed, message } = await context.services.request("buttons", 1, {
+  method: "press",
+  actionId,
+});
+```
+
+Hubble answers once the press starts, not when the button's actions finish. `pressed` is
+false, with a reason, for a cell that is not on a published, enabled button, a cell of
+another module, or past ten presses in one second. A press is refused while the module
+is starting and from inside `subscribeFeedback`, a query or a choice lookup: press in
+answer to the device or to an operator command, and only on a change, so a reconnect or
+a restart never presses again by itself.
 
 ## Acceptance
 
