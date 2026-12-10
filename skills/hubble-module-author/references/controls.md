@@ -270,5 +270,22 @@ Set tokens on a control or any ancestor. Colors can be hex, RGB, HSL, CSS variab
 | `--xy-width`, `--xy-aspect`, `--xy-thumb-color`                                                                                      | XY pad                                                |
 | `--picker-width`                                                                                                                     | Choice picker button                                  |
 
-Defaults follow Hubble's dark appearance. On a light page, set `color-scheme: light` on
-the control. Keyboard support is built in.
+Every default is Hubble's own look. From `module-theme-design-v1` on, a control on a page
+that links [Hubble's stylesheet](theme.md) reads that look by name, so it matches the same
+control in Hubble and follows a later change to Hubble's look with no change to the module:
+
+- An off switch shows a ring (`--hubble-switch-off-ring`), so its state does not rest on the
+  knob alone.
+- A segmented control is a pill track with the chosen segment lit, the same as a row of tabs
+  drawn from `--hubble-segment-track`. It is as tall as it was.
+- `mountButton`, the toast's **Undo** and the buttons of `confirm` are pills. The confirming
+  button is Hubble's main action, and the one that confirms a delete is solid red.
+- Boxes that hold a value (stepper, timecode, pickers) match Hubble's dropdown.
+
+Link the stylesheet and set none of these tokens unless the page has a reason of its own. A
+token you set still wins. A page that does not link the stylesheet, and any page on an older
+Hubble, gets the values the controls had before. Tally red and green and a lamp's colours
+are the device's, not Hubble's, and never change with Hubble's look.
+
+Hubble's look is dark. On a light page, set `color-scheme: light` on the control: it keeps
+its own light values. Keyboard support is built in, and a busy control keeps its look.

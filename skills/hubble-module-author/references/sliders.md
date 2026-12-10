@@ -128,14 +128,14 @@ HSL, CSS variables or `light-dark()` values.
 
 | Token                                          | Controls                            | Default                           |
 | ---------------------------------------------- | ----------------------------------- | --------------------------------- |
-| `--slider-fill-color`                          | Filled track                        | Theme neutral                     |
-| `--slider-thumb-color`                         | Thumb                               | Theme neutral                     |
-| `--slider-track-color`                         | Empty track                         | Theme neutral                     |
-| `--slider-focus-color`                         | Keyboard focus ring                 | Theme blue                        |
-| `--slider-value-color`                         | Current value and confirmation      | Theme neutral                     |
-| `--slider-error-color`                         | Validation and unconfirmed feedback | Theme red                         |
+| `--slider-fill-color`                          | Filled track                        | Hubble's text                     |
+| `--slider-thumb-color`                         | Thumb                               | Hubble's strong text              |
+| `--slider-track-color`                         | Empty track                         | Hubble's ring                     |
+| `--slider-focus-color`                         | Keyboard focus ring                 | Hubble's focus outline            |
+| `--slider-value-color`                         | Current value and confirmation      | Hubble's strong text              |
+| `--slider-error-color`                         | Validation and unconfirmed feedback | Hubble's failure colour           |
 | `--slider-surface-color`                       | Control background                  | Transparent                       |
-| `--slider-label-color`, `--slider-muted-color` | Label, secondary text               | Theme neutral                     |
+| `--slider-label-color`, `--slider-muted-color` | Label, secondary text               | Hubble's text and secondary text  |
 | `--slider-track-size`                          | Track thickness                     | `4px`                             |
 | `--slider-thumb-size`                          | Thumb diameter                      | `18px`                            |
 | `--slider-hit-size`                            | Interactive height                  | `28px`, at least `44px` for touch |
@@ -151,8 +151,12 @@ Pass `className: "my-zoom"` to add a class to the control itself, or
 `theme: { fill: "#8b5cf6", thumb: "#fbbf24" }` for any subset of `fill`, `thumb`,
 `track`, `focus`, `value` and `error`. `theme` beats CSS on the control.
 
-Defaults follow Hubble's dark appearance. On a light page, set `color-scheme: light` on
-the control. Do not style the control's internal class names; only these tokens and
+The colour defaults are Hubble's own look. From `module-theme-design-v1` on, a slider on a
+page that links [Hubble's stylesheet](theme.md) reads them by name and follows a later
+change to Hubble's look with no change to the module. A page that does not link it, and any
+page on an older Hubble, gets the neutral greys the slider had before. A token or `theme`
+value you set still wins. Hubble's look is dark; on a light page, set `color-scheme: light`
+on the control, which keeps its own light values. Do not style the control's internal class names; only these tokens and
 `color-scheme` are API. Keep labels readable and keyboard focus visible. Keyboard
 support is built in: arrows move one step, Page Up and Page Down move ten, and Home and
 End go to the ends of the range.
