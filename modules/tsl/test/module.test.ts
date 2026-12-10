@@ -94,10 +94,40 @@ describe("module-owned TSL observations", () => {
         1,
         expect.objectContaining({ phase: "listening" }),
       );
+      // A Button Matrix lane with one Tally Feedback row on that address, and the column's own subscription.
+      const column = randomUUID(),
+        settings = { indicationEnabled: true, programFlag: 2, redFields: ["text"], cycleMs: 2000 };
+      const said = (actionId: string) => feedback.filter((item) => item.fields?.actionId === actionId).at(-1);
+      await instance.subscribeFeedback?.(
+        [
+          { id: "matrix", fields: { actionId: `column-${column}`, actionColumnId: column, settings, values: { enabled: false, actionType: "" } } },
+          { id: "matrix", fields: { actionId: "row", actionColumnId: column, settings, values: { enabled: true, actionType: "tally-feedback", tallyAddress: 1, tallyScreen: 0, glowCycleMs: 0 } } },
+        ],
+        { signal: new AbortController().signal },
+      );
+      expect(said(`column-${column}`)?.appearance).toEqual({ lane: null });
+      expect(said("row")?.appearance?.cells?.tallyAddress).toMatchObject({ label: "1 · CAM 1" });
+      expect(said("row")?.appearance?.cells?.tallyAddress).not.toHaveProperty("stale");
       socket.end();
       await vi.waitFor(() =>
-        expect(feedback.at(-1)?.state).toBe("unavailable"),
+        expect(feedback.filter((item) => item.id === "tally").at(-1)?.state).toBe("unavailable"),
       );
+      // The sender closed its connection: the lane says so, names it, and the row is dimmed.
+      await vi.waitFor(() =>
+        expect(said(`column-${column}`)?.appearance).toEqual({
+          lane: { attention: "1 tally source lost", warning: "No tally from 127.0.0.1" },
+        }),
+      );
+      expect(said("row")).toMatchObject({
+        state: "unavailable",
+        appearance: { cells: { tallyAddress: { label: "1 · CAM 1", stale: { reason: "No tally from 127.0.0.1" } } } },
+      });
+      // It connects again and tally arrives: no mark is left.
+      socket = net.connect(port, "127.0.0.1");
+      await once(socket, "connect");
+      socket.write(packet31(1, 2, "CAM 1"));
+      await vi.waitFor(() => expect(said(`column-${column}`)?.appearance).toEqual({ lane: null }));
+      expect(said("row")?.appearance?.cells?.tallyAddress).not.toHaveProperty("stale");
     } finally {
       socket?.destroy();
       await instance.dispose();
