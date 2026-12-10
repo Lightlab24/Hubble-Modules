@@ -3081,7 +3081,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     body.append(pendingAside);
   })();
   function pendingSendsToggle() {
-    return '<button class="hc-button hc-pending-toggle" data-action="toggle-pending-sends" data-pending="false" aria-expanded="false" aria-controls="hc-pending-sends" aria-label="Not sent"><span class="hc-pending-dot" aria-hidden="true"></span><span class="hc-pending-count" data-pending-sends-count hidden>0</span><span data-pending-sends-word>All sent</span>' + icon('chevron-down') + '</button>' +
+    return '<button class="hc-button hc-pending-toggle" data-action="toggle-pending-sends" data-pending="false" aria-expanded="false" aria-controls="hc-pending-sends" aria-label="Not sent"><span class="hc-pending-dot" aria-hidden="true"></span><span class="hc-pending-count" data-hubble-count data-pending-sends-count hidden>0</span><span data-pending-sends-word>All sent</span>' + icon('chevron-down') + '</button>' +
       '<button class="hc-primary hc-pending-quick" data-action="send-all-pending-quick" hidden>' + icon('send') + '<span data-pending-quick-label>Send</span></button>';
   }
   function placePendingSends() {

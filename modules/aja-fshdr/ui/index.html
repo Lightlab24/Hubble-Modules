@@ -9,8 +9,8 @@
     <div class="header-status"><span class="status-dot"></span><span id="fleet-status">Loading workspace…</span><div class="segment send-mode" role="group" aria-label="Send mode"><button id="send-manual" aria-pressed="true" title="Edits wait in Not sent until you press Send all">Manual</button><button id="send-auto" aria-pressed="false" title="Enter, Tab or leaving a cell sends that edit to its FS-HDR">Auto send</button></div></div>
   </header>
   <div class="toolbar" role="toolbar" aria-label="FS-HDR controls">
-    <button id="send-all-bar" data-hubble-button="main" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h13M12 6l6 6-6 6"/></svg>Send all <span class="count" id="send-all-bar-count" hidden>0</span></button>
-    <button id="pending-toggle" data-hubble-button="quiet" aria-expanded="false" aria-controls="pending-sends">Not sent <span class="count" id="pending-count" hidden>0</span></button>
+    <button id="send-all-bar" data-hubble-button="main" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h13M12 6l6 6-6 6"/></svg>Send all <span class="count" data-hubble-count id="send-all-bar-count" hidden>0</span></button>
+    <button id="pending-toggle" data-hubble-button="quiet" aria-expanded="false" aria-controls="pending-sends">Not sent <span class="count" data-hubble-count id="pending-count" hidden>0</span></button>
     <button id="refresh-units" data-hubble-button="quiet" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 13-3l2 3M4 16l2 3a8 8 0 0 0 13-3"/></svg><span id="refresh-label">Refresh all</span></button>
     <span class="toolbar-divider" data-for="setup master"></span>
     <button id="add-unit" class="primary" data-hubble-button="other" data-for="setup"><span aria-hidden="true">+</span> Add FS-HDR</button>

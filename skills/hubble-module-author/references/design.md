@@ -103,7 +103,9 @@ With `module-buttons-v1` Hubble's stylesheet draws them. Name the kind on the el
 write no button CSS:
 
 ```html
-<button data-hubble-button="main">Send all <span>2</span></button>
+<button data-hubble-button="main">
+  Send all <span data-hubble-count>2</span>
+</button>
 <button data-hubble-button="other">Refresh all</button>
 <button data-hubble-button="quiet">Columns</button>
 <button data-hubble-button="danger">Delete device</button>
@@ -112,7 +114,8 @@ write no button CSS:
 
 - Hover, pressed, keyboard focus, disabled and busy come with it. `aria-busy="true"` keeps
   the button's look and runs a line along its bottom edge; say the verb in the label.
-- A count is a `span` after the label. Hubble draws it quieter.
+- A count is a `span` marked `data-hubble-count` after the label. Hubble draws it quieter.
+  Any other `span` in the button (a label, a plus sign, a chevron) is left as it is.
 - The element can be a `button` or a link. An icon alone takes `data-icon-only="true"`.
 - Hubble's rules carry no weight, so any rule of yours for the same button wins. That is
   how you place or size one, and it is why a page's older button CSS has to step aside:
