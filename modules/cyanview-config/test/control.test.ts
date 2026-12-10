@@ -137,20 +137,24 @@ test('named choices are offline, distinguish duplicate names, filter camera numb
   } finally { await s.close(); }
 });
 
-test('a Gateway is in both pick lists, named by its name and serial or by its serial alone', async () => {
+test('a Gateway is in both pick lists, by its name and as a box by its serial', async () => {
   const s = await fleet({ second: { Serial: 'CY-GATEWAY-1-40', Name: 'GATEWAY' }, secondPanel: true });
   try {
     assert.equal(s.plan.devices[1]!.kind, 'Gateway');
     const query = async (provider: string, draft = {}) => (await s.f.instance.discoverChoices!({ version: 2, provider, draft, search: '', cursor: null, limit: 128, requestRevision: 1 }, { signal: s.f.signal })).choices;
-    // The Gateway is found by its serial in the label: what the list saves is its label, its id while it has none (0.6.14).
-    const gateway = async (provider: string, draft = {}) => (await query(provider, draft)).find(choice => choice.label.includes(s.ids[1]!));
+    // The Gateway as a box is saved by its serial, under the list's Always this box heading (0.8.2).
+    const gateway = async (provider: string, draft = {}) => (await query(provider, draft)).find(choice => choice.id === s.ids[1]!);
     for (const [provider, draft] of [['control-controllers', {}], ['control-controllers', { actionType: 'select-camera' }], ['control-rcps', {}]] as const)
       assert.ok(await gateway(provider, draft), `${provider} ${JSON.stringify(draft)} lists the Gateway`);
     assert.deepEqual((await query('control-controllers', { actionType: 'select-camera' })).map(choice => choice.id), [MASTER_RCP, ...s.ids], 'Master RCP, then an RCP and a Gateway, not a RIO');
     s.plan.devices[1]!.name = 'CY-GATEWAY-1-40'; await s.save();
-    assert.equal((await gateway('control-controllers'))!.label, 'CY-GATEWAY-1-40', 'A name that is still the serial shows once');
+    assert.deepEqual((await query('control-controllers')).filter(choice => choice.label.includes('GATEWAY')), [{ id: 'CY-GATEWAY-1-40', label: 'CY-GATEWAY-1-40', group: 'Always this box' }], 'A name that is still the serial is listed once, as the box');
     s.plan.devices[1]!.name = 'Truck Gateway'; await s.save();
-    assert.deepEqual(await gateway('control-controllers'), { id: 'Truck Gateway', label: 'Truck Gateway · CY-GATEWAY-1-40' });
+    // By name it reads as its name alone, and as a box it reads its serial with the name it has now in brackets.
+    assert.deepEqual((await query('control-controllers')).filter(choice => choice.label.includes('Gateway')), [
+      { id: 'Truck Gateway', label: 'Truck Gateway' },
+      { id: 'CY-GATEWAY-1-40', label: 'CY-GATEWAY-1-40 (Truck Gateway)', group: 'Always this box' },
+    ]);
     const cameras = await query('control-cameras', { 'module.controllerId': s.ids[1]! });
     assert.deepEqual(cameras.map(choice => choice.values?.['module.cameraNumber']), [1, 2]);
     assert.equal(s.b.actions.length, 0);
@@ -252,11 +256,13 @@ test('a key set up on a blank device goes to the controller that took it over, a
     assert.equal((await press(MASTER_RCP)).status, 'success');
     assert.deepEqual([sent(0), sent(1)], [[], ['1', '1']]);
     assert.equal(masterDevice((await s.f.repository.read(s.f.signal)).plan)?.id, s.ids[1]);
-    // Its cell names the controller it became.
+    // Its cell names the controller it became, by the name it has now and nothing else.
     await s.f.instance.subscribeFeedback!([{ id: 'camera-control', fields: { actionId: 'key', actionColumnId: 'column-one', values: { enabled: true, actionType: 'select-camera',
       'module.controllerId': 'blank-rcp-9', 'module.cameraNumber': 1, 'module.feedbackEnabled': true, 'module.feedbackColor': '#333333 | #00FF00' } } }], { signal: s.f.signal });
     const label = () => object(object(object(s.f.feedback.filter(item => object(object(item).fields).actionId === 'key').at(-1)).appearance).cells)['module.controllerId']?.label;
-    await eventually(() => typeof label() === 'string' && label().includes('CY-RCP-1-20'));
+    await eventually(() => label() === 'Same label');
+    s.plan.devices[1]!.name = 'RCP 9'; await s.save();
+    await eventually(() => label() === 'RCP 9');
   } finally { await s.close(); }
 });
 
@@ -289,6 +295,12 @@ test('a key whose controller is typed text, Master or RCP 1, goes to whatever is
     assert.deepEqual([sent(0), sent(1)], [['1', '1', '1', '1'], []]);
     for (const said of ['RCP 1', 'rcp1', 'Truck', 'Truck · CY-RCP-1-20', 'cy-rcp-1-20']) assert.equal((await press(said)).status, 'success', said);
     assert.deepEqual(sent(1), ['1', '1', '1', '1', '1']);
+    // One box by its serial as it is said, by the list's own label for it, or by an address it has on Devices (0.8.2).
+    for (const said of ['1-20', ' 1-20 ', 'RCP 1-20', 'rcp-1-20', 'CY-RCP-1-20 (Truck)', '10.192.1.20']) assert.equal((await press(said)).status, 'success', said);
+    assert.deepEqual([sent(0).length, sent(1).length], [4, 11]);
+    // The end of a serial or an address that no controller here has names nothing, and the key says which text.
+    for (const said of ['9-99', '10.192.9.99']) assert.match(message(await press(said)), /Choose a named Cyanview controller: there is no (9-99|10\.192\.9\.99) in this project/, said);
+    assert.deepEqual([sent(0).length, sent(1).length], [4, 11]);
     // A key that ticks cameras, as the user's were, reads the text the same way.
     assert.equal((await press('Master', 'toggle-camera-enabled')).status, 'success');
     const ticked = Object.entries(object(object(await s.state()).enabled)).filter(([, on]) => on).map(([id]) => s.plan.cameras.find(row => row.id === id)?.device);
@@ -297,19 +309,19 @@ test('a key whose controller is typed text, Master or RCP 1, goes to whatever is
     Object.assign(stage, { number: 1 }); Object.assign(truck, { number: 2 }); s.plan.master = { id: s.ids[1]!, autoAdd: false }; await s.save();
     assert.equal((await press('RCP 1')).status, 'success');
     assert.equal((await press('Master')).status, 'success');
-    assert.deepEqual([sent(0).length, sent(1).length], [5, 6]);
+    assert.deepEqual([sent(0).length, sent(1).length], [5, 12]);
     // A name two controllers share names neither, so the key sends nothing and says so.
     Object.assign(truck, { name: 'Stage' }); await s.save();
     const shared = await press('Stage');
     assert.equal(shared.status, 'failure');
     assert.match(message(shared), /More than one Cyanview controller is called Stage/);
-    assert.deepEqual([sent(0).length, sent(1).length], [5, 6]);
+    assert.deepEqual([sent(0).length, sent(1).length], [5, 12]);
     // A device that isn't here yet says so by name, and the box that takes it over is the one the key reaches.
     Object.assign(truck, { name: 'Truck' }); s.plan.blankDevices = [{ id: 'blank-rcp-3', kind: 'RCP', number: 3, name: 'RCP 3', lan: '' }]; await s.save();
     assert.match(message(await press('RCP 3')), /RCP 3 isn’t here yet/);
     Object.assign(truck, { name: 'RCP 3', number: 3 }); s.plan.blankDevices = []; s.plan.aliases = { 'blank-rcp-3': s.ids[1]! }; await s.save();
     assert.equal((await press('RCP 3')).status, 'success');
-    assert.deepEqual([sent(0).length, sent(1).length], [5, 7]);
+    assert.deepEqual([sent(0).length, sent(1).length], [5, 13]);
   } finally { await s.close(); }
 });
 
@@ -320,12 +332,24 @@ test('a key whose controller is typed text shows the controller it reaches, and 
     Object.assign(s.plan.devices[0]!, { name: 'Stage', number: 1 }); Object.assign(s.plan.devices[1]!, { name: 'Truck', number: 2 });
     s.plan.cameras = s.plan.cameras.filter(row => row.device !== s.ids[1] || row.number === '2');
     await s.save();
-    const keys = [['master-key', 'Master'], ['rcp-key', 'RCP 2']] as const;
+    // A key that follows a name, and keys held to one box: by its serial, by the serial as it is said, by the label the
+    // list showed until 0.8.2, by the list's label for the box now, and by an address the box has on Devices.
+    const keys = [['master-key', 'Master'], ['rcp-key', 'RCP 2'], ['name-key', 'truck'], ['serial-key', 'CY-RCP-1-20'], ['short-key', '1-20'], ['old-label-key', 'Truck · CY-RCP-1-20'], ['box-label-key', 'CY-RCP-1-20 (Truck)'], ['address-key', '10.192.1.20']] as const;
     await s.f.instance.subscribeFeedback!(keys.map(([actionId, controller]) => ({ id: 'camera-control', fields: { actionId, actionColumnId: 'column-one', values: { enabled: true,
       actionType: 'select-camera', 'module.controllerId': controller, 'module.cameraNumber': 1, 'module.feedbackEnabled': true, 'module.feedbackColor': '#333333 | #00FF00' } } })), { signal: s.f.signal });
     const label = (actionId: string) => object(object(object(s.f.feedback.filter(item => object(object(item).fields).actionId === actionId).at(-1)).appearance).cells)['module.controllerId']?.label;
     const until = async (what: string, predicate: () => boolean) => { try { await eventually(predicate); } catch { assert.fail(what + ': ' + label('master-key') + ' / ' + label('rcp-key')); } };
-    await until('before a master is picked', () => label('master-key') === 'Master RCP · not set' && label('rcp-key') === 'Truck · CY-RCP-1-20');
+    await until('before a master is picked', () => label('master-key') === 'Master RCP · not set' && label('rcp-key') === 'Truck');
+    // Dec 10, 2026: the cell "should just be RCP 1 not whatever it autofills to". Every key reads the controller's name
+    // alone, where it read Truck · CY-RCP-1-20, whether it follows the name or is held to the box.
+    assert.deepEqual(keys.slice(1).map(([actionId]) => label(actionId)), ['Truck', 'Truck', 'Truck', 'Truck', 'Truck', 'Truck', 'Truck']);
+    // A controller with no name reads its serial, since that is all there is. Text that gave its old name, alone or
+    // inside a list label, names nothing now, so those cells show what they hold.
+    s.plan.devices[1]!.name = 'CY-RCP-1-20'; await s.save();
+    await until('while it has no name', () => label('rcp-key') === 'CY-RCP-1-20');
+    assert.deepEqual(keys.slice(1).map(([actionId]) => label(actionId)), ['CY-RCP-1-20', undefined, 'CY-RCP-1-20', 'CY-RCP-1-20', undefined, undefined, 'CY-RCP-1-20']);
+    s.plan.devices[1]!.name = 'Truck'; await s.save();
+    await until('named again', () => keys.slice(1).every(([actionId]) => label(actionId) === 'Truck'));
     s.plan.master = { id: s.ids[0]!, autoAdd: false }; await s.save();
     await until('once Stage is the master', () => label('master-key') === 'Master RCP · Stage');
     assert.deepEqual((await query('control-cameras', { actionType: 'select-camera', 'module.controllerId': 'Master' })).map(choice => choice.values?.['module.cameraNumber']), [1, 2]);
@@ -345,14 +369,17 @@ test('the Controller list saves a controller’s label, so a key picked from it 
     Object.assign(first, { name: 'RCP 2', number: 2 }); Object.assign(second, { name: 'RCP 5', number: 5 });
     s.plan.blankDevices = [{ id: 'blank-rcp-7', kind: 'RCP', number: 7, name: 'RCP 7', lan: '' }];
     s.plan.master = { id: s.ids[0]!, autoAdd: false }; await s.save();
-    // What a pick from the list saves is the label, and the list still says which box has it now.
+    // What a pick from the list saves is the label, which is all the list shows for it (0.8.2). Each box follows under
+    // Always this box, saved by its serial and read as the serial with the name it has now in brackets.
     assert.deepEqual(await query({ actionType: 'select-camera' }), [
       { id: MASTER_RCP, label: 'Master RCP · RCP 2' },
-      { id: 'RCP 2', label: 'RCP 2 · CY-RCP-1-10' },
-      { id: 'RCP 5', label: 'RCP 5 · CY-RCP-1-20' },
+      { id: 'RCP 2', label: 'RCP 2' },
+      { id: 'RCP 5', label: 'RCP 5' },
       { id: 'RCP 7', label: 'RCP 7 · not here yet' },
+      { id: 'CY-RCP-1-10', label: 'CY-RCP-1-10 (RCP 2)', group: 'Always this box' },
+      { id: 'CY-RCP-1-20', label: 'CY-RCP-1-20 (RCP 5)', group: 'Always this box' },
     ]);
-    const key = (await query({ actionType: 'select-camera' })).find(choice => choice.label.startsWith('RCP 5'))!.id;
+    const key = (await query({ actionType: 'select-camera' })).find(choice => choice.label === 'RCP 5')!.id;
     assert.equal((await press(key)).status, 'success');
     assert.deepEqual([sent(0), sent(1)], [[], ['1']]);
     // The other box is labelled RCP 5 now, as when a new box takes its place. The same key goes to it, untouched.
@@ -361,9 +388,10 @@ test('the Controller list saves a controller’s label, so a key picked from it 
     assert.deepEqual([sent(0), sent(1)], [['1'], ['1']]);
     // A name two boxes share is no label: the list saves the kind and number, and with neither it saves the box, as before.
     Object.assign(first, { name: 'Truck', number: 5 }); Object.assign(second, { name: 'Truck', number: 2 }); await s.save();
-    assert.deepEqual((await query()).slice(1, 3).map(choice => choice.id), ['RCP 5', 'RCP 2']);
+    assert.deepEqual((await query()).slice(1, 3), [{ id: 'RCP 5', label: 'RCP 5' }, { id: 'RCP 2', label: 'RCP 2' }]);
     Object.assign(first, { number: undefined }); Object.assign(second, { number: undefined }); await s.save();
-    assert.deepEqual((await query()).slice(1, 3).map(choice => choice.id), s.ids);
+    assert.deepEqual((await query()).map(choice => choice.id), [MASTER_RCP, 'RCP 7', ...s.ids], 'Each is listed once, as its box');
+    assert.deepEqual((await query()).filter(choice => choice.group).map(choice => choice.label), ['CY-RCP-1-10 (Truck)', 'CY-RCP-1-20 (Truck)']);
   } finally { await s.close(); }
 });
 

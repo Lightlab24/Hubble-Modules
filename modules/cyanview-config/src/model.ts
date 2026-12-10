@@ -112,28 +112,49 @@ export const controlDevice = (device: RecordValue) => ['RCP', 'RIO', 'Gateway'].
 export const selectsCamera = (device: RecordValue) => ['RCP', 'Gateway'].includes(device.kind);
 /** The controller the project's Master RCP names, when it is still in the list and is an RCP or Gateway. */
 export const masterDevice = (plan: Pick<Plan, 'devices' | 'master' | 'aliases'>) => plan.master?.id ? plan.devices.find(device => device.id === aliased(plan, plan.master!.id) && selectsCamera(device)) : undefined;
-/** A controller's name and serial, or the serial alone while the name is still the serial it was added with. */
+/** A controller's name and serial, as the Cyanview Controller list and cell read until 0.8.2. A key that holds it still reaches that box. */
 export const controllerLabel = (device: RecordValue) => {
   const serial = String(device.serial ?? ''), name = String(device.name ?? '').trim();
   return name && name !== serial ? `${name} · ${serial}` : serial;
 };
+/**
+ * A controller's name on Devices, or its serial while the name is still the serial it was added with. It is all a key's
+ * Cyanview Controller cell reads (0.8.2), however the key names its controller: the user asked on Dec 10, 2026 for the
+ * cell to "just be RCP 1 not whatever it autofills to", where it had read `RCP 1 · CY-RCP-76-108`.
+ */
+export const controllerName = (device: RecordValue) => {
+  const serial = String(device.serial ?? ''), name = String(device.name ?? '').trim();
+  return name && name !== serial ? name : serial;
+};
+/** A box's serial as it is said, without `CY-RCP-`: CY-RCP-54-25 is 54-25. Source on Camera Configuration names a box the same way. */
+export const shortSerial = (serial: unknown) => String(serial ?? '').replace(/^cy-[a-z0-9]+-/i, '');
+/** A controller as one box and no other: its serial with the name it has now in brackets, `CY-RCP-54-25 (RCP 1)`, or its serial while it has no name. */
+export const boxLabel = (device: RecordValue) => {
+  const serial = String(device.serial ?? ''), name = controllerName(device);
+  return name === serial ? serial : `${serial} (${name})`;
+};
+/** Every address a controller has on Devices: the one Hubble reaches it at, its base address, and each LAN and WAN address. */
+export const controllerAddresses = (plan: Partial<Pick<Plan, 'lans'>>, device: RecordValue) => [...new Set([device.address, device.base, device.alias,
+  ...(plan.lans ?? []).filter(row => row.device === device.id).map(row => row.current)].map(address => String(address ?? '').split('/')[0]!).filter(validIp))];
 /** How a device that isn't here yet is named in the Cyanview Controller list and cell. */
 export const notHereLabel = (blank: { name: string }) => blank.name + ' · not here yet';
 /** Text compared without case or spaces, so "RCP 1", "rcp1" and " RCP  1 " are the same. */
 const squash = (value: unknown) => String(value ?? '').toLowerCase().replace(/\s+/g, '');
+type KeyPlan = Pick<Plan, 'devices' | 'blankDevices' | 'aliases'> & Partial<Pick<Plan, 'lans'>>;
 /**
  * Every controller a key's Cyanview Controller cell could mean now (0.6.13): one for a key that names one, none or several
- * for one that doesn't. The list puts an id in the cell: Master RCP, a controller's serial or a blank device's id. Text the
- * list didn't turn into an id stays as it was typed: typed while the list couldn't be read, pasted, filled or given by a
- * formula. Text is read by what it says each time the key is used, so "Master" is the project's Master RCP and "RCP 1" is
+ * for one that doesn't. The list puts text in the cell: Master RCP, a controller's name, a box's serial or a blank device's
+ * id. Text is read by what it says each time the key is used, so "Master" is the project's Master RCP and "RCP 1" is
  * whichever RCP is number 1 on Devices then. Asked Dec 4, 2026: keys typed as Master before the master was picked failed
  * with "Choose a named Cyanview controller" until their cells were typed again.
  * Text is matched, ignoring case and spaces, to Master RCP (`Master`, `Master RCP`, or the list's `Master RCP · …`); then a
- * controller's name, serial or list label (`Truck · CY-RCP-1-20`); then a kind and the number on Devices (`RCP 1`, `RIO 2`,
- * `Gateway 1`). Controllers here come before devices that aren't here yet, and a device that isn't here yet that a
- * controller took over means that controller.
+ * controller's name, serial or older list label (`Truck · CY-RCP-1-20`); then one box by its serial as it is said (`54-25`,
+ * `RCP 54-25`, or the list's `CY-RCP-54-25 (Truck)`) or by an IP address it has on Devices (0.8.2, asked Dec 10, 2026:
+ * "either enter the name, or the controller by serial 54-25, or we can type in the direct IP of the device"); then a kind
+ * and the number on Devices (`RCP 1`, `RIO 2`, `Gateway 1`). Controllers here come before devices that aren't here yet,
+ * and a device that isn't here yet that a controller took over means that controller.
  */
-export function keyControllers(plan: Pick<Plan, 'devices' | 'blankDevices' | 'aliases'>, value: unknown): string[] {
+export function keyControllers(plan: KeyPlan, value: unknown): string[] {
   if (typeof value !== 'string' || !value.trim()) return [];
   if (value === MASTER_RCP) return [MASTER_RCP];
   const id = aliased(plan, value) as string;
@@ -142,21 +163,31 @@ export function keyControllers(plan: Pick<Plan, 'devices' | 'blankDevices' | 'al
   if (/^master(rcp)?(·.*)?$/.test(said)) return [MASTER_RCP];
   const devices = plan.devices.filter(controlDevice), blanks = plan.blankDevices ?? [];
   const unique = (ids: string[]) => [...new Set(ids)];
-  const named = unique(devices.filter(device => [device.name, device.serial, controllerLabel(device)].some(text => squash(text) === said)).map(device => String(device.id)));
-  if (named.length) return named;
-  const waiting = unique(blanks.filter(blank => [blank.name, notHereLabel(blank)].some(text => squash(text) === said)).map(blank => aliased(plan, blank.id) as string));
-  if (waiting.length) return waiting;
+  const ids = (rows: RecordValue[]) => unique(rows.map(device => String(device.id)));
+  const waitingIds = (rows: BlankDevice[]) => unique(rows.map(blank => aliased(plan, blank.id) as string));
+  const says = (...texts: unknown[]) => texts.some(text => text && squash(text) === said);
+  const named = devices.filter(device => says(device.name, device.serial, controllerLabel(device)));
+  if (named.length) return ids(named);
+  const boxes = devices.filter(device => { const short = shortSerial(device.serial); return says(short, String(device.kind ?? '') + short, String(device.serial ?? '').replace(/^cy-/i, ''), boxLabel(device)); });
+  if (boxes.length) return ids(boxes);
+  const address = validIp(said) ? said : '';
+  const addressed = address ? devices.filter(device => controllerAddresses(plan, device).includes(address)) : [];
+  if (addressed.length) return ids(addressed);
+  const waiting = blanks.filter(blank => says(blank.name, notHereLabel(blank)));
+  if (waiting.length) return waitingIds(waiting);
+  const expected = address ? blanks.filter(blank => [blank.expect, blank.lan.split('/')[0]].includes(address)) : [];
+  if (expected.length) return waitingIds(expected);
   const numbered = /^(rcp|rio|gateway)#?(\d{1,3})$/.exec(said);
   if (!numbered) return [];
   const [, kind, digits] = numbered, at = (row: RecordValue) => squash(row.kind) === kind && deviceNumber(row.number) === Number(digits);
-  const here = unique(devices.filter(at).map(device => String(device.id)));
-  return here.length ? here : unique(blanks.filter(at).map(blank => aliased(plan, blank.id) as string));
+  const here = ids(devices.filter(at));
+  return here.length ? here : waitingIds(blanks.filter(at));
 }
 /**
  * The controller a key's cell means now: the master's id for Master RCP, or Master RCP itself while none is picked; the one
  * controller or device that isn't here yet its text names; or what the cell holds, when it names none or more than one.
  */
-export function keyController(plan: Pick<Plan, 'devices' | 'blankDevices' | 'aliases' | 'master'>, value: unknown): unknown {
+export function keyController(plan: KeyPlan & Pick<Plan, 'master'>, value: unknown): unknown {
   const [only, ...more] = keyControllers(plan, value), id = only !== undefined && !more.length ? only : value;
   return id === MASTER_RCP ? masterDevice(plan)?.id ?? MASTER_RCP : id;
 }
@@ -167,7 +198,7 @@ export function keyController(plan: Pick<Plan, 'devices' | 'blankDevices' | 'ali
  * should route to RCP 55-125". Until 0.6.14 the list saved the box's serial, which kept the key on that box. A label is
  * saved only when it reads back as this device alone now; a device with neither gets its id, as before.
  */
-export function controllerKeyText(plan: Pick<Plan, 'devices' | 'blankDevices' | 'aliases'>, row: RecordValue): string {
+export function controllerKeyText(plan: KeyPlan, row: RecordValue): string {
   const id = String(row.id), number = deviceNumber(row.number), name = String(row.name ?? '').trim();
   for (const text of [name, number === null ? '' : `${row.kind} ${number}`]) {
     if (!text || text === row.serial) continue;
