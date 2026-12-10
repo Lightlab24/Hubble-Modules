@@ -25,6 +25,10 @@ h1{margin:0;font-size:16px;font-weight:600;color:var(--hubble-text-strong,#f4f4f
 .header-status[data-tone=ok] .status-dot{background:var(--ping-ok)}
 .header-status[data-tone=warn] .status-dot{background:var(--ping-warn)}
 .header-status[data-tone=lost] .status-dot{background:var(--ping-lost)}
+/* Where Hubble draws the page's states, the header's dot takes Hubble's own: green, or amber with the words beside it. */
+html:not(.own-states) .header-status[data-tone=ok] .status-dot{background:var(--hubble-status-dot-healthy,var(--ping-ok))}
+html:not(.own-states) .header-status:is([data-tone=warn],[data-tone=lost]) .status-dot{background:var(--hubble-status-dot-attention,var(--ping-warn))}
+html:not(.own-states) .status-dot{background:var(--hubble-status-dot-off,#777)}
 .toolbar.alerts{min-height:42px;padding:6px 16px}
 .toolbar .group-label{color:var(--hubble-text,#dedede);font-size:var(--hubble-text-size-small,12px);font-weight:600;margin-right:4px}
 /* The note takes the room left at the end of its line and shortens, so it never starts a line of its own. */
@@ -34,11 +38,12 @@ h1{margin:0;font-size:16px;font-weight:600;color:var(--hubble-text-strong,#f4f4f
 .toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:51px;padding:9px 16px;background:var(--hubble-bar,#171717);border-bottom:1px solid var(--hubble-line,#3b3b3b)}
 .toolbar-group{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
 .toolbar-end{margin-left:auto;justify-content:flex-end}
-button.primary{appearance:none;min-height:var(--hubble-control-height-row,30px);padding:0 12px;border:1px solid var(--hubble-text,#dedede);border-radius:var(--hubble-radius-control,7px);background:var(--hubble-text,#dedede);color:var(--hubble-sheet,#111);font:550 var(--hubble-text-size,13px) var(--hubble-font,system-ui);display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
-button.primary:hover:not(:disabled){background:var(--hubble-text-strong,#fff)}
-button.primary:disabled{opacity:.43;cursor:default}
-button.quiet{appearance:none;min-height:var(--hubble-control-height,26px);padding:0 9px;border:1px solid var(--hubble-line-strong,#414141);border-radius:var(--hubble-radius-control,7px);background:var(--hubble-raised,#222);color:var(--hubble-text,#dedede);font:var(--hubble-control-text-size,11px) var(--hubble-font,system-ui);cursor:pointer}
-button.quiet:hover{background:var(--hubble-hover,#2e2e2e)}
+/* The page's own buttons. Where Hubble draws a button (data-hubble-button, on a Hubble that has module-buttons-v1) these step aside. */
+button.primary:where(.own-buttons *,:not([data-hubble-button])){appearance:none;min-height:var(--hubble-control-height-row,30px);padding:0 12px;border:1px solid var(--hubble-text,#dedede);border-radius:var(--hubble-radius-control,7px);background:var(--hubble-text,#dedede);color:var(--hubble-sheet,#111);font:550 var(--hubble-text-size,13px) var(--hubble-font,system-ui);display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
+button.primary:where(.own-buttons *,:not([data-hubble-button])):hover:not(:disabled){background:var(--hubble-text-strong,#fff)}
+button.primary:where(.own-buttons *,:not([data-hubble-button])):disabled{opacity:.43;cursor:default}
+button.quiet:where(.own-buttons *,:not([data-hubble-button])){appearance:none;min-height:var(--hubble-control-height,26px);padding:0 9px;border:1px solid var(--hubble-line-strong,#414141);border-radius:var(--hubble-radius-control,7px);background:var(--hubble-raised,#222);color:var(--hubble-text,#dedede);font:var(--hubble-control-text-size,11px) var(--hubble-font,system-ui);cursor:pointer}
+button.quiet:where(.own-buttons *,:not([data-hubble-button])):hover{background:var(--hubble-hover,#2e2e2e)}
 .toolbar-divider{height:20px;width:1px;background:var(--hubble-line-strong,#3b3b3b);margin:0 3px}
 .field.count input{width:58px;min-height:var(--hubble-control-height,26px);padding:0 6px;border:1px solid var(--hubble-line-strong,#414141);border-radius:var(--hubble-radius-control,7px);background:var(--hubble-bar,#111);color:var(--hubble-text,#dedede);font:var(--hubble-control-text-size,11px) var(--hubble-font,system-ui);font-variant-numeric:tabular-nums}
 .field{display:inline-flex;align-items:center;gap:7px;color:var(--hubble-text-secondary,#b2b2b2);font-size:var(--hubble-text-size-small,12px);white-space:nowrap}
@@ -55,18 +60,19 @@ button.quiet:hover{background:var(--hubble-hover,#2e2e2e)}
 .work>.timeline{flex:none}
 .work-area{position:relative;display:flex;min-height:0;overflow:hidden}
 /* With several panes, the one Add device and the Devices box work on is marked by a line over its headers. */
-.pane[data-active=true] .device-grid thead th{box-shadow:inset 0 2px 0 var(--hubble-focus,#cecece)}
+.pane[data-active=true] .device-grid:not([data-hubble-lanes]) thead th,.pane[data-active=true] .device-grid[data-hubble-lanes] thead .lane-head{box-shadow:inset 0 2px 0 var(--hubble-focus,#cecece)}
 .pane-target{width:9em;color:var(--hubble-text-disabled,#7a7a7a);font-size:var(--hubble-text-size-small,12px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* A pane's line under its list: its sheet tabs (they scroll sideways in a narrow pane), Add pane on the last, and × to close it. */
 .pane-bar{display:flex;align-items:center;min-width:0;border-top:1px solid var(--hubble-line,#3b3b3b);background:var(--hubble-bar,#131313)}
 .pane-bar>.sheet-tabs{flex:1 1 auto;min-width:0}
 .pane-bar>button{flex:none}
 .pane-bar .add-pane{margin:0 8px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-.pane-bar .add-pane:disabled{opacity:.43;cursor:default}
+:where(.own-buttons) .pane-bar .add-pane:disabled{opacity:.43;cursor:default}
 .pane-bar svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
-.pane-close{display:grid;place-items:center;width:26px;height:26px;margin-right:8px;padding:0;border:1px solid transparent;border-radius:var(--hubble-radius-control,7px);background:transparent;color:var(--hubble-text-secondary,#b2b2b2);cursor:pointer}
-.pane-close:hover{background:var(--hubble-hover,#2e2e2e);color:var(--hubble-text-strong,#f4f4f4)}
-.pane-close:focus-visible{outline:2px solid var(--hubble-focus,#cecece);outline-offset:-2px}
+.pane-close{width:26px;height:26px;margin-right:8px;padding:0}
+.pane-close:where(.own-buttons *,:not([data-hubble-button])){display:grid;place-items:center;border:1px solid transparent;border-radius:var(--hubble-radius-control,7px);background:transparent;color:var(--hubble-text-secondary,#b2b2b2);cursor:pointer}
+.pane-close:where(.own-buttons *,:not([data-hubble-button])):hover{background:var(--hubble-hover,#2e2e2e);color:var(--hubble-text-strong,#f4f4f4)}
+.pane-close:where(.own-buttons *,:not([data-hubble-button])):focus-visible{outline:2px solid var(--hubble-focus,#cecece);outline-offset:-2px}
 .pane-close svg{width:13px;height:13px;stroke-width:2}
 /*
  * The timeline as a pane on the right, from its right-click menu: as wide as one pane of sheets, as
@@ -93,26 +99,44 @@ button.quiet:hover{background:var(--hubble-hover,#2e2e2e)}
 .device-grid .frozen{position:sticky;background:var(--hubble-sheet,#111);z-index:5}
 .device-grid .row-number{width:34px;min-width:34px;max-width:34px;padding:4px;text-align:center;color:var(--hubble-text-disabled,#7a7a7a);background:var(--hubble-raised,#1c1c1c);font-size:max(9px,calc(var(--grid-text-size,13px) - 1px));font-weight:400;position:sticky;left:0;z-index:7;user-select:none}
 .device-grid .corner{z-index:26}
-.device-grid td[aria-readonly=true]{color:var(--hubble-text-secondary,#b2b2b2)}
+:where(.own-states) .device-grid td[aria-readonly=true]{color:var(--hubble-text-secondary,#b2b2b2)}
 .device-grid td.num,.device-grid th.num{text-align:right;padding:4px 8px;font-variant-numeric:tabular-nums}
 .device-grid tr[data-picked=true] td{background-image:linear-gradient(#cecece1f,#cecece1f)}
 .device-grid tr[data-picked=true] th.row-number{background:var(--hubble-selected,#373737);color:var(--hubble-text-strong,#f4f4f4)}
 .device-grid tr[data-off=true] td{color:var(--hubble-text-disabled,#7a7a7a)}
 .device-grid td[data-inherited=true]{color:var(--hubble-text-disabled,#7a7a7a)}
 .device-grid td[data-empty=true]::before{content:"—";color:var(--hubble-text-disabled,#4c4c4c);pointer-events:none}
-.device-grid td[data-hubble-spreadsheet-selected=true]{background-image:linear-gradient(#cecece1f,#cecece1f);outline:1px solid #bdbdbd;outline-offset:-1px}
-.device-grid td[data-hubble-spreadsheet-active=true]{outline:2px solid var(--hubble-focus,#cecece);outline-offset:-2px}
+.device-grid:not([data-hubble-lanes]) td[data-hubble-spreadsheet-selected=true]{background-image:linear-gradient(#cecece1f,#cecece1f);outline:1px solid #bdbdbd;outline-offset:-1px}
+.device-grid:not([data-hubble-lanes]) td[data-hubble-spreadsheet-active=true]{outline:2px solid var(--hubble-focus,#cecece);outline-offset:-2px}
 .device-grid td:has(.cell-input){padding:0;background:#171a20}
 .device-grid td[data-hubble-spreadsheet-active=true]:has(.cell-input){outline:none}
 .cell-input{box-sizing:border-box;position:absolute;inset:0;display:block;width:100%;height:100%;min-height:0;padding:3px 7px;border:1px solid #6aa9ff;border-radius:0;background:#171a20;outline:none;color:var(--hubble-text,#dedede);font:inherit}
-.device-grid td[aria-invalid=true]{background:#342021;color:#f2aaa5}
-.device-grid td[aria-invalid=true]::after{content:"";position:absolute;top:0;right:0;border-top:8px solid #f08a8a;border-left:8px solid transparent;pointer-events:none}
-.device-grid td[data-tone=ok]{color:var(--ping-ok)}
-.device-grid td[data-tone=warn]{color:var(--ping-warn)}
-.device-grid td[data-tone=lost]{color:var(--ping-lost)}
+:where(.own-states) .device-grid td[aria-invalid=true]{background:#342021;color:#f2aaa5}
+:where(.own-states) .device-grid td[aria-invalid=true]::after{content:"";position:absolute;top:0;right:0;border-top:8px solid #f08a8a;border-left:8px solid transparent;pointer-events:none}
+/* Hubble's dot takes the room the cell kept for a caret, so Not checked still fits. */
+html:not(.own-states) .device-grid td[data-column-id=status]{padding-right:8px}
+:where(.own-states) .device-grid td[data-tone=ok]{color:var(--ping-ok)}
+:where(.own-states) .device-grid td[data-tone=warn]{color:var(--ping-warn)}
+:where(.own-states) .device-grid td[data-tone=lost]{color:var(--ping-lost)}
 .device-grid td.strip{padding:0 6px}
 .device-grid td.strip canvas{display:block;width:100%;height:26px}
 .hubble-spreadsheet-row-resize{min-height:0}
+/*
+ * The list as a lane, which Hubble draws on a grid marked data-hubble-lanes: the plane on bare sheet, its
+ * header and its strip, the row tints and the selection. The page supplies the sizes and what is not the lane.
+ */
+/* A little bare sheet over the lane, which scrolls away with the list so the headers still stop at the top. */
+.device-grid[data-hubble-lanes]{margin-top:8px}
+/* The words of an empty sheet sit under the lane's two header rows. */
+.sheet-scroll:has(>.device-grid[data-hubble-lanes])~.empty{top:104px}
+.device-grid[data-hubble-lanes] thead th{color:var(--hubble-text-field-name,#8f8f8f);font-size:11px;font-weight:400}
+.device-grid[data-hubble-lanes] thead tr:nth-child(2) th{top:var(--hubble-lane-header-height,38px)}
+.device-grid[data-hubble-lanes] thead .lane-head{height:var(--hubble-lane-header-height,38px)}
+.device-grid[data-hubble-lanes] :is(.lane-head,.lane-foot){padding:0;overflow:clip}
+.device-grid[data-hubble-lanes] tfoot td{height:var(--hubble-lane-footer-height,28px)}
+.device-grid[data-hubble-lanes] .row-number{border:0;background:var(--hubble-sheet,#060606);color:var(--hubble-text-field-name,#8f8f8f)}
+/* The lane's name and its strip stay in the window while the list scrolls sideways (--lane-view is the window's width, from ui-grid.ts). */
+.device-grid[data-hubble-lanes] .lane-slot{position:sticky;left:34px;width:min(100%,var(--lane-view,100%))}
 .timeline{border-top:1px solid var(--hubble-line,#3b3b3b);background:var(--hubble-bar,#131313);padding:0 16px 8px;container-type:inline-size}
 /*
  * The timeline's grip, as on HubDash's Variables panel: drag it to make the timeline taller or
@@ -129,9 +153,10 @@ button.quiet:hover{background:var(--hubble-hover,#2e2e2e)}
 .timeline[data-controls=false] .legend{position:absolute;left:16px;right:16px;bottom:0;visibility:hidden;pointer-events:none}
 /* With the controls left out, Back to now sits over the bars' top right corner and moves nothing. */
 .tl-now{position:absolute;top:2px;right:8px;z-index:2;box-shadow:0 0 0 3px var(--hubble-bar,#131313)}
-.graph-toggle{flex:none;align-self:center;display:grid;place-items:center;width:24px;height:22px;padding:0;border:1px solid transparent;border-radius:var(--hubble-radius-control,7px);background:transparent;color:var(--hubble-text-secondary,#b2b2b2);cursor:pointer}
-.graph-toggle:hover{background:var(--hubble-hover,#232425);color:var(--hubble-text-strong,#f4f4f4)}
-.graph-toggle:focus-visible{outline:2px solid var(--hubble-focus,#cecece);outline-offset:-2px}
+.graph-toggle{flex:none;align-self:center;width:24px;height:22px;padding:0}
+.graph-toggle:where(.own-buttons *,:not([data-hubble-button])){display:grid;place-items:center;border:1px solid transparent;border-radius:var(--hubble-radius-control,7px);background:transparent;color:var(--hubble-text-secondary,#b2b2b2);cursor:pointer}
+.graph-toggle:where(.own-buttons *,:not([data-hubble-button])):hover{background:var(--hubble-hover,#232425);color:var(--hubble-text-strong,#f4f4f4)}
+.graph-toggle:where(.own-buttons *,:not([data-hubble-button])):focus-visible{outline:2px solid var(--hubble-focus,#cecece);outline-offset:-2px}
 .graph-toggle svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .timeline[data-folded=true] .graph-toggle svg{transform:rotate(180deg)}
 .graph-toggle[aria-disabled=true]{opacity:.4;cursor:default}
@@ -164,7 +189,10 @@ button.quiet:hover{background:var(--hubble-hover,#2e2e2e)}
 .legend .hint{width:320px;max-width:320px;flex:1 1 0;min-width:0;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .legend .scale{font-size:var(--hubble-control-text-size,11px)}
 .legend-chips{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;white-space:nowrap}
-button.quiet.toggle[aria-pressed=true]{background:var(--hubble-selected,#373737);color:var(--hubble-text-strong,#f4f4f4);border-color:var(--hubble-line-strong,#4a4a4a)}
+button.quiet:where(.own-buttons *,:not([data-hubble-button])).toggle[aria-pressed=true]{background:var(--hubble-selected,#373737);color:var(--hubble-text-strong,#f4f4f4);border-color:var(--hubble-line-strong,#4a4a4a)}
+/* As Hubble's pills: Auto while it is on, and Back to now where it sits over the bars. */
+html:not(.own-buttons) [data-hubble-button].toggle[aria-pressed=true]{background-color:var(--hubble-segment-selected,#2a2b2c);color:var(--hubble-text-strong,#f4f4f4)}
+html:not(.own-buttons) .tl-now{background-color:var(--hubble-bar,#131313)}
 /* On Auto the box shows Auto's choice, dimmed, until − + or a typed number fixes it. */
 #scale[data-auto=true] .hubble-stepper-input{color:var(--hubble-text-disabled,#7a7a7a)}
 .timeline{position:relative}

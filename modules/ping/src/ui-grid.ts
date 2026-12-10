@@ -1,11 +1,18 @@
 import {
   createSpreadsheetContextMenu,
+  mountSpreadsheetColumnGroup,
   mountSpreadsheetControls,
   mountSpreadsheetReorder,
   mountSpreadsheetResize,
   mountSpreadsheetViewport,
+  spreadsheetCellStatesSupported,
+  spreadsheetLaneCell,
+  spreadsheetLanesSupported,
+  SPREADSHEET_LANE_ATTRIBUTES,
   type SpreadsheetAddress,
   type SpreadsheetCell,
+  type SpreadsheetColumnGroup,
+  type SpreadsheetColumnGroupControls,
   type SpreadsheetControls,
   type SpreadsheetEdit,
 } from "@hubble/module-sdk/spreadsheet-controls";
@@ -14,6 +21,7 @@ import type { DraftStore } from "./draft-store.js";
 import {
   columnOf,
   columns,
+  formatInterval,
   formatMs,
   moveRows,
   rulesOf,
@@ -49,6 +57,11 @@ const ROW_HEIGHT = 36;
 const key = (address: SpreadsheetAddress) => `${address.rowId}/${address.columnId}`;
 const STATE_LABELS = { "not-checked": "Not checked", online: "Online", slow: "Slow", offline: "Offline" } as const;
 const STATE_TONES = { "not-checked": "", online: "ok", slow: "warn", offline: "lost" } as const;
+/** The same states as Hubble's cell status draws them: a dot in the tone's colour before the word. */
+const STATUS_TONES = { "not-checked": "off", online: "healthy", slow: "attention", offline: "failure" } as const;
+const LANE = SPREADSHEET_LANE_ATTRIBUTES;
+const LANE_ID = "devices";
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 /** The columns on show, in the saved order. Device is always first and always shown. */
 export function visibleColumns(view: View): Column[] {
@@ -65,10 +78,36 @@ export function visibleColumns(view: View): Column[] {
  */
 export async function createDeviceGrid(options: GridOptions) {
   const { table, viewport, store } = options;
+  // Hubble draws the list as a lane, and its cells' states, where it can. An older Hubble answers no, and the list keeps the look it had.
+  const lanesDrawn = await spreadsheetLanesSupported().catch(() => false);
+  const statesDrawn = await spreadsheetCellStatesSupported().catch(() => false);
   const tracks = table.querySelector("colgroup")!;
   const head = table.createTHead();
+  /** As a lane, the list's name sits in a row of its own over the column names. */
+  const laneRow = lanesDrawn ? head.insertRow() : undefined;
   const headerRow = head.insertRow();
   const body = table.createTBody();
+  /** As a lane, a strip under the list counts its devices and says which need a look. */
+  const foot = lanesDrawn ? table.createTFoot() : undefined;
+  const laneHead = document.createElement("th");
+  const laneHeadSlot = document.createElement("div");
+  const laneFoot = document.createElement("td");
+  const laneFootSlot = document.createElement("div");
+  const footCorner = document.createElement("td");
+  laneHead.scope = "colgroup";
+  laneHead.className = "lane-head";
+  laneHeadSlot.className = "lane-slot";
+  laneHead.append(laneHeadSlot);
+  laneFoot.className = "lane-foot";
+  laneFootSlot.className = "lane-slot";
+  laneFoot.append(laneFootSlot);
+  footCorner.className = "row-number";
+  foot?.insertRow().append(footCorner, laneFoot);
+  if (lanesDrawn) table.setAttribute(LANE.grid, "");
+  let lane: SpreadsheetColumnGroupControls | undefined;
+  /** What the lane's strip last said, and each device's state as Hubble last drew it. */
+  let footerShown = "";
+  let statesShown = "";
   const rows = new Map<string, HTMLTableRowElement>();
   const cells = new Map<string, HTMLTableCellElement>();
   const headers = new Map<string, HTMLTableCellElement>();
@@ -84,6 +123,7 @@ export async function createDeviceGrid(options: GridOptions) {
   let editor: { address: SpreadsheetAddress; cell: HTMLTableCellElement } | undefined;
   let disposed = false;
   let zoom = 1;
+  let refitLane = () => {};
   /** Whole rows picked by their row numbers: click one, Shift-click to a range, Command-click to add or drop one. */
   let pickedRows: string[] = [];
   let pickAnchor: string | undefined;
@@ -97,10 +137,12 @@ export async function createDeviceGrid(options: GridOptions) {
   const drawnRows = () => drawn.map(rowOf).filter((row): row is DeviceRow => !!row && rows.has(row.id));
   const headingOf = (column: Column) => (column.id === "strip" ? spanOf(options.span()).heading : column.label);
   const pinged = (row: DeviceRow) => valueOf(row, "enabled") === "TRUE" && store.document.settings.pinging;
+  /** What Ping knows of a device: Not checked while it is off, has no address, or pinging is paused. */
+  const stateOf = (row: DeviceRow) => (pinged(row) && valueOf(row, "host") ? (options.live()[row.id]?.state ?? "not-checked") : "not-checked");
 
   function liveText(row: DeviceRow, columnId: string): string {
     const summary = options.live()[row.id];
-    const state = pinged(row) && valueOf(row, "host") ? (summary?.state ?? "not-checked") : "not-checked";
+    const state = stateOf(row);
     if (columnId === "status") return !valueOf(row, "host") && valueOf(row, "enabled") === "TRUE" ? "No IP address" : STATE_LABELS[state];
     if (!summary || state === "not-checked") return "—";
     const value = { now: summary.now, average: summary.average, best: summary.best, worst: summary.worst, jitter: summary.jitter }[columnId];
@@ -116,6 +158,50 @@ export async function createDeviceGrid(options: GridOptions) {
     if (column.id === "enabled") return { value: valueOf(row, "enabled"), kind: "boolean" };
     return { value: valueOf(row, column.id) };
   }
+  /**
+   * The cell with its state, for Hubble to draw: Status as a dot and a word, and a value Ping refused
+   * with the reason. Ping sends nothing to a device, so no cell is ever waiting to be sent.
+   */
+  function stated(address: SpreadsheetAddress): SpreadsheetCell | null {
+    const cell = cellValue(address);
+    const row = rowOf(address.rowId);
+    if (!cell || !row || !statesDrawn) return cell;
+    if (address.columnId === "status") return { ...cell, status: { tone: STATUS_TONES[stateOf(row)], text: cell.value } };
+    const invalid = store.invalid.get(key(address));
+    return invalid ? { ...cell, invalid: invalid.message } : cell;
+  }
+  /** The one lane: every column on show. It has nothing to tuck away, so Hubble gives it no collapse box. */
+  function laneGroup(): SpreadsheetColumnGroup {
+    const settings = store.document.settings;
+    const states = drawnRows().map(stateOf);
+    const count = (state: string) => states.filter((item) => item === state).length;
+    const warning = [count("offline") ? `${count("offline")} offline` : "", count("slow") ? `${count("slow")} slow` : ""].filter(Boolean).join(" · ");
+    const sending = settings.pinging ? `${settings.sizeBytes} bytes every ${formatInterval(settings.intervalMs)}` : "Paused";
+    return {
+      id: LANE_ID,
+      label: "Devices",
+      columns: shown.map((column) => ({ id: column.id, label: headingOf(column), fill: column.fill })),
+      expanded: true,
+      collapsedColumnIds: shown.map((column) => column.id),
+      separate: true,
+      footer: { text: `${plural(states.length, "device")} · ${sending}`, ...(warning ? { warning } : {}) },
+    };
+  }
+  /** Draws the lane's strip again when what it says has changed. */
+  function refreshLane() {
+    if (!lane) return;
+    const footer = laneGroup().footer!;
+    const said = `${footer.text}|${footer.warning ?? ""}`;
+    if (said === footerShown) return;
+    footerShown = said;
+    lane.refresh();
+  }
+  /** Where a cell is in the lane, for Hubble to draw the plane and round its corners. */
+  const mark = (cell: HTMLElement, index: number, bottom = false) => {
+    if (!lanesDrawn) return;
+    const words = spreadsheetLaneCell({ column: index, columns: shown.length, bottom });
+    if (cell.getAttribute(LANE.cell) !== words) cell.setAttribute(LANE.cell, words);
+  };
 
   function submit(edits: readonly SpreadsheetEdit[], expected?: string): boolean {
     // Another window can take a device off while its cell is being typed in here.
@@ -143,15 +229,24 @@ export async function createDeviceGrid(options: GridOptions) {
     cells.clear();
     rows.clear();
     editor = undefined;
-    headerRow.replaceChildren(corner);
+    if (laneRow) {
+      // The corner runs down both header rows, and the lane's name runs across every column.
+      corner.rowSpan = 2;
+      laneHead.colSpan = laneFoot.colSpan = shown.length;
+      laneHead.setAttribute(LANE.cell, spreadsheetLaneCell({ column: 0, columns: 1, top: true }));
+      laneFoot.setAttribute(LANE.cell, spreadsheetLaneCell({ column: 0, columns: 1, bottom: true }));
+      laneRow.replaceChildren(corner, laneHead);
+      headerRow.replaceChildren();
+    } else headerRow.replaceChildren(corner);
     tracks.replaceChildren(gutterTrack);
     body.replaceChildren();
-    for (const column of shown) {
+    for (const [index, column] of shown.entries()) {
       const th = document.createElement("th");
       th.scope = "col";
       th.dataset.columnId = column.id;
       th.tabIndex = 0;
       th.className = [column.id === "name" ? "frozen" : "", column.numeric ? "num" : ""].join(" ").trim();
+      mark(th, index);
       headers.set(column.id, th);
       headerRow.append(th);
       const track = document.createElement("col");
@@ -174,8 +269,9 @@ export async function createDeviceGrid(options: GridOptions) {
     number.className = "row-number";
     number.dataset.rowId = row.id;
     tr.append(number);
-    for (const column of shown) {
+    for (const [index, column] of shown.entries()) {
       const cell = tr.insertCell();
+      mark(cell, index);
       cell.setAttribute("role", "gridcell");
       cell.dataset.rowId = row.id;
       cell.dataset.columnId = column.id;
@@ -197,7 +293,8 @@ export async function createDeviceGrid(options: GridOptions) {
     workbookEditing: true,
     getRows: () => drawn,
     getColumns: () => shown.map((column) => ({ id: column.id, label: headingOf(column), fill: column.fill })),
-    getCell: cellValue,
+    ...(statesDrawn ? { cellStates: true } : {}),
+    getCell: stated,
     onEdit: (batch) => {
       submit(batch.edits);
     },
@@ -215,6 +312,24 @@ export async function createDeviceGrid(options: GridOptions) {
     onError: (error) => options.onError(error.message),
   });
   disposables.push(controls);
+  if (lanesDrawn) {
+    lane = await mountSpreadsheetColumnGroup({
+      root: laneHeadSlot,
+      footer: laneFootSlot,
+      getGroup: laneGroup,
+      onChange() {
+        // Nothing in this lane collapses, and it has no switch.
+      },
+      onError: (error) => options.onError(error.message),
+    });
+    disposables.push(lane);
+    // The lane's name and its strip stay at the left edge of the window while the list scrolls sideways.
+    const fit = () => table.style.setProperty("--lane-view", `${Math.max(0, viewport.clientWidth / zoom - GUTTER)}px`);
+    const watch = new ResizeObserver(fit);
+    watch.observe(viewport);
+    disposables.push({ dispose: () => watch.disconnect() });
+    refitLane = fit;
+  }
 
   const menu = await createSpreadsheetContextMenu({ root: table, onError: (error) => options.onError(error.message) });
   disposables.push(menu);
@@ -326,6 +441,7 @@ export async function createDeviceGrid(options: GridOptions) {
     viewport,
     onZoom(ratio) {
       zoom = ratio;
+      refitLane();
       controls.refresh();
       resize.refresh();
       reorder.refresh();
@@ -436,13 +552,15 @@ export async function createDeviceGrid(options: GridOptions) {
   });
 
   /** Writes ping results into their cells. It never touches an editable cell, so typing is never interrupted. */
-  function renderLive() {
+  function renderLive(drawing = false) {
     if (disposed) return;
     const live = options.live();
+    let states = "";
     for (const row of drawnRows()) {
       const on = pinged(row) && valueOf(row, "host") !== "";
       const summary = live[row.id];
       const limit = rulesOf(row, store.document.settings).overMs;
+      states += `${row.id}:${stateOf(row)},`;
       for (const column of shown) {
         if (!column.live) continue;
         const cell = cells.get(`${row.id}/${column.id}`);
@@ -459,6 +577,12 @@ export async function createDeviceGrid(options: GridOptions) {
           else delete cell.dataset.tone;
         }
       }
+    }
+    refreshLane();
+    // Hubble reads a cell's state only when asked, so ask when a device's state has changed between draws.
+    if (statesDrawn && states !== statesShown) {
+      statesShown = states;
+      if (!drawing) controls.refresh();
     }
   }
 
@@ -507,7 +631,7 @@ export async function createDeviceGrid(options: GridOptions) {
         if (cell) paint(row, column, cell);
       }
     }
-    renderLive();
+    renderLive(true);
     controls.refresh();
   }
 
@@ -568,7 +692,12 @@ export async function createDeviceGrid(options: GridOptions) {
     drawn = options.rows().map((row) => row.id);
     pickedRows = pickedRows.filter((id) => ids.has(id));
     markPicked();
-    renderLive();
+    // An empty sheet shows its own words where the strip would be, so the column names end the lane.
+    if (foot) {
+      foot.hidden = !drawn.length;
+      for (const [index, column] of shown.entries()) mark(headers.get(column.id)!, index, !drawn.length);
+    }
+    renderLive(true);
     controls.refresh();
     resize.refresh();
     reorder.refresh();
@@ -578,7 +707,7 @@ export async function createDeviceGrid(options: GridOptions) {
   render();
   return {
     refresh: render,
-    refreshLive: renderLive,
+    refreshLive: () => renderLive(),
     select: (address: SpreadsheetAddress, focus = true) => controls.select(address, undefined, focus ? undefined : { focus: false }),
     selected: () => active,
     /** The devices selected: whole rows picked by number, or rows with a selected cell. */

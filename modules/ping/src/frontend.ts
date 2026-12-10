@@ -1,6 +1,6 @@
 import { connectModuleFrontend, ModuleFrontendValueSchema } from "@hubble/module-sdk/frontend";
-import { confirm, mountSegmented, mountStepper, mountSwitch, showToast } from "@hubble/module-sdk/controls";
-import { createSpreadsheetContextMenu, mountSpreadsheetColumnEditor, mountSpreadsheetSheets, mountSpreadsheetToolbar } from "@hubble/module-sdk/spreadsheet-controls";
+import { confirm, hubbleDrawsButtons, mountSegmented, mountStepper, mountSwitch, showToast } from "@hubble/module-sdk/controls";
+import { createSpreadsheetContextMenu, mountSpreadsheetColumnEditor, mountSpreadsheetSheets, mountSpreadsheetToolbar, spreadsheetCellStatesSupported } from "@hubble/module-sdk/spreadsheet-controls";
 import type { LiveReply, LiveRequest } from "./backend.js";
 import { bandsChange, columnMoveChange, columnVisibilityChange, settingsChange, viewChange } from "./changes.js";
 import { createColorsEditor } from "./colors-editor.js";
@@ -55,6 +55,10 @@ import modulePackage from "../package.json" with { type: "json" };
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 // The header shows this build's version beside the module's name.
 el("app-version").textContent = `v${modulePackage.version}`;
+// Hubble draws this page's buttons and its cells' states where it can. On a Hubble that cannot, the page
+// keeps its own: the stylesheet's earlier rules apply only under these two classes.
+document.documentElement.classList.toggle("own-buttons", !hubbleDrawsButtons());
+document.documentElement.classList.toggle("own-states", !(await spreadsheetCellStatesSupported().catch(() => false)));
 /**
  * Writes text only where it differs from what is drawn. Writing the same text again still
  * replaces it, which drops a highlight on it, and the page is drawn again on every ping.
@@ -681,7 +685,8 @@ try {
   /** The least of a pane kept on show: its sheet tabs, its header and two rows, or its empty box. */
   function paneMin(pane: Pane) {
     const { table, empty, bar } = pane.parts;
-    let list = table.tHead?.offsetHeight ?? 0;
+    // As a lane the list starts a little below the toolbar, and that room counts too.
+    let list = table.offsetTop + (table.tHead?.offsetHeight ?? 0);
     const rows = table.tBodies[0]?.rows;
     for (let index = 0; index < Math.min(2, rows?.length ?? 0); index++) list += rows![index]!.offsetHeight;
     if (!empty.hidden) list = Math.max(list, empty.offsetTop + empty.offsetHeight + 12);

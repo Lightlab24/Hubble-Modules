@@ -1,6 +1,6 @@
 # Ping
 
-Module ID `network-ping`, version 0.4.0. Pings network devices, keeps a timeline of each one, and
+Module ID `network-ping`, version 0.5.0. Pings network devices, keeps a timeline of each one, and
 alerts when a device stops answering or answers slowly. It is a workspace module: add it once, and
 its **Ping** page lists every device. It needs a Hubble with module windows
 (`module-page-windows-v1`, Hubble 2.4.0 beta 1 or later); 0.1.8 is the last version for Hubble
@@ -21,6 +21,29 @@ checkboxes, menus, resize, row moves, zoom and the Columns list).
 | Status | Online, Slow, Offline or Not checked. |
 | Now, Average, Best, Worst, Jitter, Lost | Over the time chosen in Show last. Best and Jitter start hidden. |
 | Last 10 Min | A small history strip; its heading follows Show last. |
+
+From 0.5.0 the page is drawn to Hubble's design where Hubble can draw it, and as before where it
+cannot. Each part is checked when the page opens, and none is required:
+
+- **A lane** (`module-spreadsheet-lanes-v1`): the list is one plane called **Devices** on bare
+  sheet, with no grid lines, the row numbers beside it and the column names in small grey type. A
+  strip under it counts the sheet's devices and says what Ping sends ("5 devices · 56 bytes every
+  1 s", or Paused), with the ones that need a look in the warning colour ("1 offline · 1 slow").
+  Every sheet and every pane is the same one lane. Its name and its strip stay in the window while
+  the list scrolls sideways. An empty sheet keeps the lane's header over its own words.
+- **Cell states** (`module-spreadsheet-cell-states-v1`): Status is a dot and a word (Online
+  green, Slow amber, Offline in the failure colour, Not checked and No IP address grey), the
+  measured columns are read-only with a thin grey outline when selected, and a value Ping refuses
+  keeps what was typed inside a failure-colour outline, with the reason when the pointer rests on
+  it. Ping sends nothing to a device, so no cell ever says Not sent. The header's dot is green, or
+  amber with the count of alerts beside it.
+- **Buttons** (`module-buttons-v1`): Hubble's pills. **Add device** is an outlined action, **Clear
+  history** is the quiet red of something that cannot be undone, and Colors, Back to now, Auto,
+  Add pane, the pane's × and the graph's chevron are quiet.
+
+The colours of the history strip and of the timeline's bars are Ping's own and are unchanged,
+purple for no answer included. On a Hubble without these features the list has its grid lines, its
+coloured status words and its own buttons, as in 0.4.0.
 
 **Add device** adds one row. The **Devices** box beside it sets how many rows there are: type a
 number to add blank rows at the end or take the last ones off. Blank rows go without asking; a row

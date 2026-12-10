@@ -142,7 +142,9 @@ try {
   await page.keyboard.press("End");
   now = await state();
   const listRoom = await box(".work-area");
-  check("End makes it the tallest that leaves the list its header and two rows", now.rows === 2 && listRoom.height >= 105 && listRoom.height < 141, `${listRoom.height} px, ${now.rows} rows`);
+  // The header is one row of names (33 px), or as a lane its name over them with a little room above (79 px); a row is 36 px.
+  const least = (await box("#device-grid thead")).bottom - listRoom.top + 72;
+  check("End makes it the tallest that leaves the list its header and two rows", now.rows === 2 && listRoom.height >= least && listRoom.height < least + 36, `${listRoom.height} px, ${now.rows} rows, header and two rows ${least} px`);
   await page.keyboard.press("Home");
   check("Home makes it the smallest", (await state()).chart === 56);
   await page.keyboard.press("ArrowDown");
