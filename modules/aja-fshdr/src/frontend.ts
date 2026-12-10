@@ -1,5 +1,6 @@
 import { connectModuleFrontend, ModuleFrontendValueSchema } from '@hubble/module-sdk/frontend';
-import { mountSpreadsheetSheets, mountSpreadsheetToolbar, type SpreadsheetAddress } from '@hubble/module-sdk/spreadsheet-controls';
+import { mountSpreadsheetSheets, mountSpreadsheetToolbar, spreadsheetCellStatesSupported, type SpreadsheetAddress } from '@hubble/module-sdk/spreadsheet-controls';
+import { hubbleDrawsButtons } from '@hubble/module-sdk/controls';
 import { activeKind, activeSheet, activeSheetId, addSheet, autoSendOn, clone, fieldById, groupsOf, isFlipped, isSimulated, masterSelection, moveSheet, nameField, newUnit, parseRowId, removeSheet, renameSheet, scopeOf, setOrientation, setUnitCount, sheetList, unitHasData, validHost, valueOf, viewChange, type CellEdit, type Field, type Mutation, type Orientation, type SheetKind, type Unit, type View } from './model.js';
 import { displayValue, fromWire, hostOf, isLive, isSimulatedLive, masterRows, pendingFields, reportedEdits, rowObservation, rowReady, rowTitle, rowsFor, sendsAfter, shownName, stagedRowIds, unitObservation, waitingLabel } from './rows.js';
 import { DraftStore, followSaved, takeReported, type SaveReceipt } from './draft-store.js';
@@ -11,6 +12,10 @@ import modulePackage from '../package.json' with { type: 'json' };
 type Reply = Partial<WireObserved> & { sequence?: number };
 type Snapshot = SaveReceipt & Reply;
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+// Hubble draws this page's buttons and its cells' states where it can. On a Hubble that cannot, the page keeps its own:
+// the stylesheet's earlier rules apply only under these two classes.
+document.documentElement.classList.toggle('own-buttons', !hubbleDrawsButtons());
+void spreadsheetCellStatesSupported().catch(() => false).then(drawn => document.documentElement.classList.toggle('own-states', !drawn));
 // The header shows this build's version beside the module's name.
 el('app-version').textContent = `v${modulePackage.version}`;
 const errorBox = el('error'), saveStatus = el<HTMLOutputElement>('save-status'), pendingStatus = el('pending-status');

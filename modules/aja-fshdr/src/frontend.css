@@ -11,13 +11,14 @@ body{color:var(--text);font:var(--font-size-ui) var(--font-ui)}
 h1{margin:0;font-size:16px;font-weight:600;letter-spacing:.1px}.app-title p{margin:3px 0 0;color:#999;font-size:12px}
 .header-status{margin-left:auto;display:flex;gap:7px;align-items:center;color:#aaa;font-size:12px}.status-dot{width:6px;height:6px;border-radius:50%;background:#777}.header-status[data-ready=true] .status-dot{background:#63bc9c}.mode-label{border-left:1px solid #3b3b3b;padding-left:16px;margin-left:9px;color:#aaa}
 .toolbar{display:flex;align-items:center;gap:6px;min-height:51px;padding:9px 16px;background:var(--hubble-bar,#171717);border-bottom:1px solid var(--hubble-line,#3b3b3b);flex-wrap:wrap}
-button{appearance:none;background:var(--hubble-raised,#222);border:1px solid var(--hubble-line-strong,#414141);color:#dedede;border-radius:var(--hubble-radius-control,6px);padding:6px 10px;min-height:30px;font:inherit;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;cursor:pointer}
-button:hover:not(:disabled){background:#2e2e2e;border-color:#666}button:disabled{opacity:.43;cursor:default}
-button.primary{background:#e5e5e5;color:#151515;border-color:#e5e5e5;font-weight:550}button.primary:hover:not(:disabled){background:#fff}
-button:focus-visible{outline:2px solid var(--hubble-focus,#a2cad6);outline-offset:1px}
+/* The page's own buttons. Where Hubble draws a button (data-hubble-button, on a Hubble that has module-buttons-v1) these step aside. */
+button:where(.own-buttons *,:not([data-hubble-button])){appearance:none;background:var(--hubble-raised,#222);border:1px solid var(--hubble-line-strong,#414141);color:#dedede;border-radius:var(--hubble-radius-control,6px);padding:6px 10px;min-height:30px;font:inherit;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;cursor:pointer}
+button:where(.own-buttons *,:not([data-hubble-button])):hover:not(:disabled){background:#2e2e2e;border-color:#666}button:where(.own-buttons *,:not([data-hubble-button])):disabled{opacity:.43;cursor:default}
+button:where(.own-buttons *,:not([data-hubble-button])).primary{background:#e5e5e5;color:#151515;border-color:#e5e5e5;font-weight:550}button:where(.own-buttons *,:not([data-hubble-button])).primary:hover:not(:disabled){background:#fff}
+button:where(.own-buttons *,:not([data-hubble-button])):focus-visible{outline:2px solid var(--hubble-focus,#a2cad6);outline-offset:1px}
 button svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6}
-.toolbar-spacer{flex:1}.toolbar-divider{height:20px;width:1px;background:#3b3b3b;margin:0 3px}.count{font-size:11px;padding:1px 5px;border-radius:4px;background:#473a22;color:#dfbc72}
-.icon-button{width:31px;padding:5px;color:#aaa;font-size:16px}
+.toolbar-spacer{flex:1}.toolbar-divider{height:20px;width:1px;background:#3b3b3b;margin:0 3px}.own-buttons .count{font-size:11px;padding:1px 5px;border-radius:4px;background:#473a22;color:#dfbc72}
+.own-buttons .icon-button{width:31px;padding:5px;color:#aaa;font-size:16px}.icon-button{font-size:15px}
 .work-area{position:relative;display:flex;min-height:0;overflow:hidden}.sheet-scroll{min-height:0;min-width:0;flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--hubble-line-strong,#555) var(--hubble-sheet,#111)}
 .sheet-scroll::-webkit-scrollbar{height:9px;width:9px}.sheet-scroll::-webkit-scrollbar-track{background:var(--hubble-sheet,#111)}.sheet-scroll::-webkit-scrollbar-thumb{background:#4c4c4c;border:2px solid #111;border-radius:5px}
 :is(#grid-setup,#grid-master,#grid-channels){--camera-header-height:max(33px,calc(var(--camera-text-size,13px)*1.35 + 8px));table-layout:fixed;border-collapse:separate;border-spacing:0;background:#111;color:#dedede;font:var(--camera-text-size,13px)/1.35 system-ui,sans-serif;outline:none}
@@ -30,16 +31,16 @@ button svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6
 :is(#grid-setup,#grid-master,#grid-channels) .identity-column{position:sticky;background:var(--hubble-bar,#151515);z-index:5}
 :is(#grid-setup,#grid-master,#grid-channels) .row-number{width:34px;min-width:34px;max-width:34px;padding:4px;text-align:center;color:#777;background:var(--hubble-raised,#1c1c1c);font-size:max(9px,calc(var(--camera-text-size,13px) - 1px));font-weight:400;position:sticky;left:0;z-index:7;user-select:none}
 :is(#grid-setup,#grid-master,#grid-channels) .corner{z-index:26}
-:is(#grid-setup,#grid-master,#grid-channels) td[aria-readonly=true]{color:#999}
+.own-states :is(#grid-setup,#grid-master,#grid-channels) td[aria-readonly=true]{color:#999}
 :is(#grid-setup,#grid-master,#grid-channels) td[data-empty=true]::before{content:"—";color:#4c4c4c;pointer-events:none}
-:is(#grid-setup,#grid-master,#grid-channels) td[data-hubble-spreadsheet-selected=true]{background-image:linear-gradient(#cecece1f,#cecece1f);outline:1px solid #bdbdbd;outline-offset:-1px}
-:is(#grid-setup,#grid-master,#grid-channels) td[data-hubble-spreadsheet-active=true]{outline:2px solid #cecece;outline-offset:-2px}
+:is(#grid-setup,#grid-master,#grid-channels):not([data-hubble-lanes]) td[data-hubble-spreadsheet-selected=true]{background-image:linear-gradient(#cecece1f,#cecece1f);outline:1px solid #bdbdbd;outline-offset:-1px}
+:is(#grid-setup,#grid-master,#grid-channels):not([data-hubble-lanes]) td[data-hubble-spreadsheet-active=true]{outline:2px solid #cecece;outline-offset:-2px}
 :is(#grid-setup,#grid-master,#grid-channels) td:has(.cell-input){padding:0;background:#171a20}
 :is(#grid-setup,#grid-master,#grid-channels) td[data-hubble-spreadsheet-active=true]:has(.cell-input){outline:none}
 .cell-input{box-sizing:border-box;position:absolute;inset:0;display:block;width:100%;height:100%;min-height:0;padding:3px 7px;border:1px solid #6aa9ff;border-radius:0;background:#171a20;outline:none;color:#dedede;font:inherit}
-:is(#grid-setup,#grid-master,#grid-channels) td[aria-invalid=true]{background:#342021;color:#f2aaa5}
-:is(#grid-setup,#grid-master,#grid-channels) td[aria-invalid=true]::after{content:"";position:absolute;top:0;right:0;border-top:8px solid #f08a8a;border-left:8px solid transparent;pointer-events:none}
-:is(#grid-setup,#grid-master,#grid-channels) [data-connection=online]{color:#86bca7}
+.own-states :is(#grid-setup,#grid-master,#grid-channels) td[aria-invalid=true]{background:#342021;color:#f2aaa5}
+.own-states :is(#grid-setup,#grid-master,#grid-channels) td[aria-invalid=true]::after{content:"";position:absolute;top:0;right:0;border-top:8px solid #f08a8a;border-left:8px solid transparent;pointer-events:none}
+.own-states :is(#grid-setup,#grid-master,#grid-channels) [data-connection=online]{color:#86bca7}
 :is(#grid-setup,#grid-master,#grid-channels) th:focus-visible{outline:1px solid #6aa9ff;outline-offset:-1px}
 .app-footer{display:flex;gap:14px;justify-content:space-between;align-items:center;min-height:34px;padding:8px 16px;border-top:1px solid var(--hubble-line,#3b3b3b);background:var(--hubble-bar,#171717);font-size:11px;color:#999}
 #save-status[data-error=true]{color:#f2aaa5}#pending-status[data-pending=true]{color:#dfbc72}
@@ -59,7 +60,7 @@ dialog::backdrop{background:#0009}dialog header{display:flex;align-items:center;
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 .app-header{grid-row:1}.toolbar{grid-row:2}.work-area{grid-row:4}.sheet-tabs{grid-row:5}.app-footer{grid-row:6}
 .sheet-tabs{min-width:0;background:#171717;border-top:1px solid #3b3b3b}
-.segment{display:inline-flex;gap:2px;padding:2px;border:1px solid #414141;border-radius:6px;background:#111}.segment button{border:0;background:none;min-height:24px;padding:3px 9px;border-radius:4px;color:#aaa}.segment button:hover:not(:disabled){background:#2a2a2a;color:#dedede}.segment button[aria-pressed=true]{background:#373737;color:#f4f4f4}
+.segment{display:inline-flex;gap:0;padding:2px;border:0;border-radius:var(--hubble-radius-button,13px);background:var(--hubble-segment-track,#121212);box-shadow:inset 0 0 0 1px var(--hubble-segment-line,#212223)}.segment button{border:0;background:none;min-height:22px;padding:0 10px;border-radius:calc(var(--hubble-radius-button,13px) - 2px);color:var(--hubble-segment-ink,#b2b2b2);font-size:var(--hubble-button-text-size,11.5px);font-weight:var(--hubble-button-text-weight,500)}.segment button:hover:not(:disabled){background:none;color:var(--hubble-text-strong,#f4f4f4)}.segment button[aria-pressed=true]{background:var(--hubble-segment-selected,#2a2b2c);color:var(--hubble-text-strong,#f4f4f4)}
 :is(#grid-setup,#grid-master,#grid-channels)[data-orientation=columns] thead th,:is(#grid-setup,#grid-master,#grid-channels)[data-orientation=columns] thead td{height:auto;z-index:5}
 :is(#grid-setup,#grid-master,#grid-channels)[data-orientation=columns] thead td{font-weight:500;background:#151515}
 :is(#grid-setup,#grid-master,#grid-channels)[data-orientation=columns] .setting-label{position:sticky;left:0;z-index:6;padding-right:8px;background:#1c1c1c;font-size:inherit;font-weight:450;color:#ccc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:none}
@@ -82,21 +83,21 @@ dialog::backdrop{background:#0009}dialog header{display:flex;align-items:center;
 .pending-item{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 8px;padding:6px 0}
 .pending-item .setting{overflow-wrap:anywhere}.pending-item .change{grid-column:1;color:#b2b2b2;font-size:12px;overflow-wrap:anywhere}.pending-item .status{grid-column:1;font-size:12px;color:#dfbc72}.pending-item .status[data-kind="failed"]{color:#e58f80}.pending-item .status[data-kind="offline"]{color:#999}.pending-item .status:empty{display:none}
 .pending-item button{grid-column:2;grid-row:1 / span 3;align-self:center}
-#pending-toggle[data-pending="true"]{border-color:#7a6230}
-#send-all-bar:not(:disabled){border-color:#7a6230}
+.own-buttons #pending-toggle[data-pending="true"]{border-color:#7a6230}
+.own-buttons #send-all-bar:not(:disabled){border-color:#7a6230}
 @media(max-width:820px){#pending-sends{position:absolute;right:0;top:0;bottom:0;z-index:30;box-shadow:-8px 0 20px #0005;max-width:100%}}
 .send-mode{margin-left:6px}.send-mode button{min-height:24px;padding:3px 8px;font-size:12px}
 /* The same pending mark Cyanview uses: a tinted cell with a small corner square. */
-:is(#grid-setup,#grid-master,#grid-channels) td[data-pending=true]:not([aria-invalid]){background-color:#332c1e}
-:is(#grid-setup,#grid-master,#grid-channels) td[data-pending=true]:not([aria-invalid])::after{content:"";position:absolute;top:3px;right:3px;width:4px;height:4px;background:#dfbc72;pointer-events:none}
-:is(#grid-setup,#grid-master,#grid-channels) td[data-sending=true]:not([aria-invalid])::after{background:#a2cad6}
-:is(#grid-setup,#grid-master,#grid-channels) td[data-failed=true]:not([aria-invalid])::after{background:#e58f80}
+.own-states :is(#grid-setup,#grid-master,#grid-channels) td[data-pending=true]:not([aria-invalid]){background-color:#332c1e}
+.own-states :is(#grid-setup,#grid-master,#grid-channels) td[data-pending=true]:not([aria-invalid])::after{content:"";position:absolute;top:3px;right:3px;width:4px;height:4px;background:#dfbc72;pointer-events:none}
+.own-states :is(#grid-setup,#grid-master,#grid-channels) td[data-sending=true]:not([aria-invalid])::after{background:#a2cad6}
+.own-states :is(#grid-setup,#grid-master,#grid-channels) td[data-failed=true]:not([aria-invalid])::after{background:#e58f80}
 .live-switch{display:inline-flex;align-items:center;gap:7px;margin-left:4px;font-size:13px;cursor:pointer;white-space:nowrap}
 .live-switch input{appearance:none;position:relative;width:30px;height:17px;margin:0;border-radius:9px;background:#3a3a3a;border:1px solid #555;cursor:pointer;transition:background .12s}
 .live-switch input::before{content:"";position:absolute;top:1px;left:1px;width:13px;height:13px;border-radius:50%;background:#dedede;transition:transform .12s}
 .live-switch input:checked{background:#3f7f6a;border-color:#63bc9c}.live-switch input:checked::before{transform:translateX(13px)}
 .live-switch input:focus-visible{outline:2px solid #a2cad6;outline-offset:1px}
-:is(#grid-setup,#grid-master,#grid-channels) td[data-connection=live]{color:#63bc9c;font-weight:600}
+.own-states :is(#grid-setup,#grid-master,#grid-channels) td[data-connection=live]{color:#63bc9c;font-weight:600}
 .live-switch:has(input:checked){color:#63bc9c}
 :is(#grid-setup,#grid-master,#grid-channels) td[data-recording=recording]{color:#ff5f57;font-weight:700}
 :is(#grid-setup,#grid-master,#grid-channels) td[data-recording=starting]{color:#dfbc72}
@@ -127,15 +128,16 @@ dialog::backdrop{background:#0009}dialog header{display:flex;align-items:center;
 /* The Master row sits under the headers and stays there while the channels scroll. */
 :is(#grid-master) tbody tr.master-row>*{position:sticky;z-index:9;border-bottom:2px solid #3a3a42}
 :is(#grid-master) tbody tr.master-row>td:not([data-pending=true]),:is(#grid-master) tbody tr.master-row>th{background:#1d1d22}
+html:not(.own-states) :is(#grid-master) tbody tr.master-row>td{background:#1d1d22}
 :is(#grid-master) tbody tr.master-row>.identity-column,:is(#grid-master) tbody tr.master-row>.row-number{z-index:11}
 :is(#grid-master) tbody tr.master-row>td[data-setting-id=row-unit]{font-weight:600}
 :is(#grid-setup,#grid-master,#grid-channels) td.mixed{color:#8b8b93;font-style:italic}
-:is(#grid-setup,#grid-master,#grid-channels) td[data-connection=offline],:is(#grid-setup,#grid-master,#grid-channels) td[data-connection=connecting],:is(#grid-setup,#grid-master,#grid-channels) td[data-connection=disabled]{color:#8b8b93}
-:is(#grid-setup,#grid-master,#grid-channels) td[data-connection=duplicate]{color:#e0a458}
-:is(#grid-setup,#grid-master,#grid-channels) td[data-connection=unset]{color:#8b8b93}
+.own-states :is(#grid-setup,#grid-master,#grid-channels) td[data-connection=offline],.own-states :is(#grid-setup,#grid-master,#grid-channels) td[data-connection=connecting],.own-states :is(#grid-setup,#grid-master,#grid-channels) td[data-connection=disabled]{color:#8b8b93}
+.own-states :is(#grid-setup,#grid-master,#grid-channels) td[data-connection=duplicate]{color:#e0a458}
+.own-states :is(#grid-setup,#grid-master,#grid-channels) td[data-connection=unset]{color:#8b8b93}
 /* A simulated unit is built into Hubble. Its blue keeps it apart from a real one at a glance. */
-:is(#grid-setup,#grid-master,#grid-channels) td[data-connection=simulated]{color:#8fb3ff}
-:is(#grid-setup,#grid-master,#grid-channels) td[data-connection=simulated][data-setting-id=connection-status]{font-weight:600}
+.own-states :is(#grid-setup,#grid-master,#grid-channels) td[data-connection=simulated]{color:#8fb3ff}
+.own-states :is(#grid-setup,#grid-master,#grid-channels) td[data-connection=simulated][data-setting-id=connection-status]{font-weight:600}
 :is(#grid-setup,#grid-master,#grid-channels) td>[data-hubble-boolean]{display:flex;justify-content:center;align-items:center}
 :is(#grid-setup,#grid-master,#grid-channels) td:has(>[data-hubble-boolean]){padding-right:8px}
 /* A Framing setting in % is Hubble's slider with its number beside it. The number follows the sheet's text size and colour. */
@@ -159,3 +161,15 @@ dialog::backdrop{background:#0009}dialog header{display:flex;align-items:center;
 /* The module's version beside its name, quieter than the name. */
 .app-version{margin-left:3px;color:var(--hubble-text-secondary,#b2b2b2);font-size:var(--hubble-text-size-small,12px);font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap}
 .app-version:empty{display:none}
+
+/* Lanes, which Hubble draws on a grid marked data-hubble-lanes: the planes, the gaps, the lane headers and footers, the
+   line over each unit's rows, the row tints and the selection. The page supplies the sizes and what is not a lane. */
+:is(#grid-setup,#grid-master,#grid-channels)[data-hubble-lanes]{--camera-header-height:var(--hubble-lane-header-height,38px);background:var(--hubble-sheet,#060606)}
+:is(#grid-setup,#grid-master,#grid-channels)[data-hubble-lanes] thead th,:is(#grid-setup,#grid-master,#grid-channels)[data-hubble-lanes] thead tr:nth-child(2) th{height:var(--hubble-lane-header-height,38px);color:var(--hubble-text-field-name,#8f8f8f);font-size:11px;font-weight:400}
+:is(#grid-setup,#grid-master,#grid-channels)[data-hubble-lanes] :is(.lane-head,.setting-group,.lane-foot,.unit-heading){padding:0}
+:is(#grid-setup,#grid-master,#grid-channels)[data-hubble-lanes] .row-number{border:0;background:var(--hubble-sheet,#060606);color:var(--hubble-text-field-name,#8f8f8f)}
+:is(#grid-setup,#grid-master,#grid-channels)[data-hubble-lanes] tfoot td{height:var(--hubble-lane-footer-height,28px)}
+:is(#grid-setup,#grid-master,#grid-channels)[data-hubble-lanes] tfoot .row-number{position:sticky;left:0}
+/* The unit's line stays at the left edge while the settings scroll sideways. */
+:is(#grid-setup,#grid-master,#grid-channels) .unit-heading>div{position:sticky;left:34px;display:inline-block}
+:is(#grid-setup,#grid-master,#grid-channels) tbody tr.unit-heading-row{height:var(--hubble-lane-header-height,38px)}
