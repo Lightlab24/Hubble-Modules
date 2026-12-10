@@ -71,7 +71,7 @@ test('a device added after another editor saved is saved, and a send to it reach
   await expect(toast(f)).not.toContainText('another editor');
 
   // The send reads the saved plan, so it finds the device the page added.
-  await sheet.locator('[data-action="toggle-device-group"][data-group="lan"]').click();
+  await sheet.locator('[data-action="toggle-device-group"][data-group="lan"], th[data-device-group-header="lan"] button:is([aria-label^="Expand "], [aria-label^="Collapse "])').click();
   const second = sheet.locator('[data-device-cell="' + LEAF + ':lan2"]');
   await second.fill('10.20.101.213');
   await second.press('Enter');

@@ -26,13 +26,13 @@
 #cyanview-design .cv-divider { flex: none; width: 1px; height: 20px; margin: 0 3px; background: var(--hubble-line-strong, #3b3b3b); }
 #cyanview-design .cv-count-label { color: var(--hubble-text-secondary, #b2b2b2); font-size: var(--hubble-control-text-size, 11px); white-space: nowrap; }
 #cyanview-design .cv-count { min-width: 26px; padding: 2px 7px; border-radius: var(--hubble-radius-control, 7px); background: var(--hubble-raised, #222); color: var(--hubble-text-secondary, #b2b2b2); font-size: var(--hubble-control-text-size, 11px); text-align: center; font-variant-numeric: tabular-nums; }
-#cyanview-design button.cv-main { min-height: var(--hubble-control-height-row, 30px); padding: 0 12px; border: 1px solid var(--hubble-text, #dedede); border-radius: var(--hubble-radius-control, 7px); background: var(--hubble-text, #dedede); color: var(--hubble-sheet, #111); font: 550 var(--hubble-text-size, 13px) var(--hubble-font, system-ui); gap: 6px; white-space: nowrap; }
-#cyanview-design button.cv-main:hover:not(:disabled) { background: var(--hubble-text-strong, #fff); }
-#cyanview-design button.cv-quiet { min-height: var(--hubble-control-height, 26px); padding: 0 9px; border: 1px solid var(--hubble-line-strong, #414141); border-radius: var(--hubble-radius-control, 7px); background: var(--hubble-raised, #222); color: var(--hubble-text, #dedede); font: var(--hubble-control-text-size, 11px) var(--hubble-font, system-ui); gap: 6px; white-space: nowrap; }
-#cyanview-design button.cv-quiet:hover:not(:disabled) { background: var(--hubble-hover, #2e2e2e); }
-#cyanview-design button.cv-quiet.cv-danger { color: var(--hc-red, #e5766a); }
+#cyanview-design button.cv-main:where(.own-buttons *, :not([data-hubble-button])) { min-height: var(--hubble-control-height-row, 30px); padding: 0 12px; border: 1px solid var(--hubble-text, #dedede); border-radius: var(--hubble-radius-control, 7px); background: var(--hubble-text, #dedede); color: var(--hubble-sheet, #111); font: 550 var(--hubble-text-size, 13px) var(--hubble-font, system-ui); gap: 6px; white-space: nowrap; }
+#cyanview-design button.cv-main:hover:not(:disabled):where(.own-buttons *, :not([data-hubble-button])) { background: var(--hubble-text-strong, #fff); }
+#cyanview-design button.cv-quiet:where(.own-buttons *, :not([data-hubble-button])) { min-height: var(--hubble-control-height, 26px); padding: 0 9px; border: 1px solid var(--hubble-line-strong, #414141); border-radius: var(--hubble-radius-control, 7px); background: var(--hubble-raised, #222); color: var(--hubble-text, #dedede); font: var(--hubble-control-text-size, 11px) var(--hubble-font, system-ui); gap: 6px; white-space: nowrap; }
+#cyanview-design button.cv-quiet:hover:not(:disabled):where(.own-buttons *, :not([data-hubble-button])) { background: var(--hubble-hover, #2e2e2e); }
+#cyanview-design button.cv-quiet.cv-danger:where(.own-buttons *, :not([data-hubble-button])) { color: var(--hc-red, #e5766a); }
 #cyanview-design button.cv-quiet .cv-count { padding: 0 6px; min-width: 20px; background: var(--hubble-selected, #2a2b2c); }
-#cyanview-design button:is(.cv-main, .cv-quiet):disabled { opacity: .43; }
+#cyanview-design button:is(.cv-main, .cv-quiet):disabled:where(.own-buttons *, :not([data-hubble-button])) { opacity: .43; }
 #cyanview-design button:is(.cv-main, .cv-quiet) svg { width: 14px; height: 14px; flex: none; }
 #cyanview-design .cv-control-slot { display: inline-flex; align-items: center; min-height: var(--hubble-control-height, 26px); }
 #cyanview-design select.cv-select { min-height: var(--hubble-control-height, 26px); min-width: 150px; }
@@ -77,15 +77,31 @@
 #cyanview-design .cv-panel-grid td.cv-panel-label.cv-has-pill { padding-right: 74px; }
 #cyanview-design .cv-panel-grid td.cv-panel-label .cv-pill { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
 #cyanview-design .cv-panel-grid th .cv-pill { margin-left: 6px; vertical-align: 1px; }
-#cyanview-design .cv-panel-grid td.cv-panel-ro { padding: 0 8px; white-space: nowrap; color: var(--hubble-text, #dedede); }
-#cyanview-design .cv-panel-grid td.cv-panel-offline, #cyanview-design .cv-panel-grid td.cv-panel-offline :is(.hc-cell-input, .cv-panel-level-text) { color: var(--hubble-text-secondary, #b2b2b2); }
-#cyanview-design .cv-panel-grid td.cv-panel-failed { box-shadow: inset 0 -2px 0 var(--hc-red, #e5766a); }
+#cyanview-design .cv-panel-grid td.cv-panel-ro { padding: 0 8px; white-space: nowrap; }
+/* Where Hubble draws the cells' states (data-cv-states on the sheet) the page's own colours for read-only, offline and
+   refused cells stand aside. */
+#cyanview-design .cv-panel-grid td.cv-panel-ro:where(:not([data-cv-states] *)) { color: var(--hubble-text, #dedede); }
+#cyanview-design .cv-panel-grid td.cv-panel-offline:where(:not([data-cv-states] *)), #cyanview-design .cv-panel-grid td.cv-panel-offline:where(:not([data-cv-states] *)) :is(.hc-cell-input, .cv-panel-level-text) { color: var(--hubble-text-secondary, #b2b2b2); }
+#cyanview-design .cv-panel-grid td.cv-panel-failed:where(:not([data-cv-states] *)) { box-shadow: inset 0 -2px 0 var(--hc-red, #e5766a); }
+/* Panel settings as lanes (data-hubble-lanes on the sheet, module-spreadsheet-lanes-v1): Hubble draws each RCP's plane, the
+   gap before it, the row tints, the selection and each lane's header, footer and the headings across. What is left is
+   the page's: no frame around the sheet, no padding in a header, footer or heading cell, and the settings' names, which
+   are not cells of the grid, take their row's tint from Hubble's names. */
+#cyanview-design .cv-panel-sheet:has([data-hubble-lanes]) .hc-sheet { border: 0; border-radius: 0; background: transparent; }
+#cyanview-design [data-hubble-lanes] .cv-panel-grid { margin: 12px; }
+#cyanview-design .hc-controller [data-hubble-lanes] .cv-panel-grid :is(thead th.cv-lane-head, tfoot td.cv-lane-foot, tbody tr.hc-camera-section-row td.cv-lane-heading) { padding: 0; }
+#cyanview-design .hc-controller [data-hubble-lanes] .cv-panel-grid thead th.cv-lane-head { height: var(--hubble-lane-header-height, 38px); }
+#cyanview-design .hc-controller [data-hubble-lanes] .cv-panel-grid tfoot td.cv-lane-foot { height: var(--hubble-lane-footer-height, 28px); }
+#cyanview-design .hc-controller [data-hubble-lanes] .cv-panel-grid tbody tr.hc-camera-section-row td.cv-lane-heading { height: var(--hubble-lane-header-height, 38px); }
+#cyanview-design [data-hubble-lanes] .cv-panel-grid td.cv-lane-heading > .cv-lane-slot { position: sticky; left: 0; display: inline-block; }
+#cyanview-design .hc-controller [data-hubble-lanes] .cv-panel-grid tbody tr:hover > td.cv-panel-label { background-color: var(--hubble-lane-hover, #1b1d1f) !important; }
+#cyanview-design .hc-controller [data-hubble-lanes] .cv-panel-grid tbody tr:has(> [data-hubble-spreadsheet-row='true']) > td.cv-panel-label { background-color: var(--hubble-lane-selected-row, #1b2836) !important; }
 #cyanview-design .cv-panel-grid td.cv-panel-level { position: relative; padding: 0 8px; }
 #cyanview-design .cv-panel-grid td.cv-panel-level > input[data-panel-input] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
 #cyanview-design .cv-panel-grid td.cv-panel-level > input[data-panel-input].hc-cell-editing { opacity: 1; pointer-events: auto; z-index: 2; background: var(--hubble-sheet, #111); padding: 0 8px; }
 #cyanview-design .cv-panel-grid td.cv-panel-has-slider > .cv-panel-level-text { display: none; }
 #cyanview-design .cv-panel-grid .cv-panel-slider { display: block; --slider-thumb-size: 14px; --slider-hit-size: 26px; }
-#cyanview-design .cv-panel-grid td.cv-panel-offline .cv-panel-slider { opacity: .55; }
+#cyanview-design .cv-panel-grid td.cv-panel-offline:where(:not([data-cv-states] *)) .cv-panel-slider { opacity: .55; }
 /* A setting the panel hasn't reported (after a firmware install starts its settings afresh) can still be chosen. */
 #cyanview-design .cv-panel-grid td.cv-panel-unreported .hc-choice-cell { color: var(--hubble-text-secondary, #b2b2b2); font-style: italic; }
 #cyanview-design .cv-empty { position: absolute; inset: 70px 20px auto; max-width: 460px; margin: auto; padding: 28px; border: 1px dashed var(--hubble-line-strong, #414141); border-radius: var(--hubble-radius-surface, 8px); text-align: center; color: var(--hubble-text-secondary, #999); background: var(--hubble-bar, #171717); font-size: var(--hubble-text-size, 13px); }
@@ -172,8 +188,8 @@
 }
 #cyanview-design.cv-guide-page .hc-send-control { display: inline-flex; align-items: center; gap: 8px; color: var(--hubble-text-secondary, #b2b2b2); font-size: var(--hubble-control-text-size, 11px); white-space: nowrap; }
 #cyanview-design.cv-guide-page .hc-module-header select { min-height: var(--hubble-control-height-row, 30px); min-width: 140px; }
-#cyanview-design.cv-guide-page .hc-module-header :is(.hc-button, .cv-setup-tour-toggle) { min-height: var(--hubble-control-height-row, 30px); }
-#cyanview-design.cv-guide-page .cv-prep-options { min-height: var(--hubble-control-height, 26px); padding: 0 5px; }
+#cyanview-design.cv-guide-page .hc-module-header :is(.hc-button, .cv-setup-tour-toggle):where(.own-buttons *, :not([data-hubble-button])) { min-height: var(--hubble-control-height-row, 30px); }
+#cyanview-design.cv-guide-page .cv-prep-options:where(.own-buttons *, :not([data-hubble-button])) { min-height: var(--hubble-control-height, 26px); padding: 0 5px; }
 /* Prep mode's choices: a panel floating under its switch while Prep mode is on, until closed. */
 #cyanview-design.cv-guide-page .hc-setup-band { position: fixed; top: 64px; right: 200px; z-index: 1300; display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 420px; box-sizing: border-box; padding: 14px 16px; border: 1px solid var(--hubble-line-strong, #2e2f30); border-radius: var(--hubble-radius-surface, 8px); background: var(--hubble-raised, #191a1b); box-shadow: var(--hubble-shadow-floating, 0 8px 24px rgb(0 0 0 / 32%)); color: var(--hubble-text, #dedede); font-size: var(--hubble-text-size-small, 12px); line-height: 1.5; }
 #cyanview-design.cv-guide-page .hc-setup-band.cv-band-closed, #cyanview-design.cv-guide-page .hc-setup-band[hidden] { display: none; }
@@ -195,14 +211,17 @@
 #cyanview-design.cv-guide-page .hc-toolbar.cv-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 51px; margin: 0; padding: 9px 16px; background: var(--hubble-bar, #151515); border: 0; border-bottom: 1px solid var(--hubble-line, #292929); border-radius: 0; }
 #cyanview-design.cv-guide-page .hc-toolbar.cv-strip > .hc-toolbar-title { display: none; }
 #cyanview-design.cv-guide-page .hc-toolbar.cv-strip > .hc-right { margin-left: auto; }
-#cyanview-design.cv-guide-page .cv-strip :is(.hc-button, button.hc-danger, .hc-pending-toggle, [data-action="lan-columns"], [data-action="add-lan"], .hc-scan-bar button) { min-height: var(--hubble-control-height, 26px); padding: 0 9px; border: 1px solid var(--hubble-line-strong, #414141); border-radius: var(--hubble-radius-control, 7px); background: var(--hubble-raised, #222); color: var(--hubble-text, #dedede); font: var(--hubble-control-text-size, 11px) var(--hubble-font, system-ui); }
-#cyanview-design.cv-guide-page .cv-strip button.hc-danger { color: var(--hc-red, #e5766a); }
-#cyanview-design.cv-guide-page .cv-strip .hc-primary:not(.hc-pending-quick) { min-height: var(--hubble-control-height, 26px); padding: 0 9px; border: 1px solid var(--hubble-line-strong, #414141); border-radius: var(--hubble-radius-control, 7px); background: var(--hubble-raised, #222); color: var(--hubble-text, #dedede); font: var(--hubble-control-text-size, 11px) var(--hubble-font, system-ui); }
-#cyanview-design.cv-guide-page .cv-strip .hc-pending-quick, #cyanview-design.cv-guide-page .cv-strip [data-action="fw-install"], #cyanview-design.cv-guide-page .cv-strip [data-action="new-project"] { min-height: var(--hubble-control-height-row, 30px); padding: 0 12px; border: 1px solid var(--hubble-text, #dedede); border-radius: var(--hubble-radius-control, 7px); background: var(--hubble-text, #dedede); color: var(--hubble-sheet, #111); font: 550 var(--hubble-text-size, 13px) var(--hubble-font, system-ui); }
+#cyanview-design.cv-guide-page .cv-strip :is(.hc-button, button.hc-danger, .hc-pending-toggle, [data-action="lan-columns"], [data-action="add-lan"], .hc-scan-bar button):where(.own-buttons *, :not([data-hubble-button])) { min-height: var(--hubble-control-height, 26px); padding: 0 9px; border: 1px solid var(--hubble-line-strong, #414141); border-radius: var(--hubble-radius-control, 7px); background: var(--hubble-raised, #222); color: var(--hubble-text, #dedede); font: var(--hubble-control-text-size, 11px) var(--hubble-font, system-ui); }
+#cyanview-design.cv-guide-page .cv-strip button.hc-danger:where(.own-buttons *, :not([data-hubble-button])) { color: var(--hc-red, #e5766a); }
+#cyanview-design.cv-guide-page .cv-strip .hc-primary:not(.hc-pending-quick):where(.own-buttons *, :not([data-hubble-button])) { min-height: var(--hubble-control-height, 26px); padding: 0 9px; border: 1px solid var(--hubble-line-strong, #414141); border-radius: var(--hubble-radius-control, 7px); background: var(--hubble-raised, #222); color: var(--hubble-text, #dedede); font: var(--hubble-control-text-size, 11px) var(--hubble-font, system-ui); }
+#cyanview-design.cv-guide-page .cv-strip .hc-pending-quick:where(.own-buttons *, :not([data-hubble-button])), #cyanview-design.cv-guide-page .cv-strip [data-action="fw-install"]:where(.own-buttons *, :not([data-hubble-button])), #cyanview-design.cv-guide-page .cv-strip [data-action="new-project"]:where(.own-buttons *, :not([data-hubble-button])) { min-height: var(--hubble-control-height-row, 30px); padding: 0 12px; border: 1px solid var(--hubble-text, #dedede); border-radius: var(--hubble-radius-control, 7px); background: var(--hubble-text, #dedede); color: var(--hubble-sheet, #111); font: 550 var(--hubble-text-size, 13px) var(--hubble-font, system-ui); }
 #cyanview-design.cv-guide-page .cv-strip .hc-pending-toggle .hc-pending-dot, #cyanview-design.cv-guide-page .cv-strip .hc-pending-toggle > svg { display: none; }
-#cyanview-design.cv-guide-page .cv-strip .hc-pending-toggle .hc-pending-count { order: 2; min-width: 20px; padding: 0 6px; border-radius: var(--hubble-radius-control, 7px); background: var(--hubble-selected, #2a2b2c); color: var(--hubble-text-secondary, #b2b2b2); text-align: center; }
-#cyanview-design.cv-guide-page .cv-strip .hc-pending-toggle[data-pending="true"] .hc-pending-count { color: var(--hc-amber, #e9b44c); }
-#cyanview-design.cv-guide-page .cv-strip .hc-pending-toggle[aria-expanded="true"] { background: var(--hubble-selected, #2a2b2c); }
+#cyanview-design.cv-guide-page .cv-strip .hc-pending-toggle .hc-pending-count { order: 2; }
+#cyanview-design.cv-guide-page .cv-strip .hc-pending-toggle:where(.own-buttons *, :not([data-hubble-button])) .hc-pending-count { min-width: 20px; padding: 0 6px; border-radius: var(--hubble-radius-control, 7px); background: var(--hubble-selected, #2a2b2c); color: var(--hubble-text-secondary, #b2b2b2); text-align: center; }
+/* In a button Hubble draws, a span after the label is a count and is drawn quieter. These spans are the label itself. */
+#cyanview-design [data-hubble-button] > :is([data-pending-sends-word], [data-pending-quick-label]) { opacity: 1; font-weight: inherit; }
+#cyanview-design.cv-guide-page .cv-strip .hc-pending-toggle[data-pending="true"]:where(.own-buttons *, :not([data-hubble-button])) .hc-pending-count { color: var(--hc-amber, #e9b44c); }
+#cyanview-design.cv-guide-page .cv-strip .hc-pending-toggle[aria-expanded="true"]:where(.own-buttons *, :not([data-hubble-button])) { background: var(--hubble-selected, #2a2b2c); }
 #cyanview-design.cv-guide-page .hc-mode-note, #cyanview-design.cv-guide-page .hc-panel-foot { display: none; }
 #cyanview-design.cv-guide-page .cv-file-name { display: inline-block; width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--hubble-text-secondary, #b2b2b2); font-size: var(--hubble-control-text-size, 11px); }
 #cyanview-design.cv-guide-page [data-role="fw-messages"]:not(:empty) { position: absolute; right: 16px; top: 140px; z-index: 30; width: 360px; padding: 10px 12px; border: 1px solid var(--hubble-line-strong, #2e2f30); border-radius: var(--hubble-radius-surface, 8px); background: var(--hubble-raised, #191a1b); box-shadow: var(--hubble-shadow-floating, 0 8px 24px rgb(0 0 0 / 32%)); }
@@ -234,8 +253,8 @@
 #cyanview-design.cv-guide-page .hc-grid td[data-column^="remi:"] button.hubble-spreadsheet-checkbox::before { content: none; }
 /* Pending sends: a list that floats under the strip when asked for. */
 #cyanview-design.cv-guide-page .hc-pending-sends { background: var(--hubble-raised, #191a1b); border: 1px solid var(--hubble-line-strong, #2e2f30); border-radius: var(--hubble-radius-surface, 8px); box-shadow: var(--hubble-shadow-floating, 0 8px 24px rgb(0 0 0 / 32%)); }
-#cyanview-design.cv-guide-page .hc-pending-sends .hc-pending-actions button { min-height: var(--hubble-control-height, 26px); padding: 0 9px; border: 1px solid var(--hubble-line-strong, #414141); border-radius: var(--hubble-radius-control, 7px); background: var(--hubble-bar, #151515); color: var(--hubble-text, #dedede); font-size: var(--hubble-control-text-size, 11px); }
-#cyanview-design.cv-guide-page .hc-pending-sends .hc-pending-actions button.hc-primary:not(:disabled) { background: var(--hubble-text, #dedede); border-color: var(--hubble-text, #dedede); color: var(--hubble-sheet, #111); }
+#cyanview-design.cv-guide-page .hc-pending-sends .hc-pending-actions button:where(.own-buttons *, :not([data-hubble-button])) { min-height: var(--hubble-control-height, 26px); padding: 0 9px; border: 1px solid var(--hubble-line-strong, #414141); border-radius: var(--hubble-radius-control, 7px); background: var(--hubble-bar, #151515); color: var(--hubble-text, #dedede); font-size: var(--hubble-control-text-size, 11px); }
+#cyanview-design.cv-guide-page .hc-pending-sends .hc-pending-actions button.hc-primary:not(:disabled):where(.own-buttons *, :not([data-hubble-button])) { background: var(--hubble-text, #dedede); border-color: var(--hubble-text, #dedede); color: var(--hubble-sheet, #111); }
 /* Dialogs take Hubble's card. */
 #cyanview-design.cv-guide-page .hc-modal { border: 1px solid var(--hubble-line-strong, #555); border-radius: var(--hubble-radius-surface, 8px); background: var(--hubble-raised, #222); box-shadow: var(--hubble-shadow-floating, 0 12px 32px rgb(0 0 0 / 55%)); }
 #cyanview-design.cv-guide-page .hc-modal-head h3 { font-size: var(--hubble-text-size, 13px); font-weight: 700; color: var(--hubble-text-strong, #f4f4f4); }

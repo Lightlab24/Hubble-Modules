@@ -1,5 +1,5 @@
 /* The header button that starts the setup tour looks pressed while the tour is on. */
-#cyanview-design .cv-setup-tour-toggle[aria-pressed='true'] {
+#cyanview-design .cv-setup-tour-toggle[aria-pressed='true']:where(.own-buttons *, :not([data-hubble-button])) {
   background: var(--hc-selected);
   color: var(--hc-strong);
 }

@@ -50,7 +50,7 @@ test('the camera count adds rows at the end and takes them off the end, and noth
   await expect(setup(f).locator('tbody tr.hc-remove-staged input[data-field="name"]')).toHaveValue('Jib');
   await expect(count(f).locator('input')).toHaveValue('1');
   // Pending sends says so in its button and stays shut.
-  await expect(pendingButton(f)).toHaveText(/^1\s*Pending sends$/);
+  await expect(pendingButton(f)).toHaveText(/^1\s*Not sent$/);
   await expect(quickSend(f)).toHaveText('Send all');
   await expect(quickSend(f)).toHaveAttribute('aria-label', 'Send 1 pending change');
   await expect(f.locator('[data-role="pending-sends"]')).toBeHidden();
@@ -58,7 +58,7 @@ test('the camera count adds rows at the end and takes them off the end, and noth
   await more(f).click();
   await expect(setup(f).locator('tbody tr.hc-remove-staged')).toHaveCount(0);
   await expect(setupRows(f)).toHaveCount(2);
-  await expect(pendingButton(f)).toHaveText(/^0\s*Pending sends$/);
+  await expect(pendingButton(f)).toHaveText(/^0\s*Not sent$/);
   // Send all stays in its place, greyed out, when nothing waits.
   await expect(quickSend(f)).toBeDisabled();
   // A camera cleared with its own eye stays cleared; raising the count makes a new row instead, numbered on

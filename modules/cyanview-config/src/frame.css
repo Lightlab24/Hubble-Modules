@@ -58,3 +58,10 @@ body { overflow: hidden; }
 #cyanview-design .hc-remi-chip button { min-height: 22px; padding: 1px 5px; }
 #cyanview-design .hc-remi-model { display: grid; min-width: 0; line-height: 1.25; }
 #cyanview-design .hc-remi-model > span { overflow: hidden; text-overflow: ellipsis; }
+
+/* Where Hubble draws this page's buttons, lanes and cell states the page is dark, as HubDash is (frontend.ts). */
+:root.cv-dark,
+:root.cv-dark #cyanview-design,
+:root.cv-dark #cyanview-design select {
+  color-scheme: dark;
+}

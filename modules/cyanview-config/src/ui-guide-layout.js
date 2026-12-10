@@ -122,6 +122,7 @@
   const refreshAllButton = () => root.querySelector('[data-action="refresh-all"]');
   function placeRefreshAll() {
     const button = refreshAllButton();
+    dressButtons();
     if (!button) return;
     const panel = [...root.querySelectorAll('.hc-panel')].find(element => !element.hidden);
     const strip = panel && ['hc-devices', 'hc-setup', 'hc-assignment', 'hc-cameras', 'hc-panel-settings', 'hc-firmware'].includes(panel.id) ? panel.querySelector('.cv-strip') : null;
@@ -172,12 +173,27 @@
   };
   const renderCamerasBeforeGuide = renderCameras;
   renderCameras = function(...args) { const drawn = renderCamerasBeforeGuide(...args); refreshGuideMirrors(); return drawn; };
+  // ── Buttons Hubble draws (module-buttons-v1) ─────────────────────────────────────────────────────
+  // The header's and every strip's buttons say their kind, and Hubble's stylesheet draws them as pills: one main action
+  // in a strip (Send all, Install, Start capture), the commands that matter outlined (Refresh all, New project), what
+  // deletes in red, and the rest quiet. The page's earlier button rules apply only under .own-buttons, which
+  // frontend.ts sets on a Hubble that doesn't draw them, so the page looks there as it did. A segment, the zoom box, a
+  // count's stepper and the numbers-used-twice chip are controls of their own and stay as they are.
+  const hubbleButtonKinds = { 'send-all-pending-quick': 'main', 'send-all-pending': 'main', 'fw-install': 'main', 'capture-start': 'main', 'refresh-all': 'other', 'new-project': 'other', 'clear-workspace': 'danger', 'delete-controller': 'danger', 'capture-delete': 'danger' };
+  function dressButtons() {
+    for (const button of root.querySelectorAll(':is(.hc-module-header, .cv-strip, .hc-pending-sends > header, .hc-pending-actions) button:not([data-hubble-button])')) {
+      if (button.closest('.hc-segment, .hc-sheet-zoom, .hc-stepper, .cv-control-slot, .hc-column-menu, [role="dialog"], [role="menu"], table, [class^="hubble-"], [class*=" hubble-"]') || button.matches('.hc-conflict-chip')) continue;
+      button.dataset.hubbleButton = hubbleButtonKinds[button.dataset.action] ?? 'quiet';
+      if (!button.textContent.trim()) button.dataset.iconOnly = 'true';
+    }
+  }
   function initializeGuideLayout() {
     root.querySelector('#cyanview-design .hc-window, .hc-window')?.classList.add('cv-guide');
     root.classList.add('cv-guide-page');
     arrangeHeader();
     arrangeToolbars();
     placeRefreshAll();
+    dressButtons();
     new MutationObserver(placeRefreshAll).observe(root.querySelector('.hc-tabs'), { attributes: true, subtree: true, attributeFilter: ['aria-selected'] });
     root.addEventListener('click', event => {
       if (event.target.closest('[data-action="prep-options"]')) root.querySelector('[data-role="setup-band"]')?.classList.toggle('cv-band-closed');

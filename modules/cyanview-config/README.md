@@ -1,6 +1,30 @@
 # Cyanview configuration module
 
-Version 0.7.0 · module ID `lightlab-cyanview-config` · workspace host module for Hubble 2.0.18 or later with the spreadsheet controls, column groups, layout, and extended editing features.
+Version 0.8.0 · module ID `lightlab-cyanview-config` · workspace host module for Hubble 2.0.18 or later with the spreadsheet controls, column groups, layout, and extended editing features.
+
+From 0.8.0 the page is drawn to Hubble's design for a module page, where Hubble can draw it. Nothing is required: each
+part is checked when the page opens, and on an older Hubble the page looks as it did.
+
+- **Buttons.** The header's and every toolbar's buttons are Hubble's pills (`module-buttons-v1`): Send all, Install and
+  Start capture are the main action of their strip, Refresh all and New project are outlined, what deletes is red, and
+  the rest are quiet. A found device's Add is outlined too.
+- **Devices.** The sheet is one table of joined groups, Device, LAN IP settings, WAN settings and State, with a divider
+  between them (`module-spreadsheet-lanes-v1`). Each group has a header; LAN and WAN fold away from theirs. A line over
+  each kind of device says how many there are and what Defaults makes for them, and a strip under the table counts the
+  devices, how many are offline and what is not sent. What a device reports is read-only, Status is a dot and a word, a
+  changed address carries **Not sent**, or **Waiting** while its device is offline, and an offline device's last known
+  values are dimmed (`module-spreadsheet-cell-states-v1`).
+- **Panel settings.** With RCPs in columns each RCP is a lane of its own, with a gap before it. Its header says its name,
+  serial and whether it is offline; its footer says In sync, or how many changes it has not been sent. The first lane
+  names the settings and counts how many differ. A change carries Not sent or Waiting, an offline RCP's values are dimmed,
+  and a value the panel refused is outlined with the reason under the pointer. With RCPs in rows the sheet stays one
+  table, with the same cell states.
+- **Words.** The button that lists what has not gone to a controller is **Not sent** (it was Pending sends), and the
+  Devices sheet's Sync column says Not sent or Waiting (it said Pending). These two changed on every Hubble. The rest
+  of the page still says Pending sends in its sentences and Pending in the camera sheets' Sync column.
+
+The approved stylesheet (`src/approved-ui.css`) stays as approved. `tools/adapt-ui.mjs` now writes the copy the page loads
+(`src/approved-ui-adapted.css`), in which the approved button and changed-cell rules stand aside for what Hubble draws.
 
 From 0.7.0 the Cyanview lane in Hubble's Button Matrix says what its rows cannot reach (on a Hubble that has host features `module-matrix-summary-v1` and `module-matrix-cell-states-v1`; on an older Hubble the module installs and behaves as it did before). When a controller a row names is offline the
 lane's dot turns amber with "1 controller offline" and the footer names it; when a camera or its RIO is offline the lane

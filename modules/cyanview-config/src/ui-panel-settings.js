@@ -12,6 +12,77 @@
   const panelView = { onlyDiffs: false, layout: 'columns' };
   let panelTabButton = null, panelSection = null, panelControls = null, panelCopySource = null, panelRedrawQueued = false;
   const panelSliders = new Map();
+  // Hubble draws each cell's state where it can (module-spreadsheet-cell-states-v1): what a panel reports about itself
+  // is read-only, Status is a dot and a word, a change the panel does not have yet carries Not sent (Waiting while its
+  // RCP is offline), an offline RCP's last known values are dimmed, and a value the panel refused is outlined. On a
+  // Hubble that cannot, the sheet draws its own marks as before.
+  let panelStatesDrawn = false;
+  const panelOffline = d => d.online === false || panelLive[d.id]?.reachable === false;
+  // ── Lanes ──
+  // With RCPs in columns each RCP is a unit of its own, so Hubble draws each as a lane where it can
+  // (module-spreadsheet-lanes-v1): the settings' names are the first lane, then a lane per RCP with a gap before it, a
+  // header that says the RCP's name, serial and state, and a footer that says what it has not been sent. A heading runs
+  // across the sheet over each section. With RCPs in rows the sheet is one table, as before. The sheet is drawn again
+  // from markup on a change, so each header, footer and heading is mounted once in an element of its own and moved into
+  // the slot the new markup leaves for it.
+  let panelLanesDrawn = false;
+  const panelLaned = () => panelLanesDrawn && panelView.layout === 'columns';
+  const PANEL_LANE_GAP = 12, panelLaneParts = new Map();
+  const panelLaneSlot = key => '<div data-panel-lane-slot="' + esc(key) + '"></div>';
+  const panelGapCell = (tag = 'td') => '<' + tag + ' ' + SPREADSHEET_LANE_ATTRIBUTES.gap + ' aria-hidden="true"></' + tag + '>';
+  const panelLaneMark = place => panelLaned() ? ' ' + SPREADSHEET_LANE_ATTRIBUTES.cell + '="' + spreadsheetLaneCell({ column: 0, columns: 1, ...place }) + '"' : '';
+  const panelSectionNotes = { Panel: 'Read-only, as each panel reports it' };
+  /** One lane, as Hubble draws its header and footer: the settings' names, or one RCP. */
+  function panelLaneGroup(id) {
+    if (id === '__label') {
+      const rows = panelSections().flatMap(section => section.rows), differ = rows.filter(row => row.def && panelDiffers(row.def)).length;
+      return { id, label: 'Setting', columns: [{ id, label: 'Setting' }], expanded: true, collapsedColumnIds: [id], footer: { text: rows.length + (rows.length === 1 ? ' setting' : ' settings'), ...(differ ? { warning: differ + (differ === 1 ? ' differs' : ' differ') } : {}) } };
+    }
+    const d = panelDevice(id), name = d?.name ?? id, offline = !!d && panelOffline(d);
+    const waiting = [...(panelDrafts.get(id)?.values() ?? [])].filter(draft => draft.state !== 'sent').length;
+    const footer = waiting ? { warning: (offline ? 'Offline · ' : '') + waiting + ' not sent' } : { text: offline ? 'Offline' : !panelTopicsOf(id) ? 'Not reported yet' : 'In sync' };
+    return { id, label: name, ...(d?.serial && d.serial !== name ? { subLabel: d.serial } : {}), columns: [{ id, label: name }], expanded: true, collapsedColumnIds: [id], separate: true,
+      status: offline ? { tone: 'off', text: 'Offline' } : d?.online ? { tone: 'healthy' } : { tone: 'off', text: connectionText(d?.online) }, footer };
+  }
+  function mountPanelLanePart(key) {
+    const type = key.slice(0, key.indexOf(':')), id = key.slice(key.indexOf(':') + 1);
+    const part = { slot: document.createElement('div'), controls: null, gone: false };
+    part.slot.className = 'cv-lane-slot';
+    const keep = mounted => { if (part.gone) mounted.dispose(); else { part.controls = mounted; mounted.refresh(); } };
+    if (type === 'heading') void mountSpreadsheetLaneHeading({ root: part.slot, getHeading: () => ({ label: id, ...(panelSectionNotes[id] ? { subLabel: panelSectionNotes[id] } : {}) }), onError: error => toast(error.message) }).then(keep, () => {});
+    else if (type === 'header') {
+      // A lane's header and footer are one control. The footer's slot is placed like the header's.
+      const footer = { slot: document.createElement('div'), controls: null, gone: false };
+      footer.slot.className = 'cv-lane-slot';
+      panelLaneParts.set('footer:' + id, footer);
+      void mountSpreadsheetColumnGroup({ root: part.slot, footer: footer.slot, getGroup: () => panelLaneGroup(id), onChange() { /* A lane of one column has nothing to collapse. */ }, onError: error => toast(error.message) }).then(keep, () => {});
+    }
+    return part;
+  }
+  /** After a draw: the headers, footers and headings go into their slots, and each says what it now holds. */
+  function placePanelLanes(table) {
+    const seen = new Set();
+    for (const place of table.querySelectorAll('[data-panel-lane-slot]')) {
+      const key = place.dataset.panelLaneSlot;
+      const part = panelLaneParts.get(key) ?? mountPanelLanePart(key);
+      panelLaneParts.set(key, part);
+      place.replaceWith(part.slot);
+    }
+    for (const slot of table.querySelectorAll('.cv-lane-slot')) for (const [key, part] of panelLaneParts) if (part.slot === slot) { seen.add(key); if (key.startsWith('header:')) seen.add('footer:' + key.slice(7)); }
+    for (const [key, part] of panelLaneParts) {
+      if (seen.has(key)) part.controls?.refresh();
+      else { part.gone = true; part.controls?.dispose(); part.slot.remove(); panelLaneParts.delete(key); }
+    }
+  }
+  /** The state of one setting's cell on one RCP, for Hubble to draw. */
+  function panelCellState(d, draft) {
+    if (!panelStatesDrawn) return {};
+    const offline = panelOffline(d);
+    if (!draft) return offline ? { stale: { reason: d.name + ' is offline' } } : {};
+    // Sent, and not yet reported back by the panel.
+    if (draft.state === 'sending' || draft.state === 'sent') return { attention: 'Sent. Waiting for the panel to report it' };
+    return { notSent: offline ? { waitingFor: d.name } : true, ...(draft.state === 'failed' ? { invalid: draft.error || 'The panel didn’t take this value' } : {}) };
+  }
   const PANEL_LEVEL_WIDTH = 236, PANEL_LABEL_WIDTH = 300;
   const panelRcps = () => orderedDevices().filter(d => d.kind === 'RCP');
   const panelDevice = id => panelRcps().find(d => d.id === id);
@@ -75,11 +146,12 @@
   }
   // ── The sheet ──
   function panelCellMarkup(row, d, address) {
-    const attributes = ' role="gridcell" data-hubble-row="' + esc(address.rowId) + '" data-hubble-column="' + esc(address.columnId) + '" data-panel-setting="' + esc(row.id) + '" data-panel-device="' + esc(d.id) + '"';
-    const offline = d.online === false || panelLive[d.id]?.reachable === false;
+    const attributes = ' role="gridcell" data-hubble-row="' + esc(address.rowId) + '" data-hubble-column="' + esc(address.columnId) + '" data-panel-setting="' + esc(row.id) + '" data-panel-device="' + esc(d.id) + '"' + panelLaneMark({});
+    const offline = panelOffline(d);
     if (row.status) {
       const text = row.status.text(d);
-      const inner = row.status.status ? '<span class="hc-status ' + (text === 'Online' ? 'hc-online' : text === 'Offline' ? 'hc-offline' : 'hc-unchecked') + '"><span class="hc-dot"></span>' + esc(text) + '</span>' : '<span' + (row.status.copyable ? ' class="hubble-copyable"' : '') + '>' + esc(text) + '</span>';
+      // Where Hubble draws the states, Status holds the word alone and Hubble puts the dot before it.
+      const inner = row.status.status && panelStatesDrawn ? esc(text) : row.status.status ? '<span class="hc-status ' + (text === 'Online' ? 'hc-online' : text === 'Offline' ? 'hc-offline' : 'hc-unchecked') + '"><span class="hc-dot"></span>' + esc(text) + '</span>' : '<span' + (row.status.copyable ? ' class="hubble-copyable"' : '') + '>' + esc(text) + '</span>';
       return '<td class="cv-panel-ro' + (offline ? ' cv-panel-offline' : '') + '" aria-readonly="true"' + attributes + '>' + inner + '</td>';
     }
     const def = row.def, cell = panelValue(def, d.id);
@@ -106,11 +178,24 @@
   const panelHeading = d => '<div class="hc-camera-heading"><strong>' + esc(String(d.number ?? '')) + '</strong><span>' + esc(d.name) + '</span></div>';
   function panelLabelCell(row, frozenLeft = 0) {
     const label = row.status ? row.status.label : row.def.label, differs = row.def && panelDiffers(row.def);
-    return '<td class="hc-camera-frozen hc-camera-setting-label cv-panel-label' + (differs ? ' cv-has-pill' : '') + '" role="rowheader" data-hubble-frozen style="left:' + frozenLeft + 'px;--hubble-frozen-left:' + frozenLeft + 'px"><span class="cv-panel-label-text">' + esc(label) + '</span>' + (differs ? '<span class="cv-pill">Differs</span>' : '') + '</td>';
+    return '<td class="hc-camera-frozen hc-camera-setting-label cv-panel-label' + (differs ? ' cv-has-pill' : '') + '" role="rowheader" data-hubble-frozen' + panelLaneMark({}) + ' style="left:' + frozenLeft + 'px;--hubble-frozen-left:' + frozenLeft + 'px"><span class="cv-panel-label-text">' + esc(label) + '</span>' + (differs ? '<span class="cv-pill">Differs</span>' : '') + '</td>';
   }
   function panelTableMarkup() {
     const rcps = panelRcps(), sections = panelSections();
     if (!rcps.length) return '';
+    if (panelLaned()) {
+      // As lanes: a gap of bare sheet before each RCP, in every row, a header and a footer for each lane, and a heading across the sheet for each section.
+      const span = 1 + rcps.length * 2;
+      let html = '<colgroup><col data-hubble-column="__label" style="width:' + PANEL_LABEL_WIDTH + 'px">' + rcps.map(d => '<col style="width:' + PANEL_LANE_GAP + 'px"><col data-hubble-column="' + esc(d.id) + '" style="width:' + PANEL_LEVEL_WIDTH + 'px">').join('') + '</colgroup>';
+      html += '<thead><tr><th scope="col" class="hc-camera-frozen cv-lane-head" data-setting-header data-hubble-frozen' + panelLaneMark({ top: true }) + ' style="left:0;--hubble-frozen-left:0px">' + panelLaneSlot('header:__label') + '</th>' +
+        rcps.map(d => panelGapCell('th') + '<th scope="col" class="cv-lane-head" data-panel-heading="' + esc(d.id) + '" title="' + esc(d.name) + '"' + panelLaneMark({ top: true }) + '>' + panelLaneSlot('header:' + d.id) + '</th>').join('') + '</tr></thead><tbody>';
+      for (const section of sections) {
+        html += '<tr class="hc-camera-section-row"><td class="cv-lane-heading" role="rowheader" colspan="' + span + '" ' + SPREADSHEET_LANE_ATTRIBUTES.heading + '>' + panelLaneSlot('heading:' + section.label) + '</td></tr>';
+        for (const row of section.rows) html += '<tr data-panel-row="' + esc(row.id) + '">' + panelLabelCell(row) + rcps.map(d => panelGapCell() + panelCellMarkup(row, d, { rowId: row.id, columnId: d.id })).join('') + '</tr>';
+      }
+      return html + '</tbody><tfoot><tr><td class="hc-camera-frozen cv-lane-foot" data-hubble-frozen' + panelLaneMark({ bottom: true }) + ' style="left:0;--hubble-frozen-left:0px">' + panelLaneSlot('footer:__label') + '</td>' +
+        rcps.map(d => panelGapCell() + '<td class="cv-lane-foot"' + panelLaneMark({ bottom: true }) + '>' + panelLaneSlot('footer:' + d.id) + '</td>').join('') + '</tr></tfoot>';
+    }
     if (panelView.layout === 'columns') {
       let html = '<colgroup><col data-hubble-column="__label" style="width:' + PANEL_LABEL_WIDTH + 'px">' + rcps.map(d => '<col data-hubble-column="' + esc(d.id) + '" style="width:' + PANEL_LEVEL_WIDTH + 'px">').join('') + '</colgroup>';
       html += '<thead><tr><th scope="col" class="hc-camera-frozen" data-setting-header data-hubble-frozen style="left:0;--hubble-frozen-left:0px">Setting</th>' + rcps.map(d => '<th scope="col" data-panel-heading="' + esc(d.id) + '" title="' + esc(d.name) + '">' + panelHeading(d) + '</th>').join('') + '</tr></thead><tbody>';
@@ -135,21 +220,25 @@
     const { setting, device: id } = panelAddress(address);
     const d = panelDevice(id), status = panelStatusRows.find(row => row.id === setting);
     if (!d) return null;
-    if (status) return { value: status.text(d), readOnly: true };
-    const def = PANEL_SETTING_BY_ID.get(setting), cell = def && panelValue(def, id);
+    if (status) {
+      const text = status.text(d);
+      if (!panelStatesDrawn) return { value: text, readOnly: true };
+      return status.status ? { value: text, status: { tone: text === 'Online' ? 'healthy' : 'off', text } } : { value: text, readOnly: true, ...panelCellState(d, null) };
+    }
+    const def = PANEL_SETTING_BY_ID.get(setting), cell = def && panelValue(def, id), state = panelCellState(d, cell?.draft ?? null);
     if (def && cell && cell.value === null && panelUnknownEditable(def, cell.topics)) {
       const choices = def.kind === 'bool' ? [{ value: 'TRUE', label: 'On' }, { value: 'FALSE', label: 'Off' }] : panelChoicesFor(def, panelFirmwareFamily(cell.topics.version));
       return { value: '', choices: choices.map(choice => ({ value: choice.value, label: choice.label, ...(choice.group ? { group: choice.group } : {}) })) };
     }
     if (!def || !cell || cell.value === null) return { value: '', readOnly: true };
-    if (def.kind === 'bool') return { kind: 'boolean', value: cell.value === true || cell.value === 'TRUE' ? 'TRUE' : 'FALSE' };
+    if (def.kind === 'bool') return { kind: 'boolean', value: cell.value === true || cell.value === 'TRUE' ? 'TRUE' : 'FALSE', ...state };
     if (def.kind === 'choice') {
       const family = panelFirmwareFamily(cell.topics.version), choices = panelChoicesFor(def, family);
       // A panel on firmware whose button list isn't known shows its codes and can't be changed by name.
-      if (!choices.length) return { value: cell.label, readOnly: true };
-      return { value: String(cell.value), choices: choices.map(choice => ({ value: choice.value, label: choice.label, ...(choice.group ? { group: choice.group } : {}) })) };
+      if (!choices.length) return { value: cell.label, readOnly: true, ...state };
+      return { value: String(cell.value), choices: choices.map(choice => ({ value: choice.value, label: choice.label, ...(choice.group ? { group: choice.group } : {}) })), ...state };
     }
-    return { value: String(cell.label) };
+    return { value: String(cell.label), ...state };
   }
   /** One change to one RCP's setting: staged, or sent at once in Auto send. Back to the panel's own value, it is no longer a change. */
   function stagePanelEdit(id, def, raw) {
@@ -246,13 +335,15 @@
     panelRedrawQueued = false;
     if (moduleBridge?.preview && panelRcps().some(d => !panelLive[d.id])) panelLive = panelPreviewSample();
     const table = panelSection.querySelector('table.cv-panel-grid'), rcps = panelRcps();
+    // Only the sheet with RCPs in columns is drawn as lanes; Hubble reads the mark from the sheet when it paints.
+    panelSection.querySelector('.cv-panel-host').toggleAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, panelLaned());
     const markup = panelTableMarkup();
     if (table.dataset.markup !== markup) {
       // A slider just set is moved into its redrawn cell, which would drop the keyboard: it keeps it, for the arrows and typing.
       const focused = [...panelSliders.values()].find(slider => slider.host.contains(document.activeElement));
       table.innerHTML = markup;
       table.dataset.markup = markup;
-      table.style.width = panelView.layout === 'columns' ? (PANEL_LABEL_WIDTH + PANEL_LEVEL_WIDTH * rcps.length) + 'px' : '';
+      table.style.width = panelView.layout === 'columns' ? (PANEL_LABEL_WIDTH + (PANEL_LEVEL_WIDTH + (panelLaned() ? PANEL_LANE_GAP : 0)) * rcps.length) + 'px' : '';
       mountPanelSliders();
       if (focused?.host.isConnected) focused.host.querySelector('[role="slider"]')?.focus({ preventScroll: true });
     }
@@ -262,6 +353,7 @@
     panelSection.querySelector('[data-role="panel-empty"]').hidden = rcps.length > 0;
     syncPanelCopyButton();
     paintPresetButton();
+    placePanelLanes(table);
     panelControls?.refresh();
   }
   // ── Copying one RCP's settings to the others ──
@@ -405,8 +497,13 @@
   // ── The tab ──
   async function mountPanelGrid() {
     const host = panelSection.querySelector('.cv-panel-host');
+    panelStatesDrawn = await spreadsheetCellStatesSupported().catch(() => false);
+    // The sheet's own marks stand aside (guide-layout.css), and the cells are drawn again without them.
+    panelLanesDrawn = await spreadsheetLanesSupported().catch(() => false);
+    if (panelStatesDrawn) host.dataset.cvStates = 'hubble';
+    if (panelStatesDrawn || panelLanesDrawn) redrawPanelSettings();
     const options = {
-      root: host, viewport: panelSection.querySelector('.cv-work'), extendedEditing: true,
+      root: host, viewport: panelSection.querySelector('.cv-work'), extendedEditing: true, ...(panelStatesDrawn ? { cellStates: true } : {}),
       getRows: panelGridRows,
       getColumns: panelGridColumns,
       getCell: panelGridCell,

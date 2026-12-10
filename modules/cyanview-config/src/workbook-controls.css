@@ -91,10 +91,10 @@
   outline: 1px solid #6aa9ff;
   outline-offset: -1px;
 }
-#cyanview-design .hc-grid[data-camera-device] td[data-hubble-spreadsheet-selected]:not(.hc-changed) {
+#cyanview-design .hc-grid[data-camera-device] td[data-hubble-spreadsheet-selected]:not(.hc-changed):where(:not([data-hubble-lanes] *)) {
   background-image: linear-gradient(rgb(206 206 206 / 12%), rgb(206 206 206 / 12%));
 }
-#cyanview-design .hc-controller .hc-grid[data-camera-device] tbody td.hc-changed {
+#cyanview-design .hc-controller .hc-grid[data-camera-device] tbody td.hc-changed:where(:not([data-cv-states] *)) {
   background-color: var(--hc-pending);
 }
 #cyanview-design .hc-grid[data-camera-device] td.hc-changed::after {
@@ -181,9 +181,9 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 #cyanview-design .hc-pending-toggle { gap: 6px; }
 #cyanview-design .hc-pending-toggle .hc-pending-count { min-width: 0; margin: 0; padding: 0; background: none; color: inherit; font-size: inherit; line-height: inherit; }
 #cyanview-design .hc-pending-toggle .hc-pending-dot { display: none; width: 7px; height: 7px; border-radius: 50%; background: var(--hc-amber); }
-#cyanview-design .hc-pending-toggle[data-pending="true"] { border-color: color-mix(in srgb, var(--hc-amber) 55%, var(--hc-line)); color: var(--hc-amber); }
+#cyanview-design .hc-pending-toggle[data-pending="true"]:where(.own-buttons *, :not([data-hubble-button])) { border-color: color-mix(in srgb, var(--hc-amber) 55%, var(--hc-line)); color: var(--hc-amber); }
 #cyanview-design .hc-pending-toggle[data-pending="true"] .hc-pending-dot { display: inline-block; }
-#cyanview-design .hc-pending-toggle[data-pending="false"] { color: var(--hc-secondary); }
+#cyanview-design .hc-pending-toggle[data-pending="false"]:where(.own-buttons *, :not([data-hubble-button])) { color: var(--hc-secondary); }
 #cyanview-design .hc-pending-toggle .hc-icon { width: 13px; height: 13px; }
 #cyanview-design .hc-pending-quick { font-weight: 600; }
 #cyanview-design .hc-assignment-body { position: relative; display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
@@ -216,9 +216,10 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 #cyanview-design .hc-pending-sends > header { display: contents; }
 #cyanview-design .hc-pending-sends h3 { grid-column: 1; grid-row: 1; margin: 0; padding: 9px 0 8px 12px; font-size: 12px; }
 #cyanview-design .hc-pending-actions { grid-column: 2; grid-row: 1; display: flex; gap: 4px; }
-#cyanview-design .hc-pending-sends > header button { grid-column: 3; grid-row: 1; min-height: 0; margin: 0 6px 0 2px; padding: 3px; border: 0; background: none; }
+#cyanview-design .hc-pending-sends > header button { grid-column: 3; grid-row: 1; margin: 0 6px 0 2px; }
+#cyanview-design .hc-pending-sends > header button:where(.own-buttons *, :not([data-hubble-button])) { min-height: 0; padding: 3px; border: 0; background: none; }
 #cyanview-design .hc-pending-sends > p { display: none; }
-#cyanview-design .hc-pending-sends button { font-size: 11px; padding: 2px 7px; }
+#cyanview-design .hc-pending-sends button:where(.own-buttons *, :not([data-hubble-button])) { font-size: 11px; padding: 2px 7px; }
 #cyanview-design .hc-pending-list { grid-column: 1 / -1; display: flex; flex-direction: column; max-height: calc(min(70vh, 520px) - 40px); overflow: auto; border-top: 1px solid light-dark(#dedede, #3a3a3a); }
 #cyanview-design .hc-pending-list:empty::before { content: 'Nothing is waiting to send.'; padding: 10px 12px; color: var(--hc-secondary); }
 #cyanview-design .hc-pending-camera { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 2px; padding: 5px 6px 1px 12px; border-top: 1px solid light-dark(#ececec, #2e2e2e); }
@@ -246,9 +247,9 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 #cyanview-design .hc-controller .hc-grid[data-device-sheet] thead th { height: 30px; background: var(--hc-matrix-heading); text-align: left; font-weight: 600; }
 #cyanview-design .hc-controller .hc-grid[data-device-sheet] thead tr:first-child th.hc-device-group-head { height: 26px; padding: 0 6px; }
 #cyanview-design .hc-controller .hc-grid[data-device-sheet] tbody td { height: max(36px, calc(var(--hc-sheet-text-size, 13px) * 1.35 + 12px)); }
-#cyanview-design .hc-grid[data-device-sheet] td.hc-changed { background-color: var(--hc-pending); }
+#cyanview-design .hc-grid[data-device-sheet] td.hc-changed:where(:not([data-cv-states] *)) { background-color: var(--hc-pending); }
 #cyanview-design .hc-controller .hc-grid[data-device-sheet] :is(.hc-status, .hc-cell-input, .hc-mono, .hc-muted) { font-size: var(--hc-sheet-text-size, 13px); line-height: 1.35; }
-#cyanview-design .hc-grid[data-device-sheet] tr.hc-device-selected td:not(.hc-changed) { background-image: linear-gradient(rgb(206 206 206 / 10%), rgb(206 206 206 / 10%)); }
+#cyanview-design .hc-grid[data-device-sheet] tr.hc-device-selected td:not(.hc-changed):where(:not([data-hubble-lanes] *)) { background-image: linear-gradient(rgb(206 206 206 / 10%), rgb(206 206 206 / 10%)); }
 #cyanview-design .hc-grid[data-device-sheet] .hc-cell-input { width: 100%; min-width: 0; box-sizing: border-box; text-overflow: ellipsis; }
 #cyanview-design .hc-grid[data-device-sheet] td:has(> .hc-device-waiting) .hc-cell-input { width: calc(100% - 78px); }
 #cyanview-design .hc-grid[data-device-sheet] .hc-device-name { font-weight: 500; }
@@ -327,7 +328,7 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 #cyanview-design .hc-scan-bar .hc-scan-controls { display: flex; align-items: center; gap: 8px; padding: 0; }
 #cyanview-design .hc-scan-bar .hc-field { flex-direction: row; align-items: center; min-width: 0 !important; }
 #cyanview-design .hc-scan-bar .hc-field > span, #cyanview-design .hc-scan-bar .hc-manual { display: none; }
-#cyanview-design .hc-scan-bar [data-action="scan"] { border-color: var(--hc-line); background: var(--hc-surface); color: var(--hc-text); }
+#cyanview-design .hc-scan-bar [data-action="scan"]:where(.own-buttons *, :not([data-hubble-button])) { border-color: var(--hc-line); background: var(--hc-surface); color: var(--hc-text); }
 #cyanview-design .hc-scan-bar .hc-scan-status { flex-direction: row; align-items: center; gap: 8px; min-height: 0; padding: 0; }
 #cyanview-design .hc-scan-bar .hc-scan-status > div:first-child { font-size: 11px; }
 #cyanview-design .hc-scan-bar .hc-progress { width: 90px; }
@@ -336,7 +337,8 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 #cyanview-design .hc-found-count { color: var(--hc-focus); font-size: 12px; }
 #cyanview-design .hc-found-tag { padding: 1px 7px; border: 1px solid color-mix(in srgb, var(--hc-focus) 50%, transparent); border-radius: 999px; color: var(--hc-focus); font-size: 11px; }
 #cyanview-design .hc-grid[data-device-sheet] tr.hc-device-found td { background: color-mix(in srgb, var(--hc-focus-fill) 60%, transparent); }
-#cyanview-design .hc-add-found { padding: 3px 10px; font-size: 11px; font-weight: 600; }
+#cyanview-design .hc-add-found:where(.own-buttons *, :not([data-hubble-button])) { padding: 3px 10px; font-size: 11px; font-weight: 600; }
+#cyanview-design .hc-add-found[data-hubble-button] { font-style: normal; }
 #cyanview-design .hc-grid[data-device-sheet] td[data-device-column="cameras"] { white-space: nowrap; }
 #cyanview-design .hc-device-camera-count { display: inline-block; min-width: 22px; }
 #cyanview-design .hc-clear-cameras { margin-left: 4px; padding: 2px 6px; color: var(--hc-red); font-size: 11px; }
@@ -356,7 +358,8 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 @media (prefers-reduced-motion: reduce) { #cyanview-design .hc-grid[data-camera-device] .hc-row-refresh-button.hc-busy svg { animation: none; } }
 
 /* Camera logins and Saved devices share one pop-up, opened from their buttons. */
-#cyanview-design .hc-list-count { margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--hc-line); font-size: 11px; line-height: 17px; }
+/* In a button Hubble draws, the count is a plain span after the label, which Hubble draws quieter. */
+#cyanview-design .hc-list-count:where(.own-buttons *, :not([data-hubble-button] > *)) { margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--hc-line); font-size: 11px; line-height: 17px; }
 #cyanview-design .hc-list-count[hidden] { display: none; }
 #cyanview-design .hc-saved-devices-button { margin-left: 8px; }
 #cyanview-design .hc-list-popover { position: fixed; z-index: 1290; box-sizing: border-box; display: flex; flex-direction: column; overflow: auto; border: 1px solid light-dark(#c9c9c9, #555); border-radius: 8px; background: light-dark(#fff, #222); box-shadow: 0 10px 28px rgb(0 0 0 / 40%); font-size: 12px; }
@@ -479,7 +482,20 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 /* Devices on Hubble's grid (ui-device-grid.js): a box takes the mouse only while it is typed in, so a click selects its cell. */
 #cyanview-design [data-role="device-sheet"] td[data-hubble-row] :is(input, select)[data-device-cell]:not(.hc-cell-editing) { pointer-events: none; }
 #cyanview-design [data-role="device-sheet"]:focus-visible { outline: none; }
-#cyanview-design [data-role="device-sheet"] td[data-hubble-spreadsheet-selected]:not(.hc-changed) { background-image: linear-gradient(rgb(206 206 206 / 12%), rgb(206 206 206 / 12%)); }
+#cyanview-design [data-role="device-sheet"] td[data-hubble-spreadsheet-selected]:not(.hc-changed):where(:not([data-hubble-lanes] *)) { background-image: linear-gradient(rgb(206 206 206 / 12%), rgb(206 206 206 / 12%)); }
+/* The Devices sheet as lanes (data-hubble-lanes on it, module-spreadsheet-lanes-v1). Hubble draws the plane, the dividers
+   between the groups, the row tints, the selection and each lane's header, footer and headings. What is left is the
+   page's: no frame around the sheet, no padding in a header or footer cell, and column names small and grey. */
+#cyanview-design [data-role="device-sheet"][data-hubble-lanes] .hc-sheet { padding: 12px; border: 0; border-radius: 0; background: transparent; }
+/* The bin beside a name is not a cell of the grid, so the page gives it its row's tint, from Hubble's names. */
+#cyanview-design [data-hubble-lanes] .hc-grid[data-device-sheet] tr:hover > td[data-device-column="remove"] { background-color: var(--hubble-lane-hover, #1b1d1f) !important; }
+#cyanview-design [data-hubble-lanes] .hc-grid[data-device-sheet] tr:has(> [data-hubble-spreadsheet-row='true']) > td[data-device-column="remove"] { background-color: var(--hubble-lane-selected-row, #1b2836) !important; }
+#cyanview-design [data-hubble-lanes] .hc-grid[data-device-sheet] :is(th.cv-lane-head, td.cv-lane-foot) { padding: 0; }
+#cyanview-design .hc-controller [data-hubble-lanes] .hc-grid[data-device-sheet] thead th.cv-lane-head { height: var(--hubble-lane-header-height, 38px); }
+#cyanview-design .hc-controller [data-hubble-lanes] .hc-grid[data-device-sheet] thead tr.cv-lane-names th { height: 26px; color: var(--hubble-text-field-name, #8f8f8f); font-size: 11px; font-weight: 400; }
+#cyanview-design .hc-controller [data-hubble-lanes] .hc-grid[data-device-sheet] tfoot td.cv-lane-foot { height: var(--hubble-lane-footer-height, 28px); }
+#cyanview-design [data-hubble-lanes] .hc-grid[data-device-sheet] tr.hc-device-section td { font-style: normal; }
+#cyanview-design [data-hubble-lanes] .cv-lane-heading-line { display: flex; align-items: center; gap: 4px; height: 100%; }
 /* Defaults' tables on Hubble's grid (ui-defaults-grid.js), the same way. */
 #cyanview-design .hc-defaults-grid td[data-hubble-row] input[data-defaults-field]:not(.hc-cell-editing) { pointer-events: none; }
 #cyanview-design .hc-defaults-grid:focus-visible { outline: none; }

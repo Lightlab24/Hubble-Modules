@@ -483,7 +483,7 @@ test('offline status allows fresh camera sends and holds LAN sends, with plain h
   const device=deviceRows(f);
   await expect(device.locator('[data-device-column="status"]')).toHaveText('Offline');
   await expect(device.locator('[data-device-cell$=":lan1"]')).toHaveValue('10.20.101.200/16');
-  await f.locator('[data-role="device-sheet"] [data-action="toggle-device-group"][data-group="lan"]').click();
+  await f.locator('[data-role="device-sheet"] [data-action="toggle-device-group"][data-group="lan"], [data-role="device-sheet"] th[data-device-group-header="lan"] button:is([aria-label^="Expand "], [aria-label^="Collapse "])').click();
   const second=device.locator('[data-device-cell$=":lan2"]');
   await second.fill('10.20.101.201/16');
   await second.press('Enter');

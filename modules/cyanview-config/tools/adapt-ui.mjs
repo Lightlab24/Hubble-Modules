@@ -171,7 +171,7 @@ export async function buildUiAdapter() {
   const hooks = (await Promise.all(['src/ui-hubble-controls.js','src/ui-firmware.js','src/ui-camera-control.js','src/ui-device-workflows.js','src/ui-camera-grid-layout.js','src/ui-camera-sheets.js','src/ui-camera-sorting.js','src/ui-backend-hooks.js','src/ui-remi-workflows.js','src/ui-lens-axes.js','src/ui-camera-choices.js','src/ui-sheet-history.js','src/ui-camera-workbook.js','src/ui-camera-assignment.js','src/ui-camera-enabled.js','src/ui-camera-priority.js','src/ui-rig.js','src/ui-device-sheet.js','src/ui-setup-mode.js','src/ui-dropdowns.js','src/ui-camera-count.js','src/ui-camera-clear.js','src/ui-text-size.js','src/ui-saved-lists.js','src/ui-defaults.js','src/ui-master.js','src/ui-blank-devices.js','src/ui-prep-assign.js','src/ui-number-conflicts.js','src/ui-device-grid.js','src/ui-device-swap.js','src/ui-sheet-zoom.js','src/ui-defaults-grid.js','src/ui-feedback-defaults.js','src/ui-setup-guide.js','src/ui-plan-follow.js','src/ui-projects.js','src/ui-panel-settings.js','src/ui-panel-presets.js','src/ui-support-capture.js','src/ui-part-window.js','src/ui-guide-layout.js'].map(file=>readFile(path.join(root,file),'utf8')))).join('\n');
   replace("  syncFilter();renderLans();renderCameras();setTab('cameras',false);restore(window.openai?.widgetState);", hooks + "\n  initializeDeviceWorkflow();initializeFirmwareTab();syncFilter();renderLans();renderCameras();setTab('devices',false);restore(window.openai?.widgetState);\n  if(moduleBridge)void initializeBackend();else root.hidden=false;");
   const imports = [
-    "import { createSpreadsheetContextMenu, MODULE_SPREADSHEET_HISTORY_FEATURE, mountSpreadsheetControls, mountSpreadsheetColumnGroup, mountSpreadsheetResize, mountSpreadsheetColumnEditor, mountSpreadsheetViewport, spreadsheetColumnSectionsSupported } from '@hubble/module-sdk/spreadsheet-controls';",
+    "import { createSpreadsheetContextMenu, MODULE_SPREADSHEET_HISTORY_FEATURE, mountSpreadsheetControls, mountSpreadsheetColumnGroup, mountSpreadsheetResize, mountSpreadsheetColumnEditor, mountSpreadsheetViewport, spreadsheetColumnSectionsSupported, spreadsheetCellStatesSupported, spreadsheetLanesSupported, spreadsheetLaneCell, mountSpreadsheetLaneHeading, SPREADSHEET_LANE_ATTRIBUTES } from '@hubble/module-sdk/spreadsheet-controls';",
     "import { columnSectionItems, sectionItemId, withSectionVisibility, withShownWhenCollapsed } from './column-sections-model.js';",
     "import { cameraChoiceKey } from './choice-context.js';",
     "import { cyanviewCameraModels } from './camera-models.js';",
@@ -187,4 +187,29 @@ export async function buildUiAdapter() {
     "import { stopReasonText as captureStopReasonText } from './support-capture/protocol.js';",
   ].join('\n');
   await writeFile(path.join(root, 'src/ui-controller.js'), imports + '\n' + source);
+  // The approved stylesheet stays as approved as well (test/backend.test.ts checks it), so what must change in it is
+  // changed here, in the copy the page loads (src/approved-ui-adapted.css). Its rules that draw a button stand aside for
+  // a button Hubble draws (data-hubble-button, module-buttons-v1): each applies under .own-buttons, which frontend.ts sets
+  // on a Hubble that doesn't draw them, or to a button that says no kind. Its mark for a changed cell stands aside on a
+  // sheet whose cell states Hubble draws (data-cv-states, module-spreadsheet-cell-states-v1). :where() keeps each rule's
+  // earlier weight, so every later rule that overrides one of these still does.
+  let css = await readFile(path.join(root, 'src/approved-ui.css'), 'utf8');
+  const restyle = (before, after) => {
+    if (css.split(before).length !== 2) throw new Error('Approved stylesheet adapter no longer matches: ' + before.slice(0, 70));
+    css = css.replace(before, after);
+  };
+  const own = ':where(.own-buttons *, :not([data-hubble-button]))', ownStates = ':where(:not([data-cv-states] *))';
+  restyle('#cyanview-design :is(button, input, select) { font: inherit; color: inherit; }', '#cyanview-design :is(button' + own + ', input, select) { font: inherit; color: inherit; }');
+  restyle('#cyanview-design button { display: inline-flex;', '#cyanview-design button' + own + ' { display: inline-flex;');
+  restyle('#cyanview-design button:hover:not(:disabled) { background: var(--hc-hover); }', '#cyanview-design button:hover:not(:disabled)' + own + ' { background: var(--hc-hover); }');
+  restyle('#cyanview-design button:disabled { opacity: .43; cursor: default; }', '#cyanview-design button:disabled' + own + ' { opacity: .43; cursor: default; }');
+  restyle('#cyanview-design .hc-button { background', '#cyanview-design .hc-button' + own + ' { background');
+  restyle('#cyanview-design .hc-primary { background', '#cyanview-design .hc-primary' + own + ' { background');
+  restyle('#cyanview-design .hc-primary:hover:not(:disabled) { background', '#cyanview-design .hc-primary:hover:not(:disabled)' + own + ' { background');
+  restyle('#cyanview-design .hc-danger { color: var(--hc-red); }', '#cyanview-design .hc-danger' + own + ' { color: var(--hc-red); }');
+  restyle('#cyanview-design .hc-controller-tools button { font-size: 11px; padding: 4px 6px; }', '#cyanview-design .hc-controller-tools button' + own + ' { font-size: 11px; padding: 4px 6px; }');
+  restyle('  #cyanview-design .hc-module-header button { font-size: 11px; padding: 5px; }', '  #cyanview-design .hc-module-header button' + own + ' { font-size: 11px; padding: 5px; }');
+  restyle('#cyanview-design .hc-grid td.hc-changed { background: var(--hc-pending); position: relative; }', '#cyanview-design .hc-grid td.hc-changed' + ownStates + ' { background: var(--hc-pending); position: relative; }');
+  restyle("#cyanview-design .hc-grid td.hc-changed::after { content: '';", "#cyanview-design .hc-grid td.hc-changed" + ownStates + "::after { content: '';");
+  await writeFile(path.join(root, 'src/approved-ui-adapted.css'), '/* Written by tools/adapt-ui.mjs from approved-ui.css, which stays as approved. Change that file or the adapter, not this one. */\n' + css);
 }

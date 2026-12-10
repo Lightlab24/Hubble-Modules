@@ -10,7 +10,8 @@ const rows = (f: FrameLocator) => sheet(f).locator('tr[data-device-row]');
 const row = (f: FrameLocator, id: string) => sheet(f).locator('tr[data-device-row="' + id + '"]');
 const column = (f: FrameLocator, id: string, name: string) => row(f, id).locator('[data-device-column="' + name + '"]');
 const cell = (f: FrameLocator, id: string, field: string) => sheet(f).locator('[data-device-cell="' + id + ':' + field + '"]');
-const group = (f: FrameLocator, name: string) => sheet(f).locator('thead [data-action="toggle-device-group"][data-group="' + name + '"]');
+// A group's fold: the page's own button, or the box in the lane header Hubble draws (0.8.0).
+const group = (f: FrameLocator, name: string) => sheet(f).locator('thead [data-action="toggle-device-group"][data-group="' + name + '"], thead th[data-device-group-header="' + name + '"] button:is([aria-label^="Expand "], [aria-label^="Collapse "])');
 const panel = (f: FrameLocator) => f.locator('[data-role="pending-sends"]');
 const toast = (f: FrameLocator) => f.locator('[data-role="toast"]');
 const head = (f: FrameLocator) => sheet(f).locator('thead').innerText();

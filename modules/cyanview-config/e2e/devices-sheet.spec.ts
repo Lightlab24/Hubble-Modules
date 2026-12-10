@@ -15,7 +15,8 @@ const keyboardAt = (f: FrameLocator) => f.locator('body').evaluate(() => {
   const cell = active?.matches('[data-role="device-sheet"]') ? active.querySelector<HTMLElement>('td[data-hubble-spreadsheet-active="true"]') : null;
   return cell ? cell.dataset.hubbleRow + ':' + cell.dataset.hubbleColumn : active?.tagName;
 });
-const group = (f: FrameLocator, name: string) => sheet(f).locator('[data-action="toggle-device-group"][data-group="' + name + '"]');
+// A group's fold: the page's own button, or the box in the lane header Hubble draws (0.8.0), which has the same name and state.
+const group = (f: FrameLocator, name: string) => sheet(f).locator('[data-action="toggle-device-group"][data-group="' + name + '"], th[data-device-group-header="' + name + '"] button:is([aria-label^="Expand "], [aria-label^="Collapse "])');
 const panel = (f: FrameLocator) => f.locator('[data-role="pending-sends"]');
 const RIO = 'CY-RIO-1-10', MASTER = 'CY-RCP-1-20', LEAF = 'CY-RCP-1-30';
 type Device = { config: { Camera: Record<string, Record<string, any>>; IP: Record<string, Record<string, any>> }; actions: Record<string, any>[] };
@@ -125,7 +126,7 @@ test('an address typed into LAN IP 2 waits in Pending sends, can be cancelled, a
   // The mask comes from the address it sits beside.
   await expect(cell(f, MASTER, 'lan2')).toHaveValue('10.20.101.212/16');
   await expect(row(f, MASTER).locator('[data-device-column="lan2"]')).toHaveClass(/hc-changed/);
-  await expect(row(f, MASTER).locator('[data-device-column="sync"]')).toHaveText('Pending');
+  await expect(row(f, MASTER).locator('[data-device-column="sync"]')).toHaveText('Not sent');
   await showPending(f);
   const line = panel(f).locator('[data-pending-lan-line]');
   await expect(line).toContainText('LAN IP 2');

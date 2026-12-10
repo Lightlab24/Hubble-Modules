@@ -1,4 +1,4 @@
-import { createSpreadsheetContextMenu, MODULE_SPREADSHEET_HISTORY_FEATURE, mountSpreadsheetControls, mountSpreadsheetColumnGroup, mountSpreadsheetResize, mountSpreadsheetColumnEditor, mountSpreadsheetViewport, spreadsheetColumnSectionsSupported } from '@hubble/module-sdk/spreadsheet-controls';
+import { createSpreadsheetContextMenu, MODULE_SPREADSHEET_HISTORY_FEATURE, mountSpreadsheetControls, mountSpreadsheetColumnGroup, mountSpreadsheetResize, mountSpreadsheetColumnEditor, mountSpreadsheetViewport, spreadsheetColumnSectionsSupported, spreadsheetCellStatesSupported, spreadsheetLanesSupported, spreadsheetLaneCell, mountSpreadsheetLaneHeading, SPREADSHEET_LANE_ATTRIBUTES } from '@hubble/module-sdk/spreadsheet-controls';
 import { columnSectionItems, sectionItemId, withSectionVisibility, withShownWhenCollapsed } from './column-sections-model.js';
 import { cameraChoiceKey } from './choice-context.js';
 import { cyanviewCameraModels } from './camera-models.js';
@@ -3072,16 +3072,16 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     cameraPanel.querySelector('.hc-toolbar').insertAdjacentHTML('beforeend', viewSwitch + toggle);
     Object.assign(pendingAside, { className: 'hc-pending-sends', id: 'hc-pending-sends', hidden: true });
     pendingAside.dataset.role = 'pending-sends';
-    pendingAside.setAttribute('aria-label', 'Pending sends');
+    pendingAside.setAttribute('aria-label', 'Not sent');
     pendingAside.innerHTML =
-      '<header><h3>Pending sends</h3><button type="button" data-action="toggle-pending-sends" aria-label="Close pending sends">' + icon('x') + '</button></header>' +
+      '<header><h3>Not sent</h3><button type="button" data-action="toggle-pending-sends" aria-label="Close Not sent">' + icon('x') + '</button></header>' +
       '<p data-role="pending-sends-summary"></p>' +
       '<div class="hc-pending-actions"><button type="button" class="hc-primary" data-action="send-all-pending">Send all</button><button type="button" data-action="cancel-all-pending">Cancel all</button></div>' +
       '<div class="hc-pending-list" data-role="pending-sends-list"></div>';
     body.append(pendingAside);
   })();
   function pendingSendsToggle() {
-    return '<button class="hc-button hc-pending-toggle" data-action="toggle-pending-sends" data-pending="false" aria-expanded="false" aria-controls="hc-pending-sends" aria-label="Pending sends"><span class="hc-pending-dot" aria-hidden="true"></span><span class="hc-pending-count" data-pending-sends-count hidden>0</span><span data-pending-sends-word>All sent</span>' + icon('chevron-down') + '</button>' +
+    return '<button class="hc-button hc-pending-toggle" data-action="toggle-pending-sends" data-pending="false" aria-expanded="false" aria-controls="hc-pending-sends" aria-label="Not sent"><span class="hc-pending-dot" aria-hidden="true"></span><span class="hc-pending-count" data-pending-sends-count hidden>0</span><span data-pending-sends-word>All sent</span>' + icon('chevron-down') + '</button>' +
       '<button class="hc-primary hc-pending-quick" data-action="send-all-pending-quick" hidden>' + icon('send') + '<span data-pending-quick-label>Send</span></button>';
   }
   function placePendingSends() {
@@ -3900,11 +3900,11 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   function paintPendingSends() {
     scheduleSetupGuide();
     const { rows, groups, networks, extras, total, ready: readyCount } = pendingSendCounts();
-    // The page's guide (Dec 3, 2026): the button always reads Pending sends with its count, even at 0, and Send all
+    // The page's guide (Dec 3, 2026): the button always reads Not sent with its count, even at 0, and Send all
     // keeps its label and place, greyed out when nothing can go, so neither moves what is beside it.
     for (const count of root.querySelectorAll('[data-pending-sends-count]')) { count.textContent = total; count.hidden = false; }
-    for (const word of root.querySelectorAll('[data-pending-sends-word]')) word.textContent = 'Pending sends';
-    for (const toggle of root.querySelectorAll('.hc-toolbar [data-action="toggle-pending-sends"]')) { toggle.dataset.pending = String(total > 0); toggle.setAttribute('aria-expanded', String(pendingSendsOpen)); }
+    for (const word of root.querySelectorAll('[data-pending-sends-word]')) word.textContent = 'Not sent';
+    for (const toggle of root.querySelectorAll('.hc-toolbar [data-action="toggle-pending-sends"]')) { toggle.dataset.pending = String(total > 0); toggle.setAttribute('aria-expanded', String(pendingSendsOpen)); toggle.dataset.state = pendingSendsOpen ? 'open' : 'closed'; }
     const cameraRows = assignmentRows();
     const foot = total + ' pending · ' + cameraRows.filter(camera => camera.online === false).length + ' cameras offline' + uncheckedCount(cameraRows, ' · ');
     $('assignment-foot').textContent = foot;
@@ -3923,7 +3923,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     placePendingSends();
     pendingAside.hidden = !pendingSendsOpen || !['devices', 'setup', 'cameras', 'assignment', 'panel'].includes(tab);
     if (pendingAside.hidden) { paintedPending = null; return; }
-    pendingAside.querySelector('h3').textContent = total ? total + ' pending' : 'Pending sends';
+    pendingAside.querySelector('h3').textContent = total ? total + ' not sent' : 'Not sent';
     const markup = remiJobs.map(remiJobMarkup).join('') + networks.map(lanGroupMarkup).join('') + extras.map(item => item.kind.markup(item.group)).join('') + rows.map(pendingGroupMarkup).join('') + groups.map(remiGroupMarkup).join('');
     if (markup !== paintedPending) { $('pending-sends-list').innerHTML = markup; paintedPending = markup; }
     $('pending-sends-summary').textContent = !total ? (sendsRunning ? 'Sending…' : 'Nothing is waiting to send.') : total + (groups.length + networks.length + remiJobs.length + extras.length ? (total === 1 ? ' item. ' : ' items. ') : total === 1 ? ' change on ' : ' changes on ') + (groups.length + networks.length + remiJobs.length ? '' : rows.length + (rows.length === 1 ? ' camera. ' : ' cameras. ')) + (ui.sendMode === 'Auto send' ? 'New edits send as you make them. Deletes, moves and Master RCP changes stay here until you press Send.' : 'Nothing goes to a controller until you press Send.');
@@ -4765,10 +4765,16 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (rows.some(row => row.jobs > 0)) return 'Sending';
     const failed = rows.find(row => row.pending && !['Pending', 'In sync', 'Verified', 'Sending', 'Verifying'].includes(row.result));
     if (failed) return failed.result;
-    return rows.some(row => row.pending) ? 'Pending' : d.online ? 'In sync' : '—';
+    // A change the device does not have yet is Not sent, and Waiting while the device itself is the reason.
+    return rows.some(row => row.pending) ? (d.online === false ? 'Waiting' : 'Not sent') : d.online ? 'In sync' : '—';
   }
   // Setup mode says how its clear is going here instead.
-  function deviceSyncMarkup(d) { return resultMark(deviceSyncText(d)); }
+  function deviceSyncMarkup(d) {
+    const text = deviceSyncText(d);
+    if (text === 'Not sent') return '<span class="hc-status hc-pending-text">Not sent</span>';
+    if (text === 'Waiting') return '<span class="hc-status hc-pending-text" title="' + esc('Not sent. Waiting for ' + d.name) + '">Waiting</span>';
+    return resultMark(text);
+  }
   const deviceCameraCount = d => cameras.filter(camera => camera.device === d.id).length;
   function deviceSortValue(d, field) {
     const net = deviceNetwork(d);
@@ -4792,17 +4798,34 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   }
 
   function deviceSheetColumns() {
-    const group = name => (deviceGroups[name][deviceSheet[name + 'Open'] ? 'open' : 'closed']).map(([id, label, width]) => ({ id, label, width, group: name }));
+    // As lanes, the folded WAN column is wide enough for its header's name beside the count of what it hides. Where
+    // Hubble draws the Not sent tag, an address column has room for the address beside it.
+    const widthOf = (id, width) => deviceLanesDrawn && id === 'wan' ? 176 : deviceStatesDrawn && (lanIndex(id) >= 0 || id === 'wanIp') ? Math.max(width, 200) : width;
+    const group = name => (deviceGroups[name][deviceSheet[name + 'Open'] ? 'open' : 'closed']).map(([id, label, width]) => ({ id, label, width: widthOf(id, width), group: name }));
     const plain = list => list.map(([id, label, width]) => ({ id, label, width }));
     return [...plain([['row', '#', 44], ['name', 'Name', 170], ['remove', '', 40], ['type', 'Type', 82], ['serial', 'Serial', 172], ['status', 'Status', 104], ['base', 'Base IP', 130]]),
       ...group('lan'), ...group('wan'), ...plain([['connected', 'Connected on', 116], ['cameras', 'Cameras', 128], ['sync', 'Sync', 96]])];
   }
+  // As lanes (ui-device-grid.js) the sheet is one table of joined groups: the columns that name a device, its LAN
+  // addresses, its WAN, and what it reports. Each group has a header and a footer that Hubble draws.
+  const deviceLaneOf = column => column.group ?? (['connected', 'cameras', 'sync'].includes(column.id) ? 'state' : 'device');
+  function deviceLanes(columns) {
+    const lanes = [];
+    for (const column of columns) { const id = deviceLaneOf(column); if (lanes.at(-1)?.id !== id) lanes.push({ id, columns: [] }); lanes.at(-1).columns.push(column); }
+    return lanes;
+  }
+  /** An empty place in the markup that a lane's header, footer or heading is moved into once the sheet is drawn. */
+  const deviceLaneSlot = key => '<div data-device-lane-slot="' + esc(key) + '"></div>';
   function deviceSheetHeader(columns) {
     const sortHead = column => {
       if (!deviceSortable.has(column.id)) return esc(column.label);
       const active = deviceSheet.sort?.field === column.id;
       return '<button type="button" class="hc-sort-heading" data-device-sort="' + column.id + '" aria-label="Sort by ' + esc(column.label) + '">' + esc(column.label) + (active ? '<span aria-hidden="true">' + (deviceSheet.sort.direction === 'asc' ? '↑' : '↓') + '</span>' : '') + '</button>';
     };
+    // As lanes, each group's header is Hubble's, and every column's name sits in the row under it.
+    if (deviceLanesDrawn) return '<colgroup>' + columns.map(column => '<col style="width:' + column.width + 'px">').join('') + '</colgroup><thead><tr class="cv-lane-heads">' +
+      deviceLanes(columns).map(lane => '<th scope="colgroup" class="cv-lane-head" data-device-group-header="' + lane.id + '" colspan="' + lane.columns.length + '">' + deviceLaneSlot('header:' + lane.id) + '</th>').join('') +
+      '</tr><tr class="cv-lane-names">' + columns.map(column => '<th scope="col" data-device-header="' + column.id + '">' + sortHead(column) + '</th>').join('') + '</tr></thead>';
     const top = [], fields = [];
     for (const [index, column] of columns.entries()) {
       // Each heading names its column, as the camera sheets' do, so the setup tour finds it whatever it says.
@@ -4822,13 +4845,15 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     // Every cell but the remove button's is a cell of Hubble's grid, which selects, fills, pastes and undoes (ui-device-grid.js).
     const gridCell = column.id === 'remove' ? '' : ' data-hubble-row="' + id + '" data-hubble-column="' + esc(column.id) + '"';
     const cell = (content, changed = false, extra = '') => '<td data-device-column="' + column.id + '"' + gridCell + (changed || held(column.id) !== undefined ? ' class="hc-changed"' : '') + extra + '>' + content + '</td>';
-    const waiting = rows => { const count = rows.filter(row => row?.pending).length; return count ? '<span class="hc-device-waiting">+' + count + ' pending</span>' : ''; };
-    const quiet = text => '<span class="hc-muted">' + esc(text) + '</span>';
+    // Where Hubble draws the cells' states (ui-device-grid.js) the cell holds the value alone: Hubble adds the Not sent
+    // tag, the read-only colour and the status dot. Elsewhere the page draws its own, as it did.
+    const waiting = rows => { const count = rows.filter(row => row?.pending).length; return count && !deviceStatesDrawn ? '<span class="hc-device-waiting">+' + count + ' not sent</span>' : ''; };
+    const quiet = text => deviceStatesDrawn ? esc(text) : '<span class="hc-muted">' + esc(text) + '</span>';
     // Folded away, the one LAN column says how many more addresses the device has, and opens the rest.
     const more = rows => {
       if (!rows.length) return '';
       // The note keeps one width whatever it counts, so the address beside it never moves.
-      const pending = rows.filter(row => row.pending).length, list = rows.map(row => lanRemoving(row) ? (row.current || 'Blank entry') + ' (to be removed)' : (row.planned || row.current || 'Blank entry') + (row.pending ? ' (pending)' : '')).join(', ');
+      const pending = rows.filter(row => row.pending).length, list = rows.map(row => lanRemoving(row) ? (row.current || 'Blank entry') + ' (to be removed)' : (row.planned || row.current || 'Blank entry') + (row.pending ? ' (not sent)' : '')).join(', ');
       return '<button type="button" class="hc-device-waiting hc-device-more" tabindex="-1" data-action="show-device-addresses" data-pending="' + (pending > 0) + '" aria-label="' + esc('Show all LAN addresses of ' + d.name + ': ' + list) + '" title="' + esc(list) + '">+' + rows.length + ' more</button>';
     };
     // One LAN address. A blank entry can't hold an address, so it shows as what it is, with a way to remove it.
@@ -4848,15 +4873,15 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       // The project's Master RCP says so on its row. The mark is not part of the name and never takes a click.
       case 'name': return cell('<input class="hc-cell-input hc-device-name" data-device-cell="' + id + ':name" value="' + esc(d.name) + '" aria-label="Device name for ' + esc(d.serial) + '" maxlength="160">' + (isMasterController(d.id) ? '<span class="hc-master-mark" data-master-mark>Master</span>' : ''));
       case 'type': return cell(quiet(d.kind));
-      case 'serial': return cell('<span class="hc-mono hc-muted">' + esc(d.serial) + '</span>');
-      case 'status': return cell(status(d.online), false, ' data-device-status="' + id + '"');
+      case 'serial': return cell('<span class="hc-mono' + (deviceStatesDrawn ? '' : ' hc-muted') + '">' + esc(d.serial) + '</span>');
+      case 'status': return cell(deviceStatusMarkup(d), false, ' data-device-status="' + id + '"');
       case 'base': return cell(pageLink(d.base, d.name));
       // Folded away, the WAN shows what it will be once sent.
       case 'wan': return cell(net.wan ? (net.wan.dhcp ? esc('DHCP') : !net.wan.planned ? quiet('Static') : plainAddress(net.wan.planned).startsWith('10.192.') ? '<span class="hc-mono hc-setup-inside" title="This WAN is inside 10.192, the factory network the base addresses use">' + esc(net.wan.planned) + '</span>' : esc(net.wan.planned)) + waiting([net.wan]) : quiet('—'), !!net.wan?.pending);
       case 'wanMode': return cell(net.wan ? '<select class="hc-cell-input" data-device-cell="' + id + ':wanMode" aria-label="' + esc('WAN mode for ' + d.name) + '"' + (busy ? ' disabled' : '') + '>' + options(['DHCP', 'Static'], held('wanMode') ?? (net.wan.dhcp ? 'DHCP' : 'Static')) + '</select>' : quiet('—'), !!net.wan?.dirty.has('dhcp'));
       case 'wanIp': return cell(net.wan ? input('wanIp', net.wan.dhcp ? '' : net.wan.planned, 'WAN IP', busy || net.wan.dhcp) + pageOpener(net.wan, d.name) : '', !!net.wan && !net.wan.dhcp && net.wan.dirty.has('planned'));
       case 'gateway': case 'dns1': case 'dns2': return cell(net.wan ? input(column.id, net.wan[column.id], column.label, busy || net.wan.dhcp) : '', !!net.wan?.dirty.has(column.id));
-      case 'connected': return cell(quiet(deviceConnectedOn(d)), false, ' data-device-connected="' + id + '"');
+      case 'connected': return cell(deviceConnectedMarkup(d), false, ' data-device-connected="' + id + '"');
       case 'cameras': return cell(deviceCamerasMarkup(d), false, ' data-device-cameras="' + id + '"');
       case 'sync': return cell(deviceSyncMarkup(d), false, ' data-device-sync="' + id + '"');
       default:
@@ -4864,6 +4889,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
         return cell('<button type="button" class="hc-row-remove-button" data-action="remove-device" data-id="' + id + '" aria-label="Remove ' + esc(d.name) + ' from this list" title="Remove ' + esc(d.name) + ' from this list. Nothing is deleted on the device."' + (busy ? ' disabled' : '') + '>' + icon('trash-2') + '</button>');
     }
   }
+  // The Status cell: the page's dot and word, or the word alone where Hubble draws the dot before it.
+  const deviceStatusMarkup = d => deviceStatesDrawn ? esc(connectionText(d.online)) : status(d.online);
+  const deviceConnectedMarkup = d => deviceStatesDrawn ? esc(deviceConnectedOn(d)) : '<span class="hc-muted">' + esc(deviceConnectedOn(d)) + '</span>';
   // Clearing a controller's cameras starts from its own row, after a confirmation.
   function deviceCamerasMarkup(d) {
     const count = deviceCameraCount(d);
@@ -4907,8 +4935,10 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       const real = list.filter(d => kindOf(d) === kind).map(d => ({ d, number: deviceNumber(d.number) ?? highestNumber + 1 }));
       const waiting = blanks.filter(blank => blank.kind === kind).sort((a, b) => a.number - b.number).map(blank => ({ blank, number: blank.number }));
       const members = byNumber ? [...real, ...waiting].sort((a, b) => (down ? b.number - a.number : a.number - b.number)) : [...real, ...waiting];
-      return '<tr class="hc-device-section" data-device-section="' + esc(kind) + '"><td colspan="' + columns.length + '"><span class="hc-device-section-name">' + esc(kindPlural[kind] ?? kind) + '</span><span class="hc-device-section-count">' + members.length + '</span>' +
-        '<span class="hc-device-section-note">' + esc(deviceSectionNote(kind)) + '</span><button type="button" class="hc-ip-link hc-device-section-link" data-action="open-defaults">Defaults</button></td></tr>' +
+      // As lanes, the line over each kind's rows is a heading Hubble draws, with the way to Defaults after it.
+      return (deviceLanesDrawn ? '<tr class="hc-device-section" data-device-section="' + esc(kind) + '" data-device-section-count="' + members.length + '"><td colspan="' + columns.length + '" data-hubble-lane-heading><div class="cv-lane-heading-line">' + deviceLaneSlot('heading:' + kind) + '<button type="button" class="hc-ip-link hc-device-section-link" data-action="open-defaults">Defaults</button></div></td></tr>'
+        : '<tr class="hc-device-section" data-device-section="' + esc(kind) + '"><td colspan="' + columns.length + '"><span class="hc-device-section-name">' + esc(kindPlural[kind] ?? kind) + '</span><span class="hc-device-section-count">' + members.length + '</span>' +
+        '<span class="hc-device-section-note">' + esc(deviceSectionNote(kind)) + '</span><button type="button" class="hc-ip-link hc-device-section-link" data-action="open-defaults">Defaults</button></td></tr>') +
         members.map(({ d, blank }) => blank ? blankDeviceRow(blank, columns) : '<tr data-device-row="' + esc(d.id) + '"' + (d.id === selectedDeviceId ? ' class="hc-device-selected"' : '') + '>' + columns.map(column => deviceCell(d, column)).join('') + '</tr>').join('');
     }).join('');
     const span = columns.length - 7;
@@ -4916,9 +4946,12 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     // A saved device shows here only once it answers, to be added. Until then it stays in Saved devices, which
     // says how its check went (Nov 21, 2026).
     const saved = savedSearchRows().filter(row => row.candidate), savedSerials = new Set(saved.map(row => savedKey(row.item.serial)));
-    const foundRows = saved.map(row => savedSearchRowMarkup(row, span)).join('') + found.filter(candidate => !savedSerials.has(savedKey(candidate.serial))).map(candidate => '<tr class="hc-device-found" data-device-found="' + esc(candidate.id) + '"><td><span class="hc-muted">+</span></td><td>' + esc(candidate.name || candidate.serial) + '</td><td></td><td><span class="hc-muted">' + esc(candidate.kind || '') + '</span></td><td><span class="hc-mono hc-muted">' + esc(candidate.serial) + '</span></td><td><span class="hc-found-tag">Found</span></td><td>' + pageLink(candidate.base || candidate.address, candidate.name || candidate.serial) + '</td><td colspan="' + span + '" data-device-keep="found"><button type="button" class="hc-primary hc-add-found" data-action="add-found-device" data-id="' + esc(candidate.id) + '" aria-label="Add ' + esc(candidate.name || candidate.serial) + '"' + (deviceAddBusy ? ' disabled' : '') + '>' + icon('plus') + 'Add</button>' + blankUseAs(candidate) + '</td></tr>').join('');
+    const foundRows = saved.map(row => savedSearchRowMarkup(row, span)).join('') + found.filter(candidate => !savedSerials.has(savedKey(candidate.serial))).map(candidate => '<tr class="hc-device-found" data-device-found="' + esc(candidate.id) + '"><td><span class="hc-muted">+</span></td><td>' + esc(candidate.name || candidate.serial) + '</td><td></td><td><span class="hc-muted">' + esc(candidate.kind || '') + '</span></td><td><span class="hc-mono hc-muted">' + esc(candidate.serial) + '</span></td><td><span class="hc-found-tag">Found</span></td><td>' + pageLink(candidate.base || candidate.address, candidate.name || candidate.serial) + '</td><td colspan="' + span + '" data-device-keep="found"><button type="button" class="hc-primary hc-add-found" data-hubble-button="other" data-action="add-found-device" data-id="' + esc(candidate.id) + '" aria-label="Add ' + esc(candidate.name || candidate.serial) + '"' + (deviceAddBusy ? ' disabled' : '') + '>' + icon('plus') + 'Add</button>' + blankUseAs(candidate) + '</td></tr>').join('');
     const addRow = '<tr class="hc-device-add"><td><span class="hc-muted">+</span></td><td colspan="5" data-device-keep="add"><span class="hc-muted">New device</span>' + blankAddControl() + '</td><td><input class="hc-cell-input hc-mono" data-device-add placeholder="Type an IP" aria-label="IP address of a device to add" spellcheck="false" autocomplete="off"' + (deviceAddBusy ? ' disabled' : '') + '></td><td colspan="' + span + '"><span class="hc-muted" data-role="device-add-note">' + esc(deviceAddNote || 'Type or paste an IP and press Enter. Hubble finds the device and fills in the row. ' + 'Not here yet adds one to set up ahead.') + '</span></td></tr>';
-    const markup = '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid" data-device-sheet aria-label="Devices" style="width:' + columns.reduce((total, column) => total + column.width, 0) + 'px">' + deviceSheetHeader(columns) + '<tbody>' + rows + foundRows + addRow + '</tbody></table></div></div>';
+    // As lanes, what was found on the network has a heading of its own, and a strip under the table counts what it holds.
+    const foundHead = deviceLanesDrawn && foundRows ? '<tr class="hc-device-section" data-device-section="found"><td colspan="' + columns.length + '" data-hubble-lane-heading><div class="cv-lane-heading-line">' + deviceLaneSlot('heading:found') + '</div></td></tr>' : '';
+    const foot = deviceLanesDrawn ? '<tfoot><tr class="cv-lane-foots">' + deviceLanes(columns).map(lane => '<td class="cv-lane-foot" colspan="' + lane.columns.length + '">' + deviceLaneSlot('footer:' + lane.id) + '</td>').join('') + '</tr></tfoot>' : '';
+    const markup = '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid" data-device-sheet aria-label="Devices" style="width:' + columns.reduce((total, column) => total + column.width, 0) + 'px">' + deviceSheetHeader(columns) + '<tbody>' + rows + foundHead + foundRows + addRow + '</tbody>' + foot + '</table></div></div>';
     const keeping = deviceSheetKept(host), twin = redrawAround(host, markup, keeping?.kept, keeping?.find ?? (() => null));
     const scroll = host.querySelector('.hc-scroll');
     if (scroll && scroll.scrollLeft !== left) scroll.scrollLeft = left;
@@ -4964,8 +4997,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     // markup lands. Redrawing a cell under a click would swallow the click.
     const set = (attribute, id, markup) => { const cell = host.querySelector('[' + attribute + '="' + CSS.escape(id) + '"]'); if (cell && (cell.dataset.painted ?? cell.innerHTML) !== markup) { cell.innerHTML = markup; cell.dataset.painted = markup; } };
     for (const d of devices) {
-      set('data-device-status', d.id, status(d.online));
-      set('data-device-connected', d.id, '<span class="hc-muted">' + esc(deviceConnectedOn(d)) + '</span>');
+      set('data-device-status', d.id, deviceStatusMarkup(d));
+      set('data-device-connected', d.id, deviceConnectedMarkup(d));
       set('data-device-cameras', d.id, deviceCamerasMarkup(d));
       set('data-device-sync', d.id, deviceSyncMarkup(d));
     }
@@ -6254,7 +6287,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const name = candidate?.name || item.serial, address = candidate ? candidate.base || candidate.address : item.address || item.base;
     const status = state === 'found' ? '<span class="hc-found-tag">Found</span>' : '<span class="hc-muted">' + (state === 'checking' ? 'Checking…' : state === 'missing' ? 'Not found' : 'Not checked') + '</span>';
     // Use as… too, as beside any found device: a saved box can go on a camera, or take another's place (0.6.16).
-    const last = state === 'found' && candidate ? '<button type="button" class="hc-primary hc-add-found" data-action="add-found-device" data-id="' + esc(candidate.id) + '" aria-label="Add ' + esc(name) + '"' + (deviceAddBusy ? ' disabled' : '') + '>' + icon('plus') + 'Add</button>' + blankUseAs(candidate)
+    const last = state === 'found' && candidate ? '<button type="button" class="hc-primary hc-add-found" data-hubble-button="other" data-action="add-found-device" data-id="' + esc(candidate.id) + '" aria-label="Add ' + esc(name) + '"' + (deviceAddBusy ? ' disabled' : '') + '>' + icon('plus') + 'Add</button>' + blankUseAs(candidate)
       : state === 'missing' ? '<span class="hc-muted">Didn’t answer · stays on the saved list</span>' : '';
     return '<tr class="hc-device-found hc-device-saved" data-device-found="' + esc(candidate?.id ?? item.serial) + '" data-device-saved="' + esc(item.serial) + '" data-saved-state="' + state + '"><td><span class="hc-muted" title="Saved device">' + icon('bookmark') + '</span></td><td>' + (candidate ? esc(name) : '<span class="hc-muted">Saved device</span>') + '</td><td></td><td><span class="hc-muted">' + esc(item.kind) + '</span></td><td><span class="hc-mono hc-muted">' + esc(item.serial) + '</span></td><td>' + status + '</td><td><span class="hc-mono hc-muted">' + esc(address) + '</span></td><td colspan="' + span + '">' + last + '</td></tr>';
   }
@@ -8226,6 +8259,121 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // at once in Auto send, whether it was typed or undone. On a Hubble without grid undo the sheet
   // works the same, without undo.
   let deviceGrid = null, deviceGridReady = null, replayingDeviceStep = false;
+  // Hubble draws each cell's state where it can (module-spreadsheet-cell-states-v1): what a device reports is read-only,
+  // Status is a dot and a word, a change the device does not have yet carries Not sent (Waiting while the device is
+  // offline), an offline device's last known values are dimmed, and a value that was refused is outlined. On a Hubble
+  // that cannot, the sheet draws its own marks as before. `var`, because the sheet is drawn before this file is reached.
+  var deviceStatesDrawn = false;
+  const deviceReportedColumns = new Set(['type', 'serial', 'status', 'base', 'connected', 'cameras', 'sync']);
+  const deviceSendingResults = ['Pending', 'In sync', 'Verified', 'Sending', 'Verifying', 'Queued', 'Offline · unsent'];
+  // ── Lanes ──
+  // Hubble draws the sheet as lanes where it can (module-spreadsheet-lanes-v1): one table of joined groups (Device, LAN
+  // IP settings, WAN settings, State) with a divider between them, a header over each that Hubble draws with its
+  // collapse box, a heading over each kind of device, and a strip under the table that counts the devices and what is
+  // not sent. The sheet is drawn again from markup on every change, so each header, footer and heading is mounted once
+  // in an element of its own and moved into its place in the new markup (ui-device-sheet.js leaves a slot for it).
+  var deviceLanesDrawn = false;
+  const deviceLaneParts = new Map();
+  /** Changes on this sheet that their devices do not have yet: address rows, by LAN or WAN. */
+  const deviceNotSent = wan => lans.filter(row => row.pending && !row.readOnly && (row.type === 'WAN') === wan && device(row.device));
+  function deviceNotSentFooter(wan) {
+    const rows = deviceNotSent(wan), held = new Set(rows.filter(row => device(row.device).online === false).map(row => device(row.device).name));
+    if (!rows.length) return {};
+    return { text: rows.length + ' not sent', ...(held.size ? { warning: 'Waiting for ' + (held.size === 1 ? [...held][0] : held.size + ' devices') } : {}) };
+  }
+  /** One group of the sheet's columns, as the lane Hubble draws over it. */
+  function deviceLaneGroup(id) {
+    const named = list => list.map(([column, label]) => ({ id: column, label: label || 'Remove' }));
+    if (id === 'lan') return { id, label: deviceGroups.lan.label, columns: named(deviceGroups.lan.open), expanded: deviceSheet.lanOpen, collapsedColumnIds: ['lan1'], footer: deviceNotSentFooter(false) };
+    if (id === 'wan') return { id, label: deviceGroups.wan.label, columns: named([...deviceGroups.wan.closed, ...deviceGroups.wan.open]), expanded: deviceSheet.wanOpen, collapsedColumnIds: ['wan'], footer: deviceNotSentFooter(true) };
+    const columns = deviceSheetColumns().filter(column => deviceLaneOf(column) === id).map(column => ({ id: column.id, label: column.label || 'Remove' }));
+    // These two have nothing to hide, so Hubble gives them no collapse box.
+    const group = { id, label: id === 'device' ? 'Device' : 'State', columns, expanded: true, collapsedColumnIds: columns.map(column => column.id) };
+    if (id !== 'device') return group;
+    const waiting = blankDeviceList().length, offline = devices.filter(d => d.online === false).length;
+    return { ...group, footer: { text: plural(devices.length, 'managed device') + (waiting ? ' · ' + waiting + ' not here yet' : ''), ...(offline ? { warning: offline + ' offline' } : {}) } };
+  }
+  /** The line over the rows of one kind of device, or over what was found on the network. */
+  function deviceLaneHeading(kind) {
+    if (kind === 'found') { const count = deviceGridHost()?.querySelectorAll('tr[data-device-found]').length ?? 0; return { label: 'Found on the network', subLabel: count + ' · Not added yet' }; }
+    const count = deviceGridHost()?.querySelector('tr[data-device-section="' + CSS.escape(kind) + '"]')?.dataset.deviceSectionCount ?? '0';
+    return { label: kindPlural[kind] ?? kind, subLabel: count + ' · Defaults: ' + deviceSectionNote(kind) };
+  }
+  function mountDeviceLanePart(key) {
+    const [type, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
+    const part = { slot: document.createElement('div'), controls: null, gone: false };
+    part.slot.className = 'cv-lane-slot';
+    const keep = mounted => { if (part.gone) mounted.dispose(); else { part.controls = mounted; mounted.refresh(); } };
+    if (type === 'heading') void mountSpreadsheetLaneHeading({ root: part.slot, getHeading: () => deviceLaneHeading(id), onError: error => toast(error.message) }).then(keep, () => {});
+    else if (type === 'header') {
+      // The header and the footer of a lane are one control. The footer's slot is placed like the header's.
+      const footer = { slot: document.createElement('div'), controls: null, gone: false };
+      footer.slot.className = 'cv-lane-slot';
+      deviceLaneParts.set('footer:' + id, footer);
+      void mountSpreadsheetColumnGroup({ root: part.slot, footer: footer.slot, getGroup: () => deviceLaneGroup(id),
+        onChange(next) {
+          if (id !== 'lan' && id !== 'wan' || next.expanded === deviceSheet[id + 'Open']) return;
+          deviceSheet[id + 'Open'] = next.expanded; renderDeviceSheet(); remember();
+        }, onError: error => toast(error.message) }).then(keep, () => {});
+    }
+    return part;
+  }
+  /** After a draw: every cell says where it is in the lane, and the headers, footers and headings go into their slots. */
+  function placeDeviceLanes() {
+    const host = deviceGridHost(), table = host?.querySelector('table[data-device-sheet]');
+    if (!deviceLanesDrawn || !table) return;
+    const columns = deviceSheetColumns(), dividers = new Set();
+    for (const [index, column] of columns.entries()) if (index && deviceLaneOf(column) !== deviceLaneOf(columns[index - 1])) dividers.add(index);
+    const lastRow = table.tFoot?.rows[0] ?? table.tBodies[0]?.rows[table.tBodies[0].rows.length - 1];
+    for (const row of table.rows) {
+      let index = 0;
+      for (const cell of row.cells) {
+        const span = cell.colSpan || 1;
+        if (!cell.hasAttribute(SPREADSHEET_LANE_ATTRIBUTES.heading)) {
+          // One lane across the table: its outer corners are the table's, and a group's first column takes the divider.
+          const words = [index === 0 ? 'start' : '', index + span >= columns.length ? 'end' : '', row === table.rows[0] ? 'top' : '', row === lastRow ? 'bottom' : '', dividers.has(index) ? 'divider' : ''].filter(Boolean).join(' ');
+          if (cell.getAttribute(SPREADSHEET_LANE_ATTRIBUTES.cell) !== words) cell.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.cell, words);
+        }
+        index += span;
+      }
+    }
+    const seen = new Set();
+    for (const place of table.querySelectorAll('[data-device-lane-slot]')) {
+      const key = place.dataset.deviceLaneSlot;
+      seen.add(key);
+      if (key.startsWith('header:')) seen.add('footer:' + key.slice(7));
+      const part = deviceLaneParts.get(key) ?? mountDeviceLanePart(key);
+      deviceLaneParts.set(key, part);
+      place.replaceWith(part.slot);
+    }
+    for (const [key, part] of deviceLaneParts) {
+      if (seen.has(key)) part.controls?.refresh();
+      else { part.gone = true; part.controls?.dispose(); part.slot.remove(); deviceLaneParts.delete(key); }
+    }
+  }
+  /** The state of one cell, for Hubble to draw. */
+  function deviceCellState(td, address) {
+    const d = device(address.rowId), id = address.columnId, state = {};
+    if (!deviceStatesDrawn || !d) return state;
+    const offline = d.online === false;
+    if (id === 'status') return { status: { tone: d.online ? 'healthy' : 'off', text: connectionText(d.online) } };
+    if (deviceReportedColumns.has(id)) {
+      state.readOnly = true;
+      // What an offline device last said about itself. Its type and serial are the plan's own and stay as they are.
+      if (offline && ['base', 'connected', 'cameras'].includes(id)) state.stale = { reason: d.name + ' is offline' };
+      return state;
+    }
+    if (td.classList.contains('hc-changed')) {
+      state.notSent = offline ? { waitingFor: d.name } : true;
+      const net = deviceNetwork(d), row = lanIndex(id) >= 0 ? net.lan[lanIndex(id)] : net.wan;
+      // A value Hubble would not send, or one whose send failed.
+      if (row?.pending && row.result && !deviceSendingResults.includes(row.result)) {
+        if (row.result === 'Error') state.attention = 'The last send to ' + d.name + ' failed. Refresh all, then send again.';
+        else state.invalid = row.result;
+      }
+    }
+    return state;
+  }
   // Grid edits for a device that is mid-send are held, as typed ones are. Hubble's undo already holds
   // them, so they are not recorded again when they go in.
   const gridHeldDeviceEdits = new Set();
@@ -8245,11 +8393,11 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     // WAN Mode keeps Cyanview's own list, which F2 or a click opens; paste and fill still set it.
     if (box?.tagName === 'SELECT') {
       const drawn = [...box.options].find(option => option.defaultSelected) ?? box.options[box.selectedIndex];
-      return { value: drawn?.value ?? box.value, readOnly: box.disabled };
+      return { value: drawn?.value ?? box.value, readOnly: box.disabled, ...deviceCellState(td, address) };
     }
-    if (box) return { value: box.defaultValue, readOnly: box.disabled };
+    if (box) return { value: box.defaultValue, readOnly: box.disabled, ...deviceCellState(td, address) };
     // A blank entry holds no address.
-    return { value: lanIndex(address.columnId) >= 0 ? '' : td.innerText.trim(), readOnly: true };
+    return { value: lanIndex(address.columnId) >= 0 ? '' : td.innerText.trim(), readOnly: true, ...deviceCellState(td, address) };
   }
   function commitDeviceGridEdits(batch) {
     for (const edit of batch.edits) {
@@ -8261,8 +8409,14 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   async function mountDeviceGrid() {
     const host = deviceGridHost();
     if (!host || deviceGrid) return;
+    deviceStatesDrawn = await spreadsheetCellStatesSupported().catch(() => false);
+    // The sheet's own marks stand aside (workbook-controls.css), and the cells are drawn again without them.
+    deviceLanesDrawn = await spreadsheetLanesSupported().catch(() => false);
+    if (deviceStatesDrawn) host.dataset.cvStates = 'hubble';
+    if (deviceLanesDrawn) host.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, '');
+    if (deviceStatesDrawn || deviceLanesDrawn) renderDeviceSheet();
     const options = {
-      root: host, viewport: host, extendedEditing: true,
+      root: host, viewport: host, extendedEditing: true, ...(deviceStatesDrawn ? { cellStates: true } : {}),
       getRows: deviceGridRows, getColumns: deviceGridColumns, getCell: deviceGridCell,
       onEdit: commitDeviceGridEdits,
       onSelection(address) { if (address && address.rowId !== selectedDeviceId) { selectedDeviceId = address.rowId; paintDeviceSheet(); } },
@@ -8361,7 +8515,23 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   };
   // A redraw draws new cells: the grid paints the selection onto them.
   const renderDeviceSheetBeforeGrid = renderDeviceSheet;
-  renderDeviceSheet = function(...args) { const drawn = renderDeviceSheetBeforeGrid(...args); deviceGrid?.refresh(); return drawn; };
+  let drawingDeviceSheet = false;
+  renderDeviceSheet = function(...args) {
+    drawingDeviceSheet = true;
+    let drawn;
+    try { drawn = renderDeviceSheetBeforeGrid(...args); } finally { drawingDeviceSheet = false; }
+    placeDeviceLanes();
+    deviceGrid?.refresh();
+    return drawn;
+  };
+  // Status and counts are painted in place between draws. What Hubble draws from them follows: a cell's dot, the dimmed
+  // values of a device that went offline, and the lanes' counts.
+  const paintDeviceSheetBeforeGrid = paintDeviceSheet;
+  paintDeviceSheet = function(...args) {
+    const painted = paintDeviceSheetBeforeGrid(...args);
+    if (!drawingDeviceSheet && (deviceStatesDrawn || deviceLanesDrawn)) { for (const part of deviceLaneParts.values()) part.controls?.refresh(); deviceGrid?.refresh(); }
+    return painted;
+  };
   const initializeDeviceWorkflowBeforeGrid = initializeDeviceWorkflow;
   initializeDeviceWorkflow = function(...args) { const result = initializeDeviceWorkflowBeforeGrid(...args); deviceGridReady = mountDeviceGrid(); return result; };
 
@@ -10404,6 +10574,77 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   const panelView = { onlyDiffs: false, layout: 'columns' };
   let panelTabButton = null, panelSection = null, panelControls = null, panelCopySource = null, panelRedrawQueued = false;
   const panelSliders = new Map();
+  // Hubble draws each cell's state where it can (module-spreadsheet-cell-states-v1): what a panel reports about itself
+  // is read-only, Status is a dot and a word, a change the panel does not have yet carries Not sent (Waiting while its
+  // RCP is offline), an offline RCP's last known values are dimmed, and a value the panel refused is outlined. On a
+  // Hubble that cannot, the sheet draws its own marks as before.
+  let panelStatesDrawn = false;
+  const panelOffline = d => d.online === false || panelLive[d.id]?.reachable === false;
+  // ── Lanes ──
+  // With RCPs in columns each RCP is a unit of its own, so Hubble draws each as a lane where it can
+  // (module-spreadsheet-lanes-v1): the settings' names are the first lane, then a lane per RCP with a gap before it, a
+  // header that says the RCP's name, serial and state, and a footer that says what it has not been sent. A heading runs
+  // across the sheet over each section. With RCPs in rows the sheet is one table, as before. The sheet is drawn again
+  // from markup on a change, so each header, footer and heading is mounted once in an element of its own and moved into
+  // the slot the new markup leaves for it.
+  let panelLanesDrawn = false;
+  const panelLaned = () => panelLanesDrawn && panelView.layout === 'columns';
+  const PANEL_LANE_GAP = 12, panelLaneParts = new Map();
+  const panelLaneSlot = key => '<div data-panel-lane-slot="' + esc(key) + '"></div>';
+  const panelGapCell = (tag = 'td') => '<' + tag + ' ' + SPREADSHEET_LANE_ATTRIBUTES.gap + ' aria-hidden="true"></' + tag + '>';
+  const panelLaneMark = place => panelLaned() ? ' ' + SPREADSHEET_LANE_ATTRIBUTES.cell + '="' + spreadsheetLaneCell({ column: 0, columns: 1, ...place }) + '"' : '';
+  const panelSectionNotes = { Panel: 'Read-only, as each panel reports it' };
+  /** One lane, as Hubble draws its header and footer: the settings' names, or one RCP. */
+  function panelLaneGroup(id) {
+    if (id === '__label') {
+      const rows = panelSections().flatMap(section => section.rows), differ = rows.filter(row => row.def && panelDiffers(row.def)).length;
+      return { id, label: 'Setting', columns: [{ id, label: 'Setting' }], expanded: true, collapsedColumnIds: [id], footer: { text: rows.length + (rows.length === 1 ? ' setting' : ' settings'), ...(differ ? { warning: differ + (differ === 1 ? ' differs' : ' differ') } : {}) } };
+    }
+    const d = panelDevice(id), name = d?.name ?? id, offline = !!d && panelOffline(d);
+    const waiting = [...(panelDrafts.get(id)?.values() ?? [])].filter(draft => draft.state !== 'sent').length;
+    const footer = waiting ? { warning: (offline ? 'Offline · ' : '') + waiting + ' not sent' } : { text: offline ? 'Offline' : !panelTopicsOf(id) ? 'Not reported yet' : 'In sync' };
+    return { id, label: name, ...(d?.serial && d.serial !== name ? { subLabel: d.serial } : {}), columns: [{ id, label: name }], expanded: true, collapsedColumnIds: [id], separate: true,
+      status: offline ? { tone: 'off', text: 'Offline' } : d?.online ? { tone: 'healthy' } : { tone: 'off', text: connectionText(d?.online) }, footer };
+  }
+  function mountPanelLanePart(key) {
+    const type = key.slice(0, key.indexOf(':')), id = key.slice(key.indexOf(':') + 1);
+    const part = { slot: document.createElement('div'), controls: null, gone: false };
+    part.slot.className = 'cv-lane-slot';
+    const keep = mounted => { if (part.gone) mounted.dispose(); else { part.controls = mounted; mounted.refresh(); } };
+    if (type === 'heading') void mountSpreadsheetLaneHeading({ root: part.slot, getHeading: () => ({ label: id, ...(panelSectionNotes[id] ? { subLabel: panelSectionNotes[id] } : {}) }), onError: error => toast(error.message) }).then(keep, () => {});
+    else if (type === 'header') {
+      // A lane's header and footer are one control. The footer's slot is placed like the header's.
+      const footer = { slot: document.createElement('div'), controls: null, gone: false };
+      footer.slot.className = 'cv-lane-slot';
+      panelLaneParts.set('footer:' + id, footer);
+      void mountSpreadsheetColumnGroup({ root: part.slot, footer: footer.slot, getGroup: () => panelLaneGroup(id), onChange() { /* A lane of one column has nothing to collapse. */ }, onError: error => toast(error.message) }).then(keep, () => {});
+    }
+    return part;
+  }
+  /** After a draw: the headers, footers and headings go into their slots, and each says what it now holds. */
+  function placePanelLanes(table) {
+    const seen = new Set();
+    for (const place of table.querySelectorAll('[data-panel-lane-slot]')) {
+      const key = place.dataset.panelLaneSlot;
+      const part = panelLaneParts.get(key) ?? mountPanelLanePart(key);
+      panelLaneParts.set(key, part);
+      place.replaceWith(part.slot);
+    }
+    for (const slot of table.querySelectorAll('.cv-lane-slot')) for (const [key, part] of panelLaneParts) if (part.slot === slot) { seen.add(key); if (key.startsWith('header:')) seen.add('footer:' + key.slice(7)); }
+    for (const [key, part] of panelLaneParts) {
+      if (seen.has(key)) part.controls?.refresh();
+      else { part.gone = true; part.controls?.dispose(); part.slot.remove(); panelLaneParts.delete(key); }
+    }
+  }
+  /** The state of one setting's cell on one RCP, for Hubble to draw. */
+  function panelCellState(d, draft) {
+    if (!panelStatesDrawn) return {};
+    const offline = panelOffline(d);
+    if (!draft) return offline ? { stale: { reason: d.name + ' is offline' } } : {};
+    // Sent, and not yet reported back by the panel.
+    if (draft.state === 'sending' || draft.state === 'sent') return { attention: 'Sent. Waiting for the panel to report it' };
+    return { notSent: offline ? { waitingFor: d.name } : true, ...(draft.state === 'failed' ? { invalid: draft.error || 'The panel didn’t take this value' } : {}) };
+  }
   const PANEL_LEVEL_WIDTH = 236, PANEL_LABEL_WIDTH = 300;
   const panelRcps = () => orderedDevices().filter(d => d.kind === 'RCP');
   const panelDevice = id => panelRcps().find(d => d.id === id);
@@ -10467,11 +10708,12 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   }
   // ── The sheet ──
   function panelCellMarkup(row, d, address) {
-    const attributes = ' role="gridcell" data-hubble-row="' + esc(address.rowId) + '" data-hubble-column="' + esc(address.columnId) + '" data-panel-setting="' + esc(row.id) + '" data-panel-device="' + esc(d.id) + '"';
-    const offline = d.online === false || panelLive[d.id]?.reachable === false;
+    const attributes = ' role="gridcell" data-hubble-row="' + esc(address.rowId) + '" data-hubble-column="' + esc(address.columnId) + '" data-panel-setting="' + esc(row.id) + '" data-panel-device="' + esc(d.id) + '"' + panelLaneMark({});
+    const offline = panelOffline(d);
     if (row.status) {
       const text = row.status.text(d);
-      const inner = row.status.status ? '<span class="hc-status ' + (text === 'Online' ? 'hc-online' : text === 'Offline' ? 'hc-offline' : 'hc-unchecked') + '"><span class="hc-dot"></span>' + esc(text) + '</span>' : '<span' + (row.status.copyable ? ' class="hubble-copyable"' : '') + '>' + esc(text) + '</span>';
+      // Where Hubble draws the states, Status holds the word alone and Hubble puts the dot before it.
+      const inner = row.status.status && panelStatesDrawn ? esc(text) : row.status.status ? '<span class="hc-status ' + (text === 'Online' ? 'hc-online' : text === 'Offline' ? 'hc-offline' : 'hc-unchecked') + '"><span class="hc-dot"></span>' + esc(text) + '</span>' : '<span' + (row.status.copyable ? ' class="hubble-copyable"' : '') + '>' + esc(text) + '</span>';
       return '<td class="cv-panel-ro' + (offline ? ' cv-panel-offline' : '') + '" aria-readonly="true"' + attributes + '>' + inner + '</td>';
     }
     const def = row.def, cell = panelValue(def, d.id);
@@ -10498,11 +10740,24 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   const panelHeading = d => '<div class="hc-camera-heading"><strong>' + esc(String(d.number ?? '')) + '</strong><span>' + esc(d.name) + '</span></div>';
   function panelLabelCell(row, frozenLeft = 0) {
     const label = row.status ? row.status.label : row.def.label, differs = row.def && panelDiffers(row.def);
-    return '<td class="hc-camera-frozen hc-camera-setting-label cv-panel-label' + (differs ? ' cv-has-pill' : '') + '" role="rowheader" data-hubble-frozen style="left:' + frozenLeft + 'px;--hubble-frozen-left:' + frozenLeft + 'px"><span class="cv-panel-label-text">' + esc(label) + '</span>' + (differs ? '<span class="cv-pill">Differs</span>' : '') + '</td>';
+    return '<td class="hc-camera-frozen hc-camera-setting-label cv-panel-label' + (differs ? ' cv-has-pill' : '') + '" role="rowheader" data-hubble-frozen' + panelLaneMark({}) + ' style="left:' + frozenLeft + 'px;--hubble-frozen-left:' + frozenLeft + 'px"><span class="cv-panel-label-text">' + esc(label) + '</span>' + (differs ? '<span class="cv-pill">Differs</span>' : '') + '</td>';
   }
   function panelTableMarkup() {
     const rcps = panelRcps(), sections = panelSections();
     if (!rcps.length) return '';
+    if (panelLaned()) {
+      // As lanes: a gap of bare sheet before each RCP, in every row, a header and a footer for each lane, and a heading across the sheet for each section.
+      const span = 1 + rcps.length * 2;
+      let html = '<colgroup><col data-hubble-column="__label" style="width:' + PANEL_LABEL_WIDTH + 'px">' + rcps.map(d => '<col style="width:' + PANEL_LANE_GAP + 'px"><col data-hubble-column="' + esc(d.id) + '" style="width:' + PANEL_LEVEL_WIDTH + 'px">').join('') + '</colgroup>';
+      html += '<thead><tr><th scope="col" class="hc-camera-frozen cv-lane-head" data-setting-header data-hubble-frozen' + panelLaneMark({ top: true }) + ' style="left:0;--hubble-frozen-left:0px">' + panelLaneSlot('header:__label') + '</th>' +
+        rcps.map(d => panelGapCell('th') + '<th scope="col" class="cv-lane-head" data-panel-heading="' + esc(d.id) + '" title="' + esc(d.name) + '"' + panelLaneMark({ top: true }) + '>' + panelLaneSlot('header:' + d.id) + '</th>').join('') + '</tr></thead><tbody>';
+      for (const section of sections) {
+        html += '<tr class="hc-camera-section-row"><td class="cv-lane-heading" role="rowheader" colspan="' + span + '" ' + SPREADSHEET_LANE_ATTRIBUTES.heading + '>' + panelLaneSlot('heading:' + section.label) + '</td></tr>';
+        for (const row of section.rows) html += '<tr data-panel-row="' + esc(row.id) + '">' + panelLabelCell(row) + rcps.map(d => panelGapCell() + panelCellMarkup(row, d, { rowId: row.id, columnId: d.id })).join('') + '</tr>';
+      }
+      return html + '</tbody><tfoot><tr><td class="hc-camera-frozen cv-lane-foot" data-hubble-frozen' + panelLaneMark({ bottom: true }) + ' style="left:0;--hubble-frozen-left:0px">' + panelLaneSlot('footer:__label') + '</td>' +
+        rcps.map(d => panelGapCell() + '<td class="cv-lane-foot"' + panelLaneMark({ bottom: true }) + '>' + panelLaneSlot('footer:' + d.id) + '</td>').join('') + '</tr></tfoot>';
+    }
     if (panelView.layout === 'columns') {
       let html = '<colgroup><col data-hubble-column="__label" style="width:' + PANEL_LABEL_WIDTH + 'px">' + rcps.map(d => '<col data-hubble-column="' + esc(d.id) + '" style="width:' + PANEL_LEVEL_WIDTH + 'px">').join('') + '</colgroup>';
       html += '<thead><tr><th scope="col" class="hc-camera-frozen" data-setting-header data-hubble-frozen style="left:0;--hubble-frozen-left:0px">Setting</th>' + rcps.map(d => '<th scope="col" data-panel-heading="' + esc(d.id) + '" title="' + esc(d.name) + '">' + panelHeading(d) + '</th>').join('') + '</tr></thead><tbody>';
@@ -10527,21 +10782,25 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const { setting, device: id } = panelAddress(address);
     const d = panelDevice(id), status = panelStatusRows.find(row => row.id === setting);
     if (!d) return null;
-    if (status) return { value: status.text(d), readOnly: true };
-    const def = PANEL_SETTING_BY_ID.get(setting), cell = def && panelValue(def, id);
+    if (status) {
+      const text = status.text(d);
+      if (!panelStatesDrawn) return { value: text, readOnly: true };
+      return status.status ? { value: text, status: { tone: text === 'Online' ? 'healthy' : 'off', text } } : { value: text, readOnly: true, ...panelCellState(d, null) };
+    }
+    const def = PANEL_SETTING_BY_ID.get(setting), cell = def && panelValue(def, id), state = panelCellState(d, cell?.draft ?? null);
     if (def && cell && cell.value === null && panelUnknownEditable(def, cell.topics)) {
       const choices = def.kind === 'bool' ? [{ value: 'TRUE', label: 'On' }, { value: 'FALSE', label: 'Off' }] : panelChoicesFor(def, panelFirmwareFamily(cell.topics.version));
       return { value: '', choices: choices.map(choice => ({ value: choice.value, label: choice.label, ...(choice.group ? { group: choice.group } : {}) })) };
     }
     if (!def || !cell || cell.value === null) return { value: '', readOnly: true };
-    if (def.kind === 'bool') return { kind: 'boolean', value: cell.value === true || cell.value === 'TRUE' ? 'TRUE' : 'FALSE' };
+    if (def.kind === 'bool') return { kind: 'boolean', value: cell.value === true || cell.value === 'TRUE' ? 'TRUE' : 'FALSE', ...state };
     if (def.kind === 'choice') {
       const family = panelFirmwareFamily(cell.topics.version), choices = panelChoicesFor(def, family);
       // A panel on firmware whose button list isn't known shows its codes and can't be changed by name.
-      if (!choices.length) return { value: cell.label, readOnly: true };
-      return { value: String(cell.value), choices: choices.map(choice => ({ value: choice.value, label: choice.label, ...(choice.group ? { group: choice.group } : {}) })) };
+      if (!choices.length) return { value: cell.label, readOnly: true, ...state };
+      return { value: String(cell.value), choices: choices.map(choice => ({ value: choice.value, label: choice.label, ...(choice.group ? { group: choice.group } : {}) })), ...state };
     }
-    return { value: String(cell.label) };
+    return { value: String(cell.label), ...state };
   }
   /** One change to one RCP's setting: staged, or sent at once in Auto send. Back to the panel's own value, it is no longer a change. */
   function stagePanelEdit(id, def, raw) {
@@ -10638,13 +10897,15 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     panelRedrawQueued = false;
     if (moduleBridge?.preview && panelRcps().some(d => !panelLive[d.id])) panelLive = panelPreviewSample();
     const table = panelSection.querySelector('table.cv-panel-grid'), rcps = panelRcps();
+    // Only the sheet with RCPs in columns is drawn as lanes; Hubble reads the mark from the sheet when it paints.
+    panelSection.querySelector('.cv-panel-host').toggleAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, panelLaned());
     const markup = panelTableMarkup();
     if (table.dataset.markup !== markup) {
       // A slider just set is moved into its redrawn cell, which would drop the keyboard: it keeps it, for the arrows and typing.
       const focused = [...panelSliders.values()].find(slider => slider.host.contains(document.activeElement));
       table.innerHTML = markup;
       table.dataset.markup = markup;
-      table.style.width = panelView.layout === 'columns' ? (PANEL_LABEL_WIDTH + PANEL_LEVEL_WIDTH * rcps.length) + 'px' : '';
+      table.style.width = panelView.layout === 'columns' ? (PANEL_LABEL_WIDTH + (PANEL_LEVEL_WIDTH + (panelLaned() ? PANEL_LANE_GAP : 0)) * rcps.length) + 'px' : '';
       mountPanelSliders();
       if (focused?.host.isConnected) focused.host.querySelector('[role="slider"]')?.focus({ preventScroll: true });
     }
@@ -10654,6 +10915,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     panelSection.querySelector('[data-role="panel-empty"]').hidden = rcps.length > 0;
     syncPanelCopyButton();
     paintPresetButton();
+    placePanelLanes(table);
     panelControls?.refresh();
   }
   // ── Copying one RCP's settings to the others ──
@@ -10797,8 +11059,13 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // ── The tab ──
   async function mountPanelGrid() {
     const host = panelSection.querySelector('.cv-panel-host');
+    panelStatesDrawn = await spreadsheetCellStatesSupported().catch(() => false);
+    // The sheet's own marks stand aside (guide-layout.css), and the cells are drawn again without them.
+    panelLanesDrawn = await spreadsheetLanesSupported().catch(() => false);
+    if (panelStatesDrawn) host.dataset.cvStates = 'hubble';
+    if (panelStatesDrawn || panelLanesDrawn) redrawPanelSettings();
     const options = {
-      root: host, viewport: panelSection.querySelector('.cv-work'), extendedEditing: true,
+      root: host, viewport: panelSection.querySelector('.cv-work'), extendedEditing: true, ...(panelStatesDrawn ? { cellStates: true } : {}),
       getRows: panelGridRows,
       getColumns: panelGridColumns,
       getCell: panelGridCell,
@@ -11523,6 +11790,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   const refreshAllButton = () => root.querySelector('[data-action="refresh-all"]');
   function placeRefreshAll() {
     const button = refreshAllButton();
+    dressButtons();
     if (!button) return;
     const panel = [...root.querySelectorAll('.hc-panel')].find(element => !element.hidden);
     const strip = panel && ['hc-devices', 'hc-setup', 'hc-assignment', 'hc-cameras', 'hc-panel-settings', 'hc-firmware'].includes(panel.id) ? panel.querySelector('.cv-strip') : null;
@@ -11573,12 +11841,27 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   };
   const renderCamerasBeforeGuide = renderCameras;
   renderCameras = function(...args) { const drawn = renderCamerasBeforeGuide(...args); refreshGuideMirrors(); return drawn; };
+  // ── Buttons Hubble draws (module-buttons-v1) ─────────────────────────────────────────────────────
+  // The header's and every strip's buttons say their kind, and Hubble's stylesheet draws them as pills: one main action
+  // in a strip (Send all, Install, Start capture), the commands that matter outlined (Refresh all, New project), what
+  // deletes in red, and the rest quiet. The page's earlier button rules apply only under .own-buttons, which
+  // frontend.ts sets on a Hubble that doesn't draw them, so the page looks there as it did. A segment, the zoom box, a
+  // count's stepper and the numbers-used-twice chip are controls of their own and stay as they are.
+  const hubbleButtonKinds = { 'send-all-pending-quick': 'main', 'send-all-pending': 'main', 'fw-install': 'main', 'capture-start': 'main', 'refresh-all': 'other', 'new-project': 'other', 'clear-workspace': 'danger', 'delete-controller': 'danger', 'capture-delete': 'danger' };
+  function dressButtons() {
+    for (const button of root.querySelectorAll(':is(.hc-module-header, .cv-strip, .hc-pending-sends > header, .hc-pending-actions) button:not([data-hubble-button])')) {
+      if (button.closest('.hc-segment, .hc-sheet-zoom, .hc-stepper, .cv-control-slot, .hc-column-menu, [role="dialog"], [role="menu"], table, [class^="hubble-"], [class*=" hubble-"]') || button.matches('.hc-conflict-chip')) continue;
+      button.dataset.hubbleButton = hubbleButtonKinds[button.dataset.action] ?? 'quiet';
+      if (!button.textContent.trim()) button.dataset.iconOnly = 'true';
+    }
+  }
   function initializeGuideLayout() {
     root.querySelector('#cyanview-design .hc-window, .hc-window')?.classList.add('cv-guide');
     root.classList.add('cv-guide-page');
     arrangeHeader();
     arrangeToolbars();
     placeRefreshAll();
+    dressButtons();
     new MutationObserver(placeRefreshAll).observe(root.querySelector('.hc-tabs'), { attributes: true, subtree: true, attributeFilter: ['aria-selected'] });
     root.addEventListener('click', event => {
       if (event.target.closest('[data-action="prep-options"]')) root.querySelector('[data-role="setup-band"]')?.classList.toggle('cv-band-closed');

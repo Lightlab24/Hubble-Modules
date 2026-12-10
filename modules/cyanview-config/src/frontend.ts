@@ -4,12 +4,21 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { icons } from 'lucide-react';
 import { isProjectChanged, isStaleDraft, projectChangedMessage } from './save-conflict.js';
 import { mergePlans, planText, samePlan, type PlanConflict, type PlanValue } from './plan-merge.js';
-import './approved-ui.css';
+// approved-ui.css as approved, with its button and changed-cell rules standing aside for what Hubble draws (tools/adapt-ui.mjs).
+import './approved-ui-adapted.css';
 import './frame.css';
 import './workbook-controls.css';
 import './setup-guide.css';
 import './guide-layout.css';
 import modulePackage from '../package.json' with { type: 'json' };
+import { hubbleDrawsButtons } from '@hubble/module-sdk/controls';
+
+// Hubble draws this page's header and toolbar buttons where it can (module-buttons-v1). On a Hubble that cannot, the
+// page keeps its own: the stylesheets' earlier button rules apply only under this class.
+document.documentElement.classList.toggle('own-buttons', !hubbleDrawsButtons());
+// What Hubble draws (buttons, lanes, cell states) is dark, as HubDash is. Where Hubble draws them this page is dark too,
+// whatever the Mac is set to: a light page under dark lanes could not be read. On an older Hubble it follows the Mac.
+document.documentElement.classList.toggle('cv-dark', hubbleDrawsButtons());
 
 // The header shows this build's version beside the module's name. The approved markup stays as it
 // is, so the version goes into its heading here, before the guide layout moves that heading's

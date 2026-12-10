@@ -131,7 +131,7 @@ test('a new empty project opens with nothing in it and sends nothing, and the fi
   await expect(f.locator('tr[data-device-row="' + RIO + '"] input.hc-device-name')).toHaveValue('Stage RIO');
   // Nothing was written to a controller by any of it, and nothing waits to be sent: the controllers hold what the project says.
   expect(await sent(request)).toBe(before);
-  await expect(f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]')).toHaveText(/^0\s*Pending sends$/);
+  await expect(f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]')).toHaveText(/^0\s*Not sent$/);
   await settled(request);
   // Each controller has been compared with the project, so none is still marked for it.
   await expect.poll(async () => (await savedPlan(request)).devices.some((device: { projectOpened?: boolean }) => device.projectOpened)).toBe(false);
@@ -384,7 +384,7 @@ test('a LAN address the project has and the controller no longer holds is a pend
   await pick(f, 'Project 1');
   await expect(shown(f)).toHaveText('Project 1');
   await expect(lan(f)).toHaveValue('10.20.101.200/16');
-  await expect(f.locator('tr[data-device-row="' + RIO + '"] td[data-device-column="sync"]')).toContainText('Pending');
+  await expect(f.locator('tr[data-device-row="' + RIO + '"] td[data-device-column="sync"]')).toContainText('Not sent');
   expect(await sent(request)).toBe(before);
   expect(await addressesOn(request, RIO)).toContain('10.20.60.9');
   await sendAll(f);
