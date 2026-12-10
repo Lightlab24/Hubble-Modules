@@ -1744,6 +1744,18 @@ export function moduleFeedbackKey(
   return JSON.stringify([id, canonical(fields)]);
 }
 
+/**
+ * Whether this Hubble has a feature, asked at run time. Use it for a feature that only adds
+ * information, so the module installs on any Hubble and uses the feature where it exists. False
+ * on a Hubble that hands a module no feature list at all, where the module then behaves as it
+ * did before the feature.
+ */
+export function hostSupports(
+  context: { readonly hostFeatures?: readonly string[] | undefined },
+  feature: string,
+): boolean {
+  return context.hostFeatures?.includes(feature) === true;
+}
 export interface ModuleTrace {
   readonly level: "debug" | "info" | "error";
   readonly stage: string;
@@ -1753,6 +1765,11 @@ export interface ModuleTrace {
 export interface ModuleContext {
   /** Physical connection enablement. Available with module-disabled-state-v1; false permits local state only, never device I/O. */
   readonly connectionEnabled?: boolean;
+  /**
+   * Every feature this Hubble advertises, read-only. Absent on a Hubble older than
+   * module-host-features-v1, which is itself the answer: ask with `hostSupports`.
+   */
+  readonly hostFeatures?: readonly string[];
   /** Local, instance-scoped runtime state across package versions. Never included in workspace exports. Access only after start. */
   readonly runtimeDirectory?: string;
 

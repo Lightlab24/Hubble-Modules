@@ -117,6 +117,27 @@ Retain compatibility handlers where those contracts cannot be migrated.
 
 For sidebar tables and Button Matrix UI parity, use the [native workbook contract](native-workbooks.md). It includes the feature map, schema, formulas, persistence and qualification requirements.
 
+## Requiring a feature, or checking for it
+
+There are two ways to use a host feature.
+
+- **Require it.** List it in `host.requiredFeatures`. Hubble then refuses to install the
+  module where the feature is missing: an automatic update skips the release, and choosing
+  it by hand fails with "Requires host features: …". Use this when the module cannot work
+  without the feature, and for anything the manifest declares, because an older Hubble
+  rejects a manifest with a key it does not know (a Matrix field's `readOnly`, for one).
+- **Check for it at run time.** With `module-host-features-v1` a running module has
+  `context.hostFeatures`, the read-only list of every feature this Hubble advertises. Ask
+  with `hostSupports(context, "module-matrix-summary-v1")` and use the feature only when it
+  answers yes. The module then installs on any Hubble and uses the feature where it exists.
+
+Prefer checking for anything that only adds information to what the module already does,
+such as a lane's state or a mark on a cell. `hostSupports` answers no on a Hubble that hands
+a module no list at all, so on an older Hubble the module behaves exactly as its previous
+version did. Do not require `module-host-features-v1` itself for this: its absence is the
+answer. Never publish a field an older Hubble does not know without one of the two, because
+it refuses the whole feedback, not only the new field.
+
 ## Features every module starts from
 
 [Host features](host-features.md) lists every feature name, what requiring it gives a

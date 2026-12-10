@@ -22,6 +22,7 @@ The same list is in the SDK as `MODULE_HOST_FEATURE_CATALOG`.
 ## Lifecycle and host services
 
 - `host-services-v1` (Hubble 2.0.0): The first host services, called by name. Older modules require it; a new module uses host-service-registry-v1. See [contract and compatibility](contract.md).
+- `module-host-features-v1` (Hubble 2.4.0-beta.14): A running module can read this Hubble's feature list, and use a feature it does not require only where it exists. See [contract and compatibility](contract.md).
 - `host-service-registry-v1` (Hubble 2.0.15): Typed, versioned host services, granted per scope and called with context.services.request. See [contract and compatibility](contract.md).
 - `module-auto-updates-v1` (Hubble 2.0.0): The operator can let Hubble install a module's newer releases when it starts. A module declares nothing for it. See [local tools and handoff](workflows.md).
 - `module-button-press-v1` (Hubble 2.4.0-beta.14): The buttons service: a module presses a button that holds one of its own Matrix cells, as a Companion key press does, such as when a camera goes on air. See [the Matrix API](matrix.md).

@@ -23,6 +23,8 @@ export interface MatrixObservation {
   readonly feedback: ReadonlyMap<string, ModuleFeedback>;
   readonly fields: ModuleValues;
   readonly settings: ModuleValues;
+  /** The host's feature list, for `hostSupports`. Absent on a Hubble that hands a module none. */
+  readonly hostFeatures?: readonly string[] | undefined;
 }
 
 /** Package-side adapter. The host receives no protocol-specific commands or observations. */
@@ -68,6 +70,7 @@ export function withModuleMatrix(
               feedback,
               fields: subscription.fields ?? {},
               settings: context.settings,
+              hostFeatures: context.hostFeatures,
             });
           } catch {
             // An invalid row draft must not interrupt transport observations or other rows.

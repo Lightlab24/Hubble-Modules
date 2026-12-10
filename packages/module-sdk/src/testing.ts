@@ -21,7 +21,14 @@ export function createModuleHarness(
   settings: ModuleValues = {},
   services: Pick<
     Partial<ModuleContext>,
-    "modules" | "requestHost" | "services" | "scope" | "connectionEnabled" | "publishEvent"
+    | "modules"
+    | "requestHost"
+    | "services"
+    | "scope"
+    | "connectionEnabled"
+    | "publishEvent"
+    // The host's feature list. Leave it out to test the module on a Hubble that hands it none.
+    | "hostFeatures"
   > = {},
 ) {
   const traces: unknown[] = [],

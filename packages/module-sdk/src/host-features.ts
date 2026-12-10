@@ -73,6 +73,13 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "The first host services, called by name. Older modules require it; a new module uses host-service-registry-v1.",
   ),
   feature(
+    "module-host-features-v1",
+    "2.4.0-beta.14",
+    "core",
+    "contract.md",
+    "A running module can read this Hubble's feature list, and use a feature it does not require only where it exists.",
+  ),
+  feature(
     "host-service-registry-v1",
     "2.0.15",
     "core",

@@ -168,8 +168,10 @@ Hubble refuses an appearance that contains it.
 Add `readOnly: true` to a field whose value comes from the module, such as a reading a
 device reports. Hubble draws it as a read-only cell: no caret, no fill handle, a thin
 outline when selected, and typing, paste, fill and clear pass over it. The saved value
-stays the field's `default`; show the live one by publishing `cells[fieldId].label`. An
-older Hubble refuses a manifest that contains `readOnly`, so require the feature.
+stays the field's `default`; show the live one by publishing `cells[fieldId].label`. This
+one is a declaration, not something published at run time: an older Hubble rejects a
+manifest that contains `readOnly`, so a module that uses it must require the feature and
+cannot fall back to checking.
 
 The kit's `examples/matrix-feedback` demonstrates separate editable values and
 resolved labels without a device-specific host adapter. Test old stored references,
@@ -344,6 +346,8 @@ name):
 
 ```ts
 subscribeFeedback(subscriptions) {
+  // An older Hubble refuses `lane`, and this module does not require the feature.
+  if (!hostSupports(context, "module-matrix-summary-v1")) return;
   for (const subscription of subscriptions) {
     const { actionId, actionColumnId } = subscription.fields;
     if (actionId !== moduleMatrixColumnActionId(actionColumnId)) continue;
@@ -371,8 +375,11 @@ subscribeFeedback(subscriptions) {
 Publish `lane: null`, or an appearance without `lane`, when there is nothing to say.
 Hubble's own states come first: a lane that is switched off, not running or reconnecting
 shows Hubble's words, not the module's. Hubble ignores `lane` on a row's feedback, stores
-none of it, and shows nothing once the module stops. Require the feature before
-publishing `lane`: an older Hubble refuses an appearance that contains it.
+none of it, and shows nothing once the module stops. An older Hubble refuses an
+appearance that contains `lane`, so publish it only when
+`hostSupports(context, "module-matrix-summary-v1")` says yes. That check is better than
+requiring the feature: the module still installs on an older Hubble and behaves there as
+it did before. See [requiring a feature, or checking for it](contract.md).
 
 ### Stale and not sent cells (`module-matrix-cell-states-v1`)
 
@@ -401,8 +408,10 @@ Use `notSent` only for a value the module itself sends to a device outside a key
 and only while that send is waiting. A saved value that a key press will send later is
 not "not sent"; a module with nothing of that kind shows no tag. Call it "Not sent"
 everywhere, never "Pending". Leave a mark out, or publish `false`, to clear it. Hubble
-repaints only the rows whose marks change. Require the feature before publishing either
-mark, because an older Hubble refuses an appearance that contains them.
+repaints only the rows whose marks change. An older Hubble refuses an appearance that
+contains either mark, so publish them only when
+`hostSupports(context, "module-matrix-cell-states-v1")` says yes, in preference to
+requiring the feature.
 
 ### Feedback triggers
 
