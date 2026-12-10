@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { createModuleDocumentClient, ModuleDocumentConflictError, ModuleDocumentValueSchema, ModuleTableRowsSchema, moduleMatrixColumnActionId, type ModuleContext, type ModuleFeedbackSubscription, type ModuleInstance, type ModuleJsonValue } from '@hubble/module-sdk';
+import { createModuleDocumentClient, ModuleDocumentConflictError, ModuleDocumentValueSchema, ModuleTableRowsSchema, hostSupports, moduleMatrixColumnActionId, type ModuleContext, type ModuleFeedbackSubscription, type ModuleInstance, type ModuleJsonValue } from '@hubble/module-sdk';
 import { Device, PREREQUISITE, object, parameterId, type Choice, type Limits, type WriteResult } from './device.js';
 import { ACTION, MATCHES, PROCESSOR, TARGET_CHOICES, TARGETS, TRANSFORM, createActions, readCommand, type Command } from './actions.js';
 import { catalog, plannedReading } from './catalog.js';
@@ -198,6 +198,7 @@ export function createBackend(context: ModuleContext): ModuleInstance {
     const short = (unit: Unit) => { const name = unitName(unit); return name.length > 28 ? name.slice(0, 27) + '…' : name; };
     return units.length === 1 ? short(units[0]!) : units.length === 2 ? short(units[0]!) + ' and ' + short(units[1]!) : units.length + ' FS-HDRs';
   };
+  const laneState = hostSupports(context, 'module-matrix-summary-v1'), cellStates = hostSupports(context, 'module-matrix-cell-states-v1');
   function publishFeedback() {
     if (lifetime.signal.aborted) return;
     // Buttons only count real units. A simulated one never makes a show look ready.
@@ -207,13 +208,15 @@ export function createBackend(context: ModuleContext): ModuleInstance {
     const observedAt = new Date().toISOString();
     // What only this module knows about its lane in Hubble's Button Matrix: which real units cannot be reached. A unit with no
     // address, a duplicate and a simulated one are not offline, and neither is any unit while connections are switched off.
+    // A Hubble without these features refuses feedback that carries them, so each is sent only where Hubble has it; on an
+    // older Hubble the lane and its rows are as they were before 2.5.0.
     const away = (unit: Unit | undefined): unit is Unit => !!unit && canConnect && devices.get(unit.id)?.device.connection === 'offline';
     const offline = real.filter(away);
     const lane = offline.length ? { attention: offline.length + (offline.length === 1 ? ' unit offline' : ' units offline'), warning: named(offline) + ' offline' } : null;
     for (const request of subscriptions) {
       if (request.id !== MATCHES) continue;
       // The column's own subscription carries the lane's state. It has no row, so it is never active.
-      if (typeof request.fields.actionColumnId === 'string' && request.fields.actionId === moduleMatrixColumnActionId(request.fields.actionColumnId)) {
+      if (laneState && typeof request.fields.actionColumnId === 'string' && request.fields.actionId === moduleMatrixColumnActionId(request.fields.actionColumnId)) {
         context.publishFeedback({ ...request, state: 'unavailable', observedAt: null, appearance: { lane } });
         continue;
       }
@@ -222,7 +225,7 @@ export function createBackend(context: ModuleContext): ModuleInstance {
       const seen = command ? aimed.map(unit => unit ? devices.get(unit.id)?.device.transformValue(command.processor) ?? null : null) : [];
       const available = canConnect && seen.length > 0 && seen.every(value => value !== null);
       // A row aimed at a unit that is offline shows its saved values dimmed: nothing confirms them until the unit is back.
-      const missing = aimed.filter(away), stale = missing.length ? { color: null, stale: { reason: named(missing) + (missing.length === 1 ? ' is offline' : ' are offline') } } : null;
+      const missing = cellStates ? aimed.filter(away) : [], stale = missing.length ? { color: null, stale: { reason: named(missing) + (missing.length === 1 ? ' is offline' : ' are offline') } } : null;
       context.publishFeedback({
         ...request, state: !available ? 'unavailable' : seen.every(value => value === command?.transform) ? 'active' : 'inactive', observedAt: available ? observedAt : null,
         ...(stale ? { appearance: { cells: { [TARGETS]: stale, [PROCESSOR]: stale, [TRANSFORM]: stale } } } : {}),

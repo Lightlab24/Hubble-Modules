@@ -2,6 +2,7 @@ import {
   createModuleDocumentClient,
   ModuleDocumentConflictError,
   ModuleDocumentValueSchema,
+  hostSupports,
   moduleMatrixColumnActionId,
   type ModuleActionResult,
   type ModuleContext,
@@ -166,6 +167,7 @@ export function createBackend(context: ModuleContext, options: BackendOptions = 
   }
 
   /** Tells Hubble what each subscribed key shows, only when it changed. */
+  const laneState = hostSupports(context, "module-matrix-summary-v1");
   function emitFeedback() {
     const seen = new Set<string>();
     // The devices each action column's rows name that are offline now, for the column's lane.
@@ -175,8 +177,9 @@ export function createBackend(context: ModuleContext, options: BackendOptions = 
       if (subscription.id !== FEEDBACK) continue;
       const fields = subscription.fields as { actionId?: unknown; actionColumnId?: unknown; values?: Record<string, unknown> } | undefined;
       const values = fields?.values;
-      // The column's own subscription has no row: it carries the lane's state, sent below.
-      if (typeof fields?.actionColumnId === "string" && fields.actionId === moduleMatrixColumnActionId(fields.actionColumnId)) {
+      // The column's own subscription has no row: it carries the lane's state, sent below. A Hubble without the feature
+      // refuses feedback that carries a lane, so there the subscription is answered as it was before 0.4.0.
+      if (laneState && typeof fields?.actionColumnId === "string" && fields.actionId === moduleMatrixColumnActionId(fields.actionColumnId)) {
         columns.push(subscription);
         continue;
       }

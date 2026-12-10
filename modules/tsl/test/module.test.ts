@@ -20,6 +20,8 @@ describe("module-owned TSL observations", () => {
       feedback: ModuleFeedback[] = [];
     const publish = vi.fn(async () => {});
     const context = {
+      // A Hubble that has the lane features; the module does not require them.
+      hostFeatures: ["module-matrix-summary-v1", "module-matrix-cell-states-v1"],
       scope: {
         kind: "connection",
         workspaceId: randomUUID(),

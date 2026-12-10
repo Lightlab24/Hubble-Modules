@@ -42,6 +42,7 @@ function request(
 function harness(
   runtimeDirectory?: string,
   modules?: ModuleContext["modules"],
+  hostFeatures?: readonly string[],
 ) {
   let fresh = true,
     active = true,
@@ -65,6 +66,7 @@ function harness(
   const context = {
     runtimeDirectory,
     modules,
+    ...(hostFeatures ? { hostFeatures } : {}),
     settings: {},
     publishFeedback: (value: ModuleFeedback) => values.push(value),
     requestHost: host,
@@ -81,8 +83,34 @@ function harness(
   };
 }
 describe("module-owned Matrix Tally feedback", () => {
+  it("on a Hubble that hands it no feature list, says nothing about its lane, as before 1.10.0", async () => {
+    for (const hostFeatures of [undefined, ["module-matrix-v1", "module-host-features-v1"]]) {
+      const h = harness(undefined, undefined, hostFeatures);
+      await h.instance.start();
+      try {
+        const lane: ModuleFeedbackSubscription = {
+          id: "matrix",
+          fields: { actionId: `column-${column}`, actionColumnId: column, settings, values: { enabled: false, actionType: "" } },
+        };
+        const row = request("tally-feedback");
+        (row.fields as { actionId: string }).actionId = "row";
+        h.instance.subscribe([lane, row]);
+        h.set({ fresh: false });
+        h.instance.emit();
+        // The row goes unavailable with its label, as it always did, and nothing 1.10.0 added is sent.
+        expect(h.values.at(-1)).toMatchObject({ state: "unavailable", appearance: { backgroundColor: null, glow: null } });
+        expect(JSON.stringify(h.values)).not.toMatch(/"lane"|"stale"|notSent/);
+        expect(h.values.filter((item) => item.fields?.actionId === `column-${column}`).at(-1)).toMatchObject({
+          state: "unavailable",
+          appearance: { backgroundColor: null, glow: null, cells: {} },
+        });
+      } finally {
+        await h.instance.close();
+      }
+    }
+  });
   it("says in its lane when a tally sender has gone, and dims the rows that were hearing it", async () => {
-    const h = harness();
+    const h = harness(undefined, undefined, ["module-matrix-summary-v1", "module-matrix-cell-states-v1"]);
     await h.instance.start();
     try {
       const lane: ModuleFeedbackSubscription = {

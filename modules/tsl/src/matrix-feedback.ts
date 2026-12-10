@@ -3,6 +3,7 @@ import path from "node:path";
 import { z } from "zod";
 import {
   decodeModuleChoice,
+  hostSupports,
   moduleFeedbackKey,
   moduleMatrixColumnActionId,
   type ModuleContext,
@@ -351,11 +352,15 @@ export class MatrixFeedback {
     const health = this.receiver().health();
     // What only this module knows about each lane in Hubble's Button Matrix: the senders its Tally Feedback rows were hearing
     // that have gone. The module is ready whenever it is listening, so without this the lane looks healthy with no tally.
+    // A Hubble without these features refuses feedback that carries them, so each is sent only where Hubble has it; on an
+    // older Hubble the lane and its rows are as they were before 1.10.0.
+    const laneState = hostSupports(this.context, "module-matrix-summary-v1"),
+      cellStates = hostSupports(this.context, "module-matrix-cell-states-v1");
     const lost = new Map<string, Set<string>>();
     const columns: ModuleFeedbackSubscription[] = [];
     for (const { request, input } of this.subscriptions) {
       // The column's own subscription has no row: it carries the lane's state, sent after the rows.
-      if (input.actionId === moduleMatrixColumnActionId(input.actionColumnId)) {
+      if (laneState && input.actionId === moduleMatrixColumnActionId(input.actionColumnId)) {
         columns.push(request);
         continue;
       }
@@ -385,7 +390,7 @@ export class MatrixFeedback {
           }
           // An address that was being heard and no longer is shows dimmed, with the sender that went. An address never
           // heard is unknown, not lost: over UDP with no stale time a quiet sender cannot be told from a gone one.
-          const gone = lamps === null && health.phase === "listening" ? this.lost(input) : undefined;
+          const gone = (laneState || cellStates) && lamps === null && health.phase === "listening" ? this.lost(input) : undefined;
           if (gone) {
             const senders = lost.get(input.actionColumnId) ?? new Set<string>();
             senders.add(gone.sourceAddress);
@@ -400,7 +405,7 @@ export class MatrixFeedback {
                   0,
                   160,
                 ),
-              ...(gone ? { stale: { reason: `No tally from ${gone.sourceAddress}`.slice(0, 80) } } : {}),
+              ...(gone && cellStates ? { stale: { reason: `No tally from ${gone.sourceAddress}`.slice(0, 80) } } : {}),
             },
           };
         } else if (choice.value.startsWith("button-tally")) {

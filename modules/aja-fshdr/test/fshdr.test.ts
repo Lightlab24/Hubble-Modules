@@ -18,7 +18,7 @@ const edit = (rowId: string, columnId: string, value: string, expected = ''): Mu
  * The worker code with a stand-in for Hubble's document store, so a test sees exactly what the page would.
  * Like Hubble, the store refuses a write unless a page command or a button press is running.
  */
-function host(plan: FsDocument, options: { settings?: Record<string, unknown>; earlier?: unknown; connectionEnabled?: boolean; simulated?: unknown } = {}) {
+function host(plan: FsDocument, options: { settings?: Record<string, unknown>; earlier?: unknown; connectionEnabled?: boolean; simulated?: unknown; hostFeatures?: readonly string[] } = {}) {
   const stored = new Map<string, { revision: number; value: unknown }>([['fshdr-plan', { revision: 1, value: plan }], ['setup', { revision: 1, value: options.earlier ?? {} }], ['fshdr-sim', { revision: 1, value: options.simulated ?? { version: 1, units: {} } }]]);
   const record = (id: string) => ({ id, version: 1, revision: String(stored.get(id)!.revision), value: stored.get(id)!.value });
   const states: { values: WireObserved & { revision: string } }[] = [], feedback: { id: string; state: string }[] = [], logs: { level: string; message: string }[] = [], lifetime = new AbortController();
@@ -29,7 +29,7 @@ function host(plan: FsDocument, options: { settings?: Record<string, unknown>; e
   } };
   let commands = 0;
   const during = async <T>(run: () => Promise<T>): Promise<T> => { commands++; try { return await run(); } finally { commands--; } };
-  const worker: ModuleInstance = createBackend({ services, connectionEnabled: options.connectionEnabled ?? true, settings: options.settings ?? {}, log: (entry: never) => logs.push(entry), publishState: (value: never) => states.push(value), publishFeedback: (value: never) => feedback.push(value) } as unknown as ModuleContext);
+  const worker: ModuleInstance = createBackend({ services, ...(options.hostFeatures ? { hostFeatures: options.hostFeatures } : {}), connectionEnabled: options.connectionEnabled ?? true, settings: options.settings ?? {}, log: (entry: never) => logs.push(entry), publishState: (value: never) => states.push(value), publishFeedback: (value: never) => feedback.push(value) } as unknown as ModuleContext);
   const backend: ModuleInstance = { ...worker, call: (...input) => during(async () => worker.call!(...input)), execute: (...input) => during(async () => worker.execute!(...input)) } as ModuleInstance;
   const call = (commandId: string, value?: unknown) => backend.call!('page.fshdr', { sectionId: 'frontend', commandId, value } as never, { signal: lifetime.signal } as never) as unknown as Promise<WireObserved & { document: FsDocument; outcomes?: { fieldId: string; status: string; message?: string }[] }>;
   return { backend, call, states, feedback, logs, plan: () => stored.get('fshdr-plan')!.value as FsDocument, simulated: () => stored.get('fshdr-sim')!.value as { version: 1; units: Record<string, Record<string, string>> }, observed: () => fromWire(states.at(-1)!.values), save: (operation: Mutation) => call('save', { operation }), async stop() { lifetime.abort(); await backend.dispose?.(); } };
@@ -294,7 +294,7 @@ test('a button press sets one transform on the chosen units, and its feedback fo
   } finally { await h.stop(); await a.close(); await b.close(); }
 });
 test('the lane in the Button Matrix says which units are offline, and dims the rows aimed at them', async () => {
-  const a = await fakeUnit(), b = await fakeUnit(), c = await fakeUnit(), h = host(planFor(a, b, c));
+  const a = await fakeUnit(), b = await fakeUnit(), c = await fakeUnit(), h = host(planFor(a, b, c), { hostFeatures: ['module-matrix-summary-v1', 'module-matrix-cell-states-v1'] });
   type Said = { id: string; state: string; observedAt: string | null; fields: { actionId: string }; appearance?: { lane?: unknown; cells?: Record<string, unknown> } };
   const last = (actionId: string) => (h.feedback as unknown as Said[]).filter(item => item.fields?.actionId === actionId).at(-1)!;
   const column = '4d5c4a0e-7c1c-4f0c-9d5e-0f5a2f8f7a11';
@@ -330,6 +330,28 @@ test('the lane in the Button Matrix says which units are offline, and dims the r
     assert.deepEqual(last('column-' + column).appearance, { lane: { attention: '2 units offline', warning: 'FS-HDR 2 and FS-HDR 3 offline' } });
     assert.deepEqual((last('to-all').appearance!.cells!['module.transform'] as { stale: unknown }).stale, { reason: 'FS-HDR 2 and FS-HDR 3 are offline' });
   } finally { await h.stop(); await a.close(); await b.close().catch(() => undefined); await c.close().catch(() => undefined); }
+});
+test('on a Hubble that hands it no feature list, the lane and its rows are as they were before 2.5.0', async () => {
+  const a = await fakeUnit(), b = await fakeUnit();
+  const column = '4d5c4a0e-7c1c-4f0c-9d5e-0f5a2f8f7a11';
+  const row = (actionId: string, targets: string) => ({ id: 'hdr-transform-matches', fields: { actionId, actionColumnId: column, values: { 'module.targets': targets, 'module.processor': '2', 'module.transform': '3' } } });
+  const subscriptions = [{ id: 'hdr-transform-matches', fields: { actionId: 'column-' + column, actionColumnId: column, values: { 'module.targets': '', 'module.processor': '1', 'module.transform': '3', enabled: false } } }, row('to-a', 'http://' + a.host), row('to-b', 'http://' + b.host)];
+  // No list at all (today's stable Hubble), and a list without the two features: the same either way.
+  for (const hostFeatures of [undefined, ['module-matrix-v1', 'module-host-features-v1']]) {
+    const h = host(planFor(a, b), hostFeatures ? { hostFeatures } : {});
+    try {
+      await h.backend.start!();
+      await until(() => h.observed().units.u1?.state === 'live');
+      h.backend.subscribeFeedback!(subscriptions as never, { signal: new AbortController().signal } as never);
+      const said = () => (h.feedback as unknown as { id: string; state: string; fields?: { actionId: string }; appearance?: unknown }[]).filter(item => item.id === 'hdr-transform-matches');
+      // Whether the second unit is there or not, nothing 2.5.0 added is ever sent.
+      await until(() => said().some(item => item.fields?.actionId === 'to-a' && item.state === 'active'));
+      assert.ok(said().every(item => item.appearance === undefined), 'no appearance on any feedback');
+      assert.equal(said().filter(item => item.fields?.actionId === 'column-' + column).at(-1)!.state, 'unavailable');
+      assert.ok(!JSON.stringify(h.feedback).match(/lane|stale|notSent/));
+    } finally { await h.stop(); }
+  }
+  await a.close(); await b.close();
 });
 test('with the connection switched off in Hubble nothing is contacted or sent', async () => {
   const unit = await fakeUnit(), h = host(planFor(unit), { connectionEnabled: false });

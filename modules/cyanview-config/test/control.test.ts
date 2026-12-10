@@ -21,7 +21,9 @@ const eventually = async (predicate: () => boolean, attempts = 200) => {
 /** An RCP and a second controller, a RIO with no panel unless a test asks for another kind. */
 async function fleet({ second = { Serial: 'CY-RIO-1-20', Name: 'RIO' }, secondPanel = false, cameraSettleMs = undefined as number | undefined, selectHoldMs = undefined as number | undefined, ndConfirmMs = undefined as number | undefined, whiteBalanceConfirmMs = undefined as number | undefined,
   // Hubble refuses to watch the saved plan, so every press reads it first. `networkRows` saves the controllers' network rows too.
-  planRecheckMs = undefined as number | undefined, refusePlanWatch = false, networkRows = false, groupRestoreWaitMs = undefined as number | undefined, groupSettleMs = undefined as number | undefined } = {}) {
+  planRecheckMs = undefined as number | undefined, refusePlanWatch = false, networkRows = false, groupRestoreWaitMs = undefined as number | undefined, groupSettleMs = undefined as number | undefined,
+  // The host's feature list. Left out, the module runs as on a Hubble that hands it none.
+  hostFeatures = undefined as readonly string[] | undefined } = {}) {
   const a = new FakeController(), b = new FakeController();
   a.config.Product = { Serial: 'CY-RCP-1-10', Name: 'RCP' };
   b.config.Product = { ...second };
@@ -60,7 +62,7 @@ async function fleet({ second = { Serial: 'CY-RIO-1-20', Name: 'RIO' }, secondPa
       sessions.push(session); return session;
     } },
   };
-  const f = fixture({}, options);
+  const f = fixture({}, options, undefined, hostFeatures);
   if (refusePlanWatch) f.refusePlanWatches(Number.MAX_SAFE_INTEGER);
   await f.instance.start();
   const snapshots = [a.snapshot(), b.snapshot('10.192.1.20')];
@@ -1719,8 +1721,11 @@ test('a camera row for a camera no controller has reads Not configured, never On
   } finally { await s.close(); }
 });
 
-test('a camera key shows its path: RIO offline with no report, Camera offline with the RIO and no camera, then Online', async () => {
-  const s = await fleet();
+// Run once as on a Hubble with the lane features and once as on one that hands the module no feature list: the keys' own
+// path is the same on both, and only the first adds the lane's words and the dimmed rows.
+for (const hostFeatures of [['module-matrix-summary-v1', 'module-matrix-cell-states-v1'], undefined] as const) test(`a camera key shows its path: RIO offline with no report, Camera offline with the RIO and no camera, then Online${hostFeatures ? '' : ' (a Hubble with no feature list)'}`, async () => {
+  const s = await fleet(hostFeatures ? { hostFeatures } : {});
+  const details = hostFeatures !== undefined;
   try {
     // RCP 1, Nov 18 2026: cameras 1-5 listed by number and name, their RIOs off the network, no connection report at all.
     const row = (id: string, actionType: string, controllerId: string, cameraNumber: number) => ({ id: 'camera-control', fields: { actionId: id, actionColumnId: 'column-one',
@@ -1747,22 +1752,26 @@ test('a camera key shows its path: RIO offline with no report, Camera offline wi
     await eventually(() => s.sessions.every(session => session.snapshot().phase === 'ready'), 2000);
     // While its controller was away, the lane said so and the rows naming it were dimmed.
     const history = JSON.stringify(s.f.feedback.map(item => object(object(item).appearance)));
-    assert.match(history, /"attention":"1 controller offline"/);
-    assert.match(history, /"module\.controllerId":\{[^}]*"stale":\{"reason":"[^"]+ is offline"\}/);
+    if (details) {
+      assert.match(history, /"attention":"1 controller offline"/);
+      assert.match(history, /"module\.controllerId":\{[^}]*"stale":\{"reason":"[^"]+ is offline"\}/);
+    }
     await eventually(() => triggers('named-2') === '["rio-offline"]');
     assert.equal(triggers('select-2'), '["rio-offline"]');
     assert.equal(triggers('any-2'), '["rio-offline"]', 'No controller reaches its RIO, so a row with none named reads RIO offline too');
     // The lane says so once, however many rows name the camera, and those rows are dimmed with the reason.
-    await eventually(() => lane() === '1 camera offline | Camera 2 offline');
-    assert.equal(staleOn('named-2'), JSON.stringify({ reason: 'RIO offline' }));
-    assert.equal(staleOn('select-2'), JSON.stringify({ reason: 'RIO offline' }));
+    if (details) {
+      await eventually(() => lane() === '1 camera offline | Camera 2 offline');
+      assert.equal(staleOn('named-2'), JSON.stringify({ reason: 'RIO offline' }));
+      assert.equal(staleOn('select-2'), JSON.stringify({ reason: 'RIO offline' }));
+    }
     assert.equal(staleOn('named-1'), 'null', 'A camera that is reached is not dimmed');
     await eventually(() => triggers('named-1') === '["online"]');
     if (tight) assert.deepEqual(live()[tight.id], { recording: 'unknown', available: false, message: 'RIO offline', online: false });
     // The RIO comes back with no camera on it.
     s.networks[0]!.send('unit/b/camhead/status/volatile/control', 'offline', true);
     await eventually(() => triggers('named-2') === '["offline"]');
-    await eventually(() => staleOn('named-2') === JSON.stringify({ reason: 'Camera offline' }));
+    if (details) await eventually(() => staleOn('named-2') === JSON.stringify({ reason: 'Camera offline' }));
     if (tight) assert.equal(live()[tight.id]?.message, 'Camera offline');
     // A row with none named takes the furthest any controller gets: the second still has no report.
     await eventually(() => triggers('any-2') === '["offline"]');
@@ -1774,6 +1783,8 @@ test('a camera key shows its path: RIO offline with no report, Camera offline wi
     await eventually(() => lane() === 'null');
     assert.equal(staleOn('named-2'), 'null');
     assert.ok(!JSON.stringify(s.f.feedback).includes('notSent'));
+    // A Hubble with no feature list is sent nothing 0.7.0 added, at any point of this run.
+    if (!details) assert.ok(!/"lane"|"stale"/.test(JSON.stringify(s.f.feedback)));
     // The RIO goes again and the RCP drops its report.
     s.networks[0]!.send('unit/b/camhead/status/volatile/control', '', true);
     await eventually(() => triggers('named-2') === '["rio-offline"]');

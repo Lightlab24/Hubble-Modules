@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { MODULE_PROMPT_CHANNEL, moduleMatrixColumnActionId, type ModuleContext, type ModuleExecutionContext, type ModuleFeedbackSubscription, type ModulePromptInput, type ModuleValues } from '@hubble/module-sdk';
+import { MODULE_PROMPT_CHANNEL, hostSupports, moduleMatrixColumnActionId, type ModuleContext, type ModuleExecutionContext, type ModuleFeedbackSubscription, type ModulePromptInput, type ModuleValues } from '@hubble/module-sdk';
 import { blankDeviceOf, controlDevice, controllerKeyText, controllerLabel, emptyPlan, keyController, keyControllers, MASTER_RCP, masterDevice, notHereLabel, object, selectsCamera, type Plan, type RecordValue } from '../model.js';
 import type { PlanRepository } from '../repository.js';
 import { commands, commandGroup, cameraCommands, localCommands, feedbackCommands, ndCommands, baseGainCommands, PROC_USE_POST, PROC_CAMERA_FIRST, groupCommands, namedGroupCommands, litGroupCommands, panelCommands, GROUP_NAME_MAX, type Command, type CyanViewRcpConnectionDefinition } from './config.js';
@@ -916,13 +916,16 @@ export class CameraControl {
     if (this.stopped || this.feedbackSignal?.aborted) return;
     // What only this module knows about each lane in Hubble's Button Matrix: the controllers and cameras its rows need that
     // cannot be reached now. The module itself is always ready, so without this the lane looks healthy either way.
+    // A Hubble without these features refuses feedback that carries them, so each is sent only where Hubble has it; on an
+    // older Hubble the lane and its rows are as they were before 0.7.0.
+    const laneState = hostSupports(this.context, 'module-matrix-summary-v1'), cellStates = hostSupports(this.context, 'module-matrix-cell-states-v1');
     const lanes = new Map<string, { controllers: Map<string, string>; cameras: Map<string, string> }>();
     const columns: ModuleFeedbackSubscription[] = [];
     for (const subscription of this.subscriptions) {
       if (subscription.id !== 'camera-control') continue;
       const columnId = typeof subscription.fields?.actionColumnId === 'string' ? subscription.fields.actionColumnId : null;
       // The column's own subscription has no row: it carries the lane's state, sent after the rows.
-      if (columnId !== null && subscription.fields?.actionId === moduleMatrixColumnActionId(columnId)) { columns.push(subscription); continue; }
+      if (laneState && columnId !== null && subscription.fields?.actionId === moduleMatrixColumnActionId(columnId)) { columns.push(subscription); continue; }
       const values = object(subscription.fields?.values), command = String(values.actionType);
       // Text such as "Master" or "RCP 1" is shown as the controller it reaches, as a choice from the list is.
       const followsMaster = keyControllers(this.plan, values['module.controllerId'])[0] === MASTER_RCP;
@@ -1077,7 +1080,7 @@ export class CameraControl {
       // still connecting is not offline, and a row that is switched off, or names no camera, has nothing to reach.
       if (values.enabled !== false && cameraCommands.includes(command)) {
         const lane = columnId === null ? undefined : lanes.get(columnId) ?? lanes.set(columnId, { controllers: new Map(), cameras: new Map() }).get(columnId)!;
-        const mark = (cell: string, reason: string) => { cells[cell] = { color: null, ...object(cells[cell]), stale: { reason } }; };
+        const mark = (cell: string, reason: string) => { if (cellStates) cells[cell] = { color: null, ...object(cells[cell]), stale: { reason } }; };
         const clip = (text: string) => (text.length > 28 ? text.slice(0, 27) + '…' : text);
         const number = Number(values['module.cameraNumber']);
         if (device && session?.snapshot().phase === 'unavailable') {

@@ -143,6 +143,8 @@ describe('CyanView RCP MQTT control', () => {
       },
     }
     const instance = rcpModule.createInstance({
+      // A Hubble that has the lane feature; the module does not require it.
+      hostFeatures: ['module-matrix-summary-v1'],
       instanceId: 'rcp-matrix',
       scope: { kind: 'connection', workspaceId: ID, connectionId: ID },
       settings: { host: '127.0.0.1', port: fake.port, requestTimeoutMs: 300 },
@@ -223,6 +225,52 @@ describe('CyanView RCP MQTT control', () => {
     // A panel that is gone is the module not being ready, which Hubble says itself.
     expect(lane()).toEqual({ lane: null })
     expect(fake.commands).toHaveLength(1)
+  })
+
+  it('on a Hubble that hands it no feature list, says nothing about its lane, as before 1.4.0', async () => {
+    const fake = await broker()
+    const feedback: ModuleFeedback[] = []
+    let state: ModuleState | undefined
+    const modules: ModuleExchange = {
+      discover: async () => [],
+      bindings: async () => [],
+      publish: async () => {},
+      query: async () => null,
+      reportAction: async () => {},
+      subscribe: async () => async () => {},
+      execute: async () => {
+        throw new Error('Selection must not execute another module')
+      },
+    }
+    const instance = rcpModule.createInstance({
+      instanceId: 'rcp-old-host',
+      scope: { kind: 'connection', workspaceId: ID, connectionId: ID },
+      settings: { host: '127.0.0.1', port: fake.port, requestTimeoutMs: 300 },
+      modules,
+      log() {},
+      publishState(value) {
+        state = value
+      },
+      publishEvent() {},
+      publishFeedback(value) {
+        feedback.push(value)
+      },
+    })
+    cleanups.push(async () => instance.dispose())
+    await instance.start()
+    await expect.poll(() => state?.phase).toBe('ready')
+    const COLUMN = '4d5c4a0e-7c1c-4f0c-9d5e-0f5a2f8f7a11'
+    await instance.subscribeFeedback?.(
+      [
+        { id: 'matrix', fields: { actionId: `column-${COLUMN}`, actionColumnId: COLUMN, values: {} } },
+      ],
+      { signal: new AbortController().signal },
+    )
+    fake.send('unit/RCP-1/rcp/status/volatile/active_camera', 'camera-a')
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(feedback.length).toBeGreaterThan(0)
+    expect(JSON.stringify(feedback)).not.toMatch(/lane|stale|notSent/u)
+    expect(feedback.at(-1)).toMatchObject({ state: 'inactive', appearance: { backgroundColor: null } })
   })
 
   it('clears feedback when the broker stops answering keepalive pings', async () => {

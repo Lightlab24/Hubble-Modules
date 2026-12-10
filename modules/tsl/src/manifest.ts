@@ -58,9 +58,6 @@ export default defineModuleManifest({
       "module-button-press-v1",
       // Button Tally's checklist of positions, ticked and dragged into order.
       "module-matrix-choice-checklist-v1",
-      // The lane in Hubble's Button Matrix says when a tally sender has gone, and dims its rows.
-      "module-matrix-summary-v1",
-      "module-matrix-cell-states-v1",
     ],
   },
   configVersion: 1,

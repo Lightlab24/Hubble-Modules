@@ -1,5 +1,6 @@
 import {
   ModuleMatrixSchema,
+  hostSupports,
   moduleMatrixColumnActionId,
   type ModuleValues,
 } from "@hubble/module-sdk";
@@ -106,7 +107,12 @@ export function matrixAction(fields: ModuleValues) {
     },
   };
 }
-export function matrixFeedback({ state, data, fields }: MatrixObservation) {
+export function matrixFeedback({
+  state,
+  data,
+  fields,
+  hostFeatures,
+}: MatrixObservation) {
   const values = (fields.values ?? {}) as ModuleValues;
   const snapshot = (
     data.get("driver.snapshots") as
@@ -115,8 +121,11 @@ export function matrixFeedback({ state, data, fields }: MatrixObservation) {
   )?.[0];
   // The column's own subscription has no row. It carries what only this module knows about its
   // lane in Hubble's Button Matrix: the camera the panel is on now. One connection is one panel,
-  // so a panel that is offline is this module not being ready, which Hubble already says.
+  // so a panel that is offline is this module not being ready, which Hubble already says. A Hubble
+  // without the feature refuses feedback that carries a lane, so there the subscription is
+  // answered as it was before 1.4.0.
   if (
+    hostSupports({ hostFeatures }, "module-matrix-summary-v1") &&
     typeof fields.actionColumnId === "string" &&
     fields.actionId === moduleMatrixColumnActionId(fields.actionColumnId)
   ) {

@@ -2,8 +2,7 @@
 
 Version 0.7.0 · module ID `lightlab-cyanview-config` · workspace host module for Hubble 2.0.18 or later with the spreadsheet controls, column groups, layout, and extended editing features.
 
-From 0.7.0 the Cyanview lane in Hubble's Button Matrix says what its rows cannot reach (it needs a Hubble with host
-features `module-matrix-summary-v1` and `module-matrix-cell-states-v1`). When a controller a row names is offline the
+From 0.7.0 the Cyanview lane in Hubble's Button Matrix says what its rows cannot reach (on a Hubble that has host features `module-matrix-summary-v1` and `module-matrix-cell-states-v1`; on an older Hubble the module installs and behaves as it did before). When a controller a row names is offline the
 lane's dot turns amber with "1 controller offline" and the footer names it; when a camera or its RIO is offline the lane
 says "1 camera offline" and "Camera 2 offline". The rows that need it are dimmed, with the reason under the pointer
 ("RIO offline", "Camera offline"). No row is tagged Not sent: a row acts only when its key is pressed.

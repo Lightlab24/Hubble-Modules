@@ -17,7 +17,7 @@ import { noUpdatePages } from '../src/firmware.js';
 
 export const noEquipment: ControlOptions = { session: (definition, changed) => new RcpSession(definition, changed, true, () => createConnection({ host: '127.0.0.1', port: 9 })) };
 
-export function fixture(settings: RecordValue = {}, options: ServiceOptions = {}, shared?: Map<string, ModuleDocumentSnapshot>) {
+export function fixture(settings: RecordValue = {}, options: ServiceOptions = {}, shared?: Map<string, ModuleDocumentSnapshot>, hostFeatures?: readonly string[]) {
   const records = shared ?? new Map<string, ModuleDocumentSnapshot>();
   let failWrite: string | undefined;
   let heldPart: string | undefined, writeHold: Promise<void> | undefined;
@@ -35,7 +35,7 @@ export function fixture(settings: RecordValue = {}, options: ServiceOptions = {}
   // Every managed RCP and RIO opens its connections as soon as the worker starts, so no test may default to a real one.
   // Held settings sockets are off unless a test asks for them, since many tests count sockets.
   const module: HubbleModule = { createInstance: context => createInstance(context, { neighbors:async()=>[],control:noEquipment,liveConfig:false,firmware:noUpdatePages,...options }) };
-  const harness = createModuleHarness(module, { sampleData: false, ...settings }, { scope,
+  const harness = createModuleHarness(module, { sampleData: false, ...settings }, { scope, ...(hostFeatures ? { hostFeatures } : {}),
     requestHost: async (method, raw, signal) => {
       if (method !== 'service') throw new Error('Unexpected host operation');
       const outer = object(raw), input = object(outer.input), id = String(input.id);

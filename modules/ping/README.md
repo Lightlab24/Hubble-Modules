@@ -163,8 +163,7 @@ In the Button Matrix, add a Ping action column and pick a **Ping Device** on eac
 shows Online (green), Slow (amber) or Offline (red, blinking); the looks can be changed per row in
 Feedback Color. Pressing a Ping key does nothing: it only shows status.
 
-From 0.4.0 the Ping lane itself says when one of its devices is down (it needs a Hubble with host
-feature `module-matrix-summary-v1`): the lane's dot turns amber with "1 device offline" beside its
+From 0.4.0 the Ping lane itself says when one of its devices is down (on a Hubble that has host feature `module-matrix-summary-v1`; on an older Hubble the module installs and behaves as it did before): the lane's dot turns amber with "1 device offline" beside its
 name, and the lane's footer names the device ("RIO Truck B offline"). Only devices that a row of
 that lane names count. With pinging switched off the footer says "Pinging is paused". No row is
 dimmed or tagged Not sent: an offline device's key already shows offline, and Ping only reads.

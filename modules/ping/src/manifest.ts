@@ -40,8 +40,6 @@ export default defineModuleManifest({
       "module-page-windows-v1",
       // Where each window was last left is kept on this computer, out of the workspace.
       "module-runtime-directory-v1",
-      // The lane in Hubble's Button Matrix says which of its devices are offline.
-      "module-matrix-summary-v1",
     ],
   },
   configVersion: 1,

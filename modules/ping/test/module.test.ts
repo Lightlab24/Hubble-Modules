@@ -76,7 +76,7 @@ function fakePing() {
 const answer = (address: string, seconds: number, ms: number) => `[${seconds.toFixed(5)}] ${address} : [0], 64 bytes, ${ms} ms (${ms} avg, 0% loss)`;
 const timeout = (address: string, seconds: number) => `[${seconds.toFixed(5)}] ${address} : [0], timed out (NaN avg, 100% loss)`;
 
-function backend(devices: DeviceRow[], options: BackendOptions & { connectionEnabled?: boolean; settings?: Partial<PingDocument["settings"]> } = {}) {
+function backend(devices: DeviceRow[], options: BackendOptions & { connectionEnabled?: boolean; settings?: Partial<PingDocument["settings"]>; hostFeatures?: readonly string[] } = {}) {
   const initial = defaultDocument();
   initial.devices = devices;
   Object.assign(initial.settings, options.settings);
@@ -87,6 +87,7 @@ function backend(devices: DeviceRow[], options: BackendOptions & { connectionEna
   const alerts: { channel: string; value: { key: string; title: string; body: string; severity: string; notification: boolean; dockBounce: boolean } }[] = [];
   const context = {
     connectionEnabled: options.connectionEnabled ?? true,
+    ...(options.hostFeatures ? { hostFeatures: options.hostFeatures } : {}),
     instanceId: "ping-test",
     scope: { kind: "host", workspaceId: "11111111-1111-4111-8111-111111111111", capabilityId: "network-ping" },
     settings: {},
@@ -613,7 +614,7 @@ describe("the module", () => {
     const fake = fakePing();
     const { instance, feedback, call, documents } = backend(
       [row("a", "RIO Truck B", "10.0.0.5", { lost: "2" }), row("b", "RCP 1", "10.0.0.6", { lost: "2" }), row("c", "Spare", "10.0.0.7", { lost: "2" })],
-      { start: fake.start, now: () => 110_000 },
+      { start: fake.start, now: () => 110_000, hostFeatures: ["module-matrix-summary-v1"] },
     );
     await instance.start!();
     const column = "4d5c4a0e-7c1c-4f0c-9d5e-0f5a2f8f7a11", other = "9f1b1f34-52a8-4a0f-8a44-4f8f3f0c2b22";
@@ -643,6 +644,30 @@ describe("the module", () => {
     const settings = documents.saved().settings;
     await call("save", { operation: { kind: "settings", settings: { ...settings, pinging: false }, expected: settings } });
     expect(said(column)!.appearance).toEqual({ lane: { summary: "Pinging is paused" } });
+  });
+
+  it("on a Hubble that hands it no feature list, says nothing about its lane, as before 0.4.0", async () => {
+    const column = "4d5c4a0e-7c1c-4f0c-9d5e-0f5a2f8f7a11";
+    for (const hostFeatures of [undefined, ["module-matrix-v1", "module-host-features-v1"]]) {
+      const fake = fakePing();
+      const { instance, feedback } = backend([row("a", "RIO Truck B", "10.0.0.5", { lost: "2" })], { start: fake.start, now: () => 110_000, ...(hostFeatures ? { hostFeatures } : {}) });
+      await instance.start!();
+      instance.subscribeFeedback!(
+        [
+          { id: "device", fields: { actionId: "column-" + column, actionColumnId: column, values: { "module.device": "", enabled: false } } },
+          { id: "device", fields: { actionId: "r1", actionColumnId: column, values: { "module.device": "RIO Truck B" } } },
+        ] as never,
+        { signal: new AbortController().signal },
+      );
+      fake.current().say(answer("10.0.0.5", 100, 4));
+      for (const second of [101, 102]) fake.current().say(timeout("10.0.0.5", second));
+      // The key still shows offline; the column's subscription is answered as any unknown row was.
+      expect(feedback.at(-1)).toMatchObject({ state: "inactive", appearance: { triggers: ["offline"] } });
+      expect(JSON.stringify(feedback)).not.toMatch(/lane|stale|notSent/);
+      expect(feedback.filter((item) => (item.fields as { actionId: string }).actionId === "column-" + column)).toEqual([
+        expect.objectContaining({ state: "unavailable", appearance: { triggers: null } }),
+      ]);
+    }
   });
 
   it("alerts a device with empty cells from the global settings, and follows a change to them", async () => {

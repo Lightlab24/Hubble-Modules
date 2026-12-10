@@ -5,8 +5,7 @@ It receives TSL UMD 3.1 and 5.0 tally over UDP or TCP, shows what a switcher sen
 router on tally (what TALLY Switch did, merged in at 1.4.0), feeds Button Matrix tally
 feedback, and can set a Ross Carbonite switcher to send its tally to this computer.
 
-From 1.10.0 the TSL lane in Hubble's Button Matrix says when a tally sender has gone (it needs a
-Hubble with host features `module-matrix-summary-v1` and `module-matrix-cell-states-v1`). When an
+From 1.10.0 the TSL lane in Hubble's Button Matrix says when a tally sender has gone (on a Hubble that has host features `module-matrix-summary-v1` and `module-matrix-cell-states-v1`; on an older Hubble the module installs and behaves as it did before). When an
 address a Tally Feedback row was hearing stops being fresh (its TCP sender closed, or the stale
 time passed), the lane's dot turns amber with "1 tally source lost", the footer says "No tally from
 10.0.0.9", and that row's Tally Address is dimmed. An address that was never heard is unknown, not
