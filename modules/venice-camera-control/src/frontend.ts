@@ -1,5 +1,6 @@
 import { connectModuleFrontend, ModuleFrontendValueSchema } from '@hubble/module-sdk/frontend';
-import { mountSpreadsheetSheets,mountSpreadsheetToolbar,type SpreadsheetAddress } from '@hubble/module-sdk/spreadsheet-controls';
+import { mountSpreadsheetSheets,mountSpreadsheetToolbar,spreadsheetCellStatesSupported,type SpreadsheetAddress } from '@hubble/module-sdk/spreadsheet-controls';
+import { hubbleDrawsButtons } from '@hubble/module-sdk/controls';
 import { alertChoices, alertsOn, autoSendOn, liveOn, readFieldIds, sameValue, type AlertChoices, groups, fields, fieldById, valueOf, clone, validHost, activeSheetId, isFlipped, sheetList, sheetRowCount, addSheet, renameSheet, removeSheet, moveSheet, setOrientation, viewChange, setCameraCount, cameraHasData, loginVisible, type Camera, type CameraDocument, type CellEdit, type Field, type Mutation, type Orientation } from './model.js';
 import { DraftStore, followSaved, type SaveReceipt } from './draft-store.js';
 import { createCameraGrid } from './ui-grid.js';
@@ -12,6 +13,11 @@ type Snapshot=SaveReceipt&{observations:Observations;sequence?:number};
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 // The header shows this build's version beside the module's name.
 el('app-version').textContent = `v${modulePackage.version}`;
+// Hubble draws this page's buttons and its cells' states where it can. On a Hubble that cannot, the page keeps its own:
+// the stylesheet's earlier rules apply only under these two classes.
+const pills=hubbleDrawsButtons();
+document.documentElement.classList.toggle('own-buttons',!pills);
+void spreadsheetCellStatesSupported().catch(()=>false).then(drawn=>document.documentElement.classList.toggle('own-states',!drawn));
 const errorBox=el('error'),saveStatus=el<HTMLOutputElement>('save-status'),pendingStatus=el('pending-status');
 const dialog=el<HTMLDialogElement>('camera-dialog'),form=el<HTMLFormElement>('camera-form');
 const input=(id:string)=>el<HTMLInputElement>(id);
@@ -127,7 +133,7 @@ try {
     // Auto send only sends an edit as it is committed.
     const auto=autoSendOn(store.document);
     el('send-manual').setAttribute('aria-pressed',String(!auto));el('send-auto').setAttribute('aria-pressed',String(auto));
-    // Send all on the toolbar does what the Pending sends panel's button does, without opening the panel.
+    // Send all on the toolbar does what the Not sent panel's button does, without opening the panel.
     const sendable=readyToSend(),sendBar=el<HTMLButtonElement>('send-all-bar');
     sendBar.disabled=sendBlocked()||sendable===0;setText(el('send-all-bar-count'),String(sendable));el('send-all-bar-count').hidden=sendable===0;
     sendBar.title=sendable?'Send '+sendable+' staged setting'+(sendable===1?'':'s')+' to the cameras that are online':'Nothing is waiting to send to an online camera';
@@ -136,13 +142,16 @@ try {
     setText(el('fleet-status'),store.document.cameras.length+' camera'+(store.document.cameras.length===1?'':'s')+(ready?' / '+ready+' ready':' / offline'));
     el('fleet-status').parentElement!.dataset.ready=String(ready>0);
     const cameraCount=input('camera-count');if(document.activeElement!==cameraCount)cameraCount.value=String(store.document.cameras.length);
-    el<HTMLButtonElement>('refresh-camera').disabled=busy||!store.document.cameras.some(r=>valueOf(r,'camera-host'));setText(el('refresh-label'),busy?'Working…':'Refresh all');
+    el<HTMLButtonElement>('refresh-camera').disabled=busy||!store.document.cameras.some(r=>valueOf(r,'camera-host'));setText(el('refresh-label'),busy?'Working…':'Refresh all');if(busy)el('refresh-camera').setAttribute('aria-busy','true');else el('refresh-camera').removeAttribute('aria-busy');
     setText(el('pending-count'),String(all));el('pending-count').hidden=all===0;el('pending-toggle').dataset.pending=String(all>0);
     if(!presetsOpen){
       setText(saveStatus,store.error|| (store.pending.length?'Saving…':store.invalid.size?'Correct the highlighted draft':'Workspace saved'));
       saveStatus.dataset.error=String(!!store.error||store.invalid.size>0);
     }
-    setText(pendingStatus,inFlight?inFlight+' sending · '+Math.max(0,all-inFlight)+' pending':all?all+' change'+(all===1?'':'s')+' pending':'No changes pending');
+    // A change that has not reached its camera is "not sent", and one whose camera is not connected waits for that camera.
+    const held=store.document.cameras.filter(r=>rowObservation(r.id)?.state!=='online'&&pending(r.id).length>0),heldCount=held.reduce((n,r)=>n+pending(r.id).length,0);
+    const waitingFor=heldCount?' · '+heldCount+' waiting for '+(held.length===1?valueOf(held[0]!,'camera-name')||'a camera':held.length+' cameras'):'';
+    setText(pendingStatus,inFlight?inFlight+' sending · '+Math.max(0,all-inFlight)+' not sent':all?all+' change'+(all===1?'':'s')+' not sent'+waitingFor:'Nothing waiting to send');
     pendingStatus.dataset.pending=String(all>0);
     el('empty').hidden=store.document.cameras.length>0;
     if(!el('setting-details').hidden)renderDetails();
@@ -181,20 +190,20 @@ try {
   const displayValue=(field:Field,value:string)=>field.kind==='boolean'?(value==='TRUE'?'On':'Off'):field.choices.find(c=>c.value===value)?.label??value;
   const groupNodes=new Map<string,{root:HTMLElement;name:HTMLElement;detail:HTMLElement;send:HTMLButtonElement;cancel:HTMLButtonElement}>();
   const itemNodes=new Map<string,{root:HTMLElement;setting:HTMLElement;change:HTMLElement;status:HTMLElement;cancel:HTMLButtonElement}>();
-  const button=(label:string,run:()=>void)=>{const node=document.createElement('button');node.textContent=label;node.addEventListener('click',run);return node;};
+  const button=(label:string,kind:'other'|'quiet',run:()=>void)=>{const node=document.createElement('button');node.textContent=label;node.dataset.hubbleButton=kind;node.addEventListener('click',run);return node;};
   const addresses=(rowId:string)=>pending(rowId).map(field=>({rowId,fieldId:field.id}));
   function pendingGroup(rowId:string){
     let node=groupNodes.get(rowId);if(node)return node;
     const root=document.createElement('div'),text=document.createElement('div'),name=document.createElement('strong'),detail=document.createElement('small');
     root.className='pending-camera';root.dataset.cameraId=rowId;text.append(name,detail);
-    const send=button('Send',()=>void sendCameras([rowId])),cancel=button('Cancel',()=>cancelSends(addresses(rowId)));
+    const send=button('Send','other',()=>void sendCameras([rowId])),cancel=button('Cancel','quiet',()=>cancelSends(addresses(rowId)));
     root.append(text,send,cancel);node={root,name,detail,send,cancel};groupNodes.set(rowId,node);return node;
   }
   function pendingItem(rowId:string,fieldId:string){
     const key=rowId+'/'+fieldId;let node=itemNodes.get(key);if(node)return node;
     const root=document.createElement('div'),setting=document.createElement('div'),change=document.createElement('div'),status=document.createElement('div');
     root.className='pending-item';root.dataset.cameraId=rowId;root.dataset.settingId=fieldId;setting.className='setting';change.className='change';status.className='status';
-    const cancel=button('Cancel',()=>cancelSends([{rowId,fieldId}]));
+    const cancel=button('Cancel','quiet',()=>cancelSends([{rowId,fieldId}]));
     root.append(setting,change,status,cancel);node={root,setting,change,status,cancel};itemNodes.set(key,node);return node;
   }
   function renderPending(){
@@ -213,7 +222,7 @@ try {
         items.add(key);nodes.push(item.root);
         const queued=!!unsent.get(row.id)?.some(entry=>entry.id===field.id)||!!obs?.queued.includes(field.id),failure=obs?.errors[field.id],current=isOnline?obs?.values[field.id]:undefined;
         setText(item.setting,field.label);setText(item.change,(current?displayValue(field,current):'Not read')+' → '+displayValue(field,row.values[field.id]!));
-        setText(item.status,sending?'Sending…':queued?'Queued':failure??(isOnline?'':'Won’t send while this camera is offline'));
+        setText(item.status,sending?'Sending…':queued?'Next to send':failure??(isOnline?'':'Waiting for '+name));
         item.status.dataset.kind=sending||queued?'active':failure?'failed':isOnline?'':'offline';
         item.cancel.disabled=sending;item.cancel.setAttribute('aria-label','Cancel '+field.label+' for '+name);
       }
@@ -221,8 +230,12 @@ try {
     for(const [id,node]of groupNodes)if(!groups.has(id)){node.root.remove();groupNodes.delete(id);}
     for(const [key,node]of itemNodes)if(!items.has(key)){node.root.remove();itemNodes.delete(key);}
     nodes.forEach((node,index)=>{if(list.children[index]!==node)list.insertBefore(node,list.children[index]??null);});
-    setText(el('pending-summary'),total?total+' setting'+(total===1?'':'s')+' waiting. '+(autoSendOn(store.document)?'New edits send as you commit them. These stay here until you press Send.':'Nothing goes to a camera until you press Send.'):'Nothing is waiting to send.');
-    const all=el<HTMLButtonElement>('send-all');setText(all,ready?'Send all ('+ready+')':'Send all');all.disabled=blocked||ready===0;
+    setText(el('pending-summary'),total?total+' setting'+(total===1?'':'s')+' not sent. '+(autoSendOn(store.document)?'New edits send as you commit them. These stay here until you press Send.':'Nothing goes to a camera until you press Send.'):'Nothing is waiting to send.');
+    // Where Hubble draws the button, the count is a quieter span after the label, as on the toolbar.
+    const all=el<HTMLButtonElement>('send-all');
+    if(!pills)setText(all,ready?'Send all ('+ready+')':'Send all');
+    else if(all.dataset.count!==String(ready)){all.dataset.count=String(ready);const count=document.createElement('span');count.textContent=String(ready);all.replaceChildren('Send all',...(ready?[' ',count]:[]));}
+    all.disabled=blocked||ready===0;
     el<HTMLButtonElement>('cancel-all').disabled=total===0;
   }
   function togglePending(open:boolean){if(open)toggleAlerts(false);const pane=el('pending-sends');pane.hidden=!open;el('pending-toggle').setAttribute('aria-expanded',String(open));if(open)renderPending();}

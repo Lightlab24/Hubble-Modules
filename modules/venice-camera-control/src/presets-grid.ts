@@ -1,9 +1,10 @@
 import {
   mountSpreadsheetControls,mountSpreadsheetColumnGroup,mountSpreadsheetColumnEditor,mountSpreadsheetColumnSearch,mountSpreadsheetSearch,createSpreadsheetContextMenu,mountSpreadsheetResize,mountSpreadsheetViewport,
+  spreadsheetCellStatesSupported,spreadsheetLanesSupported,spreadsheetLaneCell,SPREADSHEET_LANE_ATTRIBUTES,
   type SpreadsheetAddress,type SpreadsheetCell,type SpreadsheetColumnGroup,type SpreadsheetColumnGroupControls,type SpreadsheetEdit,type SpreadsheetMenuItem
 } from '@hubble/module-sdk/spreadsheet-controls';
 import { groups,fieldById,clone,visibleFields,withColumnVisibility,withNoColumns,type View,type Field } from './model.js';
-import { nameRowId,holdsRowId,isPresetField,isBase,presetById,resolvedValues,roleFieldIds,heldCount,allowedValues,withPresetFolding,presetFolded,type PlannedSend,type PresetDocument,type PresetEdit,type PresetMutation } from './presets-model.js';
+import { nameRowId,holdsRowId,isPresetField,isBase,presetById,presetFields,resolvedValues,roleFieldIds,heldCount,allowedValues,withPresetFolding,presetFolded,type Preset,type PlannedSend,type PresetDocument,type PresetEdit,type PresetMutation } from './presets-model.js';
 import type { Drafts } from './draft-store.js';
 import type { CameraSummary,Observation,PresetSend } from './backend.js';
 
@@ -32,6 +33,8 @@ const labelWidthId='setting-names',defaultLabelWidth=220,defaultPresetWidth=150,
 const onOff=[{value:'TRUE',label:'On'},{value:'FALSE',label:'Off'}];
 const addressKey=(a:SpreadsheetAddress)=>a.rowId+'/'+a.columnId;
 const recordingLabel:Record<string,string>={recording:'● REC',standby:'STBY',starting:'Starting'};
+const plural=(count:number,word:string)=>count+' '+word+(count===1?'':'s');
+const LANE=SPREADSHEET_LANE_ATTRIBUTES,laneGap=12,whole=spreadsheetLaneCell({column:0,columns:1});
 
 // Every address is {rowId: setting (or the name and holds rows), columnId: preset, or the camera column}.
 export async function createPresetGrid(options:PresetGridOptions){
@@ -41,9 +44,22 @@ export async function createPresetGrid(options:PresetGridOptions){
   const numberRow=document.createElement('tr'),numberCorner=document.createElement('th'),numberHeads=new Map<string,HTMLTableCellElement>();
   numberCorner.scope='col';numberCorner.className='setting-label number-corner';numberCorner.setAttribute('aria-label','Setting names');
   const rows=new Map<string,HTMLTableRowElement>(),labels=new Map<string,HTMLTableCellElement>(),cells=new Map<string,HTMLTableCellElement>();
-  const sections=new Map<string,{row:HTMLTableRowElement;header:HTMLTableCellElement;filler:HTMLTableCellElement;controls?:SpreadsheetColumnGroupControls}>();
+  const sections=new Map<string,{row:HTMLTableRowElement;header:HTMLTableCellElement;filler:HTMLTableCellElement;cameraFiller:HTMLTableCellElement;controls?:SpreadsheetColumnGroupControls}>();
   const providers=new Map<string,{signature:string;provider:(query:string,signal:AbortSignal)=>Promise<{value:string;label:string;group?:string}[]>}>();
   const disposers:{dispose():void}[]=[];
+  // Hubble draws lanes and cell states where it can. An older Hubble answers no, and the sheet keeps the look it had.
+  const lanesDrawn=await spreadsheetLanesSupported().catch(()=>false),statesDrawn=await spreadsheetCellStatesSupported().catch(()=>false);
+  // As lanes the sheet is three: the setting names, the presets side by side, and the chosen camera standing apart.
+  // Each has a header in a row of its own over the names, and a strip under it.
+  const lanePart=(tag:'th'|'td',kind:string,extra='')=>{const cell=document.createElement(tag),slot=document.createElement('div');cell.className=(kind+' '+extra).trim();cell.append(slot);return {cell,slot};};
+  const laneOf=(extra='')=>({head:lanePart('th','lane-head',extra),foot:lanePart('td','lane-foot',extra)});
+  const settingLane=laneOf('setting-label'),presetLane=laneOf(),cameraLane=laneOf();
+  const laneRow=document.createElement('tr'),foot=table.createTFoot(),footRow=foot.insertRow(),laneControls:SpreadsheetColumnGroupControls[]=[];foot.hidden=true;
+  const gapTracks=[document.createElement('col'),document.createElement('col')];for(const track of gapTracks)track.style.width=laneGap+'px';
+  const gapCells=new Map<string,HTMLElement>();
+  /** The two cells of bare sheet in a row: before the presets, and before the camera. */
+  const gaps=(key:string,tag:'td'|'th'='td')=>[1,2].map(side=>{const id=key+':'+side;let cell=gapCells.get(id);if(!cell){cell=document.createElement(tag);cell.setAttribute(LANE.gap,'');cell.setAttribute('aria-hidden','true');gapCells.set(id,cell);}return cell;}) as [HTMLElement,HTMLElement];
+  const mark=(cell:HTMLElement,words:string)=>{if(cell.getAttribute(LANE.cell)!==words)cell.setAttribute(LANE.cell,words);};
   let active:SpreadsheetAddress|undefined,editor:{address:SpreadsheetAddress;cell:HTMLTableCellElement;input:HTMLInputElement;expected:string}|undefined,disposed=false,zoomRatio=1;
   const doc=()=>store.document,view=()=>doc().view;
   const columnIds=()=>[...doc().presets.map(p=>p.id),cameraColumnId];
@@ -112,6 +128,36 @@ export async function createPresetGrid(options:PresetGridOptions){
     if(target&&now)marks.match='true';
     return {text:now?label(field,now):'',marks,title:skipped?.reason??''};
   }
+  /** Why a value a preset holds is not one its setting allows, or nothing. A value saved before the setting had a list stays until it is picked again. */
+  function wrongValue(preset:Preset,field:Field):string{
+    const shown=preset.values[field.id]??(isBase(preset)?undefined:doc().presets[0]!.values[field.id])??'',allowed=allowedValues(doc(),field.id);
+    return shown&&allowed&&!allowed.includes(shown)?shown+' isn’t a value '+field.label+' allows. Pick one from the list.':'';
+  }
+  /**
+   * The cell with its state, for Hubble to draw. In the camera's column: a setting the chosen preset would change says
+   * Not sent, one the camera turned down or cannot take is marked with the reason, and the connection is a dot and a
+   * word. A camera that is rolling keeps the tally's red. In a preset: a refused value, or one its setting does not allow.
+   */
+  function stated(address:SpreadsheetAddress):SpreadsheetCell|null{
+    const cell=cellValue(address);if(!cell||!statesDrawn)return cell;
+    if(address.columnId===cameraColumnId){
+      const {camera,observation:obs}=options.chosen();
+      if(address.rowId===nameRowId)return camera?{...cell,identifies:true}:cell;
+      if(address.rowId===holdsRowId){
+        if(!camera||!cell.value||(obs?.state==='online'&&obs.recording==='recording'))return cell;
+        return {...cell,status:{tone:obs?.state==='online'?'healthy':obs?.state==='error'?'attention':'off',text:cell.value}};
+      }
+      const shown=cameraCell(address.rowId);
+      if(shown.marks.pending)return {...cell,notSent:true,...(shown.marks.failed?{attention:shown.title}:{})};
+      return shown.marks.skip?{...cell,attention:shown.title}:cell;
+    }
+    const invalid=store.invalid.get(addressKey(address)),preset=presetById(doc(),address.columnId);
+    if(invalid)return {...cell,invalid:invalid.message};
+    if(!preset||address.rowId===holdsRowId)return cell;
+    if(address.rowId===nameRowId)return isBase(preset)?{...cell,identifies:true}:cell;
+    const field=fieldById.get(address.rowId),wrong=field?wrongValue(preset,field):'';
+    return wrong?{...cell,invalid:wrong}:cell;
+  }
   function cellValue(address:SpreadsheetAddress):SpreadsheetCell|null{
     if(address.columnId===cameraColumnId)return {value:cameraCell(address.rowId).text,readOnly:true};
     const preset=presetById(doc(),address.columnId);if(!preset)return null;
@@ -151,7 +197,8 @@ export async function createPresetGrid(options:PresetGridOptions){
     root:table,viewport,extendedEditing:true,workbookEditing:true,
     getRows:()=>[nameRowId,holdsRowId,...shownRows()],
     getColumns:()=>[...doc().presets.map(p=>({id:p.id,label:p.name,fill:'copy' as const})),{id:cameraColumnId,label:'Camera now',fill:'copy' as const}],
-    getCell:address=>cellValue(address),onEdit:batch=>{submit(batch.edits);},
+    ...(statesDrawn?{cellStates:true}:{}),
+    getCell:address=>stated(address),onEdit:batch=>{submit(batch.edits);},
     onSelection(address){active=address;options.onSelect(address);},
     onHistory(direction){
       if(active&&store.invalid.has(addressKey(active))){store.discard(active.rowId,active.columnId);return;}
@@ -168,13 +215,42 @@ export async function createPresetGrid(options:PresetGridOptions){
     return {id,label:group.label,columns:orderedFields(id).map(f=>({id:f.id,label:f.label,fill:'copy'})),expanded:!!view().expanded[id],collapsedColumnIds:(view().collapsed[id]??presetFolded[id]??group.collapsed).filter(isPresetField)};
   }
   for(const group of groups){
-    const row=document.createElement('tr'),header=document.createElement('th'),filler=document.createElement('td'),slot=document.createElement('div');
-    row.className='setting-section';header.scope='rowgroup';header.className='setting-group';header.dataset.groupId=group.id;header.append(slot);filler.className='section-filler';filler.setAttribute('aria-hidden','true');
+    const row=document.createElement('tr'),header=document.createElement('th'),filler=document.createElement('td'),cameraFiller=document.createElement('td'),slot=document.createElement('div');
+    row.className='setting-section';header.scope='rowgroup';header.className='setting-group';header.dataset.groupId=group.id;header.append(slot);
+    for(const cell of [filler,cameraFiller]){cell.className='section-filler';cell.setAttribute('aria-hidden','true');}
     row.append(header,filler);
-    const entry:{row:HTMLTableRowElement;header:HTMLTableCellElement;filler:HTMLTableCellElement;controls?:SpreadsheetColumnGroupControls}={row,header,filler};sections.set(group.id,entry);
+    const entry:{row:HTMLTableRowElement;header:HTMLTableCellElement;filler:HTMLTableCellElement;cameraFiller:HTMLTableCellElement;controls?:SpreadsheetColumnGroupControls}={row,header,filler,cameraFiller};sections.set(group.id,entry);
     entry.controls=await mountSpreadsheetColumnGroup({root:slot,getGroup:()=>groupDescriptor(group.id),onChange(next){
       const v=clone(view());v.expanded[group.id]=next.expanded;v.collapsed[group.id]=[...next.collapsedColumnIds];v.fields[group.id]=next.columns.map(c=>c.id);layout(v);
     },onError:error=>options.onError(error.message)});disposers.push(entry.controls);
+  }
+  /** The lane of setting names. It has nothing to hide, so Hubble gives it no collapse box. */
+  function settingDescriptor():SpreadsheetColumnGroup{
+    const shown=shownRows().length,total=presetFields.length,count=shown===total?plural(total,'setting'):shown+' of '+plural(total,'setting');
+    return {id:'lane-settings',label:'Setting',subLabel:count,columns:[{id:labelWidthId,label:'Setting'}],expanded:true,collapsedColumnIds:[labelWidthId],footer:{text:count+(shown===total?'':' shown')}};
+  }
+  /** Base and the roles are one lane: a role holds only what it changes from Base, so they are read across. */
+  function presetsDescriptor():SpreadsheetColumnGroup{
+    const presets=doc().presets,roles=presets.length-1;
+    let wrong=0;for(const preset of presets)for(const id of Object.keys(preset.values)){const field=fieldById.get(id);if(field&&wrongValue(preset,field))wrong++;}
+    return {id:'lane-presets',label:'Presets',subLabel:roles>0?'Base and '+plural(roles,'role'):'Base',columns:presets.map(p=>({id:p.id,label:p.name})),expanded:true,collapsedColumnIds:presets.map(p=>p.id),separate:true,
+      footer:{text:plural(presets.length,'preset'),...(wrong?{warning:plural(wrong,'value')+' to pick again'}:{})}};
+  }
+  /** The camera chosen in the Send box stands apart: what it reports now, and what the chosen preset would change. */
+  function cameraDescriptor():SpreadsheetColumnGroup{
+    const {camera,observation:obs,presetId,job,plan}=options.chosen(),preset=presetById(doc(),presetId),state=obs?.state;
+    const status=!camera?{tone:'off' as const,text:'None chosen'}:state==='online'?{tone:'healthy' as const}:state==='error'?{tone:'attention' as const,text:'Read failed'}:{tone:'off' as const,text:obs?'Offline':'Not read'};
+    const changes=plan?.send.length??0,failed=job?.presetId===presetId?job?.failed.length??0:0,skipped=plan?.skipped.length??0;
+    const warning=[...(failed?[failed+' failed']:[]),...(skipped?[skipped+' can’t be sent']:[])].join(' · ');
+    return {id:'lane-camera',label:camera?.name||'Camera',...(camera?{subLabel:camera.host||'no address'}:{}),status,columns:[{id:cameraColumnId,label:'Camera now'}],expanded:true,collapsedColumnIds:[cameraColumnId],separate:true,
+      footer:{...(plan&&preset?{text:changes?plural(changes,'change')+' not sent':'Matches '+preset.name}:{}),...(warning?{warning}:{})}};
+  }
+  if(lanesDrawn){
+    for(const [lane,getGroup]of [[settingLane,settingDescriptor],[presetLane,presetsDescriptor],[cameraLane,cameraDescriptor]] as const){
+      const control=await mountSpreadsheetColumnGroup({root:lane.head.slot,footer:lane.foot.slot,getGroup,onChange(){/* Nothing in these lanes collapses. */},onError:error=>options.onError(error.message)});
+      laneControls.push(control);disposers.push(control);
+    }
+    table.setAttribute(LANE.grid,'');foot.hidden=false;
   }
   const hideAllId='hide-all-settings';
   const columnItems=()=>[{id:hideAllId,label:'Hide all settings',visible:groups.some(g=>!view().hiddenGroups?.includes(g.id))},...allGroups().map(id=>{
@@ -330,9 +406,9 @@ export async function createPresetGrid(options:PresetGridOptions){
     cell.dataset.held=invalid||own!==undefined?(isBase(preset)?'base':'own'):inherited!==undefined?'inherited':'';
     cell.textContent=shown?label(field,shown):'';
     // A value saved before the setting had a list, like a typed ND of "F", stays but shows as wrong until it is picked again.
-    const allowed=allowedValues(doc(),field.id),wrong=!invalid&&!!shown&&!!allowed&&!allowed.includes(shown);
+    const wrong=invalid?'':wrongValue(preset,field);
     if(wrong)cell.dataset.bad='true';else delete cell.dataset.bad;
-    cell.title=invalid?.message??(wrong?shown+' isn’t a value '+field.label+' allows. Pick one from the list.':own===undefined&&inherited!==undefined?'From Base. Pick a value to give '+preset.name+' its own.':field.note);
+    cell.title=invalid?.message??(wrong?wrong:own===undefined&&inherited!==undefined?'From Base. Pick a value to give '+preset.name+' its own.':field.note);
     if(!cell.textContent)cell.dataset.empty='true';else delete cell.dataset.empty;
   }
   function render(){
@@ -345,28 +421,52 @@ export async function createPresetGrid(options:PresetGridOptions){
       if(!columnTracks.has(id))columnTracks.set(id,document.createElement('col'));
       if(!numberHeads.has(id)){const th=document.createElement('th');th.scope='col';th.className='column-number';th.dataset.columnId=id;numberHeads.set(id,th);}
     }
-    const labelWidth=view().settingLabelWidth??defaultLabelWidth;
-    place(tracks,[labelTrack,...columns.map(id=>columnTracks.get(id)!)]);
-    labelTrack.style.width=labelWidth+'px';let width=labelWidth;
+    const labelWidth=view().settingLabelWidth??defaultLabelWidth,lane=lanesDrawn,presetIds=presets.map(p=>p.id);
+    /** A row's cells in order. As lanes, a gap of bare sheet stands before the presets and before the camera. */
+    const across=(first:HTMLElement,inPresets:HTMLElement[],camera:HTMLElement,key:string,tag:'td'|'th'='td')=>{if(!lane)return [first,...inPresets,camera];const [before,after]=gaps(key,tag);return [first,before,...inPresets,after,camera];};
+    const presetTracks=presetIds.map(id=>columnTracks.get(id)!),cameraTrack=columnTracks.get(cameraColumnId)!;
+    place(tracks,lane?[labelTrack,gapTracks[0]!,...presetTracks,gapTracks[1]!,cameraTrack]:[labelTrack,...presetTracks,cameraTrack]);
+    labelTrack.style.width=labelWidth+'px';let width=labelWidth+(lane?2*laneGap:0);
     for(const id of columns){const w=widthOf(id);columnTracks.get(id)!.style.width=w+'px';width+=w;}
     table.style.width=width+'px';
-    place(numberRow,[numberCorner,...columns.map(id=>numberHeads.get(id)!)]);
+    place(numberRow,across(numberCorner,presetIds.map(id=>numberHeads.get(id)!),numberHeads.get(cameraColumnId)!,'numbers','th'));
     columns.forEach((id,index)=>{const th=numberHeads.get(id)!;th.textContent=id===cameraColumnId?'Camera':String(index+1);th.dataset.chosen=String(id===options.chosen().presetId);th.dataset.cameraColumn=String(id===cameraColumnId);th.setAttribute('aria-label',id===cameraColumnId?'Camera now':presets[index]!.name);});
+    // Where each cell is in its lane, for Hubble to draw the planes and their corners.
+    const presetWords=(index:number)=>spreadsheetLaneCell({column:index,columns:presetIds.length});
+    const markRow=(first:HTMLElement,inPresets:HTMLElement[],camera:HTMLElement)=>{if(!lane)return;mark(first,whole);inPresets.forEach((cell,index)=>mark(cell,presetWords(index)));mark(camera,whole);};
+    if(lane){
+      presetLane.head.cell.colSpan=presetLane.foot.cell.colSpan=presetIds.length;
+      place(laneRow,across(settingLane.head.cell,[presetLane.head.cell],cameraLane.head.cell,'lanes','th'));
+      place(footRow,across(settingLane.foot.cell,[presetLane.foot.cell],cameraLane.foot.cell,'foot'));
+      for(const part of [settingLane,presetLane,cameraLane]){mark(part.head.cell,spreadsheetLaneCell({column:0,columns:1,top:true}));mark(part.foot.cell,spreadsheetLaneCell({column:0,columns:1,bottom:true}));}
+      for(const control of laneControls)control.refresh();
+    }
     // Names and what each holds stay at the top as the sheet scrolls.
     // The name and holds rows stay pinned like Camera Control's camera names, so their cells are sticky too.
-    const headRows=[nameRowId,holdsRowId].map(id=>{const row=rowFor(id);const rowCells=columns.map(c=>cellFor(id,c));for(const cell of rowCells)cell.classList.add('identity-column');place(row,[labelFor(id,id===nameRowId?'Preset':'Holds'),...rowCells]);return row;});
-    place(head,[numberRow,...headRows]);
+    const headRows=[nameRowId,holdsRowId].map(id=>{
+      const row=rowFor(id),label=labelFor(id,id===nameRowId?'Preset':'Holds'),rowCells=columns.map(c=>cellFor(id,c));
+      for(const cell of rowCells)cell.classList.add('identity-column');
+      place(row,across(label,rowCells.slice(0,-1),rowCells.at(-1)!,id,'th'));markRow(label,rowCells.slice(0,-1),rowCells.at(-1)!);return row;
+    });
+    const stuck=lane?[numberRow,laneRow,...headRows]:[numberRow,...headRows];
+    place(head,stuck);
     const bodyRows:HTMLElement[]=[];
     for(const id of orderedGroups()){
       // While searching, a section with nothing to show stays off the sheet.
       if((searchIds||searchRows)&&!shownFields(id).length)continue;
-      const section=sections.get(id)!;section.filler.colSpan=columns.length;bodyRows.push(section.row);section.controls?.refresh();
-      for(const field of shownFields(id)){const row=rowFor(field.id);place(row,[labelFor(field.id,field.label),...columns.map(c=>cellFor(field.id,c))]);row.style.height=(view().settingHeights?.[field.id]??defaultRowHeight)+'px';bodyRows.push(row);}
+      const section=sections.get(id)!;section.filler.colSpan=lane?presetIds.length:columns.length;bodyRows.push(section.row);
+      if(lane){place(section.row,across(section.header,[section.filler],section.cameraFiller,'section:'+id));mark(section.header,whole);mark(section.filler,whole);mark(section.cameraFiller,whole);}
+      section.controls?.refresh();
+      for(const field of shownFields(id)){
+        const row=rowFor(field.id),label=labelFor(field.id,field.label),rowCells=columns.map(c=>cellFor(field.id,c));
+        place(row,across(label,rowCells.slice(0,-1),rowCells.at(-1)!,field.id));markRow(label,rowCells.slice(0,-1),rowCells.at(-1)!);
+        row.style.height=(view().settingHeights?.[field.id]??defaultRowHeight)+'px';bodyRows.push(row);
+      }
     }
     place(body,bodyRows);
     for(const row of [...headRows,...bodyRows])for(const cell of (row as HTMLTableRowElement).cells)if(cell.tagName==='TD'&&cell.dataset.rowId)paint(cell as HTMLTableCellElement,{rowId:cell.dataset.rowId,columnId:cell.dataset.columnId!});
     let top=0;
-    for(const row of [numberRow,...headRows]){for(const cell of row.cells){cell.style.top=top+'px';cell.style.left=cell.classList.contains('setting-label')?'0px':'';}top+=row.offsetHeight;}
+    for(const row of stuck){for(const cell of row.cells){cell.style.top=top+'px';cell.style.left=cell.classList.contains('setting-label')?'0px':'';}top+=row.offsetHeight;}
     for(const row of bodyRows)for(const cell of (row as HTMLTableRowElement).cells){cell.style.top='';}
     controls.refresh();resize.refresh();columnEditor.refresh();columnSearch?.refresh();refreshSearchSoon();
   }

@@ -17,6 +17,37 @@ Cameras window shows the camera sheet the page has open. From 0.3.0 the header's
 Hubble's search field, with Find, Rows and Columns, on a Hubble that has it
 (`module-spreadsheet-search-v1`).
 
+From 0.4.0 the page is drawn to Hubble's design where Hubble can draw it, and as before where
+it cannot. Each part is checked when the page opens, and none is required:
+
+- **Lanes** (`module-spreadsheet-lanes-v1`). On Cameras, with cameras in rows, the columns
+  that name each camera (Camera, Host / IP, Recording, Connection) are one lane, and the
+  logins and the settings sections are another: the first of them stands apart and the rest
+  join it with a divider. The Camera lane's header says how many cameras there are and how
+  many are offline, and a strip under each lane counts the cameras and what is not sent
+  ("2 changes not sent", "1 waiting for CAM 3"). Each camera is one row, so no line is drawn
+  over it. With cameras in columns the sheet keeps its sections down the side, as it was.
+  Presets is three lanes: the setting names, Base and the roles side by side, and the camera
+  chosen in the Send box standing apart, with its name, address and connection in its header
+  and what the chosen preset would change in the strip under it. Base and the roles are one
+  lane, not one each, because a role holds only what it changes from Base and each preset's
+  name is already the cell under the header.
+- **Cell states** (`module-spreadsheet-cell-states-v1`). A change a camera does not have yet
+  says **Not sent**. A change staged for a camera that is not connected now shows in its
+  cell, dimmed, and says **Waiting**; before, that cell was blank and the change showed only
+  in the list. Connection is a dot and a word. Recording keeps the tally's own red. A value
+  that was refused keeps what was typed, with the reason. On Presets, each setting the
+  chosen preset would change on the camera says **Not sent**, and a value a setting does not
+  allow is marked with the reason.
+- **Buttons** (`module-buttons-v1`). **Send all** is the Cameras toolbar's main action and
+  **Send** is the Presets toolbar's; **Add camera** and **New preset** are outlined; the rest
+  are quiet.
+
+The list of what waits is now called **Not sent** on every Hubble, and so is its toolbar
+button; the footer says "2 changes not sent · 1 waiting for CAM 3". In that list a change
+for a camera that is offline says "Waiting for CAM 3", and one in line behind another says
+"Next to send".
+
 ## Build and test
 
 From the repository root:
@@ -30,6 +61,8 @@ node scripts/modules.mjs test venice-camera-control
 
 `pnpm --filter @hubble-module/venice-camera-control typecheck` checks types. The tests run
 the real backend against fake cameras on loopback and never contact real equipment.
+`fakeCamera({ port })` in `test/fake-camera.ts` answers on a loopback port you choose, for
+looking at the page against stand-in cameras; left out, the system picks a free one.
 
 ## Camera operations
 
@@ -78,7 +111,8 @@ header has the earlier column search, which only filters by setting name.
 
 While the page is open, each camera with an address gets a 4-byte ping about every 3
 seconds, with no login. A camera that stops answering shows Offline and blank, and can't be
-edited. When it answers again it is read once and goes back to Ready. Nothing staged is
+edited; a change already staged for it stays in its cell, marked Waiting, where Hubble draws
+cell states. When it answers again it is read once and goes back to Ready. Nothing staged is
 sent when a camera returns.
 
 **Refresh all** reads every camera with an address and login at the same time, and only the
@@ -99,8 +133,9 @@ In Manual, editing stages a change, and Send or Send all writes it. In Auto send
 committed edit (Enter, Tab, leaving a cell, a dropdown pick, a checkbox, paste or fill)
 goes to that camera once its save has landed. Typing and Undo never send.
 
-A changed cell carries an amber pending mark until the camera confirms the value.
-**Pending sends** lists every staged change by camera, with what the camera last reported
+A changed cell says **Not sent** until the camera confirms the value (on a Hubble that does
+not draw cell states it carries an amber mark in its corner, as before).
+**Not sent** lists every staged change by camera, with what the camera last reported
 and what will be sent. Cancel removes a staged change as one Undo step. Sends to one camera
 run in order; different cameras run at the same time.
 

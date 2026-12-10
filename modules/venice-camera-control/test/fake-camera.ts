@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { WebSocketServer } from 'ws';
 import { encode,decode } from '@msgpack/msgpack';
 
-export interface FakeCameraOptions { values?:Record<string,string>; status?:(property:string)=>unknown; readDelay?:number; writeDelay?:number; loginDelay?:number; statusFails?:boolean; rejectLogin?:boolean; dropSocket?:boolean; camProperties?:string[]; shutterMenu?:boolean; rejectSubscribe?:boolean; keeps?:(written:Record<string,unknown>)=>Record<string,unknown>; offers?:Record<string,unknown[]> }
+export interface FakeCameraOptions { /** A loopback port to answer on. Left out, the system picks a free one. */ port?:number; values?:Record<string,string>; status?:(property:string)=>unknown; readDelay?:number; writeDelay?:number; loginDelay?:number; statusFails?:boolean; rejectLogin?:boolean; dropSocket?:boolean; camProperties?:string[]; shutterMenu?:boolean; rejectSubscribe?:boolean; keeps?:(written:Record<string,unknown>)=>Record<string,unknown>; offers?:Record<string,unknown[]> }
 /** Answers the camera's login and its property calls on a loopback port. No real camera is involved. */
 export async function fakeCamera(options:FakeCameraOptions={}) {
   const values={...options.values},writes:Record<string,unknown>[]=[],reads:string[][]=[],statusRequests:Record<string,unknown>[]=[],capabilityRequests:unknown[]=[];
@@ -34,7 +34,7 @@ export async function fakeCamera(options:FakeCameraOptions={}) {
     const reply=()=>socket.send(encode([1,id,error,result]));
     if(wait)setTimeout(reply,wait);else reply();
   });});
-  server.listen(0,'127.0.0.1');await once(server,'listening');
+  server.listen(options.port??0,'127.0.0.1');await once(server,'listening');
   const host='127.0.0.1:'+(server.address() as {port:number}).port;
   let closed=false;
   const notify=(changes:Record<string,unknown>)=>{Object.assign(values,changes);const wire=Object.fromEntries(Object.keys(changes).map(key=>[key,shown(key)]));for(const socket of subscribers)socket.send(encode([2,'Notify.Property.Value.Changed',[wire]]));};

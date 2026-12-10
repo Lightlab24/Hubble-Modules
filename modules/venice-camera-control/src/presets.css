@@ -4,7 +4,9 @@
 button.picker{max-width:280px}
 button.picker b{font-weight:600;overflow:hidden;text-overflow:ellipsis}
 button.picker small{color:#999;font-size:12px;margin-left:3px}
-button.picker[aria-expanded=true],#preset-capture[aria-expanded=true]{background:#2e2e2e;border-color:#666}
+:where(.own-buttons) button.picker[aria-expanded=true],:where(.own-buttons) #preset-capture[aria-expanded=true]{background:#2e2e2e;border-color:#666}
+/* Where Hubble draws the buttons, the two choices in the Send box keep an outline, so they read as boxes to choose in. */
+html:not(.own-buttons) button.picker{box-shadow:inset 0 0 0 1px var(--hubble-line-strong,#414141)}
 /* The label changes as a send runs, so it keeps one width and nothing beside it moves. */
 #preset-send{min-width:168px}
 #preset-status{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -17,13 +19,17 @@ button.picker[aria-expanded=true],#preset-capture[aria-expanded=true]{background
 #preset-grid[data-orientation=columns] td[data-chosen=true]{background-color:#1f2228}
 #preset-grid[data-orientation=columns] thead td[data-chosen=true],#preset-grid[data-orientation=columns] thead th.column-number[data-chosen=true]{background-color:#262b33}
 #preset-grid [data-camera-column=true]{border-left:2px solid #4a4a4a}
-#preset-grid td[data-camera-column=true][aria-readonly=true]{color:#9a9a9a}
+:where(.own-states) #preset-grid td[data-camera-column=true][aria-readonly=true]{color:#9a9a9a}
 #preset-grid td[data-match=true]{color:#8a8a8a}
-#preset-grid td[data-skip=true]{color:#e58f80}
+:where(.own-states) #preset-grid td[data-skip=true]{color:#e58f80}
 #preset-grid td .was{color:#9a9a9a}
 #preset-grid td .arrow{margin:0 6px;color:#9a9a9a}
-#preset-grid thead td[data-connection=online],#preset-grid thead td[data-connection=live]{color:#86bca7}
-#preset-grid thead td[data-connection=offline],#preset-grid thead td[data-connection=error]{color:#999}
+:where(.own-states) #preset-grid thead td[data-connection=online],:where(.own-states) #preset-grid thead td[data-connection=live]{color:#86bca7}
+:where(.own-states) #preset-grid thead td[data-connection=offline],:where(.own-states) #preset-grid thead td[data-connection=error]{color:#999}
 #preset-grid thead td[data-recording=recording]{color:#ff5f57;font-weight:700}
 .notice.info{border-color:#3f6f5f;background:#1f3a31;color:#e6fff6}
-#preset-grid td[data-bad=true]{color:#f2aaa5;background-color:#342021}
+:where(.own-states) #preset-grid td[data-bad=true]{color:#f2aaa5;background-color:#342021}
+/* As lanes (data-hubble-lanes) Hubble paints every cell's plane, so the preset chosen in the Send box is tinted over it. */
+#preset-grid[data-hubble-lanes] td[data-chosen=true]{background-image:linear-gradient(#ffffff0b,#ffffff0b)}
+#preset-grid[data-hubble-lanes] thead th.column-number[data-chosen=true]{color:var(--hubble-text-strong,#f4f4f4)}
+#preset-grid[data-hubble-lanes] tfoot .lane-foot.setting-label{position:sticky;left:0;z-index:6}

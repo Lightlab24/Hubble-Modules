@@ -82,6 +82,8 @@ export async function mountPresetsView({client,report,onChange}:PresetsViewOptio
     const send=el<HTMLButtonElement>('preset-send'),stop=el<HTMLButtonElement>('preset-stop'),count=planned?.send.length??0,rolling=obs?.recording==='recording';
     stop.hidden=!job?.running;
     send.disabled=!!busy||!!job?.running||!camera||obs?.state!=='online'||rolling||count===0||store.pending.length>0;
+    // While a send runs the button keeps its look and says the verb.
+    if(job?.running)send.setAttribute('aria-busy','true');else send.removeAttribute('aria-busy');
     el('preset-send-label').textContent=job?.running?'Sending '+job.settled+' of '+job.total+'…':count?'Send '+plural(count,'change'):'Send';
     send.title=!camera?'Choose a camera in the Send box':obs?.state!=='online'?camera.name+' isn’t online':rolling?camera.name+' is rolling':count?'Write '+plural(count,'setting')+' from '+preset.name+' to '+camera.name+', each confirmed by the camera':camera.name+' already matches '+preset.name;
     // One line at the bottom says where the send stands, so nothing in the sheet moves.
