@@ -7,7 +7,7 @@
   // left alone until Dec 3, 2026, when a Gateway added in Prep mode kept the 17 cameras of an earlier job. RIOs
   // are left alone, since a RIO reaches its IP cameras through its LAN address, and so is every box's own
   // base address, which the clear goes over. Ones already in the list are cleared from a review.
-  // Your own cameras never leave the project: one that was on the box waits in Pending sends to be sent again, and
+  // Your own cameras never leave the project: one that was on the box waits under Not sent to be sent again, and
   // one only waiting to be sent to it stays as it was. A clear once took those out of the project (Dec 3, 2026).
   // It starts off each time the page opens and is never saved, so a workspace opened or imported later
   // can't clear anything by itself (asked for Nov 21, 2026).
@@ -80,7 +80,7 @@
       if (problems.length) throw new Error(problems.join('; '));
       setupClears.set(id, { phase: 'cleared' });
       const waiting = cameras.filter(camera => camera.device === id && !camera.foreign && !importedCamera(camera) && !onTheBox(camera));
-      toast((device(id)?.name || d.name) + ' cleared for setup' + (deleted ? ' · ' + deleted + (deleted === 1 ? ' camera' : ' cameras') + ' deleted' : '') + (waiting.length ? ' · ' + cameraNumbersLabel(waiting) + (waiting.length === 1 ? ' waits' : ' wait') + ' in Pending sends' : ''));
+      toast((device(id)?.name || d.name) + ' cleared for setup' + (deleted ? ' · ' + deleted + (deleted === 1 ? ' camera' : ' cameras') + ' deleted' : '') + (waiting.length ? ' · ' + cameraNumbersLabel(waiting) + (waiting.length === 1 ? ' waits' : ' wait') + ' under Not sent' : ''));
     } catch (error) {
       const reason = error?.message || 'it could not be cleared';
       setupClears.set(id, { phase: 'failed', error: reason });
@@ -130,7 +130,7 @@
       const { outside, copies, own, sent } = deviceClearGroups(d.id);
       const going = [...(outside.length ? [outside.length + ' not set up by Hubble'] : []), ...(copies.length ? [copies.length === 1 ? 'Camera ' + esc(copies[0].number) + '’s copy' : copies.length + ' copies of your cameras'] : []), ...(sent.length ? ['your ' + esc(cameraNumbersLabel(sent))] : [])];
       const listed = going.length > 1 ? going.slice(0, -1).join(', ') + ' and ' + going.at(-1) : going[0];
-      lines.push('Cameras: ' + (going.length ? 'deletes ' + listed + '.' : 'none to delete.') + (own.length ? ' Your ' + esc(cameraNumbersLabel(own)) + (own.length === 1 ? ' stays' : ' stay') + ' in Camera Configuration and ' + (own.length === 1 ? 'waits' : 'wait') + ' in Pending sends.' : ''));
+      lines.push('Cameras: ' + (going.length ? 'deletes ' + listed + '.' : 'none to delete.') + (own.length ? ' Your ' + esc(cameraNumbersLabel(own)) + (own.length === 1 ? ' stays' : ' stay') + ' in Camera Configuration and ' + (own.length === 1 ? 'waits' : 'wait') + ' under Not sent.' : ''));
     }
     if (d.online === false) lines.push('<span class="hc-error-text">' + esc(d.name) + ' reads Offline, so it will probably be skipped.</span>');
     return lines;

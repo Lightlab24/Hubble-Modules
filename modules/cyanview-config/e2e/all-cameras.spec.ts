@@ -589,7 +589,7 @@ test('each change can be cancelled, and each camera sent on its own', async ({ p
   await expect(circle(jib, LEAF)).toBeChecked();
   await group(f, '7 · Jib').getByRole('button', { name: 'Send all changes' }).click();
   await expect(cell(jib, 'sync')).toHaveText('Verified');
-  await expect(cell(wide, 'sync')).toHaveText('Pending');
+  await expect(cell(wide, 'sync')).toHaveText('Not sent');
   await group(f, '1 · Wide').getByRole('button', { name: 'Cancel all changes' }).click();
   await expect(circle(wide, MASTER)).not.toBeChecked();
   await settle(f);
@@ -855,7 +855,7 @@ test('while one camera is sending, a queued one can still be cancelled', async (
   await sendAll(f);
   const second = panel(f).locator('.hc-pending-camera:has(strong:has-text("' + newName + '"))');
   await expect(panel(f).locator('.hc-pending-status').first()).toHaveText('Sending…');
-  await expect(panel(f).locator('.hc-pending-status').nth(1)).toHaveText('Queued');
+  await expect(panel(f).locator('.hc-pending-status').nth(1)).toHaveText('Sends next');
   await second.getByRole('button', { name: 'Cancel all changes' }).click();
   await request.post('/__simulate', { data: { releaseReplies: true } });
   await settle(f);

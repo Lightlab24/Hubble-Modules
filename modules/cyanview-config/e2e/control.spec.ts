@@ -213,7 +213,7 @@ test('after a worker restart every RCP and RIO answers by itself, and nothing re
   await expect(mark(rio)).toHaveText('Not checked');await expect(mark(rcp)).toHaveText('Not checked');
   await expect(control).toHaveText('Not checked');await expect(note).toHaveText('Not checked yet');
   await expect(live).toContainText('0 of 3 devices online · 3 not checked');
-  await expect(ui.locator('[data-role="camera-foot"]')).toHaveText('0 pending · 0 cameras offline · 1 not checked');
+  await expect(ui.locator('[data-role="camera-foot"]')).toHaveText('0 not sent · 0 cameras offline · 1 not checked');
   await expect(ui.getByText('Offline',{exact:true})).toHaveCount(0);
   expect(await control.evaluate(cell=>cell.scrollWidth<=cell.clientWidth),'The label fits at the default width').toBe(true);
   await page.screenshot({path:'artifacts/cyanview-0.1.30-not-checked.png'});
@@ -354,7 +354,7 @@ test('a one-off read during a REMI send says nothing about live status', async (
   const panel=rcp.locator('[data-remi-panel]');
   await expect(panel.locator('[data-remi-source]')).toHaveValue('CY-RIO-1-10');
   await panel.getByRole('button',{name:'Add',exact:true}).click();
-  await expect(panel.getByText('Pending add',{exact:true})).toBeVisible();
+  await expect(panel.getByText('Not sent · add',{exact:true})).toBeVisible();
   await request.post('/__simulate',{data:{closeBroker:true}});
   await expect(mark(rcp)).toHaveText('Offline');
   // With state held back, nothing can correct a wrong mark.

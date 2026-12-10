@@ -234,7 +234,7 @@
       projectDifferenceTimer = setTimeout(() => {
         const count = projectDifferences;
         projectDifferences = 0;
-        toast('Nothing was sent. ' + count + (count === 1 ? ' thing this project wants is' : ' things this project wants are') + ' not on the controllers yet, and ' + (count === 1 ? 'waits' : 'wait') + ' in Pending sends.');
+        toast('Nothing was sent. ' + count + (count === 1 ? ' thing this project wants is' : ' things this project wants are') + ' not on the controllers yet, and ' + (count === 1 ? 'waits' : 'wait') + ' under Not sent.');
       }, 400);
     }
   }
@@ -395,7 +395,7 @@
     panel.innerHTML = '<div class="hc-toolbar"><div class="hc-toolbar-title"><h3>Projects</h3><span data-role="projects-summary"></span></div>' +
       '<button type="button" class="hc-button" data-action="undo-project" hidden>' + icon('undo-2') + '<span>Undo</span></button>' +
       '<button type="button" class="hc-button" data-action="new-project">' + icon('plus') + 'New project</button></div>' +
-      '<div class="hc-defaults"><p class="hc-defaults-intro hc-projects-intro">A project is one whole Cyanview setup: its <b>Devices</b>, <b>Camera Configuration</b>, <b>REMI Matrix</b>, <b>Defaults</b> and <b>Master RCP</b>. Everything you change is saved into the open project as you change it. Opening another project swaps this page to that setup and sends nothing: whatever its controllers hold differently waits in Pending sends until you press Send.</p>' +
+      '<div class="hc-defaults"><p class="hc-defaults-intro hc-projects-intro">A project is one whole Cyanview setup: its <b>Devices</b>, <b>Camera Configuration</b>, <b>REMI Matrix</b>, <b>Defaults</b> and <b>Master RCP</b>. Everything you change is saved into the open project as you change it. Opening another project swaps this page to that setup and sends nothing: whatever its controllers hold differently waits under Not sent until you press Send.</p>' +
       '<div class="hc-defaults-grid"><div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid hc-defaults-table hc-projects-table" aria-label="Projects"><colgroup><col style="width:104px"><col><col style="width:110px"><col style="width:110px"><col style="width:220px"><col style="width:200px"><col style="width:118px"></colgroup>' +
       '<thead><tr><th scope="col"><span class="hc-visually-hidden">Open</span></th><th scope="col">Name</th><th scope="col">Devices</th><th scope="col">Cameras</th><th scope="col">Master RCP</th><th scope="col">Last changed</th><th scope="col"><span class="hc-visually-hidden">Duplicate, clear or delete</span></th></tr></thead><tbody></tbody></table></div></div></div></div>' +
       '<div class="hc-panel-foot"><span>Type over a name to rename a project. Clearing or deleting a project asks first and can be undone. Saved devices and your Button Matrix keys are shared by every project.</span></div>';

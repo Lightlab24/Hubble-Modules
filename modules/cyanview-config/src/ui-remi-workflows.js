@@ -58,7 +58,7 @@
         '<colgroup><col style="width:28px"><col style="width:38px"><col><col style="width:112px"><col style="width:72px"></colgroup>'+
         '<thead><tr><th></th><th>#</th><th>Camera name</th><th>On receiver</th><th></th></tr></thead><tbody>'+
         rows.map(row => {
-          const draft = cameraChange(row), label = row.ambiguous?'Ambiguous':draft?(draft.enable?'Pending add':'Pending removal'):row.assigned?'Added':'Available';
+          const draft = cameraChange(row), label = row.ambiguous?'Ambiguous':draft?(draft.enable?'Not sent · add':'Not sent · removal'):row.assigned?'Added':'Available';
           return '<tr><td class="hc-check"><input type="checkbox" data-remi-pick="'+esc(row.key)+'" aria-label="Select camera '+esc(row.number+' '+row.name)+'"'+
             (state.picks.has(row.key)?' checked':'')+(unavailable||row.ambiguous?' disabled':'')+'></td><td>'+esc(row.number)+'</td><td>'+esc(row.name)+
             '</td><td class="'+(draft?'hc-pending-text':row.assigned?'hc-online':'hc-muted')+'">'+label+'</td><td>'+
@@ -188,14 +188,14 @@
       const pending = state.drafts.size+pendingCameras(id).length;
       total += state.drafts.size;
       if (state.drafts.size || state.busy || state.retry) {
-        group.querySelector('[data-controller-pending]').textContent = state.retry?'REMI refresh pending':state.busy?'Sending REMI changes':pending+' pending';
+        group.querySelector('[data-controller-pending]').textContent = state.retry?'REMI refresh not sent':state.busy?'Sending REMI changes':pending+' not sent';
         const send = group.querySelector('[data-action="send-controller"]');
         send.disabled = !pending || state.busy || cameras.some(row => row.device===id&&row.jobs);
         send.querySelector('span').textContent = pending;
       }
     }
     if (total) {
-      $('pending-summary').textContent = (total+pendingCameras().length+pendingLans().length)+' changes pending';
+      $('pending-summary').textContent = (total+pendingCameras().length+pendingLans().length)+' changes not sent';
       $('pending-summary').classList.add('hc-changes-label');
     }
   };

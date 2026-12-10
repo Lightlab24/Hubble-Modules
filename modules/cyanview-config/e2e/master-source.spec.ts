@@ -10,7 +10,8 @@ const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__
 const named = (scope: Locator, name: string) => scope.locator('tbody tr[data-id]:has(input[data-field="name"][value="' + name + '"])');
 const cell = (r: Locator, column: string) => r.locator('[data-column="' + column + '"]');
 const picker = (f: FrameLocator) => f.getByRole('combobox', { name: 'Master RCP', exact: true });
-const auto = (f: FrameLocator) => f.getByRole('checkbox', { name: 'Auto add cameras to master' });
+// Auto add is Hubble's switch (0.8.1), which drives the page's own tick.
+const auto = (f: FrameLocator) => f.getByRole('switch', { name: 'Auto add' });
 const panel = (f: FrameLocator) => f.locator('[data-role="pending-sends"]');
 const pendingCount = (f: FrameLocator) => f.locator('.hc-panel:not([hidden]) [data-pending-sends-count]');
 const RIO = 'CY-RIO-1-10', FIRST = 'CY-RCP-1-20', SECOND = 'CY-RCP-1-30';
@@ -160,7 +161,7 @@ test('changing the master asks first and says what moves; Cancel changes nothing
   await expect(dialog).toContainText('Make Master RCP the Master RCP?');
   await expect(dialog).toContainText('1 camera whose Source is Master RCP moves from Downstream RCP to Master RCP.');
   await expect(dialog).toContainText('1 camera that is sent on to the master is sent on to Master RCP instead.');
-  await expect(dialog).toContainText('wait in Pending sends until you press Send');
+  await expect(dialog).toContainText('wait under Not sent until you press Send');
   // Until it is answered nothing has changed, and Cancel leaves it that way.
   await expect(chosen(picker(f))).toHaveText('Downstream RCP');
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();

@@ -38,6 +38,8 @@
         const cells = [...tr.cells].filter(td => td.tagName === 'TD' && !td.classList.contains('hc-defaults-remove'));
         cells.forEach((td, column) => { const id = grid.spec.columns[column]?.id; if (id) { td.dataset.hubbleRow = rowId; td.dataset.hubbleColumn = id; } });
       }
+      // As on the other sheets, each table is one lane of Hubble's where Hubble draws lanes (ui-camera-workbook.js).
+      void cameraDesign().then(() => { grid.host.toggleAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, cameraLanesDrawn); if (cameraLanesDrawn && table.isConnected) markLaneCells(table); });
     }
   }
   async function mountDefaultsGrid(spec) {

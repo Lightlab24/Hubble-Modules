@@ -402,10 +402,12 @@ test('live bridge discovers, explicitly adds, saves and sends to the simulated c
   await row.locator('[data-field="password"]').fill('edited-during-send');
   await row.locator('[data-field="password"]').press('Enter');
   const passwordCell = row.locator('[data-column="password"]');
-  await expect(passwordCell).toHaveCSS('background-color', 'rgb(51, 44, 30)');
+  await expect(passwordCell).toHaveCSS('background-color', 'rgb(56, 43, 19)');
   await page.emulateMedia({ colorScheme: 'light' });
-  await expect(passwordCell).toHaveCSS('background-color', 'rgb(255, 244, 217)');
-  await expect(row.locator('[data-column="sync"]')).toContainText('Pending');
+  // Light mode is followed where the page draws its own look; where Hubble draws its design the page stays dark (0.8.0).
+  const dark = await f.locator('html').evaluate(html => html.classList.contains('cv-dark'));
+  await expect(passwordCell).toHaveCSS('background-color', dark ? 'rgb(56, 43, 19)' : 'rgb(255, 244, 217)');
+  await expect(row.locator('[data-column="sync"]')).toContainText('Not sent');
   await expect.poll(async () => Object.values((await inspect(request)).config.Camera)[0]).toMatchObject({ Name: 'Studio Camera', IP: '10.20.100.101', Login: 'operator', Password: 'preview-password' });
   await expect(group.locator('[data-action="send-controller"]')).toBeEnabled();
   await request.post('/__simulate', { data: { delayMs: 0 } });
@@ -431,7 +433,7 @@ test('live bridge discovers, explicitly adds, saves and sends to the simulated c
   await expect(f.locator('tr[data-id] [data-field="name"]').first()).toHaveValue('Staged name');
   const restarted = (await inspect(request)).actions.length;
   await f.getByRole('button', { name: 'Refresh all', exact: true }).click();
-  await expect(f.locator('[data-role="toast"]')).toHaveText('Settings refreshed · 1 pending change cleared');
+  await expect(f.locator('[data-role="toast"]')).toHaveText('Settings refreshed · 1 change not sent cleared');
   await expect(f.locator('tr[data-id] [data-field="name"]').first()).toHaveValue('Studio Camera');
   expect((await inspect(request)).actions).toHaveLength(restarted);
   expect(errors).toEqual([]);
@@ -739,7 +741,7 @@ test('a multi-row camera paste sends one Auto send batch without replaying stage
     clipboard.setData('text/plain', 'Wide\nTight');
     element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: clipboard, bubbles: true, cancelable: true }));
   });
-  await expect(rows.locator('[data-column="sync"]')).toHaveText(['Pending', 'Verified']);
+  await expect(rows.locator('[data-column="sync"]')).toHaveText(['Not sent', 'Verified']);
   await expect(firstName).toHaveValue('Wide');
   await expect(rows.nth(1).locator('[data-field="name"]')).toHaveValue('Tight');
   expect(sends).toHaveLength(2);
@@ -776,7 +778,7 @@ test('live lens connection choices can be selected and saved offline after reloa
   await dialog.getByRole('combobox').fill('port 2');
   await dialog.getByRole('option', { name: 'Port 2', exact: true }).click();
   await expect(port).toHaveAttribute('value', 'Port 2');
-  await expect(row.locator('[data-column="sync"]')).toHaveText('Pending');
+  await expect(row.locator('[data-column="sync"]')).toHaveText('Not sent');
   await expect.poll(async () => (await saved(request))?.cameras?.[0]?.lensPort).toBe('Port 2');
   expect((await inspect(request)).actions).toHaveLength(before);
 });

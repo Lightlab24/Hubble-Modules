@@ -6,7 +6,7 @@
   // one's place: its name, number and LAN IP, and every camera of the project's on it. The old box then stays on Devices
   // as Unassigned RIO 1 (the first number free), numbered after the others, and its LAN IP comes off it, so it reads as a
   // spare. Or only this camera moves, and both keep their names. Either way a camera moves as any move does: it is added
-  // to the new box and deleted from the old one, which waits in Pending sends while the old one is off.
+  // to the new box and deleted from the old one, which waits under Not sent while the old one is off.
   // A camera with no Source yet (one kept when its device was removed) goes on a spare box straight away, and can name
   // the box after itself: Rio C6, number 6 and its LAN IP, from Defaults.
   let reassignPending = null;
@@ -65,9 +65,9 @@
         (others.length ? ' ' + esc(cameraNumbersLabel(others)) + (others.length === 1 ? ' moves' : ' move') + ' with it.' : '') +
         ' The old box, ' + esc(boxWord(from)) + ', stays on Devices as ' + esc(spare) + (lan ? ' and gives up ' + esc(lan) : '') + '.';
       const lines = [
-        'Camera ' + esc(camera.number) + ' is removed from ' + fromName + ' and added to ' + toName + ', with its settings and REMI.' + (offline ? ' ' + fromName + ' is offline, so removing it there waits in Pending sends until it is back.' : ''),
+        'Camera ' + esc(camera.number) + ' is removed from ' + fromName + ' and added to ' + toName + ', with its settings and REMI.' + (offline ? ' ' + fromName + ' is offline, so removing it there waits under Not sent until it is back.' : ''),
         ...(projectCamerasOn(to).length && !plan.place ? [toName + ' keeps its name and the cameras it has.'] : []),
-        auto ? 'Send mode is Auto send, so this is sent when you confirm.' : 'It waits in Pending sends until you press Send.',
+        auto ? 'Send mode is Auto send, so this is sent when you confirm.' : 'It waits under Not sent until you press Send.',
       ];
       body = (plan.place ? '<div class="hc-device-clear-what" role="radiogroup" aria-label="What changes">' + '<div class="hc-project-choices">' +
         choice('place', offline || plan.moving.length === 1, 'Give ' + toName + ' ' + fromName + '’s place', placeText) +
@@ -81,7 +81,7 @@
       body = '<div class="hc-device-clear-what" role="radiogroup" aria-label="What to call it"><div class="hc-project-choices">' +
         choice('name', true, 'Name ' + toName + ' after camera ' + esc(camera.number), esc(to.name) + ' becomes ' + esc(name.name) + ', number ' + esc(camera.number) + (name.lan ? ', LAN IP ' + esc(plainAddress(name.lan)) : '') + ', from Defaults.') +
         choice('keep', false, 'Keep its name', toName + ' stays ' + label + ' ' + esc(deviceNumber(to.number) ?? '') + '.') + '</div></div>' +
-        '<p class="hc-master-review-line">' + (auto ? 'Send mode is Auto send, so the camera is sent when you confirm.' : 'The camera waits in Pending sends until you press Send.') + '</p>';
+        '<p class="hc-master-review-line">' + (auto ? 'Send mode is Auto send, so the camera is sent when you confirm.' : 'The camera waits under Not sent until you press Send.') + '</p>';
       confirm = 'Put camera ' + esc(camera.number) + ' there';
     }
     $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review hc-reassign-review" role="dialog" aria-modal="true" aria-label="' + esc(head.replace(/<[^>]+>/g, '')) + '"><div class="hc-modal-head"><div><h3>' + head + '</h3><p>' + sub + '</p></div><button data-action="cancel-reassign" aria-label="Close">' + icon('x') + '</button></div>' +
@@ -159,7 +159,7 @@
       renderCameras();
       remember();
     }
-    // Confirming is pressing Send for these, in Auto send. Manual leaves them in Pending sends.
+    // Confirming is pressing Send for these, in Auto send. Manual leaves them under Not sent.
     if (ui.sendMode === 'Auto send') void sendHandover(from, to, sent);
     toast(from && plan.place && choice === 'place' ? to.serial + ' is now ' + to.name + ' · ' + from.serial + ' is ' + from.name : 'Camera ' + camera.number + ' goes on ' + to.name + (ui.sendMode === 'Auto send' ? '' : ' when you send it'));
   }
@@ -237,10 +237,10 @@
     const lines = [
       named ? box + ' is added to Devices as ' + esc(named.name) + ', number ' + named.number + ', the camera’s number' + (named.lan ? ', LAN IP ' + esc(plainAddress(named.lan)) : '') + ', from Defaults.'
         : box + ' is added to Devices as ' + esc(spareName(from) ?? from.name) + ', number ' + esc(number ?? '') + (lan ? ', LAN IP ' + esc(lan) : '') + '.',
-      moving.length ? esc(cameraNumbersLabel(moving)) + (moving.length === 1 ? ' is' : ' are') + ' removed from ' + esc(boxWord(from)) + ' and added to ' + box + ', with ' + (moving.length === 1 ? 'its' : 'their') + ' settings and REMI.' + (from.online === false ? ' ' + fromName + ' is offline, so removing ' + (moving.length === 1 ? 'it' : 'them') + ' there waits in Pending sends until it is back.' : '') : fromName + ' has no cameras of this project.',
+      moving.length ? esc(cameraNumbersLabel(moving)) + (moving.length === 1 ? ' is' : ' are') + ' removed from ' + esc(boxWord(from)) + ' and added to ' + box + ', with ' + (moving.length === 1 ? 'its' : 'their') + ' settings and REMI.' + (from.online === false ? ' ' + fromName + ' is offline, so removing ' + (moving.length === 1 ? 'it' : 'them') + ' there waits under Not sent until it is back.' : '') : fromName + ' has no cameras of this project.',
       'The old box, ' + esc(boxWord(from)) + ', stays on Devices as ' + esc(spare) + (lan ? ' and gives up ' + esc(lan) : '') + '.',
       CLEARS_BOX(box),
-      ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so this is sent when you confirm.' : 'It waits in Pending sends until you press Send.',
+      ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so this is sent when you confirm.' : 'It waits under Not sent until you press Send.',
     ];
     $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review hc-reassign-review" role="dialog" aria-modal="true" aria-label="Use ' + box + ' in place of ' + fromName + '"><div class="hc-modal-head"><div><h3>Use ' + box + ' in place of ' + fromName + '?</h3><p>' + fromName + ' is ' + esc(boxWord(from)) + (from.online === false ? ', which is offline' : '') + '.</p></div><button data-action="cancel-use-as" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body">' + lines.map(line => '<p class="hc-master-review-line">' + line + '</p>').join('') + '</div>' +
@@ -324,7 +324,7 @@
         : box + ' is added to Devices with its own name and number.',
       from ? word + ' ' + title + ' moves to it from ' + esc(from.name) + ', with its settings and REMI.' : word + ' ' + title + ' goes on it, with its settings and REMI.',
       CLEARS_BOX(box),
-      ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so this is sent when you confirm.' : 'It waits in Pending sends until you press Send.',
+      ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so this is sent when you confirm.' : 'It waits under Not sent until you press Send.',
     ];
     const sub = from ? title + ' is on ' + esc(from.name) + '.' : word + ' has no ' + label + '.' + was;
     $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review hc-reassign-review hc-use-for-camera" role="dialog" aria-modal="true" aria-label="' + esc('Use ' + candidate.serial + ' for camera ' + camera.number) + '"><div class="hc-modal-head"><div><h3>Use ' + box + ' for ' + word + ' ' + title + '?</h3><p>' + sub + '</p></div></div>' +

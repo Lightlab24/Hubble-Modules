@@ -1,6 +1,29 @@
 # Cyanview configuration module
 
-Version 0.8.0 · module ID `lightlab-cyanview-config` · workspace host module for Hubble 2.0.18 or later with the spreadsheet controls, column groups, layout, and extended editing features.
+Version 0.8.1 · module ID `lightlab-cyanview-config` · workspace host module for Hubble 2.0.18 or later with the spreadsheet controls, column groups, layout, and extended editing features.
+
+From 0.8.1 the rest of the page follows Hubble's design (DESIGN.md) too, as an audit of 0.8.0 found it did not. Each part is
+still checked when the page opens, and on an older Hubble the page looks as it did.
+
+- **Camera Configuration, REMI Matrix and each controller's sheet** are one lane of joined groups, as Devices is: no grid
+  lines, a divider before each group of columns, column names in field-name grey, and Hubble's cell states: a change
+  carries **Not sent**, or **Waiting** while its controller is offline, and what an offline controller last reported is
+  dimmed. Defaults' two tables are lanes too, and Projects, Firmware and Support capture's lists are one plane each.
+- **Panel settings:** a section's heading (Panel, System › Settings) is a row of the lanes, so each RCP's lane runs on
+  unbroken from its header to its footer.
+- **Colours that mean something are Hubble's:** Online, warnings, failures, the Not sent fill and the selected row. The
+  REMI Matrix keeps its circles, filled in Hubble's on colour, not blue; blue means selected and nothing else. The setup
+  tour points in Hubble's focus grey.
+- **The header dot** is grey with no devices and amber while any device does not answer, with the words beside it.
+  **Auto add** is Hubble's switch, like Prep mode.
+- **Buttons:** dialogs, Defaults, Projects, the Defaults link over each kind of device and the rows of Not set up by
+  Hubble are Hubble's pills too. A dialog's confirming button is the main action, or solid red when it deletes. **Clear
+  workspace** and **Delete camera** stand alone at their strip's far right.
+- **Words:** what has not reached a controller is **Not sent** everywhere: the footer (`1 change not sent`), the Sync
+  columns, REMI's add and removal, and every sentence that said Pending sends. A camera waiting behind another's send
+  says **Sends next** (it said Queued). The result codes underneath are
+  unchanged, so saved workspaces read as before.
+- Addresses and serials are in Hubble's text face with even-width digits, not monospace.
 
 From 0.8.0 the page is drawn to Hubble's design for a module page, where Hubble can draw it. Nothing is required: each
 part is checked when the page opens, and on an older Hubble the page looks as it did.
@@ -20,8 +43,7 @@ part is checked when the page opens, and on an older Hubble the page looks as it
   and a value the panel refused is outlined with the reason under the pointer. With RCPs in rows the sheet stays one
   table, with the same cell states.
 - **Words.** The button that lists what has not gone to a controller is **Not sent** (it was Pending sends), and the
-  Devices sheet's Sync column says Not sent or Waiting (it said Pending). These two changed on every Hubble. The rest
-  of the page still says Pending sends in its sentences and Pending in the camera sheets' Sync column.
+  Devices sheet's Sync column says Not sent or Waiting (it said Pending). These two changed on every Hubble.
 
 The approved stylesheet (`src/approved-ui.css`) stays as approved. `tools/adapt-ui.mjs` now writes the copy the page loads
 (`src/approved-ui-adapted.css`), in which the approved button and changed-cell rules stand aside for what Hubble draws.

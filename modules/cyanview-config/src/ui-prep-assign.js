@@ -328,8 +328,8 @@
     // The note under the fields, and the button.
     const master = masterController() ?? masterBlank(), autoTo = camera && masterAutoAdds() && master && master.id !== owner?.id;
     if (!camera) out.note = 'Nothing is sent now.';
-    else if (out.defer) out.note = 'When ' + target + ' is found, ' + cameraWord(camera) + ' moves to it from ' + controllerName(camera.device) + '. The move waits in Pending sends.';
-    else if (targetHere) out.note = cameraWord(camera) + '’s Source becomes ' + target + '. ' + (ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so the move is sent now.' : 'The move waits in Pending sends until you press Send.');
+    else if (out.defer) out.note = 'When ' + target + ' is found, ' + cameraWord(camera) + ' moves to it from ' + controllerName(camera.device) + '. The move waits under Not sent.';
+    else if (targetHere) out.note = cameraWord(camera) + '’s Source becomes ' + target + '. ' + (ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so the move is sent now.' : 'The move waits under Not sent until you press Send.');
     else out.note = cameraWord(camera) + '’s Source becomes ' + target + '.' + (autoTo ? ' Auto add sends it on to ' + master.name + ', the Master, once it’s here.' : ' Nothing is sent now.');
     out.primary = owner ? 'Use ' + owner.name + (camera ? ' for ' + cameraWord(camera) : '') : 'Add ' + target + (out.defer ? ' for ' + cameraWord(camera) : '');
     return out;

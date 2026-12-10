@@ -84,7 +84,7 @@
     const lines = [
       moving.followers.length ? plural(moving.followers.length, 'camera whose Source is Master RCP moves', 'cameras whose Source is Master RCP move') + ' from ' + esc(old) + ' to ' + esc(to) + '.' : '',
       moving.sent.length ? plural(moving.sent.length, 'camera that is sent on to the master is', 'cameras that are sent on to the master are') + ' sent on to ' + esc(to) + ' instead.' : '',
-      'Keys set to Master RCP go to ' + esc(to) + ' at once. ' + (ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so the camera changes are sent now.' : 'The camera changes wait in Pending sends until you press Send.'),
+      'Keys set to Master RCP go to ' + esc(to) + ' at once. ' + (ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so the camera changes are sent now.' : 'The camera changes wait under Not sent until you press Send.'),
     ].filter(Boolean);
     $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review" role="dialog" aria-modal="true" aria-label="Change the Master RCP"><div class="hc-modal-head"><div><h3>Make ' + esc(to) + ' the Master RCP?</h3><p>' + esc(old) + ' is the master now.</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body">' + lines.map(line => '<p class="hc-master-review-line">' + line + '</p>').join('') + '</div>' +

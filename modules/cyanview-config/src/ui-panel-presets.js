@@ -2,7 +2,7 @@
   // An RCP's panel settings saved under a name, then applied to any RCPs. A preset keeps each setting by what it is,
   // so a button lands on the number each RCP's own firmware gives it, as Copy to other RCPs does. Presets are kept
   // with the workspace, so they go into its exports, and belong to every project, as Saved devices do. Applying one
-  // stages its changes like any other edit: they wait in Pending sends, or go at once in Auto send.
+  // stages its changes like any other edit: they wait under Not sent, or go at once in Auto send.
   /** The presets as this copy holds them, or null when the saved plan has none yet. */
   let panelPresets = null;
   const presetList = () => panelPresets ?? [];
@@ -100,11 +100,11 @@
       const plans = applyPlans(preset);
       const changes = plans.reduce((sum, item) => sum + item.plan.changes.length, 0), refused = plans.reduce((sum, item) => sum + item.plan.refused.length, 0);
       return '<section class="cv-dialog cv-copy-dialog cv-preset-dialog" role="dialog" aria-modal="true" aria-label="Apply ' + esc(preset.name) + ' to RCPs"><h2>Apply ' + esc(preset.name) + ' to RCPs</h2>' +
-        '<p>' + presetCount(preset) + ' settings' + (preset.from ? ', saved from ' + esc(preset.from) + (preset.version ? ' on ' + esc(preset.version) : '') : '') + '. Buttons are matched by what they do on each RCP’s firmware. ' + (ui.sendMode === 'Auto send' ? 'Auto send is on, so they go to the panels at once.' : 'The changes wait in Pending sends until you press Send.') + '</p>' +
+        '<p>' + presetCount(preset) + ' settings' + (preset.from ? ', saved from ' + esc(preset.from) + (preset.version ? ' on ' + esc(preset.version) : '') : '') + '. Buttons are matched by what they do on each RCP’s firmware. ' + (ui.sendMode === 'Auto send' ? 'Auto send is on, so they go to the panels at once.' : 'The changes wait under Not sent until you press Send.') + '</p>' +
         '<div class="cv-copy-fields"><span>Apply</span><div class="cv-ticks">' + presetSections(preset).map(section => tick('section', section, state.sections.has(section), section.split(' › ')[1], String(PANEL_SETTINGS.filter(def => def.section === section && def.id in preset.values).length))).join('') + '</div>' +
         '<span>To</span><div class="cv-ticks">' + panelRcps().map(d => tick('target', d.id, state.targets.has(d.id) && !!panelTopicsOf(d.id), d.name, (panelLive[d.id]?.version ?? 'not reported') + (d.online === false ? ' · Offline' : ''), !panelTopicsOf(d.id))).join('') + '</div></div>' +
         '<div class="cv-copy-list">' + plans.map(({ d, plan }) => '<div class="cv-copy-target" data-preset-review="' + esc(d.id) + '"><div class="cv-copy-head"><strong>' + esc(d.name) + '</strong> <span>' + esc(panelLive[d.id]?.version ?? '') + '</span><span class="cv-copy-sum"><b>' + plan.changes.length + (plan.changes.length === 1 ? ' change' : ' changes') + '</b> · ' + plan.refused.length + ' can’t be applied · ' + plan.same + ' already match</span></div>' +
-          (d.online === false ? '<div class="cv-copy-note">Offline: its changes wait in Pending sends until it is back</div>' : '') +
+          (d.online === false ? '<div class="cv-copy-note">Offline: its changes wait under Not sent until it is back</div>' : '') +
           plan.changes.map(change => line(change, false)).join('') + plan.refused.map(change => line(change, true)).join('') + '</div>').join('') + '</div>' +
         '<div class="cv-dialog-actions"><span class="cv-note">' + changes + (changes === 1 ? ' change' : ' changes') + ' to ' + plans.length + (plans.length === 1 ? ' RCP' : ' RCPs') + (refused ? ' · ' + refused + ' can’t be applied' : '') + '</span><button type="button" class="cv-dialog-cancel" data-preset-back>Back</button><button type="button" class="cv-dialog-accept" data-preset-apply-confirm' + (changes ? '' : ' disabled') + '>Apply preset</button></div></section>';
     };

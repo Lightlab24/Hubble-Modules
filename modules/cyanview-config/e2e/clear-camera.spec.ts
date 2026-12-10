@@ -137,7 +137,7 @@ test('the bin clears a camera from its controller at once, copies first, in Manu
   const dialog = f.getByRole('dialog');
   await expect(dialog.locator('h3')).toHaveText('Clear camera 1 from Stage RIO?');
   await expect(dialog).toContainText('Its REMI copy on Master RCP comes off first.');
-  await expect(dialog).toContainText('Nothing waits in Pending sends.');
+  await expect(dialog).toContainText('Nothing waits under Not sent.');
   await dialog.getByRole('button', { name: 'Clear from Stage RIO' }).click();
   await expect(named(setup(f), 'Wide')).toHaveCount(0);
   await expect(toast(f)).toHaveText('Camera 1 cleared from Stage RIO');

@@ -13,6 +13,16 @@ export async function buildUiAdapter() {
     source=source.slice(0,first)+after+source.slice(last);
   };
   replace("const status=online=>'<span class=\"hc-status '+(online?'hc-online':'hc-offline')+'\"><span class=\"hc-dot\"></span>'+(online?'Online':'Offline')+'</span>';", "// Null means nothing has answered yet, which isn't the same as Offline.\n  const connectionText=online=>online==null?'Not checked':online?'Online':'Offline';\n  const status=online=>'<span class=\"hc-status '+(online==null?'hc-unchecked':online?'hc-online':'hc-offline')+'\"'+(online==null?' title=\"Nothing has reported this yet.\"':'')+'><span class=\"hc-dot\"></span>'+connectionText(online)+'</span>';");
+  // One name for a change that has not reached its device: Not sent, and Waiting when its device is the reason
+  // (DESIGN.md, Voice). The result codes underneath (Pending, Queued, Offline · unsent) are kept as they are, since saved
+  // workspaces and the page's own checks use them; only what the page says changes.
+  replace("const resultMark=result=>", "const resultWords=result=>result==='Pending'?'Not sent':result==='Queued'?'Sends next':result==='Offline · unsent'?'Waiting':result;\n  const resultMark=result=>");
+  replace("+esc(result)+'</span>';", "+esc(resultWords(result))+'</span>';");
+  replace("+' pending':nl+nc?(nl+nc)+' changes pending':", "+' not sent':nl+nc?(nl+nc)+((nl+nc)===1?' change':' changes')+' not sent':");
+  replace("nc+' pending · '", "nc+' not sent · '");
+  replace("Existing staged edits stay pending.", "Changes made before stay Not sent until you send them.");
+  replace("pending?pending+' pending':''", "pending?pending+' not sent':''");
+  replace("Complete the pending rows before sending", "Complete the rows marked Not sent before sending");
   replace("devices.filter(d=>!d.online).length+' offline';", "devices.filter(d=>d.online===false).length+' offline'+uncheckedCount(devices,' / ');");
   replace("cameras.filter(c=>!c.online).length+' cameras offline';", "cameras.filter(c=>c.online===false).length+' cameras offline'+uncheckedCount(cameras,' · ');");
   replace("lensPort:'None',online:false,pending:true,result:model==='Alpha-USB'", "lensPort:'None',online:null,pending:true,result:model==='Alpha-USB'");

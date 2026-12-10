@@ -209,7 +209,7 @@
     const rows = held.slice().sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0)).map(camera => '<div><span class="hc-mono">' + esc(camera.number) + '</span><b>' + esc(camera.name || 'Camera') + '</b><span>' + esc(importedCamera(camera) ? 'A copy from another controller' : cameraModelName(camera)) + '</span><span class="hc-mono">' + esc(camera.ip || '') + '</span></div>').join('');
     const waiting = blankCameras(blank.id), brings = [blank.name + '’s name', 'number', ...(blank.lan ? ['LAN IP'] : []), ...(waiting.length ? [waiting.length === 1 ? 'Camera ' + waiting[0].number : waiting.length + ' cameras'] : [])];
     $('modal-layer').innerHTML = '<section class="hc-modal hc-takeover-review" role="dialog" aria-modal="true" aria-label="Cameras already on this ' + esc(label) + '"><div class="hc-modal-head"><div><h3>This ' + esc(label) + ' already has ' + count + ' ' + noun + ' on it</h3><p>' + esc(d.serial + ' at ' + (d.address || d.base) + ' is about to become ' + blank.name + '.') + '</p></div><button data-action="cancel-takeover" aria-label="Close">' + icon('x') + '</button></div>' +
-      '<div class="hc-modal-body"><div class="hc-takeover-cameras">' + rows + '</div><p class="hc-takeover-note"><b>Clear them</b> deletes ' + (count === 1 ? 'this camera' : 'these ' + count + ' cameras') + ' from the ' + esc(label) + '.<br><b>Keep them</b> leaves ' + (count === 1 ? 'it' : 'them') + ' on the ' + esc(label) + ' and lists ' + (count === 1 ? 'it' : 'them') + ' under Not set up by Hubble on Camera Configuration.<br>Either way the ' + esc(label) + ' takes ' + esc(brings.slice(0, -1).join(', ') + (brings.length > 1 ? ' and ' : '') + brings.at(-1)) + ', which wait in Pending sends.</p></div>' +
+      '<div class="hc-modal-body"><div class="hc-takeover-cameras">' + rows + '</div><p class="hc-takeover-note"><b>Clear them</b> deletes ' + (count === 1 ? 'this camera' : 'these ' + count + ' cameras') + ' from the ' + esc(label) + '.<br><b>Keep them</b> leaves ' + (count === 1 ? 'it' : 'them') + ' on the ' + esc(label) + ' and lists ' + (count === 1 ? 'it' : 'them') + ' under Not set up by Hubble on Camera Configuration.<br>Either way the ' + esc(label) + ' takes ' + esc(brings.slice(0, -1).join(', ') + (brings.length > 1 ? ' and ' : '') + brings.at(-1)) + ', which wait under Not sent.</p></div>' +
       '<div class="hc-modal-foot"><button class="hc-button" data-action="cancel-takeover">Cancel</button><button class="hc-button" data-action="keep-takeover-cameras">Keep them</button><button class="hc-danger hc-danger-solid" data-action="clear-takeover-cameras">Clear them</button></div></section>';
     $('modal-layer').hidden = false;
     icons();
@@ -234,7 +234,7 @@
     renderLans();
     renderCameras();
     remember();
-    // The LAN IP goes in as an address change, which waits in Pending sends like any other.
+    // The LAN IP goes in as an address change, which waits under Not sent like any other.
     if (blank.lan && plainAddress(deviceNetwork(d).lan[0]?.planned) !== plainAddress(blank.lan)) commitDeviceCellBeforeBlank(d.id, 'lan1', blank.lan);
     // Cameras that stayed on a device that is here until this one arrived move to it now (0.5.4).
     const moving = movingCameras(blank.id);
@@ -244,7 +244,7 @@
     if (wasMaster) setMaster(d.id, masterMoves(d.id));
     // REMI that was set ahead for this device, or for cameras that now have a Source that is here.
     applyPresets();
-    toast(d.serial + ' is now ' + d.name + '.' + (waiting.length || moving.length || blank.lan ? ' What it needs waits in Pending sends.' : ''));
+    toast(d.serial + ' is now ' + d.name + '.' + (waiting.length || moving.length || blank.lan ? ' What it needs waits under Not sent.' : ''));
   }
   function settleTakeover(answer) {
     const pending = takeoverPending, blank = pending && blankDevice(pending.blank), d = pending && device(pending.device);
@@ -371,7 +371,7 @@
   function reviewLeaveDevice(camera, own) {
     const master = masterController(), kind = kindSingular[kindOf(own)] ?? kindOf(own);
     $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review" role="dialog" aria-modal="true" aria-label="Take the camera off its ' + esc(kind) + '"><div class="hc-modal-head"><div><h3>Take camera ' + esc(camera.number) + ' off ' + esc(own.name) + '?</h3><p>' + esc(own.name) + ' is ' + esc(aKind(kind)) + ' that is here.</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
-      '<div class="hc-modal-body"><p class="hc-master-review-line">' + esc(camera.name || 'The camera') + '’s Source becomes Master RCP' + (master ? ', which is ' + esc(master.name) : '') + '. ' + esc(own.name) + ' stays on Devices.</p><p class="hc-master-review-line">' + (ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so the move is sent now.' : 'The move waits in Pending sends until you press Send.') + '</p></div>' +
+      '<div class="hc-modal-body"><p class="hc-master-review-line">' + esc(camera.name || 'The camera') + '’s Source becomes Master RCP' + (master ? ', which is ' + esc(master.name) : '') + '. ' + esc(own.name) + ' stays on Devices.</p><p class="hc-master-review-line">' + (ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so the move is sent now.' : 'The move waits under Not sent until you press Send.') + '</p></div>' +
       '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Cancel</button><button class="hc-primary" data-action="confirm-leave-rio" data-camera="' + esc(camera.id) + '">Take it off the ' + esc(kind) + '</button></div></section>';
     $('modal-layer').hidden = false;
     icons();
@@ -411,7 +411,7 @@
       return '<div><span class="hc-mono">' + move.from + ' → ' + move.to + '</span><b>' + esc(move.rio.name) + (name !== move.rio.name ? ' becomes ' + esc(name) : ' keeps its name') + '</b><span class="hc-mono">' + (follows ? esc(lan + ' → ' + plainAddress(next.lan)) : lan ? esc(lan) + ' stays' : '') + '</span></div>';
     }).join('');
     $('modal-layer').innerHTML = '<section class="hc-modal hc-takeover-review" role="dialog" aria-modal="true" aria-label="Renumber the ' + esc(what) + ' too"><div class="hc-modal-head"><div><h3>Renumber ' + (one ? 'its ' + esc(what) : 'their ' + esc(whats)) + ' too?</h3><p>' + (one ? 'This camera’s ' + esc(what) + ' is numbered after it.' : 'These cameras’ ' + esc(whats) + ' are numbered after them.') + '</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
-      '<div class="hc-modal-body"><div class="hc-takeover-cameras hc-rio-renumbers">' + lines + '</div><p class="hc-takeover-note">A device’s name and LAN IP from Defaults follow its number. ' + (moves.some(move => !move.blank) ? 'One that is here gets its new address as a change that waits in Pending sends.' : 'Nothing is sent: ' + (one ? 'this ' + esc(what) + ' isn’t' : 'these ' + esc(whats) + ' aren’t') + ' here yet.') + '</p></div>' +
+      '<div class="hc-modal-body"><div class="hc-takeover-cameras hc-rio-renumbers">' + lines + '</div><p class="hc-takeover-note">A device’s name and LAN IP from Defaults follow its number. ' + (moves.some(move => !move.blank) ? 'One that is here gets its new address as a change that waits under Not sent.' : 'Nothing is sent: ' + (one ? 'this ' + esc(what) + ' isn’t' : 'these ' + esc(whats) + ' aren’t') + ' here yet.') + '</p></div>' +
       '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Leave ' + (one ? 'it' : 'them') + '</button><button class="hc-primary" data-action="confirm-rio-renumber">Renumber</button></div></section>';
     $('modal-layer').hidden = false;
     icons();
@@ -434,7 +434,7 @@
   // camera that waits on a blank device, all of it is kept on the camera as `preset` ({ master, to, auto }). For a camera
   // on a controller that is here, only what names a blank device is. Nothing is staged or sent for a preset. When a
   // blank device is taken over, its id in every preset becomes the real controller's, and each camera that has a real
-  // Source by then gets what was set for it as ordinary changes that wait in Pending sends.
+  // Source by then gets what was set for it as ordinary changes that wait under Not sent.
   let applyingPresets = false;
   const blankReceivers = () => blankDeviceList().filter(blank => ['RCP', 'Gateway'].includes(blank.kind)).sort((a, b) => kindRank(a.kind) - kindRank(b.kind) || a.number - b.number);
   // Waiting: no controller yet, and something named to wait for.

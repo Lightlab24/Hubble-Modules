@@ -30,7 +30,7 @@ test('Simulated: Discover finds the simulated rig, which is added, reads Online 
   await expect(wide.locator('[data-field="name"]')).toHaveValue('Wide');
   await expect(rio.locator('tr[data-id]')).toHaveCount(2);
   await wide.locator('[data-field="name"]').fill('Wide simulated'); await wide.locator('[data-field="name"]').press('Enter');
-  await expect(wide.locator('[data-column="sync"]')).toContainText('Pending');
+  await expect(wide.locator('[data-column="sync"]')).toContainText('Not sent');
   await rio.locator('[data-action="send-controller"]').click();
   await expect(wide.locator('[data-column="sync"]')).toContainText('In sync');
   // The simulated RIO has the new name, as a read of it says.

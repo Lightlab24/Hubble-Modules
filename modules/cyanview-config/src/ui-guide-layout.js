@@ -45,6 +45,26 @@
     new MutationObserver(() => mounted.refresh()).observe(group, { attributes: true, subtree: true, attributeFilter: ['aria-pressed'] });
     guideMirrors.push(mounted);
   }
+  /** Hubble's On/Off switch for Auto add, driving the page's own tick (DESIGN.md: on or off is a switch). */
+  let autoAddMirror = null;
+  async function mirrorAutoAdd() {
+    const label = root.querySelector('.hc-master-auto'), box = label?.querySelector('[data-role="master-auto"]');
+    if (!box || label.dataset.guideMirror) return;
+    label.dataset.guideMirror = 'pending';
+    const slot = document.createElement('span');
+    slot.className = 'cv-control-slot cv-mirror cv-auto-add';
+    if (label.dataset.tip) slot.dataset.tip = label.dataset.tip;
+    label.before(slot);
+    const mounted = await mountHubbleControl('switch', { root: slot, label: 'Auto add', layout: 'inline', getState: () => ({ checked: box.checked, disabled: box.disabled }),
+      onCheckedChange: checked => { if (box.disabled) return; box.checked = checked; box.dispatchEvent(new Event('change', { bubbles: true })); queueMicrotask(() => mounted?.refresh()); } });
+    if (!mounted) { slot.remove(); delete label.dataset.guideMirror; return; }
+    label.classList.add('cv-mirrored');
+    autoAddMirror = mounted;
+    guideMirrors.push(mounted);
+  }
+  // The page sets the tick itself when the master changes, which fires no event: the switch follows each paint.
+  const paintMasterBeforeGuide = paintMaster;
+  paintMaster = function(...args) { const painted = paintMasterBeforeGuide(...args); autoAddMirror?.refresh(); return painted; };
   /** Hubble's stepper for a sheet's camera count, driving the page's own count box. */
   async function mirrorCameraCount(control) {
     if (!control || control.dataset.guideMirror) return;
@@ -89,9 +109,18 @@
       const strip = panel.querySelector('[data-role="' + group + '"] > .hc-controller-tools');
       makeStrip(strip, { from: title ? [...title.children].filter(child => !child.classList.contains('hc-toolbar-title')) : [] });
       hideAll(title, panel.querySelector(':scope > .hc-mode-note'), panel.querySelector(':scope > .hc-panel-foot'));
-      // Clear workspace acts on the cameras, so it sits with the commands, not with how the sheet looks.
-      const clear = strip?.querySelector('[data-action="clear-workspace"]'), spacer = strip?.querySelector(':scope > .hc-right');
-      if (clear && spacer) spacer.before(clear);
+      // What deletes (Clear workspace, Delete camera) stands alone at the far right, after a divider, away from Send all
+      // (DESIGN.md: a destructive button on a toolbar stands alone at the far right).
+      const spacer = strip?.querySelector(':scope > .hc-right');
+      for (const destructive of strip?.querySelectorAll('[data-action="clear-workspace"], [data-action="delete-controller"]') ?? []) {
+        if (destructive.closest('.cv-destructive-end')) continue;
+        const end = document.createElement('span');
+        end.className = 'cv-group cv-destructive-end';
+        end.innerHTML = '<span class="cv-divider" aria-hidden="true"></span>';
+        end.append(destructive);
+        strip.append(end);
+        if (!spacer) end.classList.add('cv-end');
+      }
       // Numbers used twice comes and goes, so it leads the group held to the right edge: appearing moves nothing, and
       // its list opens over the middle of the sheet, not over the names.
       const conflicts = strip?.querySelector('.hc-conflict-chip');
@@ -149,6 +178,7 @@
       icons();
     }
     void mirrorPrepMode();
+    void mirrorAutoAdd();
     void mirrorSegment(header.querySelector('.hc-send-control:not(.hc-setup-mode-control):not(.hc-master-control):not(.hc-project-control) .hc-segment'), 'Send mode');
   }
   // What a status line says: how many of the controllers answer, as the guide's header status does.
@@ -156,7 +186,13 @@
   syncSummary = function(...args) {
     const result = syncSummaryBeforeGuide(...args);
     const live = $('live-summary');
-    if (live) { const online = devices.filter(d => d.online).length, text = online + ' of ' + devices.length + (devices.length === 1 ? ' device online' : ' devices online') + uncheckedCount(devices, ' · '); if (live.textContent !== text) live.textContent = text; }
+    if (live) {
+      const online = devices.filter(d => d.online).length, text = online + ' of ' + devices.length + (devices.length === 1 ? ' device online' : ' devices online') + uncheckedCount(devices, ' · ');
+      if (live.textContent !== text) live.textContent = text;
+      // The dot is green only when every device answers. None at all is off, not healthy (DESIGN.md: colour means state).
+      const tone = !devices.length ? 'off' : online === devices.length ? 'healthy' : 'attention', status = live.closest('.hc-live');
+      if (status && status.dataset.tone !== tone) status.dataset.tone = tone;
+    }
     const band = $('setup-band'), options = action('prep-options');
     if (options) options.disabled = !band || band.hidden;
     return result;
@@ -180,13 +216,25 @@
   // frontend.ts sets on a Hubble that doesn't draw them, so the page looks there as it did. A segment, the zoom box, a
   // count's stepper and the numbers-used-twice chip are controls of their own and stay as they are.
   const hubbleButtonKinds = { 'send-all-pending-quick': 'main', 'send-all-pending': 'main', 'fw-install': 'main', 'capture-start': 'main', 'refresh-all': 'other', 'new-project': 'other', 'clear-workspace': 'danger', 'delete-controller': 'danger', 'capture-delete': 'danger' };
+  // The page's dialogs, Defaults' and Projects' forms, a kind of device's Defaults link on Devices and the rows of Not set
+  // up by Hubble are dressed too (DESIGN.md: every button is a pill). In a dialog the confirming button is the main
+  // action, or red when it deletes, and Cancel is quiet. Buttons drawn later (a dialog opening, a sheet drawn again) are
+  // dressed as they arrive.
+  const dressedPlaces = ':is(.hc-module-header, .cv-strip, .hc-pending-sends > header, .hc-pending-actions, .hc-modal-head, .hc-modal-foot, .cv-dialog-actions, .cv-preset-dialog, #hc-defaults, #hc-projects, .hc-device-section-link, .hc-outside-tools, .hc-remi-panel, .hc-list-popover > footer)';
+  const hubbleButtonKindsByClass = [['.hc-project-delete, .hc-danger, .cv-dialog-accept[data-preset-delete-confirm]', 'danger'], ['.hc-primary, .cv-dialog-accept', 'main']];
   function dressButtons() {
-    for (const button of root.querySelectorAll(':is(.hc-module-header, .cv-strip, .hc-pending-sends > header, .hc-pending-actions) button:not([data-hubble-button])')) {
-      if (button.closest('.hc-segment, .hc-sheet-zoom, .hc-stepper, .cv-control-slot, .hc-column-menu, [role="dialog"], [role="menu"], table, [class^="hubble-"], [class*=" hubble-"]') || button.matches('.hc-conflict-chip')) continue;
-      button.dataset.hubbleButton = hubbleButtonKinds[button.dataset.action] ?? 'quiet';
+    for (const button of root.querySelectorAll(dressedPlaces + ' button:not([data-hubble-button]), button' + dressedPlaces + ':not([data-hubble-button])')) {
+      if (button.closest('.hc-segment, .hc-sheet-zoom, .hc-stepper, .cv-control-slot, .hc-column-menu, [role="menu"], [class^="hubble-"], [class*=" hubble-"]') || button.matches('.hc-conflict-chip, .hc-choice-cell, .hc-sort-heading, .hubble-spreadsheet-checkbox, .hc-dropdown, td[data-column] button')) continue;
+      // The header's, a strip's and the list of what is not sent keep their earlier exclusion of what sits in a dialog.
+      if (button.closest('[role="dialog"]') && button.closest('.hc-module-header, .cv-strip')) continue;
+      // A dialog's own classes say which button confirms; in a strip only the list above names a main action.
+      const inDialog = !!button.closest('.hc-modal, .cv-dialog, .cv-preset-dialog, [role="dialog"], [role="alertdialog"]');
+      button.dataset.hubbleButton = hubbleButtonKinds[button.dataset.action] ?? (inDialog || button.matches('.hc-project-delete') ? hubbleButtonKindsByClass.find(([selector]) => button.matches(selector))?.[1] : undefined) ?? 'quiet';
       if (!button.textContent.trim()) button.dataset.iconOnly = 'true';
     }
   }
+  let dressQueued = false;
+  const dressSoon = () => { if (dressQueued) return; dressQueued = true; queueMicrotask(() => { dressQueued = false; dressButtons(); }); };
   function initializeGuideLayout() {
     root.querySelector('#cyanview-design .hc-window, .hc-window')?.classList.add('cv-guide');
     root.classList.add('cv-guide-page');
@@ -194,6 +242,7 @@
     arrangeToolbars();
     placeRefreshAll();
     dressButtons();
+    new MutationObserver(dressSoon).observe(root, { childList: true, subtree: true });
     new MutationObserver(placeRefreshAll).observe(root.querySelector('.hc-tabs'), { attributes: true, subtree: true, attributeFilter: ['aria-selected'] });
     root.addEventListener('click', event => {
       if (event.target.closest('[data-action="prep-options"]')) root.querySelector('[data-role="setup-band"]')?.classList.toggle('cv-band-closed');

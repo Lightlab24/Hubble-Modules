@@ -1,7 +1,7 @@
   // ── Panel settings ───────────────────────────────────────────────────────────────────────────────
   // Every RCP's panel settings side by side, named as the panel names them (MENU › SYSTEM › SETTINGS,
   // ASSIGN, the iris joystick), read from what each panel publishes over its MQTT link (Dec 3, 2026).
-  // A change waits in Pending sends, or goes at once in Auto send, and stays amber until the panel
+  // A change waits under Not sent, or goes at once in Auto send, and stays amber until the panel
   // reports the new value back. Buttons are offered as each RCP's own firmware lists them, and copying
   // between RCPs goes by what a button does, so it lands on the right number on other firmware.
   var extraPendingKinds = extraPendingKinds || [];
@@ -184,13 +184,16 @@
     const rcps = panelRcps(), sections = panelSections();
     if (!rcps.length) return '';
     if (panelLaned()) {
-      // As lanes: a gap of bare sheet before each RCP, in every row, a header and a footer for each lane, and a heading across the sheet for each section.
-      const span = 1 + rcps.length * 2;
+      // As lanes: a gap of bare sheet before each RCP, in every row, and a header and a footer for each lane. A section
+      // (Panel, System › Settings) belongs to every RCP alike, so its heading is a row of the lanes, named in the Setting
+      // lane, and each RCP's plane runs on through it unbroken (DESIGN.md: a gap means a different thing).
       let html = '<colgroup><col data-hubble-column="__label" style="width:' + PANEL_LABEL_WIDTH + 'px">' + rcps.map(d => '<col style="width:' + PANEL_LANE_GAP + 'px"><col data-hubble-column="' + esc(d.id) + '" style="width:' + PANEL_LEVEL_WIDTH + 'px">').join('') + '</colgroup>';
       html += '<thead><tr><th scope="col" class="hc-camera-frozen cv-lane-head" data-setting-header data-hubble-frozen' + panelLaneMark({ top: true }) + ' style="left:0;--hubble-frozen-left:0px">' + panelLaneSlot('header:__label') + '</th>' +
         rcps.map(d => panelGapCell('th') + '<th scope="col" class="cv-lane-head" data-panel-heading="' + esc(d.id) + '" title="' + esc(d.name) + '"' + panelLaneMark({ top: true }) + '>' + panelLaneSlot('header:' + d.id) + '</th>').join('') + '</tr></thead><tbody>';
       for (const section of sections) {
-        html += '<tr class="hc-camera-section-row"><td class="cv-lane-heading" role="rowheader" colspan="' + span + '" ' + SPREADSHEET_LANE_ATTRIBUTES.heading + '>' + panelLaneSlot('heading:' + section.label) + '</td></tr>';
+        const note = panelSectionNotes[section.label];
+        html += '<tr class="hc-camera-section-row cv-panel-section-row"><td class="hc-camera-frozen hc-camera-section-label cv-panel-section" role="rowheader" data-hubble-frozen' + panelLaneMark({}) + ' style="left:0;--hubble-frozen-left:0px"><strong>' + esc(section.label) + '</strong>' + (note ? '<span>' + esc(note) + '</span>' : '') + '</td>' +
+          rcps.map(() => panelGapCell() + '<td class="cv-panel-section-rest" aria-hidden="true"' + panelLaneMark({}) + '></td>').join('') + '</tr>';
         for (const row of section.rows) html += '<tr data-panel-row="' + esc(row.id) + '">' + panelLabelCell(row) + rcps.map(d => panelGapCell() + panelCellMarkup(row, d, { rowId: row.id, columnId: d.id })).join('') + '</tr>';
       }
       return html + '</tbody><tfoot><tr><td class="hc-camera-frozen cv-lane-foot" data-hubble-frozen' + panelLaneMark({ bottom: true }) + ' style="left:0;--hubble-frozen-left:0px">' + panelLaneSlot('footer:__label') + '</td>' +
@@ -386,11 +389,11 @@
       const plans = [...wanted.targets].map(id => ({ d: panelDevice(id), plan: panelCopyPlan(topics, panelTopicsOf(id), ids) }));
       const changes = plans.reduce((sum, item) => sum + item.plan.changes.length, 0), refused = plans.reduce((sum, item) => sum + item.plan.refused.length, 0);
       layer.innerHTML = '<section class="cv-dialog cv-copy-dialog" role="dialog" aria-modal="true" aria-label="Copy ' + esc(from.name) + '’s settings to other RCPs"><h2>Copy ' + esc(from.name) + '’s settings to other RCPs</h2>' +
-        '<p>' + esc(from.name) + ' runs ' + esc(topics.version ?? 'firmware that isn’t known') + '. Buttons are matched by what they do on each RCP’s firmware. ' + (ui.sendMode === 'Auto send' ? 'Auto send is on, so they go to the panels at once.' : 'Copied settings wait in Pending sends until you press Send.') + '</p>' +
+        '<p>' + esc(from.name) + ' runs ' + esc(topics.version ?? 'firmware that isn’t known') + '. Buttons are matched by what they do on each RCP’s firmware. ' + (ui.sendMode === 'Auto send' ? 'Auto send is on, so they go to the panels at once.' : 'Copied settings wait under Not sent until you press Send.') + '</p>' +
         '<div class="cv-copy-fields"><span>Copy</span><div class="cv-ticks">' + PANEL_SECTIONS.map(section => tick('section', section, wanted.sections.has(section), section.split(' › ')[1], String(PANEL_SETTINGS.filter(def => def.section === section && (!source.settings.length || source.settings.includes(def.id))).length))).join('') + '</div>' +
         '<span>To</span><div class="cv-ticks">' + panelRcps().filter(d => d.id !== source.id).map(d => tick('target', d.id, wanted.targets.has(d.id), d.name, (panelLive[d.id]?.version ?? 'not reported') + (d.online === false ? ' · Offline' : ''), !panelTopicsOf(d.id))).join('') + '</div></div>' +
         '<div class="cv-copy-list">' + plans.map(({ d, plan }) => '<div class="cv-copy-target"><div class="cv-copy-head"><strong>' + esc(d.name) + '</strong> <span>' + esc(panelLive[d.id]?.version ?? '') + '</span><span class="cv-copy-sum"><b>' + plan.changes.length + (plan.changes.length === 1 ? ' change' : ' changes') + '</b> · ' + plan.refused.length + ' can’t be copied · ' + plan.same + ' already match</span></div>' +
-          (d.online === false ? '<div class="cv-copy-note">Offline: its changes wait in Pending sends until it is back</div>' : '') +
+          (d.online === false ? '<div class="cv-copy-note">Offline: its changes wait under Not sent until it is back</div>' : '') +
           plan.changes.map(change => line(change.id, change, false)).join('') + plan.refused.map(change => line(change.id, change, true)).join('') + '</div>').join('') + '</div>' +
         '<div class="cv-dialog-actions"><span class="cv-note">' + changes + (changes === 1 ? ' change' : ' changes') + ' to ' + wanted.targets.size + (wanted.targets.size === 1 ? ' RCP' : ' RCPs') + (refused ? ' · ' + refused + ' can’t be copied' : '') + '</span><button type="button" class="cv-dialog-cancel">Cancel</button><button type="button" class="cv-dialog-accept"' + (changes ? '' : ' disabled') + '>Copy settings</button></div></section>';
     };

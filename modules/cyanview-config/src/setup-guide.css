@@ -40,11 +40,12 @@
  * HubDash's Guided setup tokens. Only the card takes clicks: the page stays usable under the dimming.
  */
 .cv-tour {
-  --tour-accent: light-dark(#2f6fd0, #87b9ff);
-  --tour-accent-ink: light-dark(#ffffff, #102441);
-  --tour-accent-soft: light-dark(rgb(47 111 208 / 0.1), rgb(135 185 255 / 0.1));
-  --tour-accent-text: light-dark(#1d4f9c, #c9ddff);
-  --tour-healthy: #10a37f;
+  /* The tour points at a control as keyboard focus does, in Hubble's focus grey: blue means "selected" and nothing else. */
+  --tour-accent: light-dark(#2f6fd0, var(--hubble-focus, #cecece));
+  --tour-accent-ink: light-dark(#ffffff, var(--hubble-sheet, #060606));
+  --tour-accent-soft: light-dark(rgb(47 111 208 / 0.1), rgb(206 206 206 / 0.08));
+  --tour-accent-text: light-dark(#1d4f9c, var(--hubble-text-strong, #f4f4f4));
+  --tour-healthy: var(--hubble-healthy, #10a37f);
   --tour-surface: light-dark(#ffffff, var(--hubble-raised, #191a1b));
   --tour-line: light-dark(#d0d0d0, var(--hubble-line-strong, #2e2f30));
   --tour-line-soft: light-dark(#e9e9e9, var(--hubble-line-soft, #212223));

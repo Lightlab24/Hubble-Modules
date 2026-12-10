@@ -78,7 +78,7 @@ test('the review lists each camera the pattern renames, an unticked one keeps it
   await expect(reviewRow(f, '· 2').locator('.hc-rename-where')).toHaveText('No Source yet · 2');
   await expect(reviewRow(f, '· 2').locator('.hc-after')).toHaveText('V2 2');
   await expect(reviewRow(f, '· 3').locator('.hc-after')).toHaveText('V2 3');
-  await expect(review(f)).toContainText('The new names wait in Pending sends until you press Send.');
+  await expect(review(f)).toContainText('The new names wait under Not sent until you press Send.');
   await expect(review(f)).toContainText('2 cameras that aren’t on a controller yet are renamed here, with nothing to send.');
   const confirm = review(f).getByRole('button', { name: 'Rename 3 cameras' });
   await expect(confirm).toBeFocused();
@@ -102,7 +102,7 @@ test('the review lists each camera the pattern renames, an unticked one keeps it
   await reviewRow(f, '· 3').locator('input').uncheck();
   await review(f).getByRole('button', { name: 'Rename 2 cameras' }).click();
   await expect(review(f)).toBeHidden();
-  await expect(done(f)).toContainText('2 cameras renamed. The new names wait in Pending sends.');
+  await expect(done(f)).toContainText('2 cameras renamed. The new names wait under Not sent.');
   await expect(done(f).getByRole('button', { name: 'Undo' })).toBeFocused();
 
   // Renamed as typed names are: on the sheet at once, saved, and Wide's waits in Pending sends while its RIO
@@ -160,7 +160,7 @@ test('in Auto send the names go to the controller at once, a REMI copy follows i
   await expect(review(f)).toContainText('A REMI copy isn’t listed: it takes its name from the camera it copies.');
   await expect(review(f)).toContainText('Send mode is Auto send, so the new names are sent to their controllers when you rename.');
   await review(f).getByRole('button', { name: 'Rename 3 cameras' }).click();
-  await expect(done(f)).toContainText('3 cameras renamed. Auto send sends the new names, and any it can’t send wait in Pending sends.');
+  await expect(done(f)).toContainText('3 cameras renamed. Auto send sends the new names, and any it can’t send wait under Not sent.');
   await expect.poll(async () => (await heldNames(request))[0]).toEqual(['V2 1']);
   await expect.poll(async () => (await heldNames(request))[1]).toEqual(['V2 1']);
   await f.locator('[data-tab="setup"]').click();

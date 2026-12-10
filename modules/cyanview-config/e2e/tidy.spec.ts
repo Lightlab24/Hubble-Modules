@@ -52,7 +52,7 @@ test('the camera count adds rows at the end and takes them off the end, and noth
   // Pending sends says so in its button and stays shut.
   await expect(pendingButton(f)).toHaveText(/^1\s*Not sent$/);
   await expect(quickSend(f)).toHaveText('Send all');
-  await expect(quickSend(f)).toHaveAttribute('aria-label', 'Send 1 pending change');
+  await expect(quickSend(f)).toHaveAttribute('aria-label', 'Send 1 change');
   await expect(f.locator('[data-role="pending-sends"]')).toBeHidden();
   // Raising it again brings the marked camera back before making a new one.
   await more(f).click();

@@ -45,7 +45,7 @@ body { overflow: hidden; }
 #cyanview-design .hc-remi-row { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin: 5px 0; }
 #cyanview-design .hc-remi-row label { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 #cyanview-design .hc-remi-row .hc-right { margin-left: auto; }
-#cyanview-design .hc-remi-panel :is(button, select, .hc-input) { padding: 4px 7px; min-height: 27px; font-size: 11px; }
+#cyanview-design .hc-remi-panel :is(button:where(.own-buttons *, :not([data-hubble-button])), select, .hc-input) { padding: 4px 7px; min-height: 27px; font-size: 11px; }
 #cyanview-design .hc-remi-panel .hc-input { width: 150px; }
 #cyanview-design .hc-remi-catalog { overflow-x: auto; border: 1px solid var(--hc-line); border-radius: 5px; margin: 7px 0; }
 #cyanview-design .hc-remi-catalog .hc-grid { width: 100%; min-width: 295px; }

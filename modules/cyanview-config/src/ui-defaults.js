@@ -103,7 +103,7 @@
     const { address } = deviceDefaultAddress(d, number);
     return !!address && plainAddress(row.planned) === address;
   }
-  // The LAN IP the device's number makes goes in as an address change, which waits in Pending sends.
+  // The LAN IP the device's number makes goes in as an address change, which waits under Not sent.
   function stageDefaultLan(d) {
     const { address, problem } = deviceDefaultAddress(d);
     if (problem) { toast(d.name + ': ' + problem + '. Its LAN IP is left as it is.'); return; }
@@ -475,7 +475,7 @@
   // ----- Putting the cameras you have on the pattern -----
   // Asked for Dec 4, 2026: "there's no way to default them right? how do we do that". A pattern only names new
   // cameras, so Rename cameras to this pattern lists every camera whose name it would change, each ticked, and
-  // renames the ticked ones as typed name edits: they wait in Pending sends, or go at once in Auto send. A REMI
+  // renames the ticked ones as typed name edits: they wait under Not sent, or go at once in Auto send. A REMI
   // copy takes its name from the camera it copies, and a camera Hubble didn't set up is left alone until it is
   // moved in, so neither is listed. A camera with no Source yet is renamed on the page, with nothing to send.
   const renameCount = count => count + ' camera' + (count === 1 ? '' : 's');
@@ -507,7 +507,7 @@
       '<span class="hc-diff hc-rename-names"><span class="hc-before">' + esc(item.from || 'No name') + '</span>' + icon('arrow-right') + '<span class="hc-after">' + esc(item.to) + '</span></span></label>').join('');
     const notes = [];
     if (!pattern) notes.push('<b>The Camera name box is empty</b>, so cameras are named Camera and their number, and no model’s %type% is used. To use it, close this, type a pattern such as ' + code('%type% %number%') + ' in Camera name and press Enter, then come back here.');
-    if (list.length) notes.push(auto ? 'Send mode is <b>Auto send</b>, so the new names are sent to their controllers when you rename.' : 'The new names wait in <b>Pending sends</b> until you press Send.');
+    if (list.length) notes.push(auto ? 'Send mode is <b>Auto send</b>, so the new names are sent to their controllers when you rename.' : 'The new names wait under <b>Not sent</b> until you press Send.');
     const away = list.filter(item => !device(item.camera.device)).length;
     if (away) notes.push((away === 1 ? 'A camera that isn’t on a controller yet is' : away + ' cameras that aren’t on a controller yet are') + ' renamed here, with nothing to send.');
     if (left.remi) notes.push((left.remi === 1 ? 'A REMI copy isn’t listed: it takes' : left.remi + ' REMI copies aren’t listed: each takes') + ' its name from the camera it copies.');
@@ -554,12 +554,12 @@
     cameraRenamesDone = renamed.length ? { entries: renamed, auto } : null;
     renderDefaults();
     defaultsPanel?.querySelector('[data-action="undo-camera-renames"]')?.focus({ preventScroll: true });
-    toast(renameCount(renamed.length) + ' renamed' + (auto ? ' · sending' : ' · waiting in Pending sends'));
+    toast(renameCount(renamed.length) + ' renamed' + (auto ? ' · sending' : ' · waiting under Not sent'));
   }
   function cameraRenamesDoneLine() {
     const done = cameraRenamesDone;
     if (!done) return '';
-    return '<p class="hc-defaults-renamed" data-role="camera-renames-done" role="status">' + esc(renameCount(done.entries.length) + ' renamed. ' + (done.auto ? 'Auto send sends the new names, and any it can’t send wait in Pending sends.' : 'The new names wait in Pending sends.')) +
+    return '<p class="hc-defaults-renamed" data-role="camera-renames-done" role="status">' + esc(renameCount(done.entries.length) + ' renamed. ' + (done.auto ? 'Auto send sends the new names, and any it can’t send wait under Not sent.' : 'The new names wait under Not sent.')) +
       ' <button type="button" class="hc-defaults-chip hc-defaults-rename" data-action="undo-camera-renames">Undo</button></p>';
   }
   function undoCameraRenames() {
@@ -573,7 +573,7 @@
       else if (camera.jobs) busy.push(entry);
       else (camera.dirty.has('name') ? unsent : sent).push(entry);
     }
-    // A new name not sent yet is taken back, so nothing of it is left in Pending sends.
+    // A new name not sent yet is taken back, so nothing of it is left under Not sent.
     for (const { camera, from, wasPending, result } of unsent) {
       camera.name = from;
       if (!wasPending) { camera.dirty.delete('name'); if (camera.sentValues) delete camera.sentValues.name; stopWaiting(camera, ['name']); }

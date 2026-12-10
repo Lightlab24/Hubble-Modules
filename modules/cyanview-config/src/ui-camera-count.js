@@ -1,6 +1,6 @@
   // How many cameras a sheet has is a number box. Raising it adds rows at the end, numbered on from
   // the highest camera (the first on a RIO can take the RIO's own number, see ui-defaults.js), and lowering it takes rows off the end. A row that never reached a controller
-  // goes at once; one that did is only marked for delete, and waits in Pending sends like any delete.
+  // goes at once; one that did is only marked for delete, and waits under Not sent like any delete.
   // Copies made on another controller aren't counted, because they're removed from where they came from.
   const cameraCountLimit = 512;
   // Cameras the count box marked for delete, so raising it again brings those back. One deleted

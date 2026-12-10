@@ -3,7 +3,7 @@
   // Shift+arrows select, typing, F2 or a double-click edits a cell's box, Enter moves down as in the
   // Button Matrix, and Delete, paste and the fill handles work on a selection. Hubble keeps undo and
   // redo for it (module-spreadsheet-history-v1): Command+Z and Shift+Command+Z step back and forward
-  // through cell edits and removed devices. An address change still waits in Pending sends, or goes
+  // through cell edits and removed devices. An address change still waits under Not sent, or goes
   // at once in Auto send, whether it was typed or undone. On a Hubble without grid undo the sheet
   // works the same, without undo.
   let deviceGrid = null, deviceGridReady = null, replayingDeviceStep = false;

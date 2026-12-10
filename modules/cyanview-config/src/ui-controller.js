@@ -62,7 +62,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // Null means nothing has answered yet, which isn't the same as Offline.
   const connectionText=online=>online==null?'Not checked':online?'Online':'Offline';
   const status=online=>'<span class="hc-status '+(online==null?'hc-unchecked':online?'hc-online':'hc-offline')+'"'+(online==null?' title="Nothing has reported this yet."':'')+'><span class="hc-dot"></span>'+connectionText(online)+'</span>';
-  const resultMark=result=>'<span class="hc-status '+(result==='Verified'?'hc-online':['Sending','Verifying','Queued','Pending'].includes(result)?'hc-pending-text':['Invalid IP','Incomplete','Offline · unsent'].includes(result)?'hc-error-text':'hc-muted')+'">'+(result==='Verified'?icon('check'):'')+esc(result)+'</span>';
+  const resultWords=result=>result==='Pending'?'Not sent':result==='Queued'?'Sends next':result==='Offline · unsent'?'Waiting':result;
+  const resultMark=result=>'<span class="hc-status '+(result==='Verified'?'hc-online':['Sending','Verifying','Queued','Pending'].includes(result)?'hc-pending-text':['Invalid IP','Incomplete','Offline · unsent'].includes(result)?'hc-error-text':'hc-muted')+'">'+(result==='Verified'?icon('check'):'')+esc(resultWords(result))+'</span>';
   lans.forEach(l=>{l.pending=l.result==='Pending';l.dirty=new Set(l.pending?['planned']:[]);l.revision=0;l.jobs=0;});
   cameras.forEach(c=>{c.dirty=new Set(c.pending?['name']:[]);c.revision=0;c.jobs=0;});
   const pendingLans=()=>lans.filter(l=>l.pending);
@@ -104,12 +105,12 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     $('live-summary').textContent=' · '+devices.filter(d=>d.online).length+' online / '+devices.filter(d=>d.online===false).length+' offline'+uncheckedCount(devices,' / ');
     $('device-summary').textContent=devices.length+' managed devices';$('camera-summary').textContent=devices.length+' devices · '+cameras.length+' cameras';
     $('lan-pending').textContent=nl;
-    $('pending-summary').textContent=inFlight?inFlight+' sending · '+Math.max(0,nl+nc-inFlight)+' pending':nl+nc?(nl+nc)+' changes pending':'All changes verified';
+    $('pending-summary').textContent=inFlight?inFlight+' sending · '+Math.max(0,nl+nc-inFlight)+' not sent':nl+nc?(nl+nc)+((nl+nc)===1?' change':' changes')+' not sent':'All changes verified';
     $('pending-summary').classList.toggle('hc-changes-label',!!(nl+nc));
     $('saved-label').textContent=(moduleBridge?.preview||!moduleBridge?'Sample data · ':persistence==='saving'?'Saving… · ':persistence==='failed'?'Changes not saved · ':persistence==='draft'?'Unsaved edits · ':moduleBridge.simulated?'Simulated · ':'Workspace saved · ')+ui.sendMode;action('add-lan').disabled=!devices.length;
     $('lan-foot').textContent=ui.sendMode==='Manual'?'Manual · edit, then Send settings.':'Auto send · Enter, Tab, or leave a cell to send.';
-    $('camera-foot').textContent=nc+' pending · '+cameras.filter(c=>c.online===false).length+' cameras offline'+uncheckedCount(cameras,' · ');
-    $('camera-mode-note').textContent=ui.sendMode==='Manual'?"Expand Iris, Zoom or Focus, then tick Use Iris, Use Zoom or Use Focus for a camera to configure that axis.":'Auto send · committed cell edits send to that device. Existing staged edits stay pending.';
+    $('camera-foot').textContent=nc+' not sent · '+cameras.filter(c=>c.online===false).length+' cameras offline'+uncheckedCount(cameras,' · ');
+    $('camera-mode-note').textContent=ui.sendMode==='Manual'?"Expand Iris, Zoom or Focus, then tick Use Iris, Use Zoom or Use Focus for a camera to configure that axis.":'Auto send · committed cell edits send to that device. Changes made before stay Not sent until you send them.';
     action('review-lan').disabled=!nl;
     root.style.setProperty('--hc-row',ui.density==='Compact'?'37px':'47px');
     root.querySelectorAll('[data-design]').forEach(el=>{el.checked=!!ui[el.dataset.design];});
@@ -117,7 +118,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     devices.forEach(d=>{
       const group=root.querySelector('[data-controller="'+d.id+'"]');if(!group)return;
       const pending=pendingCameras(d.id).length;
-      group.querySelector('[data-controller-pending]').textContent=pending?pending+' pending':'';
+      group.querySelector('[data-controller-pending]').textContent=pending?pending+' not sent':'';
       const b=group.querySelector('[data-action="send-controller"]');b.disabled=!pending||cameras.some(c=>c.device===d.id&&c.jobs>0);b.querySelector('span').textContent=pending;
       syncCameraDeleteButton(group);
     });
@@ -380,7 +381,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       if(report.unreachable&&kind==='camera'&&!deleting&&!movesInFlight.has(item)){holdUntilConnected(item,sentFields);held.add(item.device);}
       else if(report.error){
         if(deleting)item.deleting=false;item.result='Error';errors.push(report.error);
-        // A send that reached its controller and failed doesn't wait any more: it shows its error in Pending sends.
+        // A send that reached its controller and failed doesn't wait any more: it shows its error under Not sent.
         if(item.waitingFields)stopWaiting(item,sentFields);
       }
       else{
@@ -1811,7 +1812,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   }
   async function refreshLive(){
     action('refresh-all').disabled=true;
-    try{const reply=await moduleBridge.refresh();const cleared=clearPendingSends();for(const snapshot of reply.snapshots||[])mergeSnapshot(snapshot);await restoreCameraChoiceCatalogs();renderLans();renderCameras();applyLiveState({observations:reply.observations});const failed=(reply.failed||[]).map(id=>device(id)?.name||id);const clearedText=cleared?' · '+cleared+(cleared===1?' pending change':' pending changes')+' cleared':'';toast((failed.length?'Could not read '+(failed.length===1?failed[0]:failed.length+' controllers'):'Settings refreshed')+clearedText);remember();}
+    try{const reply=await moduleBridge.refresh();const cleared=clearPendingSends();for(const snapshot of reply.snapshots||[])mergeSnapshot(snapshot);await restoreCameraChoiceCatalogs();renderLans();renderCameras();applyLiveState({observations:reply.observations});const failed=(reply.failed||[]).map(id=>device(id)?.name||id);const clearedText=cleared?' · '+cleared+(cleared===1?' change':' changes')+' not sent cleared':'';toast((failed.length?'Could not read '+(failed.length===1?failed[0]:failed.length+' controllers'):'Settings refreshed')+clearedText);remember();}
     catch(error){toast(error.message);}
     finally{action('refresh-all').disabled=false;}
   }
@@ -1876,7 +1877,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
         '<colgroup><col style="width:28px"><col style="width:38px"><col><col style="width:112px"><col style="width:72px"></colgroup>'+
         '<thead><tr><th></th><th>#</th><th>Camera name</th><th>On receiver</th><th></th></tr></thead><tbody>'+
         rows.map(row => {
-          const draft = cameraChange(row), label = row.ambiguous?'Ambiguous':draft?(draft.enable?'Pending add':'Pending removal'):row.assigned?'Added':'Available';
+          const draft = cameraChange(row), label = row.ambiguous?'Ambiguous':draft?(draft.enable?'Not sent · add':'Not sent · removal'):row.assigned?'Added':'Available';
           return '<tr><td class="hc-check"><input type="checkbox" data-remi-pick="'+esc(row.key)+'" aria-label="Select camera '+esc(row.number+' '+row.name)+'"'+
             (state.picks.has(row.key)?' checked':'')+(unavailable||row.ambiguous?' disabled':'')+'></td><td>'+esc(row.number)+'</td><td>'+esc(row.name)+
             '</td><td class="'+(draft?'hc-pending-text':row.assigned?'hc-online':'hc-muted')+'">'+label+'</td><td>'+
@@ -2006,14 +2007,14 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       const pending = state.drafts.size+pendingCameras(id).length;
       total += state.drafts.size;
       if (state.drafts.size || state.busy || state.retry) {
-        group.querySelector('[data-controller-pending]').textContent = state.retry?'REMI refresh pending':state.busy?'Sending REMI changes':pending+' pending';
+        group.querySelector('[data-controller-pending]').textContent = state.retry?'REMI refresh not sent':state.busy?'Sending REMI changes':pending+' not sent';
         const send = group.querySelector('[data-action="send-controller"]');
         send.disabled = !pending || state.busy || cameras.some(row => row.device===id&&row.jobs);
         send.querySelector('span').textContent = pending;
       }
     }
     if (total) {
-      $('pending-summary').textContent = (total+pendingCameras().length+pendingLans().length)+' changes pending';
+      $('pending-summary').textContent = (total+pendingCameras().length+pendingLans().length)+' changes not sent';
       $('pending-summary').classList.add('hc-changes-label');
     }
   };
@@ -2490,6 +2491,78 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   const activeCameraCell = cameraCellSelector + '[data-hubble-spreadsheet-active="true"]';
   const cameraCellKey = ({ rowId, columnId }) => JSON.stringify([rowId, columnId]);
   const seriesFields = ['number', 'name', 'ip'];
+  // ── Hubble's design on the camera sheets (Camera Configuration, REMI Matrix and each controller's sheet) ──
+  // Where Hubble can, it draws each cell's state (module-spreadsheet-cell-states-v1): a change its controller does not
+  // have yet carries Not sent, or Waiting while that controller is offline, and what an offline controller last reported
+  // is dimmed. It also draws the sheet as one lane of joined groups (module-spreadsheet-lanes-v1): a plane with no grid
+  // lines and a divider between Camera, Lens, Iris, Zoom, Focus, Source, REMI and Sync. A sheet is one row per camera with
+  // its columns grouped by topic, so it is one table, not a lane per group (DESIGN.md, Lanes). Each part is checked when
+  // the first sheet mounts; on a Hubble without them the sheets look and work as before.
+  let cameraStatesDrawn = false, cameraLanesDrawn = false, cameraDesignKnown = false;
+  let cameraDesignReady = null;
+  const cameraDesign = () => cameraDesignReady ??= Promise.all([spreadsheetCellStatesSupported().catch(() => false), spreadsheetLanesSupported().catch(() => false)])
+    .then(([states, lanes]) => { cameraStatesDrawn = states; cameraLanesDrawn = lanes; cameraDesignKnown = true; });
+  // What a camera's controller reports about it, dimmed while that controller is offline.
+  const cameraReportedColumns = new Set(['control', 'cameraStatus', 'sync', 'recording', 'cameraEnabled']);
+  // Hubble's Not sent tag takes 66 px of the cell's right side. A cell too narrow to show its value beside the tag (#,
+  // Port, an iris limit) is marked in the same Not sent colours instead, with the words under the pointer, so its value
+  // never disappears under the tag.
+  const CAMERA_TAG_MIN_WIDTH = 130;
+  function cameraCellState(cell, camera) {
+    const d = device(camera.device), offline = d?.online === false, state = {};
+    const changed = cell.classList.contains('hc-changed'), narrow = changed && cell.offsetWidth < CAMERA_TAG_MIN_WIDTH;
+    cell.toggleAttribute('data-cv-not-sent-narrow', narrow);
+    if (narrow) {
+      const words = offline ? 'Waiting for ' + d.name : 'Not sent';
+      if (!cell.title || cell.dataset.cvNarrowTitle === cell.title) { cell.title = words; cell.dataset.cvNarrowTitle = words; }
+    } else if (cell.dataset.cvNarrowTitle) {
+      if (cell.title === cell.dataset.cvNarrowTitle) cell.removeAttribute('title');
+      delete cell.dataset.cvNarrowTitle;
+    }
+    if (changed && !narrow) state.notSent = offline ? { waitingFor: d.name } : true;
+    if (offline && cameraReportedColumns.has(cell.dataset.column)) state.stale = { reason: d.name + ' is offline' };
+    return state;
+  }
+  /** A camera sheet is one lane, with a divider before each group of columns (the bands over them). */
+  function markCameraLane(table) {
+    const marked = cameraLanesDrawn && table.isConnected;
+    table.closest('.hc-scroll')?.toggleAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, marked);
+    if (marked) markLaneCells(table);
+  }
+  /** Marks every cell of a table as one lane: corners at the table's, a divider at the first column of each band. */
+  function markLaneCells(table) {
+    const total = table.querySelectorAll(':scope > colgroup > col').length || Math.max(0, ...[...table.rows].map(row => [...row.cells].reduce((sum, cell) => sum + (cell.colSpan || 1), 0)));
+    const rows = [...table.rows], last = rows.length - 1, taken = [], dividers = new Set();
+    const bands = table.tHead?.querySelector('tr.hc-camera-bands');
+    if (bands) {
+      let index = 0;
+      for (const band of bands.cells) {
+        // The row number's narrow gutter joins the Camera group: no divider straight after it.
+        if (index && !band.previousElementSibling?.classList.contains('hc-camera-band-gutter')) dividers.add(index);
+        index += band.colSpan || 1;
+      }
+    }
+    for (const [rowIndex, row] of rows.entries()) {
+      let index = 0;
+      for (const cell of row.cells) {
+        while (taken[rowIndex]?.[index]) index++;
+        const span = cell.colSpan || 1, down = cell.rowSpan || 1;
+        for (let r = rowIndex; r < rowIndex + down; r++) for (let c = index; c < index + span; c++) (taken[r] ??= [])[c] = true;
+        const words = [index === 0 ? 'start' : '', index + span >= total ? 'end' : '', rowIndex === 0 ? 'top' : '', rowIndex + down - 1 >= last ? 'bottom' : '', dividers.has(index) ? 'divider' : ''].filter(Boolean).join(' ');
+        if (cell.getAttribute(SPREADSHEET_LANE_ATTRIBUTES.cell) !== words) cell.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.cell, words);
+        index += span;
+      }
+    }
+  }
+  // A cell's state is read from its marks, which the page paints in place between draws: Hubble follows each paint.
+  let cameraStatesQueued = false;
+  function refreshCameraStates() {
+    if (!cameraStatesDrawn || cameraStatesQueued) return;
+    cameraStatesQueued = true;
+    queueMicrotask(() => { cameraStatesQueued = false; for (const sheet of cameraSheets.values()) sheet.controls?.refresh(); });
+  }
+  const paintItemBeforeStates = paintItem;
+  paintItem = function(...args) { const painted = paintItemBeforeStates(...args); refreshCameraStates(); return painted; };
 
   function activeCamera(table) {
     const cell = table?.querySelector(activeCameraCell);
@@ -2625,7 +2698,12 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
         if (!cell.querySelector('[data-field]:enabled,[data-hubble-boolean]')) cell.setAttribute('aria-readonly', 'true');
       }
       providers.clear();
+      markCameraLane(table);
     }
+    // Only the first sheet waits to learn what this Hubble draws.
+    if (!cameraDesignKnown) await cameraDesign();
+    if (!table.isConnected || listeners.signal.aborted) return;
+    if (cameraStatesDrawn) table.dataset.cvStates = 'hubble';
     indexSheet();
 
     function showSelection(address) {
@@ -2657,8 +2735,11 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
 
     // A camera waiting to be deleted can't be edited until that is cancelled.
     function getCell(address) {
-      const shown = cellFor(address), camera = shown && cameraById.get(cells.get(cameraCellKey(address))?.dataset.camera);
-      return shown && camera?.removeStaged ? { ...shown, readOnly: true, choices: undefined } : shown;
+      const shown = cellFor(address), cell = shown && cells.get(cameraCellKey(address)), camera = cell && cameraById.get(cell.dataset.camera);
+      const state = cameraStatesDrawn && camera ? cameraCellState(cell, camera) : {};
+      if (!shown) return shown;
+      if (camera?.removeStaged) return { ...shown, ...state, readOnly: true, choices: undefined };
+      return Object.keys(state).length ? { ...shown, ...state } : shown;
     }
     function cellFor(address) {
       const key = cameraCellKey(address);
@@ -2697,6 +2778,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
         root: table,
         viewport: sheet.viewport,
         extendedEditing: true,
+        ...(cameraStatesDrawn ? { cellStates: true } : {}),
         getRows: () => rows,
         getColumns: () => cameraSheetView(deviceId) === 'columns' ? flippedColumns() : columns,
         getCell,
@@ -2989,7 +3071,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   //
   // A camera's copies go from its Source device to its Master RCP, then from the master to each
   // filled circle. With no master they go straight from the source. Nothing changes a controller
-  // until it is sent from Pending sends, which every view shares.
+  // until it is sent from Not sent, which every view shares.
   const controllerName = id => device(id)?.name || id;
   // A camera whose Source is Master RCP sits on whichever controller the project names as its master (ui-master.js).
   // It keeps saying Master RCP on Camera Configuration, and with no master named yet it waits with no controller.
@@ -3138,7 +3220,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     return id === cameraSetupSheet ? assignmentRows() : id === allCamerasSheet ? matrixRows() : cameras.filter(camera => camera.device === id && !camera.leftBehind && !camera.foreign);
   }
   // A camera deleted or moved while its controller was off is out of the workspace, but that controller still
-  // has it. Its delete waits in Pending sends until the controller is back.
+  // has it. Its delete waits under Not sent until the controller is back.
   function leaveBehind(camera) {
     camera.removeStaged = true;
     camera.leftBehind = true;
@@ -3205,7 +3287,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   const routeHasChanges = camera => !!camera.routeDraft;
   const isMove = camera => !!camera.elementKey && !!camera.routeDraft?.source;
   const masterChanged = camera => routeHasChanges(camera) && wantedMaster(camera) !== actualMaster(camera);
-  // These delete a camera or re-route all of its copies, so Auto send leaves them in Pending sends.
+  // These delete a camera or re-route all of its copies, so Auto send leaves them under Not sent.
   const waitsForSend = camera => isMove(camera) || masterChanged(camera) || !!camera.removeStaged;
   function copyRemoval(copy) {
     if (!importedCamera(copy)) return false;
@@ -3228,7 +3310,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (unassigned(camera)) return cameraWaits(camera) ? 'Waiting' : 'Not assigned';
     if (removalStaged(camera) && !camera.jobs && !camera.deleting) return 'Delete';
     if (queuedSends.has(camera) && !camera.jobs) return 'Queued';
-    // A send that couldn't reach its controller: the narrow Sync column says Waiting, Pending sends says what for.
+    // A send that couldn't reach its controller: the narrow Sync column says Waiting, Not sent says what for.
     if (!camera.jobs && waitingFields(camera).length) return 'Waiting';
     return !camera.jobs && routeHasChanges(camera) && ['In sync', 'Verified'].includes(camera.result) ? 'Pending' : camera.result;
   }
@@ -3258,7 +3340,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       return { value: '', label, locked: peer ? 'Its source controller is not in this workspace.' : 'This is a REMI copy and its source is not known yet. Press Refresh all while this controller is reachable.' };
     }
     const wanted = wantedRoute(camera), noSource = 'Choose a Source on Camera Configuration first.';
-    const locked = camera.removeStaged ? 'This camera is waiting to be deleted. Cancel that in Pending sends to change it.' : camera.deleting ? 'This camera is being deleted.' : actualRoute(camera).fixed ? 'This camera’s REMI copies don’t fit this table. Use the REMI panel in Camera Configuration.' : '';
+    const locked = camera.removeStaged ? 'This camera is waiting to be deleted. Cancel that under Not sent to change it.' : camera.deleting ? 'This camera is being deleted.' : actualRoute(camera).fixed ? 'This camera’s REMI copies don’t fit this table. Use the REMI panel in Camera Configuration.' : '';
     // What kind of thing the camera is on: the project's master, or a RIO or RCP of its own, here or not yet.
     if (field === 'sourceType') { const type = cameraSourceType(camera); return { value: type, label: sourceTypeLabel(type), none: !type, locked, readOnly: '' }; }
     // A camera waiting on a device that isn't here yet names it.
@@ -3426,7 +3508,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (ui.sendMode === 'Auto send' && rest.length) void sendRoutes(rest);
   }
 
-  // Delete only marks the camera. It goes to the controller from Pending sends, like everything else.
+  // Delete only marks the camera. It goes to the controller from Not sent, like everything else.
   function stageRemoval(rows, on) {
     rows = rows.filter(camera => !camera.jobs && !camera.deleting && !importedCamera(camera) && !!camera.removeStaged !== on);
     if (!rows.length) return;
@@ -3655,7 +3737,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     }
     delete camera.routeDraft;
     // The old controller may be off, which is often why the camera is moving. It keeps the camera until it is
-    // back, and deleting it there waits in Pending sends.
+    // back, and deleting it there waits under Not sent.
     const oldAway = device(camera.device)?.online === false;
     if (oldAway) leaveBehind(camera);
     else await sendItems([camera], 'camera', true);
@@ -3742,7 +3824,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   const controllerList = ids => ids.map(controllerName).join(' and ');
   function pendingState(camera) {
     if (camera.deleting || camera.jobs) return { text: 'Sending…', kind: 'active', blocked: true };
-    if (queuedSends.has(camera)) return { text: 'Queued', kind: 'active', blocked: true };
+    if (queuedSends.has(camera)) return { text: 'Sends next', kind: 'active', blocked: true };
     // It goes on its own when its controller connects. Send tries again now if that controller reads Online.
     if (waitingFields(camera).length) return { text: 'Sends when ' + controllerName(camera.device) + ' connects', kind: 'offline', blocked: device(camera.device)?.online !== true };
     const wanted = wantedRoute(camera), actual = actualRoute(camera);
@@ -3885,7 +3967,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     queueMicrotask(() => { pendingPaintQueued = false; paintPendingSends(); });
   }
   /**
-   * Other kinds of change that wait in Pending sends, each from a part of the page of its own (Panel settings).
+   * Other kinds of change that wait under Not sent, each from a part of the page of its own (Panel settings).
    * A kind lists its groups and draws, sends, cancels and clears them; Pending sends lists them with the rest.
    */
   var extraPendingKinds = extraPendingKinds || [];
@@ -3906,19 +3988,19 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     for (const word of root.querySelectorAll('[data-pending-sends-word]')) word.textContent = 'Not sent';
     for (const toggle of root.querySelectorAll('.hc-toolbar [data-action="toggle-pending-sends"]')) { toggle.dataset.pending = String(total > 0); toggle.setAttribute('aria-expanded', String(pendingSendsOpen)); toggle.dataset.state = pendingSendsOpen ? 'open' : 'closed'; }
     const cameraRows = assignmentRows();
-    const foot = total + ' pending · ' + cameraRows.filter(camera => camera.online === false).length + ' cameras offline' + uncheckedCount(cameraRows, ' · ');
+    const foot = total + ' not sent · ' + cameraRows.filter(camera => camera.online === false).length + ' cameras offline' + uncheckedCount(cameraRows, ' · ');
     $('assignment-foot').textContent = foot;
     $('setup-foot').textContent = foot;
     if (total && !cameras.some(camera => camera.jobs > 0) && !lans.some(lan => lan.jobs > 0)) {
       const everything = total;
-      $('pending-summary').textContent = everything + (everything === 1 ? ' change pending' : ' changes pending');
+      $('pending-summary').textContent = everything + (everything === 1 ? ' change not sent' : ' changes not sent');
       $('pending-summary').classList.add('hc-changes-label');
     }
     for (const quick of root.querySelectorAll('[data-action="send-all-pending-quick"]')) {
       quick.hidden = false;
       quick.disabled = !readyCount;
       quick.querySelector('[data-pending-quick-label]').textContent = 'Send all';
-      quick.setAttribute('aria-label', 'Send ' + readyCount + (readyCount === 1 ? ' pending change' : ' pending changes'));
+      quick.setAttribute('aria-label', 'Send ' + readyCount + (readyCount === 1 ? ' change' : ' changes'));
     }
     placePendingSends();
     pendingAside.hidden = !pendingSendsOpen || !['devices', 'setup', 'cameras', 'assignment', 'panel'].includes(tab);
@@ -4183,8 +4265,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     $('camera-count').textContent = rows.length;
     $('assignment-summary').textContent = devices.length + ' controllers · ' + matrix.length + ' cameras';
     $('setup-summary').textContent = rows.length + (rows.length === 1 ? ' camera' : ' cameras') + (waiting ? ' · ' + waiting + ' not assigned' : '');
-    $('assignment-note').textContent = ui.sendMode === 'Manual' ? 'Manual · click a circle to send a camera on to that RCP, then send it from Pending sends.' : 'Auto send · circles send as you click them. Deletes, moves and Master RCP changes wait in Pending sends.';
-    $('setup-note').textContent = 'Set up each camera, then choose its Source. ' + (ui.sendMode === 'Manual' ? 'Nothing goes to a controller until you press Send in Pending sends.' : 'Settings send as you make them. Deletes and moves wait in Pending sends.');
+    $('assignment-note').textContent = ui.sendMode === 'Manual' ? 'Manual · click a circle to send a camera on to that RCP, then send it from Not sent.' : 'Auto send · circles send as you click them. Deletes, moves and Master RCP changes wait under Not sent.';
+    $('setup-note').textContent = 'Set up each camera, then choose its Source. ' + (ui.sendMode === 'Manual' ? 'Nothing goes to a controller until you press Send under Not sent.' : 'Settings send as you make them. Deletes and moves wait under Not sent.');
     for (const name of Object.values(virtualHosts)) {
       const group = $(name + '-group');
       if (group.querySelector('table[data-camera-device]')) syncCameraDeleteButton(group);
@@ -4596,7 +4678,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     return items;
   }
   // Listed apart from the cameras Hubble set up, with Move and Clear on each. Move makes it one of yours and
-  // sends nothing. Clear marks it like a delete, and it goes from Pending sends like every other delete.
+  // sends nothing. Clear marks it like a delete, and it goes from Not sent like every other delete.
   root.querySelector('[data-role="setup-group"]').insertAdjacentHTML('afterend',
     '<div class="hc-outside" data-role="outside" hidden><div class="hc-outside-title"><div class="hc-toolbar-title"><h3>Not set up by Hubble</h3><span data-role="outside-summary"></span></div></div>' +
     '<section class="hc-controller" data-role="outside-group"><div class="hc-controller-tools"><span class="hc-outside-note">Cyanview has these, but they aren’t cameras of this project: Hubble didn’t set them up, or they are copies of a camera on a controller that isn’t here. Move one into your cameras to manage it here, or clear it from its controller.</span><span class="hc-right"></span>' +
@@ -4613,7 +4695,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (outsideBusy(item) || outsideCleared(item) === on) return;
     const camera = item.camera;
     if (item.kind === 'camera') stageRemoval([camera], on);
-    // A copy of a camera here comes off by clearing its circle, which waits in Pending sends.
+    // A copy of a camera here comes off by clearing its circle, which waits under Not sent.
     else if (item.source && cameras.includes(item.source)) reviewCameraDeletion(camera);
     else {
       const state = remiPanelState(camera.device), id = 'remove:' + camera.elementKey;
@@ -4719,7 +4801,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const listed = rows.filter(row => row.type !== 'WAN' && !row.readOnly);
     return { lan: [...listed.filter(row => !row.blank), ...listed.filter(row => row.blank)], wan: wans.find(row => row.noDelete) ?? wans[0] };
   }
-  // An address taken off the device: it waits in Pending sends like any other address change.
+  // An address taken off the device: it waits under Not sent like any other address change.
   const lanRemoving = row => row?.operation === 'Delete';
   function stageLanRemoval(row) {
     if (!row || row.jobs || lanRemoving(row)) return;
@@ -5014,7 +5096,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const waitingDevices = blankDeviceList().length, allDevices = devices.length + waitingDevices;
     $('device-summary').textContent = allDevices + (allDevices === 1 ? ' device' : ' devices') + ' · ' + devices.filter(d => d.online).length + ' online' + (waitingDevices ? ' · ' + waitingDevices + ' not here yet' : '');
     if (waitingDevices) $('device-count').textContent = allDevices;
-    $('lan-foot').textContent = 'Type a number in # to renumber a device: its name and LAN IP from Defaults change with it. Type over a LAN IP to change it on the device, or empty it to remove it. Address changes wait in Pending sends until you press Send.';
+    $('lan-foot').textContent = 'Type a number in # to renumber a device: its name and LAN IP from Defaults change with it. Type over a LAN IP to change it on the device, or empty it to remove it. Address changes wait under Not sent until you press Send.';
     releaseHeldDeviceEdits();
   }
   function releaseHeldDeviceEdits() {
@@ -5421,7 +5503,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // left alone until Dec 3, 2026, when a Gateway added in Prep mode kept the 17 cameras of an earlier job. RIOs
   // are left alone, since a RIO reaches its IP cameras through its LAN address, and so is every box's own
   // base address, which the clear goes over. Ones already in the list are cleared from a review.
-  // Your own cameras never leave the project: one that was on the box waits in Pending sends to be sent again, and
+  // Your own cameras never leave the project: one that was on the box waits under Not sent to be sent again, and
   // one only waiting to be sent to it stays as it was. A clear once took those out of the project (Dec 3, 2026).
   // It starts off each time the page opens and is never saved, so a workspace opened or imported later
   // can't clear anything by itself (asked for Nov 21, 2026).
@@ -5494,7 +5576,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       if (problems.length) throw new Error(problems.join('; '));
       setupClears.set(id, { phase: 'cleared' });
       const waiting = cameras.filter(camera => camera.device === id && !camera.foreign && !importedCamera(camera) && !onTheBox(camera));
-      toast((device(id)?.name || d.name) + ' cleared for setup' + (deleted ? ' · ' + deleted + (deleted === 1 ? ' camera' : ' cameras') + ' deleted' : '') + (waiting.length ? ' · ' + cameraNumbersLabel(waiting) + (waiting.length === 1 ? ' waits' : ' wait') + ' in Pending sends' : ''));
+      toast((device(id)?.name || d.name) + ' cleared for setup' + (deleted ? ' · ' + deleted + (deleted === 1 ? ' camera' : ' cameras') + ' deleted' : '') + (waiting.length ? ' · ' + cameraNumbersLabel(waiting) + (waiting.length === 1 ? ' waits' : ' wait') + ' under Not sent' : ''));
     } catch (error) {
       const reason = error?.message || 'it could not be cleared';
       setupClears.set(id, { phase: 'failed', error: reason });
@@ -5544,7 +5626,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       const { outside, copies, own, sent } = deviceClearGroups(d.id);
       const going = [...(outside.length ? [outside.length + ' not set up by Hubble'] : []), ...(copies.length ? [copies.length === 1 ? 'Camera ' + esc(copies[0].number) + '’s copy' : copies.length + ' copies of your cameras'] : []), ...(sent.length ? ['your ' + esc(cameraNumbersLabel(sent))] : [])];
       const listed = going.length > 1 ? going.slice(0, -1).join(', ') + ' and ' + going.at(-1) : going[0];
-      lines.push('Cameras: ' + (going.length ? 'deletes ' + listed + '.' : 'none to delete.') + (own.length ? ' Your ' + esc(cameraNumbersLabel(own)) + (own.length === 1 ? ' stays' : ' stay') + ' in Camera Configuration and ' + (own.length === 1 ? 'waits' : 'wait') + ' in Pending sends.' : ''));
+      lines.push('Cameras: ' + (going.length ? 'deletes ' + listed + '.' : 'none to delete.') + (own.length ? ' Your ' + esc(cameraNumbersLabel(own)) + (own.length === 1 ? ' stays' : ' stay') + ' in Camera Configuration and ' + (own.length === 1 ? 'waits' : 'wait') + ' under Not sent.' : ''));
     }
     if (d.online === false) lines.push('<span class="hc-error-text">' + esc(d.name) + ' reads Offline, so it will probably be skipped.</span>');
     return lines;
@@ -5799,7 +5881,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
 
   // How many cameras a sheet has is a number box. Raising it adds rows at the end, numbered on from
   // the highest camera (the first on a RIO can take the RIO's own number, see ui-defaults.js), and lowering it takes rows off the end. A row that never reached a controller
-  // goes at once; one that did is only marked for delete, and waits in Pending sends like any delete.
+  // goes at once; one that did is only marked for delete, and waits under Not sent like any delete.
   // Copies made on another controller aren't counted, because they're removed from where they came from.
   const cameraCountLimit = 512;
   // Cameras the count box marked for delete, so raising it again brings those back. One deleted
@@ -6041,7 +6123,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const blocked = plan.offline.length ? esc(plan.offline.map(controllerName).join(' and ')) + (plan.offline.length === 1 ? ' reads' : ' read') + ' Offline, so it can’t be cleared from there now. The eye clears it from the workspace without ' + (plan.offline.length === 1 ? 'it' : 'them') + '.'
       : plan.unread.length ? 'Refresh this controller first. Hubble hasn’t read where this camera sits on it.' : '';
     const detail = [camera.model && !copy ? camera.model : '', camera.model === 'Alpha-USB' ? camera.usb : camera.ip].filter(Boolean).join(' · ');
-    $('modal-layer').innerHTML = '<section class="hc-modal" role="dialog" aria-modal="true" aria-labelledby="hc-clear-rcp-title"><div class="hc-modal-head"><div><h3 id="hc-clear-rcp-title">' + title + '</h3><p>It is deleted there as soon as you press Clear. Nothing waits in Pending sends.</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
+    $('modal-layer').innerHTML = '<section class="hc-modal" role="dialog" aria-modal="true" aria-labelledby="hc-clear-rcp-title"><div class="hc-modal-head"><div><h3 id="hc-clear-rcp-title">' + title + '</h3><p>It is deleted there as soon as you press Clear. Nothing waits under Not sent.</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body"><div class="hc-change-item"><div><strong>' + esc(where) + ' · Camera ' + esc(camera.number) + '</strong><span class="hc-caption">Delete</span></div><div>' + esc(camera.name) + '</div>' + (detail ? '<small>' + esc(detail) + '</small>' : '') + lines.map(line => '<small>' + line + '</small>').join('') + '</div>' +
       (blocked ? '<div class="hc-change-item"><small class="hc-error-text" data-role="clear-rcp-blocked">' + blocked + '</small></div>' : '') +
       '<div class="hc-change-item"><small>This can’t be undone from Hubble.</small></div></div>' +
@@ -6486,7 +6568,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const { address } = deviceDefaultAddress(d, number);
     return !!address && plainAddress(row.planned) === address;
   }
-  // The LAN IP the device's number makes goes in as an address change, which waits in Pending sends.
+  // The LAN IP the device's number makes goes in as an address change, which waits under Not sent.
   function stageDefaultLan(d) {
     const { address, problem } = deviceDefaultAddress(d);
     if (problem) { toast(d.name + ': ' + problem + '. Its LAN IP is left as it is.'); return; }
@@ -6858,7 +6940,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // ----- Putting the cameras you have on the pattern -----
   // Asked for Dec 4, 2026: "there's no way to default them right? how do we do that". A pattern only names new
   // cameras, so Rename cameras to this pattern lists every camera whose name it would change, each ticked, and
-  // renames the ticked ones as typed name edits: they wait in Pending sends, or go at once in Auto send. A REMI
+  // renames the ticked ones as typed name edits: they wait under Not sent, or go at once in Auto send. A REMI
   // copy takes its name from the camera it copies, and a camera Hubble didn't set up is left alone until it is
   // moved in, so neither is listed. A camera with no Source yet is renamed on the page, with nothing to send.
   const renameCount = count => count + ' camera' + (count === 1 ? '' : 's');
@@ -6890,7 +6972,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       '<span class="hc-diff hc-rename-names"><span class="hc-before">' + esc(item.from || 'No name') + '</span>' + icon('arrow-right') + '<span class="hc-after">' + esc(item.to) + '</span></span></label>').join('');
     const notes = [];
     if (!pattern) notes.push('<b>The Camera name box is empty</b>, so cameras are named Camera and their number, and no model’s %type% is used. To use it, close this, type a pattern such as ' + code('%type% %number%') + ' in Camera name and press Enter, then come back here.');
-    if (list.length) notes.push(auto ? 'Send mode is <b>Auto send</b>, so the new names are sent to their controllers when you rename.' : 'The new names wait in <b>Pending sends</b> until you press Send.');
+    if (list.length) notes.push(auto ? 'Send mode is <b>Auto send</b>, so the new names are sent to their controllers when you rename.' : 'The new names wait under <b>Not sent</b> until you press Send.');
     const away = list.filter(item => !device(item.camera.device)).length;
     if (away) notes.push((away === 1 ? 'A camera that isn’t on a controller yet is' : away + ' cameras that aren’t on a controller yet are') + ' renamed here, with nothing to send.');
     if (left.remi) notes.push((left.remi === 1 ? 'A REMI copy isn’t listed: it takes' : left.remi + ' REMI copies aren’t listed: each takes') + ' its name from the camera it copies.');
@@ -6937,12 +7019,12 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     cameraRenamesDone = renamed.length ? { entries: renamed, auto } : null;
     renderDefaults();
     defaultsPanel?.querySelector('[data-action="undo-camera-renames"]')?.focus({ preventScroll: true });
-    toast(renameCount(renamed.length) + ' renamed' + (auto ? ' · sending' : ' · waiting in Pending sends'));
+    toast(renameCount(renamed.length) + ' renamed' + (auto ? ' · sending' : ' · waiting under Not sent'));
   }
   function cameraRenamesDoneLine() {
     const done = cameraRenamesDone;
     if (!done) return '';
-    return '<p class="hc-defaults-renamed" data-role="camera-renames-done" role="status">' + esc(renameCount(done.entries.length) + ' renamed. ' + (done.auto ? 'Auto send sends the new names, and any it can’t send wait in Pending sends.' : 'The new names wait in Pending sends.')) +
+    return '<p class="hc-defaults-renamed" data-role="camera-renames-done" role="status">' + esc(renameCount(done.entries.length) + ' renamed. ' + (done.auto ? 'Auto send sends the new names, and any it can’t send wait under Not sent.' : 'The new names wait under Not sent.')) +
       ' <button type="button" class="hc-defaults-chip hc-defaults-rename" data-action="undo-camera-renames">Undo</button></p>';
   }
   function undoCameraRenames() {
@@ -6956,7 +7038,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       else if (camera.jobs) busy.push(entry);
       else (camera.dirty.has('name') ? unsent : sent).push(entry);
     }
-    // A new name not sent yet is taken back, so nothing of it is left in Pending sends.
+    // A new name not sent yet is taken back, so nothing of it is left under Not sent.
     for (const { camera, from, wasPending, result } of unsent) {
       camera.name = from;
       if (!wasPending) { camera.dirty.delete('name'); if (camera.sentValues) delete camera.sentValues.name; stopWaiting(camera, ['name']); }
@@ -7069,7 +7151,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const lines = [
       moving.followers.length ? plural(moving.followers.length, 'camera whose Source is Master RCP moves', 'cameras whose Source is Master RCP move') + ' from ' + esc(old) + ' to ' + esc(to) + '.' : '',
       moving.sent.length ? plural(moving.sent.length, 'camera that is sent on to the master is', 'cameras that are sent on to the master are') + ' sent on to ' + esc(to) + ' instead.' : '',
-      'Keys set to Master RCP go to ' + esc(to) + ' at once. ' + (ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so the camera changes are sent now.' : 'The camera changes wait in Pending sends until you press Send.'),
+      'Keys set to Master RCP go to ' + esc(to) + ' at once. ' + (ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so the camera changes are sent now.' : 'The camera changes wait under Not sent until you press Send.'),
     ].filter(Boolean);
     $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review" role="dialog" aria-modal="true" aria-label="Change the Master RCP"><div class="hc-modal-head"><div><h3>Make ' + esc(to) + ' the Master RCP?</h3><p>' + esc(old) + ' is the master now.</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body">' + lines.map(line => '<p class="hc-master-review-line">' + line + '</p>').join('') + '</div>' +
@@ -7337,7 +7419,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const rows = held.slice().sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0)).map(camera => '<div><span class="hc-mono">' + esc(camera.number) + '</span><b>' + esc(camera.name || 'Camera') + '</b><span>' + esc(importedCamera(camera) ? 'A copy from another controller' : cameraModelName(camera)) + '</span><span class="hc-mono">' + esc(camera.ip || '') + '</span></div>').join('');
     const waiting = blankCameras(blank.id), brings = [blank.name + '’s name', 'number', ...(blank.lan ? ['LAN IP'] : []), ...(waiting.length ? [waiting.length === 1 ? 'Camera ' + waiting[0].number : waiting.length + ' cameras'] : [])];
     $('modal-layer').innerHTML = '<section class="hc-modal hc-takeover-review" role="dialog" aria-modal="true" aria-label="Cameras already on this ' + esc(label) + '"><div class="hc-modal-head"><div><h3>This ' + esc(label) + ' already has ' + count + ' ' + noun + ' on it</h3><p>' + esc(d.serial + ' at ' + (d.address || d.base) + ' is about to become ' + blank.name + '.') + '</p></div><button data-action="cancel-takeover" aria-label="Close">' + icon('x') + '</button></div>' +
-      '<div class="hc-modal-body"><div class="hc-takeover-cameras">' + rows + '</div><p class="hc-takeover-note"><b>Clear them</b> deletes ' + (count === 1 ? 'this camera' : 'these ' + count + ' cameras') + ' from the ' + esc(label) + '.<br><b>Keep them</b> leaves ' + (count === 1 ? 'it' : 'them') + ' on the ' + esc(label) + ' and lists ' + (count === 1 ? 'it' : 'them') + ' under Not set up by Hubble on Camera Configuration.<br>Either way the ' + esc(label) + ' takes ' + esc(brings.slice(0, -1).join(', ') + (brings.length > 1 ? ' and ' : '') + brings.at(-1)) + ', which wait in Pending sends.</p></div>' +
+      '<div class="hc-modal-body"><div class="hc-takeover-cameras">' + rows + '</div><p class="hc-takeover-note"><b>Clear them</b> deletes ' + (count === 1 ? 'this camera' : 'these ' + count + ' cameras') + ' from the ' + esc(label) + '.<br><b>Keep them</b> leaves ' + (count === 1 ? 'it' : 'them') + ' on the ' + esc(label) + ' and lists ' + (count === 1 ? 'it' : 'them') + ' under Not set up by Hubble on Camera Configuration.<br>Either way the ' + esc(label) + ' takes ' + esc(brings.slice(0, -1).join(', ') + (brings.length > 1 ? ' and ' : '') + brings.at(-1)) + ', which wait under Not sent.</p></div>' +
       '<div class="hc-modal-foot"><button class="hc-button" data-action="cancel-takeover">Cancel</button><button class="hc-button" data-action="keep-takeover-cameras">Keep them</button><button class="hc-danger hc-danger-solid" data-action="clear-takeover-cameras">Clear them</button></div></section>';
     $('modal-layer').hidden = false;
     icons();
@@ -7362,7 +7444,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     renderLans();
     renderCameras();
     remember();
-    // The LAN IP goes in as an address change, which waits in Pending sends like any other.
+    // The LAN IP goes in as an address change, which waits under Not sent like any other.
     if (blank.lan && plainAddress(deviceNetwork(d).lan[0]?.planned) !== plainAddress(blank.lan)) commitDeviceCellBeforeBlank(d.id, 'lan1', blank.lan);
     // Cameras that stayed on a device that is here until this one arrived move to it now (0.5.4).
     const moving = movingCameras(blank.id);
@@ -7372,7 +7454,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (wasMaster) setMaster(d.id, masterMoves(d.id));
     // REMI that was set ahead for this device, or for cameras that now have a Source that is here.
     applyPresets();
-    toast(d.serial + ' is now ' + d.name + '.' + (waiting.length || moving.length || blank.lan ? ' What it needs waits in Pending sends.' : ''));
+    toast(d.serial + ' is now ' + d.name + '.' + (waiting.length || moving.length || blank.lan ? ' What it needs waits under Not sent.' : ''));
   }
   function settleTakeover(answer) {
     const pending = takeoverPending, blank = pending && blankDevice(pending.blank), d = pending && device(pending.device);
@@ -7499,7 +7581,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   function reviewLeaveDevice(camera, own) {
     const master = masterController(), kind = kindSingular[kindOf(own)] ?? kindOf(own);
     $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review" role="dialog" aria-modal="true" aria-label="Take the camera off its ' + esc(kind) + '"><div class="hc-modal-head"><div><h3>Take camera ' + esc(camera.number) + ' off ' + esc(own.name) + '?</h3><p>' + esc(own.name) + ' is ' + esc(aKind(kind)) + ' that is here.</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
-      '<div class="hc-modal-body"><p class="hc-master-review-line">' + esc(camera.name || 'The camera') + '’s Source becomes Master RCP' + (master ? ', which is ' + esc(master.name) : '') + '. ' + esc(own.name) + ' stays on Devices.</p><p class="hc-master-review-line">' + (ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so the move is sent now.' : 'The move waits in Pending sends until you press Send.') + '</p></div>' +
+      '<div class="hc-modal-body"><p class="hc-master-review-line">' + esc(camera.name || 'The camera') + '’s Source becomes Master RCP' + (master ? ', which is ' + esc(master.name) : '') + '. ' + esc(own.name) + ' stays on Devices.</p><p class="hc-master-review-line">' + (ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so the move is sent now.' : 'The move waits under Not sent until you press Send.') + '</p></div>' +
       '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Cancel</button><button class="hc-primary" data-action="confirm-leave-rio" data-camera="' + esc(camera.id) + '">Take it off the ' + esc(kind) + '</button></div></section>';
     $('modal-layer').hidden = false;
     icons();
@@ -7539,7 +7621,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       return '<div><span class="hc-mono">' + move.from + ' → ' + move.to + '</span><b>' + esc(move.rio.name) + (name !== move.rio.name ? ' becomes ' + esc(name) : ' keeps its name') + '</b><span class="hc-mono">' + (follows ? esc(lan + ' → ' + plainAddress(next.lan)) : lan ? esc(lan) + ' stays' : '') + '</span></div>';
     }).join('');
     $('modal-layer').innerHTML = '<section class="hc-modal hc-takeover-review" role="dialog" aria-modal="true" aria-label="Renumber the ' + esc(what) + ' too"><div class="hc-modal-head"><div><h3>Renumber ' + (one ? 'its ' + esc(what) : 'their ' + esc(whats)) + ' too?</h3><p>' + (one ? 'This camera’s ' + esc(what) + ' is numbered after it.' : 'These cameras’ ' + esc(whats) + ' are numbered after them.') + '</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
-      '<div class="hc-modal-body"><div class="hc-takeover-cameras hc-rio-renumbers">' + lines + '</div><p class="hc-takeover-note">A device’s name and LAN IP from Defaults follow its number. ' + (moves.some(move => !move.blank) ? 'One that is here gets its new address as a change that waits in Pending sends.' : 'Nothing is sent: ' + (one ? 'this ' + esc(what) + ' isn’t' : 'these ' + esc(whats) + ' aren’t') + ' here yet.') + '</p></div>' +
+      '<div class="hc-modal-body"><div class="hc-takeover-cameras hc-rio-renumbers">' + lines + '</div><p class="hc-takeover-note">A device’s name and LAN IP from Defaults follow its number. ' + (moves.some(move => !move.blank) ? 'One that is here gets its new address as a change that waits under Not sent.' : 'Nothing is sent: ' + (one ? 'this ' + esc(what) + ' isn’t' : 'these ' + esc(whats) + ' aren’t') + ' here yet.') + '</p></div>' +
       '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Leave ' + (one ? 'it' : 'them') + '</button><button class="hc-primary" data-action="confirm-rio-renumber">Renumber</button></div></section>';
     $('modal-layer').hidden = false;
     icons();
@@ -7562,7 +7644,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // camera that waits on a blank device, all of it is kept on the camera as `preset` ({ master, to, auto }). For a camera
   // on a controller that is here, only what names a blank device is. Nothing is staged or sent for a preset. When a
   // blank device is taken over, its id in every preset becomes the real controller's, and each camera that has a real
-  // Source by then gets what was set for it as ordinary changes that wait in Pending sends.
+  // Source by then gets what was set for it as ordinary changes that wait under Not sent.
   let applyingPresets = false;
   const blankReceivers = () => blankDeviceList().filter(blank => ['RCP', 'Gateway'].includes(blank.kind)).sort((a, b) => kindRank(a.kind) - kindRank(b.kind) || a.number - b.number);
   // Waiting: no controller yet, and something named to wait for.
@@ -7980,8 +8062,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     // The note under the fields, and the button.
     const master = masterController() ?? masterBlank(), autoTo = camera && masterAutoAdds() && master && master.id !== owner?.id;
     if (!camera) out.note = 'Nothing is sent now.';
-    else if (out.defer) out.note = 'When ' + target + ' is found, ' + cameraWord(camera) + ' moves to it from ' + controllerName(camera.device) + '. The move waits in Pending sends.';
-    else if (targetHere) out.note = cameraWord(camera) + '’s Source becomes ' + target + '. ' + (ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so the move is sent now.' : 'The move waits in Pending sends until you press Send.');
+    else if (out.defer) out.note = 'When ' + target + ' is found, ' + cameraWord(camera) + ' moves to it from ' + controllerName(camera.device) + '. The move waits under Not sent.';
+    else if (targetHere) out.note = cameraWord(camera) + '’s Source becomes ' + target + '. ' + (ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so the move is sent now.' : 'The move waits under Not sent until you press Send.');
     else out.note = cameraWord(camera) + '’s Source becomes ' + target + '.' + (autoTo ? ' Auto add sends it on to ' + master.name + ', the Master, once it’s here.' : ' Nothing is sent now.');
     out.primary = owner ? 'Use ' + owner.name + (camera ? ' for ' + cameraWord(camera) : '') : 'Add ' + target + (out.defer ? ' for ' + cameraWord(camera) : '');
     return out;
@@ -8255,7 +8337,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // Shift+arrows select, typing, F2 or a double-click edits a cell's box, Enter moves down as in the
   // Button Matrix, and Delete, paste and the fill handles work on a selection. Hubble keeps undo and
   // redo for it (module-spreadsheet-history-v1): Command+Z and Shift+Command+Z step back and forward
-  // through cell edits and removed devices. An address change still waits in Pending sends, or goes
+  // through cell edits and removed devices. An address change still waits under Not sent, or goes
   // at once in Auto send, whether it was typed or undone. On a Hubble without grid undo the sheet
   // works the same, without undo.
   let deviceGrid = null, deviceGridReady = null, replayingDeviceStep = false;
@@ -8543,7 +8625,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // one's place: its name, number and LAN IP, and every camera of the project's on it. The old box then stays on Devices
   // as Unassigned RIO 1 (the first number free), numbered after the others, and its LAN IP comes off it, so it reads as a
   // spare. Or only this camera moves, and both keep their names. Either way a camera moves as any move does: it is added
-  // to the new box and deleted from the old one, which waits in Pending sends while the old one is off.
+  // to the new box and deleted from the old one, which waits under Not sent while the old one is off.
   // A camera with no Source yet (one kept when its device was removed) goes on a spare box straight away, and can name
   // the box after itself: Rio C6, number 6 and its LAN IP, from Defaults.
   let reassignPending = null;
@@ -8602,9 +8684,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
         (others.length ? ' ' + esc(cameraNumbersLabel(others)) + (others.length === 1 ? ' moves' : ' move') + ' with it.' : '') +
         ' The old box, ' + esc(boxWord(from)) + ', stays on Devices as ' + esc(spare) + (lan ? ' and gives up ' + esc(lan) : '') + '.';
       const lines = [
-        'Camera ' + esc(camera.number) + ' is removed from ' + fromName + ' and added to ' + toName + ', with its settings and REMI.' + (offline ? ' ' + fromName + ' is offline, so removing it there waits in Pending sends until it is back.' : ''),
+        'Camera ' + esc(camera.number) + ' is removed from ' + fromName + ' and added to ' + toName + ', with its settings and REMI.' + (offline ? ' ' + fromName + ' is offline, so removing it there waits under Not sent until it is back.' : ''),
         ...(projectCamerasOn(to).length && !plan.place ? [toName + ' keeps its name and the cameras it has.'] : []),
-        auto ? 'Send mode is Auto send, so this is sent when you confirm.' : 'It waits in Pending sends until you press Send.',
+        auto ? 'Send mode is Auto send, so this is sent when you confirm.' : 'It waits under Not sent until you press Send.',
       ];
       body = (plan.place ? '<div class="hc-device-clear-what" role="radiogroup" aria-label="What changes">' + '<div class="hc-project-choices">' +
         choice('place', offline || plan.moving.length === 1, 'Give ' + toName + ' ' + fromName + '’s place', placeText) +
@@ -8618,7 +8700,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       body = '<div class="hc-device-clear-what" role="radiogroup" aria-label="What to call it"><div class="hc-project-choices">' +
         choice('name', true, 'Name ' + toName + ' after camera ' + esc(camera.number), esc(to.name) + ' becomes ' + esc(name.name) + ', number ' + esc(camera.number) + (name.lan ? ', LAN IP ' + esc(plainAddress(name.lan)) : '') + ', from Defaults.') +
         choice('keep', false, 'Keep its name', toName + ' stays ' + label + ' ' + esc(deviceNumber(to.number) ?? '') + '.') + '</div></div>' +
-        '<p class="hc-master-review-line">' + (auto ? 'Send mode is Auto send, so the camera is sent when you confirm.' : 'The camera waits in Pending sends until you press Send.') + '</p>';
+        '<p class="hc-master-review-line">' + (auto ? 'Send mode is Auto send, so the camera is sent when you confirm.' : 'The camera waits under Not sent until you press Send.') + '</p>';
       confirm = 'Put camera ' + esc(camera.number) + ' there';
     }
     $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review hc-reassign-review" role="dialog" aria-modal="true" aria-label="' + esc(head.replace(/<[^>]+>/g, '')) + '"><div class="hc-modal-head"><div><h3>' + head + '</h3><p>' + sub + '</p></div><button data-action="cancel-reassign" aria-label="Close">' + icon('x') + '</button></div>' +
@@ -8696,7 +8778,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       renderCameras();
       remember();
     }
-    // Confirming is pressing Send for these, in Auto send. Manual leaves them in Pending sends.
+    // Confirming is pressing Send for these, in Auto send. Manual leaves them under Not sent.
     if (ui.sendMode === 'Auto send') void sendHandover(from, to, sent);
     toast(from && plan.place && choice === 'place' ? to.serial + ' is now ' + to.name + ' · ' + from.serial + ' is ' + from.name : 'Camera ' + camera.number + ' goes on ' + to.name + (ui.sendMode === 'Auto send' ? '' : ' when you send it'));
   }
@@ -8774,10 +8856,10 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const lines = [
       named ? box + ' is added to Devices as ' + esc(named.name) + ', number ' + named.number + ', the camera’s number' + (named.lan ? ', LAN IP ' + esc(plainAddress(named.lan)) : '') + ', from Defaults.'
         : box + ' is added to Devices as ' + esc(spareName(from) ?? from.name) + ', number ' + esc(number ?? '') + (lan ? ', LAN IP ' + esc(lan) : '') + '.',
-      moving.length ? esc(cameraNumbersLabel(moving)) + (moving.length === 1 ? ' is' : ' are') + ' removed from ' + esc(boxWord(from)) + ' and added to ' + box + ', with ' + (moving.length === 1 ? 'its' : 'their') + ' settings and REMI.' + (from.online === false ? ' ' + fromName + ' is offline, so removing ' + (moving.length === 1 ? 'it' : 'them') + ' there waits in Pending sends until it is back.' : '') : fromName + ' has no cameras of this project.',
+      moving.length ? esc(cameraNumbersLabel(moving)) + (moving.length === 1 ? ' is' : ' are') + ' removed from ' + esc(boxWord(from)) + ' and added to ' + box + ', with ' + (moving.length === 1 ? 'its' : 'their') + ' settings and REMI.' + (from.online === false ? ' ' + fromName + ' is offline, so removing ' + (moving.length === 1 ? 'it' : 'them') + ' there waits under Not sent until it is back.' : '') : fromName + ' has no cameras of this project.',
       'The old box, ' + esc(boxWord(from)) + ', stays on Devices as ' + esc(spare) + (lan ? ' and gives up ' + esc(lan) : '') + '.',
       CLEARS_BOX(box),
-      ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so this is sent when you confirm.' : 'It waits in Pending sends until you press Send.',
+      ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so this is sent when you confirm.' : 'It waits under Not sent until you press Send.',
     ];
     $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review hc-reassign-review" role="dialog" aria-modal="true" aria-label="Use ' + box + ' in place of ' + fromName + '"><div class="hc-modal-head"><div><h3>Use ' + box + ' in place of ' + fromName + '?</h3><p>' + fromName + ' is ' + esc(boxWord(from)) + (from.online === false ? ', which is offline' : '') + '.</p></div><button data-action="cancel-use-as" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body">' + lines.map(line => '<p class="hc-master-review-line">' + line + '</p>').join('') + '</div>' +
@@ -8861,7 +8943,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
         : box + ' is added to Devices with its own name and number.',
       from ? word + ' ' + title + ' moves to it from ' + esc(from.name) + ', with its settings and REMI.' : word + ' ' + title + ' goes on it, with its settings and REMI.',
       CLEARS_BOX(box),
-      ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so this is sent when you confirm.' : 'It waits in Pending sends until you press Send.',
+      ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so this is sent when you confirm.' : 'It waits under Not sent until you press Send.',
     ];
     const sub = from ? title + ' is on ' + esc(from.name) + '.' : word + ' has no ' + label + '.' + was;
     $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review hc-reassign-review hc-use-for-camera" role="dialog" aria-modal="true" aria-label="' + esc('Use ' + candidate.serial + ' for camera ' + camera.number) + '"><div class="hc-modal-head"><div><h3>Use ' + box + ' for ' + word + ' ' + title + '?</h3><p>' + sub + '</p></div></div>' +
@@ -9147,6 +9229,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
         const cells = [...tr.cells].filter(td => td.tagName === 'TD' && !td.classList.contains('hc-defaults-remove'));
         cells.forEach((td, column) => { const id = grid.spec.columns[column]?.id; if (id) { td.dataset.hubbleRow = rowId; td.dataset.hubbleColumn = id; } });
       }
+      // As on the other sheets, each table is one lane of Hubble's where Hubble draws lanes (ui-camera-workbook.js).
+      void cameraDesign().then(() => { grid.host.toggleAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, cameraLanesDrawn); if (cameraLanesDrawn && table.isConnected) markLaneCells(table); });
     }
   }
   async function mountDefaultsGrid(spec) {
@@ -9575,14 +9659,14 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       todo: 'Optional. Add the devices you are waiting for.' },
     { step: 'name', tab: 'devices', at: () => sheetLine(deviceHead('name')), title: 'Name', what: 'The name your crew uses. Keys, lists and the REMI Matrix all show it.', todo: 'Click a name and type over it.' },
     { step: 'name', tab: 'devices', at: () => sheetLine(deviceHead('status'), deviceHead('base')), title: 'Status and Base IP', what: 'Online or Offline, read from the controller. Click an IP to open the controller’s own page in Safari. Refresh all, top right, reads every controller again.' },
-    { step: 'name', tab: 'devices', at: () => sheetLine(deviceGroupHead('lan'), deviceGroupHead('wan')), title: 'LAN and WAN', what: 'The controller’s network addresses. A change waits in Pending sends until you send it.' },
+    { step: 'name', tab: 'devices', at: () => sheetLine(deviceGroupHead('lan'), deviceGroupHead('wan')), title: 'LAN and WAN', what: 'The controller’s network addresses. A change waits under Not sent until you send it.' },
     { step: 'name', tab: 'devices', at: () => dropdownFor(root.querySelector('[data-role="project"]')), title: 'Project',
-      what: 'The setup this page is showing: its Devices, cameras, REMI Matrix, Defaults and Master RCP. Everything you change is saved into it. Each show can have its own: choose New project here, and switch between them here or on the Projects tab. Opening a project sends nothing. Whatever its controllers hold differently waits in Pending sends.',
+      what: 'The setup this page is showing: its Devices, cameras, REMI Matrix, Defaults and Master RCP. Everything you change is saved into it. Each show can have its own: choose New project here, and switch between them here or on the Projects tab. Opening a project sends nothing. Whatever its controllers hold differently waits under Not sent.',
       todo: 'Nothing to do for one show. For another show, choose New project.' },
     { step: 'name', tab: 'devices', at: () => dropdownFor(root.querySelector('[data-role="master-rcp"]')), title: 'Master RCP',
       what: 'The one RCP or Gateway your show runs from. A key whose Cyanview Controller is Master RCP goes to it, and a camera whose Source is Master RCP sits on it. Change it here and both follow. Nothing is picked for you, and it can be one that isn’t here yet.',
       todo: 'Pick your master.' },
-    { step: 'name', tab: 'devices', at: () => root.querySelector('.hc-master-auto'), title: 'Auto add cameras to master', tag: 'Auto add',
+    { step: 'name', tab: 'devices', at: () => root.querySelector('.cv-auto-add') ?? root.querySelector('.hc-master-auto'), title: 'Auto add cameras to master', tag: 'Auto add',
       what: 'Ticked, a new camera starts on the master, and a camera on a RIO or its own RCP is sent on to the master too. A Master RCP you chose for a camera yourself is never replaced.',
       todo: 'Optional. Tick it if every camera ends up on the master.' },
     { step: 'cameras', tab: 'devices', at: () => tabButton('setup'), title: 'On to Camera Configuration', tag: 'Camera Configuration',
@@ -9598,12 +9682,12 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     { step: 'cameras', tab: 'setup', at: () => ticksShown() ? sheetLine(ticksHead()) : inPanel('[aria-label="Choose visible columns"]'), title: 'Camera Control Enabled', tag: () => ticksShown() ? 'Camera Control Enabled' : 'Columns',
       what: () => 'The cameras a key for a group acts on. Start, Stop and Toggle Recording, ND, ISO, Base Gain, White Balance and Add preset go to the ticked cameras on their controller. A tick is saved at once and sends nothing to the camera.' + (ticksShown() ? '' : ' This sheet hides the column: show it from Columns.'),
       todo: 'Tick the cameras your group keys should act on.' },
-    { step: 'send', tab: 'setup', at: () => inPanel('[data-action="toggle-pending-sends"]'), title: 'Pending sends', what: 'Every change waits here, and nothing reaches a controller until it is sent. The bottom right says All changes verified once the controllers have it.', todo: 'Open Pending sends and press Send.' },
+    { step: 'send', tab: 'setup', at: () => inPanel('[data-action="toggle-pending-sends"]'), title: 'Not sent', what: 'Every change waits here, and nothing reaches a controller until it is sent. The bottom right says All changes verified once the controllers have it.', todo: 'Open Not sent and press Send.' },
     { step: 'send', tab: 'setup', at: () => root.querySelector('[aria-label="Spreadsheet send mode"]'), title: 'Send mode', what: 'Manual waits for you to press Send. Auto send sends each edit as you make it.' },
     { step: 'remi', tab: 'setup', at: () => tabButton('assignment'), title: 'On to REMI Matrix', tag: 'REMI Matrix',
       what: 'That’s your cameras. REMI Matrix, the next tab, shares a camera with other RCPs. You only need it if a camera goes on to more than one RCP.', todo: 'Press Next to go to REMI Matrix.' },
     { step: 'remi', tab: 'assignment', at: () => sheetLine(fieldHead(allCamerasSheet, 'remiMaster')), title: 'Master RCP', tag: 'Master RCP column', what: 'The RCP that controls this camera first, camera by camera. Auto add fills it in with the master picked in the header. None means the camera goes straight from its Source.' },
-    { step: 'remi', tab: 'assignment', at: () => sheetLine(root.querySelector('[data-controller="' + allCamerasSheet + '"] th.hc-camera-band-remi')), title: 'REMI to', what: 'One column per RCP. Fill a circle to put the camera on that RCP too, and empty it to take it off. An RCP that isn’t here yet has a column too, in italics: what you set there is kept and waits in Pending sends once it arrives.', todo: 'Optional. Skip it if each camera stays on one RCP.' },
+    { step: 'remi', tab: 'assignment', at: () => sheetLine(root.querySelector('[data-controller="' + allCamerasSheet + '"] th.hc-camera-band-remi')), title: 'REMI to', what: 'One column per RCP. Fill a circle to put the camera on that RCP too, and empty it to take it off. An RCP that isn’t here yet has a column too, in italics: what you set there is kept and waits under Not sent once it arrives.', todo: 'Optional. Skip it if each camera stays on one RCP.' },
     // The actions are set up in HubDash's Button Matrix, which this page can't show, so these stops draw an
     // example of it here (the stage) and ring its parts: + Action, then the Action, Cyanview Controller and
     // Camera columns, then each group of the Action list with rows that use it and what each Action does.
@@ -10332,7 +10416,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       projectDifferenceTimer = setTimeout(() => {
         const count = projectDifferences;
         projectDifferences = 0;
-        toast('Nothing was sent. ' + count + (count === 1 ? ' thing this project wants is' : ' things this project wants are') + ' not on the controllers yet, and ' + (count === 1 ? 'waits' : 'wait') + ' in Pending sends.');
+        toast('Nothing was sent. ' + count + (count === 1 ? ' thing this project wants is' : ' things this project wants are') + ' not on the controllers yet, and ' + (count === 1 ? 'waits' : 'wait') + ' under Not sent.');
       }, 400);
     }
   }
@@ -10493,7 +10577,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     panel.innerHTML = '<div class="hc-toolbar"><div class="hc-toolbar-title"><h3>Projects</h3><span data-role="projects-summary"></span></div>' +
       '<button type="button" class="hc-button" data-action="undo-project" hidden>' + icon('undo-2') + '<span>Undo</span></button>' +
       '<button type="button" class="hc-button" data-action="new-project">' + icon('plus') + 'New project</button></div>' +
-      '<div class="hc-defaults"><p class="hc-defaults-intro hc-projects-intro">A project is one whole Cyanview setup: its <b>Devices</b>, <b>Camera Configuration</b>, <b>REMI Matrix</b>, <b>Defaults</b> and <b>Master RCP</b>. Everything you change is saved into the open project as you change it. Opening another project swaps this page to that setup and sends nothing: whatever its controllers hold differently waits in Pending sends until you press Send.</p>' +
+      '<div class="hc-defaults"><p class="hc-defaults-intro hc-projects-intro">A project is one whole Cyanview setup: its <b>Devices</b>, <b>Camera Configuration</b>, <b>REMI Matrix</b>, <b>Defaults</b> and <b>Master RCP</b>. Everything you change is saved into the open project as you change it. Opening another project swaps this page to that setup and sends nothing: whatever its controllers hold differently waits under Not sent until you press Send.</p>' +
       '<div class="hc-defaults-grid"><div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid hc-defaults-table hc-projects-table" aria-label="Projects"><colgroup><col style="width:104px"><col><col style="width:110px"><col style="width:110px"><col style="width:220px"><col style="width:200px"><col style="width:118px"></colgroup>' +
       '<thead><tr><th scope="col"><span class="hc-visually-hidden">Open</span></th><th scope="col">Name</th><th scope="col">Devices</th><th scope="col">Cameras</th><th scope="col">Master RCP</th><th scope="col">Last changed</th><th scope="col"><span class="hc-visually-hidden">Duplicate, clear or delete</span></th></tr></thead><tbody></tbody></table></div></div></div></div>' +
       '<div class="hc-panel-foot"><span>Type over a name to rename a project. Clearing or deleting a project asks first and can be undone. Saved devices and your Button Matrix keys are shared by every project.</span></div>';
@@ -10563,7 +10647,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // ── Panel settings ───────────────────────────────────────────────────────────────────────────────
   // Every RCP's panel settings side by side, named as the panel names them (MENU › SYSTEM › SETTINGS,
   // ASSIGN, the iris joystick), read from what each panel publishes over its MQTT link (Dec 3, 2026).
-  // A change waits in Pending sends, or goes at once in Auto send, and stays amber until the panel
+  // A change waits under Not sent, or goes at once in Auto send, and stays amber until the panel
   // reports the new value back. Buttons are offered as each RCP's own firmware lists them, and copying
   // between RCPs goes by what a button does, so it lands on the right number on other firmware.
   var extraPendingKinds = extraPendingKinds || [];
@@ -10746,13 +10830,16 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const rcps = panelRcps(), sections = panelSections();
     if (!rcps.length) return '';
     if (panelLaned()) {
-      // As lanes: a gap of bare sheet before each RCP, in every row, a header and a footer for each lane, and a heading across the sheet for each section.
-      const span = 1 + rcps.length * 2;
+      // As lanes: a gap of bare sheet before each RCP, in every row, and a header and a footer for each lane. A section
+      // (Panel, System › Settings) belongs to every RCP alike, so its heading is a row of the lanes, named in the Setting
+      // lane, and each RCP's plane runs on through it unbroken (DESIGN.md: a gap means a different thing).
       let html = '<colgroup><col data-hubble-column="__label" style="width:' + PANEL_LABEL_WIDTH + 'px">' + rcps.map(d => '<col style="width:' + PANEL_LANE_GAP + 'px"><col data-hubble-column="' + esc(d.id) + '" style="width:' + PANEL_LEVEL_WIDTH + 'px">').join('') + '</colgroup>';
       html += '<thead><tr><th scope="col" class="hc-camera-frozen cv-lane-head" data-setting-header data-hubble-frozen' + panelLaneMark({ top: true }) + ' style="left:0;--hubble-frozen-left:0px">' + panelLaneSlot('header:__label') + '</th>' +
         rcps.map(d => panelGapCell('th') + '<th scope="col" class="cv-lane-head" data-panel-heading="' + esc(d.id) + '" title="' + esc(d.name) + '"' + panelLaneMark({ top: true }) + '>' + panelLaneSlot('header:' + d.id) + '</th>').join('') + '</tr></thead><tbody>';
       for (const section of sections) {
-        html += '<tr class="hc-camera-section-row"><td class="cv-lane-heading" role="rowheader" colspan="' + span + '" ' + SPREADSHEET_LANE_ATTRIBUTES.heading + '>' + panelLaneSlot('heading:' + section.label) + '</td></tr>';
+        const note = panelSectionNotes[section.label];
+        html += '<tr class="hc-camera-section-row cv-panel-section-row"><td class="hc-camera-frozen hc-camera-section-label cv-panel-section" role="rowheader" data-hubble-frozen' + panelLaneMark({}) + ' style="left:0;--hubble-frozen-left:0px"><strong>' + esc(section.label) + '</strong>' + (note ? '<span>' + esc(note) + '</span>' : '') + '</td>' +
+          rcps.map(() => panelGapCell() + '<td class="cv-panel-section-rest" aria-hidden="true"' + panelLaneMark({}) + '></td>').join('') + '</tr>';
         for (const row of section.rows) html += '<tr data-panel-row="' + esc(row.id) + '">' + panelLabelCell(row) + rcps.map(d => panelGapCell() + panelCellMarkup(row, d, { rowId: row.id, columnId: d.id })).join('') + '</tr>';
       }
       return html + '</tbody><tfoot><tr><td class="hc-camera-frozen cv-lane-foot" data-hubble-frozen' + panelLaneMark({ bottom: true }) + ' style="left:0;--hubble-frozen-left:0px">' + panelLaneSlot('footer:__label') + '</td>' +
@@ -10948,11 +11035,11 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       const plans = [...wanted.targets].map(id => ({ d: panelDevice(id), plan: panelCopyPlan(topics, panelTopicsOf(id), ids) }));
       const changes = plans.reduce((sum, item) => sum + item.plan.changes.length, 0), refused = plans.reduce((sum, item) => sum + item.plan.refused.length, 0);
       layer.innerHTML = '<section class="cv-dialog cv-copy-dialog" role="dialog" aria-modal="true" aria-label="Copy ' + esc(from.name) + '’s settings to other RCPs"><h2>Copy ' + esc(from.name) + '’s settings to other RCPs</h2>' +
-        '<p>' + esc(from.name) + ' runs ' + esc(topics.version ?? 'firmware that isn’t known') + '. Buttons are matched by what they do on each RCP’s firmware. ' + (ui.sendMode === 'Auto send' ? 'Auto send is on, so they go to the panels at once.' : 'Copied settings wait in Pending sends until you press Send.') + '</p>' +
+        '<p>' + esc(from.name) + ' runs ' + esc(topics.version ?? 'firmware that isn’t known') + '. Buttons are matched by what they do on each RCP’s firmware. ' + (ui.sendMode === 'Auto send' ? 'Auto send is on, so they go to the panels at once.' : 'Copied settings wait under Not sent until you press Send.') + '</p>' +
         '<div class="cv-copy-fields"><span>Copy</span><div class="cv-ticks">' + PANEL_SECTIONS.map(section => tick('section', section, wanted.sections.has(section), section.split(' › ')[1], String(PANEL_SETTINGS.filter(def => def.section === section && (!source.settings.length || source.settings.includes(def.id))).length))).join('') + '</div>' +
         '<span>To</span><div class="cv-ticks">' + panelRcps().filter(d => d.id !== source.id).map(d => tick('target', d.id, wanted.targets.has(d.id), d.name, (panelLive[d.id]?.version ?? 'not reported') + (d.online === false ? ' · Offline' : ''), !panelTopicsOf(d.id))).join('') + '</div></div>' +
         '<div class="cv-copy-list">' + plans.map(({ d, plan }) => '<div class="cv-copy-target"><div class="cv-copy-head"><strong>' + esc(d.name) + '</strong> <span>' + esc(panelLive[d.id]?.version ?? '') + '</span><span class="cv-copy-sum"><b>' + plan.changes.length + (plan.changes.length === 1 ? ' change' : ' changes') + '</b> · ' + plan.refused.length + ' can’t be copied · ' + plan.same + ' already match</span></div>' +
-          (d.online === false ? '<div class="cv-copy-note">Offline: its changes wait in Pending sends until it is back</div>' : '') +
+          (d.online === false ? '<div class="cv-copy-note">Offline: its changes wait under Not sent until it is back</div>' : '') +
           plan.changes.map(change => line(change.id, change, false)).join('') + plan.refused.map(change => line(change.id, change, true)).join('') + '</div>').join('') + '</div>' +
         '<div class="cv-dialog-actions"><span class="cv-note">' + changes + (changes === 1 ? ' change' : ' changes') + ' to ' + wanted.targets.size + (wanted.targets.size === 1 ? ' RCP' : ' RCPs') + (refused ? ' · ' + refused + ' can’t be copied' : '') + '</span><button type="button" class="cv-dialog-cancel">Cancel</button><button type="button" class="cv-dialog-accept"' + (changes ? '' : ' disabled') + '>Copy settings</button></div></section>';
     };
@@ -11192,7 +11279,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // An RCP's panel settings saved under a name, then applied to any RCPs. A preset keeps each setting by what it is,
   // so a button lands on the number each RCP's own firmware gives it, as Copy to other RCPs does. Presets are kept
   // with the workspace, so they go into its exports, and belong to every project, as Saved devices do. Applying one
-  // stages its changes like any other edit: they wait in Pending sends, or go at once in Auto send.
+  // stages its changes like any other edit: they wait under Not sent, or go at once in Auto send.
   /** The presets as this copy holds them, or null when the saved plan has none yet. */
   let panelPresets = null;
   const presetList = () => panelPresets ?? [];
@@ -11290,11 +11377,11 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       const plans = applyPlans(preset);
       const changes = plans.reduce((sum, item) => sum + item.plan.changes.length, 0), refused = plans.reduce((sum, item) => sum + item.plan.refused.length, 0);
       return '<section class="cv-dialog cv-copy-dialog cv-preset-dialog" role="dialog" aria-modal="true" aria-label="Apply ' + esc(preset.name) + ' to RCPs"><h2>Apply ' + esc(preset.name) + ' to RCPs</h2>' +
-        '<p>' + presetCount(preset) + ' settings' + (preset.from ? ', saved from ' + esc(preset.from) + (preset.version ? ' on ' + esc(preset.version) : '') : '') + '. Buttons are matched by what they do on each RCP’s firmware. ' + (ui.sendMode === 'Auto send' ? 'Auto send is on, so they go to the panels at once.' : 'The changes wait in Pending sends until you press Send.') + '</p>' +
+        '<p>' + presetCount(preset) + ' settings' + (preset.from ? ', saved from ' + esc(preset.from) + (preset.version ? ' on ' + esc(preset.version) : '') : '') + '. Buttons are matched by what they do on each RCP’s firmware. ' + (ui.sendMode === 'Auto send' ? 'Auto send is on, so they go to the panels at once.' : 'The changes wait under Not sent until you press Send.') + '</p>' +
         '<div class="cv-copy-fields"><span>Apply</span><div class="cv-ticks">' + presetSections(preset).map(section => tick('section', section, state.sections.has(section), section.split(' › ')[1], String(PANEL_SETTINGS.filter(def => def.section === section && def.id in preset.values).length))).join('') + '</div>' +
         '<span>To</span><div class="cv-ticks">' + panelRcps().map(d => tick('target', d.id, state.targets.has(d.id) && !!panelTopicsOf(d.id), d.name, (panelLive[d.id]?.version ?? 'not reported') + (d.online === false ? ' · Offline' : ''), !panelTopicsOf(d.id))).join('') + '</div></div>' +
         '<div class="cv-copy-list">' + plans.map(({ d, plan }) => '<div class="cv-copy-target" data-preset-review="' + esc(d.id) + '"><div class="cv-copy-head"><strong>' + esc(d.name) + '</strong> <span>' + esc(panelLive[d.id]?.version ?? '') + '</span><span class="cv-copy-sum"><b>' + plan.changes.length + (plan.changes.length === 1 ? ' change' : ' changes') + '</b> · ' + plan.refused.length + ' can’t be applied · ' + plan.same + ' already match</span></div>' +
-          (d.online === false ? '<div class="cv-copy-note">Offline: its changes wait in Pending sends until it is back</div>' : '') +
+          (d.online === false ? '<div class="cv-copy-note">Offline: its changes wait under Not sent until it is back</div>' : '') +
           plan.changes.map(change => line(change, false)).join('') + plan.refused.map(change => line(change, true)).join('') + '</div>').join('') + '</div>' +
         '<div class="cv-dialog-actions"><span class="cv-note">' + changes + (changes === 1 ? ' change' : ' changes') + ' to ' + plans.length + (plans.length === 1 ? ' RCP' : ' RCPs') + (refused ? ' · ' + refused + ' can’t be applied' : '') + '</span><button type="button" class="cv-dialog-cancel" data-preset-back>Back</button><button type="button" class="cv-dialog-accept" data-preset-apply-confirm' + (changes ? '' : ' disabled') + '>Apply preset</button></div></section>';
     };
@@ -11713,6 +11800,26 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     new MutationObserver(() => mounted.refresh()).observe(group, { attributes: true, subtree: true, attributeFilter: ['aria-pressed'] });
     guideMirrors.push(mounted);
   }
+  /** Hubble's On/Off switch for Auto add, driving the page's own tick (DESIGN.md: on or off is a switch). */
+  let autoAddMirror = null;
+  async function mirrorAutoAdd() {
+    const label = root.querySelector('.hc-master-auto'), box = label?.querySelector('[data-role="master-auto"]');
+    if (!box || label.dataset.guideMirror) return;
+    label.dataset.guideMirror = 'pending';
+    const slot = document.createElement('span');
+    slot.className = 'cv-control-slot cv-mirror cv-auto-add';
+    if (label.dataset.tip) slot.dataset.tip = label.dataset.tip;
+    label.before(slot);
+    const mounted = await mountHubbleControl('switch', { root: slot, label: 'Auto add', layout: 'inline', getState: () => ({ checked: box.checked, disabled: box.disabled }),
+      onCheckedChange: checked => { if (box.disabled) return; box.checked = checked; box.dispatchEvent(new Event('change', { bubbles: true })); queueMicrotask(() => mounted?.refresh()); } });
+    if (!mounted) { slot.remove(); delete label.dataset.guideMirror; return; }
+    label.classList.add('cv-mirrored');
+    autoAddMirror = mounted;
+    guideMirrors.push(mounted);
+  }
+  // The page sets the tick itself when the master changes, which fires no event: the switch follows each paint.
+  const paintMasterBeforeGuide = paintMaster;
+  paintMaster = function(...args) { const painted = paintMasterBeforeGuide(...args); autoAddMirror?.refresh(); return painted; };
   /** Hubble's stepper for a sheet's camera count, driving the page's own count box. */
   async function mirrorCameraCount(control) {
     if (!control || control.dataset.guideMirror) return;
@@ -11757,9 +11864,18 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       const strip = panel.querySelector('[data-role="' + group + '"] > .hc-controller-tools');
       makeStrip(strip, { from: title ? [...title.children].filter(child => !child.classList.contains('hc-toolbar-title')) : [] });
       hideAll(title, panel.querySelector(':scope > .hc-mode-note'), panel.querySelector(':scope > .hc-panel-foot'));
-      // Clear workspace acts on the cameras, so it sits with the commands, not with how the sheet looks.
-      const clear = strip?.querySelector('[data-action="clear-workspace"]'), spacer = strip?.querySelector(':scope > .hc-right');
-      if (clear && spacer) spacer.before(clear);
+      // What deletes (Clear workspace, Delete camera) stands alone at the far right, after a divider, away from Send all
+      // (DESIGN.md: a destructive button on a toolbar stands alone at the far right).
+      const spacer = strip?.querySelector(':scope > .hc-right');
+      for (const destructive of strip?.querySelectorAll('[data-action="clear-workspace"], [data-action="delete-controller"]') ?? []) {
+        if (destructive.closest('.cv-destructive-end')) continue;
+        const end = document.createElement('span');
+        end.className = 'cv-group cv-destructive-end';
+        end.innerHTML = '<span class="cv-divider" aria-hidden="true"></span>';
+        end.append(destructive);
+        strip.append(end);
+        if (!spacer) end.classList.add('cv-end');
+      }
       // Numbers used twice comes and goes, so it leads the group held to the right edge: appearing moves nothing, and
       // its list opens over the middle of the sheet, not over the names.
       const conflicts = strip?.querySelector('.hc-conflict-chip');
@@ -11817,6 +11933,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       icons();
     }
     void mirrorPrepMode();
+    void mirrorAutoAdd();
     void mirrorSegment(header.querySelector('.hc-send-control:not(.hc-setup-mode-control):not(.hc-master-control):not(.hc-project-control) .hc-segment'), 'Send mode');
   }
   // What a status line says: how many of the controllers answer, as the guide's header status does.
@@ -11824,7 +11941,13 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   syncSummary = function(...args) {
     const result = syncSummaryBeforeGuide(...args);
     const live = $('live-summary');
-    if (live) { const online = devices.filter(d => d.online).length, text = online + ' of ' + devices.length + (devices.length === 1 ? ' device online' : ' devices online') + uncheckedCount(devices, ' · '); if (live.textContent !== text) live.textContent = text; }
+    if (live) {
+      const online = devices.filter(d => d.online).length, text = online + ' of ' + devices.length + (devices.length === 1 ? ' device online' : ' devices online') + uncheckedCount(devices, ' · ');
+      if (live.textContent !== text) live.textContent = text;
+      // The dot is green only when every device answers. None at all is off, not healthy (DESIGN.md: colour means state).
+      const tone = !devices.length ? 'off' : online === devices.length ? 'healthy' : 'attention', status = live.closest('.hc-live');
+      if (status && status.dataset.tone !== tone) status.dataset.tone = tone;
+    }
     const band = $('setup-band'), options = action('prep-options');
     if (options) options.disabled = !band || band.hidden;
     return result;
@@ -11848,13 +11971,25 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // frontend.ts sets on a Hubble that doesn't draw them, so the page looks there as it did. A segment, the zoom box, a
   // count's stepper and the numbers-used-twice chip are controls of their own and stay as they are.
   const hubbleButtonKinds = { 'send-all-pending-quick': 'main', 'send-all-pending': 'main', 'fw-install': 'main', 'capture-start': 'main', 'refresh-all': 'other', 'new-project': 'other', 'clear-workspace': 'danger', 'delete-controller': 'danger', 'capture-delete': 'danger' };
+  // The page's dialogs, Defaults' and Projects' forms, a kind of device's Defaults link on Devices and the rows of Not set
+  // up by Hubble are dressed too (DESIGN.md: every button is a pill). In a dialog the confirming button is the main
+  // action, or red when it deletes, and Cancel is quiet. Buttons drawn later (a dialog opening, a sheet drawn again) are
+  // dressed as they arrive.
+  const dressedPlaces = ':is(.hc-module-header, .cv-strip, .hc-pending-sends > header, .hc-pending-actions, .hc-modal-head, .hc-modal-foot, .cv-dialog-actions, .cv-preset-dialog, #hc-defaults, #hc-projects, .hc-device-section-link, .hc-outside-tools, .hc-remi-panel, .hc-list-popover > footer)';
+  const hubbleButtonKindsByClass = [['.hc-project-delete, .hc-danger, .cv-dialog-accept[data-preset-delete-confirm]', 'danger'], ['.hc-primary, .cv-dialog-accept', 'main']];
   function dressButtons() {
-    for (const button of root.querySelectorAll(':is(.hc-module-header, .cv-strip, .hc-pending-sends > header, .hc-pending-actions) button:not([data-hubble-button])')) {
-      if (button.closest('.hc-segment, .hc-sheet-zoom, .hc-stepper, .cv-control-slot, .hc-column-menu, [role="dialog"], [role="menu"], table, [class^="hubble-"], [class*=" hubble-"]') || button.matches('.hc-conflict-chip')) continue;
-      button.dataset.hubbleButton = hubbleButtonKinds[button.dataset.action] ?? 'quiet';
+    for (const button of root.querySelectorAll(dressedPlaces + ' button:not([data-hubble-button]), button' + dressedPlaces + ':not([data-hubble-button])')) {
+      if (button.closest('.hc-segment, .hc-sheet-zoom, .hc-stepper, .cv-control-slot, .hc-column-menu, [role="menu"], [class^="hubble-"], [class*=" hubble-"]') || button.matches('.hc-conflict-chip, .hc-choice-cell, .hc-sort-heading, .hubble-spreadsheet-checkbox, .hc-dropdown, td[data-column] button')) continue;
+      // The header's, a strip's and the list of what is not sent keep their earlier exclusion of what sits in a dialog.
+      if (button.closest('[role="dialog"]') && button.closest('.hc-module-header, .cv-strip')) continue;
+      // A dialog's own classes say which button confirms; in a strip only the list above names a main action.
+      const inDialog = !!button.closest('.hc-modal, .cv-dialog, .cv-preset-dialog, [role="dialog"], [role="alertdialog"]');
+      button.dataset.hubbleButton = hubbleButtonKinds[button.dataset.action] ?? (inDialog || button.matches('.hc-project-delete') ? hubbleButtonKindsByClass.find(([selector]) => button.matches(selector))?.[1] : undefined) ?? 'quiet';
       if (!button.textContent.trim()) button.dataset.iconOnly = 'true';
     }
   }
+  let dressQueued = false;
+  const dressSoon = () => { if (dressQueued) return; dressQueued = true; queueMicrotask(() => { dressQueued = false; dressButtons(); }); };
   function initializeGuideLayout() {
     root.querySelector('#cyanview-design .hc-window, .hc-window')?.classList.add('cv-guide');
     root.classList.add('cv-guide-page');
@@ -11862,6 +11997,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     arrangeToolbars();
     placeRefreshAll();
     dressButtons();
+    new MutationObserver(dressSoon).observe(root, { childList: true, subtree: true });
     new MutationObserver(placeRefreshAll).observe(root.querySelector('.hc-tabs'), { attributes: true, subtree: true, attributeFilter: ['aria-selected'] });
     root.addEventListener('click', event => {
       if (event.target.closest('[data-action="prep-options"]')) root.querySelector('[data-role="setup-band"]')?.classList.toggle('cv-band-closed');

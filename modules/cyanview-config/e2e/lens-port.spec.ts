@@ -238,7 +238,7 @@ test('with no settings socket held, a Send the RIO can’t take waits and goes w
   await request.post('/__simulate', { data: { unreachable: true } });
   await expect(group.locator('.hc-controller-header > .hc-status')).toHaveText('Offline', { timeout: 15000 });
   await pick(f, row, 'connection', grid, 'Port 1');
-  await expect(cell(row, 'sync')).toHaveText('Pending');
+  await expect(cell(row, 'sync')).toHaveText('Not sent');
   await group.locator('[data-action="send-controller"]').click();
   await expect(cell(row, 'sync')).toHaveText('Waiting', { timeout: 10000 });
   await expect(toast(f)).toContainText(RIO + ' isn’t answering · its changes send when it connects');

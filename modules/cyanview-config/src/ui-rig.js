@@ -83,7 +83,7 @@
     return items;
   }
   // Listed apart from the cameras Hubble set up, with Move and Clear on each. Move makes it one of yours and
-  // sends nothing. Clear marks it like a delete, and it goes from Pending sends like every other delete.
+  // sends nothing. Clear marks it like a delete, and it goes from Not sent like every other delete.
   root.querySelector('[data-role="setup-group"]').insertAdjacentHTML('afterend',
     '<div class="hc-outside" data-role="outside" hidden><div class="hc-outside-title"><div class="hc-toolbar-title"><h3>Not set up by Hubble</h3><span data-role="outside-summary"></span></div></div>' +
     '<section class="hc-controller" data-role="outside-group"><div class="hc-controller-tools"><span class="hc-outside-note">Cyanview has these, but they aren’t cameras of this project: Hubble didn’t set them up, or they are copies of a camera on a controller that isn’t here. Move one into your cameras to manage it here, or clear it from its controller.</span><span class="hc-right"></span>' +
@@ -100,7 +100,7 @@
     if (outsideBusy(item) || outsideCleared(item) === on) return;
     const camera = item.camera;
     if (item.kind === 'camera') stageRemoval([camera], on);
-    // A copy of a camera here comes off by clearing its circle, which waits in Pending sends.
+    // A copy of a camera here comes off by clearing its circle, which waits under Not sent.
     else if (item.source && cameras.includes(item.source)) reviewCameraDeletion(camera);
     else {
       const state = remiPanelState(camera.device), id = 'remove:' + camera.elementKey;

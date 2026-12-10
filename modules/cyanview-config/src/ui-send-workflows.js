@@ -43,7 +43,7 @@
       if(report.unreachable&&kind==='camera'&&!deleting&&!movesInFlight.has(item)){holdUntilConnected(item,sentFields);held.add(item.device);}
       else if(report.error){
         if(deleting)item.deleting=false;item.result='Error';errors.push(report.error);
-        // A send that reached its controller and failed doesn't wait any more: it shows its error in Pending sends.
+        // A send that reached its controller and failed doesn't wait any more: it shows its error under Not sent.
         if(item.waitingFields)stopWaiting(item,sentFields);
       }
       else{

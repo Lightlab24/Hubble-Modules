@@ -154,8 +154,8 @@ test('a setting the controller holds differently waits in Pending sends when its
   const camera = cameraRows(f).first();
   await expect(nameOf(camera)).toHaveValue('Wide');
   await expect(cell(camera, 'name')).toHaveClass(/hc-changed/);
-  await expect(cell(camera, 'sync')).toHaveText('Pending');
-  await expect(toast(f)).toHaveText('Nothing was sent. 1 thing this project wants is not on the controllers yet, and waits in Pending sends.');
+  await expect(cell(camera, 'sync')).toHaveText('Not sent');
+  await expect(toast(f)).toHaveText('Nothing was sent. 1 thing this project wants is not on the controllers yet, and waits under Not sent.');
   expect(await camerasOn(request, RIO)).toEqual(['Tight']);
   expect(await sent(request)).toBe(before);
   await sendAll(f);
@@ -166,7 +166,7 @@ test('a setting the controller holds differently waits in Pending sends when its
   await pick(f, 'Arena Show');
   await expect(shown(f)).toHaveText('Arena Show');
   await expect(nameOf(cameraRows(f).first())).toHaveValue('Tight');
-  await expect(cell(cameraRows(f).first(), 'sync')).toHaveText('Pending');
+  await expect(cell(cameraRows(f).first(), 'sync')).toHaveText('Not sent');
   expect(await camerasOn(request, RIO)).toEqual(['Wide']);
 });
 
@@ -191,7 +191,7 @@ test('a camera its controller no longer has is one to add again, and one the pro
   await expect(shown(f)).toHaveText('Project 1');
   await expect(cameraRows(f)).toHaveCount(1);
   await expect(nameOf(cameraRows(f).first())).toHaveValue('Wide');
-  await expect(cell(cameraRows(f).first(), 'sync')).toHaveText('Pending');
+  await expect(cell(cameraRows(f).first(), 'sync')).toHaveText('Not sent');
   expect(await camerasOn(request, RIO)).toEqual([]);
   await sendAll(f);
   await expect.poll(() => camerasOn(request, RIO)).toEqual(['Wide']);
@@ -356,7 +356,7 @@ test('REMI the project wants and the controllers no longer hold waits in Pending
   await expect(wide).toHaveCount(1);
   await expect(circle(wide, MASTER)).toHaveAttribute('aria-checked', 'true');
   await expect(cell(wide, 'remi:' + MASTER)).toHaveClass(/hc-changed/);
-  await expect(cell(wide, 'sync')).toHaveText('Pending');
+  await expect(cell(wide, 'sync')).toHaveText('Not sent');
   expect(await sent(request)).toBe(before);
   expect(await cameraCount(request, RIO)).toBe(0);
   await sendAll(f);
@@ -412,7 +412,7 @@ test('a controller that is off when its project opens is compared with it when i
   await f.locator('[data-action="refresh-all"]').click();
   await expect(cell(camera, 'name')).toHaveClass(/hc-changed/);
   await expect(nameOf(camera)).toHaveValue('Wide');
-  await expect(cell(camera, 'sync')).toHaveText('Pending');
+  await expect(cell(camera, 'sync')).toHaveText('Not sent');
   expect(await camerasOn(request, RIO)).toEqual(['Tight']);
   await expect.poll(async () => (await savedPlan(request)).devices.some((device: { projectOpened?: boolean }) => device.projectOpened)).toBe(false);
 });
@@ -432,7 +432,7 @@ test('in Auto send too, opening a project sends nothing', async ({ page, request
   await expect(shown(f)).toHaveText('Project 1');
   const camera = cameraRows(f).first();
   await expect(nameOf(camera)).toHaveValue('Wide');
-  await expect(cell(camera, 'sync')).toHaveText('Pending');
+  await expect(cell(camera, 'sync')).toHaveText('Not sent');
   // Long enough for an automatic send to have gone, had there been one.
   await page.waitForTimeout(1200);
   expect(await sent(request)).toBe(before);

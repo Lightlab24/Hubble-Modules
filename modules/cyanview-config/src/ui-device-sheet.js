@@ -35,7 +35,7 @@
     const listed = rows.filter(row => row.type !== 'WAN' && !row.readOnly);
     return { lan: [...listed.filter(row => !row.blank), ...listed.filter(row => row.blank)], wan: wans.find(row => row.noDelete) ?? wans[0] };
   }
-  // An address taken off the device: it waits in Pending sends like any other address change.
+  // An address taken off the device: it waits under Not sent like any other address change.
   const lanRemoving = row => row?.operation === 'Delete';
   function stageLanRemoval(row) {
     if (!row || row.jobs || lanRemoving(row)) return;
@@ -330,7 +330,7 @@
     const waitingDevices = blankDeviceList().length, allDevices = devices.length + waitingDevices;
     $('device-summary').textContent = allDevices + (allDevices === 1 ? ' device' : ' devices') + ' · ' + devices.filter(d => d.online).length + ' online' + (waitingDevices ? ' · ' + waitingDevices + ' not here yet' : '');
     if (waitingDevices) $('device-count').textContent = allDevices;
-    $('lan-foot').textContent = 'Type a number in # to renumber a device: its name and LAN IP from Defaults change with it. Type over a LAN IP to change it on the device, or empty it to remove it. Address changes wait in Pending sends until you press Send.';
+    $('lan-foot').textContent = 'Type a number in # to renumber a device: its name and LAN IP from Defaults change with it. Type over a LAN IP to change it on the device, or empty it to remove it. Address changes wait under Not sent until you press Send.';
     releaseHeldDeviceEdits();
   }
   function releaseHeldDeviceEdits() {

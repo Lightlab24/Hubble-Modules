@@ -507,7 +507,7 @@ test('a whole show is set ahead: a camera on a blank RIO, through a blank master
   await showDevices(f);
   const master = await addBlank(f, page, 'RCP', 'Show Master'), truck = await addBlank(f, page, 'RCP', 'Truck RCP');
   await choose(f, 'Master RCP', 'Show Master');
-  await f.getByRole('checkbox', { name: 'Auto add cameras to master' }).check();
+  await f.getByRole('switch', { name: 'Auto add' }).check();
   await showSetup(f);
   const camera = await addCamera(f), id = (await camera.getAttribute('data-id'))!;
   // With Auto add on, a new camera starts on the master. It gets a RIO of its own.

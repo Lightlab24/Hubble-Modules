@@ -30,7 +30,7 @@ test('adding and renaming a RIO camera updates a chain in Camera Configuration',
   await expect(master.locator('[data-remi-source]')).toHaveValue('CY-RIO-1-10');
   await expect(master.getByRole('button',{name:'Source IP'})).toBeHidden();
   await master.getByRole('button',{name:'Add',exact:true}).click();
-  await expect(master.getByText('Pending add',{exact:true})).toBeVisible();
+  await expect(master.getByText('Not sent · add',{exact:true})).toBeVisible();
   await sheet('CY-RCP-1-20').locator('[data-action="send-controller"]').click();
   await expect(ui.getByRole('dialog')).toContainText('Import 1 · Wide · Stage RIO');
   await ui.locator('[data-remi-apply]').click();

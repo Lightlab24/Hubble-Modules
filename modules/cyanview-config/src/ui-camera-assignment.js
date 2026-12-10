@@ -4,7 +4,7 @@
   //
   // A camera's copies go from its Source device to its Master RCP, then from the master to each
   // filled circle. With no master they go straight from the source. Nothing changes a controller
-  // until it is sent from Pending sends, which every view shares.
+  // until it is sent from Not sent, which every view shares.
   const controllerName = id => device(id)?.name || id;
   // A camera whose Source is Master RCP sits on whichever controller the project names as its master (ui-master.js).
   // It keeps saying Master RCP on Camera Configuration, and with no master named yet it waits with no controller.
@@ -153,7 +153,7 @@
     return id === cameraSetupSheet ? assignmentRows() : id === allCamerasSheet ? matrixRows() : cameras.filter(camera => camera.device === id && !camera.leftBehind && !camera.foreign);
   }
   // A camera deleted or moved while its controller was off is out of the workspace, but that controller still
-  // has it. Its delete waits in Pending sends until the controller is back.
+  // has it. Its delete waits under Not sent until the controller is back.
   function leaveBehind(camera) {
     camera.removeStaged = true;
     camera.leftBehind = true;
@@ -220,7 +220,7 @@
   const routeHasChanges = camera => !!camera.routeDraft;
   const isMove = camera => !!camera.elementKey && !!camera.routeDraft?.source;
   const masterChanged = camera => routeHasChanges(camera) && wantedMaster(camera) !== actualMaster(camera);
-  // These delete a camera or re-route all of its copies, so Auto send leaves them in Pending sends.
+  // These delete a camera or re-route all of its copies, so Auto send leaves them under Not sent.
   const waitsForSend = camera => isMove(camera) || masterChanged(camera) || !!camera.removeStaged;
   function copyRemoval(copy) {
     if (!importedCamera(copy)) return false;
@@ -243,7 +243,7 @@
     if (unassigned(camera)) return cameraWaits(camera) ? 'Waiting' : 'Not assigned';
     if (removalStaged(camera) && !camera.jobs && !camera.deleting) return 'Delete';
     if (queuedSends.has(camera) && !camera.jobs) return 'Queued';
-    // A send that couldn't reach its controller: the narrow Sync column says Waiting, Pending sends says what for.
+    // A send that couldn't reach its controller: the narrow Sync column says Waiting, Not sent says what for.
     if (!camera.jobs && waitingFields(camera).length) return 'Waiting';
     return !camera.jobs && routeHasChanges(camera) && ['In sync', 'Verified'].includes(camera.result) ? 'Pending' : camera.result;
   }
@@ -273,7 +273,7 @@
       return { value: '', label, locked: peer ? 'Its source controller is not in this workspace.' : 'This is a REMI copy and its source is not known yet. Press Refresh all while this controller is reachable.' };
     }
     const wanted = wantedRoute(camera), noSource = 'Choose a Source on Camera Configuration first.';
-    const locked = camera.removeStaged ? 'This camera is waiting to be deleted. Cancel that in Pending sends to change it.' : camera.deleting ? 'This camera is being deleted.' : actualRoute(camera).fixed ? 'This camera’s REMI copies don’t fit this table. Use the REMI panel in Camera Configuration.' : '';
+    const locked = camera.removeStaged ? 'This camera is waiting to be deleted. Cancel that under Not sent to change it.' : camera.deleting ? 'This camera is being deleted.' : actualRoute(camera).fixed ? 'This camera’s REMI copies don’t fit this table. Use the REMI panel in Camera Configuration.' : '';
     // What kind of thing the camera is on: the project's master, or a RIO or RCP of its own, here or not yet.
     if (field === 'sourceType') { const type = cameraSourceType(camera); return { value: type, label: sourceTypeLabel(type), none: !type, locked, readOnly: '' }; }
     // A camera waiting on a device that isn't here yet names it.
@@ -441,7 +441,7 @@
     if (ui.sendMode === 'Auto send' && rest.length) void sendRoutes(rest);
   }
 
-  // Delete only marks the camera. It goes to the controller from Pending sends, like everything else.
+  // Delete only marks the camera. It goes to the controller from Not sent, like everything else.
   function stageRemoval(rows, on) {
     rows = rows.filter(camera => !camera.jobs && !camera.deleting && !importedCamera(camera) && !!camera.removeStaged !== on);
     if (!rows.length) return;
@@ -670,7 +670,7 @@
     }
     delete camera.routeDraft;
     // The old controller may be off, which is often why the camera is moving. It keeps the camera until it is
-    // back, and deleting it there waits in Pending sends.
+    // back, and deleting it there waits under Not sent.
     const oldAway = device(camera.device)?.online === false;
     if (oldAway) leaveBehind(camera);
     else await sendItems([camera], 'camera', true);
@@ -757,7 +757,7 @@
   const controllerList = ids => ids.map(controllerName).join(' and ');
   function pendingState(camera) {
     if (camera.deleting || camera.jobs) return { text: 'Sending…', kind: 'active', blocked: true };
-    if (queuedSends.has(camera)) return { text: 'Queued', kind: 'active', blocked: true };
+    if (queuedSends.has(camera)) return { text: 'Sends next', kind: 'active', blocked: true };
     // It goes on its own when its controller connects. Send tries again now if that controller reads Online.
     if (waitingFields(camera).length) return { text: 'Sends when ' + controllerName(camera.device) + ' connects', kind: 'offline', blocked: device(camera.device)?.online !== true };
     const wanted = wantedRoute(camera), actual = actualRoute(camera);
@@ -900,7 +900,7 @@
     queueMicrotask(() => { pendingPaintQueued = false; paintPendingSends(); });
   }
   /**
-   * Other kinds of change that wait in Pending sends, each from a part of the page of its own (Panel settings).
+   * Other kinds of change that wait under Not sent, each from a part of the page of its own (Panel settings).
    * A kind lists its groups and draws, sends, cancels and clears them; Pending sends lists them with the rest.
    */
   var extraPendingKinds = extraPendingKinds || [];
@@ -921,19 +921,19 @@
     for (const word of root.querySelectorAll('[data-pending-sends-word]')) word.textContent = 'Not sent';
     for (const toggle of root.querySelectorAll('.hc-toolbar [data-action="toggle-pending-sends"]')) { toggle.dataset.pending = String(total > 0); toggle.setAttribute('aria-expanded', String(pendingSendsOpen)); toggle.dataset.state = pendingSendsOpen ? 'open' : 'closed'; }
     const cameraRows = assignmentRows();
-    const foot = total + ' pending · ' + cameraRows.filter(camera => camera.online === false).length + ' cameras offline' + uncheckedCount(cameraRows, ' · ');
+    const foot = total + ' not sent · ' + cameraRows.filter(camera => camera.online === false).length + ' cameras offline' + uncheckedCount(cameraRows, ' · ');
     $('assignment-foot').textContent = foot;
     $('setup-foot').textContent = foot;
     if (total && !cameras.some(camera => camera.jobs > 0) && !lans.some(lan => lan.jobs > 0)) {
       const everything = total;
-      $('pending-summary').textContent = everything + (everything === 1 ? ' change pending' : ' changes pending');
+      $('pending-summary').textContent = everything + (everything === 1 ? ' change not sent' : ' changes not sent');
       $('pending-summary').classList.add('hc-changes-label');
     }
     for (const quick of root.querySelectorAll('[data-action="send-all-pending-quick"]')) {
       quick.hidden = false;
       quick.disabled = !readyCount;
       quick.querySelector('[data-pending-quick-label]').textContent = 'Send all';
-      quick.setAttribute('aria-label', 'Send ' + readyCount + (readyCount === 1 ? ' pending change' : ' pending changes'));
+      quick.setAttribute('aria-label', 'Send ' + readyCount + (readyCount === 1 ? ' change' : ' changes'));
     }
     placePendingSends();
     pendingAside.hidden = !pendingSendsOpen || !['devices', 'setup', 'cameras', 'assignment', 'panel'].includes(tab);
@@ -1198,8 +1198,8 @@
     $('camera-count').textContent = rows.length;
     $('assignment-summary').textContent = devices.length + ' controllers · ' + matrix.length + ' cameras';
     $('setup-summary').textContent = rows.length + (rows.length === 1 ? ' camera' : ' cameras') + (waiting ? ' · ' + waiting + ' not assigned' : '');
-    $('assignment-note').textContent = ui.sendMode === 'Manual' ? 'Manual · click a circle to send a camera on to that RCP, then send it from Pending sends.' : 'Auto send · circles send as you click them. Deletes, moves and Master RCP changes wait in Pending sends.';
-    $('setup-note').textContent = 'Set up each camera, then choose its Source. ' + (ui.sendMode === 'Manual' ? 'Nothing goes to a controller until you press Send in Pending sends.' : 'Settings send as you make them. Deletes and moves wait in Pending sends.');
+    $('assignment-note').textContent = ui.sendMode === 'Manual' ? 'Manual · click a circle to send a camera on to that RCP, then send it from Not sent.' : 'Auto send · circles send as you click them. Deletes, moves and Master RCP changes wait under Not sent.';
+    $('setup-note').textContent = 'Set up each camera, then choose its Source. ' + (ui.sendMode === 'Manual' ? 'Nothing goes to a controller until you press Send under Not sent.' : 'Settings send as you make them. Deletes and moves wait under Not sent.');
     for (const name of Object.values(virtualHosts)) {
       const group = $(name + '-group');
       if (group.querySelector('table[data-camera-device]')) syncCameraDeleteButton(group);

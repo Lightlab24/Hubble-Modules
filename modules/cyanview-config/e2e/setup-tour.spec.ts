@@ -231,7 +231,8 @@ test('the tour stops at setting up ahead, the Master RCP, Auto add and Source ty
   await goTo(page, 8);
   await expect(title(page)).toHaveText('Auto add cameras to master');
   await expect(tag(page)).toHaveText('Auto add');
-  await ringsAround(page, around(f.locator('.hc-master-auto')));
+  // Auto add is Hubble's switch (0.8.1); the tour rings the switch, not the page's hidden tick.
+  await ringsAround(page, around(f.locator('.cv-auto-add')));
   await goTo(page, 12);
   await expect(title(page)).toHaveText('Source type');
   await expect(f.locator('.hc-tabs [data-tab="setup"]')).toHaveAttribute('aria-selected', 'true');
@@ -414,7 +415,10 @@ test('the page stays usable under the tour, which keeps still for reduced motion
   const f = ui(page);
   await expect(spot(page)).toBeVisible();
   await expect(f.locator('.cv-tour-lead')).toHaveCSS('animation-name', 'none');
-  await expect(card(page)).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  // Light mode is followed where the page draws its own look. Where Hubble draws its design the page is dark, as HubDash
+  // is (0.8.0), and the card is Hubble's raised surface.
+  const dark = await f.locator('html').evaluate(html => html.classList.contains('cv-dark'));
+  await expect(card(page)).toHaveCSS('background-color', dark ? 'rgb(25, 26, 27)' : 'rgb(255, 255, 255)');
   // The rung control works through the tour, and the tour stays where it was.
   await choose(f, 'Network range', '10.192.0.0/16');
   await expect(chosen(f.getByRole('combobox', { name: 'Network range', exact: true }))).toHaveText('10.192.0.0/16');

@@ -176,7 +176,7 @@ test('recording and status updates reach cameras in columns', async ({ page, req
   await flip(group);
   await expect(flipped(group, 'control', 'cam1')).toContainText('Online');
   await expect(flipped(group, 'recording', 'cam1')).toHaveText('—');
-  expect(await flipped(group, 'sync', 'cam2').textContent()).toBe('Pending');
+  expect(await flipped(group, 'sync', 'cam2').textContent()).toBe('Not sent');
 });
 
 test('a plan from before tabs opens with its layout and no tab strip, and saving nothing changes nothing', async ({ page, request }) => {
