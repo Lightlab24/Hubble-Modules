@@ -39,9 +39,14 @@ lanes only where the columns belong to separate units:
 Do not put lanes everywhere. A page of nothing but gaps is as hard to read as a page of nothing
 but lines.
 
-Hubble has no shared piece for a lane on a module page yet. The shared sheet supplies column
-groups (`mountColumnGroup`), which collapse and expand, and frozen columns. Draw the lane's
-plane, header and footer around them as below.
+With `module-spreadsheet-lanes-v1` Hubble draws lanes on a grid that uses the shared sheet:
+the planes, the gaps, the header with its dot, words and switch, the footer and a heading
+for the rows of each unit. The page marks its cells and says each lane as a column group.
+[Lanes drawn by Hubble](spreadsheet-controls.md#lanes-drawn-by-hubble) has the API. Check
+`spreadsheetLanesSupported()` and mark the grid only where it answers yes.
+
+A lane anywhere else (a list that is not the shared sheet, or a page on an older Hubble that
+must still show lanes) is drawn by the page from the names:
 
 ```css
 .sheet-scroll {
@@ -93,6 +98,33 @@ plane, header and footer around them as below.
 ## Buttons
 
 Buttons are pills in four kinds. Use one kind per job.
+
+With `module-buttons-v1` Hubble's stylesheet draws them. Name the kind on the element and
+write no button CSS:
+
+```html
+<button data-hubble-button="main">Send all <span>2</span></button>
+<button data-hubble-button="other">Refresh all</button>
+<button data-hubble-button="quiet">Columns</button>
+<button data-hubble-button="danger">Delete device</button>
+<button data-hubble-button="other" aria-busy="true" disabled>Sending</button>
+```
+
+- Hover, pressed, keyboard focus, disabled and busy come with it. `aria-busy="true"` keeps
+  the button's look and runs a line along its bottom edge; say the verb in the label.
+- A count is a `span` after the label. Hubble draws it quieter.
+- The element can be a `button` or a link. An icon alone takes `data-icon-only="true"`.
+- Hubble's rules carry no weight, so any rule of yours for the same button wins. That is
+  how you place or size one, and it is why a page's older button CSS has to step aside:
+  `hubbleDrawsButtons()` (from `@hubble/module-sdk/controls`) says whether this Hubble draws
+  them, after the page has linked Hubble's stylesheet. Where it answers no, keep the rules
+  below; where it answers yes, do not apply them.
+
+```ts
+document.documentElement.classList.toggle("own-buttons", !hubbleDrawsButtons());
+```
+
+The rules below are for `.own-buttons`: an older Hubble, with the same look from the names.
 
 | Kind         | Use it for                                            | At most             |
 | ------------ | ----------------------------------------------------- | ------------------- |
@@ -167,11 +199,17 @@ button.danger:hover {
 | Read-only           | `--hubble-text-readonly`, no caret, no fill handle                   | `readOnly` on the cell, or `availability` |
 | Read-only, selected | A 1 px `--hubble-cell-readonly-outline` in place of the blue outline | The same                                  |
 | Selected            | A 2 px `--hubble-selection` outline                                  | The shared sheet draws it                 |
-| Not sent            | The new value, with a **Not sent** tag                               | Drawn by the page                         |
-| Stale               | The last known value at `--hubble-stale-opacity`                     | Drawn by the page                         |
-| Needs attention     | `--hubble-warning` on the cell's left edge                           | Drawn by the page                         |
-| Not valid           | `--hubble-failure` outline, with the reason in words                 | The cell's own message                    |
+| Not sent            | The new value, with a **Not sent** tag                               | `notSent` on the cell                     |
+| Stale               | The last known value at `--hubble-stale-opacity`                     | `stale` on the cell                       |
+| Needs attention     | `--hubble-warning` on the cell's left edge                           | `attention` on the cell                   |
+| Not valid           | `--hubble-failure` outline, with the reason in words                 | `invalid` on the cell                     |
+| A reported status   | A 6 px dot and a word                                                | `status` on the cell                      |
 | Failed              | `--hubble-failure` text, with a way forward                          | Drawn by the page                         |
+
+Hubble draws the states in the last column on a grid mounted with `cellStates: true`
+(`module-spreadsheet-cell-states-v1`).
+[Cell states drawn by Hubble](spreadsheet-controls.md#cell-states-drawn-by-hubble) has the
+fields. On an older Hubble the page draws them itself, as below.
 
 - **A read-only column that names the row** (a device name, a setting name) keeps
   `--hubble-text-strong`. It still has no caret and no fill handle.

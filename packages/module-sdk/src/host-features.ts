@@ -535,6 +535,13 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "theme.md",
     "More names in that stylesheet: pill buttons, lanes, state colours, cell states and spacing.",
   ),
+  feature(
+    "module-buttons-v1",
+    "2.4.0-beta.14",
+    "pages",
+    "design.md",
+    "That stylesheet draws a button by attribute: data-hubble-button is main, other, quiet or danger.",
+  ),
 
   // Controls in a page
   feature(
@@ -678,6 +685,20 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "spreadsheet",
     "spreadsheet-controls.md",
     "The Button Matrix's search field: find cells, or keep only matching rows or columns.",
+  ),
+  feature(
+    "module-spreadsheet-cell-states-v1",
+    "2.4.0-beta.14",
+    "spreadsheet",
+    "spreadsheet-controls.md",
+    "cellStates: true has Hubble draw each cell's state: read-only, not sent, stale, needs attention, not valid and a reported status.",
+  ),
+  feature(
+    "module-spreadsheet-lanes-v1",
+    "2.4.0-beta.14",
+    "spreadsheet",
+    "spreadsheet-controls.md",
+    "A grid marked data-hubble-lanes is drawn as lanes: planes, gaps, a header with a status and a switch, a footer and row headings.",
   ),
   feature(
     "module-spreadsheet-history-v1",

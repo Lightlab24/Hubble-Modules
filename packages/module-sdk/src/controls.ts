@@ -345,6 +345,18 @@ export async function showToast(options: ToastOptions): Promise<ToastHandle> {
   // An older Hubble returns nothing; its toast fades by itself.
   return handle ?? { dismiss() {} };
 }
+/**
+ * Whether Hubble draws `data-hubble-button` on this page (module-buttons-v1). It reads the
+ * page's own copy of Hubble's stylesheet, so link that first. Where it answers no, on an older
+ * Hubble or a page that never linked the stylesheet, the page keeps its own button rules.
+ */
+export function hubbleDrawsButtons(): boolean {
+  return (
+    getComputedStyle(document.documentElement)
+      .getPropertyValue("--hubble-draws-buttons")
+      .trim() === "1"
+  );
+}
 /** Whether this Hubble's toast takes `undo` (module-page-toast-undo-v1). */
 export async function toastUndoSupported(): Promise<boolean> {
   return (await loadRuntime()).toastUndoSupported === true;

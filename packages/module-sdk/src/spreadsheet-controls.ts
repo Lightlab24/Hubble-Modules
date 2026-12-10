@@ -19,6 +19,9 @@ export const MODULE_SPREADSHEET_COLUMN_SEARCH_FEATURE =
 /** The Button Matrix's search field: Find, Rows and Columns. */
 export const MODULE_SPREADSHEET_SEARCH_FEATURE = "module-spreadsheet-search-v1";
 /** Undo and redo that Hubble keeps for a grid mounted with `history`. */
+export const MODULE_SPREADSHEET_CELL_STATES_FEATURE =
+  "module-spreadsheet-cell-states-v1";
+export const MODULE_SPREADSHEET_LANES_FEATURE = "module-spreadsheet-lanes-v1";
 export const MODULE_SPREADSHEET_HISTORY_FEATURE =
   "module-spreadsheet-history-v1";
 /** Clear all columns in the Columns menu: Hubble asks first, then offers Undo and ⌘Z. */
@@ -63,6 +66,27 @@ export interface SpreadsheetCell {
         signal: AbortSignal,
       ) =>
         readonly SpreadsheetChoice[] | Promise<readonly SpreadsheetChoice[]>);
+  // The rest are cell states (module-spreadsheet-cell-states-v1). Hubble draws them on a grid
+  // mounted with `cellStates`; an older Hubble ignores them.
+  /** A change that has not reached its device. `waitingFor` names the device when it is the reason. */
+  readonly notSent?: boolean | { readonly waitingFor: string };
+  /** The last known value of a device that is offline. `reason` is what the resting pointer is told. */
+  readonly stale?: boolean | { readonly reason: string };
+  /** Something to look at, with the reason. */
+  readonly attention?: string;
+  /** Not valid, with the reason. The typed value stays visible. */
+  readonly invalid?: string;
+  /**
+   * A dot and a word, for a status the device reports. The cell is read-only whatever
+   * `readOnly` says. Hubble draws the dot; it draws the word too when the cell is left empty.
+   */
+  readonly status?: SpreadsheetCellStatus;
+  /** A read-only cell that names its row (a device, a setting): it keeps its bright text. */
+  readonly identifies?: boolean;
+}
+export interface SpreadsheetCellStatus {
+  readonly tone: "healthy" | "attention" | "failure" | "off" | "simulated";
+  readonly text: string;
 }
 export interface SpreadsheetColumn {
   readonly id: string;
@@ -82,6 +106,80 @@ export interface SpreadsheetColumnGroup {
   readonly expanded: boolean;
   /** Empty keeps only the module-owned header. Requires column-visibility-v1. */
   readonly collapsedColumnIds: readonly string[];
+  // The rest say a lane (module-spreadsheet-lanes-v1). Hubble draws them in a grid that carries
+  // `data-hubble-lanes`; in any other grid, and on an older Hubble, they are ignored.
+  /** Stands apart from the group before it, as its own lane. Absent: joined, with a divider. */
+  readonly separate?: boolean;
+  /** A quiet line after the name, such as the unit's address or what the group holds. */
+  readonly subLabel?: string;
+  /** The header dot. `text` is required unless the tone is healthy: a dot never speaks alone. */
+  readonly status?: SpreadsheetLaneStatus;
+  /** The strip under the lane: what the page counts in it, and what needs attention. */
+  readonly footer?: { readonly text?: string; readonly warning?: string };
+  /**
+   * An on/off switch alone at the far right of the header. A press reports the group through
+   * onChange with `checked` flipped; `label` is the switch's name.
+   */
+  readonly toggle?: { readonly checked: boolean; readonly label: string };
+}
+export interface SpreadsheetLaneStatus {
+  readonly tone: "healthy" | "attention" | "off";
+  readonly text?: string;
+}
+/** A line of bare sheet that names the rows under it, such as one unit of several. */
+export interface SpreadsheetLaneHeading {
+  readonly label: string;
+  readonly subLabel?: string;
+  readonly status?: SpreadsheetLaneStatus;
+}
+export interface SpreadsheetLaneHeadingOptions {
+  /** An empty slot in a cell that carries `data-hubble-lane-heading`. */
+  readonly root: HTMLElement;
+  getHeading(): SpreadsheetLaneHeading;
+  onError?(error: Error): void;
+}
+/**
+ * How a grid says its lanes to Hubble's stylesheet. The page puts these on its own elements;
+ * Hubble draws the planes, the gaps, the corners, the divider and the row tints from them.
+ */
+export const SPREADSHEET_LANE_ATTRIBUTES = {
+  /** On the grid: its cells are drawn as lanes. Set it only where spreadsheetLanesSupported(). */
+  grid: "data-hubble-lanes",
+  /**
+   * On every cell of a lane, header and footer cells too. Its words say where the cell is:
+   * `start` and `end` for the lane's first and last column, `top` and `bottom` for its first
+   * and last row, and `divider` for the first column of a group joined to the one before it.
+   * spreadsheetLaneCell() writes them.
+   */
+  cell: "data-hubble-lane",
+  /** On an empty cell of bare sheet before a lane that stands apart. */
+  gap: "data-hubble-lane-gap",
+  /** On a cell of bare sheet across the grid that holds a heading for the rows under it. */
+  heading: "data-hubble-lane-heading",
+} as const;
+
+/** The words for a lane cell's place, for `data-hubble-lane`. */
+export function spreadsheetLaneCell(place: {
+  /** The cell's column within its group, and how many columns the group shows. A cell that spans the group is 0 of 1. */
+  readonly column: number;
+  readonly columns: number;
+  /** The lane's first row: its header. */
+  readonly top?: boolean;
+  /** The lane's last row: its footer, or its last row when it has none. */
+  readonly bottom?: boolean;
+  /** The group is joined to the group before it: its first column takes the divider. */
+  readonly joined?: boolean;
+  /** A group joined to this one comes after it, so its last column is not the lane's end. */
+  readonly joinedAfter?: boolean;
+}): string {
+  const words: string[] = [];
+  if (place.column <= 0 && !place.joined) words.push("start");
+  if (place.column >= place.columns - 1 && !place.joinedAfter)
+    words.push("end");
+  if (place.top) words.push("top");
+  if (place.bottom) words.push("bottom");
+  if (place.column <= 0 && place.joined) words.push("divider");
+  return words.join(" ");
 }
 export interface SpreadsheetColumnGroupOptions {
   /** An empty, module-owned header slot. Plain columns need no group control. */
@@ -90,6 +188,8 @@ export interface SpreadsheetColumnGroupOptions {
   /** Update the visible layout immediately, then queue any module-owned save. */
   onChange(group: SpreadsheetColumnGroup): void;
   onError?(error: Error): void;
+  /** Lanes: an empty slot in the lane's last row, where Hubble writes the group's `footer`. */
+  readonly footer?: HTMLElement;
 }
 export interface SpreadsheetColumnGroupControls {
   refresh(): void;
@@ -179,6 +279,14 @@ export interface SpreadsheetControlsOptions {
    * or by the module) as it is. When set, onHistory is not called.
    */
   readonly history?: boolean | { readonly limit?: number };
+  /**
+   * Lets Hubble draw each cell's state (module-spreadsheet-cell-states-v1): read-only, not
+   * sent, stale, needs attention, not valid and a reported status, as getCell says them.
+   * Hubble reads every cell on screen at each refresh(), so call refresh() after the page
+   * draws. Check spreadsheetCellStatesSupported() first: an older Hubble ignores it, and the
+   * page then draws its own states as before.
+   */
+  readonly cellStates?: boolean;
   onHistoryChange?(state: { undo: boolean; redo: boolean }): void;
   /**
    * The cells Undo or Redo left as they are because they changed since.
@@ -356,6 +464,11 @@ async function loadRuntime() {
     ) => SpreadsheetReorderControls;
     historySupported?: boolean;
     columnClearSupported?: boolean;
+    cellStatesSupported?: boolean;
+    lanesSupported?: boolean;
+    mountLaneHeading?: (
+      options: SpreadsheetLaneHeadingOptions,
+    ) => SpreadsheetColumnGroupControls;
   };
   try {
     runtime = await import(/* @vite-ignore */ url);
@@ -574,6 +687,31 @@ export function spreadsheetColumnsOnScreen(
   );
 }
 
+/**
+ * Whether this Hubble draws each cell's state on a grid mounted with `cellStates`
+ * (module-spreadsheet-cell-states-v1). Where it does not, the page draws its own as before.
+ */
+export async function spreadsheetCellStatesSupported(): Promise<boolean> {
+  const runtime = await loadRuntime();
+  return runtime.cellStatesSupported === true;
+}
+/**
+ * Whether this Hubble draws lanes (module-spreadsheet-lanes-v1). Put `data-hubble-lanes` on
+ * the grid, and the lane marks on its cells, only where it does.
+ */
+export async function spreadsheetLanesSupported(): Promise<boolean> {
+  const runtime = await loadRuntime();
+  return runtime.lanesSupported === true;
+}
+/** A heading across the grid for the rows under it, in a cell that carries `data-hubble-lane-heading`. */
+export async function mountSpreadsheetLaneHeading(
+  options: SpreadsheetLaneHeadingOptions,
+): Promise<SpreadsheetColumnGroupControls> {
+  const runtime = await loadRuntime();
+  if (typeof runtime.mountLaneHeading !== "function")
+    throw new Error(`Host does not supply ${MODULE_SPREADSHEET_LANES_FEATURE}`);
+  return runtime.mountLaneHeading(options);
+}
 /** Whether this Hubble's Columns menu draws Clear all columns for `onClearAll`. */
 export async function spreadsheetColumnClearSupported(): Promise<boolean> {
   const runtime = await loadRuntime();

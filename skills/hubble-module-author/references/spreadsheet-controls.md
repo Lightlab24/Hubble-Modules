@@ -383,6 +383,164 @@ function removeUnit(unit) {
 }
 ```
 
+## Cell states drawn by Hubble
+
+With `module-spreadsheet-cell-states-v1`, a grid mounted with `cellStates: true` has Hubble
+draw each cell's state as [the design of a module page](design.md) says. The page says the
+state through `getCell` and writes no CSS for it.
+
+```ts
+const drawn = await spreadsheetCellStatesSupported();
+const controls = await mountSpreadsheetControls({
+  root: table,
+  ...(drawn ? { cellStates: true } : {}),
+  getCell({ rowId, columnId }) {
+    const cell = plan.cell(rowId, columnId);
+    return {
+      value: cell.value,
+      readOnly: cell.locked,
+      // A change the unit does not have yet. Name the unit only when it is the reason.
+      ...(cell.waiting
+        ? { notSent: unit.offline ? { waitingFor: unit.name } : true }
+        : {}),
+      // The last known value of a unit that is offline.
+      ...(unit.offline ? { stale: { reason: `${unit.name} is offline` } } : {}),
+      ...(cell.refused ? { invalid: cell.refused } : {}),
+    };
+  },
+  // ...
+});
+```
+
+| Field        | What Hubble draws                                                                                             |
+| ------------ | ------------------------------------------------------------------------------------------------------------- |
+| `readOnly`   | Read-only text colour, no caret and no fill pill. Selected, a thin grey outline in place of the blue one      |
+| `identifies` | A read-only cell that names its row (a device, a setting) keeps bright text                                   |
+| `notSent`    | The value with a **Not sent** tag. With `{ waitingFor }` the tag says **Waiting** and the pointer is told who |
+| `stale`      | The value, and anything the page drew in the cell, at 60%. `{ reason }` is what the pointer is told           |
+| `attention`  | The warning colour on the cell's left edge. The text is the reason                                            |
+| `invalid`    | The failure colour around the cell. The typed value stays; the text is the reason                             |
+| `status`     | A 6 px dot in the tone's colour before the word. The cell is read-only whatever `readOnly` says               |
+
+- **Call `controls.refresh()` after every draw.** Hubble reads each cell on screen then and
+  writes only what changed. It does not watch your data.
+- **The reason is the cell's `title`.** Hubble writes it when the cell has no `title` of its
+  own, and takes it away with the state. A `title` the page sets always wins.
+- **A status cell** may be left empty: Hubble then writes `status.text` after the dot. Write
+  the word yourself when the cell holds more than the word.
+- **Paste, fill, clear, Undo and Redo pass over** read-only and status cells.
+- **Colours are Hubble's names**, with no weight of their own, so a colour your stylesheet
+  gives a cell still wins. Take out the rules that drew these states before, or keep them
+  only for a Hubble that answers no.
+- **Do not require the feature** unless the page cannot work without it. Check
+  `spreadsheetCellStatesSupported()`; an older Hubble ignores `cellStates` and the fields,
+  and the page draws its own states as it did.
+
+## Lanes drawn by Hubble
+
+With `module-spreadsheet-lanes-v1`, Hubble draws a grid as lanes: planes on bare sheet, a
+gap before each lane that stands apart, a header with a status and a switch, a footer, and
+headings across the grid. [The design of a module page](design.md) says when to use them.
+The page marks its own elements; Hubble draws from the marks.
+
+```ts
+const lanes = await spreadsheetLanesSupported();
+if (lanes) table.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, "");
+```
+
+Only a grid that carries `data-hubble-lanes` is drawn this way. Set it where
+`spreadsheetLanesSupported()` answers yes and nowhere else: without it the same page is
+drawn exactly as before, on this Hubble and an older one.
+
+**A lane is a column group.** Say it with the group you already hand
+`mountSpreadsheetColumnGroup`:
+
+```ts
+await mountSpreadsheetColumnGroup({
+  root: headerSlot, // an empty element in the lane's header cell
+  footer: footerSlot, // an empty element in the lane's footer cell
+  getGroup: () => ({
+    id: "hdr",
+    label: "HDR",
+    subLabel: "Transform and range",
+    columns,
+    expanded,
+    collapsedColumnIds,
+    separate: true, // stands apart, with a gap before it
+    status: offline
+      ? { tone: "attention", text: `${offline} unit offline` }
+      : { tone: "healthy" },
+    footer: {
+      text: `${waiting} changes not sent`,
+      warning: `1 waiting for ${unit.name}`,
+    },
+    toggle: { checked: sends, label: "Send changes to the units" },
+  }),
+  onChange(next) {
+    // Collapse, the columns kept when collapsed, and the switch all arrive here.
+    if (next.toggle) setSends(next.toggle.checked);
+  },
+});
+```
+
+| Field      | What Hubble draws                                                                               |
+| ---------- | ----------------------------------------------------------------------------------------------- |
+| `separate` | Nothing by itself: it tells you to put a gap cell before the group, and to mark its edges       |
+| `subLabel` | A quiet line after the name                                                                     |
+| `status`   | The header dot, and its `text` beside the name. `text` is required unless the tone is `healthy` |
+| `footer`   | The strip under the lane: `text` in field-name grey, `warning` in the warning colour            |
+| `toggle`   | An on/off switch alone at the far right. A press calls `onChange` with `checked` flipped        |
+
+Hubble draws the header in one order: collapse box, dot, name, sub-label, state words, the
+`+N columns` chip while collapsed, then space, then the switch. A group whose
+`collapsedColumnIds` holds every column has nothing to hide, so it gets no collapse box.
+
+**Mark the cells.** `spreadsheetLaneCell` writes the words for `data-hubble-lane`:
+
+```ts
+// Every cell of a lane: header cell, column names, body cells and footer cell.
+cell.setAttribute(
+  SPREADSHEET_LANE_ATTRIBUTES.cell,
+  spreadsheetLaneCell({
+    column: index, // within its group
+    columns: count, // a header or footer cell that spans the group is 0 of 1
+    top: isHeaderCell,
+    bottom: isFooterCell,
+    joined: !group.separate, // joined to the group before it: a divider, no gap
+    joinedAfter: nextGroupIsJoined, // so this group's right edge stays square
+  }),
+);
+```
+
+| Mark                       | Where                                                         | What Hubble draws                                  |
+| -------------------------- | ------------------------------------------------------------- | -------------------------------------------------- |
+| `data-hubble-lanes`        | The grid                                                      | Bare sheet behind the lanes, and the rules below   |
+| `data-hubble-lane="…"`     | Every cell of a lane                                          | The plane, no grid lines, rounded outer corners    |
+| `data-hubble-lane-gap`     | An empty cell before a lane that stands apart, in every row   | 12 px of bare sheet. A range's tint runs across it |
+| `data-hubble-lane-heading` | A cell across the grid, holding `mountSpreadsheetLaneHeading` | Bare sheet, with a dot, a name and words           |
+
+- **The gap is a column of your grid.** Give it a track 12 px wide (`--hubble-lane-gap`) and
+  an empty cell in every row, header and footer rows too. It has no `data-hubble-column`, so
+  it is never selected.
+- **A heading for the rows under it**, such as one unit of several, is a row with one cell
+  across the grid. Mount `mountSpreadsheetLaneHeading({ root, getHeading })` in it;
+  `getHeading` returns `{ label, subLabel, status }`. Its dot follows the same rule: say the
+  state in words unless it is healthy.
+- **Rows.** Hubble tints the row under the pointer, the selected row and a selected range.
+  It finds a row as a `tr` or an element with `role="row"`.
+- **Selection.** In a lane the selected cell has the blue outline, and the three fill
+  handles are one pill on the selection's bottom edge: count down, copy, count up.
+- **These rules are important.** A page's stylesheet from before lanes may be heavier than
+  Hubble's, so what makes a lane a lane (the plane, the gap, no grid lines, the row tints,
+  the selection outline) is marked `!important`. Text colour, padding and sizes stay yours.
+- **Use a table with `border-collapse: separate`**, or a grid of elements. Corners cannot be
+  rounded on collapsed borders.
+- **The lane that names the row** (Device, Camera, Setting) is the first group. Give it a
+  header too, and keep its columns frozen as before.
+- **Do not require the feature** unless the page cannot work without it. On an older Hubble
+  `spreadsheetLanesSupported()` answers no: leave the marks off and the page keeps its
+  earlier look, with the group headers it had.
+
 ## Workbook tools for custom layouts
 
 Kit 1.8.0-dev.16 adds `mountSpreadsheetColumnEditor`. Require

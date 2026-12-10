@@ -22,6 +22,7 @@ const titles = {
   "custom-pages.md": "custom pages",
   "datasets.md": "datasets",
   "declared-pages.md": "pages Hubble draws",
+  "design.md": "the design of a module page",
   "documents.md": "portable documents",
   "helpers.md": "helpers",
   "matrix.md": "the Matrix API",
