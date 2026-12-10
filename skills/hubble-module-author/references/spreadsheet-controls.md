@@ -529,7 +529,19 @@ cell.setAttribute(
 - **Rows.** Hubble tints the row under the pointer, the selected row and a selected range.
   It finds a row as a `tr` or an element with `role="row"`.
 - **Selection.** In a lane the selected cell has the blue outline, and the three fill
-  handles are one pill on the selection's bottom edge: count down, copy, count up.
+  handles are one pill on the selection's bottom edge: count down, copy, count up. The pill
+  rests small, about 32 by 12 px, and grows to 50 by 18 px over 120 ms when the pointer comes
+  within 6 px of it.
+- **Opening and closing a lane.** Hubble slides what is to the right of the lane to where it
+  now is, cells with their headers and footers as one piece, in 140 ms. The page does nothing
+  for it: hide or show the lane's columns in one step when `onChange` arrives, as before.
+  Redraw inside `onChange` or within a few frames of it, because Hubble holds a picture of
+  the grid that long. It slides only when the lane's columns are all that moved. A grid that
+  shares its width out again among every column changes in one step, and so does any grid
+  for an operator who asked for reduced motion. The picture is of the element the grid
+  scrolls in and lies over the page while it moves, so anything the page floats over its
+  grid, such as an empty-state card, is not seen for those 140 ms: put such a thing inside
+  the element that scrolls.
 - **These rules are important.** A page's stylesheet from before lanes may be heavier than
   Hubble's, so what makes a lane a lane (the plane, the gap, no grid lines, the row tints,
   the selection outline) is marked `!important`. Text colour, padding and sizes stay yours.
