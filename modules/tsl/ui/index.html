@@ -14,9 +14,9 @@
     <span class="toolbar-divider" data-for="routing" hidden></span>
     <div class="control follow" id="follow" data-for="routing" hidden></div>
     <span class="follow-state" id="follow-state" data-for="routing" data-tone="idle" hidden><span class="status-dot"></span><span id="follow-state-text">&nbsp;</span></span>
+    <button id="add-camera" class="quiet" type="button" data-hubble-button="other" data-for="routing" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add camera</button>
     <span class="toolbar-spacer"></span>
     <span class="count" id="count" data-for="tally"></span>
-    <button id="add-camera" class="quiet" type="button" data-for="routing" hidden>Add camera</button>
     <span class="count" id="routing-count" data-for="routing" hidden></span>
   </div>
   <main class="work-area">
@@ -35,16 +35,16 @@
             <label class="box">Allowed sender<input id="sender" type="text" autocomplete="off" spellcheck="false" placeholder="Any sender"></label>
             <label class="box">Stale timeout (ms)<input id="stale" type="number" min="0" max="3600000" step="1000" inputmode="numeric" autocomplete="off"></label>
           </div>
-          <div class="panel-actions"><button id="match" class="primary" type="button">Match switcher</button><span class="action-hint" id="match-hint">Listens for exactly what the switcher sends</span></div>
+          <div class="panel-actions"><button id="match" class="primary" type="button" data-hubble-button="main">Match switcher</button><span class="action-hint" id="match-hint">Listens for exactly what the switcher sends</span></div>
         </section>
         <div class="column">
           <section class="panel" aria-labelledby="switcher-title">
             <div class="panel-head"><h2 id="switcher-title">Ross switcher</h2><span class="panel-sub">What the switcher sends</span></div>
-            <label class="box">Host or IP address<span class="with-button"><input id="host" type="text" autocomplete="off" spellcheck="false" placeholder="10.0.0.10"><button id="read" class="quiet tall" type="button">Read switcher</button></span></label>
+            <label class="box">Host or IP address<span class="with-button"><input id="host" type="text" autocomplete="off" spellcheck="false" placeholder="10.0.0.10"><button id="read" class="quiet tall" type="button" data-hubble-button="other">Read switcher</button></span></label>
             <p class="found" id="found" data-tone="idle"><span class="status-dot"></span><span id="found-text">Not checked</span></p>
           </section>
           <section class="panel" aria-labelledby="devices-title">
-            <div class="panel-head"><h2 id="devices-title">TSL devices on the switcher</h2><span class="panel-sub" id="devices-sub">&nbsp;</span><button id="new-device" class="quiet head-action" type="button">Add device</button></div>
+            <div class="panel-head"><h2 id="devices-title">TSL devices on the switcher</h2><span class="panel-sub" id="devices-sub">&nbsp;</span><button id="new-device" class="quiet head-action" type="button" data-hubble-button="other">Add device</button></div>
             <div class="device-scroll"><table id="device-grid" class="sheet plain devices" aria-label="TSL devices on the switcher"><colgroup><col style="width:46px"><col><col style="width:64px"><col style="width:86px"><col style="width:70px"><col style="width:206px"><col style="width:72px"><col style="width:128px"></colgroup><thead><tr><th class="num">Slot</th><th>Name</th><th>TSL</th><th>Transport</th><th class="num">Port</th><th>Send to</th><th>Enabled</th><th>Changes</th></tr></thead><tbody></tbody></table><p id="devices-empty" class="none in-panel" hidden>Read the switcher to list its devices</p></div>
           </section>
           <section class="panel" aria-labelledby="device-title">
@@ -63,7 +63,7 @@
               <div class="control" id="header"></div>
             </div>
             <p class="panel-note" id="link-note" data-tone="idle">&nbsp;</p>
-            <div class="panel-actions"><button id="send" class="primary send-all" type="button">Send to switcher</button><button id="undo" class="quiet tall" type="button">Undo changes</button><button id="delete" class="quiet tall delete-one" type="button">Delete</button><span class="device-state" id="device-state" data-tone="idle"><span class="status-dot"></span><span id="device-state-text">&nbsp;</span></span></div>
+            <div class="panel-actions"><button id="send" class="primary send-all" type="button" data-hubble-button="main">Send to switcher</button><button id="undo" class="quiet tall" type="button" data-hubble-button="quiet">Undo changes</button><button id="delete" class="quiet tall delete-one" type="button" data-hubble-button="danger">Delete</button><span class="device-state" id="device-state" data-tone="idle"><span class="status-dot"></span><span id="device-state-text">&nbsp;</span></span></div>
           </section>
         </div>
       </div>

@@ -51,6 +51,9 @@ async function typeCell(copy: Copy, row: string, column: string, text: string) {
   await copy.page.keyboard.press("Enter");
   await expect(input).toHaveCount(0);
 }
+/** Whether Hubble draws the sheet's cell states here: the page keeps its own only where it does not. */
+const drawsCellStates = async (copy: Copy) =>
+  !(await copy.f.locator("html").evaluate((html) => html.classList.contains("own-states")));
 const undo = (copy: Copy) => copy.page.keyboard.press("ControlOrMeta+z");
 const redo = (copy: Copy) => copy.page.keyboard.press("ControlOrMeta+Shift+z");
 const failures = (copy: Copy) => copy.f.locator('.hubble-toast[data-kind="failure"]');
@@ -122,6 +125,15 @@ test("a value refused here is no step, and after a refused save the step before 
   // A value the tab refuses changes nothing and leaves nothing to undo.
   await typeCell(one, "camera-2", "address", "abc");
   await toastSays(one, "Address is a whole number");
+  if (await drawsCellStates(one)) {
+    // Where Hubble draws cell states the refused value stays as typed, marked not valid, while
+    // the camera keeps its address. Escape lets it go.
+    await expect(cell(one, "camera-2", "address")).toHaveText("abc");
+    await expect(cell(one, "camera-2", "address")).toHaveAttribute("data-hubble-cell-invalid", "true");
+    expect((await savedRow(request, "camera-2"))?.address).toBe(2);
+    await cell(one, "camera-2", "address").click();
+    await one.page.keyboard.press("Escape");
+  }
   await expect(cell(one, "camera-2", "address")).toHaveText("2");
   await undo(one);
   await expect(cell(one, "camera-2", "source")).toHaveText("22");

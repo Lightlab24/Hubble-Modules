@@ -1,6 +1,6 @@
 # TSL Tally
 
-Official module `hubble-tsl`, version **1.10.0**, using stable Hubble module API **1**.
+Official module `hubble-tsl`, version **1.11.0**, using stable Hubble module API **1**.
 It receives TSL UMD 3.1 and 5.0 tally over UDP or TCP, shows what a switcher sends, routes a
 router on tally (what TALLY Switch did, merged in at 1.4.0), feeds Button Matrix tally
 feedback, and can set a Ross Carbonite switcher to send its tally to this computer.
@@ -10,6 +10,34 @@ address a Tally Feedback row was hearing stops being fresh (its TCP sender close
 time passed), the lane's dot turns amber with "1 tally source lost", the footer says "No tally from
 10.0.0.9", and that row's Tally Address is dimmed. An address that was never heard is unknown, not
 lost. No row is tagged Not sent: a tally row only shows what it hears.
+
+From 1.11.0 the page is drawn to Hubble's design where Hubble can draw it, and as before where it
+cannot. Each part is checked when the page opens, and none is required:
+
+- **Lanes** (`module-spreadsheet-lanes-v1`), on the Routing tab: the sheet is one lane of four
+  joined groups with a divider between them, **Camera** (Camera, Enabled, Address, Tally),
+  **Route when on air** (Router, Output, Source, Level), **Lamp** (Screen, On-air lamp) and
+  **Result** (Routing status, Router shows). Each group has its name over its column names, and a
+  strip under the cameras counts them and says how many are disabled ("4 cameras · 1 disabled").
+  A row keeps the lane's colour, so the camera on air wears the tally red as an **ON AIR** mark in
+  its Tally cell where the whole row was red.
+- **Cell states** (`module-spreadsheet-cell-states-v1`), on the Routing tab: Tally, Routing status
+  and Router shows are read-only values the module reports. Router shows is a dot and its words
+  where it is a state: green "Routed · source N", amber "Waiting for the router" and "On output 2
+  · not on air", red "Not routed · shows source N" (the dot stands in for the tick and the cross).
+  A routing status of "Route failed" is a red dot and its words. A camera with no router, or one
+  whose router has left the workspace, is marked as needing attention, with the reason when the
+  pointer rests on it, and keeps its amber words. A value the sheet refuses (a letter in Source,
+  a router that is not there) now stays in the cell as typed, outlined as not valid with the
+  reason, and the camera keeps the value it had; a value it can take, Delete or Escape lets it
+  go. Nothing is marked Not sent: the tab saves a change at once and sends routes only on tally.
+- **Buttons** (`module-buttons-v1`): **Add camera**, **Read switcher** and **Add device** are
+  outlined, **Match switcher** and **Send to switcher** are each the main action of their own
+  section, **Undo changes** is quiet and **Delete** is red. Add camera now sits beside Follow.
+
+The Tally tab's list and the Setup tab's device list are the page's own tables, not Hubble's
+shared sheet, so they are drawn as before. On a Hubble with none of the three the whole page looks
+as it did at 1.10.0.
 
 ## The page
 
@@ -232,4 +260,7 @@ specs in Playwright's Chromium against its own preview (port 43198, listener por
 Hubble with `module-spreadsheet-history-v1`: point `TSL_RENDERER_ASSETS` at such a build's
 `renderer/main_window/assets` (or a folder of its `module-*-v1` files). With an earlier
 Hubble's files they are skipped, and one check that the tab works without undo runs instead.
+`routing-lanes.spec.ts` is the same for the lane, the cell states and the pill buttons: with files
+from a Hubble that draws them it checks them, and with an earlier Hubble's it checks that the
+sheet, its states and its buttons are the page's own, as they were.
 `pnpm --filter @hubble-module/tsl package` creates the versioned `.hubble-module` artifact.

@@ -1,6 +1,7 @@
 import { connectModuleFrontend, MODULE_RESTARTING_MESSAGE } from "@hubble/module-sdk/frontend";
 import {
   confirm,
+  hubbleDrawsButtons,
   mountSegmented,
   mountStepper,
   mountSwitch,
@@ -30,8 +31,18 @@ import {
 import type { SwitcherReading } from "./switcher/index.js";
 import { mountRoutingView } from "./routing-view.js";
 import { isPageView, PAGE_VIEWS, type PageView } from "./views.js";
+import { spreadsheetCellStatesSupported } from "@hubble/module-sdk/spreadsheet-controls";
 import "./frontend.css";
 import modulePackage from "../package.json" with { type: "json" };
+
+// Hubble draws this page's buttons and the Routing sheet's cell states where it can. On a Hubble
+// that cannot, the page keeps its own: the stylesheet's earlier rules apply only under these two
+// classes.
+document.documentElement.classList.toggle("own-buttons", !hubbleDrawsButtons());
+document.documentElement.classList.add("own-states");
+void spreadsheetCellStatesSupported()
+  .catch(() => false)
+  .then((drawn) => document.documentElement.classList.toggle("own-states", !drawn));
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 // The header shows this build's version beside the module's name.

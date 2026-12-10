@@ -21,6 +21,11 @@ h1{margin:0;font-size:16px;font-weight:600;color:var(--hubble-text-strong,#f4f4f
 [data-tone=ok]>.status-dot{background:var(--tsl-ok)}
 [data-tone=warn]>.status-dot{background:var(--tsl-warn)}
 [data-tone=bad]>.status-dot{background:var(--tsl-bad)}
+/* Where Hubble draws the dots in the sheet, the page's own dots are the same colours, always with words beside them. */
+html:not(.own-states) .status-dot{background:var(--hubble-status-dot-off,#65616d)}
+html:not(.own-states) [data-tone=ok]>.status-dot{background:var(--hubble-status-dot-healthy,#55c7aa)}
+html:not(.own-states) [data-tone=warn]>.status-dot{background:var(--hubble-status-dot-attention,#d4ad62)}
+html:not(.own-states) [data-tone=bad]>.status-dot{background:var(--hubble-failure,#e88c86)}
 
 .toolbar{display:flex;align-items:center;gap:8px;min-height:51px;padding:9px 16px;background:var(--hubble-bar,#171717);border-bottom:1px solid var(--hubble-line,#3b3b3b)}
 .toolbar-divider{height:20px;width:1px;background:var(--hubble-line-strong,#3b3b3b);margin:0 3px}
@@ -29,15 +34,21 @@ h1{margin:0;font-size:16px;font-weight:600;color:var(--hubble-text-strong,#f4f4f
 .field{display:inline-flex;align-items:center;gap:7px;color:var(--hubble-text-secondary,#b2b2b2);font-size:var(--hubble-text-size-small,12px);white-space:nowrap}
 .field input{width:190px;min-height:var(--hubble-control-height,26px);padding:0 8px;border:1px solid var(--hubble-line-strong,#414141);border-radius:var(--hubble-radius-control,7px);background:var(--hubble-bar,#111);color:var(--hubble-text,#dedede);font:var(--hubble-control-text-size,11px) var(--hubble-font,system-ui)}
 
-button.primary{appearance:none;min-height:var(--hubble-control-height-field,34px);padding:0 13px;border:1px solid transparent;border-radius:var(--hubble-radius-control,7px);background:var(--hubble-text,#dedede);color:var(--hubble-sheet,#111);font:400 var(--hubble-control-text-size,11px) var(--hubble-font,system-ui);display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
-button.primary:hover:not(:disabled){background:var(--hubble-text-strong,#fff)}
+/* The page's own buttons. Where Hubble draws a button (data-hubble-button, on a Hubble that has module-buttons-v1) these step aside. */
+button.primary:where(.own-buttons *,:not([data-hubble-button])){appearance:none;min-height:var(--hubble-control-height-field,34px);padding:0 13px;border:1px solid transparent;border-radius:var(--hubble-radius-control,7px);background:var(--hubble-text,#dedede);color:var(--hubble-sheet,#111);font:400 var(--hubble-control-text-size,11px) var(--hubble-font,system-ui);display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
+button.primary:where(.own-buttons *,:not([data-hubble-button])):hover:not(:disabled){background:var(--hubble-text-strong,#fff)}
 /* Off, it is an outline like the other buttons, so it never reads as something to press. */
-button.primary:disabled{border-color:var(--hubble-line-strong,#414141);background:var(--hubble-bar,#151515);color:var(--hubble-text-disabled,#777);cursor:default}
-button.quiet{appearance:none;min-height:var(--hubble-control-height,26px);padding:0 10px;border:1px solid var(--hubble-line-strong,#414141);border-radius:var(--hubble-radius-control,7px);background:var(--hubble-bar,#151515);color:var(--hubble-text,#dedede);font:var(--hubble-text-size-small,12px) var(--hubble-font,system-ui);white-space:nowrap;cursor:pointer}
-button.quiet.tall{min-height:var(--hubble-control-height-row,30px)}
-.with-button button.quiet.tall{min-height:var(--hubble-control-height-field,34px)}
-button.quiet:hover:not(:disabled){background:var(--hubble-hover,#2e2e2e)}
-button.quiet:disabled{opacity:.43;cursor:default}
+button.primary:where(.own-buttons *,:not([data-hubble-button])):disabled{border-color:var(--hubble-line-strong,#414141);background:var(--hubble-bar,#151515);color:var(--hubble-text-disabled,#777);cursor:default}
+button.quiet:where(.own-buttons *,:not([data-hubble-button])){appearance:none;min-height:var(--hubble-control-height,26px);padding:0 10px;border:1px solid var(--hubble-line-strong,#414141);border-radius:var(--hubble-radius-control,7px);background:var(--hubble-bar,#151515);color:var(--hubble-text,#dedede);font:var(--hubble-text-size-small,12px) var(--hubble-font,system-ui);white-space:nowrap;cursor:pointer}
+button.quiet.tall:where(.own-buttons *,:not([data-hubble-button])){min-height:var(--hubble-control-height-row,30px)}
+.with-button button.quiet.tall:where(.own-buttons *,:not([data-hubble-button])){min-height:var(--hubble-control-height-field,34px)}
+button.quiet:where(.own-buttons *,:not([data-hubble-button])):hover:not(:disabled){background:var(--hubble-hover,#2e2e2e)}
+button.quiet:where(.own-buttons *,:not([data-hubble-button])):disabled{opacity:.43;cursor:default}
+/* Add camera: the plus is part of Hubble's pill, which sits with Follow. The page's own button has none and stays at the right. */
+#add-camera>svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+.own-buttons #add-camera>svg{display:none}
+.own-buttons #add-camera{order:1}
+.own-buttons #routing-count{order:2}
 
 .work-area{position:relative;display:flex;min-height:0;overflow:hidden}
 .sheet-scroll,.setup-scroll{position:relative;min-height:0;min-width:0;flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--hubble-line-strong,#555) var(--hubble-sheet,#111)}
@@ -61,20 +72,38 @@ table.sheet tr[data-mine=true] td{background:var(--hubble-selected,#2a2b2c);colo
 table.sheet.routes{width:max-content;outline:none}
 table.sheet.routes:focus-visible{outline:none}
 table.sheet.routes td{cursor:default;user-select:none}
-table.sheet.routes td[aria-readonly=true]{color:var(--hubble-text-secondary,#b2b2b2)}
+/* The page's own cell states. Where Hubble draws them (cellStates, on a Hubble that has module-spreadsheet-cell-states-v1) these step aside. */
+.own-states table.sheet.routes td[aria-readonly=true]{color:var(--hubble-text-secondary,#b2b2b2)}
+table.sheet.routes td[aria-readonly=true]{font-variant-numeric:tabular-nums}
 table.sheet.routes td.check{text-align:center}
-table.sheet.routes td.missing{color:var(--tsl-warn)}
-table.sheet.routes tr[data-air=true] td{background:#602a2a;color:#fff}
+/* A camera with no router keeps its amber words everywhere: in a lane the Router column carries the divider, which
+   covers the mark Hubble draws on the left edge of a cell that needs attention. */
+.own-states table.sheet.routes td.missing{color:var(--tsl-warn)}
+html:not(.own-states) table.sheet.routes td.missing{color:var(--hubble-warning,#d8c85b)}
+/* In a lane the row keeps the lane's plane, and the camera on air wears the red in its Tally cell. */
+table.sheet.routes:not([data-hubble-lanes]) tr[data-air=true] td{background:#602a2a;color:#fff}
+table.sheet.routes .on-air{display:inline-block;padding:0 6px;border-radius:9px;background:var(--tally-red);color:#fff;font-size:10.5px;font-weight:700;line-height:18px;vertical-align:middle}
 /* Router shows: what the router itself has on the camera's output. */
 /* As specific as the on-air row's red and after it, so a made or missed route shows on that row too. */
-table.sheet.routes tr td[data-tone=ok]{background:#1f5c43;color:#e3f7ec}
-table.sheet.routes tr td[data-tone=wait]{color:var(--tsl-warn)}
-table.sheet.routes tr[data-air=true] td[data-tone=wait]{background:#5e4a1c;color:#f8e6bd}
-table.sheet.routes tr td[data-tone=bad]{background:#a3322b;color:#fff}
+.own-states table.sheet.routes tr td[data-tone=ok]{background:#1f5c43;color:#e3f7ec}
+.own-states table.sheet.routes tr td[data-tone=wait]{color:var(--tsl-warn)}
+.own-states table.sheet.routes tr[data-air=true] td[data-tone=wait]{background:#5e4a1c;color:#f8e6bd}
+.own-states table.sheet.routes tr td[data-tone=bad]{background:#a3322b;color:#fff}
 /* Columns keep the widths they are given: a long router name is cut, never pushing Router shows off the page. */
 table.sheet.routes{table-layout:fixed}
 table.sheet.routes td.on-output{box-shadow:inset 4px 0 0 var(--tsl-ok)}
 .follow-state[data-tone=bad]{color:#f2aaa5}
+/* Lanes, which Hubble draws on the Routing sheet where it can (data-hubble-lanes): the plane, the divider between the
+   groups, each lane's header and the strip under it, the row tints and the selection. The page gives the sizes. */
+table.sheet.routes[data-hubble-lanes] thead th{height:26px;color:var(--hubble-text-field-name,#8f8f8f);font-size:11px;font-weight:400}
+table.sheet.routes[data-hubble-lanes] thead tr:first-child th{height:var(--hubble-lane-header-height,38px)}
+table.sheet.routes[data-hubble-lanes] thead tr:nth-child(2) th{top:var(--hubble-lane-header-height,38px)}
+table.sheet.routes[data-hubble-lanes] :is(.lane-head,.lane-foot){padding:0}
+table.sheet.routes[data-hubble-lanes] .row-number{border:0;background:var(--hubble-sheet,#060606);color:var(--hubble-text-field-name,#8f8f8f)}
+table.sheet.routes[data-hubble-lanes] tbody td{height:36px}
+table.sheet.routes[data-hubble-lanes] tfoot td{height:var(--hubble-lane-footer-height,28px)}
+/* With no cameras the lane is its headers and its strip, and the words about adding one sit under it. */
+table.sheet.routes[data-hubble-lanes]~.empty{top:112px}
 /* On the Routing tab the line under the sheet is the newest route and what the router made of it. */
 .app-footer:has(#routing-line:not([hidden]):not(:empty)) #status-line{display:none}
 #routing-line{overflow:hidden;text-overflow:ellipsis}
@@ -162,7 +191,7 @@ button.delete-one{min-width:136px}
 .box select{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .box select:disabled,.box input:disabled{opacity:.45}
 .box input::placeholder,.field input::placeholder{color:var(--hubble-text-disabled,#7a7a7a)}
-.with-button{display:flex;gap:8px}.with-button input{flex:1;min-width:0}
+.with-button{display:flex;align-items:center;gap:8px}.with-button input{flex:1;min-width:0}
 .control{min-width:0}
 .found,.device-state{display:flex;align-items:center;gap:7px;min-height:18px;margin:8px 0 0;color:var(--hubble-text-secondary,#b2b2b2);font-size:var(--hubble-text-size-small,12px);white-space:nowrap;overflow:hidden}
 .found span:last-child,.device-state span:last-child{overflow:hidden;text-overflow:ellipsis}
@@ -172,8 +201,8 @@ button.delete-one{min-width:136px}
 .device-state{flex:1;margin:0 0 0 6px;min-width:0}
 
 /* A button keeps its label and width while it works; a line runs along its bottom edge. */
-button[data-busy=true]{position:relative;overflow:hidden;cursor:progress}
-button[data-busy=true]::after{content:"";position:absolute;left:0;bottom:0;height:2px;width:40%;background:currentColor;opacity:.7;animation:tsl-busy 1.1s linear infinite}
+button[data-busy=true]:where(.own-buttons *,:not([data-hubble-button])){position:relative;overflow:hidden;cursor:progress}
+button[data-busy=true]:where(.own-buttons *,:not([data-hubble-button]))::after{content:"";position:absolute;left:0;bottom:0;height:2px;width:40%;background:currentColor;opacity:.7;animation:tsl-busy 1.1s linear infinite}
 @keyframes tsl-busy{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
 /* A box that can't be used keeps what was typed and turns red in place. */
 .box input[aria-invalid=true]{border-color:#f08a8a;background:#2a1a1b;color:#f2aaa5}
