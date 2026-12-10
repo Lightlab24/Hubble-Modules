@@ -45,6 +45,7 @@ function harness(runtimeDirectory?: string, received = true) {
   let listening = true;
   const receiver = {
     health: () => ({ phase: listening ? "listening" : "error", error: null }),
+    lost: () => undefined,
     resolve: (_screen: number, address: number) => ({
       protocol: "3.1",
       fresh: received,

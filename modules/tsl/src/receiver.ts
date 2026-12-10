@@ -120,6 +120,20 @@ export class TslReceiver {
   }
 
   resolve(screen: number, address: number): TslDiscoveredDisplay | undefined {
+    const latest = this.#latest(screen, address)
+    return latest?.fresh === true ? latest : undefined
+  }
+
+  /**
+   * The last display heard for an address when it is no longer fresh: its sender closed the
+   * connection or went quiet past the stale time. Undefined for an address never heard.
+   */
+  lost(screen: number, address: number): TslDiscoveredDisplay | undefined {
+    const latest = this.#latest(screen, address)
+    return latest !== undefined && !latest.fresh ? latest : undefined
+  }
+
+  #latest(screen: number, address: number): TslDiscoveredDisplay | undefined {
     let latest: TslDiscoveredDisplay | undefined
     for (const key of [
       `${String(screen)}:${String(address)}`,
@@ -131,7 +145,7 @@ export class TslReceiver {
       if (entry !== undefined && (latest === undefined || entry.sequence > latest.sequence))
         latest = entry
     }
-    return latest?.fresh === true ? latest : undefined
+    return latest
   }
 
   async start(): Promise<void> {

@@ -1,9 +1,16 @@
 # TSL Tally
 
-Official module `hubble-tsl`, version **1.9.0**, using stable Hubble module API **1**.
+Official module `hubble-tsl`, version **1.10.0**, using stable Hubble module API **1**.
 It receives TSL UMD 3.1 and 5.0 tally over UDP or TCP, shows what a switcher sends, routes a
 router on tally (what TALLY Switch did, merged in at 1.4.0), feeds Button Matrix tally
 feedback, and can set a Ross Carbonite switcher to send its tally to this computer.
+
+From 1.10.0 the TSL lane in Hubble's Button Matrix says when a tally sender has gone (it needs a
+Hubble with host features `module-matrix-summary-v1` and `module-matrix-cell-states-v1`). When an
+address a Tally Feedback row was hearing stops being fresh (its TCP sender closed, or the stale
+time passed), the lane's dot turns amber with "1 tally source lost", the footer says "No tally from
+10.0.0.9", and that row's Tally Address is dimmed. An address that was never heard is unknown, not
+lost. No row is tagged Not sent: a tally row only shows what it hears.
 
 ## The page
 

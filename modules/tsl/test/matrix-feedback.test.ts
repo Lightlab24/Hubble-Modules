@@ -49,6 +49,8 @@ function harness(
   const values: ModuleFeedback[] = [];
   const receiver = {
     health: () => ({ phase: "listening" }),
+    // A display that was heard and is no longer fresh, as the receiver keeps it.
+    lost: () => (fresh ? undefined : { sourceAddress: "10.0.0.9", label: "Camera 1", fresh: false }),
     resolve: () => ({
       protocol,
       left: 1,
@@ -79,6 +81,43 @@ function harness(
   };
 }
 describe("module-owned Matrix Tally feedback", () => {
+  it("says in its lane when a tally sender has gone, and dims the rows that were hearing it", async () => {
+    const h = harness();
+    await h.instance.start();
+    try {
+      const lane: ModuleFeedbackSubscription = {
+        id: "matrix",
+        fields: { actionId: `column-${column}`, actionColumnId: column, settings, values: { enabled: false, actionType: "" } },
+      };
+      const row = request("tally-feedback");
+      (row.fields as { actionId: string }).actionId = "row";
+      const said = (actionId: string) => h.values.filter((item) => item.fields?.actionId === actionId).at(-1);
+      h.instance.subscribe([lane, row]);
+      // Tally is arriving: the lane has nothing to add and the row carries no mark.
+      expect(said(`column-${column}`)).toMatchObject({ state: "unavailable", appearance: { lane: null } });
+      expect(said("row")?.appearance?.cells?.tallyAddress).toEqual({ color: "#B91C1C", label: "1 · Camera 1" });
+      h.set({ fresh: false });
+      h.instance.emit();
+      expect(said(`column-${column}`)?.appearance).toEqual({
+        lane: { attention: "1 tally source lost", warning: "No tally from 10.0.0.9" },
+      });
+      expect(said("row")).toMatchObject({
+        state: "unavailable",
+        appearance: { cells: { tallyAddress: { color: null, label: "1 · Camera 1", stale: { reason: "No tally from 10.0.0.9" } } } },
+      });
+      // Nothing in this lane is ever "not sent": a tally row only shows what it hears.
+      expect(JSON.stringify(h.values)).not.toContain("notSent");
+      const before = h.values.length;
+      h.instance.emit();
+      expect(h.values, "nothing is said again while nothing changed").toHaveLength(before);
+      h.set({ fresh: true });
+      h.instance.emit();
+      expect(said(`column-${column}`)?.appearance).toEqual({ lane: null });
+      expect(said("row")?.appearance?.cells?.tallyAddress).toEqual({ color: "#B91C1C", label: "1 · Camera 1" });
+    } finally {
+      await h.instance.close();
+    }
+  });
   it("lights a plain row by Red tally and keeps explicit row colours, without host control calls", async () => {
     const h = harness();
     await h.instance.start();

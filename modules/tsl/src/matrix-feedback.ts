@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   decodeModuleChoice,
   moduleFeedbackKey,
+  moduleMatrixColumnActionId,
   type ModuleContext,
   type ModuleFeedbackSubscription,
   type ModuleFeedbackAppearance,
@@ -348,7 +349,16 @@ export class MatrixFeedback {
   emit(): void {
     if (this.closed || this.subscriptions.length === 0) return;
     const health = this.receiver().health();
+    // What only this module knows about each lane in Hubble's Button Matrix: the senders its Tally Feedback rows were hearing
+    // that have gone. The module is ready whenever it is listening, so without this the lane looks healthy with no tally.
+    const lost = new Map<string, Set<string>>();
+    const columns: ModuleFeedbackSubscription[] = [];
     for (const { request, input } of this.subscriptions) {
+      // The column's own subscription has no row: it carries the lane's state, sent after the rows.
+      if (input.actionId === moduleMatrixColumnActionId(input.actionColumnId)) {
+        columns.push(request);
+        continue;
+      }
       const choice = decodeModuleChoice(
         editor,
         String(input.values.actionType ?? ""),
@@ -373,14 +383,24 @@ export class MatrixFeedback {
             active = shown && lamps.red;
             preview = shown && lamps.green;
           }
+          // An address that was being heard and no longer is shows dimmed, with the sender that went. An address never
+          // heard is unknown, not lost: over UDP with no stale time a quiet sender cannot be told from a gone one.
+          const gone = lamps === null && health.phase === "listening" ? this.lost(input) : undefined;
+          if (gone) {
+            const senders = lost.get(input.actionColumnId) ?? new Set<string>();
+            senders.add(gone.sourceAddress);
+            lost.set(input.actionColumnId, senders);
+          }
+          const shown = display ?? gone;
           appearance.cells = {
             tallyAddress: {
               color: active === true ? RED : preview === true ? GREEN : null,
               label:
-                `${String(input.values.tallyAddress ?? "")}${display?.label ? ` · ${display.label}` : ""}`.slice(
+                `${String(input.values.tallyAddress ?? "")}${shown?.label ? ` · ${shown.label}` : ""}`.slice(
                   0,
                   160,
                 ),
+              ...(gone ? { stale: { reason: `No tally from ${gone.sourceAddress}`.slice(0, 80) } } : {}),
             },
           };
         } else if (choice.value.startsWith("button-tally")) {
@@ -437,6 +457,26 @@ export class MatrixFeedback {
         observedAt: new Date().toISOString(),
       });
     }
+    for (const request of columns) {
+      const senders = [...(lost.get(String(request.fields?.actionColumnId)) ?? [])];
+      const lane = senders.length
+        ? {
+            attention: senders.length === 1 ? "1 tally source lost" : `${String(senders.length)} tally sources lost`,
+            warning: `No tally from ${senders.length <= 2 ? senders.join(" and ") : `${String(senders.length)} sources`}`.slice(0, 80),
+          }
+        : null;
+      const signature = JSON.stringify(lane),
+        key = moduleFeedbackKey(request.id, request.fields);
+      if (this.signatures.get(key) === signature) continue;
+      this.signatures.set(key, signature);
+      this.context.publishFeedback({ ...request, state: "unavailable", observedAt: null, appearance: { lane } });
+    }
+  }
+  /** The last display a Tally Feedback row heard, when its sender has gone. */
+  private lost(input: Input): ReturnType<TslReceiver["lost"]> {
+    const address = z.int().min(0).max(65534).safeParse(input.values.tallyAddress);
+    const screen = z.int().min(0).max(65534).safeParse(input.values.tallyScreen);
+    return address.success && screen.success ? this.receiver().lost(screen.data, address.data) : undefined;
   }
   async executeLegacy(action: {
     type: string;
