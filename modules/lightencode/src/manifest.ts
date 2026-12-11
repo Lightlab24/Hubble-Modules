@@ -33,21 +33,14 @@ export default defineModuleManifest({
       type: "text",
       required: true,
       default: "127.0.0.1",
-      description: "Hostname, IPv4 address, or bare IPv6 address.",
-    },
-    {
-      id: "port",
-      label: "Companion port",
-      type: "number",
-      required: true,
-      default: 59613,
-      integer: true,
-      min: 59613,
-      max: 59613,
+      description:
+        "Hostname, IPv4 address, or bare IPv6 address. Light Encode listens on port 59613.",
     },
     {
       id: "requestTimeoutMs",
       label: "Request timeout (ms)",
+      description:
+        "How long to wait for Light Encode to confirm a command. 100 to 10000 ms.",
       type: "number",
       required: true,
       default: 3000,
@@ -59,8 +52,8 @@ export default defineModuleManifest({
   actions: [
     {
       id: "matrix",
-      label: "Recording action",
-      description: "Runs the action declared by this Matrix row.",
+      label: "Light Encode action",
+      description: "Does what this row's Action says in Light Encode.",
       completion: "state-confirmed",
       timeoutMs: 30000,
       fields: [],
@@ -68,9 +61,8 @@ export default defineModuleManifest({
     },
     {
       id: "lightencode.record-toggle-all",
-      label: "record toggle all",
-      description:
-        "Preserves the existing saved action contract and protocol completion boundary.",
+      label: "Record or stop all slots",
+      description: "Starts recording on every slot, or stops them all.",
       completion: "state-confirmed",
       timeoutMs: 30000,
       fields: [],
@@ -78,9 +70,8 @@ export default defineModuleManifest({
     },
     {
       id: "lightencode.record-toggle-slot",
-      label: "record toggle slot",
-      description:
-        "Preserves the existing saved action contract and protocol completion boundary.",
+      label: "Record or stop one slot",
+      description: "Starts or stops recording on one slot.",
       completion: "state-confirmed",
       timeoutMs: 30000,
       fields: [],
@@ -88,9 +79,8 @@ export default defineModuleManifest({
     },
     {
       id: "lightencode.timer-toggle",
-      label: "timer toggle",
-      description:
-        "Preserves the existing saved action contract and protocol completion boundary.",
+      label: "Turn the record timer on or off",
+      description: "Turns the record timer on, or off if it is on.",
       completion: "state-confirmed",
       timeoutMs: 30000,
       fields: [],
@@ -98,9 +88,8 @@ export default defineModuleManifest({
     },
     {
       id: "lightencode.timer-set-minutes",
-      label: "timer set minutes",
-      description:
-        "Preserves the existing saved action contract and protocol completion boundary.",
+      label: "Set the record timer",
+      description: "Sets how many minutes the record timer runs.",
       completion: "state-confirmed",
       timeoutMs: 30000,
       fields: [],
@@ -111,7 +100,8 @@ export default defineModuleManifest({
     {
       id: "matrix",
       label: "Recording and timer",
-      description: "Observed Light Encode recording or timer state.",
+      description:
+        "Lights while this row's slot is recording, or its timer setting is the current one.",
       fields: [],
     },
   ],

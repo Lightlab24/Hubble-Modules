@@ -59,7 +59,7 @@ describe('LightEncodeActionExecutor', () => {
     ).resolves.toEqual({
       outcome: 'failure',
       errorCode: 'lightencode_unconfigured',
-      errorMessage: 'Light Encode connection is unavailable',
+      errorMessage: 'Light Encode is not connected. Open Module Connections.',
     })
 
     await expect(
@@ -110,7 +110,8 @@ describe('LightEncodeActionExecutor', () => {
     ).resolves.toEqual({
       outcome: 'failure',
       errorCode: 'lightencode_protocol_error',
-      errorMessage: 'Light Encode command failed unexpectedly',
+      errorMessage:
+        'Light Encode did not finish the command. Press again; if it repeats, restart Light Encode.',
     })
   })
 
@@ -132,7 +133,7 @@ describe('LightEncodeActionExecutor', () => {
     ).resolves.toEqual({
       outcome: 'failure',
       errorCode: 'lightencode_slot_not_found',
-      errorMessage: 'The requested Light Encode slot is unavailable',
+      errorMessage: 'Slot 4 is not in Light Encode. Check the slot number.',
     })
   })
 
