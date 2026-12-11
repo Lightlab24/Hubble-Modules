@@ -68,7 +68,8 @@
     </div>
     <div id="loading" data-hubble-state="loading" role="status"><span data-hubble-spinner></span>Connecting to workspace</div>
     <div id="part-gone" data-hubble-state="empty" hidden><h2 data-hubble-state-title>This part of Camera Control is no longer here</h2><p data-hubble-state-body>Close this window, or open Camera Control from the sidebar.</p></div>
-    <div id="start-failed" data-hubble-state="failed" role="alert" hidden><div data-hubble-notice data-tone="failure"><strong data-hubble-notice-title>Camera Control could not reach the workspace</strong><p data-hubble-notice-body id="start-failed-reason"></p><div data-hubble-notice-actions><button type="button" id="start-retry" data-hubble-button="other" data-hubble-key="start-retry" data-busy-verb="Trying again">Try again</button></div></div></div>
+    <!-- A failed state is put in its area only when there is a failure: Hubble dims the sheets under any failed state the area holds, even a hidden one. -->
+    <template id="start-failed-state"><div id="start-failed" data-hubble-state="failed" role="alert"><div data-hubble-notice data-tone="failure"><strong data-hubble-notice-title>Camera Control could not reach the workspace</strong><p data-hubble-notice-body id="start-failed-reason"></p><div data-hubble-notice-actions><button type="button" id="start-retry" data-hubble-button="other" data-hubble-key="start-retry" data-busy-verb="Trying again">Try again</button></div></div></div></template>
     <div id="empty" data-hubble-state="empty" hidden><h2 data-hubble-state-title>No cameras yet</h2><p data-hubble-state-body>Set how many cameras you want in the toolbar, then drag to fill their IPs. Or add one by name and address.</p><div data-hubble-state-actions><button type="button" id="empty-add" data-hubble-button="main" data-hubble-key="empty-add" aria-label="Add your first camera">Add camera</button></div></div>
   </main>
   <main class="work-area" id="preset-area" role="tabpanel" aria-labelledby="tab-presets" data-hubble-region hidden>
@@ -76,7 +77,7 @@
       <div class="sheet-scroll" id="preset-viewport" data-hubble-sheet-scroll><div class="sheet-scale"><table id="preset-grid" data-hubble-sheet role="grid" aria-label="Camera presets" data-orientation="columns"><colgroup></colgroup></table></div></div>
     </div>
     <div id="preset-loading" data-hubble-state="loading" role="status"><span data-hubble-spinner></span>Reading presets</div>
-    <div id="preset-failed" data-hubble-state="failed" role="alert" hidden><div data-hubble-notice data-tone="failure"><strong data-hubble-notice-title>Presets could not be read</strong><p data-hubble-notice-body id="preset-failed-reason"></p><div data-hubble-notice-actions><button type="button" id="preset-retry" data-hubble-button="other" data-hubble-key="preset-retry">Try again</button></div></div></div>
+    <template id="preset-failed-state"><div id="preset-failed" data-hubble-state="failed" role="alert"><div data-hubble-notice data-tone="failure"><strong data-hubble-notice-title>Presets could not be read</strong><p data-hubble-notice-body id="preset-failed-reason"></p><div data-hubble-notice-actions><button type="button" id="preset-retry" data-hubble-button="other" data-hubble-key="preset-retry">Try again</button></div></div></div></template>
   </main>
   <div id="sheet-tabs" class="sheet-tabs"></div>
   <footer data-hubble-strip="footer">
