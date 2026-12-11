@@ -973,6 +973,13 @@ try {
     if (event.key === "Enter") {
       event.preventDefault();
       countInput.blur();
+    } else if ((event.key === "ArrowUp" || event.key === "ArrowDown") && !event.altKey && !event.metaKey) {
+      // A text box, so the toolbar's Left and Right reach past it; Up and Down still step the count.
+      event.preventDefault();
+      const now = Number(countInput.value.trim() || "0");
+      if (!Number.isInteger(now)) return;
+      countInput.value = String(Math.min(MAX_DEVICES, Math.max(0, now + (event.key === "ArrowUp" ? 1 : -1))));
+      void applyCount();
     }
   });
 
