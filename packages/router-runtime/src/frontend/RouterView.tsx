@@ -2883,7 +2883,8 @@ function RouterActionBar({
           data-busy-verb="Taking"
           aria-busy={taking ? "true" : undefined}
           data-hubble-count={counts.mappings > 0 ? counts.mappings : undefined}
-          aria-label={`Take ${String(counts.mappings)} ${routesWord}`}
+          // Busy says the verb in the name too: a screen reader hears that the take is under way.
+          aria-label={`${taking ? "Taking" : "Take"} ${String(counts.mappings)} ${routesWord}`}
           data-hubble-tip={
             takeReady || taking
               ? undefined

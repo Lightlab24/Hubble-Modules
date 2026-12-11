@@ -568,6 +568,12 @@ function SalvoListPane({
                     }
                   }
                 }}
+                // Selection follows focus: Hubble's arrow keys, Home and End move focus, and the
+                // sheet shows the salvo they reach, so Delete and Enter act on the salvo shown.
+                onFocus={(event) => {
+                  if (event.target === event.currentTarget && !selected)
+                    onSelect(salvo.id);
+                }}
                 onClick={() => onSelect(salvo.id)}
                 onDoubleClick={() => onRenameStart(salvo.id)}
               >
