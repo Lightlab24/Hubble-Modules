@@ -16,7 +16,7 @@ export const report:Report=(message,kind='error',title)=>{
   const toast=showToast({kind:kind==='error'?'failure':'success',title:heading,...(heading===message?{}:{message})});
   shown.add(toast);setTimeout(()=>shown.delete(toast),10_000);
   // Hubble's toast is required, so this is only a page that lost its host: the footer still says it.
-  toast.catch(()=>{const line=document.getElementById('save-status');if(line){line.textContent=message;line.dataset.error=String(kind==='error');}});
+  toast.catch(()=>{const line=document.getElementById('save-status');if(line){line.textContent=message;setTone(line,kind==='error'?'failure':'');}});
 };
 /**
  * Does it, then offers Undo in Hubble's toast: that one step, wherever it is in the history by then.
@@ -35,12 +35,17 @@ export function submitWithUndo<D,M extends {kind:string}>(store:Drafts<D,M>,oper
   return true;
 }
 
+/** A tone Hubble draws: on a status, a footer line, a note or a tag. No tone is the quiet one. */
+export const setTone=(node:HTMLElement,tone:string)=>{if(tone){if(node.dataset.tone!==tone)node.dataset.tone=tone;}else if(node.dataset.tone!==undefined)delete node.dataset.tone;};
+/** What a control does, or why it cannot be pressed now, in Hubble's tooltip. */
+export const setTip=(node:HTMLElement,tip:string)=>{if(tip){if(node.dataset.hubbleTip!==tip)node.dataset.hubbleTip=tip;}else if(node.dataset.hubbleTip!==undefined)delete node.dataset.hubbleTip;};
+/** The number Hubble draws after a button's or a tab's words. None is no number. */
+export const setCount=(node:HTMLElement,count:number)=>{if(count){if(node.dataset.hubbleCount!==String(count))node.dataset.hubbleCount=String(count);}else if(node.dataset.hubbleCount!==undefined)delete node.dataset.hubbleCount;};
 /**
- * The pressed button while its work runs: off so it cannot be pressed twice, marked busy so Hubble keeps its look.
- * Call it before the label changes to the verb: the button keeps the width it had, so nothing beside it moves.
+ * The pressed button while its work runs: it keeps its words, its look and its width, and Hubble draws its spinner and
+ * the verb the button was given (data-busy-verb). The button is off for as long, so it cannot be pressed twice.
  */
 export function setBusy(button:HTMLElement,on:boolean){
   if(on===(button.getAttribute('aria-busy')==='true'))return;
-  if(on){button.style.width=button.offsetWidth+'px';button.setAttribute('aria-busy','true');}
-  else {button.removeAttribute('aria-busy');button.style.width='';}
+  if(on)button.setAttribute('aria-busy','true');else button.removeAttribute('aria-busy');
 }

@@ -1,0 +1,86 @@
+/* Where Camera Control's pieces sit. Hubble's page kit draws every one of them from the marks in
+   ui/index.html and in the sheets (ui-grid.ts, presets-grid.ts): this file gives no piece a colour,
+   a size of text, an edge or a motion. */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+/* The page: header, tabs, the open tab's toolbar, its work area taking what is left, the camera
+   sheets' tabs, the footer. */
+.page {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.work-area {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  overflow: hidden;
+}
+/* The sheet scrolls inside the work area. An empty state takes the sheet's place. */
+.sheets,
+.work-area > [data-hubble-state='empty'] {
+  grid-area: 1 / 1;
+}
+.sheets {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+}
+.sheet-scroll {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.sheet-scroll > table {
+  table-layout: fixed;
+}
+/* The camera sheets' tab bar has its height from the start, so nothing moves when Hubble fills it. */
+.sheet-tabs {
+  min-width: 0;
+  min-height: 36px;
+}
+
+/* Hubble's search field gives up width before anything beside it moves. */
+.header-search,
+.header-search > div {
+  display: flex;
+  min-width: 0;
+}
+
+/* The toolbars, the tabs and the header's controls are kept off screen, in their places, until every
+   Hubble control is in its slot, so the page is drawn once. */
+.page[data-starting] :is([data-hubble-page-header-status], [data-hubble-page-header-actions], [data-hubble-tabs], [data-hubble-strip='toolbar']) > * {
+  visibility: hidden;
+}
+
+/* Not sent: a camera's name takes the room before its two buttons. */
+.pending-body,
+.alerts-body {
+  display: grid;
+  gap: var(--hubble-space-4);
+}
+.pending-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The toolbar's Send button keeps one width whether it counts changes or not, so nothing beside it moves. */
+#preset-send {
+  min-width: 132px;
+}
+
+/* Text a person copies out: what a camera reported for the selected setting. Hubble's stylesheet turns
+   highlighting off for the rest of the page; the sheets' cells copy with the sheet's own selection. */
+.copied {
+  -webkit-user-select: text;
+  user-select: text;
+}
