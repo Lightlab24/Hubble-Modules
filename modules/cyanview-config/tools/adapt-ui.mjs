@@ -88,6 +88,9 @@ export async function buildUiAdapter() {
   replaceBetween("      case 'delete-controller':", "      case 'review-lan':", "      case 'delete-controller':reviewCameraDeletion(activeCamera(b.closest('[data-controller]').querySelector('table[data-camera-device]')));break;\n");
   replace("sendItems(items,kind,b.dataset.delete==='true');", "if(kind==='camera'&&b.dataset.delete==='true')deleteReviewedCamera(items[0]);else sendItems(items,kind);");
   replace("    const title=deleting?'Delete cameras from device'", "    const remiRemoval=deleting&&importedCamera(items[0]);\n    const title=deleting?(remiRemoval?'Remove REMI camera':'Delete camera from device')");
+  // The review dialog's buttons say their kind where they are written (module-buttons-v1), so Hubble draws them from
+  // their first frame instead of after ui-guide-layout.js dresses them.
+  replace("<div class=\"hc-modal-foot\"><button class=\"hc-button\" data-action=\"close-modal\">Cancel</button><button class=\"'+(deleting?'hc-button hc-danger':'hc-primary')+'\" data-action=\"confirm-send\"", "<div class=\"hc-modal-foot\"><button class=\"hc-button\" data-hubble-button=\"quiet\" data-action=\"close-modal\">Cancel</button><button class=\"'+(deleting?'hc-button hc-danger':'hc-primary')+'\" data-hubble-button=\"'+(deleting?'danger':'main')+'\" data-action=\"confirm-send\"");
   replace("deleting?'Delete selected cameras'", "deleting?(remiRemoval&&ui.sendMode==='Manual'?'Stage removal':remiRemoval?'Remove camera':'Delete camera')");
   replace("Delete selected</button>", "<span data-camera-delete-label>Delete camera</span></button>'+cameraControlTools(d)+'");
   replace("'</span>'+status(d.online)+'<span class=\"hc-controller-pending\" data-controller-pending></span>", "'</span>'+cameraControlCount(d)+status(d.online)+'<span class=\"hc-controller-pending\" data-controller-pending></span>");
@@ -134,9 +137,10 @@ export async function buildUiAdapter() {
   replace("  function startScan(){\n", "  function startScan(){\n    if(moduleBridge&&!moduleBridge.preview){startLiveScan();return;}\n");
   replace("  function addResults(){", "  function addResults(){if(moduleBridge&&!moduleBridge.preview){void addLiveResults();return;}");
   replace("  function probeIP(){", "  function probeIP(){if(moduleBridge&&!moduleBridge.preview){void probeLiveIP();return;}");
-  replace("action('add-discovered').disabled=!selected;", "action('add-discovered').disabled=!selected||addingDiscovered;");
+  // A button that is working isn't greyed out: it says what it is doing (setButtonBusy, ui-hubble-controls.js). So Add
+  // selected stays as approved, and Refresh all turns its icon while it waits.
   replace("case 'stop-scan':if(scanTimer)", "case 'stop-scan':if(moduleBridge&&!moduleBridge.preview)void moduleBridge.stopScan().catch(error=>toast(error.message));if(scanTimer)");
-  replace("case 'refresh-all':action('refresh-all').disabled=true;", "case 'refresh-all':if(moduleBridge&&!moduleBridge.preview){void refreshLive();break;}action('refresh-all').disabled=true;");
+  replace("case 'refresh-all':action('refresh-all').disabled=true;setTimeout(()=>{action('refresh-all').disabled=false;", "case 'refresh-all':if(moduleBridge&&!moduleBridge.preview){void refreshLive();break;}setButtonBusy(action('refresh-all'),'Refreshing…');setTimeout(()=>{setButtonBusy(action('refresh-all'),'');");
   replace("const isLan=!!el.closest('table[data-lan-device]'),item=(isLan?lans:cameras).find", "persistence='draft';saveSequence++;const isLan=!!el.closest('table[data-lan-device]'),item=(isLan?lans:cameras).find");
   replace("content=inputCell(l,'planned',l.planned,'hc-mono',wan&&l.dhcp)", "content=inputCell(l,'planned',l.planned,'hc-mono',l.readOnly||wan&&l.dhcp)");
   replace("options(wan?['Keep','Edit']:['Keep','Add','Replace'],l.operation)", "options(l.readOnly?['']:wan?['Keep','Edit']:['Keep','Add','Replace'],l.readOnly?'':l.operation)");

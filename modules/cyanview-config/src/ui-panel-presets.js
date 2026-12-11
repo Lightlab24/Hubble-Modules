@@ -69,7 +69,7 @@
         '<div class="cv-copy-fields"><span>From</span><div class="cv-ticks"><select class="cv-preset-source" data-preset-source aria-label="RCP to save from">' + reporting().map(d => '<option value="' + esc(d.id) + '"' + (d.id === state.source ? ' selected' : '') + '>' + esc(d.name) + ' · ' + esc(panelLive[d.id]?.version ?? 'firmware not reported') + '</option>').join('') + '</select></div>' +
         '<span>Settings</span><div class="cv-ticks">' + PANEL_SECTIONS.map(section => { const ids = PANEL_SETTINGS.filter(def => def.section === section).map(def => def.id), known = Object.keys(source ? panelPresetValues(panelTopicsOf(source.id), ids) : {}).length; return tick('section', section, state.sections.has(section), section.split(' › ')[1], known + ' of ' + ids.length); }).join('') + '</div>' +
         '<span>Name</span><div class="cv-preset-name-row"><input type="text" class="cv-preset-name" data-preset-name maxlength="64" placeholder="Preset name" aria-label="Preset name" value="' + esc(state.name) + '">' +
-        '<button type="button" class="cv-dialog-accept" data-preset-save' + (state.name.trim() && count ? '' : ' disabled') + '>' + (replace ? 'Replace ' + esc(replace.name) : 'Save preset') + '</button></div></div>' +
+        '<button type="button" class="cv-dialog-accept" data-hubble-button="main" data-preset-save' + (state.name.trim() && count ? '' : ' disabled') + '>' + (replace ? 'Replace ' + esc(replace.name) : 'Save preset') + '</button></div></div>' +
         '<p class="cv-note">' + count + (count === 1 ? ' setting' : ' settings') + ' from ' + esc(source?.name ?? 'this RCP') + '. Encoders and buttons the RCP hasn’t reported aren’t saved.' + (replace ? ' This replaces the preset called ' + esc(replace.name) + '.' : '') + '</p>'
         : '<p class="cv-note">No RCP has reported its panel settings yet.</p>') + '</div>';
       const rows = presetList().map(preset => {
@@ -78,14 +78,14 @@
           : '<strong>' + esc(preset.name) + '</strong>';
         const from = [preset.from, preset.version, when(preset.savedAt)].filter(Boolean).join(' · ');
         const actions = state.deleting === preset.id
-          ? '<span class="cv-preset-confirm">Delete ' + esc(preset.name) + '?</span><button type="button" class="cv-dialog-accept" data-preset-delete-confirm="' + esc(preset.id) + '">Delete</button><button type="button" class="cv-dialog-cancel" data-preset-delete-keep>Keep</button>'
-          : '<button type="button" class="cv-dialog-accept" data-preset-apply="' + esc(preset.id) + '"' + (reporting().length ? '' : ' disabled') + '>Apply…</button><button type="button" class="cv-dialog-cancel" data-preset-rename-start="' + esc(preset.id) + '">Rename</button><button type="button" class="cv-dialog-cancel" data-preset-delete="' + esc(preset.id) + '">Delete</button>';
+          ? '<span class="cv-preset-confirm">Delete ' + esc(preset.name) + '?</span><button type="button" class="cv-dialog-accept" data-hubble-button="danger" data-preset-delete-confirm="' + esc(preset.id) + '">Delete</button><button type="button" class="cv-dialog-cancel" data-hubble-button="quiet" data-preset-delete-keep>Keep</button>'
+          : '<button type="button" class="cv-dialog-accept" data-hubble-button="main" data-preset-apply="' + esc(preset.id) + '"' + (reporting().length ? '' : ' disabled') + '>Apply…</button><button type="button" class="cv-dialog-cancel" data-hubble-button="quiet" data-preset-rename-start="' + esc(preset.id) + '">Rename</button><button type="button" class="cv-dialog-cancel" data-hubble-button="quiet" data-preset-delete="' + esc(preset.id) + '">Delete</button>';
         return '<tr data-preset-row="' + esc(preset.id) + '"><td>' + name + '</td><td>' + presetCount(preset) + '</td><td>' + esc(from) + '</td><td class="cv-preset-actions">' + actions + '</td></tr>';
       }).join('');
       return '<section class="cv-dialog cv-copy-dialog cv-preset-dialog" role="dialog" aria-modal="true" aria-label="Panel presets"><h2>Panel presets</h2>' + save +
         '<div class="cv-preset-saved"><h3>Saved presets</h3>' + (rows ? '<table class="hc-list-table cv-preset-table"><thead><tr><th>Name</th><th>Settings</th><th>Saved from</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' : '<div class="hc-list-empty">No presets yet. Save an RCP’s settings above to make one.</div>') + '</div>' +
         (state.error ? '<p class="cv-preset-error" role="alert">' + esc(state.error) + '</p>' : '') +
-        '<div class="cv-dialog-actions"><span class="cv-note">Presets are kept with the workspace and every project.</span><button type="button" class="cv-dialog-cancel" data-preset-close>Close</button></div></section>';
+        '<div class="cv-dialog-actions"><span class="cv-note">Presets are kept with the workspace and every project.</span><button type="button" class="cv-dialog-cancel" data-hubble-button="quiet" data-preset-close>Close</button></div></section>';
     };
     const line = (change, refused) => {
       const def = PANEL_SETTING_BY_ID.get(change.id);
@@ -106,7 +106,7 @@
         '<div class="cv-copy-list">' + plans.map(({ d, plan }) => '<div class="cv-copy-target" data-preset-review="' + esc(d.id) + '"><div class="cv-copy-head"><strong>' + esc(d.name) + '</strong> <span>' + esc(panelLive[d.id]?.version ?? '') + '</span><span class="cv-copy-sum"><b>' + plan.changes.length + (plan.changes.length === 1 ? ' change' : ' changes') + '</b> · ' + plan.refused.length + ' can’t be applied · ' + plan.same + ' already match</span></div>' +
           (d.online === false ? '<div class="cv-copy-note">Offline: its changes wait under Not sent until it is back</div>' : '') +
           plan.changes.map(change => line(change, false)).join('') + plan.refused.map(change => line(change, true)).join('') + '</div>').join('') + '</div>' +
-        '<div class="cv-dialog-actions"><span class="cv-note">' + changes + (changes === 1 ? ' change' : ' changes') + ' to ' + plans.length + (plans.length === 1 ? ' RCP' : ' RCPs') + (refused ? ' · ' + refused + ' can’t be applied' : '') + '</span><button type="button" class="cv-dialog-cancel" data-preset-back>Back</button><button type="button" class="cv-dialog-accept" data-preset-apply-confirm' + (changes ? '' : ' disabled') + '>Apply preset</button></div></section>';
+        '<div class="cv-dialog-actions"><span class="cv-note">' + changes + (changes === 1 ? ' change' : ' changes') + ' to ' + plans.length + (plans.length === 1 ? ' RCP' : ' RCPs') + (refused ? ' · ' + refused + ' can’t be applied' : '') + '</span><button type="button" class="cv-dialog-cancel" data-hubble-button="quiet" data-preset-back>Back</button><button type="button" class="cv-dialog-accept" data-hubble-button="main" data-preset-apply-confirm' + (changes ? '' : ' disabled') + '>Apply preset</button></div></section>';
     };
     const draw = (focus) => {
       layer.innerHTML = state.view === 'apply' ? applyView() : listView();

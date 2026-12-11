@@ -88,8 +88,12 @@
     for(const d of devices){
       d.online=controllerConnection(d);d.lastSeen=liveObservations[d.id]?.lastSeen||d.lastSeen;
       const markup=status(d.online);
-      root.querySelectorAll('[data-controller="'+d.id+'"] .hc-controller-header > .hc-status,[data-network-controller="'+d.id+'"] .hc-controller-header > .hc-status').forEach(mark=>{if(mark.outerHTML!==markup)mark.outerHTML=markup;});
-      const note=root.querySelector('[data-controller="'+d.id+'"] [data-connection-note]');if(note)note.textContent=connectionNote(d);
+      root.querySelectorAll('[data-controller="'+d.id+'"] .hc-controller-header > .hc-status,[data-network-controller="'+d.id+'"] .hc-controller-header > .hc-status').forEach(mark=>{
+        // Compared by what it says: the browser writes the markup back differently than it was given, so the text of it never matches.
+        const next=document.createElement('template');next.innerHTML=markup;const drawn=next.content.firstElementChild;
+        if(mark.className!==drawn.className||mark.textContent!==drawn.textContent)mark.replaceWith(drawn);
+      });
+      const note=root.querySelector('[data-controller="'+d.id+'"] [data-connection-note]');setText(note,connectionNote(d));
     }
     const rows=new Map();
     for(const camera of cameras){camera.online=cameraConnection(camera,device(camera.device));rows.set(camera.id,camera);}
@@ -117,7 +121,7 @@
       $('discovery-method').value=['ping','broadcast'].includes(ui.discoveryMethod)?ui.discoveryMethod:'ping';
       persistence='saved';syncSummary();preferBaseAddresses();void setupGuideLoadedNow();
     }catch(error){devices.splice(0);cameras=[];lans=[];renderLans();renderCameras();toast(error.message||'Configuration could not be loaded');}
-    root.hidden=false;icons();
+    root.hidden=false;icons();reserveBusyWidth(action('refresh-all'),'Refreshing…');
   }
   // The models a camera can be given when its controller's own list isn't loaded: the list its controller
   // gave in this session's read, otherwise every model any controller has listed plus every model
@@ -190,7 +194,7 @@
     $('scan-progress').style.width=percent+'%';root.querySelector('.hc-progress').setAttribute('aria-valuenow',String(percent));
     $('scan-addresses').textContent=quick?(scan.results||[]).length+' found':scan.checked.toLocaleString()+' / '+scan.total.toLocaleString();
     $('scan-label').textContent=(quick?(scan.state==='scanning'?'Live discovery · ':scan.state==='complete'?'Discovery complete · ':'Discovery stopped · '):(scan.state==='scanning'?'Pinging IP addresses · ':scan.state==='complete'?'Discovery complete · ':'Discovery stopped · '))+scan.range;
-    action('scan').disabled=scan.state==='scanning'&&!quick||!$('scan-range').value;action('stop-scan').hidden=scan.state!=='scanning';
+    setButtonBusy(action('scan'),scan.state==='scanning'&&!quick?'Scanning…':'');action('scan').disabled=!$('scan-range').value;action('stop-scan').hidden=scan.state!=='scanning';
     scanDiscoveries=scan.results||[];mergeDiscoveries();
     if(scan.error){$('discovery-error').textContent=scan.error;$('discovery-error').hidden=false;}
     if(!results.length&&scan.state!=='scanning')$('discovery-results').innerHTML='<div class="hc-state-empty"><strong>'+(quick?'No Cyanview devices announced on this range':'No Cyanview devices found')+'</strong><span class="hc-caption">'+(quick?'Try Find by IP, or Fast IP discovery for routed networks.':'Check the network range or try a known device IP.')+'</span></div>';
@@ -198,19 +202,19 @@
   async function startLiveScan(){
     const range=$('scan-range').value==='custom'?$('custom-range').value.trim():$('scan-range').value;
     if(!range)return;
-    $('discovery-error').hidden=true;scanDiscoveries=[];mergeDiscoveries();action('scan').disabled=true;action('stop-scan').hidden=false;
+    $('discovery-error').hidden=true;scanDiscoveries=[];mergeDiscoveries();setButtonBusy(action('scan'),'Scanning…');action('stop-scan').hidden=false;
     if(!results.length)$('discovery-results').innerHTML='<div class="hc-state-empty"><strong>Looking for Cyanview devices…</strong></div>';
-    try{await moduleBridge.scan(range,$('discovery-method').value);}catch(error){$('discovery-error').textContent=error.message;$('discovery-error').hidden=false;action('scan').disabled=false;action('stop-scan').hidden=true;}
+    try{await moduleBridge.scan(range,$('discovery-method').value);}catch(error){$('discovery-error').textContent=error.message;$('discovery-error').hidden=false;setButtonBusy(action('scan'),'');action('stop-scan').hidden=true;}
   }
   async function probeLiveIP(){
     const address=$('manual-ip').value.trim();if(!ipv4(address)){$('discovery-error').textContent='Enter a valid IPv4 address.';$('discovery-error').hidden=false;return;}
-    $('discovery-error').hidden=true;action('probe-ip').disabled=true;
+    $('discovery-error').hidden=true;setButtonBusy(action('probe-ip'),'Finding…');
     try{const reply=await moduleBridge.probe(address),candidate=reply.device;manualDiscoveries.set(candidate.serial,candidate);if(!devices.some(item=>item.serial===candidate.serial))selectedResults.add(candidate.id);$('scan-label').textContent='Device lookup complete · '+address;mergeDiscoveries();}
     catch(error){$('discovery-error').textContent=error.message;$('discovery-error').hidden=false;}
-    finally{action('probe-ip').disabled=false;}
+    finally{setButtonBusy(action('probe-ip'),'');}
   }
   async function addLiveResults(){
-    if(addingDiscovered)return;addingDiscovered=true;action('add-discovered').disabled=true;let count=0;
+    if(addingDiscovered)return;addingDiscovered=true;setButtonBusy(action('add-discovered'),'Adding… ');let count=0;
     try{for(const candidate of results.filter(item=>selectedResults.has(item.id)&&!devices.some(d=>d.serial===item.serial))){
       if(devices.length>=128)throw new Error('Controller capacity reached');
       const snapshot=await moduleBridge.importDevice(candidate);if(cameras.length+snapshot.cameras.length>512)throw new Error('Camera capacity reached');
@@ -222,11 +226,11 @@
       reclaimKeptCameras(snapshot.device.id);selectedResults.delete(candidate.id);count++;
     }}catch(error){toast(error.message);}
     if(count)await restoreCameraChoiceCatalogs();
-    addingDiscovered=false;syncFilter();renderResults();renderLans();renderCameras();if(count)toast(count+' devices added');remember();
+    addingDiscovered=false;setButtonBusy(action('add-discovered'),'');syncFilter();renderResults();renderLans();renderCameras();if(count)toast(count+' devices added');remember();
   }
   async function refreshLive(){
-    action('refresh-all').disabled=true;
+    setButtonBusy(action('refresh-all'),'Refreshing…');
     try{const reply=await moduleBridge.refresh();const cleared=clearPendingSends();for(const snapshot of reply.snapshots||[])mergeSnapshot(snapshot);await restoreCameraChoiceCatalogs();renderLans();renderCameras();applyLiveState({observations:reply.observations});const failed=(reply.failed||[]).map(id=>device(id)?.name||id);const clearedText=cleared?' · '+cleared+(cleared===1?' change':' changes')+' not sent cleared':'';toast((failed.length?'Could not read '+(failed.length===1?failed[0]:failed.length+' controllers'):'Settings refreshed')+clearedText);remember();}
     catch(error){toast(error.message);}
-    finally{action('refresh-all').disabled=false;}
+    finally{setButtonBusy(action('refresh-all'),'');}
   }

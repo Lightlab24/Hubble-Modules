@@ -46,14 +46,17 @@
     const shown = rows.filter(camera => cameras.includes(camera) && !clearBusy(camera));
     const entries = removeFromWorkspace(shown);
     if (!entries.length) { if (rows.length) toast('Wait for its send to finish'); return; }
-    recordCameraHistory(sheetId, { kind: 'cleared', entries });
+    const step = { kind: 'cleared', entries };
+    recordCameraHistory(sheetId, step);
     renderCameras();
     schedulePendingSends();
     remember();
     const where = [...new Set(shown.map(camera => camera.device))];
     toast(shown.length === 1
       ? 'Camera ' + shown[0].number + ' cleared from the workspace. Nothing on ' + (where[0] && device(where[0]) ? controllerName(where[0]) : 'the RCPs') + ' changed · ⌘Z puts it back'
-      : shown.length + ' cameras cleared from the workspace. Nothing on the RCPs changed · ⌘Z puts them back');
+      : shown.length + ' cameras cleared from the workspace. Nothing on the RCPs changed · ⌘Z puts them back',
+      // The toast's Undo is this sheet's own undo, for as long as clearing is still its latest step.
+      { undo() { if (cameraHistory(sheetId).undo.at(-1) === step) cameraHistoryStep(sheetId, 'undo'); } });
   }
   // ⌘Z puts cleared cameras back where they were. One a read has already found again under Not set up by
   // Hubble goes back as it was before it was cleared.
@@ -134,7 +137,7 @@
       '<div class="hc-modal-body"><div class="hc-change-item"><div><strong>' + esc(where) + ' · Camera ' + esc(camera.number) + '</strong><span class="hc-caption">Delete</span></div><div>' + esc(camera.name) + '</div>' + (detail ? '<small>' + esc(detail) + '</small>' : '') + lines.map(line => '<small>' + line + '</small>').join('') + '</div>' +
       (blocked ? '<div class="hc-change-item"><small class="hc-error-text" data-role="clear-rcp-blocked">' + blocked + '</small></div>' : '') +
       '<div class="hc-change-item"><small>This can’t be undone from Hubble.</small></div></div>' +
-      '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Cancel</button><button class="hc-danger hc-danger-solid" data-clear-rcp-confirm="' + esc(camera.id) + '"' + (blocked ? ' disabled' : '') + '>Clear from ' + esc(where) + '</button></div></section>';
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Cancel</button><button class="hc-danger hc-danger-solid" data-hubble-button="danger" data-clear-rcp-confirm="' + esc(camera.id) + '"' + (blocked ? ' disabled' : '') + '>Clear from ' + esc(where) + '</button></div></section>';
     $('modal-layer').hidden = false;
     icons();
     $('modal-layer').querySelector('.hc-modal-foot [data-action="close-modal"]').focus();

@@ -86,7 +86,7 @@
     }
     $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review hc-reassign-review" role="dialog" aria-modal="true" aria-label="' + esc(head.replace(/<[^>]+>/g, '')) + '"><div class="hc-modal-head"><div><h3>' + head + '</h3><p>' + sub + '</p></div><button data-action="cancel-reassign" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body">' + body + '</div>' +
-      '<div class="hc-modal-foot"><button class="hc-button" data-action="cancel-reassign">Cancel</button><button class="hc-primary" data-action="confirm-reassign">' + confirm + '</button></div></section>';
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="cancel-reassign">Cancel</button><button class="hc-primary" data-hubble-button="main" data-action="confirm-reassign">' + confirm + '</button></div></section>';
     $('modal-layer').hidden = false;
     icons();
     $('modal-layer').querySelector('[data-action="confirm-reassign"]').focus();
@@ -244,7 +244,7 @@
     ];
     $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review hc-reassign-review" role="dialog" aria-modal="true" aria-label="Use ' + box + ' in place of ' + fromName + '"><div class="hc-modal-head"><div><h3>Use ' + box + ' in place of ' + fromName + '?</h3><p>' + fromName + ' is ' + esc(boxWord(from)) + (from.online === false ? ', which is offline' : '') + '.</p></div><button data-action="cancel-use-as" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body">' + lines.map(line => '<p class="hc-master-review-line">' + line + '</p>').join('') + '</div>' +
-      '<div class="hc-modal-foot"><button class="hc-button" data-action="cancel-use-as">Cancel</button><button class="hc-primary" data-action="confirm-use-as">Use in place of ' + fromName + '</button></div></section>';
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="cancel-use-as">Cancel</button><button class="hc-primary" data-hubble-button="main" data-action="confirm-use-as">Use in place of ' + fromName + '</button></div></section>';
     $('modal-layer').hidden = false;
     icons();
     $('modal-layer').querySelector('[data-action="confirm-use-as"]').focus();
@@ -329,7 +329,7 @@
     const sub = from ? title + ' is on ' + esc(from.name) + '.' : word + ' has no ' + label + '.' + was;
     $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review hc-reassign-review hc-use-for-camera" role="dialog" aria-modal="true" aria-label="' + esc('Use ' + candidate.serial + ' for camera ' + camera.number) + '"><div class="hc-modal-head"><div><h3>Use ' + box + ' for ' + word + ' ' + title + '?</h3><p>' + sub + '</p></div></div>' +
       '<div class="hc-modal-body">' + lines.map(line => '<p class="hc-master-review-line">' + line + '</p>').join('') + '</div>' +
-      '<div class="hc-modal-foot"><button class="hc-button" data-action="cancel-use-for-camera">Cancel</button><button class="hc-primary" data-action="confirm-use-for-camera">Use for ' + word + '</button></div></section>';
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="cancel-use-for-camera">Cancel</button><button class="hc-primary" data-hubble-button="main" data-action="confirm-use-for-camera">Use for ' + word + '</button></div></section>';
     $('modal-layer').hidden = false;
     icons();
     $('modal-layer').querySelector('[data-action="confirm-use-for-camera"]').focus();

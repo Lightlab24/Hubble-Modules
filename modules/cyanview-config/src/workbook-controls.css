@@ -188,7 +188,7 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 #cyanview-design .hc-pending-quick { font-weight: 600; }
 #cyanview-design .hc-assignment-body { position: relative; display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
 #cyanview-design .hc-assignment-body > .hc-controller-list { flex: 1 1 auto; min-width: 0; }
-#cyanview-design .hc-pending-sends { position: absolute; top: 0; right: 0; z-index: 1250; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; box-sizing: border-box; width: 340px; max-width: 100%; max-height: min(70vh, 520px); overflow: hidden; border: 1px solid light-dark(#c9c9c9, #555); border-radius: 8px; background: light-dark(#fff, #222); box-shadow: 0 10px 28px rgb(0 0 0 / 40%); font-size: 12px; }
+#cyanview-design .hc-pending-sends { position: absolute; top: 0; right: 0; z-index: 1250; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; box-sizing: border-box; width: 340px; max-width: 100%; max-height: min(70vh, 520px); overflow: hidden; border: 1px solid light-dark(#c9c9c9, #555); border-radius: 8px; background: light-dark(#fff, #222); box-shadow: var(--hubble-shadow-floating, 0 10px 28px rgb(0 0 0 / 40%)); font-size: 12px; }
 #cyanview-design .hc-pending-sends[hidden] { display: none; }
 /* A camera number a controller has twice: a mark in the row's gutter, a chip beside Pending sends and a list
    that floats over the sheet like Pending sends does. None of them takes room from anything else. */
@@ -196,7 +196,7 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 #cyanview-design .hc-conflict-chip[hidden] { display: none; }
 #cyanview-design :is(.hc-conflict-chip, .hc-conflict-mark) .hc-icon { width: 13px; height: 13px; }
 #cyanview-design .hc-conflict-mark { display: grid; place-items: center; width: 100%; height: 100%; color: var(--hc-amber); cursor: default; }
-#cyanview-design .hc-conflict-list { position: absolute; z-index: 1250; box-sizing: border-box; width: 380px; max-width: 100%; max-height: min(70vh, 520px); overflow-y: auto; border: 1px solid light-dark(#c9c9c9, #555); border-radius: 8px; background: light-dark(#fff, #222); box-shadow: 0 10px 28px rgb(0 0 0 / 40%); font-size: 12px; }
+#cyanview-design .hc-conflict-list { position: absolute; z-index: 1250; box-sizing: border-box; width: 380px; max-width: 100%; max-height: min(70vh, 520px); overflow-y: auto; border: 1px solid light-dark(#c9c9c9, #555); border-radius: 8px; background: light-dark(#fff, #222); box-shadow: var(--hubble-shadow-floating, 0 10px 28px rgb(0 0 0 / 40%)); font-size: 12px; }
 #cyanview-design .hc-conflict-list[hidden] { display: none; }
 #cyanview-design .hc-conflict-list > header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--hc-line); }
 #cyanview-design .hc-conflict-list h3 { margin: 0; padding: 9px 0 8px 12px; font-size: 12px; }
@@ -287,7 +287,8 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 #cyanview-design .hc-grid[data-device-sheet] td:has(> .hc-device-waiting) > .hc-ip-open { right: 82px; }
 #cyanview-design .hc-grid[data-device-sheet] .hc-ip-open:is(:hover, :focus-visible) { color: var(--hc-focus); }
 #cyanview-design .hc-grid[data-device-sheet] .hc-ip-open .hc-icon { width: 14px; height: 14px; }
-#cyanview-design .hc-danger-solid { padding: 6px 12px; border: 1px solid currentColor; border-radius: 6px; }
+/* Only where the page draws the button itself. One Hubble draws (data-hubble-button) keeps Hubble's pill. */
+#cyanview-design .hc-danger-solid:where(.own-buttons *, :not([data-hubble-button])) { padding: 6px 12px; border: 1px solid currentColor; border-radius: 6px; }
 /* What Hubble didn't configure: keep it as it is, or clear it. */
 
 /* One toolbar per sheet: its view controls sit at the end of the row. The hints that used to sit
@@ -316,7 +317,7 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 #cyanview-design .hc-dropdown .hc-dropdown-value { overflow: hidden; text-overflow: ellipsis; }
 #cyanview-design .hc-dropdown.hc-dropdown-placeholder .hc-dropdown-value { color: var(--hc-secondary); }
 #cyanview-design .hc-dropdown.hc-dropdown-cell { width: 100%; min-width: 0; height: 100%; border-color: transparent; border-radius: 0; background: transparent; font-size: inherit; }
-#cyanview-design .hc-dropdown-menu { position: fixed; z-index: 1300; box-sizing: border-box; overflow: auto; padding: 6px; border: 1px solid light-dark(#c9c9c9, var(--hubble-line-strong, #555)); border-radius: 7px; background: light-dark(#fff, var(--hubble-raised, #222)); box-shadow: 0 8px 24px rgb(0 0 0 / 32%); color: var(--hc-strong); font-size: 13px; }
+#cyanview-design .hc-dropdown-menu { position: fixed; z-index: 1300; box-sizing: border-box; overflow: auto; padding: 6px; border: 1px solid light-dark(#c9c9c9, var(--hubble-line-strong, #555)); border-radius: 7px; background: light-dark(#fff, var(--hubble-raised, #222)); box-shadow: var(--hubble-shadow-floating, 0 8px 24px rgb(0 0 0 / 32%)); color: var(--hc-strong); font-size: 13px; }
 #cyanview-design .hc-dropdown-group { padding: 6px 9px 4px; color: var(--hc-secondary); font-size: 11px; }
 #cyanview-design .hc-dropdown-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; padding: 0 9px; border-radius: 4px; white-space: nowrap; }
 #cyanview-design .hc-dropdown-option.hc-dropdown-active { background: light-dark(#e8e8e8, var(--hubble-selected, #373737)); }
@@ -356,13 +357,20 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 #cyanview-design .hc-grid[data-camera-device] .hc-row-refresh-button.hc-busy svg { animation: hc-camera-refresh 1s linear infinite; }
 @keyframes hc-camera-refresh { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { #cyanview-design .hc-grid[data-camera-device] .hc-row-refresh-button.hc-busy svg { animation: none; } }
+/* A button that is working keeps its look, says what it is doing (setButtonBusy) and turns its own icon where that icon
+   is one that turns. Hubble's page kit is to draw busy on a button itself; until then this is the page's. */
+#cyanview-design button[aria-busy="true"] { cursor: progress; }
+#cyanview-design button[aria-busy="true"]:is([data-action="refresh-all"], [data-action="scan"]) svg { animation: hc-camera-refresh 1s linear infinite; }
+@media (prefers-reduced-motion: reduce) { #cyanview-design button[aria-busy="true"] svg { animation: none; } }
+/* A button in a cell that has the keyboard draws its own ring. The cell's ring around it would be a second one. */
+#cyanview-design .hc-grid td:has(button:focus-visible) { outline: none; }
 
 /* Camera logins and Saved devices share one pop-up, opened from their buttons. */
 /* In a button Hubble draws, the count is a plain span after the label, which Hubble draws quieter. */
 #cyanview-design .hc-list-count:where(.own-buttons *, :not([data-hubble-button] > *)) { margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--hc-line); font-size: 11px; line-height: 17px; }
 #cyanview-design .hc-list-count[hidden] { display: none; }
 #cyanview-design .hc-saved-devices-button { margin-left: 8px; }
-#cyanview-design .hc-list-popover { position: fixed; z-index: 1290; box-sizing: border-box; display: flex; flex-direction: column; overflow: auto; border: 1px solid light-dark(#c9c9c9, #555); border-radius: 8px; background: light-dark(#fff, #222); box-shadow: 0 10px 28px rgb(0 0 0 / 40%); font-size: 12px; }
+#cyanview-design .hc-list-popover { position: fixed; z-index: 1290; box-sizing: border-box; display: flex; flex-direction: column; overflow: auto; border: 1px solid light-dark(#c9c9c9, #555); border-radius: 8px; background: light-dark(#fff, #222); box-shadow: var(--hubble-shadow-floating, 0 10px 28px rgb(0 0 0 / 40%)); font-size: 12px; }
 #cyanview-design .hc-list-popover[hidden] { display: none; }
 #cyanview-design .hc-list-popover[data-list="logins"] { width: min(500px, calc(100vw - 16px)); }
 #cyanview-design .hc-list-popover[data-list="devices"] { width: min(640px, calc(100vw - 16px)); }
@@ -431,7 +439,7 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 #cyanview-design .hc-setup-review-lines { display: grid; gap: 4px; }
 #cyanview-design .hc-setup-review-lines small { margin-top: 0; }
 /* Hover text that shows at once, where the browser's own title text is too slow. It floats and moves nothing. */
-#cyanview-design .hc-quick-tip { position: fixed; z-index: 1400; box-sizing: border-box; max-width: min(340px, calc(100vw - 16px)); padding: 6px 9px; border: 1px solid light-dark(#c9c9c9, #555); border-radius: 6px; background: light-dark(#fff, #222); box-shadow: 0 6px 18px rgb(0 0 0 / 35%); color: var(--hc-text); font-size: 12px; line-height: 1.4; pointer-events: none; white-space: normal; }
+#cyanview-design .hc-quick-tip { position: fixed; z-index: 1400; box-sizing: border-box; max-width: min(340px, calc(100vw - 16px)); padding: 6px 9px; border: 1px solid light-dark(#c9c9c9, #555); border-radius: 6px; background: light-dark(#fff, #222); box-shadow: var(--hubble-shadow-floating, 0 6px 18px rgb(0 0 0 / 35%)); color: var(--hc-text); font-size: 12px; line-height: 1.4; pointer-events: none; white-space: normal; }
 #cyanview-design .hc-quick-tip[hidden] { display: none; }
 /* Devices: a section per kind, each with its own numbers (0.1.105). */
 #cyanview-design .hc-grid[data-device-sheet] tr.hc-device-section td { height: 28px; padding: 0 10px; background: var(--hc-chrome); color: var(--hc-secondary); font-size: 11px; white-space: nowrap; }
@@ -456,7 +464,6 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 #cyanview-design .hc-defaults-fields { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 26px; margin: 0 0 12px; }
 #cyanview-design .hc-defaults-field { display: flex; flex-direction: column; gap: 6px; font-size: 11px; color: var(--hc-secondary); }
 #cyanview-design .hc-defaults-field .hc-cell-input { width: 240px; box-sizing: border-box; border: 1px solid var(--hc-line); border-radius: 5px; padding: 5px 8px; font-size: 13px; color: var(--hc-text); background: var(--hc-surface); }
-#cyanview-design .hc-defaults-field .hc-cell-input:focus { border-color: var(--hc-focus); outline: none; }
 #cyanview-design .hc-defaults-under { display: flex; gap: 6px; align-items: center; min-height: 20px; }
 #cyanview-design .hc-defaults-check { display: flex; align-items: center; gap: 8px; margin-top: 24px; font-size: 12px; color: var(--hc-text); }
 #cyanview-design .hc-defaults-chips { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 11px; color: var(--hc-secondary); }
