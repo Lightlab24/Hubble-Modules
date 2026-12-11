@@ -1,6 +1,12 @@
 import type { HubbleModule } from "@hubble/module-sdk";
 import { Capture } from "./capture.js";
 
+/** The commands each declared controls section may send. */
+const SECTION_COMMANDS: Record<string, readonly string[] | undefined> = {
+  captureControls: ["start", "stop", "marker"],
+  transcriptControls: ["copy", "export", "clear", "restore"],
+};
+
 const module: HubbleModule = {
   createInstance(context) {
     const capture = new Capture(context);
@@ -30,8 +36,10 @@ const module: HubbleModule = {
           fields?: Record<string, unknown>;
           cursor?: unknown;
         };
-        if (request.sectionId !== "captureControls")
-          throw new Error("Unknown page control");
+        const commands = SECTION_COMMANDS[request.sectionId ?? ""];
+        if (!commands) throw new Error("Unknown page control");
+        if (!commands.includes(request.commandId ?? ""))
+          throw new Error("Unknown page command");
         const fields = request.fields ?? {};
         switch (request.commandId) {
           case "start":
@@ -40,6 +48,8 @@ const module: HubbleModule = {
             return { ...capture.stop() };
           case "clear":
             return { ...capture.clear() };
+          case "restore":
+            return { ...capture.restore() };
           case "marker":
             return { ...capture.marker(fields.note) };
           case "copy":
