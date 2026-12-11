@@ -59,9 +59,12 @@ test('the page links Hubble\'s stylesheet before its own and requires the page k
   const html = await readFile(path.resolve('ui/index.html'), 'utf8');
   const theme = html.indexOf('/api/module-controls/theme-v1.css'), own = html.indexOf('app.css');
   assert.ok(theme > 0 && theme < own);
-  assert.match(html, /Camera Configuration/); assert.match(html, /Network Discovery/);
-  const { manifest } = await import('../src/manifest.js');
+  assert.match(html, /Camera Configuration/);
+  // Discovery is on the Devices strip: the network to scan and Discover.
+  assert.match(html, /data-role="scan-range"/); assert.match(html, /data-action="scan"/);
+  const { default: manifest } = await import('../src/manifest.js');
   assert.ok(manifest.host.requiredFeatures.includes('module-page-kit-v1'));
+  assert.equal(manifest.host.minimumVersion, '2.4.0-beta.14');
 });
 
 test('startup performs no device connections or writes; saved credentials stay out of public state', async () => {
