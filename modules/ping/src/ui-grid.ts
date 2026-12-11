@@ -519,9 +519,13 @@ export async function createDeviceGrid(options: GridOptions) {
     },
     { capture: true },
   );
+  // The second press of a double press opens the editor, which then lies over the cell, so the cell
+  // is read from each press itself rather than from the double-click that follows it. (Hubble's
+  // grid takes the press, so no mousedown follows it.)
   table.addEventListener(
-    "dblclick",
+    "pointerdown",
     (event) => {
+      if (event.button !== 0) return;
       const cell = (event.target as Element).closest<HTMLElement>("td");
       if (cell?.dataset.rowId && cell.dataset.columnId) noteTyping({ rowId: cell.dataset.rowId, columnId: cell.dataset.columnId });
     },
