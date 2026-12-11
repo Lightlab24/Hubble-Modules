@@ -108,12 +108,33 @@ test("every TSL device is listed and changed in place, and Send to takes any add
   await expect.poll(async () => (await inspect(request)).document.edits).toEqual({ CP: { port: 7790, enabled: true } });
   expect(await places(f)).toEqual(before);
 
-  // Undo puts CP back to what the switcher has, after asking.
+  // Undo changes puts CP back to what the switcher has at once, and its toast offers the changes back.
+  const undone = f.locator(".hubble-toast").filter({ hasText: "Undid the changes to CP" });
   await f.locator("#undo").click();
-  await answer(f, "Undo changes");
   await expect(box(f, "CP", "Port")).toHaveValue("7788");
   await expect(box(f, "CP", "Enabled")).toHaveValue("false");
   await expect(f.locator("#send")).toBeDisabled();
+  await expect(f.locator("#send")).toHaveAttribute("title", "No changes to send");
+  await expect.poll(async () => (await inspect(request)).document.edits).toEqual({});
+  await undone.locator(".hubble-toast-undo").click();
+  await expect(box(f, "CP", "Port")).toHaveValue("7790");
+  await expect(f.locator("#send")).toHaveText("Send 1 device to switcher");
+  await expect.poll(async () => (await inspect(request)).document.edits).toEqual({ CP: { port: 7790, enabled: true } });
+  await f.locator("#undo").click();
+  await expect(box(f, "CP", "Port")).toHaveValue("7788");
+  await expect.poll(async () => (await inspect(request)).document.edits).toEqual({});
+
+  // A device added here and deleted before it is sent goes at once, and comes back from the toast as typed.
+  await f.locator("#new-device").click();
+  await type(f, page, "HUBBLE", "Name", "SPARE");
+  await expect(f.locator("#delete")).toHaveText("Delete SPARE");
+  await f.locator("#delete").click();
+  await expect(box(f, "HUBBLE", "Name")).toHaveCount(0);
+  await f.locator(".hubble-toast").filter({ hasText: "Deleted SPARE" }).locator(".hubble-toast-undo").click();
+  await expect(box(f, "HUBBLE", "Name")).toHaveValue("SPARE");
+  await expect(state(f, "HUBBLE")).toHaveText("New · not sent");
+  await f.locator("#delete").click();
+  await expect(box(f, "HUBBLE", "Name")).toHaveCount(0);
   await expect.poll(async () => (await inspect(request)).document.edits).toEqual({});
 
   // A new device, sent; then deleted from the switcher.
