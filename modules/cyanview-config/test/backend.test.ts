@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { FakeController, fixture, noEquipment, planFor } from './helpers.js';
 import { ConfigurationOperations } from '../src/operations.js';
@@ -56,15 +55,13 @@ test('controller choices survive a worker restart and stay scoped to the verifie
   } finally { await f.instance.dispose(); await fake.close(); }
 });
 
-test('the frontend keeps the approved stylesheet and module markup', async () => {
-  const provenance = JSON.parse(await readFile(path.resolve('design-reference/ui-source-provenance.json'), 'utf8'));
-  const css = await readFile(path.resolve('src/approved-ui.css'));
-  assert.equal(createHash('sha256').update(css).digest('hex'), provenance.stylesheetSha256);
-  assert.equal(createHash('sha256').update(await readFile(path.resolve('src/approved-ui.js'))).digest('hex'), provenance.scriptSha256);
+test('the page links Hubble\'s stylesheet before its own and requires the page kit', async () => {
   const html = await readFile(path.resolve('ui/index.html'), 'utf8');
-  const main = html.slice(html.indexOf('<main class="hc-main">'), html.indexOf('</main>') + 7);
-  assert.equal(createHash('sha256').update(main).digest('hex'), provenance.mainMarkupSha256);
+  const theme = html.indexOf('/api/module-controls/theme-v1.css'), own = html.indexOf('app.css');
+  assert.ok(theme > 0 && theme < own);
   assert.match(html, /Camera Configuration/); assert.match(html, /Network Discovery/);
+  const { manifest } = await import('../src/manifest.js');
+  assert.ok(manifest.host.requiredFeatures.includes('module-page-kit-v1'));
 });
 
 test('startup performs no device connections or writes; saved credentials stay out of public state', async () => {

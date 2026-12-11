@@ -4,8 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { icons } from 'lucide-react';
 import { isProjectChanged, isStaleDraft, projectChangedMessage } from './save-conflict.js';
 import { mergePlans, planText, samePlan, type PlanConflict, type PlanValue } from './plan-merge.js';
-// approved-ui.css as approved, with its button and changed-cell rules standing aside for what Hubble draws (tools/adapt-ui.mjs).
-import './approved-ui-adapted.css';
+import './base.css';
 import './frame.css';
 import './workbook-controls.css';
 import './setup-guide.css';
