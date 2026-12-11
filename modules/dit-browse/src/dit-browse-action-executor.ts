@@ -166,7 +166,7 @@ function mapDitBrowseError(
   action: DitBrowseActionDefinition,
 ): AdapterActionResult {
   if (!(error instanceof DitBrowseCommandError)) {
-    return failure('dit_browse_protocol_error', 'DIT Browse command failed unexpectedly')
+    return failure('dit_browse_protocol_error', 'DIT Browse sent an answer Hubble could not read. Update DIT Browse or Hubble.')
   }
 
   switch (error.code) {
