@@ -451,12 +451,13 @@ export class AjaKumoClient implements SingleLevelRouterManagedClient {
   }
 
   #config(
-    params: Record<string, string>,
+    params: Readonly<{ action: string } & Record<string, string>>,
     signal: AbortSignal,
     timeoutMs?: number,
   ): Promise<unknown> {
+    // `action` comes first, as the KUMO's own web page and the Companion module send it.
     return this.#transport.request(
-      `/config?${new URLSearchParams({ configid: '0', ...params })}`,
+      `/config?${new URLSearchParams({ action: params.action, configid: '0', ...params })}`,
       signal,
       undefined,
       timeoutMs,

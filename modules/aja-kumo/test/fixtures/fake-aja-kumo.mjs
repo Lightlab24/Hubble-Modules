@@ -25,6 +25,8 @@ export class FakeAjaKumo {
     ]),
   )
   requests = []
+  /** Each request's raw target and headers, in arrival order. */
+  received = []
   replies = new Map()
   server
   sessions = new Map()
@@ -42,6 +44,7 @@ export class FakeAjaKumo {
     this.server = http.createServer((request, response) => {
       const url = new URL(request.url ?? '/', 'http://127.0.0.1')
       this.requests.push(url)
+      this.received.push({ target: request.url ?? '', headers: request.headers })
       const json = (value, status = 200) => {
         response.writeHead(status, { 'Content-Type': 'application/json' })
         response.end(JSON.stringify(value))

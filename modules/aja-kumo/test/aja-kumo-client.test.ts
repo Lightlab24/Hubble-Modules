@@ -262,6 +262,30 @@ describe('AJA KUMO transport and selected-driver manager', () => {
     expect(kumo.snapshot().routes).toContainEqual({ source: 3, destination: 1 })
     expect(kumo.snapshot().confirmedOperationSequence).toBe(1)
   })
+  it('sends requests shaped like the KUMO web page and Companion, action first', async () => {
+    const kumo = client()
+    await kumo.connect()
+    const [connect, firstGet] = server.received
+    expect(connect?.target).toBe('/config?action=connect&configid=0')
+    expect(firstGet?.target).toBe(
+      '/config?action=get&configid=0&paramid=eParamID_NumberOfSources',
+    )
+    for (const { headers } of server.received) {
+      expect(headers.accept).toBe('application/json, text/javascript, */*; q=0.01')
+      expect(headers['user-agent']).toBe('Hubble-AJA-KUMO')
+    }
+  })
+  it('names the refused step when the router answers with an HTTP error', async () => {
+    server.replies.set('connect:', { status: 406, value: {} })
+    const kumo = client()
+    await expect(kumo.connect()).rejects.toThrow(
+      'AJA KUMO rejected the connect request (HTTP 406)',
+    )
+    expect(kumo.snapshot()).toMatchObject({
+      phase: 'disconnected',
+      lastError: 'AJA KUMO rejected the connect request (HTTP 406)',
+    })
+  })
   it('authenticates with an encoded form and keeps the session cookie for reads, events, and writes', async () => {
     server.password = 'a&b=secret + ü'
     const kumo = client({ password: server.password })

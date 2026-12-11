@@ -1,7 +1,12 @@
 # AJA KUMO
 
-Official module `hubble-aja-kumo`, version **1.4.1**, using stable Hubble module API **1**.
+Official module `hubble-aja-kumo`, version **1.4.2**, using stable Hubble module API **1**.
 AJA KUMO HTTP, cookies, event polling and confirmed crosspoints.
+
+From version **1.4.2** each request to the router is shaped like the ones the KUMO's own web page and the Companion
+KUMO module send: `action` first in the query, an Accept that takes any reply type, and a User-Agent. A KUMO in use had
+refused every connect request with HTTP 406, so its router never appeared. An HTTP error now names the step the router
+refused, such as `AJA KUMO rejected the connect request (HTTP 406)`. Same Hubble needs as 1.4.0.
 
 From version **1.4.0** a new router action column starts collapsed to **SRC / DST**, **Action** and **Enabled**, in
 that order, and starts with them when expanded. Columns already in a workspace keep their own layout. That needs a
