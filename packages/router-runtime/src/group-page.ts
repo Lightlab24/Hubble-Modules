@@ -7,6 +7,8 @@ export const GroupEditSchema = z.discriminatedUnion("operation", [
     contextId: z.uuid(),
     id: z.uuid(),
     name: z.string().max(256),
+    /** Where the group goes, for putting a deleted group back in its place. The end when absent. */
+    index: z.number().int().min(0).optional(),
   }),
   z.strictObject({
     operation: z.literal("rename"),
@@ -66,11 +68,18 @@ export async function editRouterGroups(
     input.contextId,
     (settings) => {
       switch (input.operation) {
-        case "add":
-          return {
-            ...settings,
-            groups: [...settings.groups, { id: input.id, name: input.name }],
-          };
+        case "add": {
+          // Undo of a delete that another window already undid: the group is back, once.
+          if (settings.groups.some((item) => item.id === input.id))
+            return settings;
+          const groups = [...settings.groups];
+          groups.splice(
+            Math.min(input.index ?? groups.length, groups.length),
+            0,
+            { id: input.id, name: input.name },
+          );
+          return { ...settings, groups };
+        }
         case "rename":
           if (!settings.groups.some((item) => item.id === input.id))
             throw new Error("Routing group no longer exists");

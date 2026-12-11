@@ -127,3 +127,46 @@ it("removes a row immediately and restores it on rejection while keeping another
     { id: b, name: "Truck" },
   ]);
 });
+
+it("puts a deleted group back where it was, at once, for Undo", async () => {
+  const [a, b, c] = [randomUUID(), randomUUID(), randomUUID()];
+  const initial = {
+      ...page(),
+      groups: [
+        { id: a, name: "A" },
+        { id: b, name: "B" },
+        { id: c, name: "C" },
+      ],
+    },
+    removed = deferred<GroupPage>(),
+    restored = deferred<GroupPage>();
+  const save = vi
+    .fn()
+    .mockReturnValueOnce(removed.promise)
+    .mockReturnValueOnce(restored.promise);
+  const queue = new GroupEditQueue(initial, save, vi.fn(), vi.fn()),
+    contextId = initial.contextId!;
+  const remove = queue.edit({ operation: "delete", contextId, id: b });
+  expect(queue.snapshot.groups.map(({ name }) => name)).toEqual(["A", "C"]);
+  // Undo before the delete has been saved: the group is back in the middle straight away.
+  const undo = queue.edit({
+    operation: "add",
+    contextId,
+    id: b,
+    name: "B",
+    index: 1,
+  });
+  expect(queue.snapshot.groups.map(({ name }) => name)).toEqual(["A", "B", "C"]);
+  removed.resolve({ ...initial, groups: [initial.groups[0]!, initial.groups[2]!] });
+  await remove;
+  expect(save).toHaveBeenLastCalledWith({
+    operation: "add",
+    contextId,
+    id: b,
+    name: "B",
+    index: 1,
+  });
+  restored.resolve(initial);
+  await undo;
+  expect(queue.snapshot.groups.map(({ id }) => id)).toEqual([a, b, c]);
+});

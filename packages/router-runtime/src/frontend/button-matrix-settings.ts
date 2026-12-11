@@ -130,6 +130,31 @@ export class ButtonMatrixSettingsModel {
     return queue.edit({ operation: "rename", contextId, id, name });
   }
 
+  /** Undo of deleteGroup: the same group, with its identity and name, where it was. */
+  restoreGroup(
+    contextId: string,
+    group: { readonly id: string; readonly name: string },
+    index: number,
+  ): void {
+    const queue = this.queues.get(contextId);
+    const groups = this.pages.get(contextId)?.groups ?? [];
+    if (
+      !queue ||
+      groups.some(({ id }) => id === group.id) ||
+      groups.length >= MAX_ROUTING_GROUPS
+    )
+      return;
+    void queue
+      .edit({
+        operation: "add",
+        contextId,
+        id: group.id,
+        name: group.name,
+        index,
+      })
+      .catch(() => {});
+  }
+
   deleteGroup(contextId: string, id: string): void {
     void this.queues
       .get(contextId)
