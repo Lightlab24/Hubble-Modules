@@ -159,6 +159,7 @@ const GenericHttpConnectionObjectSchema = z.strictObject({
   name: ConnectionNameSchema,
   enabled: z.boolean(),
   baseUrl: GenericHttpBaseUrlSchema,
+  // No longer a setting: nothing ever read it. Kept so connections saved with it still open.
   targetScope: GenericHttpTargetScopeSchema.default('loopback'),
   proxyAddress: GenericHttpProxyAddressSchema.default(GENERIC_HTTP_DEFAULT_PROXY_ADDRESS),
   rejectUnauthorized: z.boolean().default(GENERIC_HTTP_DEFAULT_REJECT_UNAUTHORIZED),

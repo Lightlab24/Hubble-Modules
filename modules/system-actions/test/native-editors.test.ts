@@ -109,7 +109,7 @@ it("surfaces inaccessible or truncated native menus without executing them or su
       query("menu-commands", { applicationBundleId: "com.example.running" }),
       { signal },
     ),
-  ).rejects.toThrow("limit");
+  ).rejects.toThrow("too many menu commands to list");
   const denied = systemDiscovery(
     createModuleHostServices(async () => ({
       ...response(),
@@ -122,7 +122,9 @@ it("surfaces inaccessible or truncated native menus without executing them or su
       query("menu-commands", { applicationBundleId: "com.example.running" }),
       { signal },
     ),
-  ).rejects.toThrow("Permission");
+  ).rejects.toThrow(
+    "Hubble needs Accessibility permission on the service Mac. Allow it in System Settings, then open this list again.",
+  );
 });
 it("maps all Matrix actions into the same validated public executor and keeps unused sources out of the request", async () => {
   const request = vi.fn(async () => ({
@@ -242,4 +244,106 @@ it("publishes friendly labels without replacing saved sources or pretending nati
   );
   expect(invalid.appearance?.cells).toEqual({});
   expect(ModuleFeedbackSchema.safeParse(invalid).success).toBe(true);
+});
+
+it("searches the list it already has, and says what to do first when no application is chosen", async () => {
+  const request = vi.fn(async () => response());
+  const discover = systemDiscovery(createModuleHostServices(request));
+  for (const search of ["", "r", "ru", "run"])
+    expect(
+      (await discover({ ...query("applications"), search }, { signal })).choices,
+    ).toHaveLength(1);
+  expect(
+    (await discover({ ...query("applications"), search: "zzz" }, { signal }))
+      .choices,
+  ).toEqual([]);
+  // Five searches, one read of the service Mac.
+  expect(request).toHaveBeenCalledTimes(1);
+  await expect(discover(query("menu-commands"), { signal })).rejects.toThrow(
+    "Choose an application first.",
+  );
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("answers a row at once from what it knows, then says on the lane what the service Mac lacks", async () => {
+  let answer: () => void = () => {};
+  let reply: Record<string, unknown> = response();
+  const request = vi.fn(
+    () =>
+      new Promise<Record<string, unknown>>((resolve) => {
+        answer = () => resolve(reply);
+      }),
+  );
+  const published: ReturnType<typeof ModuleFeedbackSchema.parse>[] = [];
+  const context: ModuleContext = {
+    instanceId: "fixture",
+    hostFeatures: ["module-matrix-summary-v1"],
+    scope: {
+      kind: "host",
+      workspaceId: "11111111-1111-4111-8111-111111111111",
+      capabilityId: "system-actions",
+    },
+    settings: {},
+    services: createModuleHostServices(request as never),
+    log() {},
+    publishState() {},
+    publishFeedback: (value) =>
+      void published.push(ModuleFeedbackSchema.parse(value)),
+  };
+  const instance = module.createInstance(context);
+  await instance.start();
+  const column = "33333333-3333-4333-8333-333333333333";
+  const row = (actionId: string, values: Record<string, unknown>) => ({
+    id: "matrix",
+    fields: { actionId, actionColumnId: column, values } as never,
+  });
+  const subscriptions = [
+    row(`column-${column}`, {}),
+    row("shortcut", { actionType: "send-shortcut", key: "KeyK", modifiers: "command+shift" }),
+    row("front", { actionType: "activate-application", applicationBundleId: "com.example.running" }),
+    row("gone", { actionType: "activate-application", applicationBundleId: "com.example.gone" }),
+  ];
+  const lane = () =>
+    published.filter((item) => item.fields?.actionId === `column-${column}`).at(-1)
+      ?.appearance?.lane;
+  try {
+    const pending = instance.subscribeFeedback?.(subscriptions, { signal });
+    // Before the service Mac has answered: the labels that need no list are already there.
+    expect(published).toHaveLength(4);
+    expect(
+      published.find((item) => item.fields?.actionId === "shortcut")?.appearance?.cells,
+    ).toEqual({
+      key: { label: "K", color: null },
+      modifiers: { label: "Cmd + Shift", color: null },
+    });
+    expect(lane()).toBeNull();
+    answer();
+    await pending;
+    // The list arrived: the app has its name, and the lane counts the one that is not there.
+    expect(published).toHaveLength(8);
+    expect(
+      published.filter((item) => item.fields?.actionId === "front").at(-1)?.appearance?.cells,
+    ).toEqual({ applicationBundleId: { label: "Running app", color: null } });
+    expect(lane()).toEqual({ warning: "1 app not found on this Mac" });
+    // Within 30 seconds the same rows are answered once, with no new read.
+    await instance.subscribeFeedback?.(subscriptions, { signal });
+    expect(published).toHaveLength(12);
+    expect(request).toHaveBeenCalledTimes(1);
+  } finally {
+    await instance.dispose();
+  }
+
+  // No Accessibility permission: the lane says so.
+  reply = { ...response(), available: false, permissionGranted: false };
+  const denied = module.createInstance(context);
+  await denied.start();
+  try {
+    const pending = denied.subscribeFeedback?.(subscriptions, { signal });
+    await Promise.resolve();
+    answer();
+    await pending;
+    expect(lane()).toEqual({ attention: "Accessibility permission needed" });
+  } finally {
+    await denied.dispose();
+  }
 });

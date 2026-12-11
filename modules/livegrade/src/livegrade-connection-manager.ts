@@ -116,6 +116,8 @@ interface ManagedEntry {
 export class LiveGradeConnectionManager implements LiveGradeConnectionManagerContract {
   readonly #entries = new Map<string, ManagedEntry>();
   readonly #listeners = new Set<LiveGradeConnectionManagerListener>();
+  /** What the listeners were last told, to tell them again only when it changes. */
+  #emitted = "";
   readonly #createClient: LiveGradeManagedClientFactory;
   readonly #pollIntervalMs: number;
 
@@ -307,6 +309,7 @@ export class LiveGradeConnectionManager implements LiveGradeConnectionManagerCon
     for (const [connectionId, entry] of this.#entries)
       this.removeEntry(connectionId, entry);
     this.#listeners.clear();
+    this.#emitted = "";
   }
 
   private requireCurrentEntry(entry: ManagedEntry): void {
@@ -449,9 +452,17 @@ export class LiveGradeConnectionManager implements LiveGradeConnectionManagerCon
     application.errorCode = mapped.code;
   }
 
+  /**
+   * Tells the listeners only when something changed. Every application is probed every few
+   * seconds and each probe ends here; an unchanged one would otherwise send the whole
+   * catalog again and make every subscribed row be worked out again.
+   */
   private emit(): void {
     if (this.#listeners.size === 0) return;
     const snapshots = this.snapshots();
+    const next = JSON.stringify(snapshots);
+    if (next === this.#emitted) return;
+    this.#emitted = next;
     for (const listener of this.#listeners) {
       try {
         listener(snapshots);

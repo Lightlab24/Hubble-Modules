@@ -46,7 +46,7 @@ export function prepareRequest(input: HttpRequestsInput): PreparedRequest {
   if (input.method === 'POST' || input.method === 'PUT' || input.method === 'PATCH') {
     const parsedContentType = GenericHttpContentTypeSchema.safeParse(input.contenttype)
     if (!parsedContentType.success) {
-      throw clientError('generic_http_invalid_target')
+      throw clientError('generic_http_invalid_target', { cell: 'content-type' })
     }
     const contenttype = parsedContentType.data
     setHeader(headers, 'Content-Type', contenttype)
@@ -134,10 +134,10 @@ export function validateProxyAddress(proxyAddress: string): void {
   try {
     proxy = new URL(proxyAddress)
   } catch {
-    throw clientError('generic_http_invalid_target')
+    throw clientError('generic_http_invalid_target', { cell: 'proxy' })
   }
   if ((proxy.protocol !== 'http:' && proxy.protocol !== 'https:') || proxy.hostname === '') {
-    throw clientError('generic_http_invalid_target')
+    throw clientError('generic_http_invalid_target', { cell: 'proxy' })
   }
 }
 
@@ -147,10 +147,10 @@ export function parseHeaders(source: string): Headers {
   try {
     parsed = JSON.parse(source) as unknown
   } catch {
-    throw clientError('generic_http_invalid_target')
+    throw clientError('generic_http_invalid_target', { cell: 'headers' })
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw clientError('generic_http_invalid_target')
+    throw clientError('generic_http_invalid_target', { cell: 'headers' })
   }
   return parsed as Headers
 }

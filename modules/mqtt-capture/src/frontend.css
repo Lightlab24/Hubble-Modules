@@ -1,49 +1,74 @@
-/* A read-only transcript preview, with no spreadsheet editing surface. */
+/* A read-only transcript preview, with no spreadsheet editing surface. Colours, sizes and
+   spacing are Hubble's, by name, from the stylesheet the page links before this one. */
 :root {
   color-scheme: dark;
-  font:
-    13px -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    sans-serif;
-  background: #111;
-  color: #e5e5e5;
+  font: var(--hubble-text-size, 13px)
+    var(
+      --hubble-font,
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      sans-serif
+    );
+  background: var(--hubble-lane, #0e0f10);
+  color: var(--hubble-text, #dedede);
 }
 body {
   margin: 0;
 }
-#empty {
-  color: #a3a3a3;
-  padding: 16px;
+#empty,
+#problem {
+  margin: 0;
+  padding: var(--hubble-space-6, 16px);
 }
+#empty {
+  color: var(--hubble-text-secondary, #b2b2b2);
+}
+#problem p {
+  margin: 0 0 var(--hubble-space-4, 8px);
+  color: var(--hubble-failure, #e88c86);
+}
+[hidden] {
+  display: none !important;
+}
+/* Hubble's stylesheet makes a page's text unselectable, as chrome is. These are messages to
+   read and copy character by character, so the list is selectable again. */
 ol {
   list-style: none;
   margin: 0;
   padding: 0;
+  -webkit-user-select: text;
+  user-select: text;
 }
+/* One soft line between messages. No stripe by position: new messages go in at the top, so
+   a position stripe would change every row's fill each time one arrives. */
 li {
-  padding: 12px 16px;
-  border-bottom: 1px solid #303030;
+  padding: var(--hubble-space-5, 12px) var(--hubble-space-6, 16px);
 }
-li:nth-child(even) {
-  background: #171717;
+li + li {
+  border-top: 1px solid var(--hubble-line-soft, #171819);
 }
 .metadata {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 20px;
-  color: #a3a3a3;
-  font-size: 11px;
-  margin-bottom: 6px;
+  gap: var(--hubble-space-4, 8px) var(--hubble-space-6, 16px);
+  color: var(--hubble-text-secondary, #b2b2b2);
+  font-size: var(--hubble-text-size-small, 11px);
+  margin-bottom: var(--hubble-space-3, 6px);
+}
+code,
+pre {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 12px;
 }
 .topic {
   display: block;
-  color: #8bc8e8;
+  color: var(--hubble-text-strong, #f4f4f4);
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 pre {
-  margin: 6px 0 0;
-  font-size: 12px;
+  margin: var(--hubble-space-3, 6px) 0 0;
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

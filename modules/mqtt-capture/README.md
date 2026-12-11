@@ -38,6 +38,8 @@ Click **Clear transcript** after stopping to empty the current transcript, previ
 and counters. Copy/Export are disabled until another capture exists. The cleared
 transcript stays empty after restart; older capture files are preserved. If local
 storage cannot be cleared, the transcript stays available and clearing can be retried.
+**Restore cleared transcript** puts the cleared transcript back, in its file too,
+until a new capture starts or the module restarts.
 
 ## Local data and workspace transfer
 

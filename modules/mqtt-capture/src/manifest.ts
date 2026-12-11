@@ -11,6 +11,9 @@ export default defineModuleManifest({
       "module-page-controls-v1",
       "module-runtime-directory-v1",
       "module-custom-pages-v1",
+      "module-theme-v1",
+      "module-theme-design-v1",
+      "module-buttons-v1",
     ],
   },
   capabilities: ["service.page.capture"],
@@ -77,6 +80,14 @@ export default defineModuleManifest({
               inputFields: ["note"],
               enabledWhen: "canStop",
             },
+          ],
+        },
+        {
+          type: "controls",
+          id: "transcriptControls",
+          label: "Transcript",
+          fields: [],
+          commands: [
             {
               id: "copy",
               label: "Copy transcript",
@@ -97,6 +108,13 @@ export default defineModuleManifest({
               kind: "command",
               inputFields: [],
               enabledWhen: "canClear",
+            },
+            {
+              id: "restore",
+              label: "Restore cleared transcript",
+              kind: "command",
+              inputFields: [],
+              enabledWhen: "canRestore",
             },
           ],
         },

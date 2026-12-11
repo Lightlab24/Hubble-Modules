@@ -360,7 +360,10 @@ describe('HttpRequestsClient', () => {
   it('treats every received DELETE status as success', async () => {
     const client = new HttpRequestsClient({ requestRunner: responseRunner(503, false) })
 
-    await expect(client.request(input('DELETE', { body: '{}' }))).resolves.toBeUndefined()
+    await expect(client.request(input('DELETE', { body: '{}' }))).resolves.toEqual({
+      statusCode: 503,
+      ok: false,
+    })
   })
 
   it.each([
@@ -462,8 +465,8 @@ describe('HttpRequestsClient', () => {
     ).rejects.toMatchObject({ code: 'generic_http_capacity_exceeded' })
 
     controlled.resolveAll()
-    await expect(first).resolves.toBeUndefined()
-    await expect(second).resolves.toBeUndefined()
+    await expect(first).resolves.toEqual({ statusCode: 204, ok: true })
+    await expect(second).resolves.toEqual({ statusCode: 204, ok: true })
   })
 
   it('holds capacity until the underlying Got operation settles after abort', async () => {
@@ -491,7 +494,7 @@ describe('HttpRequestsClient', () => {
       expect(controlled.runner).toHaveBeenCalledTimes(2)
     })
     controlled.resolveAll()
-    await expect(next).resolves.toBeUndefined()
+    await expect(next).resolves.toEqual({ statusCode: 204, ok: true })
   })
 
   it('stops idempotently, aborts active work, and rejects future requests', async () => {
@@ -521,7 +524,7 @@ describe('HttpRequestsClient', () => {
     await expect(
       client.request(input('GET', { signal: controller.signal })),
     ).rejects.toMatchObject({ code: 'aborted' })
-    await expect(client.request(input('GET'))).resolves.toBeUndefined()
+    await expect(client.request(input('GET'))).resolves.toMatchObject({ ok: true })
     expect(requestRunner).toHaveBeenCalledOnce()
   })
 })

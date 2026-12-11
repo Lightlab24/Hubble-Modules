@@ -39,7 +39,7 @@ export const matrix = ModuleMatrixSchema.parse({
     {
       fill: "copy",
       id: "requestTarget",
-      label: "Request target",
+      label: "Request Target",
       type: "text",
       default: "",
       formula: true,
@@ -48,7 +48,7 @@ export const matrix = ModuleMatrixSchema.parse({
     {
       fill: "copy",
       id: "header",
-      label: "Headers",
+      label: "Headers (JSON)",
       type: "text",
       default: "",
       formula: true,
@@ -67,7 +67,7 @@ export const matrix = ModuleMatrixSchema.parse({
     {
       fill: "copy",
       id: "contenttype",
-      label: "Content type",
+      label: "Content Type",
       type: "choice",
       default: "application/json",
       formula: true,
@@ -92,11 +92,11 @@ export function matrixRequest(fields: ModuleValues): {
 } {
   const values = fields.values;
   if (!values || typeof values !== "object" || Array.isArray(values))
-    throw new Error("HTTP Matrix values are unavailable");
+    throw new Error("This row cannot be read. Check its Method and Request Target.");
   const value = values as ModuleValues;
   const method = String(value.actionType);
   if (!methods.some((item) => item === method))
-    throw new Error("Choose a supported HTTP method");
+    throw new Error("Choose GET, POST, PUT, PATCH or DELETE in the Method cell.");
   return {
     id: `generic-http.${method}`,
     fields: {

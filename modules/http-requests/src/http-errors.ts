@@ -3,9 +3,21 @@ import { type ActiveAbortReason, type HttpRequestsClientErrorCode } from './http
 export class HttpRequestsClientError extends Error {
   override readonly name = 'HttpRequestsClientError'
 
-  constructor(readonly code: HttpRequestsClientErrorCode) {
+  /**
+   * `detail` narrows a code the operator would otherwise read as one thing: which cell an
+   * invalid request came from, or the status an endpoint answered with.
+   */
+  constructor(
+    readonly code: HttpRequestsClientErrorCode,
+    readonly detail: HttpRequestsClientErrorDetail = {},
+  ) {
     super(ERROR_MESSAGES[code])
   }
+}
+
+export interface HttpRequestsClientErrorDetail {
+  readonly cell?: 'headers' | 'content-type' | 'proxy'
+  readonly statusCode?: number
 }
 
 export const ERROR_MESSAGES = Object.freeze({
@@ -91,6 +103,9 @@ export function errorName(error: unknown): string {
   return typeof error.name === 'string' ? error.name : ''
 }
 
-export function clientError(code: HttpRequestsClientErrorCode): HttpRequestsClientError {
-  return new HttpRequestsClientError(code)
+export function clientError(
+  code: HttpRequestsClientErrorCode,
+  detail: HttpRequestsClientErrorDetail = {},
+): HttpRequestsClientError {
+  return new HttpRequestsClientError(code, detail)
 }
