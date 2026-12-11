@@ -100,11 +100,17 @@ const cell = (value: string, kind = "") => {
   if (kind) td.setAttribute("data-hubble-table-cell", kind);
   return td;
 };
-/** A tally lamp: the cell's colour is the switcher's own data, so the page draws it. */
+/**
+ * A tally lamp: Hubble's table cell, with a fill inside it in the colour the switcher sends. Only
+ * the fill is the page's own: the cell's height, room and text stay Hubble's.
+ */
 const lampCell = () => {
   const td = document.createElement("td");
   td.className = "lamp";
-  td.setAttribute("data-hubble-own", "A tally lamp: the fill is the colour the switcher sends");
+  const fill = document.createElement("span");
+  fill.className = "lamp-fill";
+  fill.setAttribute("data-hubble-own", "A tally lamp: the fill is the colour the switcher sends");
+  td.append(fill);
   return td;
 };
 const head = (labels: readonly (readonly [string, string, number?])[]) => {
@@ -221,9 +227,14 @@ try {
     for (let lamp = 0; lamp < lampCount; lamp++) {
       const value = item.lamps[lamp] ?? 0;
       const target = cells[3 + lamp]!;
+      const fill = target.firstElementChild as HTMLElement;
       // A stale address is unknown, never Off.
-      setText(target, !item.fresh ? "Unknown" : five ? (WORDS[value] ?? "Off") : value ? "On" : "Off");
-      target.dataset.tally = !item.fresh ? "unknown" : five ? (COLOURS[value] ?? "off") : value ? TALLY_31[lamp]! : "off";
+      setText(fill, !item.fresh ? "Unknown" : five ? (WORDS[value] ?? "Off") : value ? "On" : "Off");
+      const tally = !item.fresh ? "unknown" : five ? (COLOURS[value] ?? "off") : value ? TALLY_31[lamp]! : "off";
+      if (fill.dataset.tally !== tally) fill.dataset.tally = tally;
+      // A lamp that is not lit is quieter, in the table's own secondary text.
+      if (tally === "off" || tally === "unknown") target.setAttribute("data-hubble-table-cell", "secondary");
+      else target.removeAttribute("data-hubble-table-cell");
     }
     setText(cells[3 + lampCount]!, item.sender);
   };

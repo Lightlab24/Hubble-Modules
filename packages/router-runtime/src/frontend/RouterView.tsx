@@ -1,4 +1,4 @@
-import { Trash2 } from "lucide-react";
+import { Minus, Plus, Trash2 } from "lucide-react";
 import {
   createContext,
   useCallback,
@@ -59,6 +59,14 @@ import {
 import "./router.css";
 import type { SalvoModel } from "./salvo-client.js";
 import { SalvosWorkspace } from "./SalvosView.js";
+import {
+  MAXIMUM_ROUTER_ZOOM,
+  MINIMUM_ROUTER_ZOOM,
+  DEFAULT_ROUTER_ZOOM,
+  routerZoom,
+  stepRouterZoom,
+  type RouterZoom,
+} from "./router-zoom.js";
 import type { NamesModel } from "./names-client.js";
 import { NamesWorkspace } from "./NamesView.js";
 
@@ -75,9 +83,6 @@ const SHEET_STAGING_REFUSALS: Partial<
 export const ROUTER_PAGE_SIZE = MAX_ROUTER_PAGE_ENTRIES;
 const ROUTER_FILTER_REFRESH_DELAY_MS = 50;
 export const ROUTER_SEARCH_DELAY_MS = 50;
-/** The height Hubble draws a list row at (the page kit's list). */
-export const ROUTER_SOURCE_ROW_HEIGHT = 30;
-export const ROUTER_DESTINATION_ROW_HEIGHT = 30;
 export const ROUTER_LIST_OVERSCAN = 6;
 
 /** How routes show. "routes" is the Spreadsheet; saved preferences keep that name. */
@@ -149,6 +154,10 @@ export interface RouterViewProps {
   readonly fixedTab?: RouterPageTab | null;
   /** Buttons about the whole page, placed last in the header. */
   readonly headerActions?: React.ReactNode;
+  /** The Router zoom this page opens at, in percent (the saved preference). */
+  readonly initialZoom?: number;
+  /** Called when the operator zooms the Router: the whole page saves it, a part's window doesn't. */
+  readonly onZoomChange?: (zoom: RouterZoom) => void;
 }
 
 interface RouterListModel<T> {
@@ -198,8 +207,16 @@ export function RouterView({
   onTabChange,
   fixedTab = null,
   headerActions = null,
+  initialZoom = DEFAULT_ROUTER_ZOOM,
+  onZoomChange,
 }: RouterViewProps): React.JSX.Element {
   const [pageView, setPageView] = useState<RouterPageView>(initialPageView);
+  const [zoom, setZoom] = useState<RouterZoom>(() => routerZoom(initialZoom));
+  const changeZoom = (next: RouterZoom): void => {
+    if (next === zoom) return;
+    setZoom(next);
+    onZoomChange?.(next);
+  };
   const [chosenTab, setChosenTab] = useState<RouterPageTab>(initialTab);
   const wantedTab = fixedTab ?? chosenTab;
   const tab: RouterPageTab =
@@ -275,6 +292,7 @@ export function RouterView({
       className="router-view"
       aria-label="Router"
       aria-labelledby="hubble-router-tab"
+      style={{ "--router-zoom": String(zoom / 100) } as React.CSSProperties}
     >
       <header data-hubble-page-header>
         <div data-hubble-page-header-words>
@@ -352,6 +370,51 @@ export function RouterView({
             </span>
           ) : null}
           <RouterPhaseStatus state={state} status={router.status} />
+        </span>
+
+        {/* The routing below zooms on its own, so one router page can show more routes.
+            Cmd +, Cmd − and Cmd 0 are Hubble's and zoom every window together. */}
+        <span data-hubble-group role="group" aria-label="Router zoom">
+          <button
+            type="button"
+            data-hubble-button="quiet"
+            data-hubble-key="router-zoom-out"
+            aria-label="Zoom out of Router"
+            data-hubble-tip={
+              zoom <= MINIMUM_ROUTER_ZOOM
+                ? `${MINIMUM_ROUTER_ZOOM}% is the smallest Router zoom`
+                : "Zoom out"
+            }
+            disabled={zoom <= MINIMUM_ROUTER_ZOOM}
+            onClick={() => changeZoom(stepRouterZoom(zoom, "decrease"))}
+          >
+            <Minus aria-hidden="true" size={14} strokeWidth={1.8} />
+          </button>
+          <button
+            type="button"
+            data-hubble-button="quiet"
+            data-hubble-key="router-zoom-reset"
+            aria-label={`Reset Router zoom to 100%, now ${zoom}%`}
+            data-hubble-tip="Reset zoom to 100%"
+            onClick={() => changeZoom(DEFAULT_ROUTER_ZOOM)}
+          >
+            {zoom}%
+          </button>
+          <button
+            type="button"
+            data-hubble-button="quiet"
+            data-hubble-key="router-zoom-in"
+            aria-label="Zoom in to Router"
+            data-hubble-tip={
+              zoom >= MAXIMUM_ROUTER_ZOOM
+                ? `${MAXIMUM_ROUTER_ZOOM}% is the largest Router zoom`
+                : "Zoom in"
+            }
+            disabled={zoom >= MAXIMUM_ROUTER_ZOOM}
+            onClick={() => changeZoom(stepRouterZoom(zoom, "increase"))}
+          >
+            <Plus aria-hidden="true" size={14} strokeWidth={1.8} />
+          </button>
         </span>
 
         <span data-hubble-page-header-actions>
@@ -1462,7 +1525,6 @@ function RouterWorkspace({
                     )}
                   />
                 )}
-                rowHeight={ROUTER_SOURCE_ROW_HEIGHT}
                 selectedAddress={state.selection.source}
                 totalCount={sourceVirtualTotal}
               />
@@ -1595,7 +1657,6 @@ function RouterWorkspace({
                     visibleLevels={visibleLevels}
                   />
                 )}
-                rowHeight={ROUTER_DESTINATION_ROW_HEIGHT}
                 selectedAddress={state.selection.destination}
                 totalCount={destinationVirtualTotal}
                 onToggleAddress={activateDestination}
@@ -2822,7 +2883,8 @@ function RouterActionBar({
           data-busy-verb="Taking"
           aria-busy={taking ? "true" : undefined}
           data-hubble-count={counts.mappings > 0 ? counts.mappings : undefined}
-          aria-label={`Take ${String(counts.mappings)} ${routesWord}`}
+          // Busy says the verb in the name too: a screen reader hears that the take is under way.
+          aria-label={`${taking ? "Taking" : "Take"} ${String(counts.mappings)} ${routesWord}`}
           data-hubble-tip={
             takeReady || taking
               ? undefined

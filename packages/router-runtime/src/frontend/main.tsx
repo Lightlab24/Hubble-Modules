@@ -33,6 +33,7 @@ function RouterPage({
   initialAutomaticTake,
   initialTab,
   initialView,
+  initialZoom,
   part,
   salvosAvailable,
   namesAvailable,
@@ -43,6 +44,8 @@ function RouterPage({
   initialAutomaticTake: boolean;
   initialTab: RouterPageTab;
   initialView: RouterPageView;
+  /** The saved Router zoom, in percent. */
+  initialZoom: number;
   /**
    * In a window the sidebar opened for Patch, Spreadsheet or Salvos: that part alone, and
    * nothing about it saved.
@@ -96,6 +99,19 @@ function RouterPage({
         .then(() => bridge.call("set-view", view))
         .catch((error) =>
           failed(`Router page view wasn't saved: ${failureReason(error)}`),
+        );
+    },
+    [bridge],
+  );
+  // Zoom is how the page looks, not what it does: a failed save keeps the zoom shown and says
+  // it won't be remembered. Saves go in order, so the last choice is the one kept.
+  const zoomSaves = useRef<Promise<unknown>>(Promise.resolve());
+  const saveZoom = useCallback(
+    (zoom: number) => {
+      zoomSaves.current = zoomSaves.current
+        .then(() => bridge.call("set-zoom", zoom))
+        .catch((error) =>
+          failed(`Router page zoom wasn't saved: ${failureReason(error)}`),
         );
     },
     [bridge],
@@ -167,8 +183,13 @@ function RouterPage({
         initialPageView={
           part === "patch" || part === "routes" ? part : initialView
         }
+        initialZoom={initialZoom}
         {...(part === null
-          ? { onPageViewChange: saveView, onTabChange: saveTab }
+          ? {
+              onPageViewChange: saveView,
+              onTabChange: saveTab,
+              onZoomChange: saveZoom,
+            }
           : {})}
         showViewTabs={part === null || part === "salvos"}
         salvos={salvos}
@@ -261,6 +282,7 @@ async function start(moduleVersion: string) {
   }
   const settings = (await bridge.call("settings")) as unknown as {
     connection: ConnectionView;
+    zoom?: number;
     automaticTake?: boolean;
     view?: RouterPageView;
     tab?: RouterPageTab;
@@ -284,6 +306,7 @@ async function start(moduleVersion: string) {
       initialAutomaticTake={settings.automaticTake === true}
       initialView={settings.view ?? "patch"}
       initialTab={settings.tab ?? "routes"}
+      initialZoom={settings.zoom ?? 100}
       part={part}
       salvosAvailable={settings.salvos === true}
       namesAvailable={settings.names === true}

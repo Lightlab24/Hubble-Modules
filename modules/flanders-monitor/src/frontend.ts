@@ -212,12 +212,14 @@ try {
   // Nothing on the page works without the list. The failed state says what happened and offers the way back;
   // the header and the footer say the same in their own words.
   el("loading").hidden = true;
+  el("work-area").append(el<HTMLTemplateElement>("failed-state").content.cloneNode(true));
   el("failed-text").textContent = `${error instanceof Error ? error.message : String(error)} Nothing was changed.`;
-  el("failed").hidden = false;
   el("fleet-status").textContent = "Not connected";
   tone(el("fleet-status"), "failure");
   el("save-status").textContent = "Not connected";
   el<HTMLButtonElement>("loading-retry").addEventListener("click", () => location.reload());
+  // The one thing that can help: a keyboard or a screen reader starts there, not on the disabled toolbar.
+  el<HTMLButtonElement>("loading-retry").focus();
   // Nothing in the toolbar can work without the list: each button stays where it is and says why.
   for (const id of ["add-monitor", "check-apps"]) {
     el<HTMLButtonElement>(id).disabled = true;

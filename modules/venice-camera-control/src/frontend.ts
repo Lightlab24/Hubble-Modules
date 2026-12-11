@@ -105,8 +105,10 @@ try {
         if(presetsOpen)presets.show();
       } catch(error){
         // Says why, and offers the one thing that can help.
-        el('preset-loading').hidden=true;el('preset-failed-reason').textContent=error instanceof Error&&error.message?error.message:'The presets did not answer.';el('preset-failed').hidden=false;
-        el('preset-retry').addEventListener('click',()=>{el('preset-failed').hidden=true;el('preset-loading').hidden=false;void loadPresets();},{once:true});
+        // The failed state is in the presets area only while it says something (see ui/index.html).
+        el('preset-loading').hidden=true;el('preset-area').append(el<HTMLTemplateElement>('preset-failed-state').content.cloneNode(true));
+        el('preset-failed-reason').textContent=error instanceof Error&&error.message?error.message:'The presets did not answer.';
+        el('preset-retry').addEventListener('click',()=>{el('preset-failed').remove();el('preset-loading').hidden=false;void loadPresets();},{once:true});
         presetsLoading=undefined;
       }
     })();
@@ -531,8 +533,8 @@ try {
   else {
     // The page never started: say why, and offer the one thing that can help. Loading the page again starts it afresh.
     el('fleet-status').textContent='Workspace unavailable';el('fleet-status').removeAttribute('data-busy');setTone(el('fleet-status'),'failure');
+    el('camera-area').append(el<HTMLTemplateElement>('start-failed-state').content.cloneNode(true));
     el('start-failed-reason').textContent=error instanceof Error&&error.message?error.message:'Camera Control could not start.';
-    el('start-failed').hidden=false;
     const retry=el<HTMLButtonElement>('start-retry');
     retry.addEventListener('click',()=>{retry.disabled=true;retry.setAttribute('aria-busy','true');location.reload();},{once:true});
     retry.focus();

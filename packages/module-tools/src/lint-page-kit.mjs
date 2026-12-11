@@ -162,6 +162,19 @@ function stylesheetsOf(file, text) {
 const FOCUSABLE = /^(?:button|a|input|select|textarea|summary)$/iu;
 
 /**
+ * A class of Hubble's own, named by a page: `.hubble-spreadsheet-workbook-tools`. No contract
+ * publishes these names, so a rename or a restyle in Hubble changes or breaks the page without
+ * notice. `hubble-copyable` is the one a page is told to use.
+ */
+const HUBBLE_CLASS = /\.(hubble-(?!copyable(?![\w-]))[a-z0-9]+(?:-[a-z0-9]+)*)/gu;
+/** A string in code that selects one of Hubble's classes: `".hubble-spreadsheet-cell-editor"`. */
+const HUBBLE_CLASS_IN_CODE =
+  /(["'`])(?:(?!\1)[^\n])*?\.(hubble-(?!copyable(?![\w-]))[a-z0-9]+(?:-[a-z0-9]+)*)|classList\.(?:add|remove|toggle|contains|replace)\(\s*["'`](hubble-(?!copyable(?![\w-]))[a-z0-9-]+)|getElementsByClassName\(\s*["'`](hubble-(?!copyable(?![\w-]))[a-z0-9-]+)/gu;
+/** A failed state written hidden, in markup: `<div data-hubble-state="failed" hidden>`. */
+const HIDDEN_FAILED_STATE =
+  /<[a-z][\w-]*\b(?=[^<>]*\bdata-hubble-state\s*=\s*\{?\s*["']failed["'])(?=[^<>]*\shidden\b(?!-))[^<>]*>/giu;
+
+/**
  * The elements a rule draws that are Hubble's though they carry no mark: `td`, `th` and `tr`
  * under `[data-hubble-table]`. Named as "td under data-hubble-table".
  */
@@ -291,6 +304,16 @@ export async function pageKitFindings(root, pkg, manifest) {
           continue;
         }
         if (rule.prelude.startsWith("@")) continue;
+        // A rule that reaches into Hubble's own elements by a class no contract names.
+        const named = [...new Set(Array.from(rule.prelude.matchAll(HUBBLE_CLASS), (match) => match[1]))];
+        if (named.length)
+          add(
+            "kit-hubble-class",
+            "warning",
+            name,
+            at(rule.offset),
+            `selects ${named.map((item) => `.${item}`).join(", ")}, a class of Hubble's own that no contract names. A rename or a restyle in Hubble changes or breaks this rule without notice: use a mark or a name Hubble publishes, or ask for one.`,
+          );
         const selectors = splitTop(rule.prelude, ",");
         const declarations = declarationsOf(rule.body);
         const excepted = selectors.every((selector) =>
@@ -425,6 +448,34 @@ export async function pageKitFindings(root, pkg, manifest) {
         lineOf(code, match.index),
         "gives a Hubble name a fallback. A page that requires the page kit always has the name: write var(--hubble-name).",
       );
+
+    // Hubble's own classes, looked up or changed from code.
+    if (!file.endsWith(".html")) {
+      const seen = new Set();
+      for (const match of code.matchAll(HUBBLE_CLASS_IN_CODE)) {
+        const used = match[2] ?? match[3] ?? match[4];
+        if (seen.has(used)) continue;
+        seen.add(used);
+        add(
+          "kit-hubble-class",
+          "warning",
+          name,
+          lineOf(code, match.index),
+          `looks for .${used}, a class of Hubble's own that no contract names. A rename in Hubble breaks this without notice: use an SDK call or a mark, or ask for one.`,
+        );
+      }
+    }
+    // A failed state that is in the region while hidden still dims it: Hubble draws a region's
+    // content at the stale strength under any failed state it holds.
+    if (isMarkup)
+      for (const match of code.matchAll(HIDDEN_FAILED_STATE))
+        add(
+          "kit-failed-hidden",
+          "error",
+          name,
+          lineOf(code, match.index),
+          "writes a failed state with hidden. Hubble dims a region's content under any failed state the region holds, hidden or not, so the healthy page is drawn dim. Put the failed state in the page only while there is a failure (from a <template>, or made in code), and take it out when the failure clears.",
+        );
 
     // The declared exception: listed every time, and never without its reason.
     const exception = new RegExp(

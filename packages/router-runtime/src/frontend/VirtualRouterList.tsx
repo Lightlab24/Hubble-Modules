@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useListRowHeight } from "./drawn-row-height.js";
 
 export interface VirtualRouterAddressedItem {
   readonly address: number;
@@ -46,7 +47,6 @@ export interface VirtualRouterListProps<
   readonly overscan: number;
   readonly pageIdentity?: string;
   readonly renderRow: (item: Item) => ReactNode;
-  readonly rowHeight: number;
   readonly selectedAddress?: number | null;
   readonly totalCount: number;
 }
@@ -81,7 +81,6 @@ export function VirtualRouterList<Item extends VirtualRouterAddressedItem>({
   overscan,
   pageIdentity,
   renderRow,
-  rowHeight,
   selectedAddress,
   totalCount,
 }: VirtualRouterListProps<Item>) {
@@ -92,7 +91,8 @@ export function VirtualRouterList<Item extends VirtualRouterAddressedItem>({
   const pageIdentityRef = useRef(pageIdentity);
   const loadPageRef = useRef(loadPage);
   const listId = useId();
-  const safeRowHeight = finitePositive(rowHeight, 1);
+  // Rows are placed at index × the height Hubble draws a list row at, read from the page.
+  const safeRowHeight = finitePositive(useListRowHeight(), 1);
   const safeOverscan = finiteNonNegativeInteger(overscan);
   const renderedOverscan = Math.min(
     safeOverscan,

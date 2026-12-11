@@ -226,10 +226,12 @@ function ContextSettings({
         </div>
         {row.groups.length > 0 && (
           <ol aria-label={`${prefix}Routing groups`}>
-            {row.groups.map((group) => (
+            {row.groups.map((group, position) => (
               <GroupName
                 key={group.id}
                 id={`${row.contextId}:${group.id}`}
+                // Each field has its own name: "Routing group name" twice reads as one field.
+                label={`${prefix}Name of group ${String(position + 1)}`}
                 name={group.name}
                 rename={(name) =>
                   model.current?.renameGroup(row.contextId, group.id, name) ??
@@ -273,12 +275,15 @@ function ContextSettings({
 
 function GroupName({
   id,
+  label,
   name,
   rename,
   remove,
 }: {
   /** Stable across redraws, so Hubble keeps the caret in this field. */
   readonly id: string;
+  /** The field's own name, by the group's place in the list. */
+  readonly label: string;
   readonly name: string;
   readonly rename: (name: string) => Promise<void>;
   readonly remove: () => void;
@@ -295,7 +300,7 @@ function GroupName({
       <input
         data-hubble-field
         data-hubble-key={`group-name:${id}`}
-        aria-label="Routing group name"
+        aria-label={label}
         value={draft}
         onFocus={() => {
           active.current = true;

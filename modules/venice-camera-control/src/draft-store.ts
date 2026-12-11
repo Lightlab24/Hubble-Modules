@@ -1,7 +1,8 @@
 import { applyMutation, clone, inverse, type CameraDocument, type Mutation, type CellEdit } from './model.js';
 export interface Receipt<D> { document:D; revision:string|null }
 export type SaveReceipt=Receipt<CameraDocument>;
-export interface InvalidDraft { edit:CellEdit; message:string }
+/** `refused`: the workspace refused the save, so the same value may be tried again; without it the value itself is not valid. */
+export interface InvalidDraft { edit:CellEdit; message:string; refused?:true }
 type Change={kind:string;edits?:CellEdit[]};
 /** `quiet`: a change the page makes by itself, such as clearing a value the camera confirmed. If it is refused the operator isn't told. */
 interface Pending<M> { id:number; operation:M; undoEntry?:M; quiet?:boolean }
@@ -57,7 +58,7 @@ export class Drafts<D,M extends Change> {
   }
   history(forward:boolean){const from=forward?this.redo:this.undo,to=forward?this.undo:this.redo;const op=from.pop();if(!op)return;const reverse=this.reverse(this.document,op);if(this.submit(op,false))to.push(reverse);else from.push(op);}
   discard(rowId:string,columnId:string){this.invalid.delete(rowId+'/'+columnId);this.error='';this.emit();}
-  private reject(item:Pending<M>,error:unknown){if(item.quiet)return;const message=error instanceof Error?error.message:String(error);this.error=message;if(item.undoEntry)this.undo=this.undo.filter(entry=>entry!==item.undoEntry);if(item.operation.kind==='edit')for(const edit of item.operation.edits!){if(!edit.value)continue;const key=edit.rowId+'/'+edit.columnId;if(this.lastEdit.get(key)===item.id)this.invalid.set(key,{edit,message});}}
+  private reject(item:Pending<M>,error:unknown){if(item.quiet)return;const message=error instanceof Error?error.message:String(error);this.error=message;if(item.undoEntry)this.undo=this.undo.filter(entry=>entry!==item.undoEntry);if(item.operation.kind==='edit')for(const edit of item.operation.edits!){if(!edit.value)continue;const key=edit.rowId+'/'+edit.columnId;if(this.lastEdit.get(key)===item.id)this.invalid.set(key,{edit,message,refused:true});}}
   private async drain(){
     if(this.running)return;this.running=true;let refused=false;
     try {

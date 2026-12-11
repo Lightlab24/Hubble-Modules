@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useSheetRowHeight } from "./drawn-row-height.js";
 
 import type { Salvo, SalvoEdit, SalvoRow } from "../salvos.js";
 import type { RouterSourceEntry } from "../page-contract.js";
@@ -23,8 +24,6 @@ import {
 } from "./routes-sheet-model.js";
 import { uuid } from "./uuid.js";
 
-/** The height Hubble draws a sheet row at (--hubble-sheet-row-height). */
-const ROW_HEIGHT = 38;
 const OVERSCAN_ROWS = 8;
 /** The destination column, typed like a source cell when the salvo has its own rows. */
 const DESTINATION_COLUMN_ID = "dst";
@@ -94,6 +93,8 @@ export function SalvoSheet({
 }): React.JSX.Element {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef<HTMLTableElement | null>(null);
+  // Hubble draws a sheet row; the spacers and the window of drawn rows follow its height.
+  const rowHeight = useSheetRowHeight(gridRef, 'tbody > tr[role="row"]');
   const controlsRef = useRef<SpreadsheetControls | null>(null);
   const [firstVisible, setFirstVisible] = useState(0);
   const [viewportRows, setViewportRows] = useState(40);
@@ -286,13 +287,13 @@ export function SalvoSheet({
     const viewport = viewportRef.current;
     if (viewport === null) return;
     const measure = (): void => {
-      setViewportRows(Math.ceil(viewport.clientHeight / ROW_HEIGHT));
+      setViewportRows(Math.ceil(viewport.clientHeight / rowHeight));
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(viewport);
     return () => observer.disconnect();
-  }, []);
+  }, [rowHeight]);
 
   // A new search or view starts at the top.
   useLayoutEffect(() => {
@@ -314,7 +315,7 @@ export function SalvoSheet({
       data-hubble-sheet-scroll
       data-hubble-region-content
       onScroll={(event) => {
-        setFirstVisible(Math.floor(event.currentTarget.scrollTop / ROW_HEIGHT));
+        setFirstVisible(Math.floor(event.currentTarget.scrollTop / rowHeight));
       }}
     >
       <table
@@ -373,7 +374,7 @@ export function SalvoSheet({
           </tr>
         </thead>
         <tbody>
-          {start > 0 ? <SpacerRow height={start * ROW_HEIGHT} /> : null}
+          {start > 0 ? <SpacerRow height={start * rowHeight} /> : null}
           {rows.slice(start, end).map((row, offset) => (
             <SalvoSheetRow
               key={row.id}
@@ -386,7 +387,7 @@ export function SalvoSheet({
             />
           ))}
           {end < rows.length ? (
-            <SpacerRow height={(rows.length - end) * ROW_HEIGHT} />
+            <SpacerRow height={(rows.length - end) * rowHeight} />
           ) : null}
         </tbody>
       </table>

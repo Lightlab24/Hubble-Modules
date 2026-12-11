@@ -242,7 +242,6 @@ export async function createDeviceGrid(options: GridOptions) {
       const th = document.createElement("th");
       th.scope = "col";
       th.dataset.columnId = column.id;
-      th.tabIndex = 0;
       th.className = [column.id === "name" ? "frozen" : "", column.numeric ? "num" : ""].join(" ").trim();
       mark(th, index);
       headers.set(column.id, th);
@@ -579,7 +578,10 @@ export async function createDeviceGrid(options: GridOptions) {
     const invalid = store.invalid.get(key(address));
     if (invalid) cell.setAttribute("aria-invalid", "true");
     else cell.removeAttribute("aria-invalid");
-    cell.setAttribute("aria-label", `${column.label}${invalid ? `: ${invalid.message}` : ""}`);
+    // An alert cell left empty follows the global setting, and shows it dimmed.
+    const rule = !invalid && (column.id === "over" || column.id === "lost") ? ruleText(column.id, value.value, store.document.settings) : undefined;
+    // A value that follows Alerts for every device says so, since its quieter look is not read out.
+    cell.setAttribute("aria-label", `${column.label}${invalid ? `: ${invalid.message}` : rule?.inherited ? ", from Alerts for every device" : ""}`);
     if (value.kind === "boolean" && !invalid) {
       delete cell.dataset.empty;
       if (!cell.firstElementChild?.hasAttribute("data-hubble-boolean")) {
@@ -589,8 +591,6 @@ export async function createDeviceGrid(options: GridOptions) {
       }
       return;
     }
-    // An alert cell left empty follows the global setting, and shows it dimmed.
-    const rule = !invalid && (column.id === "over" || column.id === "lost") ? ruleText(column.id, value.value, store.document.settings) : undefined;
     const shownText = invalid?.edit.value ?? rule?.text ?? value.value;
     if (rule?.inherited) cell.dataset.inherited = "true";
     else delete cell.dataset.inherited;
