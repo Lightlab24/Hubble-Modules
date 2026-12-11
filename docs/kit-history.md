@@ -6,6 +6,29 @@ it, read the [host features reference](../skills/hubble-module-author/references
 
 ## Next kit
 
+- The page kit: `module-page-kit-v1` (Hubble 2.4.0-beta.14). Hubble draws every general
+  piece of a module page (buttons, fields, check circles, status, tags, strips, dialogs,
+  menus, panels, sheets, the failure card, lists, tables, swatches, progress) from marks
+  (`data-hubble-<piece>`) and mounts, and its look wins over the page's own CSS unless one
+  element carries `data-hubble-own="<reason>"`. `@hubble/module-sdk/page-kit` has
+  `attachPage`, `mountDialog`, `promptForm`, `mountSidePanel`, `mountPopover`, `mountMenu`,
+  their option types and `PAGE_KIT_MARKS`. Call `await attachPage({ root })` once when the
+  page starts; the mounts are plain calls after that. A page that uses the kit requires the
+  feature, and there is no fallback for an older Hubble. See the page kit skill reference.
+- `validate`, `pack` and `submit` run the page kit's checks. On a module that requires the
+  kit, CSS that sets a look property on a kit piece, or on `td`, `th` or `tr` under
+  `[data-hubble-table]`, without `data-hubble-own` is an error
+  (`kit-undeclared-override`), and so are the errors of each group's checks. A module that
+  does not require the kit is only warned of look it writes for a piece Hubble already
+  draws, and fails only if it uses a kit mark or mount without requiring the kit.
+- `showToast` takes `kind: "neutral"` and, for a failure, `actions`; `confirm` takes
+  `details`. A control's and a slider's state take `disabledReason`
+  (`module-controls-disabled-reason-v1`). A custom page hears when Hubble stops taking
+  changes with `page.onLock` (`module-frontend-locked-v1`). Sheet cells take `sending`,
+  `mixed`, `inherited` and `disabledReason`, and the `segmented`, `switch` and `button`
+  kinds; `mountSpreadsheetControls` takes `cellEditor` and `onCellAction`.
+- A dataset read may name 10,000 rows, and a module may follow 65,536 feedback rows, as
+  Hubble 2.4.0-beta.14 does.
 - Button presses: `module-button-press-v1` (Hubble 2.4.0-beta.14) adds the `buttons` host
   service. A module presses a button that holds one of its own Matrix cells, as a press on a
   Companion key does, with `context.services.request("buttons", 1, { method: "press",
