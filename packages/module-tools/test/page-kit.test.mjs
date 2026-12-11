@@ -431,6 +431,47 @@ test("a group's check reads a tag across lines, skips comments, and finds a shee
     assert.ok(!codes(findings).includes(code), code);
 });
 
+test("the kit's own failed state and a sheet marked through SHEET_ATTRIBUTES are not flagged", async () => {
+  // page-kit-strips.md's failed state, in markup and in JSX, is not a hand-written alert.
+  const failed = await check({
+    ...KIT_PAGE(`<div id="failed" data-hubble-state="failed" role="alert" hidden>
+  <div data-hubble-notice data-tone="failure"><strong data-hubble-notice-title>Could not open</strong></div>
+</div>`),
+    "src/view.tsx": `export const Failed = () => <div data-hubble-state="failed" role="alert">x</div>;`,
+  });
+  assert.ok(!codes(failed).includes("kit-own-alert"));
+  // Any other alert in the same file still is, on its own line.
+  const both = await check(
+    KIT_PAGE(`<div data-hubble-state="failed" role="alert"></div>\n<p role="alert">Failed</p>`),
+  );
+  assert.deepEqual(
+    both.filter((item) => item.code === "kit-own-alert").map((item) => item.line),
+    [2],
+  );
+  // A grid marked with the SDK's name for the mark, directly or through an alias.
+  for (const mark of ["SHEET_ATTRIBUTES.sheet", "SHEET.sheet", 'SHEET["sheet"]'])
+    assert.ok(
+      !codes(
+        await check({
+          ...KIT_PAGE(""),
+          "src/sheet.ts": `import { SHEET_ATTRIBUTES } from "@hubble/module-sdk/page-kit";
+const SHEET = SHEET_ATTRIBUTES;
+table.setAttribute(${mark}, "");
+await mountSpreadsheetControls({ root });`,
+        }),
+      ).includes("kit-sheet-not-marked"),
+      mark,
+    );
+  // Importing the names without marking the grid is still the warning.
+  const unmarked = await check({
+    ...KIT_PAGE(""),
+    "src/sheet.ts": `import { SHEET_ATTRIBUTES } from "@hubble/module-sdk/page-kit";
+table.setAttribute(SHEET_ATTRIBUTES.lane, "");
+await mountSpreadsheetControls({ root });`,
+  });
+  assert.ok(codes(unmarked).includes("kit-sheet-not-marked"));
+});
+
 test("the validator's marks are the SDK's, and the SDK's entry supplies every mount", async () => {
   const sdk = await import("../../module-sdk/dist/page-kit.js");
   assert.deepEqual([...sdk.PAGE_KIT_MARKS].sort(), [...PAGE_KIT_MARKS].sort());
