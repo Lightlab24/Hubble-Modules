@@ -26,7 +26,7 @@ async function open(page: Page): Promise<Copy> {
   await page.goto("/");
   const f = page.frameLocator("iframe");
   await expect(f.locator("#loading")).toBeHidden({ timeout: 15_000 });
-  await f.locator("#tabs").getByRole("radio", { name: "Routing" }).click();
+  await f.locator("#tabs").getByRole("tab", { name: "Routing" }).click();
   await expect(f.locator("#routing-grid")).toBeVisible();
   return { page, f };
 }
@@ -43,14 +43,14 @@ const cell = (copy: Copy, row: string, column: string) =>
 async function typeCell(copy: Copy, row: string, column: string, text: string) {
   await cell(copy, row, column).click();
   await copy.page.keyboard.type(text);
-  const input = cell(copy, row, column).locator("input.cell-input");
+  const input = copy.f.locator("input.hubble-spreadsheet-cell-editor");
   await expect(input).toHaveValue(text);
   await copy.page.keyboard.press("Enter");
-  await expect(input).toHaveCount(0);
+  await expect(input).toBeHidden();
 }
 const undo = (copy: Copy) => copy.page.keyboard.press("ControlOrMeta+z");
 const redo = (copy: Copy) => copy.page.keyboard.press("ControlOrMeta+Shift+z");
-const failures = (copy: Copy) => copy.f.locator('.hubble-toast[data-kind="failure"]');
+const failures = (copy: Copy) => copy.f.locator('[data-hubble-toast="card"]');
 /** The fading failure toast goes by itself; checks wait for it so the next one starts clean. */
 async function toastSays(copy: Copy, text: string | RegExp) {
   await expect(failures(copy).last()).toContainText(text);
@@ -61,12 +61,13 @@ test("Delete, Enabled and a list pick undo and redo, and Redo of a Delete leaves
   const [one] = (await copies(page, request, 1)) as [Copy];
 
   // Space on Enabled.
-  await cell(one, "camera-3", "enabled").click();
+  // A press beside the circle picks the cell; a press on the circle would turn it.
+  await cell(one, "camera-3", "enabled").click({ position: { x: 4, y: 4 } });
   await one.page.keyboard.press("Space");
-  await expect(cell(one, "camera-3", "enabled")).toHaveText("");
+  await expect(cell(one, "camera-3", "enabled").getByRole("checkbox")).toHaveAttribute("aria-checked", "false");
   await expect.poll(async () => (await savedRow(request, "camera-3"))?.enabled).toBe(false);
   await undo(one);
-  await expect(cell(one, "camera-3", "enabled")).toHaveText("✓");
+  await expect(cell(one, "camera-3", "enabled").getByRole("checkbox")).toHaveAttribute("aria-checked", "true");
   await expect.poll(async () => (await savedRow(request, "camera-3"))?.enabled).toBe(true);
 
   // Delete over a name, Enabled and an address: the number stays, as Delete always leaves it.
@@ -74,12 +75,12 @@ test("Delete, Enabled and a list pick undo and redo, and Redo of a Delete leaves
   await cell(one, "camera-1", "address").click({ modifiers: ["Shift"] });
   await one.page.keyboard.press("Delete");
   await expect(cell(one, "camera-1", "name")).toHaveText("");
-  await expect(cell(one, "camera-1", "enabled")).toHaveText("");
+  await expect(cell(one, "camera-1", "enabled").getByRole("checkbox")).toHaveAttribute("aria-checked", "false");
   await expect(cell(one, "camera-1", "address")).toHaveText("1");
   await expect.poll(async () => (await savedRow(request, "camera-1"))?.name).toBe("");
   await undo(one);
   await expect(cell(one, "camera-1", "name")).toHaveText("Camera 1");
-  await expect(cell(one, "camera-1", "enabled")).toHaveText("✓");
+  await expect(cell(one, "camera-1", "enabled").getByRole("checkbox")).toHaveAttribute("aria-checked", "true");
   // Undo selects what it put back.
   await expect(cell(one, "camera-1", "name")).toHaveAttribute("data-hubble-spreadsheet-selected", "true");
   await expect.poll(async () => (await savedRow(request, "camera-1"))?.name).toBe("Camera 1");

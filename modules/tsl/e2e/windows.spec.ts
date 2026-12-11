@@ -37,10 +37,10 @@ async function twoCopies(page: Page, request: APIRequestContext): Promise<[Copy,
   const [one, two] = await copies(page, request, 2);
   return [one!, two!];
 }
-const tab = (copy: Copy, name: "Tally" | "Routing" | "Setup") => copy.f.locator("#tabs").getByRole("radio", { name });
+const tab = (copy: Copy, name: "Tally" | "Routing" | "Setup") => copy.f.locator("#tabs").getByRole("tab", { name });
 async function show(copy: Copy, name: "Tally" | "Routing" | "Setup") {
   await tab(copy, name).click();
-  await expect(tab(copy, name)).toHaveAttribute("aria-checked", "true");
+  await expect(tab(copy, name)).toHaveAttribute("aria-selected", "true");
 }
 const cell = (copy: Copy, row: string, column: string) =>
   copy.f.locator(`#routing-grid td[data-hubble-row="${row}"][data-hubble-column="${column}"]`);
@@ -48,7 +48,7 @@ const cell = (copy: Copy, row: string, column: string) =>
 async function startTyping(copy: Copy, row: string, column: string, text: string): Promise<Locator> {
   await cell(copy, row, column).click();
   await copy.page.keyboard.type(text);
-  const input = cell(copy, row, column).locator("input.cell-input");
+  const input = copy.f.locator("input.hubble-spreadsheet-cell-editor");
   await expect(input).toBeFocused();
   await expect(input).toHaveValue(text);
   return input;
@@ -56,7 +56,7 @@ async function startTyping(copy: Copy, row: string, column: string, text: string
 async function typeCell(copy: Copy, row: string, column: string, text: string, shows = true) {
   const input = await startTyping(copy, row, column, text);
   await copy.page.keyboard.press("Enter");
-  await expect(input).toHaveCount(0);
+  await expect(input).toBeHidden();
   if (shows) await expect(cell(copy, row, column)).toHaveText(text);
 }
 /** Real key presses into a box on the Setup tab, then Enter. */
@@ -75,7 +75,7 @@ const deviceBox = (copy: Copy, key: string, label: string) => deviceRow(copy, ke
 async function readSwitcher(reader: Copy, all: readonly Copy[]) {
   await reader.f.locator("#read").click();
   for (const copy of all) await expect(copy.f.locator("#device-grid tbody tr")).toHaveCount(3);
-  for (const copy of all) await expect(deviceRow(copy, "CP")).toHaveAttribute("data-selected", "true");
+  for (const copy of all) await expect(deviceRow(copy, "CP")).toHaveAttribute("aria-selected", "true");
 }
 /** Real key presses into a device's box in the table, then Enter. */
 async function typeDevice(copy: Copy, key: string, label: string, text: string) {
@@ -86,13 +86,13 @@ async function typeDevice(copy: Copy, key: string, label: string, text: string) 
   await box.press("Enter");
 }
 const savedEdits = async (request: APIRequestContext) => ((await savedSetup(request)).edits ?? {}) as Record<string, Record<string, unknown>>;
-const failures = (copy: Copy) => copy.f.locator('.hubble-toast[data-kind="failure"]');
+const failures = (copy: Copy) => copy.f.locator('[data-hubble-toast="card"]');
 /** Neither copy was reloaded, and neither showed a refusal or an error. */
 async function noTrouble(copies: readonly Copy[]) {
   for (const copy of copies) {
     expect(await copy.page.evaluate(() => (window as unknown as { __loads?: number }).__loads)).toBe(1);
     await expect(failures(copy)).toHaveCount(0);
-    await expect(copy.f.locator("#status-line")).toHaveAttribute("data-error", "false");
+    await expect(copy.f.locator("#status-line")).not.toHaveAttribute("data-tone");
   }
 }
 
@@ -334,7 +334,7 @@ test("a camera deleted in one copy while the other types in it is not brought ba
   await expect(typing).toHaveValue("Gone");
   await two.page.keyboard.press("Enter");
   await expect(cell(two, "camera-2", "name")).toHaveCount(0);
-  await expect(two.f.locator(".hubble-toast")).toContainText("deleted in another window");
+  await expect(two.f.locator("[data-hubble-toast]")).toContainText("deleted in another window");
   expect((await savedRows(request)).map((row) => row.id)).toEqual(["camera-1", "camera-3", "camera-4"]);
 });
 
@@ -432,7 +432,7 @@ test("a tab change in one copy leaves the other where it is, and saves nothing s
   const before = (await inspect(request)).counts;
   for (const name of ["Routing", "Setup", "Tally", "Setup"] as const) await show(one, name);
   await two.page.waitForTimeout(500);
-  await expect(tab(two, "Routing")).toHaveAttribute("aria-checked", "true");
+  await expect(tab(two, "Routing")).toHaveAttribute("aria-selected", "true");
   await expect(two.f.locator("#routing-view")).toBeVisible();
   await expect(typing).toBeFocused();
   await expect(typing).toHaveValue("Crane");
@@ -469,12 +469,16 @@ test("each part opens alone in a window of its own, and the whole page keeps its
     opened.push(part);
     // That view and nothing else: no View control, no other view, no divider before its tools.
     await expect(part.f.locator("#tabs")).toBeHidden();
-    await expect(part.f.locator("#tabs [role='radio']")).toHaveCount(0);
+    await expect(part.f.locator("#tabs [role='tab']:visible")).toHaveCount(0);
     for (const other of PARTS) {
       if (other === view) await expect(part.f.locator(`#${other}-view`)).toBeVisible();
       else await expect(part.f.locator(`#${other}-view`)).toBeHidden();
     }
-    await expect(part.f.locator(".toolbar-divider")).toHaveCount(0);
+    expect(
+      await part.f
+        .locator("#toolbar")
+        .evaluate((bar) => [...bar.children].find((item) => !(item as HTMLElement).hidden)?.hasAttribute("data-hubble-divider") ?? false),
+    ).toBe(false);
   }
   const [tally, routing, setup] = opened as [Copy, Copy, Copy];
   // Each part keeps its own tools, and only those.
@@ -485,8 +489,8 @@ test("each part opens alone in a window of its own, and the whole page keeps its
   await expect(routing.f.locator("#follow")).toBeVisible();
   await expect(routing.f.locator("#find")).toBeHidden();
   // Setup has no tools of its own: no toolbar, and its panels start under the header.
-  await expect(setup.f.locator(".toolbar")).toBeHidden();
-  const header = await setup.f.locator(".app-header").boundingBox();
+  await expect(setup.f.locator("#toolbar")).toBeHidden();
+  const header = await setup.f.locator("[data-hubble-page-header]").boundingBox();
   const panels = await setup.f.locator("#setup-view").boundingBox();
   expect(Math.abs(panels!.y - (header!.y + header!.height))).toBeLessThan(2);
   // The header and footer are the module's, in every part.
@@ -520,7 +524,7 @@ test("each part opens alone in a window of its own, and the whole page keeps its
   expect(await viewCalls(request)).toBe(1);
   await whole!.page.reload();
   await expect(whole!.f.locator("#loading")).toBeHidden({ timeout: 15_000 });
-  await expect(tab(whole!, "Setup")).toHaveAttribute("aria-checked", "true");
+  await expect(tab(whole!, "Setup")).toHaveAttribute("aria-selected", "true");
   await expect(whole!.f.locator("#setup-view")).toBeVisible();
   await noTrouble([whole!, ...opened]);
 });
@@ -562,9 +566,9 @@ test("a part the page does not have says it is no longer here, and asks the modu
   await page.goto("/?view=camera-3");
   const f = page.frameLocator("iframe");
   await expect(f.locator("#loading")).toHaveText("This part of the page is no longer here.");
-  await expect(f.locator(".toolbar")).toBeHidden();
+  await expect(f.locator("#toolbar")).toBeHidden();
   await expect(f.locator("#listener")).toBeHidden();
   await page.waitForTimeout(500);
-  await expect(f.locator('.hubble-toast[data-kind="failure"]')).toHaveCount(0);
+  await expect(f.locator('[data-hubble-toast="card"]')).toHaveCount(0);
   expect((await inspect(request)).calls).toEqual({});
 });

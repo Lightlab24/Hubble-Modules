@@ -7,6 +7,7 @@ import {
   showToast,
   type MountedControl,
 } from "@hubble/module-sdk/controls";
+import { attachPage } from "@hubble/module-sdk/page-kit";
 import type { LiveReply, PageSnapshot, SetupSaved, SharedReply, TallyRow } from "./page.js";
 import {
   applyDeviceEditOps,
@@ -33,8 +34,10 @@ import { isPageView, PAGE_VIEWS, type PageView } from "./views.js";
 import "./frontend.css";
 import modulePackage from "../package.json" with { type: "json" };
 
-// Hubble draws this page's buttons, toast and the Routing sheet's lanes and cell states. The
-// manifest requires each of them, so the page keeps no copies of its own.
+// Every general piece of this page is Hubble's (module-page-kit-v1): the header, tabs, toolbar and
+// footer, buttons, fields, status dots and tags, tables, the Routing sheet with its editor, the
+// states of a region and the toasts. The page marks its own elements and writes where they go.
+// Only the tally lamps are drawn here, because their colours are the switcher's own data.
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 // The header shows this build's version beside the module's name.
@@ -71,29 +74,47 @@ const text = (error: unknown, fallback: string) => (error instanceof Error && er
 const setText = (node: HTMLElement, value: string) => {
   if (node.textContent !== value) node.textContent = value;
 };
+/** Hubble's tooltip on an element, or none. */
+const setTip = (node: HTMLElement, words: string) => {
+  if (words) {
+    if (node.getAttribute("data-hubble-tip") !== words) node.setAttribute("data-hubble-tip", words);
+  } else if (node.hasAttribute("data-hubble-tip")) node.removeAttribute("data-hubble-tip");
+};
 /** A line that is cut when it doesn't fit: its words are also its tooltip, so they can be read whole. */
 const setLine = (node: HTMLElement, value: string) => {
   setText(node, value);
-  const whole = value.trim();
-  if (node.title !== whole) node.title = whole;
+  setTip(node, value.trim());
 };
 /** Why a control is off, as its tooltip. */
-const setWhy = (node: HTMLElement, why: string) => {
-  if (node.title !== why) node.title = why;
+const setWhy = setTip;
+/** The page's tones, as the tones of the dot Hubble draws before a status's words. */
+const TONES = { ok: "healthy", warn: "attention", bad: "failure", idle: "" } as const;
+const setTone = (node: HTMLElement, tone: keyof typeof TONES) => {
+  if (TONES[tone]) node.dataset.tone = TONES[tone];
+  else delete node.dataset.tone;
 };
-const cell = (value: string, className = "") => {
+/** A cell of one of Hubble's tables. `kind` is `number` or `secondary`, as the table draws them. */
+const cell = (value: string, kind = "") => {
   const td = document.createElement("td");
   td.textContent = value;
-  if (className) td.className = className;
+  if (kind) td.setAttribute("data-hubble-table-cell", kind);
+  return td;
+};
+/** A tally lamp: the cell's colour is the switcher's own data, so the page draws it. */
+const lampCell = () => {
+  const td = document.createElement("td");
+  td.className = "lamp";
+  td.setAttribute("data-hubble-own", "A tally lamp: the fill is the colour the switcher sends");
   return td;
 };
 const head = (labels: readonly (readonly [string, string, number?])[]) => {
   const thead = document.createElement("thead");
   const row = thead.insertRow();
-  for (const [label, className, width] of labels) {
+  for (const [label, kind, width] of labels) {
     const th = document.createElement("th");
+    th.scope = "col";
     th.textContent = label;
-    if (className) th.className = className;
+    if (kind) th.setAttribute("data-hubble-table-cell", kind);
     if (width) th.style.width = `${width}px`;
     row.append(th);
   }
@@ -105,6 +126,9 @@ class PartGone extends Error {}
 
 try {
   const client = await connectModuleFrontend(window);
+  // Focus that survives a redraw, the arrow keys in the tabs and the toolbar, tooltips, the search
+  // field and the busy buttons are Hubble's, from this one call.
+  const page = await attachPage({ root: el("app") });
   /**
    * In a window the sidebar opened for one part (Tally, Routing or Setup): that view, and only
    * it, with no View control. Null in the whole page. Such a window never saves which view is
@@ -115,8 +139,7 @@ try {
   if (part) {
     // Only what belongs to that view. Setup has no tools of its own, so it has no toolbar.
     el("tabs").hidden = true;
-    for (const divider of document.querySelectorAll<HTMLElement>(".toolbar-divider")) divider.remove();
-    if (part === "setup") el("app").classList.add("no-toolbar");
+
   }
   const snapshot = (await client.call("snapshot")) as unknown as PageSnapshot;
   /** What the page shows for This computer: what the module runs with, plus changes on their way. */
@@ -145,19 +168,18 @@ try {
   let busy = false;
   /** The button whose request is under way: it alone says what it is doing. */
   let busyButton: "read" | "send" | "delete" | null = null;
-  const BUSY_WORDS = { read: "Reading…", send: "Sending…", delete: "Deleting…" } as const;
   const rows = new Map<string, TallyRow>(snapshot.live.rows.map((row) => [row.key, row]));
   const controls: MountedControl[] = [];
   const localAddresses = snapshot.addresses.map((item) => item.id);
 
-  el("instance-name").textContent = snapshot.name || " ";
+  el("instance-name").textContent = snapshot.name;
 
   // ----- Header and footer: the listener -----
   const drawStatus = () => {
     const listener = live.listener;
     const fresh = [...rows.values()].some((row) => row.fresh);
     const where = `${receiver.transport.toUpperCase()} ${receiver.port} · TSL ${receiver.protocol}`;
-    el("listener").dataset.tone = listener.phase === "error" ? "bad" : listener.phase === "listening" && fresh ? "ok" : "idle";
+    setTone(el("listener-text"), listener.phase === "error" ? "bad" : listener.phase === "listening" && fresh ? "ok" : "idle");
     setText(
       el("listener-text"),
       listener.phase === "error"
@@ -170,7 +192,8 @@ try {
       ? `Last tally ${clock(listener.lastPacketAt)} from ${listener.lastSender ?? "the switcher"}`
       : "No tally received yet";
     setLine(el("status-line"), note ? `${note} · ${tally}` : tally);
-    el("status-line").dataset.error = String(noteIsError);
+    if (noteIsError) el("status-line").dataset.tone = "failure";
+    else delete el("status-line").dataset.tone;
     setText(el("packets"), `Invalid packets ${listener.invalidPackets}`);
   };
   const say = (message: string, error = false) => {
@@ -188,7 +211,9 @@ try {
   let five = saved.protocol === "5.0";
   let lampCount = five ? 3 : 4;
   const paint = (row: HTMLTableRowElement, item: TallyRow, index: number) => {
-    row.dataset.stale = String(!item.fresh);
+    // A stale address is quieter: nothing has been heard of it for a while.
+    if (item.fresh) row.removeAttribute("aria-disabled");
+    else row.setAttribute("aria-disabled", "true");
     const cells = row.cells;
     setText(cells[0]!, String(index + 1));
     setText(cells[1]!, String(item.address));
@@ -222,9 +247,9 @@ try {
         let row = drawn.get(item.key);
         if (!row) {
           row = document.createElement("tr");
-          row.append(cell("", "row-number"), cell("", "num"), cell(""));
-          for (let lamp = 0; lamp < lampCount; lamp++) row.append(cell("", "lamp"));
-          row.append(cell("", "quiet"));
+          row.append(cell("", "secondary"), cell("", "number"), cell(""));
+          for (let lamp = 0; lamp < lampCount; lamp++) row.append(lampCell());
+          row.append(cell("", "secondary"));
           drawn.set(item.key, row);
         }
         if (row === next) next = next.nextElementSibling;
@@ -235,8 +260,11 @@ try {
     shown.forEach((item, index) => paint(drawn.get(item.key)!, item, index));
     const lit = sorted.filter((row) => row.fresh && row.lamps.some(Boolean)).length;
     setText(el("count"), query ? `${shown.length} of ${sorted.length} addresses` : `${sorted.length} addresses · ${lit} lit`);
+    // One state at a time, in place of the rows it stands for.
     el("tally-empty").hidden = sorted.length > 0;
     el("tally-none").hidden = sorted.length === 0 || shown.length > 0;
+    setText(el("tally-none-title"), `No addresses match \u201c${el<HTMLInputElement>("find").value.trim()}\u201d`);
+    grid.parentElement!.hidden = shown.length === 0;
   };
   const headTally = () => {
     five = saved.protocol === "5.0";
@@ -247,12 +275,19 @@ try {
     drawn.clear();
     body.replaceChildren();
     grid.replaceChildren(
-      head([["", "row-number", 44], ["Address", "num", 92], ["Name", "", 300], ...lampHeads.map((label) => [label, "", 96] as const), ["Sender", "", 170]]),
+      head([["", "secondary", 44], ["Address", "number", 92], ["Name", "", 300], ...lampHeads.map((label) => [label, "", 96] as const), ["Sender", "secondary", 170]]),
       body,
     );
   };
   headTally();
   el("find").addEventListener("input", drawTally);
+  el("find-clear").addEventListener("click", () => {
+    const find = el<HTMLInputElement>("find");
+    find.value = "";
+    // The search field's own clear button follows the event.
+    find.dispatchEvent(new Event("input", { bubbles: true }));
+    find.focus();
+  });
 
   // ----- Setup: whether the two ends agree -----
   /** The switcher's TSL devices as last read, each with its settings where its form was read. */
@@ -278,7 +313,7 @@ try {
       hereAddress: routeAddress,
     });
     match = status.match;
-    el("link").dataset.tone = status.tone;
+    setTone(el("link"), status.tone);
     setText(el("link-title"), status.title);
     setLine(el("link-text"), status.text);
     el<HTMLButtonElement>("match").disabled = !status.match;
@@ -508,11 +543,18 @@ try {
     drawTally();
     redrawSetup();
   };
+  /** Marks a box not valid, with the reason under it, or clears both. What was typed stays. */
+  const invalid = (input: HTMLElement, bad: boolean) => {
+    if (bad) input.setAttribute("aria-invalid", "true");
+    else input.removeAttribute("aria-invalid");
+    const reason = input.id ? document.getElementById(`${input.id}-error`) : null;
+    if (reason) reason.hidden = !bad;
+  };
   const box = <T>(id: string, read: (raw: string) => T | undefined, write: (value: T) => void) => {
     const input = el<HTMLInputElement>(id);
     input.addEventListener("change", () => {
       const value = read(input.value.trim());
-      input.setAttribute("aria-invalid", String(value === undefined));
+      invalid(input, value === undefined);
       if (value !== undefined) write(value);
     });
     input.addEventListener("keydown", (event) => {
@@ -563,7 +605,7 @@ try {
   el("match").addEventListener("click", () => {
     if (!match) return;
     port.value = String(match.port);
-    port.setAttribute("aria-invalid", "false");
+    invalid(port, false);
     if (document.activeElement !== bind) bind.value = match.bindAddress;
     setReceiver(match, true);
   });
@@ -734,6 +776,7 @@ try {
   // Send to's pick list. Any IPv4 address can be typed; the list offers what was typed, where the
   // device sends now and this computer's addresses. It opens over the page under the box in use.
   const suggest = el("send-to-suggest");
+  const suggestList = el("send-to-list");
   /** The Send to box the list is open for, and the choice the arrow keys are on. */
   let suggesting: { key: string; node: HTMLInputElement; active: number } | null = null;
   const choicesFor = (key: string, typed: string) => {
@@ -768,22 +811,25 @@ try {
     }
     const choices = choicesFor(suggesting.key, suggesting.node.value.trim());
     suggesting.active = Math.min(suggesting.active, choices.length - 1);
-    const label = document.createElement("div");
-    label.className = "label";
-    label.textContent = "Type any IPv4 address, or pick";
-    suggest.replaceChildren(
-      label,
+    // Rows of Hubble's list: the address, and what it is at the row's far edge.
+    suggestList.replaceChildren(
       ...choices.map((choice, index) => {
         const option = document.createElement("div");
+        option.setAttribute("data-hubble-list-row", "");
         option.setAttribute("role", "option");
         option.id = `send-to-option-${index}`;
         option.setAttribute("aria-selected", String(index === suggesting!.active));
         option.dataset.ip = choice.ip;
         const ip = document.createElement("span");
+        ip.setAttribute("data-hubble-list-label", "");
         ip.textContent = choice.ip;
+        const trail = document.createElement("span");
+        trail.setAttribute("data-hubble-list-trail", "");
         const note = document.createElement("span");
+        note.setAttribute("data-hubble-list-note", "");
         note.textContent = choice.note;
-        option.append(ip, note);
+        trail.append(note);
+        option.append(ip, trail);
         return option;
       }),
     );
@@ -832,8 +878,13 @@ try {
   /** The picked device's controls below the table, once mounted. */
   let deviceControls: MountedControl[] = [];
   const deviceBody = el<HTMLTableElement>("device-grid").tBodies[0]!;
-  const boxIn = <T extends HTMLElement>(node: T, className = "") => {
-    node.className = `cell-box${className ? ` ${className}` : ""}`;
+  const emptyRow = document.createElement("tr");
+  emptyRow.setAttribute("data-hubble-table-empty", "");
+  emptyRow.insertCell().colSpan = 8;
+  /** One of Hubble's fields in a cell. Its key is the device's with the setting's, so focus comes back to it. */
+  const boxIn = <T extends HTMLElement>(node: T, key: string, field: string) => {
+    node.setAttribute("data-hubble-field", "");
+    node.setAttribute("data-hubble-key", `device:${key}:${field}`);
     const td = document.createElement("td");
     td.append(node);
     return { td, node };
@@ -859,12 +910,14 @@ try {
     if (node.value !== value) node.value = value;
   };
   /** A box checks what was typed when it is left or Enter is pressed; one that can't be used turns red and saves nothing. */
-  const entered = (key: string, node: HTMLInputElement, read: (raw: string) => unknown, field: DeviceField) => {
+  const entered = (key: string, node: HTMLInputElement, read: (raw: string) => unknown, field: DeviceField, why: string) => {
     const commit = () => {
       const line = lineOf(key);
       if (!line?.shown) return;
       const value = read(node.value.trim());
-      node.setAttribute("aria-invalid", String(value === undefined));
+      invalid(node, value === undefined);
+      // In a table row the reason has no line under the box: it is the box's tooltip.
+      setTip(node, value === undefined ? why : "");
       if (value === undefined) {
         drawSwitcher();
         return;
@@ -876,7 +929,8 @@ try {
       if (event.key === "Enter") node.blur();
       if (event.key === "Escape") {
         // Back to what is shown, as if nothing was typed.
-        node.setAttribute("aria-invalid", "false");
+        invalid(node, false);
+        setTip(node, "");
         node.value = String(lineOf(key)?.shown?.[field] ?? "");
         node.blur();
       }
@@ -886,23 +940,31 @@ try {
   const makeRow = (key: string): RowNodes => {
     const tr = document.createElement("tr");
     tr.dataset.key = key;
-    const slot = cell("", "num");
-    const name = boxIn(textIn("Name"));
+    const slot = cell("", "number");
+    slot.className = "slot";
+    const name = boxIn(textIn("Name"), key, "name");
     name.node.maxLength = 8;
-    const protocol = boxIn(pickOf([["3.1", "3.1"], ["5.0", "5.0"]], "TSL version"));
-    const transport = boxIn(pickOf([["udp", "UDP"], ["tcp", "TCP"]], "Transport"));
-    const port = boxIn(textIn("Port", true), "num");
-    const ip = boxIn(textIn("Send to"));
+    const protocol = boxIn(pickOf([["3.1", "3.1"], ["5.0", "5.0"]], "TSL version"), key, "protocol");
+    const transport = boxIn(pickOf([["udp", "UDP"], ["tcp", "TCP"]], "Transport"), key, "transport");
+    const port = boxIn(textIn("Port", true), key, "port");
+    const ip = boxIn(textIn("Send to"), key, "ip");
     ip.node.setAttribute("role", "combobox");
     ip.node.setAttribute("aria-expanded", "false");
     ip.node.setAttribute("aria-autocomplete", "list");
     ip.node.setAttribute("aria-controls", "send-to-suggest");
-    ip.td.className = "send-to";
+    // Whether that address is this computer, as a tag beside the box.
+    const sendTo = document.createElement("div");
+    sendTo.className = "send-to";
     const where = document.createElement("span");
-    where.className = "where";
-    ip.td.append(where);
-    const enabled = boxIn(pickOf([["true", "On"], ["false", "Off"]], "Enabled"));
-    const state = cell("", "state");
+    where.setAttribute("data-hubble-tag", "");
+    where.hidden = true;
+    sendTo.append(ip.node, where);
+    ip.td.append(sendTo);
+    const enabled = boxIn(pickOf([["true", "On"], ["false", "Off"]], "Enabled"), key, "enabled");
+    // What the row has not sent, or how it stands: one of Hubble's tags or a status.
+    const state = cell("");
+    state.className = "state";
+    state.append(document.createElement("span"));
     tr.append(slot, name.td, protocol.td, transport.td, port.td, ip.td, enabled.td, state);
     const nodes: RowNodes = {
       tr,
@@ -928,9 +990,10 @@ try {
         return lines().some((other) => other.key !== key && other.shown?.name === raw) ? undefined : raw;
       },
       "name",
+      "Enter a name of up to 8 characters that no other device has",
     );
-    entered(key, nodes.port, (raw) => (/^\d+$/u.test(raw) && +raw >= 1 && +raw <= 65535 ? +raw : undefined), "port");
-    entered(key, nodes.ip, (raw) => (IPV4.test(raw) && raw !== "0.0.0.0" ? raw : undefined), "ip");
+    entered(key, nodes.port, (raw) => (/^\d+$/u.test(raw) && +raw >= 1 && +raw <= 65535 ? +raw : undefined), "port", "Enter a port from 1 to 65535");
+    entered(key, nodes.ip, (raw) => (IPV4.test(raw) && raw !== "0.0.0.0" ? raw : undefined), "ip", "Enter all four parts of the address");
     nodes.ip.addEventListener("input", () => {
       typing = { key, ip: nodes.ip.value.trim() };
       if (suggesting) suggesting.active = -1;
@@ -995,16 +1058,18 @@ try {
     } else if (shown?.protocol === "3.1") words = "TSL 3.1 has no Screen, Address offset, Brightness or TSL header";
     else if (line && !shown) words = `Read the switcher to change ${line.key}: its settings couldn't be read`;
     setLine(note, words);
-    note.dataset.tone = tone;
+    setTone(note, tone);
   };
   /** The device table, the picked device's settings and the buttons under them. */
   function drawDevices(): void {
     const readingNow = busyButton === "read";
-    el("found").dataset.tone = readingNow ? "idle" : readError ? "bad" : reading ? "ok" : "idle";
+    setTone(el("found-text"), readingNow ? "idle" : readError ? "bad" : reading ? "ok" : "idle");
+    // Still trying: the dot breathes until the switcher has answered.
+    el("found-text").toggleAttribute("data-busy", readingNow);
     setLine(
       el("found-text"),
       readingNow
-        ? "Reading the switcher…"
+        ? "Reading the switcher"
         : readError
         ? `Offline · ${readError}`
         : reading
@@ -1022,7 +1087,7 @@ try {
         nodes.tr.remove();
         rowNodes.delete(key);
       }
-    let next = deviceBody.firstElementChild;
+    let next = deviceBody.firstElementChild === emptyRow ? null : deviceBody.firstElementChild;
     const away = !idle();
     // Why everything that talks to the switcher is off for a moment, as each control's tooltip.
     const wait = restarting ? "Wait for the listener to restart" : busy ? "Wait for the switcher to answer" : "";
@@ -1035,7 +1100,8 @@ try {
       if (nodes.tr === next) next = next.nextElementSibling;
       else deviceBody.insertBefore(nodes.tr, next);
       const shown = line.shown;
-      nodes.tr.dataset.selected = String(line.key === selected);
+      nodes.tr.setAttribute("aria-selected", String(line.key === selected));
+      // New here and not on the switcher yet: its Changes cell says so.
       nodes.tr.dataset.added = String(line.added);
       setText(nodes.slot, line.slot === null ? "—" : String(line.slot));
       put(nodes.name, shown?.name ?? line.key);
@@ -1046,7 +1112,8 @@ try {
       put(nodes.enabled, String(shown?.enabled ?? false));
       for (const node of [nodes.name, nodes.protocol, nodes.transport, nodes.port, nodes.ip, nodes.enabled]) {
         node.disabled = !shown || away;
-        setWhy(node, !shown ? "Read the switcher to change this device" : wait);
+        // A box holding an entry that can't be used keeps that reason as its tooltip.
+        if (node.getAttribute("aria-invalid") !== "true") setWhy(node, !shown ? "Read the switcher to change this device" : wait);
       }
       // Without its form read, a device shows what the switcher's list says, and can't be changed yet.
       if (!shown) {
@@ -1056,18 +1123,30 @@ try {
       }
       const changed = new Set<string>(line.added ? [] : line.unsent);
       for (const [field, node] of [["name", nodes.name], ["protocol", nodes.protocol], ["transport", nodes.transport], ["port", nodes.port], ["ip", nodes.ip], ["enabled", nodes.enabled]] as const)
-        node.parentElement!.dataset.changed = String(changed.has(field));
+        node.toggleAttribute("data-changed", changed.has(field));
       const ip = shown?.ip ?? "";
-      setText(nodes.where, !ip ? "" : localAddresses.includes(ip) ? "this computer" : "not here");
-      nodes.where.dataset.here = String(localAddresses.includes(ip));
+      const here = localAddresses.includes(ip);
+      setText(nodes.where, !ip ? "" : here ? "This computer" : "Not here");
+      nodes.where.hidden = !ip;
+      nodes.where.dataset.tone = here ? "healthy" : "attention";
       const state = progress.get(line.key) ?? { text: line.status, tone: line.tone };
-      setText(nodes.state, state.text);
-      nodes.state.title = state.text;
-      nodes.state.dataset.tone = state.tone;
+      const words = nodes.state.firstElementChild as HTMLElement;
+      setText(words, state.text);
+      setTip(words, state.text.length > 16 ? state.text : "");
+      // Changes that have not reached the switcher wear Hubble's Not sent tag; the rest is a status.
+      const tag = state.tone === "warn";
+      words.toggleAttribute("data-hubble-tag", tag);
+      // A dash says there is nothing to say: no dot goes before it.
+      words.toggleAttribute("data-hubble-status", !tag && state.text !== "\u2014");
+      if (tag) words.dataset.tone = "not-sent";
+      else setTone(words, state.tone);
+      words.toggleAttribute("data-busy", !tag && state.text === "Sending");
     }
-    el("devices-empty").hidden = all.length > 0;
-    setText(el("devices-empty"), reading ? "No TSL devices yet · Add device makes one" : "Read the switcher to list its devices");
-    setText(el("devices-sub"), all.length ? "Change any device here, then send" : " ");
+    // An empty table keeps its headings and says why it is empty and what to do first.
+    setText(emptyRow.cells[0]!, reading ? "No TSL devices yet. Add device makes one" : "Read the switcher to list its devices");
+    if (all.length) emptyRow.remove();
+    else if (!emptyRow.isConnected) deviceBody.append(emptyRow);
+    setText(el("devices-sub"), all.length ? "Change any device here, then send" : "");
     // The picked row, brought into the six rows once, leaving the person's own scrolling alone.
     const picked = selected === null ? null : rowNodes.get(selected)?.tr;
     if (picked && deviceBody.dataset.shown !== selected) picked.scrollIntoView({ block: "nearest" });
@@ -1097,16 +1176,18 @@ try {
     setWhy(offset, !shown ? "Pick a device first" : shown.protocol === "3.1" ? "TSL 3.1 has no address offset" : wait);
     const marks = new Set<string>(line && !line.added ? line.unsent : []);
     for (const [field, id] of [["offset", "offset"], ["brightness", "brightness"], ["screen", "screen"], ["center", "center"], ["fsfc", "fsfc"], ["busName", "bus-name"], ["umdId", "umd-id"], ["oneSecond", "one-second"], ["header", "header"]] as const) {
-      const node = el(id);
-      (node.closest<HTMLElement>(".box") ?? node).dataset.changed = String(marks.has(field));
+      // Hubble draws Not sent in the box of a field; a mounted control shows the switcher's own value.
+      if (id === "offset") el(id).toggleAttribute("data-changed", marks.has(field));
     }
     drawNote();
 
     // The buttons name what they do; nothing is sent until Send.
     const unsent = all.filter((item) => item.unsent.length);
     const count = unsent.length;
-    // The one that is working says so in its own words, and keeps its width.
-    const words = (id: "read" | "send" | "delete", resting: string) => setText(el(id), busyButton === id ? BUSY_WORDS[id] : resting);
+    // The one that is working shows Hubble's spinner and its verb (data-busy-verb); its own words stay.
+    const words = (id: "read" | "send" | "delete", resting: string) => {
+      if (busyButton !== id) setText(el(id), resting);
+    };
     const noHost = "Enter the switcher's address first";
     // Off with the reason as its tooltip. The working button needs none: its label says it.
     // The working button is not switched off: that would take the keyboard's place away from it. A
@@ -1123,7 +1204,7 @@ try {
     words("read", "Read switcher");
     off("read", !switcher.host ? noHost : "");
     off("new-device", !switcher.host ? noHost : "");
-    el("device-state").dataset.tone = count ? "warn" : reading ? "ok" : "idle";
+    setTone(el("device-state-text"), count ? "warn" : reading ? "ok" : "idle");
     setText(
       el("device-state-text"),
       count
@@ -1145,11 +1226,22 @@ try {
   const picked = () => lineOf(selected)?.shown ?? null;
   const fiveOnlyOff = () => picked()?.protocol !== "5.0";
   const lockedOut = () => !idle() || !picked();
+  /** What the switcher has for a setting changed here and not sent: Hubble shows it apart from the value. */
+  const onSwitcher = <F extends "center" | "fsfc" | "busName" | "umdId" | "oneSecond" | "header" | "brightness" | "screen">(field: F) => {
+    const line = lineOf(selected);
+    return !line || line.added || !line.switcher || !line.unsent.includes(field) ? undefined : line.switcher[field];
+  };
+  /** That value as a control's state takes it, or nothing when the switcher has what is shown. */
+  const confirmed = <T>(value: T | undefined) => (value === undefined ? {} : { confirmedValue: value });
   const toggle = (id: string, label: string, key: "center" | "fsfc" | "busName" | "umdId" | "oneSecond" | "header") =>
     mountSwitch({
       root: el(id),
       label,
-      getState: () => ({ checked: picked()?.[key] ?? false, disabled: lockedOut() || (key === "header" && fiveOnlyOff()) }),
+      getState: () => ({
+        checked: picked()?.[key] ?? false,
+        disabled: lockedOut() || (key === "header" && fiveOnlyOff()),
+        ...confirmed(onSwitcher(key)),
+      }),
       onCheckedChange: (checked) => {
         if (selected) setDevice(selected, key, checked);
       },
@@ -1161,6 +1253,7 @@ try {
       getState: () => ({
         value: String(picked()?.brightness ?? 1),
         disabled: lockedOut() || fiveOnlyOff(),
+        ...confirmed(onSwitcher("brightness") === undefined ? undefined : String(onSwitcher("brightness"))),
         options: [{ value: "0", label: "Off" }, { value: "1", label: "Low" }, { value: "2", label: "Medium" }, { value: "3", label: "High" }],
       }),
       onValueChange: (value) => {
@@ -1170,7 +1263,7 @@ try {
     await mountStepper({
       root: el("screen"),
       label: "Screen",
-      getState: () => ({ value: picked()?.screen ?? 0, min: 0, max: 65534, step: 1, disabled: lockedOut() || fiveOnlyOff() }),
+      getState: () => ({ value: picked()?.screen ?? 0, min: 0, max: 65534, step: 1, disabled: lockedOut() || fiveOnlyOff(), ...confirmed(onSwitcher("screen")) }),
       onValueChange: (value) => {
         if (selected) setDevice(selected, "screen", value);
       },
@@ -1194,13 +1287,8 @@ try {
   const working = (button: "read" | "send" | "delete", on: boolean) => {
     busy = on;
     busyButton = on ? button : null;
-    if (on) {
-      el(button).dataset.busy = "true";
-      el(button).setAttribute("aria-busy", "true");
-    } else {
-      delete el(button).dataset.busy;
-      el(button).removeAttribute("aria-busy");
-    }
+    if (on) el(button).setAttribute("aria-busy", "true");
+    else el(button).removeAttribute("aria-busy");
   };
   const contact = async (button: "read" | "send" | "delete", workingWords: string, done: (at: number) => string, command: string, value: unknown = {}) => {
     if (!idle()) return false;
@@ -1289,7 +1377,7 @@ try {
         for (const [index, line] of todo.entries()) {
           if (disposed) return;
           const settings = line.shown!;
-          progress.set(line.key, { text: "Sending…", tone: "idle" });
+          progress.set(line.key, { text: "Sending", tone: "idle" });
           say(`Sending ${settings.name} to the switcher (${index + 1} of ${todo.length})…`);
           drawSwitcher();
           try {
@@ -1402,28 +1490,32 @@ try {
     el("routing-view").hidden = tab !== "routing";
     el("setup-view").hidden = tab !== "setup";
     for (const item of document.querySelectorAll<HTMLElement>("[data-for]")) item.hidden = item.dataset.for !== tab;
+    // Setup has no tools of its own, so it has no toolbar.
+    el("toolbar").hidden = tab === "setup";
+    // On the Routing tab the footer's line is the newest route, when there is one.
+    el("status-line").hidden = tab === "routing" && !!el("routing-line").textContent;
   };
-  // A part's window shows one view: it has no View control, so it never says which view is open.
-  if (!part)
-    controls.push(
-      await mountSegmented({
-        root: el("tabs"),
-        label: "View",
-        // One line in the toolbar (module-controls-inline-v1).
-        ...({ layout: "inline" } as object),
-        getState: () => ({
-          value: tab,
-          options: PAGE_VIEWS.map((item) => ({ value: item.view, label: item.title })),
-        }),
-        onValueChange: (value) => {
-          if (!isPageView(value)) return;
-          tab = value;
-          showTab();
-          // Remembered on this computer, so the page comes back to the same tab after a restart.
-          void ask("view", { tab }).catch(() => undefined);
-        },
-      }),
-    );
+  // Hubble's row of tabs: the arrow keys and the one Tab stop are Hubble's, and moving to a tab
+  // presses it. A part's window shows one view, so its tabs are hidden and never pressed.
+  const tabButtons = [...el("tabs").querySelectorAll<HTMLButtonElement>("[role=tab]")];
+  const markTabs = () => {
+    for (const button of tabButtons) {
+      const open = button.dataset.view === tab;
+      button.setAttribute("aria-selected", String(open));
+      button.tabIndex = open ? 0 : -1;
+    }
+  };
+  for (const button of tabButtons)
+    button.addEventListener("click", () => {
+      const value = button.dataset.view;
+      if (!isPageView(value) || value === tab) return;
+      tab = value;
+      markTabs();
+      showTab();
+      // Remembered on this computer, so the page comes back to the same tab after a restart.
+      void ask("view", { tab }).catch(() => undefined);
+    });
+  markTabs();
   drawTally();
   drawStatus();
   drawSwitcher();
@@ -1435,27 +1527,44 @@ try {
     clearTimeout(saveTimer);
     for (const control of controls) control.dispose();
     routingView?.dispose();
+    page.dispose();
     client.dispose();
   });
 } catch (error) {
+  const loading = el("loading");
+  for (const id of ["tabs", "toolbar", "views"]) el(id).hidden = true;
+  el("listener").hidden = true;
+  el("status-line").textContent = "";
   if (error instanceof PartGone) {
     // Hubble's own words for a part of a page that is gone, with nothing else drawn.
-    el("app").classList.add("no-toolbar");
-    el("listener").hidden = true;
-    el("status-line").textContent = "";
-    el("loading").textContent = "This part of the page is no longer here.";
+    loading.setAttribute("data-hubble-state", "empty");
+    const title = document.createElement("h2");
+    title.setAttribute("data-hubble-state-title", "");
+    title.textContent = "This part of the page is no longer here.";
+    loading.replaceChildren(title);
   } else {
-    // The reason stays on screen, with a way to try again.
+    // The reason stays on screen, as Hubble's failed state, with a way to try again.
+    loading.setAttribute("data-hubble-state", "failed");
+    loading.setAttribute("role", "alert");
+    const notice = document.createElement("div");
+    notice.setAttribute("data-hubble-notice", "");
+    notice.dataset.tone = "failure";
+    const title = document.createElement("strong");
+    title.setAttribute("data-hubble-notice-title", "");
+    title.textContent = "TSL Tally could not open";
     const reason = document.createElement("p");
-    reason.textContent = `TSL Tally could not open: ${text(error, "the module did not answer")}`;
+    reason.setAttribute("data-hubble-notice-body", "");
+    reason.textContent = text(error, "The module did not answer");
+    const actions = document.createElement("div");
+    actions.setAttribute("data-hubble-notice-actions", "");
     const again = document.createElement("button");
     again.type = "button";
-    again.dataset.hubbleButton = "other";
+    again.setAttribute("data-hubble-button", "other");
+    again.setAttribute("data-hubble-key", "try-again");
     again.textContent = "Try again";
     again.addEventListener("click", () => location.reload());
-    el("loading").setAttribute("role", "alert");
-    el("loading").replaceChildren(reason, again);
-    el("status-line").textContent = "";
-    again.focus();
+    actions.append(again);
+    notice.append(title, reason, actions);
+    loading.replaceChildren(notice);
   }
 }
