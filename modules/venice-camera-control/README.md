@@ -20,18 +20,18 @@ Hubble's search field, with Find, Rows and Columns, on a Hubble that has it
 From 0.4.0 the page is drawn to Hubble's design where Hubble can draw it, and as before where
 it cannot. Each part is checked when the page opens, and none is required:
 
-- **Lanes** (`module-spreadsheet-lanes-v1`). On Cameras, with cameras in rows, the columns
-  that name each camera (Camera, Host / IP, Recording, Connection) are one lane, and the
-  logins and the settings sections are another: the first of them stands apart and the rest
-  join it with a divider. The Camera lane's header says how many cameras there are and how
-  many are offline, and a strip under each lane counts the cameras and what is not sent
-  ("2 changes not sent", "1 waiting for CAM 3"). Each camera is one row, so no line is drawn
-  over it. With cameras in columns the sheet keeps its sections down the side, as it was.
-  Presets is three lanes: the setting names, Base and the roles side by side, and the camera
-  chosen in the Send box standing apart, with its name, address and connection in its header
-  and what the chosen preset would change in the strip under it. Base and the roles are one
-  lane, not one each, because a role holds only what it changes from Base and each preset's
-  name is already the cell under the header.
+- **Lanes** (`module-spreadsheet-lanes-v1`). On Cameras, with cameras in rows, each row is one
+  camera, so the sheet is one table: the columns that name each camera (Camera, Host / IP,
+  Recording, Connection), the logins and the settings sections are joined by dividers, with no
+  gap. The Camera header says how many cameras there are and how many are offline, and the
+  strip under the settings counts what is not sent ("2 changes not sent", "1 waiting for
+  CAM 3"). With cameras in columns, the setting names are a lane and each camera is a lane of
+  its own, with a gap before it: its header says its name and, when it does not answer, why
+  ("Offline", "No address", "Not read"), and its strip says what it has not been sent.
+  Presets is a lane of setting names, then a lane for each preset (Base, then each role), then
+  the camera chosen in the Send box standing apart, with its name, address and connection in
+  its header and what the chosen preset would change in the strip under it. A preset's strip
+  says what it holds and any value to pick again.
 - **Cell states** (`module-spreadsheet-cell-states-v1`). A change a camera does not have yet
   says **Not sent**. A change staged for a camera that is not connected now shows in its
   cell, dimmed, and says **Waiting**; before, that cell was blank and the change showed only
@@ -47,6 +47,19 @@ The list of what waits is now called **Not sent** on every Hubble, and so is its
 button; the footer says "2 changes not sent · 1 waiting for CAM 3". In that list a change
 for a camera that is offline says "Waiting for CAM 3", and one in line behind another says
 "Next to send".
+
+From 0.4.1 the page follows the rest of Hubble's design rules:
+
+- Removing cameras, from the camera count or a row's menu, happens at once and Hubble's toast
+  offers **Undo** (`module-page-toast-undo-v1`). A Hubble whose toast has no Undo still asks
+  first, and its button is the quiet red one. Clear all columns on an older Hubble works the
+  same way.
+- Send mode, Cameras in rows or columns, Live and the three alert choices are Hubble's own
+  segmented controls and switches (`module-controls-v1`); an older Hubble keeps the page's.
+- Colours come from Hubble's names with the old values as fallbacks, so the page follows a
+  change to Hubble's look. What is left as a plain colour has no name in Hubble: the camera's
+  REC red, the tints for a chosen preset and a refused value, and shadows.
+- The page command that stops a send is called Stop sending camera settings.
 
 ## Build and test
 

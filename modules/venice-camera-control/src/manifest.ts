@@ -31,7 +31,7 @@ export default defineModuleManifest({
       { id: 'snapshot', label: 'Read camera plan' }, { id: 'save', label: 'Save camera plan' },
       { id: 'refresh', label: 'Read camera settings' },
       { id: 'disconnect', label: 'Disconnect camera' }, { id: 'send', label: 'Send camera settings' },
-      { id: 'cancel-send', label: 'Cancel queued camera settings' },
+      { id: 'cancel-send', label: 'Stop sending camera settings' },
       { id: 'ping', label: 'Check which cameras answer a ping' },
       { id: 'changes', label: 'Wait for the next camera change' },
       { id: 'presets-snapshot', label: 'Read presets' }, { id: 'presets-save', label: 'Save presets' },

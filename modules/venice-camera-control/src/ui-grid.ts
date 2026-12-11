@@ -5,7 +5,8 @@ import {
   type SpreadsheetAddress,type SpreadsheetCell,type SpreadsheetControls,type SpreadsheetColumn,type SpreadsheetColumnGroup,
   type SpreadsheetEdit,type SpreadsheetReorderItem,type SpreadsheetColumnGroupControls
 } from '@hubble/module-sdk/spreadsheet-controls';
-import { confirm } from '@hubble/module-sdk/controls';
+import { confirm,showToast,toastUndoSupported } from '@hubble/module-sdk/controls';
+import { unitLanes } from './unit-lanes.js';
 import { groups,fields,fieldById,valueOf,sameValue,clone,visibleFields,searchedFields,withColumnVisibility,withNoColumns,withSectionVisibility,withShownWhenCollapsed,activeSheetId,isFlipped,viewChange,isLoginField,loginVisible,type View,type Camera,type CellEdit,type Field } from './model.js';
 import { DraftStore } from './draft-store.js';
 import type { Observations } from './backend.js';
@@ -50,8 +51,8 @@ export async function createCameraGrid(options:GridOptions){
   const controlsToDispose:{dispose():void;refresh?():void}[]=[];
   // Hubble draws lanes and cell states where it can. An older Hubble answers no, and the sheet keeps the look it had.
   const lanesDrawn=await spreadsheetLanesSupported().catch(()=>false),statesDrawn=await spreadsheetCellStatesSupported().catch(()=>false);
-  // What lanes add to the table: a header over the columns that name each camera and one over the logins, a gap of bare
-  // sheet before the logins and settings, and a strip under each of the two lanes.
+  // What lanes add to the table: a header over the columns that name each camera and one over the logins, and a strip
+  // under each. Each row is one camera, so its names, logins and settings are one table, joined by dividers with no gap.
   const laneHead=()=>{const th=document.createElement('th'),slot=document.createElement('div');th.scope='colgroup';th.className='lane-head';th.append(slot);return {th,slot};};
   const identityHead=laneHead(),loginHead=laneHead();identityHead.th.classList.add('identity-column');
   const foot=table.createTFoot(),footRow=foot.insertRow(),footCorner=document.createElement('td'),identityFoot=document.createElement('td'),settingsFoot=document.createElement('td'),identityFootSlot=document.createElement('div');
@@ -60,6 +61,15 @@ export async function createCameraGrid(options:GridOptions){
   const footSlots=new Map<string,HTMLElement>();
   const footSlot=(id:string)=>{let slot=footSlots.get(id);if(!slot){slot=document.createElement('div');slot.hidden=true;footSlots.set(id,slot);settingsFoot.append(slot);}return slot;};
   const gapTrack=document.createElement('col'),gapCells=new Map<string,HTMLElement>();gapTrack.style.width=laneGap+'px';
+  // With cameras in columns, each camera is a lane of its own, after the lane of setting names: a gap of bare sheet stands
+  // before every camera, in every row, and each section's row has a cell in each camera's lane.
+  const laneRow=document.createElement('tr'),settingLaneHead=document.createElement('th'),settingLaneFoot=document.createElement('td');
+  settingLaneHead.scope='colgroup';settingLaneHead.className='lane-head setting-label';settingLaneFoot.className='lane-foot setting-label';
+  const settingLaneSlots={head:document.createElement('div'),foot:document.createElement('div')};settingLaneHead.append(settingLaneSlots.head);settingLaneFoot.append(settingLaneSlots.foot);
+  const cameraGapTracks=new Map<string,HTMLTableColElement>(),columnGaps=new Map<string,HTMLElement>(),laneFillers=new Map<string,HTMLTableCellElement>();
+  const cameraGapTrack=(cameraId:string)=>{let track=cameraGapTracks.get(cameraId);if(!track){track=document.createElement('col');track.style.width=laneGap+'px';cameraGapTracks.set(cameraId,track);}return track;};
+  const columnGap=(rowKey:string,cameraId:string,tag:'td'|'th')=>{const key=rowKey+'|'+cameraId;let cell=columnGaps.get(key);if(!cell){cell=document.createElement(tag);cell.setAttribute(LANE.gap,'');cell.setAttribute('aria-hidden','true');columnGaps.set(key,cell);}return cell;};
+  const laneFiller=(sectionId:string,cameraId:string)=>{const key=sectionId+'|'+cameraId;let cell=laneFillers.get(key);if(!cell){cell=document.createElement('td');cell.className='section-filler';cell.setAttribute('aria-hidden','true');laneFillers.set(key,cell);}return cell;};
   const gapCell=(key:string,tag:'td'|'th'='td')=>{let cell=gapCells.get(key);if(!cell){cell=document.createElement(tag);cell.setAttribute(LANE.gap,'');cell.setAttribute('aria-hidden','true');gapCells.set(key,cell);}return cell;};
   /** Writes where a cell is in its lane, or takes the mark off a cell that is in none. */
   const mark=(cell:HTMLElement|undefined,words:string|undefined)=>{if(!cell)return;if(words===undefined)cell.removeAttribute(LANE.cell);else if(cell.getAttribute(LANE.cell)!==words)cell.setAttribute(LANE.cell,words);};
@@ -81,7 +91,7 @@ export async function createCameraGrid(options:GridOptions){
   const allColumnIds=[...meta.map(c=>c.id),...fields.map(f=>f.id)];
   const view=()=>store.document.view;
   const flipped=()=>isFlipped(store.document);
-  /** Lanes are for cameras in rows. With cameras in columns the sheet keeps its sections down the side. */
+  /** Lanes as they are drawn with cameras in rows: the columns that name each camera, then the logins and settings joined. */
   const laned=()=>lanesDrawn&&!flipped();
   // The search in the header is a view over the tab: it is never saved, and the names and addresses stay. Columns draws
   // only the settings it matches, looking inside collapsed sections too. Rows draws only the cameras with a match.
@@ -181,8 +191,8 @@ export async function createCameraGrid(options:GridOptions){
     }
     return {text:count?plural(count,'change')+' not sent':'Nothing waiting to send',...(held?{warning:held+' waiting for '+(names.size===1?[...names][0]:names.size+' cameras')}:{})};
   }
-  /** As a lane, the first group stands apart from the cameras' own columns and the rest join it. Its strip counts what waits. */
-  const laneParts=(id:string)=>{if(!laned())return {};const first=laneGroupIds()[0]===id;return {separate:first,...(first?{footer:waitingFooter()}:{})};};
+  /** As a lane, every group joins the cameras' own columns: a row is one camera. The first one's strip counts what waits. */
+  const laneParts=(id:string)=>{if(!laned())return {};const first=laneGroupIds()[0]===id;return {separate:false,...(first?{footer:waitingFooter()}:{})};};
   function groupDescriptor(id:string):SpreadsheetColumnGroup{
     const group=groups.find(g=>g.id===id)!;
     return {id,label:group.label,columns:orderedFields().filter(f=>f.group===id).map(f=>({id:f.id,label:f.label,fill:'copy'})),expanded:!!view().expanded[id],collapsedColumnIds:view().collapsed[id]??group.collapsed,...laneParts(id)};
@@ -197,6 +207,22 @@ export async function createCameraGrid(options:GridOptions){
     const status=!addressed.length?{tone:'off' as const,text:'No addresses yet'}:!away?{tone:'healthy' as const}:{tone:offline+failed===addressed.length?'off' as const:'attention' as const,text:away};
     return {id:identityLaneId,label:'Camera',subLabel:count,columns:frozenMeta.map(m=>({id:m.id,label:m.label})),expanded:true,collapsedColumnIds:frozenMeta.map(m=>m.id),status,footer:{text:count,...(away?{warning:away}:{})}};
   }
+  /** With cameras in columns: the lane of setting names. Its strip counts what the plan has not sent yet. */
+  function settingLaneDescriptor():SpreadsheetColumnGroup{
+    const count=plural(shownFields().length+shownLogin().length,'setting');
+    return {id:'lane-settings',label:'Setting',subLabel:count,columns:[{id:settingLabelsId,label:'Setting'}],expanded:true,collapsedColumnIds:[settingLabelsId],footer:waitingFooter()};
+  }
+  /** With cameras in columns: one camera's lane, with whether it answers and what it has not been sent. */
+  function cameraLaneDescriptor(id:string):SpreadsheetColumnGroup|undefined{
+    const row=currentRow(id);if(!row)return undefined;
+    const name=valueOf(row,'camera-name')||'Camera',host=valueOf(row,'camera-host'),state=observation(row)?.state;
+    const status=!host?{tone:'off' as const,text:'No address'}:state==='online'?{tone:'healthy' as const}:state==='error'?{tone:'attention' as const,text:'Not read'}:{tone:'off' as const,text:'Offline'};
+    const staged=fields.filter(field=>waiting(row,field)).length;
+    const footer=!staged?{text:'Nothing to send'}:state==='online'?{text:plural(staged,'change')+' not sent'}:{warning:staged+' waiting for '+name};
+    // The address is the row right under the header, so the header keeps its width for the state.
+    return {id,label:name,status,columns:[{id,label:name}],expanded:true,collapsedColumnIds:[id],separate:true,footer};
+  }
+  const cameraLanes=unitLanes({getGroup:cameraLaneDescriptor,onError:message=>options.onError(message)});
   /** The logins, as the first group of the lane the settings are in. */
   function loginDescriptor():SpreadsheetColumnGroup{
     // Both logins are named even while one is hidden: a group has to have a column, and the header is off the sheet when none shows.
@@ -224,8 +250,10 @@ export async function createCameraGrid(options:GridOptions){
       store.undo.splice(at,1);layout(step.view);followSelection();
     };
   }
-  // An older Hubble has no Clear all of its own: its row in the list asks here first.
+  // An older Hubble has no Clear all of its own: its row in the list clears here, then offers Undo in the toast. A Hubble
+  // whose toast has no Undo asks first.
   async function askToClear(){
+    if(await toastUndoSupported().catch(()=>false)){const undo=clearAll();if(undo)void showToast({title:'Every column hidden',undo}).catch(()=>{});return;}
     const sure=await confirm({title:'Clear all columns?',message:'Every column in the Columns list is hidden. Undo or ⌘Z in the sheet puts them back.',confirmLabel:'Clear all',danger:true}).catch(()=>true);
     if(sure)clearAll();
   }
@@ -299,6 +327,10 @@ export async function createCameraGrid(options:GridOptions){
       onChange(next){const v=clone(view());v.expanded[group.id]=next.expanded;v.collapsed[group.id]=[...next.collapsedColumnIds];v.fields[group.id]=next.columns.map(c=>c.id);layout(v);},
       onError:error=>options.onError(error.message)
     });groupControls.set(group.id,header);controlsToDispose.push(header);
+  }
+  if(lanesDrawn){
+    const header=await mountSpreadsheetColumnGroup({root:settingLaneSlots.head,footer:settingLaneSlots.foot,getGroup:settingLaneDescriptor,onChange(){/* The setting names have nothing to collapse. */},onError:error=>options.onError(error.message)});
+    groupControls.set('lane-settings',header);controlsToDispose.push(header);
   }
   if(lanesDrawn)for(const [id,root,footer,getGroup]of [[identityLaneId,identityHead.slot,identityFootSlot,identityDescriptor],[loginLaneId,loginHead.slot,footSlot(loginLaneId),loginDescriptor]] as const){
     const header=await mountSpreadsheetColumnGroup({root,footer,getGroup,onChange(){/* Nothing in these two collapses. */},onError:error=>options.onError(error.message)});
@@ -469,7 +501,7 @@ export async function createCameraGrid(options:GridOptions){
   }
   function layoutRows(){
     const visible=new Set(shownFields().map(f=>f.id)),order=orderedFields(),groupOrder=orderedGroups();
-    const lane=laned(),laneGroups=laneGroupIds(),gap=lane&&laneGroups.length>0;
+    const lane=laned(),laneGroups=laneGroupIds(),gap=false,joinsNames=lane&&laneGroups.length>0;
     const inGroup=(id:string)=>order.filter(f=>f.group===id);
     place(tracks,[gutter,...frozenMeta.map(m=>trackMap.get(m.id)!),gapTrack,...loginMeta.map(m=>trackMap.get(m.id)!),...groupOrder.flatMap(id=>[...inGroup(id).map(f=>trackMap.get(f.id)!),placeholders.get(id)!.track])]);
     gapTrack.style.display=gap?'':'none';
@@ -487,14 +519,14 @@ export async function createCameraGrid(options:GridOptions){
     // Where each cell is in its lane, for Hubble to draw the planes, the corners and the divider between joined sections.
     const words=new Map<string,string>();
     if(lane){
-      for(const [i,m]of frozenMeta.entries())words.set(m.id,spreadsheetLaneCell({column:i,columns:frozenMeta.length}));
+      for(const [i,m]of frozenMeta.entries())words.set(m.id,spreadsheetLaneCell({column:i,columns:frozenMeta.length,joinedAfter:joinsNames}));
       for(const [g,id]of laneGroups.entries()){
-        const joined=g>0,joinedAfter=g<laneGroups.length-1,list=id===loginLaneId?shownLogin():inGroup(id).filter(f=>visible.has(f.id));
+        const joined=true,joinedAfter=g<laneGroups.length-1,list=id===loginLaneId?shownLogin():inGroup(id).filter(f=>visible.has(f.id));
         words.set('head:'+id,spreadsheetLaneCell({column:0,columns:1,top:true,joined,joinedAfter}));
         if(!list.length)words.set('empty:'+id,spreadsheetLaneCell({column:0,columns:1,joined,joinedAfter}));
         for(const [i,item]of list.entries())words.set(item.id,spreadsheetLaneCell({column:i,columns:list.length,joined,joinedAfter}));
       }
-      mark(identityHead.th,spreadsheetLaneCell({column:0,columns:1,top:true}));mark(loginHead.th,words.get('head:'+loginLaneId));
+      mark(identityHead.th,spreadsheetLaneCell({column:0,columns:1,top:true,joinedAfter:joinsNames}));mark(loginHead.th,words.get('head:'+loginLaneId));
       table.setAttribute(LANE.grid,'');
     }
     if(lane)for(const [i,m]of meta.entries())mark(metaHeads[i],words.get(m.id));
@@ -534,9 +566,9 @@ export async function createCameraGrid(options:GridOptions){
     // The strips under the two lanes: how many cameras and which are away, then what waits to be sent.
     foot.hidden=!lane;
     if(lane){
-      const footGap=gapCell('foot');footGap.hidden=!gap;settingsFoot.hidden=!gap;
+      const footGap=gapCell('foot');footGap.hidden=!gap;settingsFoot.hidden=!joinsNames;
       identityFoot.colSpan=frozenMeta.length;identityFoot.style.left='34px';settingsFoot.colSpan=Math.max(1,laneColumns);
-      mark(identityFoot,spreadsheetLaneCell({column:0,columns:1,bottom:true}));mark(settingsFoot,spreadsheetLaneCell({column:0,columns:1,bottom:true}));
+      mark(identityFoot,spreadsheetLaneCell({column:0,columns:1,bottom:true,joinedAfter:joinsNames}));mark(settingsFoot,spreadsheetLaneCell({column:0,columns:1,bottom:true,joined:true}));
       place(footRow,[footCorner,identityFoot,footGap,settingsFoot]);
       for(const [id,slot]of footSlots)slot.hidden=id!==laneGroups[0];
       groupControls.get(identityLaneId)?.refresh();groupControls.get(loginLaneId)?.refresh();
@@ -544,36 +576,61 @@ export async function createCameraGrid(options:GridOptions){
   }
   function layoutColumns(){
     // While Rows is searching, only the cameras with a match have a column. Each keeps its number.
-    const v=view(),cameras=shownCameras(),numbers=cameraNumbers(),labelWidth=v.settingLabelWidth??defaultLabelWidth;
+    const v=view(),cameras=shownCameras(),numbers=cameraNumbers(),labelWidth=v.settingLabelWidth??defaultLabelWidth,lane=lanesDrawn;
     if(lanesDrawn)clearLanes();
+    const whole=spreadsheetLaneCell({column:0,columns:1});
+    /** A row's cells across the cameras. As lanes, a gap of bare sheet stands before each camera's lane. */
+    const across=(rowKey:string,each:(row:Camera)=>HTMLElement,tag:'td'|'th'='td')=>cameras.flatMap(row=>lane?[columnGap(rowKey,row.id,tag),each(row)]:[each(row)]);
     const cameraCells=(id:string)=>cameras.map(row=>cells.get(row.id+'/'+id)!);
-    place(tracks,[labelTrack,...cameras.map(row=>cameraTracks.get(row.id)!)]);
+    /** A setting's row: its name in the setting lane, then its cell in each camera's lane. */
+    const settingLine=(row:HTMLTableRowElement,id:string)=>{place(row,[labelHeads.get(id)!,...across(id,camera=>cells.get(camera.id+'/'+id)!)]);if(lane){mark(labelHeads.get(id),whole);for(const cell of cameraCells(id))mark(cell,whole);}};
+    /** A section's row: its header in the setting lane, then an empty cell in each camera's lane, or one across them all. */
+    const sectionLine=(row:HTMLTableRowElement,header:HTMLElement,filler:HTMLTableCellElement,sectionId:string)=>{
+      if(lane){const fillers=cameras.map(camera=>laneFiller(sectionId,camera.id));place(row,[header,...across('section:'+sectionId,camera=>laneFiller(sectionId,camera.id))]);mark(header,whole);for(const cell of fillers)mark(cell,whole);return;}
+      filler.colSpan=Math.max(1,cameras.length);place(row,cameras.length?[header,filler]:[header]);
+    };
+    place(tracks,[labelTrack,...cameras.flatMap(row=>lane?[cameraGapTrack(row.id),cameraTracks.get(row.id)!]:[cameraTracks.get(row.id)!])]);
     labelTrack.style.width=labelWidth+'px';
-    let width=labelWidth;
+    let width=labelWidth+(lane?cameras.length*laneGap:0);
     for(const row of cameras){const w=v.cameraWidths?.[row.id]??defaultCameraWidth;cameraTracks.get(row.id)!.style.width=w+'px';width+=w;}
     table.style.width=width+'px';
     const heightOf=(id:string)=>(v.settingHeights?.[id]??defaultSettingHeight)+'px';
-    place(head,[numberRow,...frozenMeta.map(m=>identityRows.get(m.id)!)]);
-    place(numberRow,[numberCorner,...cameras.map(row=>numberHeads.get(row.id)!)]);
+    const stuck=[numberRow,...(lane?[laneRow]:[]),...frozenMeta.map(m=>identityRows.get(m.id)!)];
+    place(head,stuck);
+    place(numberRow,[numberCorner,...across('numbers',row=>numberHeads.get(row.id)!,'th')]);
     for(const row of cameras){const number=numberHeads.get(row.id)!;number.textContent=String(numbers.get(row.id));number.setAttribute('aria-label',valueOf(row,'camera-name'));}
-    for(const m of frozenMeta){const row=identityRows.get(m.id)!;place(row,[labelHeads.get(m.id)!,...cameraCells(m.id)]);row.style.height=heightOf(m.id);}
+    if(lane){
+      const top=spreadsheetLaneCell({column:0,columns:1,top:true});
+      place(laneRow,[settingLaneHead,...across('lanes',row=>cameraLanes.head(row.id),'th')]);
+      mark(settingLaneHead,top);for(const row of cameras)mark(cameraLanes.head(row.id),top);
+    }
+    for(const m of frozenMeta){const row=identityRows.get(m.id)!;settingLine(row,m.id);row.style.height=heightOf(m.id);}
     const list=shownFields(),bodyRows:HTMLElement[]=[];
     if(shownLogin().length){
-      loginFiller.colSpan=Math.max(1,cameras.length);place(loginSection,cameras.length?[loginHeader,loginFiller]:[loginHeader]);bodyRows.push(loginSection);
-      for(const m of shownLogin()){const row=settingRow(m.id);place(row,[labelHeads.get(m.id)!,...cameraCells(m.id)]);row.style.height=heightOf(m.id);bodyRows.push(row);for(const cell of cameraCells(m.id)){cell.style.left='';cell.style.top='';}}
+      sectionLine(loginSection,loginHeader,loginFiller,'login');bodyRows.push(loginSection);
+      for(const m of shownLogin()){const row=settingRow(m.id);settingLine(row,m.id);row.style.height=heightOf(m.id);bodyRows.push(row);for(const cell of cameraCells(m.id)){cell.style.left='';cell.style.top='';}}
     }
     for(const id of orderedGroups().filter(groupShown)){
       const section=sectionRows.get(id)!,th=groupHeaders.get(id)!;
-      th.scope='rowgroup';th.hidden=false;th.colSpan=1;section.filler.colSpan=Math.max(1,cameras.length);
-      place(section.row,cameras.length?[th,section.filler]:[th]);bodyRows.push(section.row);groupControls.get(id)?.refresh();
+      th.scope='rowgroup';th.hidden=false;th.colSpan=1;
+      sectionLine(section.row,th,section.filler,id);bodyRows.push(section.row);groupControls.get(id)?.refresh();
       for(const field of list.filter(f=>f.group===id)){
-        const row=settingRow(field.id);place(row,[labelHeads.get(field.id)!,...cameraCells(field.id)]);row.style.height=heightOf(field.id);bodyRows.push(row);
+        const row=settingRow(field.id);settingLine(row,field.id);row.style.height=heightOf(field.id);bodyRows.push(row);
       }
     }
     place(body,bodyRows);
+    // The strips under the lanes: what the plan has not sent, then what each camera has not been sent.
+    cameraLanes.keep(store.document.cameras.map(row=>row.id));
+    if(lane){
+      const bottom=spreadsheetLaneCell({column:0,columns:1,bottom:true});
+      place(footRow,[settingLaneFoot,...across('foot',row=>cameraLanes.foot(row.id))]);
+      mark(settingLaneFoot,bottom);for(const row of cameras)mark(cameraLanes.foot(row.id),bottom);
+      foot.hidden=false;table.setAttribute(LANE.grid,'');
+      groupControls.get('lane-settings')?.refresh();cameraLanes.refresh();
+    }
     // The names and addresses stay on screen the way their columns do with cameras in rows.
     let top=0;
-    for(const row of [numberRow,...frozenMeta.map(m=>identityRows.get(m.id)!)]){
+    for(const row of stuck){
       for(const cell of row.cells){cell.style.top=top+'px';cell.style.left=cell.classList.contains('setting-label')?'0px':'';}
       top+=row.offsetHeight;
     }
@@ -604,7 +661,7 @@ export async function createCameraGrid(options:GridOptions){
     const flip=flipped();
     table.dataset.orientation=flip?'columns':'rows';
     const ids=new Set(store.document.cameras.map(row=>row.id));
-    for(const [id,element]of rows)if(!ids.has(id)){element.remove();rows.delete(id);for(const columnId of allColumnIds){cells.get(id+'/'+columnId)?.remove();cells.delete(id+'/'+columnId);}for(const placeholder of placeholders.values())placeholder.cells.delete(id);cameraTracks.get(id)?.remove();cameraTracks.delete(id);numberHeads.get(id)?.remove();numberHeads.delete(id);gapCells.get(id)?.remove();gapCells.delete(id);}
+    for(const [id,element]of rows)if(!ids.has(id)){element.remove();rows.delete(id);for(const columnId of allColumnIds){cells.get(id+'/'+columnId)?.remove();cells.delete(id+'/'+columnId);}for(const placeholder of placeholders.values())placeholder.cells.delete(id);cameraTracks.get(id)?.remove();cameraTracks.delete(id);numberHeads.get(id)?.remove();numberHeads.delete(id);gapCells.get(id)?.remove();gapCells.delete(id);cameraGapTracks.get(id)?.remove();cameraGapTracks.delete(id);for(const map of [columnGaps,laneFillers])for(const [key,cell]of map)if(key.endsWith('|'+id)){cell.remove();map.delete(key);}}
     for(const row of store.document.cameras)ensureCamera(row);
     if(flip)layoutColumns();else layoutRows();
     const visible=new Set(shownFields().map(f=>f.id)),orderedIds=[...meta.map(m=>m.id),...orderedFields().map(f=>f.id)];
@@ -638,5 +695,5 @@ export async function createCameraGrid(options:GridOptions){
   }
   const unsubscribe=store.subscribe(render);
   render();
-  return {refresh:render,select:(address:SpreadsheetAddress)=>controls.select(position(address)),get active(){return active;},get editing(){return editor?.address;},getValue:(address:SpreadsheetAddress)=>cellValue(address),dispose(){disposed=true;clearTimeout(searchRefresh);unsubscribe();for(const control of controlsToDispose.reverse())control.dispose();}};
+  return {refresh:render,select:(address:SpreadsheetAddress)=>controls.select(position(address)),get active(){return active;},get editing(){return editor?.address;},getValue:(address:SpreadsheetAddress)=>cellValue(address),dispose(){disposed=true;clearTimeout(searchRefresh);unsubscribe();cameraLanes.dispose();for(const control of controlsToDispose.reverse())control.dispose();}};
 }

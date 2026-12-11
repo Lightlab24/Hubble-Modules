@@ -1,6 +1,6 @@
 import { connectModuleFrontend, ModuleFrontendValueSchema } from '@hubble/module-sdk/frontend';
 import { mountSpreadsheetSheets,mountSpreadsheetToolbar,spreadsheetCellStatesSupported,type SpreadsheetAddress } from '@hubble/module-sdk/spreadsheet-controls';
-import { hubbleDrawsButtons } from '@hubble/module-sdk/controls';
+import { hubbleDrawsButtons,mountSegmented,mountSwitch,showToast,toastUndoSupported,type MountedControl } from '@hubble/module-sdk/controls';
 import { alertChoices, alertsOn, autoSendOn, liveOn, readFieldIds, sameValue, type AlertChoices, groups, fields, fieldById, valueOf, clone, validHost, activeSheetId, isFlipped, sheetList, sheetRowCount, addSheet, renameSheet, removeSheet, moveSheet, setOrientation, viewChange, setCameraCount, cameraHasData, loginVisible, type Camera, type CameraDocument, type CellEdit, type Field, type Mutation, type Orientation } from './model.js';
 import { DraftStore, followSaved, type SaveReceipt } from './draft-store.js';
 import { createCameraGrid } from './ui-grid.js';
@@ -158,6 +158,17 @@ try {
     if(!el('pending-sends').hidden)renderPending();
     renderAlerts();
     syncLive();
+    for(const control of hubbleControls)control.refresh();
+  }
+  // Hubble's own segmented controls and switches, where this Hubble draws them. The page's own stay for an older Hubble.
+  const hubbleControls:MountedControl[]=[];
+  async function inPlaceOf(own:HTMLElement,mount:(root:HTMLElement)=>Promise<MountedControl>,shape:{title?:string;hint?:Node|null}={}){
+    const root=document.createElement('span');root.className='hubble-control-slot';if(shape.title)root.title=shape.title;
+    let control:MountedControl;
+    try {control=await mount(root);} catch {return;}
+    if(shape.hint!==undefined){const row=document.createElement('div');row.className='alert-row hubble-alert-row';row.append(root);if(shape.hint)row.append(shape.hint);own.after(row);}
+    else own.after(root);
+    own.hidden=true;hubbleControls.push(control);
   }
   const alertSwitches:[string,keyof AlertChoices][]=[['alert-offline-notification','offlineNotification'],['alert-offline-bounce','offlineBounce'],['alert-online-notification','onlineNotification']];
   function renderAlerts(){
@@ -257,13 +268,27 @@ try {
     el<HTMLButtonElement>('dialog-submit').disabled=false;
     dialog.showModal();input('camera-host').focus();
   }
+  // Removing cameras is done at once, with Undo in Hubble's toast. An older Hubble's toast has no Undo, so it asks first.
+  const undoToasts=await toastUndoSupported().catch(()=>false);
+  /** Does it, then offers Undo in Hubble's toast: that step, wherever it is in the history by then. */
+  function submitWithUndo(operation:Mutation,title:string){
+    const before=store.undo.at(-1);
+    if(!store.submit(operation))return;
+    const step=store.undo.at(-1);if(!step||step===before)return;
+    void showToast({title,undo:()=>{
+      if(store.undo.at(-1)===step){store.history(false);return;}
+      const at=store.undo.lastIndexOf(step);if(at<0)return;
+      store.undo.splice(at,1);store.submit(step);
+    }}).catch(()=>{});
+  }
+  const removedTitle=(cameras:readonly Camera[])=>'Removed '+(cameras.length===1?valueOf(cameras[0]!,'camera-name')||'a camera':cameras.length+' cameras');
   grid=await createCameraGrid({
     table:el<HTMLTableElement>('camera-grid'),viewport:el('viewport'),columnEditor:el('column-editor'),search:el('search-cameras'),store,
     observations:()=>observations,onSelect:address=>{active=address;update();},
     onZoom:ratio=>{el('zoom-status').textContent=Math.round(ratio*100)+'%';},
     onRefresh:refreshCamera,
     onEdited:autoSend,
-    onRemove:rowId=>{const camera=store.document.cameras.find(r=>r.id===rowId);if(camera)store.submit({kind:'remove',camera:clone(camera)});},
+    onRemove:rowId=>{const camera=store.document.cameras.find(r=>r.id===rowId);if(!camera)return;const operation={kind:'remove' as const,camera:clone(camera)};if(undoToasts)submitWithUndo(operation,removedTitle([camera]));else store.submit(operation);},
     onError:report
   });
   store.subscribe(update);
@@ -424,6 +449,7 @@ try {
       if(!operation)return;
       const filled=operation.remove.filter(cameraHasData);
       if(!filled.length){store.submit(operation);return;}
+      if(undoToasts){submitWithUndo(operation,removedTitle(operation.remove));return;}
       cameraRemoval=operation;
       el('remove-names').textContent=filled.map(camera=>valueOf(camera,'camera-name')).join(', ');
       el('remove-title').textContent='Remove '+operation.remove.length+' camera'+(operation.remove.length===1?'':'s')+'?';
@@ -475,6 +501,20 @@ try {
   form.addEventListener('keydown',event=>{
     if(event.key==='Enter'&&!event.isComposing&&event.target instanceof HTMLInputElement){event.preventDefault();void submitDialog();}
   });
+  await inPlaceOf(document.querySelector<HTMLElement>('.send-mode')!,root=>mountSegmented({root,label:'Send',layout:'inline',
+    getState:()=>({value:autoSendOn(store.document)?'auto':'manual',options:[{value:'manual',label:'Manual'},{value:'auto',label:'Auto send'}]}),
+    onValueChange:value=>setAutoSend(value==='auto')}),{title:'Manual: edits wait in Not sent until you press Send all. Auto send: Enter, Tab or leaving a cell sends that edit to the camera.'});
+  await inPlaceOf(el('view-rows').parentElement!,root=>mountSegmented({root,label:'Cameras in',layout:'inline',
+    getState:()=>({value:isFlipped(store.document)?'columns':'rows',options:[{value:'rows',label:'Rows'},{value:'columns',label:'Columns'}]}),
+    onValueChange:value=>{const orientation=value as Orientation;if((orientation==='columns')!==isFlipped(store.document))store.submit(setOrientation(store.document,activeSheetId(store.document),orientation));}}));
+  const liveLabel=input('live-updates').closest<HTMLElement>('label')!;
+  await inPlaceOf(liveLabel,root=>mountSwitch({root,label:'Live',layout:'inline',getState:()=>({checked:liveOn(store.document)}),
+    onCheckedChange:checked=>{const expected=liveOn(store.document);store.submit({kind:'live',live:checked,expected},false);}}),{title:liveLabel.title});
+  for(const [id,key]of alertSwitches){
+    const row=input(id).closest<HTMLElement>('.alert-row')!,text=row.querySelector('span')?.firstChild?.textContent?.trim()??'';
+    await inPlaceOf(row,root=>mountSwitch({root,label:text,layout:'inline',getState:()=>({checked:alertChoices(store.document)[key]}),
+      onCheckedChange:checked=>{const expected=alertChoices(store.document);store.submit({kind:'alerts',alerts:{...expected,[key]:checked},expected},false);}}),{hint:row.querySelector('small')?.cloneNode(true)??null});
+  }
   el('loading').hidden=true;pageReady=true;update();
   knownFields=new Set(readIds());store.subscribe(noticeNewFields);
   void watchCameras();
@@ -482,7 +522,7 @@ try {
   else {const first=store.document.cameras[0];if(first)grid.select({rowId:first.id,columnId:'camera-name'});}
   // Loaded behind the Cameras tab, so the Presets tab shows its count and opens at once. The Cameras window has no tab for it.
   if(part===null)setTimeout(()=>void loadPresets(),0);
-  window.addEventListener('pagehide',()=>{disposed=true;follow.dispose();clearTimeout(watchTimer);stop();grid.dispose();textControls.dispose();sheetTabs.dispose();presets?.dispose();client.dispose();},{once:true});
+  window.addEventListener('pagehide',()=>{disposed=true;for(const control of hubbleControls)control.dispose();follow.dispose();clearTimeout(watchTimer);stop();grid.dispose();textControls.dispose();sheetTabs.dispose();presets?.dispose();client.dispose();},{once:true});
 }catch(error){
   el('loading').hidden=true;
   if(error instanceof PartGone){
