@@ -199,7 +199,9 @@
   deviceSyncMarkup = function(d) {
     const clear = setupClears.get(d.id);
     if (!clear) return syncMarkupBeforeSetup(d);
-    const mark = (kind, text, title) => '<span class="hc-status hc-setup-' + kind + '" data-hubble-tip="' + esc(title) + '">' + esc(text) + '</span>';
+    // Hubble's status: a dot and the words, breathing while the clear runs.
+    const tones = { running: 'attention', failed: 'failure', done: 'healthy' };
+    const mark = (kind, text, title) => '<span class="hc-status" data-hubble-status data-tone="' + tones[kind] + '"' + (kind === 'running' ? ' data-busy' : '') + ' data-hubble-tip="' + esc(title) + '">' + esc(text) + '</span>';
     if (clear.phase === 'cameras') return mark('running', 'Clearing…', 'Deleting its cameras');
     if (clear.phase === 'network') {
       const progress = networkClears[d.id];

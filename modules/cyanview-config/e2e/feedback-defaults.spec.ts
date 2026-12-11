@@ -30,7 +30,6 @@ test('lists each action’s defaults after Cyanview’s own, with keys and the o
   // Quiet has the connection bar off, shown as such.
   await expect(section(f).locator('[data-feedback-default="fd-quiet00001"]')).toContainText('Online · off');
   await expect(section(f).locator('[data-feedback-default="fd-studio0001"] .hc-feedback-count')).toHaveText('19');
-  await expect(f.locator('#hc-defaults .hc-toolbar-title span')).toHaveText('Names, addresses and key looks for new devices, cameras and keys');
 });
 
 test('renames, picks new keys, adds and removes through Hubble, each shown at once', async ({ page, request }) => {
@@ -61,7 +60,7 @@ test('a refused name goes back and says why', async ({ page, request }) => {
   const name = section(f).getByRole('textbox', { name: 'Name of the Select camera default Quiet' });
   await name.fill('Studio');
   await name.press('Enter');
-  await expect(f.locator('[data-hubble-toast]').last()).toContainText('already called Studio');
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('already called Studio');
   await expect(name).toHaveValue('Quiet');
 });
 

@@ -54,7 +54,7 @@
     reassignPending = plan;
     const { camera, from, to } = plan, label = kindSingular[kindOf(to)] ?? kindOf(to), word = 'camera ' + esc(camera.number), title = esc(camera.name || 'The camera');
     const auto = ui.sendMode === 'Auto send';
-    const choice = (value, checked, heading, text) => '<label class="hc-project-choice"><input type="radio" name="hc-reassign" value="' + value + '"' + (checked ? ' checked' : '') + '><span><b>' + heading + '</b><span>' + text + '</span></span></label>';
+    const choice = (value, checked, heading, text) => '<label class="hc-project-choice"><input type="radio" data-hubble-own="A choice of one: the kit has no radio, so the page draws its ring" name="hc-reassign" value="' + value + '"' + (checked ? ' checked' : '') + '><span><b>' + heading + '</b><span>' + text + '</span></span></label>';
     let head, sub, body, confirm;
     if (from) {
       const fromName = esc(from.name), toName = esc(to.name), offline = from.online === false, number = deviceNumber(from.number), lan = plainAddress(lanOf(from));

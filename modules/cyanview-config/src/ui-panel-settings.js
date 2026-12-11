@@ -177,7 +177,7 @@
   const panelHeading = d => '<div class="hc-camera-heading"><strong>' + esc(String(d.number ?? '')) + '</strong><span>' + esc(d.name) + '</span></div>';
   function panelLabelCell(row, frozenLeft = 0) {
     const label = row.status ? row.status.label : row.def.label, differs = row.def && panelDiffers(row.def);
-    return '<td class="hc-camera-frozen hc-camera-setting-label cv-panel-label' + (differs ? ' cv-has-pill' : '') + '" role="rowheader" data-hubble-frozen' + panelLaneMark({}) + ' style="left:' + frozenLeft + 'px;--hubble-frozen-left:' + frozenLeft + 'px"><span class="cv-panel-label-text">' + esc(label) + '</span>' + (differs ? '<span class="cv-pill">Differs</span>' : '') + '</td>';
+    return '<td class="hc-camera-frozen hc-camera-setting-label cv-panel-label' + (differs ? ' cv-has-pill' : '') + '" role="rowheader" data-hubble-frozen' + panelLaneMark({}) + ' style="left:' + frozenLeft + 'px;--hubble-frozen-left:' + frozenLeft + 'px"><span class="cv-panel-label-text">' + esc(label) + '</span>' + (differs ? '<span class="cv-pill" data-hubble-tag>Differs</span>' : '') + '</td>';
   }
   function panelTableMarkup() {
     const rcps = panelRcps(), sections = panelSections();
@@ -211,7 +211,7 @@
     const columns = sections.flatMap(section => section.rows.map(row => ({ section: section.label, row })));
     let html = '<colgroup><col data-hubble-column="__label" style="width:180px">' + columns.map(({ row }) => '<col data-hubble-column="' + esc(row.id) + '" style="width:' + (row.def?.key === 'rcp/assignables' ? 190 : row.def?.kind === 'level' ? 170 : 150) + 'px">').join('') + '</colgroup>';
     html += '<thead><tr class="hc-camera-bands"><th class="hc-camera-band hc-camera-band-gutter hc-camera-frozen" data-hubble-frozen style="left:0;--hubble-frozen-left:0px"></th>' + sections.map(section => '<th colspan="' + section.rows.length + '" scope="colgroup" class="hc-camera-band">' + esc(section.label) + '</th>').join('') + '</tr>';
-    html += '<tr><th scope="col" class="hc-camera-frozen" data-hubble-frozen style="left:0;--hubble-frozen-left:0px">RCP</th>' + columns.map(({ row }) => '<th scope="col">' + esc(row.status ? row.status.label : row.def.label) + (row.def && panelDiffers(row.def) ? ' <span class="cv-pill">Differs</span>' : '') + '</th>').join('') + '</tr></thead><tbody>';
+    html += '<tr><th scope="col" class="hc-camera-frozen" data-hubble-frozen style="left:0;--hubble-frozen-left:0px">RCP</th>' + columns.map(({ row }) => '<th scope="col">' + esc(row.status ? row.status.label : row.def.label) + (row.def && panelDiffers(row.def) ? ' <span class="cv-pill" data-hubble-tag>Differs</span>' : '') + '</th>').join('') + '</tr></thead><tbody>';
     for (const d of rcps) html += '<tr data-panel-row="' + esc(d.id) + '"><td class="hc-camera-frozen hc-camera-setting-label cv-panel-label" role="rowheader" data-panel-heading="' + esc(d.id) + '" data-hubble-frozen style="left:0;--hubble-frozen-left:0px">' + panelHeading(d) + '</td>' + columns.map(({ row }) => panelCellMarkup(row, d, { rowId: d.id, columnId: row.id })).join('') + '</tr>';
     return html + '</tbody>';
   }
@@ -329,6 +329,8 @@
     }
   }
   function redrawPanelSettings() {
+    // The tab counts the RCPs whether or not it is open, as it did before it was Hubble's tab.
+    if (panelTabButton) setTabCount(panelTabButton, panelRcps().length);
     if (!panelSection || panelSection.hidden) return;
     // A cell being typed in keeps the keyboard: the sheet is drawn again once it is left.
     if (panelSection.querySelector('input[data-panel-input].hc-cell-editing')) { panelRedrawQueued = true; return; }
@@ -347,7 +349,6 @@
       mountPanelSliders();
       if (focused?.host.isConnected) focused.host.querySelector('[role="slider"]')?.focus({ preventScroll: true });
     }
-    setTabCount(panelTabButton, rcps.length);
     panelSection.querySelector('[data-role="panel-empty"]').hidden = rcps.length > 0;
     syncPanelCopyButton();
     paintPresetButton();

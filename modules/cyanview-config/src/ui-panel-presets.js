@@ -86,7 +86,7 @@
         return '<tr data-preset-row="' + esc(preset.id) + '"><td>' + name + '</td><td>' + presetCount(preset) + '</td><td>' + esc(from) + '</td><td class="cv-preset-actions">' + actions + '</td></tr>';
       }).join('');
       return save +
-        '<div class="cv-preset-saved"><h3>Saved presets</h3>' + (rows ? '<table class="hc-list-table cv-preset-table"><thead><tr><th>Name</th><th>Settings</th><th>Saved from</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' : '<div class="hc-list-empty">No presets yet. Save an RCP’s settings above to make one.</div>') + '</div>' +
+        '<div class="cv-preset-saved"><h3>Saved presets</h3>' + (rows ? '<table data-hubble-table class="hc-list-table cv-preset-table" aria-label="Saved presets"><thead><tr><th>Name</th><th>Settings</th><th>Saved from</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' : '<div class="hc-list-empty">No presets yet. Save an RCP’s settings above to make one.</div>') + '</div>' +
         (state.error ? '<div class="cv-preset-error" data-hubble-notice data-tone="failure" role="status"><p data-hubble-notice-body>' + esc(state.error) + '</p></div>' : '') +
         '<p class="cv-note">Presets are kept with the workspace and every project.</p>';
     };

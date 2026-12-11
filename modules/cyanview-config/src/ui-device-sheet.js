@@ -175,7 +175,7 @@
       // The device's own number among its kind, which its default name and LAN IP are made from. Typing one renumbers it.
       case 'row': return cell('<input class="hc-cell-input hc-mono hc-device-position" data-device-cell="' + id + ':row" value="' + esc(held('row') ?? deviceNumber(d.number) ?? '') + '" inputmode="numeric" maxlength="3" aria-label="' + esc('Number of ' + d.name) + '" data-hubble-tip="Type a number to renumber this ' + esc(kindSingular[kindOf(d)] ?? 'device') + '" spellcheck="false" autocomplete="off">');
       // The project's Master RCP says so on its row. The mark is not part of the name and never takes a click.
-      case 'name': return cell('<input class="hc-cell-input hc-device-name" data-device-cell="' + id + ':name" value="' + esc(d.name) + '" aria-label="Device name for ' + esc(d.serial) + '" maxlength="160">' + (isMasterController(d.id) ? '<span class="hc-master-mark" data-master-mark>Master</span>' : ''));
+      case 'name': return cell('<input class="hc-cell-input hc-device-name" data-device-cell="' + id + ':name" value="' + esc(d.name) + '" aria-label="Device name for ' + esc(d.serial) + '" maxlength="160">' + (isMasterController(d.id) ? '<span class="hc-master-mark" data-hubble-tag data-master-mark>Master</span>' : ''));
       case 'type': return cell(quiet(d.kind));
       case 'serial': return cell('<span class="hc-mono">' + esc(d.serial) + '</span>');
       case 'status': return cell(deviceStatusMarkup(d), false, ' data-device-status="' + id + '"');
@@ -200,7 +200,7 @@
   function deviceCamerasMarkup(d) {
     const count = deviceCameraCount(d);
     if (!count) return '<span class="hc-device-camera-count">0</span>';
-    return '<span class="hc-device-camera-count">' + count + '</span><button data-hubble-button="quiet" data-hubble-key="clear-device-cameras:' + esc(d.id) + '" type="button" class="hc-clear-cameras" data-action="clear-device-cameras" data-id="' + esc(d.id) + '" aria-label="Clear all cameras on ' + esc(d.name) + '" data-hubble-tip="Clears cameras on ' + esc(d.name) + ', after you choose which"' + (deviceBusy(d.id) || sendsRunning > 0 ? ' disabled' : '') + '>' + icon('eraser') + 'Clear all</button>';
+    return '<span class="hc-device-camera-count">' + count + '</span><button data-hubble-button="danger" data-hubble-key="clear-device-cameras:' + esc(d.id) + '" type="button" class="hc-clear-cameras" data-action="clear-device-cameras" data-id="' + esc(d.id) + '" aria-label="Clear all cameras on ' + esc(d.name) + '" data-hubble-tip="Clears cameras on ' + esc(d.name) + ', after you choose which"' + (deviceBusy(d.id) || sendsRunning > 0 ? ' disabled' : '') + '>' + icon('eraser') + 'Clear all</button>';
   }
   const foundDevices = () => results.filter(candidate => !devices.some(d => d.serial === candidate.serial));
   function deviceSheetFocus() {
@@ -498,7 +498,7 @@
     const { rows, outside, copies, own, unsent } = deviceClearGroups(id), name = esc(d.name), master = masterController()?.id === id;
     const shared = own.filter(camera => Object.keys(actualRoute(camera).links).length);
     const pick = outside.length ? 'outside' : 'all';
-    const choice = (value, title, text, off) => '<label class="hc-project-choice"><input type="radio" name="hc-device-clear" value="' + value + '"' + (value === pick ? ' checked' : '') + (off ? ' disabled' : '') + '><span><b>' + title + '</b><span>' + text + '</span></span></label>';
+    const choice = (value, title, text, off) => '<label class="hc-project-choice"><input type="radio" data-hubble-own="A choice of one: the kit has no radio, so the page draws its ring" name="hc-device-clear" value="' + value + '"' + (value === pick ? ' checked' : '') + (off ? ' disabled' : '') + '><span><b>' + title + '</b><span>' + text + '</span></span></label>';
     // Every row is there whichever is chosen, and only the words on its right change, so choosing moves nothing.
     const row = (what, where, fate) => '<div><span><b>' + what + '</b> · ' + where + '</span><span data-clear-fate="' + fate + '"></span></div>';
     const one = copies.length === 1 ? sourceRowOf(copies[0]) : null, from = [...new Set(copies.map(copy => sourceRowOf(copy)?.device).filter(Boolean))];

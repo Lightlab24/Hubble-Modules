@@ -25,7 +25,7 @@
     const shown = value.actions.filter(action => action.defaults.length > 0);
     const rows = shown.flatMap(action => {
       const anyNew = action.defaults.some(entry => entry.newKeys);
-      const radio = (id, on, label) => '<input type="radio" class="hc-feedback-new" name="feedback-new:' + esc(action.actionType) + '" data-feedback-new="' + esc(action.actionType) + '" value="' + esc(id) + '"' + (on ? ' checked' : '') + ' aria-label="New ' + esc(action.label) + ' keys get ' + esc(label) + '">';
+      const radio = (id, on, label) => '<input type="radio" class="hc-feedback-new" data-hubble-own="A choice of one: the kit has no radio, so the page draws its ring" name="feedback-new:' + esc(action.actionType) + '" data-feedback-new="' + esc(action.actionType) + '" value="' + esc(id) + '"' + (on ? ' checked' : '') + ' aria-label="New ' + esc(action.label) + ' keys get ' + esc(label) + '">';
       const span = action.defaults.length + 1;
       return [
         '<tr data-feedback-action="' + esc(action.actionType) + '"><th scope="row" rowspan="' + span + '" class="hc-feedback-action">' + esc(action.label) + '</th>' +
@@ -46,8 +46,8 @@
     }).join('');
     const choices = value.actions.map(action => '<option value="' + esc(action.actionType) + '"' + (feedbackAdding?.actionType === action.actionType ? ' selected' : '') + '>' + esc(action.label) + '</option>').join('');
     const adding = feedbackAdding
-      ? '<div class="hc-feedback-add" data-role="feedback-add"><select class="hc-cell-input" data-feedback-add="action" aria-label="Action for the new default">' + choices + '</select>' +
-        '<input class="hc-cell-input" data-feedback-add="name" value="' + esc(feedbackAdding.name) + '" placeholder="Name, such as Studio" aria-label="Name of the new default" maxlength="40" spellcheck="false" autocomplete="off">' +
+      ? '<div class="hc-feedback-add" data-role="feedback-add"><select data-hubble-field data-hubble-key="feedback-add:action" data-feedback-add="action" aria-label="Action for the new default">' + choices + '</select>' +
+        '<input data-hubble-field data-hubble-key="feedback-add:name" data-feedback-add="name" value="' + esc(feedbackAdding.name) + '" placeholder="Name, such as Studio" aria-label="Name of the new default" maxlength="40" spellcheck="false" autocomplete="off">' +
         '<button data-hubble-button="quiet" data-hubble-key="confirm-feedback-default" type="button" class="hc-button" data-action="confirm-feedback-default">Add</button><button data-hubble-button="quiet" data-hubble-key="cancel-feedback-default" type="button" class="hc-button" data-action="cancel-feedback-default">Cancel</button>' +
         '<span class="hc-muted">Letters, digits and _, starting with a letter. Keys use it as =Name.</span></div>'
       : '';

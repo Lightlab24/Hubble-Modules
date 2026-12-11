@@ -51,7 +51,7 @@
     panel.innerHTML =
       '<div class="hc-remi-row"><strong>REMI cameras</strong><span class="hc-caption">Receiving on '+esc(device(id).name)+'</span><span class="hc-right"></span>'+
         remiButton('refresh','Refresh source',state.loading||state.busy)+remiButton('close','Close',state.busy)+'</div>'+
-      '<div class="hc-remi-row"><label>Source <select data-remi-source aria-label="REMI source"'+(state.busy?' disabled':'')+'>'+
+      '<div class="hc-remi-row"><label>Source <select data-hubble-field data-hubble-key="remi:'+esc(id)+':source" data-remi-source aria-label="REMI source"'+(state.busy?' disabled':'')+'>'+
         (peers.length?options(peers,state.source):'<option>Add a source in Devices</option>')+'</select></label>'+
         '<span class="hc-caption">'+esc(state.loading?'Loading cameras…':data?rows.length+' cameras on source':'')+'</span></div>'+
       (state.error?'<div class="hc-remi-row" data-hubble-notice data-tone="failure" role="status"><p data-hubble-notice-body>'+esc(state.error)+'</p>'+
@@ -71,12 +71,12 @@
         remiButton('add-all','Add all',unavailable||!can(true,false))+remiButton('remove-selected','Remove selected',unavailable||!can(false,true))+
         remiButton('remove-all','Remove all',unavailable||!can(false,false))+'</div>':'')+
       '<details class="hc-remi-settings"'+(state.settings?' open':'')+'><summary>REMI settings</summary>'+
-        (source?'<div class="hc-remi-row"><label>Source IP <select data-remi-address aria-label="Source IP"'+(state.busy?' disabled':'')+'><option value="">Automatic</option>'+
+        (source?'<div class="hc-remi-row"><label>Source IP <select data-hubble-field data-hubble-key="remi:'+esc(id)+':address" data-remi-address aria-label="Source IP"'+(state.busy?' disabled':'')+'><option value="">Automatic</option>'+
           options((data?.addresses||[]).map(address => ({id:address,label:address+(address===source.base?' · Factory':'')})),state.overrides[source.id])+'</select></label></div>':'')+
         '<div class="hc-remi-row"><span class="hc-caption">REMI tags</span>'+
-        [...tagNames].map(tag => '<span class="hc-remi-chip">'+esc(tag)+
+        [...tagNames].map(tag => '<span class="hc-remi-chip"><span data-hubble-tag>'+esc(tag)+'</span>'+
           remiButton('tag-remove','×',state.busy,' data-tag="'+esc(tag)+'" aria-label="Remove or undo tag '+esc(tag)+'"')+'</span>').join('')+
-        (Array.isArray(tags)?'<input class="hc-input" data-remi-tag aria-label="New REMI tag" placeholder="New tag" maxlength="160">'+
+        (Array.isArray(tags)?'<input class="hc-input" data-hubble-field data-hubble-key="remi:'+esc(id)+':new-tag" data-remi-tag aria-label="New REMI tag" placeholder="New tag" maxlength="160">'+
           remiButton('tag-add','Add tag',state.busy):'<span class="hc-caption">Tags unavailable</span>')+'</div></details>';
     icons();
   }

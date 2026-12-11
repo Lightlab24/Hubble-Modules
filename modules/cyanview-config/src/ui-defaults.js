@@ -265,8 +265,9 @@
   // ----- The Defaults tab -----
   const code = value => '<code class="hc-defaults-code">' + esc(value) + '</code>';
   const chip = (token, target = '') => '<button data-hubble-button="quiet" data-hubble-key="insert-wildcard:' + esc(token) + '" type="button" class="hc-defaults-chip" data-action="insert-wildcard" data-insert="' + esc(token) + '"' + (target ? ' data-target="' + esc(target) + '"' : '') + ' aria-label="Insert ' + esc(token) + '">+ ' + esc(token) + '</button>';
-  function defaultsInput(key, value, label, { placeholder = '', mono = true, pattern = false, problem = '', width = '', disabled = false } = {}) {
-    return '<input class="hc-cell-input' + (mono ? ' hc-mono' : '') + (problem ? ' hc-defaults-invalid' : '') + '" data-defaults-field="' + esc(key) + '"' + (pattern ? ' data-pattern' : '') + ' value="' + esc(value) + '" placeholder="' + esc(placeholder) + '" aria-label="' + esc(label) + '"' +
+  function defaultsInput(key, value, label, { placeholder = '', mono = true, pattern = false, problem = '', width = '', disabled = false, field = false } = {}) {
+    // A box in a table is the table's cell editor; a box on its own is Hubble's field.
+    return '<input class="' + (field ? '' : 'hc-cell-input') + (mono ? ' hc-mono' : '') + (problem ? ' hc-defaults-invalid' : '') + '"' + (field ? ' data-hubble-field data-hubble-key="defaults:' + esc(key) + '"' : '') + ' data-defaults-field="' + esc(key) + '"' + (pattern ? ' data-pattern' : '') + ' value="' + esc(value) + '" placeholder="' + esc(placeholder) + '" aria-label="' + esc(label) + '"' +
       (problem ? ' aria-invalid="true" data-hubble-tip="' + esc(problem) + '"' : '') + (width ? ' style="width:' + width + '"' : '') + (disabled ? ' disabled' : '') + ' maxlength="160" spellcheck="false" autocomplete="off">';
   }
   function typeModelOptions(current) {
@@ -325,7 +326,7 @@
         '<td>' + defaultsInput(key('password'), row.password, 'Password for ' + named, { mono: false, disabled: usb }) + '</td>' +
         '<td class="hc-defaults-remove"><button data-hubble-button="quiet" data-icon-only="true" data-hubble-key="remove-camera-type:' + index + '" type="button" class="hc-row-remove-button" data-action="remove-camera-type" data-index="' + index + '" aria-label="Remove the row for ' + esc(named) + '" data-hubble-tip="Remove this row. Cameras already set up keep their names, addresses and logins.">' + icon('trash-2') + '</button></td></tr>';
     }).join('');
-    const field = (key, value, label, under, options = {}, after = '') => '<label class="hc-defaults-field"><span>' + esc(label) + '</span>' + defaultsInput(key, value, label, options) + '<span class="hc-defaults-under">' + under + '</span>' + after + '</label>';
+    const field = (key, value, label, under, options = {}, after = '') => '<label class="hc-defaults-field"><span>' + esc(label) + '</span>' + defaultsInput(key, value, label, { ...options, field: true }) + '<span class="hc-defaults-under">' + under + '</span>' + after + '</label>';
     const renameButton = '<span class="hc-defaults-under"><button data-hubble-button="quiet" data-hubble-key="review-camera-renames" type="button" class="hc-defaults-chip hc-defaults-rename" data-action="review-camera-renames">Rename cameras to this pattern…</button></span>';
     return '<div class="hc-defaults cv-work">' +
       '<p class="hc-defaults-intro">Type a wildcard between % signs, or click a <b>+</b> button to put one where the cursor is. ' + code('%number%') + ' is the device or camera number, and ' + code('%type%') + ' is the camera type. ' +
@@ -340,7 +341,7 @@
       field('camera:ip', defaults.camera.ip, 'Camera IP', chip('%number%', 'camera:ip'), { placeholder: 'No default', pattern: true, problem: problemFor(problems.cameras, 'camera:ip') }) +
       field('camera:login', defaults.camera.login, 'Username', 'Used when a model’s row has none', { mono: false }) +
       '<label class="hc-defaults-check"><input type="checkbox" data-hubble-check data-defaults-field="camera:rioNumber"' + (defaults.camera.rioNumber ? ' checked' : '') + '>A camera added to a RIO takes the RIO’s number</label>' +
-      '<label class="hc-defaults-field"><span>Priority</span><select class="hc-cell-input" data-defaults-field="camera:priority" aria-label="Priority for a new camera">' +
+      '<label class="hc-defaults-field"><span>Priority</span><select data-hubble-field data-hubble-key="defaults:camera:priority" data-defaults-field="camera:priority" aria-label="Priority for a new camera">' +
       [['post', 'Post · the post processor has priority'], ['camera', 'Camera · the camera has priority'], ['keep', 'Leave as the camera has it']].map(([value, label]) => '<option value="' + value + '"' + (defaults.camera.priority === value ? ' selected' : '') + '>' + label + '</option>').join('') +
       '</select><span class="hc-defaults-under">Set on each camera Hubble adds, once it reports in. Change the cameras you have in Camera Configuration’s Priority column.</span></label></div>' +
       cameraRenamesDoneLine() +

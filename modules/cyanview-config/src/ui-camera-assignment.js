@@ -81,7 +81,7 @@
   /** The Not sent button of a tab's strip, with its count, and Send all beside it. */
   function pendingSendsToggle(host) {
     return '<button type="button" class="hc-pending-toggle" data-hubble-button="quiet" data-hubble-key="not-sent:' + host + '" data-hubble-count="0" data-action="toggle-pending-sends" data-pending="false">Not sent</button>' +
-      '<button type="button" class="hc-pending-quick" data-hubble-button="main" data-hubble-key="send-all:' + host + '" data-busy-verb="Sending" data-action="send-all-pending-quick">' + icon('send') + '<span data-pending-quick-label>Send all</span></button>';
+      '<button type="button" class="hc-pending-quick" data-hubble-button="main" data-hubble-key="send-all:' + host + '" data-busy-verb="Sending" data-action="send-all-pending-quick">' + icon('send') + 'Send all</button>';
   }
   /** The panel belongs to the open tab: it lies over that tab's work area and its Not sent button opens it. */
   function placePendingSends() {

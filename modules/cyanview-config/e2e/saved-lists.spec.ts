@@ -170,7 +170,7 @@ test('every added device is saved by serial with no name, and Discover lists sav
   // In the order they were saved. Spare RIO was saved first but didn't answer, so it stays in Saved devices
   // and isn't on the sheet (Nov 21, 2026).
   expect(order.slice(0, 2)).toEqual([RIO, LEAF]);
-  await expect(savedRow(f, LEAF).locator('.hc-found-tag')).toHaveText('Found');
+  await expect(savedRow(f, LEAF).locator('[data-hubble-tag]')).toHaveText('Found');
   await expect(savedRow(f, 'CY-RIO-1-99')).toHaveCount(0);
   await open_.click();
   await expect(saved(f).locator('tr[data-saved-device="CY-RIO-1-99"] [data-saved-check]')).toHaveText('Didn’t answer');
@@ -206,5 +206,5 @@ test('Saved devices says Checking the moment Discover is pressed, and the sheet 
   await expect(saved(f).locator('tr[data-saved-device="' + LEAF + '"] [data-saved-check]')).toHaveText('Checking…');
   await expect(savedRow(f, LEAF)).toHaveCount(0);
   await request.post('/__simulate', { data: { pauseState: false } });
-  await expect(savedRow(f, LEAF).locator('.hc-found-tag')).toHaveText('Found');
+  await expect(savedRow(f, LEAF).locator('[data-hubble-tag]')).toHaveText('Found');
 });
