@@ -434,9 +434,9 @@ test("a group's check reads a tag across lines, skips comments, and finds a shee
 test("the kit's own failed state and a sheet marked through SHEET_ATTRIBUTES are not flagged", async () => {
   // page-kit-strips.md's failed state, in markup and in JSX, is not a hand-written alert.
   const failed = await check({
-    ...KIT_PAGE(`<div id="failed" data-hubble-state="failed" role="alert" hidden>
+    ...KIT_PAGE(`<template id="failed-state"><div id="failed" data-hubble-state="failed" role="alert">
   <div data-hubble-notice data-tone="failure"><strong data-hubble-notice-title>Could not open</strong></div>
-</div>`),
+</div></template>`),
     "src/view.tsx": `export const Failed = () => <div data-hubble-state="failed" role="alert">x</div>;`,
   });
   assert.ok(!codes(failed).includes("kit-own-alert"));
@@ -470,6 +470,55 @@ table.setAttribute(SHEET_ATTRIBUTES.lane, "");
 await mountSpreadsheetControls({ root });`,
   });
   assert.ok(codes(unmarked).includes("kit-sheet-not-marked"));
+});
+
+test("a failed state written hidden in a region is an error, and one put in when it fails is not", async () => {
+  const hidden = await check(
+    KIT_PAGE(`<main data-hubble-region>
+  <div data-hubble-region-content></div>
+  <div id="failed" data-hubble-state="failed" role="alert" hidden>Could not open</div>
+</main>`),
+  );
+  assert.deepEqual(
+    hidden.filter((item) => item.code === "kit-failed-hidden").map((item) => [item.level, item.line]),
+    [["error", 3]],
+  );
+  // In JSX, hidden from a value is the same mistake.
+  const jsx = await check({
+    ...KIT_PAGE(""),
+    "src/view.tsx": `export const Failed = ({ ok }) => <div data-hubble-state="failed" hidden={ok}>x</div>;`,
+  });
+  assert.ok(codes(jsx, "error").includes("kit-failed-hidden"));
+  // A failed state kept in a template, or one whose region is only aria-hidden, is fine.
+  const fine = await check(
+    KIT_PAGE(`<main data-hubble-region><div data-hubble-region-content aria-hidden="false"></div>
+<template><div data-hubble-state="failed" role="alert">Could not open</div></template></main>`),
+  );
+  assert.ok(!codes(fine).includes("kit-failed-hidden"));
+});
+
+test("a class of Hubble's own named by a page is a warning, in CSS and in code, hubble-copyable aside", async () => {
+  const findings = await check({
+    ...KIT_PAGE(""),
+    "src/app.css": `#tools .hubble-spreadsheet-workbook-tools { border: 0 }
+.hubble-copyable { user-select: text }
+.mine { color: var(--hubble-text) }`,
+    "src/grid.ts": `const EDITOR = ".hubble-spreadsheet-cell-editor";
+document.activeElement?.closest(EDITOR);
+cell.classList.add("hubble-copyable");
+host.classList.contains("hubble-toasts");`,
+  });
+  const named = findings.filter((item) => item.code === "kit-hubble-class");
+  assert.deepEqual(
+    named.map((item) => [item.level, item.file, item.line]),
+    [
+      ["warning", "src/app.css", 1],
+      ["warning", "src/grid.ts", 1],
+      ["warning", "src/grid.ts", 4],
+    ],
+  );
+  assert.match(named[0].message, /\.hubble-spreadsheet-workbook-tools/u);
+  assert.match(named[2].message, /\.hubble-toasts/u);
 });
 
 test("the validator's marks are the SDK's, and the SDK's entry supplies every mount", async () => {
