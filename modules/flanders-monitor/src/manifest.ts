@@ -27,6 +27,7 @@ export default defineModuleManifest({
       "module-spreadsheet-controls-v1",
       "module-spreadsheet-layout-v1",
       "module-spreadsheet-extended-editing-v1",
+      "module-spreadsheet-text-size-v1",
       "module-spreadsheet-workbook-tools-v1",
       "module-documents-v1",
       "host-service-registry-v1",

@@ -32,6 +32,20 @@ const GUTTER = 34;
 const ROW_HEIGHT = 38;
 /** Hubble's own text editor for a cell: one input in its layer over the grid. */
 const EDITOR = ".hubble-spreadsheet-cell-editor";
+/** Edit cell opens Hubble's editor the way F2 does: the SDK has no call that opens it yet. */
+const openEditor = (table: HTMLElement) => table.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true }));
+/** The columns typed into: Monitor, IP address and Port. The others are a check, a choice or read only. */
+const TYPED = new Set(["name", "host", "port"]);
+/**
+ * The toolbar's text size, as a scale on the sheet's wrapper. A sheet Hubble draws keeps Hubble's
+ * text size, so the size scales the whole sheet, and 13 (the default) is Hubble's own size.
+ */
+function textScale(table: HTMLElement, size: number | undefined) {
+  const scale = (size ?? 13) / 13;
+  const wrapper = table.parentElement;
+  if (wrapper?.classList.contains("sheet-scale") && wrapper.style.zoom !== String(scale)) wrapper.style.zoom = String(scale);
+  return scale;
+}
 const key = (address: SpreadsheetAddress) => `${address.rowId}/${address.columnId}`;
 /** Writes an attribute only when it changes, so a status update leaves every other cell untouched. */
 const setAttribute = (element: Element, name: string, value: string) => {
@@ -67,6 +81,8 @@ export async function createMonitorGrid(options: GridOptions) {
   let typed: { address: SpreadsheetAddress; expected: string } | undefined;
   let disposed = false;
   let zoom = 1;
+  /** The toolbar text size's scale on the sheet (textScale). */
+  let scaled = 1;
   /** The monitors drawn, in order. The shared controls are told only of these, so they always match the cells on screen. */
   let drawn: string[] = store.document.monitors.map((row) => row.id);
   /** A save arrived while a cell was being typed in, so the rows wait until it is finished. */
@@ -211,6 +227,9 @@ export async function createMonitorGrid(options: GridOptions) {
       y: event.clientY,
       label: valueOf(rowOf(rowId)!, "name") || "Monitor",
       items: [
+        ...(columnId && TYPED.has(columnId)
+          ? [{ id: "edit", label: "Edit cell", run: () => { controls.select({ rowId, columnId }); openEditor(table); } }]
+          : []),
         ...(columnId && store.invalid.get(`${rowId}/${columnId}`)?.refused ? [{ id: "retry", label: "Try saving again", run: () => void store.retry() }] : []),
         ...(columnId && store.invalid.has(`${rowId}/${columnId}`)
           ? [{ id: "discard", label: "Discard unsaved value", run: () => store.discard(rowId, columnId) }]
@@ -226,7 +245,7 @@ export async function createMonitorGrid(options: GridOptions) {
   const resize = await mountSpreadsheetResize({
     root: table,
     viewport,
-    getScale: () => zoom,
+    getScale: () => zoom * scaled,
     getItems: () => [
       ...columns.map((column) => ({
         id: column.id,
@@ -396,6 +415,7 @@ export async function createMonitorGrid(options: GridOptions) {
       width += columnWidth;
     }
     table.style.width = `${width}px`;
+    scaled = textScale(table, view().textSize);
     for (const [index, row] of store.document.monitors.entries()) {
       ensureRow(row);
       const tr = rows.get(row.id)!;

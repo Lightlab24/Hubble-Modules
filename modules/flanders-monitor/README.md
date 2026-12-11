@@ -33,9 +33,11 @@ draws none of them:
 - **Buttons**: **Add monitor** is the main action and **Check for other apps** an outlined one.
   While it checks, the button is busy: Hubble's spinner and **Checking**, at the same width.
 - **The sheet**: the monitor list is the page's own table, marked as a sheet. Hubble draws its
-  cells, headings, selection, check circles and the text editor, as in the Button Matrix. Rows are
-  Hubble's height and text size, so the page has no text-size tool of its own; ⌘+ and ⌘− zoom the
-  page. A text size saved by an earlier version stays in the document and is not applied.
+  cells, headings, selection, check circles and the text editor, as in the Button Matrix. **Edit
+  cell** in a row's menu opens that editor, as F2 does.
+- **Text size**: Hubble's tool at the end of the toolbar. A sheet Hubble draws keeps Hubble's own
+  text size, so the tool scales the whole sheet, rows and headings with the text; 13 is Hubble's own
+  size. It is saved with the page, so every window shows the same one. ⌘+ and ⌘− zoom the page.
 - **Cell states** (`module-spreadsheet-cell-states-v1`): Status is a dot and a word, and a value
   that was not saved is edged in the failure colour with its reason.
 - **States**: connecting, no monitors yet, and a list that could not be opened are Hubble's
@@ -63,7 +65,7 @@ to the same Hubble. Every copy shows what the others save straight away, without
 - While a cell is being typed in, or a choice list is open on one, other windows' saves change only
   the other cells' text. New rows and widths wait until it is finished, so that cell
   never moves or clears.
-- Column widths and row heights are saved with the page, so every window shows the same ones.
+- Column widths, row heights and the text size are saved with the page, so every window shows the same ones.
 
 ## Buttons
 

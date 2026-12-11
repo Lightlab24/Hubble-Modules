@@ -1,7 +1,9 @@
 import { showToast } from "@hubble/module-sdk/controls";
 import { connectModuleFrontend } from "@hubble/module-sdk/frontend";
 import { attachPage } from "@hubble/module-sdk/page-kit";
+import { mountSpreadsheetToolbar } from "@hubble/module-sdk/spreadsheet-controls";
 import type { Statuses } from "./backend.js";
+import { textSizeChange } from "./changes.js";
 import type { SaveReceipt } from "./draft-store.js";
 import { insertRows, MAX_MONITORS, newMonitor, removeRows, valueOf } from "./model.js";
 import { openMonitorList } from "./page-store.js";
@@ -88,9 +90,19 @@ try {
     onError: report,
   });
 
+  // Hubble's text size tool. A sheet Hubble draws keeps Hubble's text size, so the size scales the sheet (ui-grid.ts).
+  const textSize = await mountSpreadsheetToolbar({
+    root: el("text-size"),
+    textSize: {
+      get: () => store.document.view.textSize ?? 13,
+      onChange: (size) => store.submit(textSizeChange(store.document, size)),
+    },
+  });
+
   const addButton = el<HTMLButtonElement>("add-monitor");
   const retryButton = el<HTMLButtonElement>("retry-save");
   function update() {
+    textSize.refresh();
     const refused = store.refused;
     if (store.error !== lastSaveError) {
       lastSaveError = store.error;
@@ -191,6 +203,7 @@ try {
     () => {
       run++;
       list.close();
+      textSize.dispose();
       page.dispose();
     },
     { once: true },

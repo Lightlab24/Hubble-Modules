@@ -15,9 +15,11 @@
     <div data-hubble-group>
       <button id="check-apps" type="button" data-hubble-button="other" data-hubble-key="check-apps" data-busy-verb="Checking" data-hubble-tip="Looks at this Mac's connections for other apps, such as LiveGrade, connected to each monitor. Contacts no monitor.">Check for other apps</button>
     </div>
+    <span data-hubble-spacer></span>
+    <div data-hubble-group><div id="text-size" aria-label="Sheet text size"></div></div>
   </div>
   <main class="work-area" data-hubble-region>
-    <div class="sheet-scroll" id="viewport" data-hubble-region-content data-hubble-sheet-scroll><table id="monitor-grid" data-hubble-sheet role="grid" aria-label="Flanders monitors"><colgroup></colgroup></table></div>
+    <div class="sheet-scroll" id="viewport" data-hubble-region-content data-hubble-sheet-scroll><div class="sheet-scale"><table id="monitor-grid" data-hubble-sheet role="grid" aria-label="Flanders monitors"><colgroup></colgroup></table></div></div>
     <div id="loading" data-hubble-state="loading" role="status"><span data-hubble-spinner></span>Connecting to workspace</div>
     <div id="empty" data-hubble-state="empty" hidden><h2 data-hubble-state-title>No monitors yet</h2><p data-hubble-state-body>One row per FSI monitor: the name your buttons use, the IP address from the monitor's System menu, and its port.</p><div data-hubble-state-actions><button id="empty-add" type="button" data-hubble-button="main" data-hubble-key="empty-add" aria-label="Add the first monitor">Add monitor</button></div></div>
     <div id="failed" data-hubble-state="failed" role="alert" hidden><div data-hubble-notice data-tone="failure"><strong data-hubble-notice-title>The monitor list could not be opened</strong><p id="failed-text" class="hubble-copyable" data-hubble-notice-body></p><div data-hubble-notice-actions><button id="loading-retry" type="button" data-hubble-button="other" data-hubble-key="loading-retry">Try again</button></div></div></div>
