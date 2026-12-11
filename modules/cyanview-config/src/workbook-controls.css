@@ -361,7 +361,7 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
    is one that turns. Hubble's page kit is to draw busy on a button itself; until then this is the page's. */
 #cyanview-design button[aria-busy="true"] { cursor: progress; }
 #cyanview-design button[aria-busy="true"]:is([data-action="refresh-all"], [data-action="scan"]) svg { animation: hc-camera-refresh 1s linear infinite; }
-@media (prefers-reduced-motion: reduce) { #cyanview-design button[aria-busy="true"] svg { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #cyanview-design button[aria-busy="true"]:is([data-action="refresh-all"], [data-action="scan"]) svg { animation: none; } }
 /* A button in a cell that has the keyboard draws its own ring. The cell's ring around it would be a second one. */
 #cyanview-design .hc-grid td:has(button:focus-visible) { outline: none; }
 

@@ -194,7 +194,11 @@
       if (status && status.dataset.tone !== tone) status.dataset.tone = tone;
     }
     const band = $('setup-band'), options = action('prep-options');
-    if (options) options.disabled = !band || band.hidden;
+    if (options) {
+      const off = !band || band.hidden, words = off ? 'Prep mode is off. Turn it on to see its choices' : 'Prep mode choices';
+      if (options.disabled !== off) options.disabled = off;
+      if (options.title !== words) options.title = words;
+    }
     return result;
   };
   // Messages are Hubble's fading toast. The page's own line still holds the words, out of sight.
