@@ -50,10 +50,14 @@ test('the refresh button switches the camera off and on, then its copy, without 
   const { ui, source } = await openWithCopy(page, request);
   const refresh = source.getByRole('button', { name: 'Refresh camera 1 on Stage RIO' });
   await refresh.click();
-  // It says what it is doing while it runs, and can't be pressed twice.
-  await expect(refresh).toBeDisabled();
+  // It says what it is doing while it runs, and can't be pressed twice: Hubble's busy, a spinner and Refreshing.
+  await expect(refresh).toHaveAttribute('aria-busy', 'true');
+  await expect(refresh).toHaveAttribute('data-busy-verb', 'Refreshing');
+  // A second press while it runs starts nothing: the writes below are one cycle.
+  await refresh.click();
   await expect(source.locator('[data-camera-enabled-note]')).toHaveText(/Off, turning on…|Refreshing copies…/);
   await expect(ui.locator('[data-hubble-toast]').getByText('Camera 1 on Stage RIO refreshed with 1 copy')).toBeVisible();
+  await expect(refresh).not.toHaveAttribute('aria-busy', /./);
   await expect(refresh).toBeEnabled();
   await expect(source.getByRole('button', { name: 'On', exact: true })).toHaveAttribute('aria-pressed', 'true');
   const { fleet } = await inspect(request);
