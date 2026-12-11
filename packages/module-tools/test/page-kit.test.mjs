@@ -10,8 +10,12 @@ import {
   pageKitFindings,
 } from "../src/lint-page-kit.mjs";
 import {
+  PAGE_KIT_DRAWN_MARKS,
+  PAGE_KIT_EARLIER_MARKS,
   PAGE_KIT_FEATURE,
+  PAGE_KIT_GROUP_CHECKS,
   PAGE_KIT_MARKS,
+  PAGE_KIT_MOUNTS,
 } from "../src/page-kit-data.mjs";
 
 // The page kit's checks, on a project written to a temporary folder. Text only: nothing in
@@ -285,4 +289,164 @@ test("the marks are the kit's, each written as a mark", () => {
   for (const mark of PAGE_KIT_MARKS) assert.match(mark, /^data-hubble-[a-z0-9]+(?:-[a-z0-9]+)*$/u);
   for (const mark of ["data-hubble-key", "data-hubble-own", "data-hubble-button"])
     assert.ok(PAGE_KIT_MARKS.includes(mark), mark);
+});
+
+// --- The whole kit: every group's marks and checks -------------------------------------
+
+const KIT_PAGE = (body) => ({
+  "ui/index.html": `<!doctype html>${THEME}<link rel="stylesheet" href="app.css"><main>${body}</main>`,
+  "src/frontend.ts": SCRIPT,
+});
+
+test("the cells and rows of a table Hubble draws are its pieces too", async () => {
+  const table = `<table data-hubble-table><tr><th>Name</th></tr><tr><td>One</td></tr></table>`;
+  const findings = await check({
+    ...KIT_PAGE(table),
+    "src/frontend.css": `
+[data-hubble-table] td { padding: 2px; color: red; }
+[data-hubble-table] tr.total > th { background: #222; }
+table[data-hubble-table] tbody tr:hover { background: #111; }
+[data-hubble-table] td.amount { width: 90px; }
+[data-hubble-table] td[data-hubble-own] { color: red; }
+[data-hubble-table-empty] td { color: red; }
+.mine td { color: red; }`,
+  });
+  const overrides = findings.filter((item) => item.code === "kit-undeclared-override");
+  assert.deepEqual(
+    overrides.map((item) => [item.level, item.line]),
+    [
+      ["error", 2],
+      ["error", 3],
+      ["error", 4],
+    ],
+  );
+  assert.match(overrides[0].message, /sets padding, color on td under data-hubble-table, which Hubble draws/u);
+  assert.match(overrides[1].message, /on th under data-hubble-table/u);
+  assert.match(overrides[2].message, /on tr under data-hubble-table/u);
+});
+
+test("an undeclared override fails a module that requires the kit and only warns one that does not", async () => {
+  const files = {
+    "ui/index.html": `<!doctype html>${THEME}<link rel="stylesheet" href="app.css"><main><table class="t"><tr data-hubble-row="1"><td data-hubble-column="a" data-hubble-cell-invalid>x</td></tr></table><button data-hubble-button="main">Send</button></main>`,
+    "src/frontend.ts": `export const page = 1;`,
+    "src/frontend.css": `[data-hubble-button] { background: red; }\n[data-hubble-cell-invalid] { outline: 1px solid red; }`,
+  };
+  const required = await check(files);
+  assert.ok(codes(required, "error").includes("kit-undeclared-override"));
+  assert.throws(() => failOnPageKitErrors(required, "hubble-test"), /kit-undeclared-override/u);
+  // The same page, not yet migrated: the marks it uses came before the kit, so it is told
+  // and still passes.
+  const older = await check(files, without);
+  assert.deepEqual(codes(older, "error"), []);
+  assert.deepEqual(codes(older), ["kit-undeclared-override", "kit-undeclared-override"]);
+  assert.ok(older.every((item) => item.level === "warning"));
+  assert.doesNotThrow(() => failOnPageKitErrors(older));
+});
+
+test("a mark of any group needs the kit required, and a mark from before the kit does not", async () => {
+  for (const mark of PAGE_KIT_MARKS) {
+    const findings = await check(
+      { "ui/index.html": `<!doctype html>${THEME}<main><div ${mark}>x</div></main>` },
+      without,
+    );
+    assert.equal(
+      codes(findings, "error").includes("kit-not-required"),
+      !PAGE_KIT_EARLIER_MARKS.includes(mark),
+      mark,
+    );
+  }
+});
+
+test("each group's checks are read from its manifest and find the mistake they name", async () => {
+  // One mistake for each check, written the way a page would write it.
+  const mistakes = {
+    "kit-sets-hubble-name": [`src/frontend.css`, `.mine { --hubble-text: red; }`],
+    "kit-status-no-words": ["ui/index.html", `<span data-hubble-status data-tone="failure"></span>`],
+    "kit-tab-count-label": ["ui/index.html", `<button role="tab" data-hubble-count="12">Presets</button>`],
+    "kit-tag-no-words": ["ui/index.html", `<span data-hubble-tag data-tone="warning"></span>`],
+    "kit-tag-pressable": ["ui/index.html", `<button data-hubble-tag>Offline</button>`],
+    "kit-spinner-alone": ["ui/index.html", `<div><span data-hubble-spinner></span></div>`],
+    "kit-own-checkbox": ["ui/index.html", `<input type="checkbox">`],
+    "kit-icon-only-label": ["ui/index.html", `<button data-hubble-button="quiet" data-icon-only>+</button>`],
+    "kit-busy-loading": ["ui/index.html", `<button data-hubble-button aria-busy="true" data-busy-verb="Loading">Send</button>`],
+    "kit-own-spinner-in-button": ["ui/index.html", `<button data-hubble-button><span data-hubble-spinner></span>Send</button>`],
+    "kit-busy-no-verb": ["ui/index.html", `<button data-hubble-button aria-busy="true">Send</button>`],
+    "kit-own-dialog": ["ui/index.html", `<div role="dialog">Sure?</div>`],
+    "kit-own-menu": ["ui/index.html", `<ul role="menu"></ul>`],
+    "kit-own-tooltip": ["ui/index.html", `<span role="tooltip">Why</span>`],
+    "kit-title-hint": ["ui/index.html", `<button data-hubble-button title="Reads again">Refresh</button>`],
+    "kit-drawn-overlay-mark": ["src/frontend.css", `[data-hubble-menu-item] { margin: 0; }`],
+    "kit-sheet-own-editor": ["src/frontend.css", `.cell-editor { margin: 0; }`],
+    "kit-sheet-not-marked": ["src/sheet.ts", `await mountSpreadsheetControls({ root });`],
+    "kit-sheet-cell-look": ["src/frontend.css", `td[data-hubble-row] {\n  color: red;\n}`],
+    "kit-sheet-empty-dash": ["ui/index.html", `<table><tr><td>—</td></tr></table>`],
+    "kit-own-toast": ["src/frontend.css", `[data-hubble-toast] { margin: 0; }`],
+    "kit-own-alert": ["ui/index.html", `<p role="alert">Failed</p>`],
+    "kit-zoom-keys": ["src/keys.ts", `if (event.metaKey && event.key === "=") zoomIn();`],
+    "kit-own-progress": ["ui/index.html", `<div role="progressbar"></div>`],
+    "kit-table-not-table": ["ui/index.html", `<div data-hubble-table></div>`],
+    "kit-progress-not-progress": ["ui/index.html", `<div data-hubble-progress></div>`],
+  };
+  assert.deepEqual(
+    PAGE_KIT_GROUP_CHECKS.map((item) => item.code).sort(),
+    Object.keys(mistakes).sort(),
+    "a check was added to or taken from a manifest: give it a mistake here",
+  );
+  for (const item of PAGE_KIT_GROUP_CHECKS) {
+    const [file, text] = mistakes[item.code];
+    const files = KIT_PAGE(file === "ui/index.html" ? text : "");
+    if (file !== "ui/index.html") files[file] = text;
+    const found = (await check(files)).filter((finding) => finding.code === item.code);
+    assert.equal(found.length, 1, `${item.code} on ${text}`);
+    assert.equal(found[0].level, item.level, item.code);
+    assert.equal(found[0].file, file, item.code);
+    assert.ok(found[0].message.endsWith(`. See skills/hubble-module-author/references/page-kit.md.`));
+    assert.doesNotMatch(found[0].message, /\.\. See/u, item.code);
+    // Not required, and nothing of the kit used: the page is told none of it.
+    if (!/data-hubble-(?!button|count|row)/u.test(text) && item.code !== "kit-sheet-cell-look") {
+      const older = await check(
+        { "ui/index.html": `<!doctype html>${THEME}<main>${file === "ui/index.html" ? text : ""}</main>`, ...(file === "ui/index.html" ? {} : { [file]: text }) },
+        without,
+      );
+      assert.deepEqual(codes(older, "error"), [], item.code);
+    }
+  }
+});
+
+test("a group's check reads a tag across lines, skips comments, and finds a sheet marked in another file", async () => {
+  const findings = await check({
+    ...KIT_PAGE(`<!-- <div role="dialog"> was here -->
+<button
+  data-hubble-button="quiet"
+  data-icon-only
+>+</button>
+<div data-hubble-sheet></div>`),
+    "src/sheet.ts": `/* never role="menu" */\nawait mountSpreadsheetControls({ root });`,
+  });
+  assert.deepEqual(
+    findings.filter((item) => item.code === "kit-icon-only-label").map((item) => item.line),
+    [2],
+  );
+  for (const code of ["kit-own-dialog", "kit-own-menu", "kit-sheet-not-marked"])
+    assert.ok(!codes(findings).includes(code), code);
+});
+
+test("the validator's marks are the SDK's, and the SDK's entry supplies every mount", async () => {
+  const sdk = await import("../../module-sdk/dist/page-kit.js");
+  assert.deepEqual([...sdk.PAGE_KIT_MARKS].sort(), [...PAGE_KIT_MARKS].sort());
+  assert.deepEqual([...sdk.PAGE_KIT_DRAWN_MARKS], PAGE_KIT_DRAWN_MARKS);
+  assert.deepEqual([...sdk.PAGE_KIT_MOUNTS], PAGE_KIT_MOUNTS);
+  for (const mount of PAGE_KIT_MOUNTS) assert.equal(typeof sdk[mount], "function", mount);
+  assert.equal(sdk.MODULE_PAGE_KIT_FEATURE, PAGE_KIT_FEATURE);
+  for (const mark of PAGE_KIT_EARLIER_MARKS) assert.ok(PAGE_KIT_MARKS.includes(mark), mark);
+  // Every group is here: a manifest with no marks would be a group left out.
+  assert.deepEqual(Object.keys(sdk.PAGE_KIT_MARKS_BY_GROUP), [
+    "k1-foundation",
+    "k2-strips",
+    "k3-controls",
+    "k4-overlays",
+    "k5-sheet",
+    "k6-toast",
+    "k7-lists",
+  ]);
 });

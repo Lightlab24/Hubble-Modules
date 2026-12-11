@@ -6,6 +6,7 @@
 import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import {
+  PAGE_KIT_CHILD_PIECES,
   PAGE_KIT_EARLIER_MARKS,
   PAGE_KIT_EXCEPTION,
   PAGE_KIT_FEATURE,
@@ -161,6 +162,27 @@ function stylesheetsOf(file, text) {
 const FOCUSABLE = /^(?:button|a|input|select|textarea|summary)$/iu;
 
 /**
+ * The elements a rule draws that are Hubble's though they carry no mark: `td`, `th` and `tr`
+ * under `[data-hubble-table]`. Named as "td under data-hubble-table".
+ */
+function childPieces(selector, subject) {
+  const tag = /^[a-z][a-z0-9]*/iu.exec(subject)?.[0].toLowerCase();
+  if (!tag) return [];
+  const before = selector.slice(0, selector.length - subject.length);
+  return Object.entries(PAGE_KIT_CHILD_PIECES).flatMap(([mark, tags]) =>
+    tags.includes(tag) && new RegExp(`\\[${mark}(?![\\w-])`, "u").test(before)
+      ? [`${tag} under ${mark}`]
+      : [],
+  );
+}
+
+/** The text a group's check reads: comments blanked, so a note about a mistake is not one. */
+const checkedText = (file, text) =>
+  file.endsWith(".html")
+    ? text.replace(/<!--[\s\S]*?-->/gu, (comment) => comment.replace(/[^\n]/gu, " "))
+    : blankComments(text);
+
+/**
  * Checks a project's page sources against the page kit. `manifest` is the built manifest, or
  * null when the project has not been built: the kit then counts as not required.
  *
@@ -203,7 +225,6 @@ export async function pageKitFindings(root, pkg, manifest) {
   for (const { file, name, text } of sources) {
     const isCss = file.endsWith(".css");
     const isMarkup = /\.(?:html|[cm]?[jt]sx)$/u.test(file);
-    const lines = text.split("\n");
 
     // --- Stylesheets ---------------------------------------------------------------------
     for (const { css, offset } of stylesheetsOf(file, text)) {
@@ -248,7 +269,10 @@ export async function pageKitFindings(root, pkg, manifest) {
         const drawn = selectors.flatMap((selector) => {
           const subject = subjectOf(selector);
           if (subject.includes(`[${PAGE_KIT_EXCEPTION}`)) return [];
-          return marksIn(subject, marks).filter((mark) => mark !== PAGE_KIT_EXCEPTION);
+          return [
+            ...marksIn(subject, marks).filter((mark) => mark !== PAGE_KIT_EXCEPTION),
+            ...childPieces(selector, subject),
+          ];
         });
         const look = declarations
           .map(({ property }) => property)
@@ -278,6 +302,33 @@ export async function pageKitFindings(root, pkg, manifest) {
             if (/^animation(?:-name)?$/u.test(property))
               for (const used of animationNames(value)) ownAnimations.add(used);
       }
+    }
+    // Each group's own checks, on the whole text of each file a check names. One finding a
+    // check and file: the first place it matches.
+    const extension = path.extname(file).slice(1);
+    const checked = checkedText(file, text);
+    for (const check of PAGE_KIT_GROUP_CHECKS) {
+      if (!check.files.split("|").includes(extension)) continue;
+      const pattern = new RegExp(check.pattern, "u");
+      // A check about the whole project reads this file, every other one, and this one again,
+      // so what it looks for may stand before or after the place it matches.
+      const match = pattern.exec(
+        check.scope === "project"
+          ? [
+              checked,
+              ...sources.filter((other) => other.file !== file).map((other) => other.text),
+              checked,
+            ].join("\n")
+          : checked,
+      );
+      if (match && match.index < checked.length)
+        add(
+          check.code,
+          check.level,
+          name,
+          lineOf(checked, match.index),
+          `${check.message.replace(/\.$/u, "")}.`,
+        );
     }
     if (isCss) {
       if (marksIn(text, marks).some((mark) => !earlier.has(mark))) usesKit = true;
@@ -389,15 +440,6 @@ export async function pageKitFindings(root, pkg, manifest) {
             `has a focusable ${kit[0]} with no data-hubble-key. Without a stable key, focus is lost when the page redraws it: add data-hubble-key="<stable id>".`,
           );
       }
-
-    // Each group's own checks.
-    const extension = path.extname(file).slice(1);
-    for (const check of PAGE_KIT_GROUP_CHECKS) {
-      if (!check.files.split("|").includes(extension)) continue;
-      const pattern = new RegExp(check.pattern, "u");
-      const line = lines.findIndex((item) => pattern.test(item));
-      if (line >= 0) add(check.code, check.level, name, line + 1, `${check.message}.`);
-    }
   }
 
   for (const { name, line, frames } of keyframes)
