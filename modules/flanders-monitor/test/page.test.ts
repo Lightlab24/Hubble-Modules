@@ -159,4 +159,41 @@ describe("page edits", () => {
     await workspace.settle();
     expect(workspace.saved().monitors[0]!.values.name).toBe("Grade A");
   });
+
+  it("mark a value whose save failed apart from a typing mistake, and send it again on Try again", async () => {
+    const workspace = heldWorkspace(plan(row("a", "Grade 1"), row("b", "Grade 2")));
+    workspace.store.submit(edit("a", "port", "5000", "18181"));
+    workspace.waiting.shift()!.reject(new Error("The workspace refused this save."));
+    await workspace.settle();
+    expect(workspace.store.submit(edit("b", "host", "10.0.0.999", "10.0.0.5"))).toBe(false);
+    // Only the value whose save failed can be sent again; the mistake has to be corrected.
+    expect(workspace.store.invalid.get("b/host")?.refused).toBeUndefined();
+    expect(workspace.store.refused.map((draft) => draft.edit.value)).toEqual(["5000"]);
+    expect(workspace.store.retry()).toBe(true);
+    expect(workspace.store.refused).toHaveLength(0);
+    expect(workspace.store.document.monitors[0]!.values.port).toBe("5000");
+    workspace.waiting.shift()!.resolve();
+    await workspace.settle();
+    expect(workspace.saved().monitors[0]!.values.port).toBe("5000");
+    expect(workspace.store.invalid.has("b/host")).toBe(true);
+    expect(workspace.store.retry()).toBe(false);
+  });
+
+  it("put back a removed monitor from its own Undo, leaving a later edit as it is", async () => {
+    const workspace = heldWorkspace(plan(row("a", "Grade 1"), row("b", "Client")));
+    workspace.store.submit(removeRows(workspace.store.document, ["b"]));
+    const removal = workspace.store.lastUndo!;
+    workspace.store.submit(edit("a", "port", "5001", "18181"));
+    expect(workspace.store.revert(removal)).toBe(true);
+    expect(workspace.store.document.monitors.map((item) => item.values.name)).toEqual(["Grade 1", "Client"]);
+    expect(workspace.store.document.monitors[0]!.values.port).toBe("5001");
+    // It is one Undo, used once.
+    expect(workspace.store.revert(removal)).toBe(false);
+    expect(workspace.store.undo).toHaveLength(1);
+    while (workspace.waiting.length) {
+      workspace.waiting.shift()!.resolve();
+      await workspace.settle();
+    }
+    expect(workspace.saved().monitors.map((item) => `${item.values.name}:${item.values.port}`)).toEqual(["Grade 1:5001", "Client:18181"]);
+  });
 });
