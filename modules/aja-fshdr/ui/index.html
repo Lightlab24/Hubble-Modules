@@ -2,42 +2,61 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>FS-HDR</title><link rel="stylesheet" href="/api/module-controls/theme-v1.css"><link rel="stylesheet" href="./app.css"></head>
 <body>
-<div class="camera-app" id="app">
-  <header class="app-header">
-    <div class="app-title"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="7" width="19" height="10" rx="2"/><path d="M6 12h.01M9.5 12h.01M13 10.5h5M13 13.5h5"/></svg><div><h1>FS-HDR <span class="app-version" id="app-version"></span></h1><p>AJA FS-HDR</p></div></div>
+<!-- Every piece on this page is Hubble's page kit, drawn from its marks. app.css only places them. -->
+<div class="page" id="app">
+  <header data-hubble-page-header>
+    <span data-hubble-page-header-icon><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2.5" y="7" width="19" height="10" rx="2"/><path d="M6 12h.01M9.5 12h.01M13 10.5h5M13 13.5h5"/></svg></span>
+    <div data-hubble-page-header-words><h1 data-hubble-page-header-title>FS-HDR</h1><span data-hubble-page-header-version id="app-version"></span><span data-hubble-page-header-note>AJA FS-HDR</span></div>
+    <span data-hubble-spacer></span>
     <div class="header-search"><div id="search-setup" data-for="setup"></div><div id="search-master" data-for="master"></div><div id="search-channels" data-for="channels"></div></div>
-    <div class="header-status"><span class="status-dot" aria-hidden="true"></span><span id="fleet-status">Loading workspace…</span><div id="send-mode" class="send-mode" title="Manual: edits wait in Not sent until you press Send all. Auto send: Enter, Tab or leaving a cell sends that edit to its FS-HDR."></div></div>
+    <span data-hubble-page-header-status><span data-hubble-status id="fleet-status">Connecting to workspace</span></span>
+    <span data-hubble-page-header-actions id="header-actions"><span id="send-mode" data-hubble-tip="Manual: edits wait in Not sent until you press Send all. Auto send: Enter, Tab or leaving a cell sends that edit to its FS-HDR."></span></span>
   </header>
-  <div class="toolbar" role="toolbar" aria-label="FS-HDR controls">
-    <button id="send-all-bar" data-hubble-button="main" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h13M12 6l6 6-6 6"/></svg><span id="send-all-bar-label">Send all</span> <span class="count" data-hubble-count id="send-all-bar-count" hidden>0</span></button>
-    <button id="pending-toggle" data-hubble-button="quiet" aria-expanded="false" aria-controls="pending-sends">Not sent <span class="count" data-hubble-count id="pending-count" hidden>0</span></button>
-    <button id="refresh-units" data-hubble-button="quiet" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 13-3l2 3M4 16l2 3a8 8 0 0 0 13-3"/></svg><span id="refresh-label">Refresh all</span></button>
-    <span class="toolbar-divider" data-for="setup master"></span>
-    <button id="add-unit" class="primary" data-hubble-button="other" data-for="setup"><span aria-hidden="true">+</span> Add FS-HDR</button>
-    <label class="camera-count" data-for="setup">FS-HDRs<input id="unit-count" type="number" min="0" max="40" step="1" autocomplete="off" aria-label="Number of FS-HDRs"></label>
-    <span class="selection-summary" id="master-summary" data-for="master"></span>
-    <button id="master-all" data-hubble-button="quiet" data-for="master">Select all</button><button id="master-none" data-hubble-button="quiet" data-for="master">Select none</button>
-    <span class="toolbar-spacer"></span>
-    <div id="sheet-layout" data-for="channels" title="How this tab lays out its channels"></div>
-    <div id="text-size" aria-label="Sheet text size"></div>
-    <button id="expand-all" data-hubble-button="quiet">Expand all</button><button id="collapse-all" data-hubble-button="quiet">Collapse all</button>
-    <div id="columns-setup" data-for="setup" title="Choose which settings this tab shows"></div><div id="columns-master" data-for="master" title="Choose which settings this tab shows"></div><div id="columns-channels" data-for="channels" title="Choose which settings this tab shows"></div>
-    <button id="details-toggle" class="icon-button" data-hubble-button="quiet" data-icon-only="true" aria-label="Setting details" aria-expanded="false">ⓘ</button>
+  <div data-hubble-strip="toolbar" id="toolbar" role="toolbar" aria-label="FS-HDR controls">
+    <div data-hubble-group>
+      <button type="button" id="send-all-bar" data-hubble-button="main" data-hubble-key="send-all-bar" data-busy-verb="Sending" disabled><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 12h13M12 6l6 6-6 6"/></svg>Send all</button>
+      <button type="button" id="pending-toggle" data-hubble-button="quiet" data-hubble-key="pending-toggle">Not sent <span data-hubble-badge data-tone="not-sent" id="pending-count" hidden>0</span></button>
+      <button type="button" id="refresh-units" data-hubble-button="quiet" data-hubble-key="refresh-units" data-busy-verb="Refreshing" disabled><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 13-3l2 3M4 16l2 3a8 8 0 0 0 13-3"/></svg>Refresh all</button>
+    </div>
+    <span data-hubble-divider data-for="setup master"></span>
+    <div data-hubble-group data-for="setup">
+      <button type="button" id="add-unit" data-hubble-button="other" data-hubble-key="add-unit">Add FS-HDR</button>
+      <label data-hubble-label for="unit-count">FS-HDRs</label>
+      <input data-hubble-field data-hubble-key="unit-count" id="unit-count" type="number" min="0" max="40" step="1" autocomplete="off" aria-label="Number of FS-HDRs">
+    </div>
+    <div data-hubble-group data-for="master">
+      <span data-hubble-strip-text id="master-summary"></span>
+      <button type="button" id="master-all" data-hubble-button="quiet" data-hubble-key="master-all">Select all</button>
+      <button type="button" id="master-none" data-hubble-button="quiet" data-hubble-key="master-none">Select none</button>
+    </div>
+    <span data-hubble-spacer></span>
+    <div data-hubble-group>
+      <div id="sheet-layout" data-for="channels" data-hubble-tip="How this tab lays out its channels"></div>
+      <div id="text-size" aria-label="Sheet text size"></div>
+      <button type="button" id="expand-all" data-hubble-button="quiet" data-hubble-key="expand-all">Expand all</button>
+      <button type="button" id="collapse-all" data-hubble-button="quiet" data-hubble-key="collapse-all">Collapse all</button>
+      <div id="columns-setup" data-for="setup"></div><div id="columns-master" data-for="master"></div><div id="columns-channels" data-for="channels"></div>
+      <button type="button" id="details-toggle" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="details-toggle" aria-label="Setting details">ⓘ</button>
+    </div>
   </div>
-  <main class="work-area">
-    <div class="sheet-scroll" id="viewport-setup"><table id="grid-setup" role="grid" aria-label="FS-HDR setup" tabindex="0"><colgroup></colgroup></table></div>
-    <div class="sheet-scroll" id="viewport-master" hidden><table id="grid-master" role="grid" aria-label="FS-HDR master control" tabindex="0"><colgroup></colgroup></table></div>
-    <div class="sheet-scroll" id="viewport-channels" hidden><table id="grid-channels" role="grid" aria-label="FS-HDR settings" tabindex="0"><colgroup></colgroup></table></div>
-    <aside id="setting-details" hidden aria-label="Setting details"><h2>Setting details</h2><div id="detail-content">Select a setting.</div></aside>
-    <aside id="pending-sends" hidden aria-label="Not sent"><header><h2>Not sent</h2><button id="pending-close" class="icon-button" data-hubble-button="quiet" data-icon-only="true" aria-label="Close Not sent">×</button></header><p id="pending-summary"></p><div class="pending-actions"><button id="send-all" class="primary" data-hubble-button="main">Send all</button><button id="cancel-all" data-hubble-button="danger">Discard all</button></div><div id="pending-list"></div></aside>
-    <div id="loading" class="loading" role="status">Connecting to workspace…</div>
-    <div id="part-gone" class="empty" role="status" hidden><h2>This tab is no longer in FS-HDR</h2><p>It was removed. Close this window, or open FS-HDR from the sidebar.</p></div>
-    <div id="start-failed" class="empty" role="alert" hidden><h2>FS-HDR could not start</h2><p id="start-failed-reason"></p><button id="start-retry" data-hubble-button="other">Try again</button></div>
-    <div id="empty" class="empty" hidden><h2>Add an FS-HDR</h2><p>Set how many FS-HDRs you have in the toolbar, then drag to fill their IPs. Or add one by address.</p><button id="empty-add" class="primary" data-hubble-button="other">Add FS-HDR</button></div>
+  <main class="work-area" id="work-area" data-hubble-region>
+    <div class="sheets" id="sheets" data-hubble-region-content>
+      <div class="sheet-scroll" id="viewport-setup" data-hubble-sheet-scroll><table id="grid-setup" data-hubble-sheet role="grid" aria-label="FS-HDR setup"><colgroup></colgroup></table></div>
+      <div class="sheet-scroll" id="viewport-master" data-hubble-sheet-scroll hidden><table id="grid-master" data-hubble-sheet role="grid" aria-label="FS-HDR master control"><colgroup></colgroup></table></div>
+      <div class="sheet-scroll" id="viewport-channels" data-hubble-sheet-scroll hidden><table id="grid-channels" data-hubble-sheet role="grid" aria-label="FS-HDR settings"><colgroup></colgroup></table></div>
+    </div>
+    <div id="loading" data-hubble-state="loading" role="status"><span data-hubble-spinner></span>Connecting to workspace</div>
+    <div id="part-gone" data-hubble-state="empty" hidden><h2 data-hubble-state-title>This tab is no longer in FS-HDR</h2><p data-hubble-state-body>It was removed. Close this window, or open FS-HDR from the sidebar.</p></div>
+    <div id="start-failed" data-hubble-state="failed" role="alert" hidden><div data-hubble-notice data-tone="failure"><strong data-hubble-notice-title>FS-HDR could not start</strong><p data-hubble-notice-body id="start-failed-reason"></p><div data-hubble-notice-actions><button type="button" id="start-retry" data-hubble-button="other" data-hubble-key="start-retry">Try again</button></div></div></div>
+    <div id="empty" data-hubble-state="empty" hidden><h2 data-hubble-state-title>No FS-HDRs yet</h2><p data-hubble-state-body>Set how many FS-HDRs you have in the toolbar, then drag to fill their IPs. Or add one by address.</p><div data-hubble-state-actions><button type="button" id="empty-add" data-hubble-button="main" data-hubble-key="empty-add" aria-label="Add your first FS-HDR">Add FS-HDR</button></div></div>
   </main>
   <div id="sheet-tabs" class="sheet-tabs"></div>
-  <footer class="app-footer"><output id="save-status" aria-live="polite">Loading…</output><span title="Pinch or Ctrl+scroll to zoom the whole sheet"><output id="zoom-status" aria-label="Sheet zoom">100%</output> · Pinch to zoom</span><span id="pending-status">Draft settings stay local until you send.</span></footer>
+  <footer data-hubble-strip="footer">
+    <span data-hubble-strip-text id="save-status">Connecting to workspace</span>
+    <span data-hubble-strip-text id="pending-status">Draft settings stay local until you send.</span>
+    <span data-hubble-spacer></span>
+    <span data-hubble-strip-text data-hubble-tip="Pinch or Ctrl+scroll to zoom the whole sheet">Zoom <span id="zoom-status">100%</span></span>
+  </footer>
 </div>
-<dialog id="unit-dialog"><form id="unit-form"><header><h2 id="dialog-title">Add FS-HDR</h2><button type="button" id="close-dialog" data-hubble-button="quiet" data-icon-only="true" aria-label="Close">×</button></header><div class="dialog-body"><p id="dialog-context">Add an FS-HDR to this workspace. Its name is read from the unit once it answers.</p><label id="host-label">Host / IP<input id="unit-host" autocomplete="off" spellcheck="false" placeholder="192.0.2.201"></label><p id="dialog-error" role="alert" hidden></p></div><footer><button type="button" id="cancel-dialog" data-hubble-button="quiet">Cancel</button><button id="dialog-submit" type="submit" class="primary" data-hubble-button="main">Add FS-HDR</button></footer></form></dialog>
 <script type="module" src="./app.js"></script>
 </body></html>
