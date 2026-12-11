@@ -9,13 +9,20 @@ export default defineModuleManifest({
   // One Flanders module per workspace; its page lists every monitor.
   instanceScope: "workspace",
   host: {
-    minimumVersion: "2.2.0",
+    minimumVersion: "2.4.0-beta.14",
     requiredFeatures: [
       "module-workspace-instances-v1",
       "module-pages-v1",
       "module-page-icons-v1",
       "module-custom-pages-v1",
       "module-custom-pages-full-page-v1",
+      // The page is drawn by Hubble where Hubble has the piece, with no copy of its own to fall back on:
+      // the stylesheet and its buttons, the toast with Undo, and each cell's state on the grid.
+      "module-theme-v1",
+      "module-buttons-v1",
+      "module-controls-v1",
+      "module-page-toast-undo-v1",
+      "module-spreadsheet-cell-states-v1",
       "module-spreadsheet-controls-v1",
       "module-spreadsheet-layout-v1",
       "module-spreadsheet-extended-editing-v1",
