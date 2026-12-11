@@ -3,7 +3,7 @@
 
 #cyanview-design .hc-grid[data-camera-device] { min-width: 0; color: #dedede; font: 13px system-ui, sans-serif; }
 #cyanview-design .hc-scroll:has(> [data-camera-device]) { scrollbar-color: #555 var(--hubble-sheet); }
-#cyanview-design .hc-grid[data-camera-device]:focus-visible:has([data-hubble-spreadsheet-active]) { outline: none; }
+#cyanview-design .hc-grid[data-camera-device]:focus-visible { outline: none; }
 #cyanview-design .hc-grid[data-camera-device] :is(td,th) { border-color: var(--hubble-line-strong); }
 #cyanview-design .hc-controller .hc-grid[data-camera-device] thead th { background: var(--hubble-sheet-header); text-align: left; font-weight: 600; }
 #cyanview-design .hc-grid[data-camera-device] .hc-camera-bands th { height: 24px; padding-left: 8px; color: var(--hubble-text-secondary); font-size: 11px; }
@@ -18,16 +18,10 @@
 #cyanview-design .hc-grid[data-camera-device] button.hc-choice-cell { display: block; width: 100%; padding: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; border: 0; border-radius: 0; background: transparent; }
 #cyanview-design .hc-grid[data-camera-device] button.hc-choice-cell:focus-visible { outline: none; }
 #cyanview-design .hc-grid[data-camera-device] :is(input[data-field], .hc-choice-cell) { pointer-events: none; text-overflow: ellipsis; }
-#cyanview-design .hc-grid[data-camera-device] input[data-lens-axis] { width: 16px; height: 16px; accent-color: var(--hubble-on); }
 #cyanview-design .hc-grid[data-camera-device] input.hc-cell-editing { pointer-events: auto; }
 #cyanview-design .hc-grid[data-camera-device] td:has(input.hc-cell-editing) { outline: 1px solid var(--hubble-selection); outline-offset: -1px; }
-#cyanview-design .hc-grid[data-camera-device] td[data-hubble-spreadsheet-selected]:not(.hc-changed):where(:not([data-hubble-lanes] *)) { background-image: linear-gradient(rgb(206 206 206 / 12%), rgb(206 206 206 / 12%)); }
 #cyanview-design .hc-controller .hc-grid[data-camera-device] tbody td.hc-changed:where(:not([data-cv-states] *)) { background-color: var(--hubble-not-sent-fill); }
 #cyanview-design .hc-grid[data-camera-device] td.hc-changed::after { pointer-events: none; }
-/* approved-ui.css styles every button by ID, which outranks the host's checkbox, so restate what it overrides. */
-#cyanview-design .hc-grid button.hubble-spreadsheet-checkbox { display: grid; gap: 0; padding: 0; border: 1px solid #73737a; border-radius: 3px; background: #3a3a40; color: white; }
-#cyanview-design .hc-grid button.hubble-spreadsheet-checkbox[aria-checked='true'] { background: var(--hubble-on); border-color: var(--hubble-on); }
-#cyanview-design .hc-grid button.hubble-spreadsheet-checkbox:disabled { opacity: .65; }
 
 #cyanview-design .hc-camera-selection > :is([data-camera-columns], [data-camera-text-size]) { flex: 0 0 auto; }
 #cyanview-design .hc-control-single { display: inline-flex; align-items: center; gap: 5px; margin-left: 7px; font-size: 11px; white-space: nowrap; cursor: pointer; }
@@ -74,9 +68,6 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 #cyanview-design .hc-controller .hc-grid[data-camera-device] thead th[data-field-header^="remi:"] { text-align: center; }
 #cyanview-design .hc-grid[data-camera-device] td[data-column^="remi:"] [data-hubble-boolean] { display: grid; place-items: center; }
 /* A filled circle sends the camera to that RCP. Every other checkbox stays square. */
-#cyanview-design .hc-grid td[data-column^="remi:"] button.hubble-spreadsheet-checkbox { border: 1.5px solid #73737a; border-radius: 50%; background: transparent; }
-#cyanview-design .hc-grid td[data-column^="remi:"] button.hubble-spreadsheet-checkbox[aria-checked='true'] { border-color: var(--hubble-healthy); background: var(--hubble-healthy); }
-#cyanview-design .hc-grid td[data-column^="remi:"] button.hubble-spreadsheet-checkbox::before { content: none; }
 #cyanview-design .hc-pending-count { display: inline-block; min-width: 16px; margin-left: 3px; padding: 0 4px; border-radius: 8px; background: var(--hubble-not-sent-fill); color: var(--hubble-text); font-size: 10px; line-height: 16px; text-align: center; }
 #cyanview-design .hc-pending-count[hidden] { display: none; }
 /* The toolbar button says how many changes wait, in amber, and Send beside it sends them. */
@@ -240,7 +231,6 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 #cyanview-design .hc-found-tag { padding: 1px 7px; border: 1px solid color-mix(in srgb, var(--hubble-focus) 50%, transparent); border-radius: 999px; color: var(--hubble-focus); font-size: 11px; }
 #cyanview-design .hc-grid[data-device-sheet] tr.hc-device-found td { background: color-mix(in srgb, var(--hubble-lane-selected-row) 60%, transparent); }
 
-#cyanview-design .hc-add-found[data-hubble-button] { font-style: normal; }
 #cyanview-design .hc-grid[data-device-sheet] td[data-device-column="cameras"] { white-space: nowrap; }
 #cyanview-design .hc-device-camera-count { display: inline-block; min-width: 22px; }
 #cyanview-design .hc-clear-cameras { margin-left: 4px; padding: 2px 6px; color: var(--hubble-failure); font-size: 11px; }
@@ -377,14 +367,12 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 /* Devices on Hubble's grid (ui-device-grid.js): a box takes the mouse only while it is typed in, so a click selects its cell. */
 #cyanview-design [data-role="device-sheet"] td[data-hubble-row] :is(input, select)[data-device-cell]:not(.hc-cell-editing) { pointer-events: none; }
 #cyanview-design [data-role="device-sheet"]:focus-visible { outline: none; }
-#cyanview-design [data-role="device-sheet"] td[data-hubble-spreadsheet-selected]:not(.hc-changed):where(:not([data-hubble-lanes] *)) { background-image: linear-gradient(rgb(206 206 206 / 12%), rgb(206 206 206 / 12%)); }
 /* The Devices sheet as lanes (data-hubble-lanes on it, module-spreadsheet-lanes-v1). Hubble draws the plane, the dividers
    between the groups, the row tints, the selection and each lane's header, footer and headings. What is left is the
    page's: no frame around the sheet, no padding in a header or footer cell, and column names small and grey. */
 #cyanview-design [data-role="device-sheet"][data-hubble-lanes] .hc-sheet { padding: 12px; border: 0; border-radius: 0; background: transparent; }
 /* The bin beside a name is not a cell of the grid, so the page gives it its row's tint, from Hubble's names. */
 #cyanview-design [data-hubble-lanes] .hc-grid[data-device-sheet] tr:hover > td[data-device-column="remove"] { background-color: var(--hubble-lane-hover); }
-#cyanview-design [data-hubble-lanes] .hc-grid[data-device-sheet] tr:has(> [data-hubble-spreadsheet-row='true']) > td[data-device-column="remove"] { background-color: var(--hubble-lane-selected-row); }
 #cyanview-design [data-hubble-lanes] .hc-grid[data-device-sheet] :is(th.cv-lane-head, td.cv-lane-foot) { padding: 0; }
 #cyanview-design .hc-controller [data-hubble-lanes] .hc-grid[data-device-sheet] thead th.cv-lane-head { height: var(--hubble-lane-header-height); }
 #cyanview-design .hc-controller [data-hubble-lanes] .hc-grid[data-device-sheet] thead tr.cv-lane-names th { height: 26px; color: var(--hubble-text-field-name); font-size: 11px; font-weight: 400; }
@@ -394,7 +382,6 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 /* Defaults' tables on Hubble's grid (ui-defaults-grid.js), the same way. */
 #cyanview-design .hc-defaults-grid td[data-hubble-row] input[data-defaults-field]:not(.hc-cell-editing) { pointer-events: none; }
 #cyanview-design .hc-defaults-grid:focus-visible { outline: none; }
-#cyanview-design .hc-defaults-grid td[data-hubble-spreadsheet-selected] { background-image: linear-gradient(rgb(206 206 206 / 12%), rgb(206 206 206 / 12%)); }
 
 /* Feedback defaults (module-feedback-defaults-v1): named looks for Cyanview keys, kept by Hubble. */
 #cyanview-design [data-defaults-table="feedback"] td, #cyanview-design [data-defaults-table="feedback"] th { vertical-align: middle; }

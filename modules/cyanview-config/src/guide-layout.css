@@ -36,15 +36,6 @@
 #cyanview-design .cv-work .hc-sheet { border: 0; border-radius: 0; }
 #cyanview-design .cv-padded { padding: 16px 20px 24px; display: grid; gap: 16px; align-content: start; }
 
-/* Hubble's true/false mark in every sheet cell (a green circle with a tick, an empty ring when false). */
-#cyanview-design .cv-grid button.hubble-spreadsheet-checkbox { box-sizing: border-box; display: grid; place-items: center; width: 20px; height: 20px; min-width: 20px; padding: 0; border: 1.5px solid var(--hubble-ring); border-radius: 50%; background: transparent; color: white; }
-#cyanview-design .cv-grid button.hubble-spreadsheet-checkbox[aria-checked='true'] { border-color: var(--hubble-on); background: var(--hubble-on); }
-#cyanview-design .cv-grid button.hubble-spreadsheet-checkbox[aria-checked='true']::before { box-sizing: border-box; width: 8px; height: 4.5px; border: solid currentColor; border-width: 0 0 1.5px 1.5px; border-radius: 0 0 0 1px; transform: translateY(-1px) rotate(-45deg); content: ''; }
-/* And in boxes outside a sheet: ticks with the tick at the left. */
-#cyanview-design input[type=checkbox].cv-check { appearance: none; -webkit-appearance: none; box-sizing: border-box; display: inline-grid; place-items: center; width: 20px; height: 20px; margin: 0; flex: none; border: 1.5px solid var(--hubble-ring); border-radius: 50%; background: transparent; color: white; vertical-align: middle; cursor: pointer; }
-#cyanview-design input[type=checkbox].cv-check:checked { border-color: var(--hubble-on); background: var(--hubble-on); }
-#cyanview-design input[type=checkbox].cv-check:checked::before { box-sizing: border-box; width: 8px; height: 4.5px; border: solid currentColor; border-width: 0 0 1.5px 1.5px; border-radius: 0 0 0 1px; transform: translateY(-1px) rotate(-45deg); content: ''; }
-#cyanview-design input[type=checkbox].cv-check:disabled { opacity: .5; cursor: default; }
 
 /* A quiet pill on a row label: Differs. */
 #cyanview-design .cv-pill { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: var(--hubble-radius-control); border: 1px solid var(--hubble-line-strong); background: var(--hubble-raised); color: var(--hubble-text-secondary); font-size: var(--hubble-control-text-size); font-weight: 400; white-space: nowrap; pointer-events: none; }
@@ -86,7 +77,6 @@
 #cyanview-design .hc-controller [data-hubble-lanes] .cv-panel-grid tbody tr.hc-camera-section-row td.cv-lane-heading { height: var(--hubble-lane-header-height); }
 #cyanview-design [data-hubble-lanes] .cv-panel-grid td.cv-lane-heading > .cv-lane-slot { position: sticky; left: 0; display: inline-block; }
 #cyanview-design .hc-controller [data-hubble-lanes] .cv-panel-grid tbody tr:hover > td.cv-panel-label { background-color: var(--hubble-lane-hover); }
-#cyanview-design .hc-controller [data-hubble-lanes] .cv-panel-grid tbody tr:has(> [data-hubble-spreadsheet-row='true']) > td.cv-panel-label { background-color: var(--hubble-lane-selected-row); }
 #cyanview-design .cv-panel-grid td.cv-panel-level { position: relative; padding: 0 8px; }
 /* A section's heading is a row of the lanes: its name in the Setting lane, the RCPs' planes running on through it. */
 #cyanview-design .hc-controller [data-hubble-lanes] .cv-panel-grid tbody tr.cv-panel-section-row > td { height: var(--hubble-lane-header-height); }
@@ -223,29 +213,6 @@
 #cyanview-design.cv-guide-page select:not(.hc-cell-input):not([multiple]) { box-sizing: border-box; min-height: var(--hubble-control-height); max-width: 100%; padding: 0 8px; border: 1px solid var(--hubble-line-strong); border-radius: var(--hubble-radius-control); background: var(--hubble-bar); color: var(--hubble-text); font: var(--hubble-control-text-size) var(--hubble-font); }
 #cyanview-design.cv-guide-page .hc-module-header select { min-height: var(--hubble-control-height-row); }
 /* Every true/false is Hubble's checkmark. The REMI Matrix's circles keep their own mark. */
-#cyanview-design.cv-guide-page input[type=checkbox]:where(:not(.hubble-control *)) { appearance: none; -webkit-appearance: none; box-sizing: border-box; display: inline-grid; place-items: center; width: 20px; height: 20px; margin: 0; flex: none; border: 1.5px solid var(--hubble-ring); border-radius: 50%; background: transparent; color: white; vertical-align: middle; accent-color: auto; cursor: pointer; }
-#cyanview-design.cv-guide-page input[type=checkbox]:where(:not(.hubble-control *)):checked { border-color: var(--hubble-on); background: var(--hubble-on); }
-#cyanview-design.cv-guide-page input[type=checkbox]:where(:not(.hubble-control *)):checked::before { box-sizing: border-box; width: 8px; height: 4.5px; border: solid currentColor; border-width: 0 0 1.5px 1.5px; border-radius: 0 0 0 1px; transform: translateY(-1px) rotate(-45deg); content: ''; }
-#cyanview-design.cv-guide-page input[type=checkbox]:where(:not(.hubble-control *)):disabled { opacity: .5; cursor: default; }
-/* Dec 4, 2026, the user, of Send mode: "it's selecting BUT it's not highlighting when it's selected". approved-ui.css,
-   kept as approved, dresses every button in the page (#cyanview-design button: no fill, the text colour around it, a
-   clear border, its own padding, corners and hover), and its id outranks the rules Hubble's segmented control draws
-   itself with. So Send mode, Layout, View, Panel settings' Layout and Support capture's choices showed both sides
-   alike: no lit side, no line between them. A Hubble segment takes its own look back here, in Hubble's own colours:
-   the chosen side filled with strong text, the others muted, a line between. The chosen side stays lit under the
-   pointer, so a click shows at once. A strip's smaller buttons (.hc-controller-tools button) keep their size. */
-#cyanview-design .hubble-segmented-option { padding: 0 12px; border: 0; border-right: 1px solid var(--_line, #3b3b3b); border-radius: 0; background: transparent; color: var(--_muted, #b2b2b2); font-weight: 600; }
-#cyanview-design .hubble-segmented-option:last-child { border-right: 0; }
-#cyanview-design .hubble-segmented-option:hover:not(:disabled) { background: var(--_hover, #303030); color: var(--_label, #dedede); }
-#cyanview-design .hubble-segmented .hubble-segmented-option[aria-checked='true'] { background: var(--segmented-selected-color, var(--_selected, #373737)); color: var(--_strong, #f4f4f4); }
-#cyanview-design .hubble-segmented-option:disabled { opacity: .55; }
-#cyanview-design.cv-guide-page .hc-grid button.hubble-spreadsheet-checkbox { box-sizing: border-box; display: grid; place-items: center; width: 20px; height: 20px; min-width: 20px; padding: 0; border: 1.5px solid var(--hubble-ring); border-radius: 50%; background: transparent; color: white; }
-#cyanview-design.cv-guide-page .hc-grid button.hubble-spreadsheet-checkbox[aria-checked='true'] { border-color: var(--hubble-on); background: var(--hubble-on); }
-#cyanview-design.cv-guide-page .hc-grid button.hubble-spreadsheet-checkbox[aria-checked='true']::before { box-sizing: border-box; width: 8px; height: 4.5px; border: solid currentColor; border-width: 0 0 1.5px 1.5px; border-radius: 0 0 0 1px; transform: translateY(-1px) rotate(-45deg); content: ''; }
-#cyanview-design.cv-guide-page .hc-grid td[data-column^="remi:"] button.hubble-spreadsheet-checkbox { border: 1.5px solid #73737a; background: transparent; }
-/* The REMI Matrix keeps its circles (0.6.0), filled in Hubble's on colour: blue means "selected" and nothing else. */
-#cyanview-design.cv-guide-page .hc-grid td[data-column^="remi:"] button.hubble-spreadsheet-checkbox[aria-checked='true'] { border-color: var(--hubble-on); background: var(--hubble-on); }
-#cyanview-design.cv-guide-page .hc-grid td[data-column^="remi:"] button.hubble-spreadsheet-checkbox::before { content: none; }
 /* Pending sends: a list that floats under the strip when asked for. */
 #cyanview-design.cv-guide-page .hc-pending-sends { background: var(--hubble-raised); border: 1px solid var(--hubble-line-strong); border-radius: var(--hubble-radius-surface); box-shadow: var(--hubble-shadow-floating); }
 
@@ -317,9 +284,6 @@
 #cyanview-design.cv-guide-page #hc-defaults > .hc-toolbar .hc-toolbar-title span { color: var(--hubble-text-secondary); font-size: var(--hubble-text-size-small); }
 /* The chosen unit is Hubble's selected row, as on every sheet, not an outline (DESIGN.md: Selected row). */
 #cyanview-design .cv-capture-grid tr.cv-capture-chosen > td { background-image: none; background-color: var(--hubble-lane-selected-row); box-shadow: none; }
-/* In the dialog that confirms it, the destructive button is solid (DESIGN.md, Buttons). */
-#cyanview-design :is(.hc-modal-foot, .cv-dialog-actions, .cv-preset-actions) [data-hubble-button="danger"] { color: var(--hubble-button-danger-solid-ink); background: var(--hubble-button-danger-solid); box-shadow: none; }
-#cyanview-design :is(.hc-modal-foot, .cv-dialog-actions, .cv-preset-actions) [data-hubble-button="danger"]:hover:not(:disabled) { background: var(--hubble-button-danger-solid-hover); }
 /* A camera cell too narrow for Hubble's Not sent tag: the same Not sent colours, a fill and a corner mark, with the
    words under the pointer (ui-camera-workbook.js). */
 #cyanview-design .hc-grid td.hc-changed[data-cv-not-sent-narrow] { position: relative; background-color: var(--hubble-not-sent-fill); }

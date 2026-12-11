@@ -377,9 +377,12 @@
     const sectionsOf = new Set(source.settings.map(id => PANEL_SETTING_BY_ID.get(id)?.section));
     const wanted = { sections: new Set(source.settings.length ? PANEL_SECTIONS.filter(section => sectionsOf.has(section)) : PANEL_SECTIONS.slice(0, 3)), targets: new Set(panelRcps().filter(d => d.id !== source.id && panelTopicsOf(d.id)).map(d => d.id)) };
     const settingsToCopy = () => PANEL_SETTINGS.filter(def => wanted.sections.has(def.section) && (!source.settings.length || source.settings.includes(def.id))).map(def => def.id);
-    const layer = document.createElement('div');
-    layer.className = 'cv-dialog-layer';
-    const tick = (kind, value, on, label, small, disabled = false) => '<label class="cv-tick"><input type="checkbox" data-hubble-check class="cv-check" data-copy-' + kind + '="' + esc(value) + '"' + (on ? ' checked' : '') + (disabled ? ' disabled' : '') + '>' + esc(label) + (small ? ' <small>' + esc(small) + '</small>' : '') + '</label>';
+    // Hubble's dialog (mountDialog) draws the title, Cancel and Copy settings, holds the keyboard inside and gives focus
+    // back; the page fills its body with what is copied where.
+    const body = document.createElement('div');
+    body.className = 'cv-copy-dialog';
+    let dialog = null, counted = 0;
+    const tick = (kind, value, on, label, small, disabled = false) => '<label class="cv-tick"><input type="checkbox" data-hubble-check data-hubble-key="copy-' + kind + ':' + esc(value) + '" data-copy-' + kind + '="' + esc(value) + '"' + (on ? ' checked' : '') + (disabled ? ' disabled' : '') + '>' + esc(label) + (small ? ' <small>' + esc(small) + '</small>' : '') + '</label>';
     const line = (id, change, refused) => {
       const def = PANEL_SETTING_BY_ID.get(id);
       return '<div class="cv-copy-line' + (refused ? ' cv-copy-refused' : '') + '"><span class="cv-copy-name">' + esc(def.label) + '</span><span class="cv-copy-diff"><span class="cv-copy-before">' + esc(change.to.label || (change.to.reported ? '—' : 'Not reported')) + '</span> → <span class="cv-copy-after">' + esc(change.from.label) + '</span>' + (refused ? ' <span class="cv-copy-why">' + esc(change.error) + '</span>' : '') + '</span></div>';
@@ -388,40 +391,40 @@
       const ids = settingsToCopy();
       const plans = [...wanted.targets].map(id => ({ d: panelDevice(id), plan: panelCopyPlan(topics, panelTopicsOf(id), ids) }));
       const changes = plans.reduce((sum, item) => sum + item.plan.changes.length, 0), refused = plans.reduce((sum, item) => sum + item.plan.refused.length, 0);
-      layer.innerHTML = '<section class="cv-dialog cv-copy-dialog" role="dialog" aria-modal="true" aria-label="Copy ' + esc(from.name) + '’s settings to other RCPs"><h2>Copy ' + esc(from.name) + '’s settings to other RCPs</h2>' +
-        '<p>' + esc(from.name) + ' runs ' + esc(topics.version ?? 'firmware that isn’t known') + '. Buttons are matched by what they do on each RCP’s firmware. ' + (ui.sendMode === 'Auto send' ? 'Auto send is on, so they go to the panels at once.' : 'Copied settings wait under Not sent until you press Send.') + '</p>' +
+      counted = changes;
+      body.innerHTML = '<p data-hubble-dialog-text>' + esc(from.name) + ' runs ' + esc(topics.version ?? 'firmware that isn’t known') + '. Buttons are matched by what they do on each RCP’s firmware. ' + (ui.sendMode === 'Auto send' ? 'Auto send is on, so they go to the panels at once.' : 'Copied settings wait under Not sent until you press Send.') + '</p>' +
         '<div class="cv-copy-fields"><span>Copy</span><div class="cv-ticks">' + PANEL_SECTIONS.map(section => tick('section', section, wanted.sections.has(section), section.split(' › ')[1], String(PANEL_SETTINGS.filter(def => def.section === section && (!source.settings.length || source.settings.includes(def.id))).length))).join('') + '</div>' +
         '<span>To</span><div class="cv-ticks">' + panelRcps().filter(d => d.id !== source.id).map(d => tick('target', d.id, wanted.targets.has(d.id), d.name, (panelLive[d.id]?.version ?? 'not reported') + (d.online === false ? ' · Offline' : ''), !panelTopicsOf(d.id))).join('') + '</div></div>' +
         '<div class="cv-copy-list">' + plans.map(({ d, plan }) => '<div class="cv-copy-target"><div class="cv-copy-head"><strong>' + esc(d.name) + '</strong> <span>' + esc(panelLive[d.id]?.version ?? '') + '</span><span class="cv-copy-sum"><b>' + plan.changes.length + (plan.changes.length === 1 ? ' change' : ' changes') + '</b> · ' + plan.refused.length + ' can’t be copied · ' + plan.same + ' already match</span></div>' +
           (d.online === false ? '<div class="cv-copy-note">Offline: its changes wait under Not sent until it is back</div>' : '') +
           plan.changes.map(change => line(change.id, change, false)).join('') + plan.refused.map(change => line(change.id, change, true)).join('') + '</div>').join('') + '</div>' +
-        '<div class="cv-dialog-actions"><span class="cv-note">' + changes + (changes === 1 ? ' change' : ' changes') + ' to ' + wanted.targets.size + (wanted.targets.size === 1 ? ' RCP' : ' RCPs') + (refused ? ' · ' + refused + ' can’t be copied' : '') + '</span><button type="button" class="cv-dialog-cancel" data-hubble-button="quiet">Cancel</button><button type="button" class="cv-dialog-accept" data-hubble-button="main"' + (changes ? '' : ' disabled') + '>Copy settings</button></div></section>';
+        '<p class="cv-note">' + changes + (changes === 1 ? ' change' : ' changes') + ' to ' + wanted.targets.size + (wanted.targets.size === 1 ? ' RCP' : ' RCPs') + (refused ? ' · ' + refused + ' can’t be copied' : '') + '</p>';
+      dialog?.update();
     };
-    layer.addEventListener('change', event => {
-      const box = event.target;
-      const set = box.dataset.copySection ? wanted.sections : box.dataset.copyTarget ? wanted.targets : null, value = box.dataset.copySection ?? box.dataset.copyTarget;
-      if (!set) return;
-      if (box.checked) set.add(value); else set.delete(value);
-      draw();
-    });
-    layer.addEventListener('click', event => {
-      if (event.target.closest('.cv-dialog-cancel') || event.target === layer) { layer.remove(); return; }
-      if (!event.target.closest('.cv-dialog-accept')) return;
+    const copy = () => {
       const ids = settingsToCopy(), touched = [];
       for (const id of wanted.targets) {
         const plan = panelCopyPlan(topics, panelTopicsOf(id), ids);
         for (const change of plan.changes) stagePanelEdit(id, PANEL_SETTING_BY_ID.get(change.id), change.from.value);
         if (plan.changes.length) touched.push(id);
       }
-      layer.remove();
       redrawPanelSettings();
       schedulePendingSends();
       if (ui.sendMode === 'Auto send') for (const id of touched) void sendPanelDrafts(id);
+    };
+    body.addEventListener('change', event => {
+      const box = event.target;
+      const set = box.dataset.copySection ? wanted.sections : box.dataset.copyTarget ? wanted.targets : null, value = box.dataset.copySection ?? box.dataset.copyTarget;
+      if (!set) return;
+      if (box.checked) set.add(value); else set.delete(value);
+      draw();
     });
-    layer.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); layer.remove(); } });
     draw();
-    root.append(layer);
-    layer.querySelector('.cv-dialog-cancel')?.focus();
+    dialog = mountDialog({
+      title: 'Copy ' + from.name + '’s settings to other RCPs', body,
+      actions: () => [{ id: 'copy', label: 'Copy settings', kind: 'main', disabledReason: counted ? undefined : 'Nothing to copy: tick a section and an RCP that differs', onPress: copy }],
+      onError: error => console.error(error),
+    });
   }
   // ── Sending and confirming ──
   async function sendPanelDrafts(id) {
