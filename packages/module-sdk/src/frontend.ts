@@ -264,6 +264,11 @@ export const ModuleFrontendReplySchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('closed'), message: z.string().max(1000) }),
   /** The module restarted under a page that stays open, and is answering again. */
   z.strictObject({ type: z.literal('restarted') }),
+  /**
+   * Hubble stopped (`true`) or started again (`false`) taking changes: a confirmation, an
+   * import, a lost connection. Requires module-frontend-locked-v1.
+   */
+  z.strictObject({ type: z.literal('locked'), locked: z.boolean() }),
   /** The feedback defaults changed, here or anywhere else. Requires module-feedback-defaults-v1. */
   z.strictObject({ type: z.literal('feedback-defaults'), value: ModuleFeedbackDefaultsSchema }),
 ])
@@ -387,6 +392,8 @@ export function createModuleFrontendClient(
   >()
   const listeners = new Set<(state: ModuleFrontendValue) => void>()
   const restartListeners = new Set<() => void>()
+  const lockListeners = new Set<(locked: boolean) => void>()
+  let locked = false
   const feedbackDefaultsListeners = new Set<(value: ModuleFeedbackDefaults) => void>()
   let latest: ModuleFrontendValue | undefined
   const dispose = (message = 'Module page closed') => {
@@ -400,6 +407,7 @@ export function createModuleFrontendClient(
     pending.clear()
     listeners.clear()
     restartListeners.clear()
+    lockListeners.clear()
     feedbackDefaultsListeners.clear()
     port.close()
   }
@@ -418,6 +426,12 @@ export function createModuleFrontendClient(
     }
     if (reply.type === 'restarted') {
       for (const listener of [...restartListeners]) listener()
+      return
+    }
+    if (reply.type === 'locked') {
+      if (locked === reply.locked) return
+      locked = reply.locked
+      for (const listener of [...lockListeners]) listener(locked)
       return
     }
     if (reply.type === 'feedback-defaults') {
@@ -496,6 +510,23 @@ export function createModuleFrontendClient(
       restartListeners.add(listener)
       return () => {
         restartListeners.delete(listener)
+      }
+    },
+    /**
+     * Called with `true` when Hubble stops taking changes (a confirmation, an import, a lost
+     * connection) and with `false` when it takes them again; called at once when it is locked
+     * already. While locked the page stays open and every call, settings save and
+     * feedback-defaults change is refused with "Hubble is not taking changes right now. Try
+     * again in a moment."; reading state still works. Draw the page read-only meanwhile, and
+     * do not show a change that was not sent. Requires module-frontend-locked-v1: an older
+     * Hubble never calls it.
+     */
+    onLock(listener: (locked: boolean) => void) {
+      if (closed) throw new Error('Module page closed')
+      lockListeners.add(listener)
+      if (locked) listener(true)
+      return () => {
+        lockListeners.delete(listener)
       }
     },
     /**
