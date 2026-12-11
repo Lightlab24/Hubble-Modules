@@ -1,5 +1,6 @@
 import { connectModuleFrontend, ModuleFrontendValueSchema } from "@hubble/module-sdk/frontend";
 import { confirm, mountSegmented, mountStepper, mountSwitch, showToast, type ToastHandle } from "@hubble/module-sdk/controls";
+import { attachPage } from "@hubble/module-sdk/page-kit";
 import { createSpreadsheetContextMenu, mountSpreadsheetColumnEditor, mountSpreadsheetSheets, mountSpreadsheetToolbar } from "@hubble/module-sdk/spreadsheet-controls";
 import type { LiveReply, LiveRequest } from "./backend.js";
 import { bandsChange, columnMoveChange, columnVisibilityChange, settingsChange, viewChange } from "./changes.js";
@@ -55,7 +56,8 @@ import modulePackage from "../package.json" with { type: "json" };
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 // The header shows this build's version beside the module's name.
 el("app-version").textContent = `v${modulePackage.version}`;
-// Hubble draws this page's buttons, its lane and its cells' states: the manifest requires those features.
+// Hubble draws every general piece of this page (module-page-kit-v1): its strips, status, buttons,
+// fields, popover, toasts, lane and cells' states. The page places them and draws its timeline.
 /**
  * Writes text only where it differs from what is drawn. Writing the same text again still
  * replaces it, which drops a highlight on it, and the page is drawn again on every ping.
@@ -89,14 +91,14 @@ function tidyToolbars() {
     return box.top + box.height / 2;
   };
   const tidy = () => {
-    for (const divider of document.querySelectorAll<HTMLElement>(".toolbar-divider")) {
+    for (const divider of document.querySelectorAll<HTMLElement>("[data-hubble-divider]")) {
       const at = middle(divider);
       const inLine = Math.abs(middle(divider.previousElementSibling) - at) < 4 && Math.abs(middle(divider.nextElementSibling) - at) < 4;
       divider.style.visibility = inLine ? "" : "hidden";
     }
   };
   const watch = new ResizeObserver(tidy);
-  for (const toolbar of document.querySelectorAll(".toolbar")) for (const part of [toolbar, ...toolbar.children]) watch.observe(part);
+  for (const toolbar of document.querySelectorAll('[data-hubble-strip="toolbar"]')) for (const part of [toolbar, ...toolbar.children]) watch.observe(part);
 }
 
 type Grid = Awaited<ReturnType<typeof createDeviceGrid>>;
@@ -140,7 +142,30 @@ const setAttribute = (node: Element, name: string, value: string) => {
   if (node.getAttribute(name) !== value) node.setAttribute(name, value);
 };
 
+/**
+ * A short window keeps its room for the devices: below 520 px the row of shared alerts tucks away
+ * (each device's own Alert cells stay in the list), and below 400 px the footer does too (errors
+ * show as Hubble's toast). Each comes back when the window is taller again.
+ */
+const SHORT = [
+  ["alerts", window.matchMedia("(max-height: 520px)")],
+  ["footer", window.matchMedia("(max-height: 400px)")],
+] as const;
+/** What a sheet's window whose sheet was removed hides: everything but the header and the words saying so. */
+const GONE_HIDES = ["alerts", "footer", "work"] as const;
+let goneShown = false;
+function applyHidden() {
+  for (const id of GONE_HIDES) el(id).hidden = goneShown || SHORT.some(([short, query]) => short === id && query.matches);
+  for (const toolbar of document.querySelectorAll<HTMLElement>('.toolbar:not(#alerts)')) toolbar.hidden = goneShown;
+  el("fleet").hidden = goneShown;
+  el("gone").hidden = !goneShown;
+}
+for (const [, query] of SHORT) query.addEventListener("change", applyHidden);
+applyHidden();
+
 try {
+  // Focus kept through a redraw, arrow keys in the toolbars, status read out: Hubble's, once.
+  await attachPage({ root: el("app") });
   const client = await connectModuleFrontend(window);
   // Every open copy of this page, in any HubDash window, follows what the others save.
   const list = await openDeviceList(client);
@@ -322,6 +347,7 @@ try {
     const row = timelineRow();
     return colorsOf(view().bands, row ? rulesOf(row, settings()).overMs : settings().alertOverMs);
   }
+  el("colors-panel").hidden = false;
   const colorsEditor = createColorsEditor({
     button: el<HTMLButtonElement>("colors"),
     panel: el("colors-panel"),
@@ -542,7 +568,7 @@ try {
     const target = el("pane-target");
     target.hidden = !several;
     setText(target, several ? `on ${name}` : "");
-    target.title = several ? `Add device and the Devices box work on the ${name} pane, the one last clicked in` : "";
+    setAttribute(target, "data-hubble-tip", several ? `Add device and the Devices box work on the ${name} pane, the one last clicked in` : "");
     // Never overwrite the number while it is being typed.
     const counter = el<HTMLInputElement>("device-count");
     const onSheet = String(pane?.shown.rows().length ?? 0);
@@ -550,6 +576,7 @@ try {
   }
 
   const template = el<HTMLTemplateElement>("pane-template");
+  let panesOpened = 0;
   /** Opens a pane at `index` showing `sheetId`, or the first sheet if that one is gone. */
   async function openPane(sheetId: string | undefined, index: number): Promise<Pane> {
     const section = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
@@ -567,6 +594,11 @@ try {
     };
     // A sheet's window shows its own sheet; every pane of the whole page shows the sheet open in it.
     const shown = sheetWindow(own ? client : PANE_PAGE, store, sheetId);
+    // Each pane's buttons keep their focus through a redraw by a key of that pane's own.
+    const paneKey = `pane-${++panesOpened}`;
+    parts.emptyAdd.dataset.hubbleKey = `${paneKey}:add-first`;
+    parts.addPane.dataset.hubbleKey = `${paneKey}:add-pane`;
+    parts.close.dataset.hubbleKey = `${paneKey}:close`;
     const container = el("panes");
     container.insertBefore(section, container.children[index] ?? null);
     const stops: (() => void)[] = [];
@@ -680,7 +712,7 @@ try {
       }
       pane.parts.addPane.hidden = index !== panes.length - 1;
       pane.parts.addPane.disabled = panes.length >= MOST_PANES;
-      pane.parts.addPane.title = panes.length >= MOST_PANES ? `Up to ${MOST_PANES} panes side by side` : "Show another sheet in a pane beside this one";
+      setAttribute(pane.parts.addPane, "data-hubble-tip", panes.length >= MOST_PANES ? `Up to ${MOST_PANES} panes side by side` : "Show another sheet in a pane beside this one");
       pane.parts.close.hidden = panes.length < 2;
     });
     el("work").style.setProperty("--pane-count", String(panes.length));
@@ -825,8 +857,10 @@ try {
     // A sheet's window says when its sheet has been removed, and shows it again if it is put back.
     const first = panes[0];
     const gone = !!first?.shown.gone();
-    el("app").dataset.gone = String(gone);
-    el("gone").hidden = !gone;
+    if (gone !== goneShown) {
+      goneShown = gone;
+      applyHidden();
+    }
     const sheet = first?.shown.sheet();
     if (own && sheet && el("app-sub").textContent !== sheet.name) el("app-sub").textContent = sheet.name;
     textSize.refresh();
@@ -857,7 +891,7 @@ try {
     const checked = states.filter((state) => state !== "not-checked").length;
     const online = states.filter((state) => state === "online" || state === "slow").length;
     const alerts = states.filter((state) => state === "offline" || state === "slow").length;
-    const fleet = el("fleet");
+    const fleet = el("fleet-status");
     setText(
       el("fleet-status"),
       !listed.length
@@ -868,12 +902,18 @@ try {
           ? "Paused"
           : `${online} of ${checked} online · ${alerts} alert${alerts === 1 ? "" : "s"}`,
     );
-    fleet.dataset.tone = !settings().pinging || !checked ? "idle" : states.includes("offline") ? "lost" : alerts ? "warn" : "ok";
-    const saveStatus = el<HTMLOutputElement>("save-status");
+    // Hubble's dot and words: healthy while every device pinged answers, attention while one is slow
+    // or offline, off while pinging is paused, and no tone before any device has been checked.
+    const tone = !settings().pinging ? "off" : !checked ? "" : alerts ? "attention" : "healthy";
+    if (tone) setAttribute(fleet, "data-tone", tone);
+    else fleet.removeAttribute("data-tone");
+    fleet.removeAttribute("data-busy");
+    const saveStatus = el("save-status");
     const problem = store.error || live.problem;
     setText(saveStatus, problem || (store.pending.length ? "Saving…" : store.invalid.size ? "Correct the highlighted cell" : "All changes saved"));
-    // Red only on words that say something is wrong: "Saving…" stays plain while another cell waits to be corrected.
-    saveStatus.dataset.error = String(!!problem || (!store.pending.length && store.invalid.size > 0));
+    // The failure tone only on words that say something is wrong: "Saving…" stays plain while another cell waits to be corrected.
+    if (problem || (!store.pending.length && store.invalid.size > 0)) setAttribute(saveStatus, "data-tone", "failure");
+    else saveStatus.removeAttribute("data-tone");
     const count = pingedRows.length;
     setText(
       el("data-use"),
@@ -1013,5 +1053,35 @@ try {
     { once: true },
   );
 } catch (error) {
-  el("loading").textContent = error instanceof Error ? error.message : String(error);
+  // The page could not start: Hubble's failed state over the work area, with the reason and Try again.
+  const failed = document.createElement("div");
+  failed.setAttribute("data-hubble-state", "failed");
+  failed.setAttribute("role", "alert");
+  const notice = document.createElement("div");
+  notice.setAttribute("data-hubble-notice", "");
+  notice.dataset.tone = "failure";
+  const title = document.createElement("strong");
+  title.setAttribute("data-hubble-notice-title", "");
+  title.textContent = "Couldn't open Ping's device list";
+  const body = document.createElement("p");
+  body.setAttribute("data-hubble-notice-body", "");
+  body.textContent = error instanceof Error ? error.message : String(error);
+  const actions = document.createElement("div");
+  actions.setAttribute("data-hubble-notice-actions", "");
+  const again = document.createElement("button");
+  again.type = "button";
+  again.setAttribute("data-hubble-button", "other");
+  again.dataset.hubbleKey = "try-again";
+  again.textContent = "Try again";
+  again.addEventListener("click", () => location.reload());
+  actions.append(again);
+  notice.append(title, body, actions);
+  failed.append(notice);
+  el("loading").replaceWith(failed);
+  const status = el("fleet-status");
+  status.removeAttribute("data-busy");
+  status.dataset.tone = "failure";
+  status.textContent = "Not connected";
+  setText(el("save-status"), "Not connected to the workspace");
+  el("save-status").dataset.tone = "failure";
 }

@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 // Playwright comes from the folder it is run in, as this module doesn't carry it.
 const { chromium } = createRequire(`${process.cwd()}/`)("@playwright/test");
 const shots = process.argv[2] || "/tmp";
-const base = "http://127.0.0.1:43191";
+const base = `http://127.0.0.1:${process.env.PING_PREVIEW_PORT || 43191}`;
 const results = [];
 const check = (name, ok, detail = "") => {
   results.push({ name, ok });

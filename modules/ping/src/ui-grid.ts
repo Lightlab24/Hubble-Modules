@@ -115,7 +115,11 @@ export async function createDeviceGrid(options: GridOptions) {
   /** A save arrived while a cell was being typed in, so the rows and columns wait until it is finished. */
   let deferred: ReturnType<typeof setTimeout> | undefined;
   let active: SpreadsheetAddress | undefined;
-  let editor: { address: SpreadsheetAddress; cell: HTMLTableCellElement } | undefined;
+  /**
+   * What the cell held as typing began in Hubble's editor, so a value another window saved
+   * meanwhile is noticed (cellEdits' `expected`). Taken from the key or double press that opens it.
+   */
+  let typingFrom: { key: string; expected: string } | undefined;
   let disposed = false;
   let zoom = 1;
   let refitLane = () => {};
@@ -151,7 +155,8 @@ export async function createDeviceGrid(options: GridOptions) {
     if (!row || !column) return null;
     if (column.live) return { value: column.id === "strip" ? "" : liveText(row, column.id), readOnly: true };
     if (column.id === "enabled") return { value: valueOf(row, "enabled"), kind: "boolean" };
-    return { value: valueOf(row, column.id) };
+    // A value Ping refused stays as typed, so Hubble's editor opens on it to be mended.
+    return { value: store.invalid.get(key(address))?.edit.value ?? valueOf(row, column.id) };
   }
   /**
    * The cell with its state, for Hubble to draw: Status as a dot and a word, and a value Ping refused
@@ -224,7 +229,6 @@ export async function createDeviceGrid(options: GridOptions) {
     columnTracks.clear();
     cells.clear();
     rows.clear();
-    editor = undefined;
     // The corner runs down both header rows, and the lane's name runs across every column.
     corner.rowSpan = 2;
     laneHead.colSpan = laneFoot.colSpan = shown.length;
@@ -288,9 +292,16 @@ export async function createDeviceGrid(options: GridOptions) {
     getRows: () => drawn,
     getColumns: () => shown.map((column) => ({ id: column.id, label: headingOf(column), fill: column.fill })),
     cellStates: true,
+    // Hubble's own editor on Device, IP Address and the two alert cells: typing, Enter, F2 or a
+    // double press opens it on the cell; Enter, Tab, Escape and a press elsewhere close it.
+    cellEditor: true,
     getCell: stated,
     onEdit: (batch) => {
-      submit(batch.edits);
+      const from = typingFrom;
+      typingFrom = undefined;
+      const one = batch.edits.length === 1 ? batch.edits[0]! : undefined;
+      // Typed text is checked against what the cell held as typing began; anything else against now.
+      submit(batch.edits, batch.source === "text" && one && from?.key === key(one) ? from.expected : undefined);
     },
     onSelection(address) {
       active = address;
@@ -355,7 +366,7 @@ export async function createDeviceGrid(options: GridOptions) {
       y: event.clientY,
       label: targets.length > 1 ? `${targets.length} devices` : valueOf(rowOf(rowId)!, "name") || "Device",
       items: [
-        ...(column && !column.live && column.id !== "enabled" ? [{ id: "edit", label: "Edit cell", run: () => startEdit(target) }] : []),
+        ...(column && !column.live && column.id !== "enabled" ? [{ id: "edit", label: "Edit cell", run: () => editCell({ rowId, columnId: column.id }) }] : []),
         ...(columnId && store.invalid.has(`${rowId}/${columnId}`)
           ? [{ id: "discard", label: "Discard invalid draft", run: () => store.discard(rowId, columnId) }]
           : []),
@@ -489,61 +500,42 @@ export async function createDeviceGrid(options: GridOptions) {
   window.addEventListener("pointerdown", pressed, true);
   disposables.push({ dispose: () => window.removeEventListener("pointerdown", pressed, true) });
 
-  /** The page's own text editor for Device, IP Address and the two alert cells. */
-  function startEdit(cell: HTMLTableCellElement, initial?: string): boolean {
-    const rowId = cell.dataset.rowId;
-    const columnId = cell.dataset.columnId;
-    if (!rowId || !columnId) return false;
-    const address = { rowId, columnId };
-    const current = cellValue(address);
-    const row = rowOf(rowId);
-    if (!current || !row || current.readOnly || current.choices || current.kind) return false;
-    const input = document.createElement("input");
-    input.className = "cell-input";
-    input.setAttribute("aria-label", `Edit ${columnOf(columnId)?.label ?? columnId}`);
-    input.spellcheck = false;
-    input.value = initial ?? store.invalid.get(key(address))?.edit.value ?? current.value;
-    const expected = valueOf(row, columnId);
-    const retrying = store.invalid.has(key(address));
-    editor = { address, cell };
-    const finish = (commit: boolean, focus: boolean) => {
-      if (editor?.cell !== cell) return;
-      editor = undefined;
-      if (commit && (retrying || input.value !== current.value)) submit([{ ...address, value: input.value }], expected);
-      render();
-      if (focus) controls.select(address);
-    };
-    input.addEventListener("keydown", (event) => {
-      if (event.isComposing || !["Escape", "Tab", "Enter"].includes(event.key)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      finish(event.key !== "Escape", true);
-      if (event.key === "Tab") controls.move?.(event.shiftKey ? -1 : 1, 0);
-      else if (event.key === "Enter") controls.move?.(0, 1);
-    });
-    input.addEventListener("blur", () => finish(true, false), { once: true });
-    delete cell.dataset.empty;
-    cell.replaceChildren(input);
-    input.focus();
-    input.setSelectionRange(input.value.length, input.value.length);
-    return true;
+  /** Notes what a cell held as the key or press that opens Hubble's editor on it arrives. */
+  function noteTyping(address: SpreadsheetAddress | undefined) {
+    const row = address && rowOf(address.rowId);
+    const column = address && columnOf(address.columnId);
+    if (!address || !row || !column || column.live || column.id === "enabled") return;
+    typingFrom = { key: key(address), expected: valueOf(row, address.columnId) };
   }
+  const activeAddress = (): SpreadsheetAddress | undefined => {
+    const cell = table.querySelector<HTMLElement>('[data-hubble-spreadsheet-active="true"]');
+    return cell?.dataset.rowId && cell.dataset.columnId ? { rowId: cell.dataset.rowId, columnId: cell.dataset.columnId } : undefined;
+  };
   table.addEventListener(
     "keydown",
     (event) => {
       if (event.target !== table || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
-      const cell = table.querySelector<HTMLTableCellElement>('[data-hubble-spreadsheet-active="true"]');
-      if (cell && (event.key === "F2" || event.key === "Enter" || event.key.length === 1) && startEdit(cell, event.key.length === 1 ? event.key : undefined)) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-      }
+      if (event.key === "F2" || event.key === "Enter" || event.key.length === 1) noteTyping(activeAddress());
     },
     { capture: true },
   );
-  table.addEventListener("dblclick", (event) => {
-    const cell = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLTableCellElement>("td");
-    if (cell && table.contains(cell) && !editor) startEdit(cell);
-  });
+  table.addEventListener(
+    "dblclick",
+    (event) => {
+      const cell = (event.target as Element).closest<HTMLElement>("td");
+      if (cell?.dataset.rowId && cell.dataset.columnId) noteTyping({ rowId: cell.dataset.rowId, columnId: cell.dataset.columnId });
+    },
+    { capture: true },
+  );
+  /**
+   * Edit cell, from the row's menu: the cell becomes the active one and Hubble's editor opens on it,
+   * as F2 opens it from the keyboard. (The SDK has no call that opens the editor; see the report.)
+   */
+  function editCell(address: SpreadsheetAddress) {
+    controls.select(address);
+    noteTyping(address);
+    table.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", code: "F2", bubbles: true, cancelable: true }));
+  }
 
   /** Writes ping results into their cells. It never touches an editable cell, so typing is never interrupted. */
   function renderLive(drawing = false) {
@@ -577,13 +569,12 @@ export async function createDeviceGrid(options: GridOptions) {
 
   /** One editable cell's value, as saved or as a typed draft in red. Never the cell being typed in. */
   function paint(row: DeviceRow, column: Column, cell: HTMLTableCellElement) {
-    if (column.live || cell === editor?.cell) return;
+    if (column.live) return;
     const address = { rowId: row.id, columnId: column.id };
     const value = cellValue(address)!;
     const invalid = store.invalid.get(key(address));
     if (invalid) cell.setAttribute("aria-invalid", "true");
     else cell.removeAttribute("aria-invalid");
-    cell.title = invalid?.message ?? "";
     cell.setAttribute("aria-label", `${column.label}${invalid ? `: ${invalid.message}` : ""}`);
     if (value.kind === "boolean" && !invalid) {
       delete cell.dataset.empty;
@@ -605,10 +596,15 @@ export async function createDeviceGrid(options: GridOptions) {
   }
 
   /**
-   * Whether a cell is being typed in: the page's own editor, or Hubble's choice list on a cell.
-   * Rows and columns stay as they are until it is finished, so that cell never moves or clears.
+   * Whether a cell is being typed in: Hubble's editor on a cell, or its choice list. Rows and
+   * columns stay as they are until it is finished, so that cell never moves or clears. Hubble's
+   * editor is a text box of its own, outside the page's elements, that has the focus.
    */
-  const typing = () => !!editor || !!(document.activeElement as Element | null)?.closest?.("[data-hubble-cell-editor]");
+  const typing = () => {
+    const focused = document.activeElement as Element | null;
+    if (focused?.closest?.("[data-hubble-cell-editor]")) return true;
+    return focused instanceof HTMLInputElement && !focused.hidden && !focused.closest("#app") && !focused.closest(".colors-panel");
+  };
   /** While a cell is being typed in, other windows' saves change only the text of the other cells. */
   function renderValues() {
     for (const row of drawnRows()) {
