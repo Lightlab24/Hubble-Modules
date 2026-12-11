@@ -6,11 +6,16 @@ export default defineModuleManifest({
   formatVersion: 1,
   apiVersion: 1,
   instanceScope: 'workspace',
-  host: { minimumVersion: '2.0.18', requiredFeatures: [
+  host: { minimumVersion: '2.4.0-beta.14', requiredFeatures: [
     'module-workspace-instances-v1', 'module-pages-v1', 'module-page-icons-v1', 'module-custom-pages-v1', 'module-custom-pages-full-page-v1',
     'module-spreadsheet-controls-v1', 'module-spreadsheet-column-groups-v1', 'module-spreadsheet-column-editor-v1', 'module-spreadsheet-column-visibility-v1', 'module-spreadsheet-column-paint-v1', 'module-spreadsheet-text-size-v1',
     'module-spreadsheet-layout-v1', 'module-spreadsheet-extended-editing-v1', 'module-spreadsheet-workbook-tools-v1', 'module-documents-v1', 'host-service-registry-v1', 'host-alert-choices-v1',
-    'module-page-windows-v1'
+    'module-page-windows-v1',
+    // Hubble draws the page's buttons, switches and segmented choices, its lanes and cell states, its search field, the
+    // Columns menu's sections and Clear all columns, and the Undo toast. The page has no copies of its own for an older Hubble.
+    'module-buttons-v1', 'module-controls-v1', 'module-controls-inline-v1', 'module-page-toast-undo-v1',
+    'module-spreadsheet-lanes-v1', 'module-spreadsheet-cell-states-v1', 'module-spreadsheet-search-v1',
+    'module-spreadsheet-column-sections-v1', 'module-spreadsheet-column-clear-v1'
   ] },
   configVersion: 1,
   capabilities: ['host.documents', 'service.page.cameras'],

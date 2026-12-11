@@ -1,0 +1,46 @@
+import { showToast,type ToastHandle } from '@hubble/module-sdk/controls';
+import type { Drafts } from './draft-store.js';
+
+/** What the page says once and lets go: a failure, or that something was done. */
+export type Report=(message:string,kind?:'error'|'info',title?:string)=>void;
+const shown=new Set<Promise<ToastHandle>>();
+/**
+ * Says it in Hubble's toast, which stacks with the Undo toast instead of lying under it. A short message is the
+ * toast's title; a longer one goes under `title`, or under the page's name. An empty message takes back what this
+ * page still has showing, as when the operator starts the action again. What stays wrong afterwards is said where
+ * it is: on the cell, in the lane's strip, in the footer and in Not sent.
+ */
+export const report:Report=(message,kind='error',title)=>{
+  if(!message){for(const toast of shown)void toast.then(handle=>handle.dismiss(),()=>{});shown.clear();return;}
+  const heading=title??(message.length<=64?message:'Camera Control');
+  const toast=showToast({kind:kind==='error'?'failure':'success',title:heading,...(heading===message?{}:{message})});
+  shown.add(toast);setTimeout(()=>shown.delete(toast),10_000);
+  // Hubble's toast is required, so this is only a page that lost its host: the footer still says it.
+  toast.catch(()=>{const line=document.getElementById('save-status');if(line){line.textContent=message;line.dataset.error=String(kind==='error');}});
+};
+/**
+ * Does it, then offers Undo in Hubble's toast: that one step, wherever it is in the history by then.
+ * Returns whether the change was taken.
+ */
+export function submitWithUndo<D,M extends {kind:string}>(store:Drafts<D,M>,operation:M,title:string):boolean{
+  const before=store.undo.at(-1);
+  if(!store.submit(operation))return false;
+  const step=store.undo.at(-1);if(!step||step===before)return true;
+  void showToast({title,undo:()=>{
+    if(store.undo.at(-1)===step){store.history(false);return;}
+    // Something else was done since: put this one back as a step of its own.
+    const at=store.undo.lastIndexOf(step);if(at<0)return;
+    store.undo.splice(at,1);store.submit(step);
+  }}).catch(()=>{});
+  return true;
+}
+
+/**
+ * The pressed button while its work runs: off so it cannot be pressed twice, marked busy so Hubble keeps its look.
+ * Call it before the label changes to the verb: the button keeps the width it had, so nothing beside it moves.
+ */
+export function setBusy(button:HTMLElement,on:boolean){
+  if(on===(button.getAttribute('aria-busy')==='true'))return;
+  if(on){button.style.width=button.offsetWidth+'px';button.setAttribute('aria-busy','true');}
+  else {button.removeAttribute('aria-busy');button.style.width='';}
+}

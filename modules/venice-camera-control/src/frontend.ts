@@ -1,10 +1,11 @@
 import { connectModuleFrontend, ModuleFrontendValueSchema } from '@hubble/module-sdk/frontend';
-import { mountSpreadsheetSheets,mountSpreadsheetToolbar,spreadsheetCellStatesSupported,type SpreadsheetAddress } from '@hubble/module-sdk/spreadsheet-controls';
-import { hubbleDrawsButtons,mountSegmented,mountSwitch,showToast,toastUndoSupported,type MountedControl } from '@hubble/module-sdk/controls';
+import { mountSpreadsheetSheets,mountSpreadsheetToolbar,type SpreadsheetAddress } from '@hubble/module-sdk/spreadsheet-controls';
+import { mountSegmented,mountSwitch,type MountedControl } from '@hubble/module-sdk/controls';
 import { alertChoices, alertsOn, autoSendOn, liveOn, readFieldIds, sameValue, type AlertChoices, groups, fields, fieldById, valueOf, clone, validHost, activeSheetId, isFlipped, sheetList, sheetRowCount, addSheet, renameSheet, removeSheet, moveSheet, setOrientation, viewChange, setCameraCount, cameraHasData, loginVisible, type Camera, type CameraDocument, type CellEdit, type Field, type Mutation, type Orientation } from './model.js';
 import { DraftStore, followSaved, type SaveReceipt } from './draft-store.js';
 import { createCameraGrid } from './ui-grid.js';
 import { mountPresetsView } from './presets-view.js';
+import { report,setBusy,submitWithUndo } from './notices.js';
 import type { Observations } from './backend.js';
 import './frontend.css';
 import modulePackage from '../package.json' with { type: 'json' };
@@ -13,12 +14,9 @@ type Snapshot=SaveReceipt&{observations:Observations;sequence?:number};
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 // The header shows this build's version beside the module's name.
 el('app-version').textContent = `v${modulePackage.version}`;
-// Hubble draws this page's buttons and its cells' states where it can. On a Hubble that cannot, the page keeps its own:
-// the stylesheet's earlier rules apply only under these two classes.
-const pills=hubbleDrawsButtons();
-document.documentElement.classList.toggle('own-buttons',!pills);
-void spreadsheetCellStatesSupported().catch(()=>false).then(drawn=>document.documentElement.classList.toggle('own-states',!drawn));
-const errorBox=el('error'),saveStatus=el<HTMLOutputElement>('save-status'),pendingStatus=el('pending-status');
+// Hubble draws this page's buttons, switches, segmented choices, lanes, cell states and toasts: the manifest requires each,
+// so the page has no copies of its own for an older Hubble.
+const saveStatus=el<HTMLOutputElement>('save-status'),pendingStatus=el('pending-status');
 const dialog=el<HTMLDialogElement>('camera-dialog'),form=el<HTMLFormElement>('camera-form');
 const input=(id:string)=>el<HTMLInputElement>(id);
 // The page is drawn again on every update from the cameras. Writing text again, even the same text, replaces it,
@@ -36,10 +34,17 @@ function keepDrawn(drawn:Element,wanted:Element){
   while(drawn.childNodes.length>index)drawn.lastChild!.remove();
   drawn.append(...next.slice(index));
 }
-let active:SpreadsheetAddress|undefined,observations:Observations={},busy=false;
+let active:SpreadsheetAddress|undefined,observations:Observations={};
+// What the operator pressed that is still running. Only that button says so: it keeps its look and reads as the verb.
+// The others it holds back are plainly off, each with the reason in its tooltip.
+let busy:''|'refresh'|'send'='';
+// The cameras a send was pressed for, and whether it was one of the two Send all buttons or one camera's Send.
+let sendingAll=false;const sendingRows=new Set<string>();
+/** Off, with the reason for the resting pointer, or on with what the button does (or nothing). */
+function setOff(button:HTMLButtonElement,reason:string,otherwise=''){button.disabled=!!reason;const title=reason||otherwise;if(title){if(button.title!==title)button.title=title;}else button.removeAttribute('title');}
 // Per camera: settings not yet handed to the camera worker, so Cancel can still take them back.
 const unsent=new Map<string,{id:string;value:string}[]>();
-let errorTimer:ReturnType<typeof setTimeout>|undefined,lastSaveError='';
+let lastSaveError='';
 // Hubble delivers state on its own slow cycle, so an older copy can arrive after a newer reply.
 let newestState=0;
 // Which Live run is following the worker's changes. Nothing follows until the page has finished starting.
@@ -51,7 +56,6 @@ function adopt(next:{observations?:Observations;sequence?:number}){
 }
 /** A window opened for a part this version doesn't have, such as one a later version named. */
 class PartGone extends Error {}
-function report(message:string,kind:'error'|'info'='error'){clearTimeout(errorTimer);errorBox.getAnimations().forEach(animation=>animation.cancel());errorBox.textContent=message;errorBox.hidden=!message;errorBox.classList.toggle('info',kind==='info');if(message){errorBox.animate([{opacity:1},{opacity:0}],{duration:250,delay:4250,fill:'forwards'});errorTimer=setTimeout(()=>{errorBox.hidden=true;},4500);}}
 try {
   const client=await connectModuleFrontend(window);
   // A window HubDash opened for Cameras or Presets shows that part alone, with no tabs, and never saves which tab or camera
@@ -89,7 +93,14 @@ try {
         presets=await mountPresetsView({client,report,onChange:showPresetsCount});
         showPresetsCount();
         if(presetsOpen)presets.show();
-      } catch(error){el('preset-loading').textContent='Presets could not load. '+(error instanceof Error?error.message:'');presetsLoading=undefined;}
+      } catch(error){
+        // Says why, and offers the one thing that can help.
+        const cover=el('preset-loading'),words=document.createElement('p'),retry=document.createElement('button');
+        words.textContent='Presets could not load. '+(error instanceof Error?error.message:'');
+        retry.textContent='Try again';retry.dataset.hubbleButton='other';
+        retry.addEventListener('click',()=>{cover.replaceChildren('Loading presets…');void loadPresets();},{once:true});
+        cover.replaceChildren(words,retry);presetsLoading=undefined;
+      }
     })();
   }
   function openPresets(open:boolean){
@@ -112,7 +123,6 @@ try {
     if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight')return;
     event.preventDefault();const next=tab===cameraTab?presetsTab:cameraTab;next.focus();openPresets(next===presetsTab);
   });
-  const orientationButtons=[['view-rows','rows'],['view-columns','columns']] as [string,Orientation][];
   const activeRow=()=>store.document.cameras.find(row=>row.id===active?.rowId)??store.document.cameras[0];
   const rowObservation=(id:string)=>{
     const row=store.document.cameras.find(r=>r.id===id),o=observations[id];
@@ -121,29 +131,36 @@ try {
   const pending=(id:string)=>{const row=store.document.cameras.find(r=>r.id===id),obs=rowObservation(id);return row?fields.filter(f=>!!row.values[f.id]&&!sameValue(f,row.values[f.id],obs?.values[f.id])):[];};
   // What Send all would write now: staged settings on cameras that are online. Offline ones wait.
   const readyToSend=()=>store.document.cameras.reduce((n,r)=>n+(rowObservation(r.id)?.state==='online'?pending(r.id).length:0),0);
-  const sendBlocked=()=>busy||store.pending.length>0||store.invalid.size>0;
+  const sendBlocked=()=>!!busy||store.pending.length>0||store.invalid.size>0;
+  /** Why a Send button is off, or nothing. `ready` is how many settings it would send. */
+  const sendOff=(ready:number,offline='')=>busy==='send'?'Sending settings':busy==='refresh'?'Reading the cameras':store.invalid.size?'Correct the highlighted draft first':store.pending.length?'Saving the plan':offline||(ready?'':'Nothing is waiting for an online camera');
   let grid:Awaited<ReturnType<typeof createCameraGrid>>;
+  /** After news from a camera: the sheet is redrawn once in the next frame however often this is asked, and the rest now. */
+  const redraw=()=>{grid.refreshSoon();update();};
   function update(){
     textControls.refresh();sheetTabs.refresh();
-    for(const [id,orientation]of orientationButtons)el(id).setAttribute('aria-pressed',String((orientation==='columns')===isFlipped(store.document)));
-    if(store.error!==lastSaveError){lastSaveError=store.error;if(lastSaveError)report(lastSaveError);}
+    if(store.error!==lastSaveError){lastSaveError=store.error;if(lastSaveError)report(lastSaveError,'error','The plan could not be saved');}
     const all=store.document.cameras.reduce((n,r)=>n+pending(r.id).length,0);
     const inFlight=store.document.cameras.reduce((n,r)=>{const o=rowObservation(r.id);return n+new Set([...(unsent.get(r.id)??[]).map(entry=>entry.id),...(o?.queued??[]),...(o?.sending??[])]).size;},0);
-    // Saved with the plan, so it stays as set when you leave the page. Opening the page never sends anything by itself:
-    // Auto send only sends an edit as it is committed.
-    const auto=autoSendOn(store.document);
-    el('send-manual').setAttribute('aria-pressed',String(!auto));el('send-auto').setAttribute('aria-pressed',String(auto));
     // Send all on the toolbar does what the Not sent panel's button does, without opening the panel.
     const sendable=readyToSend(),sendBar=el<HTMLButtonElement>('send-all-bar');
-    sendBar.disabled=sendBlocked()||sendable===0;setText(el('send-all-bar-count'),String(sendable));el('send-all-bar-count').hidden=sendable===0;
-    sendBar.title=sendable?'Send '+sendable+' staged setting'+(sendable===1?'':'s')+' to the cameras that are online':'Nothing is waiting to send to an online camera';
+    const sendingNow=busy==='send'&&sendingAll;
+    setOff(sendBar,sendOff(sendable),'Send '+sendable+' staged setting'+(sendable===1?'':'s')+' to the cameras that are online');
+    setBusy(sendBar,sendingNow);setText(el('send-all-bar-label'),sendingNow?'Sending':'Send all');
+    setText(el('send-all-bar-count'),String(sendable));el('send-all-bar-count').hidden=sendable===0||sendingNow;
     const ready=store.document.cameras.filter(r=>rowObservation(r.id)?.state==='online').length;
     setText(el('tab-cameras-count'),String(store.document.cameras.length));
-    setText(el('fleet-status'),store.document.cameras.length+' camera'+(store.document.cameras.length===1?'':'s')+(ready?' / '+ready+' ready':' / offline'));
+    const cameraTotal=store.document.cameras.length;
+    setText(el('fleet-status'),cameraTotal?cameraTotal+' camera'+(cameraTotal===1?'':'s')+' · '+(ready?ready:'none')+' ready':'No cameras yet');
     el('fleet-status').parentElement!.dataset.ready=String(ready>0);
     const cameraCount=input('camera-count');if(document.activeElement!==cameraCount)cameraCount.value=String(store.document.cameras.length);
-    el<HTMLButtonElement>('refresh-camera').disabled=busy||!store.document.cameras.some(r=>valueOf(r,'camera-host'));setText(el('refresh-label'),busy?'Working…':'Refresh all');if(busy)el('refresh-camera').setAttribute('aria-busy','true');else el('refresh-camera').removeAttribute('aria-busy');
-    setText(el('pending-count'),String(all));el('pending-count').hidden=all===0;el('pending-toggle').dataset.pending=String(all>0);
+    const refresh=el<HTMLButtonElement>('refresh-camera');
+    setOff(refresh,busy==='refresh'?'Reading the cameras':busy==='send'?'Sending settings':store.document.cameras.some(r=>valueOf(r,'camera-host'))?'':'No camera has an address yet');
+    setBusy(refresh,busy==='refresh');setText(el('refresh-label'),busy==='refresh'?'Refreshing':'Refresh all');
+    // A setting the camera turned down is not merely waiting: it is counted apart, in words, wherever the count shows.
+    const failed=store.document.cameras.reduce((n,r)=>{const o=rowObservation(r.id);return n+(o?.state==='online'?pending(r.id).filter(f=>!!o.errors[f.id]&&!o.sending.includes(f.id)&&!o.queued.includes(f.id)).length:0);},0);
+    const pendingCount=el('pending-count');
+    setText(pendingCount,failed?all+' · '+failed+' failed':String(all));pendingCount.hidden=all===0;pendingCount.dataset.failed=String(failed>0);el('pending-toggle').dataset.pending=String(all>0);
     if(!presetsOpen){
       setText(saveStatus,store.error|| (store.pending.length?'Saving…':store.invalid.size?'Correct the highlighted draft':'Workspace saved'));
       saveStatus.dataset.error=String(!!store.error||store.invalid.size>0);
@@ -151,8 +168,8 @@ try {
     // A change that has not reached its camera is "not sent", and one whose camera is not connected waits for that camera.
     const held=store.document.cameras.filter(r=>rowObservation(r.id)?.state!=='online'&&pending(r.id).length>0),heldCount=held.reduce((n,r)=>n+pending(r.id).length,0);
     const waitingFor=heldCount?' · '+heldCount+' waiting for '+(held.length===1?valueOf(held[0]!,'camera-name')||'a camera':held.length+' cameras'):'';
-    setText(pendingStatus,inFlight?inFlight+' sending · '+Math.max(0,all-inFlight)+' not sent':all?all+' change'+(all===1?'':'s')+' not sent'+waitingFor:'Nothing waiting to send');
-    pendingStatus.dataset.pending=String(all>0);
+    setText(pendingStatus,inFlight?inFlight+' sending · '+Math.max(0,all-inFlight)+' not sent':failed?failed+' failed'+(all-failed?' · '+(all-failed)+' not sent':'')+waitingFor:all?all+' change'+(all===1?'':'s')+' not sent'+waitingFor:'Nothing waiting to send');
+    pendingStatus.dataset.pending=String(all>0);pendingStatus.dataset.failed=String(failed>0&&!inFlight);
     el('empty').hidden=store.document.cameras.length>0;
     if(!el('setting-details').hidden)renderDetails();
     if(!el('pending-sends').hidden)renderPending();
@@ -160,25 +177,27 @@ try {
     syncLive();
     for(const control of hubbleControls)control.refresh();
   }
-  // Hubble's own segmented controls and switches, where this Hubble draws them. The page's own stay for an older Hubble.
-  const hubbleControls:MountedControl[]=[];
-  async function inPlaceOf(own:HTMLElement,mount:(root:HTMLElement)=>Promise<MountedControl>,shape:{title?:string;hint?:Node|null}={}){
-    const root=document.createElement('span');root.className='hubble-control-slot';if(shape.title)root.title=shape.title;
-    let control:MountedControl;
-    try {control=await mount(root);} catch {return;}
-    if(shape.hint!==undefined){const row=document.createElement('div');row.className='alert-row hubble-alert-row';row.append(root);if(shape.hint)row.append(shape.hint);own.after(row);}
-    else own.after(root);
-    own.hidden=true;hubbleControls.push(control);
-  }
+  // Hubble's segmented choices and switches, each mounted in its slot before the toolbar is first shown.
+  let hubbleControls:MountedControl[]=[];
   const alertSwitches:[string,keyof AlertChoices][]=[['alert-offline-notification','offlineNotification'],['alert-offline-bounce','offlineBounce'],['alert-online-notification','onlineNotification']];
   function renderAlerts(){
-    const choices=alertChoices(store.document),on=alertsOn(choices),tag=el('alerts-tag');
-    for(const [id,key]of alertSwitches)input(id).checked=choices[key];
+    const on=alertsOn(alertChoices(store.document)),tag=el('alerts-tag');
     setText(tag,on?'On':'Off');tag.dataset.on=String(on);
+  }
+  /**
+   * Opens or closes a side panel. Opening moves the keyboard to the panel's heading, since the panel is far from its
+   * button in the page's order; closing gives it back to the button when it was inside, so it is never left on
+   * something hidden.
+   */
+  function showPanel(panelId:string,toggleId:string,open:boolean){
+    const panel=el(panelId),toggle=el(toggleId),inside=panel.contains(document.activeElement);
+    panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));
+    if(open)panel.querySelector<HTMLElement>('h2')?.focus({preventScroll:true});
+    else if(inside)toggle.focus({preventScroll:true});
   }
   function toggleAlerts(open:boolean){
     if(open)togglePending(false);
-    el('alerts-panel').hidden=!open;el('alerts-toggle').setAttribute('aria-expanded',String(open));
+    showPanel('alerts-panel','alerts-toggle',open);
   }
   // Built off the page, then only what differs from what is drawn is written.
   function renderDetails(){keepDrawn(el('detail-content'),detailContent());}
@@ -219,7 +238,6 @@ try {
   }
   function renderPending(){
     const list=el('pending-list'),nodes:HTMLElement[]=[],groups=new Set<string>(),items=new Set<string>();
-    const blocked=sendBlocked();
     let total=0,ready=0;
     for(const row of store.document.cameras){
       const waiting=pending(row.id);if(!waiting.length)continue;
@@ -227,7 +245,10 @@ try {
       total+=waiting.length;if(isOnline)ready+=waiting.length;groups.add(row.id);
       const group=pendingGroup(row.id);nodes.push(group.root);
       setText(group.name,name);setText(group.detail,valueOf(row,'camera-host')+' · '+(isOnline?'Ready':obs?.state==='error'?'Read failed':'Offline'));
-      group.send.disabled=blocked||!isOnline;group.send.setAttribute('aria-label','Send all changes to '+name);group.cancel.setAttribute('aria-label','Cancel all changes for '+name);
+      const sendingThis=busy==='send'&&!sendingAll&&sendingRows.has(row.id);
+      setOff(group.send,sendOff(waiting.length,isOnline?'':(name||'This camera')+(obs?.state==='error'?' could not be read':' is offline')));
+      setBusy(group.send,sendingThis);setText(group.send,sendingThis?'Sending':'Send');
+      group.send.setAttribute('aria-label',(sendingThis?'Sending changes to ':'Send all changes to ')+name);group.cancel.setAttribute('aria-label','Cancel all changes for '+name);
       for(const field of waiting){
         const key=row.id+'/'+field.id,item=pendingItem(row.id,field.id),sending=!!obs?.sending.includes(field.id);
         items.add(key);nodes.push(item.root);
@@ -235,21 +256,22 @@ try {
         setText(item.setting,field.label);setText(item.change,(current?displayValue(field,current):'Not read')+' → '+displayValue(field,row.values[field.id]!));
         setText(item.status,sending?'Sending…':queued?'Next to send':failure??(isOnline?'':'Waiting for '+name));
         item.status.dataset.kind=sending||queued?'active':failure?'failed':isOnline?'':'offline';
-        item.cancel.disabled=sending;item.cancel.setAttribute('aria-label','Cancel '+field.label+' for '+name);
+        setOff(item.cancel,sending?'This setting is being written now':'');item.cancel.setAttribute('aria-label','Cancel '+field.label+' for '+name);
       }
     }
     for(const [id,node]of groupNodes)if(!groups.has(id)){node.root.remove();groupNodes.delete(id);}
     for(const [key,node]of itemNodes)if(!items.has(key)){node.root.remove();itemNodes.delete(key);}
     nodes.forEach((node,index)=>{if(list.children[index]!==node)list.insertBefore(node,list.children[index]??null);});
     setText(el('pending-summary'),total?total+' setting'+(total===1?'':'s')+' not sent. '+(autoSendOn(store.document)?'New edits send as you commit them. These stay here until you press Send.':'Nothing goes to a camera until you press Send.'):'Nothing is waiting to send.');
-    // Where Hubble draws the button, the count is a quieter span after the label, as on the toolbar.
+    // The count is a quieter span after the label, as on the toolbar.
     const all=el<HTMLButtonElement>('send-all');
-    if(!pills)setText(all,ready?'Send all ('+ready+')':'Send all');
-    else if(all.dataset.count!==String(ready)){all.dataset.count=String(ready);const count=document.createElement('span');count.textContent=String(ready);all.replaceChildren('Send all',...(ready?[' ',count]:[]));}
-    all.disabled=blocked||ready===0;
-    el<HTMLButtonElement>('cancel-all').disabled=total===0;
+    const sendingNow=busy==='send'&&sendingAll,drawn=sendingNow?'sending':String(ready);
+    setBusy(all,sendingNow);
+    if(all.dataset.count!==drawn){all.dataset.count=drawn;const count=document.createElement('span');count.setAttribute('data-hubble-count','');count.textContent=String(ready);all.replaceChildren(sendingNow?'Sending':'Send all',...(ready&&!sendingNow?[' ',count]:[]));}
+    setOff(all,sendOff(ready));
+    setOff(el<HTMLButtonElement>('cancel-all'),total?'':'Nothing to cancel');
   }
-  function togglePending(open:boolean){if(open)toggleAlerts(false);const pane=el('pending-sends');pane.hidden=!open;el('pending-toggle').setAttribute('aria-expanded',String(open));if(open)renderPending();}
+  function togglePending(open:boolean){if(open){toggleAlerts(false);renderPending();}showPanel('pending-sends','pending-toggle',open);}
   // Cancel takes a change out of the queue and clears it from the plan, as one Undo step.
   // The setting being written at that moment has already gone, so its button is off.
   function cancelSends(items:{rowId:string;fieldId:string}[]){
@@ -268,19 +290,7 @@ try {
     el<HTMLButtonElement>('dialog-submit').disabled=false;
     dialog.showModal();input('camera-host').focus();
   }
-  // Removing cameras is done at once, with Undo in Hubble's toast. An older Hubble's toast has no Undo, so it asks first.
-  const undoToasts=await toastUndoSupported().catch(()=>false);
-  /** Does it, then offers Undo in Hubble's toast: that step, wherever it is in the history by then. */
-  function submitWithUndo(operation:Mutation,title:string){
-    const before=store.undo.at(-1);
-    if(!store.submit(operation))return;
-    const step=store.undo.at(-1);if(!step||step===before)return;
-    void showToast({title,undo:()=>{
-      if(store.undo.at(-1)===step){store.history(false);return;}
-      const at=store.undo.lastIndexOf(step);if(at<0)return;
-      store.undo.splice(at,1);store.submit(step);
-    }}).catch(()=>{});
-  }
+  // Removing cameras is done at once, with Undo in Hubble's toast.
   const removedTitle=(cameras:readonly Camera[])=>'Removed '+(cameras.length===1?valueOf(cameras[0]!,'camera-name')||'a camera':cameras.length+' cameras');
   grid=await createCameraGrid({
     table:el<HTMLTableElement>('camera-grid'),viewport:el('viewport'),columnEditor:el('column-editor'),search:el('search-cameras'),store,
@@ -288,7 +298,7 @@ try {
     onZoom:ratio=>{el('zoom-status').textContent=Math.round(ratio*100)+'%';},
     onRefresh:refreshCamera,
     onEdited:autoSend,
-    onRemove:rowId=>{const camera=store.document.cameras.find(r=>r.id===rowId);if(!camera)return;const operation={kind:'remove' as const,camera:clone(camera)};if(undoToasts)submitWithUndo(operation,removedTitle([camera]));else store.submit(operation);},
+    onRemove:rowId=>{const camera=store.document.cameras.find(r=>r.id===rowId);if(!camera)return;const operation={kind:'remove' as const,camera:clone(camera)};submitWithUndo(store,operation,removedTitle([camera]));},
     onError:report
   });
   store.subscribe(update);
@@ -300,7 +310,7 @@ try {
     const values=(state as any).values;
     if(!values||typeof values!=='object')return;
     adopt(values);
-    grid.refresh();update();
+    redraw();
     follow.saw(values.revision);
   });
   const canRead=(row:Camera)=>!!valueOf(row,'camera-host')&&!!valueOf(row,'camera-username')&&!!valueOf(row,'camera-password');
@@ -309,10 +319,10 @@ try {
   function refreshCamera(rowId:string){
     const row=store.document.cameras.find(r=>r.id===rowId);if(!row||busy||!valueOf(row,'camera-host'))return;
     if(canRead(row)){void refreshCameras([row]);return;}
-    report('Fill in this camera\u2019s Username and Password, then press Refresh.');
+    report('Fill in its Username and Password in the Login columns, then press Refresh.','error',valueOf(row,'camera-name')+' has no login');
     if(loginVisible(store.document.view,'camera-username'))grid.select({rowId,columnId:'camera-username'});
   }
-  function finish(messages:string[]){busy=false;grid.refresh();update();if(messages.length)report(messages.join(' '));}
+  function finish(messages:string[],title:string){busy='';sendingAll=false;sendingRows.clear();redraw();if(messages.length)report(messages.join(' '),'error',title);}
   // Everything for one camera runs in order. Different cameras run side by side. Jobs handle their own failures.
   const cameraWork=new Map<string,Promise<void>>();
   function onCamera(rowId:string,job:()=>Promise<void>):Promise<void>{
@@ -335,16 +345,16 @@ try {
   async function refreshCameras(rows:Camera[],skipped:string[]=[],reason:'pressed'|'background'='pressed',fieldIds=readIds()){
     const quiet=reason!=='pressed';
     if(busy&&!quiet)return;
-    if(!quiet){busy=true;report('');update();}
+    if(!quiet){busy='refresh';report('');update();}
     const messages=[...skipped];
     await Promise.all(rows.map(row=>onCamera(row.id,async()=>{
       try {
         adopt(await client.call('refresh',{rowId:row.id,host:valueOf(row,'camera-host'),fieldIds}) as unknown as {observations?:Observations;sequence?:number});
         dropConfirmed(row.id);
       } catch(error){messages.push(failureOf(row,error));}
-      grid.refresh();update();
+      redraw();
     })));
-    if(!quiet)finish(messages);
+    if(!quiet)finish(messages,'Not every camera was read');
   }
   async function drainSends(rowId:string,messages:string[]){
     await store.whenSaved();
@@ -359,24 +369,24 @@ try {
         adopt(reply);
         for(const outcome of reply.outcomes??[])if(outcome.status==='failed')messages.push(valueOf(row,'camera-name')+', '+(fieldById.get(outcome.fieldId)?.label??'Setting')+': '+outcome.message);
         dropConfirmed(rowId,batch.filter(entry=>reply.outcomes?.some(outcome=>outcome.fieldId===entry.id&&outcome.status==='verified')));
-        grid.refresh();update();
+        redraw();
       }
     } catch(error){const row=store.document.cameras.find(r=>r.id===rowId);if(row)messages.push(failureOf(row,error));}
     finally{unsent.delete(rowId);}
-    grid.refresh();update();
+    redraw();
   }
   function queueSend(rowId:string,entries:{id:string;value:string}[],messages:string[]):Promise<void>{
     unsent.set(rowId,[...(unsent.get(rowId)??[]).filter(entry=>!entries.some(next=>next.id===entry.id)),...entries]);
     return onCamera(rowId,()=>drainSends(rowId,messages));
   }
-  async function sendCameras(rowIds:string[]){
+  async function sendCameras(rowIds:string[],all=false){
     if(busy)return;
-    busy=true;report('');
+    busy='send';sendingAll=all;for(const rowId of rowIds)sendingRows.add(rowId);report('');
     const messages:string[]=[];
     const runs=rowIds.map(rowId=>{const row=store.document.cameras.find(r=>r.id===rowId)!;return queueSend(rowId,pending(rowId).map(f=>({id:f.id,value:row.values[f.id]!})),messages);});
     update();
     await Promise.all(runs);
-    finish(messages);
+    finish(messages,'Not every setting was sent');
   }
   // Only the edit just committed goes. Anything staged earlier stays in the list, and Undo never sends.
   function autoSend(edits:CellEdit[]){
@@ -388,7 +398,7 @@ try {
     }
     if(!runs.length)return;
     update();
-    void Promise.all(runs).then(()=>{if(messages.length)report(messages.join(' '));});
+    void Promise.all(runs).then(()=>{if(messages.length)report(messages.join(' '),'error','Not every setting was sent');});
   }
   // A standing choice like Live, so Undo leaves it alone.
   function setAutoSend(on:boolean){const expected=autoSendOn(store.document);if(on!==expected)store.submit({kind:'auto-send',autoSend:on,expected},false);}
@@ -401,7 +411,7 @@ try {
       try {
         const before=newestState,reply=await client.call('ping') as unknown as {answered?:string[];observations?:Observations;sequence?:number};
         adopt(reply);
-        if(newestState!==before){grid.refresh();update();}
+        if(newestState!==before){redraw();}
         // With Live on, the camera worker reads a returning camera itself as it reconnects, so the page doesn't read it a second time.
         const returned=liveOn(store.document)?[]:store.document.cameras.filter(r=>reply.answered?.includes(r.id)&&canRead(r)&&!['online','error'].includes(rowObservation(r.id)?.state??''));
         if(returned.length)await refreshCameras(returned,[],'background');
@@ -414,7 +424,6 @@ try {
   type LiveReply={observations?:Observations;sequence?:number};
   function syncLive(){
     const on=liveOn(store.document);
-    input('live-updates').checked=on;
     if(!pageReady||on===following)return;
     following=on;const run=++liveRun;
     if(on)void followLive(run);
@@ -424,7 +433,7 @@ try {
       try {
         const before=newestState;
         adopt(await client.call('changes',{after:newestState}) as unknown as LiveReply);
-        if(newestState!==before){grid.refresh();update();}
+        if(newestState!==before){redraw();}
       } catch {await new Promise(resolve=>setTimeout(resolve,1000));}
     }
   }
@@ -440,26 +449,17 @@ try {
     if(added.length)void readNewFields(added);
   }
   for(const id of ['add-camera','empty-add'])el(id).addEventListener('click',()=>showDialog());
-  let cameraRemoval:Extract<Mutation,{kind:'cameras'}>|undefined;
-  const countInput=input('camera-count'),removeDialog=el<HTMLDialogElement>('remove-dialog');
+  const countInput=input('camera-count');
   countInput.addEventListener('change',()=>{
     const have=store.document.cameras.length;
     try {
       const operation=setCameraCount(store.document,countInput.value===''?NaN:Number(countInput.value),()=>crypto.randomUUID());
       if(!operation)return;
-      const filled=operation.remove.filter(cameraHasData);
-      if(!filled.length){store.submit(operation);return;}
-      if(undoToasts){submitWithUndo(operation,removedTitle(operation.remove));return;}
-      cameraRemoval=operation;
-      el('remove-names').textContent=filled.map(camera=>valueOf(camera,'camera-name')).join(', ');
-      el('remove-title').textContent='Remove '+operation.remove.length+' camera'+(operation.remove.length===1?'':'s')+'?';
-      removeDialog.showModal();
+      // Blank rows go quietly. Rows someone filled in go with Undo in the toast.
+      if(operation.remove.some(cameraHasData))submitWithUndo(store,operation,removedTitle(operation.remove));else store.submit(operation);
     } catch(error){report(error instanceof Error?error.message:String(error));countInput.value=String(have);}
   });
   countInput.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();countInput.blur();}});
-  el('remove-confirm').addEventListener('click',()=>{const operation=cameraRemoval;cameraRemoval=undefined;removeDialog.close();if(operation)store.submit(operation);});
-  el('remove-cancel').addEventListener('click',()=>removeDialog.close());
-  removeDialog.addEventListener('close',()=>{cameraRemoval=undefined;countInput.value=String(store.document.cameras.length);});
   el('refresh-camera').addEventListener('click',()=>{
     const addressed=store.document.cameras.filter(r=>valueOf(r,'camera-host')),ready=addressed.filter(canRead);
     if(ready.length){void refreshCameras(ready,addressed.filter(r=>!canRead(r)).map(r=>valueOf(r,'camera-name')+' needs a Username and Password.'));return;}
@@ -469,17 +469,17 @@ try {
   el('pending-close').addEventListener('click',()=>togglePending(false));
   el('alerts-toggle').addEventListener('click',()=>toggleAlerts(el('alerts-toggle').getAttribute('aria-expanded')!=='true'));
   el('alerts-close').addEventListener('click',()=>toggleAlerts(false));
-  // A choice, not an edit to the plan, so Undo leaves it alone.
-  for(const [id,key]of alertSwitches)input(id).addEventListener('change',()=>{const expected=alertChoices(store.document);store.submit({kind:'alerts',alerts:{...expected,[key]:input(id).checked},expected},false);});
-  // Saved with the plan like the alert choices, and not an edit, so Undo leaves it alone.
-  input('live-updates').addEventListener('change',()=>{const expected=liveOn(store.document);store.submit({kind:'live',live:input('live-updates').checked,expected},false);});
-  el('send-manual').addEventListener('click',()=>setAutoSend(false));
-  el('send-auto').addEventListener('click',()=>setAutoSend(true));
-  const sendAll=()=>void sendCameras(store.document.cameras.filter(r=>rowObservation(r.id)?.state==='online'&&pending(r.id).length>0).map(r=>r.id));
+  // Escape closes the panel the keyboard is in, and the keyboard goes back to the panel's button.
+  for(const [id,close]of [['alerts-panel',()=>toggleAlerts(false)],['pending-sends',()=>togglePending(false)]] as const)el(id).addEventListener('keydown',event=>{
+    if(event.key!=='Escape'||event.defaultPrevented||event.isComposing)return;
+    event.preventDefault();event.stopPropagation();
+    if(!el(id).contains(document.activeElement))el(id).querySelector<HTMLElement>('h2')?.focus({preventScroll:true});
+    close();
+  });
+  const sendAll=()=>void sendCameras(store.document.cameras.filter(r=>rowObservation(r.id)?.state==='online'&&pending(r.id).length>0).map(r=>r.id),true);
   el('send-all').addEventListener('click',sendAll);el('send-all-bar').addEventListener('click',sendAll);
   el('cancel-all').addEventListener('click',()=>cancelSends(store.document.cameras.flatMap(r=>addresses(r.id))));
   for(const [id,expanded]of [['expand-all',true],['collapse-all',false]] as const)el(id).addEventListener('click',()=>{const view=clone(store.document.view);view.expanded=Object.fromEntries(groups.map(g=>[g.id,expanded]));store.submit(viewChange(store.document,view));});
-  for(const [id,orientation]of orientationButtons)el(id).addEventListener('click',()=>{if((orientation==='columns')!==isFlipped(store.document))store.submit(setOrientation(store.document,activeSheetId(store.document),orientation));});
   el('details-toggle').addEventListener('click',()=>{const pane=el('setting-details');pane.hidden=!pane.hidden;el('details-toggle').setAttribute('aria-expanded',String(!pane.hidden));renderDetails();});
   for(const id of ['close-dialog','cancel-dialog'])el(id).addEventListener('click',()=>dialog.close());
   async function submitDialog(){
@@ -501,21 +501,23 @@ try {
   form.addEventListener('keydown',event=>{
     if(event.key==='Enter'&&!event.isComposing&&event.target instanceof HTMLInputElement){event.preventDefault();void submitDialog();}
   });
-  await inPlaceOf(document.querySelector<HTMLElement>('.send-mode')!,root=>mountSegmented({root,label:'Send',layout:'inline',
-    getState:()=>({value:autoSendOn(store.document)?'auto':'manual',options:[{value:'manual',label:'Manual'},{value:'auto',label:'Auto send'}]}),
-    onValueChange:value=>setAutoSend(value==='auto')}),{title:'Manual: edits wait in Not sent until you press Send all. Auto send: Enter, Tab or leaving a cell sends that edit to the camera.'});
-  await inPlaceOf(el('view-rows').parentElement!,root=>mountSegmented({root,label:'Cameras in',layout:'inline',
-    getState:()=>({value:isFlipped(store.document)?'columns':'rows',options:[{value:'rows',label:'Rows'},{value:'columns',label:'Columns'}]}),
-    onValueChange:value=>{const orientation=value as Orientation;if((orientation==='columns')!==isFlipped(store.document))store.submit(setOrientation(store.document,activeSheetId(store.document),orientation));}}));
-  const liveLabel=input('live-updates').closest<HTMLElement>('label')!;
-  await inPlaceOf(liveLabel,root=>mountSwitch({root,label:'Live',layout:'inline',getState:()=>({checked:liveOn(store.document)}),
-    onCheckedChange:checked=>{const expected=liveOn(store.document);store.submit({kind:'live',live:checked,expected},false);}}),{title:liveLabel.title});
-  for(const [id,key]of alertSwitches){
-    const row=input(id).closest<HTMLElement>('.alert-row')!,text=row.querySelector('span')?.firstChild?.textContent?.trim()??'';
-    await inPlaceOf(row,root=>mountSwitch({root,label:text,layout:'inline',getState:()=>({checked:alertChoices(store.document)[key]}),
-      onCheckedChange:checked=>{const expected=alertChoices(store.document);store.submit({kind:'alerts',alerts:{...expected,[key]:checked},expected},false);}}),{hint:row.querySelector('small')?.cloneNode(true)??null});
-  }
-  el('loading').hidden=true;pageReady=true;update();
+  // Saved with the plan and not edits, so Undo leaves each of these alone. Opening the page never sends anything by
+  // itself: Auto send only sends an edit as it is committed.
+  hubbleControls=await Promise.all([
+    mountSegmented({root:el('send-mode'),label:'Send',layout:'inline',
+      getState:()=>({value:autoSendOn(store.document)?'auto':'manual',options:[{value:'manual',label:'Manual'},{value:'auto',label:'Auto send'}]}),
+      onValueChange:value=>setAutoSend(value==='auto')}),
+    mountSegmented({root:el('view-orientation'),label:'Cameras in',layout:'inline',
+      getState:()=>({value:isFlipped(store.document)?'columns':'rows',options:[{value:'rows',label:'Rows'},{value:'columns',label:'Columns'}]}),
+      onValueChange:value=>{const orientation=value as Orientation;if((orientation==='columns')!==isFlipped(store.document))store.submit(setOrientation(store.document,activeSheetId(store.document),orientation));}}),
+    mountSwitch({root:el('live-updates'),label:'Live',layout:'inline',getState:()=>({checked:liveOn(store.document)}),
+      onCheckedChange:checked=>{const expected=liveOn(store.document);store.submit({kind:'live',live:checked,expected},false);}}),
+    ...alertSwitches.map(([id,key])=>mountSwitch({root:el(id),label:el(id).dataset.label??'',layout:'inline',getState:()=>({checked:alertChoices(store.document)[key]}),
+      onCheckedChange:checked=>{const expected=alertChoices(store.document);store.submit({kind:'alerts',alerts:{...expected,[key]:checked},expected},false);}}))
+  ]);
+  pageReady=true;update();
+  // Shown once, complete: the toolbars and the header's controls were kept off screen until every control was in its slot.
+  delete el('app').dataset.starting;el('loading').hidden=true;
   knownFields=new Set(readIds());store.subscribe(noticeNewFields);
   void watchCameras();
   if(part==='presets'||(part===null&&store.document.presetsOpen===true))openPresets(true);
@@ -524,11 +526,19 @@ try {
   if(part===null)setTimeout(()=>void loadPresets(),0);
   window.addEventListener('pagehide',()=>{disposed=true;for(const control of hubbleControls)control.dispose();follow.dispose();clearTimeout(watchTimer);stop();grid.dispose();textControls.dispose();sheetTabs.dispose();presets?.dispose();client.dispose();},{once:true});
 }catch(error){
-  el('loading').hidden=true;
-  if(error instanceof PartGone){
-    // Plainly that, with nothing else to use.
-    document.querySelector<HTMLElement>('.page-tabs')!.hidden=true;
-    for(const id of ['camera-toolbar','preset-toolbar','preset-area','sheet-tabs','viewport'])el(id).hidden=true;
-    el('part-gone').hidden=false;saveStatus.textContent='';el('pending-status').hidden=true;
-  } else {report(error instanceof Error?error.message:'Camera Control could not start.');saveStatus.textContent='Workspace unavailable';}
+  delete el('app').dataset.starting;el('loading').hidden=true;
+  // Either way the page says plainly what happened, in the work area, with nothing left on it that does nothing.
+  document.querySelector<HTMLElement>('.page-tabs')!.hidden=true;
+  for(const id of ['camera-toolbar','preset-toolbar','preset-area','sheet-tabs','viewport','setting-details','alerts-panel','pending-sends','empty','search-cameras','search-presets'])el(id).hidden=true;
+  el('camera-area').hidden=false;saveStatus.textContent='';el('pending-status').hidden=true;el('preset-status').hidden=true;
+  if(error instanceof PartGone)el('part-gone').hidden=false;
+  else {
+    // The page never started: say why, and offer the one thing that can help. Loading the page again starts it afresh.
+    el('fleet-status').textContent='Workspace unavailable';
+    el('start-failed-reason').textContent=error instanceof Error&&error.message?error.message:'Camera Control could not start.';
+    el('start-failed').hidden=false;
+    const retry=el<HTMLButtonElement>('start-retry');
+    retry.addEventListener('click',()=>{retry.disabled=true;retry.setAttribute('aria-busy','true');retry.textContent='Trying again';location.reload();},{once:true});
+    retry.focus();
+  }
 }
