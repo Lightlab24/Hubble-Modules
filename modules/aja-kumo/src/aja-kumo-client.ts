@@ -9,7 +9,7 @@ import type { SingleLevelRouterManagedClient } from '@hubble/router-runtime/sing
 import { setTimeout as delay } from 'node:timers/promises'
 import type { AjaKumoConnectionDefinition } from './config.js'
 import { emptySnapshot } from './kumo-state.js'
-import { KumoHttpError, KumoHttpTransport, boundedRequests } from './kumo-transport.js'
+import { KumoHttpError, KumoHttpTransport, oneAtATime } from './kumo-transport.js'
 import {
   EVENT_TIMEOUT_MS,
   type JsonObject,
@@ -168,14 +168,14 @@ export class AjaKumoClient implements SingleLevelRouterManagedClient {
         }
       })
     }
-    await boundedRequests(requests)
+    await oneAtATime(requests)
     signal.throwIfAborted()
     this.#publishNames(degraded)
   }
 
   async refreshRoutes(): Promise<void> {
     const signal = this.#signal()
-    await boundedRequests(
+    await oneAtATime(
       Array.from({ length: this.#state.destinationCount ?? 0 }, (_, index) => async () => {
         await this.#readDestination(index + 1, signal)
       }),
@@ -237,7 +237,7 @@ export class AjaKumoClient implements SingleLevelRouterManagedClient {
     }
     // Acknowledgement confirms the recall request, not that every output switched.
     // Read the actual routes, including any outputs the router kept locked.
-    await boundedRequests(
+    await oneAtATime(
       Array.from({ length: this.#state.destinationCount ?? 0 }, (_, index) => async () => {
         await this.#readDestination(index + 1, signal)
       }),
@@ -288,7 +288,7 @@ export class AjaKumoClient implements SingleLevelRouterManagedClient {
   }
 
   async #refreshLocks(signal: AbortSignal): Promise<void> {
-    await boundedRequests(
+    await oneAtATime(
       Array.from({ length: this.#state.destinationCount ?? 0 }, (_, index) => async () => {
         await this.#readLock(index + 1, signal)
       }),

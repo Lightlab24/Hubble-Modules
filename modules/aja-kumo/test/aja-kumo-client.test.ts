@@ -286,6 +286,38 @@ describe('AJA KUMO transport and selected-driver manager', () => {
       lastError: 'AJA KUMO rejected the connect request (HTTP 406)',
     })
   })
+  it('connects to a KUMO that refuses a third request while it answers two, and routes', async () => {
+    server.maxInFlight = 2
+    server.answerDelayMs = 5
+    const kumo = client()
+    await kumo.connect()
+    expect(kumo.snapshot()).toMatchObject({
+      phase: 'connected',
+      sources: [{ address: 1, name: 'Source 1 Studio' }, expect.anything(), expect.anything(), expect.anything()],
+    })
+    // Reads go one at a time, so connecting never meets the limit.
+    expect(server.refused).toBe(0)
+    // With the event request held open, a route's lock read, write and readback still fit.
+    await kumo.setCrosspoint({ source: 3, destination: 2 })
+    expect(server.writes).toEqual([{ source: 3, destination: 2 }])
+    expect(server.refused).toBe(0)
+  })
+  it('sends a request the KUMO refused with 406 again, up to three more times', async () => {
+    server.refuseNext.set('get:eParamID_XPT_Source3_Line_1', 3)
+    const kumo = client()
+    await kumo.connect()
+    expect(kumo.snapshot().phase).toBe('connected')
+    expect(server.refused).toBe(3)
+    expect(
+      server.received.filter(({ target }) => target.endsWith('paramid=eParamID_XPT_Source3_Line_1')),
+    ).toHaveLength(4)
+    kumo.disconnect()
+    server.refuseNext.set('get:eParamID_XPT_Source3_Line_1', 4)
+    const refused = client()
+    await expect(refused.connect()).rejects.toThrow(
+      'AJA KUMO rejected the get eParamID_XPT_Source3_Line_1 request (HTTP 406)',
+    )
+  })
   it('authenticates with an encoded form and keeps the session cookie for reads, events, and writes', async () => {
     server.password = 'a&b=secret + ü'
     const kumo = client({ password: server.password })

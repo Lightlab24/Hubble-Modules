@@ -35,18 +35,34 @@ const REQUEST_HEADERS = Object.freeze({
   'User-Agent': 'Hubble-AJA-KUMO',
 })
 
-export async function boundedRequests(
-  requests: readonly (() => Promise<void>)[],
-): Promise<void> {
-  let index = 0
-  await Promise.all(
-    Array.from({ length: Math.min(4, requests.length) }, async () => {
-      while (index < requests.length) {
-        const request = requests[index++]
-        await request?.()
-      }
-    }),
-  )
+/**
+ * Runs a batch of reads one at a time. A KUMO in use answered the third and fourth of four reads
+ * sent together with HTTP 406, while it took reads one after another. The Companion KUMO module
+ * also spaces its reads out.
+ */
+export async function oneAtATime(requests: readonly (() => Promise<void>)[]): Promise<void> {
+  for (const request of requests) await request()
+}
+
+/**
+ * Pauses before sending a request the KUMO refused with HTTP 406 again. It refuses a request when
+ * it is already answering others, without acting on it, so sending it again is safe; a write is
+ * still confirmed by reading the route back.
+ */
+const BUSY_RETRY_MS: readonly number[] = Object.freeze([50, 150, 400])
+
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const aborted = (): void => {
+      clearTimeout(timer)
+      reject(signal.reason as Error)
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', aborted)
+      resolve()
+    }, ms)
+    signal.addEventListener('abort', aborted, { once: true })
+  })
 }
 
 import { MAX_RESPONSE_BYTES } from './kumo-values.js'
@@ -62,12 +78,24 @@ export class KumoHttpTransport {
   clear(): void {
     this.#cookies.clear()
   }
-  request(
+  async request(
     path: string,
     signal: AbortSignal,
     body?: string,
     timeoutMs = this.definition.requestTimeoutMs,
   ): Promise<unknown> {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await this.#send(path, signal, body, timeoutMs)
+      } catch (error) {
+        const wait = BUSY_RETRY_MS[attempt]
+        if (!(error instanceof KumoHttpError) || error.status !== 406 || wait === undefined)
+          throw error
+        await pause(wait, signal)
+      }
+    }
+  }
+  #send(path: string, signal: AbortSignal, body: string | undefined, timeoutMs: number): Promise<unknown> {
     signal.throwIfAborted()
     const host =
       this.definition.host.includes(':') && !this.definition.host.startsWith('[')

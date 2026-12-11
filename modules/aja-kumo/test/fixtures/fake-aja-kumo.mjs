@@ -27,6 +27,18 @@ export class FakeAjaKumo {
   requests = []
   /** Each request's raw target and headers, in arrival order. */
   received = []
+  /**
+   * Like a KUMO in use: a request that arrives while this many are being answered is refused with
+   * 406 at once. Zero takes any number. The held event request counts.
+   */
+  maxInFlight = 0
+  inFlight = 0
+  /** Requests refused with 406, for the limit above or by refuseNext. */
+  refused = 0
+  /** `action:paramid` to how many more times it is refused with 406 before it is answered. */
+  refuseNext = new Map()
+  /** How long each answer to a get waits, so requests sent together overlap. */
+  answerDelayMs = 0
   replies = new Map()
   server
   sessions = new Map()
@@ -45,9 +57,34 @@ export class FakeAjaKumo {
       const url = new URL(request.url ?? '/', 'http://127.0.0.1')
       this.requests.push(url)
       this.received.push({ target: request.url ?? '', headers: request.headers })
+      this.inFlight += 1
+      response.on('close', () => {
+        this.inFlight -= 1
+      })
+      const refuse = () => {
+        this.refused += 1
+        response.writeHead(406, { 'Content-Type': 'text/plain' })
+        response.end('Not Acceptable')
+      }
+      if (this.maxInFlight > 0 && this.inFlight > this.maxInFlight) {
+        refuse()
+        return
+      }
+      const refusalKey = `${url.searchParams.get('action') ?? ''}:${url.searchParams.get('paramid') ?? ''}`
+      const refusals = this.refuseNext.get(refusalKey) ?? 0
+      if (refusals > 0) {
+        this.refuseNext.set(refusalKey, refusals - 1)
+        refuse()
+        return
+      }
       const json = (value, status = 200) => {
-        response.writeHead(status, { 'Content-Type': 'application/json' })
-        response.end(JSON.stringify(value))
+        const send = () => {
+          response.writeHead(status, { 'Content-Type': 'application/json' })
+          response.end(JSON.stringify(value))
+        }
+        if (this.answerDelayMs > 0 && url.searchParams.get('action') === 'get')
+          setTimeout(send, this.answerDelayMs)
+        else send()
       }
       if (url.pathname === '/authenticator/login') {
         let body = ''

@@ -1,7 +1,11 @@
 # AJA KUMO
 
-Official module `hubble-aja-kumo`, version **1.4.2**, using stable Hubble module API **1**.
+Official module `hubble-aja-kumo`, version **1.4.3**, using stable Hubble module API **1**.
 AJA KUMO HTTP, cookies, event polling and confirmed crosspoints.
+
+From version **1.4.3** the module reads the router one request at a time, and sends a request the router refused with
+HTTP 406 again after 50, 150 and 400 ms. A KUMO in use took requests one after another but answered the third and
+fourth of four sent together with 406, so 1.4.2 failed while loading names. Same Hubble needs as 1.4.0.
 
 From version **1.4.2** each request to the router is shaped like the ones the KUMO's own web page and the Companion
 KUMO module send: `action` first in the query, an Accept that takes any reply type, and a User-Agent. A KUMO in use had
