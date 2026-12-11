@@ -321,4 +321,3 @@ test('a camera whose changes are not sent keeps #, its name, the eye and the bin
   await expect(dialog).toBeHidden();
   await expect(renamed).toHaveCount(1);
 });
-
