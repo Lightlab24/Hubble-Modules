@@ -54,7 +54,7 @@
     reassignPending = plan;
     const { camera, from, to } = plan, label = kindSingular[kindOf(to)] ?? kindOf(to), word = 'camera ' + esc(camera.number), title = esc(camera.name || 'The camera');
     const auto = ui.sendMode === 'Auto send';
-    const choice = (value, checked, heading, text) => '<label class="hc-project-choice"><input type="radio" name="hc-reassign" value="' + value + '"' + (checked ? ' checked' : '') + '><span><b>' + heading + '</b><span>' + text + '</span></span></label>';
+    const choice = (value, checked, heading, text) => '<label class="hc-project-choice"><input type="radio" data-hubble-own="A choice of one: the kit has no radio, so the page draws its ring" name="hc-reassign" value="' + value + '"' + (checked ? ' checked' : '') + '><span><b>' + heading + '</b><span>' + text + '</span></span></label>';
     let head, sub, body, confirm;
     if (from) {
       const fromName = esc(from.name), toName = esc(to.name), offline = from.online === false, number = deviceNumber(from.number), lan = plainAddress(lanOf(from));
@@ -84,12 +84,12 @@
         '<p class="hc-master-review-line">' + (auto ? 'Send mode is Auto send, so the camera is sent when you confirm.' : 'The camera waits under Not sent until you press Send.') + '</p>';
       confirm = 'Put camera ' + esc(camera.number) + ' there';
     }
-    $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review hc-reassign-review" role="dialog" aria-modal="true" aria-label="' + esc(head.replace(/<[^>]+>/g, '')) + '"><div class="hc-modal-head"><div><h3>' + head + '</h3><p>' + sub + '</p></div><button data-action="cancel-reassign" aria-label="Close">' + icon('x') + '</button></div>' +
+    modalLayer.innerHTML = '<section class="hc-modal hc-master-review hc-reassign-review" aria-label="' + esc(head.replace(/<[^>]+>/g, '')) + '"><div class="hc-modal-head"><div><h3>' + head + '</h3><p>' + sub + '</p></div><button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="cancel-reassign" data-action="cancel-reassign" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body">' + body + '</div>' +
       '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="cancel-reassign">Cancel</button><button class="hc-primary" data-hubble-button="main" data-action="confirm-reassign">' + confirm + '</button></div></section>';
-    $('modal-layer').hidden = false;
+    openPageDialog();
     icons();
-    $('modal-layer').querySelector('[data-action="confirm-reassign"]').focus();
+    modalLayer.querySelector('[data-action="confirm-reassign"]').focus();
   }
 
   // The new box takes the old one's place: name, number and LAN IP, the project's cameras on it, its REMI copies, and the
@@ -144,8 +144,8 @@
   function settleReassign(confirmed) {
     const plan = reassignPending;
     reassignPending = null;
-    const choice = $('modal-layer').querySelector('input[name="hc-reassign"]:checked')?.value;
-    $('modal-layer').hidden = true;
+    const choice = modalLayer.querySelector('input[name="hc-reassign"]:checked')?.value;
+    closePageDialog();
     if (!plan) return;
     const { camera, from, to } = plan;
     // Nothing changed, so the cell goes back to what it held.
@@ -168,7 +168,7 @@
     if (button) settleReassign(button.dataset.action === 'confirm-reassign');
   });
   root.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && reassignPending && !$('modal-layer').hidden) { event.preventDefault(); event.stopPropagation(); settleReassign(false); }
+    if (event.key === 'Escape' && reassignPending && pageDialogOpen()) { event.preventDefault(); event.stopPropagation(); settleReassign(false); }
   }, true);
 
   // A Source chosen for one camera on Camera Configuration. Pasting or filling Source across rows goes as before.
@@ -242,17 +242,17 @@
       CLEARS_BOX(box),
       ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so this is sent when you confirm.' : 'It waits under Not sent until you press Send.',
     ];
-    $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review hc-reassign-review" role="dialog" aria-modal="true" aria-label="Use ' + box + ' in place of ' + fromName + '"><div class="hc-modal-head"><div><h3>Use ' + box + ' in place of ' + fromName + '?</h3><p>' + fromName + ' is ' + esc(boxWord(from)) + (from.online === false ? ', which is offline' : '') + '.</p></div><button data-action="cancel-use-as" aria-label="Close">' + icon('x') + '</button></div>' +
+    modalLayer.innerHTML = '<section class="hc-modal hc-master-review hc-reassign-review" aria-label="Use ' + box + ' in place of ' + fromName + '"><div class="hc-modal-head"><div><h3>Use ' + box + ' in place of ' + fromName + '?</h3><p>' + fromName + ' is ' + esc(boxWord(from)) + (from.online === false ? ', which is offline' : '') + '.</p></div><button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="cancel-use-as" data-action="cancel-use-as" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body">' + lines.map(line => '<p class="hc-master-review-line">' + line + '</p>').join('') + '</div>' +
       '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="cancel-use-as">Cancel</button><button class="hc-primary" data-hubble-button="main" data-action="confirm-use-as">Use in place of ' + fromName + '</button></div></section>';
-    $('modal-layer').hidden = false;
+    openPageDialog();
     icons();
-    $('modal-layer').querySelector('[data-action="confirm-use-as"]').focus();
+    modalLayer.querySelector('[data-action="confirm-use-as"]').focus();
   }
   async function settleUseAs(confirmed) {
     const pending = useAsPending;
     useAsPending = null;
-    $('modal-layer').hidden = true;
+    closePageDialog();
     renderLans();
     if (!confirmed || !pending || deviceAddBusy) return;
     const from = device(pending.from);
@@ -327,17 +327,17 @@
       ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so this is sent when you confirm.' : 'It waits under Not sent until you press Send.',
     ];
     const sub = from ? title + ' is on ' + esc(from.name) + '.' : word + ' has no ' + label + '.' + was;
-    $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review hc-reassign-review hc-use-for-camera" role="dialog" aria-modal="true" aria-label="' + esc('Use ' + candidate.serial + ' for camera ' + camera.number) + '"><div class="hc-modal-head"><div><h3>Use ' + box + ' for ' + word + ' ' + title + '?</h3><p>' + sub + '</p></div></div>' +
+    modalLayer.innerHTML = '<section class="hc-modal hc-master-review hc-reassign-review hc-use-for-camera" aria-label="' + esc('Use ' + candidate.serial + ' for camera ' + camera.number) + '"><div class="hc-modal-head"><div><h3>Use ' + box + ' for ' + word + ' ' + title + '?</h3><p>' + sub + '</p></div></div>' +
       '<div class="hc-modal-body">' + lines.map(line => '<p class="hc-master-review-line">' + line + '</p>').join('') + '</div>' +
       '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="cancel-use-for-camera">Cancel</button><button class="hc-primary" data-hubble-button="main" data-action="confirm-use-for-camera">Use for ' + word + '</button></div></section>';
-    $('modal-layer').hidden = false;
+    openPageDialog();
     icons();
-    $('modal-layer').querySelector('[data-action="confirm-use-for-camera"]').focus();
+    modalLayer.querySelector('[data-action="confirm-use-for-camera"]').focus();
   }
   async function settleUseForCamera(confirmed) {
     const pending = useForCameraPending;
     useForCameraPending = null;
-    $('modal-layer').hidden = true;
+    closePageDialog();
     renderLans();
     if (!pending) return;
     const camera = () => cameras.find(row => row.id === pending.camera);
@@ -378,7 +378,7 @@
     if (button) void settleUseForCamera(button.dataset.action === 'confirm-use-for-camera');
   });
   root.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && useForCameraPending && !$('modal-layer').hidden) { event.preventDefault(); event.stopPropagation(); void settleUseForCamera(false); }
+    if (event.key === 'Escape' && useForCameraPending && pageDialogOpen()) { event.preventDefault(); event.stopPropagation(); void settleUseForCamera(false); }
   }, true);
 
   // ----- Found devices and Discover in a camera's Source list (asked Dec 6, 2026) -----

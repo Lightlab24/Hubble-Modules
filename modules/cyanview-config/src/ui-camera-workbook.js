@@ -7,16 +7,11 @@
   const cameraCellKey = ({ rowId, columnId }) => JSON.stringify([rowId, columnId]);
   const seriesFields = ['number', 'name', 'ip'];
   // ── Hubble's design on the camera sheets (Camera Configuration, REMI Matrix and each controller's sheet) ──
-  // Where Hubble can, it draws each cell's state (module-spreadsheet-cell-states-v1): a change its controller does not
+  // Hubble draws each cell's state (module-spreadsheet-cell-states-v1): a change its controller does not
   // have yet carries Not sent, or Waiting while that controller is offline, and what an offline controller last reported
   // is dimmed. It also draws the sheet as one lane of joined groups (module-spreadsheet-lanes-v1): a plane with no grid
   // lines and a divider between Camera, Lens, Iris, Zoom, Focus, Source, REMI and Sync. A sheet is one row per camera with
-  // its columns grouped by topic, so it is one table, not a lane per group (DESIGN.md, Lanes). Each part is checked when
-  // the first sheet mounts; on a Hubble without them the sheets look and work as before.
-  let cameraStatesDrawn = false, cameraLanesDrawn = false, cameraDesignKnown = false;
-  let cameraDesignReady = null;
-  const cameraDesign = () => cameraDesignReady ??= Promise.all([spreadsheetCellStatesSupported().catch(() => false), spreadsheetLanesSupported().catch(() => false)])
-    .then(([states, lanes]) => { cameraStatesDrawn = states; cameraLanesDrawn = lanes; cameraDesignKnown = true; });
+  // its columns grouped by topic, so it is one table, not a lane per group (DESIGN.md, Lanes).
   // What a camera's controller reports about it, dimmed while that controller is offline.
   const cameraReportedColumns = new Set(['control', 'cameraStatus', 'sync', 'recording', 'cameraEnabled']);
   // Hubble's Not sent tag takes 66 px of the cell's right side. A cell too narrow to show its value beside the tag (#,
@@ -29,9 +24,9 @@
     cell.toggleAttribute('data-cv-not-sent-narrow', narrow);
     if (narrow) {
       const words = offline ? 'Waiting for ' + d.name : 'Not sent';
-      if (!cell.title || cell.dataset.cvNarrowTitle === cell.title) { cell.title = words; cell.dataset.cvNarrowTitle = words; }
+      if (!cell.dataset.hubbleTip || cell.dataset.cvNarrowTitle === cell.dataset.hubbleTip) { setTip(cell, words); cell.dataset.cvNarrowTitle = words; }
     } else if (cell.dataset.cvNarrowTitle) {
-      if (cell.title === cell.dataset.cvNarrowTitle) cell.removeAttribute('title');
+      if (cell.dataset.hubbleTip === cell.dataset.cvNarrowTitle) setTip(cell, '');
       delete cell.dataset.cvNarrowTitle;
     }
     if (changed && !narrow) state.notSent = offline ? { waitingFor: d.name } : true;
@@ -40,7 +35,7 @@
   }
   /** A camera sheet is one lane, with a divider before each group of columns (the bands over them). */
   function markCameraLane(table) {
-    const marked = cameraLanesDrawn && table.isConnected;
+    const marked = table.isConnected;
     table.closest('.hc-scroll')?.toggleAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, marked);
     if (marked) markLaneCells(table);
   }
@@ -72,7 +67,7 @@
   // A cell's state is read from its marks, which the page paints in place between draws: Hubble follows each paint.
   let cameraStatesQueued = false;
   function refreshCameraStates() {
-    if (!cameraStatesDrawn || cameraStatesQueued) return;
+    if (cameraStatesQueued) return;
     cameraStatesQueued = true;
     queueMicrotask(() => { cameraStatesQueued = false; for (const sheet of cameraSheets.values()) sheet.controls?.refresh(); });
   }
@@ -90,14 +85,15 @@
   }
 
   function syncCameraDeleteButton(group) {
-    const button = group.querySelector('[data-action="delete-controller"]');
+    // A controller's own sheet has the button in its header; a sheet that fills its tab has it in the tab's strip.
+    const button = group.querySelector('[data-action="delete-controller"]') ?? root.querySelector('[data-action="delete-controller"][data-id="' + CSS.escape(group.dataset.controller ?? group.querySelector('[data-controller]')?.dataset.controller ?? '') + '"]');
     if (!button) return;
     const camera = activeCamera(group.querySelector('table[data-camera-device]:not([data-cv-sheet])'));
     const label = button.querySelector('[data-camera-delete-label]');
     const text = !camera?.number ? 'Delete camera' : (removalStaged(camera) ? 'Keep camera ' : 'Delete camera ') + camera.number;
     if (label.textContent !== text) label.textContent = text;
     button.disabled = !camera || !!camera.deleting;
-    button.title = camera ? camera.name : 'Select a camera cell to delete';
+    setTip(button, camera ? camera.name : 'Select a camera cell to delete');
   }
 
   function reviewCameraDeletion(camera) {
@@ -107,7 +103,7 @@
       return;
     }
     showReview([camera], 'camera', true);
-    $('modal-layer').querySelector('.hc-modal-foot [data-action="close-modal"]').focus();
+    modalLayer.querySelector('.hc-modal-foot [data-action="close-modal"]').focus();
   }
 
   // A copy whose source is off or gone isn't imported any more, so its controller deletes it on its own.
@@ -158,7 +154,7 @@
         const viewport = replacement.closest('.hc-scroll');
         const scrollLeft = viewport.scrollLeft;
         // The view controls live in the sheet's toolbar, which a redraw may or may not have replaced.
-        const strip = replacement.closest('.hc-controller').querySelector('[data-camera-selection]');
+        const strip = selectionStripOf(replacement);
         if (strip && strip !== sheet.strip) strip.replaceWith(sheet.strip);
         table.setAttribute('aria-label', replacement.getAttribute('aria-label'));
         table.replaceChildren(...replacement.childNodes);
@@ -189,7 +185,7 @@
     let rows, columns, cells, cameraById;
     const providers = new Map();
     const listeners = new AbortController();
-    const sheet = { listeners, controls: null, viewport: table.closest('.hc-scroll'), strip: table.closest('.hc-controller').querySelector('[data-camera-selection]'), presentation: [], scale: 1 };
+    const sheet = { listeners, controls: null, viewport: table.closest('.hc-scroll'), strip: selectionStripOf(table), presentation: [], scale: 1 };
     cameraSheets.set(table, sheet);
 
     function indexSheet() {
@@ -218,14 +214,12 @@
       providers.clear();
       markCameraLane(table);
     }
-    // Only the first sheet waits to learn what this Hubble draws.
-    if (!cameraDesignKnown) await cameraDesign();
     if (!table.isConnected || listeners.signal.aborted) return;
-    if (cameraStatesDrawn) table.dataset.cvStates = 'hubble';
+    table.dataset.cvStates = 'hubble';
     indexSheet();
 
     function showSelection(address) {
-      const strip = table.closest('.hc-controller').querySelector('[data-camera-selection]');
+      const strip = selectionStripOf(table);
       paintCameraSelectionSummary(strip, address && cells.get(cameraCellKey(address)));
       syncCameraDeleteButton(table.closest('[data-controller]'));
     }
@@ -254,7 +248,7 @@
     // A camera waiting to be deleted can't be edited until that is cancelled.
     function getCell(address) {
       const shown = cellFor(address), cell = shown && cells.get(cameraCellKey(address)), camera = cell && cameraById.get(cell.dataset.camera);
-      const state = cameraStatesDrawn && camera ? cameraCellState(cell, camera) : {};
+      const state = camera ? cameraCellState(cell, camera) : {};
       if (!shown) return shown;
       if (camera?.removeStaged) return { ...shown, ...state, readOnly: true, choices: undefined };
       return Object.keys(state).length ? { ...shown, ...state } : shown;
@@ -296,7 +290,7 @@
         root: table,
         viewport: sheet.viewport,
         extendedEditing: true,
-        ...(cameraStatesDrawn ? { cellStates: true } : {}),
+        cellStates: true,
         getRows: () => rows,
         getColumns: () => cameraSheetView(deviceId) === 'columns' ? flippedColumns() : columns,
         getCell,
@@ -344,7 +338,6 @@
       showSelection(cameraAddresses.get(deviceId));
     };
     sheet.refresh();
-    await columnSectionsReady;
     const presentation = await Promise.all([
       mountSpreadsheetColumnEditor({ root: sheet.strip.querySelector('[data-camera-columns]'), getItems: () => cameraColumnItems(deviceId), onVisibilityChange: (id, visible) => changeCameraVisibility(deviceId, [{ id, visible }]), onVisibilityChanges: changes => changeCameraVisibility(deviceId, changes), ...cameraColumnSectionHandlers(deviceId) }),
       mountSpreadsheetViewport({ root: table, viewport: sheet.viewport, getFrozen: () => [...table.querySelectorAll('.hc-camera-frozen')].map(element => ({ element, left: Number.parseFloat(element.style.left) || 0 })), onZoom(ratio) { sheet.scale = ratio; cameraZoomChanged(deviceId, ratio); controls.refresh(); sheet.layout?.refresh(); } }),

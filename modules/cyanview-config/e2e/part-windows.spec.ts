@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
-import { press } from './guide-controls.js';
+import { pickChoice, segmentChoice } from './guide-controls.js';
 
 // One part of the page in a window of its own (Nov 27, 2026). Right-click Cyanview in Hubble's sidebar, and Open in
 // its own window › offers Devices, Camera Configuration, REMI Matrix, Firmware and Defaults. Hubble opens the page
@@ -15,7 +15,7 @@ const shownPanels = (f: FrameLocator) => f.locator('.hc-main > .hc-panel:not([hi
 const group = (f: FrameLocator, id: string) => f.locator('[data-controller="' + id + '"]');
 const cameraCell = (f: FrameLocator, row: string) => group(f, 'rcp1').locator('[data-hubble-row="' + row + '"][data-hubble-column="name"]');
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
-const pending = (f: FrameLocator) => f.locator('[data-role="pending-sends"]');
+const pending = (f: FrameLocator) => f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
 
 const PARTS = [
   { view: 'devices', title: 'Devices', panel: 'hc-devices' },
@@ -48,7 +48,7 @@ async function rename(page: Page, f: FrameLocator, row: string, text: string) {
   await editor.press('Enter');
 }
 async function byController(f: FrameLocator) {
-  await press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]'));
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller');
   await expect(group(f, 'rcp1').getByRole('button', { name: 'Choose visible columns' })).toBeVisible();
 }
 /** Where a box is drawn in the page, in the page's own pixels. */
@@ -101,7 +101,7 @@ test('a part window never saves where it is, so the whole page opens where it wa
   await expect(group(f, 'rcp1').locator('[data-sort-header="name"]')).toHaveAttribute('aria-sort', 'ascending');
   await group(f, 'rcp2').locator('[data-action="toggle-controller"]').click();
   await expect(group(f, 'rcp2').locator('[data-action="toggle-controller"]')).toHaveAttribute('aria-expanded', 'true');
-  await f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  await f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await expect(pending(f)).toBeVisible();
   await second.waitForTimeout(600);
   const after = await inspect(request);
@@ -115,7 +115,7 @@ test('a part window never saves where it is, so the whole page opens where it wa
   // The whole page opens where it was left, not where the part's window is.
   const { f: again } = await openSecond(second);
   await expect(again.locator('#hc-tab-assignment')).toHaveAttribute('aria-selected', 'true');
-  await expect(again.locator('.hc-panel:not([hidden]) [data-remi-view="matrix"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(segmentChoice(again.locator('.hc-panel:not([hidden])'), 'View', 'Matrix')).toHaveAttribute('aria-checked', 'true');
   await expect(pending(again)).toBeHidden();
 });
 
@@ -139,7 +139,7 @@ test('edits in a part window show in the whole page, and the other way, without 
   await expect(shownPanels(f)).toHaveAttribute('id', 'hc-cameras');
   await expect(whole.locator('.hc-tabs')).toBeVisible();
   await expect(whole.locator('#hc-tab-assignment')).toHaveAttribute('aria-selected', 'true');
-  await expect(f.locator('[data-role="toast"]')).toBeHidden();
+  await expect(f.locator('[data-hubble-toasts]')).toBeHidden();
 });
 
 test('a link to another part opens that part in its own window, and this window stays on its part', async ({ page, request }) => {
@@ -161,10 +161,10 @@ test('Pending sends lists and sends a change made in a part window', async ({ pa
   const name = row.locator('[data-column="name"] input');
   await name.fill('Part wide');
   await name.press('Enter');
-  await f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  await f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await expect(pending(f)).toBeVisible();
   // The list sits in the part this window shows.
-  await expect(f.locator('#hc-setup [data-role="pending-sends"]')).toBeVisible();
+  await expect(f.locator('#hc-setup [data-hubble-side-panel]:has([data-role="pending-sends"])')).toBeVisible();
   await expect(pending(f).locator('[data-pending-line]')).toHaveCount(1);
   await expect(pending(f).locator('[data-pending-line]')).toContainText('Part wide');
   await pending(f).locator('[data-action="send-all-pending"]').click();
@@ -191,7 +191,7 @@ test('a plan saved before 0.1.112 keeps the whole page where it was when a part 
   await byController(first);
   await rename(page, first, 'cam2', 'Saved 2');
   await expect.poll(async () => (await savedPlan(request))?.cameras.find((camera: { id: string }) => camera.id === 'cam2')?.name).toBe('Saved 2');
-  await press(first.locator('.hc-panel:not([hidden]) [data-remi-view="matrix"]'));
+  await pickChoice(first.locator('.hc-panel:not([hidden])'), 'View', 'Matrix');
   await first.locator('[data-tab="devices"]').click();
   await expect.poll(async () => (await savedView(request))?.tab).toBe('devices');
   await settled(request);
@@ -216,5 +216,5 @@ test('a plan saved before 0.1.112 keeps the whole page where it was when a part 
   expect((await savedView(request))?.tab).toBe('assignment');
   const { f: whole } = await openSecond(second);
   await expect(whole.locator('#hc-tab-assignment')).toHaveAttribute('aria-selected', 'true');
-  await expect(whole.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(segmentChoice(whole.locator('.hc-panel:not([hidden])'), 'View', 'By controller')).toHaveAttribute('aria-checked', 'true');
 });

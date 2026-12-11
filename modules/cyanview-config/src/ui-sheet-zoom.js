@@ -16,10 +16,11 @@
   }
   // The control: − 100% +. `owner` is a camera sheet's id, or 'devices'.
   function sheetZoomControl(owner, ratio = 1) {
-    return '<span class="hc-sheet-zoom" role="group" aria-label="Zoom this sheet" data-sheet-zoom="' + esc(owner) + '">' +
-      '<button type="button" data-zoom-step="-1" aria-label="Zoom out" data-tip="Zoom out. Pinching or ⌘-scrolling over the sheet zooms too."' + (ratio <= sheetZoomSteps[0] + 0.005 ? ' disabled' : '') + '>' + icon('minus') + '</button>' +
-      '<button type="button" class="hc-sheet-zoom-value" data-zoom-step="0" data-camera-zoom aria-label="Zoom ' + zoomPercent(ratio) + '. Back to 100%" data-tip="Back to 100%">' + zoomPercent(ratio) + '</button>' +
-      '<button type="button" data-zoom-step="1" aria-label="Zoom in"' + (ratio >= sheetZoomSteps.at(-1) - 0.005 ? ' disabled' : '') + '>' + icon('plus') + '</button></span>';
+    const key = 'zoom:' + esc(owner);
+    return '<span class="hc-sheet-zoom" data-hubble-group role="group" aria-label="Zoom this sheet" data-sheet-zoom="' + esc(owner) + '">' +
+      '<button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="' + key + ':out" data-zoom-step="-1" aria-label="Zoom out" data-hubble-tip="Zoom out. Pinching or ⌘-scrolling over the sheet zooms too."' + (ratio <= sheetZoomSteps[0] + 0.005 ? ' disabled' : '') + '>' + icon('minus') + '</button>' +
+      '<button type="button" class="hc-sheet-zoom-value" data-hubble-button="quiet" data-hubble-key="' + key + ':reset" data-zoom-step="0" data-camera-zoom aria-label="Zoom ' + zoomPercent(ratio) + '. Back to 100%" data-hubble-tip="Back to 100%">' + zoomPercent(ratio) + '</button>' +
+      '<button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="' + key + ':in" data-zoom-step="1" aria-label="Zoom in" data-hubble-tip="Zoom in"' + (ratio >= sheetZoomSteps.at(-1) - 0.005 ? ' disabled' : '') + '>' + icon('plus') + '</button></span>';
   }
   function paintSheetZoom(control, ratio) {
     if (!control) return;
@@ -98,11 +99,10 @@
   const initializeDeviceWorkflowBeforeZoom = initializeDeviceWorkflow;
   initializeDeviceWorkflow = function(...args) {
     const result = initializeDeviceWorkflowBeforeZoom(...args);
-    // The zoom takes the place of the approved Columns button. That button listed the columns of the earlier LAN table,
-    // and the Devices sheet has lanes with a collapse box each instead, so it opened an empty box.
-    const columnsButton = root.querySelector('#hc-devices [data-action="lan-columns"]');
-    columnsButton?.insertAdjacentHTML('beforebegin', sheetZoomControl('devices'));
-    columnsButton?.remove();
+    // The Devices sheet's zoom ends the strip's view tools, as on the camera sheets. (It took the place of a Columns
+    // button that listed the columns of the earlier LAN table, which the lanes' collapse boxes replaced.)
+    const viewTools = root.querySelector('#hc-devices [data-role="devices-view-tools"]');
+    if (viewTools && !viewTools.querySelector('[data-sheet-zoom]')) viewTools.insertAdjacentHTML('beforeend', '<span data-hubble-divider></span>' + sheetZoomControl('devices'));
     return result;
   };
 

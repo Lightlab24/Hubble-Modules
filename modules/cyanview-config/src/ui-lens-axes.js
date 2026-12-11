@@ -34,7 +34,7 @@
     return lensAxisAvailable(camera)&&camera.enabledLensAxes?.includes(axis);
   }
   function lensAxisControl(camera,axis,summary){
-    if(!lensAxisAvailable(camera))return '<span title="Unavailable for this camera">—</span>';
+    if(!lensAxisAvailable(camera))return '<span data-hubble-tip="Unavailable for this camera">—</span>';
     const text=summary?(lensAxisEnabled(camera,axis)?axisSummary(camera,axis):'Off'):'';
     return '<div class="hc-axis-toggle"><span data-hubble-boolean data-lens-axis="'+axis+'"></span>'+(text?'<span>'+esc(text)+'</span>':'')+'</div>';
   }

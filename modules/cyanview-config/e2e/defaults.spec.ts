@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
-import { choose, press } from './guide-controls.js';
+import { choose, oneMoreCamera } from './guide-controls.js';
 
 // Defaults (0.1.105, asked for Nov 21, 2026): RCPs, RIOs and Gateways numbered separately with gaps,
 // names and LAN IPs from %number% patterns, and new cameras named %type% %number% with their address.
@@ -64,7 +64,7 @@ test('RCPs and RIOs are numbered separately with gaps, and a new number brings t
   await expect(cell(f, LEAF, 'name')).toHaveValue('Downstream RCP');
   // A number its kind already has is refused and says whose it is. The RIO can still be 5.
   await type(cell(f, MASTER, 'row'), '5');
-  await expect(f.locator('[data-role="toast"]')).toContainText('RCP 5 is already Downstream RCP');
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('RCP 5 is already Downstream RCP');
   await expect(cell(f, MASTER, 'row')).toHaveValue('1');
   // A name that fits the pattern renumbers the device, and the LAN IP its old number made follows.
   await type(cell(f, MASTER, 'name'), 'RCP 12');
@@ -84,8 +84,8 @@ test('RCPs and RIOs are numbered separately with gaps, and a new number brings t
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   // Nothing went to a controller: the address changes wait in Pending sends.
   expect((await fleet(request)).map(device => device.actions.length)).toEqual([0, 0, 0]);
-  const panel = f.locator('[data-role="pending-sends"]');
-  if (await panel.isHidden()) await f.locator('#hc-devices .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  const panel = f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
+  if (await panel.isHidden()) await f.locator('#hc-devices [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await expect(panel).toContainText('10.20.101.205/16');
   await expect(panel).toContainText('10.20.101.212/16');
   await page.reload();
@@ -183,7 +183,7 @@ test('a camera gets its type and number in its name, its address and its login; 
   await f.locator('[data-tab="setup"]').click();
   await expect(setup(f).locator('table[role="grid"]')).toBeVisible();
   const list = setup(f).locator('tbody tr[data-id]'), before = await list.count();
-  await press(setup(f).locator('[data-count-step="1"]'));
+  await oneMoreCamera(setup(f));
   await expect(list).toHaveCount(before + 1);
   // It starts with no model (0.6.12). Venice-IP gives it its type, V2, and it has the next number on the list.
   await cameraCell(list.last(), 'model').click({ position: { x: 6, y: 6 } });
@@ -219,7 +219,7 @@ test('a camera gets its type and number in its name, its address and its login; 
   await f.locator('input:focus').press('Enter');
   // The camera was numbered after its RIO, RIO 14, which is here, so Hubble asks before renumbering and re-addressing
   // the RIO too (0.4.0). Left alone, the RIO stays RIO 14.
-  const renumber = f.getByRole('dialog', { name: 'Renumber the RIO too' });
+  const renumber = f.getByRole('dialog', { name: /^Renumber (its|their) RIOs? too\?$/ });
   await expect(renumber).toContainText('14 → 15');
   await expect(renumber).toContainText('One that is here gets its new address as a change that waits under Not sent.');
   await renumber.getByRole('button', { name: 'Leave it', exact: true }).click();
@@ -228,8 +228,8 @@ test('a camera gets its type and number in its name, its address and its login; 
   await expect(cameraCell(jib, 'name').locator('input')).toHaveValue('Jib');
 
   // Sent, it reaches the RIO with all of that.
-  const panel = f.locator('[data-role="pending-sends"]');
-  if (await panel.isHidden()) await f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  const panel = f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
+  if (await panel.isHidden()) await f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await panel.locator('[data-action="send-all-pending"]').click();
   await expect(panel).toContainText('Nothing is waiting to send');
   const sent = async () => Object.values((await fleet(request))[0]!.config.Camera).find(camera => camera.Name === 'Jib');
@@ -256,7 +256,7 @@ test('a camera with no address can be added and sent, and None in a model’s Ca
   await f.locator('[data-tab="setup"]').click();
   await expect(setup(f).locator('table[role="grid"]')).toBeVisible();
   const list = setup(f).locator('tbody tr[data-id]'), before = await list.count();
-  await press(setup(f).locator('[data-count-step="1"]'));
+  await oneMoreCamera(setup(f));
   await expect(list).toHaveCount(before + 1);
   const added = setup(f).locator('tbody tr[data-id="' + await list.last().getAttribute('data-id') + '"]');
   // It starts with no model (0.6.12).
@@ -274,8 +274,8 @@ test('a camera with no address can be added and sent, and None in a model’s Ca
   const sentName = await cameraCell(added, 'name').locator('input').inputValue();
   await expect(cameraCell(added, 'ip').locator('input')).toHaveValue('');
 
-  const panel = f.locator('[data-role="pending-sends"]');
-  if (await panel.isHidden()) await f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  const panel = f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
+  if (await panel.isHidden()) await f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await panel.locator('[data-action="send-all-pending"]').click();
   await expect(panel).toContainText('Nothing is waiting to send');
   const sent = async () => Object.values((await fleet(request))[0]!.config.Camera).find(camera => camera.Name === sentName);
@@ -311,7 +311,7 @@ test('a USB camera model has a Defaults row that names its cameras, with no addr
   await f.locator('[data-tab="setup"]').click();
   await expect(setup(f).locator('table[role="grid"]')).toBeVisible();
   const list = setup(f).locator('tbody tr[data-id]'), before = await list.count();
-  await press(setup(f).locator('[data-count-step="1"]'));
+  await oneMoreCamera(setup(f));
   await expect(list).toHaveCount(before + 1);
   const added = setup(f).locator('tbody tr[data-id="' + await list.last().getAttribute('data-id') + '"]');
   const number = await cameraCell(added, 'number').locator('input').inputValue();

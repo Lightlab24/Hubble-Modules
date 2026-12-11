@@ -54,15 +54,17 @@
       if (item.group) return '<div class="hc-dropdown-group" role="presentation">' + esc(item.group) + '</div>';
       if (item.separator) return '<div class="hc-dropdown-separator" role="presentation"></div>';
       index++;
-      return '<div class="hc-dropdown-option' + (item.placeholder ? ' hc-dropdown-placeholder' : '') + (index === pickList.active ? ' hc-dropdown-active' : '') + '" role="option" data-index="' + index + '" aria-selected="' + !!item.chosen + '"' + (item.disabled ? ' aria-disabled="true" title="' + esc(item.disabled) + '"' : '') + '><span>' + esc(item.label) + (item.note ? '<span class="hc-dropdown-note">' + esc(item.note) + '</span>' : '') + '</span>' + (item.chosen ? dropdownCheck : '') + '</div>';
+      return '<div class="hc-dropdown-option' + (item.placeholder ? ' hc-dropdown-placeholder' : '') + (index === pickList.active ? ' hc-dropdown-active' : '') + '" role="option" data-index="' + index + '" aria-selected="' + !!item.chosen + '"' + (item.disabled ? ' aria-disabled="true" data-hubble-tip="' + esc(item.disabled) + '"' : '') + '><span>' + esc(item.label) + (item.note ? '<span class="hc-dropdown-note">' + esc(item.note) + '</span>' : '') + '</span>' + (item.chosen ? dropdownCheck : '') + '</div>';
     }).join('');
   }
   const pickOptions = () => pickList ? pickList.items.filter(item => item.value !== undefined) : [];
   function openPickList(button, items, onPick, { minWidth = 220, active } = {}) {
     closePickList();
-    closeDropdown();
     const menu = document.createElement('div');
     menu.className = 'hc-dropdown-menu hc-pick-menu';
+    // A declared exception: several cameras are picked at once from a sheet cell, and the list keeps up with the cell as
+    // it is redrawn. Hubble's menu holds one anchor and its sheet has no cell of several choices.
+    menu.setAttribute('data-hubble-own', 'A list of several cameras picked at once from a sheet cell: the kit has no multi-choice cell');
     menu.setAttribute('role', 'listbox');
     menu.setAttribute('aria-label', button.getAttribute('aria-label') || 'Choose');
     pickList = { menu, button, items, onPick, active: 0, typed: '', typedAt: 0 };
@@ -220,7 +222,7 @@
     const blank = cameraBlankDevice(camera), note = blank ? 'not here yet' : moving ? 'moving to ' + moving.name : '';
     const tip = blank ? blank.name + ' isn’t here yet' : moving ? 'Stays on ' + controllerName(camera.device) + ' until ' + moving.name + ' is found, then moves to it' : '';
     // Drawn beside the name (workbook-controls.css), so the cell still reads, copies and sorts as the device's name.
-    return note && markup.startsWith('<button ') ? '<button data-later="' + esc(note) + '" title="' + esc(tip) + '" ' + markup.slice(8) : markup;
+    return note && markup.startsWith('<button ') ? '<button data-later="' + esc(note) + '" data-hubble-tip="' + esc(tip) + '" ' + markup.slice(8) : markup;
   };
 
   // ----- The dialog for Not here yet -----
@@ -243,26 +245,26 @@
     blankAdd = { kind, camera: camera?.id ?? '', number: '', name: '', lan: '', box: '', typed: { number: false, name: false, lan: false } };
     followBlankAddCamera();
     const label = kindSingular[kind] ?? kind, field = (name, title, control, wide = true) => '<div class="hc-project-field' + (wide ? '' : ' hc-blank-add-narrow') + '">' + title + control + '<span class="hc-field-line" data-blank-add-line="' + name + '"></span></div>';
-    const input = (name, extra = '') => '<input class="hc-input" data-blank-add-field="' + name + '" spellcheck="false" autocomplete="off"' + extra + '>';
+    const input = (name, extra = '') => '<input data-hubble-field data-hubble-key="blank-add:' + name + '" data-blank-add-field="' + name + '" spellcheck="false" autocomplete="off"' + extra + '>';
     const cameraOptions = ownCameraRows().sort(byCameraNumber).map(row => {
       const model = String(row.model || '').startsWith('Choose') ? '' : String(row.model || '');
       return '<option value="' + esc(row.id) + '" data-note="' + esc(row.moveTo ? 'moving to ' + (blankDevice(row.moveTo)?.name ?? 'another device') : cameraWhere(row).text) + '">' + esc(row.number + ' · ' + (row.name || 'Camera') + (model ? ' · ' + model : '')) + '</option>';
     }).join('');
-    $('modal-layer').innerHTML = '<section class="hc-modal hc-project-modal hc-blank-add-modal" role="dialog" aria-modal="true" aria-label="' + esc('Add ' + aKind(label) + ' that isn’t here yet') + '"><div class="hc-modal-head"><div><h3>Add ' + esc(aKind(label)) + ' that isn’t here yet</h3><p>It waits on Devices until the real box is found. Nothing is sent now.</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
+    modalLayer.innerHTML = '<section class="hc-modal hc-project-modal hc-blank-add-modal" aria-label="' + esc('Add ' + aKind(label) + ' that isn’t here yet') + '"><div class="hc-modal-head"><div><h3>Add ' + esc(aKind(label)) + ' that isn’t here yet</h3><p>It waits on Devices until the real box is found. Nothing is sent now.</p></div><button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="close-modal" data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body"><div class="hc-project-form">' +
-      field('camera', 'For camera', '<select data-blank-add-field="camera" aria-label="For camera">' + (cameraOptions ? '<optgroup label="Cameras">' + cameraOptions + '</optgroup><optgroup data-separator>' : '') + '<option value="">No camera yet</option>' + (cameraOptions ? '</optgroup>' : '') + '</select>') +
+      field('camera', 'For camera', '<select data-hubble-field data-hubble-key="blank-add:camera" data-blank-add-field="camera" aria-label="For camera">' + (cameraOptions ? '<optgroup label="Cameras">' + cameraOptions + '</optgroup><optgroup data-separator>' : '') + '<option value="">No camera yet</option>' + (cameraOptions ? '</optgroup>' : '') + '</select>') +
       '<div class="hc-blank-add-row">' + field('number', 'Number', input('number', ' inputmode="numeric" maxlength="3"')) + field('name', 'Name', input('name', ' maxlength="160"')) + field('lan', 'LAN IP', input('lan')) + '</div>' +
-      field('box', 'Which box', '<div class="hc-box-combo">' + input('box', ' placeholder="Not known yet · pick a saved ' + esc(label) + ' or type its 10.192 IP"') + '<button type="button" class="hc-box-combo-open" data-action="blank-add-box-list" aria-label="' + esc('Saved and found ' + (kindPlural[kind] ?? kind)) + '" aria-haspopup="listbox" aria-expanded="false" tabindex="-1">' + dropdownChevron + '</button></div>') +
+      field('box', 'Which box', '<div class="hc-box-combo">' + input('box', ' placeholder="Not known yet · pick a saved ' + esc(label) + ' or type its 10.192 IP"') + '<button type="button" class="hc-box-combo-open" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="blank-add:box-list" data-action="blank-add-box-list" aria-label="' + esc('Saved and found ' + (kindPlural[kind] ?? kind)) + '" aria-haspopup="listbox" aria-expanded="false" tabindex="-1">' + dropdownChevron + '</button></div>') +
       '</div><p class="hc-project-note hc-blank-add-note" data-blank-add-note></p></div>' +
       '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Cancel</button><button class="hc-primary" data-hubble-button="main" data-action="confirm-blank-add"></button></div></section>';
-    $('modal-layer').hidden = false;
+    openPageDialog();
     icons();
-    const select = $('modal-layer').querySelector('[data-blank-add-field="camera"]');
+    const select = modalLayer.querySelector('[data-blank-add-field="camera"]');
     select.value = blankAdd.camera;
     syncBlankAdd({ fill: true });
     // The keyboard starts on the main button when everything is filled in, else on the camera list.
-    const confirm = $('modal-layer').querySelector('[data-action="confirm-blank-add"]');
-    (confirm.disabled ? $('modal-layer').querySelector('[data-blank-add-field="camera"] + .hc-dropdown') : confirm)?.focus();
+    const confirm = modalLayer.querySelector('[data-action="confirm-blank-add"]');
+    (confirm.disabled ? modalLayer.querySelector('[data-blank-add-field="camera"] + .hc-dropdown') : confirm)?.focus();
   }
   // Number, name and LAN IP follow the camera until they are typed over.
   function followBlankAddCamera() {
@@ -335,7 +337,7 @@
     return out;
   }
   function syncBlankAdd({ fill = false } = {}) {
-    const layer = $('modal-layer'), form = layer.querySelector('.hc-blank-add-modal');
+    const layer = modalLayer, form = layer.querySelector('.hc-blank-add-modal');
     if (!blankAdd || !form) return;
     const check = blankAddCheck(), owner = check.owner, ownerBlank = owner ? blankDevice(owner.id) : null;
     const field = name => form.querySelector('[data-blank-add-field="' + name + '"]');
@@ -348,13 +350,13 @@
       const fixed = !!owner && (name === 'name' || name === 'lan') || name === 'box' && !!owner && !ownerBlank;
       box.readOnly = fixed;
       box.classList.toggle('hc-mono', (name === 'lan' || name === 'box') && !!box.value);
-      box.classList.toggle('hc-input-bad', check[name][1] === 'bad');
+      if (check[name][1] === 'bad') box.setAttribute('aria-invalid', 'true'); else box.removeAttribute('aria-invalid');
     }
     form.querySelector('[data-action="blank-add-box-list"]').disabled = !!owner && !ownerBlank;
     for (const name of ['camera', 'number', 'name', 'lan', 'box']) {
       const line = form.querySelector('[data-blank-add-line="' + name + '"]');
       line.textContent = check[name][0];
-      line.title = check[name][0];
+      setTip(line, check[name][0]);
       line.dataset.tone = check[name][1];
     }
     form.querySelector('[data-blank-add-note]').textContent = check.note;
@@ -375,7 +377,7 @@
       target.lan = f.lan.trim() ? lanWithMask(f.lan, f.kind).value : '';
     }
     blankAdd = null;
-    $('modal-layer').hidden = true;
+    closePageDialog();
     if (camera) assignCameraTo(camera, target);
     redrawBlankDevices();
     toast((check.owner ? camera ? cameraWord(camera) + ' is on ' + target.name + '.' : '' : target.name + ' added' + (camera ? ' for ' + cameraWord(camera) : '') + '.') + (blankDevice(target.id) ? ' Nothing is sent: ' + target.name + ' isn’t here yet.' : ''));
@@ -397,7 +399,7 @@
       if (!blankAdd) { closePickList(); return; }
       blankAdd.box = item.value;
       closePickList();
-      const input = $('modal-layer').querySelector('[data-blank-add-field="box"]');
+      const input = modalLayer.querySelector('[data-blank-add-field="box"]');
       if (input) { input.value = item.value; input.focus(); }
       syncBlankAdd();
     }, { minWidth: combo.getBoundingClientRect().width });
@@ -430,7 +432,7 @@
     if (event.key === 'Escape') { blankAdd = null; closePickList(); return; }
     // Enter in a box adds, as the main button does; the list keys are the list's.
     if (event.key === 'Enter' && !pickList && event.target.matches('input[data-blank-add-field]')) { event.preventDefault(); confirmBlankAdd(); }
-    if (event.key === 'ArrowDown' && event.target.matches('[data-blank-add-field="box"]') && !pickList) { event.preventDefault(); openBoxList($('modal-layer').querySelector('[data-action="blank-add-box-list"]')); }
+    if (event.key === 'ArrowDown' && event.target.matches('[data-blank-add-field="box"]') && !pickList) { event.preventDefault(); openBoxList(modalLayer.querySelector('[data-action="blank-add-box-list"]')); }
   });
 
   // ----- A box expected at an address takes its device over once it answers there -----
@@ -440,7 +442,7 @@
     lookingForBoxes = true;
     try {
       for (const blank of blankDeviceList().filter(item => item.expect)) {
-        if (!blankDeviceList().includes(blank) || !blank.expect || deviceAddBusy || !$('modal-layer').hidden) break;
+        if (!blankDeviceList().includes(blank) || !blank.expect || deviceAddBusy || pageDialogOpen()) break;
         if (devices.some(d => [d.base, d.address, d.alias].includes(blank.expect))) continue;
         let candidate = null;
         try { candidate = (await moduleBridge.probe(blank.expect)).device; } catch { continue; }
@@ -461,10 +463,10 @@
   const mergeDiscoveriesBeforeBoxes = mergeDiscoveries;
   mergeDiscoveries = function(...args) {
     const result = mergeDiscoveriesBeforeBoxes(...args);
-    if (Date.now() - scanStartedAt < 300000 && !lookingForBoxes && !deviceAddBusy && $('modal-layer')?.hidden) {
+    if (Date.now() - scanStartedAt < 300000 && !lookingForBoxes && !deviceAddBusy && !pageDialogOpen()) {
       for (const blank of blankDeviceList().filter(item => item.expect)) {
         const candidate = results.find(item => item.kind === blank.kind && !devices.some(d => d.serial === item.serial) && [item.base, item.address, ...(item.addresses || [])].includes(blank.expect));
-        if (candidate) { queueMicrotask(() => { if (blankDeviceList().includes(blank) && !deviceAddBusy && $('modal-layer').hidden) void takeOver(blank, candidate.id); }); break; }
+        if (candidate) { queueMicrotask(() => { if (blankDeviceList().includes(blank) && !deviceAddBusy && !pageDialogOpen()) void takeOver(blank, candidate.id); }); break; }
       }
     }
     return result;

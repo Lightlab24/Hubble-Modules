@@ -132,11 +132,11 @@
     if(progress){
       status=esc(progress.step||'');
       const percent=progress.percent==null?0:Math.max(0,Math.min(100,progress.percent));
-      result=progress.phase==='failed'?'<span class="hc-error-text">'+esc(progress.error||progress.result||'Failed')+'</span>'
-        :progress.phase==='done'?'<span class="hc-status hc-online"><span class="hc-dot"></span>'+esc(progress.result||'Installed')+'</span>'
-        :'<div class="hc-progress" role="progressbar" aria-label="Install progress for '+esc(target.name)+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+percent+'"><span style="width:'+percent+'%"></span></div>';
+      result=progress.phase==='failed'?'<span data-hubble-status data-tone="failure">'+esc(progress.error||progress.result||'Failed')+'</span>'
+        :progress.phase==='done'?'<span data-hubble-status data-tone="healthy">'+esc(progress.result||'Installed')+'</span>'
+        :'<progress data-hubble-progress aria-label="Install progress for '+esc(target.name)+'" max="100" value="'+percent+'"></progress>';
     }
-    return '<tr data-device="'+esc(target.deviceId)+'"><td><input type="checkbox" data-fw-select="'+esc(target.deviceId)+'" aria-label="Install on '+esc(target.name)+'"'+(checked?' checked':'')+(disabled?' disabled':'')+'></td>'
+    return '<tr data-device="'+esc(target.deviceId)+'"><td><input type="checkbox" data-hubble-check data-fw-select="'+esc(target.deviceId)+'" aria-label="Install on '+esc(target.name)+'"'+(checked?' checked':'')+(disabled?' disabled':'')+'></td>'
       +'<td>'+esc(target.name)+'</td><td>'+esc(target.kind)+'</td><td class="hc-mono">'+esc(target.address)+'</td><td>'+current+'</td><td>'+status+'</td><td>'+result+panelNote+'</td></tr>';
   }
   function renderFirmware(){
@@ -145,39 +145,34 @@
     const pkg=firmware.pkg, job=firmware.job, n=firmware.selected.size, running=Boolean(job&&job.state!=='done');
     const warnings=pkg?pkg.warnings.map(text=>'<div class="hc-pending-text">'+esc(text)+'</div>').join(''):'';
     const problems=pkg?pkg.problems.map(text=>'<div class="hc-error-text">'+esc(text)+'</div>').join(''):'';
-    const error=firmware.error?'<div class="hc-error" role="alert">'+esc(firmware.error)+'</div>':'';
+    const error=firmware.error?'<div data-hubble-notice data-tone="failure" role="status"><p data-hubble-notice-body>'+esc(firmware.error)+'</p></div>':'';
     // The button keeps its label and width while it works; the count of devices is in the rows' ticks.
     panel.querySelector('[data-role="fw-summary"]').textContent=firmware.summary||(pkg?'':'Choose a file to start');
     panel.querySelector('[data-role="fw-file-name"]').textContent=pkg?pkg.fileName+' · '+(pkg.version||'version unknown')+(pkg.family?' · '+pkg.family:''):(firmware.file?firmware.file.name:'No file chosen');
     panel.querySelector('[data-role="fw-messages"]').innerHTML=error+problems+warnings;
     const install=panel.querySelector('[data-action="fw-install"]');
-    install.textContent='Install';install.setAttribute('aria-busy',String(running));install.setAttribute('aria-label','Install on '+firmwareCount(n));
+    setButtonBusy(install,running);setAttr(install,'aria-label','Install on '+firmwareCount(n));
     install.disabled=!n||firmwareLocked()||!pkg||!pkg.ready||pkg.problems.length>0;
     // Off, it says what it is waiting for.
     const why=!install.disabled||firmwareLocked()?'':!pkg?'Choose a firmware file first':pkg.problems.length>0?'This file can’t be installed':!pkg.ready?'The file is still being read':'Tick a device to install on';
-    if(why){if(install.title!==why)install.title=why;}else if(install.hasAttribute('title'))install.removeAttribute('title');
+    setTip(install,why);
     panel.querySelector('[data-action="fw-choose"]').disabled=running||firmware.sending;
     const body=panel.querySelector('[data-role="fw-rows"]');
-    body.innerHTML=firmware.targets.length?firmware.targets.map(firmwareRow).join(''):'<tr class="cv-empty-row"><td colspan="7"><div class="cv-empty-card"><h2>No firmware file yet</h2><p>Choose a RIO, RCP or Gateway firmware file (.swu). Hubble checks it against each device and lists the ones it can go to before anything is sent.</p></div></td></tr>';
-    const foot=panel.querySelector('[data-role="fw-foot"]');
-    const selectable=firmware.targets.filter(target=>target.selectable).length;
-    foot.textContent=pkg?(n+' selected · '+selectable+' can take this file · '+firmware.targets.length+' managed devices'):'Files are checked against each device before anything is sent';
+    body.innerHTML=firmware.targets.length?firmware.targets.map(firmwareRow).join(''):'<tr data-hubble-table-empty><td colspan="7">No firmware file yet. Choose a RIO, RCP or Gateway firmware file (.swu). Hubble checks it against each device and lists the ones it can go to before anything is sent.</td></tr>';
   }
   function initializeFirmwareTab(){
     const nav=root.querySelector('.hc-tabs'), main=root.querySelector('.hc-main');
     if(!nav||!main||!moduleBridge||typeof moduleBridge.firmwareBegin!=='function')return;
-    const tab=document.createElement('button');
-    tab.className='hc-tab';tab.setAttribute('role','tab');tab.id='hc-tab-firmware';tab.setAttribute('aria-controls','hc-firmware');tab.setAttribute('aria-selected','false');tab.dataset.tab='firmware';tab.textContent='Firmware';
+    const tab=pageTab('firmware','Firmware','hc-firmware');
     nav.appendChild(tab);
     const panel=document.createElement('section');
-    panel.id='hc-firmware';panel.className='hc-panel';panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','hc-tab-firmware');panel.hidden=true;
-    panel.innerHTML='<div class="hc-toolbar"><div class="hc-toolbar-title"><h3>Firmware update</h3><span data-role="fw-summary">Choose a file to start</span></div>'
-      +'<button class="hc-button" data-action="fw-choose">Choose file</button><input type="file" accept=".swu" hidden data-role="fw-input" aria-label="Firmware file">'
-      +'<button class="hc-primary" data-action="fw-install" disabled>Install</button></div>'
-      +'<div class="hc-scan-status"><div><span data-role="fw-file-name">No file chosen</span></div></div>'
-      +'<div data-role="fw-messages"></div>'
-      +'<div class="hc-scroll"><table class="hc-results-table" aria-label="Devices for firmware update"><thead><tr><th></th><th>Device</th><th>Type</th><th>Address</th><th>Running now</th><th>Status</th><th>Result</th></tr></thead><tbody data-role="fw-rows"></tbody></table></div>'
-      +'<div class="hc-panel-foot"><span data-role="fw-foot">Files are checked against each device before anything is sent</span><span class="hc-caption">Devices that can’t take this file are greyed out</span></div>';
+    panel.id='hc-firmware';panel.className='hc-panel cv-tab';panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','hc-tab-firmware');panel.hidden=true;
+    panel.innerHTML='<div class="cv-strip hc-toolbar" data-hubble-strip="toolbar" role="toolbar" aria-label="Firmware tools"><div data-hubble-group data-strip="start"><button type="button" data-hubble-button="other" data-hubble-key="fw-choose" data-action="fw-choose">Choose file</button><input type="file" accept=".swu" hidden data-role="fw-input" aria-label="Firmware file">'
+      +'<span class="cv-file-name" data-hubble-strip-text data-role="fw-file-name">No file chosen</span></div>'
+      +'<div data-hubble-group data-strip="commands"><button type="button" data-hubble-button="main" data-hubble-key="fw-install" data-busy-verb="Installing" data-action="fw-install" disabled>Install</button></div>'
+      +'<span data-hubble-spacer></span><span data-hubble-strip-text data-role="fw-summary">Choose a file to start</span></div>'
+      +'<div class="cv-work"><div data-role="fw-messages"></div>'
+      +'<table data-hubble-table class="hc-results-table" aria-label="Devices for firmware update"><thead><tr><th scope="col"><span class="hc-visually-hidden">Install on</span></th><th scope="col">Device</th><th scope="col">Type</th><th scope="col">Address</th><th scope="col">Running now</th><th scope="col">Status</th><th scope="col">Result</th></tr></thead><tbody data-role="fw-rows"></tbody></table></div>';
     main.insertBefore(panel,main.querySelector('.hc-global-foot'));
     const input=panel.querySelector('[data-role="fw-input"]');
     // Only real changes are written: a write that repeats a value would send this observer round again forever.

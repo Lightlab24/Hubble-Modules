@@ -3,7 +3,7 @@
   // Devices sheet (Nov 27, 2026): a click selects, typing or F2 edits, Enter moves down, and Delete,
   // paste and the fill handles work on a selection. Hubble keeps undo for each table, and adding or
   // removing a camera model is a step too. The boxes outside the tables stay boxes, each with its own
-  // text undo while typed in. On a Hubble without grid undo the tables work the same, without undo.
+  // text undo while typed in.
   const defaultsGrids = [];
   // A camera model row has no ID of its own, and its place changes as rows are removed.
   const cameraTypeIds = new Map();
@@ -38,8 +38,9 @@
         const cells = [...tr.cells].filter(td => td.tagName === 'TD' && !td.classList.contains('hc-defaults-remove'));
         cells.forEach((td, column) => { const id = grid.spec.columns[column]?.id; if (id) { td.dataset.hubbleRow = rowId; td.dataset.hubbleColumn = id; } });
       }
-      // As on the other sheets, each table is one lane of Hubble's where Hubble draws lanes (ui-camera-workbook.js).
-      void cameraDesign().then(() => { grid.host.toggleAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, cameraLanesDrawn); if (cameraLanesDrawn && table.isConnected) markLaneCells(table); });
+      // As on the other sheets, each table is one lane of Hubble's (ui-camera-workbook.js).
+      grid.host.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, '');
+      if (table.isConnected) markLaneCells(table);
     }
   }
   async function mountDefaultsGrid(spec) {
@@ -73,10 +74,7 @@
       onError: error => toast(error.message),
     };
     try {
-      grid.controls = await mountSpreadsheetControls({ ...options, history: true }).catch(error => {
-        if (error instanceof Error && error.message.includes(MODULE_SPREADSHEET_HISTORY_FEATURE)) return mountSpreadsheetControls(options);
-        throw error;
-      });
+      grid.controls = await mountSpreadsheetControls({ ...options, history: true });
     } catch (error) { toast(error.message); }
   }
   const defaultsGridOf = element => defaultsGrids.find(grid => grid.host.contains(element));

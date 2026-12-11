@@ -4,31 +4,26 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { icons } from 'lucide-react';
 import { isProjectChanged, isStaleDraft, projectChangedMessage } from './save-conflict.js';
 import { mergePlans, planText, samePlan, type PlanConflict, type PlanValue } from './plan-merge.js';
-// approved-ui.css as approved, with its button and changed-cell rules standing aside for what Hubble draws (tools/adapt-ui.mjs).
-import './approved-ui-adapted.css';
+import './base.css';
 import './frame.css';
 import './workbook-controls.css';
 import './setup-guide.css';
 import './guide-layout.css';
 import modulePackage from '../package.json' with { type: 'json' };
-import { hubbleDrawsButtons } from '@hubble/module-sdk/controls';
+import { attachPage } from '@hubble/module-sdk/page-kit';
 
-// Hubble draws this page's header and toolbar buttons where it can (module-buttons-v1). On a Hubble that cannot, the
-// page keeps its own: the stylesheets' earlier button rules apply only under this class.
-document.documentElement.classList.toggle('own-buttons', !hubbleDrawsButtons());
-// What Hubble draws (buttons, lanes, cell states) is dark, as HubDash is. Where Hubble draws them this page is dark too,
-// whatever the Mac is set to: a light page under dark lanes could not be read. On an older Hubble it follows the Mac.
-document.documentElement.classList.toggle('cv-dark', hubbleDrawsButtons());
+// Hubble's page kit watches the whole page: focus that survives a redraw (data-hubble-key), arrow keys in the tabs,
+// toolbars and lists, tips, and the live region for statuses. The page's own script mounts dialogs and menus, which
+// answer at once after this.
+if (window.parent !== window) await attachPage({ root: document.body });
 
-// The header shows this build's version beside the module's name. The approved markup stays as it
-// is, so the version goes into its heading here, before the guide layout moves that heading's
-// contents into its h1.
+// The header shows this build's version beside the module's name.
 const versionLabel = document.createElement('span');
-versionLabel.className = 'app-version';
+versionLabel.setAttribute('data-hubble-page-header-version', '');
 versionLabel.textContent = `v${modulePackage.version}`;
-document.querySelector('#cyanview-design .hc-module-title h2')?.append(' ', versionLabel);
+document.querySelector('#cyanview-design [data-hubble-page-header-version]')?.replaceWith(versionLabel);
 
-// The approved UI keeps its original DOM, CSS and rendering functions.
+// The page's icons are Lucide's, drawn in place of each <i data-lucide>.
 Reflect.set(globalThis, 'lucide', {
   createIcons({ attrs = {} } = {}) {
     document.querySelectorAll<HTMLElement>('i[data-lucide]').forEach(element => {
@@ -257,8 +252,6 @@ if (window.parent !== window) {
     async captureDownload(deviceId: string) { return client.call('capture-download', payload({ deviceId })); },
     /** Shows a saved capture in Finder, on the Mac Hubble runs on. */
     async captureReveal(path: string) { return client.call('capture-reveal', payload({ path })); },
-    /** What this Hubble offers module pages, for parts drawn with its controls when it has them. */
-    hostFeatures: [...client.hostFeatures] as readonly string[],
     /** Firmware: the file is sent in parts, then checked and installed on the RIOs or RCPs chosen with it. */
     async firmwareBegin(value: unknown) { return client.call('firmware-begin', payload(value ?? {})); },
     async firmwarePart(value: unknown) { return client.call('firmware-part', payload(value)); },
@@ -280,8 +273,7 @@ if (window.parent !== window) {
       return tracked(client.call('camera-control-mutate', payload(value)));
     },
     subscribe(listener: (value: unknown) => void) { return client.subscribe(state => listener(state && typeof state === 'object' && !Array.isArray(state) ? state.values ?? {} : {})); },
-    /** Hubble keeps feedback defaults for Cyanview keys (module-feedback-defaults-v1); without it the section isn't shown. */
-    feedbackDefaultsAvailable: client.hostFeatures.includes('module-feedback-defaults-v1'),
+    /** Hubble keeps feedback defaults for Cyanview keys (module-feedback-defaults-v1, required by the manifest). */
     feedbackDefaults: () => client.feedbackDefaults(),
     onFeedbackDefaults: (listener: (value: unknown) => void) => client.onFeedbackDefaults(listener),
     changeFeedbackDefaults: (changes: Parameters<typeof client.changeFeedbackDefaults>[0]) => client.changeFeedbackDefaults(changes),

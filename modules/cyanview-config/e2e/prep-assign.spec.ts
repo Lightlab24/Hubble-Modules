@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
-import { choose, chosen, press } from './guide-controls.js';
+import { choose, chosen, oneMoreCamera, prepModeSwitch, setPrepMode } from './guide-controls.js';
 
 // A device that isn't here yet, for the camera it serves (0.5.4). In Prep mode, Not here yet asks which camera the RIO or
 // RCP is for and takes its number, name and LAN IP from Defaults; the Cameras column on Devices picks cameras for a
@@ -13,7 +13,8 @@ const blankRows = (f: FrameLocator) => f.locator('tr[data-device-blank]');
 const blankRow = (f: FrameLocator, name: string) => blankRows(f).filter({ has: f.locator('[data-device-cell$=":name"][value="' + name + '"]') });
 const deviceCell = (row: Locator, field: string) => row.locator('[data-device-cell$=":' + field + '"]');
 const pick = (row: Locator) => row.locator('button[data-camera-pick]');
-const toast = (f: FrameLocator) => f.locator('[data-role="toast"]');
+// Hubble's toasts stack, a failure card above the pill, so a message is found by its words.
+const toast = (f: FrameLocator) => f.locator('[data-hubble-toast-title]');
 const STAGE_RIO = 'CY-RIO-1-10', DOWNSTREAM = 'CY-RCP-1-30';
 const savedPlan = async (request: APIRequestContext) => (await (await request.post('/__rpc', { data: { commandId: 'read-plan' } })).json()).result?.plan;
 
@@ -23,8 +24,8 @@ async function open(page: Page, request: APIRequestContext, data: Record<string,
   const f = ui(page);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await expect.poll(async () => (await (await request.get('/__inspect')).json()).planSavePending).toBe(0);
-  await press(f.locator('[data-action="setup-mode"][data-mode="on"]'));
-  await expect(f.locator('[data-action="setup-mode"][data-mode="on"]')).toHaveAttribute('aria-pressed', 'true');
+  await setPrepMode(f, true);
+  await expect(prepModeSwitch(f)).toHaveAttribute('aria-checked', 'true');
   return f;
 }
 async function showSetup(f: FrameLocator) {
@@ -36,7 +37,7 @@ const showDevices = (f: FrameLocator) => f.locator('[data-tab="devices"]').click
 async function addCameras(f: FrameLocator, count: number) {
   await showSetup(f);
   const rows = setup(f).locator('tbody tr[data-id]'), before = await rows.count();
-  for (let index = 0; index < count; index++) await press(setup(f).locator('[data-count-step="1"]'));
+  for (let index = 0; index < count; index++) await oneMoreCamera(setup(f));
   await expect(rows).toHaveCount(before + count);
   await showDevices(f);
 }
@@ -80,7 +81,7 @@ test('Not here yet asks which camera the RIO is for, and takes its number, name 
   const row = blankRow(f, 'Cam 3');
   await expect(row).toHaveCount(1);
   await expect(pick(row)).toContainText('3 · ');
-  await expect(toast(f)).toContainText('Cam 3 added for Camera 3. Nothing is sent: Cam 3 isn’t here yet.');
+  await expect(toast(f).filter({ hasText: 'Cam 3 added for Camera 3. Nothing is sent: Cam 3 isn’t here yet.' }).last()).toContainText('Cam 3 added for Camera 3. Nothing is sent: Cam 3 isn’t here yet.');
   await showSetup(f);
   await expect(cameraCell(cameraRow(f, '3'), 'source')).toHaveText('Cam 3');
   await expect(cameraCell(cameraRow(f, '3'), 'source').locator('button')).toHaveAttribute('data-later', 'not here yet');
@@ -104,17 +105,19 @@ test('a number another device already has means that device, and a taken LAN IP 
   await expect(dialog.locator('[data-blank-add-field="name"]')).toHaveJSProperty('readOnly', true);
   // A LAN IP another device has is refused, and the fields don't move when it says so.
   await forCamera(dialog, f, '3 · ');
+  // Hubble's dialog arrives over 110ms; what must not move is measured once it has landed.
+  await dialog.evaluate(() => Promise.all(document.getAnimations().filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity).map(animation => animation.finished.catch(() => undefined))));
   const box = await dialog.locator('[data-blank-add-field="box"]').boundingBox();
   await dialog.locator('[data-blank-add-field="lan"]').fill('10.20.101.102/16');
   await expect(line(dialog, 'lan')).toHaveText('Already Cam 2’s LAN IP');
-  await expect(dialog.locator('[data-action="confirm-blank-add"]')).toBeDisabled();
+  await expect(dialog.locator('[data-hubble-dialog-actions] button').last()).toBeDisabled();
   expect(await dialog.locator('[data-blank-add-field="box"]').boundingBox()).toEqual(box);
   await dialog.locator('[data-blank-add-field="lan"]').fill('10.20.101.103/16');
-  await expect(dialog.locator('[data-action="confirm-blank-add"]')).toBeEnabled();
+  await expect(dialog.locator('[data-hubble-dialog-actions] button').last()).toBeEnabled();
   // So is a box that is already on Devices.
   await dialog.locator('[data-blank-add-field="box"]').fill('10.192.1.10');
   await expect(line(dialog, 'box')).toHaveText('That is Stage RIO, which is already on Devices');
-  await expect(dialog.locator('[data-action="confirm-blank-add"]')).toBeDisabled();
+  await expect(dialog.locator('[data-hubble-dialog-actions] button').last()).toBeDisabled();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
   // Back to camera 2: Use Cam 2 ties it.
@@ -219,7 +222,7 @@ test('a box’s IP typed before it answers is kept, and Refresh all takes the ro
   const row = blankRow(f, 'RCP 3');
   await expect(row.locator('[data-device-column="status"]')).toHaveText('Not answering');
   await expect(deviceCell(row, 'base')).toHaveValue('10.192.1.30');
-  await expect(toast(f)).toHaveText('Nothing answers at 10.192.1.30 yet. RCP 3 takes that box over when Refresh all or Discover finds it.');
+  await expect(toast(f).filter({ hasText: 'Nothing answers at 10.192.1.30 yet. RCP 3 takes that box over when Refresh all or Discover finds it.' }).last()).toHaveText('Nothing answers at 10.192.1.30 yet. RCP 3 takes that box over when Refresh all or Discover finds it.');
   await expect.poll(async () => (await savedPlan(request)).blankDevices?.[0]?.expect).toBe('10.192.1.30');
   // It is switched on, and Refresh all finds it there.
   await request.post('/__simulate', { data: { power: { device: 2, on: true } } });
@@ -231,7 +234,7 @@ test('a box’s IP typed before it answers is kept, and Refresh all takes the ro
   const again = await notHereYet(f, 'RIO');
   await forCamera(again, f, 'No camera yet');
   await again.locator('[data-blank-add-field="box"]').fill('10.192.1.77');
-  await again.locator('[data-action="confirm-blank-add"]').click();
+  await again.locator('[data-hubble-dialog-actions] button').last().click();
   const rio = blankRows(f).first();
   await expect(rio.locator('[data-device-column="status"]')).toHaveText('Not answering');
   await deviceCell(rio, 'base').fill('');

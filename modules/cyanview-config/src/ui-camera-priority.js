@@ -20,18 +20,18 @@
   }
   function cameraPriorityCell(camera) {
     const shown = cameraPriorityOwn(camera) ? cameraPriorityShown(camera) : null;
-    if (shown === null) return '<span class="hc-caption" title="' + esc(importedCamera(camera) ? 'A REMI copy follows the camera it comes from' : 'This camera hasn’t reported a post processor priority') + '">—</span>';
+    if (shown === null) return '<span class="hc-caption" data-hubble-tip="' + esc(importedCamera(camera) ? 'A REMI copy follows the camera it comes from' : 'This camera hasn’t reported a post processor priority') + '">—</span>';
     const where = 'camera ' + camera.number + ' on ' + (device(camera.device)?.name || camera.device), busy = cameraPriorityDrafts.has(camera.id);
     const choice = on => '<button type="button" data-action="camera-priority" data-priority="' + (on ? 'camera' : 'post') + '" data-priority-row="' + esc(camera.id) +
       '" aria-pressed="' + String((shown === 'camera') === on) + '"' + (busy ? ' disabled' : '') + '>' + (on ? 'Camera' : 'Post') + '</button>';
-    return '<span class="hc-segment hc-camera-priority-switch" role="group" aria-label="Priority for ' + esc(where) + '" title="Which has priority: the camera, or its post processor">' + choice(true) + choice(false) + '</span>';
+    return '<span class="hc-segment hc-camera-priority-switch" role="group" aria-label="Priority for ' + esc(where) + '" data-hubble-tip="Which has priority: the camera, or its post processor">' + choice(true) + choice(false) + '</span>';
   }
   function cameraPriorityHeader(sheetId) {
     const rows = cameraPriorityRows(sheetId), states = rows.map(cameraPriorityShown);
     const all = value => states.length > 0 && states.every(state => state === value);
     const button = on => '<button type="button" data-action="camera-priority-all" data-priority="' + (on ? 'camera' : 'post') + '" data-priority-sheet="' + esc(sheetId) +
       '" aria-pressed="' + String(all(on ? 'camera' : 'post')) + '"' + (!rows.length || cameraPriorityBusy ? ' disabled' : '') + '>' + (on ? 'All camera' : 'All post') + '</button>';
-    return '<span class="hc-segment hc-camera-priority-all" data-priority-header="' + esc(sheetId) + '" role="group" aria-label="Priority for every camera on this sheet"' + (rows.length ? '' : ' title="No camera on this sheet reports its priority"') + '>' + button(true) + button(false) + '</span>';
+    return '<span class="hc-segment hc-camera-priority-all" data-priority-header="' + esc(sheetId) + '" role="group" aria-label="Priority for every camera on this sheet"' + (rows.length ? '' : ' data-hubble-tip="No camera on this sheet reports its priority"') + '>' + button(true) + button(false) + '</span>';
   }
   function paintCameraPriority() {
     for (const cell of root.querySelectorAll('td[data-column="priority"][data-camera]')) {
@@ -44,8 +44,7 @@
     const next = document.createElement('template');
     for (const header of root.querySelectorAll('[data-priority-header]')) {
       next.innerHTML = cameraPriorityHeader(header.dataset.priorityHeader);
-      const why = next.content.firstElementChild.getAttribute('title');
-      if (why === null) { if (header.hasAttribute('title')) header.removeAttribute('title'); } else if (header.title !== why) header.title = why;
+      setTip(header, next.content.firstElementChild.getAttribute('data-hubble-tip'));
       for (const [index, button] of [...header.children].entries()) {
         const other = next.content.firstElementChild.children[index];
         if (!other) continue;

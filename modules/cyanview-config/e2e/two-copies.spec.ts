@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator } from '@playwright/test';
-import { press } from './guide-controls.js';
+import { pickChoice } from './guide-controls.js';
 
 // The page open in two places at once, both on one running module: two HubDash windows, or HubDash on two computers
 // (Nov 25, 2026). Each copy used to hold the plan it read when it opened and save its whole plan back, so the second
@@ -10,7 +10,8 @@ const inspect = async (request: APIRequestContext) => (await request.get('/__ins
 const saved = async (request: APIRequestContext) => (await rpc(request, 'read-plan')).result.plan;
 const savedName = async (request: APIRequestContext, id: string) => (await saved(request))?.cameras.find((camera: { id: string }) => camera.id === id)?.name;
 const settled = async (request: APIRequestContext) => expect.poll(async () => (await inspect(request)).planSavePending).toBe(0);
-const toast = (f: FrameLocator) => f.locator('[data-role="toast"]');
+// Hubble's toasts stack, a failure card above the pill, so a message is found by its words.
+const toast = (f: FrameLocator) => f.locator('[data-hubble-toast-title]');
 const group = (f: FrameLocator, id: string) => f.locator('[data-controller="' + id + '"]');
 const cell = (f: FrameLocator, row: string, column = 'name') => group(f, 'rcp1').locator('[data-hubble-row="' + row + '"][data-hubble-column="' + column + '"]');
 
@@ -23,7 +24,7 @@ async function open(page: Page) {
 /** Camera Configuration by controller, as the operator opens it. */
 async function controllers(f: FrameLocator) {
   await f.locator('[data-tab="assignment"]').click();
-  await press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]'));
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller');
   await expect(group(f, 'rcp1').getByRole('button', { name: 'Choose visible columns' })).toBeVisible();
 }
 /** Types into a camera's name with real key presses and leaves the cell open. */
@@ -86,7 +87,7 @@ test('an edit saved in one copy shows in the other without a reload, and each co
   expect(['cam1', 'cam2', 'cam3'].map(id => plan.cameras.find((camera: { id: string }) => camera.id === id).name)).toEqual(['Shot 1', 'Shot 2', 'Shot 3']);
   for (const f of [one, two]) {
     await expect(f.locator('[data-role="saved-label"]')).not.toContainText('not saved');
-    await expect(toast(f)).not.toContainText('another');
+    await expect(f.locator('[data-hubble-toast]').filter({ hasText: 'another' })).toHaveCount(0);
   }
   // A tab change in one copy leaves the other where it is.
   await one.locator('[data-tab="devices"]').click();
@@ -113,7 +114,7 @@ test('a cell being typed in is never cleared by the other copy’s save, and bot
   expect(await savedName(request, 'cam1'), 'the other copy’s edit is not undone').toBe('From one');
   await expect(cell(two, 'cam1').locator('input')).toHaveValue('From one');
   await expect(cell(one, 'cam3').locator('input')).toHaveValue('Typed in two more');
-  await expect(toast(two)).not.toContainText('another');
+  await expect(two.locator('[data-hubble-toast]').filter({ hasText: 'another' })).toHaveCount(0);
   await expect(two.locator('[data-role="saved-label"]')).not.toContainText('not saved');
 });
 
@@ -124,7 +125,7 @@ test('the same cell typed in both copies keeps what was typed last and says so',
   await expect.poll(() => savedName(request, 'cam2')).toBe('From one');
   await editor.press('Enter');
   await expect.poll(() => savedName(request, 'cam2')).toBe('From two');
-  await expect(toast(two)).toContainText('also changed in another window. What you typed is kept.');
+  await expect(toast(two).filter({ hasText: 'also changed in another window. What you typed is kept.' }).last()).toContainText('also changed in another window. What you typed is kept.');
   await expect(cell(one, 'cam2').locator('input')).toHaveValue('From two');
   // The next edit in either copy saves normally.
   await rename(page, one, 'cam3', 'Shot 3');
@@ -244,8 +245,8 @@ test('a send from one copy is read back by one copy, and the others follow witho
   await row.locator('[data-column="name"] input').press('Enter');
   await settled(request);
   counting = true;
-  await sender.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
-  await sender.locator('[data-role="pending-sends"] [data-action="send-all-pending"]').click();
+  await sender.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
+  await sender.locator('[data-hubble-side-panel] [data-action="send-all-pending"]').click();
   await expect(row.locator('[data-column="sync"]')).toHaveText(/Verified|In sync/, { timeout: 15000 });
   // Every copy shows it, from the plan.
   for (const f of copies.slice(1)) {
@@ -258,5 +259,5 @@ test('a send from one copy is read back by one copy, and the others follow witho
   expect(reads, 'controller read back by one copy, ' + JSON.stringify(counts)).toBeLessThanOrEqual(2);
   expect(followerSaves, 'the other copies save at most what one of them read, ' + JSON.stringify(counts)).toBeLessThanOrEqual(1);
   expect(counts.every(count => count.stale === 0), 'no save refused').toBe(true);
-  for (const f of copies) await expect(toast(f)).not.toContainText('another editor');
+  for (const f of copies) await expect(f.locator('[data-hubble-toast]').filter({ hasText: 'another editor' })).toHaveCount(0);
 });

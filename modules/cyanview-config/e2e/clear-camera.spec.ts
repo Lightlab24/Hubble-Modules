@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
-import { press } from './guide-controls.js';
+import { pickChoice } from './guide-controls.js';
 
 // Nov 21, 2026: "i can't just delete cameras, they have to be staged ... i need to be able to work on cameras
 // when RCPs aren't connected". Every camera row has an eye, which clears it from the workspace only, and a bin,
@@ -13,8 +13,9 @@ const eye = (r: Locator) => r.locator('[data-action="clear-workspace-row"]');
 const bin = (r: Locator) => r.locator('[data-action="clear-rcp-row"]');
 const outside = (f: FrameLocator) => f.locator('[data-role="outside"]');
 const outsideRows = (f: FrameLocator) => outside(f).locator('tbody tr');
-const panel = (f: FrameLocator) => f.locator('[data-role="pending-sends"]');
-const toast = (f: FrameLocator) => f.locator('[data-role="toast"]');
+const panel = (f: FrameLocator) => f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
+// Hubble's toasts stack, a failure card above the pill, so a message is found by its words.
+const toast = (f: FrameLocator) => f.locator('[data-hubble-toast-title]');
 const MASTER = 'CY-RCP-1-20';
 type Device = { config: { Camera: Record<string, Record<string, any>> }; actions: Record<string, any>[] };
 const fleet = async (request: APIRequestContext) => (await (await request.get('/__inspect')).json()).fleet as Device[];
@@ -35,7 +36,7 @@ async function showSetup(f: FrameLocator) {
   await expect(setup(f).locator('table[role="grid"]')).toBeVisible();
 }
 async function showPending(f: FrameLocator) {
-  if (await panel(f).isHidden()) await f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  if (await panel(f).isHidden()) await f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await expect(panel(f)).toBeVisible();
 }
 async function sendAll(f: FrameLocator) {
@@ -46,7 +47,7 @@ async function sendAll(f: FrameLocator) {
 // Wide, on the RIO, gets a REMI copy on Master RCP.
 async function copyWideToMaster(f: FrameLocator) {
   await f.locator('[data-tab="assignment"]').click();
-  await press(f.locator('.hc-panel:not([hidden]) [data-remi-view="matrix"]'));
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'Matrix');
   await named(matrix(f), 'Wide').locator('[data-column="remi:' + MASTER + '"] [role="checkbox"]').click();
   await sendAll(f);
   await showSetup(f);
@@ -55,13 +56,13 @@ async function copyWideToMaster(f: FrameLocator) {
 test('the eye clears a camera from the workspace with its controller off, sends nothing, and ⌘Z puts it back', async ({ page, request }) => {
   const f = await open(page, request);
   await expect(named(setup(f), 'Jib')).toHaveCount(1);
-  await expect(eye(named(setup(f), 'Jib'))).toHaveAttribute('data-tip', /Nothing on Master RCP changes/);
-  await expect(bin(named(setup(f), 'Jib'))).toHaveAttribute('data-tip', 'Clear camera 7 from Master RCP. It is deleted there, with its REMI copies.');
+  await expect(eye(named(setup(f), 'Jib'))).toHaveAttribute('data-hubble-tip', /Nothing on Master RCP changes/);
+  await expect(bin(named(setup(f), 'Jib'))).toHaveAttribute('data-hubble-tip', 'Clear camera 7 from Master RCP. It is deleted there, with its REMI copies.');
   await request.post('/__simulate', { data: { power: { device: 1, on: false } } });
   const before = await written(request);
   await eye(named(setup(f), 'Jib')).click();
   await expect(named(setup(f), 'Jib')).toHaveCount(0);
-  await expect(toast(f)).toHaveText('Camera 7 cleared from the workspace. Nothing on Master RCP changed · ⌘Z puts it back');
+  await expect(toast(f).filter({ hasText: 'Camera 7 cleared from the workspace. Nothing on Master RCP changed · ⌘Z puts it back' }).last()).toHaveText('Camera 7 cleared from the workspace. Nothing on Master RCP changed · ⌘Z puts it back');
   // Nothing is staged or sent.
   await showPending(f);
   await expect(panel(f)).toContainText('Nothing is waiting to send');
@@ -75,7 +76,7 @@ test('the eye clears a camera from the workspace with its controller off, sends 
   // ⌘Z works from the sheet it was cleared on, while the page is open.
   await eye(named(setup(f), 'Wide')).click();
   await expect(named(setup(f), 'Wide')).toHaveCount(0);
-  await expect(setup(f).locator('[data-action="clear-workspace"]')).toBeDisabled();
+  await expect(f.locator('[data-action="clear-workspace"]')).toBeDisabled();
   await setup(f).locator('table[role="grid"]').focus();
   await page.keyboard.press('Meta+z');
   await expect(named(setup(f), 'Wide')).toHaveCount(1);
@@ -90,13 +91,13 @@ test('Clear workspace empties Camera Configuration at once, and Refresh all list
   const f = await open(page, request);
   await copyWideToMaster(f);
   const before = await written(request);
-  const clear = setup(f).locator('[data-action="clear-workspace"]');
+  const clear = f.locator('[data-action="clear-workspace"]');
   await expect(clear).toBeEnabled();
   await clear.click();
   await expect(setup(f).locator('tbody tr[data-id]')).toHaveCount(0);
-  await expect(toast(f)).toHaveText('2 cameras cleared from the workspace. Nothing on the RCPs changed · ⌘Z puts them back');
+  await expect(toast(f).filter({ hasText: '2 cameras cleared from the workspace. Nothing on the RCPs changed · ⌘Z puts them back' }).last()).toHaveText('2 cameras cleared from the workspace. Nothing on the RCPs changed · ⌘Z puts them back');
   await expect(clear).toBeDisabled();
-  await expect(f.locator('[data-tab="setup"] .hc-tab-count')).toHaveText('0');
+  await expect(f.locator('[data-tab="setup"]')).toHaveAttribute('data-hubble-count', '0');
   expect(await written(request)).toEqual(before);
   await expect(outside(f)).toBeHidden();
 
@@ -140,7 +141,7 @@ test('the bin clears a camera from its controller at once, copies first, in Manu
   await expect(dialog).toContainText('Nothing waits under Not sent.');
   await dialog.getByRole('button', { name: 'Clear from Stage RIO' }).click();
   await expect(named(setup(f), 'Wide')).toHaveCount(0);
-  await expect(toast(f)).toHaveText('Camera 1 cleared from Stage RIO');
+  await expect(toast(f).filter({ hasText: 'Camera 1 cleared from Stage RIO' }).last()).toHaveText('Camera 1 cleared from Stage RIO');
   const devices = await fleet(request);
   expect(names(devices[0]!)).toEqual([]);
   expect(names(devices[1]!)).toEqual(['Jib']);
@@ -216,7 +217,7 @@ test('a controller added by hand brings what is on it in under Not set up by Hub
 // Nov 21, 2026: the browser's own hover text "takes way too long to show up for both trash and hide".
 test('the eye, the bin and Clear workspace show their hover text at once, and it moves nothing', async ({ page, request }) => {
   const f = await open(page, request);
-  const jib = named(setup(f), 'Jib'), tip = f.locator('.hc-quick-tip');
+  const jib = named(setup(f), 'Jib'), tip = f.locator('[data-hubble-tip-bubble]');
   await expect(eye(jib)).not.toHaveAttribute('title', /./);
   const before = await cell(jib, 'model').boundingBox();
   const started = Date.now();
@@ -227,7 +228,7 @@ test('the eye, the bin and Clear workspace show their hover text at once, and it
   expect(await cell(jib, 'model').boundingBox()).toEqual(before);
   await bin(jib).hover();
   await expect(tip).toHaveText('Clear camera 7 from Master RCP. It is deleted there, with its REMI copies.');
-  await setup(f).locator('[data-action="clear-workspace"]').hover();
+  await f.locator('[data-action="clear-workspace"]').hover();
   await expect(tip).toContainText('Clear every camera from this workspace.');
   await f.locator('[data-tab="setup"]').hover();
   await expect(tip).toBeHidden();

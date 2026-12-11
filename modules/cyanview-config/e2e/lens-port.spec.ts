@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
-import { press } from './guide-controls.js';
+import { oneMoreCamera, pickChoice, setPrepMode } from './guide-controls.js';
 
 // Lens connection is Port 1 or Port 2 on the camera's own RIO, chosen before that RIO is here or answering, and the
 // RIO's own connection for that port is found when it is (Nov 19, 2026: "just set one or two on the port, and then
@@ -11,8 +11,9 @@ const cell = (row: Locator, column: string) => row.locator(`[data-column="${colu
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
 const blankRows = (f: FrameLocator) => f.locator('tr[data-device-blank]');
 const deviceCell = (row: Locator, field: string) => row.locator('[data-device-cell$=":' + field + '"]');
-const panel = (f: FrameLocator) => f.locator('[data-role="pending-sends"]');
-const toast = (f: FrameLocator) => f.locator('[data-role="toast"]');
+const panel = (f: FrameLocator) => f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
+// Hubble's toasts stack, a failure card above the pill, so a message is found by its words.
+const toast = (f: FrameLocator) => f.locator('[data-hubble-toast-title]');
 const RIO = 'CY-RIO-1-10', RIO_IP = '10.192.1.10';
 type Camera = { Name?: string; LensModel?: string; LensInterface?: { device?: string; port?: string; status?: string } };
 const inspect = async (request: APIRequestContext) => (await request.get('/__inspect')).json();
@@ -40,7 +41,7 @@ async function expandSheets(f: FrameLocator) {
   if (await expand.isVisible()) await expand.click();
 }
 async function showPending(f: FrameLocator) {
-  if (await panel(f).isHidden()) await f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  if (await panel(f).isHidden()) await f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
 }
 
 test('a camera on a RIO that isn’t here yet offers Port 1 and Port 2, and the RIO that takes it over gets that port', async ({ page, request }) => {
@@ -49,11 +50,11 @@ test('a camera on a RIO that isn’t here yet offers Port 1 and Port 2, and the 
   const f = ui(page);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   // Prep mode: the camera gets a RIO of its own that isn't here yet.
-  await press(f.locator('[data-action="setup-mode"][data-mode="on"]'));
+  await setPrepMode(f, true);
   await f.locator('[data-tab="setup"]').click();
   const grid = setup(f).locator('table[role="grid"]'), rows = setup(f).locator('tbody tr[data-id]');
   await expect(grid).toBeVisible();
-  await press(setup(f).locator('[data-count-step="1"]'));
+  await oneMoreCamera(setup(f));
   await expect(rows).toHaveCount(1);
   const id = await rows.first().getAttribute('data-id'), camera = setup(f).locator('tbody tr[data-id="' + id + '"]');
   await cell(camera, 'sourceType').getByRole('button', { name: 'RIO', exact: true }).click();
@@ -72,7 +73,7 @@ test('a camera on a RIO that isn’t here yet offers Port 1 and Port 2, and the 
   await expect(cell(camera, 'connection')).toHaveText('Port 2');
   await expect.poll(() => savedText(request)).toContain('"lensPort":"Port 2"');
   expect(asked.count).toBe(0);
-  await expect(toast(f)).not.toContainText('controller unavailable');
+  await expect(f.locator('[data-hubble-toast]').filter({ hasText: 'controller unavailable' })).toHaveCount(0);
   await page.unroute('**/__rpc');
   expect(await rioCameras(request)).toEqual([]);
 
@@ -81,7 +82,7 @@ test('a camera on a RIO that isn’t here yet offers Port 1 and Port 2, and the 
   const base = deviceCell(blankRows(f).first(), 'base');
   await base.fill(RIO_IP);
   await base.press('Enter');
-  await expect(toast(f)).toContainText(RIO + ' is now Cam 1.');
+  await expect(toast(f).filter({ hasText: RIO + ' is now Cam 1.' }).last()).toContainText(RIO + ' is now Cam 1.');
   await f.locator('[data-tab="setup"]').click();
   await expect(cell(camera, 'connection')).toHaveText('Port 2');
   await pick(f, camera, 'model', grid, /Venice-IP/);
@@ -100,12 +101,12 @@ async function rioCamera(page: Page, request: APIRequestContext) {
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await f.locator('[data-device-add]').fill(RIO_IP);
   await f.locator('[data-device-add]').press('Enter');
-  await expect(f.locator('[data-role="device-count"]')).toHaveText('1');
-  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '1');
+  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   await f.getByRole('button', { name: 'Expand all device spreadsheets', exact: true }).click();
   const group = f.locator('[data-controller="' + RIO + '"]'), row = group.locator('tbody tr[data-id]').first(), grid = group.getByRole('grid');
   const rows = group.locator('tbody tr[data-id]');
-  await press(group.locator('[data-count-step="1"]'));
+  await oneMoreCamera(group);
   await expect(rows).toHaveCount(1);
   if (!(await cell(row, 'model').innerText()).includes('Alpha-USB')) await pick(f, row, 'model', grid, 'Alpha-USB');
   await pick(f, row, 'lens', grid, 'B4 Generic');
@@ -117,7 +118,7 @@ async function rioCamera(page: Page, request: APIRequestContext) {
 
 test('an Auto send to a RIO that is off waits, still waits after a reload, and goes when the RIO connects', async ({ page, request }) => {
   const { f, group, row, grid } = await rioCamera(page, request);
-  await press(f.locator('[data-action="send-mode"][data-mode="Auto send"]'));
+  await pickChoice(f, 'Send mode', 'Auto send');
   // The RIO goes off the network: its settings socket and its MQTT link both stop answering.
   await request.post('/__simulate', { data: { unreachable: true } });
   await expect(group.locator('.hc-controller-header > .hc-status')).toHaveText('Offline', { timeout: 15000 });
@@ -132,7 +133,7 @@ test('an Auto send to a RIO that is off waits, still waits after a reload, and g
   await expect(cell(row, 'connection')).toHaveText('Port 2');
   // Auto send tried it, and it waits for the RIO.
   await expect(cell(row, 'sync')).toHaveText('Waiting', { timeout: 10000 });
-  await expect(toast(f)).toContainText(RIO + ' isn’t answering · its changes send when it connects');
+  await expect(toast(f).filter({ hasText: RIO + ' isn’t answering · its changes send when it connects' }).last()).toContainText(RIO + ' isn’t answering · its changes send when it connects');
   await showPending(f);
   await expect(panel(f)).toContainText('Lens connection');
   await expect(panel(f).locator('.hc-pending-status')).toHaveText('Sends when ' + RIO + ' connects');
@@ -152,7 +153,7 @@ test('an Auto send to a RIO that is off waits, still waits after a reload, and g
 
   // The RIO is back. Its settings socket connects, and the change goes on its own.
   await request.post('/__simulate', { data: { unreachable: false } });
-  await expect(toast(f)).toContainText(RIO + ' is connected · sending 1 camera that waited for it', { timeout: 10000 });
+  await expect(toast(f).filter({ hasText: RIO + ' is connected · sending 1 camera that waited for it' }).last()).toContainText(RIO + ' is connected · sending 1 camera that waited for it', { timeout: 10000 });
   // Verified, or In sync once the RIO's own report of the change has been read back (held sockets read it at once).
   await expect(cell(row, 'sync')).toHaveText(/^(Verified|In sync)$/, { timeout: 10000 });
   await expect.poll(async () => (await rioCameras(request)).map(camera => camera.LensInterface?.port)).toEqual(['2']);
@@ -184,7 +185,7 @@ test('a Lens connection saved by an earlier version as the RIO’s own name read
 
 test('two open copies of the page both see the RIO connect, and the change that waited goes once', async ({ page, request }) => {
   const { f, group, row, grid } = await rioCamera(page, request);
-  await press(f.locator('[data-action="send-mode"][data-mode="Auto send"]'));
+  await pickChoice(f, 'Send mode', 'Auto send');
   await request.post('/__simulate', { data: { unreachable: true } });
   await expect(group.locator('.hc-controller-header > .hc-status')).toHaveText('Offline', { timeout: 15000 });
   await pick(f, row, 'connection', grid, 'Port 2');
@@ -222,11 +223,11 @@ test('with no settings socket held, a Send the RIO can’t take waits and goes w
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await f.locator('[data-device-add]').fill(RIO_IP);
   await f.locator('[data-device-add]').press('Enter');
-  await expect(f.locator('[data-role="device-count"]')).toHaveText('1');
-  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '1');
+  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   await expandSheets(f);
   const group = f.locator('[data-controller="' + RIO + '"]'), row = group.locator('tbody tr[data-id]').first(), grid = group.getByRole('grid');
-  await press(group.locator('[data-count-step="1"]'));
+  await oneMoreCamera(group);
   await expect(group.locator('tbody tr[data-id]')).toHaveCount(1);
   if (!(await cell(row, 'model').innerText()).includes('Alpha-USB')) await pick(f, row, 'model', grid, 'Alpha-USB');
   await pick(f, row, 'lens', grid, 'B4 Generic');
@@ -241,7 +242,7 @@ test('with no settings socket held, a Send the RIO can’t take waits and goes w
   await expect(cell(row, 'sync')).toHaveText('Not sent');
   await group.locator('[data-action="send-controller"]').click();
   await expect(cell(row, 'sync')).toHaveText('Waiting', { timeout: 10000 });
-  await expect(toast(f)).toContainText(RIO + ' isn’t answering · its changes send when it connects');
+  await expect(toast(f).filter({ hasText: RIO + ' isn’t answering · its changes send when it connects' }).last()).toContainText(RIO + ' isn’t answering · its changes send when it connects');
   await request.post('/__simulate', { data: { unreachable: false } });
   await expect(group.locator('.hc-controller-header > .hc-status')).toHaveText('Online', { timeout: 15000 });
   await expect(cell(row, 'sync')).toHaveText('Verified', { timeout: 10000 });

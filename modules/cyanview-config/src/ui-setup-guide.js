@@ -18,17 +18,21 @@
   };
   const setupTourToggle = document.createElement('button');
   setupTourToggle.type = 'button';
-  setupTourToggle.className = 'hc-button cv-setup-tour-toggle';
+  setupTourToggle.className = 'cv-setup-tour-toggle';
+  setupTourToggle.setAttribute('data-hubble-button', 'quiet');
+  setupTourToggle.setAttribute('data-hubble-key', 'setup-tour');
   setupTourToggle.setAttribute('aria-pressed', 'false');
-  setupTourToggle.title = 'Walk through setting up Cyanview, one part of the page at a time';
+  setupTourToggle.setAttribute('data-hubble-tip', 'Walk through setting up Cyanview, one part of the page at a time');
   setupTourToggle.innerHTML = setupTourSvg.route + 'Setup tour';
-  root.querySelector('.hc-module-header').append(setupTourToggle);
+  $('header-actions').append(setupTourToggle);
   // A simulated rig says so in the header, beside Live, wherever the page is.
   const simulatedPill = document.createElement('span');
   simulatedPill.className = 'cv-simulated-pill';
-  simulatedPill.innerHTML = '<span aria-hidden="true"></span>Simulated';
+  simulatedPill.setAttribute('data-hubble-tag', '');
+  simulatedPill.setAttribute('data-tone', 'simulated');
+  simulatedPill.textContent = 'Simulated';
   simulatedPill.hidden = true;
-  root.querySelector('.hc-live').before(simulatedPill);
+  $('live-summary').parentElement.before(simulatedPill);
 
   const setupGuideNamed = d => { const name = String(d.name ?? '').trim(); return !!name && name.toLowerCase() !== String(d.serial ?? '').trim().toLowerCase(); };
   function setupGuideFacts() {
@@ -58,7 +62,7 @@
   const openPanel = () => root.querySelector('.hc-panel:not([hidden])');
   const tabButton = id => root.querySelector('.hc-tabs [data-tab="' + id + '"]');
   const inPanel = selector => openPanel()?.querySelector(selector) ?? null;
-  const dropdownFor = select => select?.nextElementSibling?.matches('.hc-dropdown') ? select.nextElementSibling : select;
+  const dropdownFor = select => select;
   const deviceHead = id => root.querySelector('[data-role="device-sheet"] th[data-device-header="' + id + '"]');
   const deviceGroupHead = id => root.querySelector('[data-role="device-sheet"] th[data-device-group-header="' + id + '"]');
   const fieldHead = (sheet, field) => root.querySelector('[data-controller="' + sheet + '"] th[data-field-header="' + field + '"]');
@@ -183,15 +187,15 @@
   const setupTour = document.createElement('div');
   setupTour.className = 'cv-tour';
   setupTour.hidden = true;
-  setupTour.innerHTML = '<div class="cv-tour-dim" aria-hidden="true"></div><div class="cv-tour-stage" aria-hidden="true" hidden></div><div class="cv-tour-spot" aria-hidden="true"></div>' +
+  setupTour.innerHTML = '<div class="cv-tour-dim" aria-hidden="true"></div><div class="cv-tour-stage" aria-hidden="true" hidden></div><div class="cv-tour-spot" aria-hidden="true" data-hubble-own="The tour ringing the part a stop is about: no kit piece points at a place on the page"></div>' +
     '<svg class="cv-tour-lines" aria-hidden="true"><defs><marker id="cv-tour-tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>' +
-    '<g class="cv-tour-lead"><path marker-end="url(#cv-tour-tip)"/></g></svg><div class="cv-tour-tag" aria-hidden="true"></div>' +
-    '<section class="cv-tour-panel" role="dialog" aria-modal="false" aria-labelledby="cv-tour-title" aria-describedby="cv-tour-what">' +
-    '<div class="cv-tour-progress" aria-hidden="true"><span></span></div>' +
+    '<g class="cv-tour-lead" data-hubble-own="The tour’s arrow from its card to the part a stop is about"><path marker-end="url(#cv-tour-tip)"/></g></svg><div class="cv-tour-tag" aria-hidden="true" data-hubble-own="The tour’s label beside the ringed part, in the ring’s colour"></div>' +
+    '<section class="cv-tour-panel" data-hubble-own="The setup tour’s card, which points at the page and leaves it usable: the kit has no tour card" aria-labelledby="cv-tour-title" aria-describedby="cv-tour-what">' +
+    '<progress class="cv-tour-progress" data-hubble-progress aria-label="Setup tour progress" max="1" value="0"></progress>' +
     '<div class="cv-tour-step"><b class="cv-tour-marker"></b><span class="cv-tour-step-title"></span><span class="cv-tour-count"></span></div>' +
     '<h3 id="cv-tour-title"></h3><p id="cv-tour-what" class="cv-tour-what"></p><dl class="cv-tour-defs"></dl><p class="cv-tour-status"></p>' +
-    '<footer><p class="cv-tour-todo"><strong>What to do:</strong> <span></span></p><span class="cv-tour-buttons"><button type="button" class="cv-tour-exit" data-tour="exit">Exit tour</button>' +
-    '<button type="button" class="cv-tour-back" data-tour="back">Back</button><button type="button" class="cv-tour-next" data-tour="next">Next</button></span></footer>' +
+    '<footer><p class="cv-tour-todo"><strong>What to do:</strong> <span></span></p><span class="cv-tour-buttons"><button data-hubble-button="quiet" data-hubble-key="exit" type="button" class="cv-tour-exit" data-tour="exit">Exit tour</button>' +
+    '<button data-hubble-button="quiet" data-hubble-key="back" type="button" class="cv-tour-back" data-tour="back">Back</button><button data-hubble-button="main" data-hubble-key="next" type="button" class="cv-tour-next" data-tour="next">Next</button></span></footer>' +
     '</section>';
   document.body.append(setupTour);
   const tourDim = setupTour.querySelector('.cv-tour-dim'), tourSpot = setupTour.querySelector('.cv-tour-spot'), tourLines = setupTour.querySelector('.cv-tour-lines');
@@ -271,7 +275,7 @@
     const index = steps.findIndex(step => step.id === stop.step), done = steps[index]?.status === 'done';
     const first = setupTourStops.findIndex(item => item.step === stop.step) === setupTourAt, last = setupTourAt === setupTourStops.length - 1;
     const status = first ? setupTourStatus(stop.step, facts, done) : '';
-    tourPart('.cv-tour-progress span').style.width = (setupTourAt + 1) / setupTourStops.length * 100 + '%';
+    Object.assign(tourPart('.cv-tour-progress'), { max: setupTourStops.length, value: setupTourAt + 1 });
     tourPanel.dataset.done = String(done);
     tourPart('.cv-tour-marker').innerHTML = done ? setupTourSvg.check : String(index + 1);
     tourPart('.cv-tour-marker').setAttribute('aria-label', done ? 'Done' : 'Step ' + (index + 1));

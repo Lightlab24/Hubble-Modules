@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type FrameLocator, type Page } from '@playwright/test';
-import { press } from './guide-controls.js';
+import { pickChoice } from './guide-controls.js';
 
 // Every managed controller keeps a settings socket open, so a change made in Cyanview's own page shows up here with nothing pressed.
 const simulate = (request: APIRequestContext, data: Record<string, unknown>) => request.post('/__simulate', { data });
@@ -10,7 +10,7 @@ async function openFleet(page: Page, request: APIRequestContext) {
   await page.goto('/');
   const ui = page.frameLocator('iframe');
   await expect(ui.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
-  await ui.locator('[data-tab="assignment"]').click().then(() => press(ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  await ui.locator('[data-tab="assignment"]').click().then(() => pickChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   const rio = ui.locator('[data-controller="CY-RIO-1-10"]');
   if (!await rio.locator('input[data-field="name"]').isVisible()) await rio.locator('[data-action="toggle-controller"]').click();
   await expect(rio.locator('input[data-field="name"]')).toHaveValue('Wide');
@@ -35,8 +35,8 @@ async function timeUntilShown(page: Page, field: string, value: string, change: 
   return shown;
 }
 async function openPending(ui: FrameLocator) {
-  const list = ui.locator('[data-role="pending-sends"]');
-  if (await list.isHidden()) await ui.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  const list = ui.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
+  if (await list.isHidden()) await ui.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await expect(list).toBeVisible();
   return list;
 }
@@ -90,7 +90,7 @@ test('a Send from the page goes down the held sockets: none is opened, and they 
   await expect(await openPending(ui)).toContainText('Wide shot');
   await ui.locator('.hc-panel:not([hidden]) [data-action="send-all-pending"]').click();
   await expect.poll(async () => (await inspect(request)).fleet[0].config.Camera.wide.Name).toBe('Wide shot');
-  await expect(ui.locator('[data-role="pending-sends"]')).toContainText('Nothing is waiting to send');
+  await expect(ui.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])')).toContainText('Nothing is waiting to send');
   const after = await inspect(request);
   expect(after.opened, 'The send opened no socket on any controller').toEqual(before.opened);
   expect(after.openSockets).toEqual([1, 1, 1]);
@@ -120,7 +120,7 @@ test('a read that comes back after a Send began and finished is not shown: the s
     requestAnimationFrame(check);
   }));
   await name.locator('..').dblclick(); await name.fill('Wide shot'); await page.keyboard.press('Enter');
-  await ui.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  await ui.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await ui.locator('.hc-panel:not([hidden]) [data-action="send-all-pending"]').click();
   await expect.poll(async () => (await inspect(request)).fleet[0].config.Camera.wide.Name).toBe('Wide shot');
   const values = await shown;

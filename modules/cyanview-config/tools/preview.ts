@@ -20,7 +20,7 @@ let releasePlanWrites: (() => void) | undefined;
 let planSaves = 0, planSavePending = 0;
 // What the page asked of its window, as Hubble would be asked: open-window and window-title requests, and saves of where the page is.
 let windowRequests: unknown[] = [], pageViewWrites = 0;
-// Feedback defaults as Hubble keeps them (module-feedback-defaults-v1), for pages opened with ?feedback.
+// Feedback defaults as Hubble keeps them (module-feedback-defaults-v1), which the page requires.
 type PreviewFeedbackDefault = { id: string; actionType: string; name: string; looks: Record<string, Record<string, unknown>>; newKeys: boolean; keys: number };
 let feedbackDefaults: PreviewFeedbackDefault[] = [], feedbackEdits: unknown[] = [], nextFeedbackDefault = 1;
 const feedbackFace = (color: string) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="' + color + '"/></svg>');
@@ -201,10 +201,10 @@ let port; window.addEventListener('message', event => {
   const frame=document.querySelector('iframe');if(event.source!==frame.contentWindow||event.data?.type!=='hubble.module.frontend.ready.v1')return;
   port?.close();const channel=new MessageChannel();port=channel.port1;
   port.onmessage=async event=>{const message=event.data;try{const response=await fetch('/__rpc',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(message)});const value=await response.json();port.postMessage(value.error?{type:'error',id:message.id,message:value.error}:{type:'result',id:message.id,value:value.result});}catch{port.postMessage({type:'error',id:message.id,message:'Preview bridge disconnected'});}};
-  port.start();frame.contentWindow.postMessage({type:'hubble.module.frontend.connect.v1',id:event.data.id,window:{view:new URLSearchParams(location.search).get('view'),canOpen:true},features:[...(new URLSearchParams(location.search).has('feedback')?['module-feedback-defaults-v1']:[]),...(new URLSearchParams(location.search).has('nocontrols')?[]:['module-controls-v1','module-controls-inline-v1','module-sliders-v1','module-page-toast-undo-v1'])]},'*',[channel.port2]);
+  port.start();frame.contentWindow.postMessage({type:'hubble.module.frontend.connect.v1',id:event.data.id,window:{view:new URLSearchParams(location.search).get('view'),canOpen:true},features:['module-page-kit-v1','module-feedback-defaults-v1','module-controls-v1','module-controls-inline-v1','module-sliders-v1','module-page-toast-undo-v1']},'*',[channel.port2]);
 });
 setInterval(async()=>{if(!port)return;try{const response=await fetch('/__state');port.postMessage({type:'state',value:await response.json()});}catch{}},200);
-let feedbackText='';setInterval(async()=>{if(!port||!new URLSearchParams(location.search).has('feedback'))return;try{const text=await(await fetch('/__feedback-defaults')).text();if(text!==feedbackText){feedbackText=text;port.postMessage({type:'feedback-defaults',value:JSON.parse(text)});}}catch{}},200);
+let feedbackText='';setInterval(async()=>{if(!port)return;try{const text=await(await fetch('/__feedback-defaults')).text();if(text!==feedbackText){feedbackText=text;port.postMessage({type:'feedback-defaults',value:JSON.parse(text)});}}catch{}},200);
 </script></html>`;
 /** The saved plan with the page told to show its own rows until it has saved some, and to send nothing. */
 async function fixturePlan() {

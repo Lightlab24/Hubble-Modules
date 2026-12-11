@@ -133,14 +133,14 @@
     const blocked = plan.offline.length ? esc(plan.offline.map(controllerName).join(' and ')) + (plan.offline.length === 1 ? ' reads' : ' read') + ' Offline, so it can’t be cleared from there now. The eye clears it from the workspace without ' + (plan.offline.length === 1 ? 'it' : 'them') + '.'
       : plan.unread.length ? 'Refresh this controller first. Hubble hasn’t read where this camera sits on it.' : '';
     const detail = [camera.model && !copy ? camera.model : '', camera.model === 'Alpha-USB' ? camera.usb : camera.ip].filter(Boolean).join(' · ');
-    $('modal-layer').innerHTML = '<section class="hc-modal" role="dialog" aria-modal="true" aria-labelledby="hc-clear-rcp-title"><div class="hc-modal-head"><div><h3 id="hc-clear-rcp-title">' + title + '</h3><p>It is deleted there as soon as you press Clear. Nothing waits under Not sent.</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
+    modalLayer.innerHTML = '<section class="hc-modal" aria-labelledby="hc-clear-rcp-title"><div class="hc-modal-head"><div><h3 id="hc-clear-rcp-title">' + title + '</h3><p>It is deleted there as soon as you press Clear. Nothing waits under Not sent.</p></div><button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="close-modal" data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body"><div class="hc-change-item"><div><strong>' + esc(where) + ' · Camera ' + esc(camera.number) + '</strong><span class="hc-caption">Delete</span></div><div>' + esc(camera.name) + '</div>' + (detail ? '<small>' + esc(detail) + '</small>' : '') + lines.map(line => '<small>' + line + '</small>').join('') + '</div>' +
       (blocked ? '<div class="hc-change-item"><small class="hc-error-text" data-role="clear-rcp-blocked">' + blocked + '</small></div>' : '') +
       '<div class="hc-change-item"><small>This can’t be undone from Hubble.</small></div></div>' +
       '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Cancel</button><button class="hc-danger hc-danger-solid" data-hubble-button="danger" data-clear-rcp-confirm="' + esc(camera.id) + '"' + (blocked ? ' disabled' : '') + '>Clear from ' + esc(where) + '</button></div></section>';
-    $('modal-layer').hidden = false;
+    openPageDialog();
     icons();
-    $('modal-layer').querySelector('.hc-modal-foot [data-action="close-modal"]').focus();
+    modalLayer.querySelector('.hc-modal-foot [data-action="close-modal"]').focus();
   }
   // A copy comes off on the controller holding it. The ones made from it come off first.
   async function removeCopies(rows) {
@@ -214,65 +214,7 @@
       clearFromWorkspace([row(data.clearRow)], sheet);
     }
     else if (data.action === 'clear-rcp-row' && row(data.clearRow)) reviewClearFromRcp(row(data.clearRow));
-    else if (data.clearRcpConfirm) { $('modal-layer').hidden = true; void clearFromRcp(row(data.clearRcpConfirm)); }
+    else if (data.clearRcpConfirm) { closePageDialog(); void clearFromRcp(row(data.clearRcpConfirm)); }
     else if (data.action === 'clear-workspace') clearFromWorkspace(assignmentRows(), cameraSetupSheet);
   });
-
-  // ── Quick tooltips ──
-  // The browser's own title text takes more than a second to show (Nov 21, 2026: "takes way too long to show
-  // up"), so the eye, the bin and Clear workspace carry data-tip and show it here after a moment. It floats
-  // over the page and never moves anything.
-  const tipDelay = 120;
-  let tip = null, tipTarget = null, tipTimer = 0, tipFrame = 0;
-  function hideTip() {
-    clearTimeout(tipTimer);
-    cancelAnimationFrame(tipFrame);
-    tipTarget = null;
-    if (tip) tip.hidden = true;
-  }
-  function placeTip() {
-    if (!tipTarget || !tip) return;
-    if (!tipTarget.isConnected || tipTarget.disabled) { hideTip(); return; }
-    const box = tipTarget.getBoundingClientRect(), width = tip.offsetWidth, height = tip.offsetHeight, gap = 6;
-    const below = box.bottom + gap + height <= window.innerHeight - 8;
-    tip.style.left = Math.max(8, Math.min(box.left + box.width / 2 - width / 2, window.innerWidth - width - 8)) + 'px';
-    tip.style.top = (below ? box.bottom + gap : Math.max(8, box.top - gap - height)) + 'px';
-    tipFrame = requestAnimationFrame(placeTip);
-  }
-  function showTip(target, delay) {
-    const text = target?.dataset.tip;
-    if (!text || target.disabled) { hideTip(); return; }
-    if (tipTarget === target && tip && !tip.hidden) return;
-    hideTip();
-    tipTarget = target;
-    tipTimer = setTimeout(() => {
-      if (tipTarget !== target || !target.isConnected) return;
-      if (!tip) {
-        tip = document.createElement('div');
-        tip.className = 'hc-quick-tip';
-        tip.setAttribute('role', 'tooltip');
-        tip.id = 'hc-quick-tip';
-        root.append(tip);
-      }
-      tip.textContent = text;
-      tip.hidden = false;
-      placeTip();
-    }, delay);
-  }
-  root.addEventListener('pointerover', event => {
-    const target = event.target.closest?.('[data-tip]');
-    if (target && root.contains(target)) showTip(target, tipDelay);
-    else if (tipTarget) hideTip();
-  });
-  root.addEventListener('pointerout', event => {
-    if (tipTarget && !tipTarget.contains(event.relatedTarget)) hideTip();
-  });
-  root.addEventListener('focusin', event => {
-    const target = event.target.closest?.('[data-tip]');
-    if (target && target.matches(':focus-visible')) showTip(target, 0);
-  });
-  root.addEventListener('focusout', hideTip);
-  root.addEventListener('pointerdown', hideTip, true);
-  root.addEventListener('keydown', event => { if (event.key === 'Escape') hideTip(); });
-  window.addEventListener('blur', hideTip);
 

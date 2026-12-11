@@ -42,7 +42,7 @@ async function findRig(page: Page) {
   await choose(f, 'Network range', '10.192.0.0/16');
   await f.getByRole('button', { name: 'Discover', exact: true }).click();
   await f.locator('[data-action="add-all-found"]').click();
-  await expect(f.locator('[data-role="device-count"]')).toHaveText('3');
+  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '3');
 }
 
 test('starts by itself on a new setup, and Next walks the page in setup order without anything being done', async ({ page, request }) => {
@@ -78,7 +78,7 @@ test('starts by itself on a new setup, and Next walks the page in setup order wi
   await expect(title(page)).toHaveText('Master RCP');
   await expect(f.locator('.hc-tabs [data-tab="assignment"]')).toHaveAttribute('aria-selected', 'true');
   // Walking through changed nothing on the page.
-  await expect(f.locator('[data-role="device-count"]')).toHaveText('0');
+  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '0');
 });
 
 test('Next, Back and Exit tour stay in the same place on every stop, at the bottom', async ({ page, request }) => {
@@ -196,7 +196,7 @@ test('deleting every device does not start the tour on a setup that had devices 
   await page.goto('/');
   const f = ui(page);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
-  await expect(f.locator('[data-role="device-count"]')).toHaveText('3');
+  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '3');
   await expect(card(page)).toBeHidden();
   for (let left = 3; left > 0; left -= 1) {
     await f.locator('[data-action="remove-device"]').first().click();
@@ -291,7 +291,7 @@ test('on a simulated rig each step says where it stands, counting cameras as the
   await expect(card(page).locator('.cv-tour-status')).toBeHidden();
   // The rig's two cameras each have REMI copies on both RCPs; a copy is not another camera.
   await goTo(page, 9);
-  await expect(f.locator('[data-role="camera-count"]')).toHaveText('2');
+  await expect(f.locator('#hc-tab-cameras')).toHaveAttribute('data-hubble-count', '2');
   await expect(card(page).locator('.cv-tour-status')).toHaveText('You have 2 cameras.');
   await goTo(page, 15);
   await expect(card(page).locator('.cv-tour-status')).toHaveText('Everything has been sent and confirmed.');
@@ -305,7 +305,7 @@ test('a column is rung whole however its heading reads, sorted or with its group
   await card(page).getByRole('button', { name: 'Exit tour' }).click();
   await findRig(page);
   // Sorted by Name, the heading reads "Name ↑"; with LAN open, its group reads differently too.
-  await f.getByRole('button', { name: 'Sort by Name' }).click();
+  await f.locator('[data-role="device-sheet"] [data-device-sort="name"]').click();
   await f.getByRole('button', { name: 'Expand LAN IP settings' }).click();
   await toggle(page).click();
   await goTo(page, 3);
@@ -415,10 +415,9 @@ test('the page stays usable under the tour, which keeps still for reduced motion
   const f = ui(page);
   await expect(spot(page)).toBeVisible();
   await expect(f.locator('.cv-tour-lead')).toHaveCSS('animation-name', 'none');
-  // Light mode is followed where the page draws its own look. Where Hubble draws its design the page is dark, as HubDash
-  // is (0.8.0), and the card is Hubble's raised surface.
-  const dark = await f.locator('html').evaluate(html => html.classList.contains('cv-dark'));
-  await expect(card(page)).toHaveCSS('background-color', dark ? 'rgb(25, 26, 27)' : 'rgb(255, 255, 255)');
+  // The page is drawn in Hubble's design, which is dark as HubDash is (0.8.0), so the card is Hubble's raised surface
+  // whatever the system's light mode.
+  await expect(card(page)).toHaveCSS('background-color', 'rgb(25, 26, 27)');
   // The rung control works through the tour, and the tour stays where it was.
   await choose(f, 'Network range', '10.192.0.0/16');
   await expect(chosen(f.getByRole('combobox', { name: 'Network range', exact: true }))).toHaveText('10.192.0.0/16');

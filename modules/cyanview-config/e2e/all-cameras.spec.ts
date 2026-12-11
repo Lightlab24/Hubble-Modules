@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
-import { press } from './guide-controls.js';
+import { oneMoreCamera, pickChoice, segmentChoice } from './guide-controls.js';
 
 const ui = (page: Page) => page.frameLocator('iframe');
 const matrix = (f: FrameLocator) => f.locator('[data-controller="__all-cameras__"]');
@@ -11,10 +11,10 @@ const cell = (r: Locator, column: string) => r.locator('[data-column="' + column
 const RIO = 'CY-RIO-1-10', MASTER = 'CY-RCP-1-20', LEAF = 'CY-RCP-1-30', TRUCK = 'CY-RCP-1-40', CART = 'CY-RCP-1-50';
 const on = (id: string) => 'remi:' + id;
 const circle = (r: Locator, id: string) => cell(r, on(id)).locator('[role="checkbox"]');
-const panel = (f: FrameLocator) => f.locator('[data-role="pending-sends"]');
+const panel = (f: FrameLocator) => f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
 const line = (f: FrameLocator, id: string) => panel(f).locator('[data-pending-line="' + id + '"]');
 const group = (f: FrameLocator, name: string) => panel(f).locator('.hc-pending-camera:has(strong:text-is("' + name + '"))');
-const pendingCount = (f: FrameLocator) => f.locator('.hc-panel:not([hidden]) [data-pending-sends-count]');
+const pendingCount = (f: FrameLocator) => f.locator('.hc-panel:not([hidden]) [data-action="toggle-pending-sends"]');
 // The middle of a circle's cell is the circle, so select the cell from its corner.
 // Clicked halfway down its left edge, clear of the circle in its middle. Hubble draws the −, C and
 // + fill handles across the selection's lower edge, so a cell's corners can be under one of them
@@ -38,14 +38,14 @@ async function open(page: Page, request: APIRequestContext, data: Record<string,
 }
 async function showMatrix(f: FrameLocator) {
   await f.locator('[data-tab="assignment"]').click();
-  await press(f.locator('.hc-panel:not([hidden]) [data-remi-view="matrix"]'));
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'Matrix');
   await expect(matrix(f).locator('[role="checkbox"]').first()).toBeVisible();
 }
 // The matrix's Delete still marks a camera for Pending sends. A row's bin clears it from its controller at once.
 async function stageDelete(f: FrameLocator, name: string) {
   await showMatrix(f);
   await cell(row(f, name), 'name').click();
-  await matrix(f).locator('[data-action="delete-controller"]').click();
+  await f.locator('[data-action="delete-controller"][data-id="__all-cameras__"]').click();
   await expect(row(f, name)).toHaveClass(/hc-remove-staged/);
 }
 async function showSetup(f: FrameLocator) {
@@ -55,7 +55,7 @@ async function showSetup(f: FrameLocator) {
 // The sheets of each controller, as a view of the REMI Matrix tab.
 async function showConfig(f: FrameLocator) {
   await f.locator('[data-tab="assignment"]').click();
-  await press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]'));
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller');
   const expand = f.getByRole('button', { name: 'Expand all device spreadsheets', exact: true });
   if (await expand.isVisible()) await expand.click();
 }
@@ -73,7 +73,7 @@ async function setSource(f: FrameLocator, name: string, label: string) {
   await choose(f, named(setup(f), name), 'source', label);
   // Since 0.6.12 giving a camera that is on a controller another one asks first (device-swap.spec.ts). These tests
   // move only the camera.
-  const ask = f.locator('.hc-reassign-review');
+  const ask = f.locator('[role="dialog"]:has(.hc-reassign-review)');
   if (await ask.waitFor({ timeout: 1500 }).then(() => true, () => false)) {
     const only = ask.getByRole('radio', { name: /^Move only camera/ });
     if (await only.count()) await only.check();
@@ -82,7 +82,7 @@ async function setSource(f: FrameLocator, name: string, label: string) {
   }
 }
 async function showPending(f: FrameLocator) {
-  if (await panel(f).isHidden()) await f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  if (await panel(f).isHidden()) await f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await expect(panel(f)).toBeVisible();
 }
 async function sendAll(f: FrameLocator) {
@@ -94,7 +94,7 @@ async function sendAll(f: FrameLocator) {
 // type, so the row is found by its id and the name it ends up with is returned.
 async function addCamera(f: FrameLocator, scope: Locator, model = 'Venice-IP') {
   const rows = scope.locator('tbody tr[data-id]'), before = await rows.count();
-  await press(scope.locator('[data-count-step="1"]'));
+  await oneMoreCamera(scope);
   await expect(rows).toHaveCount(before + 1);
   const added = scope.locator('tbody tr[data-id="' + await rows.last().getAttribute('data-id') + '"]');
   if (!(await cell(added, 'model').innerText()).includes(model)) await choose(f, added, 'model', model);
@@ -152,7 +152,8 @@ test('a new camera needs no controller, and choosing its Source then Send create
   const added = named(setup(f), newName);
   await expect(cell(added, 'source')).toHaveText('Choose source');
   await expect(cell(added, 'sync')).toHaveText('Not assigned');
-  await expect(f.locator('[data-role="setup-summary"]')).toContainText('1 not assigned');
+  // Camera Configuration counts every camera, the REMI Matrix only those with a Source: one is not assigned.
+  await expect.poll(async () => (await f.locator('#hc-tab-cameras, #hc-tab-assignment').evaluateAll(tabs => tabs.map(tab => Number(tab.getAttribute('data-hubble-count'))))).reduce((a, b) => a - b)).toBe(1);
   await cell(added, 'ip').locator('input').fill('10.20.20.42');
   await cell(added, 'ip').locator('input').press('Enter');
   await showPending(f);
@@ -183,7 +184,7 @@ test('a new camera with no Source yet can be any camera Cyanview supports', asyn
   const f = await open(page, request);
   await showSetup(f);
   const rows = setup(f).locator('tbody tr[data-id]'), before = await rows.count();
-  await press(setup(f).locator('[data-count-step="1"]'));
+  await oneMoreCamera(setup(f));
   await expect(rows).toHaveCount(before + 1);
   const added = named(setup(f), await cell(rows.last(), 'name').locator('input').inputValue());
   await expect(cell(added, 'source')).toHaveText('Choose source');
@@ -204,7 +205,7 @@ test('a new camera with lens None has no lens change to send, even one saved by 
   const f = await open(page, request);
   await showSetup(f);
   const rows = setup(f).locator('tbody tr[data-id]'), before = await rows.count();
-  await press(setup(f).locator('[data-count-step="1"]'));
+  await oneMoreCamera(setup(f));
   await expect(rows).toHaveCount(before + 1);
   const name = await cell(rows.last(), 'name').locator('input').inputValue(), added = () => named(setup(f), name);
   await expect(cell(added(), 'lens')).toHaveText('None');
@@ -245,7 +246,7 @@ test('a new camera with lens None has no lens change to send, even one saved by 
 test('REMI Matrix can switch to the sheets of each controller and remembers which', async ({ page, request }) => {
   const f = await open(page, request, { direct: true });
   await expect(matrix(f)).toBeVisible();
-  await press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]'));
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller');
   await expect(config(f, MASTER)).toBeVisible();
   await expect(matrix(f)).toHaveCount(0);
   await expect(f.locator('[data-tab="assignment"]')).toHaveAttribute('aria-selected', 'true');
@@ -255,8 +256,8 @@ test('REMI Matrix can switch to the sheets of each controller and remembers whic
   await expect(config(f, MASTER)).toBeVisible();
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await page.reload();
-  await expect(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')).toHaveAttribute('aria-pressed', 'true');
-  await press(f.locator('.hc-panel:not([hidden]) [data-remi-view="matrix"]'));
+  await expect(segmentChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller')).toHaveAttribute('aria-checked', 'true');
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'Matrix');
   await expect(matrix(f).locator('tbody tr[data-id]')).toHaveCount(2);
 });
 
@@ -447,7 +448,7 @@ test('Refresh all clears everything waiting to be sent and shows what the contro
 
   await f.locator('[data-action="refresh-all"]').click();
   await settle(f);
-  await expect(f.locator('[data-role="toast"]')).toContainText('cleared');
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('cleared');
   await expect(named(setup(f), 'Jib')).not.toHaveClass(/hc-remove-staged/);
   await expect(named(setup(f), 'Wide')).toHaveCount(1);
   await expect(cell(named(setup(f), 'Wide'), 'name')).not.toHaveClass(/hc-changed/);
@@ -494,7 +495,7 @@ test('an unfinished REMI refresh is listed in Pending sends and can be dismissed
   await expect(job).toContainText('Wide two');
   await job.getByRole('button', { name: /Dismiss/ }).click();
   await expect(job).toHaveCount(0);
-  await expect(f.locator('[data-role="toast"]')).toContainText('dismissed');
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('dismissed');
   expect((await rpc('remi-send', { operation: 'jobs' })).jobs).toEqual([]);
 });
 
@@ -512,7 +513,7 @@ test('REMI changes staged on a controller are listed in Pending sends, and Refre
   await seed();
   const stale = panel(f).locator('[data-pending-remi-line="remove:gone"]');
   await expect(stale).toContainText('FX3 16-35');
-  await expect(pendingCount(f)).toHaveText('1');
+  await expect(pendingCount(f)).toHaveAttribute('data-hubble-count', '1');
   await stale.getByRole('button').click();
   await settle(f);
   await seed();
@@ -539,7 +540,7 @@ test('a large delete goes out over one socket per controller', async ({ page, re
   const listed = matrix(f).locator('tbody tr[data-id]:has(input[data-field="name"][value^="Camera "])');
   for (let index = 0; index < 8; index++) {
     await cell(listed.nth(index), 'name').click();
-    await matrix(f).locator('[data-action="delete-controller"]').click();
+    await f.locator('[data-action="delete-controller"][data-id="__all-cameras__"]').click();
   }
   await expect(line(f, 'delete')).toHaveCount(8);
   const inspect = async () => (await (await request.get('/__inspect')).json()) as { opened: number[] };
@@ -582,7 +583,7 @@ test('each change can be cancelled, and each camera sent on its own', async ({ p
   await circle(jib, TRUCK).click();
   await circle(wide, MASTER).click();
   await showPending(f);
-  await expect(pendingCount(f)).toHaveText('3');
+  await expect(pendingCount(f)).toHaveAttribute('data-hubble-count', '3');
   await line(f, on(TRUCK)).getByRole('button').click();
   await expect(circle(jib, TRUCK)).not.toBeChecked();
   await expect(cell(jib, on(TRUCK))).not.toHaveClass(/hc-changed/);
@@ -731,12 +732,12 @@ test('undo takes back a circle, a master and a delete', async ({ page, request }
   await f.getByRole('grid').press('Meta+z');
   await expect(cell(row(f, 'Jib'), 'remiMaster')).toHaveText('None');
   // The count stays in its place, at 0.
-  await expect(pendingCount(f)).toHaveText('0');
+  await expect(pendingCount(f)).toHaveAttribute('data-hubble-count', '0');
 });
 
 test('Auto send sends a circle at once, and a master, move or delete waits to be sent', async ({ page, request }) => {
   const f = await open(page, request, { direct: true, extra: true });
-  await press(f.locator('[data-action="send-mode"][data-mode="Auto send"]'));
+  await pickChoice(f, 'Send mode', 'Auto send');
   await circle(row(f, 'Jib'), LEAF).click();
   await expect(cell(row(f, 'Jib'), 'sync')).toHaveText('Verified');
   expect(names((await fleet(request))[2]!)).toEqual(['Jib']);
@@ -889,21 +890,21 @@ test('copies already sent straight from a RIO show as they are and survive anoth
   await showPending(f);
   await expect(line(f, on(TRUCK))).toBeVisible();
   await expect(line(f, 'route')).toHaveCount(0);
-  await expect(pendingCount(f)).toHaveText('1');
+  await expect(pendingCount(f)).toHaveAttribute('data-hubble-count', '1');
 });
 
 test('its layout and the open list come back after a reload', async ({ page, request }) => {
   const f = await open(page, request);
   await matrix(f).locator('[data-sort-field="source"]').click();
   await expect(matrix(f).locator('[data-sort-header="source"]')).toHaveAttribute('aria-sort', 'ascending');
-  await press(matrix(f).locator('[data-action="camera-view"][data-view="columns"]'));
+  await pickChoice(f.locator('#hc-assignment'), 'Layout', 'Cameras in columns');
   await expect(matrix(f).locator('tr[data-setting="source"]')).toBeVisible();
   await showPending(f);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await page.reload();
   await expect(matrix(f).locator('tr[data-setting="source"]')).toBeVisible();
   await expect(panel(f)).toBeVisible();
-  await press(matrix(f).locator('[data-action="camera-view"][data-view="rows"]'));
+  await pickChoice(f.locator('#hc-assignment'), 'Layout', 'Cameras in rows');
   await expect(matrix(f).locator('[data-sort-header="source"]')).toHaveAttribute('aria-sort', 'ascending');
   await showConfig(f);
   await expect(config(f, RIO).locator('[data-field-header="source"]')).toHaveCount(0);
@@ -959,7 +960,7 @@ test('a copy left on an RCP by a RIO that went off comes off from Pending sends'
   await settle(f);
   await expect(copy).toHaveCount(0);
   expect(names((await fleet(request))[1]!)).toEqual([]);
-  await expect(f.locator('[data-role="toast"]')).not.toContainText('Refresh');
+  await expect(f.locator('[data-hubble-toast]').filter({ hasText: 'Refresh' })).toHaveCount(0);
 });
 
 test('a camera moves to another controller while its RIO is off, and deleting it from the RIO waits for the RIO', async ({ page, request }) => {
@@ -1026,7 +1027,7 @@ test('a camera deleted while its RIO is off loses its copies now, and Cancel put
   await settle(f);
   await request.post('/__simulate', { data: { power: { device: 0, on: false } } });
   await cell(row(f, 'Wide'), 'name').click();
-  await matrix(f).locator('[data-action="delete-controller"]').click();
+  await f.locator('[data-action="delete-controller"][data-id="__all-cameras__"]').click();
   await showPending(f);
   await expect(line(f, 'delete').locator('.hc-pending-status')).toContainText('Stage RIO is offline. Its REMI copies come off now', { timeout: 20000 });
   await sendAll(f);

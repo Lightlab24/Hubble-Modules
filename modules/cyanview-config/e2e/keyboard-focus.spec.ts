@@ -8,7 +8,7 @@ const rows = (f: FrameLocator) => sheet(f).locator('tr[data-device-row]');
 const keyboardOn = (f: FrameLocator) => f.locator('body').evaluate(() => {
   const active = document.activeElement as HTMLElement | null;
   if (!active || active === document.body) return 'body';
-  return active.dataset.deviceSort ? 'sort:' + active.dataset.deviceSort : active.closest('.hc-modal') ? 'dialog' : active.closest('.cv-lane-slot') ? 'lane:' + (active.getAttribute('aria-label') ?? '') : active.dataset.action ?? active.tagName;
+  return active.dataset.deviceSort ? 'sort:' + active.dataset.deviceSort : active.closest('[role="dialog"]') ? 'dialog' : active.closest('.cv-lane-slot') ? 'lane:' + (active.getAttribute('aria-label') ?? '') : active.dataset.action ?? active.tagName;
 });
 async function open(page: Page, request: APIRequestContext) {
   await request.post('/__reset', { data: { sample: false, remi: true } });
@@ -24,7 +24,7 @@ test('a sort heading, a lane’s collapse box and a row’s bin keep the keyboar
   const table = await sheet(f).locator('table[data-device-sheet]').elementHandle();
   await sheet(f).locator('[data-device-sort="type"]').focus();
   await page.keyboard.press('Enter');
-  await expect(sheet(f).locator('[data-device-sort="type"] span')).toHaveText('↑');
+  await expect(sheet(f).locator('[data-device-sort="type"]')).toHaveAttribute('data-hubble-sort', 'ascending');
   expect(await keyboardOn(f)).toBe('sort:type');
   // The table itself stays, so Hubble's viewport and the scroll place stay with it.
   expect(await sheet(f).locator('table[data-device-sheet]').evaluate((element, first) => element === first, table)).toBe(true);
@@ -52,10 +52,10 @@ test('removing a device says so in Hubble’s toast, and its Undo puts the devic
   const count = await rows(f).count();
   await rows(f).first().locator('.hc-row-remove-button').click();
   await expect(rows(f)).toHaveCount(count - 1);
-  const toast = f.locator('.hubble-toast').filter({ hasText: 'removed from managed list' });
+  const toast = f.locator('[data-hubble-toast]').filter({ hasText: 'removed from managed list' });
   await expect(toast).toBeVisible();
-  // The page's own line holds the words out of sight; it is not a second toast.
-  await expect(f.locator('[data-role="toast"]')).toHaveClass(/cv-visually-hidden/);
+  // Hubble's toast is the only one: the page draws no line of its own.
+  await expect(f.locator('[data-hubble-toast]')).toHaveCount(1);
   await toast.getByRole('button', { name: 'Undo' }).click();
   await expect(rows(f)).toHaveCount(count);
 });
@@ -65,9 +65,10 @@ test('Refresh all says it is refreshing and is not greyed out while it works', a
   const refresh = f.locator('[data-action="refresh-all"]');
   const seen = await refresh.evaluate(button => {
     (button as HTMLButtonElement).click();
-    return { busy: button.getAttribute('aria-busy'), text: button.textContent?.trim(), disabled: (button as HTMLButtonElement).disabled, opacity: getComputedStyle(button).opacity };
+    return { busy: button.getAttribute('aria-busy'), verb: button.getAttribute('data-busy-verb'), text: button.textContent?.trim(), disabled: (button as HTMLButtonElement).disabled, opacity: getComputedStyle(button).opacity };
   });
-  expect(seen).toEqual({ busy: 'true', text: 'Refreshing…', disabled: false, opacity: '1' });
+  // Hubble draws the spinner and the verb (data-busy-verb) over the button's own words, which stay as they are.
+  expect(seen).toEqual({ busy: 'true', verb: 'Refreshing', text: 'Refresh all', disabled: false, opacity: '1' });
   await expect(refresh).not.toHaveAttribute('aria-busy', 'true');
   await expect(refresh).toHaveText('Refresh all');
 });
@@ -77,10 +78,10 @@ test('a page dialog keeps Tab inside it, draws its confirming button at once, an
   const clear = sheet(f).locator('[data-action="clear-device-cameras"]:not(:disabled)').first();
   await clear.focus();
   await page.keyboard.press('Enter');
-  const dialog = f.locator('.hc-modal');
+  const dialog = f.getByRole('dialog');
   await expect(dialog).toBeVisible();
-  // Hubble draws the button from its markup, so no transition runs on it as it arrives.
-  const confirm = dialog.locator('.hc-modal-foot [data-clear-device-confirm]');
+  // Hubble's dialog (mountDialog) draws the confirming button as a danger one, with no transition as it arrives.
+  const confirm = dialog.locator('[data-hubble-dialog-actions] button').last();
   await expect(confirm).toHaveAttribute('data-hubble-button', 'danger');
   expect(await confirm.evaluate(button => button.getAnimations().length)).toBe(0);
   for (let step = 0; step < 14; step++) {

@@ -1,348 +1,169 @@
-#cyanview-design .hc-camera-selection {
-  position: relative;
-  display: flex;
-  align-items: center;
-  min-height: 34px;
-  gap: 8px;
-  padding: 3px 8px;
-  border-bottom: 1px solid var(--hc-line);
-  background: var(--hc-window);
-  font-size: 11px;
-}
-#cyanview-design .hc-camera-selection > button { padding: 4px 6px; }
+#cyanview-design .hc-camera-selection { position: relative; }
 
-#cyanview-design .hc-grid[data-camera-device] {
-  min-width: 0;
-  color: light-dark(#252525, #dedede);
-  font: 13px system-ui, sans-serif;
-  --hc-matrix-heading: light-dark(#eaeaea, #222);
-  --hc-matrix-grid: light-dark(#d9d9d9, #3b3b3b);
-}
-#cyanview-design .hc-scroll:has(> [data-camera-device]) {
-  scrollbar-color: light-dark(#aaa, #555) var(--hc-window);
-}
-#cyanview-design .hc-grid[data-camera-device]:focus-visible:has([data-hubble-spreadsheet-active]) {
-  outline: none;
-}
-#cyanview-design .hc-grid[data-camera-device] :is(td,th) {
-  border-color: var(--hc-matrix-grid);
-}
-#cyanview-design .hc-controller .hc-grid[data-camera-device] thead th {
-  background: var(--hc-matrix-heading);
-  text-align: left;
-  font-weight: 600;
-}
-#cyanview-design .hc-grid[data-camera-device] .hc-camera-bands th {
-  height: 24px;
-  padding-left: 8px;
-  color: var(--hc-secondary);
-  font-size: 11px;
-}
+#cyanview-design .hc-grid[data-camera-device] { min-width: 0; color: #dedede; font: 13px system-ui, sans-serif; }
+#cyanview-design .hc-scroll:has(> [data-camera-device]) { scrollbar-color: #555 var(--hubble-sheet); }
+#cyanview-design .hc-grid[data-camera-device]:focus-visible { outline: none; }
+#cyanview-design .hc-grid[data-camera-device] :is(td,th) { border-color: var(--hubble-line-strong); }
+#cyanview-design .hc-controller .hc-grid[data-camera-device] thead th { background: var(--hubble-sheet-header); text-align: left; font-weight: 600; }
+#cyanview-design .hc-grid[data-camera-device] .hc-camera-bands th { height: 24px; padding-left: 8px; color: var(--hubble-text-secondary); font-size: 11px; }
 #cyanview-design .hc-grid[data-camera-device] th.hc-camera-group-header { padding: 0 4px; }
-#cyanview-design [data-axis-header] button[aria-expanded] {
-  display: grid;
-  place-items: center;
-  min-height: 0;
-  padding: 0;
-  color: inherit;
-}
-#cyanview-design .hc-grid[data-camera-device] .hc-sort-heading {
-  justify-content: flex-start;
-  overflow: hidden;
-  min-height: 28px;
-  padding: 2px 0;
-  text-overflow: ellipsis;
-}
-#cyanview-design .hc-controller .hc-grid[data-camera-device] tbody td {
-  height: var(--hc-camera-row-height, calc(var(--hc-row) - 7px));
-  font-size: 13px;
-}
-#cyanview-design .hc-grid[data-camera-device] td[aria-readonly="true"] {
-  color: light-dark(#626262, #999);
-}
+#cyanview-design .hc-controller .hc-grid[data-camera-device] tbody td { height: var(--hc-camera-row-height, calc(var(--hc-row) - 7px)); font-size: 13px; }
+#cyanview-design .hc-grid[data-camera-device] td[aria-readonly="true"] { color: #999; }
 #cyanview-design .hc-grid[data-camera-device] td[data-column] { position: relative; }
 #cyanview-design .hc-grid[data-camera-device] td.hc-camera-frozen { position: sticky; }
 #cyanview-design .hc-grid[data-camera-device] td.hc-camera-row-gutter { cursor: context-menu; }
-#cyanview-design .hc-grid[data-camera-device] button.hc-choice-cell {
-  display: block;
-  width: 100%;
-  padding: 0;
-  overflow: hidden;
-  text-align: left;
-  text-overflow: ellipsis;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
+#cyanview-design .hc-grid[data-camera-device] button.hc-choice-cell { display: block; width: 100%; padding: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; border: 0; border-radius: 0; background: transparent; }
 #cyanview-design .hc-grid[data-camera-device] button.hc-choice-cell:focus-visible { outline: none; }
-#cyanview-design .hc-grid[data-camera-device] :is(input[data-field], .hc-choice-cell) {
-  pointer-events: none;
-  text-overflow: ellipsis;
-}
-#cyanview-design .hc-grid[data-camera-device] input[data-lens-axis] {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--hubble-on, #10a37f);
-}
-#cyanview-design .hc-grid[data-camera-device] input.hc-cell-editing {
-  pointer-events: auto;
-}
-#cyanview-design .hc-grid[data-camera-device] td:has(input.hc-cell-editing) {
-  outline: 1px solid var(--hubble-selection, #70b8ff);
-  outline-offset: -1px;
-}
-#cyanview-design .hc-grid[data-camera-device] td[data-hubble-spreadsheet-selected]:not(.hc-changed):where(:not([data-hubble-lanes] *)) {
-  background-image: linear-gradient(rgb(206 206 206 / 12%), rgb(206 206 206 / 12%));
-}
-#cyanview-design .hc-controller .hc-grid[data-camera-device] tbody td.hc-changed:where(:not([data-cv-states] *)) {
-  background-color: var(--hc-pending);
-}
-#cyanview-design .hc-grid[data-camera-device] td.hc-changed::after {
-  pointer-events: none;
-}
-/* approved-ui.css styles every button by ID, which outranks the host's checkbox, so restate what it overrides. */
-#cyanview-design .hc-grid button.hubble-spreadsheet-checkbox {
-  display: grid; gap: 0; padding: 0;
-  border: 1px solid #73737a; border-radius: 3px; background: #3a3a40; color: white;
-}
-#cyanview-design .hc-grid button.hubble-spreadsheet-checkbox[aria-checked='true'] { background: var(--hubble-on, #10a37f); border-color: var(--hubble-on, #10a37f); }
-#cyanview-design .hc-grid button.hubble-spreadsheet-checkbox:disabled { opacity: .65; }
+#cyanview-design .hc-grid[data-camera-device] :is(input[data-field], .hc-choice-cell) { pointer-events: none; text-overflow: ellipsis; }
+#cyanview-design .hc-grid[data-camera-device] input.hc-cell-editing { pointer-events: auto; }
+#cyanview-design .hc-grid[data-camera-device] td:has(input.hc-cell-editing) { outline: 1px solid var(--hubble-selection); outline-offset: -1px; }
+#cyanview-design .hc-controller .hc-grid[data-camera-device] tbody td.hc-changed:where(:not([data-cv-states] *)) { background-color: var(--hubble-not-sent-fill); }
+#cyanview-design .hc-grid[data-camera-device] td.hc-changed::after { pointer-events: none; }
 
 #cyanview-design .hc-camera-selection > :is([data-camera-columns], [data-camera-text-size]) { flex: 0 0 auto; }
 #cyanview-design .hc-control-single { display: inline-flex; align-items: center; gap: 5px; margin-left: 7px; font-size: 11px; white-space: nowrap; cursor: pointer; }
-#cyanview-design .hc-recording { color: var(--hc-red); }
-#cyanview-design .hc-unchecked { color: var(--hc-faint); }
-#cyanview-design .hc-unchecked .hc-dot { background: transparent; box-shadow: inset 0 0 0 1px currentColor; }
-#cyanview-design .hc-camera-status { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--hc-secondary); }
-#cyanview-design [data-camera-zoom] { color: var(--hc-secondary); min-width: 35px; text-align: right; }
-#cyanview-design .hc-grid[data-camera-device] {
-  --hc-camera-heading-height: max(30px, calc(var(--hc-camera-text-size, 13px) * 1.35 + 8px));
-  font-size: var(--hc-camera-text-size, 13px);
-  border-collapse: separate;
-  border-spacing: 0;
-  isolation: isolate;
-}
-#cyanview-design .hc-controller .hc-grid[data-camera-device] :is(td, th, .hc-cell-input, .hc-choice-cell, .hc-status, .hc-camera-status, .hc-mono, .hc-axis-toggle) {
-  font-size: var(--hc-camera-text-size, 13px);
-  line-height: 1.35;
-}
+#cyanview-design .hc-camera-status { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--hubble-text-secondary); }
+#cyanview-design [data-camera-zoom] { min-width: 35px; }
+#cyanview-design .hc-grid[data-camera-device] { --hc-camera-heading-height: max(30px, calc(var(--hc-camera-text-size, 13px) * 1.35 + 8px)); font-size: var(--hc-camera-text-size, 13px); border-collapse: separate; border-spacing: 0; isolation: isolate; }
+#cyanview-design .hc-controller .hc-grid[data-camera-device] :is(td, th, .hc-cell-input, .hc-choice-cell, .hc-status, .hc-camera-status, .hc-mono, .hc-axis-toggle) { font-size: var(--hc-camera-text-size, 13px); line-height: 1.35; }
 #cyanview-design .hc-grid[data-camera-device] thead th { height: var(--hc-camera-heading-height); overflow: hidden; z-index: 12; }
 #cyanview-design .hc-grid[data-camera-device] thead tr:nth-child(2) th { top: 24px; }
 #cyanview-design .hc-grid[data-camera-device] thead tr:nth-child(3) th { top: calc(24px + var(--hc-camera-heading-height)); }
 #cyanview-design .hc-grid[data-camera-device] .hc-camera-bands th { height: 24px; font-size: 11px; top: 0; z-index: 22; }
-#cyanview-design .hc-controller .hc-grid[data-camera-device] tbody td {
-  height: max(var(--hc-camera-row-height, 36px), calc(var(--hc-camera-text-size, 13px) * 1.35 + 12px));
-}
+#cyanview-design .hc-controller .hc-grid[data-camera-device] tbody td { height: max(var(--hc-camera-row-height, 36px), calc(var(--hc-camera-text-size, 13px) * 1.35 + 12px)); }
 #cyanview-design .hc-controller .hc-grid[data-camera-device] :is(td, th).hc-camera-frozen { z-index: 8; }
 #cyanview-design .hc-controller .hc-grid[data-camera-device] thead th.hc-camera-frozen { z-index: 24; }
 #cyanview-design .hc-grid[data-camera-device] td:has(> input.hc-cell-editing) { padding: 0; outline: none; }
-#cyanview-design .hc-grid[data-camera-device] input.hc-cell-editing {
-  box-sizing: border-box; position: absolute; inset: 0; display: block;
-  width: 100%; height: 100%; min-height: 0; margin: 0; padding: 3px 6px;
-  border: 1px solid var(--hubble-selection, #70b8ff); border-radius: 0; outline: none;
-  background: var(--hc-window); color: inherit; font: inherit;
-}
-#cyanview-design .hc-grid[data-camera-device] input[type="checkbox"] {
-  box-sizing: border-box; width: 16px; height: 16px; min-width: 16px; min-height: 16px;
-  flex: 0 0 16px; padding: 0; margin: 0; aspect-ratio: 1;
-}
-#cyanview-design .hc-grid[data-camera-device] .hc-empty-axis { background: var(--hc-window); }
+#cyanview-design .hc-grid[data-camera-device] input.hc-cell-editing { box-sizing: border-box; position: absolute; inset: 0; display: block; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 3px 6px; border: 1px solid var(--hubble-selection); border-radius: 0; outline: none; background: var(--hubble-sheet); color: inherit; font: inherit; }
+#cyanview-design .hc-grid[data-camera-device] .hc-empty-axis { background: var(--hubble-sheet); }
 
 #cyanview-design .hc-camera-selection > .hc-camera-view { flex: 0 0 auto; }
-#cyanview-design .hc-camera-view button { white-space: nowrap; }
 #cyanview-design .hc-grid[data-camera-device] th[data-camera-header] { padding: 0 8px; }
 #cyanview-design .hc-camera-heading { display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; }
-#cyanview-design .hc-camera-heading span { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: var(--hc-secondary); }
-#cyanview-design .hc-controller .hc-grid[data-camera-device] tbody tr.hc-camera-section-row td { height: 26px; padding: 0 8px; background: var(--hc-chrome); font-size: 11px; font-weight: 600; color: var(--hc-secondary); }
+#cyanview-design .hc-camera-heading span { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: var(--hubble-text-secondary); }
+#cyanview-design .hc-controller .hc-grid[data-camera-device] tbody tr.hc-camera-section-row td { height: 26px; padding: 0 8px; background: var(--hubble-bar); font-size: 11px; font-weight: 600; color: var(--hubble-text-secondary); }
 #cyanview-design .hc-controller .hc-grid[data-camera-device] tbody tr.hc-camera-section-row td.hc-camera-section-label { padding: 0 4px 0 8px; }
-#cyanview-design .hc-controller .hc-grid[data-camera-device] tbody td.hc-camera-setting-label { background: var(--hc-matrix-heading); font-weight: 500; white-space: nowrap; overflow: hidden; }
+#cyanview-design .hc-controller .hc-grid[data-camera-device] tbody td.hc-camera-setting-label { background: var(--hubble-sheet-header); font-weight: 500; white-space: nowrap; overflow: hidden; }
 /* The host hangs its resize handles off the body, above everything in this page, including a dialog. */
-body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles { visibility: hidden; }
-#cyanview-design .hc-route-none { color: var(--hc-secondary); }
-#cyanview-design .hc-route-master { display: inline-block; padding: 1px 8px; border-radius: 4px; background: light-dark(#dbe7ff, #1d2c4d); color: light-dark(#1f4fd6, #a9c3ff); font-size: 11px; font-weight: 500; line-height: 17px; }
+#cyanview-design .hc-route-none { color: var(--hubble-text-secondary); }
+#cyanview-design .hc-route-master { display: inline-block; padding: 1px 8px; border-radius: 4px; background: #1d2c4d; color: #a9c3ff; font-size: 11px; font-weight: 500; line-height: 17px; }
 #cyanview-design td[data-column^="remi:"] { text-align: center; }
 #cyanview-design .hc-grid[data-camera-device] :is(td, th).hc-row-remove { padding: 0; text-align: right; white-space: nowrap; }
-#cyanview-design .hc-grid[data-camera-device] .hc-row-remove-button { display: inline-grid; place-items: center; min-height: 0; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--hc-secondary); cursor: pointer; }
-#cyanview-design .hc-grid[data-camera-device] .hc-row-remove-button:hover { background: light-dark(#f3dede, #3a2222); color: var(--hc-red); }
-/* The eye only takes a camera out of the workspace, so it doesn't turn red like the bin. */
-#cyanview-design .hc-grid[data-camera-device] .hc-row-hide-button:hover:not(:disabled) { background: var(--hc-selected); color: var(--hc-strong); }
-#cyanview-design .hc-grid[data-camera-device] tr.hc-remove-staged td:not(.hc-row-remove) { color: var(--hc-faint); text-decoration: line-through; }
+#cyanview-design .hc-grid[data-camera-device] tr.hc-remove-staged td:not(.hc-row-remove) { color: var(--hubble-text-disabled); text-decoration: line-through; }
 #cyanview-design .hc-grid[data-camera-device] tr.hc-remove-staged :is(input, .hc-choice-cell) { text-decoration: line-through; }
-#cyanview-design .hc-grid[data-camera-device] tr.hc-remove-staged .hc-row-remove-button { color: var(--hc-text); }
 #cyanview-design .hc-controller .hc-grid[data-camera-device] thead th[data-field-header^="remi:"] { text-align: center; }
 #cyanview-design .hc-grid[data-camera-device] td[data-column^="remi:"] [data-hubble-boolean] { display: grid; place-items: center; }
-/* A filled circle sends the camera to that RCP. Every other checkbox stays square. */
-#cyanview-design .hc-grid td[data-column^="remi:"] button.hubble-spreadsheet-checkbox { border: 1.5px solid light-dark(#8a8a90, #73737a); border-radius: 50%; background: transparent; }
-#cyanview-design .hc-grid td[data-column^="remi:"] button.hubble-spreadsheet-checkbox[aria-checked='true'] { border-color: var(--hc-green); background: var(--hc-green); }
-#cyanview-design .hc-grid td[data-column^="remi:"] button.hubble-spreadsheet-checkbox::before { content: none; }
-#cyanview-design .hc-pending-count { display: inline-block; min-width: 16px; margin-left: 3px; padding: 0 4px; border-radius: 8px; background: var(--hc-pending); color: var(--hc-text); font-size: 10px; line-height: 16px; text-align: center; }
-#cyanview-design .hc-pending-count[hidden] { display: none; }
-/* The toolbar button says how many changes wait, in amber, and Send beside it sends them. */
-#cyanview-design .hc-pending-toggle { gap: 6px; }
-#cyanview-design .hc-pending-toggle .hc-pending-count { min-width: 0; margin: 0; padding: 0; background: none; color: inherit; font-size: inherit; line-height: inherit; }
-#cyanview-design .hc-pending-toggle .hc-pending-dot { display: none; width: 7px; height: 7px; border-radius: 50%; background: var(--hc-amber); }
-#cyanview-design .hc-pending-toggle[data-pending="true"]:where(.own-buttons *, :not([data-hubble-button])) { border-color: color-mix(in srgb, var(--hc-amber) 55%, var(--hc-line)); color: var(--hc-amber); }
-#cyanview-design .hc-pending-toggle[data-pending="true"] .hc-pending-dot { display: inline-block; }
-#cyanview-design .hc-pending-toggle[data-pending="false"]:where(.own-buttons *, :not([data-hubble-button])) { color: var(--hc-secondary); }
-#cyanview-design .hc-pending-toggle .hc-icon { width: 13px; height: 13px; }
-#cyanview-design .hc-pending-quick { font-weight: 600; }
+
 #cyanview-design .hc-assignment-body { position: relative; display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
 #cyanview-design .hc-assignment-body > .hc-controller-list { flex: 1 1 auto; min-width: 0; }
-#cyanview-design .hc-pending-sends { position: absolute; top: 0; right: 0; z-index: 1250; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; box-sizing: border-box; width: 340px; max-width: 100%; max-height: min(70vh, 520px); overflow: hidden; border: 1px solid light-dark(#c9c9c9, #555); border-radius: 8px; background: light-dark(#fff, #222); box-shadow: var(--hubble-shadow-floating, 0 10px 28px rgb(0 0 0 / 40%)); font-size: 12px; }
-#cyanview-design .hc-pending-sends[hidden] { display: none; }
+/* Not sent's list, in Hubble's side panel. */
+#cyanview-design .hc-pending-sends { display: grid; font-size: 12px; }
 /* A camera number a controller has twice: a mark in the row's gutter, a chip beside Pending sends and a list
    that floats over the sheet like Pending sends does. None of them takes room from anything else. */
-#cyanview-design .hc-conflict-chip { gap: 6px; border-color: color-mix(in srgb, var(--hc-amber) 55%, var(--hc-line)); color: var(--hc-amber); }
-#cyanview-design .hc-conflict-chip[hidden] { display: none; }
 #cyanview-design :is(.hc-conflict-chip, .hc-conflict-mark) .hc-icon { width: 13px; height: 13px; }
-#cyanview-design .hc-conflict-mark { display: grid; place-items: center; width: 100%; height: 100%; color: var(--hc-amber); cursor: default; }
-#cyanview-design .hc-conflict-list { position: absolute; z-index: 1250; box-sizing: border-box; width: 380px; max-width: 100%; max-height: min(70vh, 520px); overflow-y: auto; border: 1px solid light-dark(#c9c9c9, #555); border-radius: 8px; background: light-dark(#fff, #222); box-shadow: var(--hubble-shadow-floating, 0 10px 28px rgb(0 0 0 / 40%)); font-size: 12px; }
-#cyanview-design .hc-conflict-list[hidden] { display: none; }
-#cyanview-design .hc-conflict-list > header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--hc-line); }
-#cyanview-design .hc-conflict-list h3 { margin: 0; padding: 9px 0 8px 12px; font-size: 12px; }
-#cyanview-design .hc-conflict-list > header button { min-height: 0; margin: 0 6px 0 2px; padding: 3px; border: 0; background: none; color: var(--hc-secondary); }
+#cyanview-design .hc-conflict-mark { display: grid; place-items: center; width: 100%; height: 100%; color: var(--hubble-warning); cursor: default; }
+/* Numbers used twice, in Hubble's popover (its width is set where it is mounted). */
+#cyanview-design .hc-conflict-list { font-size: 12px; }
 #cyanview-design .hc-conflict-item { display: grid; gap: 6px; padding: 10px 12px 12px; }
-#cyanview-design .hc-conflict-item + .hc-conflict-item { border-top: 1px solid var(--hc-grid); }
-#cyanview-design .hc-conflict-item strong { color: var(--hc-strong); font-weight: 500; }
+#cyanview-design .hc-conflict-item + .hc-conflict-item { border-top: 1px solid var(--hubble-sheet-line); }
+#cyanview-design .hc-conflict-item strong { color: var(--hubble-text-strong); font-weight: 500; }
 #cyanview-design .hc-conflict-item ul { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; }
-#cyanview-design .hc-conflict-item li { display: flex; justify-content: space-between; gap: 12px; color: var(--hc-text); }
-#cyanview-design .hc-conflict-item li span:last-child { color: var(--hc-secondary); }
-#cyanview-design .hc-conflict-item p { margin: 0; color: var(--hc-secondary); line-height: 17px; }
-#cyanview-design .hc-conflict-item p b { color: var(--hc-amber); font-weight: 500; }
-/* Hubble's grid draws its handles at 1198 to 1202 and its pop-ups from 1300, with dialogs at 1400.
-   The list sits above the handles, and this page's own lists, toasts and dialogs keep the same order. */
-#cyanview-design .hc-toast { z-index: 1360; }
-#cyanview-design .hc-veil { z-index: 1400; }
-#cyanview-design .hc-pending-sends > header { display: contents; }
-#cyanview-design .hc-pending-sends h3 { grid-column: 1; grid-row: 1; margin: 0; padding: 9px 0 8px 12px; font-size: 12px; }
+#cyanview-design .hc-conflict-item li { display: flex; justify-content: space-between; gap: 12px; color: var(--hubble-text); }
+#cyanview-design .hc-conflict-item li span:last-child { color: var(--hubble-text-secondary); }
+#cyanview-design .hc-conflict-item p { margin: 0; color: var(--hubble-text-secondary); line-height: 17px; }
+#cyanview-design .hc-conflict-item p b { color: var(--hubble-warning); font-weight: 500; }
 #cyanview-design .hc-pending-actions { grid-column: 2; grid-row: 1; display: flex; gap: 4px; }
-#cyanview-design .hc-pending-sends > header button { grid-column: 3; grid-row: 1; margin: 0 6px 0 2px; }
-#cyanview-design .hc-pending-sends > header button:where(.own-buttons *, :not([data-hubble-button])) { min-height: 0; padding: 3px; border: 0; background: none; }
+
 #cyanview-design .hc-pending-sends > p { display: none; }
-#cyanview-design .hc-pending-sends button:where(.own-buttons *, :not([data-hubble-button])) { font-size: 11px; padding: 2px 7px; }
-#cyanview-design .hc-pending-list { grid-column: 1 / -1; display: flex; flex-direction: column; max-height: calc(min(70vh, 520px) - 40px); overflow: auto; border-top: 1px solid light-dark(#dedede, #3a3a3a); }
-#cyanview-design .hc-pending-list:empty::before { content: 'Nothing is waiting to send.'; padding: 10px 12px; color: var(--hc-secondary); }
-#cyanview-design .hc-pending-camera { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 2px; padding: 5px 6px 1px 12px; border-top: 1px solid light-dark(#ececec, #2e2e2e); }
+
+#cyanview-design .hc-pending-list { grid-column: 1 / -1; display: flex; flex-direction: column; max-height: calc(min(70vh, 520px) - 40px); overflow: auto; border-top: 1px solid #3a3a3a; }
+#cyanview-design .hc-pending-list:empty::before { content: 'Nothing is waiting to send.'; padding: 10px 12px; color: var(--hubble-text-secondary); }
+#cyanview-design .hc-pending-camera { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 2px; padding: 5px 6px 1px 12px; border-top: 1px solid #2e2e2e; }
 #cyanview-design .hc-pending-camera:first-child { border-top: 0; }
 #cyanview-design .hc-pending-camera > div { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 #cyanview-design .hc-pending-camera strong { font-weight: 600; white-space: nowrap; }
-#cyanview-design .hc-pending-camera small { overflow: hidden; color: var(--hc-secondary); font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
-#cyanview-design .hc-pending-master { padding-bottom: 5px; }
+#cyanview-design .hc-pending-camera small { overflow: hidden; color: var(--hubble-text-secondary); font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
 #cyanview-design .hc-pending-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 6px; padding: 0 6px 1px 22px; font-size: 11.5px; }
 #cyanview-design .hc-pending-item > .hc-pending-setting { grid-column: 1; grid-row: 1; white-space: nowrap; }
 #cyanview-design .hc-pending-item > .hc-pending-change { grid-column: 2; grid-row: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #cyanview-design .hc-pending-item > :is(.hc-pending-note, .hc-pending-status) { grid-column: 1 / 3; }
 #cyanview-design .hc-pending-item > button { grid-column: 3; grid-row: 1; }
-#cyanview-design .hc-pending-change { color: var(--hc-secondary); }
-#cyanview-design .hc-pending-note { color: var(--hc-secondary); font-size: 11px; }
-#cyanview-design .hc-pending-status { color: light-dark(#8f6a12, #dfbc72); }
-#cyanview-design .hc-pending-status[data-kind="failed"] { color: light-dark(#b3402e, #e58f80); }
-#cyanview-design .hc-pending-status[data-kind="offline"] { color: var(--hc-secondary); }
-#cyanview-design .hc-remi-view { flex: 0 0 auto; }
-#cyanview-design .hc-remi-view button { white-space: nowrap; }
+#cyanview-design .hc-pending-change { color: var(--hubble-text-secondary); }
+#cyanview-design .hc-pending-note { color: var(--hubble-text-secondary); font-size: 11px; }
+#cyanview-design .hc-pending-status { color: #dfbc72; }
+#cyanview-design .hc-pending-status[data-kind="failed"] { color: #e58f80; }
+#cyanview-design .hc-pending-status[data-kind="offline"] { color: var(--hubble-text-secondary); }
 /* The Devices sheet looks like the camera sheets, without being one of the shared spreadsheets. */
 #cyanview-design .hc-device-column { display: flex; flex: 1 1 auto; flex-direction: column; gap: 9px; min-width: 0; }
-#cyanview-design .hc-grid[data-device-sheet] { min-width: 0; border-collapse: separate; border-spacing: 0; color: light-dark(#252525, #dedede); font: var(--hc-sheet-text-size, 13px) system-ui, sans-serif; --hc-matrix-heading: light-dark(#eaeaea, #222); --hc-matrix-grid: light-dark(#d9d9d9, #3b3b3b); }
-#cyanview-design .hc-grid[data-device-sheet] :is(td, th) { border-color: var(--hc-matrix-grid); font-size: var(--hc-sheet-text-size, 13px); }
-#cyanview-design .hc-controller .hc-grid[data-device-sheet] thead th { height: 30px; background: var(--hc-matrix-heading); text-align: left; font-weight: 600; }
-#cyanview-design .hc-controller .hc-grid[data-device-sheet] thead tr:first-child th.hc-device-group-head { height: 26px; padding: 0 6px; }
+#cyanview-design .hc-grid[data-device-sheet] { min-width: 0; border-collapse: separate; border-spacing: 0; color: #dedede; font: var(--hc-sheet-text-size, 13px) system-ui, sans-serif; }
+#cyanview-design .hc-grid[data-device-sheet] :is(td, th) { border-color: var(--hubble-line-strong); font-size: var(--hc-sheet-text-size, 13px); }
+#cyanview-design .hc-controller .hc-grid[data-device-sheet] thead th { height: 30px; background: var(--hubble-sheet-header); text-align: left; font-weight: 600; }
 #cyanview-design .hc-controller .hc-grid[data-device-sheet] tbody td { height: max(36px, calc(var(--hc-sheet-text-size, 13px) * 1.35 + 12px)); }
-#cyanview-design .hc-grid[data-device-sheet] td.hc-changed:where(:not([data-cv-states] *)) { background-color: var(--hc-pending); }
+#cyanview-design .hc-grid[data-device-sheet] td.hc-changed:where(:not([data-cv-states] *)) { background-color: var(--hubble-not-sent-fill); }
 #cyanview-design .hc-controller .hc-grid[data-device-sheet] :is(.hc-status, .hc-cell-input, .hc-mono, .hc-muted) { font-size: var(--hc-sheet-text-size, 13px); line-height: 1.35; }
 #cyanview-design .hc-grid[data-device-sheet] tr.hc-device-selected td:not(.hc-changed):where(:not([data-hubble-lanes] *)) { background-image: linear-gradient(rgb(206 206 206 / 10%), rgb(206 206 206 / 10%)); }
 #cyanview-design .hc-grid[data-device-sheet] .hc-cell-input { width: 100%; min-width: 0; box-sizing: border-box; text-overflow: ellipsis; }
 #cyanview-design .hc-grid[data-device-sheet] td:has(> .hc-device-waiting) .hc-cell-input { width: calc(100% - 78px); }
 #cyanview-design .hc-grid[data-device-sheet] .hc-device-name { font-weight: 500; }
-#cyanview-design .hc-grid[data-device-sheet] .hc-sort-heading { justify-content: flex-start; min-height: 26px; padding: 2px 0; overflow: hidden; text-overflow: ellipsis; }
-#cyanview-design .hc-device-group { display: inline-flex; align-items: center; gap: 8px; min-height: 0; padding: 2px 2px; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
-#cyanview-design .hc-device-group:hover { background: none; color: var(--hc-strong); }
-#cyanview-design .hc-device-group-box { display: inline-grid; place-items: center; width: 16px; height: 16px; border: 1px solid light-dark(#9a9a9a, #6b6b6b); border-radius: 3px; font-size: 13px; line-height: 1; font-weight: 400; }
-#cyanview-design .hc-device-waiting { margin-left: 6px; color: light-dark(#8f6a12, #dfbc72); font-size: 11px; white-space: nowrap; }
+#cyanview-design .hc-device-waiting { margin-left: 6px; color: #dfbc72; font-size: 11px; white-space: nowrap; }
 /* Folded away, the LAN column counts the device's other addresses and opens them. Its width is set, so the
    address beside it stays where it is whatever the count, and a full address still fits. */
-#cyanview-design .hc-grid[data-device-sheet] button.hc-device-more { display: inline-block; box-sizing: border-box; width: 46px; min-height: 0; margin-left: 4px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--hc-secondary); font: inherit; font-size: 11px; text-align: left; white-space: nowrap; cursor: pointer; }
-#cyanview-design .hc-grid[data-device-sheet] button.hc-device-more[data-pending="true"] { color: light-dark(#8f6a12, #dfbc72); }
-#cyanview-design .hc-grid[data-device-sheet] button.hc-device-more:is(:hover, :focus-visible) { color: var(--hc-focus); text-decoration: underline; }
+#cyanview-design .hc-grid[data-device-sheet] button.hc-device-more { display: inline-block; box-sizing: border-box; width: 46px; min-height: 0; margin-left: 4px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--hubble-text-secondary); font: inherit; font-size: 11px; text-align: left; white-space: nowrap; cursor: pointer; }
+#cyanview-design .hc-grid[data-device-sheet] button.hc-device-more[data-pending="true"] { color: #dfbc72; }
+#cyanview-design .hc-grid[data-device-sheet] button.hc-device-more:is(:hover, :focus-visible) { color: var(--hubble-focus); text-decoration: underline; }
 #cyanview-design .hc-grid[data-device-sheet] td:has(> .hc-device-more) .hc-cell-input { width: calc(100% - 54px); }
 #cyanview-design .hc-grid[data-device-sheet] td:has(> .hc-device-more) > .hc-ip-open { right: 58px; }
 /* An address on its way off the device: still readable, struck through. */
-#cyanview-design .hc-grid[data-device-sheet] .hc-cell-input[data-removing]::placeholder { color: var(--hc-secondary); text-decoration: line-through; opacity: 1; }
+#cyanview-design .hc-grid[data-device-sheet] .hc-cell-input[data-removing]::placeholder { color: var(--hubble-text-secondary); text-decoration: line-through; opacity: 1; }
 /* A blank address entry on a device: nothing to type into, only to remove. */
-#cyanview-design .hc-grid[data-device-sheet] .hc-device-blank { display: inline-block; padding: 0 7px; color: var(--hc-amber); font-size: var(--hc-sheet-text-size, 13px); line-height: 1.35; white-space: nowrap; }
-#cyanview-design .hc-grid[data-device-sheet] .hc-device-blank.hc-device-removing { color: var(--hc-secondary); text-decoration: line-through; }
-#cyanview-design .hc-grid[data-device-sheet] .hc-device-remove-address { display: inline-grid; place-items: center; min-height: 0; width: 24px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--hc-secondary); cursor: pointer; vertical-align: middle; }
-#cyanview-design .hc-grid[data-device-sheet] .hc-device-remove-address:is(:hover, :focus-visible) { background: light-dark(#f3dede, #3a2222); color: var(--hc-red); }
+#cyanview-design .hc-grid[data-device-sheet] .hc-device-blank { display: inline-block; padding: 0 7px; color: var(--hubble-warning); font-size: var(--hc-sheet-text-size, 13px); line-height: 1.35; white-space: nowrap; }
+#cyanview-design .hc-grid[data-device-sheet] .hc-device-blank.hc-device-removing { color: var(--hubble-text-secondary); text-decoration: line-through; }
+#cyanview-design .hc-grid[data-device-sheet] .hc-device-remove-address { display: inline-grid; place-items: center; min-height: 0; width: 24px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--hubble-text-secondary); cursor: pointer; vertical-align: middle; }
+#cyanview-design .hc-grid[data-device-sheet] .hc-device-remove-address:is(:hover, :focus-visible) { background: #3a2222; color: var(--hubble-failure); }
 #cyanview-design .hc-grid[data-device-sheet] .hc-device-remove-address .hc-icon { width: 14px; height: 14px; }
 #cyanview-design .hc-grid[data-device-sheet] tr.hc-device-add td, #cyanview-design .hc-grid[data-device-sheet] tr.hc-device-found td { font-style: italic; }
 #cyanview-design .hc-grid[data-device-sheet] tr.hc-device-add input { font-style: normal; }
-#cyanview-design .hc-grid[data-device-sheet] tr.hc-device-found .hc-button { font-style: normal; font-size: 11px; padding: 3px 8px; }
-#cyanview-design .hc-grid[data-device-sheet] .hc-row-remove-button { display: inline-grid; place-items: center; min-height: 0; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--hc-secondary); cursor: pointer; }
-#cyanview-design .hc-grid[data-device-sheet] .hc-row-remove-button:hover { background: light-dark(#f3dede, #3a2222); color: var(--hc-red); }
 /* A controller's own web page, one click from its address. A shown address is the link; a typed one gets a button beside it. */
-#cyanview-design .hc-grid[data-device-sheet] .hc-ip-link:where(.own-buttons *, :not([data-hubble-button])) { min-height: 0; padding: 0; border: 0; border-radius: 2px; background: none; color: var(--hc-secondary); font-size: var(--hc-sheet-text-size, 13px); line-height: 1.35; cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; }
-#cyanview-design .hc-grid[data-device-sheet] .hc-ip-link:is(:hover, :focus-visible):where(.own-buttons *, :not([data-hubble-button])) { color: var(--hc-focus); text-decoration-color: currentColor; }
+
 #cyanview-design .hc-grid[data-device-sheet] td:has(> .hc-ip-open) { position: relative; }
-#cyanview-design .hc-grid[data-device-sheet] .hc-ip-open { position: absolute; top: 50%; right: 4px; translate: 0 -50%; display: none; place-items: center; min-height: 0; width: 24px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: var(--hc-surface); color: var(--hc-secondary); cursor: pointer; }
-#cyanview-design .hc-grid[data-device-sheet] td:is(:hover, :focus-within, [data-hubble-spreadsheet-active='true']) > .hc-ip-open { display: inline-grid; }
+/* The open-in-browser button is Hubble's quiet button; the page places it at the cell's end and shows it only with
+   the pointer or the keyboard in the cell (display is Hubble's, so the page uses visibility). */
+#cyanview-design .hc-grid[data-device-sheet] .hc-ip-open { position: absolute; top: 50%; right: 4px; translate: 0 -50%; visibility: hidden; }
+#cyanview-design .hc-grid[data-device-sheet] td:is(:hover, :focus-within, [data-hubble-spreadsheet-active='true']) > .hc-ip-open { visibility: visible; }
 #cyanview-design .hc-grid[data-device-sheet] td:has(> .hc-device-waiting) > .hc-ip-open { right: 82px; }
-#cyanview-design .hc-grid[data-device-sheet] .hc-ip-open:is(:hover, :focus-visible) { color: var(--hc-focus); }
 #cyanview-design .hc-grid[data-device-sheet] .hc-ip-open .hc-icon { width: 14px; height: 14px; }
-/* Only where the page draws the button itself. One Hubble draws (data-hubble-button) keeps Hubble's pill. */
-#cyanview-design .hc-danger-solid:where(.own-buttons *, :not([data-hubble-button])) { padding: 6px 12px; border: 1px solid currentColor; border-radius: 6px; }
-/* What Hubble didn't configure: keep it as it is, or clear it. */
+
 
 /* One toolbar per sheet: its view controls sit at the end of the row. The hints that used to sit
    above and below the sheets are gone; the counts stay in the footer. */
-#cyanview-design .hc-visually-hidden { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-#cyanview-design .hc-controller-tools > .hc-camera-selection { min-height: 0; padding: 0 0 0 9px; border: 0; border-left: 1px solid var(--hc-line); background: none; flex: 0 0 auto; }
-#cyanview-design :is(#hc-setup, #hc-assignment, #hc-cameras) .hc-mode-note { display: none; }
-#cyanview-design #hc-cameras .hc-panel-foot .hc-caption { display: none; }
+#cyanview-design .hc-visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* A sheet's camera count. */
 #cyanview-design .hc-count { display: inline-flex; align-items: center; gap: 8px; }
-#cyanview-design .hc-count-label { color: var(--hc-secondary); font-size: 12px; }
-#cyanview-design .hc-stepper { display: inline-flex; align-items: stretch; height: 28px; overflow: hidden; border: 1px solid var(--hc-line); border-radius: 6px; background: var(--hc-surface); }
-#cyanview-design .hc-stepper:focus-within { border-color: var(--hc-focus); box-shadow: 0 0 0 2px var(--hc-focus-fill); }
-#cyanview-design .hc-controller-tools .hc-stepper button { width: 28px; padding: 0; border: 0; border-radius: 0; }
-#cyanview-design .hc-controller-tools .hc-stepper button:first-child { border-right: 1px solid var(--hc-line); }
-#cyanview-design .hc-controller-tools .hc-stepper button:last-child { border-left: 1px solid var(--hc-line); }
-#cyanview-design .hc-stepper input { width: 44px; padding: 0; border: 0; outline: 0; background: transparent; color: var(--hc-strong); font-size: 12px; font-weight: 600; text-align: center; }
-#cyanview-design .hc-count-hint { color: var(--hc-faint); }
 
 /* Hubble's own pop-up list in place of the system menu. The real select stays, out of sight. */
-#cyanview-design select.hc-native-select { position: absolute !important; width: 1px !important; height: 1px !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; opacity: 0; pointer-events: none; }
-#cyanview-design .hc-dropdown { justify-content: space-between; gap: 10px; min-width: 120px; min-height: 28px; padding: 4px 8px 4px 10px; border: 1px solid var(--hc-line); border-radius: 6px; background: var(--hc-surface); color: var(--hc-text); font-size: 12px; text-align: left; }
-#cyanview-design .hc-dropdown[aria-expanded="true"] { border-color: var(--hc-focus); box-shadow: 0 0 0 2px var(--hc-focus-fill); }
-#cyanview-design .hc-dropdown > svg { flex: none; color: var(--hc-secondary); }
+#cyanview-design .hc-dropdown { justify-content: space-between; gap: 10px; min-width: 120px; min-height: 28px; padding: 4px 8px 4px 10px; border: 1px solid var(--hubble-line-strong); border-radius: 6px; background: var(--hubble-raised); color: var(--hubble-text); font-size: 12px; text-align: left; }
+#cyanview-design .hc-dropdown > svg { flex: none; color: var(--hubble-text-secondary); }
 #cyanview-design .hc-dropdown .hc-dropdown-value { overflow: hidden; text-overflow: ellipsis; }
-#cyanview-design .hc-dropdown.hc-dropdown-placeholder .hc-dropdown-value { color: var(--hc-secondary); }
+#cyanview-design .hc-dropdown.hc-dropdown-placeholder .hc-dropdown-value { color: var(--hubble-text-secondary); }
 #cyanview-design .hc-dropdown.hc-dropdown-cell { width: 100%; min-width: 0; height: 100%; border-color: transparent; border-radius: 0; background: transparent; font-size: inherit; }
-#cyanview-design .hc-dropdown-menu { position: fixed; z-index: 1300; box-sizing: border-box; overflow: auto; padding: 6px; border: 1px solid light-dark(#c9c9c9, var(--hubble-line-strong, #555)); border-radius: 7px; background: light-dark(#fff, var(--hubble-raised, #222)); box-shadow: var(--hubble-shadow-floating, 0 8px 24px rgb(0 0 0 / 32%)); color: var(--hc-strong); font-size: 13px; }
-#cyanview-design .hc-dropdown-group { padding: 6px 9px 4px; color: var(--hc-secondary); font-size: 11px; }
-#cyanview-design .hc-dropdown-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; padding: 0 9px; border-radius: 4px; white-space: nowrap; }
-#cyanview-design .hc-dropdown-option.hc-dropdown-active { background: light-dark(#e8e8e8, var(--hubble-selected, #373737)); }
-#cyanview-design .hc-dropdown-option[aria-disabled="true"] { opacity: .45; }
-#cyanview-design .hc-dropdown-option.hc-dropdown-placeholder { color: var(--hc-secondary); }
+#cyanview-design .hc-dropdown-menu[data-hubble-own] { position: fixed; z-index: 1300; box-sizing: border-box; overflow: auto; padding: 6px; border: 1px solid var(--hubble-line-strong); border-radius: 7px; background: var(--hubble-raised); box-shadow: var(--hubble-shadow-floating); color: var(--hubble-text-strong); font-size: 13px; }
+#cyanview-design [data-hubble-own] .hc-dropdown-group { padding: 6px 9px 4px; color: var(--hubble-text-secondary); font-size: 11px; }
+#cyanview-design [data-hubble-own] .hc-dropdown-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; padding: 0 9px; border-radius: 4px; white-space: nowrap; }
+#cyanview-design [data-hubble-own] .hc-dropdown-option.hc-dropdown-active { background: var(--hubble-selected); }
+#cyanview-design [data-hubble-own] .hc-dropdown-option[aria-disabled="true"] { opacity: .45; }
+#cyanview-design [data-hubble-own] .hc-dropdown-option.hc-dropdown-placeholder { color: var(--hubble-text-secondary); }
 
 /* Devices: finding devices is one line in the sheet's toolbar, and found devices are rows with Add. */
-#cyanview-design .hc-scan-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
-#cyanview-design .hc-scan-bar .hc-scan-controls { display: flex; align-items: center; gap: 8px; padding: 0; }
-#cyanview-design .hc-scan-bar .hc-field { flex-direction: row; align-items: center; min-width: 0 !important; }
-#cyanview-design .hc-scan-bar .hc-field > span, #cyanview-design .hc-scan-bar .hc-manual { display: none; }
-#cyanview-design .hc-scan-bar [data-action="scan"]:where(.own-buttons *, :not([data-hubble-button])) { border-color: var(--hc-line); background: var(--hc-surface); color: var(--hc-text); }
+
+/* Wide enough for its longest choice on one line: Hubble's field wraps its words when it is narrower. */
+#cyanview-design .hc-scan-bar > select[data-hubble-field] { min-width: 150px; }
 #cyanview-design .hc-scan-bar .hc-scan-status { flex-direction: row; align-items: center; gap: 8px; min-height: 0; padding: 0; }
-#cyanview-design .hc-scan-bar .hc-scan-status > div:first-child { font-size: 11px; }
-#cyanview-design .hc-scan-bar .hc-progress { width: 90px; }
-#cyanview-design .hc-scan-bar:has([data-action="stop-scan"][hidden]) .hc-progress { display: none; }
-#cyanview-design .hc-scan-bar .hc-error { padding: 2px 8px; font-size: 11px; }
-#cyanview-design .hc-found-count { color: var(--hc-focus); font-size: 12px; }
-#cyanview-design .hc-found-tag { padding: 1px 7px; border: 1px solid color-mix(in srgb, var(--hc-focus) 50%, transparent); border-radius: 999px; color: var(--hc-focus); font-size: 11px; }
-#cyanview-design .hc-grid[data-device-sheet] tr.hc-device-found td { background: color-mix(in srgb, var(--hc-focus-fill) 60%, transparent); }
-#cyanview-design .hc-add-found:where(.own-buttons *, :not([data-hubble-button])) { padding: 3px 10px; font-size: 11px; font-weight: 600; }
-#cyanview-design .hc-add-found[data-hubble-button] { font-style: normal; }
+#cyanview-design .hc-grid[data-device-sheet] tr.hc-device-found td { background: color-mix(in srgb, var(--hubble-lane-selected-row) 60%, transparent); }
+
 #cyanview-design .hc-grid[data-device-sheet] td[data-device-column="cameras"] { white-space: nowrap; }
 #cyanview-design .hc-device-camera-count { display: inline-block; min-width: 22px; }
-#cyanview-design .hc-clear-cameras { margin-left: 4px; padding: 2px 6px; color: var(--hc-red); font-size: 11px; }
+#cyanview-design .hc-clear-cameras { margin-left: 4px; }
 #cyanview-design .hc-clear-cameras .hc-icon { width: 13px; height: 13px; }
 /* Camera Enabled: Cyanview's own Enabled as an On/Off switch, a refresh beside it, and what is happening. */
 #cyanview-design .hc-grid[data-camera-device] .hc-camera-enabled { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; vertical-align: middle; }
@@ -351,202 +172,135 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 #cyanview-design .hc-grid[data-camera-device] .hc-camera-enabled .hc-segment button:disabled { cursor: default; }
 #cyanview-design .hc-grid[data-camera-device] .hc-camera-enabled .hc-segment.hc-locked { opacity: .45; }
 #cyanview-design .hc-grid[data-camera-device] .hc-camera-enabled .hc-caption { margin: 0 0 0 2px; }
-#cyanview-design .hc-grid[data-camera-device] .hc-row-refresh-button { display: inline-grid; place-items: center; min-height: 0; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--hc-secondary); cursor: pointer; }
-#cyanview-design .hc-grid[data-camera-device] .hc-row-refresh-button:hover:not(:disabled) { background: var(--hc-selected); color: var(--hc-strong); }
-#cyanview-design .hc-grid[data-camera-device] .hc-row-refresh-button:disabled { cursor: default; opacity: .55; }
-#cyanview-design .hc-grid[data-camera-device] .hc-row-refresh-button.hc-busy svg { animation: hc-camera-refresh 1s linear infinite; }
-@keyframes hc-camera-refresh { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { #cyanview-design .hc-grid[data-camera-device] .hc-row-refresh-button.hc-busy svg { animation: none; } }
-/* A button that is working keeps its look, says what it is doing (setButtonBusy) and turns its own icon where that icon
-   is one that turns. Hubble's page kit is to draw busy on a button itself; until then this is the page's. */
-#cyanview-design button[aria-busy="true"] { cursor: progress; }
-#cyanview-design button[aria-busy="true"]:is([data-action="refresh-all"], [data-action="scan"]) svg { animation: hc-camera-refresh 1s linear infinite; }
-@media (prefers-reduced-motion: reduce) { #cyanview-design button[aria-busy="true"]:is([data-action="refresh-all"], [data-action="scan"]) svg { animation: none; } }
+
+
 /* A button in a cell that has the keyboard draws its own ring. The cell's ring around it would be a second one. */
 #cyanview-design .hc-grid td:has(button:focus-visible) { outline: none; }
 
 /* Camera logins and Saved devices share one pop-up, opened from their buttons. */
 /* In a button Hubble draws, the count is a plain span after the label, which Hubble draws quieter. */
-#cyanview-design .hc-list-count:where(.own-buttons *, :not([data-hubble-button] > *)) { margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--hc-line); font-size: 11px; line-height: 17px; }
-#cyanview-design .hc-list-count[hidden] { display: none; }
 #cyanview-design .hc-saved-devices-button { margin-left: 8px; }
-#cyanview-design .hc-list-popover { position: fixed; z-index: 1290; box-sizing: border-box; display: flex; flex-direction: column; overflow: auto; border: 1px solid light-dark(#c9c9c9, #555); border-radius: 8px; background: light-dark(#fff, #222); box-shadow: var(--hubble-shadow-floating, 0 10px 28px rgb(0 0 0 / 40%)); font-size: 12px; }
-#cyanview-design .hc-list-popover[hidden] { display: none; }
-#cyanview-design .hc-list-popover[data-list="logins"] { width: min(500px, calc(100vw - 16px)); }
-#cyanview-design .hc-list-popover[data-list="devices"] { width: min(640px, calc(100vw - 16px)); }
-#cyanview-design .hc-list-popover > header { display: flex; align-items: center; justify-content: space-between; padding: 9px 8px 6px 12px; }
-#cyanview-design .hc-list-popover h3 { margin: 0; font-size: 12px; }
-#cyanview-design .hc-list-popover .hc-list-close { min-height: 0; padding: 3px; border: 0; background: none; color: inherit; display: flex; }
-#cyanview-design .hc-list-popover > p { margin: 0 12px 8px; color: var(--hc-secondary); font-size: 11px; line-height: 1.45; }
-#cyanview-design .hc-list-table { width: 100%; border-collapse: collapse; }
-#cyanview-design .hc-list-table th { font-weight: 500; text-align: left; color: var(--hc-secondary); font-size: 11px; padding: 5px 8px; border-top: 1px solid var(--hc-line); border-bottom: 1px solid var(--hc-line); white-space: nowrap; }
-#cyanview-design .hc-list-table td { padding: 0 8px; height: 30px; border-bottom: 1px solid var(--hc-line); white-space: nowrap; }
-#cyanview-design .hc-list-table td:first-child, #cyanview-design .hc-list-table th:first-child { padding-left: 12px; }
+#cyanview-design .hc-list-popover { display: flex; flex-direction: column; }
+#cyanview-design .hc-list-popover > p { margin: 0 12px 8px; color: var(--hubble-text-secondary); font-size: 11px; line-height: 1.45; }
+#cyanview-design .hc-list-table { width: 100%; }
 #cyanview-design .hc-list-table .hc-cell-input { width: 100%; box-sizing: border-box; }
-#cyanview-design .hc-list-table .hc-list-remove { width: 24px; text-align: right; }
-#cyanview-design .hc-list-empty { margin: 0 12px 8px; padding: 10px 0; border-top: 1px solid var(--hc-line); color: var(--hc-secondary); font-size: 11px; }
+#cyanview-design .hc-list-table .hc-list-remove { width: 24px; }
+#cyanview-design .hc-list-empty { margin: 0 12px 8px; padding: 10px 0; border-top: 1px solid var(--hubble-line-strong); color: var(--hubble-text-secondary); font-size: 11px; }
 #cyanview-design .hc-list-popover > footer { padding: 8px 12px; font-size: 11px; }
-#cyanview-design .hc-list-popover > footer .hc-button:where(.own-buttons *, :not([data-hubble-button])) { font-size: 12px; }
-#cyanview-design .hc-device-saved td:first-child .hc-icon { width: 13px; height: 13px; vertical-align: -2px; }
-#cyanview-design .hc-list-table .hc-dropdown-cell { padding-left: 0; }
 
-/* Hubble's look. approved-ui.css is the approved design and is kept byte for byte, so the
-   dark values are pointed at Hubble's names here, after it. Each reads the value Hubble
-   hands the page (/api/module-controls/theme-v1.css) and falls back to the approved one
-   on a Hubble that does not serve the stylesheet. */
-#cyanview-design {
-  --hc-window: light-dark(#f7f7f7, var(--hubble-sheet, #111111));
-  --hc-chrome: light-dark(#ededed, var(--hubble-bar, #181818));
-  --hc-surface: light-dark(#ffffff, var(--hubble-raised, #202020));
-  --hc-hover: light-dark(#e5e5e5, var(--hubble-hover, #303030));
-  --hc-selected: light-dark(#dedede, var(--hubble-selected, #373737));
-  --hc-line: light-dark(#d5d5d5, var(--hubble-line-strong, #3b3b3b));
-  --hc-grid: light-dark(#e6e6e6, var(--hubble-line, #292929));
-  --hc-text: light-dark(#252525, var(--hubble-text, #dedede));
-  --hc-strong: light-dark(#111111, var(--hubble-text-strong, #f4f4f4));
-  --hc-secondary: light-dark(#626262, var(--hubble-text-secondary, #aaaaaa));
-}
-#cyanview-design :is(button, input, select):focus-visible { outline-color: var(--hubble-focus, var(--hc-focus)); }
+#cyanview-design .hc-device-saved td:first-child .hc-icon { width: 13px; height: 13px; vertical-align: -2px; }
+
+
 /* Not set up by Hubble: cameras Cyanview has that Hubble didn't make, apart from yours until moved in. */
 #cyanview-design .hc-outside { margin-top: 22px; display: grid; gap: 10px; }
 #cyanview-design .hc-outside[hidden] { display: none; }
-#cyanview-design .hc-outside .hc-controller-tools { border-top: 0; border-bottom: 1px solid var(--hc-grid); }
-#cyanview-design .hc-outside-title { display: flex; align-items: center; }
-#cyanview-design .hc-outside-note { color: var(--hc-text); font-size: 12px; }
+#cyanview-design .hc-outside-note { color: var(--hubble-text); font-size: 12px; }
 #cyanview-design .hc-controller .hc-outside-grid tbody td { height: 36px; padding-top: 0; padding-bottom: 0; font-size: 13px; }
 #cyanview-design .hc-controller .hc-outside-grid thead th { height: 36px; font-size: 12.5px; font-weight: 500; }
 #cyanview-design .hc-outside-grid td.hc-outside-tools { padding: 0 6px; }
-#cyanview-design .hc-outside-grid td.hc-outside-tools button:where(.own-buttons *, :not([data-hubble-button])) { min-height: 0; height: 24px; line-height: 22px; padding: 0 10px; margin-right: 6px; font-size: 12px; vertical-align: middle; }
-#cyanview-design .hc-outside-grid tr.hc-remove-staged td:not(.hc-outside-tools) { color: var(--hc-faint); text-decoration: line-through; }
+
+#cyanview-design .hc-outside-grid tr.hc-remove-staged td:not(.hc-outside-tools) { color: var(--hubble-text-disabled); text-decoration: line-through; }
 /* A device's place in the Devices list, typed over to move it. */
-#cyanview-design .hc-grid .hc-device-position { text-align: center; color: var(--hc-secondary); }
+#cyanview-design .hc-grid .hc-device-position { text-align: center; color: var(--hubble-text-secondary); }
 #cyanview-design .hc-grid .hc-device-position:focus { color: inherit; }
 
 /* Setup mode (Nov 21, 2026): its On button and the band above the Devices sheet read amber, like a pending cell. */
-#cyanview-design .hc-setup-mode-control [data-mode="on"][aria-pressed="true"] { background: var(--hc-pending); color: var(--hc-amber); font-weight: 600; }
-#cyanview-design .hc-setup-band { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; margin: 0 0 14px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--hc-amber) 50%, transparent); border-radius: 8px; background: var(--hc-pending); color: var(--hc-text); font-size: 12px; }
-#cyanview-design .hc-setup-band[hidden] { display: none; }
-#cyanview-design .hc-setup-band > strong { color: var(--hc-amber); font-size: 13px; font-weight: 600; }
+#cyanview-design .hc-setup-band { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; margin: 0 0 14px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--hubble-warning) 50%, transparent); border-radius: 8px; background: var(--hubble-not-sent-fill); color: var(--hubble-text); font-size: 12px; }
+#cyanview-design .hc-setup-band > strong { color: var(--hubble-warning); font-size: 13px; font-weight: 600; }
 #cyanview-design .hc-setup-choice { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
-#cyanview-design .hc-setup-note { color: var(--hc-secondary); }
-#cyanview-design .hc-setup-running, #cyanview-design .hc-setup-inside { color: var(--hc-amber); }
-#cyanview-design .hc-setup-done { color: var(--hc-green); }
-#cyanview-design .hc-setup-failed { color: var(--hc-red); }
+#cyanview-design .hc-setup-note { color: var(--hubble-text-secondary); }
+#cyanview-design .hc-setup-inside { color: var(--hubble-warning); }
 #cyanview-design .hc-modal.hc-setup-review { width: min(760px, 100%); }
 #cyanview-design .hc-setup-review .hc-modal-body { max-height: min(560px, 70vh); }
 #cyanview-design .hc-setup-review-item { display: flex; gap: 12px; align-items: flex-start; }
 #cyanview-design .hc-setup-review-item > input { flex: none; margin-top: 2px; }
 #cyanview-design .hc-setup-review-lines { display: grid; gap: 4px; }
 #cyanview-design .hc-setup-review-lines small { margin-top: 0; }
-/* Hover text that shows at once, where the browser's own title text is too slow. It floats and moves nothing. */
-#cyanview-design .hc-quick-tip { position: fixed; z-index: 1400; box-sizing: border-box; max-width: min(340px, calc(100vw - 16px)); padding: 6px 9px; border: 1px solid light-dark(#c9c9c9, #555); border-radius: 6px; background: light-dark(#fff, #222); box-shadow: var(--hubble-shadow-floating, 0 6px 18px rgb(0 0 0 / 35%)); color: var(--hc-text); font-size: 12px; line-height: 1.4; pointer-events: none; white-space: normal; }
-#cyanview-design .hc-quick-tip[hidden] { display: none; }
 /* Devices: a section per kind, each with its own numbers (0.1.105). */
-#cyanview-design .hc-grid[data-device-sheet] tr.hc-device-section td { height: 28px; padding: 0 10px; background: var(--hc-chrome); color: var(--hc-secondary); font-size: 11px; white-space: nowrap; }
-#cyanview-design .hc-device-section-name { font-weight: 600; color: var(--hc-text); }
-#cyanview-design .hc-device-section-count { margin-left: 6px; }
-#cyanview-design .hc-device-section-note { margin-left: 14px; font-style: italic; }
-#cyanview-design .hc-grid[data-device-sheet] .hc-device-section-link { margin-left: 12px; font-size: 11px; }
+#cyanview-design .hc-grid[data-device-sheet] tr.hc-device-section td { height: 28px; padding: 0 10px; background: var(--hubble-bar); color: var(--hubble-text-secondary); font-size: 11px; white-space: nowrap; }
+#cyanview-design .hc-grid[data-device-sheet] .hc-device-section-link { margin-left: 12px; }
 /* Defaults (0.1.105). */
 #cyanview-design #hc-defaults { overflow: auto; }
 #cyanview-design .hc-defaults { padding: 2px 2px 8px; }
-#cyanview-design .hc-defaults-intro { margin: 4px 0 0; max-width: 1100px; color: var(--hc-secondary); font-size: 12px; line-height: 1.6; }
-#cyanview-design .hc-defaults-code { font-family: var(--hc-mono, ui-monospace, monospace); font-size: 11.5px; color: var(--hc-text); }
+#cyanview-design .hc-defaults-intro { margin: 4px 0 0; max-width: 1100px; color: var(--hubble-text-secondary); font-size: 12px; line-height: 1.6; }
+#cyanview-design .hc-defaults-code { font-family: var(--hc-mono, ui-monospace, monospace); font-size: 11.5px; color: var(--hubble-text); }
 #cyanview-design .hc-defaults-section { margin-top: 20px; }
 #cyanview-design .hc-defaults-heading { display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; }
-#cyanview-design .hc-defaults-heading h4 { margin: 0; font-size: 13px; font-weight: 600; color: var(--hc-text); }
-#cyanview-design .hc-defaults-heading span { color: var(--hc-secondary); font-size: 12px; }
+#cyanview-design .hc-defaults-heading h4 { margin: 0; font-size: 13px; font-weight: 600; color: var(--hubble-text); }
+#cyanview-design .hc-defaults-heading span { color: var(--hubble-text-secondary); font-size: 12px; }
 #cyanview-design .hc-defaults-table { width: 100%; table-layout: fixed; }
 #cyanview-design .hc-defaults-table th[scope="row"] { text-align: left; font-weight: 400; }
 #cyanview-design .hc-defaults-table .hc-cell-input { width: 100%; box-sizing: border-box; }
 #cyanview-design .hc-defaults-table .hc-defaults-remove { text-align: center; }
 #cyanview-design .hc-defaults-empty { padding: 0 10px; height: 36px; }
 #cyanview-design .hc-defaults-fields { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 26px; margin: 0 0 12px; }
-#cyanview-design .hc-defaults-field { display: flex; flex-direction: column; gap: 6px; font-size: 11px; color: var(--hc-secondary); }
-#cyanview-design .hc-defaults-field .hc-cell-input { width: 240px; box-sizing: border-box; border: 1px solid var(--hc-line); border-radius: 5px; padding: 5px 8px; font-size: 13px; color: var(--hc-text); background: var(--hc-surface); }
+#cyanview-design .hc-defaults-field { display: flex; flex-direction: column; gap: 6px; font-size: 11px; color: var(--hubble-text-secondary); }
+#cyanview-design .hc-defaults-field [data-hubble-field] { width: 240px; }
 #cyanview-design .hc-defaults-under { display: flex; gap: 6px; align-items: center; min-height: 20px; }
-#cyanview-design .hc-defaults-check { display: flex; align-items: center; gap: 8px; margin-top: 24px; font-size: 12px; color: var(--hc-text); }
-#cyanview-design .hc-defaults-chips { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 11px; color: var(--hc-secondary); }
-#cyanview-design .hc-defaults-chip:where(.own-buttons *, :not([data-hubble-button])) { min-height: 0; padding: 2px 8px; border: 1px solid var(--hc-line); border-radius: 10px; background: var(--hc-chrome); color: var(--hc-text); font-family: var(--hc-mono, ui-monospace, monospace); font-size: 11px; cursor: pointer; }
-#cyanview-design .hc-defaults-chip:is(:hover, :focus-visible):where(.own-buttons *, :not([data-hubble-button])) { border-color: var(--hc-focus); }
+#cyanview-design .hc-defaults-check { display: flex; align-items: center; gap: 8px; margin-top: 24px; font-size: 12px; color: var(--hubble-text); }
+#cyanview-design .hc-defaults-chips { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 11px; color: var(--hubble-text-secondary); }
+
 /* Rename cameras to this pattern (ui-defaults.js): a button under the Camera name box, the review it opens, and the line Undo is on. */
-#cyanview-design .hc-defaults-chip.hc-defaults-rename { font-family: inherit; }
-#cyanview-design .hc-defaults-renamed { display: flex; align-items: center; gap: 10px; margin: -4px 0 12px; font-size: 12px; color: var(--hc-text); }
+#cyanview-design .hc-defaults-renamed { display: flex; align-items: center; gap: 10px; margin: -4px 0 12px; font-size: 12px; color: var(--hubble-text); }
 #cyanview-design .hc-modal.hc-rename-review { width: min(640px, 100%); }
 #cyanview-design .hc-rename-review .hc-modal-body { max-height: min(560px, 70vh); }
-#cyanview-design .hc-rename-all { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; padding: 0 12px; font-size: 12px; color: var(--hc-secondary); cursor: pointer; }
-#cyanview-design .hc-rename-list { display: grid; border: 1px solid var(--hc-line); border-radius: 8px; overflow: hidden; }
-#cyanview-design .hc-rename-list > label { display: grid; grid-template-columns: 18px minmax(0, 170px) minmax(0, 1fr); gap: 12px; align-items: center; min-height: 36px; padding: 0 12px; font-size: 12.5px; color: var(--hc-text); cursor: pointer; }
-#cyanview-design .hc-rename-list > label + label { border-top: 1px solid var(--hc-line); }
-#cyanview-design .hc-rename-where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--hc-secondary); }
+#cyanview-design .hc-rename-all { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; padding: 0 12px; font-size: 12px; color: var(--hubble-text-secondary); cursor: pointer; }
+#cyanview-design .hc-rename-list { display: grid; border: 1px solid var(--hubble-line-strong); border-radius: 8px; overflow: hidden; }
+#cyanview-design .hc-rename-list > label { display: grid; grid-template-columns: 18px minmax(0, 170px) minmax(0, 1fr); gap: 12px; align-items: center; min-height: 36px; padding: 0 12px; font-size: 12.5px; color: var(--hubble-text); cursor: pointer; }
+#cyanview-design .hc-rename-list > label + label { border-top: 1px solid var(--hubble-line-strong); }
+#cyanview-design .hc-rename-where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--hubble-text-secondary); }
 #cyanview-design .hc-rename-names { flex-wrap: nowrap; min-width: 0; font-size: 12.5px; }
 #cyanview-design .hc-rename-names > span { overflow: hidden; text-overflow: ellipsis; white-space: pre; }
-#cyanview-design .hc-rename-names svg { flex: none; width: 14px; height: 14px; color: var(--hc-secondary); }
+#cyanview-design .hc-rename-names svg { flex: none; width: 14px; height: 14px; color: var(--hubble-text-secondary); }
 #cyanview-design .hc-defaults-actions { display: flex; align-items: center; gap: 14px; margin-top: 8px; font-size: 12px; }
 #cyanview-design .hc-defaults-problem { display: flex; flex-direction: column; gap: 2px; min-height: 18px; margin: 6px 0 0; font-size: 12px; line-height: 18px; }
-#cyanview-design .hc-defaults-warning { color: var(--hc-amber); }
-#cyanview-design .hc-cell-input.hc-defaults-invalid { box-shadow: inset 0 0 0 1px var(--hc-red); }
+#cyanview-design .hc-defaults-warning { color: var(--hubble-warning); }
+#cyanview-design .hc-cell-input.hc-defaults-invalid { box-shadow: inset 0 0 0 1px var(--hubble-failure); }
 /* Devices on Hubble's grid (ui-device-grid.js): a box takes the mouse only while it is typed in, so a click selects its cell. */
 #cyanview-design [data-role="device-sheet"] td[data-hubble-row] :is(input, select)[data-device-cell]:not(.hc-cell-editing) { pointer-events: none; }
 #cyanview-design [data-role="device-sheet"]:focus-visible { outline: none; }
-#cyanview-design [data-role="device-sheet"] td[data-hubble-spreadsheet-selected]:not(.hc-changed):where(:not([data-hubble-lanes] *)) { background-image: linear-gradient(rgb(206 206 206 / 12%), rgb(206 206 206 / 12%)); }
 /* The Devices sheet as lanes (data-hubble-lanes on it, module-spreadsheet-lanes-v1). Hubble draws the plane, the dividers
    between the groups, the row tints, the selection and each lane's header, footer and headings. What is left is the
    page's: no frame around the sheet, no padding in a header or footer cell, and column names small and grey. */
 #cyanview-design [data-role="device-sheet"][data-hubble-lanes] .hc-sheet { padding: 12px; border: 0; border-radius: 0; background: transparent; }
 /* The bin beside a name is not a cell of the grid, so the page gives it its row's tint, from Hubble's names. */
-#cyanview-design [data-hubble-lanes] .hc-grid[data-device-sheet] tr:hover > td[data-device-column="remove"] { background-color: var(--hubble-lane-hover, #1b1d1f) !important; }
-#cyanview-design [data-hubble-lanes] .hc-grid[data-device-sheet] tr:has(> [data-hubble-spreadsheet-row='true']) > td[data-device-column="remove"] { background-color: var(--hubble-lane-selected-row, #1b2836) !important; }
+#cyanview-design [data-hubble-lanes] .hc-grid[data-device-sheet] tr:hover > td[data-device-column="remove"] { background-color: var(--hubble-lane-hover); }
 #cyanview-design [data-hubble-lanes] .hc-grid[data-device-sheet] :is(th.cv-lane-head, td.cv-lane-foot) { padding: 0; }
-#cyanview-design .hc-controller [data-hubble-lanes] .hc-grid[data-device-sheet] thead th.cv-lane-head { height: var(--hubble-lane-header-height, 38px); }
-#cyanview-design .hc-controller [data-hubble-lanes] .hc-grid[data-device-sheet] thead tr.cv-lane-names th { height: 26px; color: var(--hubble-text-field-name, #8f8f8f); font-size: 11px; font-weight: 400; }
-#cyanview-design .hc-controller [data-hubble-lanes] .hc-grid[data-device-sheet] tfoot td.cv-lane-foot { height: var(--hubble-lane-footer-height, 28px); }
+#cyanview-design .hc-controller [data-hubble-lanes] .hc-grid[data-device-sheet] thead th.cv-lane-head { height: var(--hubble-lane-header-height); }
+#cyanview-design .hc-controller [data-hubble-lanes] .hc-grid[data-device-sheet] thead tr.cv-lane-names th { height: 26px; color: var(--hubble-text-field-name); font-size: 11px; font-weight: 400; }
+#cyanview-design .hc-controller [data-hubble-lanes] .hc-grid[data-device-sheet] tfoot td.cv-lane-foot { height: var(--hubble-lane-footer-height); }
 #cyanview-design [data-hubble-lanes] .hc-grid[data-device-sheet] tr.hc-device-section td { font-style: normal; }
 #cyanview-design [data-hubble-lanes] .cv-lane-heading-line { display: flex; align-items: center; gap: 4px; height: 100%; }
 /* Defaults' tables on Hubble's grid (ui-defaults-grid.js), the same way. */
 #cyanview-design .hc-defaults-grid td[data-hubble-row] input[data-defaults-field]:not(.hc-cell-editing) { pointer-events: none; }
 #cyanview-design .hc-defaults-grid:focus-visible { outline: none; }
-#cyanview-design .hc-defaults-grid td[data-hubble-spreadsheet-selected] { background-image: linear-gradient(rgb(206 206 206 / 12%), rgb(206 206 206 / 12%)); }
 
 /* Feedback defaults (module-feedback-defaults-v1): named looks for Cyanview keys, kept by Hubble. */
 #cyanview-design [data-defaults-table="feedback"] td, #cyanview-design [data-defaults-table="feedback"] th { vertical-align: middle; }
-#cyanview-design .hc-feedback-action { font-weight: 600 !important; }
+#cyanview-design .hc-feedback-action { font-weight: 600; }
 #cyanview-design .hc-feedback-name { display: flex; flex-direction: column; gap: 2px; padding: 0 10px; }
-#cyanview-design .hc-feedback-name small { color: var(--hc-secondary); font-size: 11px; }
+#cyanview-design .hc-feedback-name small { color: var(--hubble-text-secondary); font-size: 11px; }
 #cyanview-design .hc-feedback-face img { display: block; width: 40px; height: 40px; margin: 5px auto; border-radius: 4px; background: #050505; }
 #cyanview-design .hc-feedback-segments { display: flex; height: 30px; margin: 0 8px; overflow: hidden; border-radius: 3px; }
 #cyanview-design .hc-feedback-segment { flex: 1 1 0; min-width: 0; display: grid; place-items: center; padding: 0 4px; overflow: hidden; font-size: 12px; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; box-shadow: inset -1px 0 0 rgb(0 0 0 / 42%); }
-#cyanview-design .hc-feedback-off { color: var(--hc-secondary); background: repeating-linear-gradient(135deg, light-dark(#ececee, #151517) 0 6px, light-dark(#f4f4f6, #1b1b1e) 6px 12px); }
+#cyanview-design .hc-feedback-off { color: var(--hubble-text-secondary); background: repeating-linear-gradient(135deg, #151517 0 6px, #1b1b1e 6px 12px); }
 #cyanview-design .hc-feedback-looks { display: block; width: 100%; min-height: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
-#cyanview-design .hc-feedback-looks:hover .hc-feedback-segments, #cyanview-design .hc-feedback-looks:focus-visible .hc-feedback-segments { outline: 2px solid var(--hc-focus); outline-offset: 1px; }
-#cyanview-design [data-defaults-table="feedback"] td.hc-feedback-count { text-align: center !important; font-variant-numeric: tabular-nums; }
-#cyanview-design [data-defaults-table="feedback"] td.hc-feedback-radio { text-align: center !important; }
-#cyanview-design .hc-feedback-radio input { width: 16px; height: 16px; margin: 0; accent-color: var(--hc-text); }
-#cyanview-design [data-defaults-table="feedback"] .hc-row-remove-button { display: inline-grid; place-items: center; min-height: 0; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--hc-secondary); cursor: pointer; }
-#cyanview-design [data-defaults-table="feedback"] .hc-row-remove-button:hover { background: light-dark(#f3dede, #3a2222); color: var(--hc-red); }
+#cyanview-design .hc-feedback-looks:hover .hc-feedback-segments, #cyanview-design .hc-feedback-looks:focus-visible .hc-feedback-segments { outline: 2px solid var(--hubble-focus); outline-offset: 1px; }
+#cyanview-design [data-defaults-table="feedback"] td.hc-feedback-count { text-align: center; font-variant-numeric: tabular-nums; }
+#cyanview-design [data-defaults-table="feedback"] td.hc-feedback-radio { text-align: center; }
+#cyanview-design .hc-feedback-radio input[data-hubble-own] { width: 16px; height: 16px; margin: 0; accent-color: var(--hubble-text); }
 #cyanview-design .hc-feedback-empty { margin: 0; padding: 10px 0; font-size: 12px; }
 #cyanview-design .hc-feedback-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
-#cyanview-design .hc-feedback-add .hc-cell-input { width: 220px; box-sizing: border-box; border: 1px solid var(--hc-line); border-radius: 5px; padding: 5px 8px; font-size: 13px; color: var(--hc-text); background: var(--hc-surface); }
+#cyanview-design .hc-feedback-add [data-hubble-field] { width: 220px; }
 #cyanview-design .hc-feedback-add .hc-muted { font-size: 12px; }
 
 /* Text a person copies out: serials, addresses, firmware versions and what a device answered, where
    they are plain text. Hubble's stylesheet turns highlighting off for the rest of the page. Cells of
    the Devices, camera and Defaults sheets are left out: those copy with the sheet's own selection,
    and so are the cells that hold only a tick box or a button. */
-#cyanview-design :is(
-  .hc-list-table td.hc-mono,
-  .hc-grid[data-device-sheet] tr.hc-device-found span.hc-mono,
-  .hc-results-table td:not(:first-child),
-  .hc-remi-catalog td:not(.hc-check, :last-child),
-  .hc-outside-grid td.hc-mono,
-  .hc-modal .hc-mono,
-  .hc-drawer .hc-mono,
-  .hc-toast
-) { -webkit-user-select: text; user-select: text; }
 
 /* The link to a controller's own web page, beside a RIO or RCP on Camera Configuration and the REMI Matrix. */
-#cyanview-design .hc-grid[data-camera-device] .hc-controller-open { display: inline-grid; place-items: center; min-height: 0; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--hc-secondary); cursor: pointer; pointer-events: auto; }
-#cyanview-design .hc-grid[data-camera-device] .hc-controller-open:is(:hover, :focus-visible) { background: var(--hc-selected); color: var(--hc-focus); }
+#cyanview-design .hc-grid[data-camera-device] .hc-controller-open { pointer-events: auto; }
 #cyanview-design .hc-grid[data-camera-device] .hc-controller-open .hc-icon { width: 13px; height: 13px; }
 #cyanview-design .hc-grid[data-camera-device] td > .hc-controller-open { position: absolute; top: 50%; right: 4px; translate: 0 -50%; }
 #cyanview-design .hc-grid[data-camera-device] td:has(> .hc-controller-open) > :is(.hc-choice-cell, .hc-route-text) { box-sizing: border-box; padding-right: 26px; }
@@ -561,37 +315,29 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 #cyanview-design .hc-module-header:has(.hc-master-control) .hc-module-title { margin-right: 10px; }
 #cyanview-design .hc-master-control { margin-right: auto; }
 /* Kept narrow so the header stays on one line in a 1300 px window, as it was before the master was in it. */
-#cyanview-design .hc-master-control .hc-dropdown { min-width: 118px; max-width: 190px; justify-content: space-between; }
 #cyanview-design .hc-grid[data-device-sheet] td:has(> .hc-master-mark) { position: relative; }
 #cyanview-design .hc-grid[data-device-sheet] td:has(> .hc-master-mark) > .hc-device-name { padding-right: 64px; }
-#cyanview-design .hc-master-mark { position: absolute; top: 50%; right: 8px; translate: 0 -50%; display: inline-flex; align-items: center; height: 18px; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--hc-focus) 55%, transparent); border-radius: 9px; background: var(--hc-focus-fill); color: var(--hc-focus); font-size: 10.5px; font-weight: 600; pointer-events: none; }
-#cyanview-design .hc-master-control .hc-master-auto { margin-left: 2px; color: var(--hc-text); }
-/* The tick is the sheets' own: a filled blue box with a white check. */
-#cyanview-design .hc-master-control .hc-master-auto input[type="checkbox"] { appearance: none; width: 16px; height: 16px; margin: 0; border: 1.5px solid var(--hc-faint); border-radius: 3px; background: transparent center / 12px 12px no-repeat; cursor: pointer; }
-#cyanview-design .hc-master-control .hc-master-auto input[type="checkbox"]:checked { border-color: var(--hubble-on, #10a37f); background-color: var(--hubble-on, #10a37f); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E"); }
-#cyanview-design .hc-master-control .hc-master-auto input[type="checkbox"]:focus-visible { outline: 2px solid var(--hc-focus); outline-offset: 2px; }
-#cyanview-design .hc-master-review .hc-master-review-line { margin: 0 0 10px; font-size: 12.5px; line-height: 1.55; color: var(--hc-text); }
-#cyanview-design .hc-master-review .hc-master-review-line:last-child { margin-bottom: 0; color: var(--hc-secondary); }
-/* In a narrow window the label is the two words, and the hover text still says the rest, so the header stays on one line. */
-@media (max-width: 1400px) { #cyanview-design .hc-master-control .hc-master-auto-rest { display: none; } }
+/* Hubble's tag, placed at the end of the name's cell. */
+#cyanview-design .hc-master-mark { position: absolute; top: 50%; right: 8px; translate: 0 -50%; }
+#cyanview-design .hc-master-review .hc-master-review-line { margin: 0 0 10px; font-size: 12.5px; line-height: 1.55; color: var(--hubble-text); }
+#cyanview-design .hc-master-review .hc-master-review-line:last-child { margin-bottom: 0; color: var(--hubble-text-secondary); }
+
 
 /* Devices that aren't here yet, Use as on a found device, and the question about cameras a controller already holds. */
-#cyanview-design .hc-grid[data-device-sheet] .hc-blank-status { color: var(--hc-secondary); }
-#cyanview-design .hc-grid[data-device-sheet] tr.hc-device-blank-row td { color: var(--hc-secondary); }
-#cyanview-design .hc-grid[data-device-sheet] tr.hc-device-blank-row .hc-device-name { color: var(--hc-text); }
-#cyanview-design .hc-grid[data-device-sheet] .hc-add-found + .hc-native-select + .hc-dropdown, #cyanview-design .hc-grid[data-device-sheet] .hc-add-found + .hc-use-as { margin-left: 8px; vertical-align: top; }
-#cyanview-design .hc-grid[data-device-sheet] td > .hc-use-as + .hc-dropdown { min-width: 120px; height: 23px; min-height: 0; padding-top: 0; padding-bottom: 0; font-size: 11.5px; justify-content: space-between; }
+#cyanview-design .hc-grid[data-device-sheet] .hc-blank-status { color: var(--hubble-text-secondary); }
+#cyanview-design .hc-grid[data-device-sheet] tr.hc-device-blank-row td { color: var(--hubble-text-secondary); }
+#cyanview-design .hc-grid[data-device-sheet] tr.hc-device-blank-row .hc-device-name { color: var(--hubble-text); }
+#cyanview-design .hc-grid[data-device-sheet] .hc-add-found + .hc-use-as { margin-left: 8px; vertical-align: top; }
 #cyanview-design .hc-modal.hc-takeover-review { width: min(600px, 100%); }
-#cyanview-design .hc-takeover-cameras { display: grid; border: 1px solid var(--hc-line); border-radius: 8px; overflow: hidden; }
-#cyanview-design .hc-takeover-cameras > div { display: grid; grid-template-columns: 34px 1fr 170px 110px; gap: 12px; align-items: center; min-height: 36px; padding: 0 12px; font-size: 12.5px; color: var(--hc-text); }
-#cyanview-design .hc-takeover-cameras > div + div { border-top: 1px solid var(--hc-line); }
-#cyanview-design .hc-takeover-cameras b { color: var(--hc-strong); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#cyanview-design .hc-takeover-cameras span { color: var(--hc-secondary); }
-#cyanview-design .hc-takeover-note { margin: 14px 2px 2px; color: var(--hc-secondary); font-size: 12px; line-height: 1.7; }
-#cyanview-design .hc-takeover-note b { color: var(--hc-text); font-weight: 600; }
+#cyanview-design .hc-takeover-cameras { display: grid; border: 1px solid var(--hubble-line-strong); border-radius: 8px; overflow: hidden; }
+#cyanview-design .hc-takeover-cameras > div { display: grid; grid-template-columns: 34px 1fr 170px 110px; gap: 12px; align-items: center; min-height: 36px; padding: 0 12px; font-size: 12.5px; color: var(--hubble-text); }
+#cyanview-design .hc-takeover-cameras > div + div { border-top: 1px solid var(--hubble-line-strong); }
+#cyanview-design .hc-takeover-cameras b { color: var(--hubble-text-strong); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#cyanview-design .hc-takeover-cameras span { color: var(--hubble-text-secondary); }
+#cyanview-design .hc-takeover-note { margin: 14px 2px 2px; color: var(--hubble-text-secondary); font-size: 12px; line-height: 1.7; }
+#cyanview-design .hc-takeover-note b { color: var(--hubble-text); font-weight: 600; }
 #cyanview-design .hc-takeover-cameras.hc-rio-renumbers > div { grid-template-columns: 70px 1fr 250px; }
-#cyanview-design .hc-grid[data-device-sheet] tr.hc-device-add .hc-blank-add + .hc-dropdown { margin-left: 14px; min-width: 132px; height: 23px; min-height: 0; padding-top: 0; padding-bottom: 0; font-size: 11.5px; justify-content: space-between; vertical-align: middle; }
-#cyanview-design .hc-grid[data-camera-device] th > .hc-controller-heading.hc-not-here { color: var(--hc-secondary); font-style: italic; }
+#cyanview-design .hc-grid[data-camera-device] th > .hc-controller-heading.hc-not-here { color: var(--hubble-text-secondary); font-style: italic; }
 
 /* Source type: a switch between RIO and RCP in the cell, in the look of Camera Enabled's. */
 #cyanview-design .hc-grid[data-camera-device] td[data-column="sourceType"] { padding: 0 6px; }
@@ -603,103 +349,75 @@ body:has(#cyanview-design .hc-veil:not([hidden])) .hubble-column-resize-handles 
 /* Projects (0.5.0): the picker in the header, ahead of the Master RCP, and the Projects tab. */
 #cyanview-design .hc-module-header:has(.hc-project-control) .hc-module-title { margin-right: 10px; }
 #cyanview-design .hc-project-control { margin-right: 4px; }
-#cyanview-design .hc-project-control .hc-dropdown { min-width: 118px; max-width: 190px; justify-content: space-between; }
-#cyanview-design .hc-project-control .hc-dropdown .hc-dropdown-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#cyanview-design .hc-dropdown-separator { height: 1px; margin: 6px 3px; background: var(--hc-line); }
-#cyanview-design .hc-dropdown-note { margin-left: 10px; color: var(--hc-secondary); font-size: 11px; }
+#cyanview-design [data-hubble-own] .hc-dropdown-separator { height: 1px; margin: 6px 3px; background: var(--hubble-line-strong); }
+#cyanview-design [data-hubble-own] .hc-dropdown-note { margin-left: 10px; color: var(--hubble-text-secondary); font-size: 11px; }
 #cyanview-design .hc-projects-intro { margin-bottom: 16px; }
 #cyanview-design .hc-projects-table td, #cyanview-design .hc-projects-table th { height: var(--hc-row); }
-#cyanview-design .hc-projects-table td.hc-project-plain { padding: 0 10px; color: var(--hc-text); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#cyanview-design .hc-projects-table td.hc-project-quiet { color: var(--hc-secondary); }
+#cyanview-design .hc-projects-table td.hc-project-plain { padding: 0 10px; color: var(--hubble-text); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#cyanview-design .hc-projects-table td.hc-project-quiet { color: var(--hubble-text-secondary); }
 #cyanview-design .hc-projects-table .hc-project-tools { display: flex; align-items: center; gap: 4px; padding: 0 6px; }
-#cyanview-design .hc-project-open-button:where(.own-buttons *, :not([data-hubble-button])) { height: 24px; padding: 0 10px; border: 1px solid var(--hc-line); border-radius: 6px; background: transparent; color: var(--hc-text); font: inherit; font-size: 11.5px; cursor: pointer; }
-#cyanview-design .hc-project-open-button:hover:not(:disabled):where(.own-buttons *, :not([data-hubble-button])) { background: var(--hc-hover); }
-#cyanview-design .hc-project-open-button:disabled, #cyanview-design .hc-project-tool:disabled { opacity: .45; cursor: default; }
-#cyanview-design .hc-project-open-now { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; color: var(--hc-green); font-size: 12px; }
-#cyanview-design .hc-project-open-now i { width: 7px; height: 7px; border-radius: 50%; background: var(--hc-green); }
-#cyanview-design .hc-project-tool:where(.own-buttons *, :not([data-hubble-button])), #cyanview-design span.hc-project-tool { display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--hc-secondary); flex: none; }
-#cyanview-design button.hc-project-tool { cursor: pointer; }
-#cyanview-design button.hc-project-tool:hover:not(:disabled):where(.own-buttons *, :not([data-hubble-button])) { background: var(--hc-hover); color: var(--hc-text); }
-#cyanview-design button.hc-project-delete:hover:not(:disabled) { color: var(--hc-red, #ff7b72); }
-#cyanview-design .hc-project-open-button:focus-visible, #cyanview-design button.hc-project-tool:focus-visible { outline: 2px solid var(--hc-focus); outline-offset: 1px; }
-#cyanview-design tr.hc-project-open td { background: color-mix(in srgb, var(--hc-green) 7%, transparent); }
+
+#cyanview-design .hc-project-open-now { margin: 0 10px; }
+#cyanview-design span.hc-project-tool { display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--hubble-text-secondary); flex: none; }
+
+#cyanview-design tr.hc-project-open td { background: color-mix(in srgb, var(--hubble-healthy) 7%, transparent); }
 #cyanview-design .hc-project-form { display: grid; gap: 16px; padding: 4px 0; }
-#cyanview-design .hc-project-field { display: grid; gap: 6px; font-size: 11.5px; color: var(--hc-secondary); }
-#cyanview-design .hc-project-form .hc-input { height: 34px; font-size: 13px; color: var(--hc-strong); }
+#cyanview-design .hc-project-field { display: grid; gap: 6px; font-size: 11.5px; color: var(--hubble-text-secondary); }
 #cyanview-design .hc-project-choices { display: grid; gap: 2px; }
 #cyanview-design .hc-project-choice { display: grid; grid-template-columns: 18px 1fr; gap: 10px; align-items: start; padding: 8px 10px; border-radius: 7px; cursor: pointer; }
-#cyanview-design .hc-project-choice:has(input:checked) { background: var(--hc-hover); }
-#cyanview-design .hc-project-choice input { appearance: none; width: 14px; height: 14px; margin: 2px 0 0; border: 1.5px solid var(--hc-faint); border-radius: 50%; box-sizing: border-box; background: transparent; cursor: pointer; }
-#cyanview-design .hc-project-choice input:checked { border-color: var(--hc-strong); background: radial-gradient(circle, var(--hc-strong) 0 3.5px, transparent 4px); }
-#cyanview-design .hc-project-choice input:focus-visible { outline: 2px solid var(--hc-focus); outline-offset: 2px; }
-#cyanview-design .hc-project-choice b { display: block; color: var(--hc-strong); font-size: 13px; font-weight: 500; }
-#cyanview-design .hc-project-choice span span { color: var(--hc-secondary); font-size: 11.5px; }
-#cyanview-design .hc-project-note { margin: 0; color: var(--hc-secondary); font-size: 11.5px; }
+#cyanview-design .hc-project-choice:has(input:checked) { background: var(--hubble-hover); }
+#cyanview-design .hc-project-choice input[data-hubble-own] { appearance: none; width: 14px; height: 14px; margin: 2px 0 0; border: 1.5px solid var(--hubble-text-disabled); border-radius: 50%; box-sizing: border-box; background: transparent; cursor: pointer; }
+#cyanview-design .hc-project-choice input[data-hubble-own]:checked { border-color: var(--hubble-text-strong); background: radial-gradient(circle, var(--hubble-text-strong) 0 3.5px, transparent 4px); }
+#cyanview-design .hc-project-choice input[data-hubble-own]:focus-visible { outline: 2px solid var(--hubble-focus); outline-offset: 2px; }
+#cyanview-design .hc-project-choice b { display: block; color: var(--hubble-text-strong); font-size: 13px; font-weight: 500; }
+#cyanview-design .hc-project-choice span span { color: var(--hubble-text-secondary); font-size: 11.5px; }
+#cyanview-design .hc-project-note { margin: 0; color: var(--hubble-text-secondary); font-size: 11.5px; }
 /* Clear on a controller: what to clear, then what happens to each kind of camera on it (Dec 3, 2026). */
 #cyanview-design .hc-modal.hc-device-clear { width: min(620px, 100%); }
-#cyanview-design .hc-device-clear-what { display: grid; gap: 6px; margin-bottom: 14px; color: var(--hc-secondary); font-size: 11.5px; }
-#cyanview-design .hc-device-clear .hc-project-choice > span > span { display: block; margin-top: 3px; color: var(--hc-secondary); font-size: 12px; line-height: 1.55; }
+#cyanview-design .hc-device-clear-what { display: grid; gap: 6px; margin-bottom: 14px; color: var(--hubble-text-secondary); font-size: 11.5px; }
+#cyanview-design .hc-device-clear .hc-project-choice > span > span { display: block; margin-top: 3px; color: var(--hubble-text-secondary); font-size: 12px; line-height: 1.55; }
 #cyanview-design .hc-device-clear .hc-project-choice:has(input:disabled) { cursor: default; opacity: .55; }
-#cyanview-design .hc-device-clear .hc-project-choice input:disabled { cursor: default; }
-#cyanview-design .hc-device-clear-list { display: grid; margin-top: 4px; overflow: hidden; border: 1px solid var(--hc-line); border-radius: 8px; }
-#cyanview-design .hc-device-clear-list > div { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; min-height: 34px; padding: 0 12px; color: var(--hc-text); font-size: 12.5px; }
-#cyanview-design .hc-device-clear-list > div + div { border-top: 1px solid var(--hc-line); }
-#cyanview-design .hc-device-clear-list b { color: var(--hc-strong); font-weight: 500; }
-#cyanview-design .hc-device-clear-go { color: var(--hc-red); font-size: 12px; }
-#cyanview-design .hc-device-clear-stay { color: var(--hc-green); font-size: 12px; }
-#cyanview-design .hc-device-clear-note { margin: 12px 2px 0; color: var(--hc-secondary); font-size: 12px; line-height: 1.6; }
+#cyanview-design .hc-device-clear .hc-project-choice input[data-hubble-own]:disabled { cursor: default; }
+#cyanview-design .hc-device-clear-list { display: grid; margin-top: 4px; overflow: hidden; border: 1px solid var(--hubble-line-strong); border-radius: 8px; }
+/* Hubble's dialog is 380px wide, so each kind of camera is two lines, what it is over what happens to it: the words
+   change with the choice and nothing in the dialog moves. */
+#cyanview-design .hc-device-clear-list > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; align-content: center; min-height: 34px; padding: 7px 12px; color: var(--hubble-text); font-size: 12.5px; }
+#cyanview-design .hc-device-clear-list > div + div { border-top: 1px solid var(--hubble-line-strong); }
+#cyanview-design .hc-device-clear-list b { color: var(--hubble-text-strong); font-weight: 500; }
+#cyanview-design .hc-device-clear-go { color: var(--hubble-failure); font-size: 12px; }
+#cyanview-design .hc-device-clear-stay { color: var(--hubble-healthy); font-size: 12px; }
+#cyanview-design .hc-device-clear-note { margin: 12px 2px 0; color: var(--hubble-text-secondary); font-size: 12px; line-height: 1.6; }
 #cyanview-design .hc-device-clear-note + .hc-device-clear-note { margin-top: 4px; }
-/* The count on the button changes with the choice; its width doesn't, so Cancel beside it never moves. */
-#cyanview-design .hc-device-clear [data-clear-device-confirm] { min-width: 148px; font-variant-numeric: tabular-nums; }
-/* In a narrow window the header has no room for another list, so the picker sits under the title, where the page's
-   subtitle was, and the header stays on one line as it did before projects. */
-@media (max-width: 1400px) {
-  #cyanview-design .hc-module-header { position: relative; }
-  #cyanview-design .hc-module-header:has(.hc-project-control:not([hidden])) .hc-module-title p { visibility: hidden; height: 20px; margin-top: 3px; }
-  #cyanview-design .hc-project-control { position: absolute; left: 12px; top: 45px; margin: 0; }
-  #cyanview-design .hc-project-control > .hc-muted { display: none; }
-  #cyanview-design .hc-project-control .hc-dropdown { min-width: 0; max-width: 136px; height: 22px; min-height: 0; padding: 0 6px; gap: 4px; border-color: transparent; background: transparent; font-size: 11.5px; color: var(--hc-text); }
-  #cyanview-design .hc-project-control .hc-dropdown:hover, #cyanview-design .hc-project-control .hc-dropdown[aria-expanded="true"] { border-color: var(--hc-line); background: var(--hc-hover); }
 }
 
 /* A device that isn't here yet, for the camera it serves (0.5.4, ui-prep-assign.js). */
 /* A list opened inside a dialog opens over it: the veil is 1400. */
-#cyanview-design .hc-dropdown-menu { z-index: 1500; }
+#cyanview-design .hc-dropdown-menu[data-hubble-own] { z-index: 1500; }
 #cyanview-design .hc-modal.hc-blank-add-modal { width: min(600px, 100%); }
-#cyanview-design .hc-blank-add-modal .hc-modal-body { max-height: none; overflow: visible; }
 #cyanview-design .hc-blank-add-modal .hc-project-form { gap: 12px; }
 #cyanview-design .hc-blank-add-modal .hc-project-field { min-width: 0; }
-#cyanview-design .hc-blank-add-modal .hc-input { width: 100%; min-width: 0; box-sizing: border-box; }
-#cyanview-design .hc-blank-add-modal .hc-input[readonly] { color: var(--hc-text); background: transparent; }
-#cyanview-design .hc-blank-add-modal .hc-input.hc-input-bad { border-color: color-mix(in srgb, var(--hc-red) 70%, transparent); }
-#cyanview-design .hc-blank-add-modal .hc-dropdown { width: 100%; height: 34px; font-size: 13px; color: var(--hc-strong); }
+#cyanview-design .hc-blank-add-modal [data-hubble-field] { width: 100%; min-width: 0; }
 #cyanview-design .hc-blank-add-row { display: grid; grid-template-columns: 112px 1fr 1fr; gap: 12px; }
 /* Each field's message has one line of its own, so a message never moves the fields below it. */
-#cyanview-design .hc-field-line { display: block; height: 15px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; line-height: 15px; color: var(--hc-secondary); }
-#cyanview-design .hc-field-line[data-tone="warn"] { color: var(--hc-amber); }
-#cyanview-design .hc-field-line[data-tone="bad"] { color: var(--hc-red); }
+#cyanview-design .hc-field-line { display: block; height: 15px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; line-height: 15px; color: var(--hubble-text-secondary); }
+#cyanview-design .hc-field-line[data-tone="warn"] { color: var(--hubble-warning); }
+#cyanview-design .hc-field-line[data-tone="bad"] { color: var(--hubble-failure); }
 #cyanview-design .hc-blank-add-note { margin-top: 14px; line-height: 1.6; min-height: 37px; }
 #cyanview-design .hc-box-combo { position: relative; }
-#cyanview-design .hc-box-combo .hc-input { padding-right: 34px; }
-#cyanview-design .hc-box-combo-open { position: absolute; right: 1px; top: 1px; bottom: 1px; width: 32px; display: grid; place-items: center; border: 0; border-radius: 0 6px 6px 0; background: transparent; color: var(--hc-secondary); cursor: pointer; }
-#cyanview-design .hc-box-combo-open:disabled { opacity: .45; cursor: default; }
+#cyanview-design .hc-box-combo-open { position: absolute; right: 4px; top: 50%; translate: 0 -50%; }
 #cyanview-design .hc-grid[data-device-sheet] .hc-camera-cell { display: flex; align-items: center; gap: 2px; height: 100%; min-width: 0; }
 #cyanview-design .hc-grid[data-device-sheet] .hc-camera-cell .hc-dropdown.hc-camera-pick { flex: 1 1 auto; min-width: 0; height: 100%; min-height: 0; padding: 0 8px 0 0; gap: 6px; justify-content: space-between; font-size: inherit; cursor: pointer; }
 #cyanview-design .hc-grid[data-device-sheet] .hc-camera-cell .hc-dropdown.hc-camera-pick .hc-dropdown-value { white-space: nowrap; }
 #cyanview-design .hc-grid[data-device-sheet] .hc-camera-cell .hc-clear-cameras { flex: none; margin-left: 0; }
-#cyanview-design .hc-grid[data-device-sheet] td.hc-camera-pick-open { outline: 2px solid var(--hc-focus); outline-offset: -2px; }
-#cyanview-design .hc-grid[data-device-sheet] input[data-blank-expect] { color: var(--hc-secondary); -webkit-text-fill-color: var(--hc-secondary); }
-#cyanview-design .hc-grid[data-camera-device] button.hc-choice-cell[data-later]::after { content: attr(data-later); margin-left: 6px; color: var(--hc-secondary); font-size: 11px; white-space: nowrap; }
+#cyanview-design .hc-grid[data-device-sheet] td.hc-camera-pick-open { outline: 2px solid var(--hubble-focus); outline-offset: -2px; }
+#cyanview-design .hc-grid[data-device-sheet] input[data-blank-expect] { color: var(--hubble-text-secondary); -webkit-text-fill-color: var(--hubble-text-secondary); }
+#cyanview-design .hc-grid[data-camera-device] button.hc-choice-cell[data-later]::after { content: attr(data-later); margin-left: 6px; color: var(--hubble-text-secondary); font-size: 11px; white-space: nowrap; }
 
 /* Zoom out and in on a sheet: − 100% + at the end of its toolbar (ui-sheet-zoom.js). */
-#cyanview-design .hc-sheet-zoom { display: inline-flex; flex: 0 0 auto; align-items: center; height: 26px; border: 1px solid var(--hc-line); border-radius: 6px; overflow: hidden; }
-#cyanview-design .hc-sheet-zoom button { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 24px; padding: 0 6px; border: 0; border-radius: 0; background: transparent; color: var(--hc-secondary); font-size: 11px; cursor: pointer; }
-#cyanview-design .hc-sheet-zoom button:hover:not(:disabled) { background: var(--hc-hover); color: var(--hc-strong); }
-#cyanview-design .hc-sheet-zoom button:disabled { opacity: .4; cursor: default; }
-#cyanview-design .hc-sheet-zoom button:focus-visible { outline: 2px solid var(--hc-focus); outline-offset: -2px; }
-#cyanview-design .hc-sheet-zoom .hc-sheet-zoom-value { min-width: 44px; border-inline: 1px solid var(--hc-line); font-variant-numeric: tabular-nums; }
+#cyanview-design .hc-sheet-zoom { flex: 0 0 auto; }
+#cyanview-design .hc-sheet-zoom .hc-sheet-zoom-value { min-width: 44px; }
 #cyanview-design .hc-sheet-zoom .hc-icon { width: 13px; height: 13px; }
 
 /* The box a camera's Source is, beside the device's name: Rio C6 (54-19) (ui-device-swap.js). */
-#cyanview-design .hc-grid[data-camera-device] :is(button.hc-choice-cell, .hc-route-text)[data-serial]::after { content: " (" attr(data-serial) ")"; color: var(--hc-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#cyanview-design .hc-grid[data-camera-device] :is(button.hc-choice-cell, .hc-route-text)[data-serial]::after { content: " (" attr(data-serial) ")"; color: var(--hubble-text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 #cyanview-design .hc-grid[data-camera-device] button.hc-choice-cell[data-serial][data-later]::after { content: " (" attr(data-serial) ")  " attr(data-later); }

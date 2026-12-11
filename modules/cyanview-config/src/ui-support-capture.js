@@ -51,17 +51,17 @@
       const button = captureSection.querySelector('[data-action="' + role + '"]');
       if (!button) return;
       const working = !!capture.busy && role === 'capture-' + capture.busy && !!verbs[capture.busy];
-      setButtonBusy(button, working ? verbs[capture.busy] : '');
+      setButtonBusy(button, working);
       const off = !working && !on;
       if (button.disabled !== off) button.disabled = off;
-      if (off && why) { if (button.title !== why) button.title = why; } else if (button.hasAttribute('title')) button.removeAttribute('title');
+      setTip(button, off ? why : '');
     };
     // Why this unit can't record, in the words its row uses: Offline, Not checked yet, Needs firmware 26.11.1rc4 or later.
     const noUnit = !d ? 'Choose a unit first' : !usable ? name + ': ' + captureUnitText(d).toLowerCase() : '';
     // What to record, Stop at and where to write are Hubble's controls. Their slots say why they are off.
     const lockedWhy = noUnit || (running ? 'A capture is running on ' + name : ready ? 'Download or delete the capture on ' + name + ' first' : '');
     for (const slot of captureSection.querySelectorAll('[data-slot="capture-what"], [data-slot="capture-size"], [data-slot="capture-where"]')) {
-      if (lockedWhy) { if (slot.title !== lockedWhy) slot.title = lockedWhy; } else if (slot.hasAttribute('title')) slot.removeAttribute('title');
+      setTip(slot, lockedWhy);
     }
     set('capture-start', usable && !running && !ready, noUnit || (running ? 'A capture is already running on ' + name : 'Download or delete the capture on ' + name + ' first'));
     set('capture-stop', usable && phase === 'running', noUnit || 'No capture is running');
@@ -113,13 +113,12 @@
   async function captureCommand(kind, run, done) {
     if (capture.busy) return;
     capture.busy = kind; renderCapture();
-    try { await run(); if (done) await hubbleOrPageToast(done); }
-    catch (error) { await hubbleOrPageToast(error?.message || 'The unit refused it', 'failure'); }
+    try { await run(); if (done) await captureToast(done); }
+    catch (error) { await captureToast(error?.message || 'The unit refused it', 'failure'); }
     finally { capture.busy = ''; await captureRead(); }
   }
-  async function hubbleOrPageToast(message, kind = 'success', detail = '') {
-    if (hubbleControlsAvailable()) { try { await hubbleToast({ kind, title: message, ...(detail ? { message: detail } : {}) }); return; } catch { /* The page's own below. */ } }
-    toast(detail ? message + ': ' + detail : message);
+  async function captureToast(message, kind = 'success', detail = '') {
+    await hubbleToast({ kind, title: message, ...(detail ? { message: detail } : {}) });
   }
   async function captureStart() {
     const d = captureDevice(capture.unit);
@@ -145,30 +144,30 @@
     await captureCommand('download', async () => {
       const answer = await moduleBridge.captureDownload(d.id);
       capture.saved = answer?.saved ?? null;
-      if (capture.saved) await hubbleOrPageToast('Capture saved', 'success', capture.saved.name + ' is in Downloads › Cyanview captures');
+      if (capture.saved) await captureToast('Capture saved', 'success', capture.saved.name + ' is in Downloads › Cyanview captures');
     });
   }
   function initializeSupportCaptureTab() {
     const nav = root.querySelector('.hc-tabs'), main = root.querySelector('.hc-main');
     if (!nav || !main || captureSection || !moduleBridge || typeof moduleBridge.captureProbe !== 'function') return;
-    captureTabButton = document.createElement('button');
-    captureTabButton.className = 'hc-tab'; captureTabButton.setAttribute('role', 'tab'); captureTabButton.id = 'hc-tab-capture'; captureTabButton.setAttribute('aria-controls', 'hc-capture'); captureTabButton.setAttribute('aria-selected', 'false'); captureTabButton.dataset.tab = 'capture';
+    captureTabButton = pageTab('capture', 'Support capture', 'hc-capture');
     captureTabButton.textContent = 'Support capture';
     const after = nav.querySelector('[data-tab="firmware"]');
     if (after) after.after(captureTabButton); else nav.append(captureTabButton);
     captureSection = document.createElement('section');
     captureSection.id = 'hc-capture'; captureSection.className = 'hc-panel cv-tab'; captureSection.setAttribute('role', 'tabpanel'); captureSection.setAttribute('aria-labelledby', 'hc-tab-capture'); captureSection.hidden = true;
-    captureSection.innerHTML = '<div class="cv-strip hc-toolbar" role="toolbar" aria-label="Support capture controls">' +
-      '<div class="cv-group"><span class="cv-count-label">Unit</span><select class="cv-select" data-role="capture-unit" aria-label="Unit"></select></div><span class="cv-divider"></span>' +
-      '<div class="cv-group"><button type="button" class="cv-main" data-action="capture-start" disabled>' + icon('circle') + 'Start capture</button><button type="button" class="cv-quiet" data-action="capture-stop" disabled>' + icon('square') + 'Stop capture</button></div><span class="cv-divider"></span>' +
-      '<div class="cv-group"><button type="button" class="cv-quiet" data-action="capture-download" disabled>' + icon('download') + 'Download to this Mac</button><button type="button" class="cv-quiet" data-action="capture-reveal" disabled>' + icon('folder') + 'Show in Finder</button><button type="button" class="cv-quiet" data-action="capture-delete" disabled>' + icon('trash-2') + 'Delete capture</button></div></div>' +
+    captureSection.innerHTML = '<div class="cv-strip hc-toolbar" data-hubble-strip="toolbar" role="toolbar" aria-label="Support capture tools">' +
+      '<div data-hubble-group><span data-hubble-label>Unit</span><select data-hubble-field data-hubble-key="capture-unit" data-role="capture-unit" aria-label="Unit"></select></div><span data-hubble-divider></span>' +
+      '<div data-hubble-group><button type="button" data-hubble-button="main" data-hubble-key="capture-start" data-busy-verb="Starting" data-action="capture-start" disabled>' + icon('circle') + 'Start capture</button><button type="button" data-hubble-button="quiet" data-hubble-key="capture-stop" data-busy-verb="Stopping" data-action="capture-stop" disabled>' + icon('square') + 'Stop capture</button></div><span data-hubble-divider></span>' +
+      '<div data-hubble-group><button type="button" data-hubble-button="quiet" data-hubble-key="capture-download" data-busy-verb="Downloading" data-action="capture-download" disabled>' + icon('download') + 'Download to this Mac</button><button type="button" data-hubble-button="quiet" data-hubble-key="capture-reveal" data-action="capture-reveal" disabled>' + icon('folder') + 'Show in Finder</button></div>' +
+      '<span data-hubble-spacer></span><div data-hubble-group><button type="button" data-hubble-button="danger" data-hubble-key="capture-delete" data-busy-verb="Deleting" data-action="capture-delete" disabled>' + icon('trash-2') + 'Delete capture</button></div></div>' +
       '<div class="cv-work cv-padded"><div class="hc-controller cv-capture-sheet"><div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid cv-grid cv-capture-grid" data-camera-device="__capture__" data-cv-sheet aria-label="Units"><colgroup><col style="width:200px"><col style="width:100px"><col style="width:180px"><col style="width:160px"><col></colgroup>' +
       '<thead><tr><th scope="col">Unit</th><th scope="col">Type</th><th scope="col">Address</th><th scope="col">Status</th><th scope="col">Capture</th></tr></thead><tbody data-role="capture-units"></tbody></table></div></div></div>' +
       '<section class="cv-capture-form" aria-labelledby="hc-capture-heading"><h2 id="hc-capture-heading" data-role="capture-heading">Choose a unit</h2>' +
       '<div class="cv-capture-fields">' +
       '<div class="cv-field"><span class="cv-control-slot" data-slot="capture-what"></span><span class="cv-field-line" data-role="capture-what-line"></span></div>' +
-      '<label class="cv-field"><span class="cv-field-label">Device or filter</span><input class="cv-box" data-role="capture-target" disabled><span class="cv-field-line"></span></label>' +
-      '<div class="cv-field"><span class="cv-control-slot" data-slot="capture-size"></span><span class="cv-inline"><input class="cv-box cv-box-short" data-role="capture-minutes" inputmode="numeric" placeholder="No limit" aria-label="Stop after minutes"> minutes at most</span></div>' +
+      '<label class="cv-field"><span class="cv-field-label">Device or filter</span><input class="cv-box" data-hubble-field data-hubble-key="capture-target" data-role="capture-target" disabled><span class="cv-field-line"></span></label>' +
+      '<div class="cv-field"><span class="cv-control-slot" data-slot="capture-size"></span><span class="cv-inline"><input class="cv-box cv-box-short" data-hubble-field data-hubble-key="capture-minutes" data-role="capture-minutes" inputmode="numeric" placeholder="No limit" aria-label="Stop after minutes"> minutes at most</span></div>' +
       '<div class="cv-field"><span class="cv-control-slot" data-slot="capture-where"></span><span class="cv-field-line" data-role="capture-usb-line"></span></div></div>' +
       '<div class="cv-capture-progress"><span class="cv-control-slot cv-capture-meter" data-slot="capture-meter"></span><span class="cv-capture-status" data-role="capture-status" role="status"></span></div>' +
       '<div class="cv-capture-file"><span class="cv-field-label">File</span><span class="cv-capture-file-value" data-role="capture-file"></span>' +
@@ -205,14 +204,12 @@
     });
     const locked = () => ['running', 'stopping', 'ready'].includes(capture.status?.phase ?? '') || !captureCan(capture.unit);
     void segmentedControl(captureSection.querySelector('[data-slot="capture-what"]'), 'What to record', () => ({ value: capture.filter, disabled: locked(), options: [{ value: 'all', label: 'All traffic' }, { value: 'easy', label: 'One device' }, { value: 'advanced', label: 'Advanced filter' }] }), value => { capture.filter = value; renderCapture(); }, 'stacked').then(mounted => { captureMounts.what = mounted; });
-    void mountHubbleControl('stepper', { root: captureSection.querySelector('[data-slot="capture-size"]'), label: 'Stop at', getState: () => ({ value: capture.maxMb, min: 5, max: 3500, step: 5, unit: 'MB', disabled: locked() }), onValueChange: value => { capture.maxMb = value; } }).then(mounted => {
+    void hubbleStepper({ root: captureSection.querySelector('[data-slot="capture-size"]'), label: 'Stop at', getState: () => ({ value: capture.maxMb, min: 5, max: 3500, step: 5, unit: 'MB', disabled: locked() }), onValueChange: value => { capture.maxMb = value; } }).then(mounted => {
       captureMounts.size = mounted;
-      if (!mounted) { const slot = captureSection.querySelector('[data-slot="capture-size"]'); slot.innerHTML = '<span class="cv-inline">Stop at <input class="cv-box cv-box-short" data-role="capture-mb" inputmode="numeric" value="' + capture.maxMb + '" aria-label="Stop at MB"> MB</span>'; slot.addEventListener('change', event => { const value = Math.round(Number(event.target.value)); capture.maxMb = Number.isFinite(value) ? Math.min(3500, Math.max(5, value)) : 50; event.target.value = String(capture.maxMb); }); }
     });
     void segmentedControl(captureSection.querySelector('[data-slot="capture-where"]'), 'Write the capture to', () => ({ value: capture.storage, disabled: locked(), options: [{ value: 'memory', label: 'Unit’s memory' }, { value: 'usb', label: 'USB drive' }] }), value => { capture.storage = value; renderCapture(); }, 'stacked').then(mounted => { captureMounts.where = mounted; });
-    void mountHubbleControl('meter', { root: captureSection.querySelector('[data-slot="capture-meter"]'), label: 'Captured', getState: () => { const status = capture.status; return { value: status ? Math.round((status.phase === 'ready' ? (status.archive?.size ?? status.bytes) : status.bytes) / 1e5) / 10 : 0, min: 0, max: Math.max(5, status?.maxBytes ? status.maxBytes / 1e6 : capture.maxMb), unit: ' MB' }; } }).then(mounted => {
+    void hubbleMeter({ root: captureSection.querySelector('[data-slot="capture-meter"]'), label: 'Captured', getState: () => { const status = capture.status; return { value: status ? Math.round((status.phase === 'ready' ? (status.archive?.size ?? status.bytes) : status.bytes) / 1e5) / 10 : 0, min: 0, max: Math.max(5, status?.maxBytes ? status.maxBytes / 1e6 : capture.maxMb), unit: ' MB' }; } }).then(mounted => {
       captureMounts.meter = mounted;
-      if (!mounted) captureSection.querySelector('[data-slot="capture-meter"]').innerHTML = '<span class="cv-field-label">Captured</span>';
     });
     renderCapture();
   }

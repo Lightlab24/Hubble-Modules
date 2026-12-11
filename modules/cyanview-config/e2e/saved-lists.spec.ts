@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
-import { press } from './guide-controls.js';
+import { oneMoreCamera } from './guide-controls.js';
 
 const ui = (page: Page) => page.frameLocator('iframe');
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
@@ -74,7 +74,7 @@ test('Camera logins fill a new camera and a model change, in plain text, and the
 
   // A new row starts with no model (0.6.12). Venice-IP brings its login.
   const rows = setup(f).locator('tbody tr[data-id]'), before = await rows.count();
-  await press(setup(f).locator('[data-count-step="1"]'));
+  await oneMoreCamera(setup(f));
   await expect(rows).toHaveCount(before + 1);
   await choose(f, rows.last(), 'model', 'Venice-IP');
   await expect(cell(rows.last(), 'name').locator('input')).toHaveValue(/Venice-IP/);
@@ -123,8 +123,8 @@ test('Camera logins fill a new camera and a model change, in plain text, and the
   await gridOf(again).press('Enter');
   await f.locator('input:focus').fill('10.20.20.9');
   await f.locator('input:focus').press('Enter');
-  const panel = f.locator('[data-role="pending-sends"]');
-  if (await panel.isHidden()) await f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  const panel = f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
+  if (await panel.isHidden()) await f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await panel.locator('[data-action="send-all-pending"]').click();
   await expect(panel).toContainText('Nothing is waiting to send');
   await expect.poll(async () => Object.values((await fleet(request))[0]!.config.Camera).find(camera => camera.Name === name)?.Password).toBe('venice1');
@@ -140,18 +140,19 @@ test('every added device is saved by serial with no name, and Discover lists sav
   });
   await f.locator('[data-tab="devices"]').click();
   const open_ = f.getByRole('button', { name: /^Saved devices/ });
-  await expect(open_).toContainText('4');
+  await expect(open_).toHaveAttribute('data-hubble-count', '4');
   await open_.click();
   await expect(saved(f).locator('tbody tr')).toHaveCount(4);
   // A device is named for the job it is on, so the saved list goes by serial and keeps no name.
-  expect(await saved(f).locator('thead th').allInnerTexts()).toEqual(['Serial', 'Type', 'Address', '', '']);
+  expect(await saved(f).locator('thead th').allInnerTexts()).toEqual(['Serial', 'Type', 'Address', 'Check', 'Forget']);
   await expect(saved(f)).not.toContainText('Spare RIO');
   await expect(saved(f)).not.toContainText('Downstream RCP');
   for (const serial of [RIO, MASTER, LEAF]) {
     await expect(saved(f).locator('tr[data-saved-device="' + serial + '"]')).toContainText('In this sheet');
     await expect(saved(f).locator('tr[data-saved-device="' + serial + '"] [data-action="forget-saved-device"]')).toBeDisabled();
   }
-  await saved(f).getByRole('button', { name: 'Close' }).click();
+  // Hubble's popover closes on Escape, as on a press outside it or on its button.
+  await page.keyboard.press('Escape');
   await expect(saved(f)).toBeHidden();
   // Taken off the sheet, a device stays saved.
   await deviceRow(f, LEAF).getByRole('button', { name: /Remove/ }).click();
@@ -170,7 +171,7 @@ test('every added device is saved by serial with no name, and Discover lists sav
   // In the order they were saved. Spare RIO was saved first but didn't answer, so it stays in Saved devices
   // and isn't on the sheet (Nov 21, 2026).
   expect(order.slice(0, 2)).toEqual([RIO, LEAF]);
-  await expect(savedRow(f, LEAF).locator('.hc-found-tag')).toHaveText('Found');
+  await expect(savedRow(f, LEAF).locator('[data-hubble-tag]')).toHaveText('Found');
   await expect(savedRow(f, 'CY-RIO-1-99')).toHaveCount(0);
   await open_.click();
   await expect(saved(f).locator('tr[data-saved-device="CY-RIO-1-99"] [data-saved-check]')).toHaveText('Didn’t answer');
@@ -206,5 +207,5 @@ test('Saved devices says Checking the moment Discover is pressed, and the sheet 
   await expect(saved(f).locator('tr[data-saved-device="' + LEAF + '"] [data-saved-check]')).toHaveText('Checking…');
   await expect(savedRow(f, LEAF)).toHaveCount(0);
   await request.post('/__simulate', { data: { pauseState: false } });
-  await expect(savedRow(f, LEAF).locator('.hc-found-tag')).toHaveText('Found');
+  await expect(savedRow(f, LEAF).locator('[data-hubble-tag]')).toHaveText('Found');
 });

@@ -9,22 +9,12 @@
   function countedCameras(sheetId) {
     return sheetCameras(sheetId).filter(camera => !importedCamera(camera) && !camera.removeStaged && !camera.deleting);
   }
-  function cameraCountControl(sheetId) {
-    const count = countedCameras(sheetId).length;
-    const label = sheetId === cameraSetupSheet ? 'Number of cameras' : 'Number of cameras on ' + (device(sheetId)?.name ?? sheetId);
-    return '<span class="hc-count" data-camera-count="' + esc(sheetId) + '"><span class="hc-count-label" aria-hidden="true">Cameras</span><span class="hc-stepper">' +
-      '<button type="button" data-count-step="-1" aria-label="One camera fewer"' + (count ? '' : ' disabled') + '>' + icon('minus') + '</button>' +
-      '<input class="hc-mono" data-count-input inputmode="numeric" value="' + count + '" aria-label="' + esc(label) + '" autocomplete="off" spellcheck="false">' +
-      '<button type="button" data-count-step="1" aria-label="One camera more">' + icon('plus') + '</button></span></span>';
-  }
-  function paintCameraCounts() {
-    for (const control of root.querySelectorAll('[data-camera-count]')) {
-      const count = countedCameras(control.dataset.cameraCount).length, input = control.querySelector('[data-count-input]');
-      if (document.activeElement !== input && input.value !== String(count)) input.value = String(count);
-      control.querySelector('[data-count-step="-1"]').disabled = !count;
-      control.querySelector('[data-count-step="1"]').disabled = cameras.length >= cameraCountLimit;
-    }
-  }
+  // The count is Hubble's stepper, in a place its strip keeps for it.
+  function cameraCountControl(sheetId) { return controlSlot('camera-count', sheetId, 'hc-count'); }
+  controlMounts['camera-count'] = (root, sheetId) => hubbleStepper({ root, label: 'Cameras', layout: 'inline',
+    getState: () => ({ value: countedCameras(sheetId).length, min: 0, max: Math.max(countedCameras(sheetId).length, cameraCountLimit), step: 1 }),
+    onValueChange: value => setCameraCount(sheetId, value) });
+  function paintCameraCounts() { placeControls(); }
   function setCameraCount(sheetId, wanted) {
     const own = countedCameras(sheetId), target = Math.max(0, Math.round(wanted));
     if (!Number.isFinite(target) || target === own.length) { paintCameraCounts(); return; }
@@ -80,32 +70,3 @@
   }
   const renderCamerasBeforeCounts = renderCameras;
   renderCameras = function(...args) { const drawn = renderCamerasBeforeCounts(...args); paintCameraCounts(); return drawn; };
-
-  root.addEventListener('click', event => {
-    const step = event.target.closest('[data-count-step]');
-    if (!step || step.disabled) return;
-    const sheetId = step.closest('[data-camera-count]').dataset.cameraCount;
-    setCameraCount(sheetId, countedCameras(sheetId).length + Number(step.dataset.countStep));
-  });
-  root.addEventListener('keydown', event => {
-    const input = event.target;
-    if (!input.matches?.('[data-count-input]')) return;
-    const sheetId = input.closest('[data-camera-count]').dataset.cameraCount;
-    if (event.key === 'Enter') { event.preventDefault(); setCameraCount(sheetId, Number(input.value)); input.select(); }
-    else if (event.key === 'Escape') { event.preventDefault(); input.value = String(countedCameras(sheetId).length); input.blur(); }
-    else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-      event.preventDefault();
-      setCameraCount(sheetId, countedCameras(sheetId).length + (event.key === 'ArrowUp' ? 1 : -1));
-      input.value = String(countedCameras(sheetId).length);
-    }
-  });
-  root.addEventListener('change', event => {
-    const input = event.target;
-    if (!input.matches?.('[data-count-input]')) return;
-    const value = input.value.trim();
-    if (/^\d+$/.test(value)) setCameraCount(input.closest('[data-camera-count]').dataset.cameraCount, Number(value));
-    else paintCameraCounts();
-  });
-  root.addEventListener('focusout', event => {
-    if (event.target.matches?.('[data-count-input]')) queueMicrotask(paintCameraCounts);
-  });

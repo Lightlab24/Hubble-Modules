@@ -1,67 +1,40 @@
 /* Full-page iframe: fixed module chrome with scrolling inside the active tab. */
-:root {
-  color-scheme: light dark;
-  background: light-dark(#f7f7f7, var(--hubble-sheet, #111111));
-}
+:root { color-scheme: dark; background: var(--hubble-sheet); }
 
-html,
-body,
-#cyanview-design {
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  min-height: 0;
-}
+html, body, #cyanview-design { width: 100%; height: 100%; margin: 0; min-height: 0; }
 
 body { overflow: hidden; }
 
-#cyanview-design,
-#cyanview-design > .hc-window {
-  height: 100%;
-  min-height: 0;
-  background: var(--hc-window);
-}
+#cyanview-design, #cyanview-design > .hc-window { height: 100%; min-height: 0; background: var(--hubble-sheet); }
 
-#cyanview-design > .hc-window > .hc-main {
-  height: 100%;
-  min-height: 0;
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
-}
+#cyanview-design > .hc-window > .hc-main { height: 100%; min-height: 0; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
 
 #cyanview-design .hc-main > .hc-panel { min-height: 0; overflow: auto; overscroll-behavior: contain; }
 /* A part's own window has no tabs, so its part takes their row as well. */
 #cyanview-design.cv-part-window > .hc-window > .hc-main { grid-template-rows: auto minmax(0, 1fr) auto; }
-#cyanview-design .cv-part-gone { margin: 0; padding: 24px 20px; color: var(--hc-secondary); }
+#cyanview-design .cv-part-gone { margin: 0; padding: 24px 20px; color: var(--hubble-text-secondary); }
 #cyanview-design .hc-main > .hc-panel > * { flex-shrink: 0; }
 #cyanview-design .hc-global-foot { margin-top: 0; }
 
-#cyanview-design .hc-grid caption { padding: 20px; color: var(--hc-secondary); }
-#cyanview-design .hc-grid th .hc-sort-heading { display: flex; align-items: center; gap: 3px; padding: 0; width: 100%; border: 0; border-radius: 0; text-align: left; font: inherit; }
-#cyanview-design .hc-sort-heading > span { font-size: 10px; color: var(--hc-secondary); }
+#cyanview-design .hc-grid caption { padding: 20px; color: var(--hubble-text-secondary); }
 #cyanview-design .hc-axis-toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 
-#cyanview-design .hc-remi-panel { border-top: 1px solid var(--hc-line); padding: 9px 10px; }
+#cyanview-design .hc-remi-panel { border-top: 1px solid var(--hubble-line-strong); padding: 9px 10px; }
 #cyanview-design .hc-remi-row { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin: 5px 0; }
 #cyanview-design .hc-remi-row label { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 #cyanview-design .hc-remi-row .hc-right { margin-left: auto; }
-#cyanview-design .hc-remi-panel :is(button:where(.own-buttons *, :not([data-hubble-button])), select, .hc-input) { padding: 4px 7px; min-height: 27px; font-size: 11px; }
+
 #cyanview-design .hc-remi-panel .hc-input { width: 150px; }
-#cyanview-design .hc-remi-catalog { overflow-x: auto; border: 1px solid var(--hc-line); border-radius: 5px; margin: 7px 0; }
+#cyanview-design .hc-remi-catalog { overflow-x: auto; border: 1px solid var(--hubble-line-strong); border-radius: 5px; margin: 7px 0; }
 #cyanview-design .hc-remi-catalog .hc-grid { width: 100%; min-width: 295px; }
 #cyanview-design .hc-remi-catalog .hc-grid :is(td,th) { height: 30px; }
 #cyanview-design .hc-remi-catalog .hc-grid :is(td,th):last-child { border-right: 0; text-align: right; }
 #cyanview-design .hc-remi-catalog .hc-grid tr:last-child td { border-bottom: 0; }
-#cyanview-design .hc-remi-catalog .hc-grid button { padding: 1px 7px; min-height: 24px; }
-#cyanview-design .hc-remi-settings > summary { width: fit-content; color: var(--hc-secondary); padding: 3px 0; font-size: 11px; cursor: pointer; }
-#cyanview-design .hc-remi-chip { display: inline-flex; align-items: center; background: var(--hc-selected); border-radius: 4px; padding-left: 6px; }
+#cyanview-design .hc-remi-settings > summary { width: fit-content; color: var(--hubble-text-secondary); padding: 3px 0; font-size: 11px; cursor: pointer; }
+#cyanview-design .hc-remi-chip { display: inline-flex; align-items: center; background: var(--hubble-selected); border-radius: 4px; padding-left: 6px; }
 #cyanview-design .hc-remi-chip button { min-height: 22px; padding: 1px 5px; }
 #cyanview-design .hc-remi-model { display: grid; min-width: 0; line-height: 1.25; }
 #cyanview-design .hc-remi-model > span { overflow: hidden; text-overflow: ellipsis; }
 
 /* Where Hubble draws this page's buttons, lanes and cell states the page is dark, as HubDash is (frontend.ts). */
-:root.cv-dark,
-:root.cv-dark #cyanview-design,
-:root.cv-dark #cyanview-design select {
-  color-scheme: dark;
-}
+#cyanview-design, #cyanview-design select { color-scheme: dark; }
