@@ -42,6 +42,16 @@ export default defineModuleManifest({
       "module-spreadsheet-controls-v1",
       "module-spreadsheet-extended-editing-v1",
       "module-spreadsheet-layout-v1",
+      // Hubble draws the Routing sheet as lanes, with its cell states, and keeps its undo. The page
+      // has no copy of its own for an older Hubble.
+      "module-spreadsheet-lanes-v1",
+      "module-spreadsheet-cell-states-v1",
+      "module-spreadsheet-history-v1",
+      // Hubble draws the page's buttons (data-hubble-button) and the state colours it names.
+      "module-theme-design-v1",
+      "module-buttons-v1",
+      // A deleted camera or device comes back from the toast's Undo.
+      "module-page-toast-undo-v1",
       // The page takes Hubble's Tally Switch place, which TALLY Switch held before the merge.
       "module-page-navigation-v1",
       "module-theme-v1",

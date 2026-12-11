@@ -1,7 +1,6 @@
 import { connectModuleFrontend, MODULE_RESTARTING_MESSAGE } from "@hubble/module-sdk/frontend";
 import {
   confirm,
-  hubbleDrawsButtons,
   mountSegmented,
   mountStepper,
   mountSwitch,
@@ -31,18 +30,11 @@ import {
 import type { SwitcherReading } from "./switcher/index.js";
 import { mountRoutingView } from "./routing-view.js";
 import { isPageView, PAGE_VIEWS, type PageView } from "./views.js";
-import { spreadsheetCellStatesSupported } from "@hubble/module-sdk/spreadsheet-controls";
 import "./frontend.css";
 import modulePackage from "../package.json" with { type: "json" };
 
-// Hubble draws this page's buttons and the Routing sheet's cell states where it can. On a Hubble
-// that cannot, the page keeps its own: the stylesheet's earlier rules apply only under these two
-// classes.
-document.documentElement.classList.toggle("own-buttons", !hubbleDrawsButtons());
-document.documentElement.classList.add("own-states");
-void spreadsheetCellStatesSupported()
-  .catch(() => false)
-  .then((drawn) => document.documentElement.classList.toggle("own-states", !drawn));
+// Hubble draws this page's buttons, toast and the Routing sheet's lanes and cell states. The
+// manifest requires each of them, so the page keeps no copies of its own.
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 // The header shows this build's version beside the module's name.
@@ -67,9 +59,9 @@ const sameValue = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON
  */
 type Staged = { value: unknown; auto: boolean; expected?: unknown };
 
-function toast(kind: "failure" | "success", title: string) {
-  // Hubble's own fading toast, so a message never moves the page.
-  void showToast({ kind, title }).catch(() => undefined);
+function toast(kind: "failure" | "success", title: string, undo?: () => void) {
+  // Hubble's own fading toast, so a message never moves the page. With `undo` it shows Undo.
+  void showToast({ kind, title, ...(undo ? { undo } : {}) }).catch(() => undefined);
 }
 const text = (error: unknown, fallback: string) => (error instanceof Error && error.message ? error.message : fallback);
 /**
@@ -78,6 +70,16 @@ const text = (error: unknown, fallback: string) => (error instanceof Error && er
  */
 const setText = (node: HTMLElement, value: string) => {
   if (node.textContent !== value) node.textContent = value;
+};
+/** A line that is cut when it doesn't fit: its words are also its tooltip, so they can be read whole. */
+const setLine = (node: HTMLElement, value: string) => {
+  setText(node, value);
+  const whole = value.trim();
+  if (node.title !== whole) node.title = whole;
+};
+/** Why a control is off, as its tooltip. */
+const setWhy = (node: HTMLElement, why: string) => {
+  if (node.title !== why) node.title = why;
 };
 const cell = (value: string, className = "") => {
   const td = document.createElement("td");
@@ -141,6 +143,9 @@ try {
   let noteIsError = false;
   let disposed = false;
   let busy = false;
+  /** The button whose request is under way: it alone says what it is doing. */
+  let busyButton: "read" | "send" | "delete" | null = null;
+  const BUSY_WORDS = { read: "Reading…", send: "Sending…", delete: "Deleting…" } as const;
   const rows = new Map<string, TallyRow>(snapshot.live.rows.map((row) => [row.key, row]));
   const controls: MountedControl[] = [];
   const localAddresses = snapshot.addresses.map((item) => item.id);
@@ -164,7 +169,7 @@ try {
     const tally = listener.lastPacketAt
       ? `Last tally ${clock(listener.lastPacketAt)} from ${listener.lastSender ?? "the switcher"}`
       : "No tally received yet";
-    setText(el("status-line"), note ? `${note} · ${tally}` : tally);
+    setLine(el("status-line"), note ? `${note} · ${tally}` : tally);
     el("status-line").dataset.error = String(noteIsError);
     setText(el("packets"), `Invalid packets ${listener.invalidPackets}`);
   };
@@ -275,10 +280,10 @@ try {
     match = status.match;
     el("link").dataset.tone = status.tone;
     setText(el("link-title"), status.title);
-    setText(el("link-text"), status.text);
+    setLine(el("link-text"), status.text);
     el<HTMLButtonElement>("match").disabled = !status.match;
     const who = feeding?.name ?? "the switcher";
-    setText(
+    setLine(
       el("match-hint"),
       status.match
         ? `Listen for what ${who} sends: ${format(status.match)}, port ${status.match.port}${status.match.bindAddress !== receiver.bindAddress ? `, on ${status.match.bindAddress}` : ""}`
@@ -747,10 +752,18 @@ try {
     }
     return choices.filter((choice, index) => choices.findIndex((other) => other.ip === choice.ip) === index);
   };
+  /** The list put away: every Send to box says it is closed and points at no choice. */
+  const closeSuggest = () => {
+    suggest.hidden = true;
+    suggesting = null;
+    for (const nodes of rowNodes.values()) {
+      nodes.ip.setAttribute("aria-expanded", "false");
+      nodes.ip.removeAttribute("aria-activedescendant");
+    }
+  };
   const drawSuggest = () => {
     if (!suggesting || document.activeElement !== suggesting.node) {
-      suggest.hidden = true;
-      suggesting = null;
+      closeSuggest();
       return;
     }
     const choices = choicesFor(suggesting.key, suggesting.node.value.trim());
@@ -763,6 +776,7 @@ try {
       ...choices.map((choice, index) => {
         const option = document.createElement("div");
         option.setAttribute("role", "option");
+        option.id = `send-to-option-${index}`;
         option.setAttribute("aria-selected", String(index === suggesting!.active));
         option.dataset.ip = choice.ip;
         const ip = document.createElement("span");
@@ -778,6 +792,10 @@ try {
     suggest.style.top = `${Math.round(box.bottom + 4)}px`;
     suggest.style.minWidth = `${Math.round(Math.max(box.width, 260))}px`;
     suggest.hidden = false;
+    // The box keeps the focus, so it names the list as open and the choice the arrow keys are on.
+    suggesting.node.setAttribute("aria-expanded", "true");
+    if (suggesting.active >= 0) suggesting.node.setAttribute("aria-activedescendant", `send-to-option-${suggesting.active}`);
+    else suggesting.node.removeAttribute("aria-activedescendant");
   };
   const openSuggest = (key: string, node: HTMLInputElement) => {
     suggesting = { key, node, active: -1 };
@@ -875,6 +893,8 @@ try {
     const transport = boxIn(pickOf([["udp", "UDP"], ["tcp", "TCP"]], "Transport"));
     const port = boxIn(textIn("Port", true), "num");
     const ip = boxIn(textIn("Send to"));
+    ip.node.setAttribute("role", "combobox");
+    ip.node.setAttribute("aria-expanded", "false");
     ip.node.setAttribute("aria-autocomplete", "list");
     ip.node.setAttribute("aria-controls", "send-to-suggest");
     ip.td.className = "send-to";
@@ -920,8 +940,7 @@ try {
     nodes.ip.addEventListener("focus", () => openSuggest(key, nodes.ip));
     nodes.ip.addEventListener("blur", () => {
       typing = null;
-      suggesting = null;
-      suggest.hidden = true;
+      closeSuggest();
     });
     // Arrow keys move through the list; Enter takes the one picked, or what was typed.
     nodes.ip.addEventListener(
@@ -975,15 +994,18 @@ try {
       tone = changing ? "warn" : "idle";
     } else if (shown?.protocol === "3.1") words = "TSL 3.1 has no Screen, Address offset, Brightness or TSL header";
     else if (line && !shown) words = `Read the switcher to change ${line.key}: its settings couldn't be read`;
-    setText(note, words);
+    setLine(note, words);
     note.dataset.tone = tone;
   };
   /** The device table, the picked device's settings and the buttons under them. */
   function drawDevices(): void {
-    el("found").dataset.tone = readError ? "bad" : reading ? "ok" : "idle";
-    setText(
+    const readingNow = busyButton === "read";
+    el("found").dataset.tone = readingNow ? "idle" : readError ? "bad" : reading ? "ok" : "idle";
+    setLine(
       el("found-text"),
-      readError
+      readingNow
+        ? "Reading the switcher…"
+        : readError
         ? `Offline · ${readError}`
         : reading
           ? `Online · ${reading.product} · software ${reading.software}${readAt ? ` · read ${clock(readAt)}` : ""}`
@@ -1002,6 +1024,8 @@ try {
       }
     let next = deviceBody.firstElementChild;
     const away = !idle();
+    // Why everything that talks to the switcher is off for a moment, as each control's tooltip.
+    const wait = restarting ? "Wait for the listener to restart" : busy ? "Wait for the switcher to answer" : "";
     for (const line of all) {
       let nodes = rowNodes.get(line.key);
       if (!nodes) {
@@ -1020,7 +1044,10 @@ try {
       put(nodes.port, String(shown?.port ?? ""));
       put(nodes.ip, shown?.ip ?? "");
       put(nodes.enabled, String(shown?.enabled ?? false));
-      for (const node of [nodes.name, nodes.protocol, nodes.transport, nodes.port, nodes.ip, nodes.enabled]) node.disabled = !shown || away;
+      for (const node of [nodes.name, nodes.protocol, nodes.transport, nodes.port, nodes.ip, nodes.enabled]) {
+        node.disabled = !shown || away;
+        setWhy(node, !shown ? "Read the switcher to change this device" : wait);
+      }
       // Without its form read, a device shows what the switcher's list says, and can't be changed yet.
       if (!shown) {
         const row = listed().find((device) => device.name === line.key);
@@ -1067,6 +1094,7 @@ try {
     const offset = el<HTMLSelectElement>("offset");
     put(offset, String(shown?.offset ?? 0));
     offset.disabled = !shown || shown.protocol === "3.1" || away;
+    setWhy(offset, !shown ? "Pick a device first" : shown.protocol === "3.1" ? "TSL 3.1 has no address offset" : wait);
     const marks = new Set<string>(line && !line.added ? line.unsent : []);
     for (const [field, id] of [["offset", "offset"], ["brightness", "brightness"], ["screen", "screen"], ["center", "center"], ["fsfc", "fsfc"], ["busName", "bus-name"], ["umdId", "umd-id"], ["oneSecond", "one-second"], ["header", "header"]] as const) {
       const node = el(id);
@@ -1077,13 +1105,24 @@ try {
     // The buttons name what they do; nothing is sent until Send.
     const unsent = all.filter((item) => item.unsent.length);
     const count = unsent.length;
-    setText(el("send"), count > 1 ? `Send ${count} devices to switcher` : count === 1 ? "Send 1 device to switcher" : "Send to switcher");
-    el<HTMLButtonElement>("send").disabled = away || !switcher.host || !count;
-    el<HTMLButtonElement>("undo").disabled = away || !count;
-    setText(el("delete"), line ? `Delete ${shown?.name ?? line.key}` : "Delete");
-    el<HTMLButtonElement>("delete").disabled = away || !line;
-    el<HTMLButtonElement>("read").disabled = away || !switcher.host;
-    el<HTMLButtonElement>("new-device").disabled = away || !switcher.host;
+    // The one that is working says so in its own words, and keeps its width.
+    const words = (id: "read" | "send" | "delete", resting: string) => setText(el(id), busyButton === id ? BUSY_WORDS[id] : resting);
+    const noHost = "Enter the switcher's address first";
+    // Off with the reason as its tooltip. The working button needs none: its label says it.
+    // The working button is not switched off: that would take the keyboard's place away from it. A
+    // second press does nothing while it works.
+    const off = (id: string, reason: string) => {
+      el<HTMLButtonElement>(id).disabled = busyButton !== id && (away || !!reason);
+      setWhy(el(id), busyButton === id ? "" : reason || wait);
+    };
+    words("send", count > 1 ? `Send ${count} devices to switcher` : count === 1 ? "Send 1 device to switcher" : "Send to switcher");
+    off("send", !switcher.host ? noHost : !count ? "No changes to send" : "");
+    off("undo", !count ? "No changes to undo" : "");
+    words("delete", line ? `Delete ${shown?.name ?? line.key}` : "Delete");
+    off("delete", !line ? "Pick a device first" : "");
+    words("read", "Read switcher");
+    off("read", !switcher.host ? noHost : "");
+    off("new-device", !switcher.host ? noHost : "");
     el("device-state").dataset.tone = count ? "warn" : reading ? "ok" : "idle";
     setText(
       el("device-state-text"),
@@ -1145,15 +1184,16 @@ try {
   ];
   controls.push(...deviceControls);
 
-  // ----- Setup: talking to the switcher. One request at a time; a button keeps its label while it works. -----
+  // ----- Setup: talking to the switcher. One request at a time; the button says what it is doing while it works. -----
   const took = (reply: Contact) => {
     readAt = reply.readAt;
     readError = reply.readError;
     if (reply.stamp) stamp = reply.stamp;
     reading = reply.reading;
   };
-  const working = (button: string, on: boolean) => {
+  const working = (button: "read" | "send" | "delete", on: boolean) => {
     busy = on;
+    busyButton = on ? button : null;
     if (on) {
       el(button).dataset.busy = "true";
       el(button).setAttribute("aria-busy", "true");
@@ -1162,7 +1202,7 @@ try {
       el(button).removeAttribute("aria-busy");
     }
   };
-  const contact = async (button: string, workingWords: string, done: (at: number) => string, command: string, value: unknown = {}) => {
+  const contact = async (button: "read" | "send" | "delete", workingWords: string, done: (at: number) => string, command: string, value: unknown = {}) => {
     if (!idle()) return false;
     working(button, true);
     say(workingWords);
@@ -1285,21 +1325,33 @@ try {
       }
     });
   });
+  /**
+   * Drops the changes not sent for these devices, and offers them back: nothing reached the
+   * switcher, so the toast's Undo puts every one of them on the page again as it was.
+   */
+  const dropUnsent = (dropped: readonly DeviceLine[], title: string) => {
+    const edits = switcher.edits ?? {};
+    const kept = dropped.flatMap((line) => (edits[line.key] ? [{ key: line.key, set: structuredClone(edits[line.key]!) }] : []));
+    const picked = selected;
+    for (const line of dropped) progress.delete(line.key);
+    editDevices(dropped.map((line) => ({ key: line.key, clear: true as const })));
+    toast("success", title, () => {
+      if (disposed || !kept.length) return;
+      editDevices(kept);
+      if (picked && lineOf(picked)) selected = picked;
+      drawSwitcher();
+      say(kept.length === 1 ? "The changes are back · not sent yet" : `The changes to ${kept.length} devices are back · not sent yet`);
+    });
+  };
   el("undo").addEventListener("click", () => {
     if (!idle()) return;
-    void hold(async () => {
-      const unsent = lines().filter((line) => line.unsent.length);
-      if (!unsent.length) return;
-      const yes = await confirm({
-        title: unsent.length === 1 ? `Undo the changes to ${unsent[0]!.shown?.name ?? unsent[0]!.key}?` : `Undo the changes to ${unsent.length} devices?`,
-        message: "They aren't sent to the switcher. Each device goes back to what the switcher has, and a device added here goes away.",
-        confirmLabel: "Undo changes",
-      });
-      if (!yes) return;
-      for (const line of unsent) progress.delete(line.key);
-      editDevices(unsent.map((line) => ({ key: line.key, clear: true as const })));
-      say("Changes not sent are undone");
-    });
+    const unsent = lines().filter((line) => line.unsent.length);
+    if (!unsent.length) return;
+    dropUnsent(
+      unsent,
+      unsent.length === 1 ? `Undid the changes to ${unsent[0]!.shown?.name ?? unsent[0]!.key}` : `Undid the changes to ${unsent.length} devices`,
+    );
+    say("Changes not sent are undone");
   });
   el("delete").addEventListener("click", () => {
     if (!idle()) return;
@@ -1308,8 +1360,8 @@ try {
     const name = line.shown?.name ?? line.key;
     void hold(async () => {
       if (line.slot === null) {
-        // Not on the switcher: only the page has it.
-        editDevices([{ key: line.key, clear: true }]);
+        // Not on the switcher: only the page has it, and the toast's Undo brings it back as it was typed.
+        dropUnsent([line], `Deleted ${name}`);
         say(`${name} removed · it was never on the switcher`);
         return;
       }
@@ -1393,7 +1445,17 @@ try {
     el("status-line").textContent = "";
     el("loading").textContent = "This part of the page is no longer here.";
   } else {
-    el("loading").textContent = "TSL Tally could not open";
-    toast("failure", text(error, "TSL Tally could not open"));
+    // The reason stays on screen, with a way to try again.
+    const reason = document.createElement("p");
+    reason.textContent = `TSL Tally could not open: ${text(error, "the module did not answer")}`;
+    const again = document.createElement("button");
+    again.type = "button";
+    again.dataset.hubbleButton = "other";
+    again.textContent = "Try again";
+    again.addEventListener("click", () => location.reload());
+    el("loading").setAttribute("role", "alert");
+    el("loading").replaceChildren(reason, again);
+    el("status-line").textContent = "";
+    again.focus();
   }
 }
