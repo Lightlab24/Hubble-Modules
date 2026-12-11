@@ -1,6 +1,6 @@
 # LiveGrade
 
-Official module `hubble-livegrade`, version **1.1.0**, using stable Hubble module API **1**.
+Official module `hubble-livegrade`, using stable Hubble module API **1**.
 LiveGrade slot selection through the generic public `native-menus@1` service.
 Candidate minimum host: Hubble 2.0.11; API major remains 1.
 

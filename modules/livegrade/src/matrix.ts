@@ -1,5 +1,7 @@
 import {
   ModuleMatrixSchema,
+  hostSupports,
+  moduleMatrixColumnActionId,
   type ModuleFeedback,
   type ModuleValues,
 } from "@hubble/module-sdk";
@@ -10,7 +12,10 @@ import {
   liveGradeActionApplication,
   resolveLiveGradeSlotQuery,
 } from "./config.js";
-import type { ManagedLiveGradeConnectionSnapshot } from "./livegrade-connection-manager.js";
+import type {
+  LiveGradeConnectionPhase,
+  ManagedLiveGradeConnectionSnapshot,
+} from "./livegrade-connection-manager.js";
 import { z } from "zod";
 
 export const matrix = ModuleMatrixSchema.parse({
@@ -64,13 +69,14 @@ export const matrix = ModuleMatrixSchema.parse({
     {
       fill: "copy",
       id: "assignmentMode",
-      label: "Assignment Mode",
+      // How Slot / Query is matched: a letter or a number, or the slot's exact name.
+      label: "Slot Match",
       type: "choice",
       default: "auto-alphanumeric",
       width: 190,
       choices: [
-        { value: "auto-alphanumeric", label: "Auto Alphanumeric" },
-        { value: "manual", label: "Manual" },
+        { value: "auto-alphanumeric", label: "Letter or number" },
+        { value: "manual", label: "Exact name" },
       ],
     },
     {
@@ -101,11 +107,79 @@ export const matrix = ModuleMatrixSchema.parse({
       width: 270,
       choiceProvider: "slots",
       choiceFields: ["slotId", "sequence", "assignmentMode"],
-      emptyMessage:
-        "Run the selected LiveGrade application and allow Hubble Accessibility access. You can also type a slot query.",
+      // Shown only when the application is running and nothing matches: every other
+      // reason (closed, no Accessibility access, no menu) is said by discoverChoices.
+      emptyMessage: "No slot matches. Type a slot name or a menu position.",
     },
   ],
 });
+
+/** The name an operator knows an application by: "LiveGrade 7". */
+export function liveGradeApplicationLabel(application: unknown): string {
+  return (
+    LIVEGRADE_APPLICATIONS.find((item) => item.value === application)?.label ??
+    "LiveGrade"
+  );
+}
+/**
+ * Why an application's slots cannot be read, with what to do about it. `null` when they can.
+ * One sentence per cause, used by the slot list, the lane and a stale cell's reason.
+ */
+export function liveGradeUnavailableReason(
+  application: unknown,
+  phase: LiveGradeConnectionPhase | undefined,
+): string | null {
+  const label = liveGradeApplicationLabel(application);
+  switch (phase) {
+    case "ready":
+      return null;
+    case "not-running":
+      return `${label} is not running. Open it, or type a slot name.`;
+    case "permission-required":
+      return "Hubble needs Accessibility access. Allow it in System Settings > Privacy & Security > Accessibility.";
+    case "menu-unavailable":
+      return `${label} has no slot menu right now. Open a project in it, or type a slot name.`;
+    case "error":
+      return `Hubble could not read the slots of ${label}. Type a slot name, or try again.`;
+    default:
+      return `Looking for ${label}. Type a slot name, or try again in a moment.`;
+  }
+}
+/** The few words that go beside the lane's name for the same causes. */
+function laneAttention(
+  application: unknown,
+  phase: LiveGradeConnectionPhase | undefined,
+): string | null {
+  switch (phase) {
+    case "ready":
+    case "discovering":
+    case undefined:
+      return null;
+    case "permission-required":
+      return "Accessibility access needed";
+    case "not-running":
+      return `${liveGradeApplicationLabel(application)} not running`.slice(0, 40);
+    default:
+      return `${liveGradeApplicationLabel(application)} slots unavailable`.slice(
+        0,
+        40,
+      );
+  }
+}
+/**
+ * The label a slot cell last had, by application and query, so a cell keeps "3 — LOOK A"
+ * (marked stale) when LiveGrade quits instead of dropping to the bare text. The
+ * applications are this Mac's, so one map serves every connection in the worker.
+ */
+const lastLabels = new Map<string, string>();
+function rememberLabel(key: string, label: string): void {
+  lastLabels.delete(key);
+  lastLabels.set(key, label);
+  if (lastLabels.size > 4096)
+    lastLabels.delete(lastLabels.keys().next().value!);
+}
+/** The time given to a row before LiveGrade has reported anything. */
+const LOADED_AT = new Date().toISOString();
 
 export function liveGradeMatrixAction(
   fields: ModuleValues,
@@ -143,7 +217,11 @@ export function liveGradeMatrixAction(
       (sequence !== null && candidate !== null && sequence !== candidate)
     )
       throw new Error(
-        "Choose one matching LiveGrade 6 slot letter and menu position",
+        sequence !== null && candidate !== null && sequence !== candidate
+          ? `Slot "${source}" is position ${candidate}, but Menu Position says ${sequence}. Clear one of them.`
+          : assignmentMode === "manual"
+            ? `${liveGradeApplicationLabel(application)} slots are single letters, A to Z. Type one letter in Slot / Query.`
+            : `${liveGradeApplicationLabel(application)} slots are a letter, A to Z, or a number, 1 to 26. Check Slot / Query.`,
       );
     sequence = z
       .int()
@@ -153,7 +231,7 @@ export function liveGradeMatrixAction(
     slotId = String.fromCharCode(64 + sequence);
   }
   if (sequence === null && !slotId.trim())
-    throw new Error("Choose a slot or enter a menu position");
+    throw new Error("Choose a slot, or type a menu position.");
   return {
     id: "livegrade.select-slot",
     fields: { application, assignmentMode, sequence, slotId },
@@ -161,9 +239,11 @@ export function liveGradeMatrixAction(
 }
 
 export function liveGradeMatrixFeedback({
+  state,
   fields,
   settings,
   data,
+  hostFeatures,
 }: MatrixObservation): Pick<
   ModuleFeedback,
   "state" | "observedAt" | "appearance"
@@ -173,33 +253,75 @@ export function liveGradeMatrixFeedback({
       | readonly ManagedLiveGradeConnectionSnapshot[]
       | undefined
   )?.[0];
+  // The column's own subscription carries the lane's state: the application its rows use
+  // unless they say otherwise, when that one cannot be reached. A Hubble without the
+  // feature refuses feedback that has a lane, so there the column is answered as a row.
+  if (
+    hostSupports({ hostFeatures }, "module-matrix-summary-v1") &&
+    typeof fields.actionColumnId === "string" &&
+    fields.actionId === moduleMatrixColumnActionId(fields.actionColumnId)
+  ) {
+    const application = liveGradeActionApplication("select-slot", {
+      generation: settings.generation === 6 ? 6 : 7,
+      edition: settings.edition === "frontier" ? "frontier" : "standard",
+    });
+    const attention = laneAttention(
+      application,
+      snapshot?.applications?.find((item) => item.application === application)
+        ?.phase,
+    );
+    return {
+      state: "unavailable" as const,
+      observedAt: null,
+      appearance: { lane: attention === null ? null : { attention } },
+    };
+  }
   const action = liveGradeMatrixAction(fields, settings);
   const app = snapshot?.applications?.find(
     (item) => item.application === action.fields.application,
   );
+  const query = action.fields.slotId || String(action.fields.sequence);
+  const key = `${action.fields.application}\n${query}`;
   const resolved =
     app?.phase === "ready"
-      ? resolveLiveGradeSlotQuery(
-          app.slots,
-          action.fields.slotId || String(action.fields.sequence),
-        )
+      ? resolveLiveGradeSlotQuery(app.slots, query)
       : null;
   const slot = resolved?.kind === "resolved" ? resolved.slot : null;
+  if (slot)
+    rememberLabel(key, `${slot.position} — ${slot.menuTitle}`.slice(0, 160));
+  else if (app?.phase === "ready") lastLabels.delete(key);
+  // While the application cannot be reached the cell keeps the name it last had, marked
+  // stale where Hubble draws that. Once it is reachable and the slot is gone, so is the name.
+  const reason = liveGradeUnavailableReason(
+    action.fields.application,
+    app?.phase,
+  );
+  const kept = slot || reason === null ? undefined : lastLabels.get(key);
+  const stale =
+    kept !== undefined &&
+    hostSupports({ hostFeatures }, "module-matrix-cell-states-v1");
   return {
     state: "inactive" as const,
-    observedAt: new Date().toISOString(),
+    // The time of the last change, not of the clock: a clock time would republish every
+    // row on every probe of LiveGrade.
+    observedAt: state?.observedAt ?? LOADED_AT,
     // A menu catalog supplies a display label only; it does not prove selected state.
     appearance: {
       backgroundColor: null,
       glow: null,
       cells: slot
-        ? {
-            slotId: {
-              label: `${slot.position} — ${slot.menuTitle}`.slice(0, 160),
-              color: null,
-            },
-          }
-        : {},
+        ? { slotId: { label: lastLabels.get(key)!, color: null } }
+        : kept !== undefined
+          ? {
+              slotId: {
+                label: kept,
+                color: null,
+                ...(stale
+                  ? { stale: { reason: reason!.split(". ")[0]!.slice(0, 80) } }
+                  : {}),
+              },
+            }
+          : {},
     },
   };
 }
