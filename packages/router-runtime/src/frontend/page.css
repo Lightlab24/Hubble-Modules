@@ -258,3 +258,20 @@ html[data-view="settings"] body {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* Before the page has anything to draw it says so, but only once the wait is long enough to
+   notice: a page that opens at once shows no message first. */
+html:not([data-view="settings"]) #root:empty::before {
+  content: "Connecting to router…";
+  display: block;
+  padding: 12px;
+  color: var(--secondary);
+  font-size: var(--font-size-ui);
+  animation: router-root-wait 300ms step-end both;
+}
+
+@keyframes router-root-wait {
+  from {
+    visibility: hidden;
+  }
+}
