@@ -25,6 +25,13 @@ const meta=[
 ];
 const frozenMeta=meta.filter(m=>m.frozen),loginMeta=meta.filter(m=>!m.frozen);
 const addressKey=(a:SpreadsheetAddress)=>a.rowId+'/'+a.columnId;
+// The sheet is drawn again on every change from a camera, up to ten times a second with Live on. Each of these writes
+// only where what is drawn differs, so a redraw that changes nothing touches nothing: the browser has no styles to work
+// out again, and a highlight, a hover or an animation on a cell survives it.
+const setText=(node:Element,value:string)=>{if(node.textContent!==value)node.textContent=value;};
+const setAttr=(node:Element,name:string,value:string)=>{if(node.getAttribute(name)!==value)node.setAttribute(name,value);};
+const setMark=(node:HTMLElement,key:string,value:string|undefined)=>{if(node.dataset[key]===value)return;if(value===undefined)delete node.dataset[key];else node.dataset[key]=value;};
+const setHidden=(node:HTMLElement,hidden:boolean)=>{if(node.hidden!==hidden)node.hidden=hidden;};
 const settingLabelsId='setting-labels',defaultLabelWidth=240,defaultCameraWidth=170,defaultSettingHeight=36;
 const recordingLabels:Record<string,string>={recording:'\u25CF REC',standby:'STBY',starting:'Starting'};
 const settingLabel=(id:string)=>fieldById.get(id)?.label??meta.find(m=>m.id===id)?.label;
@@ -74,6 +81,8 @@ export async function createCameraGrid(options:GridOptions){
   let resize:Awaited<ReturnType<typeof mountSpreadsheetResize>>|undefined;
   let reorder:Awaited<ReturnType<typeof mountSpreadsheetReorder>>|undefined;
   let zoomRatio=1;
+  // How many times the sheet has been drawn, and the frame a redraw is waiting for.
+  let draws=0,queued=0;
   let viewportControls:Awaited<ReturnType<typeof mountSpreadsheetViewport>>|undefined;
   let searchControls:{refresh():void;reveal(address:SpreadsheetAddress):void;state():{query:string}}|undefined,searchRefresh:ReturnType<typeof setTimeout>|undefined,searchDrawing=false;
   // The sheet changed under a live search: look again shortly, once, rather than on every redraw. A Live camera or
@@ -154,6 +163,8 @@ export async function createCameraGrid(options:GridOptions){
   }
   /** A setting this camera has been given here that it does not have yet. */
   const waiting=(row:Camera,field:Field)=>!!row.values[field.id]&&!sameValue(field,row.values[field.id],observation(row)?.values[field.id]);
+  /** A staged setting the camera turned down the last time it was sent, and that is not on its way again. */
+  const refused=(row:Camera,field:Field)=>{const o=observation(row);return !!o&&isOnline(row)&&waiting(row,field)&&!!o.errors[field.id]&&!o.sending.includes(field.id)&&!o.queued.includes(field.id);};
   /** Why a camera's settings cannot be read or sent now, after its name. */
   const awayWords=(row:Camera)=>!valueOf(row,'camera-host')?' has no address':observation(row)?.state==='error'?' could not be read':' is offline';
   /**
@@ -181,12 +192,16 @@ export async function createCameraGrid(options:GridOptions){
   const laneGroupIds=()=>[...(shownLogin().length?[loginLaneId]:[]),...orderedGroups().filter(groupShown)];
   /** What the plan has changed that its cameras do not have yet, and how much of it waits for a camera to connect. */
   function waitingFooter():{text:string;warning?:string}{
-    let count=0,held=0;const names=new Set<string>();
+    let count=0,held=0,failed=0;const names=new Set<string>();
     for(const row of store.document.cameras){
-      const staged=fields.filter(field=>waiting(row,field)).length;if(!staged)continue;
-      count+=staged;if(!isOnline(row)){held+=staged;names.add(valueOf(row,'camera-name')||'a camera');}
+      const staged=fields.filter(field=>waiting(row,field));if(!staged.length)continue;
+      count+=staged.length;
+      if(!isOnline(row)){held+=staged.length;names.add(valueOf(row,'camera-name')||'a camera');}
+      else failed+=staged.filter(field=>refused(row,field)).length;
     }
-    return {text:count?plural(count,'change')+' not sent':'Nothing waiting to send',...(held?{warning:held+' waiting for '+(names.size===1?[...names][0]:names.size+' cameras')}:{})};
+    // A setting a camera turned down is counted apart from what is only waiting.
+    const warning=[...(failed?[failed+' failed']:[]),...(held?[held+' waiting for '+(names.size===1?[...names][0]:names.size+' cameras')]:[])].join(' · ');
+    return {text:count-failed?plural(count-failed,'change')+' not sent':count?'':'Nothing waiting to send',...(warning?{warning}:{})};
   }
   /** As a lane, every group joins the cameras' own columns: a row is one camera. The first one's strip counts what waits. */
   const laneParts=(id:string)=>{if(!laned())return {};const first=laneGroupIds()[0]===id;return {separate:false,...(first?{footer:waitingFooter()}:{})};};
@@ -214,8 +229,8 @@ export async function createCameraGrid(options:GridOptions){
     const row=currentRow(id);if(!row)return undefined;
     const name=valueOf(row,'camera-name')||'Camera',host=valueOf(row,'camera-host'),state=observation(row)?.state;
     const status=!host?{tone:'off' as const,text:'No address'}:state==='online'?{tone:'healthy' as const}:state==='error'?{tone:'attention' as const,text:'Not read'}:{tone:'off' as const,text:'Offline'};
-    const staged=fields.filter(field=>waiting(row,field)).length;
-    const footer=!staged?{text:'Nothing to send'}:state==='online'?{text:plural(staged,'change')+' not sent'}:{warning:staged+' waiting for '+name};
+    const staged=fields.filter(field=>waiting(row,field)).length,failed=fields.filter(field=>refused(row,field)).length;
+    const footer=!staged?{text:'Nothing to send'}:state!=='online'?{warning:staged+' waiting for '+name}:{...(staged-failed?{text:plural(staged-failed,'change')+' not sent'}:{}),...(failed?{warning:failed+' failed'}:{})};
     // The address is the row right under the header, so the header keeps its width for the state.
     return {id,label:name,status,columns:[{id,label:name}],expanded:true,collapsedColumnIds:[id],separate:true,footer};
   }
@@ -439,8 +454,11 @@ export async function createCameraGrid(options:GridOptions){
     const finish=(commit:boolean,focus:boolean)=>{
       if(editor!==current)return;editor=undefined;
       // Leaving a cell unchanged isn't an edit, even if the camera has moved on since it opened.
+      const drawn=draws;
       if(commit&&(retrying||input.value!==startedWith))submit([{...address,value:input.value}],current.expected);
-      render();if(focus)controls.select(position(address));
+      // A committed edit has already redrawn the sheet through the store, once. Anything else only puts this cell back.
+      if(draws===drawn){const row=currentRow(address.rowId);if(row)drawCell(row,address.columnId,flipped());else render();controls.refresh();}
+      if(focus)controls.select(position(address));
     };
     input.addEventListener('keydown',event=>{
       if(event.isComposing)return;
@@ -494,17 +512,17 @@ export async function createCameraGrid(options:GridOptions){
     let width=34+(gap?laneGap:0),offset=34;corner.style.left='0px';
     for(const [i,m]of meta.entries()){
       const w=view().widths[m.id]??m.width,show=m.frozen||loginShown(m.id);
-      trackMap.get(m.id)!.style.width=w+'px';trackMap.get(m.id)!.style.display=show?'':'none';metaHeads[i]!.hidden=!show;metaHeads[i]!.style.left=m.frozen?offset+'px':'';metaHeads[i]!.style.minWidth=w+'px';
+      trackMap.get(m.id)!.style.width=w+'px';trackMap.get(m.id)!.style.display=show?'':'none';setHidden(metaHeads[i]!,!show);metaHeads[i]!.style.left=m.frozen?offset+'px':'';metaHeads[i]!.style.minWidth=w+'px';
       if(m.frozen)offset+=w;if(show)width+=w;
     }
-    for(const field of order){const show=visible.has(field.id);trackMap.get(field.id)!.style.display=show?'':'none';trackMap.get(field.id)!.style.width=(view().widths[field.id]??field.width)+'px';fieldHeaders.get(field.id)!.hidden=!show;if(show)width+=view().widths[field.id]??field.width;mark(fieldHeaders.get(field.id),words.get(field.id));}
+    for(const field of order){const show=visible.has(field.id);trackMap.get(field.id)!.style.display=show?'':'none';trackMap.get(field.id)!.style.width=(view().widths[field.id]??field.width)+'px';setHidden(fieldHeaders.get(field.id)!,!show);if(show)width+=view().widths[field.id]??field.width;mark(fieldHeaders.get(field.id),words.get(field.id));}
     let laneColumns=shownLogin().length;
     for(const group of groups){
       const th=groupHeaders.get(group.id)!,placeholder=placeholders.get(group.id)!,hidden=!groupShown(group.id);
       const count=group.fields.filter(f=>visible.has(f.id)).length,empty=!hidden&&count===0;
-      th.scope='colgroup';th.hidden=hidden;th.colSpan=Math.max(1,count);placeholder.header.hidden=!empty;placeholder.track.style.display=empty?'':'none';
+      if(th.scope!=='colgroup')th.scope='colgroup';setHidden(th,hidden);if(th.colSpan!==Math.max(1,count))th.colSpan=Math.max(1,count);setHidden(placeholder.header,!empty);placeholder.track.style.display=empty?'':'none';
       const w=Math.max(180,group.label.length*8+50);placeholder.track.style.width=w+'px';if(empty)width+=w;
-      for(const cell of placeholder.cells.values())cell.hidden=!empty;
+      for(const cell of placeholder.cells.values())setHidden(cell,!empty);
       mark(th,words.get('head:'+group.id));mark(placeholder.header,words.get('empty:'+group.id));if(!hidden)laneColumns+=Math.max(1,count);
       groupControls.get(group.id)?.refresh();
     }
@@ -513,8 +531,8 @@ export async function createCameraGrid(options:GridOptions){
     place(body,onScreen.map(row=>rows.get(row.id)!));
     for(const row of onScreen){
       const tr=rows.get(row.id)!,rowGap=gapCell(row.id);
-      tr.style.height=(view().rowHeights[row.id]??38)+'px';tr.cells[0]!.textContent=String(numbers.get(row.id));rowGap.hidden=!gap;
-      tr.cells[0]!.setAttribute('aria-label',valueOf(row,'camera-name'));orderNodes(tr,[tr.cells[0] as HTMLElement,...frozenMeta.map(m=>cells.get(row.id+'/'+m.id)!),rowGap,...loginMeta.map(m=>cells.get(row.id+'/'+m.id)!),...groupOrder.flatMap(id=>[...inGroup(id).map(f=>cells.get(row.id+'/'+f.id)!),placeholders.get(id)!.cells.get(row.id)!])]);
+      tr.style.height=(view().rowHeights[row.id]??38)+'px';setText(tr.cells[0]!,String(numbers.get(row.id)));setHidden(rowGap,!gap);
+      setAttr(tr.cells[0]!,'aria-label',valueOf(row,'camera-name'));orderNodes(tr,[tr.cells[0] as HTMLElement,...frozenMeta.map(m=>cells.get(row.id+'/'+m.id)!),rowGap,...loginMeta.map(m=>cells.get(row.id+'/'+m.id)!),...groupOrder.flatMap(id=>[...inGroup(id).map(f=>cells.get(row.id+'/'+f.id)!),placeholders.get(id)!.cells.get(row.id)!])]);
       let left=34;
       for(const m of frozenMeta){const cell=cells.get(row.id+'/'+m.id)!;cell.style.left=left+'px';cell.style.top='';left+=view().widths[m.id]??m.width;}
       for(const m of loginMeta){const cell=cells.get(row.id+'/'+m.id)!;cell.style.left='';cell.style.top='';}
@@ -531,7 +549,7 @@ export async function createCameraGrid(options:GridOptions){
       identityFoot.colSpan=frozenMeta.length;identityFoot.style.left='34px';settingsFoot.colSpan=Math.max(1,laneColumns);
       mark(identityFoot,spreadsheetLaneCell({column:0,columns:1,bottom:true,joinedAfter:joinsNames}));mark(settingsFoot,spreadsheetLaneCell({column:0,columns:1,bottom:true,joined:true}));
       place(footRow,[footCorner,identityFoot,footGap,settingsFoot]);
-      for(const [id,slot]of footSlots)slot.hidden=id!==laneGroups[0];
+      for(const [id,slot]of footSlots)setHidden(slot,id!==laneGroups[0]);
       groupControls.get(identityLaneId)?.refresh();groupControls.get(loginLaneId)?.refresh();
     }
   }
@@ -557,7 +575,7 @@ export async function createCameraGrid(options:GridOptions){
     const stuck=[numberRow,laneRow,...frozenMeta.map(m=>identityRows.get(m.id)!)];
     place(head,stuck);
     place(numberRow,[numberCorner,...across('numbers',row=>numberHeads.get(row.id)!,'th')]);
-    for(const row of cameras){const number=numberHeads.get(row.id)!;number.textContent=String(numbers.get(row.id));number.setAttribute('aria-label',valueOf(row,'camera-name'));}
+    for(const row of cameras){const number=numberHeads.get(row.id)!;setText(number,String(numbers.get(row.id)));setAttr(number,'aria-label',valueOf(row,'camera-name'));}
     {
       const top=spreadsheetLaneCell({column:0,columns:1,top:true});
       place(laneRow,[settingLaneHead,...across('lanes',row=>cameraLanes.head(row.id),'th')]);
@@ -599,7 +617,7 @@ export async function createCameraGrid(options:GridOptions){
   /** Writes the page's words for the pointer, and takes back only what it wrote, so a reason Hubble put there stays. */
   function say(cell:HTMLElement,words:string){
     const said=cell.dataset.said;
-    if(words){if(cell.title!==words)cell.title=words;cell.dataset.said=words;return;}
+    if(words){if(cell.title!==words)cell.title=words;if(said!==words)cell.dataset.said=words;return;}
     if(said!==undefined){if(cell.title===said)cell.removeAttribute('title');delete cell.dataset.said;}
   }
   function followSelection(){
@@ -616,38 +634,48 @@ export async function createCameraGrid(options:GridOptions){
     knownCameras=new Set(store.document.cameras.map(row=>row.id));
     if(searchRows)for(const row of added)searchControls?.reveal({rowId:row.id,columnId:'camera-name'});
   }
+  /** Draws one cell from the plan and what its camera reports. */
+  function drawCell(row:Camera,id:string,flip:boolean){
+    const cell=cells.get(row.id+'/'+id)!,address={rowId:row.id,columnId:id};
+    setMark(cell,'hubbleRow',flip?id:row.id);setMark(cell,'hubbleColumn',flip?row.id:id);
+    if(cell===editor?.cell)return;
+    const field=cellValue(address),invalid=store.invalid.get(addressKey(address)),definition=fieldById.get(id),obs=observation(row);
+    setAttr(cell,'aria-readonly',String(!field||!!field.readOnly));
+    if(invalid)setAttr(cell,'aria-invalid','true');else if(cell.hasAttribute('aria-invalid'))cell.removeAttribute('aria-invalid');
+    // The pointer is told the page's own words. A cell whose state Hubble draws is left to Hubble, which says the reason,
+    // unless the page has a message of its own for it; the setting's note stays on its column's name.
+    const told=!!definition&&(!isOnline(row)||waiting(row,definition));
+    say(cell,invalid?.message??obs?.errors[id]??(told?'':definition?definition.note:''));
+    setAttr(cell,'aria-label',(settingLabel(id)??id)+(flip?' for '+valueOf(row,'camera-name'):'')+(invalid?': '+invalid.message:''));
+    const pending=!!definition&&isOnline(row)&&!!row.values[id]&&!sameValue(definition,row.values[id],obs?.values[id]);
+    setMark(cell,'pending',String(pending));setMark(cell,'sending',String(obs?.sending.includes(id)??false));setMark(cell,'failed',String(!!definition&&refused(row,definition)));
+    if(field?.kind==='boolean'&&!invalid){setMark(cell,'empty',undefined);if(!cell.firstElementChild?.hasAttribute('data-hubble-boolean')){const slot=document.createElement('span');slot.setAttribute('data-hubble-boolean','');cell.replaceChildren(slot);}return;}
+    const labels=definition?getChoices(row,definition):[];
+    const text=invalid?.edit.value??labels.find(c=>c.value===field?.value)?.label??field?.value??'';
+    // An editor that has just closed, or a tick box the setting no longer is, leaves an element behind: text replaces it.
+    if(cell.firstElementChild)cell.textContent=text;else setText(cell,text);
+    setMark(cell,'empty',!text&&!field?.readOnly?'true':undefined);
+    if(id==='connection-status')setMark(cell,'connection',obs?.live?'live':obs?.state??'offline');
+    if(id==='recording-status')setMark(cell,'recording',isOnline(row)?obs?.recording??'':'');
+  }
+  /** For news from the cameras, which can come many times a second: one redraw in the next frame, however many asked. */
+  function renderSoon(){if(!queued&&!disposed)queued=requestAnimationFrame(()=>{queued=0;render();});}
   function render(){
     if(disposed)return;
-    table.style.setProperty('--camera-text-size',(view().textSize??13)+'px');
+    draws++;if(queued){cancelAnimationFrame(queued);queued=0;}
+    if(table.style.getPropertyValue('--camera-text-size')!==(view().textSize??13)+'px')table.style.setProperty('--camera-text-size',(view().textSize??13)+'px');
     const flip=flipped();
-    table.dataset.orientation=flip?'columns':'rows';
+    setMark(table,'orientation',flip?'columns':'rows');
     const ids=new Set(store.document.cameras.map(row=>row.id));
     for(const [id,element]of rows)if(!ids.has(id)){element.remove();rows.delete(id);for(const columnId of allColumnIds){cells.get(id+'/'+columnId)?.remove();cells.delete(id+'/'+columnId);}for(const placeholder of placeholders.values())placeholder.cells.delete(id);cameraTracks.get(id)?.remove();cameraTracks.delete(id);numberHeads.get(id)?.remove();numberHeads.delete(id);gapCells.get(id)?.remove();gapCells.delete(id);cameraGapTracks.get(id)?.remove();cameraGapTracks.delete(id);for(const map of [columnGaps,laneFillers])for(const [key,cell]of map)if(key.endsWith('|'+id)){cell.remove();map.delete(key);}}
     for(const row of store.document.cameras)ensureCamera(row);
     if(flip)layoutColumns();else layoutRows();
     const visible=new Set(shownFields().map(f=>f.id)),orderedIds=[...meta.map(m=>m.id),...orderedFields().map(f=>f.id)];
-    for(const row of shownCameras()){
-      for(const id of orderedIds){
-        const cell=cells.get(row.id+'/'+id)!,address={rowId:row.id,columnId:id};
-        cell.dataset.hubbleRow=flip?id:row.id;cell.dataset.hubbleColumn=flip?row.id:id;
-        cell.hidden=fieldById.has(id)?!visible.has(id):isLoginField(id)&&!loginShown(id);if(cell===editor?.cell)continue;
-        const field=cellValue(address),invalid=store.invalid.get(addressKey(address)),definition=fieldById.get(id),obs=observation(row);
-        cell.setAttribute('aria-readonly',String(!field||!!field.readOnly));
-        cell.toggleAttribute('aria-invalid',!!invalid);if(invalid)cell.setAttribute('aria-invalid','true');
-        // The pointer is told the page's own words. A cell whose state Hubble draws is left to Hubble, which says the reason,
-        // unless the page has a message of its own for it; the setting's note stays on its column's name.
-        const told=!!definition&&(!isOnline(row)||waiting(row,definition));
-        say(cell,invalid?.message??obs?.errors[id]??(told?'':definition?definition.note:''));
-        cell.setAttribute('aria-label',(settingLabel(id)??id)+(flip?' for '+valueOf(row,'camera-name'):'')+(invalid?': '+invalid.message:''));
-        const pending=!!definition&&isOnline(row)&&!!row.values[id]&&!sameValue(definition,row.values[id],obs?.values[id]);
-        cell.dataset.pending=String(pending);cell.dataset.sending=String(obs?.sending.includes(id)??false);cell.dataset.failed=String(pending&&!!obs?.errors[id]);
-        if(field?.kind==='boolean'&&!invalid){delete cell.dataset.empty;if(!cell.firstElementChild?.hasAttribute('data-hubble-boolean')){const slot=document.createElement('span');slot.setAttribute('data-hubble-boolean','');cell.replaceChildren(slot);}continue;}
-        const labels=definition?getChoices(row,definition):[];
-        cell.textContent=invalid?.edit.value??labels.find(c=>c.value===field?.value)?.label??field?.value??'';
-        if(!cell.textContent&&!field?.readOnly)cell.dataset.empty='true';else delete cell.dataset.empty;
-        if(id==='connection-status')cell.dataset.connection=obs?.live?'live':obs?.state??'offline';
-        if(id==='recording-status')cell.dataset.recording=isOnline(row)?obs?.recording??'':'';
-      }
+    for(const row of shownCameras())for(const id of orderedIds){
+      // A setting this tab does not show is only kept off the sheet: it is drawn when it is shown.
+      const off=fieldById.has(id)?!visible.has(id):isLoginField(id)&&!loginShown(id);
+      setHidden(cells.get(row.id+'/'+id)!,off);
+      if(!off)drawCell(row,id,flip);
     }
     controls.refresh();resize?.refresh();reorder?.refresh();columnEditor.refresh();refreshSearchSoon();
     const nowShowing=activeSheetId(store.document)+'/'+table.dataset.orientation;
@@ -656,5 +684,5 @@ export async function createCameraGrid(options:GridOptions){
   }
   const unsubscribe=store.subscribe(render);
   render();
-  return {refresh:render,select:(address:SpreadsheetAddress)=>controls.select(position(address)),get active(){return active;},get editing(){return editor?.address;},getValue:(address:SpreadsheetAddress)=>cellValue(address),dispose(){disposed=true;clearTimeout(searchRefresh);unsubscribe();cameraLanes.dispose();for(const control of controlsToDispose.reverse())control.dispose();}};
+  return {refresh:render,refreshSoon:renderSoon,select:(address:SpreadsheetAddress)=>controls.select(position(address)),get active(){return active;},get editing(){return editor?.address;},getValue:(address:SpreadsheetAddress)=>cellValue(address),dispose(){disposed=true;clearTimeout(searchRefresh);cancelAnimationFrame(queued);unsubscribe();cameraLanes.dispose();for(const control of controlsToDispose.reverse())control.dispose();}};
 }

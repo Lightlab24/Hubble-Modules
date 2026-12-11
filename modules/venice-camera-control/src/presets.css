@@ -21,7 +21,6 @@ button.picker{box-shadow:inset 0 0 0 1px var(--hubble-line-strong,#414141)}
 #preset-grid td .was{color:var(--hubble-text-secondary,#9a9a9a)}
 #preset-grid td .arrow{margin:0 6px;color:var(--hubble-text-secondary,#9a9a9a)}
 #preset-grid thead td[data-recording=recording]{color:#ff5f57;font-weight:700}
-.notice.info{border-color:#3f6f5f;background:#1f3a31;color:#e6fff6}
 /* As lanes (data-hubble-lanes) Hubble paints every cell's plane, so the preset chosen in the Send box is tinted over it. */
 #preset-grid[data-hubble-lanes] td[data-chosen=true]{background-image:linear-gradient(#ffffff0b,#ffffff0b)}
 #preset-grid[data-hubble-lanes] thead th.column-number[data-chosen=true]{color:var(--hubble-text-strong,#f4f4f4)}

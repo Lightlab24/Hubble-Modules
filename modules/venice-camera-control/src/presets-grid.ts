@@ -30,6 +30,12 @@ export interface PresetGridOptions {
 const labelWidthId='setting-names',defaultLabelWidth=220,defaultPresetWidth=150,defaultCameraWidth=230,defaultRowHeight=36;
 const onOff=[{value:'TRUE',label:'On'},{value:'FALSE',label:'Off'}];
 const addressKey=(a:SpreadsheetAddress)=>a.rowId+'/'+a.columnId;
+// The sheet is drawn again on every change from the chosen camera. These write only where what is drawn differs, so a
+// redraw that changes nothing touches nothing, and a highlight, a hover or an animation on a cell survives it.
+const setText=(node:Element,value:string)=>{if(node.textContent!==value)node.textContent=value;};
+const setAttr=(node:Element,name:string,value:string)=>{if(node.getAttribute(name)!==value)node.setAttribute(name,value);};
+const setTitle=(node:HTMLElement,value:string)=>{if(value){if(node.title!==value)node.title=value;}else if(node.hasAttribute('title'))node.removeAttribute('title');};
+const cellMarks=['pending','sending','failed','skip','match','connection','recording','held','presetName','bad','empty'] as const;
 const recordingLabel:Record<string,string>={recording:'● REC',standby:'STBY',starting:'Starting'};
 const plural=(count:number,word:string)=>count+' '+word+(count===1?'':'s');
 const LANE=SPREADSHEET_LANE_ATTRIBUTES,laneGap=12,whole=spreadsheetLaneCell({column:0,columns:1});
@@ -352,8 +358,11 @@ export async function createPresetGrid(options:PresetGridOptions){
     const startedWith=value.value,retrying=store.invalid.has(addressKey(address));
     const finish=(commit:boolean,focus:boolean)=>{
       if(editor!==current)return;editor=undefined;
+      const drawn=draws;
       if(commit&&(retrying||input.value!==startedWith))submit([{...address,value:input.value}],current.expected);
-      render();if(focus)controls.select(address);
+      // A committed edit has already redrawn the sheet through the store, once. Anything else only puts this cell back.
+      if(draws===drawn){paint(cell,address);controls.refresh();}
+      if(focus)controls.select(address);
     };
     input.addEventListener('keydown',event=>{
       if(event.isComposing)return;
@@ -381,34 +390,50 @@ export async function createPresetGrid(options:PresetGridOptions){
     if(cell===editor?.cell)return;
     const {presetId}=options.chosen(),chosen=address.columnId===presetId;
     const invalid=store.invalid.get(addressKey(address)),value=cellValue(address);
-    cell.dataset.chosen=String(chosen);cell.dataset.cameraColumn=String(address.columnId===cameraColumnId);
-    cell.setAttribute('aria-readonly',String(!value||!!value.readOnly));
-    cell.toggleAttribute('aria-invalid',!!invalid);if(invalid)cell.setAttribute('aria-invalid','true');
-    for(const mark of ['pending','sending','failed','skip','match','connection','recording','held','presetName','bad'])delete cell.dataset[mark];
+    // What the cell is to carry is worked out first, then written where it differs.
+    const marks:Partial<Record<typeof cellMarks[number],string>>={};
+    let text='',title='',parts:[string,string]|undefined;
     if(address.columnId===cameraColumnId){
       const shown=cameraCell(address.rowId);
-      Object.assign(cell.dataset,shown.marks);cell.title=shown.title;
-      if(shown.html){cell.innerHTML=shown.html;const [now,target]=shown.text.split(' → ');cell.querySelector('.was')!.textContent=now!;cell.querySelector('.to')!.textContent=target!;}
-      else cell.textContent=shown.text;
-      if(!shown.text)cell.dataset.empty='true';else delete cell.dataset.empty;
-      return;
+      Object.assign(marks,shown.marks);title=shown.title;text=shown.text;
+      if(shown.html){const [now,target]=shown.text.split(' → ');parts=[now!,target!];}
+      if(!shown.text)marks.empty='true';
+    } else {
+      const preset=presetById(doc(),address.columnId)!;
+      if(address.rowId===nameRowId){marks.presetName=preset.id;text=invalid?.edit.value??preset.name;title=invalid?.message??(isBase(preset)?'Base holds a whole camera. Every other preset starts from it.':'');}
+      else if(address.rowId===holdsRowId)text=holdsText(preset.id);
+      else {
+        const field=fieldById.get(address.rowId)!,own=preset.values[field.id],inherited=isBase(preset)?undefined:doc().presets[0]!.values[field.id];
+        const shown=invalid?.edit.value??own??inherited??'';
+        marks.held=invalid||own!==undefined?(isBase(preset)?'base':'own'):inherited!==undefined?'inherited':'';
+        text=shown?label(field,shown):'';
+        // A value saved before the setting had a list, like a typed ND of "F", stays but shows as wrong until it is picked again.
+        const wrong=invalid?'':wrongValue(preset,field);
+        if(wrong)marks.bad='true';
+        title=invalid?.message??(wrong?wrong:own===undefined&&inherited!==undefined?'From Base. Pick a value to give '+preset.name+' its own.':field.note);
+        if(!text)marks.empty='true';
+      }
     }
-    const preset=presetById(doc(),address.columnId)!;
-    if(address.rowId===nameRowId){cell.dataset.presetName=preset.id;cell.textContent=invalid?.edit.value??preset.name;cell.title=invalid?.message??(isBase(preset)?'Base holds a whole camera. Every other preset starts from it.':'');delete cell.dataset.empty;return;}
-    if(address.rowId===holdsRowId){cell.textContent=holdsText(preset.id);cell.title='';delete cell.dataset.empty;return;}
-    const field=fieldById.get(address.rowId)!,own=preset.values[field.id],inherited=isBase(preset)?undefined:doc().presets[0]!.values[field.id];
-    const shown=invalid?.edit.value??own??inherited??'';
-    cell.dataset.held=invalid||own!==undefined?(isBase(preset)?'base':'own'):inherited!==undefined?'inherited':'';
-    cell.textContent=shown?label(field,shown):'';
-    // A value saved before the setting had a list, like a typed ND of "F", stays but shows as wrong until it is picked again.
-    const wrong=invalid?'':wrongValue(preset,field);
-    if(wrong)cell.dataset.bad='true';else delete cell.dataset.bad;
-    cell.title=invalid?.message??(wrong?wrong:own===undefined&&inherited!==undefined?'From Base. Pick a value to give '+preset.name+' its own.':field.note);
-    if(!cell.textContent)cell.dataset.empty='true';else delete cell.dataset.empty;
+    if(cell.dataset.chosen!==String(chosen))cell.dataset.chosen=String(chosen);
+    if(cell.dataset.cameraColumn!==String(address.columnId===cameraColumnId))cell.dataset.cameraColumn=String(address.columnId===cameraColumnId);
+    setAttr(cell,'aria-readonly',String(!value||!!value.readOnly));
+    if(invalid)setAttr(cell,'aria-invalid','true');else if(cell.hasAttribute('aria-invalid'))cell.removeAttribute('aria-invalid');
+    for(const mark of cellMarks){const want=marks[mark];if(cell.dataset[mark]===want)continue;if(want===undefined)delete cell.dataset[mark];else cell.dataset[mark]=want;}
+    setTitle(cell,title);
+    if(parts){
+      // What the camera has now, an arrow, and what the chosen preset would make it.
+      let was=cell.querySelector(':scope > .was'),to=cell.querySelector(':scope > .to');
+      if(!was||!to){cell.innerHTML='<span class="was"></span><span class="arrow">→</span><span class="to"></span>';was=cell.querySelector('.was')!;to=cell.querySelector('.to')!;}
+      setText(was,parts[0]);setText(to,parts[1]);
+    } else if(cell.firstElementChild)cell.textContent=text;else setText(cell,text);
   }
+  let draws=0,queued=0;
+  /** For news from the cameras, which can come many times a second: one redraw in the next frame, however many asked. */
+  function renderSoon(){if(!queued&&!disposed)queued=requestAnimationFrame(()=>{queued=0;render();});}
   function render(){
     if(disposed)return;
-    table.style.setProperty('--camera-text-size',(view().textSize??13)+'px');
+    draws++;if(queued){cancelAnimationFrame(queued);queued=0;}
+    if(table.style.getPropertyValue('--camera-text-size')!==(view().textSize??13)+'px')table.style.setProperty('--camera-text-size',(view().textSize??13)+'px');
     const columns=columnIds(),presets=doc().presets;
     // Tracks and the number row.
     for(const id of [...columnTracks.keys()])if(!columns.includes(id)){columnTracks.get(id)!.remove();columnTracks.delete(id);numberHeads.get(id)?.remove();numberHeads.delete(id);for(const [key,cell]of cells)if(key.endsWith('/'+id)){cell.remove();cells.delete(key);}}
@@ -427,7 +452,7 @@ export async function createPresetGrid(options:PresetGridOptions){
     for(const id of columns){const w=widthOf(id);columnTracks.get(id)!.style.width=w+'px';width+=w;}
     table.style.width=width+'px';
     place(numberRow,across(numberCorner,presetIds.map(id=>numberHeads.get(id)!),numberHeads.get(cameraColumnId)!,'numbers','th'));
-    columns.forEach((id,index)=>{const th=numberHeads.get(id)!;th.textContent=id===cameraColumnId?'Camera':String(index+1);th.dataset.chosen=String(id===options.chosen().presetId);th.dataset.cameraColumn=String(id===cameraColumnId);th.setAttribute('aria-label',id===cameraColumnId?'Camera now':presets[index]!.name);});
+    columns.forEach((id,index)=>{const th=numberHeads.get(id)!,chosen=String(id===options.chosen().presetId);setText(th,id===cameraColumnId?'Camera':String(index+1));if(th.dataset.chosen!==chosen)th.dataset.chosen=chosen;if(th.dataset.cameraColumn!==String(id===cameraColumnId))th.dataset.cameraColumn=String(id===cameraColumnId);setAttr(th,'aria-label',id===cameraColumnId?'Camera now':presets[index]!.name);});
     // Where each cell is in its lane, for Hubble to draw the planes and their corners.
     const markRow=(first:HTMLElement,inPresets:HTMLElement[],camera:HTMLElement)=>{mark(first,whole);for(const cell of inPresets)mark(cell,whole);mark(camera,whole);};
     // A preset that has gone takes its lane, its gaps and its section cells with it.
@@ -456,7 +481,7 @@ export async function createPresetGrid(options:PresetGridOptions){
       // While searching, a section with nothing to show stays off the sheet.
       if((searchIds||searchRows)&&!shownFields(id).length)continue;
       const section=sections.get(id)!;bodyRows.push(section.row);
-      {const chosenId=options.chosen().presetId,fillers=presetIds.map(presetId=>{const cell=laneFiller(id,presetId);cell.dataset.chosen=String(presetId===chosenId);return cell;});place(section.row,across(section.header,fillers,section.cameraFiller,'section:'+id));markRow(section.header,fillers,section.cameraFiller);}
+      {const chosenId=options.chosen().presetId,fillers=presetIds.map(presetId=>{const cell=laneFiller(id,presetId);if(cell.dataset.chosen!==String(presetId===chosenId))cell.dataset.chosen=String(presetId===chosenId);return cell;});place(section.row,across(section.header,fillers,section.cameraFiller,'section:'+id));markRow(section.header,fillers,section.cameraFiller);}
       for(const field of shownFields(id)){
         const row=rowFor(field.id),label=labelFor(field.id,field.label),rowCells=columns.map(c=>cellFor(field.id,c));
         place(row,across(label,rowCells.slice(0,-1),rowCells.at(-1)!,field.id));markRow(label,rowCells.slice(0,-1),rowCells.at(-1)!);
@@ -475,10 +500,10 @@ export async function createPresetGrid(options:PresetGridOptions){
   const unsubscribe=store.subscribe(render);
   render();
   return {
-    refresh:render,
+    refresh:render,refreshSoon:renderSoon,
     select:(address:SpreadsheetAddress)=>controls.select(address),
     get active(){return active;},
     get editing(){return editor?.address;},
-    dispose(){disposed=true;clearTimeout(searchRefresh);unsubscribe();for(const item of disposers.reverse())item.dispose();}
+    dispose(){disposed=true;clearTimeout(searchRefresh);cancelAnimationFrame(queued);unsubscribe();for(const item of disposers.reverse())item.dispose();}
   };
 }
