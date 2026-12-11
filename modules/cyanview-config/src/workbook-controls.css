@@ -147,12 +147,12 @@
 #cyanview-design .hc-dropdown .hc-dropdown-value { overflow: hidden; text-overflow: ellipsis; }
 #cyanview-design .hc-dropdown.hc-dropdown-placeholder .hc-dropdown-value { color: var(--hubble-text-secondary); }
 #cyanview-design .hc-dropdown.hc-dropdown-cell { width: 100%; min-width: 0; height: 100%; border-color: transparent; border-radius: 0; background: transparent; font-size: inherit; }
-#cyanview-design .hc-dropdown-menu { position: fixed; z-index: 1300; box-sizing: border-box; overflow: auto; padding: 6px; border: 1px solid var(--hubble-line-strong); border-radius: 7px; background: var(--hubble-raised); box-shadow: var(--hubble-shadow-floating); color: var(--hubble-text-strong); font-size: 13px; }
-#cyanview-design .hc-dropdown-group { padding: 6px 9px 4px; color: var(--hubble-text-secondary); font-size: 11px; }
-#cyanview-design .hc-dropdown-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; padding: 0 9px; border-radius: 4px; white-space: nowrap; }
-#cyanview-design .hc-dropdown-option.hc-dropdown-active { background: var(--hubble-selected); }
-#cyanview-design .hc-dropdown-option[aria-disabled="true"] { opacity: .45; }
-#cyanview-design .hc-dropdown-option.hc-dropdown-placeholder { color: var(--hubble-text-secondary); }
+#cyanview-design .hc-dropdown-menu[data-hubble-own] { position: fixed; z-index: 1300; box-sizing: border-box; overflow: auto; padding: 6px; border: 1px solid var(--hubble-line-strong); border-radius: 7px; background: var(--hubble-raised); box-shadow: var(--hubble-shadow-floating); color: var(--hubble-text-strong); font-size: 13px; }
+#cyanview-design [data-hubble-own] .hc-dropdown-group { padding: 6px 9px 4px; color: var(--hubble-text-secondary); font-size: 11px; }
+#cyanview-design [data-hubble-own] .hc-dropdown-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; padding: 0 9px; border-radius: 4px; white-space: nowrap; }
+#cyanview-design [data-hubble-own] .hc-dropdown-option.hc-dropdown-active { background: var(--hubble-selected); }
+#cyanview-design [data-hubble-own] .hc-dropdown-option[aria-disabled="true"] { opacity: .45; }
+#cyanview-design [data-hubble-own] .hc-dropdown-option.hc-dropdown-placeholder { color: var(--hubble-text-secondary); }
 
 /* Devices: finding devices is one line in the sheet's toolbar, and found devices are rows with Add. */
 
@@ -351,8 +351,8 @@
 /* Projects (0.5.0): the picker in the header, ahead of the Master RCP, and the Projects tab. */
 #cyanview-design .hc-module-header:has(.hc-project-control) .hc-module-title { margin-right: 10px; }
 #cyanview-design .hc-project-control { margin-right: 4px; }
-#cyanview-design .hc-dropdown-separator { height: 1px; margin: 6px 3px; background: var(--hubble-line-strong); }
-#cyanview-design .hc-dropdown-note { margin-left: 10px; color: var(--hubble-text-secondary); font-size: 11px; }
+#cyanview-design [data-hubble-own] .hc-dropdown-separator { height: 1px; margin: 6px 3px; background: var(--hubble-line-strong); }
+#cyanview-design [data-hubble-own] .hc-dropdown-note { margin-left: 10px; color: var(--hubble-text-secondary); font-size: 11px; }
 #cyanview-design .hc-projects-intro { margin-bottom: 16px; }
 #cyanview-design .hc-projects-table td, #cyanview-design .hc-projects-table th { height: var(--hc-row); }
 #cyanview-design .hc-projects-table td.hc-project-plain { padding: 0 10px; color: var(--hubble-text); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -398,7 +398,7 @@
 
 /* A device that isn't here yet, for the camera it serves (0.5.4, ui-prep-assign.js). */
 /* A list opened inside a dialog opens over it: the veil is 1400. */
-#cyanview-design .hc-dropdown-menu { z-index: 1500; }
+#cyanview-design .hc-dropdown-menu[data-hubble-own] { z-index: 1500; }
 #cyanview-design .hc-modal.hc-blank-add-modal { width: min(600px, 100%); }
 #cyanview-design .hc-blank-add-modal .hc-project-form { gap: 12px; }
 #cyanview-design .hc-blank-add-modal .hc-project-field { min-width: 0; }

@@ -62,6 +62,9 @@
     closePickList();
     const menu = document.createElement('div');
     menu.className = 'hc-dropdown-menu hc-pick-menu';
+    // A declared exception: several cameras are picked at once from a sheet cell, and the list keeps up with the cell as
+    // it is redrawn. Hubble's menu holds one anchor and its sheet has no cell of several choices.
+    menu.setAttribute('data-hubble-own', 'A list of several cameras picked at once from a sheet cell: the kit has no multi-choice cell');
     menu.setAttribute('role', 'listbox');
     menu.setAttribute('aria-label', button.getAttribute('aria-label') || 'Choose');
     pickList = { menu, button, items, onPick, active: 0, typed: '', typedAt: 0 };

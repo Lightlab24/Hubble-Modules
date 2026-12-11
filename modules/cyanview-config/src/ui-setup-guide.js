@@ -190,7 +190,7 @@
   setupTour.innerHTML = '<div class="cv-tour-dim" aria-hidden="true"></div><div class="cv-tour-stage" aria-hidden="true" hidden></div><div class="cv-tour-spot" aria-hidden="true" data-hubble-own="The tour ringing the part a stop is about: no kit piece points at a place on the page"></div>' +
     '<svg class="cv-tour-lines" aria-hidden="true"><defs><marker id="cv-tour-tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>' +
     '<g class="cv-tour-lead" data-hubble-own="The tour’s arrow from its card to the part a stop is about"><path marker-end="url(#cv-tour-tip)"/></g></svg><div class="cv-tour-tag" aria-hidden="true" data-hubble-own="The tour’s label beside the ringed part, in the ring’s colour"></div>' +
-    '<section class="cv-tour-panel" aria-labelledby="cv-tour-title" aria-describedby="cv-tour-what">' +
+    '<section class="cv-tour-panel" data-hubble-own="The setup tour’s card, which points at the page and leaves it usable: the kit has no tour card" aria-labelledby="cv-tour-title" aria-describedby="cv-tour-what">' +
     '<progress class="cv-tour-progress" data-hubble-progress aria-label="Setup tour progress" max="1" value="0"></progress>' +
     '<div class="cv-tour-step"><b class="cv-tour-marker"></b><span class="cv-tour-step-title"></span><span class="cv-tour-count"></span></div>' +
     '<h3 id="cv-tour-title"></h3><p id="cv-tour-what" class="cv-tour-what"></p><dl class="cv-tour-defs"></dl><p class="cv-tour-status"></p>' +

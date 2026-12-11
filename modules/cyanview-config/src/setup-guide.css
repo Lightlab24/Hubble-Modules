@@ -53,7 +53,7 @@
  * The panel stays put at the bottom of the page, and its bottom row is always the same height, so Exit
  * tour, Back and Next are in the same place on every stop however much a stop says.
  */
-.cv-tour-panel { position: fixed; left: 50%; box-sizing: border-box; width: min(760px, calc(100vw - 32px)); overflow: hidden; border: 1px solid var(--tour-line); border-radius: 10px; background: var(--tour-surface); box-shadow: 0 14px 40px rgb(0 0 0 / 0.5); color: var(--tour-text); pointer-events: auto; transform: translateX(-50%); }
+.cv-tour-panel[data-hubble-own] { position: fixed; left: 50%; box-sizing: border-box; width: min(760px, calc(100vw - 32px)); overflow: hidden; border: 1px solid var(--tour-line); border-radius: 10px; background: var(--tour-surface); box-shadow: 0 14px 40px rgb(0 0 0 / 0.5); color: var(--tour-text); pointer-events: auto; transform: translateX(-50%); }
 .cv-tour-step { display: flex; align-items: center; gap: 8px; padding: 11px 14px 0; color: var(--tour-secondary); font-size: 11px; }
 .cv-tour-marker { display: grid; width: 18px; height: 18px; flex: 0 0 18px; place-items: center; border-radius: 50%; background: var(--tour-accent); color: var(--tour-accent-ink); font-size: 10.5px; font-weight: 700; }
 .cv-tour-panel[data-done='true'] .cv-tour-marker { background: var(--tour-healthy); color: #ffffff; }
