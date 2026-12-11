@@ -1,8 +1,8 @@
 // What the page kit is made of, for the validator (lint-page-kit.mjs).
 //
-// This file is data. It is the union of the group manifests in Hubble
+// Written by scripts/sync-page-kit.mjs from the group manifests in Hubble
 // (apps/hubble-desktop/src/renderer/module-page-kit/kN-*.kit.json): every mark, every mount,
-// and each group's own checks. Replace it whenever a manifest there changes.
+// and each group's own checks. Do not edit: run the script when a manifest there changes.
 
 /** The one feature a page requires for the whole kit. */
 export const PAGE_KIT_FEATURE = "module-page-kit-v1";
@@ -11,10 +11,31 @@ export const PAGE_KIT_FEATURE = "module-page-kit-v1";
 export const PAGE_KIT_EXCEPTION = "data-hubble-own";
 
 /**
- * Marks Hubble drew before the kit (module-buttons-v1). A page may use them without requiring
- * the kit; on a Hubble that has the kit their look wins all the same.
+ * Marks Hubble drew before the kit (module-buttons-v1, module-spreadsheet-cell-states-v1,
+ * module-spreadsheet-lanes-v1). A page may use them without requiring the kit; on a Hubble
+ * that has the kit their look wins all the same.
  */
-export const PAGE_KIT_EARLIER_MARKS = ["data-hubble-button", "data-hubble-count"];
+export const PAGE_KIT_EARLIER_MARKS = [
+  "data-hubble-button",
+  "data-hubble-count",
+  "data-hubble-row",
+  "data-hubble-column",
+  "data-hubble-lane",
+  "data-hubble-frozen",
+  "data-hubble-cell-read-only",
+  "data-hubble-cell-identifies",
+  "data-hubble-cell-not-sent",
+  "data-hubble-cell-stale",
+  "data-hubble-cell-attention",
+  "data-hubble-cell-invalid",
+  "data-hubble-cell-status",
+  "data-hubble-cell-status-text",
+  "data-hubble-spreadsheet-row",
+  "data-hubble-spreadsheet-selected",
+  "data-hubble-spreadsheet-active",
+  "data-hubble-spreadsheet-fill-preview",
+  "data-hubble-spreadsheet-caret",
+];
 
 /** Every mark of the kit: `data-hubble-<piece>` and `data-hubble-<piece>-<part>`. */
 export const PAGE_KIT_MARKS = [
@@ -25,6 +46,7 @@ export const PAGE_KIT_MARKS = [
   // k2-strips
   "data-hubble-page-header",
   "data-hubble-page-header-icon",
+  "data-hubble-page-header-words",
   "data-hubble-page-header-title",
   "data-hubble-page-header-version",
   "data-hubble-page-header-note",
@@ -32,53 +54,182 @@ export const PAGE_KIT_MARKS = [
   "data-hubble-page-header-actions",
   "data-hubble-tabs",
   "data-hubble-strip",
-  "data-hubble-strip-title",
   "data-hubble-divider",
   "data-hubble-spacer",
   "data-hubble-group",
   "data-hubble-label",
+  "data-hubble-strip-text",
+  "data-hubble-strip-title",
   "data-hubble-status",
   "data-hubble-tag",
   "data-hubble-spinner",
+  "data-hubble-region",
+  "data-hubble-region-content",
   "data-hubble-state",
+  "data-hubble-state-card",
   "data-hubble-state-title",
   "data-hubble-state-body",
   "data-hubble-state-actions",
   "data-hubble-notice",
+  "data-hubble-notice-title",
+  "data-hubble-notice-body",
+  "data-hubble-notice-list",
+  "data-hubble-notice-actions",
   // k3-controls
   "data-hubble-field",
   "data-hubble-field-row",
   "data-hubble-field-label",
   "data-hubble-field-hint",
   "data-hubble-field-error",
+  "data-hubble-field-box",
+  "data-hubble-field-clear",
+  "data-hubble-field-described",
   "data-hubble-check",
   "data-hubble-badge",
   "data-hubble-link",
   "data-hubble-sort",
+  "data-hubble-busy-name",
   // k4-overlays
-  "data-hubble-dialog",
-  "data-hubble-side-panel",
-  "data-hubble-popover",
-  "data-hubble-menu",
-  "data-hubble-menu-item",
-  "data-hubble-tip",
   "data-hubble-veil",
+  "data-hubble-dialog",
+  "data-hubble-dialog-title",
+  "data-hubble-dialog-text",
+  "data-hubble-dialog-body",
+  "data-hubble-dialog-error",
+  "data-hubble-dialog-actions",
+  "data-hubble-side-panel",
+  "data-hubble-side-panel-header",
+  "data-hubble-side-panel-title",
+  "data-hubble-side-panel-close",
+  "data-hubble-side-panel-body",
+  "data-hubble-side-panel-footer",
+  "data-hubble-popover",
+  "data-hubble-popover-title",
+  "data-hubble-popover-text",
+  "data-hubble-menu",
+  "data-hubble-menu-label",
+  "data-hubble-menu-separator",
+  "data-hubble-menu-item",
+  "data-hubble-menu-check",
+  "data-hubble-menu-note",
+  "data-hubble-tip",
+  "data-hubble-tip-bubble",
   // k5-sheet
   "data-hubble-sheet",
+  "data-hubble-sheet-scroll",
   "data-hubble-row-number",
   "data-hubble-corner",
   "data-hubble-frozen",
   "data-hubble-pinned",
   "data-hubble-column-heading",
   "data-hubble-cell-empty",
+  "data-hubble-cell-control",
+  "data-hubble-row",
+  "data-hubble-column",
+  "data-hubble-lane",
+  "data-hubble-cell-read-only",
+  "data-hubble-cell-identifies",
+  "data-hubble-cell-not-sent",
+  "data-hubble-cell-stale",
+  "data-hubble-cell-attention",
+  "data-hubble-cell-invalid",
+  "data-hubble-cell-status",
+  "data-hubble-cell-status-text",
+  "data-hubble-cell-sending",
+  "data-hubble-cell-mixed",
+  "data-hubble-cell-inherited",
+  "data-hubble-cell-disabled",
+  "data-hubble-spreadsheet-row",
+  "data-hubble-spreadsheet-selected",
+  "data-hubble-spreadsheet-active",
+  "data-hubble-spreadsheet-fill-preview",
+  "data-hubble-spreadsheet-caret",
+  // k6-toast
+  "data-hubble-toasts",
+  "data-hubble-toast",
+  "data-hubble-toast-arriving",
+  "data-hubble-toast-fading",
+  "data-hubble-toast-paused",
+  "data-hubble-toast-message",
+  "data-hubble-toast-head",
+  "data-hubble-toast-title",
+  "data-hubble-toast-count",
+  "data-hubble-toast-unseen",
+  "data-hubble-toast-detail",
+  "data-hubble-toast-icon",
+  "data-hubble-toast-actions",
+  "data-hubble-toast-action",
+  "data-hubble-toast-close",
+  "data-hubble-toast-glyph",
+  "data-hubble-toast-more",
+  "data-hubble-toast-list",
+  "data-hubble-toast-row",
+  "data-hubble-toast-row-title",
+  "data-hubble-toast-row-note",
+  "data-hubble-toast-timer",
+  "data-hubble-toast-timer-line",
   // k7-lists
   "data-hubble-list",
-  "data-hubble-list-row",
   "data-hubble-list-heading",
+  "data-hubble-list-row",
+  "data-hubble-list-number",
+  "data-hubble-list-label",
+  "data-hubble-list-note",
+  "data-hubble-list-trail",
   "data-hubble-swatch",
   "data-hubble-table",
+  "data-hubble-table-cell",
+  "data-hubble-table-empty",
   "data-hubble-progress",
-  ...PAGE_KIT_EARLIER_MARKS,
+  // Hubble's builder, for every group
+  "data-hubble-button",
+  "data-hubble-count",
+];
+
+/** Marks only Hubble writes, on elements it creates. */
+export const PAGE_KIT_DRAWN_MARKS = [
+  "data-hubble-live",
+  "data-hubble-field-clear",
+  "data-hubble-busy-name",
+  "data-hubble-dialog",
+  "data-hubble-dialog-title",
+  "data-hubble-dialog-body",
+  "data-hubble-dialog-error",
+  "data-hubble-dialog-actions",
+  "data-hubble-side-panel",
+  "data-hubble-side-panel-header",
+  "data-hubble-side-panel-title",
+  "data-hubble-side-panel-close",
+  "data-hubble-side-panel-body",
+  "data-hubble-side-panel-footer",
+  "data-hubble-menu-label",
+  "data-hubble-menu-separator",
+  "data-hubble-menu-item",
+  "data-hubble-menu-check",
+  "data-hubble-menu-note",
+  "data-hubble-toasts",
+  "data-hubble-toast",
+  "data-hubble-toast-arriving",
+  "data-hubble-toast-fading",
+  "data-hubble-toast-paused",
+  "data-hubble-toast-message",
+  "data-hubble-toast-head",
+  "data-hubble-toast-title",
+  "data-hubble-toast-count",
+  "data-hubble-toast-unseen",
+  "data-hubble-toast-detail",
+  "data-hubble-toast-icon",
+  "data-hubble-toast-actions",
+  "data-hubble-toast-action",
+  "data-hubble-toast-close",
+  "data-hubble-toast-glyph",
+  "data-hubble-toast-more",
+  "data-hubble-toast-list",
+  "data-hubble-toast-row",
+  "data-hubble-toast-row-title",
+  "data-hubble-toast-row-note",
+  "data-hubble-toast-timer",
+  "data-hubble-toast-timer-line",
 ];
 
 /** Every function of `@hubble/module-sdk/page-kit`. */
@@ -91,13 +242,232 @@ export const PAGE_KIT_MOUNTS = [
   "mountMenu",
 ];
 
+/**
+ * The element under a mark whose look is Hubble's too, though it carries no mark: the cells
+ * and rows of a table.
+ */
+export const PAGE_KIT_CHILD_PIECES = {
+  "data-hubble-table": ["tr", "th", "td"],
+};
+
 /** What a module decides for a piece. Every other property is Hubble's look. */
 export const PAGE_KIT_PLACEMENT =
   /^(?:margin(?:-.+)?|position|inset(?:-.+)?|top|right|bottom|left|z-index|order|flex|flex-grow|flex-shrink|flex-basis|align-self|justify-self|grid-area|grid-column(?:-.+)?|grid-row(?:-.+)?|width|min-width|max-width|visibility)$/u;
 
 /**
  * Each group's own checks, as its manifest's `validator` array gives them:
- * `{ code, level, files, pattern, message }`. `files` is extensions joined by `|`, and
- * `pattern` is the source of a regular expression tried on each line.
+ * `{ group, code, level, files, pattern, message }`. `files` is extensions joined by `|`, and
+ * `pattern` is the source of a regular expression tried on the text of each such file.
+ * `scope: "project"` tries it on the file followed by every other source of the project.
  */
-export const PAGE_KIT_GROUP_CHECKS = [];
+export const PAGE_KIT_GROUP_CHECKS = [
+  {
+    "group": "k1-foundation",
+    "code": "kit-sets-hubble-name",
+    "level": "error",
+    "files": "css|html|ts|tsx|js|jsx",
+    "pattern": "(?<![\\w-])--hubble-(?!(?:swatch|tag-swatch|frozen-left|sheet-pinned-top)\\s*:)[\\w-]+\\s*:(?!:)",
+    "message": "a page reads Hubble's names (var(--hubble-text)) and never sets one: only --hubble-swatch, --hubble-tag-swatch, --hubble-frozen-left and --hubble-sheet-pinned-top are a module's to set"
+  },
+  {
+    "group": "k2-strips",
+    "code": "kit-status-no-words",
+    "level": "error",
+    "files": "html|ts|tsx|js",
+    "pattern": "<(?!(?=[^>]*\\baria-label=)(?=[^>]*\\bdata-tone=[\"']healthy[\"']))[^>]*\\bdata-hubble-status(?![\\w-])[^>]*>\\s*</",
+    "message": "a status needs words beside its dot; only a healthy one may be a dot alone, with aria-label"
+  },
+  {
+    "group": "k2-strips",
+    "code": "kit-tab-count-label",
+    "level": "warning",
+    "files": "html|ts|tsx|js",
+    "pattern": "<(?=[^>]*\\brole=[\"']tab[\"'])(?=[^>]*\\bdata-hubble-count=)(?![^>]*\\baria-label=)[^>]*>",
+    "message": "a tab with a count needs aria-label that reads the words and the count, such as \"Presets, 12\""
+  },
+  {
+    "group": "k2-strips",
+    "code": "kit-tag-no-words",
+    "level": "error",
+    "files": "html|ts|tsx|js",
+    "pattern": "<[^>]*\\bdata-hubble-tag(?![\\w-])[^>]*>\\s*</",
+    "message": "a tag needs words: a tone alone is a coloured shape that says nothing"
+  },
+  {
+    "group": "k2-strips",
+    "code": "kit-tag-pressable",
+    "level": "error",
+    "files": "html|ts|tsx|js",
+    "pattern": "<(?:button|a)\\b[^>]*\\bdata-hubble-tag(?![\\w-])",
+    "message": "a tag is not a button; put the tag inside a button that has data-hubble-button"
+  },
+  {
+    "group": "k2-strips",
+    "code": "kit-spinner-alone",
+    "level": "warning",
+    "files": "html|ts|tsx|js",
+    "pattern": "<[^>]*\\bdata-hubble-spinner(?![\\w-])[^>]*>\\s*</[a-z0-9]+>\\s*</",
+    "message": "a spinner needs words after it that say what is happening"
+  },
+  {
+    "group": "k3-controls",
+    "code": "kit-own-checkbox",
+    "level": "error",
+    "files": "html|ts|tsx|js|jsx",
+    "pattern": "<input\\b(?![^>]*\\bdata-hubble-check\\b)(?![^>]*\\brole=[\"']switch[\"'])[^>]*\\btype=[\"']checkbox[\"']",
+    "message": "a check box needs data-hubble-check, so Hubble draws it as its circle"
+  },
+  {
+    "group": "k3-controls",
+    "code": "kit-icon-only-label",
+    "level": "error",
+    "files": "html|ts|tsx|js|jsx",
+    "pattern": "<[a-zA-Z][\\w-]*\\b(?=[^>]*\\bdata-icon-only\\b)(?![^>]*\\baria-label(?:ledby)?=)[^>]*>",
+    "message": "an icon-only button needs aria-label"
+  },
+  {
+    "group": "k3-controls",
+    "code": "kit-busy-loading",
+    "level": "warning",
+    "files": "html|ts|tsx|js|jsx",
+    "pattern": "\\bdata-busy-verb=[\"'](?:Loading|Working|Busy|Please wait)[^\"']*[\"']",
+    "message": "a busy button says what it is doing (\"Sending\", \"Adding\"), never \"Loading\""
+  },
+  {
+    "group": "k3-controls",
+    "code": "kit-own-spinner-in-button",
+    "level": "warning",
+    "files": "html|ts|tsx|js|jsx",
+    "pattern": "<button\\b[^>]*\\bdata-hubble-button\\b[^>]*>\\s*<[a-z]+\\b[^>]*\\bdata-hubble-spinner\\b",
+    "message": "Hubble draws a busy button's spinner: set aria-busy and data-busy-verb, and put no spinner in the button"
+  },
+  {
+    "group": "k3-controls",
+    "code": "kit-busy-no-verb",
+    "level": "error",
+    "files": "html|ts|tsx|js|jsx",
+    "pattern": "<[a-zA-Z][\\w-]*\\b(?=[^>]*\\bdata-hubble-button\\b)(?=[^>]*\\baria-busy=)(?![^>]*\\bdata-busy-verb=)[^>]*>",
+    "message": "a busy button needs data-busy-verb: busy is a spinner and a verb (\"Sending\"), not a spinner beside the resting label"
+  },
+  {
+    "group": "k4-overlays",
+    "code": "kit-own-dialog",
+    "level": "error",
+    "files": "html|ts|tsx|js",
+    "pattern": "role\\s*=\\s*[\"'](?:alert)?dialog[\"']|<dialog\\b|\\.showModal\\(|setAttribute\\(\\s*[\"']role[\"']\\s*,\\s*[\"'](?:alert)?dialog[\"']",
+    "message": "a page does not write its own dialog: use mountDialog, promptForm, mountPopover or confirm"
+  },
+  {
+    "group": "k4-overlays",
+    "code": "kit-own-menu",
+    "level": "error",
+    "files": "html|ts|tsx|js",
+    "pattern": "role\\s*=\\s*[\"']menu[\"']|setAttribute\\(\\s*[\"']role[\"']\\s*,\\s*[\"']menu[\"']",
+    "message": "a page does not write its own menu: use mountMenu"
+  },
+  {
+    "group": "k4-overlays",
+    "code": "kit-own-tooltip",
+    "level": "error",
+    "files": "html|ts|tsx|js",
+    "pattern": "role\\s*=\\s*[\"']tooltip[\"']|setAttribute\\(\\s*[\"']role[\"']\\s*,\\s*[\"']tooltip[\"']",
+    "message": "a page does not write its own tooltip: put the words in data-hubble-tip"
+  },
+  {
+    "group": "k4-overlays",
+    "code": "kit-title-hint",
+    "level": "warning",
+    "files": "html|ts|tsx|js",
+    "pattern": "<(?!iframe\\b)[a-z][^>]*\\stitle\\s*=",
+    "message": "a title attribute shows the system's hint after a second: use data-hubble-tip for Hubble's"
+  },
+  {
+    "group": "k4-overlays",
+    "code": "kit-drawn-overlay-mark",
+    "level": "error",
+    "files": "html|ts|tsx|js|css",
+    "pattern": "data-hubble-(?:veil|dialog(?!-text)|side-panel|menu|popover(?!-title|-text)|tip-bubble)",
+    "message": "Hubble writes this mark on what a mount draws: ask for the piece with its mount function. A page itself writes only data-hubble-tip, data-hubble-popover-title, data-hubble-popover-text and data-hubble-dialog-text"
+  },
+  {
+    "group": "k5-sheet",
+    "code": "kit-sheet-own-editor",
+    "level": "error",
+    "files": "css|html|ts|tsx|js",
+    "pattern": "#6aa9ff|\\.cell-editor\\b|\\[data-cell-editor\\]",
+    "message": "a sheet's cell editor is Hubble's: mount the sheet controls with cellEditor and delete the page's own editor and its CSS"
+  },
+  {
+    "group": "k5-sheet",
+    "code": "kit-sheet-not-marked",
+    "level": "warning",
+    "files": "ts|tsx|js",
+    "pattern": "mountSpreadsheetControls\\((?![\\s\\S]*data-hubble-sheet)",
+    "message": "a page that mounts sheet controls marks its grid with data-hubble-sheet so Hubble draws it",
+    "scope": "project"
+  },
+  {
+    "group": "k5-sheet",
+    "code": "kit-sheet-cell-look",
+    "level": "error",
+    "files": "css",
+    "pattern": "\\[data-hubble-(?:row|column|cell-[a-z-]+|spreadsheet-[a-z-]+)[^\\]]*\\][^{,]*\\{[^}]*\\b(?:color|background|outline|border|font|padding|height|opacity)\\s*:",
+    "message": "a cell's look is Hubble's: module CSS for cells is column widths only"
+  },
+  {
+    "group": "k5-sheet",
+    "code": "kit-sheet-empty-dash",
+    "level": "warning",
+    "files": "html|ts|tsx|js",
+    "pattern": ">\\s*[\\u2013\\u2014-]\\s*</(?:td|span)>",
+    "message": "an empty value is <span data-hubble-cell-empty></span>, not a dash the page writes"
+  },
+  {
+    "group": "k6-toast",
+    "code": "kit-own-toast",
+    "level": "error",
+    "files": "html|ts|tsx|js|css",
+    "pattern": "data-hubble-toast",
+    "message": "Hubble draws toasts: call showToast instead of writing a data-hubble-toast mark or styling one"
+  },
+  {
+    "group": "k6-toast",
+    "code": "kit-own-alert",
+    "level": "warning",
+    "files": "html|ts|tsx|js",
+    "pattern": "role=[\"']alert[\"']",
+    "message": "a hand-written alert: report a failure with showToast({ kind: 'failure' }), or draw a notice from the page kit"
+  },
+  {
+    "group": "k7-lists",
+    "code": "kit-zoom-keys",
+    "level": "warning",
+    "files": "html|ts|tsx|js|mjs",
+    "pattern": "(?:metaKey|ctrlKey)[^;\\n]{0,160}(?:['\"`](?:[=+\\-_0]|Equal|Minus|Digit0|NumpadAdd|NumpadSubtract)['\"`])|(?:['\"`](?:[=+\\-_0]|Equal|Minus|Digit0|NumpadAdd|NumpadSubtract)['\"`])[^;\\n]{0,160}(?:metaKey|ctrlKey)",
+    "message": "Hubble zooms every module page on Command-Plus, Command-Minus and Command-0, and the page never receives those keys. Remove the handler."
+  },
+  {
+    "group": "k7-lists",
+    "code": "kit-own-progress",
+    "level": "warning",
+    "files": "html|ts|tsx|js|mjs",
+    "pattern": "role=[\"']progressbar[\"']",
+    "message": "Use <progress data-hubble-progress> in place of a hand-made progress bar."
+  },
+  {
+    "group": "k7-lists",
+    "code": "kit-table-not-table",
+    "level": "error",
+    "files": "html|ts|tsx|js|mjs",
+    "pattern": "<(?!table\\b)[a-z][\\w-]*\\b[^>]*\\sdata-hubble-table(?=[\\s=>])",
+    "message": "data-hubble-table goes on a <table>. Rows that are not a table are a list: data-hubble-list."
+  },
+  {
+    "group": "k7-lists",
+    "code": "kit-progress-not-progress",
+    "level": "error",
+    "files": "html|ts|tsx|js|mjs",
+    "pattern": "<(?!progress\\b)[a-z][\\w-]*\\b[^>]*\\sdata-hubble-progress(?=[\\s=>])",
+    "message": "data-hubble-progress goes on a <progress> element, which carries the value and the role."
+  }
+];

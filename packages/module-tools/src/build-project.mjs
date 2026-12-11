@@ -21,6 +21,7 @@ export async function sdkAliases() {
       "spreadsheet-controls",
       "slider-controls",
       "controls",
+      "page-kit",
       "timecode",
       "helper-runtime",
     ].map((name) => [

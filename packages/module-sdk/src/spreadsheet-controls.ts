@@ -3,6 +3,20 @@ import type {
   ModuleTableRow,
   ModuleTableViewState,
 } from "./index.js";
+import type {
+  SheetCellControlKind,
+  SheetCellStates,
+  SheetControlsOptions,
+} from "./page-kit-contracts/k5-sheet.contract.js";
+
+/** The marks of a sheet Hubble draws (module-page-kit-v1), and what the kit adds to a cell. */
+export { SHEET_ATTRIBUTES } from "./page-kit-contracts/k5-sheet.contract.js";
+export type {
+  SheetCellAddress,
+  SheetCellControlKind,
+  SheetCellStates,
+  SheetControlsOptions,
+} from "./page-kit-contracts/k5-sheet.contract.js";
 /** Host-rendered interaction controls for a package-owned layout. API feature v1. */
 export const MODULE_SPREADSHEET_CONTROLS_FEATURE =
   "module-spreadsheet-controls-v1";
@@ -52,11 +66,15 @@ export interface SpreadsheetChoice {
   readonly label: string;
   readonly group?: string;
 }
-export interface SpreadsheetCell {
+export interface SpreadsheetCell extends SheetCellStates {
   readonly value: string;
   readonly readOnly?: boolean;
-  /** Checkbox cells use TRUE/FALSE on the wire. */
-  readonly kind?: "boolean" | "color";
+  /**
+   * Checkbox cells use TRUE/FALSE on the wire. `segmented`, `switch` and `button` are
+   * controls Hubble draws in the cell's `data-hubble-cell-control` slot (the page kit,
+   * module-page-kit-v1); a segmented cell's `choices` is a list.
+   */
+  readonly kind?: "boolean" | "color" | SheetCellControlKind;
   readonly formula?: string;
   readonly acceptsFormula?: boolean;
   readonly choices?:
@@ -200,8 +218,12 @@ export interface SpreadsheetEdit extends SpreadsheetAddress {
   readonly formula?: string;
 }
 export interface SpreadsheetEditBatch {
-  /** `undo` and `redo` reach only a grid mounted with `history`. */
+  /**
+   * `undo` and `redo` reach only a grid mounted with `history`, and `text` (typed in Hubble's
+   * cell editor) only one mounted with `cellEditor`.
+   */
   readonly source:
+    | "text"
     | "choice"
     | "paste"
     | "fill"
@@ -254,7 +276,7 @@ export interface SpreadsheetHistory {
   forget(batchOrToken: object): void;
   clear(): void;
 }
-export interface SpreadsheetControlsOptions {
+export interface SpreadsheetControlsOptions extends SheetControlsOptions {
   readonly root: HTMLElement;
   /** Scroll viewport for chrome clipping. */
   readonly viewport?: HTMLElement;
@@ -873,7 +895,12 @@ export interface SpreadsheetSheetsOptions {
 export interface SpreadsheetViewportOptions {
   readonly root: HTMLElement;
   readonly viewport: HTMLElement;
-  getFrozen?(): readonly { element: HTMLElement; left: number }[];
+  /** `edge` marks the last frozen column, which casts the shadow on a sheet drawn by marks. */
+  getFrozen?(): readonly {
+    element: HTMLElement;
+    left: number;
+    edge?: boolean;
+  }[];
   onZoom?(ratio: number): void;
 }
 export interface SpreadsheetWorkbookTransfer {
