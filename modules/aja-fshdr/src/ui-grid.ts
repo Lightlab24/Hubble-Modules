@@ -55,20 +55,31 @@ const unpin = (cell: HTMLElement) => { cell.removeAttribute(SHEET.pinned); cell.
 /** Hubble's cell editor, an input with this class that no contract names yet. Edit cell opens it the way F2 does. */
 const EDITOR = '.hubble-spreadsheet-cell-editor';
 const openEditor = (table: HTMLElement) => table.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true, cancelable: true }));
+/** The text size a plan starts at, which shows the sheet at Hubble's own size. */
+const defaultTextSize = 13;
 /**
- * The text size the toolbar sets, as a scale on the sheet's wrapper: a sheet Hubble draws keeps Hubble's text size, so the
- * size scales the whole sheet, and 13 (the plan's default) is Hubble's own size. Resize handles read it with the pinch zoom.
+ * The text size the toolbar sets, as a scale on the sheet's wrapper: a sheet Hubble draws keeps Hubble's text size
+ * (--hubble-sheet-cell-text-size), so the size scales the whole sheet. At the plan's default it is Hubble's sheet exactly,
+ * and it stays relative so the sheet follows a change to Hubble's text size. Resize handles read it with the pinch zoom.
  */
 function textScale(table: HTMLElement, size: number | undefined) {
-  const scale = (size ?? 13) / 13, wrapper = table.parentElement;
+  const scale = (size ?? defaultTextSize) / defaultTextSize, wrapper = table.parentElement;
   if (wrapper?.classList.contains('sheet-scale') && wrapper.style.zoom !== String(scale)) wrapper.style.zoom = String(scale);
   return scale;
 }
-const settingLabelsId = 'setting-labels', defaultLabelWidth = 240, defaultChannelWidth = 170, rowHeight = 38;
+const settingLabelsId = 'setting-labels', defaultLabelWidth = 240, defaultChannelWidth = 170;
+/**
+ * The height Hubble draws a sheet row at, and the shortest a resize can make one. Read from Hubble's published name so a change
+ * in Hubble reaches this sheet: only a row or setting the operator resized carries a height of its own.
+ */
+const sheetRowHeight = () => Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hubble-sheet-row-height')) || 0;
+/** A height the operator saved, or none: Hubble's own. */
+const ownHeight = (saved: number | undefined) => saved === undefined ? '' : saved + 'px';
 
 // Every address the grid keeps or hands out is {rowId: unit or channel, columnId: setting}.
 // Only the shared controls and the cell attributes see the flipped positions.
 export async function createGrid(options: GridOptions) {
+  const rowHeight = sheetRowHeight();
   const { table, viewport, store, kind } = options, scope = scopeOf(kind), meta = metaByKind[kind], groups = groupsOf(scope);
   const tracks = table.createTHead().parentElement!.querySelector('colgroup')!;
   const head = table.tHead!, groupRow = head.insertRow(), fieldRow = head.insertRow(), body = table.createTBody();
@@ -531,8 +542,9 @@ export async function createGrid(options: GridOptions) {
     onEdit(batch) {
       const edits = batch.edits.map(position);
       // A value typed in Hubble's editor expects what the cell held when the editor opened. Leaving it unchanged is no edit,
-      // even if the unit has moved on since; retyping a refused value sends it again. The Master row and a unit's name
-      // fan out, so they expect what each target holds.
+      // even if the unit has moved on since. Hubble reports no edit when a refused value is committed unchanged, so a
+      // refused save is tried again from the cell's menu (Try saving again). The Master row and a unit's name fan out, so
+      // they expect what each target holds.
       const open = batch.source === 'text' && edits.length === 1 && typed && addressKey(typed.address) === addressKey(edits[0]!) ? typed : undefined;
       if (batch.source === 'text') typed = undefined;
       if (open && edits[0]!.value === open.shown && !store.invalid.has(addressKey(open.address))) return;
@@ -608,6 +620,12 @@ export async function createGrid(options: GridOptions) {
   document.addEventListener('focusin', noteTyping); controlsToDispose.push({ dispose: () => document.removeEventListener('focusin', noteTyping) });
   /** The cell Hubble's editor is open on, if it is open on this sheet. */
   const editing = () => typed && (document.activeElement as Element | null)?.closest?.(EDITOR) ? typed.address : undefined;
+  /** Sends a refused value again, as typing it again did before Hubble's editor: what the cell shows is what is expected. */
+  function retry(rowId: string, columnId: string) {
+    const draft = store.invalid.get(rowId + '/' + columnId); if (!draft) return;
+    const expected = rowById.get(rowId)?.kind === 'master' || columnId === 'unit-name' ? undefined : valueOf(store.shown, rowId, columnId);
+    store.discard(rowId, columnId); submit([{ rowId, columnId, value: draft.edit.value }], expected);
+  }
   const menu = await createSpreadsheetContextMenu({ root: table, onError: error => options.onError(error.message) }); controlsToDispose.push(menu);
   table.addEventListener('contextmenu', event => {
     const target = (event.target as Element).closest<HTMLTableCellElement>('td,th'); if (!target) return;
@@ -619,7 +637,10 @@ export async function createGrid(options: GridOptions) {
     const hide = hideable ? [{ id: 'hide', label: 'Hide ' + settingLabel(hideId!)!, run: () => setVisible(hideId!, false) }] : [];
     menu.open({ x: event.clientX, y: event.clientY, label: unit ? rowName(row!) : settingLabel(hideId!)!, items: unit ? [
       { id: 'refresh', label: 'Refresh this FS-HDR', run: () => options.onRefresh(unit.id) },
-      ...(columnId ? [{ id: 'edit', label: 'Edit cell', disabled: !!cellValue({ rowId: row!.id, columnId })?.readOnly, run: () => { controls.select(position({ rowId: row!.id, columnId })); openEditor(table); } }, { id: 'discard', label: 'Discard invalid draft', disabled: !store.invalid.has(row!.id + '/' + columnId), run: () => store.discard(row!.id, columnId) }] : []),
+      ...(columnId ? [{ id: 'edit', label: 'Edit cell', disabled: !!cellValue({ rowId: row!.id, columnId })?.readOnly, run: () => { controls.select(position({ rowId: row!.id, columnId })); openEditor(table); } }] : []),
+      // A value the workspace refused is sent again as it is. Committing it unchanged in Hubble's editor is no edit.
+      ...(columnId && store.invalid.get(row!.id + '/' + columnId)?.refused ? [{ id: 'retry', label: 'Try saving again', run: () => retry(row!.id, columnId) }] : []),
+      ...(columnId ? [{ id: 'discard', label: 'Discard invalid draft', disabled: !store.invalid.has(row!.id + '/' + columnId), run: () => store.discard(row!.id, columnId) }] : []),
       ...(hide.length ? [{ separator: true as const }, ...hide] : []),
       ...(kind === 'setup' ? [{ separator: true as const }, { id: 'remove', label: 'Remove this FS-HDR from the plan', danger: true, run: () => options.onRemove(unit.id) }] : []),
     ] : hide });
@@ -738,7 +759,7 @@ export async function createGrid(options: GridOptions) {
     const headHeight = head.offsetHeight;
     for (const row of onScreen) {
       const tr = rowNodes.get(row.id)!, first = tr.cells[0] as HTMLTableCellElement;
-      tr.style.height = Math.max(rowHeight, view().rowHeights[row.id] ?? rowHeight) + 'px'; first.textContent = row.kind === 'master' ? 'All' : String(numbers.get(row.id));
+      tr.style.height = ownHeight(view().rowHeights[row.id]); first.textContent = row.kind === 'master' ? 'All' : String(numbers.get(row.id));
       first.setAttribute('aria-label', rowName(row));
       place(tr, [first, ...meta.map(m => cellFor(row.id, m.id)), ...(gap ? [gapCell(row.id)] : []), ...groupOrder.flatMap(id => isEmpty(id) ? [placeholders.get(id)!.cells.get(row.id)!] : inGroup(id).map(f => cellFor(row.id, f.id)))]);
       for (const m of meta) { const cell = cellFor(row.id, m.id); frozenAt(m.id, cell); mark(cell, words.get(m.id)!); }
@@ -764,7 +785,7 @@ export async function createGrid(options: GridOptions) {
     let width = labelWidth;
     for (const row of onScreen) { const w = v.cameraWidths?.[row.id] ?? defaultChannelWidth; channelTracks.get(row.id)!.style.width = w + 'px'; width += w; }
     table.style.width = width + 'px';
-    const heightOf = (id: string) => Math.max(rowHeight, v.settingHeights?.[id] ?? rowHeight) + 'px';
+    const heightOf = (id: string) => ownHeight(v.settingHeights?.[id]);
     const plain = (cell: HTMLElement) => { cell.removeAttribute(LANE.cell); unfreeze(cell); unpin(cell); };
     place(head, [numberRow, ...meta.map(m => identityRows.get(m.id)!)]);
     place(numberRow, [numberCorner, ...onScreen.map(row => numberHeads.get(row.id)!)]);
