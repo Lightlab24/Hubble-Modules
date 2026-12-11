@@ -29,6 +29,7 @@ cannot. Each part is checked when the page opens, and none is required:
   sheet, with no grid lines, the row numbers beside it and the column names in small grey type. A
   strip under it counts the sheet's devices and says what Ping sends ("5 devices · 56 bytes every
   1 s", or Paused), with the ones that need a look in the warning colour ("1 offline · 1 slow").
+  The same words sit beside the lane's name with an amber dot, so they show in a long list too.
   Every sheet and every pane is the same one lane. Its name and its strip stay in the window while
   the list scrolls sideways. An empty sheet keeps the lane's header over its own words.
 - **Cell states** (`module-spreadsheet-cell-states-v1`): Status is a dot and a word (Online
@@ -42,8 +43,8 @@ cannot. Each part is checked when the page opens, and none is required:
   Add pane, the pane's × and the graph's chevron are quiet.
 
 The colours of the history strip and of the timeline's bars are Ping's own and are unchanged,
-purple for no answer included. On a Hubble without these features the list has its grid lines, its
-coloured status words and its own buttons, as in 0.4.0.
+purple for no answer included. The page requires these features: it has no look of its own for a
+Hubble without them.
 
 **Add device** adds one row. The **Devices** box beside it sets how many rows there are: type a
 number to add blank rows at the end or take the last ones off. Blank rows go without asking; a row

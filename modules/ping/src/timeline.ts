@@ -201,6 +201,8 @@ export function createTimeline(options: TimelineOptions) {
    * bars until they arrive, then both change in one frame, so nothing is drawn at the wrong scale.
    */
   let pending: { spanMs: number; timer: ReturnType<typeof setTimeout> } | undefined;
+  /** A pinch or scroll has set a stretch of its own since the last Show last choice. */
+  let zoomed = false;
   let frame = 0;
 
   const plotWidth = () => Math.max(50, canvas.clientWidth - LEFT - RIGHT);
@@ -392,6 +394,7 @@ export function createTimeline(options: TimelineOptions) {
     const next = clamp(spanMs * factor, minSpan(), MAX_SPAN_MS);
     if (next === spanMs) return;
     spanMs = next;
+    zoomed = true;
     setEnd(at + (1 - fraction) * next);
     changed();
   }
@@ -572,6 +575,8 @@ export function createTimeline(options: TimelineOptions) {
       schedule();
     },
     spanMs: () => spanMs,
+    /** Whether the stretch on show came from a pinch, not from the last Show last choice. */
+    zoomed: () => zoomed,
     /**
      * New results to draw. `forWindow` says they answer the newest window(), which is what lets a
      * waiting Show last choice take effect together with them.
@@ -585,6 +590,7 @@ export function createTimeline(options: TimelineOptions) {
     /** Shows the last `ms` up to the present, once its results arrive or after half a second. */
     showLast(ms: number, now = false) {
       if (pending) clearTimeout(pending.timer);
+      zoomed = false;
       pending = { spanMs: clamp(ms, minSpan(), MAX_SPAN_MS), timer: setTimeout(commit, 500) };
       if (now) commit();
       options.onHover(null);

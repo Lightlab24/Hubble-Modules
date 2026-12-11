@@ -114,6 +114,10 @@ describe("the manifest", () => {
     // Each sheet can open in a window of its own; the worker publishes the list (sheet-window.ts).
     expect(manifest.pages?.[0]?.sections[0]).toMatchObject({ parts: { value: "windowParts" } });
     expect(manifest.host).toMatchObject({ requiredFeatures: expect.arrayContaining(["module-page-windows-v1"]) });
+    // The page has no look of its own to fall back on: Hubble draws its buttons, lane, cell states and Undo toast.
+    expect(manifest.host).toMatchObject({
+      requiredFeatures: expect.arrayContaining(["module-buttons-v1", "module-spreadsheet-lanes-v1", "module-spreadsheet-cell-states-v1", "module-page-toast-undo-v1"]),
+    });
     expect(manifest.matrix?.triggers?.map((trigger) => trigger.id)).toEqual(["offline", "slow", "online"]);
   });
 });
