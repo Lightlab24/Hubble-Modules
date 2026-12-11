@@ -85,7 +85,9 @@ body{color:var(--hubble-text);font:var(--hubble-text-size) var(--hubble-font)}
 .device-grid tr[data-picked=true] td{background-image:linear-gradient(var(--hubble-lane-selected-row),var(--hubble-lane-selected-row))}
 .device-grid tr[data-picked=true] th.row-number{background:var(--hubble-selected);color:var(--hubble-text-strong)}
 .device-grid tr[data-off=true] td{color:var(--hubble-text-disabled)}
-.device-grid td[data-inherited=true]{color:var(--hubble-text-disabled)}
+/* A value that follows Alerts for every device: quieter than a device's own, but still text (4.5:1), and in italics so
+   the difference does not rest on colour alone. Its name says it too (ui-grid.ts). */
+.device-grid td[data-inherited=true]{color:var(--hubble-text-secondary);font-style:italic}
 .device-grid td[data-empty=true]::before{content:"–" / "Empty";color:var(--hubble-text-field-name);pointer-events:none}
 /* Hubble's dot takes the room the cell kept for a caret, so Not checked still fits. */
 .device-grid td[data-column-id=status]{padding-right:8px}
@@ -136,8 +138,9 @@ body{color:var(--hubble-text);font:var(--hubble-text-size) var(--hubble-font)}
 /* A window too narrow for all five numbers drops Average and Best (the grid shows Average), by its width
    alone, so a number growing never moves the chart. */
 @container (max-width:640px){.ping-app:not([data-dock=right]) .tl-head .stats>:nth-child(2),.ping-app:not([data-dock=right]) .tl-head .stats>:nth-child(3){display:none}}
-/* clip, not hidden: focusing the hide button must never scroll the line sideways. */
-.tl-head{display:flex;align-items:baseline;gap:14px;height:26px;margin-bottom:0;white-space:nowrap;overflow:clip}
+/* clip, not hidden: focusing the hide button must never scroll the line sideways. The clip leaves 4px round the line so
+   Hubble's focus ring (2px at a 2px offset) on the hide button, flush with its edges, is drawn whole. */
+.tl-head{display:flex;align-items:baseline;gap:14px;height:26px;margin-bottom:0;white-space:nowrap;overflow:clip;overflow-clip-margin:4px}
 /* In a narrow window the address shortens first, then a long name past 40% of the row; the numbers stay whole. */
 .tl-head h2{flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;margin:0;font-size:var(--hubble-text-size);font-weight:600;color:var(--hubble-text-strong)}
 .tl-head .sub{flex:0 1 auto;min-width:0;color:var(--hubble-text-secondary);font-size:var(--hubble-text-size-small);overflow:hidden;text-overflow:ellipsis}
