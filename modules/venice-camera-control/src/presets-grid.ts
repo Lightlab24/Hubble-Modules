@@ -7,7 +7,7 @@ import { groups,fieldById,clone,visibleFields,withColumnVisibility,withNoColumns
 import { nameRowId,holdsRowId,isPresetField,isBase,presetById,presetFields,resolvedValues,roleFieldIds,heldCount,allowedValues,withPresetFolding,presetFolded,type Preset,type PlannedSend,type PresetDocument,type PresetEdit,type PresetMutation } from './presets-model.js';
 import type { Drafts } from './draft-store.js';
 import { unitLanes } from './unit-lanes.js';
-import { EDITOR,textScale,emptyDash,freeze,pin,recordingTag,unfreeze,unpin } from './ui-grid.js';
+import { EDITOR,textScale,emptyDash,freeze,ownHeight,pin,recordingTag,unfreeze,unpin } from './ui-grid.js';
 import type { CameraSummary,Observation,PresetSend } from './backend.js';
 
 export const cameraColumnId='camera-now';
@@ -28,7 +28,7 @@ export interface PresetGridOptions {
   onRemove:(presetId:string)=>void;
   onRefreshCamera:()=>void;
 }
-const labelWidthId='setting-names',defaultLabelWidth=220,defaultPresetWidth=150,defaultCameraWidth=230,rowHeight=38;
+const labelWidthId='setting-names',defaultLabelWidth=220,defaultPresetWidth=150,defaultCameraWidth=230;
 const onOff=[{value:'TRUE',label:'On'},{value:'FALSE',label:'Off'}];
 const addressKey=(a:SpreadsheetAddress)=>a.rowId+'/'+a.columnId;
 // The sheet is drawn again on every change from the chosen camera. These write only where what is drawn differs, so a
@@ -217,7 +217,8 @@ export async function createPresetGrid(options:PresetGridOptions){
     getCell:address=>stated(address),
     onEdit(batch){
       // A value typed in Hubble's editor expects what the preset held when the editor opened. Leaving it unchanged is no
-      // edit; retyping a refused value sends it again.
+      // edit. Hubble reports no edit when a refused value is committed unchanged, so a refused save is tried again from
+      // the cell's menu (Try saving again).
       const open=batch.source==='text'&&batch.edits.length===1&&typed&&addressKey(typed.address)===addressKey(batch.edits[0]!)?typed:undefined;
       if(batch.source==='text')typed=undefined;
       if(open&&batch.edits[0]!.value===open.shown&&!store.invalid.has(addressKey(open.address)))return;
@@ -349,8 +350,13 @@ export async function createPresetGrid(options:PresetGridOptions){
     else if(columnId){
       const preset=presetById(doc(),columnId);if(!preset)return;title=preset.name;
       const field=rowId?fieldById.get(rowId):undefined,own=field?preset.values[field.id]:undefined;
+      // A value of this cell (a setting or the preset's name) that is marked as not saved.
+      const draft=rowId?store.invalid.get(rowId+'/'+preset.id):undefined;
       items=[
         {id:'choose',label:'Send this preset',run:()=>options.onChoosePreset(preset.id)},
+        // A value the workspace refused is sent again as it is; committing it unchanged in Hubble's editor is no edit.
+        ...(rowId&&draft?.refused?[{id:'retry',label:'Try saving again',run:()=>{store.discard(rowId,preset.id);submit([{rowId,columnId:preset.id,value:draft.edit.value}],held({rowId,columnId:preset.id}));}}]:[]),
+        ...(rowId&&draft?[{id:'discard',label:'Discard invalid draft',run:()=>store.discard(rowId,preset.id)}]:[]),
         ...(field&&!isBase(preset)?[{id:'inherit',label:'Use Base for '+field.label,disabled:own===undefined,run:()=>{store.submit({kind:'edit',edits:[{rowId:field.id,columnId:preset.id,value:'',expected:own!}]});}}]:[]),
         {id:'duplicate',label:'Duplicate preset',icon:'add',run:()=>options.onDuplicate(preset.id)},
         {separator:true},
@@ -469,7 +475,7 @@ export async function createPresetGrid(options:PresetGridOptions){
       for(const field of shownFields(id)){
         const row=rowFor(field.id),label=labelFor(field.id,field.label),rowCells=columns.map(c=>cellFor(field.id,c));
         place(row,across(label,rowCells.slice(0,-1),rowCells.at(-1)!,field.id));markRow(label,rowCells.slice(0,-1),rowCells.at(-1)!);
-        row.style.height=Math.max(rowHeight,view().settingHeights?.[field.id]??rowHeight)+'px';bodyRows.push(row);
+        row.style.height=ownHeight(view().settingHeights?.[field.id]);bodyRows.push(row);
       }
     }
     place(body,bodyRows);
