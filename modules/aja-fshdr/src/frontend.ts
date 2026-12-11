@@ -1,12 +1,13 @@
 import { connectModuleFrontend, ModuleFrontendValueSchema } from '@hubble/module-sdk/frontend';
 import { mountSpreadsheetSheets, mountSpreadsheetToolbar, type SpreadsheetAddress } from '@hubble/module-sdk/spreadsheet-controls';
 import { confirm, mountSegmented, showToast, type ToastHandle } from '@hubble/module-sdk/controls';
+import { attachPage, mountSidePanel, promptForm } from '@hubble/module-sdk/page-kit';
 import { activeKind, activeSheet, activeSheetId, addSheet, autoSendOn, clone, fieldById, groupsOf, isFlipped, isSimulated, masterSelection, moveSheet, nameField, newUnit, parseRowId, removeSheet, renameSheet, scopeOf, setOrientation, setUnitCount, sheetList, unitHasData, validHost, valueOf, viewChange, type CellEdit, type Field, type Mutation, type Orientation, type SheetKind, type Unit, type View } from './model.js';
 import { displayValue, fromWire, hostOf, isLive, isSimulatedLive, masterRows, pendingFields, reportedEdits, rowObservation, rowReady, rowTitle, rowsFor, sendsAfter, shownName, stagedRowIds, unitObservation, waitingLabel } from './rows.js';
 import { DraftStore, followSaved, takeReported, type SaveReceipt } from './draft-store.js';
 import { createGrid, type LiveWrite } from './ui-grid.js';
 import type { Observed, WireObserved } from './backend.js';
-import './frontend.css';
+import './page.css';
 import modulePackage from '../package.json' with { type: 'json' };
 
 type Reply = Partial<WireObserved> & { sequence?: number };
@@ -14,20 +15,24 @@ type Snapshot = SaveReceipt & Reply;
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 // The header shows this build's version beside the module's name.
 el('app-version').textContent = `v${modulePackage.version}`;
-const saveStatus = el<HTMLOutputElement>('save-status'), pendingStatus = el('pending-status');
-const dialog = el<HTMLDialogElement>('unit-dialog'), form = el<HTMLFormElement>('unit-form');
+const saveStatus = el('save-status'), pendingStatus = el('pending-status');
 const input = (id: string) => el<HTMLInputElement>(id);
+/** A tone Hubble draws: on a status, a footer line or a note. No tone is the quiet one. */
+const setTone = (node: HTMLElement, tone: string) => { if (tone) node.dataset.tone = tone; else delete node.dataset.tone; };
 // The page is drawn again on every update from the units. Writing text again, even the same text, replaces it,
 // which drops a highlight on it: so text is written only where it differs from what is drawn.
 const setText = (node: Element, value: string) => { if (node.textContent !== value) node.textContent = value; };
-/** Makes `drawn` hold what `wanted` holds (elements without attributes), leaving alone every text that is already right. */
+/** Makes `drawn` hold what `wanted` holds, marks included, leaving alone every text that is already right. */
 function keepDrawn(drawn: Element, wanted: Element) {
   const next = [...wanted.childNodes]; let index = 0;
   for (; index < next.length; index++) {
     const now = drawn.childNodes[index], other = next[index]!;
     if (!now || now.nodeName !== other.nodeName) break;
-    if (now instanceof Element) keepDrawn(now, other as Element);
-    else if (now.nodeValue !== other.nodeValue) now.nodeValue = other.nodeValue;
+    if (now instanceof Element) {
+      const from = other as Element;
+      if (now.getAttributeNames().join() !== from.getAttributeNames().join() || from.getAttributeNames().some(name => now.getAttribute(name) !== from.getAttribute(name))) break;
+      keepDrawn(now, from);
+    } else if (now.nodeValue !== other.nodeValue) now.nodeValue = other.nodeValue;
   }
   while (drawn.childNodes.length > index) drawn.lastChild!.remove();
   drawn.append(...next.slice(index));
@@ -66,6 +71,8 @@ function reportAll(messages: string[], what: string) {
 const plural = (n: number, word: string) => n + ' ' + word + (n === 1 ? '' : 's');
 try {
   const client = await connectModuleFrontend(window);
+  // Hubble keeps focus through a redraw, gives the toolbar its arrow keys and reads the status aloud. Its mounts need it first.
+  const attached = await attachPage({ root: el('app') });
   const initial = await client.call('snapshot') as unknown as Snapshot;
   adopt(initial);
   const store = new DraftStore(initial, async (operation: Mutation) => {
@@ -79,6 +86,7 @@ try {
   const doc = () => store.shown;
   const layoutChange = (view: View) => viewChange(doc(), view, part !== null);
   const partGone = () => part !== null && !store.document.sheets.some(sheet => sheet.id === part);
+  // Hubble's text size tool. A sheet Hubble draws keeps Hubble's text size, so the size scales the sheet (ui-grid.ts).
   const textControls = await mountSpreadsheetToolbar({ root: el('text-size'), textSize: {
     get: () => doc().view.textSize ?? 13,
     onChange(textSize) { store.submit(layoutChange({ ...clone(doc().view), textSize })); },
@@ -120,9 +128,12 @@ try {
   const sendBlocked = () => !!working || store.pending.length > 0 || store.invalid.size > 0;
   // Why a Send button is off, for its tooltip. A button nobody can press says why.
   const blockedReason = () => working?.kind === 'send' ? 'Wait for the send to finish' : working ? 'Wait for the refresh to finish' : store.invalid.size > 0 ? 'Correct the highlighted draft first' : store.pending.length > 0 ? 'Saving the plan first' : '';
-  // The pressed button keeps its look and can still take focus: `aria-busy` has Hubble run its line along it, and a press does nothing.
+  // The pressed button keeps its words and its look: `aria-busy` has Hubble draw its spinner and the button's own verb.
   function setBusy(node: HTMLButtonElement, on: boolean) { if (on) node.setAttribute('aria-busy', 'true'); else node.removeAttribute('aria-busy'); }
-  const setTitle = (node: HTMLElement, title: string) => { if (node.title !== title) node.title = title; };
+  /** What a control does, or why it cannot be pressed now, in Hubble's tooltip. */
+  const setTitle = (node: HTMLElement, tip: string) => { if (tip) { if (node.dataset.hubbleTip !== tip) node.dataset.hubbleTip = tip; } else delete node.dataset.hubbleTip; };
+  /** The number Hubble draws after a button's words. None is no number. */
+  const setCount = (node: HTMLElement, count: number) => { if (count) node.dataset.hubbleCount = String(count); else delete node.dataset.hubbleCount; };
   const grids = new Map<SheetKind, Awaited<ReturnType<typeof createGrid>>>();
   const openGrid = () => grids.get(activeKind(doc()))!;
   const refreshGrid = () => grids.get(activeKind(doc()))?.refresh();
@@ -130,13 +141,16 @@ try {
   if (part !== null) el('sheet-tabs').hidden = true;
   function showKind() {
     const kind = partGone() ? 'gone' : activeKind(doc());
+    // With no FS-HDR in the plan the work area says so in place of the sheets, and with the tab gone it says that.
+    const empty = kind !== 'gone' && doc().units.length === 0;
+    el('empty').hidden = !empty; el('sheets').hidden = empty || kind === 'gone';
     if (kind === shownKind) return;
     shownKind = kind;
     for (const item of kinds) el('viewport-' + item).hidden = item !== kind;
-    for (const node of document.querySelectorAll<HTMLElement>('.toolbar [data-for], .header-search [data-for]')) node.hidden = !node.dataset.for!.split(' ').includes(kind);
+    for (const node of document.querySelectorAll<HTMLElement>('#toolbar [data-for], .header-search [data-for]')) node.hidden = !node.dataset.for!.split(' ').includes(kind);
     // A tab's own window whose tab was removed says so, and shows nothing else.
-    document.querySelector<HTMLElement>('.toolbar')!.hidden = kind === 'gone'; el('part-gone').hidden = kind !== 'gone';
-    if (kind === 'gone') { el('setting-details').hidden = true; el('pending-sends').hidden = true; }
+    el('toolbar').hidden = kind === 'gone'; el('part-gone').hidden = kind !== 'gone';
+    if (kind === 'gone') { details.close(); notSent.close(); }
   }
   // A tab's own window is named after its tab, and renamed with it.
   let titled: string | undefined;
@@ -155,8 +169,7 @@ try {
     const staged = stagedRowIds(doc()), all = staged.reduce((n, rowId) => n + pending(rowId).length, 0);
     const inFlight = staged.reduce((n, rowId) => { const seen = observed.rows[rowId]; return n + new Set([...(unsent.get(rowId) ?? []).map(entry => entry.id), ...(seen?.queued ?? []), ...(seen?.sending ?? [])]).size; }, 0);
     const sendable = readyToSend(), sendBar = el<HTMLButtonElement>('send-all-bar'), sendingAll = working?.kind === 'send' && working.all, blocked = blockedReason();
-    setBusy(sendBar, sendingAll); sendBar.disabled = !sendingAll && (sendBlocked() || sendable === 0);
-    setText(el('send-all-bar-label'), sendingAll ? 'Sending' : 'Send all'); setText(el('send-all-bar-count'), String(sendable)); el('send-all-bar-count').hidden = sendable === 0;
+    setBusy(sendBar, sendingAll); sendBar.disabled = sendingAll || sendBlocked() || sendable === 0; setCount(sendBar, sendable);
     setTitle(sendBar, sendingAll ? 'Sending to the FS-HDRs that are live' : blocked || (sendable ? 'Send ' + plural(sendable, 'setting') + ' that ' + (sendable === 1 ? 'is' : 'are') + ' not sent to the FS-HDRs that are live' : 'Nothing is waiting to send to a live FS-HDR'));
     // Every unit is counted in words: live, simulated, and the ones that do not answer. The dot says the same, never alone.
     const units = doc().units, simulatedCount = units.filter(unit => isSimulatedLive(observed, unit)).length, liveCount = units.filter(unit => isLive(observed, unit)).length - simulatedCount;
@@ -164,12 +177,14 @@ try {
     const offlineCount = count('offline'), otherCount = away.length - offlineCount - count('connecting') - count('unset');
     const states = [liveCount ? liveCount + ' live' : '', simulatedCount ? simulatedCount + ' simulated' : '', offlineCount ? offlineCount + ' offline' : '', count('connecting') ? count('connecting') + ' connecting' : '', count('unset') ? count('unset') + ' with no address' : '', otherCount ? otherCount + ' not connected' : ''].filter(Boolean).join(' · ');
     setText(el('fleet-status'), units.length ? plural(units.length, 'unit') + ' · ' + states : 'No units');
-    el('fleet-status').parentElement!.dataset.ready = liveCount + simulatedCount === 0 ? 'off' : offlineCount ? 'attention' : 'healthy';
+    setTone(el('fleet-status'), liveCount + simulatedCount === 0 ? 'off' : offlineCount ? 'attention' : 'healthy');
+    // The dot breathes while a unit is still connecting or the units are being read.
+    el('fleet-status').toggleAttribute('data-busy', working?.kind === 'refresh' || count('connecting') > 0);
     const unitCount = input('unit-count'); if (document.activeElement !== unitCount) unitCount.value = String(units.length);
     const refresh = el<HTMLButtonElement>('refresh-units'), refreshingAll = working?.kind === 'refresh' && working.all, reachable = units.some(unit => hostOf(unit) || isSimulated(unit));
-    setBusy(refresh, refreshingAll); refresh.disabled = !refreshingAll && (!!working || !reachable); setText(el('refresh-label'), refreshingAll ? 'Refreshing' : 'Refresh all');
+    setBusy(refresh, refreshingAll); refresh.disabled = !!working || !reachable;
     setTitle(refresh, refreshingAll ? 'Reading every FS-HDR again' : working ? blocked : reachable ? 'Read every FS-HDR again' : 'Add an address in Setup first');
-    setText(el('pending-count'), String(all)); el('pending-count').hidden = all === 0; el('pending-toggle').dataset.pending = String(all > 0);
+    setText(el('pending-count'), String(all)); el('pending-count').hidden = all === 0; el('pending-toggle').setAttribute('aria-label', all ? 'Not sent, ' + all : 'Not sent');
     if (kind === 'master') {
       const channels = rowsFor(doc(), observed, 'channels').filter(row => row.kind === 'channel'), editing = masterRows(doc(), observed).length;
       setText(el('master-summary'), 'Editing ' + editing + ' of ' + channels.length + ' channel' + (channels.length === 1 ? '' : 's'));
@@ -177,61 +192,76 @@ try {
       all.disabled = editing === channels.length; setTitle(all, !channels.length ? 'There are no channels yet' : all.disabled ? 'Every channel is already selected' : '');
       none.disabled = editing === 0; setTitle(none, none.disabled ? 'No channel is selected' : '');
     }
-    setText(saveStatus, store.error || (store.pending.length ? 'Saving…' : store.invalid.size ? 'Correct the highlighted draft' : 'Workspace saved'));
-    saveStatus.dataset.error = String(!!store.error || store.invalid.size > 0);
+    setText(saveStatus, store.error || (store.pending.length ? 'Saving' : store.invalid.size ? 'Correct the highlighted draft' : 'Workspace saved'));
+    setTone(saveStatus, store.error || store.invalid.size > 0 ? 'failure' : '');
     // One name for a change its unit does not have yet, here as on the button and the cell: not sent.
     const waiting = all - staged.reduce((n, rowId) => n + (rowLive(rowId) ? pending(rowId).length : 0), 0);
     setText(pendingStatus, inFlight ? inFlight + ' sending · ' + Math.max(0, all - inFlight) + ' not sent' : !all ? 'Nothing waiting to send' : !waiting ? plural(all, 'change') + ' not sent'
       : (all > waiting ? plural(all - waiting, 'change') + ' not sent · ' : '') + waiting + ' waiting for ' + waitingFor(staged));
-    pendingStatus.dataset.pending = String(all > 0);
-    el('empty').hidden = units.length > 0 || shownKind === 'gone';
+    setTone(pendingStatus, all > 0 ? 'attention' : '');
     nameWindow();
-    if (!el('setting-details').hidden) renderDetails();
-    if (!el('pending-sends').hidden) renderPending();
+    if (details.isOpen()) renderDetails();
+    if (notSent.isOpen()) renderPending();
     adoptNames();
   }
   // The plan keeps the last name and mode each unit reported.
   const adoptNames = () => takeReported(store, () => reportedEdits(doc(), observed));
+  const make = <K extends keyof HTMLElementTagNameMap>(tag: K, marks: Record<string, string> = {}, text?: string) => { const node = document.createElement(tag); for (const [name, value] of Object.entries(marks)) node.setAttribute(name, value); if (text !== undefined) node.textContent = text; return node; };
+  // The two panels lie over the right edge of the work area. Hubble draws them, opens and closes them from their buttons,
+  // and returns focus to the button. One shows at a time, since they share that edge.
+  const detailBody = make('div', { id: 'detail-content' });
+  const details = mountSidePanel({ root: el('work-area'), title: 'Setting details', body: detailBody, opener: el('details-toggle'), onError: error => report(error.message) });
+  const pendingSummary = make('p', { 'data-hubble-dialog-text': '', id: 'pending-summary' }), pendingList = make('div', { 'data-hubble-list': '', role: 'list', 'aria-label': 'Changes not sent', id: 'pending-list' });
+  const pendingBody = make('div', { class: 'pending-body' }), pendingButtons = make('div', { class: 'pending-actions' });
+  const discardAll = make('button', { type: 'button', id: 'cancel-all', 'data-hubble-button': 'danger', 'data-hubble-key': 'cancel-all' }, 'Discard all');
+  const sendAllPanel = make('button', { type: 'button', id: 'send-all', 'data-hubble-button': 'main', 'data-hubble-key': 'send-all', 'data-busy-verb': 'Sending' }, 'Send all');
+  pendingBody.append(pendingSummary, pendingList); pendingButtons.append(discardAll, sendAllPanel);
+  const notSent = mountSidePanel({ root: el('work-area'), title: 'Not sent', body: pendingBody, footer: pendingButtons, opener: el('pending-toggle'), onError: error => report(error.message) });
+  // Hubble has opened or closed the panel by the time a press on its button reaches here: the page only fills it.
+  el('details-toggle').addEventListener('click', () => { if (details.isOpen()) { notSent.close(); renderDetails(); } });
+  el('pending-toggle').addEventListener('click', () => { if (notSent.isOpen()) { details.close(); renderPending(); } });
   // Built off the page, then only what differs from what is drawn is written.
-  function renderDetails() { keepDrawn(el('detail-content'), detailContent()); }
+  function renderDetails() { keepDrawn(detailBody, detailContent()); }
   function detailContent() {
-    const panel = document.createElement('div');
+    const panel = document.createElement('div'), say = (text: string) => panel.append(make('p', { 'data-hubble-dialog-text': '' }, text));
     const field = active && (active.columnId === 'unit-name' ? nameField : fieldById.get(active.columnId)), unit = active && unitOf(active.rowId);
-    if (!active || !field || !unit) { panel.textContent = 'Select a setting to see what the unit has and what is staged.'; return panel; }
+    if (!active || !field || !unit) { say('Select a setting to see what the unit has and what is staged.'); return panel; }
     const seen = seenRow(active.rowId), limits = seen?.limits[field.id], staged = valueOf(doc(), active.rowId, field.id);
-    if (!seen) { panel.textContent = 'This FS-HDR isn’t live.'; return panel; }
-    const heading = document.createElement('h3'); heading.textContent = field.label; panel.append(heading);
-    const dl = document.createElement('dl');
+    if (!seen) { say('This FS-HDR isn’t live.'); return panel; }
+    const list = make('div', { 'data-hubble-list': '', role: 'list', 'aria-label': field.label });
+    list.append(make('div', { 'data-hubble-list-heading': '' }, field.label));
     const range = limits?.min !== undefined && limits.max !== undefined ? limits.min + ' to ' + limits.max + (limits.units ? ' ' + limits.units : '') + (limits.step ? ', steps of ' + limits.step : '') : limits?.maxLength !== undefined ? (limits.minLength ?? 0) + ' to ' + limits.maxLength + ' characters' : '';
     for (const [label, value] of [['Row', rowTitle(doc(), observed, active.rowId)], ['Unit has', seen.planned ? 'Not known until it connects' : displayValue(observed, seen, field, seen.values[field.id] ?? '') || 'Not reported'], ['Staged', staged ? displayValue(observed, seen, field, staged) : 'No change'], ...(range ? [['Allowed', range]] : [])]) {
-      const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = label!; dd.textContent = value!; dl.append(dt, dd);
+      const row = make('div', { 'data-hubble-list-row': '', role: 'listitem' }), trail = make('span', { 'data-hubble-list-trail': '' }), note = make('span', { 'data-hubble-list-note': '' });
+      // What the unit reported is text a person copies out.
+      note.append(make('span', { class: 'copied' }, value!)); trail.append(note); row.append(make('span', { 'data-hubble-list-label': '' }, label!), trail); list.append(row);
     }
-    panel.append(dl);
-    for (const note of [seen?.locked[field.id], seen?.errors[field.id]]) if (note) { const p = document.createElement('p'); p.textContent = note; panel.append(p); }
+    panel.append(list);
+    for (const note of [seen?.locked[field.id], seen?.errors[field.id]]) if (note) say(note);
     return panel;
   }
-  const groupNodes = new Map<string, { root: HTMLElement; name: HTMLElement; detail: HTMLElement; send: HTMLButtonElement; cancel: HTMLButtonElement }>();
-  const itemNodes = new Map<string, { root: HTMLElement; setting: HTMLElement; change: HTMLElement; status: HTMLElement; cancel: HTMLButtonElement }>();
-  const button = (label: string, kind: 'other' | 'quiet', run: () => void) => { const node = document.createElement('button'); node.type = 'button'; node.dataset.hubbleButton = kind; node.textContent = label; node.addEventListener('click', run); return node; };
+  const groupNodes = new Map<string, { root: HTMLElement; name: HTMLElement; send: HTMLButtonElement; cancel: HTMLButtonElement }>();
+  const itemNodes = new Map<string, { root: HTMLElement; setting: HTMLElement; status: HTMLElement; cancel: HTMLButtonElement }>();
+  const button = (label: string, kind: 'other' | 'quiet', key: string, run: () => void) => { const node = make('button', { type: 'button', 'data-hubble-button': kind, 'data-hubble-key': key }, label); node.addEventListener('click', run); return node; };
   /** The unit that changes wait for, by name when it is one unit. */
   const waitingFor = (rowIds: string[]) => { const names = new Set(rowIds.filter(rowId => !rowLive(rowId) && pending(rowId).length).map(rowId => { const unit = unitOf(rowId); return (unit && shownName(observed, unit)) || 'an FS-HDR'; })); return names.size === 1 ? [...names][0]! : names.size + ' FS-HDRs'; };
   const addresses = (rowId: string) => pending(rowId).map(field => ({ rowId, fieldId: field.id }));
+  // The list is Hubble's: a heading for each row that has changes, with its Send and Discard, and a row for each change.
   function pendingGroup(rowId: string) {
     let node = groupNodes.get(rowId); if (node) return node;
-    const root = document.createElement('div'), text = document.createElement('div'), name = document.createElement('strong'), detail = document.createElement('small');
-    root.className = 'pending-camera'; root.dataset.rowId = rowId; text.append(name, detail);
-    const send = button('Send', 'other', () => void sendRows([rowId])), cancel = button('Discard', 'quiet', () => discardChanges(addresses(rowId), cancel));
-    root.append(text, send, cancel); node = { root, name, detail, send, cancel }; groupNodes.set(rowId, node); return node;
+    const root = make('div', { 'data-hubble-list-heading': '', 'data-row-id': rowId }), name = make('span', { class: 'pending-name' });
+    const send = button('Send', 'other', 'send:' + rowId, () => void sendRows([rowId])), cancel = button('Discard', 'quiet', 'discard:' + rowId, () => discardChanges(addresses(rowId), cancel));
+    send.dataset.busyVerb = 'Sending';
+    root.append(name, send, cancel); node = { root, name, send, cancel }; groupNodes.set(rowId, node); return node;
   }
   function pendingItem(rowId: string, fieldId: string) {
     const key = rowId + '/' + fieldId; let node = itemNodes.get(key); if (node) return node;
-    const root = document.createElement('div'), setting = document.createElement('div'), change = document.createElement('div'), status = document.createElement('div');
-    root.className = 'pending-item'; root.dataset.rowId = rowId; root.dataset.settingId = fieldId; setting.className = 'setting'; change.className = 'change'; status.className = 'status';
-    const cancel = button('Discard', 'quiet', () => discardChanges([{ rowId, fieldId }], cancel));
-    root.append(setting, change, status, cancel); node = { root, setting, change, status, cancel }; itemNodes.set(key, node); return node;
+    const root = make('div', { 'data-hubble-list-row': '', role: 'listitem', 'data-row-id': rowId, 'data-setting-id': fieldId }), setting = make('span', { 'data-hubble-list-label': '' }), trail = make('span', { 'data-hubble-list-trail': '' }), status = make('span', { 'data-hubble-list-note': '' });
+    const cancel = button('Discard', 'quiet', 'discard:' + key, () => discardChanges([{ rowId, fieldId }], cancel));
+    trail.append(status, cancel); root.append(setting, trail); node = { root, setting, status, cancel }; itemNodes.set(key, node); return node;
   }
   function renderPending() {
-    const list = el('pending-list'), nodes: HTMLElement[] = [], groupsSeen = new Set<string>(), items = new Set<string>();
+    const list = pendingList, nodes: HTMLElement[] = [], groupsSeen = new Set<string>(), items = new Set<string>();
     const blocked = sendBlocked(), why = blockedReason();
     let total = 0, ready = 0;
     for (const rowId of stagedRowIds(doc())) {
@@ -240,39 +270,43 @@ try {
       total += waiting.length; if (online) ready += waiting.length; groupsSeen.add(rowId);
       const group = pendingGroup(rowId); nodes.push(group.root);
       const where = isLive(observed, unit) ? (unitObservation(observed, unit)?.simulated ? 'Simulated' : 'Live') : waitingLabel(observed, unit);
-      setText(group.name, name); setText(group.detail, (hostOf(unit) && !isSimulated(unit) ? hostOf(unit) + ' · ' : '') + where);
+      setText(group.name, name + ' · ' + (hostOf(unit) && !isSimulated(unit) ? hostOf(unit) + ' · ' : '') + where);
       const sendingRow = working?.kind === 'send' && !working.all && working.rows.has(rowId);
-      setBusy(group.send, sendingRow); group.send.disabled = !sendingRow && (blocked || !online); setText(group.send, sendingRow ? 'Sending' : 'Send');
+      setBusy(group.send, sendingRow); group.send.disabled = sendingRow || blocked || !online;
       setTitle(group.send, sendingRow ? '' : !online ? (isLive(observed, unit) ? name + ' is not on this FS-HDR in its mode' : (shownName(observed, unit) || 'This FS-HDR') + ' is offline. This sends when it connects') : why);
       group.send.setAttribute('aria-label', (sendingRow ? 'Sending all changes to ' : 'Send all changes to ') + name); group.cancel.setAttribute('aria-label', 'Discard all changes for ' + name);
       for (const field of waiting) {
         const key = rowId + '/' + field.id, item = pendingItem(rowId, field.id), sending = !!raw?.sending.includes(field.id);
         items.add(key); nodes.push(item.root);
         const queued = !!unsent.get(rowId)?.some(entry => entry.id === field.id) || !!raw?.queued.includes(field.id), failure = raw?.errors[field.id], current = seen?.values[field.id];
-        setText(item.setting, field.label); setText(item.change, (current ? displayValue(observed, seen, field, current) : online ? '(empty)' : '—') + ' → ' + displayValue(observed, seen, field, valueOf(doc(), rowId, field.id)));
+        const change = field.label + ': ' + (current ? displayValue(observed, seen, field, current) : online ? '(empty)' : 'no value') + ' → ' + displayValue(observed, seen, field, valueOf(doc(), rowId, field.id));
         // A unit that is live but in the other mode doesn't have this channel. Anything else waits for its unit to connect.
-        setText(item.status, sending ? 'Sending' : queued ? 'Next to send' : failure ?? (online ? '' : isLive(observed, unit) ? 'Not on this FS-HDR in ' + (unitObservation(observed, unit)?.mode ?? 'its mode') : sendsAfter(observed, unit)));
-        item.status.dataset.kind = sending || queued ? 'active' : failure ? 'failed' : online ? '' : 'offline';
+        const words = sending ? 'Sending' : queued ? 'Next to send' : failure ?? (online ? '' : isLive(observed, unit) ? 'Not on this FS-HDR in ' + (unitObservation(observed, unit)?.mode ?? 'its mode') : sendsAfter(observed, unit));
+        setText(item.setting, change); setText(item.status, words); item.status.hidden = !words;
+        // The row is as wide as the panel: the pointer and the keyboard are told the whole of a long change or reason.
+        setTitle(item.root, words ? change + '. ' + words : change);
+        setTone(item.status, !sending && !queued && failure ? 'failure' : '');
         item.cancel.disabled = sending; setTitle(item.cancel, sending ? 'Already being sent' : ''); item.cancel.setAttribute('aria-label', 'Discard ' + field.label + ' for ' + name);
       }
     }
     // A row that leaves the list (sent, discarded) may hold the keyboard focus. Focus then goes to the row that takes its place,
-    // or to the panel's close button when the list is empty, never to the page.
+    // or to the Not sent button when the list is empty, never to the page.
     const focused = document.activeElement, leaving = [...groupNodes].filter(([id]) => !groupsSeen.has(id)).map(([, node]) => node.root).concat([...itemNodes].filter(([key]) => !items.has(key)).map(([, node]) => node.root));
     const lost = leaving.find(root => root.contains(focused)), place = lost ? [...list.children].filter(child => !leaving.includes(child as HTMLElement) || child === lost).indexOf(lost) : -1;
     for (const [id, node] of groupNodes) if (!groupsSeen.has(id)) { node.root.remove(); groupNodes.delete(id); }
     for (const [key, node] of itemNodes) if (!items.has(key)) { node.root.remove(); itemNodes.delete(key); }
     nodes.forEach((node, index) => { if (list.children[index] !== node) list.insertBefore(node, list.children[index] ?? null); });
-    if (lost) ([...nodes.slice(place), ...nodes.slice(0, place).reverse()].flatMap(node => [...node.querySelectorAll<HTMLButtonElement>('button')]).find(node => !node.disabled && node.getAttribute('aria-busy') !== 'true') ?? el('pending-close')).focus();
+    if (lost) ([...nodes.slice(place), ...nodes.slice(0, place).reverse()].flatMap(node => [...node.querySelectorAll<HTMLButtonElement>('button')]).find(node => !node.disabled && node.getAttribute('aria-busy') !== 'true') ?? panelClose()).focus();
     const presets = total - ready;
-    setText(el('pending-summary'), (!total ? 'Nothing is waiting to send.' : (presets ? (ready ? plural(ready, 'setting') + ' not sent. ' : '') + plural(presets, 'setting') + ' waiting for ' + waitingFor(stagedRowIds(doc())) + ' to connect, then ' + (presets === 1 ? 'it goes' : 'they go') + ' with Send. ' : plural(total, 'setting') + ' not sent. ')
+    setText(pendingSummary, (!total ? 'Nothing is waiting to send.' : (presets ? (ready ? plural(ready, 'setting') + ' not sent. ' : '') + plural(presets, 'setting') + ' waiting for ' + waitingFor(stagedRowIds(doc())) + ' to connect, then ' + (presets === 1 ? 'it goes' : 'they go') + ' with Send. ' : plural(total, 'setting') + ' not sent. ')
       + (autoSendOn(doc()) ? 'New edits send as you commit them. These stay here until you press Send.' : ready && !presets ? 'Nothing goes to an FS-HDR until you press Send.' : '')));
-    const all = el<HTMLButtonElement>('send-all'), sendingAll = working?.kind === 'send' && working.all;
-    setBusy(all, sendingAll); setText(all, sendingAll ? 'Sending' : ready ? 'Send all (' + ready + ')' : 'Send all'); all.disabled = !sendingAll && (blocked || ready === 0);
-    setTitle(all, sendingAll ? '' : why || (ready ? '' : total ? 'These send when their FS-HDR connects' : 'Nothing is waiting to send'));
-    const discardAll = el<HTMLButtonElement>('cancel-all'); discardAll.disabled = total === 0; setTitle(discardAll, total ? 'Clear every change that is not sent. Undo brings them back.' : 'Nothing to discard');
+    const sendingAll = working?.kind === 'send' && working.all;
+    setBusy(sendAllPanel, sendingAll); setCount(sendAllPanel, ready); sendAllPanel.disabled = sendingAll || blocked || ready === 0;
+    setTitle(sendAllPanel, sendingAll ? '' : why || (ready ? '' : total ? 'These send when their FS-HDR connects' : 'Nothing is waiting to send'));
+    discardAll.disabled = total === 0; setTitle(discardAll, total ? 'Clear every change that is not sent. Undo brings them back.' : 'Nothing to discard');
   }
-  function togglePending(open: boolean) { const pane = el('pending-sends'); pane.hidden = !open; el('pending-toggle').setAttribute('aria-expanded', String(open)); if (open) renderPending(); }
+  // When the list empties under the keyboard, focus goes to the button that opened the panel.
+  const panelClose = () => el('pending-toggle');
   // Discard takes a change out of the queue and clears it from the plan, as one Undo step, and Hubble's toast offers that Undo.
   // The setting being written at that moment has already gone, so its button is off.
   function discardChanges(items: { rowId: string; fieldId: string }[], pressed: HTMLElement) {
@@ -287,13 +321,27 @@ try {
     if (!store.submit({ kind: 'edit', edits })) return;
     const step = store.undo.at(-1);
     // A row's own Discard leaves with its row, and the list moves focus on (renderPending). Discard all goes off instead.
-    if ((pressed as HTMLButtonElement).disabled && document.activeElement === pressed) el('pending-close').focus();
+    if ((pressed as HTMLButtonElement).disabled && document.activeElement === pressed) panelClose().focus();
     // Undo puts back exactly this step, and only while it is still the newest one.
     void showToast({ title: plural(edits.length, 'change') + ' discarded', undo: () => { if (store.undo.at(-1) === step) store.history(false); } }).catch(error => console.error('Discarded changes', error));
   }
-  function showDialog() {
-    input('unit-host').value = ''; el('dialog-error').hidden = true; el<HTMLButtonElement>('dialog-submit').disabled = false;
-    dialog.showModal(); input('unit-host').focus();
+  // Hubble's form in a dialog. An address that cannot be used stays typed, with the reason under it.
+  async function showDialog() {
+    let added: Unit | undefined;
+    const given = await promptForm({
+      title: 'Add FS-HDR', message: 'Its name is read from the unit once it answers.', submitLabel: 'Add FS-HDR', busyVerb: 'Adding',
+      fields: [{ id: 'host', label: 'Host / IP', placeholder: '192.0.2.201', required: true, validate(value) {
+        const host = String(value).trim();
+        return !validHost(host) ? 'Enter a hostname or an IPv4 address, with an optional port' : doc().units.some(unit => hostOf(unit) === host) ? 'That address is already in Setup' : null;
+      } }],
+      onSubmit(values) {
+        const unit = newUnit(crypto.randomUUID(), 'FS-HDR ' + (doc().units.length + 1), String(values.host).trim());
+        if (!store.submit({ kind: 'units', add: [unit], remove: [] })) throw Error(store.error || 'The FS-HDR could not be added. Try again.');
+        added = unit;
+      },
+      onError: error => report(error.message),
+    });
+    if (given && added && activeKind(doc()) === 'setup') openGrid().select({ rowId: added.id, columnId: 'unit-host' });
   }
   // The open tab's sheet has to be on screen before its grid draws, because the grid measures its own headers.
   showKind(); store.subscribe(showKind);
@@ -335,6 +383,7 @@ try {
     if (!seen) return;
     store.confirm(pendingFieldsOrStaged(rowId).filter(field => {
       const value = valueOf(doc(), rowId, field.id);
+      // A cell open in Hubble's editor keeps its staged value until the edit is done.
       if (!value || (open?.rowId === rowId && open.columnId === field.id) || unsent.get(rowId)?.some(entry => entry.id === field.id)) return false;
       return value === seen.values[field.id] || verified.some(entry => entry.id === field.id && entry.value === value);
     }).map(field => ({ rowId, columnId: field.id, value: '', expected: valueOf(doc(), rowId, field.id) })));
@@ -453,7 +502,7 @@ try {
       } catch { await new Promise(resolve => setTimeout(resolve, 1000)); }
     }
   }
-  for (const id of ['add-unit', 'empty-add']) el(id).addEventListener('click', () => showDialog());
+  for (const id of ['add-unit', 'empty-add']) el(id).addEventListener('click', () => void showDialog().catch(error => report(error instanceof Error ? error.message : String(error))));
   const countInput = input('unit-count');
   countInput.addEventListener('change', async () => {
     const have = doc().units.length;
@@ -472,44 +521,23 @@ try {
   });
   countInput.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); countInput.blur(); } });
   el('refresh-units').addEventListener('click', () => void refreshUnits());
-  el('pending-toggle').addEventListener('click', () => togglePending(el('pending-toggle').getAttribute('aria-expanded') !== 'true'));
-  el('pending-close').addEventListener('click', () => togglePending(false));
   const sendAll = () => void sendRows(stagedRowIds(doc()).filter(rowId => rowLive(rowId) && pending(rowId).length > 0), true);
-  el('send-all').addEventListener('click', sendAll); el('send-all-bar').addEventListener('click', sendAll);
-  el('cancel-all').addEventListener('click', () => discardChanges(stagedRowIds(doc()).flatMap(addresses), el('cancel-all')));
+  sendAllPanel.addEventListener('click', sendAll); el('send-all-bar').addEventListener('click', sendAll);
+  discardAll.addEventListener('click', () => discardChanges(stagedRowIds(doc()).flatMap(addresses), discardAll));
   const selectMaster = (selected: string[]) => store.submit({ kind: 'master', selected, expected: masterSelection(doc()) }, false);
   el('master-all').addEventListener('click', () => selectMaster(rowsFor(doc(), observed, 'channels').filter(row => row.kind === 'channel').map(row => row.id)));
   el('master-none').addEventListener('click', () => selectMaster([]));
   for (const [id, expanded] of [['expand-all', true], ['collapse-all', false]] as const) el(id).addEventListener('click', () => { const view = clone(doc().view); view.expanded = Object.fromEntries(groupsOf(scopeOf(activeKind(doc()))).map(g => [g.id, expanded])); store.submit(layoutChange(view)); });
-  el('details-toggle').addEventListener('click', () => { const pane = el('setting-details'); pane.hidden = !pane.hidden; el('details-toggle').setAttribute('aria-expanded', String(!pane.hidden)); renderDetails(); });
-  for (const id of ['close-dialog', 'cancel-dialog']) el(id).addEventListener('click', () => dialog.close());
-  async function submitDialog() {
-    if (el<HTMLButtonElement>('dialog-submit').disabled) return;
-    el('dialog-error').hidden = true;
-    try {
-      const host = input('unit-host').value.trim();
-      if (!validHost(host)) throw Error('Enter a valid hostname or IPv4 address, with an optional port.');
-      if (doc().units.some(unit => hostOf(unit) === host)) throw Error('That address is already in Setup.');
-      const unit: Unit = newUnit(crypto.randomUUID(), 'FS-HDR ' + (doc().units.length + 1), host);
-      if (!store.submit({ kind: 'units', add: [unit], remove: [] })) throw Error(store.error);
-      dialog.close(); if (activeKind(doc()) === 'setup') openGrid().select({ rowId: unit.id, columnId: 'unit-host' });
-    } catch (error) { el('dialog-error').textContent = error instanceof Error ? error.message : String(error); el('dialog-error').hidden = false; }
-    finally { el<HTMLButtonElement>('dialog-submit').disabled = false; }
-  }
-  // Custom pages intentionally omit allow-forms. Handle user intent directly:
-  // browsers may block the native submission before dispatching a submit event.
-  form.addEventListener('submit', event => { event.preventDefault(); void submitDialog(); });
-  el('dialog-submit').addEventListener('click', event => { event.preventDefault(); void submitDialog(); });
-  form.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing && event.target instanceof HTMLInputElement) { event.preventDefault(); void submitDialog(); } });
   el('loading').hidden = true; update(); refreshGrid();
   void followChanges();
   const first = rowsFor(doc(), observed, activeKind(doc())).find(row => row.kind !== 'master');
   if (first && !partGone()) openGrid().select({ rowId: first.id, columnId: activeKind(doc()) === 'setup' ? 'unit-name' : 'row-unit' });
-  window.addEventListener('pagehide', () => { disposed = true; follow.dispose(); stop(); for (const grid of grids.values()) grid.dispose(); textControls.dispose(); sheetTabs.dispose(); sendMode.dispose(); sheetLayout.dispose(); client.dispose(); }, { once: true });
+  window.addEventListener('pagehide', () => { disposed = true; follow.dispose(); stop(); for (const grid of grids.values()) grid.dispose(); textControls.dispose(); sheetTabs.dispose(); sendMode.dispose(); sheetLayout.dispose(); details.dispose(); notSent.dispose(); attached.dispose(); client.dispose(); }, { once: true });
 } catch (error) {
   // Nothing on the page works without the workspace, so the page says what went wrong and offers to start again.
-  el('loading').hidden = true; saveStatus.textContent = 'Workspace unavailable'; saveStatus.dataset.error = 'true';
-  for (const node of document.querySelectorAll<HTMLElement>('.toolbar, .sheet-scroll, #sheet-tabs, #empty, .header-status')) node.hidden = true;
+  el('loading').hidden = true; saveStatus.textContent = 'Workspace unavailable'; setTone(saveStatus, 'failure');
+  el('fleet-status').textContent = 'Workspace unavailable'; el('fleet-status').removeAttribute('data-busy'); setTone(el('fleet-status'), 'failure');
+  for (const node of [el('toolbar'), el('sheet-tabs'), el('empty'), el('header-actions'), el('sheets')]) node.hidden = true;
   el('start-failed-reason').textContent = error instanceof Error && error.message ? error.message : 'The workspace did not answer.';
   el('start-failed').hidden = false;
   el('start-retry').addEventListener('click', () => location.reload());

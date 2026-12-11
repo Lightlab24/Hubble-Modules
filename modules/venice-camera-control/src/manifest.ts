@@ -11,8 +11,10 @@ export default defineModuleManifest({
     'module-spreadsheet-controls-v1', 'module-spreadsheet-column-groups-v1', 'module-spreadsheet-column-editor-v1', 'module-spreadsheet-column-visibility-v1', 'module-spreadsheet-column-paint-v1', 'module-spreadsheet-text-size-v1',
     'module-spreadsheet-layout-v1', 'module-spreadsheet-extended-editing-v1', 'module-spreadsheet-workbook-tools-v1', 'module-documents-v1', 'host-service-registry-v1', 'host-alert-choices-v1',
     'module-page-windows-v1',
-    // Hubble draws the page's buttons, switches and segmented choices, its lanes and cell states, its search field, the
-    // Columns menu's sections and Clear all columns, and the Undo toast. The page has no copies of its own for an older Hubble.
+    // The page has no look of its own: every piece on it is Hubble's page kit, drawn from marks (ui/index.html), with
+    // Hubble's switches and segmented choices, its lanes and cell states on the sheets, its search field, the Columns
+    // menu's sections and Clear all columns, and the Undo toast. There is no copy of any of them for an older Hubble.
+    'module-page-kit-v1',
     'module-buttons-v1', 'module-controls-v1', 'module-controls-inline-v1', 'module-page-toast-undo-v1',
     'module-spreadsheet-lanes-v1', 'module-spreadsheet-cell-states-v1', 'module-spreadsheet-search-v1',
     'module-spreadsheet-column-sections-v1', 'module-spreadsheet-column-clear-v1'

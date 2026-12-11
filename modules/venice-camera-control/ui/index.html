@@ -2,64 +2,90 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>VENICE Camera Control</title><link rel="stylesheet" href="/api/module-controls/theme-v1.css"><link rel="stylesheet" href="./app.css"></head>
 <body>
-<div class="camera-app" id="app" data-starting>
-  <header class="app-header">
-    <div class="app-title"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="14" height="12" rx="2"/><path d="m17 10 4-3v10l-4-3M7 6V4h6v2"/></svg><div><h1>Camera Control <span class="app-version" id="app-version"></span></h1><p>Sony VENICE 2</p></div></div>
+<!-- Every piece on this page is Hubble's page kit, drawn from its marks. app.css only places them. -->
+<div class="page" id="app" data-starting>
+  <header data-hubble-page-header>
+    <span data-hubble-page-header-icon><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="3" y="6" width="14" height="12" rx="2"/><path d="m17 10 4-3v10l-4-3M7 6V4h6v2"/></svg></span>
+    <div data-hubble-page-header-words><h1 data-hubble-page-header-title>Camera Control</h1><span data-hubble-page-header-version id="app-version"></span><span data-hubble-page-header-note>Sony VENICE 2</span></div>
+    <span data-hubble-spacer></span>
     <div class="header-search"><div id="search-cameras"></div><div id="search-presets" hidden></div></div>
-    <div class="header-status"><span class="status-dot"></span><span id="fleet-status">Loading workspace…</span><span id="send-mode" class="hubble-control-slot send-mode" title="Manual: edits wait in Not sent until you press Send all. Auto send: Enter, Tab or leaving a cell sends that edit to the camera."></span></div>
+    <span data-hubble-page-header-status><span data-hubble-status id="fleet-status" data-busy>Connecting to workspace</span></span>
+    <span data-hubble-page-header-actions id="header-actions"><span id="send-mode" data-hubble-tip="Manual: edits wait in Not sent until you press Send all. Auto send: Enter, Tab or leaving a cell sends that edit to the camera."></span></span>
   </header>
-  <nav class="page-tabs" role="tablist" aria-label="Camera Control pages">
-    <button class="page-tab" role="tab" id="tab-cameras" aria-selected="true" aria-controls="camera-area">Cameras <span class="tab-count" id="tab-cameras-count"></span></button>
-    <button class="page-tab" role="tab" id="tab-presets" aria-selected="false" aria-controls="preset-area" tabindex="-1">Presets <span class="tab-count" id="tab-presets-count" hidden></span></button>
+  <nav data-hubble-tabs id="page-tabs" role="tablist" aria-label="Camera Control pages">
+    <button type="button" role="tab" id="tab-cameras" data-hubble-key="tab-cameras" aria-selected="true" aria-controls="camera-area">Cameras</button>
+    <button type="button" role="tab" id="tab-presets" data-hubble-key="tab-presets" aria-selected="false" aria-controls="preset-area">Presets</button>
   </nav>
-  <div class="toolbar" id="camera-toolbar" role="toolbar" aria-label="Camera controls">
-    <button id="add-camera" data-hubble-button="other"><span aria-hidden="true">+</span> Add camera</button>
-    <label class="camera-count">Cameras<input id="camera-count" type="number" min="0" max="24" step="1" autocomplete="off" aria-label="Number of cameras"></label>
-    <span class="toolbar-divider"></span>
-    <button id="refresh-camera" data-hubble-button="quiet" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 13-3l2 3M4 16l2 3a8 8 0 0 0 13-3"/></svg><span id="refresh-label">Refresh all</span></button>
-    <span id="live-updates" class="hubble-control-slot" title="Holds one connection open to each camera, so changes appear as the camera reports them. Stays on when you leave this page, until you switch it off."></span>
-    <button id="send-all-bar" data-hubble-button="main" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h13M12 6l6 6-6 6"/></svg><span id="send-all-bar-label">Send all</span> <span class="count" data-hubble-count id="send-all-bar-count" hidden>0</span></button>
-    <button id="pending-toggle" data-hubble-button="quiet" aria-expanded="false" aria-controls="pending-sends">Not sent <span class="count" data-hubble-count id="pending-count" hidden>0</span></button>
-    <button id="alerts-toggle" data-hubble-button="quiet" aria-expanded="false" aria-controls="alerts-panel" title="Tell this Mac when a camera stops answering"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/></svg>Alerts <span class="alerts-tag" id="alerts-tag">Off</span></button>
-    <span class="toolbar-spacer"></span>
-    <span id="view-orientation" class="hubble-control-slot"></span>
-    <div id="text-size" aria-label="Patch text size"></div>
-    <button id="expand-all" data-hubble-button="quiet">Expand all</button><button id="collapse-all" data-hubble-button="quiet">Collapse all</button>
-    <div id="column-editor" title="Choose which settings this tab shows"></div>
-    <button id="details-toggle" class="icon-button" data-hubble-button="quiet" data-icon-only="true" aria-label="Setting details" aria-expanded="false">ⓘ</button>
+  <div data-hubble-strip="toolbar" id="camera-toolbar" role="toolbar" aria-label="Camera controls">
+    <div data-hubble-group>
+      <button type="button" id="add-camera" data-hubble-button="other" data-hubble-key="add-camera">Add camera</button>
+      <label data-hubble-label for="camera-count">Cameras</label>
+      <input data-hubble-field data-hubble-key="camera-count" id="camera-count" type="number" min="0" max="24" step="1" autocomplete="off" aria-label="Number of cameras">
+    </div>
+    <span data-hubble-divider></span>
+    <div data-hubble-group>
+      <button type="button" id="refresh-camera" data-hubble-button="quiet" data-hubble-key="refresh-camera" data-busy-verb="Refreshing" disabled><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 13-3l2 3M4 16l2 3a8 8 0 0 0 13-3"/></svg>Refresh all</button>
+      <span id="live-updates" data-hubble-tip="Holds one connection open to each camera, so changes appear as the camera reports them. Stays on when you leave this page, until you switch it off."></span>
+      <button type="button" id="send-all-bar" data-hubble-button="main" data-hubble-key="send-all-bar" data-busy-verb="Sending" disabled><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 12h13M12 6l6 6-6 6"/></svg>Send all</button>
+      <button type="button" id="pending-toggle" data-hubble-button="quiet" data-hubble-key="pending-toggle">Not sent <span data-hubble-badge data-tone="not-sent" id="pending-count" hidden>0</span></button>
+      <button type="button" id="alerts-toggle" data-hubble-button="quiet" data-hubble-key="alerts-toggle" data-hubble-tip="Tell this Mac when a camera stops answering"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/></svg>Alerts <span data-hubble-tag data-tone="off" id="alerts-tag">Off</span></button>
+    </div>
+    <span data-hubble-spacer></span>
+    <div data-hubble-group>
+      <span id="view-orientation"></span>
+      <div id="text-size" aria-label="Camera sheet text size"></div>
+      <button type="button" id="expand-all" data-hubble-button="quiet" data-hubble-key="expand-all">Expand all</button>
+      <button type="button" id="collapse-all" data-hubble-button="quiet" data-hubble-key="collapse-all">Collapse all</button>
+      <div id="column-editor"></div>
+      <button type="button" id="details-toggle" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="details-toggle" aria-label="Setting details">ⓘ</button>
+    </div>
   </div>
-  <div class="toolbar" id="preset-toolbar" role="toolbar" aria-label="Preset controls" hidden>
-    <button id="new-preset" data-hubble-button="other" title="Add a camera role. It starts the same as Base, with the next camera letter."><span aria-hidden="true">+</span> New preset</button>
-    <button id="preset-capture" data-hubble-button="quiet" aria-haspopup="menu" title="Read every setting from a camera into Base or a new preset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span id="preset-capture-label">Capture from camera</span><span class="chevron" aria-hidden="true">▾</span></button>
-    <span class="toolbar-divider"></span>
-    <span class="toolbar-word">Send</span>
-    <button id="pick-preset" class="picker" data-hubble-button="quiet" aria-haspopup="menu" aria-label="Preset to send"><b id="pick-preset-name">Choose preset</b><span class="chevron" aria-hidden="true">▾</span></button>
-    <span class="toolbar-word">to</span>
-    <button id="pick-camera" class="picker" data-hubble-button="quiet" aria-haspopup="menu" aria-label="Camera to send it to"><b id="pick-camera-name">Choose camera</b><small id="pick-camera-host"></small><span class="chevron" aria-hidden="true">▾</span></button>
-    <button id="preset-send" data-hubble-button="main" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h13M12 6l6 6-6 6"/></svg><span id="preset-send-label">Send</span></button>
-    <button id="preset-stop" data-hubble-button="other" hidden>Stop</button>
-    <span class="toolbar-spacer"></span>
-    <div id="preset-text-size" aria-label="Preset text size"></div>
-    <button id="preset-expand-all" data-hubble-button="quiet">Expand all</button><button id="preset-collapse-all" data-hubble-button="quiet">Collapse all</button>
-    <div id="preset-column-editor" title="Choose which settings show"></div>
+  <div data-hubble-strip="toolbar" id="preset-toolbar" role="toolbar" aria-label="Preset controls" hidden>
+    <div data-hubble-group>
+      <button type="button" id="new-preset" data-hubble-button="other" data-hubble-key="new-preset" data-hubble-tip="Add a camera role. It starts the same as Base, with the next camera letter.">New preset</button>
+      <button type="button" id="preset-capture" data-hubble-button="quiet" data-hubble-key="preset-capture" data-busy-verb="Capturing"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Capture from camera</button>
+    </div>
+    <span data-hubble-divider></span>
+    <div data-hubble-group>
+      <span data-hubble-label>Send</span>
+      <button type="button" id="pick-preset" data-hubble-button="picker" data-hubble-key="pick-preset" aria-label="Preset to send">Choose preset</button>
+      <span data-hubble-label>to</span>
+      <button type="button" id="pick-camera" data-hubble-button="picker" data-hubble-key="pick-camera" aria-label="Camera to send it to">Choose camera</button>
+      <button type="button" id="preset-send" data-hubble-button="main" data-hubble-key="preset-send" data-busy-verb="Sending" disabled><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 12h13M12 6l6 6-6 6"/></svg>Send</button>
+      <button type="button" id="preset-stop" data-hubble-button="other" data-hubble-key="preset-stop" hidden>Stop</button>
+    </div>
+    <span data-hubble-spacer></span>
+    <div data-hubble-group>
+      <div id="preset-text-size" aria-label="Preset sheet text size"></div>
+      <button type="button" id="preset-expand-all" data-hubble-button="quiet" data-hubble-key="preset-expand-all">Expand all</button>
+      <button type="button" id="preset-collapse-all" data-hubble-button="quiet" data-hubble-key="preset-collapse-all">Collapse all</button>
+      <div id="preset-column-editor"></div>
+    </div>
   </div>
-  <main class="work-area" id="camera-area" role="tabpanel" aria-labelledby="tab-cameras">
-    <div class="sheet-scroll" id="viewport"><table id="camera-grid" role="grid" aria-label="VENICE camera settings" tabindex="0"><colgroup></colgroup></table></div>
-    <aside id="setting-details" hidden aria-label="Setting details"><h2>Setting details</h2><div id="detail-content">Select a setting.</div></aside>
-    <aside id="alerts-panel" hidden aria-label="Alerts"><header><h2 tabindex="-1">Alerts</h2><button id="alerts-close" class="icon-button" data-hubble-button="quiet" data-icon-only="true" aria-label="Close alerts">×</button></header><p>Camera Control can tell you on this Mac when a camera stops answering. Everything here starts off.</p><div class="alert-group" role="group" aria-labelledby="alerts-offline-title"><h3 id="alerts-offline-title">A camera stops answering</h3><div class="alert-row"><span id="alert-offline-notification" class="hubble-control-slot" data-label="Show a notification"></span><small>“Camera offline: Camera 3”</small></div><div class="alert-row"><span id="alert-offline-bounce" class="hubble-control-slot" data-label="Bounce the HubDash Dock icon"></span><small>Keeps bouncing until you click HubDash</small></div></div><div class="alert-group" role="group" aria-labelledby="alerts-online-title"><h3 id="alerts-online-title">A camera answers again</h3><div class="alert-row"><span id="alert-online-notification" class="hubble-control-slot" data-label="Show a notification"></span><small>“Camera back online: Camera 3”</small></div></div><p class="alerts-note">Only cameras that have answered since Hubble started can alert, so cameras that are off at the start of the day stay quiet. No banner? Set up this Mac in Hubble → Service Settings → Alerts.</p></aside>
-    <aside id="pending-sends" hidden aria-label="Not sent"><header><h2 tabindex="-1">Not sent</h2><button id="pending-close" class="icon-button" data-hubble-button="quiet" data-icon-only="true" aria-label="Close Not sent">×</button></header><p id="pending-summary"></p><div class="pending-actions"><button id="send-all" data-hubble-button="main">Send all</button><button id="cancel-all" data-hubble-button="quiet">Cancel all</button></div><div id="pending-list"></div></aside>
-    <div id="loading" class="loading" role="status">Connecting to workspace…</div>
-    <div id="part-gone" class="empty" role="status" hidden><h2>This part of Camera Control is no longer here</h2><p>Close this window, or open Camera Control from the sidebar.</p></div>
-    <div id="start-failed" class="empty" role="alert" hidden><h2>Camera Control could not reach the workspace</h2><p id="start-failed-reason"></p><button id="start-retry" data-hubble-button="other">Try again</button></div>
-    <div id="empty" class="empty" hidden><h2>Add a camera</h2><p>Set how many cameras you want in the toolbar, then drag to fill their IPs. Or add one by name and address.</p><button id="empty-add" data-hubble-button="other" aria-label="Add a camera to this plan">Add camera</button></div>
+  <main class="work-area" id="camera-area" role="tabpanel" aria-labelledby="tab-cameras" data-hubble-region>
+    <div class="sheets" id="camera-sheets" data-hubble-region-content>
+      <div class="sheet-scroll" id="viewport" data-hubble-sheet-scroll><div class="sheet-scale"><table id="camera-grid" data-hubble-sheet role="grid" aria-label="VENICE camera settings"><colgroup></colgroup></table></div></div>
+    </div>
+    <div id="loading" data-hubble-state="loading" role="status"><span data-hubble-spinner></span>Connecting to workspace</div>
+    <div id="part-gone" data-hubble-state="empty" hidden><h2 data-hubble-state-title>This part of Camera Control is no longer here</h2><p data-hubble-state-body>Close this window, or open Camera Control from the sidebar.</p></div>
+    <div id="start-failed" data-hubble-state="failed" role="alert" hidden><div data-hubble-notice data-tone="failure"><strong data-hubble-notice-title>Camera Control could not reach the workspace</strong><p data-hubble-notice-body id="start-failed-reason"></p><div data-hubble-notice-actions><button type="button" id="start-retry" data-hubble-button="other" data-hubble-key="start-retry" data-busy-verb="Trying again">Try again</button></div></div></div>
+    <div id="empty" data-hubble-state="empty" hidden><h2 data-hubble-state-title>No cameras yet</h2><p data-hubble-state-body>Set how many cameras you want in the toolbar, then drag to fill their IPs. Or add one by name and address.</p><div data-hubble-state-actions><button type="button" id="empty-add" data-hubble-button="main" data-hubble-key="empty-add" aria-label="Add your first camera">Add camera</button></div></div>
   </main>
-  <main class="work-area" id="preset-area" role="tabpanel" aria-labelledby="tab-presets" hidden>
-    <div class="sheet-scroll" id="preset-viewport"><table id="preset-grid" role="grid" aria-label="Camera presets" tabindex="0" data-orientation="columns"><colgroup></colgroup></table></div>
-    <div id="preset-loading" class="loading" role="status">Loading presets…</div>
+  <main class="work-area" id="preset-area" role="tabpanel" aria-labelledby="tab-presets" data-hubble-region hidden>
+    <div class="sheets" id="preset-sheets" data-hubble-region-content>
+      <div class="sheet-scroll" id="preset-viewport" data-hubble-sheet-scroll><div class="sheet-scale"><table id="preset-grid" data-hubble-sheet role="grid" aria-label="Camera presets" data-orientation="columns"><colgroup></colgroup></table></div></div>
+    </div>
+    <div id="preset-loading" data-hubble-state="loading" role="status"><span data-hubble-spinner></span>Reading presets</div>
+    <div id="preset-failed" data-hubble-state="failed" role="alert" hidden><div data-hubble-notice data-tone="failure"><strong data-hubble-notice-title>Presets could not be read</strong><p data-hubble-notice-body id="preset-failed-reason"></p><div data-hubble-notice-actions><button type="button" id="preset-retry" data-hubble-button="other" data-hubble-key="preset-retry">Try again</button></div></div></div>
   </main>
   <div id="sheet-tabs" class="sheet-tabs"></div>
-  <footer class="app-footer"><output id="save-status" aria-live="polite">Loading…</output><span title="Pinch or Ctrl+scroll to zoom the whole sheet"><output id="zoom-status" aria-label="Patch zoom">100%</output> · Pinch to zoom</span><span id="pending-status">Draft settings stay local until you send.</span><span id="preset-status" aria-live="polite" hidden></span></footer>
+  <footer data-hubble-strip="footer">
+    <span data-hubble-strip-text id="save-status">Connecting to workspace</span>
+    <span data-hubble-strip-text id="pending-status">Draft settings stay local until you send.</span>
+    <span data-hubble-strip-text id="preset-status" hidden></span>
+    <span data-hubble-spacer></span>
+    <span data-hubble-strip-text data-hubble-tip="Pinch or Ctrl+scroll to zoom the whole sheet">Zoom <span id="zoom-status">100%</span></span>
+  </footer>
 </div>
-<dialog id="camera-dialog"><form id="camera-form"><header><h2 id="dialog-title">Add camera</h2><button type="button" id="close-dialog" data-hubble-button="quiet" data-icon-only="true" aria-label="Close">×</button></header><div class="dialog-body"><p id="dialog-context">Add a camera row to this workspace.</p><label id="name-label">Camera name<input id="camera-name" autocomplete="off" maxlength="96"></label><label id="host-label">Host / IP<input id="camera-host" autocomplete="off" spellcheck="false" placeholder="192.0.2.109"></label><p id="dialog-error" role="alert" hidden></p></div><footer><button type="button" id="cancel-dialog" data-hubble-button="quiet">Cancel</button><button id="dialog-submit" type="submit" data-hubble-button="main">Add camera</button></footer></form></dialog>
 <script type="module" src="./app.js"></script>
 </body></html>
