@@ -12,6 +12,7 @@ export default defineModuleManifest({
       'module-matrix-context-v1',
       'host-service-registry-v1',
       'module-resource-limits-v1',
+      'module-fields-v2',
     ],
   },
   configVersion: 1,
@@ -21,6 +22,8 @@ export default defineModuleManifest({
     {
       id: 'baseUrl',
       label: 'Base URL',
+      description:
+        "Optional. Put in front of a row's Request Target. A row with a full URL ignores it.",
       type: 'text',
       required: false,
       default: '',
@@ -49,6 +52,8 @@ export default defineModuleManifest({
     {
       id: 'proxyAddress',
       label: 'Proxy address',
+      description:
+        'Optional. Used for HTTP and HTTPS. It is hidden as you type because it can hold a name and password, which are saved with this connection.',
       type: 'text',
       required: false,
       default: '',
@@ -57,6 +62,7 @@ export default defineModuleManifest({
     {
       id: 'rejectUnauthorized',
       label: 'Verify TLS certificate',
+      description: 'Turn off only for a trusted device with its own certificate.',
       type: 'boolean',
       required: true,
       default: true,
@@ -64,6 +70,8 @@ export default defineModuleManifest({
     {
       id: 'insecureHTTPParser',
       label: 'Allow legacy HTTP headers',
+      description:
+        'Turn on only for an old device that sends invalid headers. It removes a check that protects against malformed answers.',
       type: 'boolean',
       required: true,
       default: false,
@@ -71,6 +79,8 @@ export default defineModuleManifest({
     {
       id: 'requestTimeoutMs',
       label: 'Request timeout (ms)',
+      description: 'How long to wait for the endpoint to answer. 100 to 10000 ms.',
+      integer: true,
       type: 'number',
       required: true,
       default: 5000,
@@ -82,7 +92,7 @@ export default defineModuleManifest({
     {
       id: 'matrix',
       label: 'HTTP request',
-      description: 'Execute this row using the selected HTTP method.',
+      description: "Sends this row's request with the method the row chooses.",
       completion: 'response',
       timeoutMs: 12000,
       fields: [],
@@ -90,8 +100,8 @@ export default defineModuleManifest({
     },
     {
       id: 'generic-http.get',
-      label: 'GET',
-      description: 'Send an HTTP GET request and wait for its response.',
+      label: 'Send GET request',
+      description: 'Sends an HTTP GET request and waits for the answer.',
       completion: 'response',
       timeoutMs: 12000,
       fields: [
@@ -114,8 +124,8 @@ export default defineModuleManifest({
     },
     {
       id: 'generic-http.post',
-      label: 'POST',
-      description: 'Send an HTTP POST request and wait for its response.',
+      label: 'Send POST request',
+      description: 'Sends an HTTP POST request and waits for the answer.',
       completion: 'response',
       timeoutMs: 12000,
       fields: [
@@ -153,8 +163,8 @@ export default defineModuleManifest({
     },
     {
       id: 'generic-http.put',
-      label: 'PUT',
-      description: 'Send an HTTP PUT request and wait for its response.',
+      label: 'Send PUT request',
+      description: 'Sends an HTTP PUT request and waits for the answer.',
       completion: 'response',
       timeoutMs: 12000,
       fields: [
@@ -192,8 +202,8 @@ export default defineModuleManifest({
     },
     {
       id: 'generic-http.patch',
-      label: 'PATCH',
-      description: 'Send an HTTP PATCH request and wait for its response.',
+      label: 'Send PATCH request',
+      description: 'Sends an HTTP PATCH request and waits for the answer.',
       completion: 'response',
       timeoutMs: 12000,
       fields: [
@@ -231,8 +241,8 @@ export default defineModuleManifest({
     },
     {
       id: 'generic-http.delete',
-      label: 'DELETE',
-      description: 'Send an HTTP DELETE request and wait for its response.',
+      label: 'Send DELETE request',
+      description: 'Sends an HTTP DELETE request and waits for the answer.',
       completion: 'response',
       timeoutMs: 12000,
       fields: [
@@ -266,7 +276,7 @@ export default defineModuleManifest({
     {
       id: 'matrix',
       label: 'Request status',
-      description: 'HTTP requests do not imply persistent device state.',
+      description: 'A request has no lasting state, so this never lights.',
       fields: [],
     },
   ],
