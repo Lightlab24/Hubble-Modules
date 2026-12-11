@@ -367,6 +367,19 @@ export async function mountRoutingView(options: RoutingViewOptions) {
         cell.replaceChildren(chip);
       }
     } else if (cell.textContent !== text || (address.columnId === "program" && cell.firstElementChild)) cell.textContent = text;
+    // The camera the router really has on its output: a bar at the start of its name, which stays in view
+    // where the Router shows column can be scrolled away. The words are in that column.
+    if (address.columnId === "name") {
+      const on = statusOf(row.id)?.onOutput === true;
+      const bar = cell.querySelector(":scope > .on-output");
+      if (on && !bar) {
+        const mark = document.createElement("span");
+        mark.className = "on-output";
+        mark.setAttribute("data-hubble-own", "The camera the router has on its output: a bar in the name cell, which the kit has no mark for");
+        mark.setAttribute("aria-hidden", "true");
+        cell.prepend(mark);
+      } else if (!on && bar) bar.remove();
+    }
   };
   /** The cameras as last drawn, and the editor whose camera went away while it was typed in. */
   let drawnRows: RoutingRow[] = rows;

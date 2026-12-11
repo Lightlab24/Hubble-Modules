@@ -17,15 +17,20 @@ body{color:var(--hubble-text);font:var(--hubble-text-size) var(--hubble-font)}
 
 /* The Tally sheet: Hubble's table. Its columns keep their widths. */
 #tally-grid{table-layout:fixed;width:max-content}
-/* A tally lamp: the fill is the colour the switcher sends, so the page draws this one cell. */
-td.lamp[data-hubble-own]{height:30px;padding:0 10px;border:0;color:var(--hubble-text-disabled);font-size:12px;text-align:start;white-space:nowrap}
-td.lamp[data-hubble-own][data-tally=red]{background:var(--tally-red);color:#fff}
-td.lamp[data-hubble-own][data-tally=green]{background:var(--tally-green);color:#fff}
-td.lamp[data-hubble-own][data-tally=amber]{background:var(--tally-amber);color:#fff}
+/* A tally lamp: Hubble's table cell, with a fill in the colour the switcher sends. The fill covers
+   the cell and keeps the table's own room on each side; only its fill and ink are the page's. */
+td.lamp{position:relative}
+.lamp-fill[data-hubble-own]{position:absolute;inset:0;display:flex;align-items:center;padding:0 var(--hubble-table-cell-padding);white-space:nowrap}
+.lamp-fill[data-hubble-own][data-tally=red]{background:var(--tally-red);color:#fff}
+.lamp-fill[data-hubble-own][data-tally=green]{background:var(--tally-green);color:#fff}
+.lamp-fill[data-hubble-own][data-tally=amber]{background:var(--tally-amber);color:#fff}
 
 /* The Routing sheet: Hubble's sheet in one lane. Columns keep the widths they are given. */
 #routing-grid{table-layout:fixed}
 #routing-empty{flex:none}
+/* The camera the router has on its output: a bar at the start of its name cell (routing-view.ts), from the
+   router's own report. The name cell is frozen, so Hubble makes it sticky and the bar is placed inside it. */
+.on-output[data-hubble-own]{position:absolute;inset-block:0;inset-inline-start:0;width:4px;background:var(--hubble-status-dot-healthy);pointer-events:none}
 
 /* Setup: two columns of flat sections. */
 #setup-view{display:block}
@@ -35,8 +40,9 @@ td.lamp[data-hubble-own][data-tally=amber]{background:var(--tally-amber);color:#
 .link{grid-column:1/-1;min-width:0}
 .panel{min-width:0}
 /* A section's heading, a quieter line beside it and a thin rule: the page's own, from Hubble's names. */
-.panel-head{display:flex;align-items:center;gap:10px;min-height:26px;margin-bottom:10px;white-space:nowrap;overflow:hidden}
-.panel h2{flex:none;margin:0;font-size:16px;font-weight:400;color:var(--hubble-text)}
+/* Clipped, with room for Hubble's focus ring (2px at a 2px offset) on a button flush with the head's edges. */
+.panel-head{display:flex;align-items:center;gap:10px;min-height:26px;margin-bottom:10px;white-space:nowrap;overflow:clip;overflow-clip-margin:4px}
+.panel h2{flex:none;margin:0;font-size:var(--hubble-text-size-heading);font-weight:400;color:var(--hubble-text)}
 .panel-head::after{content:"";flex:1;min-width:12px;height:1px;background:var(--hubble-line);order:1}
 .panel-sub{flex:0 1 auto;min-width:0;color:var(--hubble-text-secondary);font-size:var(--hubble-text-size-small);overflow:hidden;text-overflow:ellipsis}
 .panel-sub strong{font-weight:600;color:var(--hubble-text-strong)}
@@ -81,7 +87,7 @@ td.lamp[data-hubble-own][data-tally=amber]{background:var(--tally-amber);color:#
 /* Send to's pick list sits over the page under the box in use, so opening it moves nothing. The
    rows are Hubble's list; the surface they float on is the page's own, from Hubble's names,
    because Hubble has no list that opens under a box someone is typing in. */
-.suggest{position:fixed;z-index:20;min-width:260px;padding:4px;border:1px solid var(--hubble-line-strong);border-radius:var(--hubble-radius-control);background:var(--hubble-bar);box-shadow:var(--hubble-shadow-floating)}
+.suggest[data-hubble-own]{position:fixed;z-index:20;min-width:260px;padding:4px;border:1px solid var(--hubble-line-strong);border-radius:var(--hubble-radius-control);background:var(--hubble-bar);box-shadow:var(--hubble-shadow-floating)}
 
 /* Text a person copies out: an address, a name or a sender on the Tally sheet, and the lines that
    say what the switcher and the listener reported. Hubble's stylesheet turns highlighting off for
