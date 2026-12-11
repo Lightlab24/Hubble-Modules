@@ -31,11 +31,9 @@ import type { RouterConnection } from "./use-router-state.js";
 import { VirtualRouterList } from "./VirtualRouterList.js";
 import {
   DestinationRow,
-  ROUTER_DESTINATION_ROW_HEIGHT,
   ROUTER_LIST_OVERSCAN,
   ROUTER_PAGE_SIZE,
   ROUTER_SEARCH_DELAY_MS,
-  ROUTER_SOURCE_ROW_HEIGHT,
   RouterLevelSelector,
   RouterListStatus,
   RouterPaneHeading,
@@ -944,7 +942,6 @@ function SalvoPatch({
                 )}
               />
             )}
-            rowHeight={ROUTER_SOURCE_ROW_HEIGHT}
             selectedAddress={pickedSource}
             totalCount={sourceItems.length}
           />
@@ -1028,7 +1025,6 @@ function SalvoPatch({
                 visibleLevels={configuredLevels}
               />
             )}
-            rowHeight={ROUTER_DESTINATION_ROW_HEIGHT}
             selectedAddress={pickedDestinations.at(-1) ?? null}
             totalCount={destinationItems.length}
           />

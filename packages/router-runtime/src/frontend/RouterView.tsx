@@ -83,9 +83,6 @@ const SHEET_STAGING_REFUSALS: Partial<
 export const ROUTER_PAGE_SIZE = MAX_ROUTER_PAGE_ENTRIES;
 const ROUTER_FILTER_REFRESH_DELAY_MS = 50;
 export const ROUTER_SEARCH_DELAY_MS = 50;
-/** The height Hubble draws a list row at (the page kit's list). */
-export const ROUTER_SOURCE_ROW_HEIGHT = 30;
-export const ROUTER_DESTINATION_ROW_HEIGHT = 30;
 export const ROUTER_LIST_OVERSCAN = 6;
 
 /** How routes show. "routes" is the Spreadsheet; saved preferences keep that name. */
@@ -1528,7 +1525,6 @@ function RouterWorkspace({
                     )}
                   />
                 )}
-                rowHeight={ROUTER_SOURCE_ROW_HEIGHT}
                 selectedAddress={state.selection.source}
                 totalCount={sourceVirtualTotal}
               />
@@ -1661,7 +1657,6 @@ function RouterWorkspace({
                     visibleLevels={visibleLevels}
                   />
                 )}
-                rowHeight={ROUTER_DESTINATION_ROW_HEIGHT}
                 selectedAddress={state.selection.destination}
                 totalCount={destinationVirtualTotal}
                 onToggleAddress={activateDestination}

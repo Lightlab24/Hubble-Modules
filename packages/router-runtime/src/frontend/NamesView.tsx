@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useSheetRowHeight } from "./drawn-row-height.js";
 
 import type { RouterNameEntry } from "../router-names.js";
 import {
@@ -23,8 +24,6 @@ import {
   type NamesModel,
 } from "./names-client.js";
 
-/** The height Hubble draws a sheet row at (--hubble-sheet-row-height). */
-const ROW_HEIGHT = 38;
 const OVERSCAN_ROWS = 8;
 const COLUMNS: readonly SpreadsheetColumn[] = [
   { id: "name", label: "Name" },
@@ -294,6 +293,8 @@ function NamesSheet({
 }): React.JSX.Element {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef<HTMLTableElement | null>(null);
+  // Hubble draws a sheet row; the spacers and the window of drawn rows follow its height.
+  const rowHeight = useSheetRowHeight(gridRef, 'tbody > tr[role="row"]');
   const controlsRef = useRef<SpreadsheetControls | null>(null);
   const [firstVisible, setFirstVisible] = useState(0);
   const [viewportRows, setViewportRows] = useState(40);
@@ -411,7 +412,7 @@ function NamesSheet({
     const viewport = viewportRef.current;
     if (viewport === null) return;
     const measure = (): void => {
-      setViewportRows(Math.ceil(viewport.clientHeight / ROW_HEIGHT));
+      setViewportRows(Math.ceil(viewport.clientHeight / rowHeight));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -419,7 +420,7 @@ function NamesSheet({
     return () => {
       observer.disconnect();
     };
-  }, []);
+  }, [rowHeight]);
 
   // A new search starts at its first match.
   useLayoutEffect(() => {
@@ -447,7 +448,7 @@ function NamesSheet({
       data-hubble-sheet-scroll
       data-hubble-region-content
       onScroll={(event) => {
-        setFirstVisible(Math.floor(event.currentTarget.scrollTop / ROW_HEIGHT));
+        setFirstVisible(Math.floor(event.currentTarget.scrollTop / rowHeight));
       }}
     >
       <table
@@ -493,7 +494,7 @@ function NamesSheet({
           </tr>
         </thead>
         <tbody>
-          {start > 0 ? <Spacer height={start * ROW_HEIGHT} /> : null}
+          {start > 0 ? <Spacer height={start * rowHeight} /> : null}
           {visible.map((entry, offset) => (
             <NamesRow
               key={entry.address}
@@ -507,7 +508,7 @@ function NamesSheet({
             />
           ))}
           {end < rows.length ? (
-            <Spacer height={(rows.length - end) * ROW_HEIGHT} />
+            <Spacer height={(rows.length - end) * rowHeight} />
           ) : null}
         </tbody>
       </table>
