@@ -5,7 +5,7 @@ import { alertChoices, alertsOn, autoSendOn, liveOn, readFieldIds, sameValue, ty
 import { DraftStore, followSaved, type SaveReceipt } from './draft-store.js';
 import { createCameraGrid } from './ui-grid.js';
 import { mountPresetsView } from './presets-view.js';
-import { report,submitWithUndo } from './notices.js';
+import { report,setBusy,submitWithUndo } from './notices.js';
 import type { Observations } from './backend.js';
 import './frontend.css';
 import modulePackage from '../package.json' with { type: 'json' };
@@ -42,15 +42,6 @@ let busy:''|'refresh'|'send'='';
 let sendingAll=false;const sendingRows=new Set<string>();
 /** Off, with the reason for the resting pointer, or on with what the button does (or nothing). */
 function setOff(button:HTMLButtonElement,reason:string,otherwise=''){button.disabled=!!reason;const title=reason||otherwise;if(title){if(button.title!==title)button.title=title;}else button.removeAttribute('title');}
-/**
- * The pressed button while its work runs: off so it cannot be pressed twice, marked busy so Hubble keeps its look.
- * Call it before the label changes to the verb: the button keeps the width it had, so nothing beside it moves.
- */
-function setBusy(button:HTMLElement,on:boolean){
-  if(on===(button.getAttribute('aria-busy')==='true'))return;
-  if(on){button.style.width=button.offsetWidth+'px';button.setAttribute('aria-busy','true');}
-  else {button.removeAttribute('aria-busy');button.style.width='';}
-}
 // Per camera: settings not yet handed to the camera worker, so Cancel can still take them back.
 const unsent=new Map<string,{id:string;value:string}[]>();
 let lastSaveError='';
@@ -102,7 +93,14 @@ try {
         presets=await mountPresetsView({client,report,onChange:showPresetsCount});
         showPresetsCount();
         if(presetsOpen)presets.show();
-      } catch(error){el('preset-loading').textContent='Presets could not load. '+(error instanceof Error?error.message:'');presetsLoading=undefined;}
+      } catch(error){
+        // Says why, and offers the one thing that can help.
+        const cover=el('preset-loading'),words=document.createElement('p'),retry=document.createElement('button');
+        words.textContent='Presets could not load. '+(error instanceof Error?error.message:'');
+        retry.textContent='Try again';retry.dataset.hubbleButton='other';
+        retry.addEventListener('click',()=>{cover.replaceChildren('Loading presets…');void loadPresets();},{once:true});
+        cover.replaceChildren(words,retry);presetsLoading=undefined;
+      }
     })();
   }
   function openPresets(open:boolean){

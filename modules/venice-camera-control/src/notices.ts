@@ -34,3 +34,13 @@ export function submitWithUndo<D,M extends {kind:string}>(store:Drafts<D,M>,oper
   }}).catch(()=>{});
   return true;
 }
+
+/**
+ * The pressed button while its work runs: off so it cannot be pressed twice, marked busy so Hubble keeps its look.
+ * Call it before the label changes to the verb: the button keeps the width it had, so nothing beside it moves.
+ */
+export function setBusy(button:HTMLElement,on:boolean){
+  if(on===(button.getAttribute('aria-busy')==='true'))return;
+  if(on){button.style.width=button.offsetWidth+'px';button.setAttribute('aria-busy','true');}
+  else {button.removeAttribute('aria-busy');button.style.width='';}
+}

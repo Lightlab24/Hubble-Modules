@@ -5,8 +5,8 @@ cameras: one row per camera, 265 settings in 11 expandable groups (lens controls
 excluded), built on Hubble's shared spreadsheet controls. Camera names, addresses, logins,
 staged values and the layout of every tab are saved in the scoped `camera-plan` document.
 
-Requires Hubble 2.0.18 or later with the spreadsheet, custom page, document and alert host
-features listed in `src/manifest.ts`. From 0.2.0 that includes module windows
+Requires Hubble 2.4.0-beta.14 or later with the spreadsheet, custom page, control, document and
+alert host features listed in `src/manifest.ts`. From 0.2.0 that includes module windows
 (`module-page-windows-v1`): Camera Control is live in every HubDash window at once, and every
 window shows the same tab and layout, which are saved with the plan. Cameras and Presets also
 open alone, each in a window of its own, from HubDash's sidebar (Open in its own window ›).
@@ -51,15 +51,33 @@ for a camera that is offline says "Waiting for CAM 3", and one in line behind an
 From 0.4.1 the page follows the rest of Hubble's design rules:
 
 - Removing cameras, from the camera count or a row's menu, happens at once and Hubble's toast
-  offers **Undo** (`module-page-toast-undo-v1`). A Hubble whose toast has no Undo still asks
-  first, and its button is the quiet red one. Clear all columns on an older Hubble works the
-  same way.
+  offers **Undo** (`module-page-toast-undo-v1`).
 - Send mode, Cameras in rows or columns, Live and the three alert choices are Hubble's own
-  segmented controls and switches (`module-controls-v1`); an older Hubble keeps the page's.
+  segmented controls and switches (`module-controls-v1`).
 - Colours come from Hubble's names with the old values as fallbacks, so the page follows a
   change to Hubble's look. What is left as a plain colour has no name in Hubble: the camera's
   REC red, the tints for a chosen preset and a refused value, and shadows.
 - The page command that stops a send is called Stop sending camera settings.
+
+After 0.4.1 the page has no copies of its own for an older Hubble. The manifest requires the
+features its look comes from (buttons, controls, lanes, cell states, search, the Columns menu's
+sections and Clear all, the Undo toast), and the page:
+
+- is drawn once: the header's and toolbar's Hubble controls are in place before the toolbars
+  show, and a section's collapse box is a lane's box from its first draw, in rows, in columns
+  and on Presets;
+- marks only the pressed button busy (**Sending**, **Refreshing**, **Capturing**), at the
+  width it had, and gives every disabled button its reason as a tooltip;
+- says a failed send in words wherever a count shows ("1 failed · 2 not sent"), and draws the
+  cell's value in the failure colour beside Not sent;
+- says failures and results in Hubble's toast, and has no floating notice of its own;
+- shows "Camera Control could not reach the workspace" with **Try again** when it cannot
+  start, and **Try again** when Presets cannot load;
+- offers **Undo** after removing a preset, as after removing a camera;
+- moves the keyboard into Alerts and Not sent when they open, back to their button when they
+  close, and closes them on Escape;
+- writes a cell only when what it shows changes, redraws once per frame for news from the
+  cameras, and redraws once for a committed edit.
 
 ## Build and test
 

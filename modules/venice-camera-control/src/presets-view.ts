@@ -5,7 +5,7 @@ import { applyPresetMutation,basePreset,capturedOffers,capturedValues,inversePre
 import { Drafts,followSaved,type Receipt } from './draft-store.js';
 import { createPresetGrid,type Chosen } from './presets-grid.js';
 import type { CameraSummary,Observations,PresetSends } from './backend.js';
-import { submitWithUndo,type Report } from './notices.js';
+import { setBusy,submitWithUndo,type Report } from './notices.js';
 import './presets.css';
 
 type Client=Awaited<ReturnType<typeof connectModuleFrontend>>;
@@ -88,7 +88,7 @@ export async function mountPresetsView({client,report,onChange}:PresetsViewOptio
     stop.hidden=!job?.running;
     send.disabled=!!busy||!!job?.running||!camera||obs?.state!=='online'||rolling||count===0||store.pending.length>0;
     // While a send runs the button keeps its look and says the verb.
-    if(job?.running||busyFrom==='send')send.setAttribute('aria-busy','true');else send.removeAttribute('aria-busy');
+    setBusy(send,!!job?.running||busyFrom==='send');
     const sendLabel=job?.running?'Sending '+job.settled+' of '+job.total:busyFrom==='send'?'Sending':count?'Send '+plural(count,'change'):'Send';
     if(el('preset-send-label').textContent!==sendLabel)el('preset-send-label').textContent=sendLabel;
     send.title=job?.running||busyFrom==='send'?'Sending '+preset.name+' to '+(camera?.name??'the camera'):busyFrom==='capture'?busy:store.pending.length?'Saving the presets':!camera?'Choose a camera in the Send box':obs?.state!=='online'?camera.name+' isn’t online':rolling?camera.name+' is rolling':count?'Write '+plural(count,'setting')+' from '+preset.name+' to '+camera.name+', each confirmed by the camera':camera.name+' already matches '+preset.name;
@@ -109,7 +109,7 @@ export async function mountPresetsView({client,report,onChange}:PresetsViewOptio
     save.dataset.error=String(!!store.error||store.invalid.size>0);
     const capture=el<HTMLButtonElement>('preset-capture'),captureOff=busy||(!cameras.length?'Add cameras on the Cameras tab first':cameras.some(c=>c.host)?'':'No camera has an address yet');
     capture.disabled=!!captureOff;capture.title=busyFrom==='send'?'Sending a preset':captureOff||'Read every setting from a camera into Base or a new preset';
-    if(busyFrom==='capture')capture.setAttribute('aria-busy','true');else capture.removeAttribute('aria-busy');
+    setBusy(capture,busyFrom==='capture');
     if(el('preset-capture-label').textContent!==(busyFrom==='capture'?'Capturing':'Capture from camera'))el('preset-capture-label').textContent=busyFrom==='capture'?'Capturing':'Capture from camera';
     // A camera that comes back, or a newly chosen one, is read in full so the comparison covers everything the preset holds.
     if(camera&&obs?.state==='online'&&fullyRead.get(camera.id)!==camera.host&&!reading.has(camera.id))void readCamera(camera,'quiet');
