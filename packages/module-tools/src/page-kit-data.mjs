@@ -168,6 +168,7 @@ export const PAGE_KIT_MARKS = [
   "data-hubble-toast-row-note",
   "data-hubble-toast-timer",
   "data-hubble-toast-timer-line",
+  "data-hubble-toast-above",
   // k7-lists
   "data-hubble-list",
   "data-hubble-list-heading",
@@ -266,8 +267,16 @@ export const PAGE_KIT_GROUP_CHECKS = [
     "code": "kit-sets-hubble-name",
     "level": "error",
     "files": "css|html|ts|tsx|js|jsx",
-    "pattern": "(?<![\\w-])--hubble-(?!(?:swatch|tag-swatch|frozen-left|sheet-pinned-top)\\s*:)[\\w-]+\\s*:(?!:)",
-    "message": "a page reads Hubble's names (var(--hubble-text)) and never sets one: only --hubble-swatch, --hubble-tag-swatch, --hubble-frozen-left and --hubble-sheet-pinned-top are a module's to set"
+    "pattern": "(?<![\\w-])--hubble-(?!(?:swatch|tag-swatch|frozen-left|sheet-pinned-top)\\s*:)[\\w-]+\\s*:(?!:)|setProperty\\(\\s*(?:['\"`]--hubble-(?!(?:swatch|tag-swatch|frozen-left|sheet-pinned-top)['\"`])|SHEET_PROPERTIES\\.)",
+    "message": "a page reads Hubble's names (var(--hubble-text)) and never sets one, in a rule or with style.setProperty: only --hubble-swatch, --hubble-tag-swatch, --hubble-frozen-left and --hubble-sheet-pinned-top are a module's to set"
+  },
+  {
+    "group": "k1-foundation",
+    "code": "kit-registers-hubble-name",
+    "level": "error",
+    "files": "css|html|ts|tsx|js|jsx",
+    "pattern": "@property\\s+--hubble-|registerProperty\\s*\\([^)]*?(?:--hubble-|SHEET_PROPERTIES\\.)|transition(?:-property|Property)?\\s*[:=]\\s*[\"'`]?[^;{}\"'`<>]*?(?<!var\\(\\s*)--hubble-",
+    "message": "a page never registers or eases a Hubble name: Hubble registers --hubble-sheet-text-size as a length and draws a new size in the frame it is set, and a page's own @property, CSS.registerProperty or transition for a --hubble- name lets the page's rules change the sheet"
   },
   {
     "group": "k2-strips",
@@ -399,6 +408,22 @@ export const PAGE_KIT_GROUP_CHECKS = [
   },
   {
     "group": "k5-sheet",
+    "code": "kit-sheet-editor-class",
+    "level": "error",
+    "files": "css|html|ts|tsx|js|jsx",
+    "pattern": "hubble-spreadsheet-cell-editor|data-hubble-cell-editor",
+    "message": "Hubble's cell editors (the text editor, the choice list and the colour editor) are not a page's to find or style by their class or attribute: learn when one opens and closes, on which cell, which one and over what, from onEditStart and onEditEnd, ask controls.editing(), and open a cell with controls.editCell(address)"
+  },
+  {
+    "group": "k5-sheet",
+    "code": "kit-sheet-synthetic-key",
+    "level": "error",
+    "files": "html|ts|tsx|js|jsx",
+    "pattern": "KeyboardEvent\\(\\s*['\"`]keydown['\"`]\\s*,\\s*\\{[^}]*\\bkey\\s*:\\s*['\"`]F2['\"`]",
+    "message": "a page opens a cell with controls.editCell(address), not with a made-up F2 key sent to the grid"
+  },
+  {
+    "group": "k5-sheet",
     "code": "kit-sheet-not-marked",
     "level": "warning",
     "files": "ts|tsx|js",
@@ -416,6 +441,46 @@ export const PAGE_KIT_GROUP_CHECKS = [
   },
   {
     "group": "k5-sheet",
+    "code": "kit-sheet-text-size",
+    "level": "error",
+    "files": "css",
+    "pattern": "\\[data-hubble-(?:sheet|row-number|corner|column-heading)(?:[~|^$*]?=[^\\]]*)?\\](?:[^{,\\s>+~]*|[^{,]*[\\s>](?:tr|td|th)\\b[^{,\\s>+~]*)\\s*\\{[^}]*(?<![\\w-])(?:font|font-size|line-height|height|zoom|scale)\\s*:",
+    "message": "a sheet's text size and row height are Hubble's: give the page's size with controls.setTextSize or the toolbar's sheet, and write no font, line-height, height, zoom or scale rule for the sheet, its headings, its row numbers or its rows"
+  },
+  {
+    "group": "k5-sheet",
+    "code": "kit-sheet-scaled",
+    "level": "error",
+    "files": "css|html",
+    "pattern": "(?<![\\w.-])zoom\\s*:\\s*(?:[\\d.]+|var\\(|calc\\()",
+    "message": "a page does not zoom its sheet or anything else: Hubble draws the sheet's text size and row height from controls.setTextSize or the toolbar's sheet, and Hubble owns zoom (Cmd +/-, and the sheet's pinch)"
+  },
+  {
+    "group": "k5-sheet",
+    "code": "kit-sheet-scaled-code",
+    "level": "error",
+    "files": "html|ts|tsx|js|jsx",
+    "pattern": "\\.style\\.zoom\\s*=(?!=)|setProperty\\(\\s*['\"`]zoom['\"`]",
+    "message": "a page's code does not zoom its sheet or anything else (style.zoom, setProperty('zoom')): Hubble draws the sheet's text size and row height from controls.setTextSize or the toolbar's sheet, and Hubble owns zoom (Cmd +/-, and the sheet's pinch)"
+  },
+  {
+    "group": "k5-sheet",
+    "code": "kit-sheet-fixed-text",
+    "level": "warning",
+    "files": "css|html|ts|tsx|js|jsx",
+    "pattern": "--hubble-sheet-(?:cell-text-size|field-name-size)(?![\\w-])",
+    "message": "these names are Hubble's own 12px sheet text, and a sheet's text follows its text size: read controls.metrics() (textSize, fieldNameSize) where text is measured or laid out, and for CSS set a property of your own from them"
+  },
+  {
+    "group": "k5-sheet",
+    "code": "kit-sheet-tools-frame",
+    "level": "warning",
+    "files": "css|ts|tsx|js",
+    "pattern": "\\.hubble-spreadsheet-workbook-tools\\b",
+    "message": "the toolbar's tools sit in a toolbar strip as Hubble draws them, with no frame to take off: delete the rule for Hubble's own class"
+  },
+  {
+    "group": "k5-sheet",
     "code": "kit-sheet-empty-dash",
     "level": "warning",
     "files": "html|ts|tsx|js",
@@ -427,8 +492,16 @@ export const PAGE_KIT_GROUP_CHECKS = [
     "code": "kit-own-toast",
     "level": "error",
     "files": "html|ts|tsx|js|css",
-    "pattern": "data-hubble-toast",
+    "pattern": "data-hubble-toast(?!-above)",
     "message": "Hubble draws toasts: call showToast instead of writing a data-hubble-toast mark or styling one"
+  },
+  {
+    "group": "k6-toast",
+    "code": "kit-toast-placement",
+    "level": "error",
+    "files": "html|ts|tsx|js|jsx|css",
+    "pattern": "\\.hubble-toasts\\b|\\[data-hubble-controls-layer\\]",
+    "message": "Hubble places its toasts and keeps them above the strip at the page's bottom edge by itself: put the bottom bar in a data-hubble-strip, or mark it data-hubble-toast-above, and write no rule for Hubble's toast column"
   },
   {
     "group": "k6-toast",

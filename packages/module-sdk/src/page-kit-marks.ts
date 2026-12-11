@@ -136,6 +136,7 @@ export const PAGE_KIT_MARKS_BY_GROUP = {
     "data-hubble-toast-row-note",
     "data-hubble-toast-timer",
     "data-hubble-toast-timer-line",
+    "data-hubble-toast-above",
   ],
   "k7-lists": [
     "data-hubble-list",
