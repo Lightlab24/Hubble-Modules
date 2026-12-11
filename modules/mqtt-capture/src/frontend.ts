@@ -3,11 +3,15 @@ import { attachPage } from "@hubble/module-sdk/page-kit";
 import { ModuleStateSchema, ModuleTableRowsSchema } from "@hubble/module-sdk";
 import "./frontend.css";
 
+const page = document.getElementById("page")!;
 const messages = document.getElementById("messages")!;
 const loading = document.getElementById("loading")!;
-const problem = document.getElementById("problem")!;
-const problemTitle = document.getElementById("problem-title")!;
-const problemText = document.getElementById("problem-text")!;
+/** The failed state, put in the region only while there is a failure (see fail). */
+const problem = (
+  document.getElementById("problem-state") as HTMLTemplateElement
+).content.firstElementChild!.cloneNode(true) as HTMLElement;
+const problemTitle = problem.querySelector("#problem-title")!;
+const problemText = problem.querySelector("#problem-text")!;
 
 /** One table row per message id, kept for as long as the message is shown. */
 const items = new Map<string, { element: HTMLTableRowElement; key: string }>();
@@ -53,10 +57,14 @@ function say(element: HTMLElement, text: string): void {
   if (element.textContent !== text) element.textContent = text;
 }
 
-/** The failed state: what is already listed stays under it, and is never cleared. */
+/**
+ * The failed state: what is already listed stays under it, and is never cleared. It is in the
+ * region only while there is a failure, since Hubble dims the list under any failed state the
+ * region holds, hidden or not.
+ */
 function fail(problemWords: { title: string; text: string } | null): void {
-  if (problem.hidden !== (problemWords === null))
-    problem.hidden = problemWords === null;
+  if (problemWords === null) problem.remove();
+  else if (!problem.isConnected) page.append(problem);
   say(problemTitle, problemWords?.title ?? "");
   say(problemText, problemWords?.text ?? "");
   if (problemWords !== null) loading.hidden = true;
@@ -107,12 +115,12 @@ function draw(
   loading.hidden = true;
 }
 
-document.getElementById("retry")!.addEventListener("click", () => {
+problem.querySelector("#retry")!.addEventListener("click", () => {
   location.reload();
 });
 
 try {
-  const page = await attachPage({ root: document.getElementById("page")! });
+  const attached = await attachPage({ root: page });
   const client = await connectModuleFrontend(window);
   client.subscribe((value) => {
     const parsed = ModuleStateSchema.safeParse(value);
@@ -134,7 +142,7 @@ try {
     "pagehide",
     () => {
       client.dispose();
-      page.dispose();
+      attached.dispose();
     },
     { once: true },
   );
