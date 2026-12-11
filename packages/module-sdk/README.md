@@ -26,3 +26,6 @@ contracts and an inert example. These candidate artifacts are not published yet.
 `PAGE_KIT_MARKS`. Its marks, mounts and contract files are copied from Hubble's
 kit manifests by `scripts/sync-page-kit.mjs`; do not edit `src/page-kit-marks.ts`
 or `src/page-kit-contracts/` by hand. See `skills/hubble-module-author/references/page-kit.md`.
+The spreadsheet types in `src/spreadsheet-controls.ts` extend those contracts (the sheet's text
+size, `editCell` and `editing`, `onEditStart` and `onEditEnd`, the toolbar's `sheet`); the sync
+script and `test/page-kit-sheet-contract.test.ts` fail when they stop doing so.

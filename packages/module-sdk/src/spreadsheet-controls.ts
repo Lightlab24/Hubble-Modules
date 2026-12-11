@@ -5,17 +5,36 @@ import type {
 } from "./index.js";
 import type {
   SheetCellControlKind,
+  SheetCellEditControls,
   SheetCellStates,
   SheetControlsOptions,
+  SheetTextSizeControls,
+  SheetToolbarOptions,
 } from "./page-kit-contracts/k5-sheet.contract.js";
 
-/** The marks of a sheet Hubble draws (module-page-kit-v1), and what the kit adds to a cell. */
-export { SHEET_ATTRIBUTES } from "./page-kit-contracts/k5-sheet.contract.js";
+/**
+ * The marks of a sheet Hubble draws (module-page-kit-v1), what the kit adds to a cell, the
+ * sheet's text size, and Hubble's cell editors. The page kit's contract file
+ * (page-kit-contracts/k5-sheet.contract.ts) is Hubble's, copied as it is by
+ * scripts/sync-page-kit.mjs; the interfaces below extend it, so they never fall behind it.
+ */
+export {
+  SHEET_ATTRIBUTES,
+  SHEET_PROPERTIES,
+} from "./page-kit-contracts/k5-sheet.contract.js";
 export type {
   SheetCellAddress,
   SheetCellControlKind,
+  SheetCellEditControls,
+  SheetCellEditing,
+  SheetCellEditor,
   SheetCellStates,
   SheetControlsOptions,
+  SheetEditEnd,
+  SheetEditStart,
+  SheetTextSizeControls,
+  SheetTextSizeMetrics,
+  SheetToolbarOptions,
 } from "./page-kit-contracts/k5-sheet.contract.js";
 /** Host-rendered interaction controls for a package-owned layout. API feature v1. */
 export const MODULE_SPREADSHEET_CONTROLS_FEATURE =
@@ -92,7 +111,13 @@ export interface SpreadsheetCell extends SheetCellStates {
   readonly stale?: boolean | { readonly reason: string };
   /** Something to look at, with the reason. */
   readonly attention?: string;
-  /** Not valid, with the reason. The typed value stays visible. */
+  /**
+   * Not valid, with the reason. The typed value stays visible. Use it for a value the workspace
+   * or the device refused too: on such a cell Enter or Tab in Hubble's editor (module-page-kit-v1)
+   * reports the text to onEdit even when it is unchanged, so Enter, Enter sends a refused value
+   * again. It does so only when the editor opened on that refused value and the cell still shows
+   * it; a press elsewhere reports only a change.
+   */
   readonly invalid?: string;
   /**
    * A dot and a word, for a status the device reports. The cell is read-only whatever
@@ -329,7 +354,14 @@ export interface SpreadsheetControlsOptions extends SheetControlsOptions {
   onEdit(batch: SpreadsheetEditBatch): void;
   onError?(error: Error): void;
 }
-export interface SpreadsheetControls {
+/**
+ * `setTextSize` and `metrics` (SheetTextSizeControls) and `editCell` and `editing`
+ * (SheetCellEditControls) come with module-page-kit-v1: an older Hubble, without the kit,
+ * does not supply them.
+ */
+export interface SpreadsheetControls
+  extends SheetTextSizeControls,
+    SheetCellEditControls {
   refresh(): void;
   select(
     anchor: SpreadsheetAddress,
@@ -640,7 +672,8 @@ export interface SpreadsheetWorkbookTools {
   ): ModuleTableRow[];
 }
 
-export interface SpreadsheetToolbarOptions {
+/** `sheet` (SheetToolbarOptions) comes with module-page-kit-v1. */
+export interface SpreadsheetToolbarOptions extends SheetToolbarOptions {
   readonly root: HTMLElement;
   /** Supply both getSource and onSource to show the formula bar. */
   getSource?():
@@ -657,7 +690,11 @@ export interface SpreadsheetToolbarOptions {
   onHistory?(direction: "undo" | "redo"): void;
   onSource?(value: string): boolean | void;
   onFocusGrid?(): void;
-  /** Standalone Matrix text-size controls. Requires module-spreadsheet-text-size-v1. */
+  /**
+   * Standalone Matrix text-size controls; no freeze control is mounted. Requires
+   * module-spreadsheet-text-size-v1. With `sheet`, Hubble draws the sheet at `get()` at mount
+   * and at every refresh(), and draws a press's size before it calls `onChange`.
+   */
   readonly textSize?: { get(): number; onChange(value: number): void };
   readonly layout?: {
     get(): { textSize: number; frozenColumns: number };
