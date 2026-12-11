@@ -8,14 +8,40 @@
     <link rel="stylesheet" href="app.css" />
   </head>
   <body>
-    <p id="empty" role="status" hidden></p>
-    <div id="problem" role="alert" hidden>
-      <p id="problem-text"></p>
-      <button id="retry" type="button" data-hubble-button="other">
-        Try again
-      </button>
-    </div>
-    <ol id="messages" aria-label="Latest MQTT messages"></ol>
+    <main id="page" data-hubble-region>
+      <div id="content" class="hubble-copyable" data-hubble-region-content>
+        <table data-hubble-table aria-label="Latest MQTT messages">
+          <thead>
+            <tr>
+              <th scope="col" class="time">Time</th>
+              <th scope="col" class="delivery">Delivery</th>
+              <th scope="col" class="topic">Topic</th>
+              <th scope="col">Payload</th>
+            </tr>
+          </thead>
+          <tbody id="messages"></tbody>
+        </table>
+      </div>
+      <div id="loading" data-hubble-state="loading" role="status">
+        <span data-hubble-spinner></span>Connecting to Hubble
+      </div>
+      <div id="problem" data-hubble-state="failed" role="alert" hidden>
+        <div data-hubble-notice data-tone="failure">
+          <strong id="problem-title" data-hubble-notice-title></strong>
+          <p id="problem-text" data-hubble-notice-body></p>
+          <div data-hubble-notice-actions>
+            <button
+              id="retry"
+              type="button"
+              data-hubble-button="other"
+              data-hubble-key="retry"
+            >
+              Try again
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
     <script type="module" src="app.js"></script>
   </body>
 </html>

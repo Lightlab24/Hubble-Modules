@@ -1,30 +1,51 @@
 import { connectModuleFrontend } from "@hubble/module-sdk/frontend";
+import { attachPage } from "@hubble/module-sdk/page-kit";
 import { ModuleStateSchema, ModuleTableRowsSchema } from "@hubble/module-sdk";
 import "./frontend.css";
 
 const messages = document.getElementById("messages")!;
-const empty = document.getElementById("empty")!;
+const loading = document.getElementById("loading")!;
 const problem = document.getElementById("problem")!;
+const problemTitle = document.getElementById("problem-title")!;
 const problemText = document.getElementById("problem-text")!;
-const NO_MESSAGES = "No messages yet. Start a capture to see incoming traffic.";
 
-/** One list item per message id, kept for as long as the message is shown. */
-const items = new Map<string, { element: HTMLLIElement; key: string }>();
+/** One table row per message id, kept for as long as the message is shown. */
+const items = new Map<string, { element: HTMLTableRowElement; key: string }>();
 
-function fill(item: HTMLLIElement, values: Record<string, unknown>): void {
-  const meta = document.createElement("div");
-  meta.className = "metadata";
-  const time = document.createElement("time");
-  time.textContent = String(values.timestamp ?? "");
-  const delivery = document.createElement("span");
+/** The one row of an empty table: why it is empty and the first step. */
+const none = document.createElement("tr");
+none.setAttribute("data-hubble-table-empty", "");
+const noneCell = document.createElement("td");
+noneCell.colSpan = 4;
+noneCell.textContent =
+  "No messages yet. Start a capture to see incoming traffic.";
+none.append(noneCell);
+
+function cell(kind?: "secondary"): HTMLTableCellElement {
+  const element = document.createElement("td");
+  if (kind) element.setAttribute("data-hubble-table-cell", kind);
+  return element;
+}
+
+function fill(
+  item: HTMLTableRowElement,
+  values: Record<string, unknown>,
+): void {
+  const time = cell("secondary");
+  const stamp = document.createElement("time");
+  stamp.textContent = String(values.timestamp ?? "");
+  time.append(stamp);
+  const delivery = cell("secondary");
   delivery.textContent = `${String(values.delivery ?? "")} · ${String(values.encoding ?? "")}`;
-  meta.append(time, delivery);
-  const topic = document.createElement("code");
-  topic.className = "topic";
-  topic.textContent = String(values.topic ?? "");
-  const payload = document.createElement("pre");
-  payload.textContent = String(values.payload ?? "");
-  item.replaceChildren(meta, topic, payload);
+  const topic = cell();
+  const topicText = document.createElement("code");
+  topicText.textContent = String(values.topic ?? "");
+  topic.append(topicText);
+  const payload = cell();
+  const payloadText = document.createElement("pre");
+  payloadText.textContent = String(values.payload ?? "");
+  payload.append(payloadText);
+  item.replaceChildren(time, delivery, topic, payload);
 }
 
 /** Writes only when the words differ, so an unchanged state touches nothing. */
@@ -32,15 +53,13 @@ function say(element: HTMLElement, text: string): void {
   if (element.textContent !== text) element.textContent = text;
 }
 
-function show(text: string | null): void {
-  if (empty.hidden !== (text === null)) empty.hidden = text === null;
-  say(empty, text ?? "");
-}
-
-function fail(text: string | null): void {
-  if (problem.hidden !== (text === null)) problem.hidden = text === null;
-  say(problemText, text ?? "");
-  if (text !== null) show(null);
+/** The failed state: what is already listed stays under it, and is never cleared. */
+function fail(problemWords: { title: string; text: string } | null): void {
+  if (problem.hidden !== (problemWords === null))
+    problem.hidden = problemWords === null;
+  say(problemTitle, problemWords?.title ?? "");
+  say(problemText, problemWords?.text ?? "");
+  if (problemWords !== null) loading.hidden = true;
 }
 
 /**
@@ -66,12 +85,13 @@ function draw(
         )?.element
       : undefined;
   const anchorTop = anchor?.getBoundingClientRect().top ?? 0;
+  if (rows.length) none.remove();
   let before = messages.firstElementChild;
   for (const row of rows) {
     const key = JSON.stringify(row.values);
     let item = items.get(row.id);
     if (!item) {
-      item = { element: document.createElement("li"), key: "" };
+      item = { element: document.createElement("tr"), key: "" };
       items.set(row.id, item);
     }
     if (item.key !== key) {
@@ -83,16 +103,16 @@ function draw(
   }
   if (anchor?.isConnected)
     scroller.scrollTop += anchor.getBoundingClientRect().top - anchorTop;
-  if (rows.length) show(null);
-  else show(NO_MESSAGES);
+  if (!rows.length && !none.isConnected) messages.append(none);
+  loading.hidden = true;
 }
 
 document.getElementById("retry")!.addEventListener("click", () => {
   location.reload();
 });
 
-show("Connecting to Hubble…");
 try {
+  const page = await attachPage({ root: document.getElementById("page")! });
   const client = await connectModuleFrontend(window);
   client.subscribe((value) => {
     const parsed = ModuleStateSchema.safeParse(value);
@@ -101,15 +121,26 @@ try {
       : undefined;
     if (!parsedRows?.success) {
       // Whatever is already listed stays; the transcript itself is not affected.
-      fail(
-        "The message list could not be read. The transcript is not affected: stop the capture, then copy or export it.",
-      );
+      fail({
+        title: "The message list could not be read",
+        text: "The transcript is not affected: stop the capture, then copy or export it.",
+      });
       return;
     }
     fail(null);
     draw(parsedRows.data.slice(0, 100));
   });
-  window.addEventListener("pagehide", () => client.dispose(), { once: true });
+  window.addEventListener(
+    "pagehide",
+    () => {
+      client.dispose();
+      page.dispose();
+    },
+    { once: true },
+  );
 } catch {
-  fail("The message list could not connect to Hubble.");
+  fail({
+    title: "The message list could not connect to Hubble",
+    text: "No messages can be shown until it does. A capture that is running is not affected.",
+  });
 }

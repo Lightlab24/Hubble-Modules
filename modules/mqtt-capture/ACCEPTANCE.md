@@ -2,7 +2,7 @@
 
 Module-only change: no host source, SDK, shared control, executable or renderer
 was changed by this task. Uses API 1 and existing `module-custom-pages-v1`
-support, minimum Hubble 2.0.11. The read-only preview is a package-owned text log,
+support, minimum Hubble 2.4.0-beta.14. The read-only preview is a package-owned text log,
 with no spreadsheet declaration or recreation of Matrix editing controls.
 
 ## Exact artifacts

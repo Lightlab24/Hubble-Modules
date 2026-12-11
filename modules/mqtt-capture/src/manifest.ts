@@ -5,7 +5,7 @@ export default defineModuleManifest({
   apiVersion: 1,
   configVersion: 1,
   host: {
-    minimumVersion: "2.0.11",
+    minimumVersion: "2.4.0-beta.14",
     requiredFeatures: [
       "module-pages-v1",
       "module-page-controls-v1",
@@ -14,6 +14,7 @@ export default defineModuleManifest({
       "module-theme-v1",
       "module-theme-design-v1",
       "module-buttons-v1",
+      "module-page-kit-v1",
     ],
   },
   capabilities: ["service.page.capture"],

@@ -16,8 +16,9 @@ export default defineModuleManifest({
       "module-page-icons-v1",
       "module-custom-pages-v1",
       "module-custom-pages-full-page-v1",
-      // The page is drawn by Hubble where Hubble has the piece, with no copy of its own to fall back on:
-      // the stylesheet and its buttons, the toast with Undo, and each cell's state on the grid.
+      // Every general piece of the page is Hubble's, from the page kit, with no copy of its own to
+      // fall back on: the header, the strips, the buttons, the sheet and its editor, the states.
+      "module-page-kit-v1",
       "module-theme-v1",
       "module-buttons-v1",
       "module-controls-v1",
@@ -26,7 +27,6 @@ export default defineModuleManifest({
       "module-spreadsheet-controls-v1",
       "module-spreadsheet-layout-v1",
       "module-spreadsheet-extended-editing-v1",
-      "module-spreadsheet-text-size-v1",
       "module-spreadsheet-workbook-tools-v1",
       "module-documents-v1",
       "host-service-registry-v1",

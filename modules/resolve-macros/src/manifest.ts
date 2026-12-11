@@ -35,7 +35,9 @@ export default defineModuleManifest({
       "module-custom-pages-full-page-v1",
       "module-page-icons-v1",
       "module-controls-v1",
-      // The page draws no button of its own and offers Undo after a step is removed.
+      // Every general piece of the page is Hubble's, from the page kit, with no copy for an older Hubble.
+      "module-page-kit-v1",
+      // Undo after a step is removed.
       "module-buttons-v1",
       "module-page-toast-undo-v1",
       "module-documents-v1",
