@@ -12,7 +12,6 @@
   --ui-base: var(--hubble-sheet);
   --ui-window: var(--ui-base);
   --ui-chrome: var(--hubble-bar);
-  --ui-sidebar: var(--ui-base);
   --control-height: var(--hubble-control-height);
   --control-font-size: var(--hubble-control-text-size);
   --control-font-weight: 400;
@@ -20,7 +19,6 @@
   --ui-surface: var(--hubble-raised);
   --ui-hover: var(--hubble-hover);
   --ui-selected: var(--hubble-selected);
-  --ui-selected-hover: var(--hubble-selected-hover);
   --ui-line-soft: var(--hubble-line-soft);
   --ui-line: var(--hubble-line);
   --ui-line-strong: var(--hubble-line-strong);
@@ -32,9 +30,7 @@
   --ui-control-transition:
     background-color 120ms ease, color 120ms ease, border-color 120ms ease;
   --radius-control: var(--hubble-radius-control);
-  --radius-surface: var(--hubble-radius-surface);
   --radius-menu-item: var(--hubble-radius-menu-item);
-  --shadow-floating: var(--hubble-shadow-floating);
 }
 
 @media (prefers-reduced-motion: reduce) {

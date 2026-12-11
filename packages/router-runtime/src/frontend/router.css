@@ -3,7 +3,6 @@
   --router-canvas: var(--base-lift);
   container: router-content / inline-size;
   --router-surface: var(--chrome);
-  --router-surface-raised: var(--surface);
   --router-confirmed: var(--hubble-status-dot-healthy);
   /* A source is blue, a destination purple, a salvo orange. Each shows only as a 3px swatch
      on a row's edge and on a pane or column heading: never as the colour of text, and never
@@ -99,8 +98,7 @@
   background: var(--hubble-simulated);
 }
 
-.router-eyebrow,
-.router-context-label {
+.router-eyebrow {
   color: var(--quiet);
   font-size: var(--font-size-small);
   font-weight: 500;
@@ -1966,6 +1964,11 @@
   cursor: default;
 }
 
+.router-salvo-row:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
 .router-salvo-row:hover {
   background: var(--surface-hover);
 }
@@ -2041,23 +2044,6 @@
   color: var(--text-strong);
 }
 
-.router-salvo-undo {
-  display: flex;
-  min-height: 0;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 10px;
-  padding: 0 10px;
-  color: var(--text);
-  background: var(--chrome);
-  font-size: var(--font-size-small);
-}
-
-.router-salvo-undo:not(:empty) {
-  min-height: 32px;
-  border-top: 1px solid var(--line-soft);
-}
-
 .router-salvo-tray-name {
   color: var(--text-strong);
   font-weight: 600;
@@ -2123,8 +2109,6 @@
 
 /* Names: the router's own source and destination names, typed here and sent on Rename. */
 .router-names-workspace {
-  /* A typed name the router doesn't have yet: the held amber of a key waiting for Take. */
-  --router-name-held: #ffc654;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
 }

@@ -1663,7 +1663,14 @@ function RouterWorkspace({
                   </select>
                 </label>
               ) : null}
-              <label className="router-fed-filter">
+              <label
+                className="router-fed-filter"
+                title={
+                  selectedSource === null
+                    ? "Select a source to filter by"
+                    : "Show only destinations fed by the selected source"
+                }
+              >
                 <input
                   type="checkbox"
                   aria-label="Fed by selected source"
