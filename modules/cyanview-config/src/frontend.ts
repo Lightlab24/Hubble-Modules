@@ -10,24 +10,20 @@ import './workbook-controls.css';
 import './setup-guide.css';
 import './guide-layout.css';
 import modulePackage from '../package.json' with { type: 'json' };
-import { hubbleDrawsButtons } from '@hubble/module-sdk/controls';
+import { attachPage } from '@hubble/module-sdk/page-kit';
 
-// Hubble draws this page's header and toolbar buttons where it can (module-buttons-v1). On a Hubble that cannot, the
-// page keeps its own: the stylesheets' earlier button rules apply only under this class.
-document.documentElement.classList.toggle('own-buttons', !hubbleDrawsButtons());
-// What Hubble draws (buttons, lanes, cell states) is dark, as HubDash is. Where Hubble draws them this page is dark too,
-// whatever the Mac is set to: a light page under dark lanes could not be read. On an older Hubble it follows the Mac.
-document.documentElement.classList.toggle('cv-dark', hubbleDrawsButtons());
+// Hubble's page kit watches the whole page: focus that survives a redraw (data-hubble-key), arrow keys in the tabs,
+// toolbars and lists, tips, and the live region for statuses. The page's own script mounts dialogs and menus, which
+// answer at once after this.
+if (window.parent !== window) await attachPage({ root: document.body });
 
-// The header shows this build's version beside the module's name. The approved markup stays as it
-// is, so the version goes into its heading here, before the guide layout moves that heading's
-// contents into its h1.
+// The header shows this build's version beside the module's name.
 const versionLabel = document.createElement('span');
-versionLabel.className = 'app-version';
+versionLabel.setAttribute('data-hubble-page-header-version', '');
 versionLabel.textContent = `v${modulePackage.version}`;
-document.querySelector('#cyanview-design .hc-module-title h2')?.append(' ', versionLabel);
+document.querySelector('#cyanview-design [data-hubble-page-header-version]')?.replaceWith(versionLabel);
 
-// The approved UI keeps its original DOM, CSS and rendering functions.
+// The page's icons are Lucide's, drawn in place of each <i data-lucide>.
 Reflect.set(globalThis, 'lucide', {
   createIcons({ attrs = {} } = {}) {
     document.querySelectorAll<HTMLElement>('i[data-lucide]').forEach(element => {

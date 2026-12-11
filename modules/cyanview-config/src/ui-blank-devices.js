@@ -62,11 +62,11 @@
       switch (column.id) {
         case 'row': return cell(column, '<input class="hc-cell-input hc-mono hc-device-position" data-device-cell="' + id + ':row" value="' + blank.number + '" inputmode="numeric" maxlength="3" aria-label="' + esc('Number of ' + blank.name) + '" spellcheck="false" autocomplete="off">');
         case 'name': return '<td data-device-column="name">' + '<input class="hc-cell-input hc-device-name" data-device-cell="' + id + ':name" value="' + esc(blank.name) + '" aria-label="' + esc('Device name for the ' + (kindSingular[blank.kind] ?? blank.kind) + ' that isn’t here yet, ' + blank.name) + '" maxlength="160">' + (masterBlank() === blank ? '<span class="hc-master-mark" data-master-mark>Master</span>' : '') + '</td>';
-        case 'remove': return cell(column, '<button type="button" class="hc-row-remove-button" data-action="remove-blank-device" data-id="' + id + '" aria-label="' + esc('Remove ' + blank.name + ' from this list') + '" data-tip="' + esc('Remove ' + blank.name + '. It isn’t here yet, so nothing is deleted anywhere.') + '">' + icon('trash-2') + '</button>');
+        case 'remove': return cell(column, '<button data-hubble-button="quiet" data-icon-only="true" data-hubble-key="remove-blank-device:' + id + '" type="button" class="hc-row-remove-button" data-action="remove-blank-device" data-id="' + id + '" aria-label="' + esc('Remove ' + blank.name + ' from this list') + '" data-hubble-tip="' + esc('Remove ' + blank.name + '. It isn’t here yet, so nothing is deleted anywhere.') + '">' + icon('trash-2') + '</button>');
         case 'type': return cell(column, quiet(blank.kind));
         case 'serial': return cell(column, '<span class="hc-mono hc-muted">—</span>');
         // A box said to be at an address that hasn't answered there yet reads Not answering (0.5.4).
-        case 'status': return cell(column, blank.expect ? '<span class="hc-blank-status" title="' + esc('Nothing answers at ' + blank.expect + ' yet. ' + blank.name + ' takes that box over when Refresh all or Discover finds it.') + '">Not answering</span>' : '<span class="hc-blank-status">Not here yet</span>');
+        case 'status': return cell(column, blank.expect ? '<span class="hc-blank-status" data-hubble-tip="' + esc('Nothing answers at ' + blank.expect + ' yet. ' + blank.name + ' takes that box over when Refresh all or Discover finds it.') + '">Not answering</span>' : '<span class="hc-blank-status">Not here yet</span>');
         // Typing the real controller's address here makes it this device. One that doesn't answer yet is kept, greyed.
         case 'base': return cell(column, input('base', blank.expect ?? '', 'IP address of the real ' + (kindSingular[blank.kind] ?? blank.kind), ' placeholder="Type its IP"' + (blank.expect ? ' data-blank-expect' : '') + (deviceAddBusy ? ' disabled' : '')));
         case 'lan1': return cell(column, input('lan1', blank.lan, 'LAN IP'), !!blank.lan);
@@ -208,12 +208,12 @@
     const label = kindSingular[blank.kind] ?? blank.kind, count = held.length, noun = count === 1 ? 'camera' : 'cameras';
     const rows = held.slice().sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0)).map(camera => '<div><span class="hc-mono">' + esc(camera.number) + '</span><b>' + esc(camera.name || 'Camera') + '</b><span>' + esc(importedCamera(camera) ? 'A copy from another controller' : cameraModelName(camera)) + '</span><span class="hc-mono">' + esc(camera.ip || '') + '</span></div>').join('');
     const waiting = blankCameras(blank.id), brings = [blank.name + '’s name', 'number', ...(blank.lan ? ['LAN IP'] : []), ...(waiting.length ? [waiting.length === 1 ? 'Camera ' + waiting[0].number : waiting.length + ' cameras'] : [])];
-    $('modal-layer').innerHTML = '<section class="hc-modal hc-takeover-review" role="dialog" aria-modal="true" aria-label="Cameras already on this ' + esc(label) + '"><div class="hc-modal-head"><div><h3>This ' + esc(label) + ' already has ' + count + ' ' + noun + ' on it</h3><p>' + esc(d.serial + ' at ' + (d.address || d.base) + ' is about to become ' + blank.name + '.') + '</p></div><button data-action="cancel-takeover" aria-label="Close">' + icon('x') + '</button></div>' +
+    modalLayer.innerHTML = '<section class="hc-modal hc-takeover-review" aria-label="Cameras already on this ' + esc(label) + '"><div class="hc-modal-head"><div><h3>This ' + esc(label) + ' already has ' + count + ' ' + noun + ' on it</h3><p>' + esc(d.serial + ' at ' + (d.address || d.base) + ' is about to become ' + blank.name + '.') + '</p></div><button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="cancel-takeover" data-action="cancel-takeover" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body"><div class="hc-takeover-cameras">' + rows + '</div><p class="hc-takeover-note"><b>Clear them</b> deletes ' + (count === 1 ? 'this camera' : 'these ' + count + ' cameras') + ' from the ' + esc(label) + '.<br><b>Keep them</b> leaves ' + (count === 1 ? 'it' : 'them') + ' on the ' + esc(label) + ' and lists ' + (count === 1 ? 'it' : 'them') + ' under Not set up by Hubble on Camera Configuration.<br>Either way the ' + esc(label) + ' takes ' + esc(brings.slice(0, -1).join(', ') + (brings.length > 1 ? ' and ' : '') + brings.at(-1)) + ', which wait under Not sent.</p></div>' +
       '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="cancel-takeover">Cancel</button><button class="hc-button" data-hubble-button="quiet" data-action="keep-takeover-cameras">Keep them</button><button class="hc-danger hc-danger-solid" data-hubble-button="danger" data-action="clear-takeover-cameras">Clear them</button></div></section>';
-    $('modal-layer').hidden = false;
+    openPageDialog();
     icons();
-    $('modal-layer').querySelector('[data-action="keep-takeover-cameras"]').focus();
+    modalLayer.querySelector('[data-action="keep-takeover-cameras"]').focus();
   }
   function cameraModelName(camera) { return String(camera.modelLabel || camera.model || ''); }
   // The real controller gets the blank one's number, name and LAN IP, and its cameras get it as their Source.
@@ -249,7 +249,7 @@
   function settleTakeover(answer) {
     const pending = takeoverPending, blank = pending && blankDevice(pending.blank), d = pending && device(pending.device);
     takeoverPending = null;
-    $('modal-layer').hidden = true;
+    closePageDialog();
     if (!pending || !d) return;
     // Cancel takes the controller back off the list. Nothing was sent to it, and the blank device still waits, no longer
     // expecting that box, so Refresh all doesn't ask again.
@@ -271,7 +271,7 @@
     else if (action === 'cancel-takeover') settleTakeover('cancel');
     else if (action === 'keep-takeover-cameras') settleTakeover('keep');
     else if (action === 'clear-takeover-cameras') settleTakeover('clear');
-    else if (action === 'confirm-leave-rio') { const camera = cameras.find(row => row.id === button.dataset.camera); $('modal-layer').hidden = true; if (camera) editCameraRoutes([{ rowId: camera.id, columnId: 'source', value: MASTER_SOURCE }], new Map(cameras.map(row => [row.id, row])), true); }
+    else if (action === 'confirm-leave-rio') { const camera = cameras.find(row => row.id === button.dataset.camera); closePageDialog(); if (camera) editCameraRoutes([{ rowId: camera.id, columnId: 'source', value: MASTER_SOURCE }], new Map(cameras.map(row => [row.id, row])), true); }
   });
   root.addEventListener('change', event => {
     const select = event.target;
@@ -303,8 +303,8 @@
     const ahead = ' If there is none on Devices, one that isn’t here yet is added.';
     const tip = type => type === 'master' ? 'Put this camera on the project’s Master RCP.' : 'Give this camera ' + (type === 'RIO' ? 'a RIO' : 'an RCP') + ' of its own, numbered after it.' + ahead;
     const side = type => '<button type="button" tabindex="-1" data-action="source-type" data-source-type="' + type + '" data-field="sourceType" data-row="' + esc(camera.id) + '" aria-pressed="' + String(lit === type) + '"' +
-      (why ? ' disabled' : ' data-tip="' + esc(tip(type)) + '"') + '>' + sourceTypeWord(type) + '</button>';
-    return '<span class="hc-segment hc-source-type-switch' + (why ? ' hc-locked' : '') + '" role="group" aria-label="' + esc('Source type for camera ' + camera.number + ' · ' + (lit ? sourceTypeNames[lit] : other)) + '"' + (why ? ' title="' + esc(why) + '"' : '') + '>' + side('master') + side('RCP') + side('RIO') + '</span>';
+      (why ? ' disabled' : ' data-hubble-tip="' + esc(tip(type)) + '"') + '>' + sourceTypeWord(type) + '</button>';
+    return '<span class="hc-segment hc-source-type-switch' + (why ? ' hc-locked' : '') + '" role="group" aria-label="' + esc('Source type for camera ' + camera.number + ' · ' + (lit ? sourceTypeNames[lit] : other)) + '"' + (why ? ' data-hubble-tip="' + esc(why) + '"' : '') + '>' + side('master') + side('RCP') + side('RIO') + '</span>';
   }
   // The device a camera is on, here or not yet.
   function cameraOwnDevice(camera) { return cameraBlankDevice(camera) ?? device(wantedRoute(camera).source) ?? null; }
@@ -370,12 +370,12 @@
   }
   function reviewLeaveDevice(camera, own) {
     const master = masterController(), kind = kindSingular[kindOf(own)] ?? kindOf(own);
-    $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review" role="dialog" aria-modal="true" aria-label="Take the camera off its ' + esc(kind) + '"><div class="hc-modal-head"><div><h3>Take camera ' + esc(camera.number) + ' off ' + esc(own.name) + '?</h3><p>' + esc(own.name) + ' is ' + esc(aKind(kind)) + ' that is here.</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
+    modalLayer.innerHTML = '<section class="hc-modal hc-master-review" aria-label="Take the camera off its ' + esc(kind) + '"><div class="hc-modal-head"><div><h3>Take camera ' + esc(camera.number) + ' off ' + esc(own.name) + '?</h3><p>' + esc(own.name) + ' is ' + esc(aKind(kind)) + ' that is here.</p></div><button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="close-modal" data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body"><p class="hc-master-review-line">' + esc(camera.name || 'The camera') + '’s Source becomes Master RCP' + (master ? ', which is ' + esc(master.name) : '') + '. ' + esc(own.name) + ' stays on Devices.</p><p class="hc-master-review-line">' + (ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so the move is sent now.' : 'The move waits under Not sent until you press Send.') + '</p></div>' +
       '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Cancel</button><button class="hc-primary" data-hubble-button="main" data-action="confirm-leave-rio" data-camera="' + esc(camera.id) + '">Take it off the ' + esc(kind) + '</button></div></section>';
-    $('modal-layer').hidden = false;
+    openPageDialog();
     icons();
-    $('modal-layer').querySelector('[data-action="confirm-leave-rio"]').focus();
+    modalLayer.querySelector('[data-action="confirm-leave-rio"]').focus();
   }
 
   // ----- Renumbering a camera whose RIO or RCP is numbered after it -----
@@ -410,18 +410,18 @@
       const lan = lanOf(move), follows = !!lan && lan === plainAddress(was.lan) && !!next.lan;
       return '<div><span class="hc-mono">' + move.from + ' → ' + move.to + '</span><b>' + esc(move.rio.name) + (name !== move.rio.name ? ' becomes ' + esc(name) : ' keeps its name') + '</b><span class="hc-mono">' + (follows ? esc(lan + ' → ' + plainAddress(next.lan)) : lan ? esc(lan) + ' stays' : '') + '</span></div>';
     }).join('');
-    $('modal-layer').innerHTML = '<section class="hc-modal hc-takeover-review" role="dialog" aria-modal="true" aria-label="Renumber the ' + esc(what) + ' too"><div class="hc-modal-head"><div><h3>Renumber ' + (one ? 'its ' + esc(what) : 'their ' + esc(whats)) + ' too?</h3><p>' + (one ? 'This camera’s ' + esc(what) + ' is numbered after it.' : 'These cameras’ ' + esc(whats) + ' are numbered after them.') + '</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
+    modalLayer.innerHTML = '<section class="hc-modal hc-takeover-review" aria-label="Renumber the ' + esc(what) + ' too"><div class="hc-modal-head"><div><h3>Renumber ' + (one ? 'its ' + esc(what) : 'their ' + esc(whats)) + ' too?</h3><p>' + (one ? 'This camera’s ' + esc(what) + ' is numbered after it.' : 'These cameras’ ' + esc(whats) + ' are numbered after them.') + '</p></div><button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="close-modal" data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body"><div class="hc-takeover-cameras hc-rio-renumbers">' + lines + '</div><p class="hc-takeover-note">A device’s name and LAN IP from Defaults follow its number. ' + (moves.some(move => !move.blank) ? 'One that is here gets its new address as a change that waits under Not sent.' : 'Nothing is sent: ' + (one ? 'this ' + esc(what) + ' isn’t' : 'these ' + esc(whats) + ' aren’t') + ' here yet.') + '</p></div>' +
       '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Leave ' + (one ? 'it' : 'them') + '</button><button class="hc-primary" data-hubble-button="main" data-action="confirm-rio-renumber">Renumber</button></div></section>';
-    $('modal-layer').hidden = false;
+    openPageDialog();
     icons();
-    $('modal-layer').querySelector('[data-action="confirm-rio-renumber"]').focus();
+    modalLayer.querySelector('[data-action="confirm-rio-renumber"]').focus();
   }
   root.addEventListener('click', event => {
     if (!event.target.closest('button[data-action="confirm-rio-renumber"]')) return;
     const moves = rioRenumbers;
     rioRenumbers = [];
-    $('modal-layer').hidden = true;
+    closePageDialog();
     for (const move of moves) {
       if (move.blank) { if (blankDeviceList().includes(move.rio) && !blankNumberOwner(move.kind, move.to, move.rio)) renumberBlankDevice(move.rio, move.to); }
       else if (device(move.rio.id) && !numberTaken(move.rio, move.to)) renumberDevice(move.rio, move.to);

@@ -59,14 +59,12 @@
     const flipped = cameraSheetView(deviceId) === 'columns';
     return ' data-camera="' + esc(cameraId) + '" data-hubble-column="' + esc(flipped ? cameraId : field) + '" data-hubble-row="' + esc(flipped ? field : cameraId) + '"';
   }
-  function cameraViewControl(id) {
-    const button = (view, label) => '<button type="button" data-action="camera-view" data-id="' + esc(id) + '" data-view="' + view + '" aria-pressed="' + (cameraSheetView(id) === view) + '">' + label + '</button>';
-    return '<div class="hc-segment hc-camera-view" role="group" aria-label="Sheet layout for this tab">' + button('rows', 'Cameras in rows') + button('columns', 'Cameras in columns') + '</div>';
-  }
-  function paintCameraView(strip, id) {
-    const view = cameraSheetView(id);
-    strip.querySelectorAll('[data-action="camera-view"]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.view === view)));
-  }
+  // Rows or columns is Hubble's segmented choice, in a place the sheet's strip keeps for it.
+  function cameraViewControl(id) { return controlSlot('camera-view', id, 'hc-camera-view'); }
+  controlMounts['camera-view'] = (root, id) => hubbleSegmented({ root, label: 'Layout', layout: 'inline',
+    getState: () => ({ value: cameraSheetView(id), options: [{ value: 'rows', label: 'Cameras in rows' }, { value: 'columns', label: 'Cameras in columns' }] }),
+    onValueChange: view => setCameraSheetView(id, view) });
+  function paintCameraView() { placeControls(); }
   const cameraHeading = camera => '<strong>' + esc(camera.number) + '</strong><span>' + esc(camera.name) + '</span>';
   function cameraColumnSection(field) {
     if (field.group) return { id: field.group, label: axisName(field.group), axis: field.group };
@@ -80,7 +78,7 @@
     const fields = columns.filter(column => column.id !== 'row' && !column.tool).map(({ frozen, ...field }) => ({ ...field, label: cameraSortLabels[field.id] ?? field.label }));
     const frozen = ' class="hc-camera-frozen" style="left:0"';
     const head = '<colgroup><col style="width:' + (layout.settingWidth ?? 190) + 'px">' + rows.map(camera => '<col data-hubble-column="' + esc(camera.id) + '" data-label="Camera ' + esc(camera.number) + '" style="width:' + width(camera) + 'px">').join('') + '</colgroup>' +
-      '<thead><tr><th scope="col"' + frozen + ' data-setting-header>Setting</th>' + rows.map(camera => '<th scope="col" data-camera-header="' + esc(camera.id) + '" title="' + esc(camera.name) + '"><div class="hc-camera-heading" data-camera-heading="' + esc(camera.id) + '">' + cameraHeading(camera) + '</div></th>').join('') + '</tr></thead>';
+      '<thead><tr><th scope="col"' + frozen + ' data-setting-header>Setting</th>' + rows.map(camera => '<th scope="col" data-camera-header="' + esc(camera.id) + '" data-hubble-tip="' + esc(camera.name) + '"><div class="hc-camera-heading" data-camera-heading="' + esc(camera.id) + '">' + cameraHeading(camera) + '</div></th>').join('') + '</tr></thead>';
     let section = null, body = '';
     for (const field of fields) {
       const band = cameraColumnSection(field);
@@ -104,7 +102,7 @@
     root.querySelectorAll('[data-camera-heading="' + id + '"]').forEach(heading => {
       const markup = cameraHeading(item);
       if (heading.innerHTML !== markup) heading.innerHTML = markup;
-      heading.closest('th').title = item.name;
+      setTip(heading.closest('th'), item.name);
     });
   }
   function flippedResizeItems(table) {
@@ -122,8 +120,3 @@
     else if (item === settingHeaderId) layout.settingWidth = size;
     else (layout.cameraWidths ??= {})[item] = size;
   }
-  root.querySelector('#hc-cameras .hc-panel-foot .hc-caption').textContent = 'Each tab keeps its own settings and layout';
-  root.addEventListener('click', event => {
-    const button = event.target.closest('[data-action="camera-view"]');
-    if (button) setCameraSheetView(button.dataset.id, button.dataset.view);
-  });

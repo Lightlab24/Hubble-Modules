@@ -160,9 +160,9 @@
     if (cell?.draft) classes.push('hc-changed');
     if (cell?.draft?.state === 'failed') classes.push('cv-panel-failed');
     const note = cell?.draft ? panelUnreportedNote(def, cell.topics) : '';
-    const tip = cell?.draft?.error ? ' title="' + esc(cell.draft.error) + '"' : note ? ' title="' + esc(note) + '"' : cell && !cell.read.reported && cell.value !== null ? ' title="Not reported by the panel: its factory value"' : '';
+    const tip = cell?.draft?.error ? ' data-hubble-tip="' + esc(cell.draft.error) + '"' : note ? ' data-hubble-tip="' + esc(note) + '"' : cell && !cell.read.reported && cell.value !== null ? ' data-hubble-tip="Not reported by the panel: its factory value"' : '';
     if (cell && cell.value === null && panelUnknownEditable(def, cell.topics))
-      return '<td class="' + classes.concat('cv-panel-unreported').join(' ') + '"' + attributes + ' title="' + esc(panelUnknownTip(def, cell.topics)) + '"><button type="button" tabindex="-1" class="hc-cell-input hc-choice-cell" aria-label="' + esc(def.label + ' for ' + d.name + ' · Not reported') + '">Not reported</button></td>';
+      return '<td class="' + classes.concat('cv-panel-unreported').join(' ') + '"' + attributes + ' data-hubble-tip="' + esc(panelUnknownTip(def, cell.topics)) + '"><button type="button" tabindex="-1" class="hc-cell-input hc-choice-cell" aria-label="' + esc(def.label + ' for ' + d.name + ' · Not reported') + '">Not reported</button></td>';
     if (!cell || cell.value === null) return '<td class="' + classes.concat('hc-axis-inactive', 'cv-panel-ro').join(' ') + '" aria-readonly="true"' + attributes + tip + '>—</td>';
     if (def.kind === 'bool') return '<td class="' + classes.concat('hc-check').join(' ') + '"' + attributes + tip + '><span data-hubble-boolean></span></td>';
     if (def.kind === 'level') return '<td class="' + classes.concat('cv-panel-level').join(' ') + '"' + attributes + tip + '><span class="cv-panel-level-text">' + esc(cell.label) + '</span><input class="hc-cell-input" data-panel-input inputmode="numeric" value="' + esc(cell.label) + '" tabindex="-1" aria-label="' + esc(def.label + ' for ' + d.name) + '"></td>';
@@ -189,7 +189,7 @@
       // lane, and each RCP's plane runs on through it unbroken (DESIGN.md: a gap means a different thing).
       let html = '<colgroup><col data-hubble-column="__label" style="width:' + PANEL_LABEL_WIDTH + 'px">' + rcps.map(d => '<col style="width:' + PANEL_LANE_GAP + 'px"><col data-hubble-column="' + esc(d.id) + '" style="width:' + PANEL_LEVEL_WIDTH + 'px">').join('') + '</colgroup>';
       html += '<thead><tr><th scope="col" class="hc-camera-frozen cv-lane-head" data-setting-header data-hubble-frozen' + panelLaneMark({ top: true }) + ' style="left:0;--hubble-frozen-left:0px">' + panelLaneSlot('header:__label') + '</th>' +
-        rcps.map(d => panelGapCell('th') + '<th scope="col" class="cv-lane-head" data-panel-heading="' + esc(d.id) + '" title="' + esc(d.name) + '"' + panelLaneMark({ top: true }) + '>' + panelLaneSlot('header:' + d.id) + '</th>').join('') + '</tr></thead><tbody>';
+        rcps.map(d => panelGapCell('th') + '<th scope="col" class="cv-lane-head" data-panel-heading="' + esc(d.id) + '" data-hubble-tip="' + esc(d.name) + '"' + panelLaneMark({ top: true }) + '>' + panelLaneSlot('header:' + d.id) + '</th>').join('') + '</tr></thead><tbody>';
       for (const section of sections) {
         const note = panelSectionNotes[section.label];
         html += '<tr class="hc-camera-section-row cv-panel-section-row"><td class="hc-camera-frozen hc-camera-section-label cv-panel-section" role="rowheader" data-hubble-frozen' + panelLaneMark({}) + ' style="left:0;--hubble-frozen-left:0px"><strong>' + esc(section.label) + '</strong>' + (note ? '<span>' + esc(note) + '</span>' : '') + '</td>' +
@@ -201,7 +201,7 @@
     }
     if (panelView.layout === 'columns') {
       let html = '<colgroup><col data-hubble-column="__label" style="width:' + PANEL_LABEL_WIDTH + 'px">' + rcps.map(d => '<col data-hubble-column="' + esc(d.id) + '" style="width:' + PANEL_LEVEL_WIDTH + 'px">').join('') + '</colgroup>';
-      html += '<thead><tr><th scope="col" class="hc-camera-frozen" data-setting-header data-hubble-frozen style="left:0;--hubble-frozen-left:0px">Setting</th>' + rcps.map(d => '<th scope="col" data-panel-heading="' + esc(d.id) + '" title="' + esc(d.name) + '">' + panelHeading(d) + '</th>').join('') + '</tr></thead><tbody>';
+      html += '<thead><tr><th scope="col" class="hc-camera-frozen" data-setting-header data-hubble-frozen style="left:0;--hubble-frozen-left:0px">Setting</th>' + rcps.map(d => '<th scope="col" data-panel-heading="' + esc(d.id) + '" data-hubble-tip="' + esc(d.name) + '">' + panelHeading(d) + '</th>').join('') + '</tr></thead><tbody>';
       for (const section of sections) {
         html += '<tr class="hc-camera-section-row"><td class="hc-camera-frozen hc-camera-section-label" role="rowheader" data-hubble-frozen style="left:0;--hubble-frozen-left:0px">' + esc(section.label) + '</td><td class="hc-camera-section-rest" colspan="' + rcps.length + '"></td></tr>';
         for (const row of section.rows) html += '<tr data-panel-row="' + esc(row.id) + '">' + panelLabelCell(row) + rcps.map(d => panelCellMarkup(row, d, { rowId: row.id, columnId: d.id })).join('') + '</tr>';
@@ -298,7 +298,6 @@
     if (rows || columns) panelControls?.move?.(columns, rows);
   }
   function mountPanelSliders() {
-    if (!hubbleFeatures.has('module-sliders-v1')) return;
     for (const td of panelSection.querySelectorAll('td.cv-panel-level')) {
       const key = td.dataset.panelSetting + '|' + td.dataset.panelDevice;
       let slider = panelSliders.get(key);
@@ -318,11 +317,11 @@
           if (event.button === 0 && td && panelControls) panelControls.select({ rowId: td.dataset.hubbleRow, columnId: td.dataset.hubbleColumn }, undefined, { focus: false });
         });
         const def = PANEL_SETTING_BY_ID.get(td.dataset.panelSetting), id = td.dataset.panelDevice;
-        void mountHubbleControl('slider', { root: host, label: def.label + ' for ' + (panelDevice(id)?.name ?? ''), layout: 'cell',
+        void hubbleSlider({ root: host, label: def.label + ' for ' + (panelDevice(id)?.name ?? ''), layout: 'cell',
           getState: () => ({ value: slider.value, min: 0, max: 100, step: 1, disabled: panelDevice(id)?.online === false }),
           onValueChange: value => { slider.value = value; },
           onValueCommit: value => { slider.value = value; const address = panelView.layout === 'columns' ? { rowId: def.id, columnId: id } : { rowId: id, columnId: def.id }; panelControls?.history?.record?.([{ ...address, value: String(value) }]); applyPanelEdits([{ ...address, value: String(value) }]); },
-        }).then(mounted => { slider.mounted = mounted; if (!mounted) host.remove(); });
+        }).then(mounted => { slider.mounted = mounted; });
       }
       const cell = panelValue(PANEL_SETTING_BY_ID.get(td.dataset.panelSetting), td.dataset.panelDevice);
       slider.value = typeof cell?.value === 'number' ? cell.value : Number(cell?.value ?? 0);
@@ -350,8 +349,7 @@
       mountPanelSliders();
       if (focused?.host.isConnected) focused.host.querySelector('[role="slider"]')?.focus({ preventScroll: true });
     }
-    setText($('panel-rcp-count'), String(rcps.length));
-    setText(root.querySelector('[data-role="panel-tab-count"]'), String(rcps.length));
+    setTabCount(panelTabButton, rcps.length);
     panelSection.querySelector('[data-role="panel-empty"]').hidden = rcps.length > 0;
     syncPanelCopyButton();
     paintPresetButton();
@@ -371,7 +369,7 @@
     if (!button) return;
     const why = panelRcps().length < 2 ? 'Copying needs a second RCP' : !panelCopySource ? 'Select settings on one RCP to copy' : !panelTopicsOf(panelCopySource.id) ? 'This RCP hasn’t reported its settings yet' : '';
     if (button.disabled !== !!why) button.disabled = !!why;
-    if (why) { if (button.title !== why) button.title = why; } else if (button.hasAttribute('title')) button.removeAttribute('title');
+    setTip(button, why);
   }
   function openPanelCopy(source = panelSelectionSource() ?? panelCopySource) {
     if (!source || !panelTopicsOf(source.id)) return;
@@ -381,7 +379,7 @@
     const settingsToCopy = () => PANEL_SETTINGS.filter(def => wanted.sections.has(def.section) && (!source.settings.length || source.settings.includes(def.id))).map(def => def.id);
     const layer = document.createElement('div');
     layer.className = 'cv-dialog-layer';
-    const tick = (kind, value, on, label, small, disabled = false) => '<label class="cv-tick"><input type="checkbox" class="cv-check" data-copy-' + kind + '="' + esc(value) + '"' + (on ? ' checked' : '') + (disabled ? ' disabled' : '') + '>' + esc(label) + (small ? ' <small>' + esc(small) + '</small>' : '') + '</label>';
+    const tick = (kind, value, on, label, small, disabled = false) => '<label class="cv-tick"><input type="checkbox" data-hubble-check class="cv-check" data-copy-' + kind + '="' + esc(value) + '"' + (on ? ' checked' : '') + (disabled ? ' disabled' : '') + '>' + esc(label) + (small ? ' <small>' + esc(small) + '</small>' : '') + '</label>';
     const line = (id, change, refused) => {
       const def = PANEL_SETTING_BY_ID.get(id);
       return '<div class="cv-copy-line' + (refused ? ' cv-copy-refused' : '') + '"><span class="cv-copy-name">' + esc(def.label) + '</span><span class="cv-copy-diff"><span class="cv-copy-before">' + esc(change.to.label || (change.to.reported ? '—' : 'Not reported')) + '</span> → <span class="cv-copy-after">' + esc(change.from.label) + '</span>' + (refused ? ' <span class="cv-copy-why">' + esc(change.error) + '</span>' : '') + '</span></div>';
@@ -478,14 +476,14 @@
       const d = panelDevice(group.id), name = esc(d?.name ?? group.id), topics = panelTopicsOf(group.id);
       const offline = (panelDevice(group.id)?.online === false || panelLive[group.id]?.reachable === false) && !this.busy(group);
       return '<div class="hc-pending-camera" data-pending-panel="' + esc(group.id) + '"><div><strong>' + name + '</strong><small>Panel settings</small></div>' +
-        '<button type="button" data-pending-panel-send="' + esc(group.id) + '" aria-label="Send panel settings to ' + name + '"' + (this.blocked(group) ? ' disabled' : '') + '>Send</button>' +
-        '<button type="button" data-pending-panel-cancel="' + esc(group.id) + '" aria-label="Cancel panel settings for ' + name + '"' + (this.busy(group) ? ' disabled' : '') + '>Cancel</button></div>' +
+        '<button data-hubble-button="quiet" data-hubble-key="button:' + esc(group.id) + '" type="button" data-pending-panel-send="' + esc(group.id) + '" aria-label="Send panel settings to ' + name + '"' + (this.blocked(group) ? ' disabled' : '') + '>Send</button>' +
+        '<button data-hubble-button="quiet" data-hubble-key="button:' + esc(group.id) + '" type="button" data-pending-panel-cancel="' + esc(group.id) + '" aria-label="Cancel panel settings for ' + name + '"' + (this.busy(group) ? ' disabled' : '') + '>Cancel</button></div>' +
         group.items.map(([setting, draft], index) => {
           const def = PANEL_SETTING_BY_ID.get(setting), read = topics ? panelReadSetting(def, topics) : null;
           const state = draft.state === 'sending' ? ['Sending…', 'active'] : draft.state === 'failed' ? [draft.error, 'failed'] : index === 0 && offline ? ['Won’t send while ' + (d?.name ?? 'it') + ' is offline', 'offline'] : panelUnreportedNote(def, topics) ? [panelUnreportedNote(def, topics), 'offline'] : null;
           return '<div class="hc-pending-item" data-pending-panel-line="' + esc(setting) + '"><div class="hc-pending-setting">' + esc(def.label) + '</div><div class="hc-pending-change">' + esc((read?.label || (read && !read.reported ? 'Not reported' : '—')) + ' → ' + panelLabelFor(def, topics, draft.value)) + '</div>' +
             (state ? '<div class="hc-pending-status" data-kind="' + state[1] + '">' + esc(state[0]) + '</div>' : '') +
-            '<button type="button" data-pending-panel-item="' + esc(setting) + '" data-pending-panel-device="' + esc(group.id) + '" aria-label="Cancel ' + esc(def.label) + ' for ' + name + '"' + (draft.state === 'sending' ? ' disabled' : '') + '>Cancel</button></div>';
+            '<button data-hubble-button="quiet" data-hubble-key="button:' + esc(setting) + '" type="button" data-pending-panel-item="' + esc(setting) + '" data-pending-panel-device="' + esc(group.id) + '" aria-label="Cancel ' + esc(def.label) + ' for ' + name + '"' + (draft.state === 'sending' ? ' disabled' : '') + '>Cancel</button></div>';
         }).join('');
     },
     async sendAll() { for (const group of this.groups()) if (!this.blocked(group)) await sendPanelDrafts(group.id); },
@@ -528,19 +526,17 @@
   function initializePanelSettingsTab() {
     const nav = root.querySelector('.hc-tabs'), main = root.querySelector('.hc-main');
     if (!nav || !main || panelSection) return;
-    panelTabButton = document.createElement('button');
-    panelTabButton.className = 'hc-tab'; panelTabButton.setAttribute('role', 'tab'); panelTabButton.id = 'hc-tab-panel'; panelTabButton.setAttribute('aria-controls', 'hc-panel-settings'); panelTabButton.setAttribute('aria-selected', 'false'); panelTabButton.dataset.tab = 'panel';
-    panelTabButton.innerHTML = 'Panel settings <span class="hc-tab-count" data-role="panel-tab-count">0</span>';
+    panelTabButton = pageTab('panel', 'Panel settings', 'hc-panel-settings');
     const after = nav.querySelector('[data-tab="assignment"]');
     if (after) after.after(panelTabButton); else nav.append(panelTabButton);
     panelSection = document.createElement('section');
     panelSection.id = 'hc-panel-settings'; panelSection.className = 'hc-panel cv-tab'; panelSection.setAttribute('role', 'tabpanel'); panelSection.setAttribute('aria-labelledby', 'hc-tab-panel'); panelSection.hidden = true;
-    panelSection.innerHTML = '<div class="cv-strip hc-toolbar" role="toolbar" aria-label="Panel settings controls">' +
-      '<div class="cv-group"><span class="cv-count-label">RCPs</span><span class="cv-count" data-role="panel-rcp-count">0</span></div><span class="cv-divider"></span>' +
-      '<div class="cv-group"><button type="button" class="cv-quiet" data-action="panel-copy" disabled>' + icon('copy') + 'Copy to other RCPs</button><button type="button" class="cv-quiet" data-action="panel-presets" aria-haspopup="dialog">' + icon('bookmark') + 'Presets<span class="hc-list-count" data-role="panel-preset-count" hidden></span></button>' + pendingSendsToggle() + '</div>' +
-      '<div class="cv-group cv-end"><span class="cv-control-slot" data-slot="panel-diffs"></span><span class="cv-divider"></span><span class="cv-control-slot" data-slot="panel-layout"></span></div></div>' +
+    panelSection.innerHTML = '<div class="cv-strip hc-toolbar" data-hubble-strip="toolbar" role="toolbar" aria-label="Panel settings tools">' +
+      '<div data-hubble-group data-strip="start"><button type="button" data-hubble-button="quiet" data-hubble-key="panel-copy" data-action="panel-copy" disabled>' + icon('copy') + 'Copy to other RCPs</button><button type="button" data-hubble-button="quiet" data-hubble-key="panel-presets" data-hubble-count="0" data-action="panel-presets">' + icon('bookmark') + 'Presets</button></div>' +
+      '<div data-hubble-group data-strip="commands">' + pendingSendsToggle('panel') + '</div><span data-hubble-spacer></span>' +
+      '<div data-hubble-group data-strip="view"><span class="cv-control-slot" data-slot="panel-diffs"></span><span data-hubble-divider></span><span class="cv-control-slot" data-slot="panel-layout"></span></div></div>' +
       '<div class="cv-work" data-pending-host="panel"><div class="hc-controller cv-panel-sheet"><div class="hc-sheet"><div class="hc-scroll cv-panel-host" tabindex="0"><table class="hc-grid cv-grid cv-panel-grid" role="grid" data-camera-device="__panel-settings__" data-cv-sheet aria-label="Panel settings"></table></div></div></div>' +
-      '<div class="cv-empty" data-role="panel-empty" hidden><h2>No RCPs yet</h2><p>Each RCP on Devices shows here, with its panel settings as its panel reports them.</p></div></div>';
+      '<div data-hubble-state="empty" data-role="panel-empty" hidden><h2 data-hubble-state-title>No RCPs yet</h2><p data-hubble-state-body>Each RCP on Devices shows here, with its panel settings as its panel reports them.</p></div></div>';
     main.insertBefore(panelSection, main.querySelector('.hc-global-foot'));
     icons();
     const setSelected = (el, value) => { if (el.getAttribute('aria-selected') !== value) el.setAttribute('aria-selected', value); };

@@ -12,7 +12,10 @@ import {
 export default defineModuleManifest({
   formatVersion: 1, apiVersion: 1, configVersion: 1,
   instanceScope: 'workspace',
-  host: { minimumVersion: '2.0.18', requiredFeatures: [
+  host: { minimumVersion: '2.4.0-beta.14', requiredFeatures: [
+    // Every general piece of the page is Hubble's (the page kit): buttons, fields, strips, dialogs, menus, lists, toasts.
+    // One feature covers the whole kit, and there is no copy of any piece for a Hubble without it.
+    'module-page-kit-v1',
     'module-workspace-instances-v1', 'module-pages-v1', 'module-page-icons-v1', 'module-custom-pages-v1', 'module-documents-v1',
     'host-service-registry-v1', 'module-custom-pages-full-page-v1', 'module-helpers-v1',
     MODULE_SPREADSHEET_CONTROLS_FEATURE, MODULE_SPREADSHEET_COLUMN_GROUPS_FEATURE, MODULE_SPREADSHEET_EXTENDED_EDITING_FEATURE,

@@ -16,10 +16,11 @@
   }
   // The control: − 100% +. `owner` is a camera sheet's id, or 'devices'.
   function sheetZoomControl(owner, ratio = 1) {
-    return '<span class="hc-sheet-zoom" role="group" aria-label="Zoom this sheet" data-sheet-zoom="' + esc(owner) + '">' +
-      '<button type="button" data-zoom-step="-1" aria-label="Zoom out" data-tip="Zoom out. Pinching or ⌘-scrolling over the sheet zooms too."' + (ratio <= sheetZoomSteps[0] + 0.005 ? ' disabled' : '') + '>' + icon('minus') + '</button>' +
-      '<button type="button" class="hc-sheet-zoom-value" data-zoom-step="0" data-camera-zoom aria-label="Zoom ' + zoomPercent(ratio) + '. Back to 100%" data-tip="Back to 100%">' + zoomPercent(ratio) + '</button>' +
-      '<button type="button" data-zoom-step="1" aria-label="Zoom in"' + (ratio >= sheetZoomSteps.at(-1) - 0.005 ? ' disabled' : '') + '>' + icon('plus') + '</button></span>';
+    const key = 'zoom:' + esc(owner);
+    return '<span class="hc-sheet-zoom" data-hubble-group role="group" aria-label="Zoom this sheet" data-sheet-zoom="' + esc(owner) + '">' +
+      '<button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="' + key + ':out" data-zoom-step="-1" aria-label="Zoom out" data-hubble-tip="Zoom out. Pinching or ⌘-scrolling over the sheet zooms too."' + (ratio <= sheetZoomSteps[0] + 0.005 ? ' disabled' : '') + '>' + icon('minus') + '</button>' +
+      '<button type="button" class="hc-sheet-zoom-value" data-hubble-button="quiet" data-hubble-key="' + key + ':reset" data-zoom-step="0" data-camera-zoom aria-label="Zoom ' + zoomPercent(ratio) + '. Back to 100%" data-hubble-tip="Back to 100%">' + zoomPercent(ratio) + '</button>' +
+      '<button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="' + key + ':in" data-zoom-step="1" aria-label="Zoom in" data-hubble-tip="Zoom in"' + (ratio >= sheetZoomSteps.at(-1) - 0.005 ? ' disabled' : '') + '>' + icon('plus') + '</button></span>';
   }
   function paintSheetZoom(control, ratio) {
     if (!control) return;

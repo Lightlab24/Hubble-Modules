@@ -34,13 +34,9 @@
   // The Devices tab is the device sheet. The old finder panel stays out of sight: the sheet's toolbar
   // takes its scan controls, and found devices list as rows in the sheet.
   function initializeDeviceWorkflow(){
-    root.querySelector('[data-tab="discovery"]')?.remove();
-    const panel=root.querySelector('#hc-devices');
-    const toolbar=action('review-lan').closest('.hc-toolbar');action('review-lan').hidden=true;action('add-ip').remove();
-    toolbar.insertAdjacentHTML('beforeend','<button class="hc-button" data-action="undo-remove-device" hidden>Undo removal</button>');
-    root.querySelector('#hc-cameras > .hc-toolbar').insertAdjacentHTML('beforeend','<button class="hc-button" data-action="undo-remove-device" hidden>Undo removal</button>');
-    panel.querySelector('.hc-toolbar-secondary').hidden=true;
-    panel.querySelector('.hc-panel-foot .hc-caption').textContent='Factory management addresses are protected';
+    const undo=where=>'<button type="button" data-hubble-button="quiet" data-hubble-key="undo-removal:'+where+'" data-action="undo-remove-device" hidden>Undo removal</button>';
+    $('scan-bar').insertAdjacentHTML('afterend','<div data-hubble-group data-strip="commands">'+undo('devices')+'</div>');
+    root.querySelector('#hc-cameras [data-strip="start"]').insertAdjacentHTML('beforeend',undo('cameras'));
   }
   function syncDeviceControls(){
     root.querySelectorAll('[data-action="undo-remove-device"]').forEach(button=>button.hidden=!removedDevices.length);

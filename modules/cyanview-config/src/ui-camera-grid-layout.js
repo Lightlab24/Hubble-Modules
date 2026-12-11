@@ -243,15 +243,17 @@
   // The sheet's view controls sit at the end of its toolbar. The selected cell's address and value
   // are still kept up to date for screen readers, out of sight.
   function cameraSelectionStrip(deviceId){
-    return '<div class="hc-camera-selection" data-camera-selection="'+esc(deviceId)+'">'+
+    return '<div class="hc-camera-selection" data-hubble-group data-camera-selection="'+esc(deviceId)+'">'+
       '<span class="hc-camera-location hc-visually-hidden" data-camera-location>Select a cell</span>'+
       '<span class="hc-camera-value hc-visually-hidden" data-camera-value></span>'+
       '<span data-camera-search-hint hidden></span>'+
       sheetZoomControl(deviceId,cameraZoomFor(deviceId))+
-      cameraViewControl(deviceId)+'<div data-camera-columns title="Choose which settings this sheet shows"></div>'+
+      cameraViewControl(deviceId)+'<div data-camera-columns data-hubble-tip="Choose which settings this sheet shows"></div>'+
       '</div>';
   }
 
+  /** A sheet's view controls: in its own strip under a controller's header, or in the tab's strip for a sheet that fills its tab. */
+  const selectionStripOf=table=>table.closest('.hc-controller').querySelector('[data-camera-selection]')??table.closest('.hc-panel').querySelector('[data-strip="view"] [data-camera-selection]');
   function paintCameraSelectionSummary(strip,cell){
     const location=strip.querySelector('[data-camera-location]'),value=strip.querySelector('[data-camera-value]');
     const search=strip.querySelector('[data-camera-search-hint]');
@@ -268,6 +270,6 @@
     if(axisSetup&&cell.classList.contains('hc-axis-inactive'))value.textContent='Unavailable for this camera';
     else if(cell.querySelector('[role="checkbox"]'))value.textContent=cell.querySelector('[role="checkbox"]').getAttribute('aria-checked')==='true'?'On':'Off';
     else value.textContent=input?.disabled?'':choice?input.textContent:input?.value??cell.textContent.trim();
-    if(value.textContent)value.title=value.textContent;
+    setTip(value,value.textContent);
     search.hidden=!choice||input.disabled;
   }

@@ -29,9 +29,9 @@
     cell.toggleAttribute('data-cv-not-sent-narrow', narrow);
     if (narrow) {
       const words = offline ? 'Waiting for ' + d.name : 'Not sent';
-      if (!cell.title || cell.dataset.cvNarrowTitle === cell.title) { cell.title = words; cell.dataset.cvNarrowTitle = words; }
+      if (!cell.dataset.hubbleTip || cell.dataset.cvNarrowTitle === cell.dataset.hubbleTip) { setTip(cell, words); cell.dataset.cvNarrowTitle = words; }
     } else if (cell.dataset.cvNarrowTitle) {
-      if (cell.title === cell.dataset.cvNarrowTitle) cell.removeAttribute('title');
+      if (cell.dataset.hubbleTip === cell.dataset.cvNarrowTitle) setTip(cell, '');
       delete cell.dataset.cvNarrowTitle;
     }
     if (changed && !narrow) state.notSent = offline ? { waitingFor: d.name } : true;
@@ -97,7 +97,7 @@
     const text = !camera?.number ? 'Delete camera' : (removalStaged(camera) ? 'Keep camera ' : 'Delete camera ') + camera.number;
     if (label.textContent !== text) label.textContent = text;
     button.disabled = !camera || !!camera.deleting;
-    button.title = camera ? camera.name : 'Select a camera cell to delete';
+    setTip(button, camera ? camera.name : 'Select a camera cell to delete');
   }
 
   function reviewCameraDeletion(camera) {
@@ -107,7 +107,7 @@
       return;
     }
     showReview([camera], 'camera', true);
-    $('modal-layer').querySelector('.hc-modal-foot [data-action="close-modal"]').focus();
+    modalLayer.querySelector('.hc-modal-foot [data-action="close-modal"]').focus();
   }
 
   // A copy whose source is off or gone isn't imported any more, so its controller deletes it on its own.
@@ -158,7 +158,7 @@
         const viewport = replacement.closest('.hc-scroll');
         const scrollLeft = viewport.scrollLeft;
         // The view controls live in the sheet's toolbar, which a redraw may or may not have replaced.
-        const strip = replacement.closest('.hc-controller').querySelector('[data-camera-selection]');
+        const strip = selectionStripOf(replacement);
         if (strip && strip !== sheet.strip) strip.replaceWith(sheet.strip);
         table.setAttribute('aria-label', replacement.getAttribute('aria-label'));
         table.replaceChildren(...replacement.childNodes);
@@ -189,7 +189,7 @@
     let rows, columns, cells, cameraById;
     const providers = new Map();
     const listeners = new AbortController();
-    const sheet = { listeners, controls: null, viewport: table.closest('.hc-scroll'), strip: table.closest('.hc-controller').querySelector('[data-camera-selection]'), presentation: [], scale: 1 };
+    const sheet = { listeners, controls: null, viewport: table.closest('.hc-scroll'), strip: selectionStripOf(table), presentation: [], scale: 1 };
     cameraSheets.set(table, sheet);
 
     function indexSheet() {
@@ -225,7 +225,7 @@
     indexSheet();
 
     function showSelection(address) {
-      const strip = table.closest('.hc-controller').querySelector('[data-camera-selection]');
+      const strip = selectionStripOf(table);
       paintCameraSelectionSummary(strip, address && cells.get(cameraCellKey(address)));
       syncCameraDeleteButton(table.closest('[data-controller]'));
     }

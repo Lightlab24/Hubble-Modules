@@ -38,8 +38,7 @@
     remember();
   }
   function paintPresetButton() {
-    const badge = panelSection?.querySelector('[data-role="panel-preset-count"]');
-    if (badge) { const count = presetList().length; badge.textContent = count ? String(count) : ''; badge.hidden = !count; }
+    setAttr(panelSection?.querySelector('[data-action="panel-presets"]'), 'data-hubble-count', presetList().length);
   }
 
   /**
@@ -57,7 +56,7 @@
     };
     const layer = document.createElement('div');
     layer.className = 'cv-dialog-layer';
-    const tick = (kind, value, on, label, small, disabled = false) => '<label class="cv-tick"><input type="checkbox" class="cv-check" data-preset-' + kind + '="' + esc(value) + '"' + (on ? ' checked' : '') + (disabled ? ' disabled' : '') + '>' + esc(label) + (small ? ' <small>' + esc(small) + '</small>' : '') + '</label>';
+    const tick = (kind, value, on, label, small, disabled = false) => '<label class="cv-tick"><input type="checkbox" data-hubble-check class="cv-check" data-preset-' + kind + '="' + esc(value) + '"' + (on ? ' checked' : '') + (disabled ? ' disabled' : '') + '>' + esc(label) + (small ? ' <small>' + esc(small) + '</small>' : '') + '</label>';
     const sourceIds = () => PANEL_SETTINGS.filter(def => state.sections.has(def.section)).map(def => def.id);
     const sourceValues = () => state.source ? panelPresetValues(panelTopicsOf(state.source), sourceIds()) : {};
     const existing = () => presetList().find(item => presetKey(item.name) === presetKey(state.name));

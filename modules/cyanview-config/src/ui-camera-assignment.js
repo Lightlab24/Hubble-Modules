@@ -15,7 +15,7 @@
   function controllerOpener(id) {
     const d = device(id), address = d ? openableAddress(d.base) : '';
     if (!address) return '';
-    return '<button type="button" class="hc-controller-open" tabindex="-1" data-action="open-controller-page" data-address="' + esc(address) + '" aria-label="' + esc('Open ' + d.name + ' at ' + address + ' in Safari') + '" data-tip="' + esc('Open ' + d.name + '’s page in Safari') + '">' + icon('external-link') + '</button>';
+    return '<button type="button" class="hc-controller-open" data-hubble-button="quiet" data-icon-only="true" tabindex="-1" data-action="open-controller-page" data-address="' + esc(address) + '" aria-label="' + esc('Open ' + d.name + ' at ' + address + ' in Safari') + '" data-hubble-tip="' + esc('Open ' + d.name + '’s page in Safari') + '">' + icon('external-link') + '</button>';
   }
   root.addEventListener('mousedown', event => { if (event.target.closest?.('.hc-controller-open')) event.preventDefault(); });
   const sampleRouteMessage = 'REMI is available for managed devices.';
@@ -30,81 +30,69 @@
   // A camera with no Source yet isn't on any controller, so it is only ever saved with the page.
   const unassigned = camera => camera.device === '';
 
-  const pendingAside = document.createElement('aside');
+  // What is not sent lists in Hubble's side panel, over the right edge of the open tab's work area. The list and its
+  // two commands are the page's; the panel, its heading, its close button and the keyboard are Hubble's.
+  const pendingAside = document.createElement('div'), pendingFoot = document.createElement('div');
+  let pendingPanel = null, pendingPanelHost = null, pendingTotal = 0;
+  /** A tab's strip: its tools at the left, then what reaches the controllers, then how the sheet looks at the right. */
+  const tabStrip = (label, start, end = '') => '<div class="cv-strip hc-toolbar" data-hubble-strip="toolbar" role="toolbar" aria-label="' + label + '"><div data-hubble-group data-strip="start">' + start + '</div><div data-hubble-group data-strip="commands"></div><span data-hubble-spacer></span><div data-hubble-group data-strip="view">' + end + '</div></div>';
+  const remiViewSlot = '<span class="cv-control-slot" data-slot="remi-view"></span>';
+  const remiViewControls = [];
   (function createCameraTabs() {
     const configTab = root.querySelector('#hc-tab-cameras');
     configTab.dataset.tab = 'setup';
     configTab.setAttribute('aria-controls', 'hc-setup');
-    const button = document.createElement('button');
-    Object.assign(button, { className: 'hc-tab', id: 'hc-tab-assignment', innerHTML: 'REMI Matrix <span class="hc-tab-count" data-role="all-camera-count">0</span>' });
-    button.setAttribute('role', 'tab');
-    button.setAttribute('aria-controls', 'hc-assignment');
-    button.setAttribute('aria-selected', 'false');
-    button.dataset.tab = 'assignment';
-    configTab.after(button);
-    const toggle = pendingSendsToggle();
-    const viewSwitch = '<div class="hc-segment hc-remi-view" role="group" aria-label="REMI Matrix view"><button type="button" data-remi-view="matrix" aria-pressed="true">Matrix</button><button type="button" data-remi-view="controllers" aria-pressed="false">By controller</button></div>';
-    const deleteButton = id => '<button class="hc-danger" data-action="delete-controller" data-id="' + id + '" disabled>' + icon('trash-2') + '<span data-camera-delete-label>Delete camera</span></button>';
-    const setup = document.createElement('section');
-    Object.assign(setup, { id: 'hc-setup', className: 'hc-panel', hidden: true });
-    setup.setAttribute('role', 'tabpanel');
-    setup.setAttribute('aria-labelledby', 'hc-tab-cameras');
-    setup.innerHTML =
-      '<div class="hc-toolbar"><div class="hc-toolbar-title"><h3>Cameras</h3><span data-role="setup-summary"></span></div>' + toggle + '</div>' +
-      '<div class="hc-mode-note" data-role="setup-note"></div>' +
-      '<div class="hc-assignment-body" data-pending-host="setup"><div class="hc-controller-list"><section class="hc-controller" data-role="setup-group">' +
-        '<div class="hc-controller-tools">' +
-          cameraCountControl(cameraSetupSheet) + '<span class="hc-caption hc-count-hint">New rows join the end</span>' +
-          '<span class="hc-right"></span><button class="hc-button" data-action="clear-workspace" data-tip="Clear every camera from this workspace. Nothing on the controllers changes, and ⌘Z puts them back." disabled>' + icon('eye-off') + 'Clear workspace</button>' +
-        '</div>' +
-        '<div data-role="setup-sheet"></div>' +
-      '</section></div></div>' +
-      '<div class="hc-panel-foot"><span data-role="setup-foot"></span></div>';
-    const panel = document.createElement('section');
-    Object.assign(panel, { id: 'hc-assignment', className: 'hc-panel', hidden: true });
-    panel.setAttribute('role', 'tabpanel');
-    panel.setAttribute('aria-labelledby', 'hc-tab-assignment');
-    panel.innerHTML =
-      '<div class="hc-toolbar"><div class="hc-toolbar-title"><h3>REMI matrix</h3><span data-role="assignment-summary"></span></div>' + viewSwitch + toggle + '</div>' +
-      '<div class="hc-mode-note" data-role="assignment-note"></div>' +
-      '<div class="hc-assignment-body" data-pending-host="assignment"><div class="hc-controller-list"><section class="hc-controller" data-role="assignment-group">' +
-        '<div class="hc-controller-tools">' +
-          '<span class="hc-right"></span>' + deleteButton(allCamerasSheet) +
-        '</div>' +
-        '<div data-role="assignment-sheet"></div>' +
-      '</section></div></div>' +
-      '<div class="hc-panel-foot"><span data-role="assignment-foot"></span></div>';
+    configTab.insertAdjacentHTML('afterend', '<button data-hubble-button="quiet" type="button" role="tab" id="hc-tab-assignment" aria-controls="hc-assignment" aria-selected="false" data-tab="assignment" data-label="REMI Matrix" data-hubble-key="tab-assignment">REMI Matrix</button>');
+    const deleteButton = id => '<button type="button" data-hubble-button="danger" data-hubble-key="delete-camera:' + id + '" data-action="delete-controller" data-id="' + id + '" disabled>' + icon('trash-2') + '<span data-camera-delete-label>Delete camera</span></button>';
+    const tabPanel = (id, tab, strip, sheet, host) => {
+      const panel = document.createElement('section');
+      Object.assign(panel, { id, className: 'hc-panel cv-tab', hidden: true });
+      panel.setAttribute('role', 'tabpanel');
+      panel.setAttribute('aria-labelledby', tab);
+      panel.innerHTML = strip + '<div class="hc-assignment-body cv-work" data-pending-host="' + host + '"><div class="hc-controller-list"><section class="hc-controller" data-role="' + host + '-group"><div data-role="' + sheet + '"></div></section></div></div>';
+      return panel;
+    };
+    const setup = tabPanel('hc-setup', 'hc-tab-cameras', tabStrip('Camera Configuration tools', cameraCountControl(cameraSetupSheet),
+      '<span class="cv-destructive-end" data-hubble-group><span data-hubble-divider></span><button type="button" data-hubble-button="danger" data-hubble-key="clear-workspace" data-action="clear-workspace" data-tip-when-on="Clear every camera from this workspace. Nothing on the controllers changes, and ⌘Z puts them back." data-hubble-tip="Clear every camera from this workspace. Nothing on the controllers changes, and ⌘Z puts them back." disabled>' + icon('eye-off') + 'Clear workspace</button></span>'), 'setup-sheet', 'setup');
+    const panel = tabPanel('hc-assignment', 'hc-tab-assignment', tabStrip('REMI Matrix tools', remiViewSlot,
+      '<span class="cv-destructive-end" data-hubble-group><span data-hubble-divider></span>' + deleteButton(allCamerasSheet) + '</span>'), 'assignment-sheet', 'assignment');
     const cameraPanel = root.querySelector('#hc-cameras');
     cameraPanel.before(setup);
     cameraPanel.after(panel);
     cameraPanel.setAttribute('aria-labelledby', 'hc-tab-assignment');
     // The sheets of each controller are another view of the matrix, beside the same list.
     const controllers = $('controllers'), body = document.createElement('div');
-    body.className = 'hc-assignment-body';
+    body.className = 'hc-assignment-body cv-work';
     body.dataset.pendingHost = 'cameras';
     controllers.before(body);
     body.append(controllers);
-    cameraPanel.querySelector('.hc-toolbar').insertAdjacentHTML('beforeend', viewSwitch + toggle);
-    Object.assign(pendingAside, { className: 'hc-pending-sends', id: 'hc-pending-sends', hidden: true });
+    $('cameras-strip').outerHTML = tabStrip('Cameras by controller tools', remiViewSlot + '<button type="button" data-hubble-button="quiet" data-hubble-key="toggle-all-controllers" data-action="toggle-all-controllers" aria-label="Expand all device spreadsheets">' + icon('chevrons-up-down') + '<span data-role="expand-all-label">Expand all</span></button>');
+    for (const [host, panelElement] of [['setup', setup], ['assignment', panel], ['cameras', cameraPanel]]) panelElement.querySelector('[data-strip="commands"]').innerHTML = pendingSendsToggle(host);
+    for (const slot of root.querySelectorAll('[data-slot="remi-view"]')) void hubbleSegmented({ root: slot, label: 'View', layout: 'inline',
+      getState: () => ({ value: remiByController ? 'controllers' : 'matrix', options: [{ value: 'matrix', label: 'Matrix' }, { value: 'controllers', label: 'By controller' }] }),
+      onValueChange: value => { remiByController = value === 'controllers'; setTab(remiByController ? 'cameras' : 'assignment'); } }).then(mounted => remiViewControls.push(mounted));
+    pendingAside.className = 'hc-pending-sends';
     pendingAside.dataset.role = 'pending-sends';
-    pendingAside.setAttribute('aria-label', 'Not sent');
-    pendingAside.innerHTML =
-      '<header><h3>Not sent</h3><button type="button" data-action="toggle-pending-sends" aria-label="Close Not sent">' + icon('x') + '</button></header>' +
-      '<p data-role="pending-sends-summary"></p>' +
-      '<div class="hc-pending-actions"><button type="button" class="hc-primary" data-action="send-all-pending">Send all</button><button type="button" data-action="cancel-all-pending">Cancel all</button></div>' +
-      '<div class="hc-pending-list" data-role="pending-sends-list"></div>';
-    body.append(pendingAside);
+    pendingAside.innerHTML = '<p data-role="pending-sends-summary"></p><div class="hc-pending-list" data-role="pending-sends-list"></div>';
+    pendingFoot.className = 'hc-pending-actions';
+    pendingFoot.innerHTML = '<button type="button" data-hubble-button="quiet" data-hubble-key="cancel-all-pending" data-action="cancel-all-pending">Cancel all</button><button type="button" data-hubble-button="main" data-hubble-key="send-all-pending" data-busy-verb="Sending" data-action="send-all-pending">Send all</button>';
   })();
-  function pendingSendsToggle() {
-    return '<button class="hc-button hc-pending-toggle" data-action="toggle-pending-sends" data-pending="false" aria-expanded="false" aria-controls="hc-pending-sends" aria-label="Not sent"><span class="hc-pending-dot" aria-hidden="true"></span><span class="hc-pending-count" data-hubble-count data-pending-sends-count hidden>0</span><span data-pending-sends-word>All sent</span>' + icon('chevron-down') + '</button>' +
-      '<button class="hc-primary hc-pending-quick" data-action="send-all-pending-quick" hidden>' + icon('send') + '<span data-pending-quick-label>Send</span></button>';
+  const pendingPart = name => pendingAside.querySelector('[data-role="' + name + '"]');
+  /** The Not sent button of a tab's strip, with its count, and Send all beside it. */
+  function pendingSendsToggle(host) {
+    return '<button type="button" class="hc-pending-toggle" data-hubble-button="quiet" data-hubble-key="not-sent:' + host + '" data-hubble-count="0" data-action="toggle-pending-sends" data-pending="false">Not sent</button>' +
+      '<button type="button" class="hc-pending-quick" data-hubble-button="main" data-hubble-key="send-all:' + host + '" data-busy-verb="Sending" data-action="send-all-pending-quick">' + icon('send') + '<span data-pending-quick-label>Send all</span></button>';
   }
+  /** The panel belongs to the open tab: it lies over that tab's work area and its Not sent button opens it. */
   function placePendingSends() {
-    const host = root.querySelector('[data-pending-host="' + tab + '"]');
-    if (host && pendingAside.parentElement !== host) host.append(pendingAside);
-    // The list floats over the sheet just under its toolbar, so the toolbar's buttons stay in reach.
-    const tools = host?.querySelector('.hc-controller-tools');
-    pendingAside.style.top = tools ? Math.max(0, tools.getBoundingClientRect().bottom - host.getBoundingClientRect().top) + 'px' : '';
+    const host = root.querySelector('[data-pending-host="' + tab + '"]'), opener = host?.closest('.hc-panel')?.querySelector('[data-action="toggle-pending-sends"]') ?? null;
+    if (host !== pendingPanelHost) {
+      pendingPanel?.dispose();
+      pendingPanelHost = host;
+      pendingPanel = host && opener ? mountSidePanel({ root: host, title: () => pendingTotal ? pendingTotal + ' not sent' : 'Not sent', body: pendingAside, footer: pendingFoot, opener,
+        onClose: () => { if (pendingSendsOpen) setPendingSendsOpen(false); } }) : null;
+    }
+    if (pendingPanel && pendingPanel.isOpen() !== pendingSendsOpen) { if (pendingSendsOpen) pendingPanel.open(); else pendingPanel.close(); }
   }
 
   // Number and name stay frozen, then where the camera starts and its master, then a circle per RCP.
@@ -297,7 +285,7 @@
     return { circle: true, on: rcp in wanted.links, locked: locked || (wanted.source ? '' : noSource) };
   }
   function assignmentCell(camera, field, sheetId = allCamerasSheet) {
-    const shown = assignmentDisplay(camera, field, sheetId), why = shown.locked || shown.readOnly, title = why ? ' title="' + esc(why) + '"' : '';
+    const shown = assignmentDisplay(camera, field, sheetId), why = shown.locked || shown.readOnly, title = why ? ' data-hubble-tip="' + esc(why) + '"' : '';
     if (shown.circle) return '<span data-hubble-boolean data-field="' + esc(field) + '" data-row="' + esc(camera.id) + '"' + title + '></span>';
     if (shown.master) return '<span class="hc-route-master"' + title + '>Master</span>';
     // Source type is a switch between RIO and RCP (ui-blank-devices.js).
@@ -469,8 +457,8 @@
     const binTitle = staged ? binLabel : copy ? binLabel + '. The camera it copies stays where it is.' : binLabel + '. It is deleted there, with its REMI copies.';
     const disabled = busy ? ' disabled' : '';
     return '<td class="hc-camera-frozen hc-row-remove" style="left:' + column.frozen + 'px">' +
-      '<button type="button" class="hc-row-remove-button hc-row-hide-button" data-action="clear-workspace-row" data-clear-row="' + id + '" aria-label="Clear camera ' + number + ' from the workspace" data-tip="' + hide + '"' + disabled + '>' + icon('eye-off') + '</button>' +
-      '<button type="button" class="hc-row-remove-button" data-action="' + (staged ? 'stage-remove' : 'clear-rcp-row') + '" data-remove-row="' + id + '" data-clear-row="' + id + '" aria-label="' + binLabel + '" data-tip="' + binTitle + '"' + disabled + '>' + icon(staged ? 'undo-2' : 'trash-2') + '</button></td>';
+      '<button data-hubble-button="quiet" data-icon-only="true" data-hubble-key="clear-workspace-row:' + id + '" type="button" class="hc-row-remove-button hc-row-hide-button" data-action="clear-workspace-row" data-clear-row="' + id + '" aria-label="Clear camera ' + number + ' from the workspace" data-hubble-tip="' + hide + '"' + disabled + '>' + icon('eye-off') + '</button>' +
+      '<button data-hubble-button="quiet" data-icon-only="true" data-hubble-key="button:' + (staged ? 'stage-remove' : 'clear-rcp-row') + '" type="button" class="hc-row-remove-button" data-action="' + (staged ? 'stage-remove' : 'clear-rcp-row') + '" data-remove-row="' + id + '" data-clear-row="' + id + '" aria-label="' + binLabel + '" data-hubble-tip="' + binTitle + '"' + disabled + '>' + icon(staged ? 'undo-2' : 'trash-2') + '</button></td>';
   }
 
   const requestFailure = (items, error) => ({ results: items.map(item => ({ id: item.id, error: error.message || 'REMI changes could not be confirmed' })), refresh: true });
@@ -883,7 +871,7 @@
     if (rows.some(row => row.elementKey && row.type === 'WAN') && moduleBridge && !moduleBridge.preview) { autoReads.add(id); scheduleAutoRead(50); }
   }
   const sendLanGroup = group => sendItems(group.rows.filter(row => !row.jobs), 'lan').then(() => { renderLans(); });
-  const pendingButton = (label, attributes, disabled) => '<button type="button" ' + attributes + (disabled ? ' disabled' : '') + '>' + label + '</button>';
+  const pendingButton = (label, attributes, disabled) => '<button data-hubble-button="quiet" type="button" ' + attributes + (disabled ? ' disabled' : '') + '>' + label + '</button>';
   function pendingGroupMarkup({ camera, lines }) {
     const state = pendingState(camera), id = esc(camera.id), name = 'camera ' + esc(camera.number), busy = !!camera.jobs || !!camera.deleting;
     return '<div class="hc-pending-camera" data-pending-camera="' + id + '"><div><strong>' + esc(camera.number) + ' · ' + esc(camera.name) + '</strong><small>' + esc(controllerName(camera.device)) + '</small></div>' +
@@ -917,35 +905,27 @@
     const { rows, groups, networks, extras, total, ready: readyCount } = pendingSendCounts();
     // The page's guide (Dec 3, 2026): the button always reads Not sent with its count, even at 0, and Send all
     // keeps its label and place, greyed out when nothing can go, so neither moves what is beside it.
-    for (const count of root.querySelectorAll('[data-pending-sends-count]')) { count.textContent = total; count.hidden = false; }
-    for (const word of root.querySelectorAll('[data-pending-sends-word]')) word.textContent = 'Not sent';
-    for (const toggle of root.querySelectorAll('.hc-toolbar [data-action="toggle-pending-sends"]')) { toggle.dataset.pending = String(total > 0); toggle.setAttribute('aria-expanded', String(pendingSendsOpen)); toggle.dataset.state = pendingSendsOpen ? 'open' : 'closed'; }
-    const cameraRows = assignmentRows();
-    const foot = total + ' not sent · ' + cameraRows.filter(camera => camera.online === false).length + ' cameras offline' + uncheckedCount(cameraRows, ' · ');
-    setText($('assignment-foot'), foot);
-    setText($('setup-foot'), foot);
+    pendingTotal = total;
+    for (const toggle of root.querySelectorAll('[data-action="toggle-pending-sends"]')) { setAttr(toggle, 'data-pending', String(total > 0)); setAttr(toggle, 'data-hubble-count', total); }
     if (total && !cameras.some(camera => camera.jobs > 0) && !lans.some(lan => lan.jobs > 0)) {
-      const everything = total;
-      setText($('pending-summary'), everything + (everything === 1 ? ' change not sent' : ' changes not sent'));
-      $('pending-summary').classList.add('hc-changes-label');
+      setText($('pending-summary'), total + (total === 1 ? ' change not sent' : ' changes not sent'));
+      setAttr($('pending-summary'), 'data-tone', 'attention');
     }
     for (const quick of root.querySelectorAll('[data-action="send-all-pending-quick"]')) {
-      quick.hidden = false;
-      quick.disabled = !readyCount;
-      setText(quick.querySelector('[data-pending-quick-label]'), 'Send all');
-      quick.setAttribute('aria-label', 'Send ' + readyCount + (readyCount === 1 ? ' change' : ' changes'));
+      if (quick.disabled !== !readyCount) quick.disabled = !readyCount;
+      setTip(quick, readyCount ? '' : total ? 'Nothing can be sent yet: what is waiting can’t reach its device' : 'Nothing is waiting to send');
+      setAttr(quick, 'aria-label', 'Send ' + readyCount + (readyCount === 1 ? ' change' : ' changes'));
     }
     placePendingSends();
-    pendingAside.hidden = !pendingSendsOpen || !['devices', 'setup', 'cameras', 'assignment', 'panel'].includes(tab);
-    if (pendingAside.hidden) { paintedPending = null; return; }
-    setText(pendingAside.querySelector('h3'), total ? total + ' not sent' : 'Not sent');
+    pendingPanel?.update();
+    if (!pendingPanel?.isOpen()) { paintedPending = null; return; }
     const markup = remiJobs.map(remiJobMarkup).join('') + networks.map(lanGroupMarkup).join('') + extras.map(item => item.kind.markup(item.group)).join('') + rows.map(pendingGroupMarkup).join('') + groups.map(remiGroupMarkup).join('');
-    if (markup !== paintedPending) { $('pending-sends-list').innerHTML = markup; paintedPending = markup; }
-    setText($('pending-sends-summary'), !total ? (sendsRunning ? 'Sending…' : 'Nothing is waiting to send.') : total + (groups.length + networks.length + remiJobs.length + extras.length ? (total === 1 ? ' item. ' : ' items. ') : total === 1 ? ' change on ' : ' changes on ') + (groups.length + networks.length + remiJobs.length ? '' : rows.length + (rows.length === 1 ? ' camera. ' : ' cameras. ')) + (ui.sendMode === 'Auto send' ? 'New edits send as you make them. Deletes, moves and Master RCP changes stay here until you press Send.' : 'Nothing goes to a controller until you press Send.'));
-    const all = action('send-all-pending');
-    setText(all, readyCount ? 'Send all (' + readyCount + ')' : 'Send all');
+    if (markup !== paintedPending) { pendingPart('pending-sends-list').innerHTML = markup; paintedPending = markup; }
+    setText(pendingPart('pending-sends-summary'), !total ? (sendsRunning ? 'Sending…' : 'Nothing is waiting to send.') : total + (groups.length + networks.length + remiJobs.length + extras.length ? (total === 1 ? ' item. ' : ' items. ') : total === 1 ? ' change on ' : ' changes on ') + (groups.length + networks.length + remiJobs.length ? '' : rows.length + (rows.length === 1 ? ' camera. ' : ' cameras. ')) + (ui.sendMode === 'Auto send' ? 'New edits send as you make them. Deletes, moves and Master RCP changes stay here until you press Send.' : 'Nothing goes to a controller until you press Send.'));
+    const all = pendingFoot.querySelector('[data-action="send-all-pending"]');
+    setAttr(all, 'data-hubble-count', readyCount || null);
     all.disabled = !readyCount;
-    action('cancel-all-pending').disabled = total === remiJobs.length || !groups.length && !networks.length && !extras.some(item => !item.kind.busy(item.group)) && rows.every(row => row.camera.jobs || row.camera.deleting);
+    pendingFoot.querySelector('[data-action="cancel-all-pending"]').disabled = total === remiJobs.length || !groups.length && !networks.length && !extras.some(item => !item.kind.busy(item.group)) && rows.every(row => row.camera.jobs || row.camera.deleting);
   }
   function setPendingSendsOpen(open) {
     if (pendingSendsOpen === open) return;
@@ -953,14 +933,6 @@
     paintPendingSends();
     remember();
   }
-  // The list floats over the sheet, so Escape from inside it puts it away.
-  root.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || !pendingSendsOpen || !event.target.closest?.('.hc-pending-sends, [data-action="toggle-pending-sends"]')) return;
-    event.preventDefault();
-    setPendingSendsOpen(false);
-    root.querySelector('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]')?.focus();
-  });
-
   const lensBlock = field => field === 'lens' || field === 'enabledLensAxes' || field === 'lensParamsEditable' || isLensSetting(field);
   function pruneSentValues(camera) {
     if (!camera.sentValues) return;
@@ -1117,8 +1089,8 @@
   const virtualHosts = { [allCamerasSheet]: 'assignment', [cameraSetupSheet]: 'setup' };
   function drawVirtualSheet(sheetId) {
     const setup = sheetId === cameraSetupSheet, host = $(virtualHosts[sheetId] + '-sheet'), left = host.querySelector('.hc-scroll')?.scrollLeft || 0, rows = sheetCameras(sheetId);
-    const tools = host.closest('.hc-controller').querySelector('.hc-controller-tools');
-    if (!tools.querySelector('[data-camera-selection]')) tools.insertAdjacentHTML('beforeend', cameraSelectionStrip(sheetId));
+    const tools = host.closest('.hc-panel').querySelector('[data-strip="view"]');
+    if (!tools.querySelector('[data-camera-selection]')) tools.insertAdjacentHTML('afterbegin', cameraSelectionStrip(sheetId));
     host.innerHTML = '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid" role="grid" data-camera-device="' + sheetId + '" aria-label="' + (setup ? 'Cameras' : 'REMI matrix') + '">' + cameraGrid(rows, sheetId) + '</table></div></div>';
     const scroll = host.querySelector('.hc-scroll');
     if (scroll) scroll.scrollLeft = left;
@@ -1152,9 +1124,7 @@
     icons();
     refreshCameraSheets(focus);
   };
-  function paintRemiView() {
-    for (const button of root.querySelectorAll('[data-remi-view]')) button.setAttribute('aria-pressed', String((button.dataset.remiView === 'controllers') === remiByController));
-  }
+  function paintRemiView() { for (const control of remiViewControls) control.refresh(); }
   const showTab = setTab;
   setTab = function(next, save = true) {
     // The REMI Matrix tab comes back to whichever view was last open.
@@ -1162,7 +1132,7 @@
     if (next === 'cameras') remiByController = true;
     const crossing = virtualSheet(tab) !== virtualSheet(next);
     showTab(next, false);
-    if (next === 'cameras') root.querySelector('#hc-tab-assignment').setAttribute('aria-selected', 'true');
+    if (next === 'cameras') setAttr(root.querySelector('#hc-tab-assignment'), 'aria-selected', 'true');
     paintRemiView();
     if (crossing) renderCameras();
     placePendingSends();
@@ -1193,13 +1163,9 @@
   const syncBeforeAssignment = syncSummary;
   syncSummary = function() {
     syncBeforeAssignment();
-    const rows = assignmentRows(), matrix = matrixRows(), waiting = rows.length - matrix.length;
-    setText($('all-camera-count'), matrix.length);
-    setText($('camera-count'), rows.length);
-    setText($('assignment-summary'), devices.length + ' controllers · ' + matrix.length + ' cameras');
-    setText($('setup-summary'), rows.length + (rows.length === 1 ? ' camera' : ' cameras') + (waiting ? ' · ' + waiting + ' not assigned' : ''));
-    setText($('assignment-note'), ui.sendMode === 'Manual' ? 'Manual · click a circle to send a camera on to that RCP, then send it from Not sent.' : 'Auto send · circles send as you click them. Deletes, moves and Master RCP changes wait under Not sent.');
-    setText($('setup-note'), 'Set up each camera, then choose its Source. ' + (ui.sendMode === 'Manual' ? 'Nothing goes to a controller until you press Send under Not sent.' : 'Settings send as you make them. Deletes and moves wait under Not sent.'));
+    const rows = assignmentRows(), matrix = matrixRows();
+    setTabCount(root.querySelector('#hc-tab-assignment'), matrix.length);
+    setTabCount(root.querySelector('#hc-tab-cameras'), rows.length);
     for (const name of Object.values(virtualHosts)) {
       const group = $(name + '-group');
       if (group.querySelector('table[data-camera-device]')) syncCameraDeleteButton(group);
@@ -1351,8 +1317,8 @@
     if (!button) return;
     const data = button.dataset, row = id => cameras.find(camera => camera.id === id);
     if (extraPendingKinds.some(kind => kind.click?.(button))) return;
-    if (data.remiView) { remiByController = data.remiView === 'controllers'; setTab(remiByController ? 'cameras' : 'assignment'); }
-    else if (data.action === 'toggle-pending-sends') setPendingSendsOpen(!pendingSendsOpen);
+    // Hubble's panel has already opened or closed on this press; the page follows it.
+    if (data.action === 'toggle-pending-sends') setPendingSendsOpen(!!pendingPanel?.isOpen());
     else if (data.action === 'open-controller-page') void openDevicePage(data.address);
     else if (data.action === 'stage-remove' && row(data.removeRow)) reviewCameraDeletion(row(data.removeRow));
     else if (data.action === 'send-all-pending' || data.action === 'send-all-pending-quick') void sendAllPending();

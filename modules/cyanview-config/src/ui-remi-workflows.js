@@ -27,7 +27,7 @@
     }
   }
   function remiButton(name,label,disabled=false,extra='') {
-    return '<button type="button" class="hc-button" data-remi-action="'+name+'"'+(disabled?' disabled':'')+extra+'>'+label+'</button>';
+    return '<button data-hubble-button="quiet" data-hubble-key="button:'+name+'" type="button" class="hc-button" data-remi-action="'+name+'"'+(disabled?' disabled':'')+extra+'>'+label+'</button>';
   }
   function remiDraw(id, panel) {
     if (!panel) return;
@@ -59,7 +59,7 @@
         '<thead><tr><th></th><th>#</th><th>Camera name</th><th>On receiver</th><th></th></tr></thead><tbody>'+
         rows.map(row => {
           const draft = cameraChange(row), label = row.ambiguous?'Ambiguous':draft?(draft.enable?'Not sent · add':'Not sent · removal'):row.assigned?'Added':'Available';
-          return '<tr><td class="hc-check"><input type="checkbox" data-remi-pick="'+esc(row.key)+'" aria-label="Select camera '+esc(row.number+' '+row.name)+'"'+
+          return '<tr><td class="hc-check"><input type="checkbox" data-hubble-check data-remi-pick="'+esc(row.key)+'" aria-label="Select camera '+esc(row.number+' '+row.name)+'"'+
             (state.picks.has(row.key)?' checked':'')+(unavailable||row.ambiguous?' disabled':'')+'></td><td>'+esc(row.number)+'</td><td>'+esc(row.name)+
             '</td><td class="'+(draft?'hc-pending-text':row.assigned?'hc-online':'hc-muted')+'">'+label+'</td><td>'+
             remiButton('camera',draft?'Undo':row.assigned?'Remove':'Add',unavailable||row.ambiguous,' data-key="'+esc(row.key)+'"')+'</td></tr>';
@@ -168,15 +168,15 @@
       if (item.kind === 'tag') return item.enable?'Add REMI tag':'Remove REMI tag';
       return (item.enable?'Import ':'Remove ')+item.label+(item.source&&device(item.source)?' · '+device(item.source).name:'');
     }), ...local.map(row => 'Update camera '+row.number+' · '+row.name)];
-    $('modal-layer').innerHTML = '<section class="hc-modal" role="dialog" aria-modal="true" aria-label="Send camera changes">'+
+    modalLayer.innerHTML = '<section class="hc-modal" aria-label="Send camera changes">'+
       '<div class="hc-modal-head"><div><h3>Send camera changes</h3><p>'+esc(device(id).name)+'</p></div>'+
-      '<button data-action="close-modal" aria-label="Close">'+icon('x')+'</button></div>'+
+      '<button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="close-modal" data-action="close-modal" aria-label="Close">'+icon('x')+'</button></div>'+
       '<div class="hc-modal-body">'+changes.map(label => '<div class="hc-change-item">'+esc(label)+'</div>').join('')+'</div>'+
       '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Cancel</button>'+
       '<button class="hc-primary" data-hubble-button="main" data-remi-apply>Send '+changes.length+(changes.length===1?' change':' changes')+'</button></div></section>';
-    $('modal-layer').hidden = false;
+    openPageDialog();
     icons();
-    $('modal-layer').querySelector('[data-remi-apply]').focus();
+    modalLayer.querySelector('[data-remi-apply]').focus();
   }
   const syncCameraSummary = syncSummary;
   syncSummary = function() {
@@ -210,7 +210,7 @@
     for (const item of devices) {
       const group = remiGroup(item.id);
       if (!group) continue;
-      group.querySelector('[data-camera-count]')?.insertAdjacentHTML('afterend', '<button type="button" class="hc-button" data-action="open-remi-panel" data-id="' + esc(item.id) + '" aria-expanded="' + !!remiPanels.get(item.id)?.open + '">REMI cameras</button>');
+      group.querySelector('[data-camera-count]')?.insertAdjacentHTML('afterend', '<button data-hubble-button="quiet" data-hubble-key="open-remi-panel:' + esc(item.id) + '" type="button" class="hc-button" data-action="open-remi-panel" data-id="' + esc(item.id) + '" aria-expanded="' + !!remiPanels.get(item.id)?.open + '">REMI cameras</button>');
       const state = remiPanels.get(item.id);
       if (state?.open) {
         const panel = document.createElement('section');
@@ -227,7 +227,7 @@
         if (model) {
           const origin = row.remi?.origin, camera = remiModelName(row);
           const source = remiDeviceName(origin?.serial || row.remi?.peer || row.remiPeer);
-          model.innerHTML = '<span class="hc-remi-model" title="'+esc(camera+' · '+source)+'">'+
+          model.innerHTML = '<span class="hc-remi-model" data-hubble-tip="'+esc(camera+' · '+source)+'">'+
             '<span data-remi-model>'+esc(camera)+'</span><span class="hc-caption" data-remi-model-source>'+esc(source)+'</span></span>';
         }
       }
@@ -270,7 +270,7 @@
     }
     if (button.hasAttribute('data-remi-apply')) {
       const id = remiReview;
-      $('modal-layer').hidden = true;
+      closePageDialog();
       const local = pendingCameras(id);
       void remiSend(id,[...remiPanelState(id).drafts.values()]).then(() => {
         if (local.length) void sendItems(local,'camera');

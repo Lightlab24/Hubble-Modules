@@ -26,24 +26,42 @@
   const anySetupChoice = () => setupChoices.lans || setupChoices.wan || setupChoices.cameras;
   const insideFactoryNetwork = value => plainAddress(value).startsWith('10.192.');
 
+  let setupModeSwitch = null, setupChoicesPopover = null, setupBand = null;
+  function setSetupMode(on) {
+    if (on === setupMode) return;
+    setupMode = on;
+    syncSetupMode();
+    // Not here yet on the New device row, and what Source type does, follow the mode.
+    renderLans();
+    renderCameras();
+    toast(on ? 'Prep mode on · RCPs and Gateways you add are cleared' : 'Prep mode off');
+  }
   function initializeSetupMode() {
-    root.querySelector('.hc-send-control')?.insertAdjacentHTML('beforebegin', '<div class="hc-send-control hc-setup-mode-control"><span class="hc-muted">Prep mode</span><div class="hc-segment" role="group" aria-label="Prep mode">' +
-      '<button data-action="setup-mode" data-mode="off" aria-pressed="true">Off</button><button data-action="setup-mode" data-mode="on" aria-pressed="false">On</button></div></div>');
-    const choice = (key, label) => '<label class="hc-setup-choice"><input type="checkbox" data-setup-choice="' + key + '" checked>' + esc(label) + '</label>';
-    root.querySelector('#hc-devices')?.insertAdjacentHTML('afterbegin', '<div class="hc-setup-band" data-role="setup-band" role="region" aria-label="Prep mode" hidden>' +
-      '<strong>Prep mode</strong><span data-role="setup-band-text">Every RCP and Gateway you add is cleared as soon as Hubble reaches it:</span>' +
+    $('send-mode-control').insertAdjacentHTML('beforebegin', '<div class="hc-send-control hc-setup-mode-control" data-hubble-group><span class="cv-control-slot" data-slot="prep-mode"></span>' +
+      '<button type="button" class="cv-prep-options" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="prep-options" data-action="prep-options" aria-label="Prep mode choices" data-hubble-tip="Prep mode choices">' + icon('chevron-down') + '</button></div>');
+    void hubbleSwitch({ root: root.querySelector('[data-slot="prep-mode"]'), label: 'Prep mode', layout: 'inline', getState: () => ({ checked: setupMode }), onCheckedChange: setSetupMode }).then(mounted => { setupModeSwitch = mounted; });
+    const choice = (key, label) => '<label class="hc-setup-choice"><input type="checkbox" data-hubble-check data-hubble-key="prep-choice:' + key + '" data-setup-choice="' + key + '" checked> ' + esc(label) + '</label>';
+    const band = document.createElement('div');
+    band.className = 'hc-setup-band';
+    band.dataset.role = 'setup-band';
+    band.innerHTML = '<strong data-hubble-popover-title>Prep mode</strong><span data-hubble-popover-text data-role="setup-band-text">Every RCP and Gateway you add is cleared as soon as Hubble reaches it:</span>' +
       choice('lans', 'Delete its LAN addresses') + choice('wan', 'WAN to Static, no address') + choice('cameras', 'Delete every camera') +
-      '<span class="hc-setup-note">RIOs, and each box’s 10.192 address, are never touched. Your own cameras stay in Camera Configuration.</span><span class="hc-right"></span>' +
-      '<button class="hc-button" data-action="review-setup-clear">Clear the RCPs and Gateways already here</button></div>');
+      '<span data-hubble-popover-text class="hc-setup-note">RIOs, and each box’s 10.192 address, are never touched. Your own cameras stay in Camera Configuration.</span>' +
+      '<button type="button" data-hubble-button="other" data-hubble-key="review-setup-clear" data-action="review-setup-clear">Clear the RCPs and Gateways already here</button>';
+    setupBand = band;
+    setupChoicesPopover = mountPopover({ anchor: action('prep-options'), body: band, label: 'Prep mode choices', align: 'end' });
+    explainDisabled(action('prep-options'), () => 'Prep mode is off. Turn it on to see its choices');
     syncSetupMode();
   }
   function syncSetupMode() {
-    for (const button of root.querySelectorAll('[data-action="setup-mode"]')) button.setAttribute('aria-pressed', String((button.dataset.mode === 'on') === setupMode));
-    const band = $('setup-band');
-    if (!band) return;
-    band.hidden = !setupMode;
-    $('setup-band-text').textContent = anySetupChoice() ? 'Every RCP and Gateway you add is cleared as soon as Hubble reaches it:' : 'Nothing is ticked, so RCPs and Gateways you add are left as they are:';
-    action('review-setup-clear').disabled = !anySetupChoice();
+    setupModeSwitch?.refresh();
+    const options = action('prep-options');
+    if (!options) return;
+    if (options.disabled !== !setupMode) options.disabled = !setupMode;
+    if (!setupMode && setupChoicesPopover?.isOpen()) setupChoicesPopover.close();
+    const band = setupBand;
+    setText(band.querySelector('[data-role="setup-band-text"]'), anySetupChoice() ? 'Every RCP and Gateway you add is cleared as soon as Hubble reaches it:' : 'Nothing is ticked, so RCPs and Gateways you add are left as they are:');
+    band.querySelector('[data-action="review-setup-clear"]').disabled = !anySetupChoice();
   }
 
   // A clear runs the camera part the way Clear all does, then the network part in the worker.
@@ -141,7 +159,7 @@
     const names = list => list.length === 1 ? list[0].name : list.slice(0, -1).map(d => d.name).join(', ') + ' and ' + list.at(-1).name;
     const items = listed.map(d => {
       const busy = deviceBusy(d.id);
-      return '<div class="hc-change-item hc-setup-review-item"><input type="checkbox" data-setup-review="' + esc(d.id) + '" aria-label="' + esc('Clear ' + d.name) + '"' + (busy ? ' disabled' : ' checked') + '>' +
+      return '<div class="hc-change-item hc-setup-review-item"><input type="checkbox" data-hubble-check data-setup-review="' + esc(d.id) + '" aria-label="' + esc('Clear ' + d.name) + '"' + (busy ? ' disabled' : ' checked') + '>' +
         '<div class="hc-setup-review-lines"><div><strong>' + esc(d.name) + '</strong> <span class="hc-mono hc-muted">' + esc(d.serial + ' · ' + d.base) + '</span></div>' +
         setupReviewLines(d).map(line => '<small>' + line + '</small>').join('') + (busy ? '<small class="hc-muted">Busy with a send, so it is left out.</small>' : '') + '</div></div>';
     });
@@ -151,26 +169,26 @@
     if (notes.length) items.push('<div class="hc-change-item"><small>' + notes.join(' ') + '</small></div>');
     if (listed.length) items.push('<div class="hc-change-item"><small>A box that doesn’t answer on its 10.192 address is skipped, and nothing on it changes. What is deleted from a box can’t be undone from Hubble.</small></div>');
     else items.unshift('<div class="hc-change-item"><strong>There are no RCPs or Gateways left to clear</strong></div>');
-    $('modal-layer').innerHTML = '<section class="hc-modal hc-setup-review" role="dialog" aria-modal="true" aria-label="Clear the RCPs and Gateways already here"><div class="hc-modal-head"><div><h3>Clear the RCPs and Gateways already here?</h3><p>Each one is cleared over its 10.192 address, which stays.</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
+    modalLayer.innerHTML = '<section class="hc-modal hc-setup-review" aria-label="Clear the RCPs and Gateways already here"><div class="hc-modal-head"><div><h3>Clear the RCPs and Gateways already here?</h3><p>Each one is cleared over its 10.192 address, which stays.</p></div><button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="close-modal" data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body">' + items.join('') + '</div><div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Cancel</button>' +
       (listed.length ? '<button class="hc-danger hc-danger-solid" data-hubble-button="danger" data-action="confirm-setup-clear"></button>' : '') + '</div></section>';
-    $('modal-layer').hidden = false;
+    openPageDialog();
     icons();
     syncSetupReview();
-    $('modal-layer').querySelector('.hc-modal-foot [data-action="close-modal"]').focus();
+    modalLayer.querySelector('.hc-modal-foot [data-action="close-modal"]').focus();
   }
   function syncSetupReview() {
-    const confirm = $('modal-layer').querySelector('[data-action="confirm-setup-clear"]');
+    const confirm = modalLayer.querySelector('[data-action="confirm-setup-clear"]');
     if (!confirm) return;
-    const ids = [...$('modal-layer').querySelectorAll('[data-setup-review]:checked')].map(box => box.dataset.setupReview);
+    const ids = [...modalLayer.querySelectorAll('[data-setup-review]:checked')].map(box => box.dataset.setupReview);
     const gateways = ids.filter(id => isGateway(device(id))).length, rcps = ids.length - gateways;
     const parts = [...(rcps ? [rcps + (rcps === 1 ? ' RCP' : ' RCPs')] : []), ...(gateways ? [gateways + (gateways === 1 ? ' Gateway' : ' Gateways')] : [])];
     confirm.textContent = parts.length ? 'Clear ' + parts.join(' and ') : 'Clear';
     confirm.disabled = !ids.length;
   }
   function confirmSetupClear() {
-    const ids = [...$('modal-layer').querySelectorAll('[data-setup-review]:checked')].map(box => box.dataset.setupReview);
-    $('modal-layer').hidden = true;
+    const ids = [...modalLayer.querySelectorAll('[data-setup-review]:checked')].map(box => box.dataset.setupReview);
+    closePageDialog();
     void Promise.all(ids.map(id => clearForSetup(id)));
   }
 
@@ -179,7 +197,7 @@
   deviceSyncMarkup = function(d) {
     const clear = setupClears.get(d.id);
     if (!clear) return syncMarkupBeforeSetup(d);
-    const mark = (kind, text, title) => '<span class="hc-status hc-setup-' + kind + '" title="' + esc(title) + '">' + esc(text) + '</span>';
+    const mark = (kind, text, title) => '<span class="hc-status hc-setup-' + kind + '" data-hubble-tip="' + esc(title) + '">' + esc(text) + '</span>';
     if (clear.phase === 'cameras') return mark('running', 'Clearing…', 'Deleting its cameras');
     if (clear.phase === 'network') {
       const progress = networkClears[d.id];
@@ -205,17 +223,7 @@
     const button = event.target.closest('button');
     if (!button) return;
     const data = button.dataset;
-    if (data.action === 'setup-mode') {
-      const on = data.mode === 'on';
-      if (on === setupMode) return;
-      setupMode = on;
-      syncSetupMode();
-      // Not here yet on the New device row, and what Source type does, follow the mode.
-      renderLans();
-      renderCameras();
-      toast(on ? 'Prep mode on · RCPs and Gateways you add are cleared' : 'Prep mode off');
-    }
-    else if (data.action === 'review-setup-clear') reviewSetupClear();
+    if (data.action === 'review-setup-clear') reviewSetupClear();
     else if (data.action === 'confirm-setup-clear') confirmSetupClear();
   });
   root.addEventListener('change', event => {
