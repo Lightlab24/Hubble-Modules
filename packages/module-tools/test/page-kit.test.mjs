@@ -386,6 +386,24 @@ test("each group's checks are read from its manifest and find the mistake they n
     "kit-own-progress": ["ui/index.html", `<div role="progressbar"></div>`],
     "kit-table-not-table": ["ui/index.html", `<div data-hubble-table></div>`],
     "kit-progress-not-progress": ["ui/index.html", `<div data-hubble-progress></div>`],
+    "kit-registers-hubble-name": [
+      "src/frontend.css",
+      `@property --hubble-sheet-text-size { syntax: "<length>"; inherits: true; initial-value: 12px; }`,
+    ],
+    "kit-sheet-text-size": ["src/frontend.css", `[data-hubble-sheet] td {\n  font-size: 14px;\n}`],
+    "kit-sheet-scaled": ["src/frontend.css", `.sheet-scale { zoom: 1.2; }`],
+    "kit-sheet-scaled-code": ["src/sheet.ts", `wrapper.style.zoom = String(size / 13);`],
+    "kit-sheet-fixed-text": ["src/frontend.css", `.note { font-size: var(--hubble-sheet-cell-text-size); }`],
+    "kit-sheet-tools-frame": ["src/frontend.css", `.hubble-spreadsheet-workbook-tools { border: 0; }`],
+    "kit-sheet-editor-class": [
+      "src/sheet.ts",
+      `const typing = document.activeElement?.classList.contains("hubble-spreadsheet-cell-editor");`,
+    ],
+    "kit-sheet-synthetic-key": [
+      "src/sheet.ts",
+      `table.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));`,
+    ],
+    "kit-toast-placement": ["src/frontend.css", `.hubble-toasts { bottom: 60px; }`],
   };
   assert.deepEqual(
     PAGE_KIT_GROUP_CHECKS.map((item) => item.code).sort(),
@@ -411,6 +429,32 @@ test("each group's checks are read from its manifest and find the mistake they n
       assert.deepEqual(codes(older, "error"), [], item.code);
     }
   }
+});
+
+test("the sheet's text size is Hubble's to write, and a bar the toasts stay above is the page's to mark", async () => {
+  const findings = await check({
+    ...KIT_PAGE(`<footer data-hubble-toast-above>Take</footer>`),
+    "src/sheet.ts": [
+      `controls.setTextSize(14);`,
+      `const row = controls.metrics().rowHeight;`,
+      `cell.style.height = "var(--hubble-sheet-row-height)";`,
+      `table.style.setProperty("--hubble-sheet-text-size", "14px");`,
+      `CSS.registerProperty({ name: SHEET_PROPERTIES.textSize, syntax: "<length>", inherits: true });`,
+    ].join("\n"),
+    // One finding a check and file, so the contract's name is written in a file of its own.
+    "src/size.ts": `table.style.setProperty(SHEET_PROPERTIES.textSize, "14px");`,
+  });
+  assert.deepEqual(
+    findings
+      .filter((item) => item.file.startsWith("src/s"))
+      .map((item) => [item.file, item.code, item.line]),
+    [
+      ["src/sheet.ts", "kit-sets-hubble-name", 4],
+      ["src/sheet.ts", "kit-registers-hubble-name", 5],
+      ["src/size.ts", "kit-sets-hubble-name", 1],
+    ],
+  );
+  assert.deepEqual(codes(findings).filter((code) => code.includes("toast")), []);
 });
 
 test("a group's check reads a tag across lines, skips comments, and finds a sheet marked in another file", async () => {
