@@ -41,12 +41,22 @@ it.each([
     );
     expect(
       moduleCompatibility(manifest, {
-        version: "2.0.18",
+        version: "2.4.0-beta.14",
         apiVersions: [1],
         features,
       }),
     ).toBeNull();
+    // The pages are built from Hubble's page kit, with no copy for a Hubble without it: an
+    // older Hubble is refused, even one that reports every feature.
+    expect(
+      moduleCompatibility(manifest, {
+        version: "2.4.0-beta.13",
+        apiVersions: [1],
+        features,
+      }),
+    ).toBe("Requires Hubble 2.4.0-beta.14 or later");
     for (const feature of [
+      "module-page-kit-v1",
       "module-matrix-field-presentation-v1",
       "module-matrix-quiet-incomplete-v1",
       "module-spreadsheet-controls-v1",
@@ -54,7 +64,7 @@ it.each([
     ])
       expect(
         moduleCompatibility(manifest, {
-          version: "2.0.18",
+          version: "2.4.0-beta.14",
           apiVersions: [1],
           features: features.filter((item) => item !== feature),
         }),
@@ -96,7 +106,7 @@ it.each([
     ]);
     expect(
       moduleCompatibility(manifest, {
-        version: "2.0.18",
+        version: "2.4.0-beta.14",
         apiVersions: [1],
         features: features.filter(
           (item) => item !== "module-settings-pages-v1",
@@ -136,10 +146,10 @@ it.each([
     expect(routing?.icon).toBe(icon);
     expect(features.includes("module-page-icons-v1")).toBe(!!icon);
     if (icon)
-      // Hubble 2.1.0 and older lack the feature, so they keep the previous release.
+      // A Hubble without the feature keeps the previous release.
       expect(
         moduleCompatibility(manifest, {
-          version: "2.1.0",
+          version: "2.4.0-beta.14",
           apiVersions: [1],
           features: features.filter((item) => item !== "module-page-icons-v1"),
         }),
