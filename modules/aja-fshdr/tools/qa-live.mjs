@@ -23,8 +23,8 @@ const tab = name => f.getByRole('tab', { name });
 const number = (row, column) => cell(row, column).locator('.hubble-slider-value');
 const reading = async (row, column) => Number((await number(row, column).textContent()).replace(/\s*%$/, ''));
 const staged = async (row, column) => { const { document } = await state(), [unitId, channel] = row.split('#'), found = document.units.find(item => item.id === unitId); return (channel === undefined ? found.values : found.channels?.[channel] ?? {})[column] ?? ''; };
-async function type(row, column, value) { await cell(row, column).scrollIntoViewIfNeeded(); const shown = cell(row, column).locator('.hubble-slider-value'); await ((await shown.count()) ? shown : cell(row, column)).dblclick(); const input = cell(row, column).locator('input.cell-input'); await expect(input).toBeVisible(); await input.fill(value); await input.press('Enter'); }
-async function show(label) { await f.locator('.toolbar [data-for]:not([hidden]) button[aria-label="Choose visible columns"]').click(); const search = f.getByRole('searchbox', { name: 'Search columns' }); await search.fill(label); const item = f.getByRole('menuitemcheckbox', { name: label, exact: true }); if (await item.getAttribute('aria-checked') !== 'true') await item.click(); await search.press('Escape'); }
+async function type(row, column, value) { await cell(row, column).scrollIntoViewIfNeeded(); const shown = cell(row, column).locator('.hubble-slider-value'); await ((await shown.count()) ? shown : cell(row, column)).dblclick(); const input = f.locator('input.hubble-spreadsheet-cell-editor:focus'); await expect(input).toBeVisible(); await input.fill(value); await input.press('Enter'); }
+async function show(label) { await f.locator('#toolbar [data-for]:not([hidden]) button[aria-label="Choose visible columns"]').click(); const search = f.getByRole('searchbox', { name: 'Search columns' }); await search.fill(label); const item = f.getByRole('menuitemcheckbox', { name: label, exact: true }); if (await item.getAttribute('aria-checked') !== 'true') await item.click(); await search.press('Escape'); }
 const shot = async name => { if (shots) await page.screenshot({ path: shots + '/' + name + '.png' }); };
 /** Clicks a cell's edge, outside its slider, so it becomes the active cell. */
 async function selectCell(row, column) { await cell(row, column).scrollIntoViewIfNeeded(); const box = await cell(row, column).boundingBox(); await page.mouse.click(box.x + 3, box.y + 3); await expect(cell(row, column)).toHaveAttribute('data-hubble-spreadsheet-active', 'true'); }
@@ -51,13 +51,13 @@ try {
   await f.locator('#master-all').click();
   await expect(f.locator('#master-summary')).toHaveText('Editing 40 of 40 channels');
   await type('master', 'Vid#CustomSize', '130');
-  await expect(f.locator('#send-all-bar-count')).toHaveText('40');
+  await expect(f.locator('#send-all-bar')).toHaveAttribute('data-hubble-count', '40');
   const started = Date.now();
   await f.locator('#send-all-bar').click();
   await expect(f.locator('#pending-status')).toHaveText('Nothing waiting to send', { timeout: 30000 });
   const tookMs = Date.now() - started;
   assert.deepEqual([...new Set(await everySim('eParamID_Vid#CustomSize'))], ['1300']);
-  await expect(f.locator('.hubble-toast[data-kind=failure]')).toHaveCount(0);
+  await expect(f.locator('[data-hubble-toast=card][data-tone=failure]')).toHaveCount(0);
   check('Send all to 40 channels on ten units writes every one, with no request refused (' + tookMs + ' ms)');
 
   // Auto send: a drag sends as it moves, before the pointer lets go. The release lands too, and nothing stays staged.
@@ -143,7 +143,7 @@ try {
   assert.equal(await staged(unit(2) + '#4', 'Vid#CustomSize'), '', 'the first + press only selected the cell');
   await slowDrag(other, 'Vid#CustomSize', 0.5, 0.9, async () => 0);
   assert.notEqual(await reading(other, 'Vid#CustomSize'), otherWas, 'once active, the slider moves');
-  await f.locator('#pending-toggle').click(); await f.locator('#cancel-all').click(); await f.locator('#pending-close').click();
+  await f.locator('#pending-toggle').click(); await f.locator('#cancel-all').click(); await f.locator('#pending-toggle').click();
   await expect(f.locator('#pending-status')).toHaveText('Nothing waiting to send');
   check('a slider or its − / + on a cell that isn\u2019t active only selects the cell; once active it moves');
 

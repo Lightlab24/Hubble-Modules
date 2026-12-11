@@ -18,10 +18,11 @@ const f = page.frameLocator('iframe');
 const cell = (row, column) => f.locator(`.sheet-scroll:not([hidden]) td[data-hubble-row="${row}"][data-hubble-column="${column}"]`);
 const tab = name => f.getByRole('tab', { name });
 const staged = async (row, column) => { const { document } = await state(), [unitId, channel] = row.split('#'), found = document.units.find(item => item.id === unitId); return (channel === undefined ? found.values : found.channels?.[channel] ?? {})[column] ?? ''; };
-// On a slider cell the number is what opens for typing; a double press on the track only moves the slider.
-async function type(row, column, value) { await cell(row, column).scrollIntoViewIfNeeded(); const number = cell(row, column).locator('.hubble-slider-value'); await ((await number.count()) ? number : cell(row, column)).dblclick(); const input = cell(row, column).locator('input.cell-input'); await expect(input).toBeVisible(); await input.fill(value); await input.press('Enter'); }
+// On a slider cell the number is what opens for typing; a double press on the track only moves the slider. Hubble's
+// cell editor is one input per sheet at the page level, and the open one has the focus.
+async function type(row, column, value) { await cell(row, column).scrollIntoViewIfNeeded(); const number = cell(row, column).locator('.hubble-slider-value'); await ((await number.count()) ? number : cell(row, column)).dblclick(); const input = f.locator('input.hubble-spreadsheet-cell-editor:focus'); await expect(input).toBeVisible(); await input.fill(value); await input.press('Enter'); }
 async function choose(row, column, label) { await cell(row, column).scrollIntoViewIfNeeded(); await cell(row, column).click(); await page.keyboard.press('Enter'); await f.getByRole('option', { name: label, exact: true }).click(); }
-async function show(label) { await f.locator('.toolbar [data-for]:not([hidden]) button[aria-label="Choose visible columns"]').click(); const search = f.getByRole('searchbox', { name: 'Search columns' }); await search.fill(label); await f.getByRole('menuitemcheckbox', { name: label, exact: true }).click(); await search.press('Escape'); }
+async function show(label) { await f.locator('#toolbar [data-for]:not([hidden]) button[aria-label="Choose visible columns"]').click(); const search = f.getByRole('searchbox', { name: 'Search columns' }); await search.fill(label); await f.getByRole('menuitemcheckbox', { name: label, exact: true }).click(); await search.press('Escape'); }
 const sendAll = async () => { await expect(f.locator('#send-all-bar')).toBeEnabled(); await f.locator('#send-all-bar').click(); await expect(f.locator('#pending-status')).toHaveText('Nothing waiting to send', { timeout: 15000 }); };
 const number = (row, column) => cell(row, column).locator('.hubble-slider-value');
 const reading = async (row, column) => Number((await number(row, column).textContent()).replace(/\s*%$/, ''));
@@ -46,7 +47,7 @@ try {
   // An input label is staged, then sent, then confirmed by the unit.
   await type(unit(0), 'ChannelName1', 'CAM 13');
   await expect(cell(unit(0), 'ChannelName1')).toHaveAttribute('data-pending', 'true');
-  await expect(f.locator('#send-all-bar-count')).toHaveText('1');
+  await expect(f.locator('#send-all-bar')).toHaveAttribute('data-hubble-count', '1');
   assert.equal(await sim(0, 'eParamID_Vid1_ChannelName'), 'Video 1');
   check('a typed input label is staged in amber and nothing reaches the unit');
   await sendAll();
@@ -74,7 +75,7 @@ try {
   await expect.poll(async () => (await state()).held).toBe(true);
   await post('/fixture/release', { reject: true });
   await expect(cell(unit(0), 'ChannelName4')).toHaveAttribute('aria-invalid', 'true');
-  await expect(f.locator('.hubble-toast[data-kind=failure]')).toBeVisible();
+  await expect(f.locator('[data-hubble-toast=card][data-tone=failure]')).toBeVisible();
   assert.equal(await staged(unit(0), 'ChannelName4'), '');
   assert.equal(await staged(unit(0), 'ChannelName2'), 'CAM 14');
   await cell(unit(0), 'ChannelName4').click(); await page.keyboard.press('ControlOrMeta+z');
@@ -106,13 +107,13 @@ try {
   await choose(unit(0) + '#1', 'Vid#ColorHDRTransform', 'BBC HLG LUT');
   await expect(cell(unit(0) + '#1', 'Vid#ColorHDRTransform')).toHaveAttribute('data-pending', 'true');
   await f.locator('#pending-toggle').click();
-  await expect(f.locator('.pending-camera strong')).toHaveText('Truck A · CAM 13');
-  await expect(f.locator('.pending-item .change')).toHaveText('Dynamic LUT → BBC HLG LUT');
+  await expect(f.locator('[data-hubble-list-heading] .pending-name')).toHaveText(/^Truck A · CAM 13 · /);
+  await expect(f.locator('[data-hubble-list-row] [data-hubble-list-label]')).toHaveText(/: Dynamic LUT → BBC HLG LUT$/);
   await shot('sheet-pending');
-  await f.locator('.pending-item button', { hasText: 'Discard' }).click();
+  await f.locator('[data-hubble-list-row] button', { hasText: 'Discard' }).click();
   await expect(cell(unit(0) + '#1', 'Vid#ColorHDRTransform')).toHaveText('Dynamic LUT');
   assert.equal(await sim(0, 'eParamID_Vid1ColorHDRTransform'), '3');
-  await f.locator('#pending-close').click();
+  await f.locator('#pending-toggle').click();
   check('a dropdown change is listed in Pending sends by FS-HDR name and input label, and Cancel takes it back');
 
   // Auto send: the committed edit goes by itself.
@@ -218,7 +219,7 @@ try {
   await choose('master', 'Vid#ColorHDRTransform', 'Colorfront Engine-TV');
   for (const row of [unit(0) + '#3', unit(0) + '#4', unit(1) + '#1', unit(2) + '#0']) { await expect(cell(row, 'Vid#ColorHDRTransform')).toHaveText('Colorfront Engine-TV'); await expect(cell(row, 'Vid#ColorHDRTransform')).toHaveAttribute('data-pending', 'true'); }
   await expect(cell(unit(0) + '#1', 'Vid#ColorHDRTransform')).toHaveText('Dynamic LUT');
-  await expect(f.locator('#send-all-bar-count')).toHaveText('4');
+  await expect(f.locator('#send-all-bar')).toHaveAttribute('data-hubble-count', '4');
   assert.equal(await sim(1, 'eParamID_Vid1ColorHDRTransform'), '3');
   await shot('master-staged');
   await sendAll();
@@ -248,7 +249,7 @@ try {
   assert.ok(across > 0, 'the drag moved H Pos right: ' + across);
   assert.equal(await staged(unit(0) + '#1', 'Vid#CustomHPosition'), across.toFixed(1));
   await shot('sheet-columns');
-  await f.locator('#pending-toggle').click(); await f.locator('.pending-item button', { hasText: 'Discard' }).click(); await f.locator('#pending-close').click();
+  await f.locator('#pending-toggle').click(); await f.locator('[data-hubble-list-row] button', { hasText: 'Discard' }).click(); await f.locator('#pending-toggle').click();
   await expect(number('Vid#CustomHPosition', unit(0) + '#1')).toHaveText('25.0 %');
   check('with channels in columns the slider drags and stages the same way');
   await f.locator('#sheet-layout [role=radio]', { hasText: 'In rows' }).click();
@@ -304,11 +305,11 @@ try {
   await expect(number(added + '#1', 'Vid#CustomSize')).toHaveText('110.0 %');
   await choose(added + '#1', 'Vid#CustomSizePos', 'On');
   await f.locator('#pending-toggle').click();
-  await expect(f.locator('.pending-item[data-row-id="' + added + '#1"][data-setting-id="Vid#ColorHDRTransform"] .status')).toHaveText('Sends after FS-HDR 4 connects');
+  await expect(f.locator('[data-hubble-list-row][data-row-id="' + added + '#1"][data-setting-id="Vid#ColorHDRTransform"] [data-hubble-list-note]')).toHaveText('Sends after FS-HDR 4 connects');
   await expect(f.locator('#pending-summary')).toContainText('4 presets wait for an FS-HDR to connect');
   await expect(f.locator('#send-all-bar')).toBeDisabled();
   await shot('presets-waiting');
-  await f.locator('#pending-close').click();
+  await f.locator('#pending-toggle').click();
   check('a unit that is not connected takes presets in Setup and on its sheet rows, its rows follow the mode it is planned in, and Pending sends holds them');
   // When it connects, the presets stay staged and go with Send all, Custom Size included.
   await tab(/Setup/).click();
