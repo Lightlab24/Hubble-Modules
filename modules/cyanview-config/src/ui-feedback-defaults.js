@@ -2,8 +2,8 @@
   // A Feedback section at the end of Defaults (asked for Nov 29, 2026): named looks for Cyanview keys,
   // as many per action as the operator likes. Hubble keeps them with the workspace, because keys use
   // them from the Button Matrix as =Studio and follow them, so this page reads and changes them through
-  // Hubble (module-feedback-defaults-v1) rather than saving them in the plan. On a Hubble without that
-  // feature the section isn't shown. A default's looks are changed in Hubble's own feedback editor.
+  // Hubble (module-feedback-defaults-v1) rather than saving them in the plan. The page requires
+  // that feature. A default's looks are changed in Hubble's own feedback editor.
   let feedbackDefaults = null, feedbackAdding = null;
   const feedbackOwn = moduleLabel => esc(moduleLabel) + '’s own';
   const feedbackInk = hex => {

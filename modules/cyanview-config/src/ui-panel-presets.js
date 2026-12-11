@@ -38,7 +38,7 @@
     remember();
   }
   function paintPresetButton() {
-    setAttr(panelSection?.querySelector('[data-action="panel-presets"]'), 'data-hubble-count', presetList().length);
+    setAttr(panelSection?.querySelector('[data-action="panel-presets"]'), 'data-hubble-count', presetList().length || null);
   }
 
   /**

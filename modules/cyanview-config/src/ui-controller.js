@@ -662,8 +662,10 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (!card || !head) return;
     const title = head.querySelector('h3').textContent.trim(), note = head.querySelector('p');
     // The head's close button names what cancelling does. Hubble's Cancel and Escape then press it.
-    const cancelAction = head.querySelector('button[data-action]')?.dataset.action ?? 'close-modal';
-    const cancelProxy = cancelAction === 'close-modal' ? null : head.querySelector('button[data-action]');
+    // Without a close button in the head, the foot's own cancel command (data-action="cancel-…") is the one.
+    const cancelButton = head.querySelector('button[data-action]') ?? foot?.querySelector('button[data-action^="cancel"]');
+    const cancelAction = cancelButton?.dataset.action ?? 'close-modal';
+    const cancelProxy = cancelAction === 'close-modal' ? null : cancelButton;
     if (note?.textContent.trim()) { note.setAttribute('data-hubble-dialog-text', ''); card.prepend(note); }
     head.hidden = true;
     if (foot) foot.hidden = true;
@@ -682,7 +684,15 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
         // The page's handler closes the dialog itself when the command goes ahead, and leaves it open when it doesn't.
         onPress: () => { button.click(); return false; },
       })),
-      onClose: () => { if (pageDialog !== entry) return; if (cancelProxy) cancelProxy.click(); closePageDialog(); },
+      // Cancel and Escape press the page's own cancel command, with the dialog's body back in the page so the page's
+      // click handler hears it. That command may open the next dialog itself; otherwise the body is emptied.
+      onClose: () => {
+        if (pageDialog !== entry) return;
+        endPageDialog();
+        modalHome.append(modalLayer);
+        if (cancelProxy?.isConnected) cancelProxy.click();
+        if (!pageDialog) { modalLayer.hidden = true; modalLayer.replaceChildren(); }
+      },
       onError: error => console.error(error),
     });
     // A command's words or whether it can be pressed change as the body is filled in.
@@ -1810,10 +1820,14 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       state.overrides = Object.fromEntries(Object.entries(value.overrides || {}).filter(([source,address]) => device(source) && typeof address === 'string' && ipv4(address)));
     }
   }
+  // Each button keeps its place across a redraw by a key of its own: the panel's controller, the command and the row.
+  let remiDrawing = '';
   function remiButton(name,label,disabled=false,extra='') {
-    return '<button data-hubble-button="quiet" data-hubble-key="button:'+name+'" type="button" class="hc-button" data-remi-action="'+name+'"'+(disabled?' disabled':'')+extra+'>'+label+'</button>';
+    const row = /data-key="([^"]*)"/.exec(extra)?.[1];
+    return '<button data-hubble-button="quiet" data-hubble-key="remi:'+esc(remiDrawing)+':'+name+(row?':'+row:'')+'" type="button" class="hc-button" data-remi-action="'+name+'"'+(disabled?' disabled':'')+extra+'>'+label+'</button>';
   }
   function remiDraw(id, panel) {
+    remiDrawing = id;
     if (!panel) return;
     const state = remiPanelState(id), source = device(state.source), data = state.data;
     state.settings = panel.querySelector('details')?.open ?? state.settings;
@@ -1975,7 +1989,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
         group.querySelector('[data-controller-pending]').textContent = state.retry?'REMI refresh not sent':state.busy?'Sending REMI changes':pending+' not sent';
         const send = group.querySelector('[data-action="send-controller"]');
         send.disabled = !pending || state.busy || cameras.some(row => row.device===id&&row.jobs);
-        send.querySelector('span').textContent = pending;
+        setAttr(send, 'data-hubble-count', pending);
       }
     }
     if (total) {
@@ -5459,6 +5473,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     renderLans();
     renderCameras();
     toast(on ? 'Prep mode on · RCPs and Gateways you add are cleared' : 'Prep mode off');
+    // Turning Prep mode on shows its choices at once, as before; the chevron beside the switch closes and opens them.
+    if (on && setupChoicesPopover && !setupChoicesPopover.isOpen()) setupChoicesPopover.open();
   }
   function initializeSetupMode() {
     $('send-mode-control').insertAdjacentHTML('beforebegin', '<div class="hc-send-control hc-setup-mode-control" data-hubble-group><span class="cv-control-slot" data-slot="prep-mode"></span>' +
@@ -7947,8 +7963,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // Button Matrix, and Delete, paste and the fill handles work on a selection. Hubble keeps undo and
   // redo for it (module-spreadsheet-history-v1): Command+Z and Shift+Command+Z step back and forward
   // through cell edits and removed devices. An address change still waits under Not sent, or goes
-  // at once in Auto send, whether it was typed or undone. On a Hubble without grid undo the sheet
-  // works the same, without undo.
+  // at once in Auto send, whether it was typed or undone.
   let deviceGrid = null, deviceGridReady = null, replayingDeviceStep = false;
   // Hubble draws each cell's state (module-spreadsheet-cell-states-v1): what a device reports is read-only, Status is a
   // dot and a word, a change the device does not have yet carries Not sent (Waiting while the device is offline), an
@@ -8819,11 +8834,10 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   const initializeDeviceWorkflowBeforeZoom = initializeDeviceWorkflow;
   initializeDeviceWorkflow = function(...args) {
     const result = initializeDeviceWorkflowBeforeZoom(...args);
-    // The zoom takes the place of the approved Columns button. That button listed the columns of the earlier LAN table,
-    // and the Devices sheet has lanes with a collapse box each instead, so it opened an empty box.
-    const columnsButton = root.querySelector('#hc-devices [data-action="lan-columns"]');
-    columnsButton?.insertAdjacentHTML('beforebegin', sheetZoomControl('devices'));
-    columnsButton?.remove();
+    // The Devices sheet's zoom ends the strip's view tools, as on the camera sheets. (It took the place of a Columns
+    // button that listed the columns of the earlier LAN table, which the lanes' collapse boxes replaced.)
+    const viewTools = root.querySelector('#hc-devices [data-role="devices-view-tools"]');
+    if (viewTools && !viewTools.querySelector('[data-sheet-zoom]')) viewTools.insertAdjacentHTML('beforeend', '<span data-hubble-divider></span>' + sheetZoomControl('devices'));
     return result;
   };
 
@@ -8843,7 +8857,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // Devices sheet (Nov 27, 2026): a click selects, typing or F2 edits, Enter moves down, and Delete,
   // paste and the fill handles work on a selection. Hubble keeps undo for each table, and adding or
   // removing a camera model is a step too. The boxes outside the tables stay boxes, each with its own
-  // text undo while typed in. On a Hubble without grid undo the tables work the same, without undo.
+  // text undo while typed in.
   const defaultsGrids = [];
   // A camera model row has no ID of its own, and its place changes as rows are removed.
   const cameraTypeIds = new Map();
@@ -9032,8 +9046,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // A Feedback section at the end of Defaults (asked for Nov 29, 2026): named looks for Cyanview keys,
   // as many per action as the operator likes. Hubble keeps them with the workspace, because keys use
   // them from the Button Matrix as =Studio and follow them, so this page reads and changes them through
-  // Hubble (module-feedback-defaults-v1) rather than saving them in the plan. On a Hubble without that
-  // feature the section isn't shown. A default's looks are changed in Hubble's own feedback editor.
+  // Hubble (module-feedback-defaults-v1) rather than saving them in the plan. The page requires
+  // that feature. A default's looks are changed in Hubble's own feedback editor.
   let feedbackDefaults = null, feedbackAdding = null;
   const feedbackOwn = moduleLabel => esc(moduleLabel) + '’s own';
   const feedbackInk = hex => {
@@ -10951,7 +10965,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     remember();
   }
   function paintPresetButton() {
-    setAttr(panelSection?.querySelector('[data-action="panel-presets"]'), 'data-hubble-count', presetList().length);
+    setAttr(panelSection?.querySelector('[data-action="panel-presets"]'), 'data-hubble-count', presetList().length || null);
   }
 
   /**

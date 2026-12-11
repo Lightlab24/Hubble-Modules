@@ -35,6 +35,8 @@
     renderLans();
     renderCameras();
     toast(on ? 'Prep mode on · RCPs and Gateways you add are cleared' : 'Prep mode off');
+    // Turning Prep mode on shows its choices at once, as before; the chevron beside the switch closes and opens them.
+    if (on && setupChoicesPopover && !setupChoicesPopover.isOpen()) setupChoicesPopover.open();
   }
   function initializeSetupMode() {
     $('send-mode-control').insertAdjacentHTML('beforebegin', '<div class="hc-send-control hc-setup-mode-control" data-hubble-group><span class="cv-control-slot" data-slot="prep-mode"></span>' +

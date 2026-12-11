@@ -3,7 +3,7 @@
   // Devices sheet (Nov 27, 2026): a click selects, typing or F2 edits, Enter moves down, and Delete,
   // paste and the fill handles work on a selection. Hubble keeps undo for each table, and adding or
   // removing a camera model is a step too. The boxes outside the tables stay boxes, each with its own
-  // text undo while typed in. On a Hubble without grid undo the tables work the same, without undo.
+  // text undo while typed in.
   const defaultsGrids = [];
   // A camera model row has no ID of its own, and its place changes as rows are removed.
   const cameraTypeIds = new Map();

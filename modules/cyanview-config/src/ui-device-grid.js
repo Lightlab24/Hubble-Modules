@@ -4,8 +4,7 @@
   // Button Matrix, and Delete, paste and the fill handles work on a selection. Hubble keeps undo and
   // redo for it (module-spreadsheet-history-v1): Command+Z and Shift+Command+Z step back and forward
   // through cell edits and removed devices. An address change still waits under Not sent, or goes
-  // at once in Auto send, whether it was typed or undone. On a Hubble without grid undo the sheet
-  // works the same, without undo.
+  // at once in Auto send, whether it was typed or undone.
   let deviceGrid = null, deviceGridReady = null, replayingDeviceStep = false;
   // Hubble draws each cell's state (module-spreadsheet-cell-states-v1): what a device reports is read-only, Status is a
   // dot and a word, a change the device does not have yet carries Not sent (Waiting while the device is offline), an

@@ -99,11 +99,10 @@
   const initializeDeviceWorkflowBeforeZoom = initializeDeviceWorkflow;
   initializeDeviceWorkflow = function(...args) {
     const result = initializeDeviceWorkflowBeforeZoom(...args);
-    // The zoom takes the place of the approved Columns button. That button listed the columns of the earlier LAN table,
-    // and the Devices sheet has lanes with a collapse box each instead, so it opened an empty box.
-    const columnsButton = root.querySelector('#hc-devices [data-action="lan-columns"]');
-    columnsButton?.insertAdjacentHTML('beforebegin', sheetZoomControl('devices'));
-    columnsButton?.remove();
+    // The Devices sheet's zoom ends the strip's view tools, as on the camera sheets. (It took the place of a Columns
+    // button that listed the columns of the earlier LAN table, which the lanes' collapse boxes replaced.)
+    const viewTools = root.querySelector('#hc-devices [data-role="devices-view-tools"]');
+    if (viewTools && !viewTools.querySelector('[data-sheet-zoom]')) viewTools.insertAdjacentHTML('beforeend', '<span data-hubble-divider></span>' + sheetZoomControl('devices'));
     return result;
   };
 

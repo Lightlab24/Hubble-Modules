@@ -26,10 +26,14 @@
       state.overrides = Object.fromEntries(Object.entries(value.overrides || {}).filter(([source,address]) => device(source) && typeof address === 'string' && ipv4(address)));
     }
   }
+  // Each button keeps its place across a redraw by a key of its own: the panel's controller, the command and the row.
+  let remiDrawing = '';
   function remiButton(name,label,disabled=false,extra='') {
-    return '<button data-hubble-button="quiet" data-hubble-key="button:'+name+'" type="button" class="hc-button" data-remi-action="'+name+'"'+(disabled?' disabled':'')+extra+'>'+label+'</button>';
+    const row = /data-key="([^"]*)"/.exec(extra)?.[1];
+    return '<button data-hubble-button="quiet" data-hubble-key="remi:'+esc(remiDrawing)+':'+name+(row?':'+row:'')+'" type="button" class="hc-button" data-remi-action="'+name+'"'+(disabled?' disabled':'')+extra+'>'+label+'</button>';
   }
   function remiDraw(id, panel) {
+    remiDrawing = id;
     if (!panel) return;
     const state = remiPanelState(id), source = device(state.source), data = state.data;
     state.settings = panel.querySelector('details')?.open ?? state.settings;
@@ -191,7 +195,7 @@
         group.querySelector('[data-controller-pending]').textContent = state.retry?'REMI refresh not sent':state.busy?'Sending REMI changes':pending+' not sent';
         const send = group.querySelector('[data-action="send-controller"]');
         send.disabled = !pending || state.busy || cameras.some(row => row.device===id&&row.jobs);
-        send.querySelector('span').textContent = pending;
+        setAttr(send, 'data-hubble-count', pending);
       }
     }
     if (total) {

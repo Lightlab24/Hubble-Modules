@@ -158,10 +158,11 @@
 /* A controller's own web page, one click from its address. A shown address is the link; a typed one gets a button beside it. */
 
 #cyanview-design .hc-grid[data-device-sheet] td:has(> .hc-ip-open) { position: relative; }
-#cyanview-design .hc-grid[data-device-sheet] .hc-ip-open { position: absolute; top: 50%; right: 4px; translate: 0 -50%; display: none; place-items: center; min-height: 0; width: 24px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: var(--hubble-raised); color: var(--hubble-text-secondary); cursor: pointer; }
-#cyanview-design .hc-grid[data-device-sheet] td:is(:hover, :focus-within, [data-hubble-spreadsheet-active='true']) > .hc-ip-open { display: inline-grid; }
+/* The open-in-browser button is Hubble's quiet button; the page places it at the cell's end and shows it only with
+   the pointer or the keyboard in the cell (display is Hubble's, so the page uses visibility). */
+#cyanview-design .hc-grid[data-device-sheet] .hc-ip-open { position: absolute; top: 50%; right: 4px; translate: 0 -50%; visibility: hidden; }
+#cyanview-design .hc-grid[data-device-sheet] td:is(:hover, :focus-within, [data-hubble-spreadsheet-active='true']) > .hc-ip-open { visibility: visible; }
 #cyanview-design .hc-grid[data-device-sheet] td:has(> .hc-device-waiting) > .hc-ip-open { right: 82px; }
-#cyanview-design .hc-grid[data-device-sheet] .hc-ip-open:is(:hover, :focus-visible) { color: var(--hubble-focus); }
 #cyanview-design .hc-grid[data-device-sheet] .hc-ip-open .hc-icon { width: 14px; height: 14px; }
 /* Only where the page draws the button itself. One Hubble draws (data-hubble-button) keeps Hubble's pill. */
 
@@ -205,7 +206,7 @@
 
 #cyanview-design .hc-grid[data-device-sheet] td[data-device-column="cameras"] { white-space: nowrap; }
 #cyanview-design .hc-device-camera-count { display: inline-block; min-width: 22px; }
-#cyanview-design .hc-clear-cameras { margin-left: 4px; padding: 2px 6px; color: var(--hubble-failure); font-size: 11px; }
+#cyanview-design .hc-clear-cameras { margin-left: 4px; }
 #cyanview-design .hc-clear-cameras .hc-icon { width: 13px; height: 13px; }
 /* Camera Enabled: Cyanview's own Enabled as an On/Off switch, a refresh beside it, and what is happening. */
 #cyanview-design .hc-grid[data-camera-device] .hc-camera-enabled { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; vertical-align: middle; }
@@ -286,7 +287,7 @@
 /* Hover text that shows at once, where the browser's own title text is too slow. It floats and moves nothing. */
 /* Devices: a section per kind, each with its own numbers (0.1.105). */
 #cyanview-design .hc-grid[data-device-sheet] tr.hc-device-section td { height: 28px; padding: 0 10px; background: var(--hubble-bar); color: var(--hubble-text-secondary); font-size: 11px; white-space: nowrap; }
-#cyanview-design .hc-grid[data-device-sheet] .hc-device-section-link { margin-left: 12px; font-size: 11px; }
+#cyanview-design .hc-grid[data-device-sheet] .hc-device-section-link { margin-left: 12px; }
 /* Defaults (0.1.105). */
 #cyanview-design #hc-defaults { overflow: auto; }
 #cyanview-design .hc-defaults { padding: 2px 2px 8px; }
@@ -371,8 +372,7 @@
    and so are the cells that hold only a tick box or a button. */
 
 /* The link to a controller's own web page, beside a RIO or RCP on Camera Configuration and the REMI Matrix. */
-#cyanview-design .hc-grid[data-camera-device] .hc-controller-open { display: inline-grid; place-items: center; min-height: 0; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--hubble-text-secondary); cursor: pointer; pointer-events: auto; }
-#cyanview-design .hc-grid[data-camera-device] .hc-controller-open:is(:hover, :focus-visible) { background: var(--hubble-selected); color: var(--hubble-focus); }
+#cyanview-design .hc-grid[data-camera-device] .hc-controller-open { pointer-events: auto; }
 #cyanview-design .hc-grid[data-camera-device] .hc-controller-open .hc-icon { width: 13px; height: 13px; }
 #cyanview-design .hc-grid[data-camera-device] td > .hc-controller-open { position: absolute; top: 50%; right: 4px; translate: 0 -50%; }
 #cyanview-design .hc-grid[data-camera-device] td:has(> .hc-controller-open) > :is(.hc-choice-cell, .hc-route-text) { box-sizing: border-box; padding-right: 26px; }

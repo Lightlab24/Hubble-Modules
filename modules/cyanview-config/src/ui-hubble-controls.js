@@ -94,8 +94,10 @@
     if (!card || !head) return;
     const title = head.querySelector('h3').textContent.trim(), note = head.querySelector('p');
     // The head's close button names what cancelling does. Hubble's Cancel and Escape then press it.
-    const cancelAction = head.querySelector('button[data-action]')?.dataset.action ?? 'close-modal';
-    const cancelProxy = cancelAction === 'close-modal' ? null : head.querySelector('button[data-action]');
+    // Without a close button in the head, the foot's own cancel command (data-action="cancel-…") is the one.
+    const cancelButton = head.querySelector('button[data-action]') ?? foot?.querySelector('button[data-action^="cancel"]');
+    const cancelAction = cancelButton?.dataset.action ?? 'close-modal';
+    const cancelProxy = cancelAction === 'close-modal' ? null : cancelButton;
     if (note?.textContent.trim()) { note.setAttribute('data-hubble-dialog-text', ''); card.prepend(note); }
     head.hidden = true;
     if (foot) foot.hidden = true;
@@ -114,7 +116,15 @@
         // The page's handler closes the dialog itself when the command goes ahead, and leaves it open when it doesn't.
         onPress: () => { button.click(); return false; },
       })),
-      onClose: () => { if (pageDialog !== entry) return; if (cancelProxy) cancelProxy.click(); closePageDialog(); },
+      // Cancel and Escape press the page's own cancel command, with the dialog's body back in the page so the page's
+      // click handler hears it. That command may open the next dialog itself; otherwise the body is emptied.
+      onClose: () => {
+        if (pageDialog !== entry) return;
+        endPageDialog();
+        modalHome.append(modalLayer);
+        if (cancelProxy?.isConnected) cancelProxy.click();
+        if (!pageDialog) { modalLayer.hidden = true; modalLayer.replaceChildren(); }
+      },
       onError: error => console.error(error),
     });
     // A command's words or whether it can be pressed change as the body is filled in.
