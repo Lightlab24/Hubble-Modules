@@ -24,6 +24,7 @@
   function paintSheetZoom(control, ratio) {
     if (!control) return;
     const value = control.querySelector('[data-zoom-step="0"]');
+    if (value.textContent === zoomPercent(ratio)) return;
     value.textContent = zoomPercent(ratio);
     value.setAttribute('aria-label', 'Zoom ' + zoomPercent(ratio) + '. Back to 100%');
     control.querySelector('[data-zoom-step="-1"]').disabled = ratio <= sheetZoomSteps[0] + 0.005;
@@ -60,43 +61,50 @@
   }
 
   // ----- Devices -----
+  // The Devices sheet zooms through Hubble's viewport too, as one picture under a pinch or a ⌘-scroll, like the camera
+  // sheets beside it. Its table and scroller stay across draws (ui-device-sheet.js), so the viewport is mounted once.
   const deviceTable = () => root.querySelector('[data-role="device-sheet"] table[data-device-sheet]');
-  function paintDeviceZoom() {
-    const ratio = cleanZoom(deviceSheet.zoom), table = deviceTable();
-    if (table && table.style.zoom !== String(ratio)) table.style.zoom = ratio === 1 ? '' : String(ratio);
-    paintSheetZoom(root.querySelector('[data-sheet-zoom="devices"]'), ratio);
-  }
-  function setDeviceZoom(ratio) {
-    const next = cleanZoom(ratio);
-    if (Math.abs(next - cleanZoom(deviceSheet.zoom)) < 0.005) return;
-    if (next === 1) delete deviceSheet.zoom; else deviceSheet.zoom = next;
-    paintDeviceZoom();
+  let deviceViewport = null;
+  function deviceZoomChanged(ratio) {
+    const now = cleanZoom(Math.min(sheetZoomMost, Math.max(sheetZoomLeast, ratio)));
+    paintSheetZoom(root.querySelector('[data-sheet-zoom="devices"]'), now);
     deviceGrid?.refresh();
+    if (Math.abs(now - cleanZoom(deviceSheet.zoom)) < 0.005) return;
+    if (now === 1) delete deviceSheet.zoom; else deviceSheet.zoom = now;
     rememberZoomSoon();
+  }
+  function setDeviceZoom(ratio) { driveCameraZoom(deviceViewport, cleanZoom(ratio)); }
+  function mountDeviceViewport() {
+    const table = deviceTable(), viewport = table?.closest('.hc-scroll');
+    if (!table || deviceViewport?.table === table) return;
+    deviceViewport?.controls?.dispose();
+    const sheet = deviceViewport = { table, viewport, scale: 1, controls: null };
+    void mountSpreadsheetViewport({ root: table, viewport, onZoom(ratio) { sheet.scale = ratio; deviceZoomChanged(ratio); } }).then(controls => {
+      if (deviceViewport !== sheet) { controls.dispose(); return; }
+      sheet.controls = controls;
+      // The sheet opens at the zoom it was left at in this window.
+      setDeviceZoom(deviceSheet.zoom);
+    }, error => toast(error.message));
   }
   const renderDeviceSheetBeforeZoom = renderDeviceSheet;
   renderDeviceSheet = function(...args) {
     const drawn = renderDeviceSheetBeforeZoom(...args);
-    if (cleanZoom(deviceSheet.zoom) !== 1 || deviceTable()?.style.zoom) { paintDeviceZoom(); deviceGrid?.refresh(); }
+    mountDeviceViewport();
+    // A zoom that came with the window's saved view (the page opened again, or restored) is put on.
+    if (deviceViewport?.controls && Math.abs((deviceViewport.scale || 1) - cleanZoom(deviceSheet.zoom)) >= 0.006) setDeviceZoom(deviceSheet.zoom);
+    paintSheetZoom(root.querySelector('[data-sheet-zoom="devices"]'), cleanZoom(deviceSheet.zoom));
     return drawn;
   };
   const initializeDeviceWorkflowBeforeZoom = initializeDeviceWorkflow;
   initializeDeviceWorkflow = function(...args) {
     const result = initializeDeviceWorkflowBeforeZoom(...args);
-    root.querySelector('#hc-devices [data-action="lan-columns"]')?.insertAdjacentHTML('beforebegin', sheetZoomControl('devices'));
+    // The zoom takes the place of the approved Columns button. That button listed the columns of the earlier LAN table,
+    // and the Devices sheet has lanes with a collapse box each instead, so it opened an empty box.
+    const columnsButton = root.querySelector('#hc-devices [data-action="lan-columns"]');
+    columnsButton?.insertAdjacentHTML('beforebegin', sheetZoomControl('devices'));
+    columnsButton?.remove();
     return result;
   };
-  // Pinching on a trackpad, or ⌘- or Ctrl-scrolling, over the Devices sheet steps its zoom.
-  let deviceWheel = 0;
-  root.addEventListener('wheel', event => {
-    if (!event.ctrlKey && !event.metaKey || !event.target.closest?.('[data-role="device-sheet"]')) return;
-    event.preventDefault();
-    deviceWheel += event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
-    if (Math.abs(deviceWheel) < 40) return;
-    const direction = deviceWheel > 0 ? -1 : 1;
-    deviceWheel = 0;
-    setDeviceZoom(nextSheetZoom(cleanZoom(deviceSheet.zoom), direction));
-  }, { passive: false });
 
   root.addEventListener('click', event => {
     const button = event.target.closest?.('[data-sheet-zoom] [data-zoom-step]');
