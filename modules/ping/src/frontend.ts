@@ -1,6 +1,6 @@
 import { connectModuleFrontend, ModuleFrontendValueSchema } from "@hubble/module-sdk/frontend";
-import { confirm, hubbleDrawsButtons, mountSegmented, mountStepper, mountSwitch, showToast } from "@hubble/module-sdk/controls";
-import { createSpreadsheetContextMenu, mountSpreadsheetColumnEditor, mountSpreadsheetSheets, mountSpreadsheetToolbar, spreadsheetCellStatesSupported } from "@hubble/module-sdk/spreadsheet-controls";
+import { confirm, mountSegmented, mountStepper, mountSwitch, showToast, type ToastHandle } from "@hubble/module-sdk/controls";
+import { createSpreadsheetContextMenu, mountSpreadsheetColumnEditor, mountSpreadsheetSheets, mountSpreadsheetToolbar } from "@hubble/module-sdk/spreadsheet-controls";
 import type { LiveReply, LiveRequest } from "./backend.js";
 import { bandsChange, columnMoveChange, columnVisibilityChange, settingsChange, viewChange } from "./changes.js";
 import { createColorsEditor } from "./colors-editor.js";
@@ -55,10 +55,7 @@ import modulePackage from "../package.json" with { type: "json" };
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 // The header shows this build's version beside the module's name.
 el("app-version").textContent = `v${modulePackage.version}`;
-// Hubble draws this page's buttons and its cells' states where it can. On a Hubble that cannot, the page
-// keeps its own: the stylesheet's earlier rules apply only under these two classes.
-document.documentElement.classList.toggle("own-buttons", !hubbleDrawsButtons());
-document.documentElement.classList.toggle("own-states", !(await spreadsheetCellStatesSupported().catch(() => false)));
+// Hubble draws this page's buttons, its lane and its cells' states: the manifest requires those features.
 /**
  * Writes text only where it differs from what is drawn. Writing the same text again still
  * replaces it, which drops a highlight on it, and the page is drawn again on every ping.
@@ -240,6 +237,14 @@ try {
   let following = true;
   /** How the timeline is drawn in this window (graph-fit.ts). */
   let graphFit: GraphFit | undefined;
+  /** Whether the timeline was pinched away from the Show last choice, as the control last drew it. */
+  let spanZoomed = false;
+  let spanReady = false;
+  function refreshSpan() {
+    if (!spanReady || timeline.zoomed() === spanZoomed) return;
+    spanZoomed = timeline.zoomed();
+    span.refresh();
+  }
   /** Without its row of controls a small graph shows its own Back to now over the bars. */
   const showBackToNow = () => {
     el("tl-now").hidden = following || !graphFit || graphFit.folded || graphFit.controls;
@@ -249,6 +254,8 @@ try {
     onWindow: () => {
       windowVersion++;
       void fetchNow();
+      // A pinch leaves no Show last choice selected; choosing one selects it again.
+      refreshSpan();
     },
     onHover: (text) => {
       el("tl-hint").textContent = text ?? "Pinch to zoom · two fingers to move through time";
@@ -376,16 +383,20 @@ try {
     root: el("span"),
     label: "Show last",
     layout: "inline",
-    getState: () => ({ value: place.now.span, options: SPANS.map((item) => ({ value: item.id, label: item.label })) }),
+    // After a pinch the timeline shows a stretch that is none of these, so none is selected.
+    getState: () => ({ value: timeline.zoomed() ? "" : place.now.span, options: SPANS.map((item) => ({ value: item.id, label: item.label })) }),
     onValueChange: (value) => setSpan(value as SpanId),
   });
+  spanReady = true;
   /** Shows a stretch of time in this window: the timeline, the strips and the numbers beside them. */
   function setSpan(value: SpanId) {
-    if (value === place.now.span) return;
+    const same = value === place.now.span;
+    // Choosing the stretch the list already shows still puts a pinched timeline back on it.
+    if (same && !timeline.zoomed()) return;
     place.setSpan(value);
     // Asks for the new stretch's numbers at once; an answer for the old one is dropped (adopt).
     timeline.showLast(spanOf(value).ms);
-    refreshGrids();
+    if (!same) refreshGrids();
     update();
   }
   const textSize = await mountSpreadsheetToolbar({
@@ -421,7 +432,39 @@ try {
     }
     // The list may have changed while the question was open.
     const still = going.map((row) => row.id).filter((id) => store.document.devices.some((row) => row.id === id));
-    if (still.length) store.submit(removeRows(store.document, still));
+    if (!still.length || !store.submit(removeRows(store.document, still))) return;
+    // Asked first, the removal has had its warning. One that went at once says so and offers Undo.
+    if (going.length > 1 && filled.length) return;
+    const name = (still.length === 1 && valueOf(going.find((row) => row.id === still[0])!, "name")) || "";
+    offerUndo(still.length === 1 ? (name ? `${name} removed` : "Device removed") : `${still.length} devices removed`);
+  }
+
+  /** The toast for the change just made, with Undo while that change is still the last one made here. */
+  let undoOffer: { entry: Mutation; toast?: ToastHandle } | undefined;
+  function offerUndo(title: string) {
+    undoOffer?.toast?.dismiss();
+    const entry = store.undo.at(-1);
+    if (!entry) return;
+    const offer: NonNullable<typeof undoOffer> = { entry };
+    undoOffer = offer;
+    void showToast({
+      title,
+      undo: () => {
+        if (undoOffer === offer && store.undo.at(-1) === entry) store.history(false);
+        undoOffer = undefined;
+      },
+    })
+      .then((toast) => {
+        if (undoOffer === offer) offer.toast = toast;
+        else toast.dismiss();
+      })
+      .catch(() => undefined);
+  }
+  /** Another change, here or by Undo, is now the last one: the toast's Undo would put back the wrong thing. */
+  function settleUndoOffer() {
+    if (!undoOffer || store.undo.at(-1) === undoOffer.entry) return;
+    undoOffer.toast?.dismiss();
+    undoOffer = undefined;
   }
 
   // Sheets: Hubble's tabs, under each pane's list. Each sheet holds its own devices; all are pinged.
@@ -778,6 +821,7 @@ try {
   }
 
   function update() {
+    settleUndoOffer();
     // A sheet's window says when its sheet has been removed, and shows it again if it is put back.
     const first = panes[0];
     const gone = !!first?.shown.gone();
@@ -789,6 +833,7 @@ try {
     timeline.setPingTime(settings().intervalMs);
     pinging.refresh();
     notify.refresh();
+    spanZoomed = timeline.zoomed();
     span.refresh();
     columnEditor.refresh();
     if (every.value !== String(settings().intervalMs)) every.value = String(settings().intervalMs);
@@ -827,7 +872,8 @@ try {
     const saveStatus = el<HTMLOutputElement>("save-status");
     const problem = store.error || live.problem;
     setText(saveStatus, problem || (store.pending.length ? "Saving…" : store.invalid.size ? "Correct the highlighted cell" : "All changes saved"));
-    saveStatus.dataset.error = String(!!problem || store.invalid.size > 0);
+    // Red only on words that say something is wrong: "Saving…" stays plain while another cell waits to be corrected.
+    saveStatus.dataset.error = String(!!problem || (!store.pending.length && store.invalid.size > 0));
     const count = pingedRows.length;
     setText(
       el("data-use"),

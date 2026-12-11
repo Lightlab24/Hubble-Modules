@@ -21,29 +21,19 @@ h1{margin:0;font-size:16px;font-weight:600;color:var(--hubble-text-strong,#f4f4f
 .app-title p{margin:3px 0 0;color:var(--hubble-text-secondary,#b2b2b2);font-size:var(--hubble-text-size-small,12px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .header-status{margin-left:auto;display:flex;gap:7px;align-items:center;min-width:0;color:var(--hubble-text-secondary,#b2b2b2);font-size:var(--hubble-text-size-small,12px);white-space:nowrap}
 #fleet-status{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.status-dot{width:6px;height:6px;border-radius:50%;background:var(--hubble-text-disabled,#777)}
-.header-status[data-tone=ok] .status-dot{background:var(--ping-ok)}
-.header-status[data-tone=warn] .status-dot{background:var(--ping-warn)}
-.header-status[data-tone=lost] .status-dot{background:var(--ping-lost)}
-/* Where Hubble draws the page's states, the header's dot takes Hubble's own: green, or amber with the words beside it. */
-html:not(.own-states) .header-status[data-tone=ok] .status-dot{background:var(--hubble-status-dot-healthy,var(--ping-ok))}
-html:not(.own-states) .header-status:is([data-tone=warn],[data-tone=lost]) .status-dot{background:var(--hubble-status-dot-attention,var(--ping-warn))}
-html:not(.own-states) .status-dot{background:var(--hubble-status-dot-off,#777)}
+.status-dot{width:6px;height:6px;border-radius:50%;background:var(--hubble-status-dot-off,#777)}
+/* The header's dot takes Hubble's own colours: green, or amber with the words beside it. */
+.header-status[data-tone=ok] .status-dot{background:var(--hubble-status-dot-healthy,var(--ping-ok))}
+.header-status:is([data-tone=warn],[data-tone=lost]) .status-dot{background:var(--hubble-status-dot-attention,var(--ping-warn))}
 .toolbar.alerts{min-height:42px;padding:6px 16px}
 .toolbar .group-label{color:var(--hubble-text,#dedede);font-size:var(--hubble-text-size-small,12px);font-weight:600;margin-right:4px}
 /* The note takes the room left at the end of its line and shortens, so it never starts a line of its own. */
-.toolbar .note{flex:1 1 0;min-width:0;text-align:right;color:var(--hubble-text-disabled,#7a7a7a);font-size:var(--hubble-control-text-size,11px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.toolbar .note{flex:1 1 0;min-width:0;text-align:right;color:var(--hubble-text-field-name,#8f8f8f);font-size:var(--hubble-control-text-size,11px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* A toolbar wider than its window wraps a group of controls onto the next line; the controls on
    the right stay on the right. A divider left at either end of a line is hidden (frontend.ts). */
 .toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:51px;padding:9px 16px;background:var(--hubble-bar,#171717);border-bottom:1px solid var(--hubble-line,#3b3b3b)}
 .toolbar-group{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
 .toolbar-end{margin-left:auto;justify-content:flex-end}
-/* The page's own buttons. Where Hubble draws a button (data-hubble-button, on a Hubble that has module-buttons-v1) these step aside. */
-button.primary:where(.own-buttons *,:not([data-hubble-button])){appearance:none;min-height:var(--hubble-control-height-row,30px);padding:0 12px;border:1px solid var(--hubble-text,#dedede);border-radius:var(--hubble-radius-control,7px);background:var(--hubble-text,#dedede);color:var(--hubble-sheet,#111);font:550 var(--hubble-text-size,13px) var(--hubble-font,system-ui);display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
-button.primary:where(.own-buttons *,:not([data-hubble-button])):hover:not(:disabled){background:var(--hubble-text-strong,#fff)}
-button.primary:where(.own-buttons *,:not([data-hubble-button])):disabled{opacity:.43;cursor:default}
-button.quiet:where(.own-buttons *,:not([data-hubble-button])){appearance:none;min-height:var(--hubble-control-height,26px);padding:0 9px;border:1px solid var(--hubble-line-strong,#414141);border-radius:var(--hubble-radius-control,7px);background:var(--hubble-raised,#222);color:var(--hubble-text,#dedede);font:var(--hubble-control-text-size,11px) var(--hubble-font,system-ui);cursor:pointer}
-button.quiet:where(.own-buttons *,:not([data-hubble-button])):hover{background:var(--hubble-hover,#2e2e2e)}
 .toolbar-divider{height:20px;width:1px;background:var(--hubble-line-strong,#3b3b3b);margin:0 3px}
 .field.count input{width:58px;min-height:var(--hubble-control-height,26px);padding:0 6px;border:1px solid var(--hubble-line-strong,#414141);border-radius:var(--hubble-radius-control,7px);background:var(--hubble-bar,#111);color:var(--hubble-text,#dedede);font:var(--hubble-control-text-size,11px) var(--hubble-font,system-ui);font-variant-numeric:tabular-nums}
 .field{display:inline-flex;align-items:center;gap:7px;color:var(--hubble-text-secondary,#b2b2b2);font-size:var(--hubble-text-size-small,12px);white-space:nowrap}
@@ -60,19 +50,15 @@ button.quiet:where(.own-buttons *,:not([data-hubble-button])):hover{background:v
 .work>.timeline{flex:none}
 .work-area{position:relative;display:flex;min-height:0;overflow:hidden}
 /* With several panes, the one Add device and the Devices box work on is marked by a line over its headers. */
-.pane[data-active=true] .device-grid:not([data-hubble-lanes]) thead th,.pane[data-active=true] .device-grid[data-hubble-lanes] thead .lane-head{box-shadow:inset 0 2px 0 var(--hubble-focus,#cecece)}
-.pane-target{width:9em;color:var(--hubble-text-disabled,#7a7a7a);font-size:var(--hubble-text-size-small,12px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pane[data-active=true] .device-grid thead .lane-head{box-shadow:inset 0 2px 0 var(--hubble-focus,#cecece)}
+.pane-target{width:9em;color:var(--hubble-text-field-name,#8f8f8f);font-size:var(--hubble-text-size-small,12px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* A pane's line under its list: its sheet tabs (they scroll sideways in a narrow pane), Add pane on the last, and × to close it. */
-.pane-bar{display:flex;align-items:center;min-width:0;border-top:1px solid var(--hubble-line,#3b3b3b);background:var(--hubble-bar,#131313)}
+.pane-bar{display:flex;align-items:center;min-width:0;background:var(--hubble-bar,#131313)}
 .pane-bar>.sheet-tabs{flex:1 1 auto;min-width:0}
 .pane-bar>button{flex:none}
 .pane-bar .add-pane{margin:0 8px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-:where(.own-buttons) .pane-bar .add-pane:disabled{opacity:.43;cursor:default}
 .pane-bar svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
 .pane-close{width:26px;height:26px;margin-right:8px;padding:0}
-.pane-close:where(.own-buttons *,:not([data-hubble-button])){display:grid;place-items:center;border:1px solid transparent;border-radius:var(--hubble-radius-control,7px);background:transparent;color:var(--hubble-text-secondary,#b2b2b2);cursor:pointer}
-.pane-close:where(.own-buttons *,:not([data-hubble-button])):hover{background:var(--hubble-hover,#2e2e2e);color:var(--hubble-text-strong,#f4f4f4)}
-.pane-close:where(.own-buttons *,:not([data-hubble-button])):focus-visible{outline:2px solid var(--hubble-focus,#cecece);outline-offset:-2px}
 .pane-close svg{width:13px;height:13px;stroke-width:2}
 /*
  * The timeline as a pane on the right, from its right-click menu: as wide as one pane of sheets, as
@@ -81,7 +67,7 @@ button.quiet:where(.own-buttons *,:not([data-hubble-button])):hover{background:v
  */
 .ping-app[data-dock=right] .work{flex-direction:row}
 .ping-app[data-dock=right] .panes{flex-grow:var(--pane-count,1)}
-.ping-app[data-dock=right] .work>.timeline{flex:1 1 0;min-width:340px;min-height:0;display:flex;flex-direction:column;padding-top:10px;border-top:0;border-left:1px solid var(--hubble-line-strong,#3b3b3b)}
+.ping-app[data-dock=right] .work>.timeline{flex:1 1 0;min-width:340px;min-height:0;display:flex;flex-direction:column;padding-top:10px}
 .ping-app[data-dock=right] .tl-grip,.ping-app[data-dock=right] .graph-toggle{display:none}
 .ping-app[data-dock=right] .tl-body{flex:1 1 0;min-height:60px}
 .ping-app[data-dock=right] .tl-head{flex:none;flex-wrap:wrap;height:auto;row-gap:4px}
@@ -99,25 +85,17 @@ button.quiet:where(.own-buttons *,:not([data-hubble-button])):hover{background:v
 .device-grid .frozen{position:sticky;background:var(--hubble-sheet,#111);z-index:5}
 .device-grid .row-number{width:34px;min-width:34px;max-width:34px;padding:4px;text-align:center;color:var(--hubble-text-disabled,#7a7a7a);background:var(--hubble-raised,#1c1c1c);font-size:max(9px,calc(var(--grid-text-size,13px) - 1px));font-weight:400;position:sticky;left:0;z-index:7;user-select:none}
 .device-grid .corner{z-index:26}
-:where(.own-states) .device-grid td[aria-readonly=true]{color:var(--hubble-text-secondary,#b2b2b2)}
 .device-grid td.num,.device-grid th.num{text-align:right;padding:4px 8px;font-variant-numeric:tabular-nums}
 .device-grid tr[data-picked=true] td{background-image:linear-gradient(#cecece1f,#cecece1f)}
 .device-grid tr[data-picked=true] th.row-number{background:var(--hubble-selected,#373737);color:var(--hubble-text-strong,#f4f4f4)}
 .device-grid tr[data-off=true] td{color:var(--hubble-text-disabled,#7a7a7a)}
 .device-grid td[data-inherited=true]{color:var(--hubble-text-disabled,#7a7a7a)}
 .device-grid td[data-empty=true]::before{content:"—";color:var(--hubble-text-disabled,#4c4c4c);pointer-events:none}
-.device-grid:not([data-hubble-lanes]) td[data-hubble-spreadsheet-selected=true]{background-image:linear-gradient(#cecece1f,#cecece1f);outline:1px solid #bdbdbd;outline-offset:-1px}
-.device-grid:not([data-hubble-lanes]) td[data-hubble-spreadsheet-active=true]{outline:2px solid var(--hubble-focus,#cecece);outline-offset:-2px}
-.device-grid td:has(.cell-input){padding:0;background:#171a20}
+.device-grid td:has(.cell-input){padding:0;background:var(--hubble-raised,#191a1b)}
 .device-grid td[data-hubble-spreadsheet-active=true]:has(.cell-input){outline:none}
-.cell-input{box-sizing:border-box;position:absolute;inset:0;display:block;width:100%;height:100%;min-height:0;padding:3px 7px;border:1px solid #6aa9ff;border-radius:0;background:#171a20;outline:none;color:var(--hubble-text,#dedede);font:inherit}
-:where(.own-states) .device-grid td[aria-invalid=true]{background:#342021;color:#f2aaa5}
-:where(.own-states) .device-grid td[aria-invalid=true]::after{content:"";position:absolute;top:0;right:0;border-top:8px solid #f08a8a;border-left:8px solid transparent;pointer-events:none}
+.cell-input{box-sizing:border-box;position:absolute;inset:0;display:block;width:100%;height:100%;min-height:0;padding:2px 6px;border:2px solid var(--hubble-selection,#70b8ff);border-radius:0;background:var(--hubble-raised,#191a1b);outline:none;color:var(--hubble-text,#dedede);font:inherit}
 /* Hubble's dot takes the room the cell kept for a caret, so Not checked still fits. */
-html:not(.own-states) .device-grid td[data-column-id=status]{padding-right:8px}
-:where(.own-states) .device-grid td[data-tone=ok]{color:var(--ping-ok)}
-:where(.own-states) .device-grid td[data-tone=warn]{color:var(--ping-warn)}
-:where(.own-states) .device-grid td[data-tone=lost]{color:var(--ping-lost)}
+.device-grid td[data-column-id=status]{padding-right:8px}
 .device-grid td.strip{padding:0 6px}
 .device-grid td.strip canvas{display:block;width:100%;height:26px}
 .hubble-spreadsheet-row-resize{min-height:0}
@@ -137,7 +115,7 @@ html:not(.own-states) .device-grid td[data-column-id=status]{padding-right:8px}
 .device-grid[data-hubble-lanes] .row-number{border:0;background:var(--hubble-sheet,#060606);color:var(--hubble-text-field-name,#8f8f8f)}
 /* The lane's name and its strip stay in the window while the list scrolls sideways (--lane-view is the window's width, from ui-grid.ts). */
 .device-grid[data-hubble-lanes] .lane-slot{position:sticky;left:34px;width:min(100%,var(--lane-view,100%))}
-.timeline{border-top:1px solid var(--hubble-line,#3b3b3b);background:var(--hubble-bar,#131313);padding:0 16px 8px;container-type:inline-size}
+.timeline{background:var(--hubble-bar,#131313);padding:0 16px 8px;container-type:inline-size}
 /*
  * The timeline's grip, as on HubDash's Variables panel: drag it to make the timeline taller or
  * shorter, click it (or press Enter on it) to hide the graph. graph-fit.ts sets the bars' height
@@ -145,18 +123,17 @@ html:not(.own-states) .device-grid td[data-column-id=status]{padding-right:8px}
  */
 .tl-grip{height:14px;margin:0 -16px 3px;display:grid;place-items:center;cursor:row-resize;touch-action:none;outline:none;background:var(--hubble-bar,#131313)}
 .tl-grip>span{width:56px;height:4px;border-radius:2px;background:var(--hubble-line-strong,#3b3b3b)}
-.tl-grip:hover,.tl-grip:focus-visible,.tl-grip[data-dragging=true]{background:var(--hubble-hover,#232425)}
-.tl-grip:hover>span,.tl-grip:focus-visible>span,.tl-grip[data-dragging=true]>span{background:var(--hubble-focus,#cecece)}
+.tl-grip:hover,.tl-grip[data-dragging=true]{background:var(--hubble-hover,#232425)}
+/* Keyboard focus is the app's outline, inset because the grip runs edge to edge; hover keeps the fill to itself. */
+.tl-grip:focus-visible{outline:2px solid var(--hubble-focus,#cecece);outline-offset:-2px}
+.tl-grip:hover>span,.tl-grip[data-dragging=true]>span{background:var(--hubble-focus,#cecece)}
 .tl-body{position:relative;height:190px;min-height:0}
 .timeline[data-folded=true] .tl-body{display:none}
 /* A small graph keeps its bars and leaves out the row of controls, which is still measured for when it comes back. */
 .timeline[data-controls=false] .legend{position:absolute;left:16px;right:16px;bottom:0;visibility:hidden;pointer-events:none}
 /* With the controls left out, Back to now sits over the bars' top right corner and moves nothing. */
 .tl-now{position:absolute;top:2px;right:8px;z-index:2;box-shadow:0 0 0 3px var(--hubble-bar,#131313)}
-.graph-toggle{flex:none;align-self:center;width:24px;height:22px;padding:0}
-.graph-toggle:where(.own-buttons *,:not([data-hubble-button])){display:grid;place-items:center;border:1px solid transparent;border-radius:var(--hubble-radius-control,7px);background:transparent;color:var(--hubble-text-secondary,#b2b2b2);cursor:pointer}
-.graph-toggle:where(.own-buttons *,:not([data-hubble-button])):hover{background:var(--hubble-hover,#232425);color:var(--hubble-text-strong,#f4f4f4)}
-.graph-toggle:where(.own-buttons *,:not([data-hubble-button])):focus-visible{outline:2px solid var(--hubble-focus,#cecece);outline-offset:-2px}
+.graph-toggle{flex:none;align-self:center;width:26px;height:26px;padding:0}
 .graph-toggle svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .timeline[data-folded=true] .graph-toggle svg{transform:rotate(180deg)}
 .graph-toggle[aria-disabled=true]{opacity:.4;cursor:default}
@@ -164,7 +141,7 @@ html:not(.own-states) .device-grid td[data-column-id=status]{padding-right:8px}
    alone, so a number growing never moves the chart. */
 @container (max-width:640px){.ping-app:not([data-dock=right]) .tl-head .stats>:nth-child(2),.ping-app:not([data-dock=right]) .tl-head .stats>:nth-child(3){display:none}}
 /* clip, not hidden: focusing the hide button must never scroll the line sideways. */
-.tl-head{display:flex;align-items:baseline;gap:14px;height:22px;margin-bottom:4px;white-space:nowrap;overflow:clip}
+.tl-head{display:flex;align-items:baseline;gap:14px;height:26px;margin-bottom:0;white-space:nowrap;overflow:clip}
 /* In a narrow window the address shortens first, then a long name past 40% of the row; the numbers stay whole. */
 .tl-head h2{flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;margin:0;font-size:var(--hubble-text-size,13px);font-weight:600;color:var(--hubble-text-strong,#f4f4f4)}
 .tl-head .sub{flex:0 1 auto;min-width:0;color:var(--hubble-text-secondary,#b2b2b2);font-size:var(--hubble-text-size-small,12px);overflow:hidden;text-overflow:ellipsis}
@@ -177,7 +154,6 @@ html:not(.own-states) .device-grid td[data-column-id=status]{padding-right:8px}
    320 px) whatever it says, so neither the one coming and going nor hover text ever moves anything. */
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;min-height:26px;font-size:var(--hubble-control-text-size,11px);color:var(--hubble-text-secondary,#b2b2b2);margin-top:4px}
 .legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
-.legend i.ok{background:var(--ping-ok)}.legend i.warn{background:var(--ping-warn)}.legend i.bad{background:var(--ping-bad)}
 /*
  * Nothing on the right of this row ever moves: the hint has a set width, so hovering the timeline
  * can't push Scale and Clear history, and Back to now appears to their left, in the free space.
@@ -189,14 +165,16 @@ html:not(.own-states) .device-grid td[data-column-id=status]{padding-right:8px}
 .legend .hint{width:320px;max-width:320px;flex:1 1 0;min-width:0;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .legend .scale{font-size:var(--hubble-control-text-size,11px)}
 .legend-chips{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;white-space:nowrap}
-button.quiet:where(.own-buttons *,:not([data-hubble-button])).toggle[aria-pressed=true]{background:var(--hubble-selected,#373737);color:var(--hubble-text-strong,#f4f4f4);border-color:var(--hubble-line-strong,#4a4a4a)}
 /* As Hubble's pills: Auto while it is on, and Back to now where it sits over the bars. */
-html:not(.own-buttons) [data-hubble-button].toggle[aria-pressed=true]{background-color:var(--hubble-segment-selected,#2a2b2c);color:var(--hubble-text-strong,#f4f4f4)}
-html:not(.own-buttons) .tl-now{background-color:var(--hubble-bar,#131313)}
+[data-hubble-button].toggle[aria-pressed=true]{background-color:var(--hubble-selected,#2a2b2c);color:var(--hubble-text-strong,#f4f4f4)}
+/* On, it still answers the pointer: a step lighter under it, and back to the resting fill while held. */
+[data-hubble-button].toggle[aria-pressed=true]:hover{background-color:var(--hubble-selected-hover,#313233)}
+[data-hubble-button].toggle[aria-pressed=true]:active{background-color:var(--hubble-hover,#232425)}
+.tl-now{background-color:var(--hubble-bar,#131313)}
 /* On Auto the box shows Auto's choice, dimmed, until − + or a typed number fixes it. */
 #scale[data-auto=true] .hubble-stepper-input{color:var(--hubble-text-disabled,#7a7a7a)}
 .timeline{position:relative}
-.colors-panel{position:absolute;left:16px;bottom:44px;z-index:30;width:260px;padding:12px 12px 10px;background:var(--hubble-raised,#1c1c1c);border:1px solid var(--hubble-line-strong,#414141);border-radius:var(--hubble-radius-panel,10px);box-shadow:0 12px 32px #0009;color:var(--hubble-text,#dedede);font-size:var(--hubble-text-size-small,12px)}
+.colors-panel{position:absolute;left:16px;bottom:44px;z-index:30;width:260px;padding:12px 12px 10px;background:var(--hubble-raised,#1c1c1c);border:1px solid var(--hubble-line-strong,#414141);border-radius:var(--hubble-radius-panel,10px);box-shadow:var(--hubble-shadow-floating,0 8px 24px rgb(0 0 0 / 32%));color:var(--hubble-text,#dedede);font-size:var(--hubble-text-size-small,12px)}
 .colors-panel h3{margin:0 0 10px;font-size:var(--hubble-text-size,13px);font-weight:600;color:var(--hubble-text-strong,#f4f4f4)}
 .color-rows{display:grid;gap:6px}
 .color-row{display:flex;align-items:center;gap:8px;min-height:28px}
@@ -212,16 +190,16 @@ html:not(.own-buttons) .tl-now{background-color:var(--hubble-bar,#131313)}
    copy with the sheet's own selection. */
 #tl-sub,#tl-stats,#save-status[data-error=true],#loading{-webkit-user-select:text;user-select:text}
 .app-footer{display:flex;gap:14px;justify-content:space-between;align-items:center;min-height:34px;padding:8px 16px;border-top:1px solid var(--hubble-line,#3b3b3b);background:var(--hubble-bar,#171717);font-size:var(--hubble-control-text-size,11px);color:var(--hubble-text-secondary,#b2b2b2);white-space:nowrap}
-#save-status[data-error=true]{color:#f2aaa5}
+#save-status[data-error=true]{color:var(--hubble-failure,#e88c86)}
 /* A narrow window shortens the line about data use; the save status stays whole up to 70% of the line. */
 #save-status{flex:none;max-width:70%;overflow:hidden;text-overflow:ellipsis}
 #data-use{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .loading{position:absolute;inset:0;display:grid;place-content:center;background:var(--hubble-sheet,#111);color:var(--hubble-text-secondary,#999)}
-.empty{position:absolute;inset:70px 20px auto;max-width:460px;margin:auto;padding:28px;border:1px dashed var(--hubble-line-strong,#414141);border-radius:var(--hubble-radius-surface,8px);text-align:center;color:var(--hubble-text-secondary,#999);background:var(--hubble-bar,#171717)}
+.empty{position:absolute;inset:70px 20px auto;max-width:460px;margin:auto;padding:28px;border-radius:var(--hubble-radius-surface,8px);text-align:center;color:var(--hubble-text-secondary,#999);background:var(--hubble-bar,#171717)}
 .empty h2{margin:0 0 8px;font-size:15px;color:var(--hubble-text,#dedede)}.empty p{line-height:1.5;margin:0 0 14px}
 /* A sheet's own window whose sheet was removed shows only this. */
 .ping-app[data-gone=true]>:not(.app-header):not(.gone),.ping-app[data-gone=true] .header-status{display:none}
-.gone{width:min(460px,calc(100% - 40px));margin:70px auto 0;padding:28px;border:1px dashed var(--hubble-line-strong,#414141);border-radius:var(--hubble-radius-surface,8px);text-align:center;color:var(--hubble-text-secondary,#999);background:var(--hubble-bar,#171717)}
+.gone{width:min(460px,calc(100% - 40px));margin:70px auto 0;padding:28px;border-radius:var(--hubble-radius-surface,8px);text-align:center;color:var(--hubble-text-secondary,#999);background:var(--hubble-bar,#171717)}
 .gone h2{margin:0 0 8px;font-size:15px;color:var(--hubble-text,#dedede)}.gone p{line-height:1.5;margin:0}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 /* Each pane's sheets sit under its list. "Move selected rows…" comes and goes with a selection, so it shares the tabs' line and never moves the timeline. */

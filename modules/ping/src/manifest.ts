@@ -24,6 +24,12 @@ export default defineModuleManifest({
       "module-spreadsheet-text-size-v1",
       "module-spreadsheet-workbook-tools-v1",
       "module-spreadsheet-column-editor-v1",
+      // Hubble draws the page: its pill buttons, the Devices lane and each cell's state. The page has no look of its own to fall back on.
+      "module-buttons-v1",
+      "module-spreadsheet-lanes-v1",
+      "module-spreadsheet-cell-states-v1",
+      // Removing a device shows Undo in Hubble's toast.
+      "module-page-toast-undo-v1",
       "module-documents-v1",
       "host-service-registry-v1",
       "module-fields-v2",
