@@ -1,19 +1,9 @@
-/* The page's own colour names (approved-ui.css, kept as approved) take Hubble's theme names on the dark side, with
-   their earlier colours as fallbacks. Hubble's theme is dark only, so light mode keeps the page's own light colours. */
 
-/* Keyboard focus: 2px, 2px out, as on every Hubble control. */
-#cyanview-design :is(button, input, select):focus-visible { outline-offset: 2px; }
 /* Addresses, serials and numbers are text in Hubble's face with even-width digits, as HubDash's sheet draws them.
    Monospace stays only for what is copied character by character in a sentence (the Defaults wildcards). */
 #cyanview-design .hc-mono { font: inherit; font-variant-numeric: tabular-nums; }
 #cyanview-design .hc-cell-input.hc-mono { font-size: inherit; }
-/* The module page guide's pieces (Hubble skill references/page-layout.md, theme.md): a toolbar strip
-   per tab, one main button per strip and quiet buttons beside it, counts, the work area edge to edge,
-   Hubble's true/false mark, and the dialog card. Every colour and size is one of Hubble's names, with a
-   fallback for a Hubble that doesn't serve theme-v1.css. Status colours stay the module's own. */
 
-/* Toolbar strip: add and count, then commands on the device, then how the sheet looks. */
-#cyanview-design .cv-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 51px; padding: 9px 16px; background: var(--hubble-bar); border-bottom: 1px solid var(--hubble-line); box-sizing: border-box; }
 /* What deletes stands alone at the strip's far right, after a divider (DESIGN.md, Buttons). */
 #cyanview-design .cv-strip > .cv-destructive-end { order: 99; }
 #cyanview-design .cv-control-slot { display: inline-flex; align-items: center; min-height: var(--hubble-control-height); }
@@ -24,16 +14,12 @@
 #cyanview-design .cv-work { position: relative; flex: 1; min-height: 0; overflow: auto; background: var(--hubble-sheet); }
 #cyanview-design .cv-work .hc-controller { border: 0; border-radius: 0; margin: 0; background: transparent; }
 #cyanview-design .cv-work .hc-sheet { border: 0; border-radius: 0; }
+/* Defaults and Projects: their forms fill the work area with room around them, as before the kit. */
+#cyanview-design :is(#hc-defaults, #hc-projects) > .hc-defaults { padding: 18px 20px 24px; }
 #cyanview-design .cv-padded { padding: 16px 20px 24px; display: grid; gap: 16px; align-content: start; }
 
 
-/* A quiet pill on a row label: Differs. */
-#cyanview-design .cv-pill { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: var(--hubble-radius-control); border: 1px solid var(--hubble-line-strong); background: var(--hubble-raised); color: var(--hubble-text-secondary); font-size: var(--hubble-control-text-size); font-weight: 400; white-space: nowrap; pointer-events: none; }
 
-/* Hubble's dialog card, for a dialog the confirm control can't hold (a preview list). */
-#cyanview-design .cv-dialog { box-sizing: border-box; display: grid; gap: 12px; width: min(720px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 16px; border: 1px solid var(--hubble-line-strong); border-radius: var(--hubble-radius-surface); background: var(--hubble-raised); box-shadow: var(--hubble-shadow-floating); color: var(--hubble-text); font: var(--hubble-text-size-small) / 1.5 var(--hubble-font); }
-#cyanview-design .cv-dialog h2 { margin: 0; font-size: var(--hubble-text-size); font-weight: 700; color: var(--hubble-text-strong); }
-#cyanview-design .cv-dialog p { margin: 0; color: var(--hubble-text-secondary); }
 #cyanview-design .cv-ticks { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 #cyanview-design .cv-tick { display: inline-flex; align-items: center; gap: 7px; color: var(--hubble-text); white-space: nowrap; cursor: pointer; }
 #cyanview-design .cv-tick small { color: var(--hubble-text-secondary); font-size: var(--hubble-text-size-small); }
@@ -41,8 +27,7 @@
 /* Panel settings: Camera Configuration's sheet with RCPs as columns. */
 #cyanview-design .cv-panel-grid td.cv-panel-label { position: relative; }
 #cyanview-design .cv-panel-grid td.cv-panel-label.cv-has-pill { padding-right: 74px; }
-#cyanview-design .cv-panel-grid td.cv-panel-label .cv-pill { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
-#cyanview-design .cv-panel-grid th .cv-pill { margin-left: 6px; vertical-align: 1px; }
+#cyanview-design .cv-panel-grid td.cv-panel-label .cv-pill { position: absolute; right: 8px; top: 50%; translate: 0 -50%; }
 #cyanview-design .cv-panel-grid td.cv-panel-ro { padding: 0 8px; white-space: nowrap; }
 /* Where Hubble draws the cells' states (data-cv-states on the sheet) the page's own colours for read-only, offline and
    refused cells stand aside. */
@@ -116,49 +101,23 @@
 #cyanview-design .cv-capture-file-value { min-height: 18px; color: var(--hubble-text); font-size: var(--hubble-text-size); }
 #cyanview-design .cv-capture-file-value b { color: var(--hubble-text-strong); font-weight: 600; }
 
-/* ── The whole page to the guide (root class cv-guide-page) ── */
-/* Header: icon, name and line; the page-wide settings; status; Setup tour. */
-/* The header dot says the state: off with no devices, amber while any device does not answer. The words are beside it. */
-/* In a narrow window the header has no room for another list, so the Project list sits under the name, where the
-   page's line was, its words level with the name's, and the header stays on one line. Send mode's segments say
-   what they are without their label. */
 
 
-/* Prep mode's choices: a panel floating under its switch while Prep mode is on, until closed. */
-/* Tabs: text, 18 px apart, a 2 px line under the open one. */
-/* Each tab: its strip, then its work area edge to edge. */
 
-/* In a button Hubble draws, a span after the label is a count and is drawn quieter. These spans are the label itself. */
-#cyanview-design [data-hubble-button] > :is([data-pending-sends-word], [data-pending-quick-label]) { opacity: 1; font-weight: inherit; }
-/* Plain selects, which open Hubble's list. */
-/* Every true/false is Hubble's checkmark. The REMI Matrix's circles keep their own mark. */
-/* Pending sends: a list that floats under the strip when asked for. */
 
-/* Dialogs take Hubble's card. */
 
-/* Footer: what was saved at the left, a quiet note at the right. */
-/* Defaults and Projects: their forms fill the work area with room around them. */
-/* Lists drawn as plain tables (Firmware) read as sheets. */
 
-/* A choice's note (a project's counts, where a camera is now) shows at the right of Hubble's list, as the page's own
-   pop-up list showed it; the closed list shows the choice alone, and the option's text is unchanged. */
-#cyanview-design select option[data-note]::after { content: attr(data-note); margin-left: auto; padding-left: 16px; color: var(--hubble-text-secondary); white-space: nowrap; }
 /* Panel settings presets (0.6.11). */
 #cyanview-design .cv-preset-dialog { width: min(820px, 100%); }
 #cyanview-design .cv-preset-dialog h3 { margin: 0 0 8px; font-size: var(--hubble-text-size); font-weight: 600; color: var(--hubble-text); }
 #cyanview-design .cv-preset-save, #cyanview-design .cv-preset-saved { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--hubble-line-strong); }
 #cyanview-design .cv-preset-name-row { display: flex; gap: 8px; align-items: center; }
-#cyanview-design .cv-preset-name, #cyanview-design .cv-preset-source { box-sizing: border-box; min-height: var(--hubble-control-height-row); padding: 0 8px; border: 1px solid var(--hubble-line-strong); border-radius: var(--hubble-radius-control); background: var(--hubble-sheet); color: var(--hubble-text); font: inherit; }
 #cyanview-design .cv-preset-name { flex: 1; min-width: 0; }
 
-#cyanview-design .cv-preset-table td { padding: 5px 8px; border-bottom: 1px solid var(--hubble-line); vertical-align: middle; }
 #cyanview-design .cv-preset-actions { display: flex; gap: 6px; justify-content: flex-end; align-items: center; white-space: nowrap; }
 #cyanview-design .cv-preset-confirm { margin-right: 4px; color: var(--hubble-text); }
 #cyanview-design .cv-preset-error { margin: 0; color: var(--hubble-failure); }
 #cyanview-design .cv-preset-save .cv-note { margin: 0; color: var(--hubble-text-secondary); }
-/* The module's version beside its name, quieter than the name. */
-#cyanview-design .hc-module-title .app-version { margin-left: 3px; color: var(--hubble-text-secondary); font-size: var(--hubble-text-size-small); font-weight: 400; letter-spacing: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
-#cyanview-design .hc-module-title .app-version:empty { display: none; }
 
 /* Camera Configuration, REMI Matrix and each controller's sheet as one lane of joined groups (data-hubble-lanes on the
    sheet's scroller, module-spreadsheet-lanes-v1). Hubble draws the plane, the dividers, the row tints and the selection;
@@ -175,12 +134,10 @@
 /* Lists that are read, not edited (Projects, Firmware, Support capture), drawn from Hubble's names where Hubble draws
    this page's design: one plane on bare sheet with no grid lines, column names in field-name grey, the row under the
    pointer lifted (DESIGN.md: Separation; the design of a module page: a list a person only reads is one table). */
-#cyanview-design :is(.hc-projects-table, .hc-results-table, .cv-capture-grid) { border-collapse: separate; border-spacing: 0; border: 0; border-radius: var(--hubble-radius-surface); background: var(--hubble-lane); overflow: hidden; }
-#cyanview-design :is(.hc-projects-table, .hc-results-table, .cv-capture-grid) :is(th, td) { border: 0; background: transparent; }
-#cyanview-design :is(.hc-projects-table, .hc-results-table, .cv-capture-grid) thead th { height: var(--hubble-lane-header-height); color: var(--hubble-text-field-name); font-size: 11px; font-weight: 400; background: transparent; }
+#cyanview-design :is(.hc-projects-table, .cv-capture-grid) { border-collapse: separate; border-spacing: 0; border: 0; border-radius: var(--hubble-radius-surface); background: var(--hubble-lane); overflow: hidden; }
+#cyanview-design :is(.hc-projects-table, .cv-capture-grid) :is(th, td) { border: 0; background: transparent; }
+#cyanview-design :is(.hc-projects-table, .cv-capture-grid) thead th { height: var(--hubble-lane-header-height); color: var(--hubble-text-field-name); font-size: 11px; font-weight: 400; background: transparent; }
 #cyanview-design :is(.hc-projects-table, .hc-results-table) { width: calc(100% - 2 * var(--hubble-lane-gap)); margin: var(--hubble-lane-gap); }
-/* Defaults is drawn after the strips are arranged, so its title row stays: it is drawn as the tab's strip, like the
-   other tabs', with its words inset from the edge. */
 /* The chosen unit is Hubble's selected row, as on every sheet, not an outline (DESIGN.md: Selected row). */
 #cyanview-design .cv-capture-grid tr.cv-capture-chosen > td { background-image: none; background-color: var(--hubble-lane-selected-row); box-shadow: none; }
 /* A camera cell too narrow for Hubble's Not sent tag: the same Not sent colours, a fill and a corner mark, with the
@@ -189,4 +146,3 @@
 #cyanview-design .hc-grid td.hc-changed[data-cv-not-sent-narrow]::after { content: ''; position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--hubble-not-sent-ink); pointer-events: none; }
 /* Offline is a word people read, so it takes the secondary text colour (4.5:1 on a lane). Its dot stays the grey of off. */
 #cyanview-design .hc-offline { color: var(--hubble-text-secondary); }
-#cyanview-design .hc-offline .hc-dot { background: var(--hubble-status-dot-off); }

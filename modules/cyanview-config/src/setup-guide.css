@@ -1,12 +1,7 @@
-/* The header button that starts the setup tour looks pressed while the tour is on. */
 
 /* While the setup tour is on, each tab ends with room for its panel, so no row stays hidden under it. */
 #cyanview-design.cv-touring .hc-main > .hc-panel::after { display: block; height: var(--cv-tour-room, 0px); flex: 0 0 var(--cv-tour-room, 0px); content: ''; }
 
-/* Simulated, beside Live, in the shape of HubDash's status pills. */
-#cyanview-design .cv-simulated-pill { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: 999px; background: var(--hubble-raised); color: var(--hubble-text); font-size: 11px; white-space: nowrap; }
-#cyanview-design .cv-simulated-pill[hidden] { display: none; }
-#cyanview-design .cv-simulated-pill > span { width: 7px; height: 7px; border-radius: 50%; background: #b9a3e3; }
 
 /*
  * The setup tour. The page dims around the part a stop is about, which is ringed in the blue of the
