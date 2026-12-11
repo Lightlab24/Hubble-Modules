@@ -1,4 +1,5 @@
 // Warnings: things that build and load, but should change. They never fail a command.
+// The page kit's checks, which can, are in lint-page-kit.mjs.
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import {
