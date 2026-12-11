@@ -137,8 +137,11 @@ export function createColorsEditor(options: ColorsEditorOptions) {
     // A wrong time that was never fixed goes back to the saved one.
     for (const step of wrong) inputs.get(step)!.removeAttribute("aria-invalid");
     wrong.clear();
+    // Focus that was in the panel goes back to the button that opened it, not to the top of the page.
+    const inside = panel.contains(document.activeElement);
     panel.hidden = true;
     button.setAttribute("aria-expanded", "false");
+    if (inside) button.focus();
   }
   button.addEventListener("click", () => (panel.hidden ? open() : close()));
   document.addEventListener("keydown", (event) => {
