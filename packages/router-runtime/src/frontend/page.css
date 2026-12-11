@@ -40,12 +40,9 @@ p {
 .router-groups {
   padding: var(--hubble-space-5);
 }
-/* Hubble's toast sits in the window's bottom right corner, which on the Router page is the
-   Take button. Placement is this page's: the toast sits above the actions strip so a failure
-   or an Undo never covers Take. */
-html:not([data-view="settings"]) .hubble-toasts {
-  bottom: 72px;
-}
+/* Hubble places its toasts in the window's bottom right corner, which on the Router page is the
+   Take button, and a page cannot move them (the kit's placement wins over any rule here). A
+   kit gap: the page needs a name it may set to keep the toasts above its last strip. */
 html[data-view="settings"],
 html[data-view="settings"] body {
   background: transparent;
