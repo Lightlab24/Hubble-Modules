@@ -211,24 +211,33 @@ a name stops by itself. An animation that loops must also be stopped by you:
 `animation: none` under the same media query. Nothing animates between a key press and the
 changed value.
 
+On Hubble's pieces only the pointer's arrival eases. What a press or a key sets, and what it
+takes away, is drawn in the frame of the input: a row or a tab chosen and the one before it, a
+check circle, a button pressed, held on or open, a sort, a menu row the arrows reach, a field's
+edge, a refused value, a segment in a cell. Say the new state in the same press (set
+`aria-selected`, `aria-pressed`, `aria-checked` in the handler, not after a save or a timer)
+and Hubble draws it in that frame. Do the same for what you draw under a declared exception:
+ease what the pointer's arrival changes, never what the press does.
+
 ## What `validate` checks
 
 `validate`, `pack` and `submit` fail on an error. A warning is printed and does not fail.
 
-| Code                      | Level   | It means                                                                          |
-| ------------------------- | ------- | --------------------------------------------------------------------------------- |
-| `kit-not-required`        | error   | The page uses a kit mark or mount and the manifest does not require the kit       |
-| `kit-undeclared-override` | error   | Your CSS sets a look property on a kit mark, with no `data-hubble-own` on it      |
-| `kit-own-reason`          | error   | `data-hubble-own` with no reason                                                  |
-| `kit-own-list`            | info    | Every `data-hubble-own`, with file, line and reason                               |
-| `kit-important`           | error   | `!important` in your CSS, in a `style` attribute or through `setProperty`         |
-| `kit-layer`               | error   | `@layer` in your CSS                                                              |
-| `kit-motion`              | error   | `transition`, `animation` or `@keyframes` outside a rule for a declared exception |
-| `kit-theme-first`         | error   | The page does not link Hubble's stylesheet before its own                         |
-| `kit-fallback`            | warning | A fallback in `var(--hubble-…, …)`, or a check for whether Hubble draws a piece   |
-| `kit-focus-key`           | warning | A focusable kit element with no `data-hubble-key`                                 |
-| `kit-no-attach`           | warning | A page with kit marks that never calls `attachPage`                               |
-| `kit-sets-hubble-name`    | error   | Your CSS or markup sets a `--hubble-…` name that is not one of the four above     |
+| Code                        | Level   | It means                                                                           |
+| --------------------------- | ------- | ---------------------------------------------------------------------------------- |
+| `kit-not-required`          | error   | The page uses a kit mark or mount and the manifest does not require the kit        |
+| `kit-undeclared-override`   | error   | Your CSS sets a look property on a kit mark, with no `data-hubble-own` on it       |
+| `kit-own-reason`            | error   | `data-hubble-own` with no reason                                                   |
+| `kit-own-list`              | info    | Every `data-hubble-own`, with file, line and reason                                |
+| `kit-important`             | error   | `!important` in your CSS, in a `style` attribute or through `setProperty`          |
+| `kit-layer`                 | error   | `@layer` in your CSS                                                               |
+| `kit-motion`                | error   | `transition`, `animation` or `@keyframes` outside a rule for a declared exception  |
+| `kit-theme-first`           | error   | The page does not link Hubble's stylesheet before its own                          |
+| `kit-fallback`              | warning | A fallback in `var(--hubble-…, …)`, or a check for whether Hubble draws a piece    |
+| `kit-focus-key`             | warning | A focusable kit element with no `data-hubble-key`                                  |
+| `kit-no-attach`             | warning | A page with kit marks that never calls `attachPage`                                |
+| `kit-sets-hubble-name`      | error   | Your CSS, markup or code sets a `--hubble-…` name other than the four above        |
+| `kit-registers-hubble-name` | error   | Your page registers (`@property`, `registerProperty`) or eases a `--hubble-…` name |
 
 Each group adds its own checks, listed on its page. Among them: a status or a tag with no words
 (`kit-status-no-words`, `kit-tag-no-words`) and a busy button with no `data-busy-verb`

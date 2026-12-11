@@ -89,7 +89,9 @@ Set the state on the row. Hubble draws it.
   the row. Hide it with the `hidden` attribute when the row is shut. Hubble sets the nested rows in.
 
 The page changes the ARIA state when something happens; Hubble redraws from it. Do not add a class
-for selected or hover, and do not set colours from script.
+for selected or hover, and do not set colours from script. Set `aria-selected` in the handler of
+the press or the key itself: Hubble draws the chosen row, and lets the one before it go, in that
+frame. Only the hover tint eases.
 
 ### Keyboard
 

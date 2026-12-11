@@ -201,7 +201,9 @@ An action that changes a device is a button, not a link.
 
 ## Sort heading
 
-`data-hubble-sort="ascending"`, `"descending"` or `"none"` on a button inside a column heading.
+`data-hubble-sort="ascending"`, `"descending"` or `"none"` on a button inside a column heading
+(its child, or inside an element of yours that lays the heading out). In a sheet Hubble draws, its
+words take the column headings' text size.
 
 ```html
 <th scope="col">

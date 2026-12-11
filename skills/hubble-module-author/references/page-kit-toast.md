@@ -92,8 +92,20 @@ toast.dismiss();
 
 Hubble puts toasts in one column at the bottom right of the page: the failure card on top, the
 pills under it, newest lowest. The card never covers a pill and a pill never moves when the
-card's list opens. Leave that corner free of anything the operator must reach while a toast
-shows.
+card's list opens.
+
+The column stays 12px above the strip at your page's bottom: a `data-hubble-strip` (toolbar,
+actions or footer, see [strips](page-kit-strips.md)) that is under the column and that the
+column would otherwise overlap, on the window's bottom edge or a few pixels over it, and any
+strip stacked above that one. Hubble measures it where it is drawn and follows it as it appears,
+goes, wraps to a second row, moves (a bar of yours under it shown or hidden) or the window
+changes, in the frame of the change, so a failed save or an Undo never covers the buttons at the
+strip's right end (a router's Take).
+A bar at the bottom that is not one of the kit's strips gets the same with
+`data-hubble-toast-above` on it; that mark works wherever the element is, so put it only on what
+sits at the bottom. With neither, the column is 12px above the window's corner: leave that
+corner free of anything the operator must reach while a toast shows. You never place the
+column: a rule for it changes nothing.
 
 ## States and the keyboard
 
@@ -138,12 +150,16 @@ if (!sure) return; // Send nothing.
 - No element with `role="alert"`, no `alert()`, and no banner or red text of your own for a
   failure. Call `showToast`.
 - No `data-hubble-toast…` attribute and no CSS that names one. Hubble draws these, and the
-  declared exception does not apply to them: there is no element of yours to put it on.
+  declared exception does not apply to them: there is no element of yours to put it on. The one
+  mark of this family that is yours is `data-hubble-toast-above`, on a bar of your own.
+- No rule for Hubble's toast column (`.hubble-toasts`, `[data-hubble-controls-layer]`) to keep
+  it off your bottom bar. Use a strip, or mark the bar.
 - No timer of your own to remove a toast. Keep the handle and call `dismiss()` only when the
   toast no longer applies.
 - No copy of the toast for a Hubble without the page kit. A page that uses the kit requires it.
 - No `title` that is a code or a stack trace, and no toast for something that did not change
   ("Nothing to send").
 
-The validator reports a hand-written `data-hubble-toast` mark as an error (`kit-own-toast`) and
-a hand-written `role="alert"` as a warning (`kit-own-alert`).
+The validator reports a hand-written `data-hubble-toast` mark as an error (`kit-own-toast`), a
+rule for the toast column as an error (`kit-toast-placement`) and a hand-written `role="alert"`
+as a warning (`kit-own-alert`).

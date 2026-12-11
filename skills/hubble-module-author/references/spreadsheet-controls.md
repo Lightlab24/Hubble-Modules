@@ -446,12 +446,20 @@ also draws these `getCell` fields. That page says when to use each one.
 | `disabledReason` | Disabled text; the words are the reason. The cell is read-only whatever `readOnly` says                 |
 | `kind`           | `segmented`, `switch` or `button`: a control Hubble draws in the cell's `data-hubble-cell-control` slot |
 
-Two options go with them:
+These options and methods go with them:
 
-| Option         | What it does                                                                                                      |
-| -------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `cellEditor`   | Hubble makes and owns the editor of a text cell. What is typed reaches `onEdit` as one edit with `source: 'text'` |
-| `onCellAction` | Called with the cell's address when a `button` cell is pressed, by pointer or with Enter or Space                 |
+| Option or method       | What it does                                                                                                                                                                      |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cellEditor`           | Hubble makes and owns the editor of a text cell. What is typed reaches `onEdit` as one edit with `source: 'text'`                                                                 |
+| `onEditStart(start)`   | An editor opened: `{ address, by, was, text }`; `by` is `text`, `choices` or `color`, `was` what the cell held                                                                    |
+| `onEditEnd(end)`       | It closed: `{ address, by, was, text, how, reported }`, `how` is `commit`, `cancel` or `gone`; after `onEdit` when `reported`                                                     |
+| `controls.editCell(a)` | Opens a cell as F2 does (its choice list or colour editor, else the text editor), for a row menu's "Edit cell". Returns whether it opened; false for a row the page has not drawn |
+| `controls.editing()`   | `{ rowId, columnId, by }` for the cell an editor is open on, or `undefined`                                                                                                       |
+| `invalid` on a cell    | Also a refused value: when the editor opens on it, Enter or Tab reports it again unchanged while the cell still shows it refused, so Enter, Enter sends it again                  |
+| `onCellAction`         | Called with the cell's address when a `button` cell is pressed, by pointer or with Enter or Space                                                                                 |
+
+The editor's element and class are not a contract: see
+[typing in a cell](page-kit-sheet.md#typing-in-a-cell).
 
 `getFrozen` items of `mountSpreadsheetViewport` take `edge: true` for the last frozen column,
 which casts the sheet's one shadow.
@@ -668,9 +676,21 @@ earlier field that only searches column names, or leave the slot empty.
 Require `module-spreadsheet-text-size-v1` to mount only the Matrix text-size
 section with `mountSpreadsheetToolbar({ root, textSize: { get, onChange } })`.
 The shared − / + buttons use the native 9–24 range and preserve editor focus.
-The package applies the returned size to its own table and saves it in its
-portable layout. Default older documents explicitly; do not persist viewport
-zoom as text size. Other toolbar sections are unchanged.
+The package saves the size in its portable layout. Default older documents
+explicitly; do not persist viewport zoom as text size. Other toolbar sections
+are unchanged.
+
+On a sheet Hubble draws (`data-hubble-sheet`, the page kit), pass the sheet as
+`sheet` and Hubble draws the size: the cells' text and the headings, in rows
+that stay 38px as the Matrix's one-line rows do, at mount, at every `refresh()`
+and at a press before `onChange`. The sheet has the size when the mount or
+`refresh()` returns. Write no size of your own, and read the row height from
+`controls.metrics()`. Without the
+tool, call `controls.setTextSize(size)`. See
+[the page kit's sheet](page-kit-sheet.md#text-size). On a grid that is not a
+kit sheet the package still applies the size to its own table. Without the
+formula bar the tools sit in the page's toolbar strip with no frame of their
+own.
 
 Kit 1.8.0-dev.14 includes `module-spreadsheet-workbook-tools-v1`. Add it to the
 manifest when using the workbook tools. The module selects the tools to mount

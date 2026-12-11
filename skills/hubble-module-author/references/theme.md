@@ -99,12 +99,15 @@ fallback.
 | `--hubble-lane-gap`                                                 | The bare sheet between lanes (12 px)                    |
 | `--hubble-lane-header-height`, `--hubble-lane-footer-height`        | A lane's header (38 px) and footer (28 px)              |
 | `--hubble-sheet-row-height`, `--hubble-sheet-cell-padding`          | A row (38 px) and a cell's side room (10 px) on a sheet |
+| `--hubble-sheet-text-size-min`, `--hubble-sheet-text-size-max`      | A sheet's least and greatest text size (9 and 24 px)    |
 | `--hubble-strip-header-height`, `--hubble-strip-toolbar-height`     | A page's header and toolbar (48 px each)                |
 | `--hubble-strip-footer-height`, `--hubble-tabs-height`              | A page's footer (28 px) and view tabs (30 px)           |
 
-The two `--hubble-sheet-*` sizes are for placing something beside [a sheet Hubble
-draws](page-kit-sheet.md). Hubble reads more names that begin `--hubble-sheet-` to draw the
-cells; a page has no use for them.
+These `--hubble-sheet-*` sizes are for placing something beside [a sheet Hubble
+draws](page-kit-sheet.md). Its row is 38px at every text size, and its text follows your page's
+text size, so read the text's sizes from `controls.metrics()`: the validator warns where a page
+reads Hubble's 12px text sizes (`kit-sheet-fixed-text`). Hubble reads more names that begin
+`--hubble-sheet-` to draw the cells; a page has no use for them.
 
 The four strip and tab heights are for placing something beside [a strip Hubble
 draws](page-kit-strips.md). The names that begin `--hubble-tag-` and `--hubble-state-`, and

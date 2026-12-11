@@ -80,7 +80,7 @@ Add only what the operator needs, in this order. Each step down is more code to 
 | Dialogs, side panels, popovers, menus and tooltips             | [the page kit: dialogs, panels, popovers, menus and tooltips](references/page-kit-overlays.md)                       |
 | Lists, tables, progress bars, identity swatches, page zoom     | [the page kit: lists, tables, progress and zoom](references/page-kit-lists.md)                                       |
 | Failure toasts, Undo, and asking before a destructive command  | [toasts and confirmations](references/page-kit-toast.md)                                                             |
-| A grid of your own drawn as a sheet: editor, states, controls  | [the page kit: a sheet](references/page-kit-sheet.md)                                                                |
+| A grid of your own drawn as a sheet: editor, states, text size | [the page kit: a sheet](references/page-kit-sheet.md)                                                                |
 | Switches, steppers, timecode, buttons, lamps, meters, pickers  | [controls](references/controls.md)                                                                                   |
 | Sliders                                                        | [sliders](references/sliders.md)                                                                                     |
 | The Button Matrix's grid controls inside your page             | [spreadsheet controls](references/spreadsheet-controls.md), [spreadsheet styling](references/spreadsheet-styling.md) |

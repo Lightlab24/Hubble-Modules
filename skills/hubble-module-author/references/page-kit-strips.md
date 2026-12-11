@@ -147,6 +147,9 @@ Labels and wording are in [names and wording](naming.md).
 - A toolbar is `role="toolbar"` with an `aria-label`. Hubble moves between its controls with
   Left and Right once the page has called `attachPage`.
 - Nothing in a strip changes its height when an error appears. An error is a toast or a notice.
+- A strip at the page's bottom keeps Hubble's toasts above it: the column sits 12px over the
+  strip's top, measured as the strip is drawn and wherever it moves, so a toast never covers a
+  button at its right end. Nothing to write for it ([where toasts sit](page-kit-toast.md#where-they-sit)).
 
 ## Status
 
