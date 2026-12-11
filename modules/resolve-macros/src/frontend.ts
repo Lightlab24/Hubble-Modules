@@ -1238,6 +1238,7 @@ function stepRow(macro: Macro, index: number) {
   const row = el("div", "step" + (open ? " open" : ""));
   row.setAttribute("role", "listitem");
   const grip = el("span", "grip", icon("grip"));
+  grip.setAttribute("data-hubble-own", "A step's drag handle: the kit has no handle for a list reordered by hand outside a sheet");
   grip.dataset.hubbleTip = "Drag to reorder, or press Option-Up or Option-Down on the step";
   // The step's line is Hubble's list row: its number, its name and what it does, and the box that opens it.
   const head = el("button");
@@ -1270,11 +1271,17 @@ function stepRow(macro: Macro, index: number) {
     moveStep(index, to);
   };
   keyScope = "s" + index + ":";
+  // Each step's buttons say which step they act on: "Duplicate step" three times reads as one button.
+  const which = `step ${index + 1}, ${kinds[step.kind]}`;
+  const named = (button: HTMLElement, name: string) => {
+    button.setAttribute("aria-label", name);
+    return button;
+  };
   const tools = el(
     "span",
     "tools",
     keyed(
-      iconButton("copy", "Duplicate step", () => {
+      named(iconButton("copy", "Duplicate step", () => {
         if (macro.steps.length >= 64) return;
         const copy = structuredClone(step);
         macro.steps.splice(index + 1, 0, copy);
@@ -1282,10 +1289,10 @@ function stepRow(macro: Macro, index: number) {
         touch(macro, true);
         focusNext = "step:" + (index + 1);
         render();
-      }),
+      }), `Duplicate ${which}`),
       "duplicate",
     ),
-    keyed(iconButton("trash", "Remove step", () => removeStep(macro, step), "danger"), "remove"),
+    keyed(named(iconButton("trash", "Remove step", () => removeStep(macro, step), "danger"), `Remove ${which}`), "remove"),
   );
   const top = el("div", "step-line", grip, head, tools);
   row.append(top);
@@ -1318,6 +1325,7 @@ function startDrag(down: PointerEvent, row: HTMLElement, from: number) {
   const list = row.parentElement!;
   const rows = [...list.querySelectorAll<HTMLElement>(":scope > .step")];
   const line = el("div", "drop-line");
+  line.setAttribute("data-hubble-own", "Where a dragged step will land: the kit has no drop line for a list reordered by hand");
   let to = from;
   const move = (e: PointerEvent) => {
     const box = list.getBoundingClientRect();
