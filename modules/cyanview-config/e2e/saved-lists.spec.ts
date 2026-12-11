@@ -144,14 +144,15 @@ test('every added device is saved by serial with no name, and Discover lists sav
   await open_.click();
   await expect(saved(f).locator('tbody tr')).toHaveCount(4);
   // A device is named for the job it is on, so the saved list goes by serial and keeps no name.
-  expect(await saved(f).locator('thead th').allInnerTexts()).toEqual(['Serial', 'Type', 'Address', '', '']);
+  expect(await saved(f).locator('thead th').allInnerTexts()).toEqual(['Serial', 'Type', 'Address', 'Check', 'Forget']);
   await expect(saved(f)).not.toContainText('Spare RIO');
   await expect(saved(f)).not.toContainText('Downstream RCP');
   for (const serial of [RIO, MASTER, LEAF]) {
     await expect(saved(f).locator('tr[data-saved-device="' + serial + '"]')).toContainText('In this sheet');
     await expect(saved(f).locator('tr[data-saved-device="' + serial + '"] [data-action="forget-saved-device"]')).toBeDisabled();
   }
-  await saved(f).getByRole('button', { name: 'Close' }).click();
+  // Hubble's popover closes on Escape, as on a press outside it or on its button.
+  await page.keyboard.press('Escape');
   await expect(saved(f)).toBeHidden();
   // Taken off the sheet, a device stays saved.
   await deviceRow(f, LEAF).getByRole('button', { name: /Remove/ }).click();

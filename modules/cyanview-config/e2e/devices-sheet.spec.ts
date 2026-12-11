@@ -75,8 +75,10 @@ test('Devices is one sheet with a row per controller, and its groups and sort ar
   expect(await head()).toContain('LAN IP 2');
   expect(await head()).not.toContain('Gateway');
   await group(f, 'wan').click();
+  await expect(group(f, 'wan')).toHaveAttribute('aria-expanded', 'true');
   for (const label of ['Mode', 'WAN IP', 'Gateway', 'DNS 1', 'DNS 2']) expect(await head()).toContain(label);
   await group(f, 'lan').click();
+  await expect(group(f, 'lan')).toHaveAttribute('aria-expanded', 'false');
   expect(await head()).not.toContain('LAN IP 2');
 
   // Sorting reorders the devices, a second click reverses it, and the REMI Matrix follows. RCPs and RIOs
@@ -545,6 +547,8 @@ test('Clear asks which cameras go: only the ones not set up by Hubble, or all of
   const confirm = dialog.locator('[data-hubble-dialog-actions] button').last();
   await expect(confirm).toHaveText('Clear 2 cameras');
   // Choosing the other moves nothing in the dialog: only the words change.
+  // Hubble's dialog arrives over 110ms; what must not move is measured once it has landed.
+  await dialog.evaluate(() => Promise.all(document.getAnimations().filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity).map(animation => animation.finished.catch(() => undefined))));
   const box = await dialog.boundingBox();
   await dialog.getByRole('radio', { name: /^All cameras, yours too/ }).check();
   await expect(confirm).toHaveText('Clear 5 cameras');

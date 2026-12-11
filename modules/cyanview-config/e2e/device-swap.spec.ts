@@ -70,7 +70,7 @@ test('Refresh all lists a controller that isn’t in the project under the devic
   await showDevices(f);
   await expect(deviceRows(f)).toHaveCount(3);
   await f.locator('[data-action="refresh-all"]').first().click();
-  await expect(toast(f)).toContainText('Found 1 controller not in this project: ' + SPARE);
+  await expect(toast(f).filter({ hasText: 'Found 1 controller not in this project: ' + SPARE }).last()).toContainText('Found 1 controller not in this project: ' + SPARE);
   await expect(found(f).filter({ hasText: SPARE })).toContainText('Found');
   await expect(deviceRows(f)).toHaveCount(3);
   // Added by hand, it is one of the project's.

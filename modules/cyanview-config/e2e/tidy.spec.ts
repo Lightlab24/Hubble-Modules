@@ -161,7 +161,8 @@ test('the remove button sits beside the name on Devices, as on the camera sheets
 test('⌘+ and ⌘− change the text size on every sheet, ⌘0 puts it back, and it is kept', async ({ page, request }) => {
   const f = await open(page, request);
   await showSetup(f);
-  await setup(f).locator('.hc-controller-tools').click({ position: { x: 600, y: 10 } });
+  // A press on the bare part of the tab's toolbar puts the keyboard on the page, as a press on the old tools strip did.
+  await f.locator('#hc-setup [data-hubble-strip="toolbar"]').first().click({ position: { x: 600, y: 10 } });
   await page.keyboard.press('Meta+Equal');
   await page.keyboard.press('Meta+Equal');
   const size = (id: string) => f.locator('table[data-camera-device="' + id + '"]').evaluate(table => (table as HTMLElement).style.getPropertyValue('--hc-camera-text-size'));

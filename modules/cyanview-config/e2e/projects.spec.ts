@@ -92,16 +92,18 @@ test('the setup that was there is Project 1, and the picker is in the header of 
   expect(await sent(request)).toBe(0);
 });
 
-test('in a narrow window the picker sits under the title, and the header stays on one line', async ({ page, request }) => {
+test('in a narrow window the picker stays in the header, and the header stays on one line', async ({ page, request }) => {
   await page.setViewportSize({ width: 1300, height: 900 });
   // Simulated adds its own mark to the header, which is as full as the header gets.
   await request.post('/__reset', { data: { simulated: true, sample: false } });
   await page.goto('/');
   const f = ui(page);
   await expect(shown(f)).toHaveText('Project 1');
-  const title = (await f.locator('.hc-module-title h1').boundingBox())!, pick = (await picker(f).boundingBox())!;
-  expect(pick.y).toBeGreaterThanOrEqual(title.y + title.height - 1);
-  expect(Math.abs(pick.x + 6 - title.x)).toBeLessThan(3);
+  // Hubble's 48px header holds it beside the title, which gives up room in its note line; nothing reaches the tabs.
+  const header = (await f.locator('[data-hubble-page-header]').boundingBox())!, title = (await f.locator('.hc-module-title h1').boundingBox())!, pick = (await picker(f).boundingBox())!;
+  expect(pick.x).toBeGreaterThan(title.x + title.width);
+  expect(pick.y).toBeGreaterThanOrEqual(header.y);
+  expect(pick.y + pick.height).toBeLessThanOrEqual(header.y + header.height);
   // Everything else is on one line: the Setup tour button, last in the header, is level with the Master RCP.
   const master = (await f.getByRole('combobox', { name: 'Master RCP', exact: true }).boundingBox())!, tour = (await f.locator('.cv-setup-tour-toggle').boundingBox())!;
   expect(Math.abs((tour.y + tour.height / 2) - (master.y + master.height / 2))).toBeLessThan(6);

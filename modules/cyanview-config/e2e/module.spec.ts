@@ -404,9 +404,8 @@ test('live bridge discovers, explicitly adds, saves and sends to the simulated c
   const passwordCell = row.locator('[data-column="password"]');
   await expect(passwordCell).toHaveCSS('background-color', 'rgb(56, 43, 19)');
   await page.emulateMedia({ colorScheme: 'light' });
-  // Light mode is followed where the page draws its own look; where Hubble draws its design the page stays dark (0.8.0).
-  const dark = await f.locator('html').evaluate(html => html.classList.contains('cv-dark'));
-  await expect(passwordCell).toHaveCSS('background-color', dark ? 'rgb(56, 43, 19)' : 'rgb(255, 244, 217)');
+  // The page is drawn in Hubble's design, which is dark as HubDash is (0.8.0), whatever the system's light mode.
+  await expect(passwordCell).toHaveCSS('background-color', 'rgb(56, 43, 19)');
   await expect(row.locator('[data-column="sync"]')).toContainText('Not sent');
   await expect.poll(async () => Object.values((await inspect(request)).config.Camera)[0]).toMatchObject({ Name: 'Studio Camera', IP: '10.20.100.101', Login: 'operator', Password: 'preview-password' });
   await expect(group.locator('[data-action="send-controller"]')).toBeEnabled();
@@ -553,7 +552,8 @@ test('full-page sizing keeps chrome visible while long sheets scroll across resi
     await f.locator('#hc-cameras').evaluate(element=>element.scrollTop=element.scrollHeight);
     await expect(f.locator('.hc-module-header')).toBeInViewport();await expect(f.locator('.hc-global-foot')).toBeInViewport();await expect(f.locator('.hc-tabs')).toBeInViewport();
   }
-  expect(await f.locator('#hc-cameras').evaluate(element=>element.scrollHeight>element.clientHeight)).toBe(true);
+  // The long sheets scroll inside the tab, under its strip: the tab or its work area is what scrolls.
+  expect(await f.locator('#hc-cameras').evaluate(element=>[element,...element.querySelectorAll('*')].some(part=>/(auto|scroll)/.test(getComputedStyle(part).overflowY)&&part.scrollHeight>part.clientHeight+1))).toBe(true);
   await f.locator('[data-tab="devices"]').click();await expect(f.locator('[data-role="device-sheet"]')).toBeVisible();
   await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));await expect(f.locator('[data-action="toggle-controller"][aria-expanded="true"]')).toHaveCount(5);
   // Where the page is stays out of the workspace, so a second window or computer isn't moved (0.1.112).

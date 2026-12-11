@@ -105,6 +105,8 @@ test('a number another device already has means that device, and a taken LAN IP 
   await expect(dialog.locator('[data-blank-add-field="name"]')).toHaveJSProperty('readOnly', true);
   // A LAN IP another device has is refused, and the fields don't move when it says so.
   await forCamera(dialog, f, '3 · ');
+  // Hubble's dialog arrives over 110ms; what must not move is measured once it has landed.
+  await dialog.evaluate(() => Promise.all(document.getAnimations().filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity).map(animation => animation.finished.catch(() => undefined))));
   const box = await dialog.locator('[data-blank-add-field="box"]').boundingBox();
   await dialog.locator('[data-blank-add-field="lan"]').fill('10.20.101.102/16');
   await expect(line(dialog, 'lan')).toHaveText('Already Cam 2’s LAN IP');

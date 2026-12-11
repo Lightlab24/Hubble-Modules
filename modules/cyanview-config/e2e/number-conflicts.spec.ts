@@ -61,8 +61,8 @@ test('a number a controller has twice is marked on its rows, counted on a chip a
   await expect(list(f).locator('li')).toHaveText(['Jibits own camera', 'Widecopied from Stage RIO']);
   await expect(list(f)).toContainText('Keys for camera 7 on Master RCP use Jib. Renumber or remove one to clear this.');
   expect(await places(f)).toBe(before);
-  // It floats under the chip, with their right edges together.
-  const chipBox = (await chip(f).boundingBox())!, listBox = (await list(f).boundingBox())!;
+  // It floats under the chip, with their right edges together: the list is in Hubble's popover, which floats.
+  const chipBox = (await chip(f).boundingBox())!, listBox = (await f.locator('[data-hubble-popover]').filter({ has: list(f) }).boundingBox())!;
   expect(Math.abs(chipBox.x + chipBox.width - (listBox.x + listBox.width))).toBeLessThanOrEqual(1);
   expect(listBox.y).toBeGreaterThan(chipBox.y + chipBox.height);
 
