@@ -51,6 +51,26 @@ it('gives a row that shows nothing the time of the state, not of the clock', () 
   const row = { actionId: 'row', values: { actionType: 'timer-toggle', feedback: false } }
   expect(observe(row, connected([])).observedAt).toBe(state.observedAt)
   expect(observe(row, connected([]))).toEqual(observe(row, connected([])))
+  // Before any state there is still a time, since an inactive row must carry one.
+  const early = matrixFeedback({
+    state: undefined,
+    events: new Map(),
+    data: new Map(),
+    feedback: new Map(),
+    fields: row as never,
+    settings: {},
+  })
+  expect(early.observedAt).toMatch(/^\d{4}-/)
+  expect(early).toEqual(
+    matrixFeedback({
+      state: undefined,
+      events: new Map(),
+      data: new Map(),
+      feedback: new Map(),
+      fields: row as never,
+      settings: {},
+    }),
+  )
 })
 
 it.each([

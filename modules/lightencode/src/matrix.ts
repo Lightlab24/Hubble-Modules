@@ -145,6 +145,8 @@ export function matrixAction(fields: ModuleValues) {
   };
 }
 
+/** The time given to a row that shows nothing before Light Encode has reported any state. */
+const LOADED_AT = new Date().toISOString();
 /** What the lane says about Light Encode as a whole: how many slots record, and the timer. */
 function laneState(
   connection: ManagedLightEncodeConnectionSnapshot["connection"] | undefined,
@@ -195,7 +197,7 @@ export function matrixFeedback({
   if (values.enabled === false || values.feedback !== true)
     return {
       state: "inactive" as const,
-      observedAt: state?.observedAt ?? null,
+      observedAt: state?.observedAt ?? LOADED_AT,
       appearance: { backgroundColor: null },
     };
   let active: boolean | null = false;
