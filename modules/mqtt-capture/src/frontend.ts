@@ -10,8 +10,8 @@ const loading = document.getElementById("loading")!;
 const problem = (
   document.getElementById("problem-state") as HTMLTemplateElement
 ).content.firstElementChild!.cloneNode(true) as HTMLElement;
-const problemTitle = problem.querySelector("#problem-title")!;
-const problemText = problem.querySelector("#problem-text")!;
+const problemTitle = problem.querySelector<HTMLElement>("#problem-title")!;
+const problemText = problem.querySelector<HTMLElement>("#problem-text")!;
 
 /** One table row per message id, kept for as long as the message is shown. */
 const items = new Map<string, { element: HTMLTableRowElement; key: string }>();
