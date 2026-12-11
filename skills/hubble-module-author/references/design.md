@@ -86,7 +86,8 @@ must still show lanes) is drawn by the page from the names:
   quiet sub-label, the state in words when it is not healthy, then space, then an on/off switch
   alone at the far right if the lane has one. The collapse control and the switch are never
   neighbours.
-- **A collapsed lane** says what it hides: `+4 columns`.
+- **A collapsed lane** says what it hides: `+4 columns`. Hubble slides the lanes to its right
+  as it opens or closes; the page hides and shows the columns in one step.
 - **Footer:** what the page counts in the lane (`4 cameras`, `2 not sent`), with anything that
   needs attention in `--hubble-warning`.
 - **The lane that says which row this is** (Device, Camera, Setting) is frozen, so it stays put
