@@ -29,27 +29,6 @@ export default defineModuleManifest({
       default: '',
     },
     {
-      id: 'targetScope',
-      label: 'Target scope',
-      type: 'choice',
-      required: true,
-      default: 'loopback',
-      choices: [
-        {
-          id: 'loopback',
-          label: 'Loopback',
-        },
-        {
-          id: 'private-lan',
-          label: 'Private LAN',
-        },
-        {
-          id: 'public',
-          label: 'Public',
-        },
-      ],
-    },
-    {
       id: 'proxyAddress',
       label: 'Proxy address',
       description:
