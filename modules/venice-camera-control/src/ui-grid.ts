@@ -1,6 +1,6 @@
 import {
   mountSpreadsheetControls,mountSpreadsheetColumnGroup,mountSpreadsheetColumnEditor,mountSpreadsheetSearch,
-  spreadsheetLaneCell,SPREADSHEET_LANE_ATTRIBUTES,
+  spreadsheetLaneCell,SPREADSHEET_LANE_ATTRIBUTES,SHEET_ATTRIBUTES,
   createSpreadsheetContextMenu,mountSpreadsheetReorder,mountSpreadsheetResize,mountSpreadsheetViewport,
   type SpreadsheetAddress,type SpreadsheetCell,type SpreadsheetControls,type SpreadsheetColumn,type SpreadsheetColumnGroup,
   type SpreadsheetEdit,type SpreadsheetReorderItem,type SpreadsheetColumnGroupControls
@@ -32,11 +32,36 @@ const setText=(node:Element,value:string)=>{if(node.textContent!==value)node.tex
 const setAttr=(node:Element,name:string,value:string)=>{if(node.getAttribute(name)!==value)node.setAttribute(name,value);};
 const setMark=(node:HTMLElement,key:string,value:string|undefined)=>{if(node.dataset[key]===value)return;if(value===undefined)delete node.dataset[key];else node.dataset[key]=value;};
 const setHidden=(node:HTMLElement,hidden:boolean)=>{if(node.hidden!==hidden)node.hidden=hidden;};
-const settingLabelsId='setting-labels',defaultLabelWidth=240,defaultCameraWidth=170,defaultSettingHeight=36;
-const recordingLabels:Record<string,string>={recording:'\u25CF REC',standby:'STBY',starting:'Starting'};
+/** Hubble's cell editor. Edit cell opens it the way F2 does. */
+export const EDITOR='.hubble-spreadsheet-cell-editor';
+/**
+ * The text size the toolbar sets, as a scale on the sheet's wrapper: a sheet Hubble draws keeps Hubble's text size, so the
+ * size scales the whole sheet, and 13 (the plan's default) is Hubble's own size. Resize handles read it with the pinch zoom.
+ */
+export function textScale(table:HTMLElement,size:number|undefined){
+  const scale=(size??13)/13,wrapper=table.parentElement;
+  if(wrapper?.classList.contains('sheet-scale')&&wrapper.style.zoom!==String(scale))wrapper.style.zoom=String(scale);
+  return scale;
+}
+export function openEditor(table:HTMLElement){table.dispatchEvent(new KeyboardEvent('keydown',{key:'F2',bubbles:true,cancelable:true}));}
+const settingLabelsId='setting-labels',defaultLabelWidth=240,defaultCameraWidth=170,rowHeight=38,numberWidth=34;
+const recordingLabels:Record<string,string>={recording:'REC',standby:'STBY',starting:'Starting'};
+/** The tally's own red: a colour that is the camera's data, shown as the dot of Hubble's device tag and nowhere else. */
+export const tallyRed='#ff5f57';
+/** A camera that is rolling: Hubble's tag for a device's own colour, with the word beside its dot. */
+export function recordingTag(){const tag=document.createElement('span');tag.setAttribute('data-hubble-tag','');tag.dataset.tone='device';tag.style.setProperty('--hubble-tag-swatch',tallyRed);tag.textContent=recordingLabels.recording!;return tag;}
 const settingLabel=(id:string)=>fieldById.get(id)?.label??meta.find(m=>m.id===id)?.label;
 const plural=(count:number,word:string)=>count+' '+word+(count===1?'':'s');
-const LANE=SPREADSHEET_LANE_ATTRIBUTES,identityLaneId='lane-camera',loginLaneId='lane-login',laneGap=12;
+const LANE=SPREADSHEET_LANE_ATTRIBUTES,SHEET=SHEET_ATTRIBUTES,identityLaneId='lane-camera',loginLaneId='lane-login',laneGap=12;
+// Hubble draws the sheet from its marks. Where a cell stays while the sheet scrolls is the page's to say: how far from the
+// left a frozen cell stays, and how far from the top a pinned one does. Each writes only what differs.
+const setStyle=(cell:HTMLElement,name:string,value:string)=>{if(cell.style.getPropertyValue(name)!==value)cell.style.setProperty(name,value);};
+export const freeze=(cell:HTMLElement,left:number,edge=false)=>{setAttr(cell,SHEET.frozen,edge?'edge':'');setStyle(cell,'--hubble-frozen-left',left+'px');};
+export const unfreeze=(cell:HTMLElement)=>{if(cell.hasAttribute(SHEET.frozen)){cell.removeAttribute(SHEET.frozen);cell.style.removeProperty('--hubble-frozen-left');}};
+export const pin=(cell:HTMLElement,top:number)=>{setAttr(cell,SHEET.pinned,'');setStyle(cell,'--hubble-sheet-pinned-top',top+'px');};
+export const unpin=(cell:HTMLElement)=>{if(cell.hasAttribute(SHEET.pinned)){cell.removeAttribute(SHEET.pinned);cell.style.removeProperty('--hubble-sheet-pinned-top');}};
+/** Hubble's dash in a cell that holds no value. */
+export function emptyDash(cell:HTMLElement){if(cell.firstElementChild?.hasAttribute(SHEET.cellEmpty)&&cell.childNodes.length===1)return;const dash=document.createElement('span');dash.setAttribute(SHEET.cellEmpty,'');cell.replaceChildren(dash);}
 // Every address the grid keeps or hands out is {rowId: camera, columnId: setting}.
 // Only the shared controls and the cell attributes see the flipped positions.
 export async function createCameraGrid(options:GridOptions){
@@ -48,19 +73,19 @@ export async function createCameraGrid(options:GridOptions){
   const placeholders=new Map<string,{track:HTMLTableColElement;header:HTMLTableCellElement;cells:Map<string,HTMLTableCellElement>}>();
   const labelTrack=document.createElement('col'),cameraTracks=new Map<string,HTMLTableColElement>(),labelHeads=new Map<string,HTMLTableCellElement>();
   const numberRow=document.createElement('tr'),numberCorner=document.createElement('th'),numberHeads=new Map<string,HTMLTableCellElement>();
-  numberCorner.scope='col';numberCorner.className='setting-label number-corner';numberCorner.setAttribute('aria-label','Setting names');
+  numberCorner.scope='col';numberCorner.className='setting-label';numberCorner.setAttribute(SHEET.corner,'');numberCorner.setAttribute('aria-label','Setting names');
   const identityRows=new Map<string,HTMLTableRowElement>(),settingRows=new Map<string,HTMLTableRowElement>();
   const sectionRows=new Map<string,{row:HTMLTableRowElement}>();
   const controlsToDispose:{dispose():void;refresh?():void}[]=[];
-  // Hubble draws this sheet as lanes, and draws its cells' states (the manifest requires both). The mark is on the table
+  // Hubble draws this sheet from its marks (the page kit), as lanes, and draws its cells' states. The lanes mark is on the table
   // before anything is mounted in it and never comes off, so a section's collapse box is a lane's box from its first draw.
   table.setAttribute(LANE.grid,'');
   // What lanes add to the table: a header over the columns that name each camera and one over the logins, and a strip
   // under each. Each row is one camera, so its names, logins and settings are one table, joined by dividers with no gap.
-  const laneHead=()=>{const th=document.createElement('th'),slot=document.createElement('div');th.scope='colgroup';th.className='lane-head';th.append(slot);return {th,slot};};
-  const identityHead=laneHead(),loginHead=laneHead();identityHead.th.classList.add('identity-column');
+  const laneHead=()=>{const th=document.createElement('th'),slot=document.createElement('div');th.scope='colgroup';th.append(slot);return {th,slot};};
+  const identityHead=laneHead(),loginHead=laneHead();
   const foot=table.createTFoot(),footRow=foot.insertRow(),footCorner=document.createElement('td'),identityFoot=document.createElement('td'),settingsFoot=document.createElement('td'),identityFootSlot=document.createElement('div');
-  footCorner.className='row-number';identityFoot.className='lane-foot identity-column';settingsFoot.className='lane-foot';identityFoot.append(identityFootSlot);foot.hidden=true;
+  footCorner.setAttribute(SHEET.rowNumber,'');identityFoot.append(identityFootSlot);foot.hidden=true;
   // One strip runs under the logins and every settings section. Each has a slot in it, and only the first one's shows.
   const footSlots=new Map<string,HTMLElement>();
   const footSlot=(id:string)=>{let slot=footSlots.get(id);if(!slot){slot=document.createElement('div');slot.hidden=true;footSlots.set(id,slot);settingsFoot.append(slot);}return slot;};
@@ -68,21 +93,22 @@ export async function createCameraGrid(options:GridOptions){
   // With cameras in columns, each camera is a lane of its own, after the lane of setting names: a gap of bare sheet stands
   // before every camera, in every row, and each section's row has a cell in each camera's lane.
   const laneRow=document.createElement('tr'),settingLaneHead=document.createElement('th'),settingLaneFoot=document.createElement('td');
-  settingLaneHead.scope='colgroup';settingLaneHead.className='lane-head setting-label';settingLaneFoot.className='lane-foot setting-label';
+  settingLaneHead.scope='colgroup';settingLaneHead.className='setting-label';settingLaneFoot.className='setting-label';
   const settingLaneSlots={head:document.createElement('div'),foot:document.createElement('div')};settingLaneHead.append(settingLaneSlots.head);settingLaneFoot.append(settingLaneSlots.foot);
   const cameraGapTracks=new Map<string,HTMLTableColElement>(),columnGaps=new Map<string,HTMLElement>(),laneFillers=new Map<string,HTMLTableCellElement>();
   const cameraGapTrack=(cameraId:string)=>{let track=cameraGapTracks.get(cameraId);if(!track){track=document.createElement('col');track.style.width=laneGap+'px';cameraGapTracks.set(cameraId,track);}return track;};
   const columnGap=(rowKey:string,cameraId:string,tag:'td'|'th')=>{const key=rowKey+'|'+cameraId;let cell=columnGaps.get(key);if(!cell){cell=document.createElement(tag);cell.setAttribute(LANE.gap,'');cell.setAttribute('aria-hidden','true');columnGaps.set(key,cell);}return cell;};
-  const laneFiller=(sectionId:string,cameraId:string)=>{const key=sectionId+'|'+cameraId;let cell=laneFillers.get(key);if(!cell){cell=document.createElement('td');cell.className='section-filler';cell.setAttribute('aria-hidden','true');laneFillers.set(key,cell);}return cell;};
+  const laneFiller=(sectionId:string,cameraId:string)=>{const key=sectionId+'|'+cameraId;let cell=laneFillers.get(key);if(!cell){cell=document.createElement('td');cell.setAttribute('aria-hidden','true');laneFillers.set(key,cell);}return cell;};
   const gapCell=(key:string,tag:'td'|'th'='td')=>{let cell=gapCells.get(key);if(!cell){cell=document.createElement(tag);cell.setAttribute(LANE.gap,'');cell.setAttribute('aria-hidden','true');gapCells.set(key,cell);}return cell;};
   /** Writes where a cell is in its lane, or takes the mark off a cell that is in none. */
   const mark=(cell:HTMLElement|undefined,words:string|undefined)=>{if(!cell)return;if(words===undefined)cell.removeAttribute(LANE.cell);else if(cell.getAttribute(LANE.cell)!==words)cell.setAttribute(LANE.cell,words);};
-  let active:SpreadsheetAddress|undefined,controls:SpreadsheetControls,editor:{address:SpreadsheetAddress;cell:HTMLTableCellElement;input:HTMLInputElement;expected:string}|undefined,disposed=false,shownLayout='';
+  let active:SpreadsheetAddress|undefined,controls:SpreadsheetControls,disposed=false,shownLayout='';
+  let typed:{address:SpreadsheetAddress;expected:string;shown:string}|undefined;
   let resize:Awaited<ReturnType<typeof mountSpreadsheetResize>>|undefined;
   let reorder:Awaited<ReturnType<typeof mountSpreadsheetReorder>>|undefined;
-  let zoomRatio=1;
-  // How many times the sheet has been drawn, and the frame a redraw is waiting for.
-  let draws=0,queued=0;
+  let zoomRatio=1,scaled=1;
+  // The frame a redraw is waiting for.
+  let queued=0;
   let viewportControls:Awaited<ReturnType<typeof mountSpreadsheetViewport>>|undefined;
   let searchControls:{refresh():void;reveal(address:SpreadsheetAddress):void;state():{query:string}}|undefined,searchRefresh:ReturnType<typeof setTimeout>|undefined,searchDrawing=false;
   // The sheet changed under a live search: look again shortly, once, rather than on every redraw. A Live camera or
@@ -176,7 +202,8 @@ export async function createCameraGrid(options:GridOptions){
     const cell=cellValue(address),row=currentRow(address.rowId);
     if(!cell||!row)return cell;
     const id=address.columnId,invalid=store.invalid.get(addressKey(address));
-    if(invalid)return {...cell,invalid:invalid.message};
+    // A refused value stays as typed, marked, with the reason, until it is corrected.
+    if(invalid)return {...cell,value:invalid.edit.value,invalid:invalid.message};
     if(id==='connection-status'){
       const state=observation(row)?.state;
       return {...cell,status:{tone:state==='online'?'healthy':state==='error'?'attention':'off',text:cell.value}};
@@ -185,7 +212,8 @@ export async function createCameraGrid(options:GridOptions){
     const name=valueOf(row,'camera-name')||'This camera';
     if(!isOnline(row))return {...cell,...(cell.value?{notSent:{waitingFor:name}}:{}),stale:{reason:name+awayWords(row)}};
     const failure=waiting(row,field)?observation(row)?.errors[id]:undefined;
-    return {...cell,...(waiting(row,field)?{notSent:true as const}:{}),...(failure?{attention:failure}:{})};
+    // On its way to the camera, the cell shows Hubble's spinner in place of the Not sent tag.
+    return {...cell,...(observation(row)?.sending.includes(id)?{sending:true}:waiting(row,field)?{notSent:true as const}:{}),...(failure?{attention:failure}:{})};
   }
   function layout(next:View){store.submit(viewChange(store.document,next));}
   /** The lane after the cameras' own columns starts with the logins when they show, then the settings sections. */
@@ -270,21 +298,21 @@ export async function createCameraGrid(options:GridOptions){
   }
   function orderNodes(parent:HTMLElement,nodes:HTMLElement[]){for(let i=0;i<nodes.length;i++)if(parent.children[i]!==nodes[i])parent.insertBefore(nodes[i]!,parent.children[i]??null);}
   function place(parent:HTMLElement,nodes:HTMLElement[]){orderNodes(parent,nodes);while(parent.children.length>nodes.length)parent.lastElementChild!.remove();}
-  const corner=document.createElement('th');corner.rowSpan=2;corner.className='row-number corner';corner.setAttribute('aria-label','Camera rows');groupRow.append(corner);
-  const metaHeads=meta.map(m=>{const th=document.createElement('th');th.textContent=m.label;th.scope='col';th.dataset.columnId=m.id;th.tabIndex=0;th.className=m.frozen?'identity-column':'login-column';groupRow.append(th);return th;});
+  const corner=document.createElement('th');corner.rowSpan=2;corner.setAttribute(SHEET.corner,'');pin(corner,0);freeze(corner,0);corner.setAttribute('aria-label','Camera rows');groupRow.append(corner);
+  const metaHeads=meta.map(m=>{const th=document.createElement('th');th.textContent=m.label;th.scope='col';th.dataset.columnId=m.id;th.setAttribute(SHEET.columnHeading,'');th.dataset.hubbleColumn=m.id;groupRow.append(th);return th;});
   for(const id of allColumnIds){const col=document.createElement('col');trackMap.set(id,col);tracks.append(col);}
-  const gutter=document.createElement('col');gutter.style.width='34px';tracks.prepend(gutter);
-  for(const field of fields){const th=document.createElement('th');th.scope='col';th.textContent=field.label;th.dataset.columnId=field.id;th.tabIndex=0;th.title=field.note;fieldHeaders.set(field.id,th);fieldRow.append(th);}
+  const gutter=document.createElement('col');gutter.style.width=numberWidth+'px';tracks.prepend(gutter);
+  for(const field of fields){const th=document.createElement('th');th.scope='col';th.textContent=field.label;th.dataset.columnId=field.id;th.setAttribute(SHEET.columnHeading,'');th.dataset.hubbleColumn=field.id;if(field.note)th.dataset.hubbleTip=field.note;fieldHeaders.set(field.id,th);fieldRow.append(th);}
   for(const group of groups){
-    const th=document.createElement('th');th.scope='colgroup';th.className='setting-group';th.dataset.groupId=group.id;th.tabIndex=0;const slot=document.createElement('div');th.append(slot);groupHeaders.set(group.id,th);groupRow.append(th);
-    const track=document.createElement('col'),header=document.createElement('th');header.className='empty-group-header';header.setAttribute('aria-hidden','true');
+    const th=document.createElement('th');th.scope='colgroup';th.className='setting-group';th.dataset.groupId=group.id;const slot=document.createElement('div');th.append(slot);groupHeaders.set(group.id,th);groupRow.append(th);
+    const track=document.createElement('col'),header=document.createElement('th');header.setAttribute('aria-hidden','true');
     tracks.append(track);fieldRow.append(header);placeholders.set(group.id,{track,header,cells:new Map()});
     const row=document.createElement('tr');row.className='setting-section';sectionRows.set(group.id,{row});
   }
-  for(const item of [...meta,...fields]){const th=document.createElement('th');th.scope='row';th.className='setting-label';th.tabIndex=0;th.textContent=item.label;th.dataset.settingLabel=item.id;if('note' in item)th.title=item.note;labelHeads.set(item.id,th);}
+  for(const item of [...meta,...fields]){const th=document.createElement('th');th.scope='row';th.className='setting-label';th.setAttribute(SHEET.columnHeading,'');th.textContent=item.label;th.dataset.settingLabel=item.id;if('note' in item&&item.note)th.dataset.hubbleTip=item.note;labelHeads.set(item.id,th);}
   for(const m of frozenMeta){const row=document.createElement('tr');row.dataset.settingId=m.id;identityRows.set(m.id,row);}
   const loginSection=document.createElement('tr'),loginHeader=document.createElement('th');
-  loginSection.className='setting-section';loginHeader.scope='rowgroup';loginHeader.className='setting-group';loginHeader.textContent='Login';
+  loginSection.className='setting-section';loginHeader.scope='rowgroup';loginHeader.className='setting-group setting-label';loginHeader.setAttribute(SHEET.columnHeading,'');loginHeader.textContent='Login';
   function settingRow(id:string){let row=settingRows.get(id);if(!row){row=document.createElement('tr');row.dataset.settingId=id;settingRows.set(id,row);}return row;}
 
   function submit(edits:readonly SpreadsheetEdit[],expected?:string):boolean{
@@ -306,11 +334,23 @@ export async function createCameraGrid(options:GridOptions){
     return shownCameras().map(row=>({id:row.id,label:row.id===active?.rowId&&open?open:valueOf(row,'camera-name'),fill}));
   }
   controls=await mountSpreadsheetControls({
-    root:table,viewport,extendedEditing:true,workbookEditing:true,
+    // The grid carries data-hubble-sheet (ui/index.html). Hubble owns the editor of a text cell.
+    root:table,viewport,extendedEditing:true,workbookEditing:true,cellEditor:true,
     getRows:()=>flipped()?[...frozenMeta,...shownLogin()].map(m=>m.id).concat(shownFields().map(f=>f.id)):shownCameras().map(r=>r.id),
     getColumns:()=>flipped()?cameraColumns():[...frozenMeta,...shownLogin(),...shownFields().map(f=>({id:f.id,label:f.label,fill:'copy' as const}))],
     cellStates:true,
-    getCell:address=>stated(position(address)),onEdit:batch=>submit(batch.edits.map(position)),
+    getCell:address=>stated(position(address)),
+    onEdit(batch){
+      const edits=batch.edits.map(position);
+      // A value typed in Hubble's editor expects what the cell held when the editor opened. Leaving it unchanged is no
+      // edit, even if the camera has moved on since; retyping a refused value sends it again.
+      const open=batch.source==='text'&&edits.length===1&&typed&&addressKey(typed.address)===addressKey(edits[0]!)?typed:undefined;
+      if(batch.source==='text')typed=undefined;
+      if(open&&edits[0]!.value===open.shown&&!store.invalid.has(addressKey(open.address)))return;
+      // Typing over a refused value replaces it, also with the value the plan already holds.
+      if(batch.source==='text')for(const edit of edits)if(store.invalid.has(addressKey(edit)))store.discard(edit.rowId,edit.columnId);
+      submit(edits,open?.expected);
+    },
     onSelection(address){active=address&&position(address);options.onSelect(active);if(flipped())controls.refresh();},
     onHistory(direction){
       if(active&&store.invalid.has(addressKey(active))){store.discard(active.rowId,active.columnId);return;}
@@ -384,6 +424,16 @@ export async function createCameraGrid(options:GridOptions){
       });controlsToDispose.push(search);searchControls=search;
     }
   }
+  // Hubble's cell editor is an input with this class, which no contract names yet. It takes the focus on the active cell,
+  // so what that cell held at that moment is what a value typed in it expects.
+  const noteTyping=(event:FocusEvent)=>{
+    const row=active&&currentRow(active.rowId);
+    if(!active||!row||!table.isConnected||!table.getClientRects().length||!(event.target as Element|null)?.closest?.(EDITOR))return;
+    typed={address:active,expected:valueOf(row,active.columnId),shown:cellValue(active)?.value??''};
+  };
+  document.addEventListener('focusin',noteTyping);controlsToDispose.push({dispose:()=>document.removeEventListener('focusin',noteTyping)});
+  /** The cell Hubble's editor is open on, if it is open on this sheet. */
+  const editing=()=>typed&&(document.activeElement as Element|null)?.closest?.(EDITOR)?typed.address:undefined;
   const menu=await createSpreadsheetContextMenu({root:table,onError:error=>options.onError(error.message)});controlsToDispose.push(menu);
   table.addEventListener('contextmenu',event=>{
     const target=(event.target as Element).closest<HTMLTableCellElement>('td,th');if(!target)return;
@@ -396,7 +446,7 @@ export async function createCameraGrid(options:GridOptions){
     const hide=hideable?[{id:'hide',label:'Hide '+settingLabel(hideId)!,run:()=>setVisible(hideId,false)}]:[];
     menu.open({x:event.clientX,y:event.clientY,label:rowId?'Camera':settingLabel(hideId!)!,items:rowId?[
       {id:'refresh',label:'Refresh camera',run:()=>options.onRefresh(rowId)},
-      ...(columnId?[{id:'edit',label:'Edit cell',disabled:!!cellValue({rowId,columnId})?.readOnly,run:()=>startEdit(target as HTMLTableCellElement)},{id:'discard',label:'Discard invalid draft',disabled:!store.invalid.has(rowId+'/'+columnId),run:()=>store.discard(rowId,columnId)}]:[]),
+      ...(columnId?[{id:'edit',label:'Edit cell',disabled:!!cellValue({rowId,columnId})?.readOnly,run:()=>{controls.select(position({rowId,columnId}));openEditor(table);}},{id:'discard',label:'Discard invalid draft',disabled:!store.invalid.has(rowId+'/'+columnId),run:()=>store.discard(rowId,columnId)}]:[]),
       ...(hide.length?[{separator:true as const},...hide]:[]),
       {separator:true},{id:'remove',label:'Remove camera from plan',danger:true,run:()=>options.onRemove(rowId)}
     ]:hide});
@@ -411,15 +461,15 @@ export async function createCameraGrid(options:GridOptions){
     return box.bottom>(flipped()?labelHeads.get('connection-status')!:corner).getBoundingClientRect().bottom+1;
   }
   resize=await mountSpreadsheetResize({
-    root:table,viewport,getScale:()=>zoomRatio,
+    root:table,viewport,getScale:()=>zoomRatio*scaled,
     getItems:()=>(flipped()?[
       {id:settingLabelsId,label:'setting names',axis:'column' as const,header:numberCorner,size:view().settingLabelWidth??defaultLabelWidth,min:120,max:800},
       ...shownCameras().map(row=>({id:row.id,label:valueOf(row,'camera-name'),axis:'column' as const,header:numberHeads.get(row.id)!,size:view().cameraWidths?.[row.id]??defaultCameraWidth,min:96,max:800})),
-      ...[...frozenMeta,...shownLogin()].map(m=>m.id).concat(shownFields().map(f=>f.id)).filter(id=>id!=='recording-status').map(id=>({id,label:settingLabel(id)!,axis:'row' as const,header:labelHeads.get(id)!,size:view().settingHeights?.[id]??defaultSettingHeight,min:28,max:200}))
+      ...[...frozenMeta,...shownLogin()].map(m=>m.id).concat(shownFields().map(f=>f.id)).filter(id=>id!=='recording-status').map(id=>({id,label:settingLabel(id)!,axis:'row' as const,header:labelHeads.get(id)!,size:Math.max(rowHeight,view().settingHeights?.[id]??rowHeight),min:rowHeight,max:200}))
     ]:[
       ...[...frozenMeta,...shownLogin()].filter(m=>m.id!=='connection-status'&&m.id!=='recording-status').map(m=>({id:m.id,label:m.label,axis:'column' as const,header:metaHeads[meta.indexOf(m)]!,size:view().widths[m.id]??m.width,min:96,max:800})),
       ...shownFields().map(f=>({id:f.id,label:f.label,axis:'column' as const,header:fieldHeaders.get(f.id)!,size:view().widths[f.id]??f.width,min:96,max:800})),
-      ...shownCameras().map(row=>({id:row.id,label:valueOf(row,'camera-name'),axis:'row' as const,header:rows.get(row.id)!.cells[0] as HTMLElement,size:view().rowHeights[row.id]??38,min:28,max:200}))
+      ...shownCameras().map(row=>({id:row.id,label:valueOf(row,'camera-name'),axis:'row' as const,header:rows.get(row.id)!.cells[0] as HTMLElement,size:Math.max(rowHeight,view().rowHeights[row.id]??rowHeight),min:rowHeight,max:200}))
     ]).filter(handleIsExposed),
     onResize(item,size){
       const next=clone(view());
@@ -443,44 +493,14 @@ export async function createCameraGrid(options:GridOptions){
   });controlsToDispose.push(reorder);
   viewportControls=await mountSpreadsheetViewport({root:table,viewport,onZoom(ratio){zoomRatio=ratio;controls.refresh();resize?.refresh();reorder?.refresh();options.onZoom?.(ratio);}});
   controlsToDispose.push(viewportControls);
-  function startEdit(cell:HTMLTableCellElement,initial?:string){
-    const rowId=cell.dataset.cameraId,columnId=cell.dataset.settingId;if(!rowId||!columnId)return false;
-    const address={rowId,columnId},field=cellValue(address),row=currentRow(rowId)!;
-    if(!field||field.readOnly||field.choices||field.kind==='boolean')return false;
-    const input=document.createElement('input');input.className='cell-input';input.setAttribute('aria-label','Edit '+(settingLabel(columnId)??'cell'));
-    input.value=initial??store.invalid.get(addressKey(address))?.edit.value??field.value;
-    const current={address,cell,input,expected:valueOf(row,columnId)};editor=current;
-    const startedWith=field.value,retrying=store.invalid.has(addressKey(address));
-    const finish=(commit:boolean,focus:boolean)=>{
-      if(editor!==current)return;editor=undefined;
-      // Leaving a cell unchanged isn't an edit, even if the camera has moved on since it opened.
-      const drawn=draws;
-      if(commit&&(retrying||input.value!==startedWith))submit([{...address,value:input.value}],current.expected);
-      // A committed edit has already redrawn the sheet through the store, once. Anything else only puts this cell back.
-      if(draws===drawn){const row=currentRow(address.rowId);if(row)drawCell(row,address.columnId,flipped());else render();controls.refresh();}
-      if(focus)controls.select(position(address));
-    };
-    input.addEventListener('keydown',event=>{
-      if(event.isComposing)return;
-      if(['Escape','Tab','Enter'].includes(event.key)){event.preventDefault();event.stopPropagation();finish(event.key!=='Escape',true);if(event.key==='Tab')controls.move?.(event.shiftKey?-1:1,0);else if(event.key==='Enter')controls.move?.(0,1);}
-    });
-    input.addEventListener('blur',()=>finish(true,false),{once:true});
-    delete cell.dataset.empty;cell.replaceChildren(input);input.focus();input.setSelectionRange(input.value.length,input.value.length);return true;
-  }
-  table.addEventListener('keydown',event=>{
-    if(event.target!==table||event.isComposing||event.metaKey||event.ctrlKey||event.altKey)return;
-    const cell=table.querySelector<HTMLTableCellElement>('[data-hubble-spreadsheet-active="true"]');
-    if(cell&&(event.key==='F2'||event.key==='Enter'||event.key.length===1)&&startEdit(cell,event.key.length===1?event.key:undefined)){event.preventDefault();event.stopImmediatePropagation();}
-  },{capture:true});
-  table.addEventListener('dblclick',event=>{const cell=document.elementFromPoint(event.clientX,event.clientY)?.closest<HTMLTableCellElement>('td');if(cell&&table.contains(cell)&&!editor)startEdit(cell);});
   function ensureCamera(row:Camera){
     if(rows.has(row.id))return;
     const visible=new Set(shownFields().map(f=>f.id));
-    const tr=document.createElement('tr');tr.dataset.cameraId=row.id;rows.set(row.id,tr);const number=document.createElement('th');number.scope='row';number.className='row-number';number.dataset.rowId=row.id;tr.append(number);
-    for(const id of allColumnIds){const cell=tr.insertCell();cell.dataset.cameraId=row.id;cell.dataset.settingId=id;cell.setAttribute('role','gridcell');if(frozenMeta.some(m=>m.id===id))cell.className='identity-column';cells.set(row.id+'/'+id,cell);}
-    for(const group of groups){const cell=tr.insertCell();cell.className='empty-group-cell';cell.setAttribute('aria-hidden','true');cell.hidden=!groupShown(group.id)||group.fields.some(f=>visible.has(f.id));placeholders.get(group.id)!.cells.set(row.id,cell);}
+    const tr=document.createElement('tr');tr.dataset.cameraId=row.id;rows.set(row.id,tr);const number=document.createElement('th');number.scope='row';number.setAttribute(SHEET.rowNumber,'');freeze(number,0);number.dataset.rowId=row.id;tr.append(number);
+    for(const id of allColumnIds){const cell=tr.insertCell();cell.dataset.cameraId=row.id;cell.dataset.settingId=id;cell.setAttribute('role','gridcell');cells.set(row.id+'/'+id,cell);}
+    for(const group of groups){const cell=tr.insertCell();cell.setAttribute('aria-hidden','true');cell.hidden=!groupShown(group.id)||group.fields.some(f=>visible.has(f.id));placeholders.get(group.id)!.cells.set(row.id,cell);}
     cameraTracks.set(row.id,document.createElement('col'));gapCell(row.id);
-    const head=document.createElement('th');head.scope='col';head.className='column-number';head.dataset.rowId=row.id;numberHeads.set(row.id,head);
+    const head=document.createElement('th');head.scope='col';head.setAttribute(SHEET.rowNumber,'');head.dataset.rowId=row.id;numberHeads.set(row.id,head);
   }
   function layoutRows(){
     const visible=new Set(shownFields().map(f=>f.id)),order=orderedFields(),groupOrder=orderedGroups();
@@ -494,7 +514,7 @@ export async function createCameraGrid(options:GridOptions){
     // As lanes, the names of the cameras' own columns and of the logins move down beside the setting names, each under a lane header.
     const headGap=gapCell('head','th'),namesGap=gapCell('names','th');headGap.hidden=namesGap.hidden=!gap;
     place(groupRow,[corner,identityHead.th,headGap,loginHead.th,...groupOrder.map(id=>groupHeaders.get(id)!)]);place(fieldRow,[...frozenHeads,namesGap,...loginHeads,...fieldHeads]);
-    identityHead.th.colSpan=frozenMeta.length;identityHead.th.style.left='34px';
+    identityHead.th.colSpan=frozenMeta.length;
     loginHead.th.colSpan=Math.max(1,shownLogin().length);loginHead.th.hidden=!shownLogin().length;
     // Where each cell is in its lane, for Hubble to draw the planes, the corners and the divider between joined sections.
     const words=new Map<string,string>();
@@ -509,11 +529,11 @@ export async function createCameraGrid(options:GridOptions){
       mark(identityHead.th,spreadsheetLaneCell({column:0,columns:1,top:true,joinedAfter:joinsNames}));mark(loginHead.th,words.get('head:'+loginLaneId));
     }
     for(const [i,m]of meta.entries())mark(metaHeads[i],words.get(m.id));
-    let width=34+(gap?laneGap:0),offset=34;corner.style.left='0px';
+    let width=numberWidth+(gap?laneGap:0),offset=numberWidth;const lefts=new Map<string,number>(),lastFrozen=frozenMeta[frozenMeta.length-1]!.id;
     for(const [i,m]of meta.entries()){
       const w=view().widths[m.id]??m.width,show=m.frozen||loginShown(m.id);
-      trackMap.get(m.id)!.style.width=w+'px';trackMap.get(m.id)!.style.display=show?'':'none';setHidden(metaHeads[i]!,!show);metaHeads[i]!.style.left=m.frozen?offset+'px':'';metaHeads[i]!.style.minWidth=w+'px';
-      if(m.frozen)offset+=w;if(show)width+=w;
+      trackMap.get(m.id)!.style.width=w+'px';trackMap.get(m.id)!.style.display=show?'':'none';setHidden(metaHeads[i]!,!show);
+      if(m.frozen){lefts.set(m.id,offset);offset+=w;}if(show)width+=w;
     }
     for(const field of order){const show=visible.has(field.id);trackMap.get(field.id)!.style.display=show?'':'none';trackMap.get(field.id)!.style.width=(view().widths[field.id]??field.width)+'px';setHidden(fieldHeaders.get(field.id)!,!show);if(show)width+=view().widths[field.id]??field.width;mark(fieldHeaders.get(field.id),words.get(field.id));}
     let laneColumns=shownLogin().length;
@@ -527,15 +547,22 @@ export async function createCameraGrid(options:GridOptions){
       groupControls.get(group.id)?.refresh();
     }
     table.style.width=width+'px';
+    // The two heading rows stay at the top while the cameras scroll, and the columns that name each camera stay at the left.
+    for(const cell of groupRow.cells){pin(cell,0);if(cell!==corner&&cell!==identityHead.th)unfreeze(cell);}
+    freeze(corner,0);freeze(identityHead.th,numberWidth,true);
+    const namesTop=groupRow.offsetHeight;
+    for(const cell of fieldRow.cells){pin(cell,namesTop);unfreeze(cell);}
+    for(const [i,m]of meta.entries())if(m.frozen)freeze(metaHeads[i]!,lefts.get(m.id)!,m.id===lastFrozen);
     const onScreen=shownCameras(),numbers=cameraNumbers();
     place(body,onScreen.map(row=>rows.get(row.id)!));
     for(const row of onScreen){
       const tr=rows.get(row.id)!,rowGap=gapCell(row.id);
-      tr.style.height=(view().rowHeights[row.id]??38)+'px';setText(tr.cells[0]!,String(numbers.get(row.id)));setHidden(rowGap,!gap);
+      tr.style.height=Math.max(rowHeight,view().rowHeights[row.id]??rowHeight)+'px';setText(tr.cells[0]!,String(numbers.get(row.id)));setHidden(rowGap,!gap);
       setAttr(tr.cells[0]!,'aria-label',valueOf(row,'camera-name'));orderNodes(tr,[tr.cells[0] as HTMLElement,...frozenMeta.map(m=>cells.get(row.id+'/'+m.id)!),rowGap,...loginMeta.map(m=>cells.get(row.id+'/'+m.id)!),...groupOrder.flatMap(id=>[...inGroup(id).map(f=>cells.get(row.id+'/'+f.id)!),placeholders.get(id)!.cells.get(row.id)!])]);
-      let left=34;
-      for(const m of frozenMeta){const cell=cells.get(row.id+'/'+m.id)!;cell.style.left=left+'px';cell.style.top='';left+=view().widths[m.id]??m.width;}
-      for(const m of loginMeta){const cell=cells.get(row.id+'/'+m.id)!;cell.style.left='';cell.style.top='';}
+      for(const cell of tr.cells)unpin(cell);
+      for(const m of frozenMeta)freeze(cells.get(row.id+'/'+m.id)!,lefts.get(m.id)!,m.id===lastFrozen);
+      for(const m of loginMeta)unfreeze(cells.get(row.id+'/'+m.id)!);
+      for(const field of order)unfreeze(cells.get(row.id+'/'+field.id)!);
       {
         for(const m of meta)mark(cells.get(row.id+'/'+m.id),words.get(m.id));
         for(const field of order)mark(cells.get(row.id+'/'+field.id),words.get(field.id));
@@ -546,7 +573,7 @@ export async function createCameraGrid(options:GridOptions){
     foot.hidden=false;
     {
       const footGap=gapCell('foot');footGap.hidden=!gap;settingsFoot.hidden=!joinsNames;
-      identityFoot.colSpan=frozenMeta.length;identityFoot.style.left='34px';settingsFoot.colSpan=Math.max(1,laneColumns);
+      identityFoot.colSpan=frozenMeta.length;freeze(footCorner,0);freeze(identityFoot,numberWidth,true);settingsFoot.colSpan=Math.max(1,laneColumns);
       mark(identityFoot,spreadsheetLaneCell({column:0,columns:1,bottom:true,joinedAfter:joinsNames}));mark(settingsFoot,spreadsheetLaneCell({column:0,columns:1,bottom:true,joined:true}));
       place(footRow,[footCorner,identityFoot,footGap,settingsFoot]);
       for(const [id,slot]of footSlots)setHidden(slot,id!==laneGroups[0]);
@@ -571,7 +598,7 @@ export async function createCameraGrid(options:GridOptions){
     let width=labelWidth+cameras.length*laneGap;
     for(const row of cameras){const w=v.cameraWidths?.[row.id]??defaultCameraWidth;cameraTracks.get(row.id)!.style.width=w+'px';width+=w;}
     table.style.width=width+'px';
-    const heightOf=(id:string)=>(v.settingHeights?.[id]??defaultSettingHeight)+'px';
+    const heightOf=(id:string)=>Math.max(rowHeight,v.settingHeights?.[id]??rowHeight)+'px';
     const stuck=[numberRow,laneRow,...frozenMeta.map(m=>identityRows.get(m.id)!)];
     place(head,stuck);
     place(numberRow,[numberCorner,...across('numbers',row=>numberHeads.get(row.id)!,'th')]);
@@ -585,7 +612,7 @@ export async function createCameraGrid(options:GridOptions){
     const list=shownFields(),bodyRows:HTMLElement[]=[];
     if(shownLogin().length){
       sectionLine(loginSection,loginHeader,'login');bodyRows.push(loginSection);
-      for(const m of shownLogin()){const row=settingRow(m.id);settingLine(row,m.id);row.style.height=heightOf(m.id);bodyRows.push(row);for(const cell of cameraCells(m.id)){cell.style.left='';cell.style.top='';}}
+      for(const m of shownLogin()){const row=settingRow(m.id);settingLine(row,m.id);row.style.height=heightOf(m.id);bodyRows.push(row);}
     }
     for(const id of orderedGroups().filter(groupShown)){
       const section=sectionRows.get(id)!,th=groupHeaders.get(id)!;
@@ -602,15 +629,17 @@ export async function createCameraGrid(options:GridOptions){
     cameraLanes.keep(store.document.cameras.map(row=>row.id));
     {
       const bottom=spreadsheetLaneCell({column:0,columns:1,bottom:true});
-      place(footRow,[settingLaneFoot,...across('foot',row=>cameraLanes.foot(row.id))]);
+      place(footRow,[settingLaneFoot,...across('foot',row=>cameraLanes.foot(row.id))]);freeze(settingLaneFoot,0);
       mark(settingLaneFoot,bottom);for(const row of cameras)mark(cameraLanes.foot(row.id),bottom);
       foot.hidden=false;
       groupControls.get('lane-settings')?.refresh();cameraLanes.refresh();
     }
     // The names and addresses stay on screen the way their columns do with cameras in rows.
+    // The setting names stay at the left; nothing else is frozen, and only the rows above are pinned.
+    for(const row of bodyRows)for(const cell of (row as HTMLTableRowElement).cells){unpin(cell);if(cell.classList.contains('setting-label')||cell.classList.contains('setting-group'))freeze(cell,0);else unfreeze(cell);}
     let top=0;
     for(const row of stuck){
-      for(const cell of row.cells){cell.style.top=top+'px';cell.style.left=cell.classList.contains('setting-label')?'0px':'';}
+      for(const cell of row.cells){pin(cell,top);if(cell.classList.contains('setting-label'))freeze(cell,0);else unfreeze(cell);}
       top+=row.offsetHeight;
     }
   }
@@ -638,7 +667,6 @@ export async function createCameraGrid(options:GridOptions){
   function drawCell(row:Camera,id:string,flip:boolean){
     const cell=cells.get(row.id+'/'+id)!,address={rowId:row.id,columnId:id};
     setMark(cell,'hubbleRow',flip?id:row.id);setMark(cell,'hubbleColumn',flip?row.id:id);
-    if(cell===editor?.cell)return;
     const field=cellValue(address),invalid=store.invalid.get(addressKey(address)),definition=fieldById.get(id),obs=observation(row);
     setAttr(cell,'aria-readonly',String(!field||!!field.readOnly));
     if(invalid)setAttr(cell,'aria-invalid','true');else if(cell.hasAttribute('aria-invalid'))cell.removeAttribute('aria-invalid');
@@ -648,22 +676,24 @@ export async function createCameraGrid(options:GridOptions){
     say(cell,invalid?.message??obs?.errors[id]??(told?'':definition?definition.note:''));
     setAttr(cell,'aria-label',(settingLabel(id)??id)+(flip?' for '+valueOf(row,'camera-name'):'')+(invalid?': '+invalid.message:''));
     const pending=!!definition&&isOnline(row)&&!!row.values[id]&&!sameValue(definition,row.values[id],obs?.values[id]);
-    setMark(cell,'pending',String(pending));setMark(cell,'sending',String(obs?.sending.includes(id)??false));setMark(cell,'failed',String(!!definition&&refused(row,definition)));
-    if(field?.kind==='boolean'&&!invalid){setMark(cell,'empty',undefined);if(!cell.firstElementChild?.hasAttribute('data-hubble-boolean')){const slot=document.createElement('span');slot.setAttribute('data-hubble-boolean','');cell.replaceChildren(slot);}return;}
+    // `data-pending` and `data-failed` say to a check which cells wait and which were turned down; Hubble draws the states from getCell.
+    setMark(cell,'pending',String(pending));setMark(cell,'failed',String(!!definition&&refused(row,definition)));
+    if(field?.kind==='boolean'&&!invalid){if(!cell.firstElementChild?.hasAttribute('data-hubble-boolean')){const slot=document.createElement('span');slot.setAttribute('data-hubble-boolean','');cell.replaceChildren(slot);}return;}
     const labels=definition?getChoices(row,definition):[];
     const text=invalid?.edit.value??labels.find(c=>c.value===field?.value)?.label??field?.value??'';
-    // An editor that has just closed, or a tick box the setting no longer is, leaves an element behind: text replaces it.
-    if(cell.firstElementChild)cell.textContent=text;else setText(cell,text);
-    setMark(cell,'empty',!text&&!field?.readOnly?'true':undefined);
-    if(id==='connection-status')setMark(cell,'connection',obs?.live?'live':obs?.state??'offline');
-    if(id==='recording-status')setMark(cell,'recording',isOnline(row)?obs?.recording??'':'');
+    // A camera that is rolling says so in Hubble's device tag: the tally's red is its dot, and the word is the tag's own.
+    if(id==='recording-status'&&isOnline(row)&&obs?.recording==='recording'){if(!cell.firstElementChild?.hasAttribute('data-hubble-tag'))cell.replaceChildren(recordingTag());return;}
+    // An empty cell that can be filled in holds Hubble's dash. A tick box the setting no longer is, a tag or a dash leaves an
+    // element behind: text replaces it.
+    if(!text&&field&&!field.readOnly)emptyDash(cell);
+    else if(cell.firstElementChild)cell.textContent=text;else setText(cell,text);
   }
   /** For news from the cameras, which can come many times a second: one redraw in the next frame, however many asked. */
   function renderSoon(){if(!queued&&!disposed)queued=requestAnimationFrame(()=>{queued=0;render();});}
   function render(){
     if(disposed)return;
-    draws++;if(queued){cancelAnimationFrame(queued);queued=0;}
-    if(table.style.getPropertyValue('--camera-text-size')!==(view().textSize??13)+'px')table.style.setProperty('--camera-text-size',(view().textSize??13)+'px');
+    if(queued){cancelAnimationFrame(queued);queued=0;}
+    scaled=textScale(table,view().textSize);
     const flip=flipped();
     setMark(table,'orientation',flip?'columns':'rows');
     const ids=new Set(store.document.cameras.map(row=>row.id));
@@ -684,5 +714,5 @@ export async function createCameraGrid(options:GridOptions){
   }
   const unsubscribe=store.subscribe(render);
   render();
-  return {refresh:render,refreshSoon:renderSoon,select:(address:SpreadsheetAddress)=>controls.select(position(address)),get active(){return active;},get editing(){return editor?.address;},getValue:(address:SpreadsheetAddress)=>cellValue(address),dispose(){disposed=true;clearTimeout(searchRefresh);cancelAnimationFrame(queued);unsubscribe();cameraLanes.dispose();for(const control of controlsToDispose.reverse())control.dispose();}};
+  return {refresh:render,refreshSoon:renderSoon,select:(address:SpreadsheetAddress)=>controls.select(position(address)),get active(){return active;},get editing(){return editing();},getValue:(address:SpreadsheetAddress)=>cellValue(address),dispose(){disposed=true;clearTimeout(searchRefresh);cancelAnimationFrame(queued);unsubscribe();cameraLanes.dispose();for(const control of controlsToDispose.reverse())control.dispose();}};
 }

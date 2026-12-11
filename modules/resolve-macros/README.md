@@ -11,7 +11,16 @@ Resolve is a Hubble workspace module for building named, ordered DaVinci Resolve
 5. In the Button Matrix, add a **Resolve** action column and choose the macro in a button's row. A binding stores the macro's permanent ID, so it follows renames.
 6. Press the button, or **Run** on the page.
 
-The module requires Hubble 2.4.0-beta.14 or newer, whose module pages draw the buttons and offer Undo, and Resolve Studio 21.1 or later at its standard macOS location.
+The module requires Hubble 2.4.0-beta.14 or newer, with the page kit (`module-page-kit-v1`), and Resolve Studio 21.1 or later at its standard macOS location.
+
+Hubble draws every general piece of the page: the header and its status, the view tabs, buttons and
+their busy spinner, fields, the search box, the macro and album lists, the stills table, tags,
+check circles, menus, the Details popover, toasts and the empty, loading and failed states. The
+page's stylesheet places them. The page draws only the handle and the line used to drag a step,
+which Hubble has no piece for.
+
+`RESOLVE_RENDERER_ASSETS=<Hubble's renderer assets> RESOLVE_PREVIEW_PORT=<free port> node tools/preview.mjs`
+opens the built page outside Hubble on a made-up project. It contacts neither Resolve nor the helper.
 
 ## The page
 

@@ -3,7 +3,7 @@
 MQTT Capture 1.1.0 is an independently packaged sidebar utility for investigating MQTT traffic, including
 CCC gain controls. It has no workbook actions or feedback assignments. It requires
 a Hubble host that advertises `module-page-controls-v1`, `module-pages-v1`,
-`module-runtime-directory-v1`, and `module-custom-pages-v1` (minimum Hubble 2.0.11;
+`module-runtime-directory-v1`, `module-custom-pages-v1` and `module-page-kit-v1` (minimum Hubble 2.4.0-beta.14;
 check the host feature list).
 
 Open **MQTT Capture** in the sidebar, enter the broker's IPv4 or IPv6 address,
@@ -83,3 +83,11 @@ Hubble owns clipboard/download controls and scoped
 worker/storage APIs. This package owns MQTT parsing, capture lifecycle, limits,
 transcript contents, status, read-only log frontend and page declarations. Capture data stays local; only
 module selection and ordinary portable host layout state belong in workspace transfer.
+
+## Preview of the message list
+
+`MQTT_RENDERER_ASSETS=<Hubble's renderer assets> MQTT_PREVIEW_PORT=<free port> node tools/preview.mjs`
+opens the built list outside Hubble and feeds it made-up messages (`POST /__simulate` with
+`{ "add": 5 }`). It contacts no broker and captures nothing. Hubble draws the table, its loading,
+empty and failed states and the button (`module-page-kit-v1`); the page sets column widths and
+the fixed-width face of a topic and a payload.

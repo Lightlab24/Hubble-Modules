@@ -25,14 +25,23 @@ other apps** looks at this Mac's connections for each monitor and shows who is c
 contacting any monitor. Monitors are saved in the workspace's `monitor-plan` module document, so they
 travel with workspace export and import.
 
-Hubble draws every general piece of the page, and the page keeps no copy of its own for an older
-Hubble; the manifest requires each feature:
+Hubble draws every general piece of the page, from the page kit (`module-page-kit-v1`), and the
+page keeps no copy of its own for an older Hubble. The page's stylesheet places the pieces and
+draws none of them:
 
-- **Buttons** (`module-buttons-v1`): **Add monitor** is the main action and **Check for other
-  apps** an outlined one. While it checks, the button is busy, not disabled: it keeps its look, its
-  width and the keyboard, and says **Checking**.
+- **Header, toolbar and footer**: Hubble's strips. The header's status is Hubble's dot and words.
+- **Buttons**: **Add monitor** is the main action and **Check for other apps** an outlined one.
+  While it checks, the button is busy: Hubble's spinner and **Checking**, at the same width.
+- **The sheet**: the monitor list is the page's own table, marked as a sheet. Hubble draws its
+  cells, headings, selection, check circles and the text editor, as in the Button Matrix. **Edit
+  cell** in a row's menu opens that editor, as F2 does.
+- **Text size**: Hubble's tool at the end of the toolbar. A sheet Hubble draws keeps Hubble's own
+  text size, so the tool scales the whole sheet, rows and headings with the text; 13 is Hubble's own
+  size. It is saved with the page, so every window shows the same one. ⌘+ and ⌘− zoom the page.
 - **Cell states** (`module-spreadsheet-cell-states-v1`): Status is a dot and a word, and a value
   that was not saved is edged in the failure colour with its reason.
+- **States**: connecting, no monitors yet, and a list that could not be opened are Hubble's
+  loading, empty and failed states.
 - **The toast** (`module-controls-v1`, `module-page-toast-undo-v1`): **Remove monitor** takes the
   row off at once and offers **Undo**, which puts back that monitor whatever was edited since.
   Failures and notes from another window use the same toast.
@@ -54,9 +63,9 @@ to the same Hubble. Every copy shows what the others save straight away, without
 - Undo and Redo put back only that window's own changes. One that would undo another window's
   change since is left alone, with a message.
 - While a cell is being typed in, or a choice list is open on one, other windows' saves change only
-  the other cells' text. New rows, widths and text size wait until it is finished, so that cell
+  the other cells' text. New rows and widths wait until it is finished, so that cell
   never moves or clears.
-- Column widths and the text size are saved with the page, so every window shows the same ones.
+- Column widths, row heights and the text size are saved with the page, so every window shows the same ones.
 
 ## Buttons
 

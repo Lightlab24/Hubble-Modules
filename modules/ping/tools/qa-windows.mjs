@@ -33,7 +33,8 @@ const check = (text) => console.log(`ok - ${text}`);
 const one = pages[0].frameLocator("iframe");
 const two = pages[1].frameLocator("iframe");
 const cell = (frame, row, column) => frame.locator(`#device-grid td[data-hubble-row="${row}"][data-hubble-column="${column}"]`);
-const editorIn = (frame, row, column) => cell(frame, row, column).locator("input.cell-input");
+/** Hubble's editor, open on a cell: one text box of Hubble's own, laid over the cell it edits. */
+const editorIn = (frame) => frame.locator("input.hubble-spreadsheet-cell-editor:not([hidden])");
 async function type(frame, row, column, value) {
   await cell(frame, row, column).dblclick();
   const input = editorIn(frame, row, column);

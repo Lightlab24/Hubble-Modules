@@ -10,6 +10,7 @@ import {
   type ChoicePickerChoice,
   type MountedControl,
 } from "@hubble/module-sdk/controls";
+import { attachPage, mountMenu, mountPopover } from "@hubble/module-sdk/page-kit";
 import {
   blockedSettings,
   settingAllowed,
@@ -103,10 +104,9 @@ window.addEventListener(
 function showSaveState() {
   const mark = root.querySelector<HTMLElement>("#saved");
   if (!mark) return;
-  const id = currentId ?? "";
-  const busy = dirty.has(id) || sending.has(id);
-  mark.dataset.state = busy ? "saving" : "saved";
-  mark.lastChild!.textContent = busy ? "Saving" : "Saved";
+  const busy = dirty.size > 0 || sending.size > 0;
+  const words = busy ? "Saving" : "Saved";
+  if (mark.textContent !== words) mark.textContent = words;
 }
 /** Record an edit to a macro: it is already on screen, and is saved a moment later. */
 function touch(macro: Macro, soon = false) {
@@ -193,16 +193,26 @@ async function load() {
 // ---------------------------------------------------------------- small parts
 
 type ButtonKind = "main" | "other" | "quiet" | "danger";
-/** Hubble draws every button on this page (module-buttons-v1): the page only says which kind. */
+// Open steps can hold the same control, so a key inside a step carries the step's place.
+let keyScope = "";
+/**
+ * Gives an element its stable name. Hubble keeps the keyboard on it through a redraw
+ * (data-hubble-key); the page uses the same name when an action says where focus goes next.
+ */
+function keyed<T extends HTMLElement>(element: T, key: string) {
+  element.dataset.focusKey = key;
+  element.dataset.hubbleKey = keyScope + key;
+  return element;
+}
+/** Hubble draws every button on this page: the page says which kind, its words and its busy verb. */
 function button(label: string, click: (event: MouseEvent) => void, kind: ButtonKind = "quiet", glyph = "", verb = "") {
   const b = el("button");
   b.type = "button";
   b.dataset.hubbleButton = kind;
   if (glyph) b.append(icon(glyph));
-  const text = el("span", "label", label);
-  // A button that can wait on Resolve is as wide as the longer of its two labels, so it never changes size.
-  if (verb) text.dataset.other = verb;
-  b.append(text);
+  b.append(label);
+  // Written beforehand, so Hubble holds the button at the wider of its two faces.
+  if (verb) b.dataset.busyVerb = verb;
   b.onclick = click;
   return b;
 }
@@ -211,34 +221,88 @@ function iconButton(glyph: string, label: string, click: (event: MouseEvent) => 
   b.type = "button";
   b.dataset.hubbleButton = kind;
   b.dataset.iconOnly = "true";
-  b.title = label;
+  b.dataset.hubbleTip = label;
   b.setAttribute("aria-label", label);
   b.onclick = click;
   return b;
 }
-/** A button that is waiting on Resolve keeps its look and its place, and says what it is doing. */
-function setBusy(b: HTMLElement, busy: boolean, label: string, verb: string) {
+/** A button that is waiting on Resolve: Hubble draws its spinner and its verb from aria-busy. */
+function setBusy(b: HTMLElement, busy: boolean) {
   if (busy) b.setAttribute("aria-busy", "true");
   else b.removeAttribute("aria-busy");
-  const text = b.querySelector<HTMLElement>(".label");
-  if (!text) return;
-  const [shown, other] = busy ? [verb, label] : [label, verb];
-  if (text.textContent !== shown) text.textContent = shown;
-  if (text.dataset.other !== other) text.dataset.other = other;
 }
-/** A button that can't be pressed says why. */
+/** A button that can't be pressed says why, in Hubble's tip. */
 function setDisabled(b: HTMLButtonElement, why: string) {
   b.disabled = Boolean(why);
-  b.title = why;
+  if (why) b.dataset.hubbleTip = why;
+  else delete b.dataset.hubbleTip;
 }
-/** Words for what a colour or a mark shows, for anyone who can't see it. */
-function spoken(text = "") {
-  return el("span", "spoken", text);
+/** A tag: a small word on a thing, in the tone that word has. */
+function tag(words: string, tone: string) {
+  const t = el("span", "", words);
+  t.setAttribute("data-hubble-tag", "");
+  t.dataset.tone = tone;
+  return t;
 }
+/** Quiet words under or beside a control. */
+function hintText(text: string, cls = "") {
+  const hint = el("p", cls, text);
+  hint.setAttribute("data-hubble-field-hint", "");
+  return hint;
+}
+/** A region's state: what is being read, or why there is nothing. */
+function state(kind: "loading" | "empty", title: string, body = "", ...actions: HTMLElement[]) {
+  const box = el("div");
+  box.dataset.hubbleState = kind;
+  if (kind === "loading") {
+    box.setAttribute("role", "status");
+    const spinner = el("span");
+    spinner.setAttribute("data-hubble-spinner", "");
+    box.append(spinner, title);
+    return box;
+  }
+  if (title) {
+    const head = el("h2", "", title);
+    head.setAttribute("data-hubble-state-title", "");
+    box.append(head);
+  }
+  if (body) {
+    const words = el("p", "", body);
+    words.setAttribute("data-hubble-state-body", "");
+    box.append(words);
+  }
+  if (actions.length) {
+    const row = el("div", "", ...actions);
+    row.setAttribute("data-hubble-state-actions", "");
+    box.append(row);
+  }
+  return box;
+}
+/** Something that could not be read: what, why, and the way to ask again. */
+function failedNotice(title: string, why: string, again: () => void, key: string) {
+  const head = el("strong", "", title);
+  head.setAttribute("data-hubble-notice-title", "");
+  const body = el("p", "hubble-copyable", why);
+  body.setAttribute("data-hubble-notice-body", "");
+  const acts = el("div", "", keyed(button("Try again", again, "other"), key));
+  acts.setAttribute("data-hubble-notice-actions", "");
+  const notice = el("div", "", head, body, acts);
+  notice.setAttribute("data-hubble-notice", "");
+  notice.dataset.tone = "failure";
+  notice.setAttribute("role", "alert");
+  return notice;
+}
+/**
+ * A step's control in its place. A text box gets Hubble's field row and its name above it;
+ * a dropdown or a segmented choice Hubble mounts draws its own name.
+ */
 function field(name: string, control: HTMLElement, cls = "") {
-  const f = el("div", ("f " + cls).trim(), el("span", "f-name", name), control);
-  control.setAttribute("aria-label", name);
-  return f;
+  if (!(control instanceof HTMLInputElement)) return el("div", ("f " + cls).trim(), control);
+  const label = el("span", "", name);
+  label.setAttribute("data-hubble-field-label", "");
+  const row = el("label", ("f " + cls).trim(), label, control);
+  row.setAttribute("data-hubble-field-row", "");
+  return row;
 }
 /**
  * Hubble's own segmented choice. `value` is read each time it is drawn, so a choice that leaves the
@@ -275,17 +339,23 @@ function segmented(name: string, options: [string, string][], value: () => strin
   return slot;
 }
 function textBox(value: string, placeholder: string, input: (v: string) => void, key: string, type = "text") {
-  const box = el("input", "text");
+  const box = el("input");
+  box.setAttribute("data-hubble-field", "");
   box.type = type;
   box.value = value;
   box.placeholder = placeholder;
-  box.dataset.focusKey = key;
+  keyed(box, key);
   box.spellcheck = false;
   if (type === "number") {
     box.min = "1";
     box.step = "1";
   }
   box.oninput = () => input(box.value);
+  return box;
+}
+/** A text box that stands outside a field row says its own name. */
+function named(box: HTMLInputElement, name: string) {
+  box.setAttribute("aria-label", name);
   return box;
 }
 /** Hubble's own dropdown. `choices` is a list, or a search that asks Resolve. */
@@ -365,72 +435,30 @@ function focusWhenMounted(slot: HTMLElement) {
   focusOwed = null;
   focusIn(slot);
 }
-let closeMenu = () => {};
-function openMenu(anchor: HTMLElement, groups: { title?: string; items: { label: string; glyph?: string; danger?: boolean; run: () => void }[] }[]) {
-  closeMenu();
-  const menu = el("div", "menu");
-  menu.setAttribute("role", "menu");
-  const entries: HTMLButtonElement[] = [];
-  groups.forEach((group, g) => {
-    if (g) menu.append(el("hr"));
-    if (group.title) menu.append(el("h4", "", group.title));
-    for (const item of group.items) {
-      const b = el("button", item.danger ? "danger" : "");
-      b.type = "button";
-      b.setAttribute("role", "menuitem");
-      if (item.glyph) b.append(icon(item.glyph));
-      b.append(item.label);
-      b.onclick = () => {
-        closeMenu();
-        // Focus goes back to the button that opened the menu, unless the item puts it somewhere itself.
-        const key = anchor.dataset.focusKey ?? "";
-        focusNext = key;
-        item.run();
-        if (focusNext !== key) return;
-        focusNext = "";
-        if (anchor.isConnected && (!document.activeElement || document.activeElement === document.body)) anchor.focus();
-      };
-      entries.push(b);
-      menu.append(b);
-    }
+type MenuEntry = { label: string; danger?: boolean; run: () => void };
+/**
+ * Hubble's action menu on a button of the editor. Hubble opens it, moves through it and gives the
+ * keyboard back to the button; an item that puts focus somewhere itself does so after that.
+ */
+function menuOn(anchor: HTMLElement, groups: () => { title?: string; items: MenuEntry[] }[]) {
+  const menu = mountMenu({
+    anchor,
+    groupLabels: Object.fromEntries(groups().flatMap((group, g) => (group.title ? [["g" + g, group.title]] : []))),
+    items: () =>
+      groups().flatMap((group, g) =>
+        group.items.map((item, i) => ({ id: g + ":" + i, label: item.label, group: "g" + g, danger: item.danger, onSelect: () => queueMicrotask(item.run) })),
+      ),
+    onError: (e) => toast("Hubble’s menu didn’t open", err(e)),
   });
-  document.body.append(menu);
-  const a = anchor.getBoundingClientRect();
-  const below = innerHeight - a.bottom - 8;
-  const height = menu.offsetHeight;
-  // Open downward when there is room, else upward, else as tall as the page allows.
-  if (height <= below) menu.style.top = a.bottom + 4 + "px";
-  else if (height <= a.top - 8) menu.style.top = a.top - 4 - height + "px";
-  else {
-    menu.style.top = "8px";
-    menu.style.maxHeight = innerHeight - 16 + "px";
-  }
-  menu.style.left = Math.max(8, Math.min(a.left, innerWidth - menu.offsetWidth - 8)) + "px";
-  const away = (e: Event) => {
-    if (!menu.contains(e.target as Node)) closeMenu();
-  };
-  const keys = (e: KeyboardEvent) => {
-    const at = entries.indexOf(document.activeElement as HTMLButtonElement);
-    if (e.key === "Escape") {
-      closeMenu();
-      anchor.focus();
-    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      entries[(at + (e.key === "ArrowDown" ? 1 : entries.length - 1)) % entries.length]?.focus();
-    }
-  };
-  closeMenu = () => {
-    menu.remove();
-    document.removeEventListener("pointerdown", away, true);
-    document.removeEventListener("keydown", keys, true);
-    anchor.setAttribute("aria-expanded", "false");
-    closeMenu = () => {};
-  };
-  anchor.setAttribute("aria-expanded", "true");
-  document.addEventListener("pointerdown", away, true);
-  document.addEventListener("keydown", keys, true);
-  entries[0]?.focus();
+  overlays.add(menu);
+  controls.signal.addEventListener("abort", () => (overlays.delete(menu), menu.dispose()), { once: true });
+  return menu;
 }
+/** Whether something Hubble opened over the page is showing: nothing under it is drawn again meanwhile. */
+const overlayOpen = () =>
+  [...overlays].some((overlay) => overlay.isOpen()) || Boolean(document.querySelector("[data-hubble-cell-editor], [role=listbox], [role=dialog], [role=alertdialog]"));
+/** The menus and the popover Hubble has mounted for this page. */
+const overlays = new Set<{ isOpen(): boolean }>();
 
 // ---------------------------------------------------------------- macros
 
@@ -514,7 +542,6 @@ function redrawStep(step: Step) {
   const focusKey = focusNext || (active instanceof HTMLElement && row.contains(active) ? active.closest<HTMLElement>("[data-focus-key]")?.dataset.focusKey : undefined);
   focusNext = "";
   rowControls.get(row)?.abort();
-  closeMenu();
   const next = stepRow(macro, index);
   row.replaceWith(next);
   refreshRows();
@@ -596,15 +623,20 @@ function summary(step: Step, index: number) {
   if (blocked.length) return { text: blocked[0] + " can’t be set with " + scienceName(science) + " color science", state: "missing" };
   return { text: describeStep(step, usableNames()), state: run.state };
 }
-/** A step row's state from the last run, in its colour and in words. */
+const stepTags: Record<string, [string, string]> = {
+  done: ["Done", "healthy"],
+  failed: ["Stopped here", "failure"],
+  paused: ["Paused here", "attention"],
+  missing: ["Not ready", "attention"],
+};
+/** A step row's summary, and its state from the last run as a tag with the word for it. */
 function paintStep(row: HTMLElement, s: { text: string; state: string }) {
   row.dataset.state = s.state;
   const text = row.querySelector<HTMLElement>(".sum")!;
   if (text.textContent !== s.text) text.textContent = s.text;
-  text.title = s.text;
-  const words = s.state === "done" ? "Done in the last run" : s.state === "failed" ? "Stopped here in the last run" : s.state === "paused" ? "Paused here" : "";
-  row.querySelector<HTMLElement>(".n")!.title = words;
-  row.querySelector<HTMLElement>(".row .spoken")!.textContent = words ? words + ". " : "";
+  const trail = row.querySelector<HTMLElement>(".step-state")!;
+  const [words, tone] = stepTags[s.state] ?? ["", ""];
+  if ((trail.textContent ?? "") !== words) trail.replaceChildren(...(words ? [tag(words, tone)] : []));
 }
 function refreshRows() {
   const macro = current();
@@ -612,7 +644,7 @@ function refreshRows() {
     const step = macro?.steps[i];
     if (step) paintStep(row, summary(step, i));
   });
-  const count = root.querySelector<HTMLElement>(".m[aria-current] small");
+  const count = root.querySelector<HTMLElement>(".m[aria-current] [data-hubble-list-note]");
   if (count && macro) count.textContent = macro.steps.length + (macro.steps.length === 1 ? " step" : " steps");
 }
 const usableNames = () => (layerNames.length && layerNames.length === context.clipLayers ? layerNames : []);
@@ -717,11 +749,15 @@ function followingGroupPicker(step: Step) {
 }
 /** Under Node layer: where Auto finds the node right now. Its height never changes. */
 function layerHint(step: Step) {
+  // One line under the layer choice. What must be mended before the macro can run is Hubble's
+  // field error; everything else is its quiet hint.
   const hint = el("p", "hint");
   hint.setAttribute("role", "status");
   const say = (text: string, state = "") => {
-    hint.replaceChildren(...(state === "ok" ? [icon("check")] : []), text);
+    hint.replaceChildren(text);
     hint.dataset.state = state;
+    hint.toggleAttribute("data-hubble-field-error", state === "stop");
+    hint.toggleAttribute("data-hubble-field-hint", state !== "stop");
   };
   if (step.level !== "auto") {
     say(
@@ -764,7 +800,7 @@ function layerHint(step: Step) {
       if (found.length === 1)
         tell("Found on " + rowPlace(found[0]) + ", node " + String(found[0].index).padStart(2, "0") + ", for the clip at the playhead.", "ok");
       else if (found.length)
-        tell("“" + name + "” is on " + found.map(rowPlace).join(" and ") + ". Choose its node layer above, or the macro will stop here.", "warn");
+        tell("“" + name + "” is on " + found.map(rowPlace).join(" and ") + ". Choose its node layer above, or the macro will stop here.", "stop");
       else tell("No node named “" + name + "” on this clip. The macro looks again on the clip it runs on.", "warn");
     })
     .catch(() => tell("Resolve isn’t connected. Hubble finds the layer when the macro runs."));
@@ -891,7 +927,7 @@ function nodeFields(step: Step, body: HTMLElement) {
       ),
     );
     places();
-    body.append(el("p", "hint", "Replaces every node on that layer with the still’s grade."));
+    body.append(hintText("Replaces every node on that layer with the still’s grade.", "hint"));
   }
 }
 function groupFields(step: Step, body: HTMLElement) {
@@ -911,10 +947,12 @@ function groupFields(step: Step, body: HTMLElement) {
   if (step.clips === "track")
     body.append(field("Video track", textBox(String(step.track), "1", (v) => edit(step, () => (step.track = Math.max(1, Math.round(Number(v)) || 1))), "track", "number")));
   body.append(field("Put them in group", groupPicker(step, "Put them in group")));
+  // Hubble's check circle.
   const box = el("input");
   box.type = "checkbox";
+  box.setAttribute("data-hubble-check", "");
   box.checked = step.create === true;
-  box.dataset.focusKey = "create";
+  keyed(box, "create");
   box.onchange = () => edit(step, () => (step.create = box.checked));
   body.append(el("label", "check wide", box, "Create the group if it isn’t there"));
 }
@@ -941,7 +979,7 @@ function askScience(step: Step) {
       if (scienceNow.get(key) === science) return;
       scienceNow.set(key, science);
       const typing = document.activeElement instanceof HTMLInputElement && document.activeElement.type !== "checkbox";
-      const busy = Boolean(document.querySelector(".menu, .details, [data-hubble-cell-editor], [role=alertdialog]"));
+      const busy = overlayOpen();
       // Only the open steps this answer is about are drawn again; the rest of the page stays as it is.
       if (tab === "macros" && !typing && !busy)
         for (const open of current()?.steps ?? []) if (openSteps.has(open) && open.kind === "settings" && scienceKey(open) === key) redrawStep(open);
@@ -950,11 +988,18 @@ function askScience(step: Step) {
     .catch(() => scienceNow.delete(key));
 }
 const scienceName = (science: string) => scienceNames[science] ?? science;
-function settingRow(name: string, control: HTMLElement, remove?: () => void, off = false, note = "") {
-  const row = el("div", "set-row" + (off ? " off" : "") + (note ? " blocked" : ""), el("span", "set-name", name), control);
-  if (note) control.append(el("span", "set-note", note));
-  row.append(remove ? iconButton("x", "Remove " + name, remove) : el("span"));
+/** One setting: its control, with Hubble's own name above it, a note when Resolve won't take it, and its remove. */
+function settingRow(name: string, control: HTMLElement, remove?: () => void, note = "") {
+  const row = el("div", "set-row", control);
+  if (note) row.append(tag(note, "attention"));
+  if (remove) row.append(keyed(iconButton("x", "Remove " + name, remove), "remove:" + name));
   return row;
+}
+/** A small heading over a group of settings. */
+function settingsHeading(words: string) {
+  const head = el("h5", "", words);
+  head.setAttribute("data-hubble-list-heading", "");
+  return head;
 }
 function profileRow(step: Step, slot: ColorSlot) {
   const key = slot + "Profile";
@@ -985,10 +1030,10 @@ function profileRow(step: Step, slot: ColorSlot) {
   );
   if (value === "custom")
     cell.append(
-      textBox(String(step[slot + "Gamut"] ?? ""), "Color space", (v) => edit(step, () => (step[slot + "Gamut"] = v)), slot + "Gamut"),
-      textBox(String(step[slot + "Gamma"] ?? ""), "Gamma", (v) => edit(step, () => (step[slot + "Gamma"] = v)), slot + "Gamma"),
+      named(textBox(String(step[slot + "Gamut"] ?? ""), "Color space", (v) => edit(step, () => (step[slot + "Gamut"] = v)), slot + "Gamut"), name + ", color space"),
+      named(textBox(String(step[slot + "Gamma"] ?? ""), "Gamma", (v) => edit(step, () => (step[slot + "Gamma"] = v)), slot + "Gamma"), name + ", gamma"),
     );
-  return settingRow(name, cell, undefined, !value, blocked ? (value ? "Not accepted with " : "Not used with ") + scienceName(science) : "");
+  return settingRow(name, cell, undefined, blocked ? (value ? "Not accepted with " : "Not used with ") + scienceName(science) : "");
 }
 function settingsFields(step: Step, body: HTMLElement) {
   const scope = step.scope === "project" ? "project" : step.timelineName || pickingTimeline.has(step) ? "named" : "active";
@@ -1032,11 +1077,9 @@ function settingsFields(step: Step, body: HTMLElement) {
   body.append(top);
   if (step.inherit) {
     {
-      const back = button("Change settings instead", () => edit(step, () => (step.inherit = false), true));
-      back.dataset.focusKey = "inherit";
-      actions.append(back);
+      actions.append(keyed(button("Change settings instead", () => edit(step, () => (step.inherit = false), true)), "inherit"));
     }
-    body.append(el("p", "hint wide", "The timeline goes back to using the project’s settings, and its own settings are dropped."));
+    body.append(hintText("The timeline goes back to using the project’s settings, and its own settings are dropped.", "hint wide"));
     return;
   }
   const read = button(
@@ -1045,7 +1088,7 @@ function settingsFields(step: Step, body: HTMLElement) {
       // One read at a time: a second press while Resolve is answering would apply it twice.
       if (reading.has(step)) return;
       reading.add(step);
-      setBusy(read, true, "Read from Resolve", "Reading");
+      setBusy(read, true);
       void call("discover", { what: "settingsNow", step: { scope: step.scope, timelineName: step.timelineName } })
         .then((data) => {
           const now = object(data);
@@ -1077,21 +1120,19 @@ function settingsFields(step: Step, body: HTMLElement) {
           reading.delete(step);
           // The step may have been drawn again since the press: the button on screen is the one to change.
           const shown = readButtons.get(step);
-          if (shown) setBusy(shown, false, "Read from Resolve", "Reading");
+          if (shown) setBusy(shown, false);
         });
     },
     "other",
     "",
     "Reading",
   );
-  read.dataset.focusKey = "read-settings";
+  keyed(read, "read-settings");
   readButtons.set(step, read);
-  if (reading.has(step)) setBusy(read, true, "Read from Resolve", "Reading");
+  if (reading.has(step)) setBusy(read, true);
   actions.append(read);
   if (step.scope === "timeline") {
-    const inherit = button("Back to project settings", () => edit(step, () => (step.inherit = true), true));
-    inherit.dataset.focusKey = "inherit";
-    actions.append(inherit);
+    actions.append(keyed(button("Back to project settings", () => edit(step, () => (step.inherit = true), true)), "inherit"));
   }
 
   const table = el("div", "set wide");
@@ -1121,14 +1162,14 @@ function settingsFields(step: Step, body: HTMLElement) {
   if ((custom || sizeCustom.has(step)) && step.width) {
     sizeCustom.add(step);
     sizeCell.append(
-      textBox(String(step.width), "Width", (v) => edit(step, () => (step.width = Math.max(1, Math.round(Number(v)) || 1))), "width", "number"),
+      named(textBox(String(step.width), "Width", (v) => edit(step, () => (step.width = Math.max(1, Math.round(Number(v)) || 1))), "width", "number"), "Width"),
       el("span", "times", "×"),
-      textBox(String(step.height), "Height", (v) => edit(step, () => (step.height = Math.max(1, Math.round(Number(v)) || 1))), "height", "number"),
+      named(textBox(String(step.height), "Height", (v) => edit(step, () => (step.height = Math.max(1, Math.round(Number(v)) || 1))), "height", "number"), "Height"),
     );
   } else sizeCustom.delete(step);
-  table.append(el("h5", "", "Format"), settingRow("Resolution", sizeCell, undefined, !step.width));
+  table.append(settingsHeading("Format"), settingRow("Resolution", sizeCell));
   table.append(
-    el("h5", "", "Color"),
+    settingsHeading("Color"),
     settingRow(
       "Color science",
       el(
@@ -1142,8 +1183,6 @@ function settingsFields(step: Step, body: HTMLElement) {
           (v) => edit(step, () => (step.science = v === "keep" ? "" : v), true),
         ),
       ),
-      undefined,
-      !step.science,
     ),
     profileRow(step, "timeline"),
     profileRow(step, "output"),
@@ -1151,7 +1190,7 @@ function settingsFields(step: Step, body: HTMLElement) {
   const extras = step.extras as Extra[];
   const science = scienceFor(step);
   if (!step.science) askScience(step);
-  if (extras.length) table.append(el("h5", "", "More"));
+  if (extras.length) table.append(settingsHeading("More"));
   extras.forEach((extra, i) => {
     const spec = colorSettings[extra.key];
     const control = spec.values.length
@@ -1162,9 +1201,9 @@ function settingsFields(step: Step, body: HTMLElement) {
           () => ({ value: extra.value }),
           (v) => edit(step, () => (extra.value = v)),
         )
-      : textBox(extra.value, "Value as Resolve shows it", (v) => edit(step, () => (extra.value = v)), "extra:" + extra.key);
+      : field(spec.label, textBox(extra.value, "Value as Resolve shows it", (v) => edit(step, () => (extra.value = v)), "extra:" + extra.key));
     table.append(
-      settingRow(spec.label, el("div", "set-value", control), () => ((focusNext = "add-setting"), edit(step, () => extras.splice(i, 1), true)), false, settingAllowed(extra.key, science) ? "" : "Not accepted with " + scienceName(science)),
+      settingRow(spec.label, el("div", "set-value", control), () => ((focusNext = "add-setting"), edit(step, () => extras.splice(i, 1), true)), settingAllowed(extra.key, science) ? "" : "Not accepted with " + scienceName(science)),
     );
   });
   body.append(table);
@@ -1182,7 +1221,7 @@ function settingsFields(step: Step, body: HTMLElement) {
   const addLine = el("div", "wide add-line", add);
   if (hidden)
     addLine.append(
-      el("span", "set-hidden", hidden + (hidden === 1 ? " setting isn’t" : " settings aren’t") + " offered: Resolve doesn’t accept " + (hidden === 1 ? "it" : "them") + " with " + scienceName(science) + " color science."),
+      hintText(hidden + (hidden === 1 ? " setting isn’t" : " settings aren’t") + " offered: Resolve doesn’t accept " + (hidden === 1 ? "it" : "them") + " with " + scienceName(science) + " color science.", "set-hidden"),
     );
   body.append(addLine);
 }
@@ -1197,14 +1236,23 @@ function stepRow(macro: Macro, index: number) {
   const s = summary(step, index);
   const open = openSteps.has(step);
   const row = el("div", "step" + (open ? " open" : ""));
+  row.setAttribute("role", "listitem");
   const grip = el("span", "grip", icon("grip"));
-  grip.title = "Drag to reorder, or press Option-Up or Option-Down on the step";
-  const head = el("button", "row");
+  grip.dataset.hubbleTip = "Drag to reorder, or press Option-Up or Option-Down on the step";
+  // The step's line is Hubble's list row: its number, its name and what it does, and the box that opens it.
+  const head = el("button");
   head.type = "button";
-  head.dataset.focusKey = "step:" + index;
+  head.setAttribute("data-hubble-list-row", "");
+  keyed(head, "step:" + index);
   head.setAttribute("aria-expanded", String(open));
   head.setAttribute("aria-keyshortcuts", "Alt+ArrowUp Alt+ArrowDown");
-  head.append(el("span", "n", String(index + 1)), spoken(), el("b", "", kinds[step.kind]), el("span", "sum"));
+  const number = el("span", "", String(index + 1));
+  number.setAttribute("data-hubble-list-number", "");
+  const label = el("span", "", el("b", "", kinds[step.kind]), " ", el("span", "sum"));
+  label.setAttribute("data-hubble-list-label", "");
+  const trail = el("span", "step-state");
+  trail.setAttribute("data-hubble-list-trail", "");
+  head.append(number, label, trail);
   head.onclick = () => {
     if (open) openSteps.delete(step);
     else openSteps.add(step);
@@ -1213,31 +1261,33 @@ function stepRow(macro: Macro, index: number) {
   };
   head.onkeydown = (e) => {
     if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+    // The step moves; Hubble's own Up and Down, which move between rows, do not also run.
     e.preventDefault();
+    e.stopPropagation();
     const to = index + (e.key === "ArrowUp" ? -1 : 1);
     if (to < 0 || to >= macro.steps.length) return;
     focusNext = "step:" + to;
     moveStep(index, to);
   };
+  keyScope = "s" + index + ":";
   const tools = el(
     "span",
     "tools",
-    iconButton("copy", "Duplicate step", () => {
-      if (macro.steps.length >= 64) return;
-      const copy = structuredClone(step);
-      macro.steps.splice(index + 1, 0, copy);
-      openSteps.add(copy);
-      touch(macro, true);
-      focusNext = "step:" + (index + 1);
-      render();
-    }),
-    iconButton("trash", "Remove step", () => removeStep(macro, step), "danger"),
+    keyed(
+      iconButton("copy", "Duplicate step", () => {
+        if (macro.steps.length >= 64) return;
+        const copy = structuredClone(step);
+        macro.steps.splice(index + 1, 0, copy);
+        openSteps.add(copy);
+        touch(macro, true);
+        focusNext = "step:" + (index + 1);
+        render();
+      }),
+      "duplicate",
+    ),
+    keyed(iconButton("trash", "Remove step", () => removeStep(macro, step), "danger"), "remove"),
   );
-  // The chevron is part of the row's picture; a click on it opens the step as the row does.
-  const chevron = icon(open ? "down" : "right");
-  chevron.classList.add("chev");
-  chevron.onclick = () => head.click();
-  const top = el("div", "row-line", grip, head, tools, chevron);
+  const top = el("div", "step-line", grip, head, tools);
   row.append(top);
   paintStep(row, s);
   grip.onpointerdown = (e) => startDrag(e, row, index);
@@ -1258,6 +1308,7 @@ function stepRow(macro: Macro, index: number) {
       controls = all;
     }
   }
+  keyScope = "";
   return row;
 }
 /** Drag a step by its grip. A line shows where it will land; nothing moves until release. */
@@ -1300,120 +1351,106 @@ function editor() {
   const macro = current();
   const col = el("div", "col");
   if (!macro) {
-    col.append(
-      el(
-        "div",
-        "empty",
-        el("h2", "", "No macros yet"),
-        el("p", "", "A macro is a list of steps Resolve does in order when you press its button."),
-        button("Add macro", addMacro, "other", "plus"),
-      ),
-    );
+    const add = keyed(button("Add macro", addMacro, "main"), "add-first-macro");
+    add.setAttribute("aria-label", "Add your first macro");
+    col.append(state("empty", "No macros yet", "A macro is a list of steps Resolve does in order when you press its button.", add));
     return col;
   }
-  const name = el("input", "name");
+  // The macro's name is Hubble's field. What is typed is the name at once, and saved a moment later.
+  const name = el("input");
+  name.setAttribute("data-hubble-field", "");
   name.id = "macro-name";
   name.type = "text";
   name.maxLength = 100;
   name.value = macro.name;
   name.spellcheck = false;
-  name.dataset.focusKey = "macro-name";
+  keyed(name, "macro-name");
   name.setAttribute("aria-label", "Macro name");
-  // The name field is as wide as its text, so Saved sits right after it.
-  const ruler = el("span", "name ruler");
-  const fit = () => {
-    ruler.textContent = name.value || " ";
-    name.style.width = Math.ceil(ruler.getBoundingClientRect().width) + 2 + "px";
-  };
-  queueMicrotask(fit);
   name.oninput = () => {
-    fit();
     const text = name.value.trim();
     if (!text) return;
     macro.name = text;
-    const item = root.querySelector<HTMLElement>(".m[aria-current] .m-name");
+    const item = root.querySelector<HTMLElement>(".m[aria-current] [data-hubble-list-label]");
     if (item) item.textContent = text;
     touch(macro);
   };
   name.onblur = () => {
     name.value = macro.name;
-    fit();
   };
   name.onkeydown = (e) => {
     if (e.key === "Enter" || e.key === "Escape") name.blur();
   };
-  const mark = el("span", "saved", icon("check"), "Saved");
-  mark.id = "saved";
-  const more = iconButton("more", "More for this macro", () =>
-    openMenu(more, [
-      {
-        items: [
-          { label: "Rename", glyph: "pencil", run: () => (name.focus(), name.select()) },
-          { label: "Duplicate", glyph: "copy", run: () => duplicateMacro(macro) },
-        ],
-      },
-      {
-        items: [
-          { label: "Expand all steps", glyph: "down", run: () => (macro.steps.forEach((step) => openSteps.add(step)), render()) },
-          { label: "Collapse all steps", glyph: "right", run: () => (macro.steps.forEach((step) => openSteps.delete(step)), render()) },
-        ],
-      },
-      { items: [{ label: "Remove", glyph: "trash", danger: true, run: () => void removeMacro(macro) }] },
-    ]),
-  );
-  more.dataset.focusKey = "macro-more";
-  more.setAttribute("aria-haspopup", "menu");
-  const run = button("Run", () => void runMacro(), "other", "play");
+  const more = keyed(iconButton("more", "More for this macro", () => {}), "macro-more");
+  more.onclick = null;
+  menuOn(more, () => [
+    {
+      items: [
+        { label: "Rename", run: () => (name.focus(), name.select()) },
+        { label: "Duplicate", run: () => duplicateMacro(macro) },
+      ],
+    },
+    {
+      items: [
+        { label: "Expand all steps", run: () => (macro.steps.forEach((step) => openSteps.add(step)), (focusNext = "macro-more"), render()) },
+        { label: "Collapse all steps", run: () => (macro.steps.forEach((step) => openSteps.delete(step)), (focusNext = "macro-more"), render()) },
+      ],
+    },
+    { items: [{ label: "Remove", danger: true, run: () => void removeMacro(macro) }] },
+  ]);
+  const run = keyed(button("Run", () => void runMacro(), "other", "play", "Running"), "run");
   run.id = "run";
-  run.dataset.focusKey = "run";
   showRunBusy(run);
-  col.append(el("div", "title", name, ruler, mark, el("span", "grow"), more, run));
+  col.append(el("div", "title", name, el("span", "grow"), more, run));
   if (macro.steps.length) {
     const steps = el("div", "steps");
+    steps.setAttribute("data-hubble-list", "");
+    steps.setAttribute("role", "list");
+    steps.setAttribute("aria-label", "Steps of " + macro.name);
     macro.steps.forEach((_, i) => steps.append(stepRow(macro, i)));
     col.append(steps);
-  } else col.append(el("p", "none", "No steps yet. Add the first thing Resolve should do."));
-  const add = button("Add step", () =>
-    openMenu(
-      add,
-      stepMenu.map((group) => ({
-        title: group.group,
-        items: group.kinds.map((kind) => ({ label: kinds[kind], glyph: group.group === "Nodes" ? "node" : group.group === "Stills" ? "still" : group.group === "Clips" ? "clips" : "screen", run: () => addStep(kind) })),
-      })),
-    ),
-  "other", "plus");
+  } else col.append(state("empty", "No steps yet", "Add the first thing Resolve should do."));
+  const add = keyed(button("Add step", () => {}, "other", "plus"), "add-step");
+  add.onclick = null;
   add.id = "add-step";
-  add.dataset.focusKey = "add-step";
-  add.setAttribute("aria-haspopup", "menu");
-  setDisabled(add, macro.steps.length >= 64 ? "A macro holds up to 64 steps" : "");
+  const full = macro.steps.length >= 64;
+  setDisabled(add, full ? "A macro holds up to 64 steps" : "");
+  if (!full)
+    menuOn(add, () =>
+      stepMenu.map((group) => ({ title: group.group, items: group.kinds.map((kind) => ({ label: kinds[kind], run: () => addStep(kind) })) })),
+    );
   col.append(el("div", "add", add));
   return col;
 }
-const dotStates: Record<string, [string, string]> = {
-  done: ["ok", "Last run finished"],
-  error: ["bad", "Last run stopped"],
-  waiting: ["paused", "Paused"],
-  running: ["running", "Running"],
+const runTags: Record<string, [string, string]> = {
+  done: ["Ran", "healthy"],
+  error: ["Stopped", "failure"],
+  waiting: ["Paused", "attention"],
+  running: ["Running", "neutral"],
+  cancelled: ["Cancelled", "neutral"],
 };
-/** A macro's dot in the list: how its last run went, in a colour, a tooltip and words for a screen reader. */
-function paintDot(b: HTMLElement, id: string) {
-  const [state, words] = (last.macroId === id ? dotStates[last.status] : undefined) ?? ["", ""];
-  const dot = b.querySelector<HTMLElement>(".dot")!;
-  dot.dataset.state = state;
-  dot.title = words;
-  const said = b.querySelector<HTMLElement>(".spoken")!;
-  if (said.textContent !== (words ? ". " + words : "")) said.textContent = words ? ". " + words : "";
+/** A macro's row in the list: how its last run went, as a tag with the word for it. */
+function paintRun(b: HTMLElement, id: string) {
+  const [words, tone] = (last.macroId === id && last.status !== "cancelled" ? runTags[last.status] : undefined) ?? ["", ""];
+  const slot = b.querySelector<HTMLElement>(".m-run")!;
+  if ((slot.textContent ?? "") !== words) slot.replaceChildren(...(words ? [tag(words, tone)] : []));
 }
 const railRows = new Map<string, HTMLButtonElement>();
-/** The list of macros. A macro keeps its row from one drawing to the next, so focus and hover stay on it. */
+/** The list of macros, as Hubble's list. A macro keeps its row from one drawing to the next, so focus and hover stay on it. */
 function rail(list: HTMLElement) {
   const shown = macros.filter((m) => m.name.toLowerCase().includes(filter.trim().toLowerCase()));
   const rows = shown.map((m) => {
     let b = railRows.get(m.id);
     if (!b) {
-      b = el("button", "m", el("span", "dot"), el("span", "m-name"), el("small"), spoken());
+      const name = el("span");
+      name.setAttribute("data-hubble-list-label", "");
+      const note = el("span");
+      note.setAttribute("data-hubble-list-note", "");
+      const trail = el("span", "", el("span", "m-run"), note);
+      trail.setAttribute("data-hubble-list-trail", "");
+      b = el("button", "m", name, trail);
       b.type = "button";
-      b.dataset.focusKey = "macro:" + m.id;
+      b.setAttribute("data-hubble-list-row", "");
+      keyed(b, "macro:" + m.id);
       b.onclick = () => {
         if (m.id === currentId) return;
         select(m.id);
@@ -1421,22 +1458,37 @@ function rail(list: HTMLElement) {
       };
       railRows.set(m.id, b);
     }
-    const name = b.querySelector<HTMLElement>(".m-name")!;
+    const name = b.querySelector<HTMLElement>("[data-hubble-list-label]")!;
     if (name.textContent !== m.name) name.textContent = m.name;
     const count = m.steps.length + (m.steps.length === 1 ? " step" : " steps");
-    const small = b.querySelector<HTMLElement>("small")!;
+    const small = b.querySelector<HTMLElement>("[data-hubble-list-note]")!;
     if (small.textContent !== count) small.textContent = count;
     if (m.id === currentId) b.setAttribute("aria-current", "true");
     else b.removeAttribute("aria-current");
-    paintDot(b, m.id);
+    paintRun(b, m.id);
     return b;
   });
   for (const id of [...railRows.keys()]) if (!macros.some((m) => m.id === id)) railRows.delete(id);
-  const next: HTMLElement[] = rows.length ? rows : [el("p", "none", macros.length ? "No macros match your search" : "No macros yet")];
+  const none = () => {
+    if (!macros.length) return state("empty", "", "No macros yet");
+    const clear = keyed(el("button", "", "Clear search"), "clear-search");
+    clear.type = "button";
+    clear.setAttribute("data-hubble-link", "");
+    clear.onclick = () => {
+      const search = root.querySelector<HTMLInputElement>("#macro-search")!;
+      search.value = "";
+      // Hubble's search field follows what is typed: tell it the box was emptied.
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+      search.focus();
+    };
+    return state("empty", "", "No macros match “" + filter.trim() + "”", clear);
+  };
+  const next: HTMLElement[] = rows.length ? rows : [none()];
   const now = [...list.children];
   // Rows are only moved when the list itself changed: taking one out and putting it back drops its focus.
   if (now.length !== next.length || next.some((row, i) => row !== now[i] && (rows.length || row.textContent !== now[i].textContent))) list.replaceChildren(...next);
 }
+/** Where Resolve is, in the header: Hubble's status, a dot and the words. */
 function contextPill() {
   const pill = root.querySelector<HTMLElement>("#context");
   if (!pill) return;
@@ -1446,53 +1498,61 @@ function contextPill() {
       : context.state === "checking"
         ? "Looking for Resolve"
         : "Resolve isn’t connected";
-  pill.dataset.state = context.state;
+  const tone = context.state === "online" ? "healthy" : context.state === "offline" ? "failure" : "";
+  if ((pill.dataset.tone ?? "") !== tone) {
+    if (tone) pill.dataset.tone = tone;
+    else delete pill.dataset.tone;
+  }
+  pill.toggleAttribute("data-busy", context.state === "checking");
   // Read again every few seconds: written only when it changed, so a highlight on it stays.
-  if (pill.lastChild!.textContent !== text) pill.lastChild!.textContent = text;
-  pill.title = context.state === "offline" ? context.message : text;
+  if (pill.textContent !== text) pill.textContent = text;
+  // Why Resolve isn't connected, or the whole line when the header is too narrow for it.
+  const tip = context.state === "offline" ? context.message : text;
+  if (pill.dataset.hubbleTip !== tip) pill.dataset.hubbleTip = tip;
 }
-type Foot = { line: HTMLElement; go: HTMLButtonElement; cancel: HTMLButtonElement; details: HTMLButtonElement };
+type Foot = { tag: HTMLElement; line: HTMLElement; go: HTMLButtonElement; cancel: HTMLButtonElement; details: HTMLButtonElement; panel: HTMLElement };
 let foot: Foot | null = null;
-/** The bottom line. Its buttons are made once and stay, so a run's news never takes the focus off one. */
+/** The last run's line. Its buttons are made once and stay, so a run's news never takes the focus off one. */
 function footer() {
-  const bar = root.querySelector<HTMLElement>("footer");
+  const bar = root.querySelector<HTMLElement>("#run-strip");
   if (!bar) return;
   if (!foot) {
-    const line = el("span", "run-line");
+    const state = el("span", "run-tag");
+    const line = el("span", "hubble-copyable");
+    line.setAttribute("data-hubble-strip-text", "");
     line.setAttribute("role", "status");
     // A run that is waiting on you can be continued or cancelled right here, in one press.
-    const go = button("Continue", () => void resume(), "other");
+    const go = keyed(button("Continue", () => void resume(), "other", "", "Continuing"), "continue-run");
     go.id = "continue-run";
-    const cancel = button("Cancel run", () => void cancelRun());
+    const cancel = keyed(button("Cancel run", () => void cancelRun(), "quiet", "", "Cancelling"), "cancel-run");
     cancel.id = "cancel-run";
-    const details = button("Details", () => toggleDetails(details));
+    const details = keyed(button("Details", () => {}), "details");
+    details.onclick = null;
     details.id = "details";
-    details.setAttribute("aria-haspopup", "dialog");
-    details.setAttribute("aria-expanded", "false");
-    foot = { line, go, cancel, details };
-    bar.replaceChildren(line, el("span", "run-more", go, cancel, details));
+    // What the last run said, in Hubble's popover on the Details button.
+    const panel = el("div", "details");
+    overlays.add(mountPopover({ anchor: details, body: panel, label: "Last run", onOpen: () => fillDetails(panel), onError: (e) => toast("Details didn’t open", err(e)) }));
+    const group = el("div", "", go, cancel, details);
+    group.setAttribute("data-hubble-group", "");
+    foot = { tag: state, line, go, cancel, details, panel };
+    // The buttons follow the words, clear of the corner where Hubble's toasts show.
+    bar.replaceChildren(state, line, group);
   }
   const total = last.total ?? 0;
   const at = Math.min((last.completed ?? 0) + 1, total);
-  const say: Record<string, [string, string, string]> = {
-    done: ["check", "ok", "ran all " + total + (total === 1 ? " step" : " steps")],
-    error: ["x", "bad", total ? "stopped at step " + at + " of " + total : "didn’t run"],
-    waiting: ["pause", "paused", "paused at step " + at + " of " + total],
-    running: ["play", "paused", "running step " + (last.index ?? at) + " of " + total],
-    cancelled: ["x", "", "cancelled after " + (last.completed ?? 0) + " of " + total + " steps"],
+  const say: Record<string, string> = {
+    done: "ran all " + total + (total === 1 ? " step" : " steps"),
+    error: total ? "stopped at step " + at + " of " + total : "didn’t run",
+    waiting: "paused at step " + at + " of " + total,
+    running: "running step " + (last.index ?? at) + " of " + total,
+    cancelled: "cancelled after " + (last.completed ?? 0) + " of " + total + " steps",
   };
   const tell = say[last.status];
   const time = lastAt ? " · " + lastAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
-  const shown = tell ? [tell[0], tell[1], last.name || "Macro", tell[2] + time].join("\n") : "";
-  if (foot.line.dataset.shown !== shown || !foot.line.hasChildNodes()) {
-    foot.line.dataset.shown = shown;
-    if (!tell) foot.line.replaceChildren("No runs yet");
-    else {
-      const glyph = icon(tell[0]);
-      glyph.dataset.state = tell[1];
-      foot.line.replaceChildren(glyph, el("b", "", last.name || "Macro"), tell[2] + time);
-    }
-  }
+  const shown = tell ? (last.name || "Macro") + " " + tell + time : "No runs yet";
+  if (foot.line.textContent !== shown) foot.line.textContent = shown;
+  const [words, tone] = runTags[last.status] ?? ["", ""];
+  if ((foot.tag.textContent ?? "") !== words) foot.tag.replaceChildren(...(words ? [tag(words, tone)] : []));
   const held = document.activeElement;
   foot.go.hidden = last.status !== "waiting";
   foot.cancel.hidden = last.status !== "waiting" && last.status !== "running";
@@ -1503,60 +1563,39 @@ function footer() {
 }
 /** Run, Continue and Cancel run while one of them waits on Resolve: that one says so, the others wait. */
 function showRunBusy(run = root.querySelector<HTMLButtonElement>("#run")) {
-  const buttons: [HTMLButtonElement | null | undefined, typeof running, string, string][] = [
-    [run, "run", "Run", "Running"],
-    [foot?.go, "resume", String(last.confirmation || "Continue"), "Continuing"],
-    [foot?.cancel, "cancel", "Cancel run", "Cancelling"],
+  const buttons: [HTMLButtonElement | null | undefined, typeof running][] = [
+    [run, "run"],
+    [foot?.go, "resume"],
+    [foot?.cancel, "cancel"],
   ];
-  for (const [b, what, label, verb] of buttons) {
+  for (const [b, what] of buttons) {
     if (!b) continue;
     // The pressed button keeps its look and the focus, and is not pressed twice (act() sees to that).
-    setBusy(b, running === what, label, verb);
+    setBusy(b, running === what);
     setDisabled(b, running && running !== what ? "Waiting for Resolve" : "");
   }
+  // What Continue will do is said by the run that is waiting.
+  const words = String(last.confirmation || "Continue");
+  if (foot && foot.go.textContent !== words) foot.go.textContent = words;
 }
-let closeDetails = () => {};
-function toggleDetails(anchor: HTMLElement) {
-  if (document.querySelector(".details")) return closeDetails();
-  const panel = el("div", "details");
-  panel.setAttribute("role", "dialog");
-  panel.setAttribute("aria-label", "Last run");
-  panel.tabIndex = -1;
-  panel.append(el("h3", "", last.name || "Last run"), el("p", last.status === "error" ? "bad" : "", String(last.message ?? "")));
+/** What the last run said, written into Hubble's popover each time it opens. */
+function fillDetails(panel: HTMLElement) {
+  const title = el("strong", "", last.name || "Last run");
+  title.setAttribute("data-hubble-popover-title", "");
+  const said = el("p", "hubble-copyable", String(last.message ?? ""));
+  said.setAttribute("data-hubble-popover-text", "");
+  panel.replaceChildren(title, said);
   if (last.results?.length) {
-    const list = el("ol");
-    for (const result of last.results) list.append(el("li", "", String(result)));
-    panel.append(el("h4", "", "Done"), list);
+    const head = el("h4", "", "Done");
+    head.setAttribute("data-hubble-list-heading", "");
+    const list = el("ol", "hubble-copyable");
+    for (const result of last.results) {
+      const item = el("li", "", String(result));
+      item.setAttribute("data-hubble-popover-text", "");
+      list.append(item);
+    }
+    panel.append(head, list);
   }
-  if (last.status === "waiting" || last.status === "running") {
-    const acts = el("div", "details-acts");
-    if (last.status === "waiting") acts.append(button(last.confirmation || "Continue", () => (closeDetails(), void resume()), "other"));
-    acts.append(button("Cancel run", () => (closeDetails(), void cancelRun())));
-    panel.append(acts);
-  }
-  document.body.append(panel);
-  const away = (e: Event) => {
-    if (!panel.contains(e.target as Node) && !anchor.contains(e.target as Node)) closeDetails();
-  };
-  const keys = (e: KeyboardEvent) => {
-    if (e.key !== "Escape") return;
-    closeDetails();
-    anchor.focus();
-  };
-  closeDetails = () => {
-    const inside = panel.contains(document.activeElement);
-    panel.remove();
-    document.removeEventListener("pointerdown", away, true);
-    document.removeEventListener("keydown", keys, true);
-    anchor.setAttribute("aria-expanded", "false");
-    closeDetails = () => {};
-    if (inside) anchor.focus();
-  };
-  anchor.setAttribute("aria-expanded", "true");
-  document.addEventListener("pointerdown", away, true);
-  document.addEventListener("keydown", keys, true);
-  // Focus moves into the panel, so its text is read and Tab reaches its buttons next.
-  (panel.querySelector<HTMLElement>("button") ?? panel).focus();
 }
 function render() {
   const active = document.activeElement;
@@ -1569,32 +1608,46 @@ function render() {
   const scroll = root.querySelector<HTMLElement>(".main")?.scrollTop ?? 0;
   controls.abort();
   controls = new AbortController();
-  closeMenu();
   const work = root.querySelector<HTMLElement>(".work")!;
-  for (const b of root.querySelectorAll<HTMLElement>(".tab")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
+  for (const b of root.querySelectorAll<HTMLElement>("[role=tab]")) {
+    b.setAttribute("aria-selected", String(b.dataset.tab === tab));
+    if (b.dataset.tab === tab) work.setAttribute("aria-labelledby", b.id);
+  }
   if (tab === "stills") work.replaceChildren(stillsView());
   else {
     // The list of macros and its search field stay from one drawing to the next; only the editor is made again.
     let side = work.querySelector<HTMLElement>(":scope > .rail");
     let main = work.querySelector<HTMLElement>(":scope > .main");
     if (!side || !main) {
-      const list = el("nav", "m-list");
+      const list = el("div", "m-list");
+      list.setAttribute("data-hubble-list", "");
+      list.setAttribute("role", "list");
       list.setAttribute("aria-label", "Macros");
-      const search = el("input", "search");
-      search.type = "search";
+      // Hubble's search field: it draws the glass and the clear button, and Escape empties it.
+      const search = el("input");
+      search.id = "macro-search";
+      search.type = "text";
       search.placeholder = "Search macros";
-      search.dataset.focusKey = "macro-search";
+      keyed(search, "macro-search");
       search.setAttribute("aria-label", "Search macros");
       search.oninput = () => {
         filter = search.value;
         rail(list);
       };
-      side = el("aside", "rail", el("div", "rail-head", el("b", "", "Macros"), iconButton("plus", "Add macro", addMacro)), el("label", "search-box", icon("find"), search), list);
+      const box = el("label", "", search);
+      box.dataset.hubbleField = "search";
+      const title = el("h2", "", "Macros");
+      title.setAttribute("data-hubble-strip-title", "");
+      side = el("nav", "rail", el("div", "rail-head", title, keyed(iconButton("plus", "Add macro", addMacro), "add-macro")), box, list);
+      side.setAttribute("aria-label", "Macros");
       main = el("main", "main");
       work.replaceChildren(side, main);
     }
-    const search = side.querySelector<HTMLInputElement>(".search")!;
-    if (search.value !== filter) search.value = filter;
+    const search = side.querySelector<HTMLInputElement>("#macro-search")!;
+    if (search.value !== filter) {
+      search.value = filter;
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    }
     rail(side.querySelector<HTMLElement>(".m-list")!);
     main.replaceChildren(editor());
     main.scrollTop = scroll;
@@ -1614,29 +1667,59 @@ function render() {
 
 let stillsAlbum: Record<string, any> | null = null;
 function stillsView() {
+  // Albums are Hubble's list, picked a row at a time; an album's stills are Hubble's table, to read.
   const albums = el("div", "st-list");
-  const stills = el("div", "st-list");
-  const note = el("p", "none", "Choose an album to see its stills.");
+  albums.setAttribute("data-hubble-list", "");
+  albums.setAttribute("role", "list");
+  albums.setAttribute("aria-label", "Albums");
+  const stills = el("div", "st-list hubble-copyable");
   const signal = controls.signal;
+  const table = (rows: Record<string, any>[]) => {
+    const t = el("table");
+    t.setAttribute("data-hubble-table", "");
+    t.setAttribute("aria-label", "Stills in " + (stillsAlbum?.album ?? "the album"));
+    const number = el("th", "st-number", "Number");
+    number.scope = "col";
+    number.dataset.hubbleTableCell = "number";
+    const name = el("th", "", "Name");
+    name.scope = "col";
+    t.createTHead().insertRow().append(number, name);
+    const body = t.createTBody();
+    for (const r of rows) {
+      const tr = body.insertRow();
+      // A still with no name can't be found by a step: its row is quieter.
+      if (!r.still) tr.setAttribute("aria-disabled", "true");
+      const position = tr.insertCell();
+      position.dataset.hubbleTableCell = "number";
+      position.textContent = String(r.position);
+      tr.insertCell().textContent = r.label;
+    }
+    if (!rows.length) {
+      const tr = body.insertRow();
+      tr.setAttribute("data-hubble-table-empty", "");
+      const cell = tr.insertCell();
+      cell.colSpan = 2;
+      cell.textContent = "No stills in this album";
+    }
+    return t;
+  };
   const showStills = (album: Record<string, any>) => {
     stillsAlbum = album;
-    for (const b of albums.querySelectorAll("button")) b.setAttribute("aria-current", String(b.dataset.album === album.family + "/" + album.album));
-    stills.replaceChildren(el("p", "none", "Reading stills"));
+    for (const b of albums.querySelectorAll("button")) {
+      if (b.dataset.album === album.family + "/" + album.album) b.setAttribute("aria-current", "true");
+      else b.removeAttribute("aria-current");
+    }
+    stills.replaceChildren(state("loading", "Reading stills"));
     void call("discover", { what: "albumStills", family: album.family, album: album.album, albumIndex: album.albumIndex } as ModuleFrontendValue)
       .then((data) => {
         if (signal.aborted || stillsAlbum !== album) return;
-        const rows = object(data).rows as Record<string, any>[];
-        stills.replaceChildren(
-          ...(rows.length
-            ? rows.map((r) => el("div", "st-row" + (r.still ? "" : " unnamed"), el("span", "n", String(r.position)), el("span", "", r.label)))
-            : [el("p", "none", "No stills in this album")]),
-        );
+        stills.replaceChildren(table(object(data).rows as Record<string, any>[]));
       })
-      .catch((e) => !signal.aborted && stills.replaceChildren(el("p", "none bad", err(e))));
+      .catch((e) => !signal.aborted && stills.replaceChildren(failedNotice("Couldn’t read the stills in " + album.album, err(e), () => showStills(album), "stills-again")));
   };
   const read = () => {
-    albums.replaceChildren(el("p", "none", "Reading albums"));
-    stills.replaceChildren(note);
+    albums.replaceChildren(state("loading", "Reading albums"));
+    stills.replaceChildren(state("empty", "", "Choose an album to see its stills."));
     void call("discover", { what: "albums" })
       .then((data) => {
         if (signal.aborted) return;
@@ -1645,27 +1728,37 @@ function stillsView() {
         for (const family of ["Gallery", "PowerGrade"]) {
           const mine = rows.filter((r) => r.family === family);
           if (!mine.length) continue;
-          albums.append(el("h5", "", family === "Gallery" ? "Stills" : "PowerGrades"));
+          const head = el("div", "", family === "Gallery" ? "Stills" : "PowerGrades");
+          head.setAttribute("data-hubble-list-heading", "");
+          albums.append(head);
           for (const r of mine) {
-            const b = el("button", "st-album", r.album);
+            const label = el("span", "", r.album);
+            label.setAttribute("data-hubble-list-label", "");
+            const b = keyed(el("button", "", label), "album:" + r.family + "/" + r.album);
             b.type = "button";
+            b.setAttribute("data-hubble-list-row", "");
             b.dataset.album = r.family + "/" + r.album;
             b.onclick = () => showStills(r);
             albums.append(b);
           }
         }
-        if (!rows.length) albums.append(el("p", "none", "No albums in this project"));
+        if (!rows.length) albums.append(state("empty", "", "No albums in this project"));
         const again = rows.find((r) => stillsAlbum && r.family === stillsAlbum.family && r.album === stillsAlbum.album);
         if (again) showStills(again);
       })
-      .catch((e) => !signal.aborted && albums.replaceChildren(el("p", "none bad", err(e))));
+      .catch((e) => !signal.aborted && albums.replaceChildren(failedNotice("Couldn’t read the albums", err(e), read, "albums-again")));
   };
   read();
+  const title = (words: string) => {
+    const head = el("h2", "", words);
+    head.setAttribute("data-hubble-strip-title", "");
+    return head;
+  };
   return el(
     "div",
     "stills",
-    el("div", "st-pane", el("div", "rail-head", el("b", "", "Albums"), iconButton("refresh", "Read albums again", read)), albums),
-    el("div", "st-pane", el("div", "rail-head", el("b", "", "Stills"), el("span", "st-note", "A step finds a still by its name, so a still needs a name unique in its album.")), stills),
+    el("div", "st-pane", el("div", "rail-head", title("Albums"), keyed(iconButton("refresh", "Read albums again", read), "albums-refresh")), albums),
+    el("div", "st-pane", el("div", "rail-head", title("Stills"), hintText("A step finds a still by its name, so a still needs a name unique in its album.", "st-note")), stills),
   );
 }
 
@@ -1681,7 +1774,7 @@ function setLast(next: Run) {
   }
   if (tab === "macros") {
     refreshRows();
-    railRows.forEach(paintDot);
+    railRows.forEach(paintRun);
   }
   footer();
 }
@@ -1737,22 +1830,26 @@ async function readContext() {
     } else if (context.state !== "online" || !context.clip) layerNames = [];
     contextPill();
     const typing = document.activeElement instanceof HTMLInputElement && document.activeElement.type !== "checkbox";
-    const menuOpen = Boolean(document.querySelector(".menu, .details, [data-hubble-cell-editor], [role=listbox], [role=alertdialog]"));
-    if (before !== JSON.stringify([context.state, context.clipLayers, Boolean(context.group), layerNames]) && tab === "macros" && !typing && !menuOpen) render();
+    if (before !== JSON.stringify([context.state, context.clipLayers, Boolean(context.group), layerNames]) && tab === "macros" && !typing && !overlayOpen()) render();
   }
   if (!life.signal.aborted) contextTimer = setTimeout(() => void readContext(), 4000);
 }
 
 // ---------------------------------------------------------------- start
 
+/** The page's frame, from Hubble's strips: the header, the view tabs, the work area, the last run and the saved line. */
 function shell() {
-  const tabs = el("nav", "tabs");
+  const mark = <T extends HTMLElement>(element: T, name: string, value = "") => (element.setAttribute("data-hubble-" + name, value), element);
+  const tabs = mark(el("nav"), "tabs");
   tabs.setAttribute("role", "tablist");
+  tabs.setAttribute("aria-label", "Resolve views");
   for (const [id, label] of [["macros", "Macros"], ["stills", "Stills"]] as const) {
-    const b = el("button", "tab", label);
+    const b = keyed(el("button", "", label), "tab-" + id);
     b.type = "button";
+    b.id = "tab-" + id;
     b.dataset.tab = id;
     b.setAttribute("role", "tab");
+    b.setAttribute("aria-controls", "work");
     b.onclick = () => {
       if (tab === id) return;
       tab = id;
@@ -1760,16 +1857,43 @@ function shell() {
     };
     tabs.append(b);
   }
-  const pill = el("span", "pill", el("span", "lamp"), "Looking for Resolve");
-  pill.id = "context";
-  pill.setAttribute("role", "status");
-  const logo = el("img", "logo");
+  const status = mark(el("span", "hubble-copyable", "Looking for Resolve"), "status");
+  status.id = "context";
+  status.setAttribute("data-busy", "");
+  const logo = el("img");
   logo.src = "./logo.png";
   logo.alt = "";
-  root.replaceChildren(el("header", "bar", logo, el("h1", "", "Resolve ", el("span", "app-version", `v${modulePackage.version}`)), tabs, el("span", "grow"), pill), el("div", "work"), el("footer", "foot"));
+  logo.width = logo.height = 20;
+  const work = el("div", "work");
+  work.id = "work";
+  work.setAttribute("role", "tabpanel");
+  const runs = mark(el("div"), "strip", "actions");
+  runs.id = "run-strip";
+  const saved = mark(el("span", "", "Saved"), "strip-text");
+  saved.id = "saved";
+  root.replaceChildren(
+    mark(
+      el(
+        "header",
+        "",
+        mark(el("span", "", logo), "page-header-icon"),
+        mark(el("div", "", mark(el("h1", "", "Resolve"), "page-header-title"), mark(el("span", "", `v${modulePackage.version}`), "page-header-version")), "page-header-words"),
+        mark(el("span"), "spacer"),
+        mark(el("span", "", status), "page-header-status"),
+      ),
+      "page-header",
+    ),
+    tabs,
+    work,
+    runs,
+    mark(el("footer", "", saved), "strip", "footer"),
+  );
 }
-root.append(el("p", "none", "Opening Resolve macros"));
+root.append(state("loading", "Opening Resolve macros"));
 async function init() {
+  // Hubble's page behaviour first: focus through a redraw, arrow keys in tabs and lists, status read out.
+  const page = await attachPage({ root });
+  life.signal.addEventListener("abort", () => page.dispose(), { once: true });
   bridge = await connectModuleFrontend(window, life.signal);
   life.signal.addEventListener("abort", () => bridge.dispose(), { once: true });
   await load();
@@ -1801,4 +1925,4 @@ async function init() {
   void readContext();
 }
 // A page that couldn't open says why and offers to open again.
-void init().catch((e) => root.replaceChildren(el("div", "failed", el("p", "none bad", "Resolve macros couldn’t open. " + err(e)), button("Try again", () => location.reload(), "other"))));
+void init().catch((e) => root.replaceChildren(failedNotice("Resolve macros couldn’t open", err(e), () => location.reload(), "open-again")));

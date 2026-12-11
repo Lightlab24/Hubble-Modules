@@ -22,7 +22,8 @@ import {
   type RoutesSheetColumn,
 } from "./routes-sheet-model.js";
 
-const ROW_HEIGHT = 26;
+/** The height Hubble draws a sheet row at (--hubble-sheet-row-height). */
+const ROW_HEIGHT = 38;
 const OVERSCAN_ROWS = 8;
 
 type Overlay = (
@@ -152,11 +153,13 @@ export function RoutesSheet({
             !current.editable ||
             (cell.kind === "unknown" && !current.unassignedRoutable),
           choices: current.choices,
-          // Typed here and held for Take, or on its way: either way not on the router yet.
+          // Levels that hold different sources: Hubble writes "Mixed".
+          ...(cell.kind === "mixed" ? { mixed: true } : {}),
+          // Typed here and held for Take is Not sent; on its way to the router is sending.
           ...(cell.phase === "staged"
             ? { notSent: true }
             : cell.phase !== null && cell.phase !== undefined
-              ? { notSent: { waitingFor: "router" } }
+              ? { sending: true }
               : {}),
         };
       },
@@ -226,6 +229,8 @@ export function RoutesSheet({
     <div
       ref={viewportRef}
       className="router-sheet-viewport"
+      data-hubble-sheet-scroll
+      data-hubble-region-content
       onScroll={(event) => {
         setFirstVisible(Math.floor(event.currentTarget.scrollTop / ROW_HEIGHT));
       }}
@@ -233,6 +238,7 @@ export function RoutesSheet({
       <table
         ref={gridRef}
         className="router-sheet"
+        data-hubble-sheet
         role="grid"
         aria-label="Routes"
         aria-rowcount={rows.length + 1}
@@ -248,14 +254,33 @@ export function RoutesSheet({
         </colgroup>
         <thead>
           <tr role="row" aria-rowindex={1}>
-            <th role="columnheader" className="router-sheet-gutter">
-              #
-            </th>
-            <th role="columnheader" className="router-sheet-name">
+            <th
+              role="columnheader"
+              className="router-sheet-gutter"
+              data-hubble-corner
+              data-hubble-pinned
+              data-hubble-frozen
+              aria-label="Number"
+            />
+            <th
+              role="columnheader"
+              className="router-sheet-name"
+              data-hubble-column-heading="start"
+              data-hubble-pinned
+              data-hubble-frozen="edge"
+            >
               DST
             </th>
-            {columns.map(({ id, label }) => (
-              <th key={id} role="columnheader">
+            {columns.map(({ id, label }, index) => (
+              <th
+                key={id}
+                role="columnheader"
+                data-hubble-column-heading={
+                  index === columns.length - 1 ? "end" : ""
+                }
+                data-hubble-column={id}
+                data-hubble-pinned
+              >
                 {label}
               </th>
             ))}
@@ -289,8 +314,8 @@ export function RoutesSheet({
 
 function SpacerRow({ height }: { readonly height: number }): React.JSX.Element {
   return (
-    <tr aria-hidden="true" style={{ height }}>
-      <td className="router-sheet-spacer" colSpan={999} />
+    <tr aria-hidden="true" className="router-sheet-spacer" style={{ height }}>
+      <td colSpan={999} />
     </tr>
   );
 }
@@ -322,15 +347,23 @@ const RoutesSheetRow = memo(
   }: RoutesSheetRowProps): React.JSX.Element {
     return (
       <tr role="row" aria-rowindex={rowIndex}>
-        <th role="rowheader" scope="row" className="router-sheet-gutter">
+        <th
+          role="rowheader"
+          scope="row"
+          className="router-sheet-gutter"
+          data-hubble-row-number
+          data-hubble-frozen
+        >
           {address}
         </th>
         <th
           role="rowheader"
           className="router-sheet-name"
-          title={name ?? undefined}
+          data-hubble-row-number
+          data-hubble-frozen="edge"
+          data-hubble-tip={name ?? undefined}
         >
-          {name ?? ""}
+          <span className="router-sheet-name-text">{name ?? ""}</span>
         </th>
         {columns.map((column) => {
           const cell = routesSheetCell(
@@ -350,7 +383,7 @@ const RoutesSheetRow = memo(
               data-hubble-column={column.id}
               data-route-phase={cell.phase ?? undefined}
               data-route-kind={cell.kind}
-              title={stagedCellReplaces(
+              data-hubble-tip={stagedCellReplaces(
                 column,
                 (level) => row?.routes.get(level),
                 (level) => overlay(address, level),
@@ -390,8 +423,9 @@ function RouteCellText({
   readonly cell: ReturnType<typeof routesSheetCell>;
   readonly label: string | null;
 }): React.JSX.Element {
-  if (cell.kind === "unknown") return <>—</>;
-  if (cell.kind === "mixed") return <>Mixed</>;
+  // Hubble draws an empty cell's dash and writes "Mixed" itself.
+  if (cell.kind === "unknown") return <span data-hubble-cell-empty />;
+  if (cell.kind === "mixed") return <></>;
   return (
     <>
       <span className="router-sheet-number">{cell.source}</span> {label ?? ""}

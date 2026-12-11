@@ -3,24 +3,28 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Flanders</title><link rel="stylesheet" href="/api/module-controls/theme-v1.css"><link rel="stylesheet" href="./app.css"></head>
 <body>
 <div class="flanders-app" id="app">
-  <header class="app-header">
-    <div class="app-title"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="3.5" width="19" height="13" rx="1.5"/><path d="M12 16.5v4M8 20.5h8"/></svg><div><h1>Flanders <span class="app-version" id="app-version"></span></h1><p>FSI monitors</p></div></div>
-    <div class="header-status" data-tone="off"><span class="status-dot" aria-hidden="true"></span><span id="fleet-status">Loading workspace…</span></div>
+  <header data-hubble-page-header>
+    <span data-hubble-page-header-icon><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3.5" width="19" height="13" rx="1.5"/><path d="M12 16.5v4M8 20.5h8"/></svg></span>
+    <div data-hubble-page-header-words><h1 data-hubble-page-header-title>Flanders</h1><span data-hubble-page-header-version id="app-version"></span><span data-hubble-page-header-note>FSI monitors</span></div>
+    <span data-hubble-spacer></span>
+    <span data-hubble-page-header-status><span id="fleet-status" data-hubble-status data-busy>Connecting to workspace</span></span>
   </header>
-  <div class="toolbar" role="toolbar" aria-label="Monitor controls">
-    <button id="add-monitor" type="button" data-hubble-button="main"><span aria-hidden="true">+</span> Add monitor</button>
-    <span class="toolbar-divider"></span>
-    <button id="check-apps" type="button" data-hubble-button="other" title="Looks at this Mac's connections for other apps, such as LiveGrade, connected to each monitor. Contacts no monitor."><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><span class="check-label"><span data-when="idle">Check for other apps</span><span data-when="busy">Checking</span></span></button>
-    <output id="check-result" aria-live="polite"></output>
-    <span class="toolbar-spacer"></span>
-    <div id="text-size" aria-label="Text size"></div>
+  <div data-hubble-strip="toolbar" role="toolbar" aria-label="Monitor controls">
+    <div data-hubble-group><button id="add-monitor" type="button" data-hubble-button="main" data-hubble-key="add-monitor">Add monitor</button></div>
+    <span data-hubble-divider></span>
+    <div data-hubble-group>
+      <button id="check-apps" type="button" data-hubble-button="other" data-hubble-key="check-apps" data-busy-verb="Checking" data-hubble-tip="Looks at this Mac's connections for other apps, such as LiveGrade, connected to each monitor. Contacts no monitor.">Check for other apps</button>
+    </div>
+    <span data-hubble-spacer></span>
+    <div data-hubble-group><div id="text-size" aria-label="Sheet text size"></div></div>
   </div>
-  <main class="work-area">
-    <div class="sheet-scroll" id="viewport"><table id="monitor-grid" role="grid" aria-label="Flanders monitors" tabindex="0"><colgroup></colgroup></table></div>
-    <div id="loading" class="loading" role="status"><p id="loading-text">Connecting to workspace…</p><button id="loading-retry" type="button" data-hubble-button="other" hidden>Try again</button></div>
-    <div id="empty" class="empty" hidden><h2>No monitors yet</h2><p>One row per FSI monitor: the name your buttons use, the IP address from the monitor's System menu, and its port.</p><button id="empty-add" type="button" data-hubble-button="main">Add the first monitor</button></div>
+  <main class="work-area" data-hubble-region>
+    <div class="sheet-scroll" id="viewport" data-hubble-region-content data-hubble-sheet-scroll><div class="sheet-scale"><table id="monitor-grid" data-hubble-sheet role="grid" aria-label="Flanders monitors"><colgroup></colgroup></table></div></div>
+    <div id="loading" data-hubble-state="loading" role="status"><span data-hubble-spinner></span>Connecting to workspace</div>
+    <div id="empty" data-hubble-state="empty" hidden><h2 data-hubble-state-title>No monitors yet</h2><p data-hubble-state-body>One row per FSI monitor: the name your buttons use, the IP address from the monitor's System menu, and its port.</p><div data-hubble-state-actions><button id="empty-add" type="button" data-hubble-button="main" data-hubble-key="empty-add" aria-label="Add the first monitor">Add monitor</button></div></div>
+    <div id="failed" data-hubble-state="failed" role="alert" hidden><div data-hubble-notice data-tone="failure"><strong data-hubble-notice-title>The monitor list could not be opened</strong><p id="failed-text" class="hubble-copyable" data-hubble-notice-body></p><div data-hubble-notice-actions><button id="loading-retry" type="button" data-hubble-button="other" data-hubble-key="loading-retry">Try again</button></div></div></div>
   </main>
-  <footer class="app-footer"><span class="save-state"><output id="save-status" aria-live="polite">Loading…</output><button id="retry-save" type="button" data-hubble-button="quiet" hidden>Try again</button></span><span>Hubble connects only while sending a key, and first checks this Mac for other apps connected to that monitor.</span></footer>
+  <footer data-hubble-strip="footer"><span id="save-status" class="hubble-copyable" data-hubble-strip-text>Connecting to workspace</span><button id="retry-save" type="button" data-hubble-link data-hubble-key="retry-save" hidden>Try again</button><span data-hubble-spacer></span><span data-hubble-strip-text>Hubble connects only while sending a key, and first checks this Mac for other apps connected to that monitor.</span></footer>
 </div>
 <script type="module" src="./app.js"></script>
 </body></html>

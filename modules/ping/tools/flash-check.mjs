@@ -4,7 +4,7 @@
 import { chromium } from '@playwright/test';
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 const page = await browser.newPage({ viewport: { width: 1320, height: 820 } });
-await page.goto('http://127.0.0.1:43191/');
+await page.goto(`http://127.0.0.1:${process.env.PING_PREVIEW_PORT || 43191}/`);
 const frame = page.frameLocator('iframe');
 await frame.locator('#device-grid tbody tr').first().waitFor({ timeout: 15000 });
 await frame.locator('#device-grid tbody tr:nth-child(1) td[data-column-id="name"]').click();

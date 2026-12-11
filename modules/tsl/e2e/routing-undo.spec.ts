@@ -30,9 +30,9 @@ async function open(page: Page, request: APIRequestContext): Promise<Copy> {
   await page.goto("/");
   const f = page.frameLocator("iframe");
   await expect(f.locator("#loading")).toBeHidden({ timeout: 15_000 });
-  const routing = f.locator("#tabs").getByRole("radio", { name: "Routing" });
+  const routing = f.locator("#tabs").getByRole("tab", { name: "Routing" });
   await routing.click();
-  await expect(routing).toHaveAttribute("aria-checked", "true");
+  await expect(routing).toHaveAttribute("aria-selected", "true");
   return { page, f };
 }
 const cell = (copy: Copy, row: string, column: string) =>
@@ -43,9 +43,9 @@ async function typeCell(copy: Copy, row: string, column: string, text: string) {
   await cell(copy, row, column).click();
   await copy.page.keyboard.type(text);
   await copy.page.keyboard.press("Enter");
-  await expect(cell(copy, row, column).locator("input.cell-input")).toHaveCount(0);
+  await expect(copy.f.locator("input.hubble-spreadsheet-cell-editor")).toBeHidden();
 }
-const failures = (copy: Copy) => copy.f.locator('.hubble-toast[data-kind="failure"]');
+const failures = (copy: Copy) => copy.f.locator('[data-hubble-toast="card"]');
 
 
 test("typing, clearing and adding or deleting cameras undo and redo with Command+Z", async ({ page, request }) => {
@@ -113,7 +113,9 @@ test("a refused save leaves nothing to undo, and an undo whose save is refused c
   await expect.poll(() => savedName(request, "camera-1")).toBe("Wide");
   await simulate(request, { failNextSave: true });
   await copy.page.keyboard.press(UNDO);
-  await expect(failures(copy)).toHaveCount(2);
+  // Two failures showing at once are one card with a count.
+  await expect(failures(copy)).toHaveCount(1);
+  await expect(failures(copy).locator("[data-hubble-toast-count]")).toHaveText("2");
   await expect(cell(copy, "camera-1", "name")).toHaveText("Wide");
   await expect.poll(() => savedName(request, "camera-1")).toBe("Wide");
   await copy.f.locator("#routing-grid").focus();
@@ -141,17 +143,17 @@ test("Tab into the sheet picks its first cell, and a deleted camera comes back f
   // Delete asks nothing, so the toast names what went and its Undo puts it back where it was.
   await cell(copy, "camera-2", "name").click({ button: "right" });
   await copy.f.getByRole("menuitem", { name: "Delete Camera 2" }).click();
-  const toast = copy.f.locator(".hubble-toast").filter({ hasText: "Deleted Camera 2" });
+  const toast = copy.f.locator("[data-hubble-toast]").filter({ hasText: "Deleted Camera 2" });
   await expect(toast).toBeVisible();
   await expect.poll(() => savedIds(request)).toEqual(["camera-1", "camera-3", "camera-4"]);
-  await toast.locator(".hubble-toast-undo").click();
+  await toast.getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => shownIds(copy)).toEqual(["camera-1", "camera-2", "camera-3", "camera-4"]);
   await expect.poll(() => savedIds(request)).toEqual(["camera-1", "camera-2", "camera-3", "camera-4"]);
 
   // An edit after a delete is the newest step, so the toast and its Undo go rather than undo the edit.
   await cell(copy, "camera-4", "name").click({ button: "right" });
   await copy.f.getByRole("menuitem", { name: "Delete Camera 4" }).click();
-  const later = copy.f.locator(".hubble-toast").filter({ hasText: "Deleted Camera 4" });
+  const later = copy.f.locator("[data-hubble-toast]").filter({ hasText: "Deleted Camera 4" });
   await expect(later).toBeVisible();
   await typeCell(copy, "camera-1", "name", "Jib");
   await expect(later).toHaveCount(0);

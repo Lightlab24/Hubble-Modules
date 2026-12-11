@@ -182,6 +182,37 @@ const checkedText = (file, text) =>
     ? text.replace(/<!--[\s\S]*?-->/gu, (comment) => comment.replace(/[^\n]/gu, " "))
     : blankComments(text);
 
+/** The tag a match stands in: from the `<` before it to the `>` after it. */
+const tagAt = (text, offset) => {
+  const start = text.lastIndexOf("<", offset);
+  const end = text.indexOf(">", offset);
+  return start < 0 ? "" : text.slice(start, end < 0 ? text.length : end + 1);
+};
+
+/** The names a text gives SHEET_ATTRIBUTES: its own, and any `const X = SHEET_ATTRIBUTES`. */
+const sheetNames = (text) => [
+  "SHEET_ATTRIBUTES",
+  ...[...text.matchAll(/\b([A-Za-z_$][\w$]*)\s*=\s*SHEET_ATTRIBUTES\b/gu)].map((match) => match[1]),
+];
+
+/**
+ * Matches of a group's check that are the kit's own markup, not the mistake the check names.
+ * Hubble's manifests own the patterns (sync-page-kit.mjs writes them), so what they must let
+ * through is written here. Each gets the text the check read and where it matched.
+ */
+const PRESCRIBED = {
+  // page-kit-strips.md writes a page's failed state as
+  // `<div data-hubble-state="failed" role="alert">`: that alert is the kit's own.
+  "kit-own-alert": (text, offset) =>
+    /\bdata-hubble-state\s*=\s*\{?\s*["']failed["']/u.test(tagAt(text, offset)),
+  // A grid marked through the SDK's names (`SHEET_ATTRIBUTES.sheet`, or an alias of them) has
+  // no literal data-hubble-sheet in its sources.
+  "kit-sheet-not-marked": (text) =>
+    sheetNames(text).some((name) =>
+      new RegExp(`(?<![\\w$])${name.replace(/\$/gu, "\\$")}\\s*(?:\\.\\s*sheet\\b|\\[\\s*["']sheet["']\\s*\\])`, "u").test(text),
+    ),
+};
+
 /**
  * Checks a project's page sources against the page kit. `manifest` is the built manifest, or
  * null when the project has not been built: the kit then counts as not required.
@@ -309,18 +340,24 @@ export async function pageKitFindings(root, pkg, manifest) {
     const checked = checkedText(file, text);
     for (const check of PAGE_KIT_GROUP_CHECKS) {
       if (!check.files.split("|").includes(extension)) continue;
-      const pattern = new RegExp(check.pattern, "u");
+      const pattern = new RegExp(check.pattern, "gu");
       // A check about the whole project reads this file, every other one, and this one again,
       // so what it looks for may stand before or after the place it matches.
-      const match = pattern.exec(
+      const read =
         check.scope === "project"
           ? [
               checked,
               ...sources.filter((other) => other.file !== file).map((other) => other.text),
               checked,
             ].join("\n")
-          : checked,
-      );
+          : checked;
+      // The first match in this file that is not the kit's own markup.
+      const prescribed = PRESCRIBED[check.code];
+      let match;
+      while ((match = pattern.exec(read)) && match.index < checked.length) {
+        if (!prescribed?.(read, match.index)) break;
+        if (match[0] === "") pattern.lastIndex += 1;
+      }
       if (match && match.index < checked.length)
         add(
           check.code,

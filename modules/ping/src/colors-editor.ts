@@ -1,13 +1,15 @@
+import { mountPopover } from "@hubble/module-sdk/page-kit";
 import { BAND_STEPS, PING_COLORS, type Bands, type BandStep } from "./model.js";
 
 /**
- * The Colors panel under the timeline: green, yellow and orange, each with the time in ms it
+ * The Colors popover under the timeline, which Hubble opens from the Colors button: green, yellow and orange, each with the time in ms it
  * covers answers up to, then red for anything over the last one, then purple for no answer. An
  * empty time leaves that colour out. Every change saves at once; Follow alert limit goes back to the colours that follow the
  * alert setting.
  */
 export interface ColorsEditorOptions {
   readonly button: HTMLButtonElement;
+  /** The popover's body: the page's own rows of times. Hubble draws the popover round it. */
   readonly panel: HTMLElement;
   /** The user's times, or undefined while the colours follow the alert limit. */
   get(): Bands | undefined;
@@ -48,6 +50,8 @@ export function createColorsEditor(options: ColorsEditorOptions) {
     input.step = "any";
     input.inputMode = "decimal";
     input.className = "band-ms";
+    input.setAttribute("data-hubble-field", "");
+    input.dataset.hubbleKey = `band-${step}`;
     input.dataset.step = step;
     input.placeholder = "—";
     input.setAttribute("aria-label", `${NAMES[step]} up to, in ms`);
@@ -112,51 +116,26 @@ export function createColorsEditor(options: ColorsEditorOptions) {
 
   panel.querySelector(".follow-alert")!.addEventListener("click", () => options.set(null));
 
-  /**
-   * Opens just above the Colors button, 9 px clear of it, on whichever line of the row under the
-   * timeline a narrow window has put it. In a wide window that is where the stylesheet puts it.
-   */
-  function place() {
-    const area = panel.offsetParent;
-    if (!(area instanceof HTMLElement)) return;
-    panel.style.bottom = `${Math.round(area.getBoundingClientRect().bottom - button.getBoundingClientRect().top + 9)}px`;
-  }
-  window.addEventListener("resize", () => {
-    if (!panel.hidden) place();
-  });
-
-  function open() {
-    panel.hidden = false;
-    place();
-    button.setAttribute("aria-expanded", "true");
-    refresh();
-    inputs.get("green")!.focus();
-  }
-  function close() {
-    if (panel.hidden) return;
-    // A wrong time that was never fixed goes back to the saved one.
-    for (const step of wrong) inputs.get(step)!.removeAttribute("aria-invalid");
-    wrong.clear();
-    // Focus that was in the panel goes back to the button that opened it, not to the top of the page.
-    const inside = panel.contains(document.activeElement);
-    panel.hidden = true;
-    button.setAttribute("aria-expanded", "false");
-    if (inside) button.focus();
-  }
-  button.addEventListener("click", () => (panel.hidden ? open() : close()));
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !panel.hidden) close();
-  });
-  document.addEventListener("pointerdown", (event) => {
-    const target = event.target as Node;
-    if (!panel.hidden && !panel.contains(target) && !button.contains(target)) close();
+  // Hubble opens it from the button, places it, moves focus into it and back, and closes it on
+  // Escape, a press outside or Tab out of it.
+  const popover = mountPopover({
+    anchor: button,
+    body: panel,
+    label: "Bar colors",
+    onClose() {
+      // A wrong time that was never fixed goes back to the saved one.
+      for (const step of wrong) inputs.get(step)!.removeAttribute("aria-invalid");
+      wrong.clear();
+      refresh();
+    },
+    onError: (error) => options.onError(error.message),
   });
 
   return {
-    /** Shows the times as they are now. */
-    refresh() {
-      if (!panel.hidden) refresh();
+    /** Shows the times as they are now, open or not, so the popover opens on them. */
+    refresh,
+    close() {
+      if (popover.isOpen()) popover.close();
     },
-    close,
   };
 }

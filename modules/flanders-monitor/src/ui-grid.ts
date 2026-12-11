@@ -29,13 +29,28 @@ export interface GridOptions {
 }
 
 const GUTTER = 34;
-const ROW_HEIGHT = 36;
+const ROW_HEIGHT = 38;
+/** Hubble's own text editor for a cell: one input in its layer over the grid. */
+const EDITOR = ".hubble-spreadsheet-cell-editor";
+/** Edit cell opens Hubble's editor the way F2 does: the SDK has no call that opens it yet. */
+const openEditor = (table: HTMLElement) => table.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true }));
+/** The columns typed into: Monitor, IP address and Port. The others are a check, a choice or read only. */
+const TYPED = new Set(["name", "host", "port"]);
+/**
+ * The toolbar's text size, as a scale on the sheet's wrapper. A sheet Hubble draws keeps Hubble's
+ * text size, so the size scales the whole sheet, and 13 (the default) is Hubble's own size.
+ */
+function textScale(table: HTMLElement, size: number | undefined) {
+  const scale = (size ?? 13) / 13;
+  const wrapper = table.parentElement;
+  if (wrapper?.classList.contains("sheet-scale") && wrapper.style.zoom !== String(scale)) wrapper.style.zoom = String(scale);
+  return scale;
+}
 const key = (address: SpreadsheetAddress) => `${address.rowId}/${address.columnId}`;
 /** Writes an attribute only when it changes, so a status update leaves every other cell untouched. */
 const setAttribute = (element: Element, name: string, value: string) => {
   if (element.getAttribute(name) !== value) element.setAttribute(name, value);
 };
-const labelOf = (columnId: string) => columns.find((column) => column.id === columnId)?.label ?? columnId;
 // One stable provider, so the shared choice editor isn't rebuilt on every refresh.
 const whenInUseProvider = async (query: string, signal: AbortSignal) => {
   signal.throwIfAborted();
@@ -44,11 +59,12 @@ const whenInUseProvider = async (query: string, signal: AbortSignal) => {
 };
 
 /**
- * The monitor list, drawn by the page and edited through Hubble's shared
- * spreadsheet controls: selection, fill, clipboard, choice editor, checkboxes,
- * menus, resize, row moves and zoom are the same as in the Button Matrix. Hubble also draws each
- * cell's state (module-spreadsheet-cell-states-v1): Status as a dot and a word, and a value that
- * was not saved in the failure colour with its reason.
+ * The monitor list: the page's own table, marked as a sheet so Hubble draws it (the page kit) and
+ * edited through Hubble's shared spreadsheet controls. Cells, headings, selection, the text
+ * editor, the choice list, check circles, menus, resize, row moves and zoom are the same as in the
+ * Button Matrix. Hubble also draws each cell's state: Status as a dot and a word, and a value that
+ * was not saved in the failure colour with its reason. The page gives the rows, the values and
+ * the column widths.
  */
 export async function createMonitorGrid(options: GridOptions) {
   const { table, viewport, store } = options;
@@ -61,9 +77,12 @@ export async function createMonitorGrid(options: GridOptions) {
   const headers = new Map<string, HTMLTableCellElement>();
   const disposables: { dispose(): void }[] = [];
   let active: SpreadsheetAddress | undefined;
-  let editor: { address: SpreadsheetAddress; cell: HTMLTableCellElement } | undefined;
+  /** The cell Hubble's text editor is open on, and what that cell held when the typing began. */
+  let typed: { address: SpreadsheetAddress; expected: string } | undefined;
   let disposed = false;
   let zoom = 1;
+  /** The toolbar text size's scale on the sheet (textScale). */
+  let scaled = 1;
   /** The monitors drawn, in order. The shared controls are told only of these, so they always match the cells on screen. */
   let drawn: string[] = store.document.monitors.map((row) => row.id);
   /** A save arrived while a cell was being typed in, so the rows wait until it is finished. */
@@ -104,11 +123,16 @@ export async function createMonitorGrid(options: GridOptions) {
         return null;
     }
   }
-  /** The cell with its state, for Hubble to draw: a value that was not saved, with the reason. */
+  /** Why a cell's value was not saved, in the words the pointer and a screen reader are given. */
+  const reasonOf = (address: SpreadsheetAddress) => {
+    const invalid = store.invalid.get(key(address));
+    return invalid ? (invalid.refused ? `Not saved: ${invalid.message}` : invalid.message) : "";
+  };
+  /** The cell with its state, for Hubble to draw: what was typed and not saved stays, with the reason. */
   function stated(address: SpreadsheetAddress): SpreadsheetCell | null {
     const cell = cellValue(address);
     const invalid = store.invalid.get(key(address));
-    return cell && invalid ? { ...cell, invalid: invalid.message } : cell;
+    return cell && invalid ? { ...cell, value: invalid.edit.value, invalid: reasonOf(address) } : cell;
   }
 
   function submit(edits: readonly SpreadsheetEdit[], expected?: string): boolean {
@@ -124,19 +148,23 @@ export async function createMonitorGrid(options: GridOptions) {
 
   // Header: the row-number corner, then one header per column.
   const corner = document.createElement("th");
-  corner.className = "row-number corner";
+  corner.setAttribute("data-hubble-corner", "");
+  corner.setAttribute("data-hubble-pinned", "");
   corner.setAttribute("aria-label", "Monitor rows");
   headerRow.append(corner);
   const gutterTrack = document.createElement("col");
   gutterTrack.style.width = `${GUTTER}px`;
   tracks.append(gutterTrack);
   const columnTracks = new Map<string, HTMLTableColElement>();
-  for (const column of columns) {
+  for (const [index, column] of columns.entries()) {
     const th = document.createElement("th");
     th.scope = "col";
     th.textContent = column.label;
     th.dataset.columnId = column.id;
-    if (column.id === "name") th.className = "frozen";
+    // The heading row is one band, with the sheet's corners at its two ends.
+    th.setAttribute("data-hubble-column-heading", index === 0 ? "start" : index === columns.length - 1 ? "end" : "");
+    th.setAttribute("data-hubble-column", column.id);
+    th.setAttribute("data-hubble-pinned", "");
     headers.set(column.id, th);
     headerRow.append(th);
     const track = document.createElement("col");
@@ -157,9 +185,16 @@ export async function createMonitorGrid(options: GridOptions) {
     getRows: () => drawn,
     getColumns: () => columns.map((column) => ({ id: column.id, label: column.label, fill: column.fill })),
     cellStates: true,
+    // Hubble makes and owns the editor of Monitor, IP address and Port.
+    cellEditor: true,
     getCell: stated,
     onEdit: (batch) => {
-      submit(batch.edits);
+      // What is typed is checked against what the cell held when the typing began, so a value another
+      // window saved meanwhile is noticed and said.
+      const [only] = batch.edits;
+      const began = batch.source === "text" && batch.edits.length === 1 && typed && key(typed.address) === key(only!) ? typed.expected : undefined;
+      typed = undefined;
+      submit(batch.edits, began);
     },
     onSelection(address) {
       active = address;
@@ -192,8 +227,8 @@ export async function createMonitorGrid(options: GridOptions) {
       y: event.clientY,
       label: valueOf(rowOf(rowId)!, "name") || "Monitor",
       items: [
-        ...(columnId && columnId !== "status" && columnId !== "enabled" && columnId !== "whenInUse"
-          ? [{ id: "edit", label: "Edit cell", run: () => startEdit(target) }]
+        ...(columnId && TYPED.has(columnId)
+          ? [{ id: "edit", label: "Edit cell", run: () => { controls.select({ rowId, columnId }); openEditor(table); } }]
           : []),
         ...(columnId && store.invalid.get(`${rowId}/${columnId}`)?.refused ? [{ id: "retry", label: "Try saving again", run: () => void store.retry() }] : []),
         ...(columnId && store.invalid.has(`${rowId}/${columnId}`)
@@ -210,7 +245,7 @@ export async function createMonitorGrid(options: GridOptions) {
   const resize = await mountSpreadsheetResize({
     root: table,
     viewport,
-    getScale: () => zoom,
+    getScale: () => zoom * scaled,
     getItems: () => [
       ...columns.map((column) => ({
         id: column.id,
@@ -228,7 +263,7 @@ export async function createMonitorGrid(options: GridOptions) {
         axis: "row" as const,
         header: rows.get(row.id)!.cells[0] as HTMLElement,
         size: view().rowHeights[row.id] ?? ROW_HEIGHT,
-        min: 28,
+        min: ROW_HEIGHT,
         max: 200,
       })),
     ],
@@ -254,9 +289,26 @@ export async function createMonitorGrid(options: GridOptions) {
   });
   disposables.push(reorder);
 
+  // Hubble's text editor takes the keyboard when typing begins in the active cell.
+  const noteTyping = (event: FocusEvent) => {
+    const row = active && rowOf(active.rowId);
+    if (active && row && (event.target as Element | null)?.closest?.(EDITOR)) typed = { address: active, expected: valueOf(row, active.columnId) };
+  };
+  document.addEventListener("focusin", noteTyping);
+  disposables.push({ dispose: () => document.removeEventListener("focusin", noteTyping) });
+
   const zoomControls = await mountSpreadsheetViewport({
     root: table,
     viewport,
+    // Row numbers and the Monitor column stay while the sheet scrolls sideways. Hubble places them.
+    getFrozen: () => [
+      { element: corner, left: 0 },
+      { element: headers.get("name")!, left: GUTTER, edge: true },
+      ...[...rows.values()].flatMap((tr) => [
+        { element: tr.cells[0] as HTMLElement, left: 0 },
+        { element: tr.cells[1] as HTMLElement, left: GUTTER, edge: true },
+      ]),
+    ],
     onZoom(ratio) {
       zoom = ratio;
       controls.refresh();
@@ -266,76 +318,13 @@ export async function createMonitorGrid(options: GridOptions) {
   });
   disposables.push(zoomControls);
 
-  /** The package's own text editor for Monitor, IP address and Port. */
-  function startEdit(cell: HTMLTableCellElement, initial?: string): boolean {
-    const rowId = cell.dataset.rowId;
-    const columnId = cell.dataset.columnId;
-    if (!rowId || !columnId) return false;
-    const address = { rowId, columnId };
-    const current = cellValue(address);
-    const row = rowOf(rowId);
-    if (!current || !row || current.readOnly || current.choices || current.kind) return false;
-    const input = document.createElement("input");
-    input.className = "cell-input";
-    input.setAttribute("aria-label", `Edit ${labelOf(columnId)}`);
-    input.spellcheck = false;
-    input.value = initial ?? store.invalid.get(key(address))?.edit.value ?? current.value;
-    const expected = valueOf(row, columnId);
-    const retrying = store.invalid.has(key(address));
-    editor = { address, cell };
-    const finish = (commit: boolean, focus: boolean) => {
-      if (editor?.cell !== cell) return;
-      editor = undefined;
-      if (commit && (retrying || input.value !== current.value)) submit([{ ...address, value: input.value }], expected);
-      render();
-      if (focus) controls.select(address);
-    };
-    input.addEventListener("keydown", (event) => {
-      if (event.isComposing || !["Escape", "Tab", "Enter"].includes(event.key)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      finish(event.key !== "Escape", true);
-      if (event.key === "Tab") controls.move?.(event.shiftKey ? -1 : 1, 0);
-      else if (event.key === "Enter") controls.move?.(0, 1);
-    });
-    input.addEventListener("blur", () => finish(true, false), { once: true });
-    delete cell.dataset.empty;
-    shown.delete(cell);
-    cell.replaceChildren(input);
-    input.focus();
-    input.setSelectionRange(input.value.length, input.value.length);
-    return true;
-  }
-  table.addEventListener(
-    "keydown",
-    (event) => {
-      if (event.target !== table || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
-      const cell = table.querySelector<HTMLTableCellElement>('[data-hubble-spreadsheet-active="true"]');
-      if (cell && (event.key === "F2" || event.key === "Enter" || event.key.length === 1) && startEdit(cell, event.key.length === 1 ? event.key : undefined)) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-      }
-    },
-    { capture: true },
-  );
-  // Tab reaches the grid with no cell chosen yet: choose the first, so the arrow keys have somewhere
-  // to start and the selection shows where the keyboard is. A click chooses its own cell.
-  table.addEventListener("focus", () => {
-    const first = drawn[0];
-    if (first && table.matches(":focus-visible") && !table.querySelector('[data-hubble-spreadsheet-active="true"]')) controls.select({ rowId: first, columnId: "name" });
-  });
-  table.addEventListener("dblclick", (event) => {
-    const cell = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLTableCellElement>("td");
-    if (cell && table.contains(cell) && !editor) startEdit(cell);
-  });
-
   function ensureRow(row: MonitorRow) {
     if (rows.has(row.id)) return;
     const tr = document.createElement("tr");
     tr.dataset.rowId = row.id;
     const number = document.createElement("th");
     number.scope = "row";
-    number.className = "row-number";
+    number.setAttribute("data-hubble-row-number", "");
     number.dataset.rowId = row.id;
     tr.append(number);
     for (const column of columns) {
@@ -345,28 +334,24 @@ export async function createMonitorGrid(options: GridOptions) {
       cell.dataset.columnId = column.id;
       cell.dataset.hubbleRow = row.id;
       cell.dataset.hubbleColumn = column.id;
-      if (column.id === "name") cell.className = "frozen";
       cells.set(`${row.id}/${column.id}`, cell);
     }
     rows.set(row.id, tr);
   }
 
-  /** One cell's value, as saved or as a typed value that was not saved. Never the cell being typed in. */
+  /** One cell's value, as saved or as a typed value that was not saved. Hubble draws its state and Status. */
   function paint(row: MonitorRow, column: (typeof columns)[number], cell: HTMLTableCellElement) {
-    if (cell === editor?.cell) return;
     const address = { rowId: row.id, columnId: column.id };
     const value = cellValue(address)!;
     const invalid = store.invalid.get(key(address));
+    const reason = reasonOf(address);
     setAttribute(cell, "aria-readonly", String(!!value.readOnly));
     if (invalid) setAttribute(cell, "aria-invalid", "true");
     else cell.removeAttribute("aria-invalid");
-    const reason = invalid ? (invalid.refused ? `Not saved: ${invalid.message}` : invalid.message) : "";
-    if (cell.title !== reason) cell.title = reason;
     // Hubble draws Status, its dot then the word, from the cell's state, so the cell's name carries the word.
     setAttribute(cell, "aria-label", `${column.label}${value.status ? `: ${value.status.text}` : ""}${reason ? `: ${reason}` : ""}`);
     if (value.status) return;
     if (value.kind === "boolean" && !invalid) {
-      delete cell.dataset.empty;
       if (!cell.firstElementChild?.hasAttribute("data-hubble-boolean")) {
         const slot = document.createElement("span");
         slot.setAttribute("data-hubble-boolean", "");
@@ -376,19 +361,22 @@ export async function createMonitorGrid(options: GridOptions) {
       return;
     }
     const text = invalid?.edit.value ?? (column.id === "whenInUse" ? whenInUseChoices.find((choice) => choice.value === value.value)?.label : undefined) ?? value.value;
-    if (shown.get(cell) !== text) {
-      cell.textContent = text;
-      shown.set(cell, text);
+    if (shown.get(cell) === text) return;
+    // An empty value is Hubble's dash, which it also names "Empty".
+    if (text || value.readOnly) cell.textContent = text;
+    else {
+      const none = document.createElement("span");
+      none.setAttribute("data-hubble-cell-empty", "");
+      cell.replaceChildren(none);
     }
-    if (!text && !value.readOnly) cell.dataset.empty = "true";
-    else delete cell.dataset.empty;
+    shown.set(cell, text);
   }
 
   /**
-   * Whether a cell is being typed in: the page's own editor, or Hubble's choice list on a cell.
-   * Rows stay as they are until it is finished, so that cell never moves or clears.
+   * Whether a cell is being typed in: Hubble's text editor or its choice list. Rows stay as they are
+   * until it is finished, so the cell under the editor never moves.
    */
-  const typing = () => !!editor || !!(document.activeElement as Element | null)?.closest?.("[data-hubble-cell-editor]");
+  const typing = () => !!(document.activeElement as Element | null)?.closest?.(`${EDITOR}, [data-hubble-cell-editor]`);
 
   function render() {
     if (disposed) return;
@@ -413,7 +401,6 @@ export async function createMonitorGrid(options: GridOptions) {
       clearTimeout(deferred);
       deferred = undefined;
     }
-    table.style.setProperty("--grid-text-size", `${view().textSize ?? 13}px`);
     const ids = new Set(store.document.monitors.map((row) => row.id));
     for (const [id, tr] of rows)
       if (!ids.has(id)) {
@@ -428,8 +415,7 @@ export async function createMonitorGrid(options: GridOptions) {
       width += columnWidth;
     }
     table.style.width = `${width}px`;
-    headers.get("name")!.style.left = `${GUTTER}px`;
-    corner.style.left = "0px";
+    scaled = textScale(table, view().textSize);
     for (const [index, row] of store.document.monitors.entries()) {
       ensureRow(row);
       const tr = rows.get(row.id)!;
@@ -440,7 +426,6 @@ export async function createMonitorGrid(options: GridOptions) {
       setAttribute(number, "aria-label", valueOf(row, "name"));
       for (const column of columns) {
         const cell = cells.get(`${row.id}/${column.id}`)!;
-        if (column.id === "name") cell.style.left = `${GUTTER}px`;
         paint(row, column, cell);
       }
     }
@@ -449,6 +434,7 @@ export async function createMonitorGrid(options: GridOptions) {
     controls.refresh();
     resize.refresh();
     reorder.refresh();
+    zoomControls.refresh?.();
   }
 
   const unsubscribe = store.subscribe(render);

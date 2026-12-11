@@ -1,5 +1,6 @@
 import { showToast } from "@hubble/module-sdk/controls";
 import { connectModuleFrontend } from "@hubble/module-sdk/frontend";
+import { attachPage } from "@hubble/module-sdk/page-kit";
 import { mountSpreadsheetToolbar } from "@hubble/module-sdk/spreadsheet-controls";
 import type { Statuses } from "./backend.js";
 import { textSizeChange } from "./changes.js";
@@ -39,7 +40,15 @@ function say(element: HTMLElement, text: string) {
 }
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
+/** A status's tone and whether it is still trying, written only when they change. */
+function tone(element: HTMLElement, value: string, busy = false) {
+  if (element.dataset.tone !== value) element.dataset.tone = value;
+  if (element.hasAttribute("data-busy") !== busy) element.toggleAttribute("data-busy", busy);
+}
+
 try {
+  // Hubble's page behaviour first: focus through a redraw, the toolbar's arrow keys, status read out.
+  const page = await attachPage({ root: el("app") });
   const client = await connectModuleFrontend(window);
   // Every open copy of this page, in any HubDash window, follows what the others save.
   const list = await openMonitorList(client, (reply) => adopt(reply as SaveReceipt & StatusReply));
@@ -48,14 +57,6 @@ try {
   store.onClash((clashes) => {
     const unique = [...new Set(clashes)];
     report(`${unique.length === 1 ? `${unique[0]} was` : `${unique.slice(0, 4).join(", ")}${unique.length > 4 ? " and more" : ""} were`} also changed in another window`, "note", "What you entered here is kept.");
-  });
-
-  const textSize = await mountSpreadsheetToolbar({
-    root: el("text-size"),
-    textSize: {
-      get: () => store.document.view.textSize ?? 13,
-      onChange: (size) => store.submit(textSizeChange(store.document, size)),
-    },
   });
 
   function insert(beforeId: string | null) {
@@ -89,6 +90,15 @@ try {
     onError: report,
   });
 
+  // Hubble's text size tool. A sheet Hubble draws keeps Hubble's text size, so the size scales the sheet (ui-grid.ts).
+  const textSize = await mountSpreadsheetToolbar({
+    root: el("text-size"),
+    textSize: {
+      get: () => store.document.view.textSize ?? 13,
+      onChange: (size) => store.submit(textSizeChange(store.document, size)),
+    },
+  });
+
   const addButton = el<HTMLButtonElement>("add-monitor");
   const retryButton = el<HTMLButtonElement>("retry-save");
   function update() {
@@ -107,19 +117,23 @@ try {
     const failed = toned("failed");
     say(el("fleet-status"), [plural(count, "monitor"), held ? `${held} in use by another app` : "", failed ? `${failed} not reached` : ""].filter(Boolean).join(" · "));
     // The dot repeats what the words say: amber while a monitor needs a look, green once there is a list.
-    el("fleet-status").parentElement!.dataset.tone = held || failed ? "attention" : count ? "healthy" : "off";
-    const saveStatus = el<HTMLOutputElement>("save-status");
+    tone(el("fleet-status"), held || failed ? "attention" : count ? "healthy" : "off");
+    const saveStatus = el("save-status");
     say(
       saveStatus,
       refused.length
         ? `${refused.length === 1 ? "Not" : `${refused.length} values not`} saved: ${refused[0]!.message}`
-        : store.error || (store.pending.length ? "Saving…" : store.invalid.size ? `Correct the highlighted cell${store.invalid.size === 1 ? "" : "s"}` : "Workspace saved"),
+        : store.error || (store.pending.length ? "Saving" : store.invalid.size ? `Correct the highlighted cell${store.invalid.size === 1 ? "" : "s"}` : "Workspace saved"),
     );
-    saveStatus.dataset.error = String(!!store.error || store.invalid.size > 0);
+    const saveTone = refused.length || store.error ? "failure" : store.invalid.size ? "attention" : "";
+    if (!saveTone) saveStatus.removeAttribute("data-tone");
+    else if (saveStatus.dataset.tone !== saveTone) saveStatus.dataset.tone = saveTone;
     retryButton.hidden = !refused.length;
     el("empty").hidden = count > 0;
     addButton.disabled = count >= MAX_MONITORS;
-    addButton.title = count >= MAX_MONITORS ? `The list holds up to ${MAX_MONITORS} monitors. Remove one to add another.` : "";
+    // Hubble's tip says why the button cannot be pressed.
+    if (count >= MAX_MONITORS) addButton.setAttribute("data-hubble-tip", `The list holds up to ${MAX_MONITORS} monitors. Remove one to add another.`);
+    else addButton.removeAttribute("data-hubble-tip");
   }
   store.subscribe(update);
 
@@ -133,17 +147,23 @@ try {
   el("empty-add").addEventListener("click", () => insert(null));
 
   const checkButton = el<HTMLButtonElement>("check-apps");
-  const checkResult = el<HTMLOutputElement>("check-result");
+  // What the check found, beside its button: a status, made when there is something to say.
+  const checkResult = document.createElement("span");
+  checkResult.id = "check-result";
+  checkResult.className = "hubble-copyable";
+  checkResult.setAttribute("data-hubble-status", "");
   checkButton.addEventListener("click", async () => {
-    // Busy, not disabled: the button keeps its look, its width and the keyboard, and shows Hubble's busy line.
+    // Hubble draws busy from aria-busy: its spinner and the verb, at the width the button already has.
     if (checkButton.getAttribute("aria-busy") === "true") return;
     checkButton.setAttribute("aria-busy", "true");
     try {
       const reply = (await client.call("check")) as unknown as StatusReply;
       adopt(reply);
       follow.saw(reply.revision);
-      checkResult.textContent = reply.message ?? "";
-      checkResult.dataset.tone = reply.message?.startsWith("Another") ? "held" : "ok";
+      say(checkResult, reply.message ?? "");
+      if (reply.message) checkButton.after(checkResult);
+      else checkResult.remove();
+      tone(checkResult, reply.message?.startsWith("Another") ? "attention" : "off");
       grid.refresh();
       update();
     } catch (error) {
@@ -183,20 +203,24 @@ try {
     () => {
       run++;
       list.close();
+      textSize.dispose();
+      page.dispose();
     },
     { once: true },
   );
 } catch (error) {
-  // Nothing on the page works without the list, so say what happened everywhere it said Loading, and offer the way back.
-  const loading = el("loading");
-  loading.hidden = false;
-  loading.setAttribute("role", "alert");
-  loading.dataset.failed = "true";
-  el("loading-text").textContent = `The monitor list could not be opened: ${error instanceof Error ? error.message : String(error)}`;
+  // Nothing on the page works without the list. The failed state says what happened and offers the way back;
+  // the header and the footer say the same in their own words.
+  el("loading").hidden = true;
+  el("failed-text").textContent = `${error instanceof Error ? error.message : String(error)} Nothing was changed.`;
+  el("failed").hidden = false;
   el("fleet-status").textContent = "Not connected";
+  tone(el("fleet-status"), "failure");
   el("save-status").textContent = "Not connected";
-  const retry = el<HTMLButtonElement>("loading-retry");
-  retry.hidden = false;
-  retry.addEventListener("click", () => location.reload());
-  retry.focus();
+  el<HTMLButtonElement>("loading-retry").addEventListener("click", () => location.reload());
+  // Nothing in the toolbar can work without the list: each button stays where it is and says why.
+  for (const id of ["add-monitor", "check-apps"]) {
+    el<HTMLButtonElement>(id).disabled = true;
+    el(id).setAttribute("data-hubble-tip", "The monitor list is not open. Choose Try again below.");
+  }
 }
