@@ -49,7 +49,9 @@ export function mountGraphGrip(options: GraphGripOptions) {
   /** What the window has room for, as the page is drawn now. */
   function measure(): GraphRoom {
     let others = 0;
-    for (const child of app.children) if (child !== work) others += outer(child);
+    // A child that takes no room in the column (the live region Hubble's attachPage adds) is not counted.
+    for (const child of app.children)
+      if (child !== work && !["absolute", "fixed"].includes(getComputedStyle(child).position)) others += outer(child);
     // Everything in the timeline but the bars and their controls, as they are drawn now.
     const shownBody = timeline.dataset.folded === "true" ? 0 : body.offsetHeight;
     const controls = outer(legend);
@@ -82,10 +84,10 @@ export function mountGraphGrip(options: GraphGripOptions) {
     const title = next.squeezed
       ? "Make the window taller to show the graph"
       : `Drag to resize · click or press Enter to ${next.folded ? "show" : "hide"} the graph`;
-    grip.title = title;
+    grip.setAttribute("data-hubble-tip", title);
     toggle.setAttribute("aria-expanded", String(!next.folded));
     toggle.setAttribute("aria-label", next.folded ? "Show the graph" : "Hide the graph");
-    toggle.title = next.squeezed ? "Make the window taller to show the graph" : next.folded ? "Show the graph" : "Hide the graph";
+    toggle.setAttribute("data-hubble-tip", next.squeezed ? "Make the window taller to show the graph" : next.folded ? "Show the graph" : "Hide the graph");
     toggle.setAttribute("aria-disabled", String(next.squeezed));
     if (!before || before.height !== next.height || before.folded !== next.folded || before.controls !== next.controls) options.onFit?.(next);
   }

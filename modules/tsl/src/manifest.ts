@@ -16,8 +16,10 @@ export default defineModuleManifest({
   formatVersion: 1,
   apiVersion: 1,
   host: {
-    minimumVersion: "2.3.0",
+    minimumVersion: "2.4.0-beta.14",
     requiredFeatures: [
+      // Every general piece of the page is Hubble's: one feature for the whole page kit.
+      "module-page-kit-v1",
       "module-matrix-v1",
       // Red tally, Green tally and Following: looks set in the key's Feedback column, each for
       // the rows of its own actions.

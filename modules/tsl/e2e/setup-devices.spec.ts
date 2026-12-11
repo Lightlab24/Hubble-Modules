@@ -18,7 +18,7 @@ async function setup(page: Page, request: APIRequestContext): Promise<FrameLocat
   await page.goto("/");
   const f = page.frameLocator("iframe");
   await expect(f.locator("#loading")).toBeHidden({ timeout: 15_000 });
-  await f.locator("#tabs").getByRole("radio", { name: "Setup" }).click();
+  await f.locator("#tabs").getByRole("tab", { name: "Setup" }).click();
   return f;
 }
 const row = (f: FrameLocator, key: string) => f.locator(`#device-grid tbody tr[data-key="${key}"]`);
@@ -35,7 +35,7 @@ async function type(f: FrameLocator, page: Page, key: string, label: string, tex
 /** Where each part of the Setup tab sits, to check that nothing moves. */
 const places = (f: FrameLocator) =>
   f.locator("#setup-view").evaluate(() =>
-    ["#link", ".device-scroll", "#device-title", "#offset", "#brightness", "#screen", "#link-note", "#send", "#undo", "#delete", "#device-state"].map((selector) => {
+    ["#link", ".device-scroll", "#device-title", "#offset", "#brightness", "#screen", "#link-note", "#send", "#undo", "#delete", "#device-state-text"].map((selector) => {
       const box = document.querySelector(selector)!.getBoundingClientRect();
       return [selector, Math.round(box.left), Math.round(box.top), Math.round(box.width), Math.round(box.height)];
     }),
@@ -58,7 +58,7 @@ test("every TSL device is listed and changed in place, and Send to takes any add
   expect(await places(f)).toEqual(before);
 
   // Picking a device shows its other settings below, and moves nothing.
-  await row(f, "RTR TALL").locator("td.num").click();
+  await row(f, "RTR TALL").locator("td.slot").click();
   await expect(f.locator("#switcher-sub")).toContainText("RTR TALL");
   await expect(f.locator("#delete")).toHaveText("Delete RTR TALL");
   expect(await places(f)).toEqual(before);
@@ -71,14 +71,14 @@ test("every TSL device is listed and changed in place, and Send to takes any add
   await expect(f.locator("#link-note")).toHaveText("RTR TALL will send to 10.20.50.51, which isn't this computer: its tally won't reach Hubble");
   await ip.press("Enter");
   await expect(state(f, "RTR TALL")).toHaveText("Not sent");
-  await expect(ip.locator("xpath=..")).toHaveAttribute("data-changed", "true");
+  await expect(ip).toHaveAttribute("data-changed");
   // Something that isn't an address turns red, keeps what was typed and saves nothing.
   await type(f, page, "CP", "Send to", "10.20.50");
   await expect(box(f, "CP", "Send to")).toHaveAttribute("aria-invalid", "true");
   await expect(box(f, "CP", "Send to")).toHaveValue("10.20.50");
   await expect(state(f, "CP")).toHaveText("—");
   await type(f, page, "CP", "Send to", "192.168.1.204");
-  await expect(box(f, "CP", "Send to")).toHaveAttribute("aria-invalid", "false");
+  await expect(box(f, "CP", "Send to")).not.toHaveAttribute("aria-invalid");
 
   // A second device, another setting.
   await type(f, page, "CP", "Port", "7790");
@@ -109,14 +109,14 @@ test("every TSL device is listed and changed in place, and Send to takes any add
   expect(await places(f)).toEqual(before);
 
   // Undo changes puts CP back to what the switcher has at once, and its toast offers the changes back.
-  const undone = f.locator(".hubble-toast").filter({ hasText: "Undid the changes to CP" });
+  const undone = f.locator("[data-hubble-toast]").filter({ hasText: "Undid the changes to CP" });
   await f.locator("#undo").click();
   await expect(box(f, "CP", "Port")).toHaveValue("7788");
   await expect(box(f, "CP", "Enabled")).toHaveValue("false");
   await expect(f.locator("#send")).toBeDisabled();
-  await expect(f.locator("#send")).toHaveAttribute("title", "No changes to send");
+  await expect(f.locator("#send")).toHaveAttribute("data-hubble-tip", "No changes to send");
   await expect.poll(async () => (await inspect(request)).document.edits).toEqual({});
-  await undone.locator(".hubble-toast-undo").click();
+  await undone.getByRole("button", { name: "Undo" }).click();
   await expect(box(f, "CP", "Port")).toHaveValue("7790");
   await expect(f.locator("#send")).toHaveText("Send 1 device to switcher");
   await expect.poll(async () => (await inspect(request)).document.edits).toEqual({ CP: { port: 7790, enabled: true } });
@@ -130,7 +130,7 @@ test("every TSL device is listed and changed in place, and Send to takes any add
   await expect(f.locator("#delete")).toHaveText("Delete SPARE");
   await f.locator("#delete").click();
   await expect(box(f, "HUBBLE", "Name")).toHaveCount(0);
-  await f.locator(".hubble-toast").filter({ hasText: "Deleted SPARE" }).locator(".hubble-toast-undo").click();
+  await f.locator("[data-hubble-toast]").filter({ hasText: "Deleted SPARE" }).getByRole("button", { name: "Undo" }).click();
   await expect(box(f, "HUBBLE", "Name")).toHaveValue("SPARE");
   await expect(state(f, "HUBBLE")).toHaveText("New · not sent");
   await f.locator("#delete").click();
@@ -146,7 +146,7 @@ test("every TSL device is listed and changed in place, and Send to takes any add
   await type(f, page, "HUBBLE", "Name", "CAMS");
   await f.locator("#send").click();
   await expect(row(f, "CAMS")).toHaveCount(1, { timeout: 30_000 });
-  await expect(row(f, "CAMS").locator("td.num")).toHaveText("3");
+  await expect(row(f, "CAMS").locator("td.slot")).toHaveText("3");
   expect((await devices(request)).map((device) => device.name)).toEqual(["CP", "ADAM", "RTR TALL", "CAMS"]);
   await expect(state(f, "CAMS")).toHaveText(/Sent|Feeds Hubble/);
   await expect(f.locator("#delete")).toHaveText("Delete CAMS");
@@ -155,14 +155,14 @@ test("every TSL device is listed and changed in place, and Send to takes any add
   await expect(row(f, "CAMS")).toHaveCount(0, { timeout: 30_000 });
   expect((await devices(request)).map((device) => device.name)).toEqual(["CP", "ADAM", "RTR TALL"]);
   expect(await places(f)).toEqual(before);
-  await expect(f.locator('.hubble-toast[data-kind="failure"]')).toHaveCount(1);
+  await expect(f.locator('[data-hubble-toast="card"]')).toHaveCount(1);
 });
 
 test("a device's other settings are changed below the table and marked until sent", async ({ page, request }) => {
   const f = await setup(page, request);
   await f.locator("#read").click();
   await expect(f.locator("#device-grid tbody tr")).toHaveCount(3);
-  await row(f, "ADAM").locator("td.num").click();
+  await row(f, "ADAM").locator("td.slot").click();
   // TSL 3.1 has no Screen, Address offset, Brightness or TSL header.
   await expect(f.locator("#link-note")).toHaveText("ADAM sends to 10.20.100.236, which isn't this computer");
   await expect(f.locator("#offset")).toBeDisabled();
@@ -171,14 +171,14 @@ test("a device's other settings are changed below the table and marked until sen
   await f.locator("#offset").selectOption("20000");
   await f.locator("#center [role=switch]").click();
   await expect(f.locator("#center [role=switch]")).toHaveAttribute("aria-checked", "true");
-  await expect(f.locator("#offset").locator("xpath=..")).toHaveAttribute("data-changed", "true");
+  await expect(f.locator("#offset")).toHaveAttribute("data-changed");
   await expect(state(f, "ADAM")).toHaveText("Not sent");
   await f.locator("#send").click();
   await expect(state(f, "ADAM")).toHaveText(/Sent|—/, { timeout: 30_000 });
   const adam = (await inspect(request)).switcher.devices[1];
   expect(adam).toMatchObject({ name: "ADAM", center: 1, offsetKey: 2 });
-  await expect(f.locator("#offset").locator("xpath=..")).toHaveAttribute("data-changed", "false");
-  await expect(f.locator('.hubble-toast[data-kind="failure"]')).toHaveCount(0);
+  await expect(f.locator("#offset")).not.toHaveAttribute("data-changed");
+  await expect(f.locator('[data-hubble-toast="card"]')).toHaveCount(0);
 });
 
 test("Send to offers where the device sends now and this computer, by click or by arrow keys", async ({ page, request }) => {

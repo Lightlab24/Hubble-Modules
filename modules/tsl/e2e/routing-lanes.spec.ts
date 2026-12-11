@@ -16,7 +16,7 @@ async function open(page: Page, request: APIRequestContext): Promise<FrameLocato
   await page.goto("/");
   const f = page.frameLocator("iframe");
   await expect(f.locator("#loading")).toBeHidden({ timeout: 15_000 });
-  await f.locator("#tabs").getByRole("radio", { name: "Routing" }).click();
+  await f.locator("#tabs").getByRole("tab", { name: "Routing" }).click();
   await expect(f.locator("#routing-grid")).toBeVisible();
   return f;
 }
@@ -57,7 +57,8 @@ test("the sheet is one lane of four groups with cell states and pill buttons", a
   // The strip under the first group counts the cameras, and the ones switched off.
   const strip = grid.locator("tfoot .lane-foot").first();
   await expect(strip).toHaveText("4 cameras");
-  await cell(f, "camera-4", "enabled").click();
+  // A press beside the circle picks the cell; a press on the circle would turn it.
+  await cell(f, "camera-4", "enabled").click({ position: { x: 4, y: 4 } });
   await page.keyboard.press("Space");
   await expect(strip).toHaveText(/4 cameras\s*1 disabled/u);
 
