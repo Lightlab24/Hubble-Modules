@@ -1,7 +1,12 @@
 # AJA KUMO
 
-Official module `hubble-aja-kumo`, version **1.4.3**, using stable Hubble module API **1**.
+Official module `hubble-aja-kumo`, version **1.4.4**, using stable Hubble module API **1**.
 AJA KUMO HTTP, cookies, event polling and confirmed crosspoints.
+
+From version **1.4.4** a source, destination or salvo name the router refuses (HTTP 404 or 406) shows as its number,
+and the router still connects and routes. A KUMO 3232 in use refused the first name line of input 3 on every try, so
+1.4.3 stayed offline. Each of a name's two lines stands on its own, and a refused name is asked for once, not retried.
+Same Hubble needs as 1.4.0.
 
 From version **1.4.3** the module reads the router one request at a time, and sends a request the router refused with
 HTTP 406 again after 50, 150 and 400 ms. A KUMO in use took requests one after another but answered the third and

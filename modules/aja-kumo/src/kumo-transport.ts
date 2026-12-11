@@ -83,12 +83,13 @@ export class KumoHttpTransport {
     signal: AbortSignal,
     body?: string,
     timeoutMs = this.definition.requestTimeoutMs,
+    retryRefused = true,
   ): Promise<unknown> {
     for (let attempt = 0; ; attempt += 1) {
       try {
         return await this.#send(path, signal, body, timeoutMs)
       } catch (error) {
-        const wait = BUSY_RETRY_MS[attempt]
+        const wait = retryRefused ? BUSY_RETRY_MS[attempt] : undefined
         if (!(error instanceof KumoHttpError) || error.status !== 406 || wait === undefined)
           throw error
         await pause(wait, signal)

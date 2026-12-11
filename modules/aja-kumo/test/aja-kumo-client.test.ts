@@ -161,6 +161,7 @@ describe('AJA KUMO transport and selected-driver manager', () => {
   it('keeps routing available when older firmware omits optional names and locks', async () => {
     server.replies.set('get:eParamID_KumoProductID', { value: {} })
     server.replies.set('get:eParamID_XPT_Source1_Line_1', { status: 404, value: {} })
+    server.replies.set('get:eParamID_XPT_Source1_Line_2', { status: 404, value: {} })
     server.replies.set('get:eParamID_XPT_Destination1_Locked', { status: 404, value: {} })
     const kumo = client()
     await kumo.connect()
@@ -303,20 +304,40 @@ describe('AJA KUMO transport and selected-driver manager', () => {
     expect(server.refused).toBe(0)
   })
   it('sends a request the KUMO refused with 406 again, up to three more times', async () => {
-    server.refuseNext.set('get:eParamID_XPT_Source3_Line_1', 3)
+    server.refuseNext.set('get:eParamID_XPT_Destination2_Status', 3)
     const kumo = client()
     await kumo.connect()
     expect(kumo.snapshot().phase).toBe('connected')
+    expect(kumo.snapshot().routes).toContainEqual({ destination: 2, source: 2 })
     expect(server.refused).toBe(3)
     expect(
-      server.received.filter(({ target }) => target.endsWith('paramid=eParamID_XPT_Source3_Line_1')),
+      server.received.filter(({ target }) =>
+        target.endsWith('paramid=eParamID_XPT_Destination2_Status'),
+      ),
     ).toHaveLength(4)
-    kumo.disconnect()
-    server.refuseNext.set('get:eParamID_XPT_Source3_Line_1', 4)
-    const refused = client()
-    await expect(refused.connect()).rejects.toThrow(
-      'AJA KUMO rejected the get eParamID_XPT_Source3_Line_1 request (HTTP 406)',
-    )
+  })
+  it('connects when the router refuses some names every time, with numbers standing in', async () => {
+    server.names.set('eParamID_XPT_Source2_Line_2', 'Camera')
+    server.refuseNext.set('get:eParamID_XPT_Source3_Line_1', 99)
+    server.refuseNext.set('get:eParamID_XPT_Source3_Line_2', 99)
+    server.refuseNext.set('get:eParamID_XPT_Source4_Line_1', 99)
+    const kumo = client()
+    await kumo.connect()
+    expect(kumo.snapshot()).toMatchObject({
+      phase: 'connected',
+      labelsDegraded: true,
+      sources: [
+        { address: 1, name: 'Source 1 Studio' },
+        { address: 2, name: 'Source 2 Camera' },
+        { address: 3, name: '' },
+        // A line that reads still shows when the other is refused.
+        { address: 4, name: 'Studio' },
+      ],
+    })
+    // A refused name is asked for once, not retried.
+    expect(server.refused).toBe(3)
+    await kumo.setCrosspoint({ source: 3, destination: 1 })
+    expect(server.writes).toEqual([{ source: 3, destination: 1 }])
   })
   it('authenticates with an encoded form and keeps the session cookie for reads, events, and writes', async () => {
     server.password = 'a&b=secret + ü'
