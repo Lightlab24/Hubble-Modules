@@ -11,12 +11,12 @@ Resolve is a Hubble workspace module for building named, ordered DaVinci Resolve
 5. In the Button Matrix, add a **Resolve** action column and choose the macro in a button's row. A binding stores the macro's permanent ID, so it follows renames.
 6. Press the button, or **Run** on the page.
 
-The module requires Hubble 2.0.22 or newer with shared module controls and Resolve Studio 21.1 or later at its standard macOS location.
+The module requires Hubble 2.4.0-beta.14 or newer, whose module pages draw the buttons and offer Undo, and Resolve Studio 21.1 or later at its standard macOS location.
 
 ## The page
 
 - **Macros** on the left: search, add, and a dot showing how each macro's last run went. **⋯** beside the name has Rename, Duplicate and Remove.
-- **Steps** open in place, and any number can be open at once; each macro remembers which of its steps were open. **⋯** has Expand all steps and Collapse all steps. Drag a step by its grip (or press ⌥↑ / ⌥↓ on its row) to reorder; the row has Duplicate and Remove. A step that is missing something says what, in amber, and the macro won't run until it is filled in.
+- **Steps** open in place, and any number can be open at once; each macro remembers which of its steps were open. **⋯** has Expand all steps and Collapse all steps. Drag a step by its grip (or press ⌥↑ / ⌥↓ on its row) to reorder; the row has Duplicate and Remove, and a removed step can be put back with **Undo** (or ⌘Z) while Hubble's message shows. A step that is missing something says what, in amber, and the macro won't run until it is filled in.
 - The bottom line is the last run. A run that stops marks the step it stopped at with the reason. **Details** lists what was done; a paused run has **Continue** and **Cancel run** there and in the bottom line.
 - **Stills** lists the project's Gallery and PowerGrade albums and their stills.
 

@@ -497,9 +497,35 @@ function edit(step: Step, change: () => void, redraw = false) {
   if (!macro) return;
   change();
   touch(macro, redraw);
-  if (redraw) render();
+  if (redraw) redrawStep(step);
   else refreshRows();
 }
+/**
+ * Draw one step again, after an edit that changes which fields it shows. The rest of the editor,
+ * the other open steps and their controls stay the elements they were.
+ */
+function redrawStep(step: Step) {
+  const macro = current();
+  const index = macro ? macro.steps.indexOf(step) : -1;
+  const row = root.querySelectorAll<HTMLElement>(".steps > .step")[index];
+  if (!macro || !row || tab !== "macros") return render();
+  const active = document.activeElement;
+  const forced = focusNext;
+  const focusKey = focusNext || (active instanceof HTMLElement && row.contains(active) ? active.closest<HTMLElement>("[data-focus-key]")?.dataset.focusKey : undefined);
+  focusNext = "";
+  rowControls.get(row)?.abort();
+  closeMenu();
+  const next = stepRow(macro, index);
+  row.replaceWith(next);
+  refreshRows();
+  focusOwed = null;
+  if (focusKey && (forced || !document.activeElement || document.activeElement === document.body)) {
+    const target = [...next.querySelectorAll<HTMLElement>("[data-focus-key]")].find((e) => e.dataset.focusKey === focusKey);
+    if (target && !focusIn(target)) focusOwed = target;
+  }
+}
+// What each step row mounted, so one row can be drawn again without the others.
+const rowControls = new WeakMap<Element, AbortController>();
 /** Steps are edited as Change settings even when they were saved as one of the four older steps. */
 function editable(macro: Macro, index: number): Step {
   const step = toSettings(macro.steps[index]);
@@ -916,8 +942,10 @@ function askScience(step: Step) {
       scienceNow.set(key, science);
       const typing = document.activeElement instanceof HTMLInputElement && document.activeElement.type !== "checkbox";
       const busy = Boolean(document.querySelector(".menu, .details, [data-hubble-cell-editor], [role=alertdialog]"));
-      if (tab === "macros" && !typing && !busy) render();
-      else refreshRows();
+      // Only the open steps this answer is about are drawn again; the rest of the page stays as it is.
+      if (tab === "macros" && !typing && !busy)
+        for (const open of current()?.steps ?? []) if (openSteps.has(open) && open.kind === "settings" && scienceKey(open) === key) redrawStep(open);
+      refreshRows();
     })
     .catch(() => scienceNow.delete(key));
 }
@@ -1022,7 +1050,8 @@ function settingsFields(step: Step, body: HTMLElement) {
         .then((data) => {
           const now = object(data);
           reading.delete(step);
-          focusNext = "read-settings";
+          // Focus stays on the button if it is still there; it is not taken from wherever it has gone since.
+          if (document.activeElement === readButtons.get(step)) focusNext = "read-settings";
           edit(
             step,
             () => {
@@ -1135,7 +1164,7 @@ function settingsFields(step: Step, body: HTMLElement) {
         )
       : textBox(extra.value, "Value as Resolve shows it", (v) => edit(step, () => (extra.value = v)), "extra:" + extra.key);
     table.append(
-      settingRow(spec.label, el("div", "set-value", control), () => edit(step, () => extras.splice(i, 1), true), false, settingAllowed(extra.key, science) ? "" : "Not accepted with " + scienceName(science)),
+      settingRow(spec.label, el("div", "set-value", control), () => ((focusNext = "add-setting"), edit(step, () => extras.splice(i, 1), true)), false, settingAllowed(extra.key, science) ? "" : "Not accepted with " + scienceName(science)),
     );
   });
   body.append(table);
@@ -1179,7 +1208,8 @@ function stepRow(macro: Macro, index: number) {
   head.onclick = () => {
     if (open) openSteps.delete(step);
     else openSteps.add(step);
-    render();
+    focusNext = "step:" + index;
+    redrawStep(step);
   };
   head.onkeydown = (e) => {
     if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
@@ -1212,11 +1242,21 @@ function stepRow(macro: Macro, index: number) {
   paintStep(row, s);
   grip.onpointerdown = (e) => startDrag(e, row, index);
   if (open) {
-    const body = el("div", "fields");
-    if (step.kind === "settings") settingsFields(step, body);
-    else if (step.kind === "group") groupFields(step, body);
-    else nodeFields(step, body);
-    row.append(body);
+    // The step's controls are its own to take down: they go with this row, or with the whole editor.
+    const all = controls;
+    const own = new AbortController();
+    all.signal.addEventListener("abort", () => own.abort(), { once: true, signal: own.signal });
+    rowControls.set(row, own);
+    controls = own;
+    try {
+      const body = el("div", "fields");
+      if (step.kind === "settings") settingsFields(step, body);
+      else if (step.kind === "group") groupFields(step, body);
+      else nodeFields(step, body);
+      row.append(body);
+    } finally {
+      controls = all;
+    }
   }
   return row;
 }
