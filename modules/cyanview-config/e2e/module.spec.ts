@@ -191,13 +191,16 @@ test('the grouped sheet distinguishes unavailable axis setup from unchecked cont
     return sheet.locator('tbody tr').first().locator('td:is([data-column="name"], [data-column="lens"])')
       .evaluateAll(cells => cells.map(cell => [(cell as HTMLElement).offsetLeft, (cell as HTMLElement).offsetWidth]));
   };
-  const collapsedWidth = await sheet.evaluate(element => (element as HTMLElement).offsetWidth);
+  const sheetWidth = () => sheet.evaluate(element => (element as HTMLElement).offsetWidth);
+  const collapsedWidth = await sheetWidth();
   const originalColumns = await earlierColumns();
+  // Hubble opens and closes a lane inside a view transition, so the sheet changes a frame or more after the click
+  // returns: wait for the new width before comparing, or the old one can still be read.
   await group.getByRole('button', { name: 'Expand Iris', exact: true }).click();
+  await expect.poll(sheetWidth).toBeGreaterThan(collapsedWidth);
   expect(await earlierColumns()).toEqual(originalColumns);
-  expect(await sheet.evaluate(element => (element as HTMLElement).offsetWidth)).toBeGreaterThan(collapsedWidth);
   await group.getByRole('button', { name: 'Collapse Iris', exact: true }).click();
-  expect(await sheet.evaluate(element => (element as HTMLElement).offsetWidth)).toBe(collapsedWidth);
+  await expect.poll(sheetWidth).toBe(collapsedWidth);
   await group.getByRole('button', { name: 'Expand Iris', exact: true }).click();
   await group.getByRole('button', { name: 'Expand Zoom', exact: true }).click();
   await expect(group.getByRole('button', { name: 'Expand Focus', exact: true })).toBeVisible();
