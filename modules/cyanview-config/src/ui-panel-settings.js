@@ -309,7 +309,8 @@
         // so it never sends and keeps showing where it was pressed. A press on the track or thumb stays with the
         // slider; its cell is still selected, without taking the keyboard from the thumb.
         host.addEventListener('pointerdown', event => {
-          if (!event.target.closest?.('.hubble-slider-root')) return;
+          // The slider is all the host holds, so a press on anything inside the host is on the slider.
+          if (event.target === host) return;
           event.stopPropagation();
           const td = host.closest('td[data-hubble-row]');
           if (event.button === 0 && td && panelControls) panelControls.select({ rowId: td.dataset.hubbleRow, columnId: td.dataset.hubbleColumn }, undefined, { focus: false });
@@ -592,7 +593,8 @@
       if ((replacement !== undefined || event.key === 'F2') && startPanelTyping(td, replacement)) { event.preventDefault(); event.stopPropagation(); }
     }, { capture: true });
     // A double press on a slider's track is two settings, not a request to type.
-    panelSection.addEventListener('dblclick', event => { const td = event.target.closest('td[data-panel-setting]'); if (td && !event.target.closest('.hubble-slider-root')) startPanelTyping(td); });
+    // The slider is all its host (.cv-panel-slider) holds, so a press inside the host, not on it, is on the slider.
+    panelSection.addEventListener('dblclick', event => { const td = event.target.closest('td[data-panel-setting]'), host = event.target.closest('.cv-panel-slider'); if (td && !(host && event.target !== host)) startPanelTyping(td); });
     panelSection.addEventListener('focusout', event => {
       const box = event.target.closest?.('input[data-panel-input].hc-cell-editing');
       if (box) finishPanelTyping(box);

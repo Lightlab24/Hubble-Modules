@@ -114,6 +114,8 @@
     body.className = 'hc-list-popover';
     body.dataset.role = 'saved-devices';
     savedPopover = Object.assign(mountPopover({ anchor: action('toggle-saved-devices'), body, label: 'Saved devices', onOpen: () => { delete body.dataset.painted; renderSavedPopover(); } }), { body });
+    // A popover's width is the page's to set (Hubble's is 260px): Saved devices is a table as wide as it was before the kit.
+    savedPopover.element.style.width = 'min(640px, calc(100vw - 16px))';
     paintSavedDevicesButton();
     icons();
   };

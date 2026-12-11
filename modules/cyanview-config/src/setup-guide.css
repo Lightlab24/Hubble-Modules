@@ -1,6 +1,8 @@
 
 /* While the setup tour is on, each tab ends with room for its panel, so no row stays hidden under it. */
-#cyanview-design.cv-touring .hc-main > .hc-panel::after { display: block; height: var(--cv-tour-room, 0px); flex: 0 0 var(--cv-tour-room, 0px); content: ''; }
+#cyanview-design.cv-touring .hc-main > .hc-panel:not(:has(> .cv-work))::after { display: block; height: var(--cv-tour-room, 0px); flex: 0 0 var(--cv-tour-room, 0px); content: ''; }
+/* A tab whose work area scrolls under its strip gets the room at the end of that work area. */
+#cyanview-design.cv-touring .hc-main > .hc-panel > .cv-work { padding-bottom: var(--cv-tour-room, 0px); }
 
 
 /*
@@ -71,6 +73,8 @@
 .cv-tour-panel footer { display: flex; align-items: flex-end; gap: 14px; padding: 10px 14px 12px; }
 /* The buttons sit on the panel's bottom edge, which never moves, so Next is always in the same place. */
 .cv-tour-buttons { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; height: 31px; }
+/* Next and Done are one width, so Exit tour and Back never move on the last stop. */
+.cv-tour-next { min-width: 62px; }
 @keyframes cv-tour-pulse {
   50% {
     box-shadow: 0 0 0 9px color-mix(in srgb, var(--tour-accent) 8%, transparent);

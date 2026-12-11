@@ -62,8 +62,8 @@
    that floats over the sheet like Pending sends does. None of them takes room from anything else. */
 #cyanview-design :is(.hc-conflict-chip, .hc-conflict-mark) .hc-icon { width: 13px; height: 13px; }
 #cyanview-design .hc-conflict-mark { display: grid; place-items: center; width: 100%; height: 100%; color: var(--hubble-warning); cursor: default; }
-/* Numbers used twice, in Hubble's popover: its width is the page's to set. */
-#cyanview-design .hc-conflict-list { width: 380px; max-width: 100%; font-size: 12px; }
+/* Numbers used twice, in Hubble's popover (its width is set where it is mounted). */
+#cyanview-design .hc-conflict-list { font-size: 12px; }
 #cyanview-design .hc-conflict-item { display: grid; gap: 6px; padding: 10px 12px 12px; }
 #cyanview-design .hc-conflict-item + .hc-conflict-item { border-top: 1px solid var(--hubble-sheet-line); }
 #cyanview-design .hc-conflict-item strong { color: var(--hubble-text-strong); font-weight: 500; }
@@ -181,8 +181,6 @@
 /* In a button Hubble draws, the count is a plain span after the label, which Hubble draws quieter. */
 #cyanview-design .hc-saved-devices-button { margin-left: 8px; }
 #cyanview-design .hc-list-popover { display: flex; flex-direction: column; }
-#cyanview-design .hc-list-popover[data-list="logins"] { width: min(500px, calc(100vw - 16px)); }
-#cyanview-design .hc-list-popover[data-list="devices"] { width: min(640px, calc(100vw - 16px)); }
 #cyanview-design .hc-list-popover > p { margin: 0 12px 8px; color: var(--hubble-text-secondary); font-size: 11px; line-height: 1.45; }
 #cyanview-design .hc-list-table { width: 100%; }
 #cyanview-design .hc-list-table .hc-cell-input { width: 100%; box-sizing: border-box; }
@@ -381,19 +379,15 @@
 #cyanview-design .hc-device-clear .hc-project-choice:has(input:disabled) { cursor: default; opacity: .55; }
 #cyanview-design .hc-device-clear .hc-project-choice input[data-hubble-own]:disabled { cursor: default; }
 #cyanview-design .hc-device-clear-list { display: grid; margin-top: 4px; overflow: hidden; border: 1px solid var(--hubble-line-strong); border-radius: 8px; }
-#cyanview-design .hc-device-clear-list > div { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; min-height: 34px; padding: 0 12px; color: var(--hubble-text); font-size: 12.5px; }
+/* Hubble's dialog is 380px wide, so each kind of camera is two lines, what it is over what happens to it: the words
+   change with the choice and nothing in the dialog moves. */
+#cyanview-design .hc-device-clear-list > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; align-content: center; min-height: 34px; padding: 7px 12px; color: var(--hubble-text); font-size: 12.5px; }
 #cyanview-design .hc-device-clear-list > div + div { border-top: 1px solid var(--hubble-line-strong); }
 #cyanview-design .hc-device-clear-list b { color: var(--hubble-text-strong); font-weight: 500; }
 #cyanview-design .hc-device-clear-go { color: var(--hubble-failure); font-size: 12px; }
 #cyanview-design .hc-device-clear-stay { color: var(--hubble-healthy); font-size: 12px; }
 #cyanview-design .hc-device-clear-note { margin: 12px 2px 0; color: var(--hubble-text-secondary); font-size: 12px; line-height: 1.6; }
 #cyanview-design .hc-device-clear-note + .hc-device-clear-note { margin-top: 4px; }
-/* In a narrow window the header has no room for another list, so the picker sits under the title, where the page's
-   subtitle was, and the header stays on one line as it did before projects. */
-@media (max-width: 1400px) {
-  #cyanview-design .hc-module-header { position: relative; }
-  #cyanview-design .hc-project-control { position: absolute; left: 12px; top: 45px; margin: 0; }
-}
 }
 
 /* A device that isn't here yet, for the camera it serves (0.5.4, ui-prep-assign.js). */

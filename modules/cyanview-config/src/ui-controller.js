@@ -571,6 +571,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // switches, segmented choices, steppers, sliders, dialogs, menus, tips and toasts. The page writes the marks in its
   // markup and calls the mounts here; it draws none of them itself and has no copy for a Hubble without the kit.
   const dropdownChevron = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+  // The tick beside a chosen camera in the Devices sheet's Cameras list (the page's own list, a declared exception).
+  const dropdownCheck = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
   /** Writes text only where it differs, so a state message leaves what hasn't changed alone. */
   function setText(element, text) { if (element && element.textContent !== String(text)) element.textContent = text; }
   /** Sets or takes away an attribute only where it differs. `null` or `false` takes it away. */
@@ -6115,6 +6117,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     body.className = 'hc-list-popover';
     body.dataset.role = 'saved-devices';
     savedPopover = Object.assign(mountPopover({ anchor: action('toggle-saved-devices'), body, label: 'Saved devices', onOpen: () => { delete body.dataset.painted; renderSavedPopover(); } }), { body });
+    // A popover's width is the page's to set (Hubble's is 260px): Saved devices is a table as wide as it was before the kit.
+    savedPopover.element.style.width = 'min(640px, calc(100vw - 16px))';
     paintSavedDevicesButton();
     icons();
   };
@@ -7930,6 +7934,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   conflictList.innerHTML = '<strong data-hubble-popover-title>Numbers used twice</strong><div data-role="number-conflict-items"></div>';
   // Hubble's popover under the button: it opens on a press, and Escape, a press elsewhere or the button again closes it.
   const conflictPopover = mountPopover({ anchor: conflictChip, body: conflictList, label: 'Numbers used twice', align: 'end', onOpen: () => { setPendingSendsOpen(false); paintNumberConflicts(); } });
+  // A popover's width is the page's to set (Hubble's is 260px): the list is as wide as it was before the kit.
+  conflictPopover.element.style.width = 'min(380px, calc(100vw - 16px))';
   function conflictItemMarkup(conflict) {
     const used = conflict.usedNames.map(name => '<b>' + esc(name) + '</b>');
     return '<div class="hc-conflict-item"><strong>' + esc('Camera ' + conflict.number + ' on ' + conflict.controller.name) + '</strong><ul>' +
@@ -10623,7 +10629,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
         // so it never sends and keeps showing where it was pressed. A press on the track or thumb stays with the
         // slider; its cell is still selected, without taking the keyboard from the thumb.
         host.addEventListener('pointerdown', event => {
-          if (!event.target.closest?.('.hubble-slider-root')) return;
+          // The slider is all the host holds, so a press on anything inside the host is on the slider.
+          if (event.target === host) return;
           event.stopPropagation();
           const td = host.closest('td[data-hubble-row]');
           if (event.button === 0 && td && panelControls) panelControls.select({ rowId: td.dataset.hubbleRow, columnId: td.dataset.hubbleColumn }, undefined, { focus: false });
@@ -10906,7 +10913,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       if ((replacement !== undefined || event.key === 'F2') && startPanelTyping(td, replacement)) { event.preventDefault(); event.stopPropagation(); }
     }, { capture: true });
     // A double press on a slider's track is two settings, not a request to type.
-    panelSection.addEventListener('dblclick', event => { const td = event.target.closest('td[data-panel-setting]'); if (td && !event.target.closest('.hubble-slider-root')) startPanelTyping(td); });
+    // The slider is all its host (.cv-panel-slider) holds, so a press inside the host, not on it, is on the slider.
+    panelSection.addEventListener('dblclick', event => { const td = event.target.closest('td[data-panel-setting]'), host = event.target.closest('.cv-panel-slider'); if (td && !(host && event.target !== host)) startPanelTyping(td); });
     panelSection.addEventListener('focusout', event => {
       const box = event.target.closest?.('input[data-panel-input].hc-cell-editing');
       if (box) finishPanelTyping(box);

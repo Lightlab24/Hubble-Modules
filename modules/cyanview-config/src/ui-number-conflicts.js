@@ -57,6 +57,8 @@
   conflictList.innerHTML = '<strong data-hubble-popover-title>Numbers used twice</strong><div data-role="number-conflict-items"></div>';
   // Hubble's popover under the button: it opens on a press, and Escape, a press elsewhere or the button again closes it.
   const conflictPopover = mountPopover({ anchor: conflictChip, body: conflictList, label: 'Numbers used twice', align: 'end', onOpen: () => { setPendingSendsOpen(false); paintNumberConflicts(); } });
+  // A popover's width is the page's to set (Hubble's is 260px): the list is as wide as it was before the kit.
+  conflictPopover.element.style.width = 'min(380px, calc(100vw - 16px))';
   function conflictItemMarkup(conflict) {
     const used = conflict.usedNames.map(name => '<b>' + esc(name) + '</b>');
     return '<div class="hc-conflict-item"><strong>' + esc('Camera ' + conflict.number + ' on ' + conflict.controller.name) + '</strong><ul>' +
