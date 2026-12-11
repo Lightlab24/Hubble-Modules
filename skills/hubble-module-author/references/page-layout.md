@@ -37,48 +37,57 @@ work area scrolls.
 Errors and results are toasts that float over the page. Nothing in this list grows,
 shrinks or moves when one appears.
 
+Every strip is a piece of [the page kit](page-kit.md): mark your own element and Hubble draws
+it. [Page strips](page-kit-strips.md) has the markup of each one and what it may hold.
+
 ```html
 <link rel="stylesheet" href="/api/module-controls/theme-v1.css" />
 <link rel="stylesheet" href="./app.css" />
 …
 <div class="module-app">
-  <header class="app-header">
-    <div class="app-title">
-      <svg viewBox="0 0 24 24" aria-hidden="true">…</svg>
-      <div>
-        <h1>Device list <span class="app-version" id="app-version"></span></h1>
-        <p>Network devices</p>
-      </div>
+  <header data-hubble-page-header>
+    <span data-hubble-page-header-icon
+      ><svg viewBox="0 0 24 24" aria-hidden="true">…</svg></span
+    >
+    <div data-hubble-page-header-words>
+      <h1 data-hubble-page-header-title>Device list</h1>
+      <span data-hubble-page-header-version id="app-version"></span>
+      <span data-hubble-page-header-note>Network devices</span>
     </div>
-    <div class="header-status" data-tone="idle">
-      <span class="status-dot"></span
-      ><span id="status">Loading workspace…</span>
-    </div>
+    <span data-hubble-spacer></span>
+    <span data-hubble-page-header-status>
+      <span data-hubble-status id="status">Loading workspace</span>
+    </span>
   </header>
-  <div class="toolbar" role="toolbar" aria-label="Device list controls">
-    <div class="toolbar-group">
-      <button id="add" class="primary">
-        <span aria-hidden="true">+</span> Add device
+  <div
+    data-hubble-strip="toolbar"
+    role="toolbar"
+    aria-label="Device list tools"
+  >
+    <div data-hubble-group>
+      <button type="button" data-hubble-button="main" id="add">
+        Add device
       </button>
     </div>
-    <span class="toolbar-divider"></span>
-    <div class="toolbar-group"><div id="polling"></div></div>
-    <div class="toolbar-group toolbar-end"><div id="columns"></div></div>
+    <span data-hubble-divider></span>
+    <div data-hubble-group><div id="polling"></div></div>
+    <span data-hubble-spacer></span>
+    <div data-hubble-group><div id="columns"></div></div>
   </div>
-  <main class="work-area">
-    <div class="sheet-scroll">…</div>
-    <div class="loading" role="status">Connecting to workspace…</div>
-    <div class="empty" hidden>
-      <h2>No devices yet</h2>
-      <p>One row per device: a name for it and its IP address.</p>
-      <button class="primary">Add device</button>
+  <main class="work-area" data-hubble-region>
+    <div data-hubble-region-content class="sheet-scroll">…</div>
+    <div data-hubble-state="loading" role="status">
+      <span data-hubble-spinner></span>Connecting to workspace
     </div>
   </main>
-  <footer class="app-footer">
-    <output id="save-status" aria-live="polite">Loading…</output>
+  <footer data-hubble-strip="footer">
+    <output data-hubble-strip-text id="save-status" aria-live="polite"></output>
   </footer>
 </div>
 ```
+
+The page's own stylesheet lays these out as one column (`.module-app`, `.work-area`) and gives
+none of them a colour, a height or a text size.
 
 **The version** tells an operator which build of the module is running. It comes from
 the module's own `package.json`, which the build bundles into the page, so it is always the
@@ -97,32 +106,22 @@ in when it starts.
 
 ## Sizes and names
 
-Use these names so every page is the same height in the same places. Each takes a
+Use these names so every page is the same height in the same places. Write each without a
 fallback, as [Hubble's look](theme.md) explains.
 
 - **Page.** `--hubble-sheet` behind everything, `--hubble-text` at `--hubble-text-size`
   in `--hubble-font`. `html` and `body` are 100% high with no scrolling of their own.
-- **Header.** At least 72 px high, 14 px by 20 px of padding, on `--hubble-bar` with a
-  `--hubble-line` rule under it. The icon is 27 px, drawn as a 1.4 px line in
-  `--hubble-text-secondary`. The `h1` is 16 px, weight 600, `--hubble-text-strong`. The
-  version in it, the line under it and the status are `--hubble-text-size-small` in
-  `--hubble-text-secondary`; the version is weight 400, after a space and 3 px more, so it reads as `Ping v0.3.2`. The dot is
-  6 px.
-- **Tabs.** Text with a 2 px line under the open one, 18 px apart.
-- **Toolbar.** At least 51 px high, 9 px by 16 px of padding, on `--hubble-bar` with a
-  `--hubble-line` rule under it, 8 px between controls. It wraps a whole group onto the
-  next line in a narrow window, and the group on the right stays on the right. A
-  divider is 1 px by 20 px of `--hubble-line-strong`.
+- **Header, tabs, toolbar and footer** are Hubble's, at the Button Matrix's own heights: 48 px,
+  30 px, 48 px and 28 px. Write none of them. A toolbar too narrow for its groups wraps a whole
+  group onto the next line, and the group after the spacer stays on the right. To place
+  something beside a strip, read `--hubble-strip-header-height`,
+  `--hubble-strip-toolbar-height`, `--hubble-strip-footer-height` and `--hubble-tabs-height`.
 - **Buttons** are pills in four kinds: one main action per strip, other actions, quiet
-  actions and destructive ones. [The design of a module page](design.md) has the rules and
-  the styles. On a Hubble without the design names the fallbacks draw the earlier look: a
-  main button of `--hubble-text` behind `--hubble-sheet` text, and other buttons on
-  `--hubble-raised` with a `--hubble-line-strong` border.
-- **Footer.** At least 34 px high, 8 px by 16 px of padding, on `--hubble-bar` with a
-  `--hubble-line` rule above it, `--hubble-control-text-size` text in
-  `--hubble-text-secondary`.
-- **Status colours** are Hubble's by name, as [the design](design.md) lists them, used the
-  same way everywhere on the page. A status is a dot and words, never a dot alone.
+  actions and destructive ones. [The design of a module page](design.md) has the rules;
+  Hubble draws them, and a page writes no button CSS.
+- **A status** is a dot and words, never a dot alone: `data-hubble-status` with a tone. Hubble
+  draws the dot and its colour; the tones and when each is used are in
+  [page strips](page-kit-strips.md#status).
 
 ## What Hubble supplies
 
@@ -147,17 +146,16 @@ Mount these. Do not draw your own.
 [spreadsheet controls](spreadsheet-controls.md) describe each one. `validate` warns when
 a page draws one of these by hand.
 
-Hubble has no shared piece yet for the header, the tab row, the toolbar strip, plain
-toolbar buttons, the footer, or the loading and empty states. Write those as above. If
-you find yourself drawing anything else twice, open an **API request** on GitHub instead.
+The header, the tab row, the strips, a status, a tag, a spinner and the loading, empty, failed
+and not-running states are Hubble's too, by mark: see [page strips](page-kit-strips.md). If you
+find yourself drawing anything else twice, open an **API request** on GitHub instead.
 
 ## States
 
-- **Loading.** The work area shows `Connecting to workspace…` over the sheet colour
-  until the first data arrives. The header status reads `Loading workspace…`.
-- **Empty.** A card in the work area: a heading `No <things> yet`, one sentence on what a
-  row is, and the main button that adds one. After a search, `No <things> match your
-search`.
+- **Loading, empty, failed, not running.** Each is a `data-hubble-state` inside the work area's
+  `data-hubble-region`, drawn by Hubble: [region states](page-kit-strips.md#region-states) has
+  the markup, the rules and the wording. Loading lies over rows that are already drawn; failed
+  clears nothing. While the first data loads, the header status reads `Loading workspace`.
 - **No longer here.** A window on a part of the page that has since been removed says
   so, and shows the part again if it comes back.
 - **Saving.** The footer reads `Saving…`, then `Workspace saved`. When a cell is wrong it

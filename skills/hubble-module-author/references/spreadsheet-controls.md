@@ -390,10 +390,9 @@ draw each cell's state as [the design of a module page](design.md) says. The pag
 state through `getCell` and writes no CSS for it.
 
 ```ts
-const drawn = await spreadsheetCellStatesSupported();
 const controls = await mountSpreadsheetControls({
   root: table,
-  ...(drawn ? { cellStates: true } : {}),
+  cellStates: true,
   getCell({ rowId, columnId }) {
     const cell = plan.cell(rowId, columnId);
     return {
@@ -429,12 +428,33 @@ const controls = await mountSpreadsheetControls({
 - **A status cell** may be left empty: Hubble then writes `status.text` after the dot. Write
   the word yourself when the cell holds more than the word.
 - **Paste, fill, clear, Undo and Redo pass over** read-only and status cells.
-- **Colours are Hubble's names**, with no weight of their own, so a colour your stylesheet
-  gives a cell still wins. Take out the rules that drew these states before, or keep them
-  only for a Hubble that answers no.
-- **Do not require the feature** unless the page cannot work without it. Check
-  `spreadsheetCellStatesSupported()`; an older Hubble ignores `cellStates` and the fields,
-  and the page draws its own states as it did.
+- **On a sheet you marked, Hubble's look wins.** Mark the grid as
+  [the page kit's sheet](page-kit-sheet.md) says and take out every rule of your own that
+  drew a cell or a state. On a grid without the mark the colours have no weight of their
+  own, so a colour your stylesheet gives a cell still wins there.
+
+### More a cell can say, on a marked sheet
+
+A grid marked for [the page kit's sheet](page-kit-sheet.md) and mounted with `cellStates: true`
+also draws these `getCell` fields. That page says when to use each one.
+
+| Field            | What Hubble draws                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------- |
+| `sending`        | The value at full strength with a spinner at the cell's right, in place of the Not sent tag             |
+| `mixed`          | "Mixed" in quieter text, when `value` and the cell are left empty                                       |
+| `inherited`      | The value in quieter text. `{ from }` is what the pointer is told                                       |
+| `disabledReason` | Disabled text; the words are the reason. The cell is read-only whatever `readOnly` says                 |
+| `kind`           | `segmented`, `switch` or `button`: a control Hubble draws in the cell's `data-hubble-cell-control` slot |
+
+Two options go with them:
+
+| Option         | What it does                                                                                                      |
+| -------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `cellEditor`   | Hubble makes and owns the editor of a text cell. What is typed reaches `onEdit` as one edit with `source: 'text'` |
+| `onCellAction` | Called with the cell's address when a `button` cell is pressed, by pointer or with Enter or Space                 |
+
+`getFrozen` items of `mountSpreadsheetViewport` take `edge: true` for the last frozen column,
+which casts the sheet's one shadow.
 
 ## Lanes drawn by Hubble
 
@@ -444,13 +464,12 @@ headings across the grid. [The design of a module page](design.md) says when to 
 The page marks its own elements; Hubble draws from the marks.
 
 ```ts
-const lanes = await spreadsheetLanesSupported();
-if (lanes) table.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, "");
+table.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, "");
 ```
 
-Only a grid that carries `data-hubble-lanes` is drawn this way. Set it where
-`spreadsheetLanesSupported()` answers yes and nowhere else: without it the same page is
-drawn exactly as before, on this Hubble and an older one.
+Only a grid that carries `data-hubble-lanes` is drawn this way. A page that requires
+[the page kit](page-kit.md) sets it without asking: every Hubble that has the kit draws lanes,
+and the page keeps no second look for one that does not.
 
 **A lane is a column group.** Say it with the group you already hand
 `mountSpreadsheetColumnGroup`:
@@ -529,7 +548,19 @@ cell.setAttribute(
 - **Rows.** Hubble tints the row under the pointer, the selected row and a selected range.
   It finds a row as a `tr` or an element with `role="row"`.
 - **Selection.** In a lane the selected cell has the blue outline, and the three fill
-  handles are one pill on the selection's bottom edge: count down, copy, count up.
+  handles are one pill on the selection's bottom edge: count down, copy, count up. The pill
+  rests small, about 32 by 12 px, and grows to 50 by 18 px over 120 ms when the pointer comes
+  within 6 px of it.
+- **Opening and closing a lane.** Hubble slides what is to the right of the lane to where it
+  now is, cells with their headers and footers as one piece, in 140 ms. The page does nothing
+  for it: hide or show the lane's columns in one step when `onChange` arrives, as before.
+  Redraw inside `onChange` or within a few frames of it, because Hubble holds a picture of
+  the grid that long. It slides only when the lane's columns are all that moved. A grid that
+  shares its width out again among every column changes in one step, and so does any grid
+  for an operator who asked for reduced motion. The picture is of the element the grid
+  scrolls in and lies over the page while it moves, so anything the page floats over its
+  grid, such as an empty-state card, is not seen for those 140 ms: put such a thing inside
+  the element that scrolls.
 - **These rules are important.** A page's stylesheet from before lanes may be heavier than
   Hubble's, so what makes a lane a lane (the plane, the gap, no grid lines, the row tints,
   the selection outline) is marked `!important`. Text colour, padding and sizes stay yours.
@@ -537,9 +568,9 @@ cell.setAttribute(
   rounded on collapsed borders.
 - **The lane that names the row** (Device, Camera, Setting) is the first group. Give it a
   header too, and keep its columns frozen as before.
-- **Do not require the feature** unless the page cannot work without it. On an older Hubble
-  `spreadsheetLanesSupported()` answers no: leave the marks off and the page keeps its
-  earlier look, with the group headers it had.
+- **Require the page kit, not this feature.** `module-page-kit-v1` is the one requirement for
+  everything Hubble draws on the page, lanes included. Keep no earlier look for a Hubble
+  without it.
 
 ## Workbook tools for custom layouts
 

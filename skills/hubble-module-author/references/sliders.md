@@ -139,6 +139,7 @@ HSL, CSS variables or `light-dark()` values.
 | `--slider-track-size`                          | Track thickness                     | `4px`                             |
 | `--slider-thumb-size`                          | Thumb diameter                      | `18px`                            |
 | `--slider-hit-size`                            | Interactive height                  | `28px`, at least `44px` for touch |
+| `--slider-busy-color`                          | The line under a slider that sends  | Hubble's green                    |
 
 ```css
 .my-zoom {

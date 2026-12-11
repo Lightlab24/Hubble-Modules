@@ -6,6 +6,10 @@ the operator something while HubDash is in the background. Both go through
 
 `publishEvent` is optional on the context, so call it as `context.publishEvent?.(…)`.
 
+On a page the module draws, a failure, an Undo and a question before a destructive command
+are Hubble's toast and confirmation instead:
+[Toasts and confirmations](page-kit-toast.md).
+
 ## Ask the operator for values
 
 Use this when a button press needs a number the operator types, such as a white balance

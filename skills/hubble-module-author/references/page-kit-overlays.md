@@ -1,0 +1,309 @@
+# Page kit: dialogs, panels, popovers, menus and tooltips
+
+Everything that opens over a module page comes from [the page kit](page-kit.md). Hubble draws
+it, moves focus into it and back to the button that opened it, handles the keys, and names it
+for assistive technology. The page supplies the words, its own body element and what a press
+does. A page writes no CSS for any of these, and no `role="dialog"`, `role="menu"` or
+`role="tooltip"` of its own: the validator fails those.
+
+```ts
+import {
+  mountDialog,
+  mountMenu,
+  mountPopover,
+  mountSidePanel,
+  promptForm,
+} from "@hubble/module-sdk/page-kit";
+```
+
+## Which one
+
+| The operator needs to                                         | Use                                                           |
+| ------------------------------------------------------------- | ------------------------------------------------------------- |
+| Say yes or no to one sentence                                 | `confirm` (see [toasts and confirmations](page-kit-toast.md)) |
+| Type a few values, then run one command                       | `promptForm`                                                  |
+| Do something in the page's own element before going on        | `mountDialog`                                                 |
+| Keep a list or detail open beside the work, such as Not sent  | `mountSidePanel`                                              |
+| Read a short note or press one or two buttons about a control | `mountPopover`                                                |
+| Pick one command from several, or tick what is shown          | `mountMenu`                                                   |
+| Learn what a control does, or why it cannot be pressed        | `data-hubble-tip`                                             |
+
+A dialog stops the page until it is answered. Use it only when the operator must answer before
+anything else can happen. A side panel, a popover and a menu never hold focus in.
+
+## A form in a dialog
+
+```ts
+const values = await promptForm({
+  title: "Add device",
+  submitLabel: "Add device",
+  busyVerb: "Adding",
+  fields: [
+    { id: "name", label: "Name", required: true },
+    {
+      id: "address",
+      label: "Address",
+      hint: "Four numbers with dots between them",
+      validate: (value) =>
+        isAddress(String(value)) ? null : "Enter all four parts of the address",
+    },
+    {
+      id: "port",
+      label: "Port",
+      type: "number",
+      min: 1,
+      max: 65535,
+      value: 9000,
+    },
+    { id: "password", label: "Password", type: "password" },
+    {
+      id: "mode",
+      label: "Mode",
+      type: "select",
+      value: "follow",
+      choices: [
+        { value: "lead", label: "Lead" },
+        { value: "follow", label: "Follow" },
+      ],
+    },
+  ],
+  onSubmit: async (given) => {
+    const taken = await addDevice(given);
+    return taken
+      ? { name: `${String(given.name)} is already on this page` }
+      : undefined;
+  },
+});
+if (values === null) return; // The operator cancelled.
+```
+
+- `fields` take `type: "text" | "number" | "password" | "select"` (default `text`), `value`,
+  `placeholder`, `hint`, `required`, `min`, `max`, `step` for a number, `choices` for a select,
+  and `validate(value)`, which returns the reason a value cannot be used or `null`.
+- The result holds each value by field id. A number field gives a number.
+- A value that cannot be used stays typed. Its box is marked, the reason sits under it, and
+  focus goes to the first such box. The reason leaves as soon as the value is changed.
+- `onSubmit` runs with valid values before the dialog closes. While its promise is pending the
+  submit button shows a spinner and `busyVerb`, keeps its look and its width, and nothing else
+  in the dialog moves. Return an object of reasons by field id to keep the dialog open with
+  those boxes marked. Throw to keep it open with the error's message shown in the dialog, so
+  write that message for the operator: what failed and what to do.
+
+## A dialog around the page's own element
+
+```ts
+const dialog = mountDialog({
+  title: "Choose a project",
+  body: projectList, // the page's own element
+  actions: () => [
+    {
+      id: "open",
+      label: "Open project",
+      busyVerb: "Opening",
+      disabledReason: chosen ? undefined : "Choose a project first",
+      onPress: () => openProject(chosen),
+    },
+  ],
+  onClose: (result) => {
+    // "open", or null for Cancel and Escape
+  },
+});
+// After the page changes what an action needs:
+dialog.update();
+```
+
+- Hubble draws Cancel itself, first. `actions` are the page's commands, with the primary one
+  last. `kind` is `main`, `other`, `quiet` or `danger`; the last action is `main` unless it
+  says otherwise.
+- `onPress` may return a promise. While it is pending the button is busy: Hubble's spinner
+  and the action's `busyVerb`, at the width the button already had. Give every action that
+  returns a promise a `busyVerb`; without one the spinner stands beside the label. Returning or
+  resolving `false` keeps the dialog open; anything else closes it. A rejection keeps it open
+  and goes to `onError`.
+- `disabledReason` makes the action unavailable and shows the reason as its hint, under the
+  pointer and on keyboard focus: the action stays a Tab stop so the reason can be reached.
+- `danger: true` is for a dialog whose command destroys something. Focus starts on Cancel, so
+  Enter alone destroys nothing, and the last action is drawn in the danger ink.
+- `dialog.closed` is a promise of the pressed action's id, or `null`. `dialog.close()` cancels.
+  `dialog.dispose()` takes the dialog away without calling `onClose`.
+- Hubble puts `body` in the dialog. Write `data-hubble-dialog-text` on a paragraph of plain
+  explanation inside it; lay the rest out with the kit's fields.
+
+What the operator gets: focus starts on the first box (or on Cancel when `danger`), Tab stays
+inside, Enter in a box presses the last action, Escape cancels, a press on the veil does
+nothing, and focus returns to the button that opened the dialog. Two dialogs asked for
+together show one after the other, and so do a dialog and a `confirm`: the page shows one
+modal at a time, in the order they were asked for.
+
+## Side panel
+
+```ts
+const panel = mountSidePanel({
+  root: workArea, // the region the panel lies over
+  title: () => `Not sent (${pending.length})`,
+  body: pendingList,
+  footer: pendingButtons,
+  opener: notSentButton,
+  onClose: () => {},
+});
+```
+
+- The panel lies over the right edge of `root` and never resizes it, so nothing under the
+  pointer moves when it opens. Give `root` room for it; do not shrink the sheet beside it.
+- `opener` is the button that opens and closes it. Hubble listens for its press and writes
+  `aria-expanded` and `aria-controls` on it. Do not toggle the panel from the page's own click
+  handler as well.
+- `title` may be a function; `panel.update()` reads it again. `body` scrolls; `footer` is the
+  strip at the bottom, usually the panel's buttons, primary last.
+- It closes by Escape (with focus in the panel or on the opener), by its close button and by
+  the opener, and focus returns to the opener. A press outside leaves it open, because the
+  operator works beside it; pass `closeOnOutsidePress: true` for a panel that is only glanced
+  at.
+- `panel.open()`, `panel.close()`, `panel.toggle()` and `panel.isOpen()` are there for the
+  page's own reasons to show it, such as the first change that has not been sent.
+
+## Popover
+
+```ts
+mountPopover({ anchor: alertsButton, body: alertsNote, label: "Alerts" });
+```
+
+```html
+<div id="alerts-note">
+  <strong data-hubble-popover-title>Device 2 is not answering</strong>
+  <span data-hubble-popover-text
+    >It stopped answering at 14:02. Its changes wait until it answers.</span
+  >
+  <button type="button" data-hubble-button="other">
+    Open Module Connections
+  </button>
+</div>
+```
+
+A press on `anchor` opens it under the button, with focus on its first control. Escape, the
+button again, a press outside, or Tab out of it closes it. `align: "end"` lines it up with the
+button's trailing edge. Its width is the page's to set; nothing else about it is.
+
+## Action menu
+
+```ts
+mountMenu({
+  anchor: columnsButton,
+  groupLabels: { show: "Show in each lane" },
+  items: () => [
+    {
+      id: "value",
+      label: "Value",
+      group: "show",
+      checked: shown.has("value"),
+      onSelect: toggleValue,
+    },
+    {
+      id: "reported",
+      label: "Reported",
+      group: "show",
+      checked: shown.has("reported"),
+      note: "Read-only",
+      onSelect: toggleReported,
+    },
+    {
+      id: "open",
+      label: "Open every lane",
+      group: "lanes",
+      onSelect: openEveryLane,
+    },
+    {
+      id: "fit",
+      label: "Fit to window",
+      group: "lanes",
+      disabledReason: fits ? "Already fits" : undefined,
+    },
+    {
+      id: "reset",
+      label: "Reset column widths",
+      group: "reset",
+      danger: true,
+      onSelect: resetWidths,
+    },
+  ],
+});
+```
+
+- `group` keeps items together, with a line between one group and the next. A group has a
+  heading only when `groupLabels` names one.
+- `checked` makes the item a tick box. Choosing it leaves the menu open and reads `items`
+  again, so return the new state from the function. Any other item closes the menu.
+- `note` is quiet text at the trailing edge: a shortcut or a value.
+- `disabledReason` keeps the item in the menu, reachable by keyboard, with the reason written
+  on it. Do not leave a command out because it cannot run now.
+- `danger` is for a command that destroys something. Put it last, in its own group.
+- For a row's own menu, mount it on the row's button and call `menu.open({ x, y })` from the
+  secondary press.
+
+What the operator gets: a press, Down, Enter or Space on the button opens it; Up, Down, Home
+and End move; typing the start of a name goes to it; Enter or Space chooses; Escape, the button
+again, a press outside or Tab closes it; focus returns to the button.
+
+## Tooltip
+
+```html
+<button
+  type="button"
+  data-hubble-button="quiet"
+  data-hubble-tip="Reads every device again"
+>
+  Refresh all
+</button>
+<button
+  type="button"
+  data-hubble-button="main"
+  disabled
+  data-hubble-tip="Nothing to send"
+>
+  Send all
+</button>
+```
+
+The words show after the pointer rests on the element, and at once when it takes keyboard
+focus. Use it for what a control does when its label cannot say it, and for why a control is
+disabled. Do not use the `title` attribute: the system's hint waits a second and is not
+Hubble's. Do not put anything in a tooltip the operator must read to work; it is not shown on
+touch.
+
+## The button that opens something
+
+Give every opener `data-hubble-key`, as for anything a redraw may replace:
+
+```html
+<button type="button" data-hubble-button="quiet" data-hubble-key="columns">
+  Columns
+</button>
+```
+
+When the page draws its toolbar again, the menu, popover or panel still belongs to the button
+that carries the same key, and focus returns to that one. Mount once, not on every redraw.
+Hubble writes `aria-haspopup`, `aria-expanded` and `aria-controls` on the opener; the page
+writes none of them.
+
+## Wording
+
+- A title says what will happen, as a verb and its object: "Add device", "Remove Device 2?".
+  Not "Confirm" and not "Are you sure?".
+- The command repeats the title's verb: "Add device", "Remove device". Never "OK" or "Yes".
+  Cancel is "Cancel", and Hubble draws it first.
+- A busy verb is the command's own verb in progress: "Adding", "Sending". Never "Loading".
+- A reason says what to do: "Enter all four parts of the address", "Choose a project first".
+- Menu items are commands or things to show, in sentence case, with no trailing dots unless
+  the item opens a dialog that asks for more.
+
+## What not to write
+
+- CSS for the look, size, colour or motion of any of these. Place them (width of a popover,
+  position of the region a panel lies over) and nothing else.
+- The marks Hubble writes on what it draws: `data-hubble-dialog`, `data-hubble-veil`,
+  `data-hubble-side-panel`, `data-hubble-popover`, `data-hubble-menu` and their parts. A page
+  writes only `data-hubble-tip`, `data-hubble-popover-title`, `data-hubble-popover-text` and
+  `data-hubble-dialog-text`.
+- A backdrop and a card of the page's own, a `<dialog>` element, `alert()` or `prompt()`.
+- A focus trap, an Escape handler or an outside-press handler for these pieces.
+- A copy for a Hubble without the kit. A page that uses the kit requires it.

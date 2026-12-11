@@ -74,6 +74,13 @@ Add only what the operator needs, in this order. Each step down is more code to 
 | How that page is laid out, and what Hubble supplies for it     | [the module page layout](references/page-layout.md)                                                                  |
 | Colours, sizes and dropdowns by name                           | [Hubble's look](references/theme.md)                                                                                 |
 | Buttons, lanes, cell states and wording on a page              | [the design of a module page](references/design.md)                                                                  |
+| Hubble's pieces on a page, what is yours to write, attachPage  | [the page kit](references/page-kit.md)                                                                               |
+| Header, tabs, toolbar, footer, status, tag, spinner, states    | [the page kit: strips](references/page-kit-strips.md)                                                                |
+| Fields, search, check boxes, button states, busy, sort         | [the page kit: fields and buttons](references/page-kit-controls.md)                                                  |
+| Dialogs, side panels, popovers, menus and tooltips             | [the page kit: dialogs, panels, popovers, menus and tooltips](references/page-kit-overlays.md)                       |
+| Lists, tables, progress bars, identity swatches, page zoom     | [the page kit: lists, tables, progress and zoom](references/page-kit-lists.md)                                       |
+| Failure toasts, Undo, and asking before a destructive command  | [toasts and confirmations](references/page-kit-toast.md)                                                             |
+| A grid of your own drawn as a sheet: editor, states, controls  | [the page kit: a sheet](references/page-kit-sheet.md)                                                                |
 | Switches, steppers, timecode, buttons, lamps, meters, pickers  | [controls](references/controls.md)                                                                                   |
 | Sliders                                                        | [sliders](references/sliders.md)                                                                                     |
 | The Button Matrix's grid controls inside your page             | [spreadsheet controls](references/spreadsheet-controls.md), [spreadsheet styling](references/spreadsheet-styling.md) |

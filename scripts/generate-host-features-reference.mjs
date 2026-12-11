@@ -28,6 +28,7 @@ const titles = {
   "matrix.md": "the Matrix API",
   "native-controls.md": "native controls",
   "native-workbooks.md": "native workbooks",
+  "page-kit.md": "the page kit",
   "peers.md": "working with other modules",
   "prompts-and-alerts.md": "dialogs and alerts",
   "sliders.md": "sliders",
@@ -70,7 +71,8 @@ export function hostFeaturesReference() {
       const title = titles[item.reference];
       if (!title) throw new Error(`No title for reference ${item.reference}`);
       lines.push(
-        `- \`${item.id}\` (Hubble ${item.since}): ${item.summary} See [${title}](${item.reference}).`,
+        // A star in a summary is a star, not the start of emphasis.
+        `- \`${item.id}\` (Hubble ${item.since}): ${item.summary.replaceAll("*", "\\*")} See [${title}](${item.reference}).`,
       );
     }
   }

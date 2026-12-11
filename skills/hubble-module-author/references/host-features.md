@@ -93,6 +93,7 @@ The same list is in the SDK as `MODULE_HOST_FEATURE_CATALOG`.
 - `module-custom-pages-full-page-v1` (Hubble 2.0.18): layout: 'full-page' gives one custom section the whole app area. See [custom pages](custom-pages.md).
 - `module-frontend-settings-v1` (Hubble 2.3.1-beta.1): A custom page shows and saves its module's own settings with saveSettings. See [custom pages](custom-pages.md).
 - `module-frontend-restart-v1` (Hubble 2.3.1-beta.1): restart: 'keep-open' keeps a page open while its module restarts, with onRestart. See [custom pages](custom-pages.md).
+- `module-frontend-locked-v1` (Hubble 2.4.0-beta.14): A page stays open while Hubble is not taking changes and hears of it with onLock. See [custom pages](custom-pages.md).
 - `module-page-windows-v1` (Hubble 2.4.0-beta.1): windows: true says a page is built to be open in several windows, and lets it open named parts of itself. See [custom pages](custom-pages.md).
 - `module-page-icons-v1` (Hubble 2.1.1): pages[].icon: the module's own icon for its sidebar tab. See [pages Hubble draws](declared-pages.md).
 - `module-page-wide-icons-v1` (Hubble 2.2.3-beta.1): pages[].wideIcon: a wide logo beside the label in the expanded sidebar. See [pages Hubble draws](declared-pages.md).
@@ -100,12 +101,15 @@ The same list is in the SDK as `MODULE_HOST_FEATURE_CATALOG`.
 - `module-theme-v1` (Hubble 2.2.3-beta.9): Hubble's stylesheet for a module page: its colours, sizes and dropdowns by name. See [Hubble's look](theme.md).
 - `module-theme-design-v1` (Hubble 2.4.0-beta.14): More names in that stylesheet: pill buttons, lanes, state colours, cell states and spacing. See [Hubble's look](theme.md).
 - `module-buttons-v1` (Hubble 2.4.0-beta.14): That stylesheet draws a button by attribute: data-hubble-button is main, other, quiet or danger. See [the design of a module page](design.md).
+- `module-theme-motion-v1` (Hubble 2.4.0-beta.14): That stylesheet names how a control moves and Hubble's toast: --hubble-control-transition, --hubble-control-duration and the --hubble-toast-\* names. See [Hubble's look](theme.md).
+- `module-page-kit-v1` (Hubble 2.4.0-beta.14): The page kit: Hubble draws every general piece of a module page from marks and mounts, its look wins over the page's own CSS, and attachPage keeps focus through a redraw. See [the page kit](page-kit.md).
 
 ## Controls in a page
 
 - `module-sliders-v1` (Hubble 2.1.0): Hubble's slider, as a field option or mounted with mountSlider. See [sliders](sliders.md).
 - `module-controls-v1` (Hubble 2.1.0): Hubble's switch, segmented choice, stepper, timecode field, buttons, lamps, meters, XY pad, pickers, toast and confirm. See [controls](controls.md).
 - `module-controls-inline-v1` (Hubble 2.3.1-beta.1): layout: 'inline' puts a switch or segmented choice on one line in a toolbar. See [controls](controls.md).
+- `module-controls-disabled-reason-v1` (Hubble 2.4.0-beta.14): disabledReason says why a control or slider is disabled, as its tooltip and to a screen reader. See [controls](controls.md).
 - `module-color-picker-v2` (Hubble 2.2.0): The colour picker takes allowNone, named colours and suggestions. See [controls](controls.md).
 - `module-page-toast-undo-v1` (Hubble 2.4.0-beta.2): A toast offers Undo for five seconds and answers Command-Z while it shows. See [controls](controls.md).
 

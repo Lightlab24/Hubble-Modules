@@ -177,6 +177,23 @@ page.onRestart(() => void readEverythingAgain());
   that reloads is refused until the window has caught up, as before.
 - A page without `restart: 'keep-open'` is reloaded for every restart, as before.
 
+## While Hubble is not taking changes
+
+Hubble sometimes stops taking changes for a moment or longer: a confirmation is open, a file is
+being imported, the connection to Hubble is lost. A page that is open stays open, with its
+scroll, selection and focus, and Hubble writes "Read only: Hubble is not taking changes right
+now" over its lower edge once that has lasted long enough to read.
+
+- Every `call`, `saveSettings` and feedback-defaults change is refused with the error
+  `Hubble is not taking changes right now. Try again in a moment.` Reading state, the feedback
+  defaults and the window's own title and windows still work.
+- Show that error as it is. It is not a device failure, and a change the page drew before it
+  was sent has to be drawn back.
+- With `module-frontend-locked-v1` the page is told: `page.onLock((locked) => …)` is called
+  with `true` when the lock starts, at once if it is already there, and with `false` when it
+  ends. Draw the page read-only meanwhile, so nothing is pressed that will be refused. An
+  older Hubble never calls it, and the refusals above are then all a page hears.
+
 ## Open in several windows
 
 HubDash can show a module's page in a window of its own, beside the main window, and the
