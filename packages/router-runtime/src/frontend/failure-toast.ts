@@ -6,6 +6,11 @@ export function failureReason(error: unknown): string {
   return text.replace(/^(?:[A-Z][A-Za-z]*)?Error:\s*/u, "").trim();
 }
 
+/** The reason as a sentence, with one full stop however the device worded it. */
+export function sentence(text: string): string {
+  return /[.!?]$/u.test(text) ? text : `${text}.`;
+}
+
 /**
  * Shows a failure in Hubble's own toast. "What wasn't done: why" becomes the toast's title and
  * its detail line; a message with no colon is the title alone.

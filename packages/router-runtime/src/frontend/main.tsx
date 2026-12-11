@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { failureReason, showFailure } from "./failure-toast.js";
+import { failureReason, sentence, showFailure } from "./failure-toast.js";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { attachPage, mountSidePanel } from "@hubble/module-sdk/page-kit";
@@ -194,7 +194,7 @@ function RouterPage({
             .call("refresh")
             .catch((error) =>
               failed(
-                `Router names weren't refreshed: ${failureReason(error)}. Try Refresh router names again.`,
+                `Router names weren't refreshed: ${sentence(failureReason(error))} Try Refresh router names again.`,
               ),
             )
             .finally(() => setRefreshing(false));
