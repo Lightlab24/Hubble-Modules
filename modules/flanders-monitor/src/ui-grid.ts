@@ -29,19 +29,28 @@ export interface GridOptions {
 }
 
 const GUTTER = 34;
-const ROW_HEIGHT = 38;
+/**
+ * The height Hubble draws a sheet row at, which is also the shortest row a resize can make. Read from
+ * Hubble's published name, so a change in Hubble reaches this sheet: only a row the operator resized
+ * carries a height of its own.
+ */
+const sheetRowHeight = () => Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--hubble-sheet-row-height")) || 0;
 /** Hubble's own text editor for a cell: one input in its layer over the grid. */
 const EDITOR = ".hubble-spreadsheet-cell-editor";
 /** Edit cell opens Hubble's editor the way F2 does: the SDK has no call that opens it yet. */
 const openEditor = (table: HTMLElement) => table.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true }));
 /** The columns typed into: Monitor, IP address and Port. The others are a check, a choice or read only. */
 const TYPED = new Set(["name", "host", "port"]);
+/** The text size a new list starts at (model.ts), which shows the sheet at Hubble's own size. */
+const DEFAULT_TEXT_SIZE = 13;
 /**
  * The toolbar's text size, as a scale on the sheet's wrapper. A sheet Hubble draws keeps Hubble's
- * text size, so the size scales the whole sheet, and 13 (the default) is Hubble's own size.
+ * text size (--hubble-sheet-cell-text-size), so the size scales the whole sheet: at the default it is
+ * Hubble's sheet exactly, and each step up or down scales it by one part in 13. Relative on purpose,
+ * so the sheet follows when Hubble changes its text size.
  */
 function textScale(table: HTMLElement, size: number | undefined) {
-  const scale = (size ?? 13) / 13;
+  const scale = (size ?? DEFAULT_TEXT_SIZE) / DEFAULT_TEXT_SIZE;
   const wrapper = table.parentElement;
   if (wrapper?.classList.contains("sheet-scale") && wrapper.style.zoom !== String(scale)) wrapper.style.zoom = String(scale);
   return scale;
@@ -68,6 +77,7 @@ const whenInUseProvider = async (query: string, signal: AbortSignal) => {
  */
 export async function createMonitorGrid(options: GridOptions) {
   const { table, viewport, store } = options;
+  const rowHeight = sheetRowHeight();
   const tracks = table.querySelector("colgroup")!;
   const head = table.createTHead();
   const headerRow = head.insertRow();
@@ -262,8 +272,8 @@ export async function createMonitorGrid(options: GridOptions) {
         label: valueOf(row, "name"),
         axis: "row" as const,
         header: rows.get(row.id)!.cells[0] as HTMLElement,
-        size: view().rowHeights[row.id] ?? ROW_HEIGHT,
-        min: ROW_HEIGHT,
+        size: view().rowHeights[row.id] ?? rowHeight,
+        min: rowHeight,
         max: 200,
       })),
     ],
@@ -420,7 +430,10 @@ export async function createMonitorGrid(options: GridOptions) {
       ensureRow(row);
       const tr = rows.get(row.id)!;
       if (body.children[index] !== tr) body.insertBefore(tr, body.children[index] ?? null);
-      tr.style.height = `${view().rowHeights[row.id] ?? ROW_HEIGHT}px`;
+      // Only a row the operator resized has a height of its own; every other row is Hubble's height.
+      const resized = view().rowHeights[row.id];
+      const height = resized === undefined ? "" : `${resized}px`;
+      if (tr.style.height !== height) tr.style.height = height;
       const number = tr.cells[0]!;
       if (number.textContent !== String(index + 1)) number.textContent = String(index + 1);
       setAttribute(number, "aria-label", valueOf(row, "name"));
