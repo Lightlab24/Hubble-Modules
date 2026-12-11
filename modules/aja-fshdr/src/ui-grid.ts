@@ -1,7 +1,7 @@
 import {
   mountSpreadsheetControls, mountSpreadsheetColumnGroup, mountSpreadsheetColumnEditor, mountSpreadsheetColumnSearch, mountSpreadsheetSearch, spreadsheetColumnClearSupported, spreadsheetColumnSectionsSupported,
   createSpreadsheetContextMenu, mountSpreadsheetReorder, mountSpreadsheetResize, mountSpreadsheetViewport,
-  mountSpreadsheetLaneHeading, spreadsheetCellStatesSupported, spreadsheetLanesSupported, spreadsheetLaneCell, SPREADSHEET_LANE_ATTRIBUTES, type SpreadsheetLaneHeading,
+  mountSpreadsheetLaneHeading, spreadsheetLaneCell, SPREADSHEET_LANE_ATTRIBUTES, type SpreadsheetLaneHeading,
   type SpreadsheetAddress, type SpreadsheetCell, type SpreadsheetControls, type SpreadsheetColumn, type SpreadsheetColumnGroup,
   type SpreadsheetEdit, type SpreadsheetReorderItem, type SpreadsheetColumnGroupControls, type SpreadsheetColumnEditorItem,
 } from '@hubble/module-sdk/spreadsheet-controls';
@@ -67,8 +67,7 @@ export async function createGrid(options: GridOptions) {
   const identityRows = new Map<string, HTMLTableRowElement>(), settingRows = new Map<string, HTMLTableRowElement>();
   const sectionRows = new Map<string, { row: HTMLTableRowElement; filler: HTMLTableCellElement }>();
   const controlsToDispose: { dispose(): void; refresh?(): void }[] = [];
-  // Hubble draws lanes and cell states where it can. An older Hubble answers no, and the sheet keeps the look it had.
-  const lanesDrawn = await spreadsheetLanesSupported().catch(() => false), statesDrawn = await spreadsheetCellStatesSupported().catch(() => false);
+  // Hubble draws the lanes and each cell's state: the module requires both features (manifest.ts).
   // What lanes add to the table: a header over the columns that name each row, a footer row, a gap of bare sheet before the settings, and a heading over each unit's rows.
   const identityHead = document.createElement('th'), identitySlot = document.createElement('div'); identityHead.scope = 'colgroup'; identityHead.className = 'identity-column lane-head'; identityHead.append(identitySlot);
   const foot = table.createTFoot(), footRow = foot.insertRow(), footCorner = document.createElement('td'); footCorner.className = 'row-number'; foot.hidden = true;
@@ -94,7 +93,7 @@ export async function createGrid(options: GridOptions) {
   const view = (): View => showing() ? (lastView = store.shown.view) : lastView ?? store.shown.view;
   const flipped = () => kind === 'channels' && isFlipped(store.shown);
   /** Lanes are for channels in rows. With channels in columns the sheet keeps its sections down the side. */
-  const laned = () => lanesDrawn && !flipped();
+  const laned = () => !flipped();
   const position = <T extends SpreadsheetAddress>(address: T): T => flipped() ? { ...address, rowId: address.columnId, columnId: address.rowId } : address;
   const settingLabel = (id: string) => fieldById.get(id)?.label ?? meta.find(m => m.id === id)?.label;
   const orderedGroups = () => [...view().order, ...groups.map(g => g.id).filter(id => !view().order.includes(id))];
@@ -184,7 +183,7 @@ export async function createGrid(options: GridOptions) {
    */
   function stated(address: SpreadsheetAddress): SpreadsheetCell | null {
     const cell = cellValue(address), row = rowById.get(address.rowId);
-    if (!cell || !row || !statesDrawn) return cell;
+    if (!cell || !row) return cell;
     const id = address.columnId, invalid = store.invalid.get(addressKey(address));
     if (invalid) return { ...cell, invalid: invalid.message };
     if (id === 'row-label' || (id === 'row-unit' && row.kind === 'master')) return { ...cell, identifies: true };
@@ -323,8 +322,10 @@ export async function createGrid(options: GridOptions) {
   function refreshSteps(slider: SliderCell) {
     const state = sliderState(slider), range = sliderRange(slider.address), value = slider.drag ?? state.value;
     const [down, up] = slider.steps ?? [];
-    if (down) down.disabled = !range || !!state.disabled || value <= state.min;
-    if (up) up.disabled = !range || !!state.disabled || value >= state.max;
+    // A step button that is off says why, in place of what a press would do.
+    const off = !range || !!state.disabled, step = ' one step. Hold to keep going, Shift for ten steps.', set = (node: HTMLButtonElement, disabled: boolean, title: string) => { node.disabled = disabled; if (node.title !== title) node.title = title; };
+    if (down) set(down, off || value <= state.min, off ? 'This setting can’t be changed now' : value <= state.min ? 'At the lowest value' : 'Down' + step);
+    if (up) set(up, off || value >= state.max, off ? 'This setting can’t be changed now' : value >= state.max ? 'At the highest value' : 'Up' + step);
   }
   /** A press steps once. Held, it repeats after a moment, faster the longer it is held, until the pointer lets go. */
   function holdStep(slider: SliderCell, node: HTMLButtonElement, steps: number, pointerId: number) {
@@ -364,7 +365,10 @@ export async function createGrid(options: GridOptions) {
   function identityDescriptor(): SpreadsheetColumnGroup {
     const channels = rows.filter(row => row.kind === 'channel').length, units = store.shown.units.length;
     const count = kind === 'setup' ? plural(units, 'FS-HDR') : plural(channels, 'channel');
-    return { id: identityLaneId, label: kind === 'setup' ? 'FS-HDR' : 'Channel', ...(kind === 'setup' ? {} : { subLabel: count + ' on ' + plural(units, 'unit') }), columns: meta.map(m => ({ id: m.id, label: m.label })), expanded: true, collapsedColumnIds: meta.map(m => m.id), footer: { text: count } };
+    // Units that do not answer are counted in the lane's header, in words beside its dot.
+    const offline = store.shown.units.filter(unit => unitState(unit) === 'offline').length;
+    const status = offline ? { status: { tone: 'attention' as const, text: units === 1 ? 'Offline' : offline + ' of ' + units + ' offline' } } : {};
+    return { id: identityLaneId, label: kind === 'setup' ? 'FS-HDR' : 'Channel', ...(kind === 'setup' ? {} : { subLabel: count + ' on ' + plural(units, 'unit') }), ...status, columns: meta.map(m => ({ id: m.id, label: m.label })), expanded: true, collapsedColumnIds: meta.map(m => m.id), footer: { text: count } };
   }
   /** What this tab has changed that its units do not have yet, and how much of it waits for a unit to connect. */
   function waitingFooter(): { text: string; warning?: string } {
@@ -390,7 +394,7 @@ export async function createGrid(options: GridOptions) {
       const row = document.createElement('tr'), number = document.createElement('th'), cell = document.createElement('td'), slot = document.createElement('div');
       row.className = 'unit-heading-row'; number.className = 'row-number'; cell.className = 'unit-heading'; cell.setAttribute(LANE.heading, ''); cell.append(slot); row.append(number, cell);
       const heading: UnitHeading = made = { row, cell, unit }; unitHeadings.set(unit.id, heading);
-      void mountSpreadsheetLaneHeading({ root: slot, getHeading: () => unitHeading(heading.unit), onError: error => options.onError(error.message) }).then(mounted => { if (heading.gone) mounted.dispose(); else heading.controls = mounted; }, () => { /* An older Hubble has no headings; the grid is not drawn as lanes there. */ });
+      void mountSpreadsheetLaneHeading({ root: slot, getHeading: () => unitHeading(heading.unit), onError: error => options.onError(error.message) }).then(mounted => { if (heading.gone) mounted.dispose(); else heading.controls = mounted; }, error => options.onError(error instanceof Error ? error.message : String(error)));
     }
     made.unit = unit; made.cell.colSpan = span; made.controls?.refresh();
     return made.row;
@@ -511,7 +515,7 @@ export async function createGrid(options: GridOptions) {
     root: table, viewport, extendedEditing: true, workbookEditing: true,
     getRows: () => flipped() ? columnsNow().map(c => c.id) : shownRows().map(r => r.id),
     getColumns: () => flipped() ? channelColumns() : columnsNow(),
-    ...(statesDrawn ? { cellStates: true } : {}),
+    cellStates: true,
     getCell: address => showing() ? stated(position(address)) : null, onEdit: batch => submit(batch.edits.map(position)),
     onSelection(address) { active = address && position(address); options.onSelect(active); if (flipped()) controls.refresh(); },
     onHistory(direction) { if (active && store.invalid.has(addressKey(active))) { store.discard(active.rowId, active.columnId); return; } store.history(direction === 'redo'); },
@@ -521,13 +525,13 @@ export async function createGrid(options: GridOptions) {
   for (const group of groups) {
     const header = await mountSpreadsheetColumnGroup({
       root: groupHeaders.get(group.id)!.firstElementChild as HTMLElement,
-      ...(lanesDrawn ? { footer: footOf(group.id).slot } : {}),
+      footer: footOf(group.id).slot,
       getGroup: () => groupDescriptor(group.id),
       onChange(next) { const v = clone(view()); v.expanded[group.id] = next.expanded; v.collapsed[group.id] = [...next.collapsedColumnIds]; v.fields[group.id] = next.columns.map(c => c.id); layout(v); },
       onError: error => options.onError(error.message),
     }); groupControls.set(group.id, header); controlsToDispose.push(header);
   }
-  if (lanesDrawn) {
+  {
     const header = await mountSpreadsheetColumnGroup({ root: identitySlot, footer: footOf(identityLaneId).slot, getGroup: identityDescriptor, onChange() { /* Nothing in this lane collapses. */ }, onError: error => options.onError(error.message) });
     groupControls.set(identityLaneId, header); controlsToDispose.push(header);
   }

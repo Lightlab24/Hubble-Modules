@@ -22,7 +22,7 @@ const staged = async (row, column) => { const { document } = await state(), [uni
 async function type(row, column, value) { await cell(row, column).scrollIntoViewIfNeeded(); const number = cell(row, column).locator('.hubble-slider-value'); await ((await number.count()) ? number : cell(row, column)).dblclick(); const input = cell(row, column).locator('input.cell-input'); await expect(input).toBeVisible(); await input.fill(value); await input.press('Enter'); }
 async function choose(row, column, label) { await cell(row, column).scrollIntoViewIfNeeded(); await cell(row, column).click(); await page.keyboard.press('Enter'); await f.getByRole('option', { name: label, exact: true }).click(); }
 async function show(label) { await f.locator('.toolbar [data-for]:not([hidden]) button[aria-label="Choose visible columns"]').click(); const search = f.getByRole('searchbox', { name: 'Search columns' }); await search.fill(label); await f.getByRole('menuitemcheckbox', { name: label, exact: true }).click(); await search.press('Escape'); }
-const sendAll = async () => { await expect(f.locator('#send-all-bar')).toBeEnabled(); await f.locator('#send-all-bar').click(); await expect(f.locator('#pending-status')).toHaveText('No changes pending', { timeout: 15000 }); };
+const sendAll = async () => { await expect(f.locator('#send-all-bar')).toBeEnabled(); await f.locator('#send-all-bar').click(); await expect(f.locator('#pending-status')).toHaveText('Nothing waiting to send', { timeout: 15000 }); };
 const number = (row, column) => cell(row, column).locator('.hubble-slider-value');
 const reading = async (row, column) => Number((await number(row, column).textContent()).replace(/\s*%$/, ''));
 /** Clicks a cell's edge, outside its slider, so it becomes the active cell. A slider only moves once its cell is active. */
@@ -37,7 +37,7 @@ async function drag(row, column, from, to) {
 }
 const shot = async name => { if (shots) await page.screenshot({ path: shots + '/' + name + '.png' }); };
 try {
-  await expect(f.locator('#fleet-status')).toHaveText('3 units / 3 live', { timeout: 15000 });
+  await expect(f.locator('#fleet-status')).toHaveText('3 units · 3 live', { timeout: 15000 });
   await tab(/Setup/).click();
   await expect(cell(unit(0), 'connection-status')).toHaveText('Live');
   await expect(cell(unit(2), 'unit-mode')).toHaveText('4K/UHD 1 Ch');
@@ -74,7 +74,7 @@ try {
   await expect.poll(async () => (await state()).held).toBe(true);
   await post('/fixture/release', { reject: true });
   await expect(cell(unit(0), 'ChannelName4')).toHaveAttribute('aria-invalid', 'true');
-  await expect(f.locator('#error')).toBeVisible();
+  await expect(f.locator('.hubble-toast[data-kind=failure]')).toBeVisible();
   assert.equal(await staged(unit(0), 'ChannelName4'), '');
   assert.equal(await staged(unit(0), 'ChannelName2'), 'CAM 14');
   await cell(unit(0), 'ChannelName4').click(); await page.keyboard.press('ControlOrMeta+z');
@@ -109,19 +109,19 @@ try {
   await expect(f.locator('.pending-camera strong')).toHaveText('Truck A · CAM 13');
   await expect(f.locator('.pending-item .change')).toHaveText('Dynamic LUT → BBC HLG LUT');
   await shot('sheet-pending');
-  await f.locator('.pending-item button', { hasText: 'Cancel' }).click();
+  await f.locator('.pending-item button', { hasText: 'Discard' }).click();
   await expect(cell(unit(0) + '#1', 'Vid#ColorHDRTransform')).toHaveText('Dynamic LUT');
   assert.equal(await sim(0, 'eParamID_Vid1ColorHDRTransform'), '3');
   await f.locator('#pending-close').click();
   check('a dropdown change is listed in Pending sends by FS-HDR name and input label, and Cancel takes it back');
 
   // Auto send: the committed edit goes by itself.
-  await f.locator('#send-auto').click();
+  await f.locator('#send-mode [role=radio]', { hasText: 'Auto send' }).click();
   await choose(unit(0) + '#2', 'Vid#ColorHDRTransform', 'BBC HLG LUT');
   await expect.poll(() => sim(0, 'eParamID_Vid2ColorHDRTransform'), { timeout: 10000 }).toBe('1');
   await expect(cell(unit(0) + '#2', 'Vid#ColorHDRTransform')).toHaveAttribute('data-pending', 'false');
   await expect(cell(unit(0) + '#2', 'Vid#ColorHDRTransform')).toHaveText('BBC HLG LUT');
-  await f.locator('#send-manual').click();
+  await f.locator('#send-mode [role=radio]', { hasText: 'Manual' }).click();
   check('with Auto send on, a committed edit reaches the unit without pressing Send');
 
   // A change made at the unit shows on the sheet.
@@ -194,12 +194,12 @@ try {
   assert.equal(String(await sim(0, 'eParamID_Vid1CustomHPosition')), '-125');
   check('double-clicking the number types an exact value, and it is sent');
   // With Auto send on, the value goes when the slider is let go.
-  await f.locator('#send-auto').click();
+  await f.locator('#send-mode [role=radio]', { hasText: 'Auto send' }).click();
   await drag(ch1, 'Vid#CustomSize', 0.4, 0.6);
   const sent = await reading(ch1, 'Vid#CustomSize');
   await expect.poll(async () => String(await sim(0, 'eParamID_Vid1CustomSize')), { timeout: 10000 }).toBe(String(Math.round(sent * 10)));
   await expect(cell(ch1, 'Vid#CustomSize')).toHaveAttribute('data-pending', 'false');
-  await f.locator('#send-manual').click();
+  await f.locator('#send-mode [role=radio]', { hasText: 'Manual' }).click();
   check('with Auto send on, letting go of the slider sends its value');
   // A change at the unit moves the slider.
   await simSet(0, 'eParamID_Vid1CustomHPosition', '250');
@@ -228,17 +228,17 @@ try {
   await f.locator('#master-all').click();
   await expect(f.locator('#master-summary')).toHaveText('Editing 9 of 9 channels');
   await expect(cell('master', 'Vid#ColorHDRTransform')).toHaveText('Mixed');
-  await f.locator('#send-auto').click();
+  await f.locator('#send-mode [role=radio]', { hasText: 'Auto send' }).click();
   await choose('master', 'Vid#ColorHDRTransform', 'BBC HLG LUT');
   await expect.poll(async () => (await Promise.all([[0, 1], [0, 2], [0, 3], [0, 4], [1, 1], [1, 2], [1, 3], [1, 4], [2, 0]].map(([index, channel]) => sim(index, 'eParamID_Vid' + channel + 'ColorHDRTransform')))).join(''), { timeout: 15000 }).toBe('111111111');
   await expect(cell('master', 'Vid#ColorHDRTransform')).toHaveText('BBC HLG LUT');
-  await f.locator('#send-manual').click();
+  await f.locator('#send-mode [role=radio]', { hasText: 'Manual' }).click();
   await f.locator('#master-none').click();
   check('Select all shows Mixed where channels differ, and with Auto send on one Master edit reaches all nine channels');
 
   // Channels in columns, a new sheet, and a unit that isn't there.
   await tab(/HDR/).click();
-  await f.locator('#view-columns').click();
+  await f.locator('#sheet-layout [role=radio]', { hasText: 'In columns' }).click();
   await expect(f.locator('#grid-channels')).toHaveAttribute('data-orientation', 'columns');
   await expect(cell('Vid#ColorHDRTransform', unit(0) + '#1')).toHaveText('BBC HLG LUT');
   // With channels in columns, the slider is in the same cell, turned with it. Channel 1 is first, so the sheet goes back to its left edge, clear of the frozen setting names.
@@ -248,10 +248,10 @@ try {
   assert.ok(across > 0, 'the drag moved H Pos right: ' + across);
   assert.equal(await staged(unit(0) + '#1', 'Vid#CustomHPosition'), across.toFixed(1));
   await shot('sheet-columns');
-  await f.locator('#pending-toggle').click(); await f.locator('.pending-item button', { hasText: 'Cancel' }).click(); await f.locator('#pending-close').click();
+  await f.locator('#pending-toggle').click(); await f.locator('.pending-item button', { hasText: 'Discard' }).click(); await f.locator('#pending-close').click();
   await expect(number('Vid#CustomHPosition', unit(0) + '#1')).toHaveText('25.0 %');
   check('with channels in columns the slider drags and stages the same way');
-  await f.locator('#view-rows').click();
+  await f.locator('#sheet-layout [role=radio]', { hasText: 'In rows' }).click();
   await f.getByRole('button', { name: 'Add sheet' }).click();
   const dialog = f.getByRole('dialog', { name: 'New sheet' });
   await dialog.getByRole('textbox', { name: 'Sheet name' }).fill('Framing');
@@ -329,7 +329,7 @@ try {
   const simulated = (await state()).document.units[4].id;
   await cell(simulated, 'unit-simulated').locator('[role=checkbox]').click();
   await expect(cell(simulated, 'connection-status')).toHaveText('Simulated', { timeout: 10000 });
-  await expect(f.locator('#fleet-status')).toHaveText('5 units / 4 live · 1 simulated');
+  await expect(f.locator('#fleet-status')).toHaveText('5 units · 4 live · 1 simulated');
   await shot('setup-simulated');
   await tab(/HDR/).click();
   await expect(cell(simulated + '#2', 'row-signal')).toHaveText('Simulated');

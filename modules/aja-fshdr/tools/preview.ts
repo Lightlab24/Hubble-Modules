@@ -76,6 +76,8 @@ const server = http.createServer(async (request, response) => {
     if (url.pathname === '/api/module-controls/spreadsheet-v1.js') file = path.join(assets, 'module-spreadsheet-v1.js');
     if (url.pathname === '/api/module-controls/workbook-tools-v1.js') file = path.join(assets, 'module-workbook-tools-v1.js');
     if (url.pathname === '/api/module-controls/slider-v1.js') file = path.join(assets, 'module-slider-v1.js');
+    // Hubble's switch, segmented choice, confirm and toast.
+    if (url.pathname === '/api/module-controls/controls-v1.js') file = path.join(assets, 'module-controls-v1.js');
     // Hubble's look, as Hubble serves it to every module page.
     if (url.pathname === '/api/module-controls/theme-v1.css') file = path.join(assets, 'module-theme-v1.css');
     if (!file) { response.writeHead(404); response.end('Not found'); return; }
