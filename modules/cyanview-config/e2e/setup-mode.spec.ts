@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator } from '@playwright/test';
-import { press } from './guide-controls.js';
+import { prepModeSwitch, setPrepMode } from './guide-controls.js';
 
 // Setup mode (Nov 21, 2026): while it is on, an RCP added to the list loses its LAN addresses, its WAN settings and
 // its cameras, over its base address. RCPs already in the list are cleared from a review. It is never saved.
@@ -8,7 +8,6 @@ const sheet = (f: FrameLocator) => f.locator('[data-role="device-sheet"]');
 const row = (f: FrameLocator, id: string) => sheet(f).locator('tr[data-device-row="' + id + '"]');
 const column = (f: FrameLocator, id: string, name: string) => row(f, id).locator('[data-device-column="' + name + '"]');
 const band = (f: FrameLocator) => f.locator('[data-role="setup-band"]');
-const modeButton = (f: FrameLocator, mode: 'on' | 'off') => f.locator('[data-action="setup-mode"][data-mode="' + mode + '"]');
 const RIO = 'CY-RIO-1-10', MASTER = 'CY-RCP-1-20', DOWNSTREAM = 'CY-RCP-1-30', TRUCK = 'CY-RCP-1-40', CART = 'CY-RCP-1-50';
 type Device = { config: { Camera: Record<string, Record<string, any>>; IP: Record<string, Record<string, any>> }; actions: Record<string, any>[] };
 const fleet = async (request: APIRequestContext) => (await (await request.get('/__inspect')).json()).fleet as Device[];
@@ -42,10 +41,10 @@ test('a WAN inside 10.192 is never taken for the base address, and is marked', a
 
 test('Setup mode starts off, clears RCPs already here from a review, and is never saved', async ({ page, request }) => {
   const f = await open(page, request);
-  await expect(modeButton(f, 'off')).toHaveAttribute('aria-pressed', 'true');
+  await expect(prepModeSwitch(f)).toHaveAttribute('aria-checked', 'false');
   await expect(band(f)).toBeHidden();
-  await press(modeButton(f, 'on'));
-  await expect(modeButton(f, 'on')).toHaveAttribute('aria-pressed', 'true');
+  await setPrepMode(f, true);
+  await expect(prepModeSwitch(f)).toHaveAttribute('aria-checked', 'true');
   await expect(band(f)).toBeVisible();
   await expect(band(f)).toContainText('Every RCP and Gateway you add is cleared as soon as Hubble reaches it');
   await expect(band(f)).toContainText('Your own cameras stay in Camera Configuration.');
@@ -78,7 +77,7 @@ test('Setup mode starts off, clears RCPs already here from a review, and is neve
   await expect(column(f, MASTER, 'wan')).toHaveText('Static');
   // Jib (camera 7) waits on Master RCP to be sent again, so the Cameras column still names it (0.5.3 + 0.5.4).
   await expect(column(f, MASTER, 'cameras').locator('[data-camera-pick]')).toHaveText('7 · Jib');
-  await expect(f.locator('[data-role="toast"]')).toContainText('Master RCP cleared for setup · 1 camera deleted · Camera 7 waits under Not sent');
+  await expect(f.locator('[data-hubble-toast]').last()).toContainText('Master RCP cleared for setup · 1 camera deleted · Camera 7 waits under Not sent');
   const jib = (await (await request.post('/__rpc', { data: { commandId: 'read-plan', value: null } })).json()).result.plan.cameras.find((camera: { name: string }) => camera.name === 'Jib');
   expect(jib).toMatchObject({ device: MASTER, number: '7', isNew: true, pending: true });
   expect(jib.elementKey ?? null).toBeNull();
@@ -89,7 +88,7 @@ test('Setup mode starts off, clears RCPs already here from a review, and is neve
   await page.reload();
   const again = ui(page);
   await expect(again.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
-  await expect(modeButton(again, 'off')).toHaveAttribute('aria-pressed', 'true');
+  await expect(prepModeSwitch(again)).toHaveAttribute('aria-checked', 'false');
   await expect(band(again)).toBeHidden();
   const saved = JSON.stringify((await (await request.post('/__rpc', { data: { commandId: 'read-plan', value: null } })).json()).result);
   expect(saved).toContain('CY-RCP-1-20');
@@ -101,7 +100,7 @@ test('an RCP added while Setup mode is on is cleared over its base address, and 
   const f = await open(page, request);
   // Both leave the list, which deletes nothing on them, and come back by the address Hubble first reached them by.
   for (const id of [TRUCK, RIO]) { await row(f, id).locator('[data-action="remove-device"]').click(); await expect(row(f, id)).toHaveCount(0); }
-  await press(modeButton(f, 'on'));
+  await setPrepMode(f, true);
   const add = sheet(f).locator('[data-device-add]');
   await add.fill('10.20.101.203');
   await add.press('Enter');
@@ -123,7 +122,7 @@ test('an RCP added while Setup mode is on is cleared over its base address, and 
 test('with nothing ticked, an RCP added in Setup mode is left as it is', async ({ page, request }) => {
   const f = await open(page, request);
   await row(f, CART).locator('[data-action="remove-device"]').click();
-  await press(modeButton(f, 'on'));
+  await setPrepMode(f, true);
   for (const choice of ['lans', 'wan', 'cameras']) await band(f).locator('[data-setup-choice="' + choice + '"]').uncheck();
   await expect(band(f)).toContainText('Nothing is ticked');
   await expect(f.locator('[data-action="review-setup-clear"]')).toBeDisabled();
@@ -140,7 +139,7 @@ test('an RCP whose base address doesn’t answer is not cleared, and says why', 
   await row(f, CART).locator('[data-action="remove-device"]').click();
   // Its own address isn't on it, so the clear can only go through its LAN address, which it would delete.
   await request.post('/__simulate', { data: { editIp: { device: 4, rows: { protected: { IP: '10.192.9.9', Interface: 'LAN1', Type: 'Local', mask: '16', ReadOnly: true, NoDelete: true } } } } });
-  await press(modeButton(f, 'on'));
+  await setPrepMode(f, true);
   const add = sheet(f).locator('[data-device-add]');
   await add.fill('10.20.101.204');
   await add.press('Enter');
@@ -182,7 +181,7 @@ test('a Gateway already here is cleared from the review, and your cameras on it 
   await page.reload();
   await expect(column(f, GATEWAY, 'cameras')).toContainText('3');
 
-  await press(modeButton(f, 'on'));
+  await setPrepMode(f, true);
   await f.locator('[data-action="review-setup-clear"]').click();
   const dialog = f.locator('.hc-setup-review');
   await expect(dialog.locator('h3')).toHaveText('Clear the RCPs and Gateways already here?');
@@ -194,7 +193,7 @@ test('a Gateway already here is cleared from the review, and your cameras on it 
   await dialog.locator('[data-action="confirm-setup-clear"]').click();
 
   await expect(column(f, GATEWAY, 'sync')).toHaveText('Cleared', { timeout: 15000 });
-  await expect(f.locator('[data-role="toast"]')).toContainText('Gateway 1 cleared for setup · 2 cameras deleted · Cameras 1 and 5 wait under Not sent');
+  await expect(f.locator('[data-hubble-toast]').last()).toContainText('Gateway 1 cleared for setup · 2 cameras deleted · Cameras 1 and 5 wait under Not sent');
   const box = (await fleet(request))[0]!;
   expect(Object.keys(box.config.Camera)).toEqual([]);
   expect(addresses(box).filter(Boolean)).toEqual(['10.192.1.10']);
@@ -210,7 +209,7 @@ test('a Gateway added while Prep mode is on is cleared over its base address', a
   const f = await openGateway(page, request);
   await row(f, GATEWAY).locator('[data-action="remove-device"]').click();
   await expect(row(f, GATEWAY)).toHaveCount(0);
-  await press(modeButton(f, 'on'));
+  await setPrepMode(f, true);
   const add = sheet(f).locator('[data-device-add]');
   await add.fill('10.20.101.200');
   await add.press('Enter');

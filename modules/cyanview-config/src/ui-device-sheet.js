@@ -87,8 +87,8 @@
   // Setup mode says how its clear is going here instead.
   function deviceSyncMarkup(d) {
     const text = deviceSyncText(d);
-    if (text === 'Not sent') return '<span class="hc-status hc-pending-text">Not sent</span>';
-    if (text === 'Waiting') return '<span class="hc-status hc-pending-text" data-hubble-tip="' + esc('Not sent. Waiting for ' + d.name) + '">Waiting</span>';
+    if (text === 'Not sent') return '<span class="hc-status" data-hubble-tag data-tone="attention">Not sent</span>';
+    if (text === 'Waiting') return '<span class="hc-status" data-hubble-tag data-tone="attention" data-hubble-tip="' + esc('Not sent. Waiting for ' + d.name) + '">Waiting</span>';
     return resultMark(text);
   }
   const deviceCameraCount = d => cameras.filter(camera => camera.device === d.id).length;
@@ -116,7 +116,7 @@
   function deviceSheetColumns() {
     // As lanes, the folded WAN column is wide enough for its header's name beside the count of what it hides. Where
     // Hubble draws the Not sent tag, an address column has room for the address beside it.
-    const widthOf = (id, width) => deviceLanesDrawn && id === 'wan' ? 176 : deviceStatesDrawn && (lanIndex(id) >= 0 || id === 'wanIp') ? Math.max(width, 200) : width;
+    const widthOf = (id, width) => id === 'wan' ? 176 : lanIndex(id) >= 0 || id === 'wanIp' ? Math.max(width, 200) : width;
     const group = name => (deviceGroups[name][deviceSheet[name + 'Open'] ? 'open' : 'closed']).map(([id, label, width]) => ({ id, label, width: widthOf(id, width), group: name }));
     const plain = list => list.map(([id, label, width]) => ({ id, label, width }));
     return [...plain([['row', '#', 44], ['name', 'Name', 170], ['remove', '', 40], ['type', 'Type', 82], ['serial', 'Serial', 172], ['status', 'Status', 104], ['base', 'Base IP', 130]]),
@@ -139,20 +139,9 @@
       return '<button type="button" class="hc-sort-heading" data-hubble-sort="' + (active ? deviceSheet.sort.direction === 'asc' ? 'ascending' : 'descending' : 'none') + '" data-hubble-key="sort-devices:' + column.id + '" data-device-sort="' + column.id + '">' + esc(column.label) + '</button>';
     };
     // As lanes, each group's header is Hubble's, and every column's name sits in the row under it.
-    if (deviceLanesDrawn) return '<colgroup>' + columns.map(column => '<col style="width:' + column.width + 'px">').join('') + '</colgroup><thead><tr class="cv-lane-heads">' +
+    return '<colgroup>' + columns.map(column => '<col style="width:' + column.width + 'px">').join('') + '</colgroup><thead><tr class="cv-lane-heads">' +
       deviceLanes(columns).map(lane => '<th scope="colgroup" class="cv-lane-head" data-device-group-header="' + lane.id + '" colspan="' + lane.columns.length + '">' + deviceLaneSlot('header:' + lane.id) + '</th>').join('') +
       '</tr><tr class="cv-lane-names">' + columns.map(column => '<th scope="col" data-device-header="' + column.id + '">' + sortHead(column) + '</th>').join('') + '</tr></thead>';
-    const top = [], fields = [];
-    for (const [index, column] of columns.entries()) {
-      // Each heading names its column, as the camera sheets' do, so the setup tour finds it whatever it says.
-      if (!column.group) { top.push('<th scope="col" rowspan="2" data-device-header="' + column.id + '">' + sortHead(column) + '</th>'); continue; }
-      if (columns[index - 1]?.group !== column.group) {
-        const open = deviceSheet[column.group + 'Open'], label = deviceGroups[column.group].label;
-        top.push('<th scope="colgroup" class="hc-device-group-head" data-device-group-header="' + column.group + '" colspan="' + columns.filter(item => item.group === column.group).length + '"><button type="button" class="hc-device-group" data-action="toggle-device-group" data-group="' + column.group + '" aria-expanded="' + open + '" aria-label="' + (open ? 'Collapse ' : 'Expand ') + label + '"><span class="hc-device-group-box" aria-hidden="true">' + (open ? '−' : '+') + '</span>' + label + '</button></th>');
-      }
-      fields.push('<th scope="col" data-device-header="' + column.id + '">' + sortHead(column) + '</th>');
-    }
-    return '<colgroup>' + columns.map(column => '<col style="width:' + column.width + 'px">').join('') + '</colgroup><thead><tr>' + top.join('') + '</tr><tr>' + fields.join('') + '</tr></thead>';
   }
   function deviceCell(d, column) {
     const net = deviceNetwork(d), id = esc(d.id), busy = deviceBusy(d.id);
@@ -161,10 +150,9 @@
     // Every cell but the remove button's is a cell of Hubble's grid, which selects, fills, pastes and undoes (ui-device-grid.js).
     const gridCell = column.id === 'remove' ? '' : ' data-hubble-row="' + id + '" data-hubble-column="' + esc(column.id) + '"';
     const cell = (content, changed = false, extra = '') => '<td data-device-column="' + column.id + '"' + gridCell + (changed || held(column.id) !== undefined ? ' class="hc-changed"' : '') + extra + '>' + content + '</td>';
-    // Where Hubble draws the cells' states (ui-device-grid.js) the cell holds the value alone: Hubble adds the Not sent
-    // tag, the read-only colour and the status dot. Elsewhere the page draws its own, as it did.
-    const waiting = rows => { const count = rows.filter(row => row?.pending).length; return count && !deviceStatesDrawn ? '<span class="hc-device-waiting">+' + count + ' not sent</span>' : ''; };
-    const quiet = text => deviceStatesDrawn ? esc(text) : '<span class="hc-muted">' + esc(text) + '</span>';
+    // Hubble draws the cells' states (ui-device-grid.js), so a cell holds the value alone: Hubble adds the Not sent
+    // tag, the read-only colour and the status dot.
+    const quiet = text => esc(text);
     // Folded away, the one LAN column says how many more addresses the device has, and opens the rest.
     const more = rows => {
       if (!rows.length) return '';
@@ -189,11 +177,11 @@
       // The project's Master RCP says so on its row. The mark is not part of the name and never takes a click.
       case 'name': return cell('<input class="hc-cell-input hc-device-name" data-device-cell="' + id + ':name" value="' + esc(d.name) + '" aria-label="Device name for ' + esc(d.serial) + '" maxlength="160">' + (isMasterController(d.id) ? '<span class="hc-master-mark" data-master-mark>Master</span>' : ''));
       case 'type': return cell(quiet(d.kind));
-      case 'serial': return cell('<span class="hc-mono' + (deviceStatesDrawn ? '' : ' hc-muted') + '">' + esc(d.serial) + '</span>');
+      case 'serial': return cell('<span class="hc-mono">' + esc(d.serial) + '</span>');
       case 'status': return cell(deviceStatusMarkup(d), false, ' data-device-status="' + id + '"');
       case 'base': return cell(pageLink(d.base, d.name));
       // Folded away, the WAN shows what it will be once sent.
-      case 'wan': return cell(net.wan ? (net.wan.dhcp ? esc('DHCP') : !net.wan.planned ? quiet('Static') : plainAddress(net.wan.planned).startsWith('10.192.') ? '<span class="hc-mono hc-setup-inside" data-hubble-tip="This WAN is inside 10.192, the factory network the base addresses use">' + esc(net.wan.planned) + '</span>' : esc(net.wan.planned)) + waiting([net.wan]) : quiet('—'), !!net.wan?.pending);
+      case 'wan': return cell(net.wan ? (net.wan.dhcp ? esc('DHCP') : !net.wan.planned ? quiet('Static') : plainAddress(net.wan.planned).startsWith('10.192.') ? '<span class="hc-mono hc-setup-inside" data-hubble-tip="This WAN is inside 10.192, the factory network the base addresses use">' + esc(net.wan.planned) + '</span>' : esc(net.wan.planned)) : quiet('—'), !!net.wan?.pending);
       case 'wanMode': return cell(net.wan ? '<select class="hc-cell-input" data-device-cell="' + id + ':wanMode" aria-label="' + esc('WAN mode for ' + d.name) + '"' + (busy ? ' disabled' : '') + '>' + options(['DHCP', 'Static'], held('wanMode') ?? (net.wan.dhcp ? 'DHCP' : 'Static')) + '</select>' : quiet('—'), !!net.wan?.dirty.has('dhcp'));
       case 'wanIp': return cell(net.wan ? input('wanIp', net.wan.dhcp ? '' : net.wan.planned, 'WAN IP', busy || net.wan.dhcp) + pageOpener(net.wan, d.name) : '', !!net.wan && !net.wan.dhcp && net.wan.dirty.has('planned'));
       case 'gateway': case 'dns1': case 'dns2': return cell(net.wan ? input(column.id, net.wan[column.id], column.label, busy || net.wan.dhcp) : '', !!net.wan?.dirty.has(column.id));
@@ -206,8 +194,8 @@
     }
   }
   // The Status cell: the page's dot and word, or the word alone where Hubble draws the dot before it.
-  const deviceStatusMarkup = d => deviceStatesDrawn ? esc(connectionText(d.online)) : status(d.online);
-  const deviceConnectedMarkup = d => deviceStatesDrawn ? esc(deviceConnectedOn(d)) : '<span class="hc-muted">' + esc(deviceConnectedOn(d)) + '</span>';
+  const deviceStatusMarkup = d => esc(connectionText(d.online));
+  const deviceConnectedMarkup = d => esc(deviceConnectedOn(d));
   // Clearing a controller's cameras starts from its own row, after a confirmation.
   function deviceCamerasMarkup(d) {
     const count = deviceCameraCount(d);
@@ -252,9 +240,7 @@
       const waiting = blanks.filter(blank => blank.kind === kind).sort((a, b) => a.number - b.number).map(blank => ({ blank, number: blank.number }));
       const members = byNumber ? [...real, ...waiting].sort((a, b) => (down ? b.number - a.number : a.number - b.number)) : [...real, ...waiting];
       // As lanes, the line over each kind's rows is a heading Hubble draws, with the way to Defaults after it.
-      return (deviceLanesDrawn ? '<tr class="hc-device-section" data-device-section="' + esc(kind) + '" data-device-section-count="' + members.length + '"><td colspan="' + columns.length + '" data-hubble-lane-heading><div class="cv-lane-heading-line">' + deviceLaneSlot('heading:' + kind) + '<button type="button" class="hc-ip-link hc-device-section-link" data-hubble-button="quiet" data-action="open-defaults">Defaults</button></div></td></tr>'
-        : '<tr class="hc-device-section" data-device-section="' + esc(kind) + '"><td colspan="' + columns.length + '"><span class="hc-device-section-name">' + esc(kindPlural[kind] ?? kind) + '</span><span class="hc-device-section-count">' + members.length + '</span>' +
-        '<span class="hc-device-section-note">' + esc(deviceSectionNote(kind)) + '</span><button type="button" class="hc-ip-link hc-device-section-link" data-hubble-button="quiet" data-action="open-defaults">Defaults</button></td></tr>') +
+      return '<tr class="hc-device-section" data-device-section="' + esc(kind) + '" data-device-section-count="' + members.length + '"><td colspan="' + columns.length + '" data-hubble-lane-heading><div class="cv-lane-heading-line">' + deviceLaneSlot('heading:' + kind) + '<button type="button" class="hc-ip-link hc-device-section-link" data-hubble-button="quiet" data-action="open-defaults">Defaults</button></div></td></tr>' +
         members.map(({ d, blank }) => blank ? blankDeviceRow(blank, columns) : '<tr data-device-row="' + esc(d.id) + '"' + (d.id === selectedDeviceId ? ' class="hc-device-selected"' : '') + '>' + columns.map(column => deviceCell(d, column)).join('') + '</tr>').join('');
     }).join('');
     const span = columns.length - 7;
@@ -265,8 +251,8 @@
     const foundRows = saved.map(row => savedSearchRowMarkup(row, span)).join('') + found.filter(candidate => !savedSerials.has(savedKey(candidate.serial))).map(candidate => '<tr class="hc-device-found" data-device-found="' + esc(candidate.id) + '"><td><span class="hc-muted">+</span></td><td>' + esc(candidate.name || candidate.serial) + '</td><td></td><td><span class="hc-muted">' + esc(candidate.kind || '') + '</span></td><td><span class="hc-mono hc-muted">' + esc(candidate.serial) + '</span></td><td><span class="hc-found-tag">Found</span></td><td>' + pageLink(candidate.base || candidate.address, candidate.name || candidate.serial) + '</td><td colspan="' + span + '" data-device-keep="found"><button type="button" class="hc-primary hc-add-found" data-hubble-button="other" data-action="add-found-device" data-id="' + esc(candidate.id) + '" aria-label="Add ' + esc(candidate.name || candidate.serial) + '"' + (deviceAddBusy ? ' disabled' : '') + '>' + icon('plus') + 'Add</button>' + blankUseAs(candidate) + '</td></tr>').join('');
     const addRow = '<tr class="hc-device-add"><td><span class="hc-muted">+</span></td><td colspan="5" data-device-keep="add"><span class="hc-muted">New device</span>' + blankAddControl() + '</td><td><input class="hc-cell-input hc-mono" data-device-add placeholder="Type an IP" aria-label="IP address of a device to add" spellcheck="false" autocomplete="off"' + (deviceAddBusy ? ' disabled' : '') + '></td><td colspan="' + span + '"><span class="hc-muted" data-role="device-add-note">' + esc(deviceAddNote || 'Type or paste an IP and press Enter. Hubble finds the device and fills in the row. ' + 'Not here yet adds one to set up ahead.') + '</span></td></tr>';
     // As lanes, what was found on the network has a heading of its own, and a strip under the table counts what it holds.
-    const foundHead = deviceLanesDrawn && foundRows ? '<tr class="hc-device-section" data-device-section="found"><td colspan="' + columns.length + '" data-hubble-lane-heading><div class="cv-lane-heading-line">' + deviceLaneSlot('heading:found') + '</div></td></tr>' : '';
-    const foot = deviceLanesDrawn ? '<tfoot><tr class="cv-lane-foots">' + deviceLanes(columns).map(lane => '<td class="cv-lane-foot" colspan="' + lane.columns.length + '">' + deviceLaneSlot('footer:' + lane.id) + '</td>').join('') + '</tr></tfoot>' : '';
+    const foundHead = foundRows ? '<tr class="hc-device-section" data-device-section="found"><td colspan="' + columns.length + '" data-hubble-lane-heading><div class="cv-lane-heading-line">' + deviceLaneSlot('heading:found') + '</div></td></tr>' : '';
+    const foot = '<tfoot><tr class="cv-lane-foots">' + deviceLanes(columns).map(lane => '<td class="cv-lane-foot" colspan="' + lane.columns.length + '">' + deviceLaneSlot('footer:' + lane.id) + '</td>').join('') + '</tr></tfoot>';
     // The sheet, its scroller and its table are made once and stay, so Hubble's viewport (pinch and ⌘-scroll zoom) stays
     // mounted on them and where the sheet is scrolled is kept. Only the table's rows are drawn again.
     let table = host.querySelector(':scope > .hc-sheet > .hc-scroll > table[data-device-sheet]');

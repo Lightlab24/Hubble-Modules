@@ -2,7 +2,7 @@ import { test, expect, type APIRequestContext, type FrameLocator, type Page } fr
 
 // Feedback defaults (asked for Nov 29, 2026): a Feedback section at the end of Defaults lists the named
 // looks Hubble keeps for Cyanview keys, per action, and changes them through the page bridge
-// (module-feedback-defaults-v1). The preview stands in for Hubble's side when opened with ?feedback.
+// (module-feedback-defaults-v1), which the page requires. The preview stands in for Hubble's side.
 const ui = (page: Page) => page.frameLocator('iframe');
 const section = (f: FrameLocator) => f.locator('[data-role="feedback-defaults"]');
 const inspect = async (request: APIRequestContext) => (await (await request.get('/__inspect')).json()) as { feedbackDefaults: { id: string; actionType: string; name: string; newKeys: boolean }[]; feedbackEdits: { defaultId: string }[] };
@@ -61,7 +61,7 @@ test('a refused name goes back and says why', async ({ page, request }) => {
   const name = section(f).getByRole('textbox', { name: 'Name of the Select camera default Quiet' });
   await name.fill('Studio');
   await name.press('Enter');
-  await expect(f.locator('[data-role="toast"], #toast, .hc-toast').first()).toContainText('already called Studio');
+  await expect(f.locator('[data-hubble-toast]').last()).toContainText('already called Studio');
   await expect(name).toHaveValue('Quiet');
 });
 
@@ -71,9 +71,3 @@ test('a Looks cell asks Hubble to open its feedback editor beside it', async ({ 
   await expect.poll(async () => (await inspect(request)).feedbackEdits.map(edit => edit.defaultId)).toEqual(['fd-studio0001']);
 });
 
-test('a Hubble without feedback defaults shows no Feedback section', async ({ page, request }) => {
-  const f = await open(page, request, '');
-  await expect(f.locator('#hc-defaults-cameras')).toBeVisible();
-  await expect(section(f)).toHaveCount(0);
-  await expect(f.locator('#hc-defaults .hc-toolbar-title span')).toHaveText('Names and addresses for new devices and cameras');
-});

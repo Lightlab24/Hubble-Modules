@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator } from '@playwright/test';
-import { choose, press } from './guide-controls.js';
+import { choose, pickChoice } from './guide-controls.js';
 
 const ui = (page: Page) => page.frameLocator('iframe');
 const sheet = (f: FrameLocator) => f.locator('[data-role="device-sheet"]');
@@ -17,7 +17,7 @@ const keyboardAt = (f: FrameLocator) => f.locator('body').evaluate(() => {
 });
 // A group's fold: the page's own button, or the box in the lane header Hubble draws (0.8.0), which has the same name and state.
 const group = (f: FrameLocator, name: string) => sheet(f).locator('[data-action="toggle-device-group"][data-group="' + name + '"], th[data-device-group-header="' + name + '"] button:is([aria-label^="Expand "], [aria-label^="Collapse "])');
-const panel = (f: FrameLocator) => f.locator('[data-role="pending-sends"]');
+const panel = (f: FrameLocator) => f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
 const RIO = 'CY-RIO-1-10', MASTER = 'CY-RCP-1-20', LEAF = 'CY-RCP-1-30';
 type Device = { config: { Camera: Record<string, Record<string, any>>; IP: Record<string, Record<string, any>> }; actions: Record<string, any>[] };
 const fleet = async (request: APIRequestContext) => (await (await request.get('/__inspect')).json()).fleet as Device[];
@@ -49,7 +49,7 @@ async function makeOurs(page: Page, request: APIRequestContext, device: string, 
   await expect(rows(ui(page)).first()).toBeVisible();
 }
 async function showPending(f: FrameLocator) {
-  if (await panel(f).isHidden()) await f.locator('#hc-devices .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  if (await panel(f).isHidden()) await f.locator('#hc-devices [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await expect(panel(f)).toBeVisible();
 }
 
@@ -82,7 +82,7 @@ test('Devices is one sheet with a row per controller, and its groups and sort ar
   // Sorting reorders the devices, a second click reverses it, and the REMI Matrix follows. RCPs and RIOs
   // keep their own sections (0.1.105), so each section is sorted on its own, and they start in number order.
   expect(await order(f)).toEqual([MASTER, LEAF, RIO]);
-  await expect(sheet(f).locator('[data-device-sort="row"]')).toContainText('↑');
+  await expect(sheet(f).locator('[data-device-sort="row"]')).toHaveAttribute('data-hubble-sort', 'ascending');
   await sheet(f).locator('[data-device-sort="name"]').click();
   expect(await order(f)).toEqual([LEAF, MASTER, RIO]);
   await sheet(f).locator('[data-device-sort="base"]').click();
@@ -146,9 +146,9 @@ test('an address typed into LAN IP 2 waits in Pending sends, can be cancelled, a
   // A bad address is refused, and Auto send doesn't send an address by itself.
   await cell(f, MASTER, 'lan2').fill('10.20.999.1');
   await cell(f, MASTER, 'lan2').press('Enter');
-  await expect(f.locator('[data-role="toast"]')).toContainText('Enter an address such as');
+  await expect(f.locator('[data-hubble-toast]').last()).toContainText('Enter an address such as');
   await expect(cell(f, MASTER, 'lan2')).toHaveValue('');
-  await press(f.locator('[data-action="send-mode"][data-mode="Auto send"]'));
+  await pickChoice(f, 'Send mode', 'Auto send');
   await cell(f, MASTER, 'lan2').fill('10.20.101.212/16');
   await cell(f, MASTER, 'lan2').press('Enter');
   await expect(line).toBeVisible();
@@ -287,7 +287,7 @@ test('a change reported by a controller leaves the cell being typed in alone', a
   await group(f, 'wan').click();
   await cell(f, RIO, 'wanMode').selectOption('Static');
   await expect(cell(f, RIO, 'wanIp')).toBeEnabled();
-  const toast = f.locator('[data-role="toast"]');
+  const toast = f.locator('[data-hubble-toast]').last();
   for (const [index, [field, start, rest, committed]] of ([['wanIp', '10.20.', '101.102', '10.20.101.102/16'], ['name', 'Cam 1', ' Rio', 'Cam 1 Rio'], ['gateway', '10.20.', '100.1', '10.20.100.1'], ['lan1', '10.20.10', '1.210', '10.20.101.210/16']] as const).entries()) {
     await pick(f, RIO, field).click();
     await page.keyboard.press('ControlOrMeta+a');
@@ -352,7 +352,7 @@ test('typing goes on in the next cell while a save is held, and after it lands',
   await expect(cell(f, RIO, 'gateway')).toHaveValue('');
   await page.keyboard.press('Tab');
   await expect(row(f, RIO).locator('[data-device-column="gateway"]')).not.toHaveClass(/hc-changed/);
-  await expect(f.locator('[data-role="toast"]')).toBeHidden();
+  await expect(f.locator('[data-hubble-toast]').last()).toBeHidden();
 });
 
 test('a cell typed in while its device is sending keeps the keyboard, and its text goes in after the send', async ({ page, request }) => {
@@ -455,7 +455,7 @@ test('Clear all cameras asks first, then All cameras deletes every camera on tha
   await expect(clear).toHaveText('Clear all');
   const before = (await fleet(request)).map(device => device.actions.length);
   await clear.click();
-  const dialog = f.getByRole('dialog', { name: 'Clear cameras on Downstream RCP' });
+  const dialog = f.getByRole('dialog', { name: 'Clear cameras on Downstream RCP?' });
   // Nothing on it was put there outside Hubble, so All cameras is the one that can be chosen.
   await expect(dialog.getByRole('radio', { name: /^Only cameras not set up by Hubble/ })).toBeDisabled();
   await expect(dialog.getByRole('radio', { name: /^All cameras, yours too/ })).toBeChecked();
@@ -465,7 +465,7 @@ test('Clear all cameras asks first, then All cameras deletes every camera on tha
   expect((await fleet(request)).map(device => device.actions.length)).toEqual(before);
   await clear.click();
   await dialog.getByRole('button', { name: 'Clear 1 camera', exact: true }).click();
-  await expect(f.locator('[data-role="toast"]')).toContainText('All cameras cleared from Downstream RCP');
+  await expect(f.locator('[data-hubble-toast]').last()).toContainText('All cameras cleared from Downstream RCP');
   await expect(row(f, LEAF).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('Choose camera');
   let after = await fleet(request);
   expect(names(after[2]!)).toEqual([]);
@@ -477,10 +477,10 @@ test('Clear all cameras asks first, then All cameras deletes every camera on tha
   await f.locator('[data-action="refresh-all"]').click();
   await expect(row(f, LEAF).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('1 camera');
   await row(f, MASTER).getByRole('button', { name: 'Clear all cameras on Master RCP' }).click();
-  const master = f.getByRole('dialog', { name: 'Clear cameras on Master RCP' });
+  const master = f.getByRole('dialog', { name: 'Clear cameras on Master RCP?' });
   await expect(master).toContainText('With All cameras, Camera 7 also comes off the other RCPs it is on.');
   await master.getByRole('button', { name: 'Clear 1 camera', exact: true }).click();
-  await expect(f.locator('[data-role="toast"]')).toContainText('All cameras cleared from Master RCP');
+  await expect(f.locator('[data-hubble-toast]').last()).toContainText('All cameras cleared from Master RCP');
   after = await fleet(request);
   expect(names(after[1]!)).toEqual([]);
   expect(names(after[2]!)).toEqual([]);
@@ -508,7 +508,7 @@ test('Clear all cameras also clears a copy whose camera can’t be reached, and 
   await row(f, MASTER).getByRole('button', { name: 'Clear all cameras on Master RCP' }).click();
   await f.getByRole('dialog').getByRole('radio', { name: /^All cameras, yours too/ }).check();
   await f.getByRole('dialog').getByRole('button', { name: 'Clear 2 cameras', exact: true }).click();
-  await expect(f.locator('[data-role="toast"]')).toContainText('All cameras cleared from Master RCP', { timeout: 15000 });
+  await expect(f.locator('[data-hubble-toast]').last()).toContainText('All cameras cleared from Master RCP', { timeout: 15000 });
   const after = await fleet(request);
   expect(names(after[1]!)).toEqual([]);
   // The camera itself is untouched on its own controller.
@@ -537,7 +537,7 @@ test('Clear asks which cameras go: only the ones not set up by Hubble, or all of
   await expect(row(f, MASTER).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('5 cameras');
 
   await row(f, MASTER).getByRole('button', { name: 'Clear all cameras on Master RCP' }).click();
-  const dialog = f.getByRole('dialog', { name: 'Clear cameras on Master RCP' }), list = dialog.locator('.hc-device-clear-list > div');
+  const dialog = f.getByRole('dialog', { name: 'Clear cameras on Master RCP?' }), list = dialog.locator('.hc-device-clear-list > div');
   await expect(dialog.getByRole('radio', { name: /^Only cameras not set up by Hubble/ })).toBeChecked();
   await expect(list).toHaveText([/2 not set up by Hubble · on Master RCP\s*Deleted from Master RCP/, /Camera 1’s copy · from Stage RIO\s*Stays/, /Cameras 5 and 7 · yours\s*Stays/]);
   const confirm = dialog.locator('[data-clear-device-confirm]');
@@ -550,7 +550,7 @@ test('Clear asks which cameras go: only the ones not set up by Hubble, or all of
   expect(await dialog.boundingBox()).toEqual(box);
   await dialog.getByRole('radio', { name: /^Only cameras not set up by Hubble/ }).check();
   await confirm.click();
-  await expect(f.locator('[data-role="toast"]')).toContainText('The 2 cameras not set up by Hubble are cleared from Master RCP. Yours stay.', { timeout: 15000 });
+  await expect(f.locator('[data-hubble-toast]').last()).toContainText('The 2 cameras not set up by Hubble are cleared from Master RCP. Yours stay.', { timeout: 15000 });
   let after = await fleet(request);
   expect(names(after[1]!).sort()).toEqual(['Jib', 'Wide']);
   await expect(row(f, MASTER).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('3 cameras');
@@ -562,7 +562,7 @@ test('Clear asks which cameras go: only the ones not set up by Hubble, or all of
   await expect(dialog.getByRole('radio', { name: /^Only cameras not set up by Hubble/ })).toBeDisabled();
   await expect(confirm).toHaveText('Clear 3 cameras');
   await confirm.click();
-  await expect(f.locator('[data-role="toast"]')).toContainText('All cameras cleared from Master RCP', { timeout: 15000 });
+  await expect(f.locator('[data-hubble-toast]').last()).toContainText('All cameras cleared from Master RCP', { timeout: 15000 });
   after = await fleet(request);
   expect(names(after[1]!)).toEqual([]);
   expect(names(after[0]!)).toEqual(['Wide']);
@@ -644,7 +644,7 @@ test('an address that is typed but not sent yet opens the one the device still h
 
   await request.post('/__simulate', { data: { openPageError: 'The browser could not be opened' } });
   await row(f, MASTER).locator('[data-device-column="base"] button').click();
-  await expect(f.locator('[data-role="toast"]')).toHaveText('The browser could not be opened');
+  await expect(f.locator('[data-hubble-toast]').last()).toHaveText('The browser could not be opened');
   expect(await openedPages(request)).toEqual(['10.20.101.200']);
   // The sheet is as it was: the typed address still waits, and the link is still there.
   await expect(cell(f, RIO, 'lan1')).toHaveValue('10.20.101.250/16');

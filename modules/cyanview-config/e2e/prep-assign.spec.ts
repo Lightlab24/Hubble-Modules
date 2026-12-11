@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
-import { choose, chosen, press } from './guide-controls.js';
+import { choose, chosen, oneMoreCamera, prepModeSwitch, setPrepMode } from './guide-controls.js';
 
 // A device that isn't here yet, for the camera it serves (0.5.4). In Prep mode, Not here yet asks which camera the RIO or
 // RCP is for and takes its number, name and LAN IP from Defaults; the Cameras column on Devices picks cameras for a
@@ -13,7 +13,7 @@ const blankRows = (f: FrameLocator) => f.locator('tr[data-device-blank]');
 const blankRow = (f: FrameLocator, name: string) => blankRows(f).filter({ has: f.locator('[data-device-cell$=":name"][value="' + name + '"]') });
 const deviceCell = (row: Locator, field: string) => row.locator('[data-device-cell$=":' + field + '"]');
 const pick = (row: Locator) => row.locator('button[data-camera-pick]');
-const toast = (f: FrameLocator) => f.locator('[data-role="toast"]');
+const toast = (f: FrameLocator) => f.locator('[data-hubble-toast]').last();
 const STAGE_RIO = 'CY-RIO-1-10', DOWNSTREAM = 'CY-RCP-1-30';
 const savedPlan = async (request: APIRequestContext) => (await (await request.post('/__rpc', { data: { commandId: 'read-plan' } })).json()).result?.plan;
 
@@ -23,8 +23,8 @@ async function open(page: Page, request: APIRequestContext, data: Record<string,
   const f = ui(page);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await expect.poll(async () => (await (await request.get('/__inspect')).json()).planSavePending).toBe(0);
-  await press(f.locator('[data-action="setup-mode"][data-mode="on"]'));
-  await expect(f.locator('[data-action="setup-mode"][data-mode="on"]')).toHaveAttribute('aria-pressed', 'true');
+  await setPrepMode(f, true);
+  await expect(prepModeSwitch(f)).toHaveAttribute('aria-checked', 'true');
   return f;
 }
 async function showSetup(f: FrameLocator) {
@@ -36,7 +36,7 @@ const showDevices = (f: FrameLocator) => f.locator('[data-tab="devices"]').click
 async function addCameras(f: FrameLocator, count: number) {
   await showSetup(f);
   const rows = setup(f).locator('tbody tr[data-id]'), before = await rows.count();
-  for (let index = 0; index < count; index++) await press(setup(f).locator('[data-count-step="1"]'));
+  for (let index = 0; index < count; index++) await oneMoreCamera(setup(f));
   await expect(rows).toHaveCount(before + count);
   await showDevices(f);
 }

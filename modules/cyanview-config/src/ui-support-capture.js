@@ -166,8 +166,8 @@
       '<section class="cv-capture-form" aria-labelledby="hc-capture-heading"><h2 id="hc-capture-heading" data-role="capture-heading">Choose a unit</h2>' +
       '<div class="cv-capture-fields">' +
       '<div class="cv-field"><span class="cv-control-slot" data-slot="capture-what"></span><span class="cv-field-line" data-role="capture-what-line"></span></div>' +
-      '<label class="cv-field"><span class="cv-field-label">Device or filter</span><input class="cv-box" data-role="capture-target" disabled><span class="cv-field-line"></span></label>' +
-      '<div class="cv-field"><span class="cv-control-slot" data-slot="capture-size"></span><span class="cv-inline"><input class="cv-box cv-box-short" data-role="capture-minutes" inputmode="numeric" placeholder="No limit" aria-label="Stop after minutes"> minutes at most</span></div>' +
+      '<label class="cv-field"><span class="cv-field-label">Device or filter</span><input class="cv-box" data-hubble-field data-hubble-key="capture-target" data-role="capture-target" disabled><span class="cv-field-line"></span></label>' +
+      '<div class="cv-field"><span class="cv-control-slot" data-slot="capture-size"></span><span class="cv-inline"><input class="cv-box cv-box-short" data-hubble-field data-hubble-key="capture-minutes" data-role="capture-minutes" inputmode="numeric" placeholder="No limit" aria-label="Stop after minutes"> minutes at most</span></div>' +
       '<div class="cv-field"><span class="cv-control-slot" data-slot="capture-where"></span><span class="cv-field-line" data-role="capture-usb-line"></span></div></div>' +
       '<div class="cv-capture-progress"><span class="cv-control-slot cv-capture-meter" data-slot="capture-meter"></span><span class="cv-capture-status" data-role="capture-status" role="status"></span></div>' +
       '<div class="cv-capture-file"><span class="cv-field-label">File</span><span class="cv-capture-file-value" data-role="capture-file"></span>' +
@@ -206,12 +206,10 @@
     void segmentedControl(captureSection.querySelector('[data-slot="capture-what"]'), 'What to record', () => ({ value: capture.filter, disabled: locked(), options: [{ value: 'all', label: 'All traffic' }, { value: 'easy', label: 'One device' }, { value: 'advanced', label: 'Advanced filter' }] }), value => { capture.filter = value; renderCapture(); }, 'stacked').then(mounted => { captureMounts.what = mounted; });
     void hubbleStepper({ root: captureSection.querySelector('[data-slot="capture-size"]'), label: 'Stop at', getState: () => ({ value: capture.maxMb, min: 5, max: 3500, step: 5, unit: 'MB', disabled: locked() }), onValueChange: value => { capture.maxMb = value; } }).then(mounted => {
       captureMounts.size = mounted;
-      if (!mounted) { const slot = captureSection.querySelector('[data-slot="capture-size"]'); slot.innerHTML = '<span class="cv-inline">Stop at <input class="cv-box cv-box-short" data-role="capture-mb" inputmode="numeric" value="' + capture.maxMb + '" aria-label="Stop at MB"> MB</span>'; slot.addEventListener('change', event => { const value = Math.round(Number(event.target.value)); capture.maxMb = Number.isFinite(value) ? Math.min(3500, Math.max(5, value)) : 50; event.target.value = String(capture.maxMb); }); }
     });
     void segmentedControl(captureSection.querySelector('[data-slot="capture-where"]'), 'Write the capture to', () => ({ value: capture.storage, disabled: locked(), options: [{ value: 'memory', label: 'Unit’s memory' }, { value: 'usb', label: 'USB drive' }] }), value => { capture.storage = value; renderCapture(); }, 'stacked').then(mounted => { captureMounts.where = mounted; });
     void hubbleMeter({ root: captureSection.querySelector('[data-slot="capture-meter"]'), label: 'Captured', getState: () => { const status = capture.status; return { value: status ? Math.round((status.phase === 'ready' ? (status.archive?.size ?? status.bytes) : status.bytes) / 1e5) / 10 : 0, min: 0, max: Math.max(5, status?.maxBytes ? status.maxBytes / 1e6 : capture.maxMb), unit: ' MB' }; } }).then(mounted => {
       captureMounts.meter = mounted;
-      if (!mounted) captureSection.querySelector('[data-slot="capture-meter"]').innerHTML = '<span class="cv-field-label">Captured</span>';
     });
     renderCapture();
   }

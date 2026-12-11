@@ -16,6 +16,10 @@ export default defineModuleManifest({
     // Every general piece of the page is Hubble's (the page kit): buttons, fields, strips, dialogs, menus, lists, toasts.
     // One feature covers the whole kit, and there is no copy of any piece for a Hubble without it.
     'module-page-kit-v1',
+    // Older than the kit, so every Hubble with the kit has them: the page uses them with no check.
+    'module-feedback-defaults-v1', 'module-page-toast-undo-v1',
+    // The sheets are drawn by Hubble: cell states, lanes, column sections and undo, with no copy of the page's own.
+    'module-spreadsheet-cell-states-v1', 'module-spreadsheet-lanes-v1', 'module-spreadsheet-column-sections-v1', 'module-spreadsheet-history-v1',
     'module-workspace-instances-v1', 'module-pages-v1', 'module-page-icons-v1', 'module-custom-pages-v1', 'module-documents-v1',
     'host-service-registry-v1', 'module-custom-pages-full-page-v1', 'module-helpers-v1',
     MODULE_SPREADSHEET_CONTROLS_FEATURE, MODULE_SPREADSHEET_COLUMN_GROUPS_FEATURE, MODULE_SPREADSHEET_EXTENDED_EDITING_FEATURE,

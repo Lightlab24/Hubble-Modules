@@ -1,10 +1,10 @@
 import { expect, test, type FrameLocator } from '@playwright/test';
-import { choose, chosen, press } from './guide-controls.js';
+import { choose, chosen, pickChoice, segmentChoice } from './guide-controls.js';
 
 // Pending sends doesn't open by itself; this opens it if it's shut.
 async function openPending(frame: FrameLocator) {
-  const list = frame.locator('[data-role="pending-sends"]');
-  if (await list.isHidden()) await frame.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  const list = frame.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
+  if (await list.isHidden()) await frame.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await expect(list).toBeVisible();
   return list;
 }
@@ -13,7 +13,7 @@ test('adding and renaming a RIO camera updates a chain in Camera Configuration',
   await page.goto('/');
   const ui = page.frameLocator('iframe');
   await expect(ui.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
-  await ui.locator('[data-tab="assignment"]').click().then(() => press(ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  await ui.locator('[data-tab="assignment"]').click().then(() => pickChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   const sheet = (id:string) => ui.locator('[data-controller="'+id+'"]');
   const expectImported = async (id:string, source:string) => {
     await expect(sheet(id).locator('[data-remi-model]')).toHaveText('Venice-IP');
@@ -50,11 +50,11 @@ test('adding and renaming a RIO camera updates a chain in Camera Configuration',
   await deviceName.fill('Stage Left');
   await deviceName.press('Enter');
   await expect(deviceName).toHaveValue('Stage Left');
-  await ui.locator('[data-tab="assignment"]').click().then(() => press(ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  await ui.locator('[data-tab="assignment"]').click().then(() => pickChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   await expect(chosen(master.getByRole('combobox', { name: 'REMI source', exact: true }))).toHaveText('Stage Left · RIO');
   await expectImported('CY-RCP-1-20','Stage Left');
 
-  await press(ui.locator('[data-action="send-mode"][data-mode="Auto send"]'));
+  await pickChoice(ui, 'Send mode', 'Auto send');
   const leaf = await open('CY-RCP-1-30');
   await choose(leaf, 'REMI source', 'Master RCP · RCP');
   await leaf.getByRole('button',{name:'Add',exact:true}).click();
@@ -77,7 +77,7 @@ test('adding and renaming a RIO camera updates a chain in Camera Configuration',
   }
   await expect(ui.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await page.reload();
-  await expect(ui.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')).toHaveAttribute('aria-pressed','true');
+  await expect(segmentChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'By controller')).toHaveAttribute('aria-checked', 'true');
   await expect(sheet('CY-RIO-1-10').locator('.hc-controller-header')).toContainText('Stage Left');
   await expectImported('CY-RCP-1-20','Stage Left');
   await expectImported('CY-RCP-1-30','Stage Left');

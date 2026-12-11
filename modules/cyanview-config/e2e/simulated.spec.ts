@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { choose, press } from './guide-controls.js';
+import { choose, pickChoice } from './guide-controls.js';
 
 // Simulated runs the worker against the controllers simulated inside it, and the page works as it does live.
 const ui = (page: Page) => page.frameLocator('iframe');
@@ -20,8 +20,8 @@ test('Simulated: Discover finds the simulated rig, which is added, reads Online 
   for (const serial of ['CY-RIO-1-10', 'CY-RCP-1-20', 'CY-RCP-1-30']) await expect(found.filter({ hasText: serial })).toHaveCount(1);
   await expect(f.locator('[data-action="add-all-found"]')).toHaveText('Add all 3');
   await f.locator('[data-action="add-all-found"]').click();
-  await expect(f.locator('[data-role="device-count"]')).toHaveText('3');
-  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '3');
+  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   // Each controller's MQTT says it is up, as a real one's does.
   for (const serial of ['CY-RIO-1-10', 'CY-RCP-1-20', 'CY-RCP-1-30'])
     await expect(f.locator(`[data-controller="${serial}"] .hc-controller-header > .hc-status`)).toHaveText('Online');

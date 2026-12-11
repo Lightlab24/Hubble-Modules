@@ -18,10 +18,8 @@
   const sheetOwner = id => id === allCamerasSheet || id === cameraSetupSheet || !!device(id);
   const sheetOwners = () => [...devices, { id: allCamerasSheet }, { id: cameraSetupSheet }];
   const cameraAxes = ['iris', 'zoom', 'focus'];
-  // On a Hubble with column sections, the Columns dropdown gives each setting its own Show tick and
-  // Iris, Zoom and Focus their When collapsed ticks. Older Hubbles keep the plain menu.
-  let hostColumnSections = false;
-  const columnSectionsReady = spreadsheetColumnSectionsSupported().then(supported => { hostColumnSections = supported; }, () => {});
+  // The Columns dropdown is Hubble's column sections (module-spreadsheet-column-sections-v1): each setting has its own
+  // Show tick, and Iris, Zoom and Focus their When collapsed ticks.
   function cameraLayout(id) {
     if (!cameraLayouts.has(id)) cameraLayouts.set(id, {
       version: 2, columns: {}, rows: {}, groups: {}, hiddenGroups: [], textSize: 13,
@@ -48,10 +46,8 @@
   }
   function cameraFieldVisible(id, field, ignoreGroup = false) {
     const section = cameraSheetSections().find(section => section.fields.some(column => column.id === field));
-    // The plain menu draws a collapsed section's kept settings whatever their tick. With column
-    // sections, Show is the setting's own tick, so an unticked one never shows.
-    const retained = !hostColumnSections && section?.axis && !axisGroups(id)[section.axis] && cameraLayout(id).groups[section.axis]?.collapsed.includes(field);
-    return (!hiddenCameraColumns(id).has(field) || retained) && (ignoreGroup || !cameraLayout(id).hiddenGroups.includes(section?.id));
+    // Show is the setting's own tick, so an unticked one never shows.
+    return !hiddenCameraColumns(id).has(field) && (ignoreGroup || !cameraLayout(id).hiddenGroups.includes(section?.id));
   }
   function cameraAxisGroup(id, axis) {
     const fields = cameraSheetSections().find(section => section.id === axis).fields.map(field => ({ ...field, group: axis }));
@@ -130,41 +126,15 @@
     };
   }
   function cameraColumnItems(id) {
-    if (hostColumnSections) return columnSectionItems(cameraColumnSectionList(id), cameraColumnSectionState(id));
-    return sheetSections(id).map(section => ({
-      id: 'section:' + section.id, label: section.label, visible: !cameraLayout(id).hiddenGroups.includes(section.id),
-      fields: section.fields.map(field => ({ id: field.id, label: field.label, visible: cameraFieldVisible(id, field.id, true) && (!section.axis || axisGroups(id)[section.axis] || cameraAxisGroup(id, section.axis).collapsedColumnIds.includes(field.id)) })),
-    }));
+    return columnSectionItems(cameraColumnSectionList(id), cameraColumnSectionState(id));
   }
   function changeCameraVisibility(id, changes) {
-    if (hostColumnSections) {
-      changeCameraPresentation(id, () => {
-        const next = withSectionVisibility(cameraColumnSectionList(id), cameraColumnSectionState(id), changes);
-        const hidden = hiddenCameraColumns(id);
-        hidden.clear();
-        for (const field of next.hidden) hidden.add(field);
-        cameraLayout(id).hiddenGroups = [...next.hiddenGroups];
-      });
-      return;
-    }
     changeCameraPresentation(id, () => {
-      const layout = cameraLayout(id), hidden = hiddenCameraColumns(id);
-      for (const { id: field, visible } of changes) {
-        if (field.startsWith('section:')) {
-          const group = field.slice(8);
-          layout.hiddenGroups = layout.hiddenGroups.filter(id => id !== group);
-          if (!visible) layout.hiddenGroups.push(group);
-          continue;
-        }
-        const section = cameraSheetSections().find(section => section.fields.some(column => column.id === field));
-        if (!section) continue;
-        if (visible) hidden.delete(field); else hidden.add(field);
-        if (section.axis) {
-          const group = cameraAxisGroup(id, section.axis);
-          layout.groups[section.axis] = { order: group.columns.map(column => column.id), collapsed: group.collapsedColumnIds.filter(id => id !== field) };
-          if (visible && !group.expanded) layout.groups[section.axis].collapsed.push(field);
-        }
-      }
+      const next = withSectionVisibility(cameraColumnSectionList(id), cameraColumnSectionState(id), changes);
+      const hidden = hiddenCameraColumns(id);
+      hidden.clear();
+      for (const field of next.hidden) hidden.add(field);
+      cameraLayout(id).hiddenGroups = [...next.hiddenGroups];
     });
   }
   // Column sections: the Expanded / Collapsed word on Iris, Zoom or Focus does what the band's + and − do.
@@ -184,10 +154,10 @@
     });
   }
   function cameraColumnSectionHandlers(id) {
-    return hostColumnSections ? {
+    return {
       onExpandedChange: (item, expanded) => changeCameraExpanded(id, item, expanded),
       onShownWhenCollapsedChanges: changes => changeCameraShownWhenCollapsed(id, changes),
-    } : {};
+    };
   }
   function mountCameraLayoutControls(table, viewport, sheet) {
     const id = table.dataset.cameraDevice, groups = new Map();
@@ -207,8 +177,7 @@
             changeCameraPresentation(id, () => {
               axisGroups(id)[axis] = next.expanded;
               cameraLayout(id).groups[axis] = { order: next.columns.map(column => column.id), collapsed: [...next.collapsedColumnIds] };
-              // The plain menu shows a setting when it's picked here. With column sections, only Show does.
-              if (!hostColumnSections) for (const field of next.collapsedColumnIds) hiddenCameraColumns(id).delete(field);
+              // Only Show shows a setting; picking it here does not.
             });
             focused?.focus({ preventScroll: true });
           }, onError: error => toast(error.message),

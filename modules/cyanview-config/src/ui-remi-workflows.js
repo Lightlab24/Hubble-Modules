@@ -50,8 +50,8 @@
       '<div class="hc-remi-row"><label>Source <select data-remi-source aria-label="REMI source"'+(state.busy?' disabled':'')+'>'+
         (peers.length?options(peers,state.source):'<option>Add a source in Devices</option>')+'</select></label>'+
         '<span class="hc-caption">'+esc(state.loading?'Loading cameras…':data?rows.length+' cameras on source':'')+'</span></div>'+
-      (state.error?'<div class="hc-remi-row"><span class="hc-error" role="alert">'+esc(state.error)+'</span>'+
-        (data?.addresses.length?remiButton('source-ip','Change source IP',state.busy):'')+'</div>':'')+
+      (state.error?'<div class="hc-remi-row" data-hubble-notice data-tone="failure" role="status"><p data-hubble-notice-body>'+esc(state.error)+'</p>'+
+        (data?.addresses.length?'<div data-hubble-notice-actions>'+remiButton('source-ip','Change source IP',state.busy)+'</div>':'')+'</div>':'')+
       (data?.refreshes.length||state.retry?'<div class="hc-remi-row"><span class="hc-pending-text">REMI refresh pending</span>'+
         remiButton('retry','Retry REMI refresh',state.busy)+'</div>':'')+
       (rows.length?'<div class="hc-remi-catalog"><table class="hc-grid" aria-label="Remote cameras">'+
@@ -210,7 +210,7 @@
     for (const item of devices) {
       const group = remiGroup(item.id);
       if (!group) continue;
-      group.querySelector('[data-camera-count]')?.insertAdjacentHTML('afterend', '<button data-hubble-button="quiet" data-hubble-key="open-remi-panel:' + esc(item.id) + '" type="button" class="hc-button" data-action="open-remi-panel" data-id="' + esc(item.id) + '" aria-expanded="' + !!remiPanels.get(item.id)?.open + '">REMI cameras</button>');
+      group.querySelector('[data-control="camera-count"]')?.insertAdjacentHTML('afterend', '<button data-hubble-button="quiet" data-hubble-key="open-remi-panel:' + esc(item.id) + '" type="button" class="hc-button" data-action="open-remi-panel" data-id="' + esc(item.id) + '" aria-expanded="' + !!remiPanels.get(item.id)?.open + '">REMI cameras</button>');
       const state = remiPanels.get(item.id);
       if (state?.open) {
         const panel = document.createElement('section');

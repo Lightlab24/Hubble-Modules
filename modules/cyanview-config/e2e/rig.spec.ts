@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
-import { press } from './guide-controls.js';
+import { pickChoice } from './guide-controls.js';
 
 const ui = (page: Page) => page.frameLocator('iframe');
 const RIO = 'CY-RIO-1-10', MASTER = 'CY-RCP-1-20', LEAF = 'CY-RCP-1-30';
@@ -22,13 +22,13 @@ const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__
 const matrix = (f: FrameLocator) => f.locator('[data-controller="__all-cameras__"] tbody tr[data-id]');
 const cell = (r: Locator, column: string) => r.locator('td[data-column="' + column + '"]');
 const circle = (r: Locator, id: string) => cell(r, 'remi:' + id).locator('[role="checkbox"]');
-const toast = (f: FrameLocator) => f.locator('[data-role="toast"]');
+const toast = (f: FrameLocator) => f.locator('[data-hubble-toast]').last();
 // Cameras Cyanview has that Hubble didn't set up, listed apart from yours until they are moved in.
 const outside = (f: FrameLocator) => f.locator('[data-role="outside"]');
 const outsideRows = (f: FrameLocator) => outside(f).locator('tbody tr');
 async function showPending(f: FrameLocator) {
-  const panel = f.locator('[data-role="pending-sends"]');
-  if (await panel.isHidden()) await f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  const panel = f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
+  if (await panel.isHidden()) await f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   return panel;
 }
 async function sendAll(f: FrameLocator) {
@@ -186,12 +186,12 @@ test('a copy someone made by hand of a camera Hubble has is listed apart, and Cl
 test('what Hubble sends itself is never listed apart', async ({ page, request }) => {
   await request.post('/__reset', { data: { sample: false, remi: true } });
   await page.goto('/');
-  const f = ui(page), panel = f.locator('[data-role="pending-sends"]');
+  const f = ui(page), panel = f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await f.locator('[data-tab="assignment"]').click();
-  await press(f.locator('.hc-panel:not([hidden]) [data-remi-view="matrix"]'));
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'Matrix');
   await circle(matrix(f).first(), MASTER).click();
-  if (await panel.isHidden()) await f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  if (await panel.isHidden()) await f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await panel.locator('[data-action="send-all-pending"]').click();
   await expect(panel).toContainText('Nothing is waiting to send');
   expect(names(await on(request, MASTER))).toEqual(['Wide']);
@@ -218,11 +218,11 @@ test('a camera someone adds on an RCP Hubble manages is listed apart and left ou
   await expect(outsideRows(f).first()).toContainText('Crane');
   await expect(outsideRows(f).first()).toContainText('Master RCP');
   await expect(setup(f)).toHaveCount(1);
-  await expect(f.locator('[data-tab="setup"] .hc-tab-count')).toHaveText('1');
-  await expect(f.locator('[data-tab="assignment"] .hc-tab-count')).toHaveText('1');
+  await expect(f.locator('[data-tab=\"setup\"]')).toHaveAttribute('data-hubble-count', '1');
+  await expect(f.locator('[data-tab=\"assignment\"]')).toHaveAttribute('data-hubble-count', '1');
   await outsideRows(f).first().getByRole('button', { name: 'Move 7 Crane to my cameras' }).click();
   await expect(outside(f)).toBeHidden();
   await expect(setup(f)).toHaveCount(2);
-  await expect(f.locator('[data-tab="setup"] .hc-tab-count')).toHaveText('2');
+  await expect(f.locator('[data-tab=\"setup\"]')).toHaveAttribute('data-hubble-count', '2');
   expect(names(await on(request, MASTER))).toEqual(['Crane']);
 });

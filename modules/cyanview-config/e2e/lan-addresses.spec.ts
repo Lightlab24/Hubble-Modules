@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
-import { press } from './guide-controls.js';
+import { setPrepMode } from './guide-controls.js';
 
 // Nov 23, 2026: a LAN IP change left RCPs with two LAN1 addresses and the sheet listed one of them; a third
 // address had no column at all; nothing could take an address off a device; and RCPs brought in while Setup mode
@@ -12,8 +12,8 @@ const column = (f: FrameLocator, id: string, name: string) => row(f, id).locator
 const cell = (f: FrameLocator, id: string, field: string) => sheet(f).locator('[data-device-cell="' + id + ':' + field + '"]');
 // A group's fold: the page's own button, or the box in the lane header Hubble draws (0.8.0).
 const group = (f: FrameLocator, name: string) => sheet(f).locator('thead [data-action="toggle-device-group"][data-group="' + name + '"], thead th[data-device-group-header="' + name + '"] button:is([aria-label^="Expand "], [aria-label^="Collapse "])');
-const panel = (f: FrameLocator) => f.locator('[data-role="pending-sends"]');
-const toast = (f: FrameLocator) => f.locator('[data-role="toast"]');
+const panel = (f: FrameLocator) => f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
+const toast = (f: FrameLocator) => f.locator('[data-hubble-toast]').last();
 const head = (f: FrameLocator) => sheet(f).locator('thead').innerText();
 const RIO = 'CY-RIO-1-10', MASTER = 'CY-RCP-1-20', DOWNSTREAM = 'CY-RCP-1-30', TRUCK = 'CY-RCP-1-40', CART = 'CY-RCP-1-50';
 type Device = { config: { Camera: Record<string, Record<string, any>>; IP: Record<string, Record<string, any>> }; actions: Record<string, any>[] };
@@ -40,7 +40,7 @@ async function open(page: Page, request: APIRequestContext, data: Record<string,
   return f;
 }
 async function showPending(f: FrameLocator) {
-  if (await panel(f).isHidden()) await f.locator('#hc-devices .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  if (await panel(f).isHidden()) await f.locator('#hc-devices [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await expect(panel(f)).toBeVisible();
 }
 async function sendAll(f: FrameLocator) {
@@ -235,7 +235,7 @@ test('Setup mode clears an RCP’s addresses even when one of its cameras can’
     await request.post('/__simulate', { data: { editIp: { device: 1, rows: { leftover: blank, wan: { ...realWan, IP: '10.30.1.5', mask: '16', Gateway: '10.30.0.1' } } } } });
   });
   await request.post('/__simulate', { data: { refuseCameraDeletes: { device: 1 } } });
-  await press(f.locator('[data-action="setup-mode"][data-mode="on"]'));
+  await setPrepMode(f, true);
   await f.locator('[data-action="review-setup-clear"]').click();
   const dialog = f.locator('.hc-setup-review');
   await expect(dialog.locator('.hc-setup-review-item').filter({ hasText: 'Master RCP' })).toContainText('LAN: deletes 10.20.101.201/16 and 1 blank entry');
@@ -262,7 +262,7 @@ test('while Setup mode is on nothing joins the list by itself, and each RCP adde
   const f = ui(page);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await expect(rows(f)).toHaveCount(2);
-  await press(f.locator('[data-action="setup-mode"][data-mode="on"]'));
+  await setPrepMode(f, true);
   await expect(f.locator('[data-role="setup-band"]')).toContainText('Your own cameras stay in Camera Configuration');
 
   const add = sheet(f).locator('[data-device-add]');
@@ -288,7 +288,7 @@ test('while Setup mode is on nothing joins the list by itself, and each RCP adde
 
   // With Setup mode off, a read finds the last one again and lists it under the devices, to add (0.6.12). Added, it is
   // as it was.
-  await press(f.locator('[data-action="setup-mode"][data-mode="off"]'));
+  await setPrepMode(f, false);
   await f.locator('[data-action="refresh-all"]').click();
   const found = sheet(f).locator('tr[data-device-found]', { hasText: CART });
   await expect(found).toHaveCount(1, { timeout: 15000 });

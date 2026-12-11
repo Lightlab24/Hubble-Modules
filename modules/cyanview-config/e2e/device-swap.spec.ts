@@ -15,10 +15,10 @@ const deviceRow = (f: FrameLocator, id: string) => f.locator('[data-role="device
 const deviceRows = (f: FrameLocator) => f.locator('[data-role="device-sheet"] tr[data-device-row]');
 const found = (f: FrameLocator) => f.locator('[data-role="device-sheet"] tr[data-device-found]');
 const deviceName = (f: FrameLocator, id: string) => deviceRow(f, id).locator('input[data-device-cell="' + id + ':name"]');
-const toast = (f: FrameLocator) => f.locator('[data-role="toast"]');
-const dialog = (f: FrameLocator) => f.locator('.hc-reassign-review');
+const toast = (f: FrameLocator) => f.locator('[data-hubble-toast]').last();
+const dialog = (f: FrameLocator) => f.locator('[role="dialog"]:has(.hc-reassign-review)');
 const outsideRows = (f: FrameLocator) => f.locator('[data-role="outside"] tbody tr');
-const panel = (f: FrameLocator) => f.locator('[data-role="pending-sends"]');
+const panel = (f: FrameLocator) => f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
 type Device = { config: { Product: { Serial: string }; Camera: Record<string, Record<string, any>>; IP: Record<string, Record<string, any>> } };
 const fleet = async (request: APIRequestContext) => (await (await request.get('/__inspect')).json()).fleet as Device[];
 const on = async (request: APIRequestContext, serial: string) => (await fleet(request)).find(device => device.config.Product.Serial === serial)!;
@@ -47,7 +47,7 @@ async function choose(f: FrameLocator, r: Locator, column: string, label: string
   await f.getByRole('dialog').getByRole('option', { name: label, exact: true }).click();
 }
 async function sendAll(f: FrameLocator) {
-  if (await panel(f).isHidden()) await f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  if (await panel(f).isHidden()) await f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await panel(f).locator('[data-action="send-all-pending"]').click();
 }
 // Refresh all lists the spare under the devices, as Found, and adds nothing.

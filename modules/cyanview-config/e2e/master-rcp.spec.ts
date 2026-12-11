@@ -107,7 +107,7 @@ test('the pick shows before its save lands, a second pick is taken while the fir
   // A save that fails says why, as any change on this page does. The pick stays on screen and goes with the next save.
   await request.post('/__simulate', { data: { failPlanWrite: true } });
   await pick(f, 'Downstream RCP');
-  await expect(f.locator('[data-role="toast"]')).toContainText('Simulated storage failure');
+  await expect(f.locator('[data-hubble-toast]').last()).toContainText('Simulated storage failure');
   await expect(shown(f)).toHaveText('Downstream RCP');
   expect(await savedMaster(request)).toEqual({ id: FIRST, autoAdd: false });
   const name = deviceRow(f, FIRST).locator('input.hc-device-name');

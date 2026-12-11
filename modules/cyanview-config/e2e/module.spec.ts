@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type Locator } from '@playwright/test';
-import { choose, chosen, press } from './guide-controls.js';
+import { choose, chosen, oneMoreCamera, pickChoice, segmentChoice } from './guide-controls.js';
 const ui = (page: Page) => page.frameLocator('iframe');
 const gridCell = (control: Locator) => control.locator('..');
 const grid = (cell: Locator) => cell.locator('xpath=ancestor::table');
@@ -17,7 +17,7 @@ async function chooseCameraCell(frame: ReturnType<typeof ui>, cell: Locator, lab
 // The count box adds a row at the end; the Add camera menu it replaced also chose the model.
 async function addCamera(frame: ReturnType<typeof ui>, group: Locator, model: string) {
   const rows = group.locator('tbody tr[data-id]'), before = await rows.count();
-  await press(group.locator('[data-count-step="1"]'));
+  await oneMoreCamera(group);
   await expect(rows).toHaveCount(before + 1);
   const choice = rows.last().locator('[data-field="model"]');
   if (!(await choice.innerText()).includes(model)) await chooseCameraCell(frame, choice, model);
@@ -27,7 +27,7 @@ async function open(page: Page, request: APIRequestContext, sample = true) {
   await request.post('/__reset', { data: { sample } });
   await page.goto('/'); await expect(ui(page).locator('#cyanview-design')).toBeVisible();
   await expect(ui(page).locator('[data-role="saved-label"]')).toContainText(sample ? 'Sample data' : 'Workspace saved');
-  if (sample) await ui(page).locator('[data-tab="assignment"]').click().then(() => press(ui(page).locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  if (sample) await ui(page).locator('[data-tab="assignment"]').click().then(() => pickChoice(ui(page).locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
 }
 // Lists are plain selects, which open Hubble's list.
 async function pick(frame: ReturnType<typeof ui>, label: string, option: string) {
@@ -35,8 +35,8 @@ async function pick(frame: ReturnType<typeof ui>, label: string, option: string)
 }
 // Pending sends doesn't open by itself; this opens it if it's shut.
 async function openPending(frame: ReturnType<typeof ui>) {
-  const list = frame.locator('[data-role="pending-sends"]');
-  if (await list.isHidden()) await frame.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  const list = frame.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
+  if (await list.isHidden()) await frame.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await expect(list).toBeVisible();
   return list;
 }
@@ -69,8 +69,8 @@ test('camera deletion targets the active cell or the right-clicked row after con
   });
   await open(page, request, false); const f = ui(page);
   await addByIp(f);
-  await expect(f.locator('[data-role="device-count"]')).toHaveText('1');
-  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '1');
+  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   await f.getByRole('button', { name: 'Expand all device spreadsheets', exact: true }).click();
   const group = f.locator('[data-controller]'), rows = group.locator('tr[data-id]');
   const deleteButton = group.locator('[data-action="delete-controller"]');
@@ -132,14 +132,14 @@ test('auto sends and deletions on different cameras proceed while earlier replie
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await open(page, request, false); const f = ui(page);
   await addByIp(f);
-  await expect(f.locator('[data-role="device-count"]')).toHaveText('1');
-  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '1');
+  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   await f.getByRole('button', { name: 'Expand all device spreadsheets', exact: true }).click();
   const group = f.locator('[data-controller]'), rows = group.locator('tr[data-id]');
   for (let number = 1; number <= 3; number++) await addCamera(f, group, 'Alpha-USB');
   await group.locator('[data-action="send-controller"]').click();
   await expect(rows.locator('[data-column="sync"]')).toHaveText(['Verified', 'Verified', 'Verified']);
-  await press(f.locator('[data-action="send-mode"][data-mode="Auto send"]'));
+  await pickChoice(f, 'Send mode', 'Auto send');
   await request.post('/__simulate', { data: { holdAction: 'update' } });
   await rows.nth(0).locator('[data-field="name"]').fill('First auto edit');
   await rows.nth(0).locator('[data-field="name"]').press('Enter');
@@ -287,8 +287,8 @@ test('each camera opts into lens axes and only sends the selected settings', asy
   await open(page, request, false);
   const f = ui(page);
   await addByIp(f);
-  await expect(f.locator('[data-role="device-count"]')).toHaveText('1');
-  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '1');
+  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   await f.getByRole('button', { name: 'Expand all device spreadsheets', exact: true }).click();
   const group = f.locator('[data-controller]'), rows = group.locator('tr[data-id]');
   const first = rows.first(), second = rows.nth(1);
@@ -341,7 +341,7 @@ test('each camera opts into lens axes and only sends the selected settings', asy
   await expect(first.locator('[data-lens-axis="iris"] [role="checkbox"]')).not.toBeChecked();
   await expect(first.locator('[data-lens-axis="zoom"] [role="checkbox"]')).toBeChecked();
   await expect(first.locator('[data-lens-axis="focus"] [role="checkbox"]')).not.toBeChecked();
-  await press(f.locator('[data-action="send-mode"][data-mode="Auto send"]'));
+  await pickChoice(f, 'Send mode', 'Auto send');
   await first.locator('[data-lens-axis="focus"] [role="checkbox"]').check();
   await expect(first.locator('[data-field="focusMotor"]')).toHaveValue('8');
   await expect(first.locator('[data-column="sync"]')).toHaveText('Verified');
@@ -365,7 +365,7 @@ test('mixed device order and expand all retain the approved interactions', async
   await expect.poll(async () => (await saved(request))?.uiState?.privateContent?.deviceOrder).toEqual(['rcp1', 'rio1', 'rcp2', 'rio2', 'rio3']);
   await page.reload(); await expect(deviceRows(f).first()).toBeVisible();
   expect(await sheetOrder()).toEqual(['rcp1', 'rcp2', 'rio1', 'rio2', 'rio3']);
-  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   await expect(f.locator('[data-action="toggle-controller"][aria-expanded="true"]')).toHaveCount(0);
   expect(await f.locator('[data-controller]').evaluateAll(elements => elements.map(element => (element as HTMLElement).dataset.controller))).toEqual(['rcp1', 'rio1', 'rcp2', 'rio2', 'rio3']);
   expect(errors).toEqual([]); expect((await inspect(request)).actions).toHaveLength(0);
@@ -382,11 +382,11 @@ test('live bridge discovers, explicitly adds, saves and sends to the simulated c
   await f.getByRole('button', { name: 'Discover', exact: true }).click();
   await expect(foundRows(f)).toHaveCount(1);
   await expect(f.locator('[data-action="add-all-found"]')).toHaveText('Add all 1');
-  await expect(f.locator('[data-role="device-count"]')).toHaveText('0');
+  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '0');
   await f.locator('[data-action="add-all-found"]').click();
-  await expect(f.locator('[data-role="device-count"]')).toHaveText('1');
+  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '1');
   expect((await inspect(request)).actions).toHaveLength(0);
-  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   await f.getByRole('button', { name: 'Expand all device spreadsheets', exact: true }).click();
   const group = f.locator('[data-controller]');
   await addCamera(f, group, 'Venice-IP');
@@ -418,7 +418,7 @@ test('live bridge discovers, explicitly adds, saves and sends to the simulated c
   // Switching modes never flushes a previously committed draft.
   await row.locator('[data-field="name"]').fill('Staged name'); await row.locator('[data-field="name"]').press('Enter');
   const before = (await inspect(request)).actions.length;
-  await press(f.locator('[data-action="send-mode"][data-mode="Auto send"]'));
+  await pickChoice(f, 'Send mode', 'Auto send');
   await expect.poll(async () => (await saved(request))?.uiState?.privateContent?.ui?.sendMode).toBe('Auto send');
   expect((await inspect(request)).actions).toHaveLength(before);
   // Intermediate keystrokes stay local; Enter sends only that committed field.
@@ -433,7 +433,7 @@ test('live bridge discovers, explicitly adds, saves and sends to the simulated c
   await expect(f.locator('tr[data-id] [data-field="name"]').first()).toHaveValue('Staged name');
   const restarted = (await inspect(request)).actions.length;
   await f.getByRole('button', { name: 'Refresh all', exact: true }).click();
-  await expect(f.locator('[data-role="toast"]')).toHaveText('Settings refreshed · 1 change not sent cleared');
+  await expect(f.locator('[data-hubble-toast]').last()).toHaveText('Settings refreshed · 1 change not sent cleared');
   await expect(f.locator('tr[data-id] [data-field="name"]').first()).toHaveValue('Studio Camera');
   expect((await inspect(request)).actions).toHaveLength(restarted);
   expect(errors).toEqual([]);
@@ -452,7 +452,7 @@ test('found devices stay listed through completed scans and repeated host state 
   await f.getByRole('button',{name:'Discover',exact:true}).click();
   await expect(f.locator('[data-role="scan-label"]')).toContainText('Discovery complete');
   await f.getByRole('button',{name:'Refresh all',exact:true}).click();
-  await expect(f.locator('[data-role="toast"]')).toHaveText('Settings refreshed');
+  await expect(f.locator('[data-hubble-toast]').last()).toHaveText('Settings refreshed');
   await expect(foundRows(f)).toHaveCount(1);
   await expect(f.locator('[data-action="add-all-found"]')).toBeEnabled();
   expect((await inspect(request)).actions).toHaveLength(0);
@@ -461,13 +461,13 @@ test('found devices stay listed through completed scans and repeated host state 
 async function addController(page: Page) {
   const f=ui(page);
   await addByIp(f);
-  await expect(f.locator('[data-role="device-count"]')).toHaveText('1');
+  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '1');
 }
 
 test('offline status allows fresh camera sends and holds LAN sends, with plain headers on both sheets',async({page,request})=>{
   const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
   await open(page,request,false);await addController(page);const f=ui(page);
-  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   await f.getByRole('button',{name:'Expand all device spreadsheets',exact:true}).click();
   const cameraGroup=f.locator('[data-controller]');
   await addCamera(f, cameraGroup, 'Alpha-USB');
@@ -506,7 +506,7 @@ test('offline status allows fresh camera sends and holds LAN sends, with plain h
 test('device removal persists, and Undo retains camera drafts and concurrent changes after a rejected save',async({page,request})=>{
   const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
   await open(page,request,false);await addController(page);const f=ui(page);
-  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   await f.getByRole('button',{name:'Expand all device spreadsheets',exact:true}).click();
   await addCamera(f, f.locator('[data-controller]'), 'Venice-IP');
   const draft=f.locator('[data-controller] tr[data-id]').first();
@@ -525,13 +525,13 @@ test('device removal persists, and Undo retains camera drafts and concurrent cha
   });
   await deviceRows(f).locator('[data-action="remove-device"]').click();await held;
   await expect(f.locator('[data-controller],[data-device-row]')).toHaveCount(0);
-  await press(f.locator('[data-action="send-mode"][data-mode="Auto send"]'));
+  await pickChoice(f, 'Send mode', 'Auto send');
   await f.locator('#hc-devices').getByRole('button',{name:'Undo removal',exact:true}).click();
   await expect(deviceRows(f)).toHaveCount(1);release();
   await expect.poll(async()=>{const plan=await saved(request);return {count:plan?.devices?.length,name:plan?.cameras?.[0]?.name,mode:plan?.uiState?.privateContent?.ui?.sendMode};}).toEqual({count:1,name:'Keep this draft',mode:'Auto send'});
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await page.reload();
-  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   await expect(f.locator('[data-controller] [data-field="name"]').first()).toHaveValue('Keep this draft');
   await f.locator('[data-controller] [data-action="remove-device"]').click();
   await expect.poll(async()=>(await saved(request))?.devices?.length).toBe(0);
@@ -555,10 +555,10 @@ test('full-page sizing keeps chrome visible while long sheets scroll across resi
   }
   expect(await f.locator('#hc-cameras').evaluate(element=>element.scrollHeight>element.clientHeight)).toBe(true);
   await f.locator('[data-tab="devices"]').click();await expect(f.locator('[data-role="device-sheet"]')).toBeVisible();
-  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));await expect(f.locator('[data-action="toggle-controller"][aria-expanded="true"]')).toHaveCount(5);
+  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));await expect(f.locator('[data-action="toggle-controller"][aria-expanded="true"]')).toHaveCount(5);
   // Where the page is stays out of the workspace, so a second window or computer isn't moved (0.1.112).
   await expect.poll(async()=>(await pageView(request))?.tab).toBe('cameras');expect((await saved(request))?.uiState?.privateContent).not.toHaveProperty('tab');await page.reload();
-  await expect(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')).toHaveAttribute('aria-pressed','true');await expect(f.locator('.hc-global-foot')).toBeInViewport();
+  await expect(segmentChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller')).toHaveAttribute('aria-checked', 'true');await expect(f.locator('.hc-global-foot')).toBeInViewport();
   expect((await inspect(request)).actions).toHaveLength(0);expect(await page.locator('iframe').getAttribute('sandbox')).toBe('allow-scripts');
   await page.locator('iframe').screenshot({path:'artifacts/cyanview-full-page-ui.png'});
 });
@@ -707,8 +707,8 @@ test('a multi-row camera paste sends one Auto send batch without replaying stage
     }
   });
   await addByIp(f);
-  await expect(f.locator('[data-role="device-count"]')).toHaveText('1');
-  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '1');
+  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   await f.getByRole('button', { name: 'Expand all device spreadsheets', exact: true }).click();
   const group = f.locator('[data-controller]'), rows = group.locator('tbody tr[data-id]');
   for (let i = 0; i < 2; i++) await addCamera(f, group, 'Alpha-USB');
@@ -733,7 +733,7 @@ test('a multi-row camera paste sends one Auto send batch without replaying stage
   await expect(choices.getByText('Loading choices…')).toHaveCount(0);
   await expect(lensSearch).toHaveValue('generic');
   await choices.getByRole('option', { name: 'B4 Generic', exact: true }).click();
-  await press(f.locator('[data-action="send-mode"][data-mode="Auto send"]'));
+  await pickChoice(f, 'Send mode', 'Auto send');
   const firstName = rows.first().locator('[data-field="name"]');
   await selectCameraCell(firstName);
   await sheet.evaluate(element => {
@@ -753,8 +753,8 @@ test('live lens connection choices can be selected and saved offline after reloa
   await open(page, request, false);
   const f = ui(page);
   await addByIp(f);
-  await expect(f.locator('[data-role="device-count"]')).toHaveText('1');
-  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '1');
+  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   await f.getByRole('button', { name: 'Expand all device spreadsheets', exact: true }).click();
   const group = f.locator('[data-controller]'), row = group.locator('tbody tr[data-id]').first();
   await addCamera(f, group, 'Alpha-USB');

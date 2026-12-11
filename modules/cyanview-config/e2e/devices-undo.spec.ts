@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator } from '@playwright/test';
-import { press } from './guide-controls.js';
+import { pickChoice } from './guide-controls.js';
 
 // The Devices sheet on Hubble's grid, with the undo Hubble keeps for it (module-spreadsheet-history-v1),
 // driven with real clicks and keys against simulated controllers. It needs Hubble's shared controls with
@@ -12,7 +12,7 @@ const rows = (f: FrameLocator) => sheet(f).locator('tr[data-device-row]');
 const row = (f: FrameLocator, id: string) => sheet(f).locator('tr[data-device-row="' + id + '"]');
 const box = (f: FrameLocator, id: string, field: string) => sheet(f).locator('[data-device-cell="' + id + ':' + field + '"]');
 const pick = (f: FrameLocator, id: string, field: string) => row(f, id).locator('td[data-device-column="' + field + '"]');
-const panel = (f: FrameLocator) => f.locator('[data-role="pending-sends"]');
+const panel = (f: FrameLocator) => f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
 const RIO = 'CY-RIO-1-10', MASTER = 'CY-RCP-1-20', LEAF = 'CY-RCP-1-30';
 const UNDO = 'ControlOrMeta+z', REDO = 'ControlOrMeta+Shift+z';
 type Device = { config: { IP: Record<string, Record<string, any>> }; actions: Record<string, any>[] };
@@ -65,7 +65,7 @@ test('a typed name and a typed address undo and redo, and nothing reaches a cont
   await expect(pick(f, RIO, 'lan1')).toHaveClass(/hc-changed/);
 
   // In Auto send too, an address undone or redone waits in Pending sends, as a typed one does.
-  await press(f.locator('[data-action="send-mode"][data-mode="Auto send"]'));
+  await pickChoice(f, 'Send mode', 'Auto send');
   await pick(f, RIO, 'lan1').click();
   await page.keyboard.press(UNDO);
   await expect(box(f, RIO, 'lan1')).toHaveValue('10.20.101.200/16');
@@ -125,7 +125,7 @@ test('Undo in one copy of the page leaves a name another copy changed since, and
   // Undo here would put back what this copy replaced, over the other copy's name: it leaves it.
   await pick(one, LEAF, 'serial').click();
   await page.keyboard.press(UNDO);
-  await expect(one.locator('[data-role="toast"]')).toContainText('Name was changed since, so Undo left it as it is');
+  await expect(one.locator('[data-hubble-toast]').last()).toContainText('Name was changed since, so Undo left it as it is');
   await expect(box(one, MASTER, 'name')).toHaveValue('Truck B');
   expect(await planNames(request)).toContain('Truck B');
   await second.close();

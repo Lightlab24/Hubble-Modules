@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator } from '@playwright/test';
-import { press } from './guide-controls.js';
+import { pickChoice } from './guide-controls.js';
 
 // A page reads the saved plan only when it opens. If another page saves the same workspace (a second
 // window, or a test driving the live page, as happened on Nov 17, 2026), this page has to keep saving
@@ -8,7 +8,7 @@ const frame = (page: Page) => page.frameLocator('iframe');
 const rpc = async (request: APIRequestContext, commandId: string, value: unknown = null) => (await (await request.post('/__rpc', { data: { commandId, value } })).json());
 const inspect = async (request: APIRequestContext) => (await request.get('/__inspect')).json();
 const saved = async (request: APIRequestContext) => (await rpc(request, 'read-plan')).result.plan;
-const toast = (f: FrameLocator) => f.locator('[data-role="toast"]');
+const toast = (f: FrameLocator) => f.locator('[data-hubble-toast]').last();
 
 async function anotherEditorSaves(request: APIRequestContext, change: (plan: any) => void) {
   const current = (await rpc(request, 'read-plan')).result;
@@ -23,7 +23,7 @@ test('a page opened before another editor saved still saves its edits, with no c
   await page.goto('/');
   const f = frame(page);
   await expect(f.locator('#cyanview-design')).toBeVisible();
-  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   const group = f.locator('[data-controller="rcp1"]');
   await expect(group.getByRole('button', { name: 'Choose visible columns' })).toBeVisible();
   await expect.poll(async () => (await inspect(request)).planSavePending).toBe(0);
@@ -75,8 +75,8 @@ test('a device added after another editor saved is saved, and a send to it reach
   const second = sheet.locator('[data-device-cell="' + LEAF + ':lan2"]');
   await second.fill('10.20.101.213');
   await second.press('Enter');
-  const panel = f.locator('[data-role="pending-sends"]');
-  if (await panel.isHidden()) await f.locator('#hc-devices .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  const panel = f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
+  if (await panel.isHidden()) await f.locator('#hc-devices [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await panel.locator('[data-pending-lan-send="' + LEAF + '"]').click();
   await expect(panel).toContainText('Nothing is waiting to send');
   const fleet = (await inspect(request)).fleet as { config: { IP: Record<string, { IP: string }> } }[];

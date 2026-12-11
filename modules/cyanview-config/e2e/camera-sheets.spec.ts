@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type Locator } from '@playwright/test';
-import { press } from './guide-controls.js';
+import { pickChoice } from './guide-controls.js';
 const frame = (page: Page) => page.frameLocator('iframe');
 const inspect = async (request: APIRequestContext) => (await request.get('/__inspect')).json();
 const read = async (request: APIRequestContext) => (await (await request.post('/__rpc', { data: { commandId: 'read-plan' } })).json()).result;
@@ -12,7 +12,7 @@ async function open(page: Page, request: APIRequestContext) {
   await page.goto('/');
   const f = frame(page);
   await expect(f.locator('#cyanview-design')).toBeVisible();
-  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   const group = f.locator('[data-controller="rcp1"]');
   await expect(group.getByRole('button', { name: 'Choose visible columns' })).toBeVisible();
   await expect.poll(async () => (await inspect(request)).planSavePending).toBe(0);
@@ -25,8 +25,8 @@ async function hide(page: Page, group: Locator, query: string, label: string) {
   await popup.getByRole('menuitemcheckbox', { name: label, exact: true }).click();
   await popup.getByRole('searchbox').press('Escape');
 }
-const flip = (group: Locator) => group.getByRole('button', { name: 'Cameras in columns' }).click();
-const unflip = (group: Locator) => group.getByRole('button', { name: 'Cameras in rows' }).click();
+const flip = (group: Locator) => group.getByRole('radio', { name: 'Cameras in columns' }).click();
+const unflip = (group: Locator) => group.getByRole('radio', { name: 'Cameras in rows' }).click();
 const flipped = (group: Locator, setting: string, camera: string) => group.locator(`td[data-hubble-row="${setting}"][data-hubble-column="${camera}"]`);
 async function typeInto(cell: Locator, value: string) {
   await cell.dblclick();
@@ -76,7 +76,7 @@ test('cameras in columns edit, fill, paste and report the same settings as camer
   const name = group.locator('[data-hubble-row="cam2"][data-hubble-column="name"]');
   await name.click();
   await flip(group);
-  await expect(group.getByRole('button', { name: 'Cameras in columns' })).toBeFocused();
+  await expect(group.getByRole('radio', { name: 'Cameras in columns' })).toBeFocused();
   await expect(group.locator('th[data-camera-header]')).toHaveText([/1.*tight/, /2.*wide/, /3.*handheld/, /4.*reverse/]);
   await expect(group.locator('tr[data-id]')).toHaveCount(0);
   await expect(flipped(group, 'name', 'cam2')).toHaveAttribute('data-hubble-spreadsheet-active', 'true');

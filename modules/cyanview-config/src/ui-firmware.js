@@ -132,9 +132,9 @@
     if(progress){
       status=esc(progress.step||'');
       const percent=progress.percent==null?0:Math.max(0,Math.min(100,progress.percent));
-      result=progress.phase==='failed'?'<span class="hc-error-text">'+esc(progress.error||progress.result||'Failed')+'</span>'
-        :progress.phase==='done'?'<span class="hc-status hc-online"><span class="hc-dot"></span>'+esc(progress.result||'Installed')+'</span>'
-        :'<div class="hc-progress" role="progressbar" aria-label="Install progress for '+esc(target.name)+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+percent+'"><span style="width:'+percent+'%"></span></div>';
+      result=progress.phase==='failed'?'<span data-hubble-status data-tone="failure">'+esc(progress.error||progress.result||'Failed')+'</span>'
+        :progress.phase==='done'?'<span data-hubble-status data-tone="healthy">'+esc(progress.result||'Installed')+'</span>'
+        :'<progress data-hubble-progress aria-label="Install progress for '+esc(target.name)+'" max="100" value="'+percent+'"></progress>';
     }
     return '<tr data-device="'+esc(target.deviceId)+'"><td><input type="checkbox" data-hubble-check data-fw-select="'+esc(target.deviceId)+'" aria-label="Install on '+esc(target.name)+'"'+(checked?' checked':'')+(disabled?' disabled':'')+'></td>'
       +'<td>'+esc(target.name)+'</td><td>'+esc(target.kind)+'</td><td class="hc-mono">'+esc(target.address)+'</td><td>'+current+'</td><td>'+status+'</td><td>'+result+panelNote+'</td></tr>';
@@ -145,7 +145,7 @@
     const pkg=firmware.pkg, job=firmware.job, n=firmware.selected.size, running=Boolean(job&&job.state!=='done');
     const warnings=pkg?pkg.warnings.map(text=>'<div class="hc-pending-text">'+esc(text)+'</div>').join(''):'';
     const problems=pkg?pkg.problems.map(text=>'<div class="hc-error-text">'+esc(text)+'</div>').join(''):'';
-    const error=firmware.error?'<div class="hc-error" role="alert">'+esc(firmware.error)+'</div>':'';
+    const error=firmware.error?'<div data-hubble-notice data-tone="failure" role="status"><p data-hubble-notice-body>'+esc(firmware.error)+'</p></div>':'';
     // The button keeps its label and width while it works; the count of devices is in the rows' ticks.
     panel.querySelector('[data-role="fw-summary"]').textContent=firmware.summary||(pkg?'':'Choose a file to start');
     panel.querySelector('[data-role="fw-file-name"]').textContent=pkg?pkg.fileName+' · '+(pkg.version||'version unknown')+(pkg.family?' · '+pkg.family:''):(firmware.file?firmware.file.name:'No file chosen');

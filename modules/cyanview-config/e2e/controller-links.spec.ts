@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
-import { press } from './guide-controls.js';
+import { pickChoice } from './guide-controls.js';
 
 // Wherever a camera names a RIO or RCP, on Camera Configuration and the REMI Matrix, a small link beside the name
 // opens that controller's own web page, as its Base IP does on Devices. These click the real links; the preview
@@ -22,7 +22,7 @@ async function open(page: Page, request: APIRequestContext) {
 }
 async function showMatrix(f: FrameLocator) {
   await f.locator('[data-tab="assignment"]').click();
-  await press(f.locator('.hc-panel:not([hidden]) [data-remi-view="matrix"]'));
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'Matrix');
   await expect(matrix(f).locator('[role="checkbox"]').first()).toBeVisible();
 }
 
@@ -37,7 +37,7 @@ test('on the REMI Matrix a camera’s Source, its Master RCP and every controlle
   await expect.poll(() => openedPages(request)).toEqual([RIO]);
   // Clicking it leaves the sheet as it was: no list opens and nothing is staged.
   await expect(f.getByRole('dialog')).toHaveCount(0);
-  await expect(f.locator('.hc-panel:not([hidden]) [data-pending-sends-count]')).toHaveText('0');
+  await expect(f.locator('.hc-panel:not([hidden]) [data-action=\"toggle-pending-sends\"]')).toHaveAttribute('data-hubble-count', '0');
 
   // Each column under REMI to is a controller, and its heading carries the same link.
   const heading = matrix(f).locator('th[data-field-header="remi:' + MASTER + '"]');
@@ -82,6 +82,6 @@ test('a link that can’t open says why and the page stays as it was', async ({ 
   await request.post('/__simulate', { data: { openPageError: 'Safari could not be started' } });
   await showMatrix(f);
   await link(cell(named(matrix(f), 'Wide'), 'source')).click();
-  await expect(f.locator('[data-role="toast"]')).toHaveText('Safari could not be started');
+  await expect(f.locator('[data-hubble-toast]').last()).toHaveText('Safari could not be started');
   expect(await openedPages(request)).toEqual([]);
 });

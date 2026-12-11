@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
-import { press } from './guide-controls.js';
+import { oneMoreCamera } from './guide-controls.js';
 
 const ui = (page: Page) => page.frameLocator('iframe');
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
@@ -74,7 +74,7 @@ test('Camera logins fill a new camera and a model change, in plain text, and the
 
   // A new row starts with no model (0.6.12). Venice-IP brings its login.
   const rows = setup(f).locator('tbody tr[data-id]'), before = await rows.count();
-  await press(setup(f).locator('[data-count-step="1"]'));
+  await oneMoreCamera(setup(f));
   await expect(rows).toHaveCount(before + 1);
   await choose(f, rows.last(), 'model', 'Venice-IP');
   await expect(cell(rows.last(), 'name').locator('input')).toHaveValue(/Venice-IP/);
@@ -123,8 +123,8 @@ test('Camera logins fill a new camera and a model change, in plain text, and the
   await gridOf(again).press('Enter');
   await f.locator('input:focus').fill('10.20.20.9');
   await f.locator('input:focus').press('Enter');
-  const panel = f.locator('[data-role="pending-sends"]');
-  if (await panel.isHidden()) await f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  const panel = f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
+  if (await panel.isHidden()) await f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await panel.locator('[data-action="send-all-pending"]').click();
   await expect(panel).toContainText('Nothing is waiting to send');
   await expect.poll(async () => Object.values((await fleet(request))[0]!.config.Camera).find(camera => camera.Name === name)?.Password).toBe('venice1');

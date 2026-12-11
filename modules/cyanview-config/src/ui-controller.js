@@ -1,4 +1,4 @@
-import { createSpreadsheetContextMenu, MODULE_SPREADSHEET_HISTORY_FEATURE, mountSpreadsheetControls, mountSpreadsheetColumnGroup, mountSpreadsheetResize, mountSpreadsheetColumnEditor, mountSpreadsheetViewport, spreadsheetColumnSectionsSupported, spreadsheetCellStatesSupported, spreadsheetLanesSupported, spreadsheetLaneCell, mountSpreadsheetLaneHeading, SPREADSHEET_LANE_ATTRIBUTES } from '@hubble/module-sdk/spreadsheet-controls';
+import { createSpreadsheetContextMenu, mountSpreadsheetControls, mountSpreadsheetColumnGroup, mountSpreadsheetResize, mountSpreadsheetColumnEditor, mountSpreadsheetViewport, spreadsheetLaneCell, mountSpreadsheetLaneHeading, SPREADSHEET_LANE_ATTRIBUTES } from '@hubble/module-sdk/spreadsheet-controls';
 import { columnSectionItems, sectionItemId, withSectionVisibility, withShownWhenCollapsed } from './column-sections-model.js';
 import { cameraChoiceKey } from './choice-context.js';
 import { cyanviewCameraModels } from './camera-models.js';
@@ -548,7 +548,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       case 'toggle-all-controllers':{const ordered=orderedDevices(),allOpen=ordered.every(d=>openControllers.has(d.id));if(allOpen)openControllers.clear();else ordered.forEach(d=>openControllers.add(d.id));renderCameras();remember();break;}
       case 'toggle-controller':if(openControllers.has(b.dataset.id))openControllers.delete(b.dataset.id);else openControllers.add(b.dataset.id);renderCameras();remember();break;
       case 'send-controller':sendItems(pendingCameras(b.dataset.id),'camera');break;
-      case 'delete-controller':reviewCameraDeletion(activeCamera(b.closest('[data-controller]').querySelector('table[data-camera-device]')));break;
+      case 'delete-controller':reviewCameraDeletion(activeCamera((b.closest('[data-controller]')??root.querySelector('[data-controller="'+CSS.escape(b.dataset.id)+'"]'))?.querySelector('table[data-camera-device]')));break;
       case 'review-lan':showReview(pendingLans(),'lan');break;
       case 'close-modal':closePageDialog();break;
       case 'confirm-send':{const kind=b.dataset.kind,items=(kind==='lan'?lans:cameras).filter(i=>reviewItems.includes(i.id));closePageDialog();if(kind==='camera'&&b.dataset.delete==='true')deleteReviewedCamera(items[0]);else sendItems(items,kind);break;}
@@ -825,9 +825,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if(progress){
       status=esc(progress.step||'');
       const percent=progress.percent==null?0:Math.max(0,Math.min(100,progress.percent));
-      result=progress.phase==='failed'?'<span class="hc-error-text">'+esc(progress.error||progress.result||'Failed')+'</span>'
-        :progress.phase==='done'?'<span class="hc-status hc-online"><span class="hc-dot"></span>'+esc(progress.result||'Installed')+'</span>'
-        :'<div class="hc-progress" role="progressbar" aria-label="Install progress for '+esc(target.name)+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+percent+'"><span style="width:'+percent+'%"></span></div>';
+      result=progress.phase==='failed'?'<span data-hubble-status data-tone="failure">'+esc(progress.error||progress.result||'Failed')+'</span>'
+        :progress.phase==='done'?'<span data-hubble-status data-tone="healthy">'+esc(progress.result||'Installed')+'</span>'
+        :'<progress data-hubble-progress aria-label="Install progress for '+esc(target.name)+'" max="100" value="'+percent+'"></progress>';
     }
     return '<tr data-device="'+esc(target.deviceId)+'"><td><input type="checkbox" data-hubble-check data-fw-select="'+esc(target.deviceId)+'" aria-label="Install on '+esc(target.name)+'"'+(checked?' checked':'')+(disabled?' disabled':'')+'></td>'
       +'<td>'+esc(target.name)+'</td><td>'+esc(target.kind)+'</td><td class="hc-mono">'+esc(target.address)+'</td><td>'+current+'</td><td>'+status+'</td><td>'+result+panelNote+'</td></tr>';
@@ -838,7 +838,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const pkg=firmware.pkg, job=firmware.job, n=firmware.selected.size, running=Boolean(job&&job.state!=='done');
     const warnings=pkg?pkg.warnings.map(text=>'<div class="hc-pending-text">'+esc(text)+'</div>').join(''):'';
     const problems=pkg?pkg.problems.map(text=>'<div class="hc-error-text">'+esc(text)+'</div>').join(''):'';
-    const error=firmware.error?'<div class="hc-error" role="alert">'+esc(firmware.error)+'</div>':'';
+    const error=firmware.error?'<div data-hubble-notice data-tone="failure" role="status"><p data-hubble-notice-body>'+esc(firmware.error)+'</p></div>':'';
     // The button keeps its label and width while it works; the count of devices is in the rows' ticks.
     panel.querySelector('[data-role="fw-summary"]').textContent=firmware.summary||(pkg?'':'Choose a file to start');
     panel.querySelector('[data-role="fw-file-name"]').textContent=pkg?pkg.fileName+' · '+(pkg.version||'version unknown')+(pkg.family?' · '+pkg.family:''):(firmware.file?firmware.file.name:'No file chosen');
@@ -925,7 +925,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const text=cameraRecordingText(id);
     // Nothing is watching this controller yet, so there is no state to show.
     if(!text)return '<span class="hc-status hc-muted">—</span>';
-    return '<span class="hc-status '+(text==='Recording'?'hc-recording':'hc-muted')+'"><span class="hc-dot"></span>'+text+'</span>';
+    return '<span class="hc-status" data-hubble-status data-tone="'+(text==='Recording'?'failure':'off')+'">'+text+'</span>';
   }
   function cameraStatusText(id){return cameraControlState.cameras?.[id]?.message||'';}
   function cameraStatusCell(id){
@@ -1152,10 +1152,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   const sheetOwner = id => id === allCamerasSheet || id === cameraSetupSheet || !!device(id);
   const sheetOwners = () => [...devices, { id: allCamerasSheet }, { id: cameraSetupSheet }];
   const cameraAxes = ['iris', 'zoom', 'focus'];
-  // On a Hubble with column sections, the Columns dropdown gives each setting its own Show tick and
-  // Iris, Zoom and Focus their When collapsed ticks. Older Hubbles keep the plain menu.
-  let hostColumnSections = false;
-  const columnSectionsReady = spreadsheetColumnSectionsSupported().then(supported => { hostColumnSections = supported; }, () => {});
+  // The Columns dropdown is Hubble's column sections (module-spreadsheet-column-sections-v1): each setting has its own
+  // Show tick, and Iris, Zoom and Focus their When collapsed ticks.
   function cameraLayout(id) {
     if (!cameraLayouts.has(id)) cameraLayouts.set(id, {
       version: 2, columns: {}, rows: {}, groups: {}, hiddenGroups: [], textSize: 13,
@@ -1182,10 +1180,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   }
   function cameraFieldVisible(id, field, ignoreGroup = false) {
     const section = cameraSheetSections().find(section => section.fields.some(column => column.id === field));
-    // The plain menu draws a collapsed section's kept settings whatever their tick. With column
-    // sections, Show is the setting's own tick, so an unticked one never shows.
-    const retained = !hostColumnSections && section?.axis && !axisGroups(id)[section.axis] && cameraLayout(id).groups[section.axis]?.collapsed.includes(field);
-    return (!hiddenCameraColumns(id).has(field) || retained) && (ignoreGroup || !cameraLayout(id).hiddenGroups.includes(section?.id));
+    // Show is the setting's own tick, so an unticked one never shows.
+    return !hiddenCameraColumns(id).has(field) && (ignoreGroup || !cameraLayout(id).hiddenGroups.includes(section?.id));
   }
   function cameraAxisGroup(id, axis) {
     const fields = cameraSheetSections().find(section => section.id === axis).fields.map(field => ({ ...field, group: axis }));
@@ -1264,41 +1260,15 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     };
   }
   function cameraColumnItems(id) {
-    if (hostColumnSections) return columnSectionItems(cameraColumnSectionList(id), cameraColumnSectionState(id));
-    return sheetSections(id).map(section => ({
-      id: 'section:' + section.id, label: section.label, visible: !cameraLayout(id).hiddenGroups.includes(section.id),
-      fields: section.fields.map(field => ({ id: field.id, label: field.label, visible: cameraFieldVisible(id, field.id, true) && (!section.axis || axisGroups(id)[section.axis] || cameraAxisGroup(id, section.axis).collapsedColumnIds.includes(field.id)) })),
-    }));
+    return columnSectionItems(cameraColumnSectionList(id), cameraColumnSectionState(id));
   }
   function changeCameraVisibility(id, changes) {
-    if (hostColumnSections) {
-      changeCameraPresentation(id, () => {
-        const next = withSectionVisibility(cameraColumnSectionList(id), cameraColumnSectionState(id), changes);
-        const hidden = hiddenCameraColumns(id);
-        hidden.clear();
-        for (const field of next.hidden) hidden.add(field);
-        cameraLayout(id).hiddenGroups = [...next.hiddenGroups];
-      });
-      return;
-    }
     changeCameraPresentation(id, () => {
-      const layout = cameraLayout(id), hidden = hiddenCameraColumns(id);
-      for (const { id: field, visible } of changes) {
-        if (field.startsWith('section:')) {
-          const group = field.slice(8);
-          layout.hiddenGroups = layout.hiddenGroups.filter(id => id !== group);
-          if (!visible) layout.hiddenGroups.push(group);
-          continue;
-        }
-        const section = cameraSheetSections().find(section => section.fields.some(column => column.id === field));
-        if (!section) continue;
-        if (visible) hidden.delete(field); else hidden.add(field);
-        if (section.axis) {
-          const group = cameraAxisGroup(id, section.axis);
-          layout.groups[section.axis] = { order: group.columns.map(column => column.id), collapsed: group.collapsedColumnIds.filter(id => id !== field) };
-          if (visible && !group.expanded) layout.groups[section.axis].collapsed.push(field);
-        }
-      }
+      const next = withSectionVisibility(cameraColumnSectionList(id), cameraColumnSectionState(id), changes);
+      const hidden = hiddenCameraColumns(id);
+      hidden.clear();
+      for (const field of next.hidden) hidden.add(field);
+      cameraLayout(id).hiddenGroups = [...next.hiddenGroups];
     });
   }
   // Column sections: the Expanded / Collapsed word on Iris, Zoom or Focus does what the band's + and − do.
@@ -1318,10 +1288,10 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     });
   }
   function cameraColumnSectionHandlers(id) {
-    return hostColumnSections ? {
+    return {
       onExpandedChange: (item, expanded) => changeCameraExpanded(id, item, expanded),
       onShownWhenCollapsedChanges: changes => changeCameraShownWhenCollapsed(id, changes),
-    } : {};
+    };
   }
   function mountCameraLayoutControls(table, viewport, sheet) {
     const id = table.dataset.cameraDevice, groups = new Map();
@@ -1341,8 +1311,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
             changeCameraPresentation(id, () => {
               axisGroups(id)[axis] = next.expanded;
               cameraLayout(id).groups[axis] = { order: next.columns.map(column => column.id), collapsed: [...next.collapsedColumnIds] };
-              // The plain menu shows a setting when it's picked here. With column sections, only Show does.
-              if (!hostColumnSections) for (const field of next.collapsedColumnIds) hiddenCameraColumns(id).delete(field);
+              // Only Show shows a setting; picking it here does not.
             });
             focused?.focus({ preventScroll: true });
           }, onError: error => toast(error.message),
@@ -1690,7 +1659,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     $('discovery-method').addEventListener('change',()=>{ui.discoveryMethod=$('discovery-method').value;remember();});
     try{
       // Which Columns menu this Hubble has decides what the first drawing of the sheets shows.
-      const [plan,place]=await Promise.all([moduleBridge.read(),readPageView(),columnSectionsReady]);
+      const [plan,place]=await Promise.all([moduleBridge.read(),readPageView()]);
       applyCameraControlState(await moduleBridge.controlState());
       await restoreCameraChoiceCatalogs();
       if(plan){restoreSavedLists(plan);devices.splice(0,devices.length,...plan.devices);cameras=(plan.cameras||[]).map(row=>withoutFormerLensDefaults(restoredRow(row)));lans=withoutDuplicateRows((plan.lans||[]).map(restoredRow));deviceOrder=devices.map(item=>item.id);openControllers.clear();if(devices[0])openControllers.add(devices[0].id);syncConnections();syncFilter();renderLans();renderCameras();const saved=withPageView(plan.uiState,place,true);if(saved)restore(saved);}
@@ -1865,8 +1834,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       '<div class="hc-remi-row"><label>Source <select data-remi-source aria-label="REMI source"'+(state.busy?' disabled':'')+'>'+
         (peers.length?options(peers,state.source):'<option>Add a source in Devices</option>')+'</select></label>'+
         '<span class="hc-caption">'+esc(state.loading?'Loading cameras…':data?rows.length+' cameras on source':'')+'</span></div>'+
-      (state.error?'<div class="hc-remi-row"><span class="hc-error" role="alert">'+esc(state.error)+'</span>'+
-        (data?.addresses.length?remiButton('source-ip','Change source IP',state.busy):'')+'</div>':'')+
+      (state.error?'<div class="hc-remi-row" data-hubble-notice data-tone="failure" role="status"><p data-hubble-notice-body>'+esc(state.error)+'</p>'+
+        (data?.addresses.length?'<div data-hubble-notice-actions>'+remiButton('source-ip','Change source IP',state.busy)+'</div>':'')+'</div>':'')+
       (data?.refreshes.length||state.retry?'<div class="hc-remi-row"><span class="hc-pending-text">REMI refresh pending</span>'+
         remiButton('retry','Retry REMI refresh',state.busy)+'</div>':'')+
       (rows.length?'<div class="hc-remi-catalog"><table class="hc-grid" aria-label="Remote cameras">'+
@@ -2025,7 +1994,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     for (const item of devices) {
       const group = remiGroup(item.id);
       if (!group) continue;
-      group.querySelector('[data-camera-count]')?.insertAdjacentHTML('afterend', '<button data-hubble-button="quiet" data-hubble-key="open-remi-panel:' + esc(item.id) + '" type="button" class="hc-button" data-action="open-remi-panel" data-id="' + esc(item.id) + '" aria-expanded="' + !!remiPanels.get(item.id)?.open + '">REMI cameras</button>');
+      group.querySelector('[data-control="camera-count"]')?.insertAdjacentHTML('afterend', '<button data-hubble-button="quiet" data-hubble-key="open-remi-panel:' + esc(item.id) + '" type="button" class="hc-button" data-action="open-remi-panel" data-id="' + esc(item.id) + '" aria-expanded="' + !!remiPanels.get(item.id)?.open + '">REMI cameras</button>');
       const state = remiPanels.get(item.id);
       if (state?.open) {
         const panel = document.createElement('section');
@@ -2488,16 +2457,11 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   const cameraCellKey = ({ rowId, columnId }) => JSON.stringify([rowId, columnId]);
   const seriesFields = ['number', 'name', 'ip'];
   // ── Hubble's design on the camera sheets (Camera Configuration, REMI Matrix and each controller's sheet) ──
-  // Where Hubble can, it draws each cell's state (module-spreadsheet-cell-states-v1): a change its controller does not
+  // Hubble draws each cell's state (module-spreadsheet-cell-states-v1): a change its controller does not
   // have yet carries Not sent, or Waiting while that controller is offline, and what an offline controller last reported
   // is dimmed. It also draws the sheet as one lane of joined groups (module-spreadsheet-lanes-v1): a plane with no grid
   // lines and a divider between Camera, Lens, Iris, Zoom, Focus, Source, REMI and Sync. A sheet is one row per camera with
-  // its columns grouped by topic, so it is one table, not a lane per group (DESIGN.md, Lanes). Each part is checked when
-  // the first sheet mounts; on a Hubble without them the sheets look and work as before.
-  let cameraStatesDrawn = false, cameraLanesDrawn = false, cameraDesignKnown = false;
-  let cameraDesignReady = null;
-  const cameraDesign = () => cameraDesignReady ??= Promise.all([spreadsheetCellStatesSupported().catch(() => false), spreadsheetLanesSupported().catch(() => false)])
-    .then(([states, lanes]) => { cameraStatesDrawn = states; cameraLanesDrawn = lanes; cameraDesignKnown = true; });
+  // its columns grouped by topic, so it is one table, not a lane per group (DESIGN.md, Lanes).
   // What a camera's controller reports about it, dimmed while that controller is offline.
   const cameraReportedColumns = new Set(['control', 'cameraStatus', 'sync', 'recording', 'cameraEnabled']);
   // Hubble's Not sent tag takes 66 px of the cell's right side. A cell too narrow to show its value beside the tag (#,
@@ -2521,7 +2485,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   }
   /** A camera sheet is one lane, with a divider before each group of columns (the bands over them). */
   function markCameraLane(table) {
-    const marked = cameraLanesDrawn && table.isConnected;
+    const marked = table.isConnected;
     table.closest('.hc-scroll')?.toggleAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, marked);
     if (marked) markLaneCells(table);
   }
@@ -2553,7 +2517,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // A cell's state is read from its marks, which the page paints in place between draws: Hubble follows each paint.
   let cameraStatesQueued = false;
   function refreshCameraStates() {
-    if (!cameraStatesDrawn || cameraStatesQueued) return;
+    if (cameraStatesQueued) return;
     cameraStatesQueued = true;
     queueMicrotask(() => { cameraStatesQueued = false; for (const sheet of cameraSheets.values()) sheet.controls?.refresh(); });
   }
@@ -2571,7 +2535,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   }
 
   function syncCameraDeleteButton(group) {
-    const button = group.querySelector('[data-action="delete-controller"]');
+    // A controller's own sheet has the button in its header; a sheet that fills its tab has it in the tab's strip.
+    const button = group.querySelector('[data-action="delete-controller"]') ?? root.querySelector('[data-action="delete-controller"][data-id="' + CSS.escape(group.dataset.controller ?? group.querySelector('[data-controller]')?.dataset.controller ?? '') + '"]');
     if (!button) return;
     const camera = activeCamera(group.querySelector('table[data-camera-device]:not([data-cv-sheet])'));
     const label = button.querySelector('[data-camera-delete-label]');
@@ -2699,10 +2664,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       providers.clear();
       markCameraLane(table);
     }
-    // Only the first sheet waits to learn what this Hubble draws.
-    if (!cameraDesignKnown) await cameraDesign();
     if (!table.isConnected || listeners.signal.aborted) return;
-    if (cameraStatesDrawn) table.dataset.cvStates = 'hubble';
+    table.dataset.cvStates = 'hubble';
     indexSheet();
 
     function showSelection(address) {
@@ -2735,7 +2698,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     // A camera waiting to be deleted can't be edited until that is cancelled.
     function getCell(address) {
       const shown = cellFor(address), cell = shown && cells.get(cameraCellKey(address)), camera = cell && cameraById.get(cell.dataset.camera);
-      const state = cameraStatesDrawn && camera ? cameraCellState(cell, camera) : {};
+      const state = camera ? cameraCellState(cell, camera) : {};
       if (!shown) return shown;
       if (camera?.removeStaged) return { ...shown, ...state, readOnly: true, choices: undefined };
       return Object.keys(state).length ? { ...shown, ...state } : shown;
@@ -2777,7 +2740,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
         root: table,
         viewport: sheet.viewport,
         extendedEditing: true,
-        ...(cameraStatesDrawn ? { cellStates: true } : {}),
+        cellStates: true,
         getRows: () => rows,
         getColumns: () => cameraSheetView(deviceId) === 'columns' ? flippedColumns() : columns,
         getCell,
@@ -2825,7 +2788,6 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       showSelection(cameraAddresses.get(deviceId));
     };
     sheet.refresh();
-    await columnSectionsReady;
     const presentation = await Promise.all([
       mountSpreadsheetColumnEditor({ root: sheet.strip.querySelector('[data-camera-columns]'), getItems: () => cameraColumnItems(deviceId), onVisibilityChange: (id, visible) => changeCameraVisibility(deviceId, [{ id, visible }]), onVisibilityChanges: changes => changeCameraVisibility(deviceId, changes), ...cameraColumnSectionHandlers(deviceId) }),
       mountSpreadsheetViewport({ root: table, viewport: sheet.viewport, getFrozen: () => [...table.querySelectorAll('.hc-camera-frozen')].map(element => ({ element, left: Number.parseFloat(element.style.left) || 0 })), onZoom(ratio) { sheet.scale = ratio; cameraZoomChanged(deviceId, ratio); controls.refresh(); sheet.layout?.refresh(); } }),
@@ -4834,8 +4796,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // Setup mode says how its clear is going here instead.
   function deviceSyncMarkup(d) {
     const text = deviceSyncText(d);
-    if (text === 'Not sent') return '<span class="hc-status hc-pending-text">Not sent</span>';
-    if (text === 'Waiting') return '<span class="hc-status hc-pending-text" data-hubble-tip="' + esc('Not sent. Waiting for ' + d.name) + '">Waiting</span>';
+    if (text === 'Not sent') return '<span class="hc-status" data-hubble-tag data-tone="attention">Not sent</span>';
+    if (text === 'Waiting') return '<span class="hc-status" data-hubble-tag data-tone="attention" data-hubble-tip="' + esc('Not sent. Waiting for ' + d.name) + '">Waiting</span>';
     return resultMark(text);
   }
   const deviceCameraCount = d => cameras.filter(camera => camera.device === d.id).length;
@@ -4863,7 +4825,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   function deviceSheetColumns() {
     // As lanes, the folded WAN column is wide enough for its header's name beside the count of what it hides. Where
     // Hubble draws the Not sent tag, an address column has room for the address beside it.
-    const widthOf = (id, width) => deviceLanesDrawn && id === 'wan' ? 176 : deviceStatesDrawn && (lanIndex(id) >= 0 || id === 'wanIp') ? Math.max(width, 200) : width;
+    const widthOf = (id, width) => id === 'wan' ? 176 : lanIndex(id) >= 0 || id === 'wanIp' ? Math.max(width, 200) : width;
     const group = name => (deviceGroups[name][deviceSheet[name + 'Open'] ? 'open' : 'closed']).map(([id, label, width]) => ({ id, label, width: widthOf(id, width), group: name }));
     const plain = list => list.map(([id, label, width]) => ({ id, label, width }));
     return [...plain([['row', '#', 44], ['name', 'Name', 170], ['remove', '', 40], ['type', 'Type', 82], ['serial', 'Serial', 172], ['status', 'Status', 104], ['base', 'Base IP', 130]]),
@@ -4886,20 +4848,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       return '<button type="button" class="hc-sort-heading" data-hubble-sort="' + (active ? deviceSheet.sort.direction === 'asc' ? 'ascending' : 'descending' : 'none') + '" data-hubble-key="sort-devices:' + column.id + '" data-device-sort="' + column.id + '">' + esc(column.label) + '</button>';
     };
     // As lanes, each group's header is Hubble's, and every column's name sits in the row under it.
-    if (deviceLanesDrawn) return '<colgroup>' + columns.map(column => '<col style="width:' + column.width + 'px">').join('') + '</colgroup><thead><tr class="cv-lane-heads">' +
+    return '<colgroup>' + columns.map(column => '<col style="width:' + column.width + 'px">').join('') + '</colgroup><thead><tr class="cv-lane-heads">' +
       deviceLanes(columns).map(lane => '<th scope="colgroup" class="cv-lane-head" data-device-group-header="' + lane.id + '" colspan="' + lane.columns.length + '">' + deviceLaneSlot('header:' + lane.id) + '</th>').join('') +
       '</tr><tr class="cv-lane-names">' + columns.map(column => '<th scope="col" data-device-header="' + column.id + '">' + sortHead(column) + '</th>').join('') + '</tr></thead>';
-    const top = [], fields = [];
-    for (const [index, column] of columns.entries()) {
-      // Each heading names its column, as the camera sheets' do, so the setup tour finds it whatever it says.
-      if (!column.group) { top.push('<th scope="col" rowspan="2" data-device-header="' + column.id + '">' + sortHead(column) + '</th>'); continue; }
-      if (columns[index - 1]?.group !== column.group) {
-        const open = deviceSheet[column.group + 'Open'], label = deviceGroups[column.group].label;
-        top.push('<th scope="colgroup" class="hc-device-group-head" data-device-group-header="' + column.group + '" colspan="' + columns.filter(item => item.group === column.group).length + '"><button type="button" class="hc-device-group" data-action="toggle-device-group" data-group="' + column.group + '" aria-expanded="' + open + '" aria-label="' + (open ? 'Collapse ' : 'Expand ') + label + '"><span class="hc-device-group-box" aria-hidden="true">' + (open ? '−' : '+') + '</span>' + label + '</button></th>');
-      }
-      fields.push('<th scope="col" data-device-header="' + column.id + '">' + sortHead(column) + '</th>');
-    }
-    return '<colgroup>' + columns.map(column => '<col style="width:' + column.width + 'px">').join('') + '</colgroup><thead><tr>' + top.join('') + '</tr><tr>' + fields.join('') + '</tr></thead>';
   }
   function deviceCell(d, column) {
     const net = deviceNetwork(d), id = esc(d.id), busy = deviceBusy(d.id);
@@ -4908,10 +4859,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     // Every cell but the remove button's is a cell of Hubble's grid, which selects, fills, pastes and undoes (ui-device-grid.js).
     const gridCell = column.id === 'remove' ? '' : ' data-hubble-row="' + id + '" data-hubble-column="' + esc(column.id) + '"';
     const cell = (content, changed = false, extra = '') => '<td data-device-column="' + column.id + '"' + gridCell + (changed || held(column.id) !== undefined ? ' class="hc-changed"' : '') + extra + '>' + content + '</td>';
-    // Where Hubble draws the cells' states (ui-device-grid.js) the cell holds the value alone: Hubble adds the Not sent
-    // tag, the read-only colour and the status dot. Elsewhere the page draws its own, as it did.
-    const waiting = rows => { const count = rows.filter(row => row?.pending).length; return count && !deviceStatesDrawn ? '<span class="hc-device-waiting">+' + count + ' not sent</span>' : ''; };
-    const quiet = text => deviceStatesDrawn ? esc(text) : '<span class="hc-muted">' + esc(text) + '</span>';
+    // Hubble draws the cells' states (ui-device-grid.js), so a cell holds the value alone: Hubble adds the Not sent
+    // tag, the read-only colour and the status dot.
+    const quiet = text => esc(text);
     // Folded away, the one LAN column says how many more addresses the device has, and opens the rest.
     const more = rows => {
       if (!rows.length) return '';
@@ -4936,11 +4886,11 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       // The project's Master RCP says so on its row. The mark is not part of the name and never takes a click.
       case 'name': return cell('<input class="hc-cell-input hc-device-name" data-device-cell="' + id + ':name" value="' + esc(d.name) + '" aria-label="Device name for ' + esc(d.serial) + '" maxlength="160">' + (isMasterController(d.id) ? '<span class="hc-master-mark" data-master-mark>Master</span>' : ''));
       case 'type': return cell(quiet(d.kind));
-      case 'serial': return cell('<span class="hc-mono' + (deviceStatesDrawn ? '' : ' hc-muted') + '">' + esc(d.serial) + '</span>');
+      case 'serial': return cell('<span class="hc-mono">' + esc(d.serial) + '</span>');
       case 'status': return cell(deviceStatusMarkup(d), false, ' data-device-status="' + id + '"');
       case 'base': return cell(pageLink(d.base, d.name));
       // Folded away, the WAN shows what it will be once sent.
-      case 'wan': return cell(net.wan ? (net.wan.dhcp ? esc('DHCP') : !net.wan.planned ? quiet('Static') : plainAddress(net.wan.planned).startsWith('10.192.') ? '<span class="hc-mono hc-setup-inside" data-hubble-tip="This WAN is inside 10.192, the factory network the base addresses use">' + esc(net.wan.planned) + '</span>' : esc(net.wan.planned)) + waiting([net.wan]) : quiet('—'), !!net.wan?.pending);
+      case 'wan': return cell(net.wan ? (net.wan.dhcp ? esc('DHCP') : !net.wan.planned ? quiet('Static') : plainAddress(net.wan.planned).startsWith('10.192.') ? '<span class="hc-mono hc-setup-inside" data-hubble-tip="This WAN is inside 10.192, the factory network the base addresses use">' + esc(net.wan.planned) + '</span>' : esc(net.wan.planned)) : quiet('—'), !!net.wan?.pending);
       case 'wanMode': return cell(net.wan ? '<select class="hc-cell-input" data-device-cell="' + id + ':wanMode" aria-label="' + esc('WAN mode for ' + d.name) + '"' + (busy ? ' disabled' : '') + '>' + options(['DHCP', 'Static'], held('wanMode') ?? (net.wan.dhcp ? 'DHCP' : 'Static')) + '</select>' : quiet('—'), !!net.wan?.dirty.has('dhcp'));
       case 'wanIp': return cell(net.wan ? input('wanIp', net.wan.dhcp ? '' : net.wan.planned, 'WAN IP', busy || net.wan.dhcp) + pageOpener(net.wan, d.name) : '', !!net.wan && !net.wan.dhcp && net.wan.dirty.has('planned'));
       case 'gateway': case 'dns1': case 'dns2': return cell(net.wan ? input(column.id, net.wan[column.id], column.label, busy || net.wan.dhcp) : '', !!net.wan?.dirty.has(column.id));
@@ -4953,8 +4903,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     }
   }
   // The Status cell: the page's dot and word, or the word alone where Hubble draws the dot before it.
-  const deviceStatusMarkup = d => deviceStatesDrawn ? esc(connectionText(d.online)) : status(d.online);
-  const deviceConnectedMarkup = d => deviceStatesDrawn ? esc(deviceConnectedOn(d)) : '<span class="hc-muted">' + esc(deviceConnectedOn(d)) + '</span>';
+  const deviceStatusMarkup = d => esc(connectionText(d.online));
+  const deviceConnectedMarkup = d => esc(deviceConnectedOn(d));
   // Clearing a controller's cameras starts from its own row, after a confirmation.
   function deviceCamerasMarkup(d) {
     const count = deviceCameraCount(d);
@@ -4999,9 +4949,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       const waiting = blanks.filter(blank => blank.kind === kind).sort((a, b) => a.number - b.number).map(blank => ({ blank, number: blank.number }));
       const members = byNumber ? [...real, ...waiting].sort((a, b) => (down ? b.number - a.number : a.number - b.number)) : [...real, ...waiting];
       // As lanes, the line over each kind's rows is a heading Hubble draws, with the way to Defaults after it.
-      return (deviceLanesDrawn ? '<tr class="hc-device-section" data-device-section="' + esc(kind) + '" data-device-section-count="' + members.length + '"><td colspan="' + columns.length + '" data-hubble-lane-heading><div class="cv-lane-heading-line">' + deviceLaneSlot('heading:' + kind) + '<button type="button" class="hc-ip-link hc-device-section-link" data-hubble-button="quiet" data-action="open-defaults">Defaults</button></div></td></tr>'
-        : '<tr class="hc-device-section" data-device-section="' + esc(kind) + '"><td colspan="' + columns.length + '"><span class="hc-device-section-name">' + esc(kindPlural[kind] ?? kind) + '</span><span class="hc-device-section-count">' + members.length + '</span>' +
-        '<span class="hc-device-section-note">' + esc(deviceSectionNote(kind)) + '</span><button type="button" class="hc-ip-link hc-device-section-link" data-hubble-button="quiet" data-action="open-defaults">Defaults</button></td></tr>') +
+      return '<tr class="hc-device-section" data-device-section="' + esc(kind) + '" data-device-section-count="' + members.length + '"><td colspan="' + columns.length + '" data-hubble-lane-heading><div class="cv-lane-heading-line">' + deviceLaneSlot('heading:' + kind) + '<button type="button" class="hc-ip-link hc-device-section-link" data-hubble-button="quiet" data-action="open-defaults">Defaults</button></div></td></tr>' +
         members.map(({ d, blank }) => blank ? blankDeviceRow(blank, columns) : '<tr data-device-row="' + esc(d.id) + '"' + (d.id === selectedDeviceId ? ' class="hc-device-selected"' : '') + '>' + columns.map(column => deviceCell(d, column)).join('') + '</tr>').join('');
     }).join('');
     const span = columns.length - 7;
@@ -5012,8 +4960,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const foundRows = saved.map(row => savedSearchRowMarkup(row, span)).join('') + found.filter(candidate => !savedSerials.has(savedKey(candidate.serial))).map(candidate => '<tr class="hc-device-found" data-device-found="' + esc(candidate.id) + '"><td><span class="hc-muted">+</span></td><td>' + esc(candidate.name || candidate.serial) + '</td><td></td><td><span class="hc-muted">' + esc(candidate.kind || '') + '</span></td><td><span class="hc-mono hc-muted">' + esc(candidate.serial) + '</span></td><td><span class="hc-found-tag">Found</span></td><td>' + pageLink(candidate.base || candidate.address, candidate.name || candidate.serial) + '</td><td colspan="' + span + '" data-device-keep="found"><button type="button" class="hc-primary hc-add-found" data-hubble-button="other" data-action="add-found-device" data-id="' + esc(candidate.id) + '" aria-label="Add ' + esc(candidate.name || candidate.serial) + '"' + (deviceAddBusy ? ' disabled' : '') + '>' + icon('plus') + 'Add</button>' + blankUseAs(candidate) + '</td></tr>').join('');
     const addRow = '<tr class="hc-device-add"><td><span class="hc-muted">+</span></td><td colspan="5" data-device-keep="add"><span class="hc-muted">New device</span>' + blankAddControl() + '</td><td><input class="hc-cell-input hc-mono" data-device-add placeholder="Type an IP" aria-label="IP address of a device to add" spellcheck="false" autocomplete="off"' + (deviceAddBusy ? ' disabled' : '') + '></td><td colspan="' + span + '"><span class="hc-muted" data-role="device-add-note">' + esc(deviceAddNote || 'Type or paste an IP and press Enter. Hubble finds the device and fills in the row. ' + 'Not here yet adds one to set up ahead.') + '</span></td></tr>';
     // As lanes, what was found on the network has a heading of its own, and a strip under the table counts what it holds.
-    const foundHead = deviceLanesDrawn && foundRows ? '<tr class="hc-device-section" data-device-section="found"><td colspan="' + columns.length + '" data-hubble-lane-heading><div class="cv-lane-heading-line">' + deviceLaneSlot('heading:found') + '</div></td></tr>' : '';
-    const foot = deviceLanesDrawn ? '<tfoot><tr class="cv-lane-foots">' + deviceLanes(columns).map(lane => '<td class="cv-lane-foot" colspan="' + lane.columns.length + '">' + deviceLaneSlot('footer:' + lane.id) + '</td>').join('') + '</tr></tfoot>' : '';
+    const foundHead = foundRows ? '<tr class="hc-device-section" data-device-section="found"><td colspan="' + columns.length + '" data-hubble-lane-heading><div class="cv-lane-heading-line">' + deviceLaneSlot('heading:found') + '</div></td></tr>' : '';
+    const foot = '<tfoot><tr class="cv-lane-foots">' + deviceLanes(columns).map(lane => '<td class="cv-lane-foot" colspan="' + lane.columns.length + '">' + deviceLaneSlot('footer:' + lane.id) + '</td>').join('') + '</tr></tfoot>';
     // The sheet, its scroller and its table are made once and stay, so Hubble's viewport (pinch and ⌘-scroll zoom) stays
     // mounted on them and where the sheet is scrolled is kept. Only the table's rows are drawn again.
     let table = host.querySelector(':scope > .hc-sheet > .hc-scroll > table[data-device-sheet]');
@@ -8002,20 +7950,20 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // at once in Auto send, whether it was typed or undone. On a Hubble without grid undo the sheet
   // works the same, without undo.
   let deviceGrid = null, deviceGridReady = null, replayingDeviceStep = false;
-  // Hubble draws each cell's state where it can (module-spreadsheet-cell-states-v1): what a device reports is read-only,
-  // Status is a dot and a word, a change the device does not have yet carries Not sent (Waiting while the device is
-  // offline), an offline device's last known values are dimmed, and a value that was refused is outlined. On a Hubble
-  // that cannot, the sheet draws its own marks as before. `var`, because the sheet is drawn before this file is reached.
-  var deviceStatesDrawn = false;
+  // Hubble draws each cell's state (module-spreadsheet-cell-states-v1): what a device reports is read-only, Status is a
+  // dot and a word, a change the device does not have yet carries Not sent (Waiting while the device is offline), an
+  // offline device's last known values are dimmed, and a value that was refused is outlined. It draws the sheet as lanes
+  // too. `deviceGridDrawn` is true once Hubble's grid is mounted on the sheet. `var`, because the sheet is drawn before
+  // this file is reached.
+  var deviceGridDrawn = false;
   const deviceReportedColumns = new Set(['type', 'serial', 'status', 'base', 'connected', 'cameras', 'sync']);
   const deviceSendingResults = ['Pending', 'In sync', 'Verified', 'Sending', 'Verifying', 'Queued', 'Offline · unsent'];
   // ── Lanes ──
-  // Hubble draws the sheet as lanes where it can (module-spreadsheet-lanes-v1): one table of joined groups (Device, LAN
+  // Hubble draws the sheet as lanes (module-spreadsheet-lanes-v1): one table of joined groups (Device, LAN
   // IP settings, WAN settings, State) with a divider between them, a header over each that Hubble draws with its
   // collapse box, a heading over each kind of device, and a strip under the table that counts the devices and what is
   // not sent. The sheet is drawn again from markup on every change, so each header, footer and heading is mounted once
   // in an element of its own and moved into its place in the new markup (ui-device-sheet.js leaves a slot for it).
-  var deviceLanesDrawn = false;
   const deviceLaneParts = new Map();
   /** Changes on this sheet that their devices do not have yet: address rows, by LAN or WAN. */
   const deviceNotSent = wan => lans.filter(row => row.pending && !row.readOnly && (row.type === 'WAN') === wan && device(row.device));
@@ -8064,7 +8012,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   /** After a draw: every cell says where it is in the lane, and the headers, footers and headings go into their slots. */
   function placeDeviceLanes() {
     const host = deviceGridHost(), table = host?.querySelector('table[data-device-sheet]');
-    if (!deviceLanesDrawn || !table) return;
+    if (!deviceGridDrawn || !table) return;
     const columns = deviceSheetColumns(), dividers = new Set();
     for (const [index, column] of columns.entries()) if (index && deviceLaneOf(column) !== deviceLaneOf(columns[index - 1])) dividers.add(index);
     const lastRow = table.tFoot?.rows[0] ?? table.tBodies[0]?.rows[table.tBodies[0].rows.length - 1];
@@ -8097,7 +8045,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   /** The state of one cell, for Hubble to draw. */
   function deviceCellState(td, address) {
     const d = device(address.rowId), id = address.columnId, state = {};
-    if (!deviceStatesDrawn || !d) return state;
+    if (!deviceGridDrawn || !d) return state;
     const offline = d.online === false;
     if (id === 'status') return { status: { tone: d.online ? 'healthy' : 'off', text: connectionText(d.online) } };
     if (deviceReportedColumns.has(id)) {
@@ -8153,24 +8101,19 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   async function mountDeviceGrid() {
     const host = deviceGridHost();
     if (!host || deviceGrid) return;
-    deviceStatesDrawn = await spreadsheetCellStatesSupported().catch(() => false);
-    // The sheet's own marks stand aside (workbook-controls.css), and the cells are drawn again without them.
-    deviceLanesDrawn = await spreadsheetLanesSupported().catch(() => false);
-    if (deviceStatesDrawn) host.dataset.cvStates = 'hubble';
-    if (deviceLanesDrawn) host.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, '');
-    if (deviceStatesDrawn || deviceLanesDrawn) renderDeviceSheet();
+    deviceGridDrawn = true;
+    host.dataset.cvStates = 'hubble';
+    host.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, '');
+    renderDeviceSheet();
     const options = {
-      root: host, viewport: host, extendedEditing: true, ...(deviceStatesDrawn ? { cellStates: true } : {}),
+      root: host, viewport: host, extendedEditing: true, cellStates: true,
       getRows: deviceGridRows, getColumns: deviceGridColumns, getCell: deviceGridCell,
       onEdit: commitDeviceGridEdits,
       onSelection(address) { if (address && address.rowId !== selectedDeviceId) { selectedDeviceId = address.rowId; paintDeviceSheet(); } },
       onError: error => toast(error.message),
     };
     try {
-      deviceGrid = await mountSpreadsheetControls({ ...options, history: true }).catch(error => {
-        if (error instanceof Error && error.message.includes(MODULE_SPREADSHEET_HISTORY_FEATURE)) return mountSpreadsheetControls(options);
-        throw error;
-      });
+      deviceGrid = await mountSpreadsheetControls({ ...options, history: true });
     } catch (error) { toast(error.message); return; }
     deviceGrid.refresh();
   }
@@ -8308,7 +8251,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   const paintDeviceSheetBeforeGrid = paintDeviceSheet;
   paintDeviceSheet = function(...args) {
     const painted = paintDeviceSheetBeforeGrid(...args);
-    if (!drawingDeviceSheet && (deviceStatesDrawn || deviceLanesDrawn)) { for (const part of deviceLaneParts.values()) part.controls?.refresh(); deviceGrid?.refresh(); }
+    if (!drawingDeviceSheet && deviceGridDrawn) { for (const part of deviceLaneParts.values()) part.controls?.refresh(); deviceGrid?.refresh(); }
     return painted;
   };
   const initializeDeviceWorkflowBeforeGrid = initializeDeviceWorkflow;
@@ -8935,8 +8878,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
         const cells = [...tr.cells].filter(td => td.tagName === 'TD' && !td.classList.contains('hc-defaults-remove'));
         cells.forEach((td, column) => { const id = grid.spec.columns[column]?.id; if (id) { td.dataset.hubbleRow = rowId; td.dataset.hubbleColumn = id; } });
       }
-      // As on the other sheets, each table is one lane of Hubble's where Hubble draws lanes (ui-camera-workbook.js).
-      void cameraDesign().then(() => { grid.host.toggleAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, cameraLanesDrawn); if (cameraLanesDrawn && table.isConnected) markLaneCells(table); });
+      // As on the other sheets, each table is one lane of Hubble's (ui-camera-workbook.js).
+      grid.host.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, '');
+      if (table.isConnected) markLaneCells(table);
     }
   }
   async function mountDefaultsGrid(spec) {
@@ -8970,10 +8914,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       onError: error => toast(error.message),
     };
     try {
-      grid.controls = await mountSpreadsheetControls({ ...options, history: true }).catch(error => {
-        if (error instanceof Error && error.message.includes(MODULE_SPREADSHEET_HISTORY_FEATURE)) return mountSpreadsheetControls(options);
-        throw error;
-      });
+      grid.controls = await mountSpreadsheetControls({ ...options, history: true });
     } catch (error) { toast(error.message); }
   }
   const defaultsGridOf = element => defaultsGrids.find(grid => grid.host.contains(element));
@@ -9170,7 +9111,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (typed) { element.value = typed.value; try { element.setSelectionRange(typed.start, typed.end); } catch { /* Not a text box. */ } }
     (element.tagName === 'SELECT' ? defaultsDropdown(element) : element)?.focus?.({ preventScroll: true });
   }
-  const feedbackDefaultsAvailable = () => !!moduleBridge && !moduleBridge.preview && moduleBridge.feedbackDefaultsAvailable === true;
+  const feedbackDefaultsAvailable = () => !!moduleBridge && !moduleBridge.preview;
   async function initializeFeedbackDefaults() {
     if (!feedbackDefaultsAvailable()) return;
     moduleBridge.onFeedbackDefaults(value => { feedbackDefaults = value; renderFeedbackDefaults(); });
@@ -10360,21 +10301,20 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   const panelView = { onlyDiffs: false, layout: 'columns' };
   let panelTabButton = null, panelSection = null, panelControls = null, panelCopySource = null, panelRedrawQueued = false;
   const panelSliders = new Map();
-  // Hubble draws each cell's state where it can (module-spreadsheet-cell-states-v1): what a panel reports about itself
-  // is read-only, Status is a dot and a word, a change the panel does not have yet carries Not sent (Waiting while its
-  // RCP is offline), an offline RCP's last known values are dimmed, and a value the panel refused is outlined. On a
-  // Hubble that cannot, the sheet draws its own marks as before.
-  let panelStatesDrawn = false;
+  // Hubble draws each cell's state (module-spreadsheet-cell-states-v1): what a panel reports about itself is read-only,
+  // Status is a dot and a word, a change the panel does not have yet carries Not sent (Waiting while its RCP is
+  // offline), an offline RCP's last known values are dimmed, and a value the panel refused is outlined.
+  // `panelGridDrawn` is true once Hubble's grid is mounted on the sheet.
+  let panelGridDrawn = false;
   const panelOffline = d => d.online === false || panelLive[d.id]?.reachable === false;
   // ── Lanes ──
-  // With RCPs in columns each RCP is a unit of its own, so Hubble draws each as a lane where it can
+  // With RCPs in columns each RCP is a unit of its own, so Hubble draws each as a lane
   // (module-spreadsheet-lanes-v1): the settings' names are the first lane, then a lane per RCP with a gap before it, a
   // header that says the RCP's name, serial and state, and a footer that says what it has not been sent. A heading runs
   // across the sheet over each section. With RCPs in rows the sheet is one table, as before. The sheet is drawn again
   // from markup on a change, so each header, footer and heading is mounted once in an element of its own and moved into
   // the slot the new markup leaves for it.
-  let panelLanesDrawn = false;
-  const panelLaned = () => panelLanesDrawn && panelView.layout === 'columns';
+  const panelLaned = () => panelGridDrawn && panelView.layout === 'columns';
   const PANEL_LANE_GAP = 12, panelLaneParts = new Map();
   const panelLaneSlot = key => '<div data-panel-lane-slot="' + esc(key) + '"></div>';
   const panelGapCell = (tag = 'td') => '<' + tag + ' ' + SPREADSHEET_LANE_ATTRIBUTES.gap + ' aria-hidden="true"></' + tag + '>';
@@ -10424,7 +10364,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   }
   /** The state of one setting's cell on one RCP, for Hubble to draw. */
   function panelCellState(d, draft) {
-    if (!panelStatesDrawn) return {};
+    if (!panelGridDrawn) return {};
     const offline = panelOffline(d);
     if (!draft) return offline ? { stale: { reason: d.name + ' is offline' } } : {};
     // Sent, and not yet reported back by the panel.
@@ -10499,7 +10439,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (row.status) {
       const text = row.status.text(d);
       // Where Hubble draws the states, Status holds the word alone and Hubble puts the dot before it.
-      const inner = row.status.status && panelStatesDrawn ? esc(text) : row.status.status ? '<span class="hc-status ' + (text === 'Online' ? 'hc-online' : text === 'Offline' ? 'hc-offline' : 'hc-unchecked') + '"><span class="hc-dot"></span>' + esc(text) + '</span>' : '<span' + (row.status.copyable ? ' class="hubble-copyable"' : '') + '>' + esc(text) + '</span>';
+      const inner = row.status.status ? esc(text) : '<span' + (row.status.copyable ? ' class="hubble-copyable"' : '') + '>' + esc(text) + '</span>';
       return '<td class="cv-panel-ro' + (offline ? ' cv-panel-offline' : '') + '" aria-readonly="true"' + attributes + '>' + inner + '</td>';
     }
     const def = row.def, cell = panelValue(def, d.id);
@@ -10573,7 +10513,6 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (!d) return null;
     if (status) {
       const text = status.text(d);
-      if (!panelStatesDrawn) return { value: text, readOnly: true };
       return status.status ? { value: text, status: { tone: text === 'Online' ? 'healthy' : 'off', text } } : { value: text, readOnly: true, ...panelCellState(d, null) };
     }
     const def = PANEL_SETTING_BY_ID.get(setting), cell = def && panelValue(def, id), state = panelCellState(d, cell?.draft ?? null);
@@ -10851,13 +10790,11 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // ── The tab ──
   async function mountPanelGrid() {
     const host = panelSection.querySelector('.cv-panel-host');
-    panelStatesDrawn = await spreadsheetCellStatesSupported().catch(() => false);
-    // The sheet's own marks stand aside (guide-layout.css), and the cells are drawn again without them.
-    panelLanesDrawn = await spreadsheetLanesSupported().catch(() => false);
-    if (panelStatesDrawn) host.dataset.cvStates = 'hubble';
-    if (panelStatesDrawn || panelLanesDrawn) redrawPanelSettings();
+    panelGridDrawn = true;
+    host.dataset.cvStates = 'hubble';
+    redrawPanelSettings();
     const options = {
-      root: host, viewport: panelSection.querySelector('.cv-work'), extendedEditing: true, ...(panelStatesDrawn ? { cellStates: true } : {}),
+      root: host, viewport: panelSection.querySelector('.cv-work'), extendedEditing: true, cellStates: true,
       getRows: panelGridRows,
       getColumns: panelGridColumns,
       getCell: panelGridCell,
@@ -10867,10 +10804,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       onError: error => toast(error.message),
     };
     try {
-      panelControls = await mountSpreadsheetControls({ ...options, history: true }).catch(error => {
-        if (error instanceof Error && error.message.includes(MODULE_SPREADSHEET_HISTORY_FEATURE)) return mountSpreadsheetControls(options);
-        throw error;
-      });
+      panelControls = await mountSpreadsheetControls({ ...options, history: true });
     } catch (error) { toast(error.message); }
     panelControls?.refresh();
   }
@@ -11361,8 +11295,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       '<section class="cv-capture-form" aria-labelledby="hc-capture-heading"><h2 id="hc-capture-heading" data-role="capture-heading">Choose a unit</h2>' +
       '<div class="cv-capture-fields">' +
       '<div class="cv-field"><span class="cv-control-slot" data-slot="capture-what"></span><span class="cv-field-line" data-role="capture-what-line"></span></div>' +
-      '<label class="cv-field"><span class="cv-field-label">Device or filter</span><input class="cv-box" data-role="capture-target" disabled><span class="cv-field-line"></span></label>' +
-      '<div class="cv-field"><span class="cv-control-slot" data-slot="capture-size"></span><span class="cv-inline"><input class="cv-box cv-box-short" data-role="capture-minutes" inputmode="numeric" placeholder="No limit" aria-label="Stop after minutes"> minutes at most</span></div>' +
+      '<label class="cv-field"><span class="cv-field-label">Device or filter</span><input class="cv-box" data-hubble-field data-hubble-key="capture-target" data-role="capture-target" disabled><span class="cv-field-line"></span></label>' +
+      '<div class="cv-field"><span class="cv-control-slot" data-slot="capture-size"></span><span class="cv-inline"><input class="cv-box cv-box-short" data-hubble-field data-hubble-key="capture-minutes" data-role="capture-minutes" inputmode="numeric" placeholder="No limit" aria-label="Stop after minutes"> minutes at most</span></div>' +
       '<div class="cv-field"><span class="cv-control-slot" data-slot="capture-where"></span><span class="cv-field-line" data-role="capture-usb-line"></span></div></div>' +
       '<div class="cv-capture-progress"><span class="cv-control-slot cv-capture-meter" data-slot="capture-meter"></span><span class="cv-capture-status" data-role="capture-status" role="status"></span></div>' +
       '<div class="cv-capture-file"><span class="cv-field-label">File</span><span class="cv-capture-file-value" data-role="capture-file"></span>' +
@@ -11401,12 +11335,10 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     void segmentedControl(captureSection.querySelector('[data-slot="capture-what"]'), 'What to record', () => ({ value: capture.filter, disabled: locked(), options: [{ value: 'all', label: 'All traffic' }, { value: 'easy', label: 'One device' }, { value: 'advanced', label: 'Advanced filter' }] }), value => { capture.filter = value; renderCapture(); }, 'stacked').then(mounted => { captureMounts.what = mounted; });
     void hubbleStepper({ root: captureSection.querySelector('[data-slot="capture-size"]'), label: 'Stop at', getState: () => ({ value: capture.maxMb, min: 5, max: 3500, step: 5, unit: 'MB', disabled: locked() }), onValueChange: value => { capture.maxMb = value; } }).then(mounted => {
       captureMounts.size = mounted;
-      if (!mounted) { const slot = captureSection.querySelector('[data-slot="capture-size"]'); slot.innerHTML = '<span class="cv-inline">Stop at <input class="cv-box cv-box-short" data-role="capture-mb" inputmode="numeric" value="' + capture.maxMb + '" aria-label="Stop at MB"> MB</span>'; slot.addEventListener('change', event => { const value = Math.round(Number(event.target.value)); capture.maxMb = Number.isFinite(value) ? Math.min(3500, Math.max(5, value)) : 50; event.target.value = String(capture.maxMb); }); }
     });
     void segmentedControl(captureSection.querySelector('[data-slot="capture-where"]'), 'Write the capture to', () => ({ value: capture.storage, disabled: locked(), options: [{ value: 'memory', label: 'Unit’s memory' }, { value: 'usb', label: 'USB drive' }] }), value => { capture.storage = value; renderCapture(); }, 'stacked').then(mounted => { captureMounts.where = mounted; });
     void hubbleMeter({ root: captureSection.querySelector('[data-slot="capture-meter"]'), label: 'Captured', getState: () => { const status = capture.status; return { value: status ? Math.round((status.phase === 'ready' ? (status.archive?.size ?? status.bytes) : status.bytes) / 1e5) / 10 : 0, min: 0, max: Math.max(5, status?.maxBytes ? status.maxBytes / 1e6 : capture.maxMb), unit: ' MB' }; } }).then(mounted => {
       captureMounts.meter = mounted;
-      if (!mounted) captureSection.querySelector('[data-slot="capture-meter"]').innerHTML = '<span class="cv-field-label">Captured</span>';
     });
     renderCapture();
   }

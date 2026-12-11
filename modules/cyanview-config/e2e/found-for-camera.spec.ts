@@ -13,9 +13,9 @@ const cell = (r: Locator, column: string) => r.locator('[data-column="' + column
 const sheet = (f: FrameLocator) => f.locator('[data-role="device-sheet"]');
 const deviceRow = (f: FrameLocator, id: string) => sheet(f).locator('tr[data-device-row="' + id + '"]');
 const found = (f: FrameLocator, serial: string) => sheet(f).locator('tr[data-device-found]').filter({ hasText: serial });
-const toast = (f: FrameLocator) => f.locator('[data-role="toast"]');
-const dialog = (f: FrameLocator) => f.locator('.hc-reassign-review');
-const panel = (f: FrameLocator) => f.locator('[data-role="pending-sends"]');
+const toast = (f: FrameLocator) => f.locator('[data-hubble-toast]').last();
+const dialog = (f: FrameLocator) => f.locator('[role="dialog"]:has(.hc-reassign-review)');
+const panel = (f: FrameLocator) => f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
 type Device = { config: { Product: { Serial: string }; Camera: Record<string, Record<string, any>> } };
 const camerasOn = async (request: APIRequestContext, serial: string) => Object.values(((await (await request.get('/__inspect')).json()).fleet as Device[])
   .find(device => device.config.Product.Serial === serial)!.config.Camera).map(camera => camera.Name).sort();
@@ -51,7 +51,7 @@ async function openSource(f: FrameLocator, camera: string) {
   return f.getByRole('dialog', { name: 'Select Source' });
 }
 async function sendAll(f: FrameLocator) {
-  if (await panel(f).isHidden()) await f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  if (await panel(f).isHidden()) await f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await panel(f).locator('[data-action="send-all-pending"]').click();
 }
 

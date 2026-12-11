@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator } from '@playwright/test';
-import { press } from './guide-controls.js';
+import { pickChoice } from './guide-controls.js';
 
 // The page open in two places at once, both on one running module: two HubDash windows, or HubDash on two computers
 // (Nov 25, 2026). Each copy used to hold the plan it read when it opened and save its whole plan back, so the second
@@ -10,7 +10,7 @@ const inspect = async (request: APIRequestContext) => (await request.get('/__ins
 const saved = async (request: APIRequestContext) => (await rpc(request, 'read-plan')).result.plan;
 const savedName = async (request: APIRequestContext, id: string) => (await saved(request))?.cameras.find((camera: { id: string }) => camera.id === id)?.name;
 const settled = async (request: APIRequestContext) => expect.poll(async () => (await inspect(request)).planSavePending).toBe(0);
-const toast = (f: FrameLocator) => f.locator('[data-role="toast"]');
+const toast = (f: FrameLocator) => f.locator('[data-hubble-toast]').last();
 const group = (f: FrameLocator, id: string) => f.locator('[data-controller="' + id + '"]');
 const cell = (f: FrameLocator, row: string, column = 'name') => group(f, 'rcp1').locator('[data-hubble-row="' + row + '"][data-hubble-column="' + column + '"]');
 
@@ -23,7 +23,7 @@ async function open(page: Page) {
 /** Camera Configuration by controller, as the operator opens it. */
 async function controllers(f: FrameLocator) {
   await f.locator('[data-tab="assignment"]').click();
-  await press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]'));
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller');
   await expect(group(f, 'rcp1').getByRole('button', { name: 'Choose visible columns' })).toBeVisible();
 }
 /** Types into a camera's name with real key presses and leaves the cell open. */
@@ -244,7 +244,7 @@ test('a send from one copy is read back by one copy, and the others follow witho
   await row.locator('[data-column="name"] input').press('Enter');
   await settled(request);
   counting = true;
-  await sender.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  await sender.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await sender.locator('[data-role="pending-sends"] [data-action="send-all-pending"]').click();
   await expect(row.locator('[data-column="sync"]')).toHaveText(/Verified|In sync/, { timeout: 15000 });
   // Every copy shows it, from the plan.

@@ -38,8 +38,9 @@
         const cells = [...tr.cells].filter(td => td.tagName === 'TD' && !td.classList.contains('hc-defaults-remove'));
         cells.forEach((td, column) => { const id = grid.spec.columns[column]?.id; if (id) { td.dataset.hubbleRow = rowId; td.dataset.hubbleColumn = id; } });
       }
-      // As on the other sheets, each table is one lane of Hubble's where Hubble draws lanes (ui-camera-workbook.js).
-      void cameraDesign().then(() => { grid.host.toggleAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, cameraLanesDrawn); if (cameraLanesDrawn && table.isConnected) markLaneCells(table); });
+      // As on the other sheets, each table is one lane of Hubble's (ui-camera-workbook.js).
+      grid.host.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, '');
+      if (table.isConnected) markLaneCells(table);
     }
   }
   async function mountDefaultsGrid(spec) {
@@ -73,10 +74,7 @@
       onError: error => toast(error.message),
     };
     try {
-      grid.controls = await mountSpreadsheetControls({ ...options, history: true }).catch(error => {
-        if (error instanceof Error && error.message.includes(MODULE_SPREADSHEET_HISTORY_FEATURE)) return mountSpreadsheetControls(options);
-        throw error;
-      });
+      grid.controls = await mountSpreadsheetControls({ ...options, history: true });
     } catch (error) { toast(error.message); }
   }
   const defaultsGridOf = element => defaultsGrids.find(grid => grid.host.contains(element));

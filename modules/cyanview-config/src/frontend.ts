@@ -252,8 +252,6 @@ if (window.parent !== window) {
     async captureDownload(deviceId: string) { return client.call('capture-download', payload({ deviceId })); },
     /** Shows a saved capture in Finder, on the Mac Hubble runs on. */
     async captureReveal(path: string) { return client.call('capture-reveal', payload({ path })); },
-    /** What this Hubble offers module pages, for parts drawn with its controls when it has them. */
-    hostFeatures: [...client.hostFeatures] as readonly string[],
     /** Firmware: the file is sent in parts, then checked and installed on the RIOs or RCPs chosen with it. */
     async firmwareBegin(value: unknown) { return client.call('firmware-begin', payload(value ?? {})); },
     async firmwarePart(value: unknown) { return client.call('firmware-part', payload(value)); },
@@ -275,8 +273,7 @@ if (window.parent !== window) {
       return tracked(client.call('camera-control-mutate', payload(value)));
     },
     subscribe(listener: (value: unknown) => void) { return client.subscribe(state => listener(state && typeof state === 'object' && !Array.isArray(state) ? state.values ?? {} : {})); },
-    /** Hubble keeps feedback defaults for Cyanview keys (module-feedback-defaults-v1); without it the section isn't shown. */
-    feedbackDefaultsAvailable: client.hostFeatures.includes('module-feedback-defaults-v1'),
+    /** Hubble keeps feedback defaults for Cyanview keys (module-feedback-defaults-v1, required by the manifest). */
     feedbackDefaults: () => client.feedbackDefaults(),
     onFeedbackDefaults: (listener: (value: unknown) => void) => client.onFeedbackDefaults(listener),
     changeFeedbackDefaults: (changes: Parameters<typeof client.changeFeedbackDefaults>[0]) => client.changeFeedbackDefaults(changes),

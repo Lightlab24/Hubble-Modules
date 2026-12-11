@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { choose, press } from './guide-controls.js';
+import { choose, pickChoice } from './guide-controls.js';
 
 // Panel settings against Simulated's two RCPs: CY-RCP-1-20 runs 26.11.1rc1 and CY-RCP-1-30 26.11.1rc4, with
 // settings two real panels reported. The worker reads them over each RCP's MQTT link and writes rcp/action/set.
@@ -15,7 +15,7 @@ async function simulatedRig(page: Page, request: Parameters<Parameters<typeof te
   await f.getByRole('button', { name: 'Discover', exact: true }).click();
   await expect(f.locator('[data-role="device-sheet"] tr[data-device-found]')).toHaveCount(3);
   await f.locator('[data-action="add-all-found"]').click();
-  await expect(f.locator('[data-role="device-count"]')).toHaveText('3');
+  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '3');
   await f.locator('[data-tab="panel"]').click();
   // A panel's settings can be changed once it has said which firmware it runs, since its button list depends on it.
   for (const [serial, version] of [['CY-RCP-1-20', '26.11.1rc1'], ['CY-RCP-1-30', '26.11.1rc4']]) await expect(cell(f, '__firmware', serial)).toHaveText(version);
@@ -26,7 +26,7 @@ const cell = (f: ReturnType<typeof ui>, setting: string, device: string) => f.lo
 test('every RCP’s panel settings show side by side, named as the panel names them, from what each panel reports', async ({ page, request }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   const f = await simulatedRig(page, request);
-  await expect(f.locator('[data-role="panel-rcp-count"]')).toHaveText('2');
+  await expect(f.locator('#hc-tab-panel')).toHaveAttribute('data-hubble-count', '2');
   await expect(cell(f, '__firmware', 'CY-RCP-1-20')).toHaveText('26.11.1rc1');
   await expect(cell(f, '__firmware', 'CY-RCP-1-30')).toHaveText('26.11.1rc4');
   // CyanOS is a row of its own: the panel's own software doesn't follow it.
@@ -63,7 +63,7 @@ test('one button on one RCP waits in Pending sends, goes to its panel, and is co
   await list.getByRole('option', { name: 'Toggle WB 5600K', exact: true }).click();
   await expect(button8).toHaveText('Toggle WB 5600K');
   await expect(button8).toHaveClass(/hc-changed/);
-  await f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  await f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   const group = f.locator('[data-pending-panel="CY-RCP-1-20"]');
   await expect(f.locator('[data-pending-panel-line="button_8"] .hc-pending-change')).toHaveText('Shutter → Toggle WB 5600K');
   await group.getByRole('button', { name: /Send panel settings/ }).click();
@@ -76,7 +76,7 @@ test('one button on one RCP waits in Pending sends, goes to its panel, and is co
 test('a level is typed or dragged, and Auto send sends it at once', async ({ page, request }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   const f = await simulatedRig(page, request);
-  await press(f.locator('[data-action="send-mode"][data-mode="Auto send"]'));
+  await pickChoice(f, 'Send mode', 'Auto send');
   const lcd = cell(f, 'lcd_brightness', 'CY-RCP-1-20');
   await expect(lcd.locator('.hubble-slider-value')).toHaveText('40');
   await lcd.click({ position: { x: 225, y: 18 } });
@@ -88,7 +88,7 @@ test('a level is typed or dragged, and Auto send sends it at once', async ({ pag
   await lcd.click({ position: { x: 225, y: 18 } });
   await page.keyboard.type('140');
   await page.keyboard.press('Enter');
-  await expect(f.locator('[data-role="toast"]')).toContainText('0 to 100');
+  await expect(f.locator('[data-hubble-toast]').last()).toContainText('0 to 100');
   await expect(lcd.locator('.hubble-slider-value')).toHaveText('55');
   expect(errors).toEqual([]);
 });
@@ -100,7 +100,7 @@ test('a brightness slider drags, sends where it is let go, and keeps the keyboar
   const sent: { deviceId: string; edits: { id: string; value: unknown }[] }[] = [];
   page.on('request', item => { const body = item.postData(); if (body?.includes('"panel-settings-send"')) sent.push(JSON.parse(body).value); });
   const f = await simulatedRig(page, request);
-  await press(f.locator('[data-action="send-mode"][data-mode="Auto send"]'));
+  await pickChoice(f, 'Send mode', 'Auto send');
   const lcd = cell(f, 'lcd_brightness', 'CY-RCP-1-20'), thumb = lcd.locator('[role="slider"]'), number = lcd.locator('.hubble-slider-value');
   await expect(number).toHaveText('40');
   const start = (await thumb.boundingBox())!, track = (await lcd.locator('.hubble-slider-track').boundingBox())!;
@@ -169,7 +169,7 @@ test('in Manual, a dragged level waits in Pending sends, and RCPs in rows drag t
   const level = Number(await lcd.locator('.hubble-slider-value').textContent());
   expect(level).toBeGreaterThan(45);
   await expect(lcd).toHaveClass(/hc-changed/);
-  await f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  await f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await expect(f.locator('[data-pending-panel-line="lcd_brightness"] .hc-pending-change')).toHaveText('25 → ' + level);
   expect(sent).toEqual([]);
   await f.locator('[data-pending-panel="CY-RCP-1-30"]').getByRole('button', { name: /Send panel settings/ }).click();
@@ -216,7 +216,7 @@ test('an RCP whose settings start afresh shows only what it reports, tells CyanO
     await expect(cell(f, setting, rcp)).not.toHaveAttribute('aria-readonly', 'true');
   }
   await expect(cell(f, 'camlock', rcp).locator('[role="checkbox"]')).toHaveAttribute('aria-checked', 'false');
-  await press(f.locator('[data-action="send-mode"][data-mode="Auto send"]'));
+  await pickChoice(f, 'Send mode', 'Auto send');
   const choose = async (setting: string, option: string) => {
     await cell(f, setting, rcp).click();
     await page.keyboard.press('Enter');
@@ -244,10 +244,10 @@ test('an RCP whose settings start afresh shows only what it reports, tells CyanO
   await expect(cell(f, 'encoder_2', rcp)).toHaveText('TINT');
   await expect(cell(f, 'encoder_1', rcp)).toHaveText('ND');
   // Button 1 to Scene Menu on RCP 1 (Dec 4, 2026). In Manual, the change waits and says what else it sends.
-  await press(f.locator('[data-action="send-mode"][data-mode="Manual"]'));
+  await pickChoice(f, 'Send mode', 'Manual');
   await choose('button_1', 'Scene Menu');
   await expect(cell(f, 'button_1', rcp)).toHaveClass(/hc-changed/);
-  await f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  await f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await expect(f.locator('[data-pending-panel-line="button_1"] .hc-pending-change')).toHaveText('Not reported → Scene Menu');
   await expect(f.locator('[data-pending-panel-line="button_1"] .hc-pending-status')).toHaveText('The panel hasn’t reported its buttons. The ones you don’t choose are sent as Not assigned, and LOCK/PWR as Power');
   await f.locator('[data-pending-panel-send="' + rcp + '"]').click();
@@ -273,7 +273,7 @@ test('copying an RCP’s settings shows what changes on each other RCP, by what 
   await expect(cell(f, 'button_10', 'CY-RCP-1-20')).toHaveText('IP Configuration');
   await expect(cell(f, 'button_10', 'CY-RCP-1-20')).toHaveClass(/hc-changed/);
   await expect(cell(f, 'button_7', 'CY-RCP-1-20')).toHaveText('Filters');
-  await f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  await f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await f.locator('[data-action="send-all-pending"]').click();
   await expect(cell(f, 'button_10', 'CY-RCP-1-20')).not.toHaveClass(/hc-changed/);
   await expect(cell(f, 'button_10', 'CY-RCP-1-20')).toHaveText('IP Configuration');

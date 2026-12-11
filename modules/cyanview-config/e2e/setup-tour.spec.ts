@@ -42,7 +42,7 @@ async function findRig(page: Page) {
   await choose(f, 'Network range', '10.192.0.0/16');
   await f.getByRole('button', { name: 'Discover', exact: true }).click();
   await f.locator('[data-action="add-all-found"]').click();
-  await expect(f.locator('[data-role="device-count"]')).toHaveText('3');
+  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '3');
 }
 
 test('starts by itself on a new setup, and Next walks the page in setup order without anything being done', async ({ page, request }) => {
@@ -78,7 +78,7 @@ test('starts by itself on a new setup, and Next walks the page in setup order wi
   await expect(title(page)).toHaveText('Master RCP');
   await expect(f.locator('.hc-tabs [data-tab="assignment"]')).toHaveAttribute('aria-selected', 'true');
   // Walking through changed nothing on the page.
-  await expect(f.locator('[data-role="device-count"]')).toHaveText('0');
+  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '0');
 });
 
 test('Next, Back and Exit tour stay in the same place on every stop, at the bottom', async ({ page, request }) => {
@@ -196,7 +196,7 @@ test('deleting every device does not start the tour on a setup that had devices 
   await page.goto('/');
   const f = ui(page);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
-  await expect(f.locator('[data-role="device-count"]')).toHaveText('3');
+  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '3');
   await expect(card(page)).toBeHidden();
   for (let left = 3; left > 0; left -= 1) {
     await f.locator('[data-action="remove-device"]').first().click();

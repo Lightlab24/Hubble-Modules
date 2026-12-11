@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
-import { press } from './guide-controls.js';
+import { oneMoreCamera, pickChoice } from './guide-controls.js';
 
 const ui = (page: Page) => page.frameLocator('iframe');
 const use = (row: Locator, axis: string) => row.locator(`[data-lens-axis="${axis}"] [role="checkbox"]`);
@@ -22,7 +22,7 @@ async function choose(frame: FrameLocator, row: Locator, column: string, label: 
 // The count box adds a row at the end; the Add camera menu it replaced also chose the model.
 async function addCamera(frame: FrameLocator, group: Locator, model: string) {
   const rows = group.locator('tbody tr[data-id]'), before = await rows.count();
-  await press(group.locator('[data-count-step="1"]'));
+  await oneMoreCamera(group);
   await expect(rows).toHaveCount(before + 1);
   const added = rows.last();
   if (!(await cell(added, 'model').innerText()).includes(model)) await choose(frame, added, 'model', model);
@@ -36,8 +36,8 @@ async function sentCamera(page: Page, request: APIRequestContext) {
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await f.locator('[data-device-add]').fill('10.192.1.10');
   await f.locator('[data-device-add]').press('Enter');
-  await expect(f.locator('[data-role="device-count"]')).toHaveText('1');
-  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '1');
+  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   await f.getByRole('button', { name: 'Expand all device spreadsheets', exact: true }).click();
   const group = f.locator('[data-controller]'), row = group.locator('tr[data-id]').first();
   await addCamera(f, group, 'Alpha-USB');
@@ -206,7 +206,7 @@ test('deleting Lens connection goes to None and Send reports when the controller
   // No captured controller has shown a disconnect choice, so this simulator offers none and nothing is guessed.
   await send.click();
   await expect(cell(row, 'sync')).toHaveText('Error');
-  await expect(f.locator('.hc-toast, [data-role="toast"]').first()).toContainText('disconnect');
+  await expect(f.locator('[data-hubble-toast]').last()).toContainText('disconnect');
   expect(await port()).not.toBeNull();
   await expect(field(row, 'lensPort')).toHaveText('None');
 });
@@ -288,7 +288,7 @@ test('values an earlier version made up are gone on load, and ones in use stay',
 
   await page.reload();
   const f = ui(page);
-  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   await f.getByRole('button', { name: 'Expand Zoom', exact: true }).click();
   await use(row, 'iris').click();
   await expect(use(row, 'iris')).toBeChecked();
@@ -348,8 +348,8 @@ test('a lens picked but not sent yet lists its connections, and one Send sets bo
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await f.locator('[data-device-add]').fill('10.192.1.10');
   await f.locator('[data-device-add]').press('Enter');
-  await expect(f.locator('[data-role="device-count"]')).toHaveText('1');
-  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '1');
+  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   await f.getByRole('button', { name: 'Expand all device spreadsheets', exact: true }).click();
   const group = f.locator('[data-controller]'), row = group.locator('tr[data-id]').first();
   // A camera with no lens is on the controller, and nothing has listed its lens connections yet.
@@ -369,7 +369,7 @@ test('a lens picked but not sent yet lists its connections, and one Send sets bo
   expect(Date.now() - started).toBeLessThan(500);
   await expect(dialog.getByText('Loading choices…')).toHaveCount(0);
   await page.unroute('**/__rpc');
-  await expect(f.locator('[data-role="toast"]')).not.toContainText('different configuration');
+  await expect(f.locator('[data-hubble-toast]').last()).not.toContainText('different configuration');
   await dialog.getByRole('option', { name: 'Port 1', exact: true }).click();
   await expect(cell(row, 'connection')).toContainText('Port 1');
   await group.locator('[data-action="send-controller"]').click();

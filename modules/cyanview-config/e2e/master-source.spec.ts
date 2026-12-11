@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
-import { chosen, press } from './guide-controls.js';
+import { chosen, oneMoreCamera, pickChoice } from './guide-controls.js';
 
 // Master RCP as a camera's Source, cameras added to the master automatically, and what a new master takes over.
 // The preview's rig: a RIO named Stage RIO with camera Wide, and two RCPs named Master RCP and Downstream RCP.
@@ -12,8 +12,8 @@ const cell = (r: Locator, column: string) => r.locator('[data-column="' + column
 const picker = (f: FrameLocator) => f.getByRole('combobox', { name: 'Master RCP', exact: true });
 // Auto add is Hubble's switch (0.8.1), which drives the page's own tick.
 const auto = (f: FrameLocator) => f.getByRole('switch', { name: 'Auto add' });
-const panel = (f: FrameLocator) => f.locator('[data-role="pending-sends"]');
-const pendingCount = (f: FrameLocator) => f.locator('.hc-panel:not([hidden]) [data-pending-sends-count]');
+const panel = (f: FrameLocator) => f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
+const pendingCount = (f: FrameLocator) => f.locator('.hc-panel:not([hidden]) [data-action="toggle-pending-sends"]');
 const RIO = 'CY-RIO-1-10', FIRST = 'CY-RCP-1-20', SECOND = 'CY-RCP-1-30';
 type Device = { config: { Product: { Serial: string }; Camera: Record<string, Record<string, any>> } };
 const fleet = async (request: APIRequestContext) => (await (await request.get('/__inspect')).json()).fleet as Device[];
@@ -37,7 +37,7 @@ async function showSetup(f: FrameLocator) {
 }
 async function showMatrix(f: FrameLocator) {
   await f.locator('[data-tab="assignment"]').click();
-  await press(f.locator('.hc-panel:not([hidden]) [data-remi-view="matrix"]'));
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'Matrix');
   await expect(matrix(f).locator('[role="checkbox"]').first()).toBeVisible();
 }
 async function choose(f: FrameLocator, r: Locator, column: string, label: string) {
@@ -48,14 +48,14 @@ async function choose(f: FrameLocator, r: Locator, column: string, label: string
 // A new camera with no controller, from the count box on Camera Configuration. Returns its row.
 async function addCamera(f: FrameLocator) {
   const rows = setup(f).locator('tbody tr[data-id]'), before = await rows.count();
-  await press(setup(f).locator('[data-count-step="1"]'));
+  await oneMoreCamera(setup(f));
   await expect(rows).toHaveCount(before + 1);
   const added = setup(f).locator('tbody tr[data-id="' + await rows.last().getAttribute('data-id') + '"]');
   if (!(await cell(added, 'model').innerText()).includes('Venice-IP')) await choose(f, added, 'model', 'Venice-IP');
   return added;
 }
 async function sendAll(f: FrameLocator) {
-  if (await panel(f).isHidden()) await f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  if (await panel(f).isHidden()) await f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await panel(f).locator('[data-action="send-all-pending"]').click();
   await expect(panel(f)).toContainText('Nothing is waiting to send');
 }
@@ -76,7 +76,7 @@ test('a camera’s Source can be Master RCP before a master exists, and it lands
   expect(await camerasOn(request, SECOND)).toEqual([]);
   // Picking the first master asks nothing, since nothing moves from anywhere, and the camera takes it as its Source.
   await pickMaster(f, 'Downstream RCP');
-  await expect(f.getByRole('dialog', { name: 'Change the Master RCP' })).toHaveCount(0);
+  await expect(f.getByRole('dialog', { name: /the Master RCP\?$/ })).toHaveCount(0);
   await expect(cell(camera, 'source')).toHaveText('Master RCP · Downstream RCP');
   await expect(cell(camera, 'source').locator('button.hc-controller-open')).toHaveAccessibleName(/Open Downstream RCP at 10\.192\.1\.30/);
   // The REMI Matrix shows where the camera is.
@@ -121,7 +121,7 @@ test('with Auto add on, a camera on a RIO is sent on to the master and a new cam
   // Wide is on Stage RIO with no Master RCP of its own, so it gets the project's, staged like a typed change.
   await expect(cell(wide, 'remiMaster')).toHaveText('Downstream RCP');
   await expect(cell(wide, 'remi:' + SECOND)).toHaveText('Master');
-  await expect(pendingCount(f)).toHaveText('1');
+  await expect(pendingCount(f)).toHaveAttribute('data-hubble-count', '1');
   expect(await camerasOn(request, SECOND)).toEqual([]);
   expect((await savedPlan(request)).master).toEqual({ id: SECOND, autoAdd: true });
   // A new camera made with no controller starts with the master as its Source.
@@ -157,7 +157,7 @@ test('changing the master asks first and says what moves; Cancel changes nothing
   await expect.poll(() => camerasOn(request, SECOND)).toEqual([name, 'Wide'].sort());
   // One camera has Master RCP as its Source and one is sent on to the master.
   await pickMaster(f, 'Master RCP');
-  const dialog = f.getByRole('dialog', { name: 'Change the Master RCP' });
+  const dialog = f.getByRole('dialog', { name: /the Master RCP\?$/ });
   await expect(dialog).toContainText('Make Master RCP the Master RCP?');
   await expect(dialog).toContainText('1 camera whose Source is Master RCP moves from Downstream RCP to Master RCP.');
   await expect(dialog).toContainText('1 camera that is sent on to the master is sent on to Master RCP instead.');
@@ -187,6 +187,6 @@ test('a camera already on a controller can’t follow a master that isn’t name
   await showSetup(f);
   const wide = named(setup(f), 'Wide');
   await choose(f, wide, 'source', 'Master RCP · not set');
-  await expect(f.locator('[data-role="toast"]')).toContainText('Pick a Master RCP first');
+  await expect(f.locator('[data-hubble-toast]').last()).toContainText('Pick a Master RCP first');
   await expect(cell(wide, 'source')).toHaveText('Stage RIO');
 });

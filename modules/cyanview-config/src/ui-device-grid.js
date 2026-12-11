@@ -7,20 +7,20 @@
   // at once in Auto send, whether it was typed or undone. On a Hubble without grid undo the sheet
   // works the same, without undo.
   let deviceGrid = null, deviceGridReady = null, replayingDeviceStep = false;
-  // Hubble draws each cell's state where it can (module-spreadsheet-cell-states-v1): what a device reports is read-only,
-  // Status is a dot and a word, a change the device does not have yet carries Not sent (Waiting while the device is
-  // offline), an offline device's last known values are dimmed, and a value that was refused is outlined. On a Hubble
-  // that cannot, the sheet draws its own marks as before. `var`, because the sheet is drawn before this file is reached.
-  var deviceStatesDrawn = false;
+  // Hubble draws each cell's state (module-spreadsheet-cell-states-v1): what a device reports is read-only, Status is a
+  // dot and a word, a change the device does not have yet carries Not sent (Waiting while the device is offline), an
+  // offline device's last known values are dimmed, and a value that was refused is outlined. It draws the sheet as lanes
+  // too. `deviceGridDrawn` is true once Hubble's grid is mounted on the sheet. `var`, because the sheet is drawn before
+  // this file is reached.
+  var deviceGridDrawn = false;
   const deviceReportedColumns = new Set(['type', 'serial', 'status', 'base', 'connected', 'cameras', 'sync']);
   const deviceSendingResults = ['Pending', 'In sync', 'Verified', 'Sending', 'Verifying', 'Queued', 'Offline · unsent'];
   // ── Lanes ──
-  // Hubble draws the sheet as lanes where it can (module-spreadsheet-lanes-v1): one table of joined groups (Device, LAN
+  // Hubble draws the sheet as lanes (module-spreadsheet-lanes-v1): one table of joined groups (Device, LAN
   // IP settings, WAN settings, State) with a divider between them, a header over each that Hubble draws with its
   // collapse box, a heading over each kind of device, and a strip under the table that counts the devices and what is
   // not sent. The sheet is drawn again from markup on every change, so each header, footer and heading is mounted once
   // in an element of its own and moved into its place in the new markup (ui-device-sheet.js leaves a slot for it).
-  var deviceLanesDrawn = false;
   const deviceLaneParts = new Map();
   /** Changes on this sheet that their devices do not have yet: address rows, by LAN or WAN. */
   const deviceNotSent = wan => lans.filter(row => row.pending && !row.readOnly && (row.type === 'WAN') === wan && device(row.device));
@@ -69,7 +69,7 @@
   /** After a draw: every cell says where it is in the lane, and the headers, footers and headings go into their slots. */
   function placeDeviceLanes() {
     const host = deviceGridHost(), table = host?.querySelector('table[data-device-sheet]');
-    if (!deviceLanesDrawn || !table) return;
+    if (!deviceGridDrawn || !table) return;
     const columns = deviceSheetColumns(), dividers = new Set();
     for (const [index, column] of columns.entries()) if (index && deviceLaneOf(column) !== deviceLaneOf(columns[index - 1])) dividers.add(index);
     const lastRow = table.tFoot?.rows[0] ?? table.tBodies[0]?.rows[table.tBodies[0].rows.length - 1];
@@ -102,7 +102,7 @@
   /** The state of one cell, for Hubble to draw. */
   function deviceCellState(td, address) {
     const d = device(address.rowId), id = address.columnId, state = {};
-    if (!deviceStatesDrawn || !d) return state;
+    if (!deviceGridDrawn || !d) return state;
     const offline = d.online === false;
     if (id === 'status') return { status: { tone: d.online ? 'healthy' : 'off', text: connectionText(d.online) } };
     if (deviceReportedColumns.has(id)) {
@@ -158,24 +158,19 @@
   async function mountDeviceGrid() {
     const host = deviceGridHost();
     if (!host || deviceGrid) return;
-    deviceStatesDrawn = await spreadsheetCellStatesSupported().catch(() => false);
-    // The sheet's own marks stand aside (workbook-controls.css), and the cells are drawn again without them.
-    deviceLanesDrawn = await spreadsheetLanesSupported().catch(() => false);
-    if (deviceStatesDrawn) host.dataset.cvStates = 'hubble';
-    if (deviceLanesDrawn) host.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, '');
-    if (deviceStatesDrawn || deviceLanesDrawn) renderDeviceSheet();
+    deviceGridDrawn = true;
+    host.dataset.cvStates = 'hubble';
+    host.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, '');
+    renderDeviceSheet();
     const options = {
-      root: host, viewport: host, extendedEditing: true, ...(deviceStatesDrawn ? { cellStates: true } : {}),
+      root: host, viewport: host, extendedEditing: true, cellStates: true,
       getRows: deviceGridRows, getColumns: deviceGridColumns, getCell: deviceGridCell,
       onEdit: commitDeviceGridEdits,
       onSelection(address) { if (address && address.rowId !== selectedDeviceId) { selectedDeviceId = address.rowId; paintDeviceSheet(); } },
       onError: error => toast(error.message),
     };
     try {
-      deviceGrid = await mountSpreadsheetControls({ ...options, history: true }).catch(error => {
-        if (error instanceof Error && error.message.includes(MODULE_SPREADSHEET_HISTORY_FEATURE)) return mountSpreadsheetControls(options);
-        throw error;
-      });
+      deviceGrid = await mountSpreadsheetControls({ ...options, history: true });
     } catch (error) { toast(error.message); return; }
     deviceGrid.refresh();
   }
@@ -313,7 +308,7 @@
   const paintDeviceSheetBeforeGrid = paintDeviceSheet;
   paintDeviceSheet = function(...args) {
     const painted = paintDeviceSheetBeforeGrid(...args);
-    if (!drawingDeviceSheet && (deviceStatesDrawn || deviceLanesDrawn)) { for (const part of deviceLaneParts.values()) part.controls?.refresh(); deviceGrid?.refresh(); }
+    if (!drawingDeviceSheet && deviceGridDrawn) { for (const part of deviceLaneParts.values()) part.controls?.refresh(); deviceGrid?.refresh(); }
     return painted;
   };
   const initializeDeviceWorkflowBeforeGrid = initializeDeviceWorkflow;

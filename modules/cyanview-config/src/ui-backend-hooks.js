@@ -109,7 +109,7 @@
     $('discovery-method').addEventListener('change',()=>{ui.discoveryMethod=$('discovery-method').value;remember();});
     try{
       // Which Columns menu this Hubble has decides what the first drawing of the sheets shows.
-      const [plan,place]=await Promise.all([moduleBridge.read(),readPageView(),columnSectionsReady]);
+      const [plan,place]=await Promise.all([moduleBridge.read(),readPageView()]);
       applyCameraControlState(await moduleBridge.controlState());
       await restoreCameraChoiceCatalogs();
       if(plan){restoreSavedLists(plan);devices.splice(0,devices.length,...plan.devices);cameras=(plan.cameras||[]).map(row=>withoutFormerLensDefaults(restoredRow(row)));lans=withoutDuplicateRows((plan.lans||[]).map(restoredRow));deviceOrder=devices.map(item=>item.id);openControllers.clear();if(devices[0])openControllers.add(devices[0].id);syncConnections();syncFilter();renderLans();renderCameras();const saved=withPageView(plan.uiState,place,true);if(saved)restore(saved);}

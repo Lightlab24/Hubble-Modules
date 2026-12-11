@@ -81,7 +81,7 @@
     if (typed) { element.value = typed.value; try { element.setSelectionRange(typed.start, typed.end); } catch { /* Not a text box. */ } }
     (element.tagName === 'SELECT' ? defaultsDropdown(element) : element)?.focus?.({ preventScroll: true });
   }
-  const feedbackDefaultsAvailable = () => !!moduleBridge && !moduleBridge.preview && moduleBridge.feedbackDefaultsAvailable === true;
+  const feedbackDefaultsAvailable = () => !!moduleBridge && !moduleBridge.preview;
   async function initializeFeedbackDefaults() {
     if (!feedbackDefaultsAvailable()) return;
     moduleBridge.onFeedbackDefaults(value => { feedbackDefaults = value; renderFeedbackDefaults(); });

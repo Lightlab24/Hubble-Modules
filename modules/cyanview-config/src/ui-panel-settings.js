@@ -12,21 +12,20 @@
   const panelView = { onlyDiffs: false, layout: 'columns' };
   let panelTabButton = null, panelSection = null, panelControls = null, panelCopySource = null, panelRedrawQueued = false;
   const panelSliders = new Map();
-  // Hubble draws each cell's state where it can (module-spreadsheet-cell-states-v1): what a panel reports about itself
-  // is read-only, Status is a dot and a word, a change the panel does not have yet carries Not sent (Waiting while its
-  // RCP is offline), an offline RCP's last known values are dimmed, and a value the panel refused is outlined. On a
-  // Hubble that cannot, the sheet draws its own marks as before.
-  let panelStatesDrawn = false;
+  // Hubble draws each cell's state (module-spreadsheet-cell-states-v1): what a panel reports about itself is read-only,
+  // Status is a dot and a word, a change the panel does not have yet carries Not sent (Waiting while its RCP is
+  // offline), an offline RCP's last known values are dimmed, and a value the panel refused is outlined.
+  // `panelGridDrawn` is true once Hubble's grid is mounted on the sheet.
+  let panelGridDrawn = false;
   const panelOffline = d => d.online === false || panelLive[d.id]?.reachable === false;
   // ── Lanes ──
-  // With RCPs in columns each RCP is a unit of its own, so Hubble draws each as a lane where it can
+  // With RCPs in columns each RCP is a unit of its own, so Hubble draws each as a lane
   // (module-spreadsheet-lanes-v1): the settings' names are the first lane, then a lane per RCP with a gap before it, a
   // header that says the RCP's name, serial and state, and a footer that says what it has not been sent. A heading runs
   // across the sheet over each section. With RCPs in rows the sheet is one table, as before. The sheet is drawn again
   // from markup on a change, so each header, footer and heading is mounted once in an element of its own and moved into
   // the slot the new markup leaves for it.
-  let panelLanesDrawn = false;
-  const panelLaned = () => panelLanesDrawn && panelView.layout === 'columns';
+  const panelLaned = () => panelGridDrawn && panelView.layout === 'columns';
   const PANEL_LANE_GAP = 12, panelLaneParts = new Map();
   const panelLaneSlot = key => '<div data-panel-lane-slot="' + esc(key) + '"></div>';
   const panelGapCell = (tag = 'td') => '<' + tag + ' ' + SPREADSHEET_LANE_ATTRIBUTES.gap + ' aria-hidden="true"></' + tag + '>';
@@ -76,7 +75,7 @@
   }
   /** The state of one setting's cell on one RCP, for Hubble to draw. */
   function panelCellState(d, draft) {
-    if (!panelStatesDrawn) return {};
+    if (!panelGridDrawn) return {};
     const offline = panelOffline(d);
     if (!draft) return offline ? { stale: { reason: d.name + ' is offline' } } : {};
     // Sent, and not yet reported back by the panel.
@@ -151,7 +150,7 @@
     if (row.status) {
       const text = row.status.text(d);
       // Where Hubble draws the states, Status holds the word alone and Hubble puts the dot before it.
-      const inner = row.status.status && panelStatesDrawn ? esc(text) : row.status.status ? '<span class="hc-status ' + (text === 'Online' ? 'hc-online' : text === 'Offline' ? 'hc-offline' : 'hc-unchecked') + '"><span class="hc-dot"></span>' + esc(text) + '</span>' : '<span' + (row.status.copyable ? ' class="hubble-copyable"' : '') + '>' + esc(text) + '</span>';
+      const inner = row.status.status ? esc(text) : '<span' + (row.status.copyable ? ' class="hubble-copyable"' : '') + '>' + esc(text) + '</span>';
       return '<td class="cv-panel-ro' + (offline ? ' cv-panel-offline' : '') + '" aria-readonly="true"' + attributes + '>' + inner + '</td>';
     }
     const def = row.def, cell = panelValue(def, d.id);
@@ -225,7 +224,6 @@
     if (!d) return null;
     if (status) {
       const text = status.text(d);
-      if (!panelStatesDrawn) return { value: text, readOnly: true };
       return status.status ? { value: text, status: { tone: text === 'Online' ? 'healthy' : 'off', text } } : { value: text, readOnly: true, ...panelCellState(d, null) };
     }
     const def = PANEL_SETTING_BY_ID.get(setting), cell = def && panelValue(def, id), state = panelCellState(d, cell?.draft ?? null);
@@ -503,13 +501,11 @@
   // ── The tab ──
   async function mountPanelGrid() {
     const host = panelSection.querySelector('.cv-panel-host');
-    panelStatesDrawn = await spreadsheetCellStatesSupported().catch(() => false);
-    // The sheet's own marks stand aside (guide-layout.css), and the cells are drawn again without them.
-    panelLanesDrawn = await spreadsheetLanesSupported().catch(() => false);
-    if (panelStatesDrawn) host.dataset.cvStates = 'hubble';
-    if (panelStatesDrawn || panelLanesDrawn) redrawPanelSettings();
+    panelGridDrawn = true;
+    host.dataset.cvStates = 'hubble';
+    redrawPanelSettings();
     const options = {
-      root: host, viewport: panelSection.querySelector('.cv-work'), extendedEditing: true, ...(panelStatesDrawn ? { cellStates: true } : {}),
+      root: host, viewport: panelSection.querySelector('.cv-work'), extendedEditing: true, cellStates: true,
       getRows: panelGridRows,
       getColumns: panelGridColumns,
       getCell: panelGridCell,
@@ -519,10 +515,7 @@
       onError: error => toast(error.message),
     };
     try {
-      panelControls = await mountSpreadsheetControls({ ...options, history: true }).catch(error => {
-        if (error instanceof Error && error.message.includes(MODULE_SPREADSHEET_HISTORY_FEATURE)) return mountSpreadsheetControls(options);
-        throw error;
-      });
+      panelControls = await mountSpreadsheetControls({ ...options, history: true });
     } catch (error) { toast(error.message); }
     panelControls?.refresh();
   }
