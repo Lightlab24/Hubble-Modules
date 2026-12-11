@@ -363,7 +363,13 @@ export function SalvosWorkspace({
           {presentation === "patch" ? (
             <button
               className="router-control-button"
+              data-hubble-button="quiet"
               type="button"
+              title={
+                picks.source === null && picks.destinations.length === 0
+                  ? "Nothing is selected"
+                  : undefined
+              }
               disabled={
                 picks.source === null && picks.destinations.length === 0
               }
@@ -404,20 +410,34 @@ export function SalvosWorkspace({
         <div className="router-take-controls">
           <button
             className="router-take-button router-salvo-recall"
+            data-hubble-button="main"
             type="button"
+            // Busy, not unavailable: the button keeps its look while the salvo goes out.
+            aria-busy={recalling}
+            title={
+              recalling
+                ? undefined
+                : selected === null
+                  ? "Select a salvo first"
+                  : salvoMappings(selected).length === 0
+                    ? "This salvo has no routes"
+                    : state.transport !== "connected" || !truthReady
+                      ? "Not available until the router is connected"
+                      : undefined
+            }
             disabled={
-              selected === null ||
-              recalling ||
-              salvoMappings(selected).length === 0 ||
-              state.transport !== "connected" ||
-              !truthReady
+              !recalling &&
+              (selected === null ||
+                salvoMappings(selected).length === 0 ||
+                state.transport !== "connected" ||
+                !truthReady)
             }
             onClick={() => {
-              if (selected !== null) recall(selected);
+              if (selected !== null && !recalling) recall(selected);
             }}
           >
             {recalling
-              ? "Recalling…"
+              ? "Recalling"
               : selected === null
                 ? "Recall"
                 : `Recall ${selected.name}`}
@@ -496,7 +516,11 @@ function SalvoListPane({
         />
         <button
           className="router-control-button router-salvo-add"
+          data-hubble-button="other"
           type="button"
+          title={
+            list.length >= 256 ? "256 salvos is the most there can be" : undefined
+          }
           disabled={!loaded || list.length >= 256}
           onClick={onAdd}
         >

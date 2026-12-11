@@ -317,14 +317,14 @@ export function RouterView({
             {selectedConnection?.type === "blackmagic-videohub" ||
             selectedConnection?.type === "aja-kumo"
               ? selectedConnection.type === "aja-kumo"
-                ? "AJA KUMO operating view"
-                : "Blackmagic Videohub operating view"
+                ? "AJA KUMO"
+                : "Blackmagic Videohub"
               : selectedConnection?.type === "ross-ultrix-ogp" ||
                   selectedConnection?.type === "evertz-quartz"
                 ? selectedConnection.type === "evertz-quartz"
-                  ? "Evertz Quartz operating view"
-                  : "Ross Ultrix OGP operating view"
-                : "Router operating view"}
+                  ? "Evertz Quartz"
+                  : "Ross Ultrix"
+                : "Router"}
           </span>
           <h2>
             Router
@@ -347,6 +347,15 @@ export function RouterView({
           ) : null}
         </div>
 
+        {routerConnections.length === 1 ? (
+          // One connection is not a choice: its name, as text.
+          <div className="router-connection-control">
+            <span>Router connection</span>
+            <strong className="router-connection-name">
+              {routerConnections[0]!.name}
+            </strong>
+          </div>
+        ) : (
         <label className="router-connection-control">
           <span>Router connection</span>
           <select
@@ -371,6 +380,7 @@ export function RouterView({
             ))}
           </select>
         </label>
+        )}
 
         <div className="router-status-group">
           {selectedConnection?.simulated === true ? (
@@ -390,11 +400,19 @@ export function RouterView({
         <button
           className="router-control-button router-header-action"
           type="button"
-          aria-label="Refresh router names"
-          title="Refresh router names"
+          data-hubble-button="other"
+          aria-label={
+            refreshingRouterNames ? "Refreshing names" : "Refresh router names"
+          }
+          title={
+            refreshingRouterNames ? "Refreshing names" : "Refresh router names"
+          }
+          // Busy keeps the button's look and its place in the tab order; a second press waits.
           aria-busy={refreshingRouterNames}
-          disabled={routerConnections.length === 0 || refreshingRouterNames}
-          onClick={onRefreshRouterNames}
+          disabled={routerConnections.length === 0}
+          onClick={() => {
+            if (!refreshingRouterNames) onRefreshRouterNames?.();
+          }}
         >
           <RefreshCw
             aria-hidden="true"
@@ -403,15 +421,22 @@ export function RouterView({
             strokeWidth={1.8}
           />
           <span className="router-header-action-label">
-            Refresh router names
+            {refreshingRouterNames ? "Refreshing names" : "Refresh router names"}
           </span>
         </button>
 
         <button
           className="router-control-button router-header-action router-refresh-button"
           type="button"
+          data-hubble-button="other"
           aria-label="Refresh selected destinations"
-          title="Refresh selected destinations"
+          title={
+            refreshEnabled
+              ? "Refresh selected destinations"
+              : state?.selection.destination == null
+                ? "Select a destination first"
+                : "Not available until the router is connected"
+          }
           disabled={!refreshEnabled}
           onClick={() => {
             router.refreshSelectedDestinations();
@@ -589,24 +614,24 @@ function RouterBody({
   if (selectedConnection === undefined) {
     return (
       <RouterEmptyState icon="cable" title="Choose a Router connection">
-        Select an enabled router connection to open its bounded route stream.
+        Select an enabled router connection to see its routes.
       </RouterEmptyState>
     );
   }
 
   if (router.status === "failed") {
     return (
-      <RouterEmptyState icon="warning" title="Router stream unavailable">
-        The route stream could not be opened. Confirm the connection, then
-        retry.
+      <RouterEmptyState icon="warning" title="Router not connected">
+        The routes could not be loaded. Check the connection, then try again.
         <button
           className="router-control-button"
+          data-hubble-button="other"
           type="button"
           onClick={() => {
             router.reconnect();
           }}
         >
-          Retry Router connection
+          Try again
         </button>
       </RouterEmptyState>
     );
@@ -614,8 +639,8 @@ function RouterBody({
 
   if (state === null || router.status === "connecting") {
     return (
-      <RouterEmptyState icon="loading" title="Opening Router stream">
-        Loading bounded source, destination, and route indexes.
+      <RouterEmptyState icon="loading" title="Connecting to router">
+        Loading sources, destinations and routes.
       </RouterEmptyState>
     );
   }
@@ -1840,15 +1865,16 @@ export function RouterListStatus({
         data-has-items={itemCount > 0 ? "true" : "false"}
       >
         <strong>Could not load {label}</strong>
-        <span>The Router stream remains connected. Retry this page.</span>
+        <span>The router is still connected.</span>
         <button
           className="router-control-button"
+          data-hubble-button="other"
           type="button"
           onClick={() => {
             void onRetry().catch(() => undefined);
           }}
         >
-          Retry {label}
+          Try again
         </button>
       </div>
     );
@@ -1926,15 +1952,6 @@ export function SourceRow({
       data-selected={selected ? "true" : "false"}
       data-staged={stagedSource ? "true" : "false"}
     >
-      {stagedSource ? (
-        <span
-          className="router-row-action-mark"
-          aria-hidden="true"
-          data-state="staged"
-        >
-          <Check size={12} strokeWidth={2.4} />
-        </span>
-      ) : null}
       <span className="router-resource-copy">
         <span
           className="router-endpoint-kind"
@@ -1966,6 +1983,16 @@ export function SourceRow({
           <span className="router-staged-marker">{stagedLabel}</span>
         ) : null}
       </span>
+      {/* At the row's right edge, as on a destination, so the name does not move when it shows. */}
+      {stagedSource ? (
+        <span
+          className="router-row-action-mark"
+          aria-hidden="true"
+          data-state="staged"
+        >
+          <Check size={12} strokeWidth={2.4} />
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -2118,11 +2145,10 @@ export function DestinationRow({
           D
         </span>
         <strong>{destinationName}</strong>
-        {lockOwner === undefined ? null : (
+        {/* A lock the router has not reported is not a state of this row: say nothing. */}
+        {lockOwner === undefined || lockOwner === null ? null : (
           <span className="router-row-state">
-            {lockOwner === null
-              ? "Lock unknown"
-              : lockOwner === 0
+            {lockOwner === 0
                 ? "Unlocked"
                 : lockOwner === 255
                   ? "Locked"
@@ -2531,7 +2557,7 @@ function StagedRouteList({
               target.expectedSource === null
                 ? noRouteLabel
                 : `${sourceDisplayName(sourceLabels, target.expectedSource)} · ${String(target.expectedSource)}`;
-            const targetStatus = `${draftStatusLabel(target.status)}, expected ${expectedLabel}, current ${currentLabel}, dispatch ${dispatchOutcomeLabel(target.dispatchOutcome)}`;
+            const targetStatus = `${draftStatusLabel(target.status)}, expected ${expectedLabel}, current ${currentLabel}, router answer ${dispatchOutcomeLabel(target.dispatchOutcome)}`;
             return showsLevels
               ? `Level ${String(target.level)}, ${targetStatus}`
               : targetStatus;
@@ -2544,11 +2570,12 @@ function StagedRouteList({
             ...(draft.dispatchDiagnostics.length === 0
               ? []
               : [
-                  `Dispatch diagnostics: ${draft.dispatchDiagnostics
+                  `Router answer: ${draft.dispatchDiagnostics
                     .map(dispatchOutcomeLabel)
                     .join(", ")}`,
                 ]),
           ].join("; ");
+          const failureReason = draftFailureReason(draft);
           const replacementOpen = pendingRouteReplacement === draft.destination;
           const canRestage =
             showsLevels &&
@@ -2592,7 +2619,10 @@ function StagedRouteList({
                   {formatLevelRanges(draft.levels)}
                 </span>
               ) : null}
-              <span className="router-draft-status">{activityLabel}</span>
+              <span className="router-draft-status">
+                {activityLabel}
+                {failureReason === null ? null : `: ${failureReason}`}
+              </span>
               {draft.status === "conflict" ? (
                 <p className="router-conflict-summary">
                   <span>
@@ -2630,11 +2660,31 @@ function StagedRouteList({
                     Use current as baseline
                   </button>
                 ) : null}
+                {draft.status === "failed" || draft.status === "unconfirmed" ? (
+                  <button
+                    className="router-link-button"
+                    type="button"
+                    disabled={!mutationsAvailable}
+                    title={
+                      mutationsAvailable
+                        ? "Stage this route again, ready for Take"
+                        : "Not available until the router is connected"
+                    }
+                    aria-label={`Try ${destinationName} route again`}
+                    onClick={() => {
+                      focusAfterUpdateRef.current = draft.destination;
+                      onRebaseMapping(draft.mappingId);
+                    }}
+                  >
+                    Try again
+                  </button>
+                ) : null}
                 {draft.status !== "submitting" && draft.status !== "pending" ? (
                   <button
                     className="router-icon-button"
                     type="button"
                     aria-label={`Remove staged ${destinationName} route`}
+                    title={`Remove staged ${destinationName} route`}
                     onClick={() => {
                       focusAfterUpdateRef.current = draft.destination;
                       onRemoveMapping(draft.mappingId);
@@ -2734,6 +2784,7 @@ export function RouterLevelSelector({
     <div className="router-level-selector">
             <button
               className="router-control-button"
+              data-hubble-button="quiet"
               type="button"
               ref={levelSelectorButtonRef}
               disabled={disabled}
@@ -2883,8 +2934,12 @@ function RouterActionBar({
     batchSource !== null &&
     selectedSource !== null &&
     batchSource !== selectedSource;
+  // Only a route on its way to the router is worth a question: a failed card is cleared like a staged one.
   const clearNeedsConfirmation = state.drafts.some(
-    ({ status }) => status !== "staged" && status !== "confirmed",
+    ({ status }) => status === "submitting" || status === "pending",
+  );
+  const taking = state.drafts.some(
+    ({ status }) => status === "submitting" || status === "pending",
   );
   const takeReady = canTake(state);
   const hasCriticalDraft = state.drafts.some(
@@ -2892,7 +2947,7 @@ function RouterActionBar({
   );
   const unavailableReason = takeReady ? null : takeUnavailableReason(state);
   const countLabel = stagedCountLabel(counts.mappings);
-  const takeLabel = `Take ${String(counts.mappings)} ${counts.mappings === 1 ? "route" : "routes"}`;
+  const takeLabel = `${taking ? "Sending" : "Take"} ${String(counts.mappings)} ${counts.mappings === 1 ? "route" : "routes"}`;
   const selectedSourceName =
     selectedSource === null
       ? null
@@ -2912,7 +2967,14 @@ function RouterActionBar({
       <div className="router-action-primary">
         <button
           className="router-control-button"
+          data-hubble-button="quiet"
           type="button"
+          title={
+            state.selection.source === null &&
+            state.selection.destination === null
+              ? "Nothing is selected"
+              : undefined
+          }
           disabled={
             state.selection.source === null &&
             state.selection.destination === null
@@ -2927,7 +2989,9 @@ function RouterActionBar({
         <button
           className="router-control-button"
           type="button"
+          data-hubble-button="quiet"
           ref={clearStagedButtonRef}
+          title={state.drafts.length === 0 ? "No routes are staged" : undefined}
           disabled={!truthReady || state.drafts.length === 0}
           onClick={() => {
             onReplaceSourceCandidateChange(null);
@@ -2980,10 +3044,8 @@ function RouterActionBar({
 
       <div className="router-take-summary">
         <span className="router-count-summary">{countLabel}</span>
-        {unavailableReason === null ? null : (
-          <span className="router-take-reason">
-            {unavailableReason} · Take unavailable
-          </span>
+        {unavailableReason === null || state.drafts.length === 0 ? null : (
+          <span className="router-take-reason">{unavailableReason}</span>
         )}
       </div>
       <div className="router-take-controls">
@@ -3002,9 +3064,20 @@ function RouterActionBar({
         )}
         <button
           className="router-take-button"
+          data-hubble-button="main"
           type="button"
-          disabled={!takeReady}
+          // Sending is busy, not unavailable: the button keeps its look and says the verb.
+          aria-busy={taking}
+          title={
+            takeReady || taking
+              ? undefined
+              : state.drafts.length === 0
+                ? "No routes are staged"
+                : (unavailableReason ?? undefined)
+          }
+          disabled={!takeReady && !taking}
           onClick={() => {
+            if (taking) return;
             focusAfterMutationRef.current = true;
             void router.submitTake();
           }}
@@ -3147,6 +3220,7 @@ function RouterPhaseStatus({
       className="router-phase-status"
       aria-label="Router status"
       data-state={presentation.state}
+      title={presentation.title}
     >
       <span className="router-status-mark" aria-hidden="true" />
       <span>{presentation.label}</span>
@@ -3157,44 +3231,53 @@ function RouterPhaseStatus({
 function routerPhasePresentation(
   state: RouterState | null,
   status: RouterConnection["status"],
-): { readonly label: string; readonly state: string } {
+): {
+  readonly label: string;
+  readonly state: string;
+  /** The router's revision counter: for support, so in the tooltip and not the words. */
+  readonly title?: string;
+} {
+  const revision =
+    state === null ? "" : `Revision ${String(state.version.revision)}`;
   if (status === "inactive") return { label: "Inactive", state: "inactive" };
   if (status === "connecting")
-    return { label: "Opening route stream", state: "loading" };
-  if (status === "failed")
-    return { label: "Route stream unavailable", state: "failed" };
-  if (state === null)
-    return { label: "Waiting for route truth", state: "loading" };
+    return { label: "Connecting", state: "loading" };
+  if (status === "failed") return { label: "Not connected", state: "failed" };
+  if (state === null) return { label: "Loading routes", state: "loading" };
   if (connectionPresentationStatus(state.transport) === "reconnecting") {
     if (state.sync === "ready" && !state.resyncRequired) {
       return {
-        label: "Routes current · controls reconnecting",
+        label: "Reconnecting · routes are current",
         state: "warning",
       };
     }
     return {
-      label: "Reconnecting to Router · route truth stale",
+      label: "Reconnecting · routes may be out of date",
       state: "reconnecting",
     };
   }
   if (state.resyncRequired || state.sync === "synchronizing") {
-    return { label: "Synchronizing route truth", state: "loading" };
+    return { label: "Loading routes", state: "loading" };
   }
   if (state.sync === "degraded") {
     return {
-      label: `Degraded · rev ${String(state.version.revision)}`,
+      label: "Some routes may be wrong",
+      title: revision,
       state: "failed",
     };
   }
   if (state.sync === "stale") {
     return {
-      label: `Stale · rev ${String(state.version.revision)}`,
+      label: "Out of date",
+      title: revision,
       state: "stale",
     };
   }
-  const labelHealth = state.labels === "ready" ? "" : " · cached labels";
+  const labelHealth =
+    state.labels === "ready" ? "" : " · names may be out of date";
   return {
-    label: `Ready · rev ${String(state.version.revision)}${labelHealth}`,
+    label: `Connected${labelHealth}`,
+    title: revision,
     state: state.labels === "ready" ? "ready" : "warning",
   };
 }
@@ -3565,9 +3648,9 @@ function draftStatusLabel(status: RouterDraftMapping["status"]): string {
     case "staged":
       return "Staged";
     case "submitting":
-      return "Submitting";
+      return "Sending";
     case "pending":
-      return "Pending confirmation";
+      return "Waiting for router";
     case "confirmed":
       return "Confirmed";
     case "conflict":
@@ -3575,9 +3658,9 @@ function draftStatusLabel(status: RouterDraftMapping["status"]): string {
     case "failed":
       return "Failed";
     case "unconfirmed":
-      return "Unconfirmed";
+      return "Not confirmed";
     case "stale":
-      return "Stale";
+      return "Out of date";
   }
 }
 
@@ -3601,15 +3684,31 @@ function draftActivityLabel(draft: RouterDraftMapping): string {
 function compactTargetStatusLabel(
   status: RouterDraftMapping["targets"][number]["status"],
 ): string {
-  return status === "pending" ? "pending" : status;
+  return draftStatusLabel(status).toLocaleLowerCase();
 }
 
 function dispatchOutcomeLabel(outcome: string | null): string {
-  if (outcome === null) return "Not dispatched";
-  return outcome
-    .split("_")
-    .map((word) => `${word.slice(0, 1).toLocaleUpperCase()}${word.slice(1)}`)
-    .join(" ");
+  if (outcome === null) return "not sent";
+  return outcome.split("_").join(" ");
+}
+
+/** Why a route failed or was not confirmed, in words for the card. Null when nothing was reported. */
+function draftFailureReason(draft: RouterDraftMapping): string | null {
+  if (draft.status !== "failed" && draft.status !== "unconfirmed") return null;
+  const reported = [
+    ...new Set(
+      draft.dispatchDiagnostics.length > 0
+        ? draft.dispatchDiagnostics
+        : draft.targets.flatMap(({ dispatchOutcome }) =>
+            dispatchOutcome === null ? [] : [dispatchOutcome],
+          ),
+    ),
+  ].filter((outcome) => !/^(accepted|ok|sent|success)/iu.test(outcome));
+  if (reported.length === 0)
+    return draft.status === "unconfirmed"
+      ? "the router did not confirm it"
+      : null;
+  return reported.map(dispatchOutcomeLabel).join(", ");
 }
 
 function stagedCountLabel(mappings: number): string {
@@ -3620,7 +3719,7 @@ function takeUnavailableReason(state: RouterState): string {
   if (state.transport !== "connected")
     return connectionPresentationLabel(state.transport);
   if (state.sync !== "ready" || state.resyncRequired)
-    return "Route truth is stale";
+    return "Routes are out of date";
   if (state.drafts.length === 0) return "No routes staged";
   if (
     state.drafts.some((draft) =>
@@ -3630,18 +3729,18 @@ function takeUnavailableReason(state: RouterState): string {
       ),
     )
   ) {
-    return "Unknown route truth";
+    return "A current route is not known";
   }
   if (state.drafts.some(({ status }) => status === "conflict"))
-    return "Conflict";
+    return "The router changed since a route was staged";
   if (state.drafts.some(({ status }) => status === "submitting"))
-    return "Take in progress";
+    return "Sending";
   if (state.drafts.some(({ status }) => status === "pending"))
-    return "Confirmation pending";
+    return "Waiting for router";
   if (state.drafts.some(({ status }) => status === "failed"))
-    return "Failed route requires review";
+    return "A route failed. Try it again or remove it";
   if (state.drafts.some(({ status }) => status === "unconfirmed")) {
-    return "Unconfirmed route requires review";
+    return "A route was not confirmed. Try it again or remove it";
   }
   if (
     state.drafts.some(
@@ -3649,7 +3748,7 @@ function takeUnavailableReason(state: RouterState): string {
         baselineGeneration !== state.version.generation,
     )
   ) {
-    return "Stale route baseline";
+    return "The router changed since a route was staged";
   }
   return "Review staged routes";
 }

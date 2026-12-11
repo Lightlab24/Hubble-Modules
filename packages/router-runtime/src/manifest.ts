@@ -251,6 +251,14 @@ export function withRouterInterface(
           "module-page-windows-v1",
           "module-spreadsheet-controls-v1",
           "module-spreadsheet-extended-editing-v1",
+          // The Router and Routing settings pages are drawn with Hubble's own pieces, with no
+          // copies of their own for an older Hubble: its colours and sizes, its buttons, its
+          // switch, its toast with Undo, and its "not sent" cell state on the sheets.
+          "module-theme-v1",
+          "module-controls-v1",
+          "module-buttons-v1",
+          "module-page-toast-undo-v1",
+          "module-spreadsheet-cell-states-v1",
           "module-settings-pages-v1",
           "module-page-navigation-v1",
           "module-disabled-state-v1",

@@ -29,16 +29,13 @@
   --muted: var(--ui-text-secondary);
   --selection: var(--ui-focus);
   --selection-ink: #111;
-  --healthy: #10a37f;
-  --warning: #d8c85b;
-  --failure: #e88c86;
+  --healthy: var(--hubble-healthy);
+  --warning: var(--hubble-warning);
+  --failure: var(--hubble-failure);
   --control: var(--ui-control);
   --control-hover: var(--ui-hover);
   --control-pressed: var(--ui-selected);
   --control-border: transparent;
-  --control-primary: #e5e5e5;
-  --control-primary-hover: #fff;
-  --control-primary-ink: #111;
   --focus-ring: var(--ui-focus);
   --menu-surface: var(--ui-surface);
   --menu-surface-raised: var(--ui-hover);
@@ -79,22 +76,30 @@ body,
   margin: 0;
   overflow: hidden;
 }
-button,
+button:not([data-hubble-button]),
 input,
 select {
   font: inherit;
   color: inherit;
 }
-button {
+/* A button marked data-hubble-button is Hubble's to draw: nothing here touches it. */
+button:not([data-hubble-button]) {
   cursor: pointer;
   padding: 5px 10px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 4px;
 }
-button:disabled {
-  opacity: 0.5;
+button:not([data-hubble-button]):disabled {
+  opacity: 0.45;
   cursor: default;
+}
+/* Hover, pressed and selected colours ease in the control time; rows of the long lists and
+   sheet cells do not, since they are reused as the list scrolls. */
+.router-view :is(button, select, input):not([data-hubble-button], .setting-switch *),
+.router-groups :is(summary, input):not(.setting-switch *),
+.button-matrix-settings-page input:not(.setting-switch *) {
+  transition: var(--ui-control-transition);
 }
 input,
 select {
@@ -105,7 +110,8 @@ select {
 }
 button:focus-visible,
 input:focus-visible,
-select:focus-visible {
+select:focus-visible,
+summary:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
@@ -133,7 +139,22 @@ p {
   font-size: 13px;
 }
 .router-groups summary {
+  display: flex;
+  min-height: var(--control-height);
+  align-items: center;
+  gap: 6px;
+  border-radius: var(--radius-menu-item);
   cursor: pointer;
+}
+.router-groups summary::before {
+  content: "▸";
+  color: var(--secondary);
+}
+.router-groups[open] summary::before {
+  content: "▾";
+}
+.router-groups summary:hover {
+  color: var(--text-strong);
 }
 .router-groups[open] summary {
   margin-bottom: 8px;
@@ -151,17 +172,28 @@ p {
   min-width: 200px;
   flex: 0 1 280px;
 }
-.router-failure {
-  position: absolute;
-  z-index: 20;
-  top: 8px;
-  right: 10px;
-  max-width: 500px;
-  padding: 12px;
-  border-radius: 6px;
-  color: var(--text);
-  background: #512820;
-  box-shadow: 0 4px 16px #0008;
+/* Hubble's toast sits in the window's bottom right corner, which on the Router page is the
+   Take button. Placement is this page's: the toast sits above the action bar (44px, up to
+   66px at 150% zoom) so a failure or an Undo never covers Take. */
+html:not([data-view="settings"]) .hubble-toasts {
+  bottom: 72px;
+}
+/* The page could not open at all: why, and Try again. */
+.router-page-failure {
+  display: grid;
+  height: 100%;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 24px;
+  color: var(--secondary);
+  font-size: var(--font-size-ui);
+  text-align: center;
+}
+.router-page-failure h2 {
+  color: var(--text-strong);
+  font-size: var(--font-size-heading);
+  font-weight: 600;
 }
 html[data-view="settings"],
 html[data-view="settings"] body {
@@ -236,68 +268,30 @@ html[data-view="settings"] body {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.button-matrix-failure {
-  position: absolute;
-  z-index: 1;
-  top: 4px;
-  right: 72px;
-  max-width: 70%;
-  padding: 6px 10px;
-  border-radius: 6px;
-  color: var(--text);
-  background: #512820;
-  box-shadow: 0 4px 16px #0008;
-}
+/* Hubble mounts its own On/Off switch here (mountSwitch). */
 .setting-switch {
-  display: grid;
-  min-width: 42px;
+  display: inline-flex;
   flex: 0 0 auto;
-  justify-items: center;
-  gap: 4px;
-  padding: 2px;
-  border: 0;
-  color: var(--secondary);
-  background: transparent;
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
+  align-items: center;
 }
-.setting-switch:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-.setting-switch-track {
-  position: relative;
-  width: 30px;
-  height: 16px;
-  border: 1px solid var(--line-strong);
-  border-radius: 4px;
-  background: var(--surface-selected);
-  transition:
-    border-color 100ms ease,
-    background-color 100ms ease;
-}
-.setting-switch-track > span {
+/* The row beside each switch already names it in words, so the switch's own label is kept
+   for screen readers only. */
+.setting-switch .hubble-control-label {
   position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: #a4a7ad;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 45%);
-  transition:
-    background-color 100ms ease,
-    transform 100ms ease;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
-.setting-switch[aria-checked="true"] {
-  color: #8fcdbb;
-}
-.setting-switch[aria-checked="true"] .setting-switch-track {
-  border-color: #397f6c;
-  background: #24594c;
-}
-.setting-switch[aria-checked="true"] .setting-switch-track > span {
-  background: #e8fff7;
-  transform: translateX(14px);
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
 }

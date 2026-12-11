@@ -71,6 +71,7 @@ export function NamesWorkspace({
           {view.failure === null ? null : (
             <button
               className="router-control-button"
+              data-hubble-button="other"
               type="button"
               onClick={() => {
                 void names.load();
@@ -93,6 +94,7 @@ export function NamesWorkspace({
         entries={view.sources}
         staged={view.staged}
         editable={editable}
+        busy={view.sending}
         onStage={(edits) => names.stage(edits)}
         onFailure={onFailure}
         searchField={searchField}
@@ -103,6 +105,7 @@ export function NamesWorkspace({
         entries={view.destinations}
         staged={view.staged}
         editable={editable}
+        busy={view.sending}
         onStage={(edits) => names.stage(edits)}
         onFailure={onFailure}
         searchField={searchField}
@@ -111,7 +114,9 @@ export function NamesWorkspace({
         <div className="router-action-primary">
           <button
             className="router-control-button"
+            data-hubble-button="quiet"
             type="button"
+            title={count === 0 ? "No names changed" : undefined}
             disabled={count === 0 || view.sending}
             onClick={() => names.clear()}
           >
@@ -126,20 +131,30 @@ export function NamesWorkspace({
               : `${String(count)} ${count === 1 ? "name" : "names"} changed`}
           </span>
           <span className="router-take-reason">
-            {view.blocked ?? (count === 0 ? "" : "Not on the router yet")}
+            {view.blocked ?? (count === 0 ? "" : "Not sent")}
           </span>
         </div>
         <div className="router-take-controls">
           <button
             className="router-take-button router-names-send"
+            data-hubble-button="main"
             type="button"
-            disabled={count === 0 || view.sending || view.blocked !== null}
+            // Busy, not unavailable: the button keeps its look while the names go out.
+            aria-busy={view.sending}
+            title={
+              view.sending
+                ? undefined
+                : (view.blocked ?? (count === 0 ? "No names changed" : undefined))
+            }
+            disabled={
+              !view.sending && (count === 0 || view.blocked !== null)
+            }
             onClick={() => {
-              void names.send();
+              if (!view.sending) void names.send();
             }}
           >
             {view.sending
-              ? "Renaming…"
+              ? "Renaming"
               : count === 0
                 ? "Rename on router"
                 : `Rename ${String(count)} on router`}
@@ -166,6 +181,7 @@ function matches(
 }
 
 function NamesPane({
+  busy,
   editable,
   entries,
   kind,
@@ -180,6 +196,8 @@ function NamesPane({
   readonly entries: readonly RouterNameEntry[];
   readonly staged: ReadonlyMap<string, string>;
   readonly editable: boolean;
+  /** Names are on their way to the router: no edits, but the grid keeps its look. */
+  readonly busy: boolean;
   readonly onStage: (edits: readonly NameEdit[]) => void;
   readonly onFailure: ((message: string) => void) | undefined;
   readonly searchField: Parameters<typeof NamesWorkspace>[0]["searchField"];
@@ -222,6 +240,7 @@ function NamesPane({
           search={query}
           staged={staged}
           editable={editable}
+          busy={busy}
           onStage={onStage}
           onError={(message) => onFailure?.(message)}
         />
@@ -235,6 +254,7 @@ function NamesPane({
  * what an edit means.
  */
 function NamesSheet({
+  busy,
   editable,
   kind,
   onError,
@@ -250,6 +270,7 @@ function NamesSheet({
   readonly search: string;
   readonly staged: ReadonlyMap<string, string>;
   readonly editable: boolean;
+  readonly busy: boolean;
   readonly onStage: (edits: readonly NameEdit[]) => void;
   readonly onError: (message: string) => void;
 }): React.JSX.Element {
@@ -307,6 +328,8 @@ function NamesSheet({
       root,
       viewport,
       extendedEditing: true,
+      // Hubble draws a name that has not been sent, in words and not colour alone.
+      cellStates: true,
       getRows: () => latest.current.rowIds,
       getColumns: () => COLUMNS,
       getCell: ({ rowId, columnId }): SpreadsheetCell | null => {
@@ -323,6 +346,10 @@ function NamesSheet({
             now.staged.get(stagedKey(now.kind, address, columnId)) ??
             entry[columnId],
           readOnly: !now.editable,
+          // Typed here and not yet sent to the router by Rename.
+          ...(now.staged.has(stagedKey(now.kind, address, columnId))
+            ? { notSent: true }
+            : {}),
         };
       },
       onEdit: (batch) => {
@@ -504,7 +531,8 @@ function NamesSheet({
         aria-label={`${title} names`}
         aria-rowcount={rows.length + 1}
         aria-colcount={3}
-        data-editable={editable}
+        data-editable={editable || busy}
+        aria-busy={busy}
       >
         <colgroup>
           <col className="router-sheet-gutter-column" />

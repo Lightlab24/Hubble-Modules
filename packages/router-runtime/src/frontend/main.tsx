@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { failureReason, showFailure } from "./failure-toast.js";
 import { createRoot } from "react-dom/client";
 import { connectModuleFrontend } from "@hubble/module-sdk/frontend";
 import {
@@ -21,17 +22,8 @@ import type { ConnectionView } from "./connection-view.js";
 import { routerPagePart } from "../page-contract.js";
 import "./page.css";
 
-/** A failure message that fades on its own, like the host's failure toast. */
-function useFadingMessage() {
-  const [message, setMessage] = useState<string | null>(null);
-  const failed = useCallback((next: string) => setMessage(next), []);
-  useEffect(() => {
-    if (!message) return;
-    const timer = setTimeout(() => setMessage(null), 7000);
-    return () => clearTimeout(timer);
-  }, [message]);
-  return { message, failed };
-}
+// Every failure on these pages is shown in Hubble's own toast.
+const failed = showFailure;
 
 function RouterPage({
   moduleVersion,
@@ -63,14 +55,15 @@ function RouterPage({
   const [connection, setConnection] = useState(initial);
   const [revision, setRevision] = useState("initial");
   const [refreshing, setRefreshing] = useState(false);
-  const { message, failed } = useFadingMessage();
   useEffect(() => {
     const listener = (event: Event) =>
-      failed(String((event as CustomEvent).detail));
+      failed(
+        `Router page zoom wasn't saved: ${failureReason((event as CustomEvent).detail)}`,
+      );
     window.addEventListener("router-preference-failure", listener);
     return () =>
       window.removeEventListener("router-preference-failure", listener);
-  }, [failed]);
+  }, []);
   const [automaticTake, setAutomaticTake] = useState(initialAutomaticTake);
   // The saved value is read once per page load; later choices live in the queue.
   const [automaticTakeQueue] = useState(
@@ -89,17 +82,21 @@ function RouterPage({
     (view: RouterPageView) => {
       viewSaves.current = viewSaves.current
         .then(() => bridge.call("set-view", view))
-        .catch((error) => failed(`Router page view wasn't saved: ${String(error)}`));
+        .catch((error) =>
+          failed(`Router page view wasn't saved: ${failureReason(error)}`),
+        );
     },
-    [bridge, failed],
+    [bridge],
   );
   const saveTab = useCallback(
     (tab: RouterPageTab) => {
       viewSaves.current = viewSaves.current
         .then(() => bridge.call("set-tab", tab))
-        .catch((error) => failed(`Router page tab wasn't saved: ${String(error)}`));
+        .catch((error) =>
+          failed(`Router page tab wasn't saved: ${failureReason(error)}`),
+        );
     },
-    [bridge, failed],
+    [bridge],
   );
   const [salvos] = useState(() =>
     salvosAvailable ? new SalvoModel(bridge, failed) : null,
@@ -136,11 +133,6 @@ function RouterPage({
           />
         </details>
       ) : null}
-      {message && (
-        <div className="router-failure" role="alert">
-          {message}
-        </div>
-      )}
       <RouterView
         moduleVersion={moduleVersion}
         connections={[connection]}
@@ -176,7 +168,11 @@ function RouterPage({
           setRefreshing(true);
           void bridge
             .call("refresh")
-            .catch((error) => failed(String(error)))
+            .catch((error) =>
+              failed(
+                `Router names weren't refreshed: ${failureReason(error)}. Try Refresh router names again.`,
+              ),
+            )
             .finally(() => setRefreshing(false));
         }}
       />
@@ -185,22 +181,23 @@ function RouterPage({
 }
 
 function SettingsPage({ bridge }: { bridge: ButtonMatrixSettingsBridge }) {
-  const { message, failed } = useFadingMessage();
   return (
     <main className="button-matrix-settings-page">
       <ButtonMatrixSettings bridge={bridge} failed={failed} />
-      {message && (
-        <div className="button-matrix-failure" role="alert">
-          {message}
-        </div>
-      )}
     </main>
   );
 }
 
+// Hubble connects a page once. Try again keeps that connection and asks again from there.
+let connection: ReturnType<typeof connectModuleFrontend> | undefined;
+
 async function start(moduleVersion: string) {
   const element = document.getElementById("root")!;
-  const bridge = await connectModuleFrontend(window);
+  connection ??= connectModuleFrontend(window);
+  connection.catch(() => {
+    connection = undefined;
+  });
+  const bridge = await connection;
   if (document.documentElement.dataset.view === "settings") {
     const root = createRoot(element);
     root.render(<SettingsPage bridge={bridge} />);
@@ -252,7 +249,7 @@ async function start(moduleVersion: string) {
               // Keep the current visual preference usable; explain failed persistence.
               window.dispatchEvent(
                 new CustomEvent("router-preference-failure", {
-                  detail: String(error),
+                  detail: error,
                 }),
               );
             });
@@ -283,8 +280,29 @@ async function start(moduleVersion: string) {
 }
 /** Starts the Router page. Each router module passes its own version, for the header. */
 export function startRouterPage({ version }: { version: string }) {
-  void start(version).catch((error) => {
-    document.getElementById("root")!.textContent =
-      `Router page unavailable: ${String(error)}`;
-  });
+  const open = (): void => {
+    void start(version).catch((error: unknown) => {
+      // The page could not open: say why, and offer the one thing that can help.
+      const element = document.getElementById("root")!;
+      const view = document.createElement("div");
+      view.className = "router-page-failure";
+      view.setAttribute("role", "alert");
+      const heading = document.createElement("h2");
+      heading.textContent = "Router page could not open";
+      const reason = document.createElement("p");
+      reason.textContent = failureReason(error);
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.dataset.hubbleButton = "other";
+      retry.textContent = "Try again";
+      retry.addEventListener("click", () => {
+        element.replaceChildren();
+        open();
+      });
+      view.append(heading, reason, retry);
+      element.replaceChildren(view);
+      retry.focus();
+    });
+  };
+  open();
 }

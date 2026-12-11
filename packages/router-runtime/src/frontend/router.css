@@ -4,16 +4,19 @@
   container: router-content / inline-size;
   --router-surface: var(--chrome);
   --router-surface-raised: var(--surface);
-  --router-confirmed: #55c7aa;
+  --router-confirmed: var(--hubble-status-dot-healthy);
+  /* A source is blue, a destination purple, a salvo orange. Each shows only as a 3px swatch
+     on a row's edge and on a pane or column heading: never as the colour of text, and never
+     as a fill behind text. Text beside a swatch is in the page's ordinary text colours. */
   --router-source: #159ddd;
   --router-destination: #8b5ce5;
   --router-salvo: #c96a12;
   --router-staged: #2fa66f;
   --router-add: #2fa66f;
   --router-remove: #d94a55;
-  --router-warning: #d6a84c;
+  --router-warning: var(--hubble-warning);
   --router-pending: #6ea8e8;
-  --router-issue: #e88c86;
+  --router-issue: var(--hubble-failure);
   --router-stale: #a0a0a8;
   --quiet: var(--ui-text-secondary);
   display: grid;
@@ -79,8 +82,8 @@
   gap: 7px;
   padding: 4px 10px;
   border-radius: 999px;
-  color: var(--hubble-text, #dedede);
-  background: var(--hubble-raised, #191a1b);
+  color: var(--hubble-text);
+  background: var(--hubble-raised);
   font-family: var(--font-ui);
   font-size: var(--control-font-size, 11px);
   font-weight: 400;
@@ -93,7 +96,7 @@
   height: 7px;
   flex: none;
   border-radius: 50%;
-  background: #b9a3e3;
+  background: var(--hubble-simulated);
 }
 
 .router-eyebrow,
@@ -142,6 +145,15 @@
   text-transform: none;
 }
 
+.router-connection-name {
+  overflow: hidden;
+  color: var(--text-strong);
+  font-weight: 500;
+  line-height: 25px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .router-connection-control select:disabled {
   color: var(--quiet);
   cursor: not-allowed;
@@ -181,7 +193,7 @@
 }
 
 .router-phase-status[data-state="loading"] .router-status-mark {
-  animation: router-status-pulse 1.25s ease-in-out infinite;
+  animation: router-status-pulse 1.8s ease-in-out infinite;
 }
 
 .router-phase-status[data-state="failed"] {
@@ -200,36 +212,14 @@
   color: var(--router-warning);
 }
 
+/* Hubble draws every button on this page (data-hubble-button, module-buttons-v1): its look,
+   hover, pressed, focus, disabled and busy. These classes only place a button. */
 .router-control-button {
   display: inline-flex;
-  min-height: var(--control-height);
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 0 9px;
-  border: 1px solid var(--control-border);
-  border-radius: var(--radius-control);
-  color: var(--text);
-  background: var(--control);
-  cursor: pointer;
-  font-size: var(--control-font-size);
-  font-weight: var(--control-font-weight);
   white-space: nowrap;
-}
-
-.router-control-button:not(:disabled):hover {
-  color: var(--text-strong);
-  background: var(--control-hover);
-}
-
-.router-control-button:not(:disabled):active {
-  background: var(--control-pressed);
-}
-
-.router-control-button:disabled {
-  color: var(--text);
-  cursor: default;
-  opacity: 0.42;
 }
 
 .router-control-button svg[data-spinning="true"] {
@@ -274,7 +264,7 @@
 
 .router-zoom-control button:disabled {
   cursor: default;
-  opacity: 0.42;
+  opacity: 0.45;
 }
 
 .router-view .router-zoom-control button:focus-visible {
@@ -364,8 +354,8 @@
   display: flex;
   margin: 0 0 0 -9px;
   align-items: center;
-  padding: 0 10px;
-  color: white;
+  padding: 0 10px 0 12px;
+  color: var(--text-strong);
   font-size: var(--font-size-small);
   font-weight: 500;
   letter-spacing: 0;
@@ -373,11 +363,11 @@
 }
 
 .router-pane-heading[data-side="source"] h3 {
-  background: var(--router-source);
+  box-shadow: inset 3px 0 0 var(--router-source);
 }
 
 .router-pane-heading[data-side="destination"] h3 {
-  background: var(--router-destination);
+  box-shadow: inset 3px 0 0 var(--router-destination);
 }
 
 .router-pane-count,
@@ -442,8 +432,7 @@
   margin: 0;
   padding: 0 6px 0 8px;
   border-left: 1px solid var(--line-soft);
-  color: #d8c9ff;
-  background: rgb(139 92 229 / 8%);
+  color: var(--secondary);
   font-size: var(--font-size-small);
   font-weight: 500;
   letter-spacing: 0;
@@ -455,7 +444,7 @@
   width: 78px;
   height: 22px;
   padding: 0 18px 0 6px;
-  border: 1px solid rgb(139 92 229 / 62%);
+  border: 1px solid var(--line-strong);
   border-radius: 4px;
   outline: 0;
   color: var(--text-strong);
@@ -468,11 +457,6 @@
 
 .router-view-level-filter select:hover {
   border-color: #585a60;
-}
-
-.router-view-level-filter select:focus-visible {
-  border-color: var(--router-destination);
-  box-shadow: 0 0 0 1px var(--router-destination);
 }
 
 .router-fed-filter {
@@ -517,8 +501,8 @@
   border-radius: 50%;
   background: #9a9aa1;
   transition:
-    transform 120ms ease,
-    background-color 120ms ease;
+    var(--ui-control-transition),
+    transform 120ms ease;
 }
 
 .router-fed-filter input:checked + .router-toggle-track {
@@ -532,7 +516,7 @@
 }
 
 .router-fed-filter input:disabled ~ span {
-  opacity: 0.42;
+  opacity: 0.45;
 }
 
 .router-fed-filter input:focus-visible + .router-toggle-track {
@@ -671,12 +655,12 @@
 
 .router-source-row[data-current="true"] {
   border-left-color: var(--router-source);
-  background: rgb(21 157 221 / 7%);
+  background: var(--surface);
 }
 
 .router-source-row[data-current="true"][data-selected="true"] {
   border-left-color: var(--router-source);
-  background: rgb(21 157 221 / 7%);
+  background: var(--surface-selected);
 }
 
 .router-source-meta {
@@ -702,8 +686,8 @@
 }
 
 .router-current-marker {
-  color: #8bd7fb;
-  background: rgb(21 157 221 / 17%);
+  color: var(--text);
+  background: var(--surface-hover);
 }
 
 .router-staged-marker {
@@ -747,23 +731,23 @@
 
 .router-endpoint-kind {
   display: grid;
-  width: 14px;
+  width: 16px;
   height: 14px;
-  flex: 0 0 14px;
+  flex: 0 0 16px;
   place-items: center;
-  border-radius: 2px;
-  color: white;
+  padding-left: 3px;
+  color: var(--secondary);
   font-family: var(--font-ui);
   font-size: var(--font-size-small);
   font-weight: 500;
 }
 
 .router-endpoint-kind[data-side="source"] {
-  background: var(--router-source);
+  box-shadow: inset 3px 0 0 var(--router-source);
 }
 
 .router-endpoint-kind[data-side="destination"] {
-  background: var(--router-destination);
+  box-shadow: inset 3px 0 0 var(--router-destination);
 }
 
 .router-row-state {
@@ -798,8 +782,10 @@
 }
 
 .router-summary[data-state="uniform"] {
-  color: #8bd7fb;
-  background: rgb(21 157 221 / 15%);
+  padding-left: 8px;
+  color: var(--text);
+  background: var(--surface-hover);
+  box-shadow: inset 3px 0 0 var(--router-source);
 }
 
 .router-summary-sources {
@@ -824,10 +810,11 @@
   overflow: hidden;
   max-width: 92px;
   flex: 0 0 auto;
-  padding: 2px 5px;
+  padding: 2px 5px 2px 8px;
   border-radius: 3px;
-  color: #8bd7fb;
-  background: rgb(21 157 221 / 15%);
+  color: var(--text);
+  background: var(--surface-hover);
+  box-shadow: inset 3px 0 0 var(--router-source);
   text-overflow: ellipsis;
 }
 
@@ -878,9 +865,10 @@
   gap: 3px;
   padding: 0 5px;
   overflow: hidden;
-  border: 1px solid currentColor;
+  border: 1px solid var(--line-strong);
   border-radius: 3px;
-  color: white;
+  color: var(--text-strong);
+  background: var(--surface-hover);
   font-size: var(--font-size-small);
   font-weight: 500;
   line-height: 1;
@@ -889,13 +877,13 @@
 }
 
 .router-route-delta-pill[data-kind="add"] {
-  border-color: rgb(76 199 139 / 74%);
-  background: var(--router-add);
+  padding-left: 7px;
+  box-shadow: inset 3px 0 0 var(--router-add);
 }
 
 .router-route-delta-pill[data-kind="remove"] {
-  border-color: rgb(235 112 121 / 78%);
-  background: var(--router-remove);
+  padding-left: 7px;
+  box-shadow: inset 3px 0 0 var(--router-remove);
 }
 
 .router-route-delta-pill svg {
@@ -908,11 +896,12 @@
   flex: 0 0 auto;
   align-items: center;
   gap: 4px;
-  padding: 0 5px 0 3px;
+  padding: 0 5px 0 6px;
   border: 1px solid var(--line-strong);
   border-radius: 3px;
   color: var(--text);
   background: var(--surface-hover);
+  box-shadow: inset 3px 0 0 var(--router-destination);
   font-size: var(--font-size-small);
   font-weight: 500;
   line-height: 1;
@@ -920,13 +909,7 @@
 }
 
 .router-destination-tag > span {
-  display: grid;
-  width: 10px;
-  height: 10px;
-  place-items: center;
-  border-radius: 2px;
-  color: white;
-  background: var(--router-destination);
+  color: var(--secondary);
   font-family: var(--font-ui);
   font-size: var(--font-size-small);
   font-weight: 500;
@@ -1109,12 +1092,14 @@
   white-space: nowrap;
 }
 
-.router-staged-endpoint[data-side="source"] strong {
-  color: #8dd5f5;
+.router-staged-endpoint[data-side="source"] {
+  padding-left: 7px;
+  box-shadow: inset 3px 0 0 var(--router-source);
 }
 
-.router-staged-endpoint[data-side="destination"] strong {
-  color: #bba6ec;
+.router-staged-endpoint[data-side="destination"] {
+  padding-left: 7px;
+  box-shadow: inset 3px 0 0 var(--router-destination);
 }
 
 .router-staged-endpoint .router-address {
@@ -1300,7 +1285,6 @@
   border-top: 1px solid var(--line-strong);
   color: var(--text);
   background: var(--surface);
-  box-shadow: 0 -8px 22px rgb(0 0 0 / 24%);
   grid-row: 3;
 }
 
@@ -1340,6 +1324,8 @@
 }
 
 .router-level-selector-panel legend {
+  float: left;
+  width: 100%;
   padding: 0 3px;
   color: var(--secondary);
   font-size: var(--font-size-small);
@@ -1439,7 +1425,7 @@
 
 .router-take-reason {
   overflow: hidden;
-  max-width: 250px;
+  max-width: 320px;
   color: var(--secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1462,30 +1448,7 @@
 
 .router-take-button {
   min-width: 104px;
-  min-height: 34px;
-  padding: 0 14px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  color: var(--control-primary-ink);
-  background: var(--control-primary);
-  cursor: pointer;
-  font-size: var(--control-font-size);
-  font-weight: var(--control-font-weight);
-  letter-spacing: 0.01em;
   white-space: nowrap;
-  box-shadow: none;
-}
-
-.router-take-button:not(:disabled):hover {
-  background: var(--control-primary-hover);
-}
-
-.router-take-button:disabled {
-  border-color: var(--line-strong);
-  color: var(--ui-text-disabled);
-  background: var(--surface);
-  cursor: not-allowed;
-  box-shadow: none;
 }
 
 .router-action-confirmation {
@@ -1559,6 +1522,11 @@
   background: var(--router-surface);
 }
 
+/* A load that ends at once shows no spinner: the loading state waits before it appears. */
+.router-empty-state[data-state="loading"] {
+  animation: router-empty-wait 300ms step-end both;
+}
+
 .router-empty-state[data-state="warning"] .router-empty-icon {
   color: var(--router-issue);
 }
@@ -1597,6 +1565,12 @@
 @keyframes router-status-pulse {
   50% {
     opacity: 0.35;
+  }
+}
+
+@keyframes router-empty-wait {
+  from {
+    visibility: hidden;
   }
 }
 
@@ -1667,17 +1641,6 @@
   .router-refresh-button {
     width: 30px;
     padding: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .router-view *,
-  .router-view *::before,
-  .router-view *::after {
-    scroll-behavior: auto !important;
-    animation-duration: 0.001ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
   }
 }
 
@@ -1866,6 +1829,11 @@
   table-layout: fixed;
 }
 
+.router-sheet:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
 .router-sheet-gutter-column {
   width: 44px;
 }
@@ -1947,21 +1915,6 @@
   color: var(--ui-text-disabled);
 }
 
-.router-sheet td[data-route-phase="queued"],
-.router-sheet td[data-route-phase="sending"],
-.router-sheet td[data-route-phase="confirming"] {
-  color: var(--router-pending);
-}
-
-.router-sheet td[data-route-phase="staged"] {
-  color: var(--router-staged);
-  background: color-mix(in srgb, var(--router-staged) 16%, transparent);
-}
-
-.router-sheet td[data-route-phase] .router-sheet-number {
-  color: inherit;
-}
-
 /* Salvos: the salvo list beside Patch's lists or the Spreadsheet. */
 .router-salvo-workspace[data-presentation="patch"] {
   grid-template-columns: minmax(220px, 0.62fr) repeat(2, minmax(260px, 1fr));
@@ -1976,7 +1929,7 @@
 }
 
 .router-pane-heading[data-side="salvo"] h3 {
-  background: var(--router-salvo);
+  box-shadow: inset 3px 0 0 var(--router-salvo);
 }
 
 .router-salvo-pane .router-pane-toolbar {
@@ -2018,7 +1971,7 @@
 }
 
 .router-salvo-row[data-selected="true"] {
-  border-left-color: var(--router-source);
+  border-left-color: var(--router-salvo);
   background: var(--surface-selected);
 }
 
@@ -2055,6 +2008,7 @@
   color: var(--text-strong);
   background: var(--window);
   font: inherit;
+  font-size: var(--font-size-small);
 }
 
 .router-salvo-status {
@@ -2107,22 +2061,6 @@
 .router-salvo-tray-name {
   color: var(--text-strong);
   font-weight: 600;
-}
-
-.router-take-button.router-salvo-recall {
-  border-color: var(--router-salvo);
-  color: #fff;
-  background: var(--router-salvo);
-}
-
-.router-take-button.router-salvo-recall:not(:disabled):hover {
-  filter: brightness(1.08);
-}
-
-.router-take-button.router-salvo-recall:disabled {
-  border-color: transparent;
-  color: var(--quiet);
-  background: var(--surface);
 }
 
 .router-salvo-sheet-controls {
@@ -2205,11 +2143,6 @@
   width: 220px;
 }
 
-.router-sheet td[data-name-phase="staged"] {
-  background: color-mix(in srgb, var(--router-name-held) 16%, transparent);
-  box-shadow: inset 3px 0 0 var(--router-name-held);
-}
-
 .router-sheet td[data-name-editing="true"] {
   padding: 0;
   overflow: visible;
@@ -2224,7 +2157,7 @@
   padding: 0 7px;
   border: 0;
   border-radius: 0;
-  outline: 2px solid var(--router-source);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
   background: var(--window);
   color: var(--text-strong);
@@ -2237,8 +2170,3 @@
   font-size: 11px;
 }
 
-.router-take-button.router-names-send:not(:disabled) {
-  border-color: var(--router-name-held);
-  background: var(--router-name-held);
-  color: #1a1a1a;
-}
