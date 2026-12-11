@@ -1,4 +1,4 @@
-import { Minus, Plus, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -8,6 +8,7 @@ import {
 } from "react";
 
 import { showUndo } from "./failure-toast.js";
+import { KitSegmented, KitStepper } from "./kit-controls.js";
 import {
   levelRangeLabel,
   nextSalvoName,
@@ -39,7 +40,6 @@ import {
   RouterListStatus,
   RouterPaneHeading,
   RouterSearchField,
-  RouterSegment,
   SourceRow,
   destinationDisplayName,
   destinationListModel,
@@ -123,7 +123,6 @@ export function SalvosWorkspace({
   );
   const [pickLevels, setPickLevels] =
     useState<readonly number[]>(configuredLevels);
-  const [levelSelectorOpen, setLevelSelectorOpen] = useState(false);
   const truthReady = routeTruthIsReady(state);
 
   const edit = useCallback(
@@ -352,16 +351,17 @@ export function SalvosWorkspace({
         />
       ) : null}
       <footer
-        className="router-action-bar router-salvo-action-bar"
+        className="router-action-bar"
+        data-hubble-strip="actions"
         aria-label="Salvo controls"
       >
-        <div className="router-action-primary">
+        <div data-hubble-group>
           {presentation === "patch" ? (
             <button
-              className="router-control-button"
               data-hubble-button="quiet"
+              data-hubble-key="salvo-clear-selection"
               type="button"
-              title={
+              data-hubble-tip={
                 picks.source === null && picks.destinations.length === 0
                   ? "Nothing is selected"
                   : undefined
@@ -378,10 +378,9 @@ export function SalvosWorkspace({
             <RouterLevelSelector
               configuredLevels={configuredLevels}
               disabled={selected === null}
+              disabledReason="Add a salvo first"
               label="Add"
-              open={levelSelectorOpen}
               selectedLevels={pickLevels}
-              onOpenChange={setLevelSelectorOpen}
               onSelectedLevelsChange={setPickLevels}
               onToggleLevel={(level, checked) =>
                 setPickLevels((levels) =>
@@ -395,50 +394,44 @@ export function SalvosWorkspace({
             />
           ) : null}
         </div>
-        <div className="router-batch-summary" />
-        <div className="router-take-summary">
-          <span className="router-count-summary">
-            {selected === null || match === null
-              ? "No salvo selected"
-              : salvoMatchLabel(selected, match)}
-          </span>
-        </div>
-        <div className="router-take-controls">
-          <button
-            className="router-take-button router-salvo-recall"
-            data-hubble-button="main"
-            type="button"
-            // Busy, not unavailable: the button keeps its look while the salvo goes out.
-            aria-busy={recalling}
-            title={
-              recalling
-                ? undefined
-                : selected === null
-                  ? "Select a salvo first"
-                  : salvoMappings(selected).length === 0
-                    ? "This salvo has no routes"
-                    : state.transport !== "connected" || !truthReady
-                      ? "Not available until the router is connected"
-                      : undefined
-            }
-            disabled={
-              !recalling &&
-              (selected === null ||
-                salvoMappings(selected).length === 0 ||
-                state.transport !== "connected" ||
-                !truthReady)
-            }
-            onClick={() => {
-              if (selected !== null && !recalling) recall(selected);
-            }}
-          >
-            {recalling
-              ? "Recalling"
+        <span data-hubble-spacer />
+        <span data-hubble-strip-text className="router-take-summary">
+          {selected === null || match === null
+            ? "No salvo selected"
+            : salvoMatchLabel(selected, match)}
+        </span>
+        <button
+          className="router-take-button"
+          data-hubble-button="main"
+          data-hubble-key="salvo-recall"
+          type="button"
+          // Busy, not unavailable: the button keeps its look while the salvo goes out.
+          data-busy-verb="Recalling"
+          aria-busy={recalling ? "true" : undefined}
+          data-hubble-tip={
+            recalling
+              ? undefined
               : selected === null
-                ? "Recall"
-                : `Recall ${selected.name}`}
-          </button>
-        </div>
+                ? "Select a salvo first"
+                : salvoMappings(selected).length === 0
+                  ? "This salvo has no routes"
+                  : state.transport !== "connected" || !truthReady
+                    ? "Not available until the router is connected"
+                    : undefined
+          }
+          disabled={
+            !recalling &&
+            (selected === null ||
+              salvoMappings(selected).length === 0 ||
+              state.transport !== "connected" ||
+              !truthReady)
+          }
+          onClick={() => {
+            if (selected !== null && !recalling) recall(selected);
+          }}
+        >
+          {selected === null ? "Recall" : `Recall ${selected.name}`}
+        </button>
       </footer>
     </div>
   );
@@ -490,8 +483,9 @@ function SalvoListPane({
       : list.filter(({ name }) =>
           name.normalize("NFKC").toLocaleLowerCase("en-US").includes(search),
         );
-  // The list is one Tab stop. Arrows move the selection, Enter or F2 renames, Delete deletes
-  // (with Undo). When a rename ends, focus goes back to its row.
+  // The list is Hubble's: one Tab stop, the arrow keys move between rows and Space chooses.
+  // Enter or F2 renames and Delete deletes (with Undo). When a rename ends, focus goes back
+  // to its row.
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
   const wasRenaming = useRef<string | null>(null);
   useEffect(() => {
@@ -500,40 +494,48 @@ function SalvoListPane({
     if (previous !== null && renamingId === null)
       rowRefs.current.get(previous)?.focus();
   }, [renamingId]);
-  const tabStop =
-    shown.find(({ id }) => id === selectedId)?.id ?? shown[0]?.id ?? null;
   return (
     <section
       className="router-pane router-resource-pane router-salvo-pane"
       aria-labelledby="router-salvos-title"
     >
-      <div className="router-pane-heading" data-side="salvo">
-        <h3 id="router-salvos-title">Salvos</h3>
-        <span className="router-pane-count">{list.length}</span>
-      </div>
-      <div className="router-pane-toolbar">
+      <div data-hubble-strip="toolbar" role="toolbar" aria-label="Salvos tools">
+        <div data-hubble-group>
+          <span data-hubble-swatch />
+          <h2 data-hubble-strip-title id="router-salvos-title">
+            Salvos
+          </h2>
+          <span data-hubble-label>{list.length}</span>
+        </div>
+        <span data-hubble-spacer />
         <RouterSearchField
+          id="salvos"
           label="Search salvos"
           placeholder="Search salvos"
           value={searchInput}
           onChange={setSearchInput}
         />
         <button
-          className="router-control-button router-salvo-add"
           data-hubble-button="other"
+          data-hubble-key="add-salvo"
           type="button"
-          title={
+          data-hubble-tip={
             list.length >= 256 ? "256 salvos is the most there can be" : undefined
           }
           disabled={!loaded || list.length >= 256}
           onClick={onAdd}
         >
-          <Plus aria-hidden="true" size={13} strokeWidth={2} />
           Add salvo
         </button>
       </div>
-      <div className="router-list-frame">
-        <ul className="router-salvo-list" role="listbox" aria-label="Salvos">
+      <div className="router-list-frame" data-hubble-region>
+        <ul
+          className="router-salvo-list"
+          data-hubble-list
+          data-hubble-region-content
+          role="listbox"
+          aria-label="Salvos"
+        >
           {shown.map((salvo) => {
             const match = salvoRouterMatch(salvo, current);
             const live = salvoIsOnRouter(match);
@@ -543,9 +545,9 @@ function SalvoListPane({
                 key={salvo.id}
                 role="option"
                 aria-selected={selected}
-                className="router-salvo-row"
-                data-selected={selected ? "true" : "false"}
-                tabIndex={salvo.id === tabStop ? 0 : -1}
+                data-hubble-list-row
+                data-hubble-key={`salvo-${salvo.id}`}
+                data-hubble-tip="Double-click or press Enter to rename"
                 ref={(element) => {
                   if (element === null) rowRefs.current.delete(salvo.id);
                   else rowRefs.current.set(salvo.id, element);
@@ -554,21 +556,7 @@ function SalvoListPane({
                   // Keys typed in the name field or on the row's own button are theirs.
                   if (event.target !== event.currentTarget) return;
                   const index = shown.findIndex(({ id }) => id === salvo.id);
-                  const move = (to: number): void => {
-                    const next = shown[Math.max(0, Math.min(shown.length - 1, to))];
-                    if (next === undefined) return;
-                    event.preventDefault();
-                    onSelect(next.id);
-                    rowRefs.current.get(next.id)?.focus();
-                  };
-                  if (event.key === "ArrowDown") move(index + 1);
-                  else if (event.key === "ArrowUp") move(index - 1);
-                  else if (event.key === "Home") move(0);
-                  else if (event.key === "End") move(shown.length - 1);
-                  else if (event.key === " ") {
-                    event.preventDefault();
-                    onSelect(salvo.id);
-                  } else if (event.key === "Enter" || event.key === "F2") {
+                  if (event.key === "Enter" || event.key === "F2") {
                     event.preventDefault();
                     onSelect(salvo.id);
                     onRenameStart(salvo.id);
@@ -585,59 +573,73 @@ function SalvoListPane({
                 onClick={() => onSelect(salvo.id)}
                 onDoubleClick={() => onRenameStart(salvo.id)}
               >
-                <span className="router-salvo-copy">
-                  {renamingId === salvo.id ? (
-                    <SalvoNameInput
-                      name={salvo.name}
-                      onCancel={onRenameCancel}
-                      onCommit={(name) => onRename(salvo, name)}
-                    />
-                  ) : (
-                    <strong title="Double-click or press Enter to rename">
-                      {salvo.name}
-                    </strong>
-                  )}
-                  <span className="router-address">{salvoSummary(salvo)}</span>
-                </span>
-                <span
-                  className="router-salvo-status"
-                  data-live={live ? "true" : "false"}
-                >
+                <span data-hubble-swatch />
+                {renamingId === salvo.id ? (
+                  <SalvoNameInput
+                    id={salvo.id}
+                    name={salvo.name}
+                    onCancel={onRenameCancel}
+                    onCommit={(name) => onRename(salvo, name)}
+                  />
+                ) : (
+                  <span data-hubble-list-label>{salvo.name}</span>
+                )}
+                <span data-hubble-list-trail>
+                  <span data-hubble-list-note>{salvoSummary(salvo)}</span>
                   {live ? (
-                    <>
-                      <span className="router-salvo-dot" aria-hidden="true" />
+                    <span data-hubble-tag data-tone="healthy">
                       On router
-                    </>
+                    </span>
                   ) : match.onRouter > 0 ? (
-                    `${String(match.onRouter)} of ${String(match.total)} on router`
+                    <span data-hubble-tag>
+                      {String(match.onRouter)} of {String(match.total)} on
+                      router
+                    </span>
+                  ) : null}
+                  {selected ? (
+                    <button
+                      data-hubble-button="danger"
+                      data-icon-only="true"
+                      data-hubble-key={`salvo-${salvo.id}-delete`}
+                      type="button"
+                      aria-label={`Delete ${salvo.name}`}
+                      data-hubble-tip={`Delete ${salvo.name}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onDelete(salvo);
+                      }}
+                    >
+                      <Trash2 aria-hidden="true" size={13} strokeWidth={1.8} />
+                    </button>
                   ) : null}
                 </span>
-                {selected ? (
-                  <button
-                    className="router-icon-button router-salvo-delete"
-                    type="button"
-                    aria-label={`Delete ${salvo.name}`}
-                    title={`Delete ${salvo.name}`}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onDelete(salvo);
-                    }}
-                  >
-                    <Trash2 aria-hidden="true" size={13} strokeWidth={1.8} />
-                  </button>
-                ) : null}
               </li>
             );
           })}
         </ul>
         {loaded && list.length === 0 ? (
-          <div className="router-list-message" role="status" data-state="empty">
-            No salvos yet. Add one to start.
+          <div data-hubble-state="empty" role="status">
+            <h3 data-hubble-state-title>No salvos yet</h3>
+            <p data-hubble-state-body>
+              A salvo is a set of routes recalled together. Add one to start.
+            </p>
           </div>
         ) : null}
         {loaded && list.length > 0 && shown.length === 0 ? (
-          <div className="router-list-message" role="status" data-state="empty">
-            No salvos match this search.
+          <div data-hubble-state="empty" role="status">
+            <h3 data-hubble-state-title>
+              No salvos match '{searchInput.trim()}'
+            </h3>
+            <div data-hubble-state-actions>
+              <button
+                type="button"
+                data-hubble-link
+                data-hubble-key="clear-salvos-search"
+                onClick={() => setSearchInput("")}
+              >
+                Clear search
+              </button>
+            </div>
           </div>
         ) : null}
       </div>
@@ -646,10 +648,12 @@ function SalvoListPane({
 }
 
 function SalvoNameInput({
+  id,
   name,
   onCancel,
   onCommit,
 }: {
+  readonly id: string;
   readonly name: string;
   readonly onCancel: () => void;
   readonly onCommit: (name: string) => void;
@@ -665,6 +669,8 @@ function SalvoNameInput({
     <input
       ref={input}
       className="router-salvo-name-input"
+      data-hubble-field
+      data-hubble-key={`salvo-${id}-name`}
       aria-label="Salvo name"
       maxLength={64}
       value={draft}
@@ -888,22 +894,27 @@ function SalvoPatch({
         aria-labelledby="router-salvo-sources-title"
         onKeyDown={clearPicks}
       >
-        <RouterPaneHeading
-          id="router-salvo-sources-title"
-          label="Sources"
-          loadedCount={sourceModel.items.length}
-          side="source"
-          totalCount={sourceModel.totalCount}
-        />
-        <div className="router-pane-toolbar">
+        <div
+          data-hubble-strip="toolbar"
+          role="toolbar"
+          aria-label="Sources tools"
+        >
+          <RouterPaneHeading
+            id="router-salvo-sources-title"
+            label="Sources"
+            loadedCount={sourceModel.items.length}
+            totalCount={sourceModel.totalCount}
+          />
+          <span data-hubble-spacer />
           <RouterSearchField
+            id="salvo-sources"
             label="Search sources"
             placeholder="Search label or address"
             value={sourceSearchInput}
             onChange={setSourceSearchInput}
           />
         </div>
-        <div className="router-list-frame">
+        <div className="router-list-frame" data-hubble-region>
           <VirtualRouterList
             activeAddress={
               focusedSource ?? pickedSource ?? sourceItems[0]?.address ?? null
@@ -911,6 +922,7 @@ function SalvoPatch({
             ariaLabel="Sources"
             busy={sourceLoader.phase === "loading"}
             className="router-virtual-list"
+            keyPrefix="salvo-source"
             hasMore={false}
             items={sourceItems}
             loadPage={sourceLoader.loadPage}
@@ -953,28 +965,33 @@ function SalvoPatch({
         aria-labelledby="router-salvo-destinations-title"
         onKeyDown={clearPicks}
       >
-        <RouterPaneHeading
-          id="router-salvo-destinations-title"
-          label="Destinations"
-          loadedCount={destinationModel.items.length}
-          side="destination"
-          totalCount={destinationModel.totalCount}
-        />
-        <div className="router-pane-toolbar">
+        <div
+          data-hubble-strip="toolbar"
+          role="toolbar"
+          aria-label="Destinations tools"
+        >
+          <RouterPaneHeading
+            id="router-salvo-destinations-title"
+            label="Destinations"
+            loadedCount={destinationModel.items.length}
+            totalCount={destinationModel.totalCount}
+          />
+          <span data-hubble-spacer />
           <RouterSearchField
+            id="salvo-destinations"
             label="Search destinations"
             placeholder="Search label or address"
             value={destinationSearchInput}
             onChange={setDestinationSearchInput}
           />
-          <RouterSegment
+          <KitSegmented
             label="Show destinations"
             options={SALVO_SHOW_OPTIONS}
             value={show}
             onChange={onShowChange}
           />
         </div>
-        <div className="router-list-frame">
+        <div className="router-list-frame" data-hubble-region>
           <VirtualRouterList
             activeAddress={
               focusedDestination ??
@@ -985,6 +1002,7 @@ function SalvoPatch({
             ariaLabel="Destinations"
             busy={destinationLoader.phase === "loading"}
             className="router-virtual-list"
+            keyPrefix="salvo-destination"
             hasMore={false}
             isAddressChecked={(address) => inSalvo.has(address)}
             items={destinationItems}
@@ -1018,14 +1036,17 @@ function SalvoPatch({
           destinationSearch === null &&
           destinationItems.length === 0 &&
           destinationModel.hasPage ? (
-            <div
-              className="router-list-message"
-              role="status"
-              data-state="empty"
-            >
-              {salvo === null
-                ? "Add a salvo to start."
-                : `No destinations in ${salvo.name} yet. Show All to pick some.`}
+            <div data-hubble-state="empty" role="status">
+              <h3 data-hubble-state-title>
+                {salvo === null
+                  ? "No salvo yet"
+                  : `No destinations in ${salvo.name} yet`}
+              </h3>
+              <p data-hubble-state-body>
+                {salvo === null
+                  ? "Add a salvo to start."
+                  : "Show All to pick some."}
+              </p>
             </div>
           ) : (
             <RouterListStatus
@@ -1104,86 +1125,74 @@ function SalvoTray({
       aria-labelledby="router-salvo-tray-title"
       data-expanded={mappings.length > 0 ? "true" : "false"}
     >
-      <div className="router-route-tray-bar">
-        <h3 id="router-salvo-tray-title">
-          {salvo === null ? (
-            "Salvo"
-          ) : (
-            <>
-              In <strong className="router-salvo-tray-name">{salvo.name}</strong>
-            </>
-          )}
-        </h3>
-        <div className="router-route-activity-content">
-          {mappings.length === 0 ? (
-            <div className="router-patch-guidance" role="status">
-              {salvo === null
-                ? "Add a salvo to start."
-                : `Pick destinations and a source to add routes to ${salvo.name}.`}
-            </div>
-          ) : (
-            <ul className="router-staged-list" aria-label="Salvo routes">
-              {mappings.map((mapping) => {
-                const onRouter = mapping.levels.every(
-                  (level) => current(mapping.destination, level) === mapping.source,
-                );
-                const sourceName = sourceDisplayName(sourceLabels, mapping.source);
-                const destinationName = destinationDisplayName(
-                  state,
-                  mapping.destination,
-                );
-                return (
-                  <li
-                    key={`${String(mapping.destination)}:${String(mapping.source)}`}
-                    className="router-staged-card"
-                    data-state={onRouter ? "confirmed" : "staged"}
-                    aria-label={`${sourceName} to ${destinationName}, ${levelRangeLabel(mapping.levels)}${onRouter ? ", on the router" : ""}`}
-                  >
-                    <div className="router-staged-signal" aria-hidden="true">
-                      <span
-                        className="router-staged-endpoint"
-                        data-side="source"
-                      >
-                        <strong>{sourceName}</strong>
-                        <span className="router-address">
-                          SRC {mapping.source}
-                        </span>
-                      </span>
-                      <span className="router-staged-arrow">→</span>
-                      <span
-                        className="router-staged-endpoint"
-                        data-side="destination"
-                      >
-                        <strong>{destinationName}</strong>
-                        <span className="router-address">
-                          DST {mapping.destination}
-                        </span>
-                      </span>
-                    </div>
-                    <span className="router-level-range">
-                      {levelRangeLabel(mapping.levels)}
-                    </span>
-                    <span className="router-draft-status">
-                      {onRouter ? "On router" : "Changes"}
-                    </span>
-                    <div className="router-staged-card-actions">
-                      <button
-                        className="router-icon-button"
-                        type="button"
-                        aria-label={`Take ${destinationName} ${levelRangeLabel(mapping.levels)} out of ${salvo!.name}`}
-                        title="Take out of the salvo"
-                        onClick={() => remove(mapping)}
-                      >
-                        <Trash2 aria-hidden="true" size={13} strokeWidth={1.8} />
-                      </button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
+      <div data-hubble-strip="actions">
+        <h2 data-hubble-strip-title id="router-salvo-tray-title">
+          {salvo === null ? "Salvo" : `In ${salvo.name}`}
+        </h2>
+        <span data-hubble-strip-text role="status">
+          {salvo === null
+            ? "Add a salvo to start."
+            : mappings.length === 0
+              ? `Pick destinations and a source to add routes to ${salvo.name}.`
+              : `${String(mappings.length)} ${mappings.length === 1 ? "route" : "routes"}`}
+        </span>
       </div>
+      {mappings.length === 0 ? null : (
+        <ul
+          className="router-staged-list"
+          data-hubble-list
+          role="list"
+          aria-label="Salvo routes"
+        >
+          {mappings.map((mapping) => {
+            const onRouter = mapping.levels.every(
+              (level) => current(mapping.destination, level) === mapping.source,
+            );
+            const sourceName = sourceDisplayName(sourceLabels, mapping.source);
+            const destinationName = destinationDisplayName(
+              state,
+              mapping.destination,
+            );
+            const key = `${String(mapping.destination)}:${String(mapping.source)}`;
+            return (
+              <li
+                key={key}
+                className="router-staged-card"
+                data-hubble-list-row
+                data-state={onRouter ? "confirmed" : "staged"}
+                aria-label={`${sourceName} to ${destinationName}, ${levelRangeLabel(mapping.levels)}${onRouter ? ", on the router" : ""}`}
+              >
+                <span data-hubble-list-label aria-hidden="true">
+                  {sourceName} → {destinationName}
+                </span>
+                <span data-hubble-list-note aria-hidden="true">
+                  SRC {mapping.source} → DST {mapping.destination} ·{" "}
+                  {levelRangeLabel(mapping.levels)}
+                </span>
+                <span data-hubble-list-trail>
+                  <span
+                    data-hubble-tag
+                    data-tone={onRouter ? "healthy" : "neutral"}
+                  >
+                    {onRouter ? "On router" : "Changes"}
+                  </span>
+                  <button
+                    data-hubble-button="danger"
+                    data-icon-only="true"
+                    data-hubble-key={`salvo-route-${key}-remove`}
+                    type="button"
+                    aria-label={`Take ${destinationName} ${levelRangeLabel(mapping.levels)} out of ${salvo!.name}`}
+                    data-hubble-tip="Take out of the salvo"
+                    onClick={() => remove(mapping)}
+                  >
+                    <Trash2 aria-hidden="true" size={13} strokeWidth={1.8} />
+                  </button>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }
@@ -1224,32 +1233,42 @@ function SalvoSheetPane({
   );
   return (
     <>
-      <div className="router-pane-toolbar">
+      <div
+        data-hubble-strip="toolbar"
+        role="toolbar"
+        aria-label="Salvo sheet tools"
+      >
         <RouterSearchField
+          id="salvo-sheet"
           label="Search destinations"
           placeholder="Search DST name or number"
           value={searchInput}
           onChange={setSearchInput}
         />
-        <div className="router-salvo-sheet-controls">
-          {show === "salvo" && salvo !== null ? (
-            <SalvoRowCount
-              count={salvo.rows.length}
+        <span data-hubble-spacer />
+        {show === "salvo" && salvo !== null ? (
+          <div data-hubble-group>
+            <KitStepper
+              label="Destinations"
+              min={0}
+              max={256}
+              value={salvo.rows.length}
               onChange={(count) => onRowCount(salvo, count)}
             />
-          ) : null}
-          <RouterSegment
-            label="Show destinations"
-            options={SALVO_SHOW_OPTIONS}
-            value={show}
-            onChange={onShowChange}
-          />
-        </div>
+          </div>
+        ) : null}
+        <KitSegmented
+          label="Show destinations"
+          options={SALVO_SHOW_OPTIONS}
+          value={show}
+          onChange={onShowChange}
+        />
       </div>
-      <div className="router-list-frame">
+      <div className="router-list-frame" data-hubble-region>
         {salvo === null ? (
-          <div className="router-list-message" role="status" data-state="empty">
-            Add a salvo to start.
+          <div data-hubble-state="empty" role="status">
+            <h3 data-hubble-state-title>No salvo yet</h3>
+            <p data-hubble-state-body>Add a salvo to start.</p>
           </div>
         ) : (
           <SalvoSheet
@@ -1266,80 +1285,14 @@ function SalvoSheetPane({
           />
         )}
         {salvo !== null && show === "salvo" && salvo.rows.length === 0 ? (
-          <div className="router-list-message" role="status" data-state="empty">
-            Set how many destinations {salvo.name} controls, or pick routes on
-            All.
+          <div data-hubble-state="empty" role="status">
+            <h3 data-hubble-state-title>{salvo.name} has no destinations yet</h3>
+            <p data-hubble-state-body>
+              Set how many destinations it controls, or pick routes on All.
+            </p>
           </div>
         ) : null}
       </div>
     </>
-  );
-}
-
-/** How many rows the salvo has: type a number, or − and +. */
-function SalvoRowCount({
-  count,
-  onChange,
-}: {
-  readonly count: number;
-  readonly onChange: (count: number) => void;
-}): React.JSX.Element {
-  const [draft, setDraft] = useState<string | null>(null);
-  const commit = (): void => {
-    if (draft === null) return;
-    const value = Number(draft);
-    setDraft(null);
-    if (draft.trim() !== "" && Number.isFinite(value)) onChange(value);
-  };
-  return (
-    <div className="router-salvo-count">
-      <span>Destinations</span>
-      <div
-        className="router-zoom-control router-salvo-stepper"
-        role="group"
-        aria-label="Destinations in this salvo"
-      >
-        <button
-          type="button"
-          aria-label="One destination fewer"
-          disabled={count === 0}
-          onClick={() => onChange(count - 1)}
-        >
-          <Minus aria-hidden="true" size={14} strokeWidth={1.8} />
-        </button>
-        <input
-          className="router-salvo-count-input"
-          type="text"
-          inputMode="numeric"
-          aria-label="Number of destinations"
-          value={draft ?? String(count)}
-          onChange={(event) =>
-            setDraft(event.currentTarget.value.replace(/[^\d]/gu, "").slice(0, 3))
-          }
-          onKeyDown={(event) => {
-            event.stopPropagation();
-            if (event.key === "Enter") commit();
-            if (event.key === "Escape") setDraft(null);
-            if (event.key === "ArrowUp") {
-              event.preventDefault();
-              onChange(count + 1);
-            }
-            if (event.key === "ArrowDown") {
-              event.preventDefault();
-              onChange(count - 1);
-            }
-          }}
-          onBlur={commit}
-        />
-        <button
-          type="button"
-          aria-label="One destination more"
-          disabled={count >= 256}
-          onClick={() => onChange(count + 1)}
-        >
-          <Plus aria-hidden="true" size={14} strokeWidth={1.8} />
-        </button>
-      </div>
-    </div>
   );
 }

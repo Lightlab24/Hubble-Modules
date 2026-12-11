@@ -12,6 +12,7 @@ export function SettingSwitch({
   disabled = false,
   disabledReason,
   onChange,
+  tip,
 }: {
   readonly label: string;
   readonly checked: boolean;
@@ -19,12 +20,14 @@ export function SettingSwitch({
   /** Why it cannot be flipped now, for the tooltip. */
   readonly disabledReason?: string;
   readonly onChange: (checked: boolean) => void;
+  /** What the switch does, when its label cannot say it. Hubble shows it as a tooltip. */
+  readonly tip?: string;
 }) {
   const root = useRef<HTMLSpanElement | null>(null);
   const control = useRef<MountedControl | null>(null);
-  const latest = useRef({ checked, disabled, onChange });
+  const latest = useRef({ checked, disabled, disabledReason, onChange });
   useLayoutEffect(() => {
-    latest.current = { checked, disabled, onChange };
+    latest.current = { checked, disabled, disabledReason, onChange };
     control.current?.refresh();
   });
   useEffect(() => {
@@ -38,6 +41,10 @@ export function SettingSwitch({
       getState: () => ({
         checked: latest.current.checked,
         disabled: latest.current.disabled,
+        ...(latest.current.disabled &&
+        latest.current.disabledReason !== undefined
+          ? { disabledReason: latest.current.disabledReason }
+          : {}),
         onLabel: "On",
         offLabel: "Off",
       }),
@@ -65,7 +72,7 @@ export function SettingSwitch({
     <span
       ref={root}
       className="setting-switch"
-      title={disabled ? disabledReason : undefined}
+      data-hubble-tip={disabled ? undefined : tip}
     />
   );
 }

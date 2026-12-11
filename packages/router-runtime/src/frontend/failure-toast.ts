@@ -1,9 +1,14 @@
-import { showToast, toastUndoSupported } from "@hubble/module-sdk/controls";
+import { showToast } from "@hubble/module-sdk/controls";
 
 /** What went wrong, without the "Error:" a thrown error puts in front of its message. */
 export function failureReason(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
   return text.replace(/^(?:[A-Z][A-Za-z]*)?Error:\s*/u, "").trim();
+}
+
+/** The reason as a sentence, with one full stop however the device worded it. */
+export function sentence(text: string): string {
+  return /[.!?]$/u.test(text) ? text : `${text}.`;
 }
 
 /**
@@ -26,11 +31,7 @@ export function showFailure(message: string): void {
 
 /** Says what was just done, with Undo for five seconds (and ⌘Z while it shows). */
 export function showUndo(title: string, undo: () => void): void {
-  void toastUndoSupported()
-    .then((supported) =>
-      showToast({ title, ...(supported ? { undo } : {}) }),
-    )
-    .catch((error: unknown) => {
-      console.error(title, error);
-    });
+  void showToast({ title, undo }).catch((error: unknown) => {
+    console.error(title, error);
+  });
 }
