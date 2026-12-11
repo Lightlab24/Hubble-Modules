@@ -7,7 +7,7 @@
 //   PLAYWRIGHT=<path to @playwright/test/index.mjs> CHROME=<Chrome for Testing> PREVIEW_ORIGIN=http://127.0.0.1:43292 node tools/qa-windows.mjs
 // Checks that a copy follows the other without a reload; that a cell being typed in, and Hubble's
 // choice list open on a cell, stay put and keep what was typed while the other copy adds a
-// monitor above and edits another cell; that the same cell typed in both
+// monitor above, changes the text size and edits another cell; that the same cell typed in both
 // keeps the later value and says so; and that neither copy is ever refused.
 import assert from "node:assert/strict";
 const { chromium, expect } = await import(process.env.PLAYWRIGHT ?? "@playwright/test");
@@ -44,11 +44,12 @@ const monitorIn = async (id) => (await saved()).monitors.find((row) => row.id ==
 const shot = async (name) => {
   if (shots) for (const [index, page] of pages.entries()) await page.screenshot({ path: `${shots}/${name}-${index + 1}.png` });
 };
-/** The second copy adds a monitor above the first row and types a port. */
+/** The second copy adds a monitor above the first row, makes the text bigger and types a port. */
 async function otherWindowSaves(port) {
   const before = (await saved()).monitors.length;
   await cell(two, "seed-1", "name").click({ button: "right" });
   await two.getByRole("menuitem", { name: "Add monitor above" }).click();
+  await two.getByRole("button", { name: "Increase text size" }).click();
   await type(two, "seed-1", "port", port);
   await expect.poll(async () => {
     const doc = await saved();
@@ -87,7 +88,8 @@ try {
   await expect.poll(async () => (await monitorIn("seed-2")).values.host).toBe("127.0.0.2");
   await expect(cell(two, "seed-2", "host")).toHaveText("127.0.0.2");
   await expect(one.locator("#monitor-grid tbody tr")).toHaveCount(3);
-  check("the typed address saved, and the first copy then shows the other's new monitor");
+  await expect(one.getByLabel("Workbook text size value")).toHaveText("14");
+  check("the typed address saved, and the first copy then shows the other's new monitor and text size");
 
   // Hubble's choice list, open on a cell with a word typed in it, stays while the other copy saves.
   await cell(one, "seed-1", "whenInUse").click();
@@ -111,6 +113,7 @@ try {
   await expect.poll(async () => (await monitorIn("seed-1")).values.whenInUse).toBe("send");
   await expect(cell(two, "seed-1", "whenInUse")).toHaveText("Send anyway");
   await expect(one.locator("#monitor-grid tbody tr")).toHaveCount(4);
+  await expect(one.getByLabel("Workbook text size value")).toHaveText("15");
   check("the choice saved, and the first copy then shows what waited");
 
   // The same cell in both: the later value is kept, and the copy that typed it is told.
