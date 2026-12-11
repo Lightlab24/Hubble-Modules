@@ -130,6 +130,8 @@ export function RoutesSheet({
       root,
       viewport,
       extendedEditing: true,
+      // Hubble draws a route that has not reached the router, in words and not colour alone.
+      cellStates: true,
       getRows: () => latest.current.rowIds,
       getColumns: () => latest.current.hostColumns,
       getCell: ({ rowId, columnId }): SpreadsheetCell | null => {
@@ -150,6 +152,12 @@ export function RoutesSheet({
             !current.editable ||
             (cell.kind === "unknown" && !current.unassignedRoutable),
           choices: current.choices,
+          // Typed here and held for Take, or on its way: either way not on the router yet.
+          ...(cell.phase === "staged"
+            ? { notSent: true }
+            : cell.phase !== null && cell.phase !== undefined
+              ? { notSent: { waitingFor: "router" } }
+              : {}),
         };
       },
       onEdit: (batch) => {
@@ -210,7 +218,7 @@ export function RoutesSheet({
   // Rows that scroll into view need the selection painted onto their new cells.
   useLayoutEffect(() => {
     controlsRef.current?.refresh();
-  }, [start, end, rowIds, columns, editable]);
+  }, [start, end, rowIds, columns, editable, overlayRevision]);
 
   const visibleRows = useMemo(() => rows.slice(start, end), [end, rows, start]);
 

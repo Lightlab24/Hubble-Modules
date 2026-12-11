@@ -876,9 +876,13 @@ export function rebaseMapping(
     (draft) => draft.mappingId === mappingId,
   );
   const draft = state.drafts[index];
+  // A conflict is put on the route the router has now. A route the router refused, or never
+  // confirmed, is put back as staged the same way, so Take can send it again.
   if (
     draft === undefined ||
-    draft.status !== "conflict" ||
+    (draft.status !== "conflict" &&
+      draft.status !== "failed" &&
+      draft.status !== "unconfirmed") ||
     !draftCanBeEdited(draft) ||
     !routerTruthIsEditable(state)
   ) {

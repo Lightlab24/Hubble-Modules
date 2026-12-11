@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 
+import { showUndo } from "./failure-toast.js";
 import {
   levelRangeLabel,
   nextSalvoName,
@@ -103,12 +104,12 @@ export function SalvosWorkspace({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = list.find(({ id }) => id === selectedId) ?? list[0] ?? null;
   const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [undo, setUndo] = useState<UndoNotice | null>(null);
-  useEffect(() => {
-    if (undo === null) return;
-    const timer = setTimeout(() => setUndo(null), 6000);
-    return () => clearTimeout(timer);
-  }, [undo]);
+  // What was just taken away is said in Hubble's toast, with Undo (and ⌘Z while it shows).
+  const setUndo = (notice: UndoNotice): void => {
+    showUndo(notice.text, () => {
+      edit(notice.edits);
+    });
+  };
   // Every destination first; In salvo narrows to the salvo's own rows.
   const [show, setShow] = useState<SalvoSheetMode>("all");
   const [recalling, setRecalling] = useState(false);
@@ -274,7 +275,6 @@ export function SalvosWorkspace({
         loaded={view.loaded}
         renamingId={renamingId}
         selectedId={selected?.id ?? null}
-        undo={undo}
         onAdd={() => {
           const id = uuid();
           if (
@@ -303,10 +303,6 @@ export function SalvosWorkspace({
         onRenameStart={setRenamingId}
         onRenameCancel={() => setRenamingId(null)}
         onSelect={setSelectedId}
-        onUndo={() => {
-          if (undo !== null) edit(undo.edits);
-          setUndo(null);
-        }}
       />
       {presentation === "patch" ? (
         <SalvoPatch
@@ -363,7 +359,13 @@ export function SalvosWorkspace({
           {presentation === "patch" ? (
             <button
               className="router-control-button"
+              data-hubble-button="quiet"
               type="button"
+              title={
+                picks.source === null && picks.destinations.length === 0
+                  ? "Nothing is selected"
+                  : undefined
+              }
               disabled={
                 picks.source === null && picks.destinations.length === 0
               }
@@ -404,20 +406,34 @@ export function SalvosWorkspace({
         <div className="router-take-controls">
           <button
             className="router-take-button router-salvo-recall"
+            data-hubble-button="main"
             type="button"
+            // Busy, not unavailable: the button keeps its look while the salvo goes out.
+            aria-busy={recalling}
+            title={
+              recalling
+                ? undefined
+                : selected === null
+                  ? "Select a salvo first"
+                  : salvoMappings(selected).length === 0
+                    ? "This salvo has no routes"
+                    : state.transport !== "connected" || !truthReady
+                      ? "Not available until the router is connected"
+                      : undefined
+            }
             disabled={
-              selected === null ||
-              recalling ||
-              salvoMappings(selected).length === 0 ||
-              state.transport !== "connected" ||
-              !truthReady
+              !recalling &&
+              (selected === null ||
+                salvoMappings(selected).length === 0 ||
+                state.transport !== "connected" ||
+                !truthReady)
             }
             onClick={() => {
-              if (selected !== null) recall(selected);
+              if (selected !== null && !recalling) recall(selected);
             }}
           >
             {recalling
-              ? "Recalling…"
+              ? "Recalling"
               : selected === null
                 ? "Recall"
                 : `Recall ${selected.name}`}
@@ -451,10 +467,8 @@ function SalvoListPane({
   onRenameCancel,
   onRenameStart,
   onSelect,
-  onUndo,
   renamingId,
   selectedId,
-  undo,
 }: {
   readonly current: (destination: number, level: number) => number | null;
   readonly list: readonly Salvo[];
@@ -465,10 +479,8 @@ function SalvoListPane({
   readonly onRenameCancel: () => void;
   readonly onRenameStart: (id: string) => void;
   readonly onSelect: (id: string) => void;
-  readonly onUndo: () => void;
   readonly renamingId: string | null;
   readonly selectedId: string | null;
-  readonly undo: UndoNotice | null;
 }): React.JSX.Element {
   const [searchInput, setSearchInput] = useState("");
   const search = normalizedSearch(searchInput);
@@ -478,6 +490,18 @@ function SalvoListPane({
       : list.filter(({ name }) =>
           name.normalize("NFKC").toLocaleLowerCase("en-US").includes(search),
         );
+  // The list is one Tab stop. Arrows move the selection, Enter or F2 renames, Delete deletes
+  // (with Undo). When a rename ends, focus goes back to its row.
+  const rowRefs = useRef(new Map<string, HTMLLIElement>());
+  const wasRenaming = useRef<string | null>(null);
+  useEffect(() => {
+    const previous = wasRenaming.current;
+    wasRenaming.current = renamingId;
+    if (previous !== null && renamingId === null)
+      rowRefs.current.get(previous)?.focus();
+  }, [renamingId]);
+  const tabStop =
+    shown.find(({ id }) => id === selectedId)?.id ?? shown[0]?.id ?? null;
   return (
     <section
       className="router-pane router-resource-pane router-salvo-pane"
@@ -496,7 +520,11 @@ function SalvoListPane({
         />
         <button
           className="router-control-button router-salvo-add"
+          data-hubble-button="other"
           type="button"
+          title={
+            list.length >= 256 ? "256 salvos is the most there can be" : undefined
+          }
           disabled={!loaded || list.length >= 256}
           onClick={onAdd}
         >
@@ -517,6 +545,43 @@ function SalvoListPane({
                 aria-selected={selected}
                 className="router-salvo-row"
                 data-selected={selected ? "true" : "false"}
+                tabIndex={salvo.id === tabStop ? 0 : -1}
+                ref={(element) => {
+                  if (element === null) rowRefs.current.delete(salvo.id);
+                  else rowRefs.current.set(salvo.id, element);
+                }}
+                onKeyDown={(event) => {
+                  // Keys typed in the name field or on the row's own button are theirs.
+                  if (event.target !== event.currentTarget) return;
+                  const index = shown.findIndex(({ id }) => id === salvo.id);
+                  const move = (to: number): void => {
+                    const next = shown[Math.max(0, Math.min(shown.length - 1, to))];
+                    if (next === undefined) return;
+                    event.preventDefault();
+                    onSelect(next.id);
+                    rowRefs.current.get(next.id)?.focus();
+                  };
+                  if (event.key === "ArrowDown") move(index + 1);
+                  else if (event.key === "ArrowUp") move(index - 1);
+                  else if (event.key === "Home") move(0);
+                  else if (event.key === "End") move(shown.length - 1);
+                  else if (event.key === " ") {
+                    event.preventDefault();
+                    onSelect(salvo.id);
+                  } else if (event.key === "Enter" || event.key === "F2") {
+                    event.preventDefault();
+                    onSelect(salvo.id);
+                    onRenameStart(salvo.id);
+                  } else if (event.key === "Delete" || event.key === "Backspace") {
+                    event.preventDefault();
+                    const neighbour = shown[index + 1] ?? shown[index - 1];
+                    onDelete(salvo);
+                    if (neighbour !== undefined) {
+                      onSelect(neighbour.id);
+                      rowRefs.current.get(neighbour.id)?.focus();
+                    }
+                  }
+                }}
                 onClick={() => onSelect(salvo.id)}
                 onDoubleClick={() => onRenameStart(salvo.id)}
               >
@@ -528,7 +593,9 @@ function SalvoListPane({
                       onCommit={(name) => onRename(salvo, name)}
                     />
                   ) : (
-                    <strong title="Double-click to rename">{salvo.name}</strong>
+                    <strong title="Double-click or press Enter to rename">
+                      {salvo.name}
+                    </strong>
                   )}
                   <span className="router-address">{salvoSummary(salvo)}</span>
                 </span>
@@ -573,20 +640,6 @@ function SalvoListPane({
             No salvos match this search.
           </div>
         ) : null}
-      </div>
-      <div className="router-salvo-undo" role="status" aria-live="polite">
-        {undo === null ? null : (
-          <>
-            <span>{undo.text}</span>
-            <button
-              className="router-link-button"
-              type="button"
-              onClick={onUndo}
-            >
-              Undo
-            </button>
-          </>
-        )}
       </div>
     </section>
   );

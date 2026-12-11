@@ -10,6 +10,7 @@ import {
   changeStagedRoutes,
   createRouterState,
   draftCounts,
+  rebaseMapping,
   stagedBatchSource,
   stageMapping,
   type RouterState,
@@ -291,6 +292,30 @@ describe("staging several routes from the sheet", () => {
       "staged",
     ]);
     expect(draftsNeedingAttention(state.drafts)).toHaveLength(1);
+  });
+
+  it("puts a failed route back as staged for Try again, so Take can send it once more", () => {
+    const taken = beginTake(apply(routerState(), [pick(1, 50)]), uuid(7));
+    const failed = applyTakeResult(taken, {
+      status: "rejected",
+      operationId: uuid(7),
+      code: "disconnected",
+      message: "Router went away.",
+    });
+    expect(failed.drafts.map(({ status }) => status)).toEqual(["failed"]);
+    expect(canTake(failed)).toBe(false);
+    const retried = rebaseMapping(failed, failed.drafts[0]!.mappingId);
+    expect(retried.drafts).toHaveLength(1);
+    expect(retried.drafts[0]).toMatchObject({
+      status: "staged",
+      source: 50,
+      destination: 1,
+      operationId: null,
+      dispatchDiagnostics: [],
+    });
+    expect(canTake(retried)).toBe(true);
+    // A route on its way is not touched.
+    expect(rebaseMapping(taken, taken.drafts[0]!.mappingId)).toBe(taken);
   });
 });
 

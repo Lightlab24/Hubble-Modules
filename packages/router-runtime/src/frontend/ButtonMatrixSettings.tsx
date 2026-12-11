@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { createModuleFrontendClient } from "@hubble/module-sdk/frontend";
 import type { PageBridge } from "./page-client.js";
 import {
@@ -8,6 +8,7 @@ import {
   type ButtonMatrixSettingsRow,
 } from "./button-matrix-settings.js";
 import { SettingSwitch } from "./SettingSwitch.js";
+import { failureReason, showUndo } from "./failure-toast.js";
 import { uuid } from "./uuid.js";
 
 type ModuleFrontendClient = ReturnType<typeof createModuleFrontendClient>;
@@ -50,7 +51,10 @@ export function ButtonMatrixSettings({
     model.current = created;
     reload.current = () =>
       void created.load().catch((error) => {
-        if (live) failedRef.current(String(error));
+        if (live)
+          failedRef.current(
+            `Routing settings weren't loaded: ${failureReason(error)}`,
+          );
       });
     reload.current();
     // The other screen, or another window, can change the same saved values.
@@ -140,6 +144,7 @@ function KeyTextSetting({
           label="Number with the name on keys"
           checked={numbers}
           disabled={!loaded}
+          disabledReason="Loading this setting"
           onChange={(next) => {
             const before = numbers;
             setNumbers(next);
@@ -149,7 +154,9 @@ function KeyTextSetting({
               .catch((error) => {
                 // Put it back only if nothing newer was chosen since.
                 if (pending.current === 1) setNumbers(before);
-                failed(`Key text setting wasn't saved: ${String(error)}`);
+                failed(
+                  `Key text setting wasn't saved: ${failureReason(error)}`,
+                );
               })
               .finally(() => {
                 pending.current -= 1;
@@ -171,8 +178,27 @@ function ContextSettings({
   readonly model: React.RefObject<ButtonMatrixSettingsModel | null>;
 }) {
   const prefix = named ? `${row.name}: ` : "";
+  // Deleting a group removes the button that was pressed. Focus goes to the group that took
+  // its place, or the last one, or Add group: never nowhere.
+  const section = useRef<HTMLElement | null>(null);
+  const focusAfterDelete = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const index = focusAfterDelete.current;
+    if (index === null) return;
+    focusAfterDelete.current = null;
+    const buttons = section.current?.querySelectorAll<HTMLButtonElement>(
+      ".router-group-row button",
+    );
+    (
+      buttons?.[Math.min(index, (buttons.length || 1) - 1)] ??
+      section.current?.querySelector<HTMLButtonElement>(
+        ".button-matrix-add-group",
+      )
+    )?.focus();
+  }, [row.groups]);
   return (
     <section
+      ref={section}
       className="button-matrix-context"
       aria-label={named ? row.name : undefined}
     >
@@ -214,7 +240,14 @@ function ContextSettings({
                   Promise.reject(new Error("Routing settings unavailable"))
                 }
                 remove={() => {
+                  // Gone at once, with Undo: the group comes back with the same identity, in
+                  // the same place, so keys that select into it work again.
+                  const index = row.groups.findIndex(({ id }) => id === group.id);
+                  focusAfterDelete.current = index;
                   model.current?.deleteGroup(row.contextId, group.id);
+                  showUndo(`Deleted group ${group.name}`, () => {
+                    model.current?.restoreGroup(row.contextId, group, index);
+                  });
                 }}
               />
             ))}
@@ -222,6 +255,13 @@ function ContextSettings({
         )}
         <button
           type="button"
+          className="button-matrix-add-group"
+          data-hubble-button="other"
+          title={
+            row.groups.length >= MAX_ROUTING_GROUPS
+              ? `${String(MAX_ROUTING_GROUPS)} groups is the most there can be`
+              : undefined
+          }
           disabled={row.groups.length >= MAX_ROUTING_GROUPS}
           onClick={() => {
             model.current?.addGroup(row.contextId);
@@ -281,7 +321,12 @@ function GroupName({
           if (event.key === "Enter") event.currentTarget.blur();
         }}
       />
-      <button type="button" onClick={remove}>
+      <button
+        type="button"
+        data-hubble-button="danger"
+        aria-label={`Delete group ${name}`}
+        onClick={remove}
+      >
         Delete group
       </button>
     </li>
