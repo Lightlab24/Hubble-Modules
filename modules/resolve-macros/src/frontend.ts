@@ -5,8 +5,10 @@ import {
 import {
   confirm as confirmInHubble,
   mountChoicePicker,
+  mountSegmented,
   showToast,
   type ChoicePickerChoice,
+  type MountedControl,
 } from "@hubble/module-sdk/controls";
 import {
   blockedSettings,
@@ -72,7 +74,8 @@ let context: Context = { state: "checking", message: "", project: "", timeline: 
 let layerNames: string[] = [];
 let last: Run = { status: "idle" };
 let lastAt: Date | null = null;
-let running = false;
+// Which of Run, Continue and Cancel run is waiting on Resolve. Only that button is marked busy.
+let running: "" | "run" | "resume" | "cancel" = "";
 let marksEdited = false; // the macro of the last run was edited since, so its step marks no longer apply
 let controls = new AbortController(); // everything mounted by the current editor
 const pickingTimeline = new WeakSet<Step>();
@@ -189,52 +192,87 @@ async function load() {
 
 // ---------------------------------------------------------------- small parts
 
-function button(label: string, click: (event: MouseEvent) => void, cls = "", glyph = "") {
-  const b = el("button", ("btn " + cls).trim());
+type ButtonKind = "main" | "other" | "quiet" | "danger";
+/** Hubble draws every button on this page (module-buttons-v1): the page only says which kind. */
+function button(label: string, click: (event: MouseEvent) => void, kind: ButtonKind = "quiet", glyph = "", verb = "") {
+  const b = el("button");
   b.type = "button";
+  b.dataset.hubbleButton = kind;
   if (glyph) b.append(icon(glyph));
-  if (label) b.append(label);
+  const text = el("span", "label", label);
+  // A button that can wait on Resolve is as wide as the longer of its two labels, so it never changes size.
+  if (verb) text.dataset.other = verb;
+  b.append(text);
   b.onclick = click;
   return b;
 }
-function iconButton(glyph: string, label: string, click: (event: MouseEvent) => void, cls = "") {
-  const b = el("button", ("icon " + cls).trim(), icon(glyph));
+function iconButton(glyph: string, label: string, click: (event: MouseEvent) => void, kind: ButtonKind = "quiet") {
+  const b = el("button", "", icon(glyph));
   b.type = "button";
+  b.dataset.hubbleButton = kind;
+  b.dataset.iconOnly = "true";
   b.title = label;
   b.setAttribute("aria-label", label);
   b.onclick = click;
   return b;
+}
+/** A button that is waiting on Resolve keeps its look and its place, and says what it is doing. */
+function setBusy(b: HTMLElement, busy: boolean, label: string, verb: string) {
+  if (busy) b.setAttribute("aria-busy", "true");
+  else b.removeAttribute("aria-busy");
+  const text = b.querySelector<HTMLElement>(".label");
+  if (!text) return;
+  const [shown, other] = busy ? [verb, label] : [label, verb];
+  if (text.textContent !== shown) text.textContent = shown;
+  if (text.dataset.other !== other) text.dataset.other = other;
+}
+/** A button that can't be pressed says why. */
+function setDisabled(b: HTMLButtonElement, why: string) {
+  b.disabled = Boolean(why);
+  b.title = why;
+}
+/** Words for what a colour or a mark shows, for anyone who can't see it. */
+function spoken(text = "") {
+  return el("span", "spoken", text);
 }
 function field(name: string, control: HTMLElement, cls = "") {
   const f = el("div", ("f " + cls).trim(), el("span", "f-name", name), control);
   control.setAttribute("aria-label", name);
   return f;
 }
-function segmented(name: string, options: [string, string][], value: string, change: (v: string) => void) {
-  const box = el("div", "seg");
-  box.setAttribute("role", "radiogroup");
-  box.dataset.focusKey = "seg:" + name;
-  for (const [id, label] of options) {
-    const b = el("button", "", label);
-    b.type = "button";
-    b.setAttribute("role", "radio");
-    b.setAttribute("aria-checked", String(id === value));
-    b.dataset.focusKey = "seg:" + name + ":" + id;
-    b.onclick = () => {
-      if (id !== value) change(id);
-    };
-    box.append(b);
-  }
-  box.onkeydown = (e) => {
-    const at = options.findIndex(([id]) => id === value);
-    const to = e.key === "ArrowRight" ? at + 1 : e.key === "ArrowLeft" ? at - 1 : -1;
-    if (to < 0 || to >= options.length) return;
-    e.preventDefault();
-    // Focus follows the choice, as it does in any group of radio buttons.
-    focusNext = "seg:" + name + ":" + options[to][0];
-    change(options[to][0]);
-  };
-  return box;
+/**
+ * Hubble's own segmented choice. `value` is read each time it is drawn, so a choice that leaves the
+ * step's fields as they are only saves, and the control stays the one on screen.
+ * Hubble draws two to eight segments, so a longer list is its dropdown.
+ */
+function segmented(name: string, options: [string, string][], value: () => string, change: (v: string) => void) {
+  if (options.length > 8)
+    return picker(name, "seg:" + name, options.map(([id, label]) => ({ value: id, label })), () => ({ value: value() }), change);
+  const slot = el("div", "seg");
+  slot.dataset.focusKey = "seg:" + name;
+  const signal = controls.signal;
+  let mounted: MountedControl | undefined;
+  void mountSegmented({
+    root: slot,
+    label: name,
+    getState: () => ({ value: value(), options: options.map(([id, label]) => ({ value: id, label })) }),
+    onValueChange: (v) => {
+      if (v === value()) return;
+      change(v);
+      if (!signal.aborted) mounted?.refresh();
+    },
+    onError: (e) => toast(name, err(e)),
+  })
+    .then((control) => {
+      if (signal.aborted) return control.dispose();
+      mounted = control;
+      signal.addEventListener("abort", () => queueMicrotask(() => control.dispose()), { once: true });
+      focusWhenMounted(slot);
+    })
+    .catch((e) => {
+      if (!signal.aborted) toast("Hubble’s control didn’t open", err(e));
+    });
+  return slot;
 }
 function textBox(value: string, placeholder: string, input: (v: string) => void, key: string, type = "text") {
   const box = el("input", "text");
@@ -261,6 +299,7 @@ function picker(
   const slot = el("div", "pick");
   slot.dataset.focusKey = key;
   const signal = controls.signal;
+  let mounted: MountedControl | undefined;
   void mountChoicePicker({
     root: slot,
     label: name,
@@ -270,12 +309,18 @@ function picker(
       const now = state();
       return now.value ? now : { ...now, value: "\u0000none" };
     },
-    onValueChange: change,
+    onValueChange: (value) => {
+      change(value);
+      // A choice that didn't redraw the step leaves this dropdown on screen: it shows the new value.
+      if (!signal.aborted) mounted?.refresh();
+    },
     onError: (e) => toast(name, err(e)),
   })
     .then((control) => {
-      if (signal.aborted) control.dispose();
-      else signal.addEventListener("abort", () => queueMicrotask(() => control.dispose()), { once: true });
+      if (signal.aborted) return control.dispose();
+      mounted = control;
+      signal.addEventListener("abort", () => queueMicrotask(() => control.dispose()), { once: true });
+      focusWhenMounted(slot);
     })
     .catch((e) => {
       if (!signal.aborted) toast("Hubble’s dropdown didn’t open", err(e));
@@ -306,6 +351,20 @@ function resolveChoices(
 // ---------------------------------------------------------------- menus
 
 let focusNext = "";
+// A control Hubble mounts a moment after the page is drawn takes the focus it is owed then.
+let focusOwed: HTMLElement | null = null;
+function focusIn(target: HTMLElement) {
+  const to = target.matches("button,input")
+    ? target
+    : target.querySelector<HTMLElement>('[aria-checked="true"],[aria-pressed="true"]') ?? target.querySelector<HTMLElement>("button:not(:disabled),input");
+  to?.focus({ preventScroll: true });
+  return Boolean(to);
+}
+function focusWhenMounted(slot: HTMLElement) {
+  if (focusOwed !== slot) return;
+  focusOwed = null;
+  focusIn(slot);
+}
 let closeMenu = () => {};
 function openMenu(anchor: HTMLElement, groups: { title?: string; items: { label: string; glyph?: string; danger?: boolean; run: () => void }[] }[]) {
   closeMenu();
@@ -323,7 +382,13 @@ function openMenu(anchor: HTMLElement, groups: { title?: string; items: { label:
       b.append(item.label);
       b.onclick = () => {
         closeMenu();
+        // Focus goes back to the button that opened the menu, unless the item puts it somewhere itself.
+        const key = anchor.dataset.focusKey ?? "";
+        focusNext = key;
         item.run();
+        if (focusNext !== key) return;
+        focusNext = "";
+        if (anchor.isConnected && (!document.activeElement || document.activeElement === document.body)) anchor.focus();
       };
       entries.push(b);
       menu.append(b);
@@ -450,8 +515,34 @@ function addStep(kind: keyof typeof kinds) {
   macro.steps.push(defaults(kind));
   openSteps.add(macro.steps[macro.steps.length - 1]);
   touch(macro, true);
+  focusNext = "step:" + (macro.steps.length - 1);
   render();
   [...root.querySelectorAll<HTMLElement>(".step")].at(-1)?.scrollIntoView({ block: "nearest" });
+}
+/** Remove a step at once. It can be put back for as long as Hubble's toast offers Undo. */
+function removeStep(macro: Macro, step: Step) {
+  const index = macro.steps.indexOf(step);
+  if (index < 0) return;
+  macro.steps.splice(index, 1);
+  touch(macro, true);
+  focusNext = macro.steps.length ? "step:" + Math.min(index, macro.steps.length - 1) : "add-step";
+  render();
+  void showToast({
+    kind: "success",
+    title: "Step " + (index + 1) + " removed",
+    message: kinds[step.kind],
+    undo: () => {
+      // Another window may have changed the macro since; the step goes back into what is here now.
+      const now = macros.find((m) => m.id === macro.id);
+      if (!now || now.steps.includes(step) || now.steps.length >= 64) return;
+      macro = now;
+      macro.steps.splice(Math.min(index, macro.steps.length), 0, step);
+      touch(macro, true);
+      if (currentId !== macro.id || tab !== "macros") return;
+      focusNext = "step:" + macro.steps.indexOf(step);
+      render();
+    },
+  }).catch(() => undefined);
 }
 function moveStep(from: number, to: number) {
   const macro = current();
@@ -479,16 +570,21 @@ function summary(step: Step, index: number) {
   if (blocked.length) return { text: blocked[0] + " can’t be set with " + scienceName(science) + " color science", state: "missing" };
   return { text: describeStep(step, usableNames()), state: run.state };
 }
+/** A step row's state from the last run, in its colour and in words. */
+function paintStep(row: HTMLElement, s: { text: string; state: string }) {
+  row.dataset.state = s.state;
+  const text = row.querySelector<HTMLElement>(".sum")!;
+  if (text.textContent !== s.text) text.textContent = s.text;
+  text.title = s.text;
+  const words = s.state === "done" ? "Done in the last run" : s.state === "failed" ? "Stopped here in the last run" : s.state === "paused" ? "Paused here" : "";
+  row.querySelector<HTMLElement>(".n")!.title = words;
+  row.querySelector<HTMLElement>(".row .spoken")!.textContent = words ? words + ". " : "";
+}
 function refreshRows() {
   const macro = current();
   root.querySelectorAll<HTMLElement>(".step").forEach((row, i) => {
     const step = macro?.steps[i];
-    if (!step) return;
-    const s = summary(step, i);
-    row.dataset.state = s.state;
-    const text = row.querySelector<HTMLElement>(".sum")!;
-    text.textContent = s.text;
-    text.title = s.text;
+    if (step) paintStep(row, summary(step, i));
   });
   const count = root.querySelector<HTMLElement>(".m[aria-current] small");
   if (count && macro) count.textContent = macro.steps.length + (macro.steps.length === 1 ? " step" : " steps");
@@ -546,7 +642,7 @@ function layerControl(step: Step) {
     ["post", levels.post],
     ["timeline", levels.timeline],
   ];
-  return segmented("Node layer", options, step.level === "clip" ? "clip:" + step.layer : step.level, (value) =>
+  return segmented("Node layer", options, () => (step.level === "clip" ? "clip:" + step.layer : String(step.level)), (value) =>
     edit(
       step,
       () => {
@@ -570,7 +666,7 @@ function groupPicker(step: Step, name: string) {
       { inline: true },
     ),
     () => ({ value: step.group ? "g:" + step.group : "", valueLabel: step.group || "Choose a group" }),
-    (value) => edit(step, () => (step.group = value.slice(2)), true),
+    (value) => edit(step, () => (step.group = value.slice(2))),
   );
 }
 function followingGroupPicker(step: Step) {
@@ -590,7 +686,7 @@ function followingGroupPicker(step: Step) {
       ...(await search(query).catch(() => [])),
     ],
     () => ({ value: "g:" + step.group, valueLabel: step.group || "This clip’s group" }),
-    (value) => edit(step, () => Object.assign(step, { group: value.slice(2), index: 0 }), true),
+    (value) => edit(step, () => Object.assign(step, { group: value.slice(2), index: 0 })),
   );
 }
 /** Under Node layer: where Auto finds the node right now. Its height never changes. */
@@ -615,28 +711,40 @@ function layerHint(step: Step) {
     say("Hubble finds which layer the node is on each time the macro runs.");
     return hint;
   }
-  say("Looking in Resolve");
-  const signal = controls.signal;
+  // What Resolve last said about this node on this clip is shown at once, and asked again only when
+  // the answer has had time to change, so a redraw of the page neither blanks the line nor repeats it.
   const name = String(step.node);
+  const key = [name, context.state, context.project, context.timeline, context.clip, context.clipLayers, context.group, usableNames().join("/")].join("\n");
+  const seen = hintSeen.get(step);
+  if (seen) say(seen.text, seen.state);
+  else say("Looking in Resolve");
+  if (seen && seen.key === key && Date.now() - seen.at < 3000) return hint;
+  const signal = controls.signal;
+  const tell = (text: string, state = "") => {
+    if (step.node !== name) return;
+    hintSeen.set(step, { key, text, state, at: Date.now() });
+    if (!signal.aborted && (hint.textContent !== text || hint.dataset.state !== state)) say(text, state);
+  };
   void call("discover", { what: "nodes", search: name, step: { ...step, level: "" }, allGroups: true, inline: true } as ModuleFrontendValue)
     .then((data) => {
-      if (signal.aborted || step.node !== name) return;
-      const seen = new Set<string>();
-      const found = (object(data).rows as Record<string, any>[]).filter((r) => {
-        const key = r.level + ":" + (r.layer ?? "");
-        return r.node === name && reachable(r) && !seen.has(key) && seen.add(key);
-      });
+      const found: Record<string, any>[] = [];
+      const places = new Set<string>();
+      for (const r of object(data).rows as Record<string, any>[]) {
+        const place = r.level + ":" + (r.layer ?? "");
+        if (r.node !== name || !reachable(r) || places.has(place)) continue;
+        places.add(place);
+        found.push(r);
+      }
       if (found.length === 1)
-        say("Found on " + rowPlace(found[0]) + ", node " + String(found[0].index).padStart(2, "0") + ", for the clip at the playhead.", "ok");
+        tell("Found on " + rowPlace(found[0]) + ", node " + String(found[0].index).padStart(2, "0") + ", for the clip at the playhead.", "ok");
       else if (found.length)
-        say("“" + name + "” is on " + found.map(rowPlace).join(" and ") + ". Choose its node layer above, or the macro will stop here.", "warn");
-      else say("No node named “" + name + "” on this clip. The macro looks again on the clip it runs on.", "warn");
+        tell("“" + name + "” is on " + found.map(rowPlace).join(" and ") + ". Choose its node layer above, or the macro will stop here.", "warn");
+      else tell("No node named “" + name + "” on this clip. The macro looks again on the clip it runs on.", "warn");
     })
-    .catch(() => {
-      if (!signal.aborted) say("Resolve isn’t connected. Hubble finds the layer when the macro runs.");
-    });
+    .catch(() => tell("Resolve isn’t connected. Hubble finds the layer when the macro runs."));
   return hint;
 }
+const hintSeen = new WeakMap<Step, { key: string; text: string; state: string; at: number }>();
 const NO_LUT = "\u0000no-lut";
 const NO_LUT_LABEL = "None · remove the LUT";
 function lutPicker(step: Step) {
@@ -676,9 +784,7 @@ function lutPicker(step: Step) {
         () => {
           if (canRemove) step.removeLut = value === NO_LUT;
           step.lut = value === NO_LUT ? "" : value;
-        },
-        true,
-      ),
+        }),
   );
 }
 function stillPicker(step: Step) {
@@ -698,9 +804,7 @@ function stillPicker(step: Step) {
         () => {
           const [still, family, album] = JSON.parse(value);
           Object.assign(step, { still, family, album });
-        },
-        true,
-      ),
+        }),
   );
 }
 function nodeFields(step: Step, body: HTMLElement) {
@@ -714,7 +818,7 @@ function nodeFields(step: Step, body: HTMLElement) {
       field("Node", nodePicker(step)),
       field(
         "Set it to",
-        segmented("Set it to", [["on", "On"], ["off", "Off"], ["toggle", "Toggle"]], String(step.mode), (v) => edit(step, () => (step.mode = v), true)),
+        segmented("Set it to", [["on", "On"], ["off", "Off"], ["toggle", "Toggle"]], () => String(step.mode), (v) => edit(step, () => (step.mode = v))),
       ),
     );
     places();
@@ -724,7 +828,7 @@ function nodeFields(step: Step, body: HTMLElement) {
       field("LUT", lutPicker(step)),
       field(
         "Node on or off",
-        segmented("Node on or off", [["keep", "Leave it as it is"], ["on", "Turn it on"]], step.nodeOn ? "on" : "keep", (v) => edit(step, () => (step.nodeOn = v === "on"), true)),
+        segmented("Node on or off", [["keep", "Leave it as it is"], ["on", "Turn it on"]], () => (step.nodeOn ? "on" : "keep"), (v) => edit(step, () => (step.nodeOn = v === "on"))),
       ),
     );
     places();
@@ -737,7 +841,7 @@ function nodeFields(step: Step, body: HTMLElement) {
     body.append(
       field(
         "If the node isn’t there yet",
-        segmented("If the node isn’t there yet", [["auto", "Add it for me"], ["guided", "Pause so I can add it"]], String(step.uiMode), (v) => edit(step, () => (step.uiMode = v), true)),
+        segmented("If the node isn’t there yet", [["auto", "Add it for me"], ["guided", "Pause so I can add it"]], () => String(step.uiMode), (v) => edit(step, () => (step.uiMode = v))),
         "wide",
       ),
     );
@@ -748,7 +852,7 @@ function nodeFields(step: Step, body: HTMLElement) {
       field("Copy onto node", nodePicker(step)),
       field(
         "Copying",
-        segmented("Copying", [["auto", "Do it for me"], ["guided", "Pause so I can do it"]], String(step.uiMode), (v) => edit(step, () => (step.uiMode = v), true)),
+        segmented("Copying", [["auto", "Do it for me"], ["guided", "Pause so I can do it"]], () => String(step.uiMode), (v) => edit(step, () => (step.uiMode = v))),
       ),
     );
     places();
@@ -757,7 +861,7 @@ function nodeFields(step: Step, body: HTMLElement) {
       field("Still", stillPicker(step)),
       field(
         "Keyframes",
-        segmented("Keyframes", [["0", "None"], ["1", "By source timecode"], ["2", "By start frame"]], String(step.keyframes), (v) => edit(step, () => (step.keyframes = Number(v)), true)),
+        segmented("Keyframes", [["0", "None"], ["1", "By source timecode"], ["2", "By start frame"]], () => String(step.keyframes), (v) => edit(step, () => (step.keyframes = Number(v)))),
       ),
     );
     places();
@@ -771,7 +875,7 @@ function groupFields(step: Step, body: HTMLElement) {
       segmented(
         "Clips",
         [["current", "Playhead clip"], ["selected", "Selected clips"], ["name", "By clip name"], ["track", "A video track"]],
-        String(step.clips),
+        () => String(step.clips),
         (v) => edit(step, () => (step.clips = v), true),
       ),
       "wide",
@@ -821,7 +925,7 @@ const scienceName = (science: string) => scienceNames[science] ?? science;
 function settingRow(name: string, control: HTMLElement, remove?: () => void, off = false, note = "") {
   const row = el("div", "set-row" + (off ? " off" : "") + (note ? " blocked" : ""), el("span", "set-name", name), control);
   if (note) control.append(el("span", "set-note", note));
-  row.append(remove ? iconButton("x", "Remove " + name, remove, "ghost") : el("span"));
+  row.append(remove ? iconButton("x", "Remove " + name, remove) : el("span"));
   return row;
 }
 function profileRow(step: Step, slot: ColorSlot) {
@@ -864,7 +968,7 @@ function settingsFields(step: Step, body: HTMLElement) {
   top.append(
     field(
       "Change",
-      segmented("Change", [["active", "Active timeline"], ["named", "Named timeline"], ["project", "Project"]], scope, (v) =>
+      segmented("Change", [["active", "Active timeline"], ["named", "Named timeline"], ["project", "Project"]], () => scope, (v) =>
         edit(
           step,
           () => {
@@ -899,40 +1003,67 @@ function settingsFields(step: Step, body: HTMLElement) {
   top.append(actions);
   body.append(top);
   if (step.inherit) {
-    actions.append(button("Change settings instead", () => edit(step, () => (step.inherit = false), true)));
+    {
+      const back = button("Change settings instead", () => edit(step, () => (step.inherit = false), true));
+      back.dataset.focusKey = "inherit";
+      actions.append(back);
+    }
     body.append(el("p", "hint wide", "The timeline goes back to using the project’s settings, and its own settings are dropped."));
     return;
   }
-  const read = button("Read from Resolve", () => {
-    read.dataset.busy = "true";
-    void call("discover", { what: "settingsNow", step: { scope: step.scope, timelineName: step.timelineName } })
-      .then((data) => {
-        const now = object(data);
-        edit(
-          step,
-          () => {
-            if (now.width && now.height) Object.assign(step, { width: now.width, height: now.height });
-            for (const slot of colorSlots) {
-              const profile = object(now[slot]);
-              if (!profile.value) continue;
-              delete step[slot + "Gamut"];
-              delete step[slot + "Gamma"];
-              step[slot + "Profile"] = profile.value;
-              if (profile.value === "custom") Object.assign(step, { [slot + "Gamut"]: profile.gamut, [slot + "Gamma"]: profile.gamma });
-            }
-            const values = object(now.extras);
-            if (colorSettings.colorScienceMode.values.includes(values.colorScienceMode)) step.science = values.colorScienceMode;
-            for (const extra of step.extras as Extra[]) if (values[extra.key]) extra.value = values[extra.key];
-          },
-          true,
-        );
-        toast("Read from Resolve", "Every row now shows what Resolve has.", "success");
-      })
-      .catch((e) => toast("Couldn’t read from Resolve", err(e)))
-      .finally(() => delete read.dataset.busy);
-  });
+  const read = button(
+    "Read from Resolve",
+    () => {
+      // One read at a time: a second press while Resolve is answering would apply it twice.
+      if (reading.has(step)) return;
+      reading.add(step);
+      setBusy(read, true, "Read from Resolve", "Reading");
+      void call("discover", { what: "settingsNow", step: { scope: step.scope, timelineName: step.timelineName } })
+        .then((data) => {
+          const now = object(data);
+          reading.delete(step);
+          focusNext = "read-settings";
+          edit(
+            step,
+            () => {
+              if (now.width && now.height) Object.assign(step, { width: now.width, height: now.height });
+              for (const slot of colorSlots) {
+                const profile = object(now[slot]);
+                if (!profile.value) continue;
+                delete step[slot + "Gamut"];
+                delete step[slot + "Gamma"];
+                step[slot + "Profile"] = profile.value;
+                if (profile.value === "custom") Object.assign(step, { [slot + "Gamut"]: profile.gamut, [slot + "Gamma"]: profile.gamma });
+              }
+              const values = object(now.extras);
+              if (colorSettings.colorScienceMode.values.includes(values.colorScienceMode)) step.science = values.colorScienceMode;
+              for (const extra of step.extras as Extra[]) if (values[extra.key]) extra.value = values[extra.key];
+            },
+            true,
+          );
+          toast("Settings read from Resolve", "Every row now shows what Resolve has.", "success");
+        })
+        .catch((e) => toast("Couldn’t read from Resolve", err(e)))
+        .finally(() => {
+          reading.delete(step);
+          // The step may have been drawn again since the press: the button on screen is the one to change.
+          const shown = readButtons.get(step);
+          if (shown) setBusy(shown, false, "Read from Resolve", "Reading");
+        });
+    },
+    "other",
+    "",
+    "Reading",
+  );
+  read.dataset.focusKey = "read-settings";
+  readButtons.set(step, read);
+  if (reading.has(step)) setBusy(read, true, "Read from Resolve", "Reading");
   actions.append(read);
-  if (step.scope === "timeline") actions.append(button("Back to project settings", () => edit(step, () => (step.inherit = true), true)));
+  if (step.scope === "timeline") {
+    const inherit = button("Back to project settings", () => edit(step, () => (step.inherit = true), true));
+    inherit.dataset.focusKey = "inherit";
+    actions.append(inherit);
+  }
 
   const table = el("div", "set wide");
   const size = step.width ? step.width + "×" + step.height : "";
@@ -1000,7 +1131,7 @@ function settingsFields(step: Step, body: HTMLElement) {
           "extra:" + extra.key,
           [...new Set([...spec.values, extra.value])].map((v) => ({ value: v, label: settingValueLabel(extra.key, v) })),
           () => ({ value: extra.value }),
-          (v) => edit(step, () => (extra.value = v), true),
+          (v) => edit(step, () => (extra.value = v)),
         )
       : textBox(extra.value, "Value as Resolve shows it", (v) => edit(step, () => (extra.value = v)), "extra:" + extra.key);
     table.append(
@@ -1027,6 +1158,8 @@ function settingsFields(step: Step, body: HTMLElement) {
   body.append(addLine);
 }
 const sizeCustom = new WeakSet<Step>();
+const reading = new WeakSet<Step>(); // steps whose Read from Resolve is waiting on Resolve
+const readButtons = new WeakMap<Step, HTMLElement>(); // each step's Read from Resolve button, as last drawn
 
 // ---------------------------------------------------------------- drawing
 
@@ -1035,16 +1168,14 @@ function stepRow(macro: Macro, index: number) {
   const s = summary(step, index);
   const open = openSteps.has(step);
   const row = el("div", "step" + (open ? " open" : ""));
-  row.dataset.state = s.state;
   const grip = el("span", "grip", icon("grip"));
-  grip.title = "Drag to reorder";
-  const text = el("span", "sum", s.text);
-  text.title = s.text;
+  grip.title = "Drag to reorder, or press Option-Up or Option-Down on the step";
   const head = el("button", "row");
   head.type = "button";
   head.dataset.focusKey = "step:" + index;
   head.setAttribute("aria-expanded", String(open));
-  head.append(el("span", "n", String(index + 1)), el("b", "", kinds[step.kind]), text);
+  head.setAttribute("aria-keyshortcuts", "Alt+ArrowUp Alt+ArrowDown");
+  head.append(el("span", "n", String(index + 1)), spoken(), el("b", "", kinds[step.kind]), el("span", "sum"));
   head.onclick = () => {
     if (open) openSteps.delete(step);
     else openSteps.add(step);
@@ -1053,8 +1184,10 @@ function stepRow(macro: Macro, index: number) {
   head.onkeydown = (e) => {
     if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
     e.preventDefault();
-    moveStep(index, index + (e.key === "ArrowUp" ? -1 : 1));
-    root.querySelector<HTMLElement>('[data-focus-key="step:' + (index + (e.key === "ArrowUp" ? -1 : 1)) + '"]')?.focus();
+    const to = index + (e.key === "ArrowUp" ? -1 : 1);
+    if (to < 0 || to >= macro.steps.length) return;
+    focusNext = "step:" + to;
+    moveStep(index, to);
   };
   const tools = el(
     "span",
@@ -1065,16 +1198,18 @@ function stepRow(macro: Macro, index: number) {
       macro.steps.splice(index + 1, 0, copy);
       openSteps.add(copy);
       touch(macro, true);
+      focusNext = "step:" + (index + 1);
       render();
-    }, "ghost"),
-    iconButton("trash", "Remove step", () => {
-      macro.steps.splice(index, 1);
-      touch(macro, true);
-      render();
-    }, "ghost"),
+    }),
+    iconButton("trash", "Remove step", () => removeStep(macro, step), "danger"),
   );
-  const top = el("div", "row-line", grip, head, tools, icon(open ? "down" : "right"));
+  // The chevron is part of the row's picture; a click on it opens the step as the row does.
+  const chevron = icon(open ? "down" : "right");
+  chevron.classList.add("chev");
+  chevron.onclick = () => head.click();
+  const top = el("div", "row-line", grip, head, tools, chevron);
   row.append(top);
+  paintStep(row, s);
   grip.onpointerdown = (e) => startDrag(e, row, index);
   if (open) {
     const body = el("div", "fields");
@@ -1131,7 +1266,7 @@ function editor() {
         "empty",
         el("h2", "", "No macros yet"),
         el("p", "", "A macro is a list of steps Resolve does in order when you press its button."),
-        button("Add macro", addMacro, "", "plus"),
+        button("Add macro", addMacro, "other", "plus"),
       ),
     );
     return col;
@@ -1185,11 +1320,13 @@ function editor() {
       },
       { items: [{ label: "Remove", glyph: "trash", danger: true, run: () => void removeMacro(macro) }] },
     ]),
-  "ghost");
-  const run = button("Run", () => void runMacro(), "run", "play");
+  );
+  more.dataset.focusKey = "macro-more";
+  more.setAttribute("aria-haspopup", "menu");
+  const run = button("Run", () => void runMacro(), "other", "play");
   run.id = "run";
-  if (running) run.dataset.busy = "true";
-  run.disabled = running;
+  run.dataset.focusKey = "run";
+  showRunBusy(run);
   col.append(el("div", "title", name, ruler, mark, el("span", "grow"), more, run));
   if (macro.steps.length) {
     const steps = el("div", "steps");
@@ -1204,33 +1341,61 @@ function editor() {
         items: group.kinds.map((kind) => ({ label: kinds[kind], glyph: group.group === "Nodes" ? "node" : group.group === "Stills" ? "still" : group.group === "Clips" ? "clips" : "screen", run: () => addStep(kind) })),
       })),
     ),
-  "", "plus");
+  "other", "plus");
   add.id = "add-step";
-  add.disabled = macro.steps.length >= 64;
+  add.dataset.focusKey = "add-step";
+  add.setAttribute("aria-haspopup", "menu");
+  setDisabled(add, macro.steps.length >= 64 ? "A macro holds up to 64 steps" : "");
   col.append(el("div", "add", add));
   return col;
 }
-function rail() {
-  const list = el("nav", "m-list");
-  list.setAttribute("aria-label", "Macros");
+const dotStates: Record<string, [string, string]> = {
+  done: ["ok", "Last run finished"],
+  error: ["bad", "Last run stopped"],
+  waiting: ["paused", "Paused"],
+  running: ["running", "Running"],
+};
+/** A macro's dot in the list: how its last run went, in a colour, a tooltip and words for a screen reader. */
+function paintDot(b: HTMLElement, id: string) {
+  const [state, words] = (last.macroId === id ? dotStates[last.status] : undefined) ?? ["", ""];
+  const dot = b.querySelector<HTMLElement>(".dot")!;
+  dot.dataset.state = state;
+  dot.title = words;
+  const said = b.querySelector<HTMLElement>(".spoken")!;
+  if (said.textContent !== (words ? ". " + words : "")) said.textContent = words ? ". " + words : "";
+}
+const railRows = new Map<string, HTMLButtonElement>();
+/** The list of macros. A macro keeps its row from one drawing to the next, so focus and hover stay on it. */
+function rail(list: HTMLElement) {
   const shown = macros.filter((m) => m.name.toLowerCase().includes(filter.trim().toLowerCase()));
-  for (const m of shown) {
-    const state = last.macroId === m.id ? ({ done: "ok", error: "bad", waiting: "paused", running: "paused" } as Record<string, string>)[last.status] ?? "" : "";
-    const dot = el("span", "dot");
-    dot.dataset.state = state;
-    const b = el("button", "m", dot, el("span", "m-name", m.name), el("small", "", m.steps.length + (m.steps.length === 1 ? " step" : " steps")));
-    b.type = "button";
-    b.dataset.focusKey = "macro:" + m.id;
+  const rows = shown.map((m) => {
+    let b = railRows.get(m.id);
+    if (!b) {
+      b = el("button", "m", el("span", "dot"), el("span", "m-name"), el("small"), spoken());
+      b.type = "button";
+      b.dataset.focusKey = "macro:" + m.id;
+      b.onclick = () => {
+        if (m.id === currentId) return;
+        select(m.id);
+        render();
+      };
+      railRows.set(m.id, b);
+    }
+    const name = b.querySelector<HTMLElement>(".m-name")!;
+    if (name.textContent !== m.name) name.textContent = m.name;
+    const count = m.steps.length + (m.steps.length === 1 ? " step" : " steps");
+    const small = b.querySelector<HTMLElement>("small")!;
+    if (small.textContent !== count) small.textContent = count;
     if (m.id === currentId) b.setAttribute("aria-current", "true");
-    b.onclick = () => {
-      if (m.id === currentId) return;
-      select(m.id);
-      render();
-    };
-    list.append(b);
-  }
-  if (!shown.length) list.append(el("p", "none", macros.length ? "No macros match your search" : "No macros yet"));
-  return list;
+    else b.removeAttribute("aria-current");
+    paintDot(b, m.id);
+    return b;
+  });
+  for (const id of [...railRows.keys()]) if (!macros.some((m) => m.id === id)) railRows.delete(id);
+  const next: HTMLElement[] = rows.length ? rows : [el("p", "none", macros.length ? "No macros match your search" : "No macros yet")];
+  const now = [...list.children];
+  // Rows are only moved when the list itself changed: taking one out and putting it back drops its focus.
+  if (now.length !== next.length || next.some((row, i) => row !== now[i] && (rows.length || row.textContent !== now[i].textContent))) list.replaceChildren(...next);
 }
 function contextPill() {
   const pill = root.querySelector<HTMLElement>("#context");
@@ -1246,9 +1411,27 @@ function contextPill() {
   if (pill.lastChild!.textContent !== text) pill.lastChild!.textContent = text;
   pill.title = context.state === "offline" ? context.message : text;
 }
+type Foot = { line: HTMLElement; go: HTMLButtonElement; cancel: HTMLButtonElement; details: HTMLButtonElement };
+let foot: Foot | null = null;
+/** The bottom line. Its buttons are made once and stay, so a run's news never takes the focus off one. */
 function footer() {
-  const foot = root.querySelector<HTMLElement>("footer");
-  if (!foot) return;
+  const bar = root.querySelector<HTMLElement>("footer");
+  if (!bar) return;
+  if (!foot) {
+    const line = el("span", "run-line");
+    line.setAttribute("role", "status");
+    // A run that is waiting on you can be continued or cancelled right here, in one press.
+    const go = button("Continue", () => void resume(), "other");
+    go.id = "continue-run";
+    const cancel = button("Cancel run", () => void cancelRun());
+    cancel.id = "cancel-run";
+    const details = button("Details", () => toggleDetails(details));
+    details.id = "details";
+    details.setAttribute("aria-haspopup", "dialog");
+    details.setAttribute("aria-expanded", "false");
+    foot = { line, go, cancel, details };
+    bar.replaceChildren(line, el("span", "run-more", go, cancel, details));
+  }
   const total = last.total ?? 0;
   const at = Math.min((last.completed ?? 0) + 1, total);
   const say: Record<string, [string, string, string]> = {
@@ -1258,32 +1441,39 @@ function footer() {
     running: ["play", "paused", "running step " + (last.index ?? at) + " of " + total],
     cancelled: ["x", "", "cancelled after " + (last.completed ?? 0) + " of " + total + " steps"],
   };
-  const line = el("span", "run-line");
   const tell = say[last.status];
-  if (!tell) line.append("No runs yet");
-  else {
-    const glyph = icon(tell[0]);
-    glyph.dataset.state = tell[1];
-    const time = lastAt ? " · " + lastAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
-    line.append(glyph, el("b", "", last.name || "Macro"), tell[2] + time);
+  const time = lastAt ? " · " + lastAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
+  const shown = tell ? [tell[0], tell[1], last.name || "Macro", tell[2] + time].join("\n") : "";
+  if (foot.line.dataset.shown !== shown || !foot.line.hasChildNodes()) {
+    foot.line.dataset.shown = shown;
+    if (!tell) foot.line.replaceChildren("No runs yet");
+    else {
+      const glyph = icon(tell[0]);
+      glyph.dataset.state = tell[1];
+      foot.line.replaceChildren(glyph, el("b", "", last.name || "Macro"), tell[2] + time);
+    }
   }
-  const more = el("span", "run-more");
-  // A run that is waiting on you can be continued or cancelled right here, in one press.
-  if (last.status === "waiting") {
-    const go = button(last.confirmation || "Continue", () => void resume(), "primary");
-    go.disabled = running;
-    more.append(go);
+  const held = document.activeElement;
+  foot.go.hidden = last.status !== "waiting";
+  foot.cancel.hidden = last.status !== "waiting" && last.status !== "running";
+  setDisabled(foot.details, tell ? "" : "No runs yet");
+  showRunBusy();
+  // Continue and Cancel run leave when the run moves on; focus that was on one goes to Details beside it.
+  if ((held === foot.go && foot.go.hidden) || (held === foot.cancel && foot.cancel.hidden)) foot.details.focus();
+}
+/** Run, Continue and Cancel run while one of them waits on Resolve: that one says so, the others wait. */
+function showRunBusy(run = root.querySelector<HTMLButtonElement>("#run")) {
+  const buttons: [HTMLButtonElement | null | undefined, typeof running, string, string][] = [
+    [run, "run", "Run", "Running"],
+    [foot?.go, "resume", String(last.confirmation || "Continue"), "Continuing"],
+    [foot?.cancel, "cancel", "Cancel run", "Cancelling"],
+  ];
+  for (const [b, what, label, verb] of buttons) {
+    if (!b) continue;
+    // The pressed button keeps its look and the focus, and is not pressed twice (act() sees to that).
+    setBusy(b, running === what, label, verb);
+    setDisabled(b, running && running !== what ? "Waiting for Resolve" : "");
   }
-  if (last.status === "waiting" || last.status === "running") {
-    const cancel = button("Cancel run", () => void cancelRun());
-    cancel.id = "cancel-run";
-    cancel.disabled = running;
-    more.append(cancel);
-  }
-  const details = button("Details", () => toggleDetails(details));
-  details.id = "details";
-  details.disabled = !tell;
-  foot.replaceChildren(line, more, details);
 }
 let closeDetails = () => {};
 function toggleDetails(anchor: HTMLElement) {
@@ -1291,6 +1481,7 @@ function toggleDetails(anchor: HTMLElement) {
   const panel = el("div", "details");
   panel.setAttribute("role", "dialog");
   panel.setAttribute("aria-label", "Last run");
+  panel.tabIndex = -1;
   panel.append(el("h3", "", last.name || "Last run"), el("p", last.status === "error" ? "bad" : "", String(last.message ?? "")));
   if (last.results?.length) {
     const list = el("ol");
@@ -1299,28 +1490,37 @@ function toggleDetails(anchor: HTMLElement) {
   }
   if (last.status === "waiting" || last.status === "running") {
     const acts = el("div", "details-acts");
-    if (last.status === "waiting") acts.append(button(last.confirmation || "Continue", () => (closeDetails(), void resume()), "primary"));
+    if (last.status === "waiting") acts.append(button(last.confirmation || "Continue", () => (closeDetails(), void resume()), "other"));
     acts.append(button("Cancel run", () => (closeDetails(), void cancelRun())));
     panel.append(acts);
   }
   document.body.append(panel);
   const away = (e: Event) => {
-    if (!panel.contains(e.target as Node) && e.target !== anchor) closeDetails();
+    if (!panel.contains(e.target as Node) && !anchor.contains(e.target as Node)) closeDetails();
   };
   const keys = (e: KeyboardEvent) => {
-    if (e.key === "Escape") closeDetails();
+    if (e.key !== "Escape") return;
+    closeDetails();
+    anchor.focus();
   };
   closeDetails = () => {
+    const inside = panel.contains(document.activeElement);
     panel.remove();
     document.removeEventListener("pointerdown", away, true);
     document.removeEventListener("keydown", keys, true);
+    anchor.setAttribute("aria-expanded", "false");
     closeDetails = () => {};
+    if (inside) anchor.focus();
   };
+  anchor.setAttribute("aria-expanded", "true");
   document.addEventListener("pointerdown", away, true);
   document.addEventListener("keydown", keys, true);
+  // Focus moves into the panel, so its text is read and Tab reaches its buttons next.
+  (panel.querySelector<HTMLElement>("button") ?? panel).focus();
 }
 function render() {
   const active = document.activeElement;
+  const forced = focusNext;
   const focusKey = focusNext || (active instanceof HTMLElement ? active.closest<HTMLElement>("[data-focus-key]")?.dataset.focusKey : undefined);
   focusNext = "";
   // Two open steps can hold the same control, so focus goes back to the one in the same step.
@@ -1334,33 +1534,39 @@ function render() {
   for (const b of root.querySelectorAll<HTMLElement>(".tab")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
   if (tab === "stills") work.replaceChildren(stillsView());
   else {
-    const search = el("input", "search");
-    search.type = "search";
-    search.placeholder = "Search macros";
-    search.value = filter;
-    search.dataset.focusKey = "macro-search";
-    search.setAttribute("aria-label", "Search macros");
-    search.oninput = () => {
-      filter = search.value;
-      side.querySelector(".m-list")!.replaceWith(rail());
-    };
-    const side = el(
-      "aside",
-      "rail",
-      el("div", "rail-head", el("b", "", "Macros"), iconButton("plus", "Add macro", addMacro)),
-      el("label", "search-box", icon("find"), search),
-      rail(),
-    );
-    const main = el("main", "main", editor());
-    work.replaceChildren(side, main);
+    // The list of macros and its search field stay from one drawing to the next; only the editor is made again.
+    let side = work.querySelector<HTMLElement>(":scope > .rail");
+    let main = work.querySelector<HTMLElement>(":scope > .main");
+    if (!side || !main) {
+      const list = el("nav", "m-list");
+      list.setAttribute("aria-label", "Macros");
+      const search = el("input", "search");
+      search.type = "search";
+      search.placeholder = "Search macros";
+      search.dataset.focusKey = "macro-search";
+      search.setAttribute("aria-label", "Search macros");
+      search.oninput = () => {
+        filter = search.value;
+        rail(list);
+      };
+      side = el("aside", "rail", el("div", "rail-head", el("b", "", "Macros"), iconButton("plus", "Add macro", addMacro)), el("label", "search-box", icon("find"), search), list);
+      main = el("main", "main");
+      work.replaceChildren(side, main);
+    }
+    const search = side.querySelector<HTMLInputElement>(".search")!;
+    if (search.value !== filter) search.value = filter;
+    rail(side.querySelector<HTMLElement>(".m-list")!);
+    main.replaceChildren(editor());
     main.scrollTop = scroll;
   }
   showSaveState();
   footer();
-  if (focusKey) {
+  focusOwed = null;
+  // Focus is put back only where the drawing took it away, or where the action says it belongs.
+  if (focusKey && (forced || !document.activeElement || document.activeElement === document.body)) {
     const matches = [...root.querySelectorAll<HTMLElement>("[data-focus-key]")].filter((e) => e.dataset.focusKey === focusKey);
     const target = matches.find((e) => stepOf(e) === focusStep) ?? matches[0];
-    (target?.matches("button,input") ? target : target?.querySelector<HTMLElement>("button,input"))?.focus({ preventScroll: true });
+    if (target && !focusIn(target)) focusOwed = target;
   }
 }
 
@@ -1435,33 +1641,24 @@ function setLast(next: Run) {
   }
   if (tab === "macros") {
     refreshRows();
-    root.querySelectorAll<HTMLElement>(".m").forEach((b) => {
-      const id = b.dataset.focusKey!.slice(6);
-      b.querySelector<HTMLElement>(".dot")!.dataset.state = last.macroId === id ? ({ done: "ok", error: "bad", waiting: "paused", running: "paused" } as Record<string, string>)[last.status] ?? "" : "";
-    });
+    railRows.forEach(paintDot);
   }
   footer();
 }
-function busyRun(on: boolean) {
-  running = on;
-  // The bottom line's buttons are drawn while a run is going; they come back to life when it stops.
-  for (const b of root.querySelectorAll<HTMLButtonElement>(".run-more .btn")) b.disabled = on;
-  const run = root.querySelector<HTMLButtonElement>("#run");
-  if (!run) return;
-  run.disabled = on;
-  if (on) run.dataset.busy = "true";
-  else delete run.dataset.busy;
+function busyRun(what: typeof running) {
+  running = what;
+  showRunBusy();
 }
-async function act(command: string, input: Record<string, unknown>, failed: string) {
+async function act(command: "run" | "resume" | "cancel", input: Record<string, unknown>, failed: string) {
   if (running) return;
-  busyRun(true);
+  busyRun(command);
   try {
     await flushAll();
     setLast(object(await call(command, input as ModuleFrontendValue)));
   } catch (e) {
     toast(failed, err(e));
   } finally {
-    busyRun(false);
+    busyRun("");
   }
 }
 const runMacro = () => (currentId ? act("run", { id: currentId }, "Couldn’t run the macro") : Promise.resolve());
@@ -1537,6 +1734,10 @@ async function init() {
   life.signal.addEventListener("abort", () => bridge.dispose(), { once: true });
   await load();
   shell();
+  // Hubble's control script is asked for now, so the first step opened draws its dropdowns at once.
+  void mountChoicePicker({ root: el("div"), label: "", choices: [], getState: () => ({ value: "" }), onValueChange() {} })
+    .then((control) => control.dispose())
+    .catch(() => undefined);
   render();
   contextPill();
   try {
@@ -1559,4 +1760,5 @@ async function init() {
   });
   void readContext();
 }
-void init().catch((e) => root.replaceChildren(el("p", "none bad", err(e))));
+// A page that couldn't open says why and offers to open again.
+void init().catch((e) => root.replaceChildren(el("div", "failed", el("p", "none bad", "Resolve macros couldn’t open. " + err(e)), button("Try again", () => location.reload(), "other"))));
