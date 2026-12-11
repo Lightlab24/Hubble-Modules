@@ -139,7 +139,7 @@ test('edits in a part window show in the whole page, and the other way, without 
   await expect(shownPanels(f)).toHaveAttribute('id', 'hc-cameras');
   await expect(whole.locator('.hc-tabs')).toBeVisible();
   await expect(whole.locator('#hc-tab-assignment')).toHaveAttribute('aria-selected', 'true');
-  await expect(f.locator('[data-hubble-toast]').last()).toBeHidden();
+  await expect(f.locator('[data-hubble-toasts]')).toBeHidden();
 });
 
 test('a link to another part opens that part in its own window, and this window stays on its part', async ({ page, request }) => {

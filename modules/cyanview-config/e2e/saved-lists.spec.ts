@@ -140,7 +140,7 @@ test('every added device is saved by serial with no name, and Discover lists sav
   });
   await f.locator('[data-tab="devices"]').click();
   const open_ = f.getByRole('button', { name: /^Saved devices/ });
-  await expect(open_).toContainText('4');
+  await expect(open_).toHaveAttribute('data-hubble-count', '4');
   await open_.click();
   await expect(saved(f).locator('tbody tr')).toHaveCount(4);
   // A device is named for the job it is on, so the saved list goes by serial and keeps no name.

@@ -127,7 +127,7 @@ test('typing the real RIO’s IP on the blank row makes it that RIO, with the na
   await expect(row.locator('[data-device-column="base"]')).toHaveText(RIO_IP);
   // The LAN IP from the blank row is an address change that waits, like any typed one.
   await expect(deviceCell(row, 'lan1')).toHaveValue('10.20.101.101/16');
-  await expect(f.locator('[data-hubble-toast]').last()).toContainText(RIO + ' is now Cam 1.');
+  await expect(f.locator('[data-hubble-toasts]')).toContainText(RIO + ' is now Cam 1.');
   await expect(f.locator('[data-role="device-sheet"] tfoot')).toContainText('1 managed device');
   await expect(f.locator('[data-role="device-sheet"] tfoot')).not.toContainText('not here yet');
   // The camera has the real RIO as its Source, with its page link, and nothing was sent yet.
@@ -160,14 +160,14 @@ test('an address that is the wrong kind, already listed or not an address change
   const blankName = await deviceCell(blankRows(f).first(), 'name').inputValue();
   const type = async (text: string) => { const box = deviceCell(blankRows(f).first(), 'base'); await box.fill(text); await box.press('Enter'); };
   await type('not an address');
-  await expect(f.locator('[data-hubble-toast]').last()).toContainText('not an address is not a valid IP address');
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('not an address is not a valid IP address');
   await type(RIO_IP);
-  await expect(f.locator('[data-hubble-toast]').last()).toContainText(RIO_IP + ' is already in the list as Stage RIO.');
+  await expect(f.locator('[data-hubble-toasts]')).toContainText(RIO_IP + ' is already in the list as Stage RIO.');
   // An RCP that isn't on the list yet answers at its address, and is refused because the row is a RIO.
   await deviceRow(f, FIRST).locator('[data-action="remove-device"]').click();
   await expect(deviceRow(f, FIRST)).toHaveCount(0);
   await type('10.192.1.20');
-  await expect(f.locator('[data-hubble-toast]').last()).toContainText('10.192.1.20 is an RCP, and ' + blankName + ' is a RIO. Nothing was changed.');
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('10.192.1.20 is an RCP, and ' + blankName + ' is a RIO. Nothing was changed.');
   await expect(deviceRow(f, FIRST)).toHaveCount(0);
   await expect(blankRows(f)).toHaveCount(1);
   await expect(deviceCell(blankRows(f).first(), 'base')).toHaveValue('');

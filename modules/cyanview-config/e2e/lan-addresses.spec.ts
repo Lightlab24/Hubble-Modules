@@ -13,7 +13,8 @@ const cell = (f: FrameLocator, id: string, field: string) => sheet(f).locator('[
 // A group's fold: the page's own button, or the box in the lane header Hubble draws (0.8.0).
 const group = (f: FrameLocator, name: string) => sheet(f).locator('thead [data-action="toggle-device-group"][data-group="' + name + '"], thead th[data-device-group-header="' + name + '"] button:is([aria-label^="Expand "], [aria-label^="Collapse "])');
 const panel = (f: FrameLocator) => f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
-const toast = (f: FrameLocator) => f.locator('[data-hubble-toast]').last();
+// Hubble's toasts stack, a failure card above the pill, so a message is found by its words.
+const toast = (f: FrameLocator) => f.locator('[data-hubble-toast-title]');
 const head = (f: FrameLocator) => sheet(f).locator('thead').innerText();
 const RIO = 'CY-RIO-1-10', MASTER = 'CY-RCP-1-20', DOWNSTREAM = 'CY-RCP-1-30', TRUCK = 'CY-RCP-1-40', CART = 'CY-RCP-1-50';
 type Device = { config: { Camera: Record<string, Record<string, any>>; IP: Record<string, Record<string, any>> }; actions: Record<string, any>[] };
@@ -82,7 +83,7 @@ test('typing over a LAN IP changes that address on the device, which never holds
   await expect(column(f, DOWNSTREAM, 'lan1')).not.toHaveClass(/hc-changed/);
   // A read afterwards agrees, and there is no second address.
   await f.locator('[data-action="refresh-all"]').click();
-  await expect(toast(f)).toContainText('Settings refreshed');
+  await expect(toast(f).filter({ hasText: 'Settings refreshed' }).last()).toContainText('Settings refreshed');
   await group(f, 'lan').click();
   await expect(cell(f, DOWNSTREAM, 'lan1')).toHaveValue('10.20.101.222/16');
   await expect(cell(f, DOWNSTREAM, 'lan2')).toHaveValue('');
@@ -92,9 +93,9 @@ test('an address another controller has is refused before anything is written', 
   const f = await open(page, request);
   // Master RCP has 10.20.101.201. This is what left two addresses behind before.
   await typeOver(cell(f, DOWNSTREAM, 'lan1'), '10.20.101.201');
-  await expect(toast(f)).toContainText('10.20.101.201 is already set on Master RCP');
+  await expect(toast(f).filter({ hasText: '10.20.101.201 is already set on Master RCP' }).last()).toContainText('10.20.101.201 is already set on Master RCP');
   await sendAll(f);
-  await expect(toast(f)).toContainText('10.20.101.201 is already CY-RCP-1-20’s address, so nothing was changed');
+  await expect(toast(f).filter({ hasText: '10.20.101.201 is already CY-RCP-1-20’s address, so nothing was changed' }).last()).toContainText('10.20.101.201 is already CY-RCP-1-20’s address, so nothing was changed');
   const [, master, downstream] = await fleet(request);
   expect(addresses(downstream!)).toEqual(['10.192.1.30', '10.20.101.202']);
   expect(downstream!.actions).toEqual([]);
@@ -115,7 +116,7 @@ test('every LAN address a device has is listed, with a column to spare', async (
   expect(await head(f)).not.toContain('LAN IP 2');
   const more = column(f, MASTER, 'lan1').locator('.hc-device-more');
   await expect(more).toHaveText('+2 more');
-  await expect(more).toHaveAttribute('title', /10\.20\.101\.201\/16|192\.168\.10\.40\/24/);
+  await expect(more).toHaveAttribute('data-hubble-tip', /10\.20\.101\.201\/16|192\.168\.10\.40\/24/);
   await expect(column(f, DOWNSTREAM, 'lan1').locator('.hc-device-more')).toHaveCount(0);
   // Both read at once: the sheet is drawn again each time the worker's state changes, and a box read on one side of a
   // redraw and the other on the far side is gone (Nov 26, 2026).
@@ -213,7 +214,7 @@ test('a blank entry is listed apart from the WAN and can be removed', async ({ p
   // It comes after the device's addresses, so the first column is still an address.
   await expect(cell(f, MASTER, 'lan1')).toHaveValue('10.20.101.201/16');
   const remove = row(f, MASTER).locator('[data-action="remove-device-address"]');
-  await expect(remove).toHaveAttribute('title', /blank address entry/);
+  await expect(remove).toHaveAttribute('data-hubble-tip', /blank address entry/);
   await remove.click();
   await expect(entry).toHaveClass(/hc-device-removing/);
   await expect(remove).toHaveCount(0);
@@ -237,13 +238,13 @@ test('Setup mode clears an RCP’s addresses even when one of its cameras can’
   await request.post('/__simulate', { data: { refuseCameraDeletes: { device: 1 } } });
   await setPrepMode(f, true);
   await f.locator('[data-action="review-setup-clear"]').click();
-  const dialog = f.locator('.hc-setup-review');
+  const dialog = f.locator('[role="dialog"]:has(.hc-setup-review)');
   await expect(dialog.locator('.hc-setup-review-item').filter({ hasText: 'Master RCP' })).toContainText('LAN: deletes 10.20.101.201/16 and 1 blank entry');
   for (const id of [DOWNSTREAM, TRUCK, CART]) await dialog.locator('[data-setup-review="' + id + '"]').uncheck();
-  await dialog.locator('[data-action="confirm-setup-clear"]').click();
+  await dialog.locator('[data-hubble-dialog-actions] button').last().click();
   const sync = column(f, MASTER, 'sync');
   await expect(sync).toHaveText('Not cleared', { timeout: 15000 });
-  await expect(sync.locator('span')).toHaveAttribute('title', /1 camera is still on it; its addresses were cleared/);
+  await expect(sync.locator('span')).toHaveAttribute('data-hubble-tip', /1 camera is still on it; its addresses were cleared/);
   const master = (await fleet(request))[1]!;
   expect(Object.keys(master.config.IP).sort(), 'only its base address and its WAN are left').toEqual(['protected', 'wan']);
   expect(master.config.IP.wan).toMatchObject({ DHCP: false, IP: '', Gateway: '' });

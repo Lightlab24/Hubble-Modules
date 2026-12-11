@@ -433,7 +433,7 @@ test('live bridge discovers, explicitly adds, saves and sends to the simulated c
   await expect(f.locator('tr[data-id] [data-field="name"]').first()).toHaveValue('Staged name');
   const restarted = (await inspect(request)).actions.length;
   await f.getByRole('button', { name: 'Refresh all', exact: true }).click();
-  await expect(f.locator('[data-hubble-toast]').last()).toHaveText('Settings refreshed · 1 change not sent cleared');
+  await expect(f.locator('[data-hubble-toast-title]').filter({ hasText: 'Settings refreshed · 1 change not sent cleared' }).last()).toHaveText('Settings refreshed · 1 change not sent cleared');
   await expect(f.locator('tr[data-id] [data-field="name"]').first()).toHaveValue('Studio Camera');
   expect((await inspect(request)).actions).toHaveLength(restarted);
   expect(errors).toEqual([]);
@@ -452,7 +452,7 @@ test('found devices stay listed through completed scans and repeated host state 
   await f.getByRole('button',{name:'Discover',exact:true}).click();
   await expect(f.locator('[data-role="scan-label"]')).toContainText('Discovery complete');
   await f.getByRole('button',{name:'Refresh all',exact:true}).click();
-  await expect(f.locator('[data-hubble-toast]').last()).toHaveText('Settings refreshed');
+  await expect(f.locator('[data-hubble-toast-title]').filter({ hasText: 'Settings refreshed' }).last()).toHaveText('Settings refreshed');
   await expect(foundRows(f)).toHaveCount(1);
   await expect(f.locator('[data-action="add-all-found"]')).toBeEnabled();
   expect((await inspect(request)).actions).toHaveLength(0);

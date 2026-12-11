@@ -88,7 +88,7 @@ test('a level is typed or dragged, and Auto send sends it at once', async ({ pag
   await lcd.click({ position: { x: 225, y: 18 } });
   await page.keyboard.type('140');
   await page.keyboard.press('Enter');
-  await expect(f.locator('[data-hubble-toast]').last()).toContainText('0 to 100');
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('0 to 100');
   await expect(lcd.locator('.hubble-slider-value')).toHaveText('55');
   expect(errors).toEqual([]);
 });

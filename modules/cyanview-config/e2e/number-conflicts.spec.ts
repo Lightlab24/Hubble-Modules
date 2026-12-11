@@ -6,7 +6,7 @@ const named = (f: FrameLocator, name: string) => setup(f).locator('tbody tr[data
 const cell = (r: Locator, column: string) => r.locator('[data-column="' + column + '"]');
 const mark = (r: Locator) => r.locator('td.hc-camera-row-gutter .hc-conflict-mark');
 const chip = (f: FrameLocator) => f.locator('#hc-setup .hc-conflict-chip');
-const list = (f: FrameLocator) => f.locator('#hc-number-conflicts');
+const list = (f: FrameLocator) => f.locator('.hc-conflict-list');
 const RIO = 'CY-RIO-1-10', MASTER = 'CY-RCP-1-20';
 const rpcOf = (request: APIRequestContext) => async (commandId: string, value?: unknown) =>
   (await (await request.post('/__rpc', { data: { commandId, ...(value === undefined ? {} : { value }) } })).json()).result;

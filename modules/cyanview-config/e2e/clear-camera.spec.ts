@@ -14,7 +14,8 @@ const bin = (r: Locator) => r.locator('[data-action="clear-rcp-row"]');
 const outside = (f: FrameLocator) => f.locator('[data-role="outside"]');
 const outsideRows = (f: FrameLocator) => outside(f).locator('tbody tr');
 const panel = (f: FrameLocator) => f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
-const toast = (f: FrameLocator) => f.locator('[data-hubble-toast]').last();
+// Hubble's toasts stack, a failure card above the pill, so a message is found by its words.
+const toast = (f: FrameLocator) => f.locator('[data-hubble-toast-title]');
 const MASTER = 'CY-RCP-1-20';
 type Device = { config: { Camera: Record<string, Record<string, any>> }; actions: Record<string, any>[] };
 const fleet = async (request: APIRequestContext) => (await (await request.get('/__inspect')).json()).fleet as Device[];
@@ -61,7 +62,7 @@ test('the eye clears a camera from the workspace with its controller off, sends 
   const before = await written(request);
   await eye(named(setup(f), 'Jib')).click();
   await expect(named(setup(f), 'Jib')).toHaveCount(0);
-  await expect(toast(f)).toHaveText('Camera 7 cleared from the workspace. Nothing on Master RCP changed · ⌘Z puts it back');
+  await expect(toast(f).filter({ hasText: 'Camera 7 cleared from the workspace. Nothing on Master RCP changed · ⌘Z puts it back' }).last()).toHaveText('Camera 7 cleared from the workspace. Nothing on Master RCP changed · ⌘Z puts it back');
   // Nothing is staged or sent.
   await showPending(f);
   await expect(panel(f)).toContainText('Nothing is waiting to send');
@@ -94,9 +95,9 @@ test('Clear workspace empties Camera Configuration at once, and Refresh all list
   await expect(clear).toBeEnabled();
   await clear.click();
   await expect(setup(f).locator('tbody tr[data-id]')).toHaveCount(0);
-  await expect(toast(f)).toHaveText('2 cameras cleared from the workspace. Nothing on the RCPs changed · ⌘Z puts them back');
+  await expect(toast(f).filter({ hasText: '2 cameras cleared from the workspace. Nothing on the RCPs changed · ⌘Z puts them back' }).last()).toHaveText('2 cameras cleared from the workspace. Nothing on the RCPs changed · ⌘Z puts them back');
   await expect(clear).toBeDisabled();
-  await expect(f.locator('[data-tab=\"setup\"]')).toHaveAttribute('data-hubble-count', '0');
+  await expect(f.locator('[data-tab="setup"]')).toHaveAttribute('data-hubble-count', '0');
   expect(await written(request)).toEqual(before);
   await expect(outside(f)).toBeHidden();
 
@@ -140,7 +141,7 @@ test('the bin clears a camera from its controller at once, copies first, in Manu
   await expect(dialog).toContainText('Nothing waits under Not sent.');
   await dialog.getByRole('button', { name: 'Clear from Stage RIO' }).click();
   await expect(named(setup(f), 'Wide')).toHaveCount(0);
-  await expect(toast(f)).toHaveText('Camera 1 cleared from Stage RIO');
+  await expect(toast(f).filter({ hasText: 'Camera 1 cleared from Stage RIO' }).last()).toHaveText('Camera 1 cleared from Stage RIO');
   const devices = await fleet(request);
   expect(names(devices[0]!)).toEqual([]);
   expect(names(devices[1]!)).toEqual(['Jib']);

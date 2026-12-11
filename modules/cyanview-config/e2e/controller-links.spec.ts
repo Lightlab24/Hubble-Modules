@@ -37,7 +37,7 @@ test('on the REMI Matrix a camera’s Source, its Master RCP and every controlle
   await expect.poll(() => openedPages(request)).toEqual([RIO]);
   // Clicking it leaves the sheet as it was: no list opens and nothing is staged.
   await expect(f.getByRole('dialog')).toHaveCount(0);
-  await expect(f.locator('.hc-panel:not([hidden]) [data-action=\"toggle-pending-sends\"]')).toHaveAttribute('data-hubble-count', '0');
+  await expect(f.locator('.hc-panel:not([hidden]) [data-action="toggle-pending-sends"]')).toHaveAttribute('data-hubble-count', '0');
 
   // Each column under REMI to is a controller, and its heading carries the same link.
   const heading = matrix(f).locator('th[data-field-header="remi:' + MASTER + '"]');
@@ -82,6 +82,6 @@ test('a link that can’t open says why and the page stays as it was', async ({ 
   await request.post('/__simulate', { data: { openPageError: 'Safari could not be started' } });
   await showMatrix(f);
   await link(cell(named(matrix(f), 'Wide'), 'source')).click();
-  await expect(f.locator('[data-hubble-toast]').last()).toHaveText('Safari could not be started');
+  await expect(f.locator('[data-hubble-toast-title]').filter({ hasText: 'Safari could not be started' }).last()).toHaveText('Safari could not be started');
   expect(await openedPages(request)).toEqual([]);
 });

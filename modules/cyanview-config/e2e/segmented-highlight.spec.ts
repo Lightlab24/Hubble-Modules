@@ -52,7 +52,7 @@ test("every Hubble segment on every tab lights its chosen side", async ({ page, 
   await open(page, request);
   const f = ui(page);
   const seen = new Set<string>();
-  const tabs = f.locator('.hc-tab').filter({ visible: true });
+  const tabs = f.locator('[role="tab"]').filter({ visible: true });
   for (let index = 0; index < await tabs.count(); index += 1) {
     await tabs.nth(index).click();
     await page.mouse.move(2, 2);

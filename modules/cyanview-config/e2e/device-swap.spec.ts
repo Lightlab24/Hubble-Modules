@@ -15,7 +15,8 @@ const deviceRow = (f: FrameLocator, id: string) => f.locator('[data-role="device
 const deviceRows = (f: FrameLocator) => f.locator('[data-role="device-sheet"] tr[data-device-row]');
 const found = (f: FrameLocator) => f.locator('[data-role="device-sheet"] tr[data-device-found]');
 const deviceName = (f: FrameLocator, id: string) => deviceRow(f, id).locator('input[data-device-cell="' + id + ':name"]');
-const toast = (f: FrameLocator) => f.locator('[data-hubble-toast]').last();
+// Hubble's toasts stack, a failure card above the pill, so a message is found by its words.
+const toast = (f: FrameLocator) => f.locator('[data-hubble-toast-title]');
 const dialog = (f: FrameLocator) => f.locator('[role="dialog"]:has(.hc-reassign-review)');
 const outsideRows = (f: FrameLocator) => f.locator('[data-role="outside"] tbody tr');
 const panel = (f: FrameLocator) => f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
@@ -95,7 +96,7 @@ test('a RIO that turns up takes the place of one that stopped working, with Use 
   await expect(dialog(f)).toContainText('Camera 1 is removed from ' + RIO + ' and added to ' + SPARE);
   await expect(dialog(f)).toContainText('stays on Devices as Unassigned RIO 1 and gives up 10.20.101.101');
   await dialog(f).getByRole('button', { name: 'Use in place of Stage RIO' }).click();
-  await expect(toast(f)).toContainText(SPARE + ' is now Stage RIO · ' + RIO + ' is Unassigned RIO 1');
+  await expect(toast(f).filter({ hasText: SPARE + ' is now Stage RIO · ' + RIO + ' is Unassigned RIO 1' }).last()).toContainText(SPARE + ' is now Stage RIO · ' + RIO + ' is Unassigned RIO 1');
   await expect(deviceName(f, SPARE)).toHaveValue('Stage RIO');
   await expect(deviceRow(f, SPARE).locator('[data-device-column="row"] input')).toHaveValue('1');
   await expect(deviceName(f, RIO)).toHaveValue('Unassigned RIO 1');
@@ -197,7 +198,7 @@ test('removing a device keeps its cameras in Camera Configuration, and lists its
   await showDevices(f);
   const written = async () => (await fleet(request)).map(device => device.config.Camera), before = await written();
   await deviceRow(f, RIO).locator('[data-action="remove-device"]').click();
-  await expect(toast(f)).toContainText('Stage RIO removed from managed list · Camera 1 stays in Camera Configuration with no Source');
+  await expect(toast(f).filter({ hasText: 'Stage RIO removed from managed list · Camera 1 stays in Camera Configuration with no Source' }).last()).toContainText('Stage RIO removed from managed list · Camera 1 stays in Camera Configuration with no Source');
   await showSetup(f);
   await expect(setupRows(f)).toHaveCount(1);
   const wide = named(f, 'Wide');

@@ -291,7 +291,7 @@ test('on a simulated rig each step says where it stands, counting cameras as the
   await expect(card(page).locator('.cv-tour-status')).toBeHidden();
   // The rig's two cameras each have REMI copies on both RCPs; a copy is not another camera.
   await goTo(page, 9);
-  await expect(f.locator('[data-role="camera-count"]')).toHaveText('2');
+  await expect(f.locator('#hc-tab-cameras')).toHaveAttribute('data-hubble-count', '2');
   await expect(card(page).locator('.cv-tour-status')).toHaveText('You have 2 cameras.');
   await goTo(page, 15);
   await expect(card(page).locator('.cv-tour-status')).toHaveText('Everything has been sent and confirmed.');
@@ -415,10 +415,9 @@ test('the page stays usable under the tour, which keeps still for reduced motion
   const f = ui(page);
   await expect(spot(page)).toBeVisible();
   await expect(f.locator('.cv-tour-lead')).toHaveCSS('animation-name', 'none');
-  // Light mode is followed where the page draws its own look. Where Hubble draws its design the page is dark, as HubDash
-  // is (0.8.0), and the card is Hubble's raised surface.
-  const dark = await f.locator('html').evaluate(html => html.classList.contains('cv-dark'));
-  await expect(card(page)).toHaveCSS('background-color', dark ? 'rgb(25, 26, 27)' : 'rgb(255, 255, 255)');
+  // The page is drawn in Hubble's design, which is dark as HubDash is (0.8.0), so the card is Hubble's raised surface
+  // whatever the system's light mode.
+  await expect(card(page)).toHaveCSS('background-color', 'rgb(25, 26, 27)');
   // The rung control works through the tour, and the tour stays where it was.
   await choose(f, 'Network range', '10.192.0.0/16');
   await expect(chosen(f.getByRole('combobox', { name: 'Network range', exact: true }))).toHaveText('10.192.0.0/16');

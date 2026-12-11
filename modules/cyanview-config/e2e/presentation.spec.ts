@@ -145,7 +145,7 @@ test('a rejected paint rolls back dependent text sizing while an unrelated later
   await expect.poll(async () => (await saved(request))?.cameras?.find((row: any) => row.id === 'cam1')?.name).toBe('Independent retained draft');
   expect((await layout(request)).groups.iris?.collapsed ?? []).toEqual([]);
   expect((await layout(request)).textSize).toBe(13);
-  await expect(frame(page).locator('[data-hubble-toast]').last()).toContainText('Simulated storage failure');
+  await expect(frame(page).locator('[data-hubble-toasts]')).toContainText('Simulated storage failure');
   expect((await inspect(request)).actions).toEqual([]); expect(errors).toEqual([]);
 });
 

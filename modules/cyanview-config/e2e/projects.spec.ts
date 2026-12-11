@@ -26,7 +26,8 @@ const panel = (f: FrameLocator) => f.locator('[data-hubble-side-panel]:has([data
 const deviceRows = (f: FrameLocator) => f.locator('tr[data-device-row]');
 const projectRows = (f: FrameLocator) => f.locator('#hc-projects tr[data-project-row]');
 const projectRow = (f: FrameLocator, name: string) => f.locator('#hc-projects tr[data-project-row]').filter({ has: f.locator('input[data-project-name][value="' + name + '"]') });
-const toast = (f: FrameLocator) => f.locator('[data-hubble-toast]').last();
+// Hubble's toasts stack, a failure card above the pill, so a message is found by its words.
+const toast = (f: FrameLocator) => f.locator('[data-hubble-toast-title]');
 const RIO = 'CY-RIO-1-10';
 type Device = { config: { Product: { Serial: string }; Camera: Record<string, Record<string, any>> }; actions: unknown[] };
 const fleet = async (request: APIRequestContext) => (await (await request.get('/__inspect')).json()).fleet as Device[];
@@ -79,7 +80,7 @@ test('the setup that was there is Project 1, and the picker is in the header of 
   await picker(f).selectOption({ label: 'Manage projects' });
   await expect(f.locator('#hc-projects')).toBeVisible();
   await expect(f.locator('[data-tab="projects"]')).toHaveAttribute('aria-selected', 'true');
-  await expect(f.locator('[data-tab=\"projects\"]')).toHaveAttribute('data-hubble-count', '1');
+  await expect(f.locator('[data-tab="projects"]')).toHaveAttribute('data-hubble-count', '1');
   await expect(f.locator('[data-role="projects-summary"]')).toHaveText('1 project · Project 1 is open');
   await expect(projectRows(f)).toHaveCount(1);
   await expect(projectRows(f).first()).toContainText('Open');
@@ -114,7 +115,7 @@ test('a new empty project opens with nothing in it and sends nothing, and the fi
   await expect(deviceRows(f)).toHaveCount(3);
   const before = await sent(request);
   await newProject(f, 'Arena Show', 'Nothing');
-  await expect(toast(f)).toHaveText('Arena Show is open. Nothing was sent to any controller.');
+  await expect(toast(f).filter({ hasText: 'Arena Show is open. Nothing was sent to any controller.' }).last()).toHaveText('Arena Show is open. Nothing was sent to any controller.');
   await expect(deviceRows(f)).toHaveCount(0);
   await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '0');
   await showSetup(f);
@@ -131,7 +132,7 @@ test('a new empty project opens with nothing in it and sends nothing, and the fi
   await expect(f.locator('tr[data-device-row="' + RIO + '"] input.hc-device-name')).toHaveValue('Stage RIO');
   // Nothing was written to a controller by any of it, and nothing waits to be sent: the controllers hold what the project says.
   expect(await sent(request)).toBe(before);
-  await expect(f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]')).toHaveText(/^0\s*Not sent$/);
+  await expect(f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]')).toHaveAttribute('data-hubble-count', '0');
   await settled(request);
   // Each controller has been compared with the project, so none is still marked for it.
   await expect.poll(async () => (await savedPlan(request)).devices.some((device: { projectOpened?: boolean }) => device.projectOpened)).toBe(false);
@@ -155,7 +156,7 @@ test('a setting the controller holds differently waits in Pending sends when its
   await expect(nameOf(camera)).toHaveValue('Wide');
   await expect(cell(camera, 'name')).toHaveClass(/hc-changed/);
   await expect(cell(camera, 'sync')).toHaveText('Not sent');
-  await expect(toast(f)).toHaveText('Nothing was sent. 1 thing this project wants is not on the controllers yet, and waits under Not sent.');
+  await expect(toast(f).filter({ hasText: 'Nothing was sent. 1 thing this project wants is not on the controllers yet, and waits under Not sent.' }).last()).toHaveText('Nothing was sent. 1 thing this project wants is not on the controllers yet, and waits under Not sent.');
   expect(await camerasOn(request, RIO)).toEqual(['Tight']);
   expect(await sent(request)).toBe(before);
   await sendAll(f);
@@ -210,7 +211,7 @@ test('a project is renamed by typing over its name, and the name shows in the he
   // An empty name and a name another project has are refused, and the name goes back.
   await name.fill('   ');
   await name.press('Enter');
-  await expect(toast(f)).toHaveText('Give the project a name');
+  await expect(toast(f).filter({ hasText: 'Give the project a name' }).last()).toHaveText('Give the project a name');
   await expect(projectRows(f).first().locator('input[data-project-name]')).toHaveValue('Goats');
   await projectRows(f).first().getByRole('button', { name: 'Duplicate Goats' }).click();
   await expect(projectRows(f)).toHaveCount(2);
@@ -218,7 +219,7 @@ test('a project is renamed by typing over its name, and the name shows in the he
   const copy = projectRows(f).nth(1).locator('input[data-project-name]');
   await copy.fill('goats');
   await copy.press('Enter');
-  await expect(toast(f)).toHaveText('There is already a project called goats');
+  await expect(toast(f).filter({ hasText: 'There is already a project called goats' }).last()).toHaveText('There is already a project called goats');
   await expect(projectRows(f).nth(1).locator('input[data-project-name]')).toHaveValue('Goats copy');
   // Escape leaves the name as it was.
   await copy.fill('Something else');
@@ -274,7 +275,7 @@ test('Clear asks first, empties the open project and keeps its name, and Undo pu
   await expect(dialog).toContainText('Clear Project 1?');
   await expect(dialog).toContainText('Its name and its Defaults stay.');
   await dialog.getByRole('button', { name: 'Clear project' }).click();
-  await expect(toast(f)).toHaveText('Project 1 was cleared. Nothing was sent.');
+  await expect(toast(f).filter({ hasText: 'Project 1 was cleared. Nothing was sent.' }).last()).toHaveText('Project 1 was cleared. Nothing was sent.');
   await expect(shown(f)).toHaveText('Project 1');
   await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '0');
   await expect(projectRows(f).first().locator('td').nth(2)).toHaveText('0');

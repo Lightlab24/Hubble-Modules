@@ -44,12 +44,12 @@ test('a preset saved from one RCP is kept with the workspace and applied to anot
   await expect(row).toHaveCount(1);
   await expect(row.locator('td').nth(0)).toHaveText('Studio A');
   await expect(row.locator('td').nth(2)).toContainText(/26\.11\.1rc4/);
-  await expect(f.locator('[data-role="panel-preset-count"]')).toHaveText('1');
+  await expect(f.locator('[data-action="panel-presets"]')).toHaveAttribute('data-hubble-count', '1');
   // The same name again replaces it rather than making a second.
   await dialog.locator('[data-preset-name]').fill('studio a');
   await expect(dialog.locator('[data-preset-save]')).toHaveText('Replace Studio A');
   await dialog.locator('[data-preset-name]').fill('');
-  await dialog.locator('[data-preset-close]').click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toHaveCount(0);
 
   // Saved with the workspace, and there after the page opens again.
@@ -61,7 +61,7 @@ test('a preset saved from one RCP is kept with the workspace and applied to anot
   expect(plan.panelPresets[0].values.button_10).toBe('ip-configuration');
   await page.reload();
   f = await panelTab(page);
-  await expect(f.locator('[data-role="panel-preset-count"]')).toHaveText('1');
+  await expect(f.locator('[data-action="panel-presets"]')).toHaveAttribute('data-hubble-count', '1');
 
   // Applied to the rc1 RCP: IP Configuration goes under rc1's own number, and Iris Joystick, which rc1 hasn't, is named.
   await f.locator('[data-action="panel-presets"]').click();
@@ -75,7 +75,7 @@ test('a preset saved from one RCP is kept with the workspace and applied to anot
   const target = apply.locator('[data-preset-review="CY-RCP-1-20"]');
   await expect(target.locator('.cv-copy-line:not(.cv-copy-refused)').filter({ hasText: 'Button 10' })).toContainText('System Menu → IP Configuration');
   await expect(target.locator('.cv-copy-refused').filter({ hasText: 'Button 7' })).toContainText('Not on 26.11.1rc1: no Iris Joystick');
-  await apply.locator('[data-preset-apply-confirm]').click();
+  await apply.getByRole('button', { name: 'Apply preset', exact: true }).click();
   await expect(apply).toHaveCount(0);
   await expect(cell(f, 'button_10', 'CY-RCP-1-20')).toHaveText('IP Configuration');
   await expect(cell(f, 'button_10', 'CY-RCP-1-20')).toHaveClass(/hc-changed/);
@@ -97,7 +97,7 @@ test('a preset saved from one RCP is kept with the workspace and applied to anot
   await expect(dialog.locator('.cv-preset-confirm')).toHaveText('Delete Studio A main?');
   await dialog.locator('[data-preset-delete-confirm]').click();
   await expect(dialog.locator('tr[data-preset-row]')).toHaveCount(0);
-  await expect(f.locator('[data-role="panel-preset-count"]')).toBeHidden();
+  await expect(f.locator('[data-action="panel-presets"]')).not.toHaveAttribute('data-hubble-count', /./);
   await settled(request);
   expect((await rpc(request)('read-plan')).plan.panelPresets).toEqual([]);
   expect(errors).toEqual([]);

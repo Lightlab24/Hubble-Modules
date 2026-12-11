@@ -146,7 +146,7 @@ test('an address typed into LAN IP 2 waits in Pending sends, can be cancelled, a
   // A bad address is refused, and Auto send doesn't send an address by itself.
   await cell(f, MASTER, 'lan2').fill('10.20.999.1');
   await cell(f, MASTER, 'lan2').press('Enter');
-  await expect(f.locator('[data-hubble-toast]').last()).toContainText('Enter an address such as');
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('Enter an address such as');
   await expect(cell(f, MASTER, 'lan2')).toHaveValue('');
   await pickChoice(f, 'Send mode', 'Auto send');
   await cell(f, MASTER, 'lan2').fill('10.20.101.212/16');
@@ -287,7 +287,9 @@ test('a change reported by a controller leaves the cell being typed in alone', a
   await group(f, 'wan').click();
   await cell(f, RIO, 'wanMode').selectOption('Static');
   await expect(cell(f, RIO, 'wanIp')).toBeEnabled();
-  const toast = f.locator('[data-hubble-toast]').last();
+  // No message interrupts the typing. (Opening with live controllers says Settings refreshed, which Hubble's toast
+  // keeps for its six seconds.)
+  const toast = f.locator('[data-hubble-toast]').filter({ hasNotText: 'Settings refreshed' });
   for (const [index, [field, start, rest, committed]] of ([['wanIp', '10.20.', '101.102', '10.20.101.102/16'], ['name', 'Cam 1', ' Rio', 'Cam 1 Rio'], ['gateway', '10.20.', '100.1', '10.20.100.1'], ['lan1', '10.20.10', '1.210', '10.20.101.210/16']] as const).entries()) {
     await pick(f, RIO, field).click();
     await page.keyboard.press('ControlOrMeta+a');
@@ -299,7 +301,7 @@ test('a change reported by a controller leaves the cell being typed in alone', a
     expect(await cell(f, RIO, field).evaluate(element => element === (window as any).__typingIn)).toBe(true);
     await expect(cell(f, RIO, field)).toHaveValue(start);
     expect(await cell(f, RIO, field).evaluate(element => (element as HTMLInputElement).selectionStart)).toBe(start.length);
-    await expect(toast).toBeHidden();
+    await expect(toast).toHaveCount(0);
     // Nothing was committed from the half-typed text.
     const half = (await rpcOf(request)('read-plan')).plan;
     expect(half.devices.find((device: { id: string }) => device.id === RIO).name).not.toBe('Cam 1');
@@ -352,7 +354,7 @@ test('typing goes on in the next cell while a save is held, and after it lands',
   await expect(cell(f, RIO, 'gateway')).toHaveValue('');
   await page.keyboard.press('Tab');
   await expect(row(f, RIO).locator('[data-device-column="gateway"]')).not.toHaveClass(/hc-changed/);
-  await expect(f.locator('[data-hubble-toast]').last()).toBeHidden();
+  await expect(f.locator('[data-hubble-toast]').filter({ hasNotText: 'Settings refreshed' })).toHaveCount(0);
 });
 
 test('a cell typed in while its device is sending keeps the keyboard, and its text goes in after the send', async ({ page, request }) => {
@@ -465,7 +467,7 @@ test('Clear all cameras asks first, then All cameras deletes every camera on tha
   expect((await fleet(request)).map(device => device.actions.length)).toEqual(before);
   await clear.click();
   await dialog.getByRole('button', { name: 'Clear 1 camera', exact: true }).click();
-  await expect(f.locator('[data-hubble-toast]').last()).toContainText('All cameras cleared from Downstream RCP');
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('All cameras cleared from Downstream RCP');
   await expect(row(f, LEAF).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('Choose camera');
   let after = await fleet(request);
   expect(names(after[2]!)).toEqual([]);
@@ -480,7 +482,7 @@ test('Clear all cameras asks first, then All cameras deletes every camera on tha
   const master = f.getByRole('dialog', { name: 'Clear cameras on Master RCP?' });
   await expect(master).toContainText('With All cameras, Camera 7 also comes off the other RCPs it is on.');
   await master.getByRole('button', { name: 'Clear 1 camera', exact: true }).click();
-  await expect(f.locator('[data-hubble-toast]').last()).toContainText('All cameras cleared from Master RCP');
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('All cameras cleared from Master RCP');
   after = await fleet(request);
   expect(names(after[1]!)).toEqual([]);
   expect(names(after[2]!)).toEqual([]);
@@ -508,7 +510,7 @@ test('Clear all cameras also clears a copy whose camera can’t be reached, and 
   await row(f, MASTER).getByRole('button', { name: 'Clear all cameras on Master RCP' }).click();
   await f.getByRole('dialog').getByRole('radio', { name: /^All cameras, yours too/ }).check();
   await f.getByRole('dialog').getByRole('button', { name: 'Clear 2 cameras', exact: true }).click();
-  await expect(f.locator('[data-hubble-toast]').last()).toContainText('All cameras cleared from Master RCP', { timeout: 15000 });
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('All cameras cleared from Master RCP', { timeout: 15000 });
   const after = await fleet(request);
   expect(names(after[1]!)).toEqual([]);
   // The camera itself is untouched on its own controller.
@@ -540,7 +542,7 @@ test('Clear asks which cameras go: only the ones not set up by Hubble, or all of
   const dialog = f.getByRole('dialog', { name: 'Clear cameras on Master RCP?' }), list = dialog.locator('.hc-device-clear-list > div');
   await expect(dialog.getByRole('radio', { name: /^Only cameras not set up by Hubble/ })).toBeChecked();
   await expect(list).toHaveText([/2 not set up by Hubble · on Master RCP\s*Deleted from Master RCP/, /Camera 1’s copy · from Stage RIO\s*Stays/, /Cameras 5 and 7 · yours\s*Stays/]);
-  const confirm = dialog.locator('[data-clear-device-confirm]');
+  const confirm = dialog.locator('[data-hubble-dialog-actions] button').last();
   await expect(confirm).toHaveText('Clear 2 cameras');
   // Choosing the other moves nothing in the dialog: only the words change.
   const box = await dialog.boundingBox();
@@ -550,7 +552,7 @@ test('Clear asks which cameras go: only the ones not set up by Hubble, or all of
   expect(await dialog.boundingBox()).toEqual(box);
   await dialog.getByRole('radio', { name: /^Only cameras not set up by Hubble/ }).check();
   await confirm.click();
-  await expect(f.locator('[data-hubble-toast]').last()).toContainText('The 2 cameras not set up by Hubble are cleared from Master RCP. Yours stay.', { timeout: 15000 });
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('The 2 cameras not set up by Hubble are cleared from Master RCP. Yours stay.', { timeout: 15000 });
   let after = await fleet(request);
   expect(names(after[1]!).sort()).toEqual(['Jib', 'Wide']);
   await expect(row(f, MASTER).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('3 cameras');
@@ -562,7 +564,7 @@ test('Clear asks which cameras go: only the ones not set up by Hubble, or all of
   await expect(dialog.getByRole('radio', { name: /^Only cameras not set up by Hubble/ })).toBeDisabled();
   await expect(confirm).toHaveText('Clear 3 cameras');
   await confirm.click();
-  await expect(f.locator('[data-hubble-toast]').last()).toContainText('All cameras cleared from Master RCP', { timeout: 15000 });
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('All cameras cleared from Master RCP', { timeout: 15000 });
   after = await fleet(request);
   expect(names(after[1]!)).toEqual([]);
   expect(names(after[0]!)).toEqual(['Wide']);
@@ -601,7 +603,7 @@ test('a controller’s address opens its own web page: the Base IP is the link, 
   const f = await open(page, request);
   const base = row(f, MASTER).locator('[data-device-column="base"] button');
   await expect(base).toHaveText('10.192.1.20');
-  await expect(base).toHaveAttribute('title', 'Open 10.192.1.20 in Safari');
+  await expect(base).toHaveAttribute('data-hubble-tip', 'Open 10.192.1.20 in Safari');
   await base.click();
   await expect.poll(() => openedPages(request)).toEqual(['10.192.1.20']);
   // The click also picks the row, as any click in it does.
@@ -616,7 +618,7 @@ test('a controller’s address opens its own web page: the Base IP is the link, 
   // The cell in use shows it even once the pointer has gone.
   await page.mouse.move(0, 0);
   await expect(opener).toBeVisible();
-  await expect(opener).toHaveAttribute('title', 'Open 10.20.101.200 in Safari');
+  await expect(opener).toHaveAttribute('data-hubble-tip', 'Open 10.20.101.200 in Safari');
   await opener.click();
   await expect.poll(() => openedPages(request)).toEqual(['10.192.1.20', '10.20.101.200']);
   // Opening it leaves the keyboard on that cell, and Tab never stops on the button.
@@ -644,7 +646,7 @@ test('an address that is typed but not sent yet opens the one the device still h
 
   await request.post('/__simulate', { data: { openPageError: 'The browser could not be opened' } });
   await row(f, MASTER).locator('[data-device-column="base"] button').click();
-  await expect(f.locator('[data-hubble-toast]').last()).toHaveText('The browser could not be opened');
+  await expect(f.locator('[data-hubble-toast-title]').filter({ hasText: 'The browser could not be opened' }).last()).toHaveText('The browser could not be opened');
   expect(await openedPages(request)).toEqual(['10.20.101.200']);
   // The sheet is as it was: the typed address still waits, and the link is still there.
   await expect(cell(f, RIO, 'lan1')).toHaveValue('10.20.101.250/16');

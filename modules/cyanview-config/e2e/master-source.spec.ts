@@ -187,6 +187,6 @@ test('a camera already on a controller can’t follow a master that isn’t name
   await showSetup(f);
   const wide = named(setup(f), 'Wide');
   await choose(f, wide, 'source', 'Master RCP · not set');
-  await expect(f.locator('[data-hubble-toast]').last()).toContainText('Pick a Master RCP first');
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('Pick a Master RCP first');
   await expect(cell(wide, 'source')).toHaveText('Stage RIO');
 });

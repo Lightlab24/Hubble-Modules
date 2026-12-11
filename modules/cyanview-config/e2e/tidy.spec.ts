@@ -49,7 +49,7 @@ test('the camera count adds rows at the end and takes them off the end, and noth
   await expect(setup(f).locator('tbody tr.hc-remove-staged input[data-field="name"]')).toHaveValue('Jib');
   await expect(count(f).locator('input')).toHaveValue('1');
   // Pending sends says so in its button and stays shut.
-  await expect(pendingButton(f)).toHaveText(/^1\s*Not sent$/);
+  await expect(pendingButton(f)).toHaveAttribute('data-hubble-count', '1');
   await expect(quickSend(f)).toHaveText('Send all');
   await expect(quickSend(f)).toHaveAttribute('aria-label', 'Send 1 change');
   await expect(f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])')).toBeHidden();
@@ -57,7 +57,7 @@ test('the camera count adds rows at the end and takes them off the end, and noth
   await more(f).click();
   await expect(setup(f).locator('tbody tr.hc-remove-staged')).toHaveCount(0);
   await expect(setupRows(f)).toHaveCount(2);
-  await expect(pendingButton(f)).toHaveText(/^0\s*Not sent$/);
+  await expect(pendingButton(f)).toHaveAttribute('data-hubble-count', '0');
   // Send all stays in its place, greyed out, when nothing waits.
   await expect(quickSend(f)).toBeDisabled();
   // A camera cleared with its own eye stays cleared; raising the count makes a new row instead, numbered on
@@ -88,7 +88,7 @@ test('the camera count on a controller adds rows there, and Clear all cameras as
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('radio', { name: /^All cameras, yours too/ })).toBeChecked();
   await expect(dialog.locator('.hc-device-clear-list')).toContainText('Cameras 7 and 8 · yours');
-  await expect(dialog.locator('[data-clear-device-confirm]')).toHaveText('Clear 2 cameras');
+  await expect(dialog.locator('[data-hubble-dialog-actions] button').last()).toHaveText('Clear 2 cameras');
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   // The REMI panel opens from its own button now that there's no Add camera menu.
@@ -166,7 +166,7 @@ test('⌘+ and ⌘− change the text size on every sheet, ⌘0 puts it back, an
   await page.keyboard.press('Meta+Equal');
   const size = (id: string) => f.locator('table[data-camera-device="' + id + '"]').evaluate(table => (table as HTMLElement).style.getPropertyValue('--hc-camera-text-size'));
   await expect.poll(() => size('__camera-setup__')).toBe('15px');
-  await expect(f.locator('[data-hubble-toast]').last()).toContainText('Text size 15');
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('Text size 15');
   await f.locator('[data-tab="assignment"]').click();
   await expect.poll(() => size('__all-cameras__')).toBe('15px');
   await page.keyboard.press('Meta+Minus');

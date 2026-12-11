@@ -13,11 +13,11 @@ async function openWithCopy(page: Page, request: APIRequestContext) {
   await ui.locator('[data-tab="assignment"]').click().then(() => pickChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   const sheet = (id: string) => ui.locator('[data-controller="' + id + '"]');
   const master = sheet('CY-RCP-1-20');
-  if (!await master.locator('[data-camera-count]').locator('xpath=..').isVisible()) await master.locator('[data-action="toggle-controller"]').click();
+  if (!await master.locator('[data-control="camera-count"]').locator('xpath=..').isVisible()) await master.locator('[data-action="toggle-controller"]').click();
   await master.locator('[data-action="open-remi-panel"]').click();
   await master.locator('[data-remi-panel]').getByRole('button', { name: 'Add', exact: true }).click();
   await master.locator('[data-action="send-controller"]').click();
-  await ui.locator('[data-remi-apply]').click();
+  await ui.getByRole('dialog', { name: 'Send camera changes' }).locator('[data-hubble-dialog-actions] button').last().click();
   await expect(master.locator('[data-remi-model]')).toHaveText('Venice-IP');
   for (const id of ['CY-RIO-1-10', 'CY-RCP-1-20']) if (!await sheet(id).locator('td[data-column="cameraEnabled"]').first().isVisible()) await sheet(id).locator('[data-action="toggle-controller"]').click();
   const cell = (id: string) => sheet(id).locator('td[data-column="cameraEnabled"]').first();

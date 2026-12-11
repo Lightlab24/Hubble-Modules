@@ -98,7 +98,7 @@ test('Enable all and Single switch show at once through held saves, take further
   expect(await ticks()).toEqual([false,false,true,false]);await expect(single).toBeChecked();
   expect((await(await request.get('/__inspect')).json()).records.some(([id]:[string])=>id==='sample-camera-control')).toBe(false);
   await request.post('/__simulate',{data:{failControlWrite:true,releaseControlWrites:true}});
-  await expect(ui.locator('[data-hubble-toast]').last()).toContainText(/Simulated storage failure|Selection cancelled/);
+  await expect(ui.locator('[data-hubble-toasts]')).toContainText(/Simulated storage failure|Selection cancelled/);
   await expect.poll(ticks).toEqual([false,false,false,false]);
   await expect(single).not.toBeChecked();await expect(all).toHaveText('Enable all');await expect(count).toHaveText('0 enabled');
   await expect(name).toHaveValue('Unrelated camera edit');
@@ -203,7 +203,7 @@ test('after a worker restart every RCP and RIO answers by itself, and nothing re
   await page.screenshot({path:'artifacts/cyanview-0.1.30-control-status.png'});
   // Have the page save what it shows, so old status is there to come back.
   await ui.getByRole('button',{name:'Refresh all',exact:true}).click();
-  await expect(ui.locator('[data-hubble-toast]').last()).toHaveText('Settings refreshed');
+  await expect(ui.locator('[data-hubble-toast-title]').filter({ hasText: 'Settings refreshed' }).last()).toHaveText('Settings refreshed');
   await expect.poll(async()=>(await stored(request,'plan'))?.devices?.map((device:{online:unknown})=>device.online)).toEqual([true,true,true]);
   // A real host reloads the page when it restarts a worker. These brokers accept the connection and don't answer yet.
   await request.post('/__simulate',{data:{mqttControls:{silent:true}}});
@@ -250,12 +250,12 @@ test('a camera deleted and added back on the controller appears with no Refresh 
 
 test('Refresh all picks up outside changes in a one-off read, and leaves RCP and RIO status to MQTT', async ({page,request})=>{
   const {ui,rio,row,control,status}=await openFleet(page,request);
-  const toast=ui.locator('[data-hubble-toast]').last(),refresh=ui.getByRole('button',{name:'Refresh all',exact:true});
+  const toast=ui.locator('[data-hubble-toast-title]'),refresh=ui.getByRole('button',{name:'Refresh all',exact:true});
   const simulate=(data:object)=>request.post('/__simulate',{data});
   await expect(control).toHaveText('Online');
   await simulate({cameraName:'Changed outside'});
   await refresh.click();await expect(refresh).toBeEnabled();
-  await expect(toast).toHaveText('Settings refreshed');
+  await expect(toast.filter({ hasText: 'Settings refreshed' }).last()).toHaveText('Settings refreshed');
   await expect(row.locator('[data-field="name"]')).toHaveValue('Changed outside');
   await expect.poll(async()=>(await inspect(request)).openSockets,'Nothing stays open').toEqual([0,0,0]);
   // With the broker gone, a successful read can't make the controller look ready for commands.
@@ -270,7 +270,7 @@ test('Refresh all names a controller it could not read, without changing its MQT
   await expect(control).toHaveText('Online');
   await request.post('/__simulate',{data:{closeController:true}});
   await ui.getByRole('button',{name:'Refresh all',exact:true}).click();
-  await expect(ui.locator('[data-hubble-toast]').last()).toHaveText('Could not read Stage RIO');
+  await expect(ui.locator('[data-hubble-toast-title]').filter({ hasText: 'Could not read Stage RIO' }).last()).toHaveText('Could not read Stage RIO');
   await expect(mark(rio)).toHaveText('Online');await expect(control).toHaveText('Online');
 });
 
@@ -359,7 +359,7 @@ test('a one-off read during a REMI send says nothing about live status', async (
   // With state held back, nothing can correct a wrong mark.
   await request.post('/__simulate',{data:{pauseState:true}});
   await rcp.locator('[data-action="send-controller"]').click();
-  await ui.locator('[data-remi-apply]').click();
+  await ui.getByRole('dialog', { name: 'Send camera changes' }).locator('[data-hubble-dialog-actions] button').last().click();
   await expect(rcp.locator('[data-remi-model]')).toHaveText('Venice-IP');
   await expect(mark(rcp)).toHaveText('Offline');
 });

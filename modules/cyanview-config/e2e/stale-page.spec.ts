@@ -8,7 +8,8 @@ const frame = (page: Page) => page.frameLocator('iframe');
 const rpc = async (request: APIRequestContext, commandId: string, value: unknown = null) => (await (await request.post('/__rpc', { data: { commandId, value } })).json());
 const inspect = async (request: APIRequestContext) => (await request.get('/__inspect')).json();
 const saved = async (request: APIRequestContext) => (await rpc(request, 'read-plan')).result.plan;
-const toast = (f: FrameLocator) => f.locator('[data-hubble-toast]').last();
+// Hubble's toasts stack, a failure card above the pill, so a message is found by its words.
+const toast = (f: FrameLocator) => f.locator('[data-hubble-toast-title]');
 
 async function anotherEditorSaves(request: APIRequestContext, change: (plan: any) => void) {
   const current = (await rpc(request, 'read-plan')).result;
@@ -36,7 +37,7 @@ test('a page opened before another editor saved still saves its edits, with no c
   await name.locator('input').press('Enter');
   await expect.poll(async () => (await saved(request)).cameras.find((camera: { id: string }) => camera.id === 'cam2')?.name).toBe('Shot 2');
   await expect(f.locator('[data-role="saved-label"]')).not.toContainText('not saved');
-  await expect(toast(f)).not.toContainText('another editor');
+  await expect(f.locator('[data-hubble-toast]').filter({ hasText: 'another editor' })).toHaveCount(0);
   // Enter moves to the next row and the sheet keeps the keyboard.
   expect(await f.locator('body').evaluate(() => !!document.activeElement?.closest('[data-controller="rcp1"]'))).toBe(true);
 
@@ -46,7 +47,7 @@ test('a page opened before another editor saved still saves its edits, with no c
   await next.locator('input').fill('Shot 3');
   await next.locator('input').press('Enter');
   await expect.poll(async () => (await saved(request)).cameras.find((camera: { id: string }) => camera.id === 'cam3')?.name).toBe('Shot 3');
-  await expect(toast(f)).not.toContainText('another editor');
+  await expect(f.locator('[data-hubble-toast]').filter({ hasText: 'another editor' })).toHaveCount(0);
 });
 
 test('a device added after another editor saved is saved, and a send to it reaches it', async ({ page, request }) => {
@@ -68,7 +69,7 @@ test('a device added after another editor saved is saved, and a send to it reach
   await sheet.locator('[data-device-add]').press('Enter');
   await expect(row(LEAF)).toBeVisible();
   await expect.poll(async () => (await saved(request)).devices.map((device: { id: string }) => device.id)).toContain(LEAF);
-  await expect(toast(f)).not.toContainText('another editor');
+  await expect(f.locator('[data-hubble-toast]').filter({ hasText: 'another editor' })).toHaveCount(0);
 
   // The send reads the saved plan, so it finds the device the page added.
   await sheet.locator('[data-action="toggle-device-group"][data-group="lan"], th[data-device-group-header="lan"] button:is([aria-label^="Expand "], [aria-label^="Collapse "])').click();

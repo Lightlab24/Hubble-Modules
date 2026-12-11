@@ -125,7 +125,7 @@ test('Undo in one copy of the page leaves a name another copy changed since, and
   // Undo here would put back what this copy replaced, over the other copy's name: it leaves it.
   await pick(one, LEAF, 'serial').click();
   await page.keyboard.press(UNDO);
-  await expect(one.locator('[data-hubble-toast]').last()).toContainText('Name was changed since, so Undo left it as it is');
+  await expect(one.locator('[data-hubble-toasts]')).toContainText('Name was changed since, so Undo left it as it is');
   await expect(box(one, MASTER, 'name')).toHaveValue('Truck B');
   expect(await planNames(request)).toContain('Truck B');
   await second.close();

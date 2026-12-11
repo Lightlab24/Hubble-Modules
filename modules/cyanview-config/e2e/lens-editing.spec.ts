@@ -92,7 +92,7 @@ test('an axis waits until it is whole, then Delete and Send take it back off the
   await send.click();
   await expect(cell(row, 'sync')).toHaveText('Verified');
   expect(await lensParams(request)).toEqual(['']);
-  await expect(group.locator('[data-action="send-controller"] span')).toHaveText('0');
+  await expect(group.locator('[data-action="send-controller"]')).toHaveAttribute('data-hubble-count', '0');
 });
 
 test('deleting one motor setting clears it from the controller too', async ({ page, request }) => {
@@ -206,7 +206,7 @@ test('deleting Lens connection goes to None and Send reports when the controller
   // No captured controller has shown a disconnect choice, so this simulator offers none and nothing is guessed.
   await send.click();
   await expect(cell(row, 'sync')).toHaveText('Error');
-  await expect(f.locator('[data-hubble-toast]').last()).toContainText('disconnect');
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('disconnect');
   expect(await port()).not.toBeNull();
   await expect(field(row, 'lensPort')).toHaveText('None');
 });
@@ -369,7 +369,7 @@ test('a lens picked but not sent yet lists its connections, and one Send sets bo
   expect(Date.now() - started).toBeLessThan(500);
   await expect(dialog.getByText('Loading choices…')).toHaveCount(0);
   await page.unroute('**/__rpc');
-  await expect(f.locator('[data-hubble-toast]').last()).not.toContainText('different configuration');
+  await expect(f.locator('[data-hubble-toast]').filter({ hasText: 'different configuration' })).toHaveCount(0);
   await dialog.getByRole('option', { name: 'Port 1', exact: true }).click();
   await expect(cell(row, 'connection')).toContainText('Port 1');
   await group.locator('[data-action="send-controller"]').click();

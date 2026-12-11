@@ -22,7 +22,7 @@ test('adding and renaming a RIO camera updates a chain in Camera Configuration',
   };
   const open = async (id:string) => {
     const group = sheet(id);
-    if (!await group.locator('[data-camera-count]').locator('xpath=..').isVisible()) await group.locator('[data-action="toggle-controller"]').click();
+    if (!await group.locator('[data-control="camera-count"]').locator('xpath=..').isVisible()) await group.locator('[data-action="toggle-controller"]').click();
     await group.locator('[data-action="open-remi-panel"]').click();
     return group.locator('[data-remi-panel]');
   };
@@ -33,7 +33,7 @@ test('adding and renaming a RIO camera updates a chain in Camera Configuration',
   await expect(master.getByText('Not sent · add',{exact:true})).toBeVisible();
   await sheet('CY-RCP-1-20').locator('[data-action="send-controller"]').click();
   await expect(ui.getByRole('dialog')).toContainText('Import 1 · Wide · Stage RIO');
-  await ui.locator('[data-remi-apply]').click();
+  await ui.getByRole('dialog', { name: 'Send camera changes' }).locator('[data-hubble-dialog-actions] button').last().click();
   await expectImported('CY-RCP-1-20','Stage RIO');
   const controlFlag=sheet('CY-RCP-1-20').locator('[data-field="controlEnabled"] [role="checkbox"]');
   await expect(controlFlag).toBeEnabled();

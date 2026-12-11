@@ -132,7 +132,7 @@ test('Undo takes back names not sent yet, so nothing is left in Pending sends', 
   expect(await savedNames(request)).toEqual(['V2 1', 'V2 2', 'V2 3']);
   await done(f).getByRole('button', { name: 'Undo' }).click();
   await expect(done(f)).toHaveCount(0);
-  await expect(f.locator('[data-hubble-toast]').last()).toHaveText('3 cameras back to their old names');
+  await expect(f.locator('[data-hubble-toast-title]').filter({ hasText: '3 cameras back to their old names' }).last()).toHaveText('3 cameras back to their old names');
   await settled(request);
   expect(await savedNames(request)).toEqual(['Venice-IP 2', 'Venice-IP 3', 'Wide']);
   await f.locator('[data-tab="setup"]').click();
@@ -148,7 +148,7 @@ test('in Auto send the names go to the controller at once, a REMI copy follows i
   await pickChoice(f, 'Send mode', 'Auto send');
   await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   const masterSheet = f.locator('[data-controller="' + MASTER + '"]');
-  if (!await masterSheet.locator('[data-camera-count]').locator('xpath=..').isVisible()) await masterSheet.locator('[data-action="toggle-controller"]').click();
+  if (!await masterSheet.locator('[data-control="camera-count"]').locator('xpath=..').isVisible()) await masterSheet.locator('[data-action="toggle-controller"]').click();
   await masterSheet.locator('[data-action="open-remi-panel"]').click();
   const remi = masterSheet.locator('[data-remi-panel]');
   await expect(remi.locator('[data-remi-source]')).toHaveValue(RIO);

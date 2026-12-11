@@ -33,7 +33,7 @@ async function open(page: Page, request: APIRequestContext) {
 test('a WAN inside 10.192 is never taken for the base address, and is marked', async ({ page, request }) => {
   const f = await open(page, request);
   await expect(column(f, MASTER, 'base')).toHaveText('10.192.1.20');
-  await expect(column(f, MASTER, 'wan').locator('.hc-setup-inside')).toHaveAttribute('title', /inside 10\.192/);
+  await expect(column(f, MASTER, 'wan').locator('.hc-setup-inside')).toHaveAttribute('data-hubble-tip', /inside 10\.192/);
   // The first LAN address the controller lists, whichever it is, and never the WAN or the base.
   await expect(column(f, MASTER, 'lan1').locator('input')).toHaveValue(/^(10\.20\.101\.(201|240)\/16|192\.168\.10\.40\/24)$/);
   await expect(column(f, MASTER, 'connected')).toHaveText('Base');
@@ -50,7 +50,7 @@ test('Setup mode starts off, clears RCPs already here from a review, and is neve
   await expect(band(f)).toContainText('Your own cameras stay in Camera Configuration.');
 
   await f.locator('[data-action="review-setup-clear"]').click();
-  const dialog = f.locator('.hc-setup-review');
+  const dialog = f.locator('[role="dialog"]:has(.hc-setup-review)');
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('[data-setup-review]')).toHaveCount(4);
   const master = dialog.locator('.hc-setup-review-item').filter({ hasText: 'Master RCP' });
@@ -60,10 +60,10 @@ test('Setup mode starts off, clears RCPs already here from a review, and is neve
   // Jib is the project's own camera, so it comes off Master RCP and waits to be sent again.
   await expect(master).toContainText('Cameras: deletes your Camera 7. Your Camera 7 stays in Camera Configuration and waits under Not sent.');
   await expect(dialog).toContainText('RIOs aren’t cleared, so Stage RIO isn’t listed.');
-  await expect(dialog.locator('[data-action="confirm-setup-clear"]')).toHaveText('Clear 4 RCPs');
+  await expect(dialog.locator('[data-hubble-dialog-actions] button').last()).toHaveText('Clear 4 RCPs');
   for (const id of [DOWNSTREAM, TRUCK, CART]) await dialog.locator('[data-setup-review="' + id + '"]').uncheck();
-  await expect(dialog.locator('[data-action="confirm-setup-clear"]')).toHaveText('Clear 1 RCP');
-  await dialog.locator('[data-action="confirm-setup-clear"]').click();
+  await expect(dialog.locator('[data-hubble-dialog-actions] button').last()).toHaveText('Clear 1 RCP');
+  await dialog.locator('[data-hubble-dialog-actions] button').last().click();
 
   await expect(column(f, MASTER, 'sync')).toHaveText('Cleared', { timeout: 15000 });
   const [rio, rcp, downstream] = await fleet(request);
@@ -77,7 +77,7 @@ test('Setup mode starts off, clears RCPs already here from a review, and is neve
   await expect(column(f, MASTER, 'wan')).toHaveText('Static');
   // Jib (camera 7) waits on Master RCP to be sent again, so the Cameras column still names it (0.5.3 + 0.5.4).
   await expect(column(f, MASTER, 'cameras').locator('[data-camera-pick]')).toHaveText('7 · Jib');
-  await expect(f.locator('[data-hubble-toast]').last()).toContainText('Master RCP cleared for setup · 1 camera deleted · Camera 7 waits under Not sent');
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('Master RCP cleared for setup · 1 camera deleted · Camera 7 waits under Not sent');
   const jib = (await (await request.post('/__rpc', { data: { commandId: 'read-plan', value: null } })).json()).result.plan.cameras.find((camera: { name: string }) => camera.name === 'Jib');
   expect(jib).toMatchObject({ device: MASTER, number: '7', isNew: true, pending: true });
   expect(jib.elementKey ?? null).toBeNull();
@@ -144,7 +144,7 @@ test('an RCP whose base address doesn’t answer is not cleared, and says why', 
   await add.fill('10.20.101.204');
   await add.press('Enter');
   await expect(column(f, CART, 'sync')).toHaveText('Not cleared', { timeout: 15000 });
-  await expect(column(f, CART, 'sync').locator('span')).toHaveAttribute('title', /didn’t answer on its base address 10\.192\.1\.50/);
+  await expect(column(f, CART, 'sync').locator('span')).toHaveAttribute('data-hubble-tip', /didn’t answer on its base address 10\.192\.1\.50/);
   expect(addresses((await fleet(request))[4]!)).toContain('10.20.101.204');
 });
 
@@ -183,17 +183,17 @@ test('a Gateway already here is cleared from the review, and your cameras on it 
 
   await setPrepMode(f, true);
   await f.locator('[data-action="review-setup-clear"]').click();
-  const dialog = f.locator('.hc-setup-review');
+  const dialog = f.locator('[role="dialog"]:has(.hc-setup-review)');
   await expect(dialog.locator('h3')).toHaveText('Clear the RCPs and Gateways already here?');
   const gateway = dialog.locator('.hc-setup-review-item').filter({ hasText: 'Gateway 1' });
   await expect(gateway).toContainText('LAN: deletes 10.20.101.200/16');
   await expect(gateway).toContainText('Cameras: deletes 1 not set up by Hubble and your Camera 1. Your Cameras 1 and 5 stay in Camera Configuration and wait under Not sent.');
   for (const id of [MASTER, DOWNSTREAM]) await dialog.locator('[data-setup-review="' + id + '"]').uncheck();
-  await expect(dialog.locator('[data-action="confirm-setup-clear"]')).toHaveText('Clear 1 Gateway');
-  await dialog.locator('[data-action="confirm-setup-clear"]').click();
+  await expect(dialog.locator('[data-hubble-dialog-actions] button').last()).toHaveText('Clear 1 Gateway');
+  await dialog.locator('[data-hubble-dialog-actions] button').last().click();
 
   await expect(column(f, GATEWAY, 'sync')).toHaveText('Cleared', { timeout: 15000 });
-  await expect(f.locator('[data-hubble-toast]').last()).toContainText('Gateway 1 cleared for setup · 2 cameras deleted · Cameras 1 and 5 wait under Not sent');
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('Gateway 1 cleared for setup · 2 cameras deleted · Cameras 1 and 5 wait under Not sent');
   const box = (await fleet(request))[0]!;
   expect(Object.keys(box.config.Camera)).toEqual([]);
   expect(addresses(box).filter(Boolean)).toEqual(['10.192.1.10']);

@@ -448,7 +448,7 @@ test('Refresh all clears everything waiting to be sent and shows what the contro
 
   await f.locator('[data-action="refresh-all"]').click();
   await settle(f);
-  await expect(f.locator('[data-hubble-toast]').last()).toContainText('cleared');
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('cleared');
   await expect(named(setup(f), 'Jib')).not.toHaveClass(/hc-remove-staged/);
   await expect(named(setup(f), 'Wide')).toHaveCount(1);
   await expect(cell(named(setup(f), 'Wide'), 'name')).not.toHaveClass(/hc-changed/);
@@ -495,7 +495,7 @@ test('an unfinished REMI refresh is listed in Pending sends and can be dismissed
   await expect(job).toContainText('Wide two');
   await job.getByRole('button', { name: /Dismiss/ }).click();
   await expect(job).toHaveCount(0);
-  await expect(f.locator('[data-hubble-toast]').last()).toContainText('dismissed');
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('dismissed');
   expect((await rpc('remi-send', { operation: 'jobs' })).jobs).toEqual([]);
 });
 
@@ -960,7 +960,7 @@ test('a copy left on an RCP by a RIO that went off comes off from Pending sends'
   await settle(f);
   await expect(copy).toHaveCount(0);
   expect(names((await fleet(request))[1]!)).toEqual([]);
-  await expect(f.locator('[data-hubble-toast]').last()).not.toContainText('Refresh');
+  await expect(f.locator('[data-hubble-toast]').filter({ hasText: 'Refresh' })).toHaveCount(0);
 });
 
 test('a camera moves to another controller while its RIO is off, and deleting it from the RIO waits for the RIO', async ({ page, request }) => {
