@@ -44,12 +44,30 @@
     }).join('');
     if (select.dataset.options !== options) { select.innerHTML = options; select.dataset.options = options; }
     select.disabled = running || !!capture.busy;
-    const set = (role, on) => { const button = captureSection.querySelector('[data-action="' + role + '"]'); if (button) button.disabled = !on || !!capture.busy; };
-    set('capture-start', usable && !running && !ready);
-    set('capture-stop', usable && phase === 'running');
-    set('capture-download', usable && ready);
-    set('capture-reveal', !!capture.saved);
-    set('capture-delete', usable && ready);
+    // The button whose command is running says so and keeps its look; the others stay as they were, and one command
+    // runs at a time (captureCommand). One that is off says why.
+    const verbs = { start: 'Starting…', stop: 'Stopping…', download: 'Downloading…', delete: 'Deleting…' };
+    const set = (role, on, why) => {
+      const button = captureSection.querySelector('[data-action="' + role + '"]');
+      if (!button) return;
+      const working = !!capture.busy && role === 'capture-' + capture.busy && !!verbs[capture.busy];
+      setButtonBusy(button, working ? verbs[capture.busy] : '');
+      const off = !working && !on;
+      if (button.disabled !== off) button.disabled = off;
+      if (off && why) { if (button.title !== why) button.title = why; } else if (button.hasAttribute('title')) button.removeAttribute('title');
+    };
+    // Why this unit can't record, in the words its row uses: Offline, Not checked yet, Needs firmware 26.11.1rc4 or later.
+    const noUnit = !d ? 'Choose a unit first' : !usable ? name + ': ' + captureUnitText(d).toLowerCase() : '';
+    // What to record, Stop at and where to write are Hubble's controls. Their slots say why they are off.
+    const lockedWhy = noUnit || (running ? 'A capture is running on ' + name : ready ? 'Download or delete the capture on ' + name + ' first' : '');
+    for (const slot of captureSection.querySelectorAll('[data-slot="capture-what"], [data-slot="capture-size"], [data-slot="capture-where"]')) {
+      if (lockedWhy) { if (slot.title !== lockedWhy) slot.title = lockedWhy; } else if (slot.hasAttribute('title')) slot.removeAttribute('title');
+    }
+    set('capture-start', usable && !running && !ready, noUnit || (running ? 'A capture is already running on ' + name : 'Download or delete the capture on ' + name + ' first'));
+    set('capture-stop', usable && phase === 'running', noUnit || 'No capture is running');
+    set('capture-download', usable && ready, noUnit || (running ? 'Stop the capture first' : 'Nothing to download yet'));
+    set('capture-reveal', !!capture.saved, 'Nothing has been downloaded yet');
+    set('capture-delete', usable && ready, noUnit || (running ? 'Stop the capture first' : 'There is no capture to delete'));
     const body = captureSection.querySelector('[data-role="capture-units"]');
     const units = captureUnitsMarkup();
     if (body.dataset.markup !== units) { body.innerHTML = units; body.dataset.markup = units; }
@@ -105,7 +123,7 @@
   }
   async function captureStart() {
     const d = captureDevice(capture.unit);
-    if (!d) return;
+    if (!d || capture.busy) return;
     const minutes = String(captureSection.querySelector('[data-role="capture-minutes"]').value).trim(), target = String(captureSection.querySelector('[data-role="capture-target"]').value).trim();
     const filter = capture.filter === 'easy' ? { mode: 'easy', ...(() => { const [ip, port] = target.split(':'); return { ip, ...(port ? { port: Number(port) } : {}) }; })() } : capture.filter === 'advanced' ? { mode: 'advanced', expr: target } : { mode: 'all' };
     const ok = await askFirst({ title: 'Start a capture on ' + d.name + '?', message: d.name + ' (' + (d.base || d.address) + ') records its network traffic and logs until the capture reaches ' + capture.maxMb + ' MB' + (minutes ? ' or ' + minutes + ' minutes' : '') + ' or you press Stop capture. The panel keeps working while it records, but only run a capture on a unit that isn’t on air.', confirmLabel: 'Start capture' });
@@ -117,7 +135,7 @@
   }
   async function captureDelete() {
     const d = captureDevice(capture.unit);
-    if (!d) return;
+    if (!d || capture.busy) return;
     const ok = await askFirst({ title: 'Delete the capture on ' + d.name + '?', message: capture.saved ? 'It is saved on this Mac, in Downloads › Cyanview captures.' : 'It hasn’t been downloaded, so it will be gone.', confirmLabel: 'Delete capture', danger: true });
     if (ok) await captureCommand('delete', () => moduleBridge.captureDiscard(d.id), 'Deleted the capture on ' + d.name);
   }

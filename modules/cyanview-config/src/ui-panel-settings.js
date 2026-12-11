@@ -350,9 +350,8 @@
       mountPanelSliders();
       if (focused?.host.isConnected) focused.host.querySelector('[role="slider"]')?.focus({ preventScroll: true });
     }
-    $('panel-rcp-count').textContent = String(rcps.length);
-    const tabCount = root.querySelector('[data-role="panel-tab-count"]');
-    if (tabCount) tabCount.textContent = String(rcps.length);
+    setText($('panel-rcp-count'), String(rcps.length));
+    setText(root.querySelector('[data-role="panel-tab-count"]'), String(rcps.length));
     panelSection.querySelector('[data-role="panel-empty"]').hidden = rcps.length > 0;
     syncPanelCopyButton();
     paintPresetButton();
@@ -369,7 +368,10 @@
   }
   function syncPanelCopyButton() {
     const button = panelSection?.querySelector('[data-action="panel-copy"]');
-    if (button) button.disabled = !panelCopySource || panelRcps().length < 2 || !panelTopicsOf(panelCopySource.id);
+    if (!button) return;
+    const why = panelRcps().length < 2 ? 'Copying needs a second RCP' : !panelCopySource ? 'Select settings on one RCP to copy' : !panelTopicsOf(panelCopySource.id) ? 'This RCP hasn’t reported its settings yet' : '';
+    if (button.disabled !== !!why) button.disabled = !!why;
+    if (why) { if (button.title !== why) button.title = why; } else if (button.hasAttribute('title')) button.removeAttribute('title');
   }
   function openPanelCopy(source = panelSelectionSource() ?? panelCopySource) {
     if (!source || !panelTopicsOf(source.id)) return;
@@ -395,7 +397,7 @@
         '<div class="cv-copy-list">' + plans.map(({ d, plan }) => '<div class="cv-copy-target"><div class="cv-copy-head"><strong>' + esc(d.name) + '</strong> <span>' + esc(panelLive[d.id]?.version ?? '') + '</span><span class="cv-copy-sum"><b>' + plan.changes.length + (plan.changes.length === 1 ? ' change' : ' changes') + '</b> · ' + plan.refused.length + ' can’t be copied · ' + plan.same + ' already match</span></div>' +
           (d.online === false ? '<div class="cv-copy-note">Offline: its changes wait under Not sent until it is back</div>' : '') +
           plan.changes.map(change => line(change.id, change, false)).join('') + plan.refused.map(change => line(change.id, change, true)).join('') + '</div>').join('') + '</div>' +
-        '<div class="cv-dialog-actions"><span class="cv-note">' + changes + (changes === 1 ? ' change' : ' changes') + ' to ' + wanted.targets.size + (wanted.targets.size === 1 ? ' RCP' : ' RCPs') + (refused ? ' · ' + refused + ' can’t be copied' : '') + '</span><button type="button" class="cv-dialog-cancel">Cancel</button><button type="button" class="cv-dialog-accept"' + (changes ? '' : ' disabled') + '>Copy settings</button></div></section>';
+        '<div class="cv-dialog-actions"><span class="cv-note">' + changes + (changes === 1 ? ' change' : ' changes') + ' to ' + wanted.targets.size + (wanted.targets.size === 1 ? ' RCP' : ' RCPs') + (refused ? ' · ' + refused + ' can’t be copied' : '') + '</span><button type="button" class="cv-dialog-cancel" data-hubble-button="quiet">Cancel</button><button type="button" class="cv-dialog-accept" data-hubble-button="main"' + (changes ? '' : ' disabled') + '>Copy settings</button></div></section>';
     };
     layer.addEventListener('change', event => {
       const box = event.target;
@@ -613,8 +615,7 @@
     const result = applyLiveStateBeforePanel(values);
     const panels = values?.cameraControl?.panelSettings;
     if (panels && !moduleBridge?.preview) { panelLive = panels; settlePanelDrafts(); redrawPanelSettings(); schedulePendingSends(); }
-    const count = root.querySelector('[data-role="panel-tab-count"]');
-    if (count) count.textContent = String(panelRcps().length);
+    setText(root.querySelector('[data-role="panel-tab-count"]'), String(panelRcps().length));
     return result;
   };
   // Each RCP's Status row follows the page's own connection marks as the worker reports them.

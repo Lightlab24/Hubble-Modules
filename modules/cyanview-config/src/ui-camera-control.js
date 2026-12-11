@@ -69,7 +69,8 @@
     root.querySelectorAll('input[data-control-single]').forEach(input=>{input.checked=singleSwitch[input.dataset.controlSingle]===true;});
     root.querySelectorAll('button[data-action="control-enable-all"]').forEach(button=>{
       const id=button.dataset.id,label=cameraControlAllLabel(id,enabled);
-      button.textContent=label;button.setAttribute('aria-label',label+' cameras on '+(device(id)?.name||'controller'));button.disabled=!cameraControlRows(id).length;
+      const name=label+' cameras on '+(device(id)?.name||'controller'),none=!cameraControlRows(id).length;
+      setText(button,label);if(button.getAttribute('aria-label')!==name)button.setAttribute('aria-label',name);if(button.disabled!==none)button.disabled=none;
     });
     root.querySelectorAll('[data-control-count]').forEach(count=>{
       const markup=cameraControlCountMarkup(count.dataset.controlCount,enabled);

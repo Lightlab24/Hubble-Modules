@@ -922,28 +922,28 @@
     for (const toggle of root.querySelectorAll('.hc-toolbar [data-action="toggle-pending-sends"]')) { toggle.dataset.pending = String(total > 0); toggle.setAttribute('aria-expanded', String(pendingSendsOpen)); toggle.dataset.state = pendingSendsOpen ? 'open' : 'closed'; }
     const cameraRows = assignmentRows();
     const foot = total + ' not sent · ' + cameraRows.filter(camera => camera.online === false).length + ' cameras offline' + uncheckedCount(cameraRows, ' · ');
-    $('assignment-foot').textContent = foot;
-    $('setup-foot').textContent = foot;
+    setText($('assignment-foot'), foot);
+    setText($('setup-foot'), foot);
     if (total && !cameras.some(camera => camera.jobs > 0) && !lans.some(lan => lan.jobs > 0)) {
       const everything = total;
-      $('pending-summary').textContent = everything + (everything === 1 ? ' change not sent' : ' changes not sent');
+      setText($('pending-summary'), everything + (everything === 1 ? ' change not sent' : ' changes not sent'));
       $('pending-summary').classList.add('hc-changes-label');
     }
     for (const quick of root.querySelectorAll('[data-action="send-all-pending-quick"]')) {
       quick.hidden = false;
       quick.disabled = !readyCount;
-      quick.querySelector('[data-pending-quick-label]').textContent = 'Send all';
+      setText(quick.querySelector('[data-pending-quick-label]'), 'Send all');
       quick.setAttribute('aria-label', 'Send ' + readyCount + (readyCount === 1 ? ' change' : ' changes'));
     }
     placePendingSends();
     pendingAside.hidden = !pendingSendsOpen || !['devices', 'setup', 'cameras', 'assignment', 'panel'].includes(tab);
     if (pendingAside.hidden) { paintedPending = null; return; }
-    pendingAside.querySelector('h3').textContent = total ? total + ' not sent' : 'Not sent';
+    setText(pendingAside.querySelector('h3'), total ? total + ' not sent' : 'Not sent');
     const markup = remiJobs.map(remiJobMarkup).join('') + networks.map(lanGroupMarkup).join('') + extras.map(item => item.kind.markup(item.group)).join('') + rows.map(pendingGroupMarkup).join('') + groups.map(remiGroupMarkup).join('');
     if (markup !== paintedPending) { $('pending-sends-list').innerHTML = markup; paintedPending = markup; }
-    $('pending-sends-summary').textContent = !total ? (sendsRunning ? 'Sending…' : 'Nothing is waiting to send.') : total + (groups.length + networks.length + remiJobs.length + extras.length ? (total === 1 ? ' item. ' : ' items. ') : total === 1 ? ' change on ' : ' changes on ') + (groups.length + networks.length + remiJobs.length ? '' : rows.length + (rows.length === 1 ? ' camera. ' : ' cameras. ')) + (ui.sendMode === 'Auto send' ? 'New edits send as you make them. Deletes, moves and Master RCP changes stay here until you press Send.' : 'Nothing goes to a controller until you press Send.');
+    setText($('pending-sends-summary'), !total ? (sendsRunning ? 'Sending…' : 'Nothing is waiting to send.') : total + (groups.length + networks.length + remiJobs.length + extras.length ? (total === 1 ? ' item. ' : ' items. ') : total === 1 ? ' change on ' : ' changes on ') + (groups.length + networks.length + remiJobs.length ? '' : rows.length + (rows.length === 1 ? ' camera. ' : ' cameras. ')) + (ui.sendMode === 'Auto send' ? 'New edits send as you make them. Deletes, moves and Master RCP changes stay here until you press Send.' : 'Nothing goes to a controller until you press Send.'));
     const all = action('send-all-pending');
-    all.textContent = readyCount ? 'Send all (' + readyCount + ')' : 'Send all';
+    setText(all, readyCount ? 'Send all (' + readyCount + ')' : 'Send all');
     all.disabled = !readyCount;
     action('cancel-all-pending').disabled = total === remiJobs.length || !groups.length && !networks.length && !extras.some(item => !item.kind.busy(item.group)) && rows.every(row => row.camera.jobs || row.camera.deleting);
   }
@@ -1194,12 +1194,12 @@
   syncSummary = function() {
     syncBeforeAssignment();
     const rows = assignmentRows(), matrix = matrixRows(), waiting = rows.length - matrix.length;
-    $('all-camera-count').textContent = matrix.length;
-    $('camera-count').textContent = rows.length;
-    $('assignment-summary').textContent = devices.length + ' controllers · ' + matrix.length + ' cameras';
-    $('setup-summary').textContent = rows.length + (rows.length === 1 ? ' camera' : ' cameras') + (waiting ? ' · ' + waiting + ' not assigned' : '');
-    $('assignment-note').textContent = ui.sendMode === 'Manual' ? 'Manual · click a circle to send a camera on to that RCP, then send it from Not sent.' : 'Auto send · circles send as you click them. Deletes, moves and Master RCP changes wait under Not sent.';
-    $('setup-note').textContent = 'Set up each camera, then choose its Source. ' + (ui.sendMode === 'Manual' ? 'Nothing goes to a controller until you press Send under Not sent.' : 'Settings send as you make them. Deletes and moves wait under Not sent.');
+    setText($('all-camera-count'), matrix.length);
+    setText($('camera-count'), rows.length);
+    setText($('assignment-summary'), devices.length + ' controllers · ' + matrix.length + ' cameras');
+    setText($('setup-summary'), rows.length + (rows.length === 1 ? ' camera' : ' cameras') + (waiting ? ' · ' + waiting + ' not assigned' : ''));
+    setText($('assignment-note'), ui.sendMode === 'Manual' ? 'Manual · click a circle to send a camera on to that RCP, then send it from Not sent.' : 'Auto send · circles send as you click them. Deletes, moves and Master RCP changes wait under Not sent.');
+    setText($('setup-note'), 'Set up each camera, then choose its Source. ' + (ui.sendMode === 'Manual' ? 'Nothing goes to a controller until you press Send under Not sent.' : 'Settings send as you make them. Deletes and moves wait under Not sent.'));
     for (const name of Object.values(virtualHosts)) {
       const group = $(name + '-group');
       if (group.querySelector('table[data-camera-device]')) syncCameraDeleteButton(group);
