@@ -726,6 +726,8 @@ test("Switch node keys light On and Off from their own Feedback cell; clip layer
   assert.deepEqual(matrixTriggersFor(matrix.triggers, { "module.macro": null }), []);
   for (const feature of ["module-feedback-triggers-v1", "module-feedback-trigger-conditions-v1", "module-feedback-trigger-groups-v1"])
     assert.ok(manifest.host.requiredFeatures?.includes(feature), feature);
+  // The page draws no button of its own and offers Undo for a removed step: it needs a Hubble that does both.
+  for (const feature of ["module-buttons-v1", "module-page-toast-undo-v1"]) assert.ok(manifest.host.requiredFeatures?.includes(feature), feature);
   // A key saved before the cell existed takes its default, which is not required, so it still runs.
   const cell = matrix.fields.find((f) => f.id === "module.feedbackColor")!;
   assert.equal(cell.type, "color");

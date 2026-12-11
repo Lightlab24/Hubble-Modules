@@ -15,9 +15,9 @@
   --muted: var(--hubble-text-secondary, #b2b2b2);
   --off: var(--hubble-text-disabled, #7a7a7a);
   --on: var(--hubble-on, #10a37f);
-  --bad: #ff8f8a;
+  --bad: var(--hubble-failure, #e88c86);
   --bad-lamp: #e5484d;
-  --warn: #e4c07c;
+  --warn: var(--hubble-warning, #d8c85b);
   --focus: var(--hubble-focus, #cecece);
   --h: var(--hubble-control-height, 26px);
   --h-row: var(--hubble-control-height-row, 30px);
@@ -62,21 +62,30 @@ p,
 ol {
   margin: 0;
 }
-button,
+/* Hubble draws every button marked data-hubble-button, so these rules leave those alone. */
+button:not([data-hubble-button]),
 input {
   font: inherit;
   color: inherit;
 }
-button {
+button:not([aria-busy="true"]) {
   cursor: pointer;
 }
 button:disabled {
   cursor: default;
-  color: var(--off);
 }
-:where(button, input, [role="radio"]):focus-visible {
+:where(button, input):focus-visible {
   outline: 2px solid var(--focus);
-  outline-offset: 1px;
+  outline-offset: 2px;
+}
+/* Words for a screen reader where the page shows a colour or a mark. */
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 #app {
   display: grid;
@@ -107,6 +116,12 @@ button:disabled {
 }
 .bad {
   color: var(--bad);
+}
+.failed {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  padding: 8px;
 }
 
 /* Header */
@@ -162,7 +177,7 @@ h1 {
   height: var(--h);
   padding: 0 10px;
   border: 1px solid var(--line);
-  border-radius: 13px;
+  border-radius: var(--hubble-radius-button, 13px);
   font-size: var(--hubble-text-size-small, 12px);
   color: var(--muted);
   background: var(--sheet);
@@ -186,87 +201,22 @@ h1 {
   background: var(--bad-lamp);
 }
 
-/* Buttons */
-.btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: var(--h);
-  padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r);
-  background: var(--bar);
-  font-size: var(--hubble-control-text-size, 11px);
-  white-space: nowrap;
-  position: relative;
-  overflow: hidden;
-}
-.btn:hover:enabled,
-.icon:hover:enabled {
-  background: var(--hover);
-}
-.btn.primary {
-  background: var(--selected);
-  color: var(--strong);
-  font-weight: 600;
-}
-.btn.run {
-  height: var(--h-row);
-  padding: 0 14px;
-  background: var(--strong);
-  border-color: var(--strong);
-  color: #0a0a0a;
-  font-weight: 600;
-  font-size: var(--hubble-text-size-small, 12px);
-}
-.btn.run:hover:enabled {
-  background: #fff;
-}
-.btn.run:disabled {
-  color: #0a0a0a;
-  opacity: 0.7;
-}
-.btn.run .ic svg {
+/* Buttons are Hubble's (data-hubble-button). The page only sizes the icon in Run, and keeps a button
+   that waits on Resolve as wide as the longer of its two labels (Run, Running), so nothing beside it moves. */
+#run .ic svg {
   width: 12px;
   height: 12px;
 }
-/* A working button keeps its label and width; a line runs along its bottom edge. */
-.btn[data-busy]::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 2px;
-  width: 40%;
-  background: currentColor;
-  animation: busy 0.9s linear infinite;
-}
-@keyframes busy {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(250%);
-  }
-}
-.icon {
+.label[data-other] {
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  flex: none;
-  width: var(--h);
-  height: var(--h);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r);
-  background: var(--bar);
 }
-.icon.ghost {
-  border-color: transparent;
-  background: transparent;
-  color: var(--muted);
-}
-.icon.ghost:hover:enabled {
-  color: var(--strong);
+.label[data-other]::after {
+  content: attr(data-other);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
 }
 
 /* Macro list */
@@ -282,7 +232,6 @@ h1 {
   min-height: 0;
   padding: 12px 8px;
   background: var(--side);
-  border-right: 1px solid var(--line);
 }
 .rail-head {
   display: flex;
@@ -309,7 +258,7 @@ h1 {
 }
 .search-box:focus-within {
   outline: 2px solid var(--focus);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 .search {
   flex: 1;
@@ -343,12 +292,19 @@ h1 {
   background: none;
   text-align: left;
 }
+.m,
+.st-album {
+  transition: var(--hubble-control-transition, none);
+}
 .m:hover {
   background: var(--hover);
 }
 .m[aria-current] {
   background: var(--selected);
   color: var(--strong);
+}
+.m:active {
+  background: var(--selected-hover);
 }
 .m-name {
   flex: 1;
@@ -375,6 +331,7 @@ h1 {
 .dot[data-state="bad"] {
   background: var(--bad-lamp);
 }
+.dot[data-state="running"],
 .dot[data-state="paused"] {
   background: var(--warn);
 }
@@ -456,7 +413,6 @@ h1 {
 }
 .steps {
   position: relative;
-  border: 1px solid var(--line);
   border-radius: var(--hubble-radius-surface, 8px);
   background: var(--bar);
 }
@@ -465,10 +421,13 @@ h1 {
 }
 .step:first-child {
   border-top: 0;
-  border-radius: 7px 7px 0 0;
+  border-radius: var(--hubble-radius-surface, 8px) var(--hubble-radius-surface, 8px) 0 0;
 }
 .step:last-of-type {
-  border-radius: 0 0 7px 7px;
+  border-radius: 0 0 var(--hubble-radius-surface, 8px) var(--hubble-radius-surface, 8px);
+}
+.step:first-child:last-of-type {
+  border-radius: var(--hubble-radius-surface, 8px);
 }
 .step.open {
   background: var(--raised);
@@ -491,6 +450,20 @@ h1 {
   height: 42px;
   padding: 0 10px 0 6px;
   color: var(--muted);
+  border-radius: inherit;
+  transition: var(--hubble-control-transition, none);
+}
+/* The whole line answers the pointer, since the whole line opens the step. */
+.row-line:has(.row:hover, .chev:hover) {
+  background: var(--hover);
+}
+.row-line:has(.row:active, .chev:active) {
+  background: var(--selected);
+}
+.chev {
+  align-self: stretch;
+  align-items: center;
+  cursor: pointer;
 }
 .step.open .row-line {
   border-bottom: 1px solid var(--line);
@@ -500,7 +473,7 @@ h1 {
   align-items: center;
   height: 100%;
   padding: 0 2px;
-  color: #4a4b4c;
+  color: var(--off);
   cursor: grab;
   touch-action: none;
 }
@@ -594,46 +567,17 @@ h1 {
   background: var(--bar);
   font-size: var(--hubble-text-size-small, 12px);
 }
+/* Hubble's segmented choice goes in here; the slot holds its height until it is drawn. */
 .seg {
-  display: flex;
-  height: var(--h-field);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r);
-  overflow: hidden;
-  background: var(--bar);
-}
-.seg button {
-  flex: 1 1 0;
   min-width: 0;
-  padding: 0 8px;
-  border: 0;
-  border-left: 1px solid var(--line-strong);
-  background: none;
-  font-size: var(--hubble-text-size-small, 12px);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.seg button:first-child {
-  border-left: 0;
-}
-.seg button:hover {
-  background: var(--hover);
-}
-.seg button[aria-checked="true"] {
-  background: var(--selected);
-  color: var(--strong);
-  font-weight: 600;
-}
-.seg button:focus-visible {
-  outline-offset: -2px;
+  min-height: var(--h-field);
 }
 .pick {
   min-width: 0;
   min-height: var(--h-field);
 }
 /* Hubble's dropdown draws its own name above its button; the page already shows one. */
-.pick :is(.hubble-control-label, [data-hubble-control-label], label:first-child:not(:only-child)) {
+:is(.pick, .seg) :is(.hubble-control-label, [data-hubble-control-label], label:first-child:not(:only-child)) {
   display: none;
 }
 .hint {
@@ -687,7 +631,6 @@ h1 {
   margin-left: auto;
 }
 .set {
-  border: 1px solid var(--line);
   border-radius: var(--hubble-radius-surface, 8px);
   overflow: hidden;
   background: var(--bar);
@@ -730,8 +673,9 @@ h1 {
 .times {
   color: var(--muted);
 }
+/* A setting left at Don't change is quieter, and still looks like the working dropdown it is. */
 .set-row.off .pick {
-  opacity: 0.55;
+  --control-label-color: var(--muted);
 }
 .add-setting {
   flex: none;
@@ -831,11 +775,12 @@ h1 {
   color: var(--muted);
   min-width: 0;
 }
+/* Continue, Cancel run and Details follow the text, clear of the corner where Hubble's toasts show. */
 .run-line {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
@@ -860,9 +805,6 @@ h1 {
   gap: 8px;
   flex: none;
 }
-.foot .btn {
-  height: 24px;
-}
 
 /* Stills */
 .stills {
@@ -880,7 +822,6 @@ h1 {
 }
 .st-pane:first-child {
   background: var(--side);
-  border-right: 1px solid var(--line);
 }
 .st-pane:last-child {
   padding: 12px 16px;
@@ -920,6 +861,9 @@ h1 {
 .st-album[aria-current="true"] {
   background: var(--selected);
   color: var(--strong);
+}
+.st-album:active {
+  background: var(--selected-hover);
 }
 .st-row {
   display: flex;

@@ -26,7 +26,7 @@ export default defineModuleManifest({
   configVersion: 1,
   instanceScope: "workspace",
   host: {
-    minimumVersion: "2.0.22",
+    minimumVersion: "2.4.0-beta.14",
     requiredFeatures: [
       "module-workspace-instances-v1",
       "module-workspace-matrix-choices-v1",
@@ -35,6 +35,9 @@ export default defineModuleManifest({
       "module-custom-pages-full-page-v1",
       "module-page-icons-v1",
       "module-controls-v1",
+      // The page draws no button of its own and offers Undo after a step is removed.
+      "module-buttons-v1",
+      "module-page-toast-undo-v1",
       "module-documents-v1",
       "module-matrix-v1",
       "module-matrix-quiet-incomplete-v1",
