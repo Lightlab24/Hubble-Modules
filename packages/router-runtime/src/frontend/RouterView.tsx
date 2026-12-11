@@ -1,17 +1,5 @@
+import { Trash2 } from "lucide-react";
 import {
-  AlertTriangle,
-  Cable,
-  Check,
-  CircleDashed,
-  Minus,
-  Plus,
-  RefreshCw,
-  Search,
-  Trash2,
-  Unplug,
-} from "lucide-react";
-import {
-  type CSSProperties,
   createContext,
   useCallback,
   useContext,
@@ -46,23 +34,13 @@ import {
   type RouterState,
   type StagedRouteChangeOutcome,
 } from "./router-state.js";
-import {
-  MAXIMUM_ROUTER_VIEW_ZOOM,
-  MINIMUM_ROUTER_VIEW_ZOOM,
-  loadRouterViewZoom,
-  resetRouterViewZoom,
-  resolveRouterViewZoomShortcut,
-  saveRouterViewZoom,
-  stepRouterViewZoom,
-  type RouterViewZoom,
-  type RouterViewZoomDirection,
-} from "./router-view-zoom.js";
 import type { RouterConnection } from "./use-router-state.js";
 import {
   VirtualRouterList,
   type VirtualRouterSelectionGesture,
 } from "./VirtualRouterList.js";
 import { SettingSwitch } from "./SettingSwitch.js";
+import { KitSegmented, useKitMenu, useQuestion } from "./kit-controls.js";
 import { RouteSendQueue } from "./route-send-queue.js";
 import { RoutesSheet } from "./RoutesSheet.js";
 import {
@@ -79,7 +57,6 @@ import {
   type RoutePick,
 } from "./routes-sheet-model.js";
 import "./router.css";
-import { routerZoomStorage } from "./zoom-storage.js";
 import type { SalvoModel } from "./salvo-client.js";
 import { SalvosWorkspace } from "./SalvosView.js";
 import type { NamesModel } from "./names-client.js";
@@ -98,8 +75,9 @@ const SHEET_STAGING_REFUSALS: Partial<
 export const ROUTER_PAGE_SIZE = MAX_ROUTER_PAGE_ENTRIES;
 const ROUTER_FILTER_REFRESH_DELAY_MS = 50;
 export const ROUTER_SEARCH_DELAY_MS = 50;
-export const ROUTER_SOURCE_ROW_HEIGHT = 44;
-export const ROUTER_DESTINATION_ROW_HEIGHT = 36;
+/** The height Hubble draws a list row at (the page kit's list). */
+export const ROUTER_SOURCE_ROW_HEIGHT = 30;
+export const ROUTER_DESTINATION_ROW_HEIGHT = 30;
 export const ROUTER_LIST_OVERSCAN = 6;
 
 /** How routes show. "routes" is the Spreadsheet; saved preferences keep that name. */
@@ -169,6 +147,8 @@ export interface RouterViewProps {
   readonly onTabChange?: (tab: RouterPageTab) => void;
   /** A window that shows one tab only, such as Salvos from the sidebar. */
   readonly fixedTab?: RouterPageTab | null;
+  /** Buttons about the whole page, placed last in the header. */
+  readonly headerActions?: React.ReactNode;
 }
 
 interface RouterListModel<T> {
@@ -217,6 +197,7 @@ export function RouterView({
   initialTab = "routes",
   onTabChange,
   fixedTab = null,
+  headerActions = null,
 }: RouterViewProps): React.JSX.Element {
   const [pageView, setPageView] = useState<RouterPageView>(initialPageView);
   const [chosenTab, setChosenTab] = useState<RouterPageTab>(initialTab);
@@ -235,9 +216,6 @@ export function RouterView({
           (id === "names" && names !== null),
       ),
     [names, salvos],
-  );
-  const [routerViewZoom, setRouterViewZoom] = useState<RouterViewZoom>(() =>
-    loadRouterViewZoom(routerZoomStorage),
   );
   const routerConnections = useMemo(
     () => connections.filter(isEnabledOperatingRouterConnection),
@@ -260,37 +238,6 @@ export function RouterView({
     }
   }, [onConnectionChange, routerConnections, selectedConnectionId]);
 
-  useEffect(() => {
-    saveRouterViewZoom(routerZoomStorage, routerViewZoom);
-  }, [routerViewZoom]);
-
-  useEffect(() => {
-    const handleRouterViewZoomShortcut = (event: KeyboardEvent): void => {
-      const shortcut = resolveRouterViewZoomShortcut(event);
-      if (shortcut === null) return;
-
-      event.preventDefault();
-      event.stopPropagation();
-      setRouterViewZoom((current) =>
-        shortcut === "reset"
-          ? resetRouterViewZoom()
-          : stepRouterViewZoom(current, shortcut),
-      );
-    };
-
-    window.addEventListener("keydown", handleRouterViewZoomShortcut, true);
-    return () => {
-      window.removeEventListener("keydown", handleRouterViewZoomShortcut, true);
-    };
-  }, []);
-
-  const changeRouterViewZoom = useCallback(
-    (direction: RouterViewZoomDirection): void => {
-      setRouterViewZoom((current) => stepRouterViewZoom(current, direction));
-    },
-    [],
-  );
-
   const refreshEnabled =
     state !== null &&
     state.selection.destination !== null &&
@@ -298,70 +245,68 @@ export function RouterView({
     state.sync === "ready" &&
     !state.resyncRequired;
 
+  const brand =
+    selectedConnection?.type === "aja-kumo"
+      ? "AJA KUMO"
+      : selectedConnection?.type === "blackmagic-videohub"
+        ? "Blackmagic Videohub"
+        : selectedConnection?.type === "evertz-quartz"
+          ? "Evertz Quartz"
+          : selectedConnection?.type === "ross-ultrix-ogp"
+            ? "Ross Ultrix"
+            : null;
+  const scope =
+    selectedConnection?.type === "ross-ultrix-ogp" ||
+    selectedConnection?.type === "evertz-quartz"
+      ? multiLevelScope(selectedConnection)
+      : selectedConnection?.type === "blackmagic-videohub" ||
+          selectedConnection?.type === "aja-kumo"
+        ? videohubScope(selectedConnection, state)
+        : null;
+  const refreshUnavailable = refreshEnabled
+    ? undefined
+    : state?.selection.destination == null
+      ? "Select a destination first"
+      : "Not available until the router is connected";
+
   return (
     <section
       id="hubble-router-panel"
       className="router-view"
       aria-label="Router"
       aria-labelledby="hubble-router-tab"
-      data-router-zoom={routerViewZoom}
-      style={
-        {
-          "--router-view-zoom": String(routerViewZoom / 100),
-        } as CSSProperties
-      }
     >
-      <header className="router-header">
-        <div className="router-title-block">
-          <span className="router-eyebrow">
-            {selectedConnection?.type === "blackmagic-videohub" ||
-            selectedConnection?.type === "aja-kumo"
-              ? selectedConnection.type === "aja-kumo"
-                ? "AJA KUMO"
-                : "Blackmagic Videohub"
-              : selectedConnection?.type === "ross-ultrix-ogp" ||
-                  selectedConnection?.type === "evertz-quartz"
-                ? selectedConnection.type === "evertz-quartz"
-                  ? "Evertz Quartz"
-                  : "Ross Ultrix"
-                : "Router"}
-          </span>
-          <h2>
-            Router
-            {moduleVersion ? (
-              <>
-                {" "}
-                <span className="router-version">v{moduleVersion}</span>
-              </>
-            ) : null}
-          </h2>
-          {selectedConnection?.type === "ross-ultrix-ogp" ||
-          selectedConnection?.type === "evertz-quartz" ? (
-            <MultiLevelScopeSummary connection={selectedConnection} />
-          ) : selectedConnection?.type === "blackmagic-videohub" ||
-            selectedConnection?.type === "aja-kumo" ? (
-            <VideohubScopeSummary
-              connection={selectedConnection}
-              state={state}
-            />
+      <header data-hubble-page-header>
+        <div data-hubble-page-header-words>
+          <h1 data-hubble-page-header-title>Router</h1>
+          {moduleVersion ? (
+            <span data-hubble-page-header-version>v{moduleVersion}</span>
           ) : null}
+          <span
+            data-hubble-page-header-note
+            aria-label={scope?.label}
+            data-hubble-tip={scope?.tip}
+          >
+            {[
+              brand,
+              routerConnections.length === 1
+                ? routerConnections[0]!.name
+                : null,
+              scope?.text,
+            ]
+              .filter((part) => part != null && part !== "")
+              .join(" · ")}
+          </span>
         </div>
 
-        {routerConnections.length === 1 ? (
-          // One connection is not a choice: its name, as text.
-          <div className="router-connection-control">
-            <span>Router connection</span>
-            <strong className="router-connection-name">
-              {routerConnections[0]!.name}
-            </strong>
-          </div>
-        ) : (
-        <label className="router-connection-control">
-          <span>Router connection</span>
+        {routerConnections.length > 1 ? (
+          // One connection is not a choice: its name is in the header's note.
           <select
+            data-hubble-field
+            data-hubble-key="router-connection"
+            className="router-connection-select"
             aria-label="Router connection"
             value={selectedConnection?.connectionId ?? ""}
-            disabled={routerConnections.length === 0}
             onChange={(event) => {
               if (event.currentTarget.value !== "")
                 onConnectionChange(event.currentTarget.value);
@@ -379,102 +324,87 @@ export function RouterView({
               </option>
             ))}
           </select>
-        </label>
-        )}
+        ) : null}
 
-        <div className="router-status-group">
+        <span data-hubble-spacer />
+
+        {/* Names is one sheet for each list: there is no Patch form of it. */}
+        {showViewTabs && tab !== "names" ? (
+          <KitSegmented
+            label="Show routes as"
+            options={ROUTER_PAGE_VIEWS}
+            value={pageView}
+            onChange={(id) => {
+              setPageView(id);
+              onPageViewChange?.(id);
+            }}
+          />
+        ) : null}
+
+        <span data-hubble-page-header-status>
           {selectedConnection?.simulated === true ? (
-            <RouterSimulatedBadge />
+            <span
+              data-hubble-status
+              data-tone="simulated"
+              data-hubble-tip="A stand-in router inside Hubble. Nothing goes on the network."
+            >
+              Simulated
+            </span>
           ) : null}
           <RouterPhaseStatus state={state} status={router.status} />
-        </div>
+        </span>
 
-        <RouterZoomControl
-          value={routerViewZoom}
-          onChange={changeRouterViewZoom}
-          onReset={() => {
-            setRouterViewZoom(resetRouterViewZoom());
-          }}
-        />
-
-        <button
-          className="router-control-button router-header-action"
-          type="button"
-          data-hubble-button="other"
-          aria-label={
-            refreshingRouterNames ? "Refreshing names" : "Refresh router names"
-          }
-          title={
-            refreshingRouterNames ? "Refreshing names" : "Refresh router names"
-          }
-          // Busy keeps the button's look and its place in the tab order; a second press waits.
-          aria-busy={refreshingRouterNames}
-          disabled={routerConnections.length === 0}
-          onClick={() => {
-            if (!refreshingRouterNames) onRefreshRouterNames?.();
-          }}
-        >
-          <RefreshCw
-            aria-hidden="true"
-            data-spinning={refreshingRouterNames}
-            size={14}
-            strokeWidth={1.8}
-          />
-          <span className="router-header-action-label">
-            {refreshingRouterNames ? "Refreshing names" : "Refresh router names"}
-          </span>
-        </button>
-
-        <button
-          className="router-control-button router-header-action router-refresh-button"
-          type="button"
-          data-hubble-button="other"
-          aria-label="Refresh selected destinations"
-          title={
-            refreshEnabled
-              ? "Refresh selected destinations"
-              : state?.selection.destination == null
-                ? "Select a destination first"
-                : "Not available until the router is connected"
-          }
-          disabled={!refreshEnabled}
-          onClick={() => {
-            router.refreshSelectedDestinations();
-          }}
-        >
-          <RefreshCw aria-hidden="true" size={14} strokeWidth={1.8} />
-          <span className="router-header-action-label">
+        <span data-hubble-page-header-actions>
+          <button
+            type="button"
+            data-hubble-button="other"
+            data-hubble-key="refresh-names"
+            data-busy-verb="Refreshing names"
+            // Busy keeps the button's look and its place in the tab order; a second press waits.
+            aria-busy={refreshingRouterNames ? "true" : undefined}
+            disabled={routerConnections.length === 0}
+            onClick={() => {
+              if (!refreshingRouterNames) onRefreshRouterNames?.();
+            }}
+          >
+            Refresh router names
+          </button>
+          <button
+            type="button"
+            data-hubble-button="other"
+            data-hubble-key="refresh-destinations"
+            data-hubble-tip={refreshUnavailable}
+            disabled={!refreshEnabled}
+            onClick={() => {
+              router.refreshSelectedDestinations();
+            }}
+          >
             Refresh selected destinations
-          </span>
-        </button>
+          </button>
+          {headerActions}
+        </span>
       </header>
 
-      {showViewTabs ? (
-        <div className="router-view-tabs" role="toolbar" aria-label="Router views">
-          {pageTabs.length > 1 && fixedTab === null ? (
-            <RouterSegment
-              label="Show"
-              options={pageTabs}
-              value={tab}
-              onChange={(id) => {
+      {showViewTabs && pageTabs.length > 1 && fixedTab === null ? (
+        <nav data-hubble-tabs role="tablist" aria-label="Router views">
+          {pageTabs.map(({ id, label }) => (
+            <button
+              key={id}
+              role="tab"
+              type="button"
+              data-hubble-key={`router-tab-${id}`}
+              aria-selected={tab === id}
+              aria-controls="router-tab-panel"
+              onClick={() => {
+                if (id === tab) return;
                 setChosenTab(id);
                 onTabChange?.(id);
               }}
-            />
-          ) : null}
-          {/* Names is one sheet for each list: there is no Patch form of it. */}
-          {tab === "names" ? null : (
-            <RouterSegment
-              label="Show as"
-              options={ROUTER_PAGE_VIEWS}
-              value={pageView}
-              onChange={(id) => {
-                setPageView(id);
-                onPageViewChange?.(id);
-              }}
-            />
-          )}
-        </div>
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
       ) : null}
 
       <NoRouteLabelContext.Provider
@@ -484,98 +414,22 @@ export function RouterView({
             : "Unknown"
         }
       >
-        <RouterBody
-          automaticTake={automaticTake}
-          onRouteFailure={onRouteFailure}
-          salvos={tab === "salvos" ? salvos : null}
-          names={tab === "names" ? names : null}
-          view={pageView}
-          connectionCount={routerConnections.length}
-          selectedConnection={selectedConnection}
-          router={router}
-          state={state}
-          onAutomaticTakeChange={onAutomaticTakeChange}
-        />
+        <div className="router-body" id="router-tab-panel">
+          <RouterBody
+            automaticTake={automaticTake}
+            onRouteFailure={onRouteFailure}
+            salvos={tab === "salvos" ? salvos : null}
+            names={tab === "names" ? names : null}
+            view={pageView}
+            connectionCount={routerConnections.length}
+            selectedConnection={selectedConnection}
+            router={router}
+            state={state}
+            onAutomaticTakeChange={onAutomaticTakeChange}
+          />
+        </div>
       </NoRouteLabelContext.Provider>
     </section>
-  );
-}
-
-/** Two or three choices side by side, one picked: Routes | Salvos and Patch | Spreadsheet. */
-export function RouterSegment<T extends string>({
-  label,
-  onChange,
-  options,
-  value,
-}: {
-  readonly label: string;
-  readonly onChange: (value: T) => void;
-  readonly options: readonly { readonly id: T; readonly label: string }[];
-  readonly value: T;
-}): React.JSX.Element {
-  return (
-    <div className="router-segment" role="group" aria-label={label}>
-      {options.map(({ id, label: optionLabel }) => (
-        <button
-          key={id}
-          type="button"
-          aria-pressed={value === id}
-          onClick={() => {
-            if (id !== value) onChange(id);
-          }}
-        >
-          {optionLabel}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function RouterZoomControl({
-  onChange,
-  onReset,
-  value,
-}: {
-  readonly onChange: (direction: RouterViewZoomDirection) => void;
-  readonly onReset: () => void;
-  readonly value: RouterViewZoom;
-}): React.JSX.Element {
-  return (
-    <div className="router-zoom-control" role="group" aria-label="Router zoom">
-      <button
-        type="button"
-        aria-label="Zoom out of Router"
-        title="Zoom out (⌘− / Ctrl−)"
-        disabled={value <= MINIMUM_ROUTER_VIEW_ZOOM}
-        onClick={() => {
-          onChange("decrease");
-        }}
-      >
-        <Minus aria-hidden="true" size={14} strokeWidth={1.8} />
-      </button>
-      <button
-        className="router-zoom-reset"
-        type="button"
-        aria-label="Reset Router zoom to 100%"
-        title="Reset zoom to 100% (⌘0 / Ctrl0)"
-        onClick={onReset}
-      >
-        <output aria-label="Router zoom value" aria-live="polite">
-          {value}%
-        </output>
-      </button>
-      <button
-        type="button"
-        aria-label="Zoom in to Router"
-        title="Zoom in (⌘+ / Ctrl+)"
-        disabled={value >= MAXIMUM_ROUTER_VIEW_ZOOM}
-        onClick={() => {
-          onChange("increase");
-        }}
-      >
-        <Plus aria-hidden="true" size={14} strokeWidth={1.8} />
-      </button>
-    </div>
   );
 }
 
@@ -604,7 +458,7 @@ function RouterBody({
 }): React.JSX.Element {
   if (connectionCount === 0) {
     return (
-      <RouterEmptyState icon="unplugged" title="No Router connection available">
+      <RouterEmptyState title="No Router connection available">
         Add or enable a router module in Module Connections for this workspace
         to view and patch routes.
       </RouterEmptyState>
@@ -613,7 +467,7 @@ function RouterBody({
 
   if (selectedConnection === undefined) {
     return (
-      <RouterEmptyState icon="cable" title="Choose a Router connection">
+      <RouterEmptyState title="Choose a Router connection">
         Select an enabled router connection to see its routes.
       </RouterEmptyState>
     );
@@ -621,27 +475,42 @@ function RouterBody({
 
   if (router.status === "failed") {
     return (
-      <RouterEmptyState icon="warning" title="Router not connected">
-        The routes could not be loaded. Check the connection, then try again.
-        <button
-          className="router-control-button"
-          data-hubble-button="other"
-          type="button"
-          onClick={() => {
-            router.reconnect();
-          }}
-        >
-          Try again
-        </button>
-      </RouterEmptyState>
+      <div className="router-page-state">
+        <div data-hubble-state="failed" role="alert">
+          <div data-hubble-notice data-tone="failure">
+            <strong data-hubble-notice-title>Router not connected</strong>
+            <p data-hubble-notice-body>
+              The routes could not be loaded. Check the connection, then try
+              again.
+            </p>
+            <div data-hubble-notice-actions>
+              <button
+                data-hubble-button="other"
+                data-hubble-key="reconnect"
+                type="button"
+                onClick={() => {
+                  router.reconnect();
+                }}
+              >
+                Try again
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
     );
   }
 
   if (state === null || router.status === "connecting") {
     return (
-      <RouterEmptyState icon="loading" title="Connecting to router">
-        Loading sources, destinations and routes.
-      </RouterEmptyState>
+      <div
+        className="router-page-state"
+        data-hubble-state="loading"
+        role="status"
+      >
+        <span data-hubble-spinner />
+        Reading sources, destinations and routes
+      </div>
     );
   }
 
@@ -693,18 +562,25 @@ function RouterBody({
   );
 }
 
+interface RouterScope {
+  /** What the header's note shows. */
+  readonly text: string;
+  /** What a screen reader calls it. */
+  readonly label: string;
+  /** The same in a sentence, under the pointer. */
+  readonly tip: string;
+}
+
 /**
  * The addresses in use on an Ultrix or Quartz. An Ultrix says how many it has, so the range is
  * what Hubble loaded, with the router's total beside it when a setting holds some back.
  */
-function MultiLevelScopeSummary({
-  connection,
-}: {
-  readonly connection: Extract<
+function multiLevelScope(
+  connection: Extract<
     ConnectionView,
     { readonly type: "ross-ultrix-ogp" | "evertz-quartz" }
-  >;
-}): React.JSX.Element {
+  >,
+): RouterScope {
   const sources = multiLevelScopeLabel(
     "Sources",
     connection.effectiveSourceCount ?? connection.sourceLimit ?? null,
@@ -716,31 +592,23 @@ function MultiLevelScopeSummary({
     connection.detectedDestinationCount,
   );
   const levels = `Levels 1–${String(connection.levels)}`;
-  return (
-    <span
-      className="router-scope-summary"
-      aria-label={
-        connection.type === "evertz-quartz"
-          ? "Configured Quartz range"
-          : "Configured OGP range"
-      }
-      title={`Watching ${sources.toLowerCase()}, ${destinations.toLowerCase()}, ${levels.toLowerCase()}`}
-    >
-      {sources} · {destinations} · {levels}
-    </span>
-  );
+  return {
+    text: `${sources} · ${destinations} · ${levels}`,
+    label:
+      connection.type === "evertz-quartz"
+        ? "Configured Quartz range"
+        : "Configured OGP range",
+    tip: `Watching ${sources.toLowerCase()}, ${destinations.toLowerCase()}, ${levels.toLowerCase()}`,
+  };
 }
 
-function VideohubScopeSummary({
-  connection,
-  state,
-}: {
-  readonly connection: Extract<
+function videohubScope(
+  connection: Extract<
     ConnectionView,
     { readonly type: "blackmagic-videohub" | "aja-kumo" }
-  >;
-  readonly state: RouterState | null;
-}): React.JSX.Element {
+  >,
+  state: RouterState | null,
+): RouterScope {
   const sourceCount = videohubScopeCount(
     connection.effectiveSourceCount,
     connection.detectedSourceCount,
@@ -756,16 +624,11 @@ function VideohubScopeSummary({
   const sourceScope = routerScopeLabel("Sources", sourceCount);
   const destinationScope = routerScopeLabel("Destinations", destinationCount);
   const modelName = connection.modelName ?? "Blackmagic Videohub";
-
-  return (
-    <span
-      className="router-scope-summary"
-      aria-label="Active Videohub range"
-      title={`${modelName} · Watching ${sourceScope.toLowerCase()}, ${destinationScope.toLowerCase()}`}
-    >
-      {sourceScope} · {destinationScope}
-    </span>
-  );
+  return {
+    text: `${sourceScope} · ${destinationScope}`,
+    label: "Active Videohub range",
+    tip: `${modelName} · Watching ${sourceScope.toLowerCase()}, ${destinationScope.toLowerCase()}`,
+  };
 }
 
 function videohubScopeCount(
@@ -791,34 +654,18 @@ function routerScopeLabel(
   return count === null ? `${label} detecting` : `${label} 1–${String(count)}`;
 }
 
+/** Why the page has nothing to show, and the first step. Hubble draws it. */
 function RouterEmptyState({
   children,
-  icon,
   title,
 }: {
   readonly children: React.ReactNode;
-  readonly icon: "cable" | "loading" | "unplugged" | "warning";
   readonly title: string;
 }): React.JSX.Element {
   return (
-    <div
-      className="router-empty-state"
-      role={icon === "warning" ? "alert" : "status"}
-      data-state={icon}
-    >
-      <span className="router-empty-icon" aria-hidden="true">
-        {icon === "unplugged" ? (
-          <Unplug size={24} />
-        ) : icon === "warning" ? (
-          <AlertTriangle size={24} />
-        ) : icon === "loading" ? (
-          <CircleDashed size={24} />
-        ) : (
-          <Cable size={24} />
-        )}
-      </span>
-      <h3>{title}</h3>
-      <div className="router-empty-body">{children}</div>
+    <div className="router-page-state" data-hubble-state="empty" role="status">
+      <h2 data-hubble-state-title>{title}</h2>
+      <p data-hubble-state-body>{children}</p>
     </div>
   );
 }
@@ -870,7 +717,6 @@ function RouterWorkspace({
   const [stagingLevels, setStagingLevels] =
     useState<readonly number[]>(configuredLevels);
   const previousConfiguredLevelsRef = useRef(configuredLevels);
-  const [levelSelectorOpen, setLevelSelectorOpen] = useState(false);
   const [pendingRouteReplacement, setPendingRouteReplacement] = useState<
     number | null
   >(null);
@@ -909,7 +755,6 @@ function RouterWorkspace({
     setPreviousTruthReady(truthReady);
     if (!truthReady) {
       setFedOnly(false);
-      setLevelSelectorOpen(false);
       setPendingRouteReplacement(null);
       setReplaceSourceCandidate(null);
       setClearStagedOpen(false);
@@ -1479,9 +1324,9 @@ function RouterWorkspace({
         const target = event.target;
         if (
           target instanceof Element &&
-          (target.closest('[role="alertdialog"]') !== null ||
-            target.closest(".router-level-selector-panel") !== null ||
-            target.closest('input[type="search"]') !== null)
+          // A search field's Escape clears it; Hubble's own pieces close themselves.
+          (target.closest("[data-hubble-field]") !== null ||
+            target.closest(".router-workspace") === null)
         ) {
           return;
         }
@@ -1491,7 +1336,6 @@ function RouterWorkspace({
         setPendingRouteReplacement(null);
         setReplaceSourceCandidate(null);
         setClearStagedOpen(false);
-        setLevelSelectorOpen(false);
       }}
     >
       {sheetActive ? (
@@ -1499,15 +1343,20 @@ function RouterWorkspace({
           className="router-pane router-sheet-pane"
           aria-label="Routes by destination and level"
         >
-          <div className="router-pane-toolbar">
+          <div
+            data-hubble-strip="toolbar"
+            role="toolbar"
+            aria-label="Routes sheet tools"
+          >
             <RouterSearchField
+              id="routes-sheet"
               label="Search destinations"
               placeholder="Search DST name or number"
               value={sheetSearchInput}
               onChange={setSheetSearchInput}
             />
           </div>
-          <div className="router-list-frame">
+          <div className="router-list-frame" data-hubble-region>
             <RoutesSheet
               state={state}
               columns={sheetColumns}
@@ -1540,6 +1389,9 @@ function RouterWorkspace({
               label="destinations"
               phase={destinationLoader.phase}
               search={sheetSearch}
+              onClearSearch={() => {
+                setSheetSearchInput("");
+              }}
               totalCount={
                 sheetSearch === null
                   ? destinationModel.totalCount
@@ -1557,27 +1409,33 @@ function RouterWorkspace({
             className="router-pane router-resource-pane router-source-pane"
             aria-labelledby="router-sources-title"
           >
-            <RouterPaneHeading
-              id="router-sources-title"
-              label="Sources"
-              loadedCount={sourceModel.items.length}
-              side="source"
-              totalCount={sourceModel.totalCount}
-            />
-            <div className="router-pane-toolbar">
+            <div
+              data-hubble-strip="toolbar"
+              role="toolbar"
+              aria-label="Sources tools"
+            >
+              <RouterPaneHeading
+                id="router-sources-title"
+                label="Sources"
+                loadedCount={sourceModel.items.length}
+                totalCount={sourceModel.totalCount}
+              />
+              <span data-hubble-spacer />
               <RouterSearchField
+                id="sources"
                 label="Search sources"
                 placeholder="Search label or address"
                 value={sourceSearchInput}
                 onChange={setSourceSearchInput}
               />
             </div>
-            <div className="router-list-frame">
+            <div className="router-list-frame" data-hubble-region>
               <VirtualRouterList
                 activeAddress={sourceFocusAddress}
                 ariaLabel="Sources"
                 busy={sourceBusy}
                 className="router-virtual-list"
+                keyPrefix="source"
                 hasMore={!state.pageReloads.sources && sourceModel.hasMore}
                 itemOffset={sourceModel.itemOffset}
                 items={sourceModel.items}
@@ -1615,6 +1473,9 @@ function RouterWorkspace({
                 label="sources"
                 phase={sourceLoader.phase}
                 search={sourceSearch}
+                onClearSearch={() => {
+                  setSourceSearchInput("");
+                }}
                 totalCount={sourceModel.totalCount}
                 onRetry={() =>
                   sourceLoader.loadPage(sourceLoader.failedAfterAddress)
@@ -1627,24 +1488,34 @@ function RouterWorkspace({
             className="router-pane router-resource-pane router-destination-pane"
             aria-labelledby="router-destinations-title"
           >
-            <RouterPaneHeading
-              id="router-destinations-title"
-              label="Destinations"
-              loadedCount={destinationModel.items.length}
-              side="destination"
-              totalCount={destinationModel.totalCount}
-            />
-            <div className="router-pane-toolbar">
-              <RouterSearchField
-                label="Search destinations"
-                placeholder="Search label or address"
-                value={destinationSearchInput}
-                onChange={setDestinationSearchInput}
+            <div
+              data-hubble-strip="toolbar"
+              role="toolbar"
+              aria-label="Destinations tools"
+            >
+              <RouterPaneHeading
+                id="router-destinations-title"
+                label="Destinations"
+                loadedCount={destinationModel.items.length}
+                totalCount={destinationModel.totalCount}
               />
+              <span data-hubble-spacer />
+              <div data-hubble-group>
+                <RouterSearchField
+                  id="destinations"
+                  label="Search destinations"
+                  placeholder="Search label or address"
+                  value={destinationSearchInput}
+                  onChange={setDestinationSearchInput}
+                />
+              </div>
               {showsLevels ? (
-                <label className="router-view-level-filter">
-                  <span>View routes</span>
+                <div data-hubble-group>
+                  <span data-hubble-label>View routes</span>
                   <select
+                    data-hubble-field
+                    data-hubble-key="view-level"
+                    className="router-level-filter"
                     aria-label="View routing level"
                     value={viewLevel === null ? "all" : String(viewLevel)}
                     onChange={(event) => {
@@ -1661,40 +1532,30 @@ function RouterWorkspace({
                       </option>
                     ))}
                   </select>
-                </label>
+                </div>
               ) : null}
-              <label
-                className="router-fed-filter"
-                title={
-                  selectedSource === null
-                    ? "Select a source to filter by"
-                    : "Show only destinations fed by the selected source"
-                }
-              >
-                <input
-                  type="checkbox"
-                  aria-label="Fed by selected source"
+              <div data-hubble-group>
+                <SettingSwitch
+                  label="Fed only"
+                  tip="Show only destinations fed by the selected source"
                   checked={fedOnlyActive}
                   disabled={selectedSource === null || !truthReady}
-                  onChange={(event) => {
-                    setFedOnly(event.currentTarget.checked);
-                  }}
+                  disabledReason={
+                    selectedSource === null
+                      ? "Select a source to filter by"
+                      : "Not available until the routes are current"
+                  }
+                  onChange={setFedOnly}
                 />
-                <span className="router-toggle-track" aria-hidden="true">
-                  <span />
-                </span>
-                <span>Fed only</span>
-                <span className="router-visually-hidden">
-                  Fed by selected source
-                </span>
-              </label>
+              </div>
             </div>
-            <div className="router-list-frame">
+            <div className="router-list-frame" data-hubble-region>
               <VirtualRouterList
                 activeAddress={destinationFocusAddress}
                 ariaLabel="Destinations"
                 busy={destinationBusy}
                 className="router-virtual-list"
+                keyPrefix="destination"
                 hasMore={
                   !state.pageReloads.destinations && destinationModel.hasMore
                 }
@@ -1746,6 +1607,9 @@ function RouterWorkspace({
                 label="destinations"
                 phase={destinationLoader.phase}
                 search={destinationSearch}
+                onClearSearch={() => {
+                  setDestinationSearchInput("");
+                }}
                 totalCount={destinationModel.totalCount}
                 onRetry={() =>
                   destinationLoader.loadPage(
@@ -1790,7 +1654,6 @@ function RouterWorkspace({
         clearStagedOpen={truthReady && clearStagedOpen}
         configuredLevels={configuredLevels}
         counts={counts}
-        levelSelectorOpen={truthReady && levelSelectorOpen}
         replaceSourceCandidate={truthReady ? replaceSourceCandidate : null}
         router={router}
         selectedLevels={stagingLevels}
@@ -1800,9 +1663,6 @@ function RouterWorkspace({
         truthReady={truthReady}
         onClearStagedOpenChange={(open) => {
           setClearStagedOpen(truthReady && open);
-        }}
-        onLevelSelectorOpenChange={(open) => {
-          setLevelSelectorOpen(truthReady && open);
         }}
         onReplaceSourceCandidateChange={(source) => {
           setReplaceSourceCandidate(truthReady ? source : null);
@@ -1818,25 +1678,27 @@ function RouterWorkspace({
   );
 }
 
+/** A pane's name in its strip: the kind's swatch, the name, and how many there are. */
 export function RouterPaneHeading({
   id,
   label,
   loadedCount,
-  side,
   totalCount,
 }: {
   readonly id: string;
   readonly label: string;
   readonly loadedCount: number;
-  readonly side: "destination" | "source";
   readonly totalCount: number;
 }): React.JSX.Element {
   return (
-    <div className="router-pane-heading" data-side={side}>
-      <h3 id={id}>{label}</h3>
+    <div data-hubble-group>
+      <span data-hubble-swatch />
+      <h2 data-hubble-strip-title id={id}>
+        {label}
+      </h2>
       <span
-        className="router-pane-count"
-        title={`${String(loadedCount)} loaded`}
+        data-hubble-label
+        data-hubble-tip={`${String(loadedCount)} loaded`}
       >
         {totalCount.toLocaleString("en-US")}
       </span>
@@ -1844,11 +1706,13 @@ export function RouterPaneHeading({
   );
 }
 
+/** What a list says when it has no rows to show, is reading them, or could not. */
 export function RouterListStatus({
   busy,
   hasPage,
   itemCount,
   label,
+  onClearSearch,
   onRetry,
   phase,
   search,
@@ -1858,6 +1722,7 @@ export function RouterListStatus({
   readonly hasPage: boolean;
   readonly itemCount: number;
   readonly label: "sources" | "destinations";
+  readonly onClearSearch?: (() => void) | undefined;
   readonly onRetry: () => Promise<void>;
   readonly phase: RouterPageLoadPhase;
   readonly search: string | null;
@@ -1865,82 +1730,122 @@ export function RouterListStatus({
 }): React.JSX.Element | null {
   if (phase === "failed") {
     return (
-      <div
-        className="router-list-message"
-        role="alert"
-        data-state="failed"
-        data-has-items={itemCount > 0 ? "true" : "false"}
-      >
-        <strong>Could not load {label}</strong>
-        <span>The router is still connected.</span>
-        <button
-          className="router-control-button"
-          data-hubble-button="other"
-          type="button"
-          onClick={() => {
-            void onRetry().catch(() => undefined);
-          }}
-        >
-          Try again
-        </button>
+      <div data-hubble-state="failed" role="alert">
+        <div data-hubble-notice data-tone="failure">
+          <strong data-hubble-notice-title>Could not load {label}</strong>
+          <p data-hubble-notice-body>
+            The router is still connected.
+            {itemCount > 0 ? " The rows already loaded are still shown." : ""}
+          </p>
+          <div data-hubble-notice-actions>
+            <button
+              data-hubble-button="other"
+              data-hubble-key={`load-${label}-again`}
+              type="button"
+              onClick={() => {
+                void onRetry().catch(() => undefined);
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        </div>
       </div>
     );
   }
   if (busy && itemCount === 0) {
     return (
-      <div className="router-list-message" role="status" data-state="loading">
-        Loading {label}…
+      <div data-hubble-state="loading" role="status">
+        <span data-hubble-spinner />
+        Reading {label}
       </div>
     );
   }
   if (hasPage && totalCount === 0) {
     return (
-      <div className="router-list-message" role="status" data-state="empty">
-        {search === null
-          ? `No ${label} reported.`
-          : `No ${label} match this search.`}
+      <div data-hubble-state="empty" role="status">
+        <h3 data-hubble-state-title>
+          {search === null
+            ? `No ${label} reported`
+            : `No ${label} match '${search}'`}
+        </h3>
+        {search === null ? (
+          <p data-hubble-state-body>
+            The router has not reported any {label} yet.
+          </p>
+        ) : onClearSearch === undefined ? null : (
+          <div data-hubble-state-actions>
+            <button
+              type="button"
+              data-hubble-link
+              data-hubble-key={`clear-${label}-search`}
+              onClick={onClearSearch}
+            >
+              Clear search
+            </button>
+          </div>
+        )}
       </div>
     );
   }
   return null;
 }
 
+/** Hubble's search field: it draws the glass and the clear button, and Escape clears. */
 export function RouterSearchField({
+  id,
   label,
   onChange,
   placeholder,
   value,
 }: {
+  /** Stable across redraws, so the caret stays in the field. */
+  readonly id: string;
   readonly label: string;
   readonly onChange: (value: string) => void;
   readonly placeholder: string;
   readonly value: string;
 }): React.JSX.Element {
+  const input = useRef<HTMLInputElement | null>(null);
+  // Hubble's clear button follows the field's own input events: say so when the value was
+  // set from code, such as by Clear search.
+  useEffect(() => {
+    const element = input.current;
+    if (element !== null && element.value !== value) {
+      element.value = value;
+      element.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  }, [value]);
   return (
-    <label className="router-search-field">
-      <span className="router-visually-hidden">{label}</span>
-      <Search aria-hidden="true" size={13} strokeWidth={1.8} />
+    <label data-hubble-field="search" className="router-search-field">
       <input
-        type="search"
+        ref={input}
+        type="text"
+        data-hubble-key={`search-${id}`}
         aria-label={label}
         maxLength={MAX_ROUTER_SEARCH_LENGTH}
         placeholder={placeholder}
-        value={value}
-        onChange={(event) => {
-          onChange(sanitizeSearchInput(event.currentTarget.value));
+        defaultValue={value}
+        onInput={(event) => {
+          const next = sanitizeSearchInput(event.currentTarget.value);
+          if (next !== value) onChange(next);
         }}
       />
     </label>
   );
 }
 
+/**
+ * What a source's row holds. The row itself (its height, hover, selected tint and focus ring)
+ * is Hubble's list row, drawn on the element the list wraps this in.
+ */
 export function SourceRow({
   currentForSelectedDestination,
   destinations,
   routeDelta,
   selected,
   source,
-  stagedLabel = "Draft source",
+  stagedLabel = "Not sent",
   stagedSource,
 }: {
   readonly currentForSelectedDestination: boolean;
@@ -1948,61 +1853,47 @@ export function SourceRow({
   readonly routeDelta: SourceRouteDelta | undefined;
   readonly selected: boolean;
   readonly source: RouterSourceEntry;
-  /** What the marker says when this source is staged; Salvos says "In salvo". */
+  /** What the tag says when this source is staged; Salvos says "In salvo". */
   readonly stagedLabel?: string;
   readonly stagedSource: boolean;
 }): React.JSX.Element {
+  const name = source.label ?? `Source ${String(source.address)}`;
   return (
-    <div
-      className="router-resource-row router-source-row"
-      data-current={currentForSelectedDestination ? "true" : "false"}
-      data-selected={selected ? "true" : "false"}
-      data-staged={stagedSource ? "true" : "false"}
-    >
-      <span className="router-resource-copy">
-        <span
-          className="router-endpoint-kind"
-          data-side="source"
-          aria-hidden="true"
-        >
-          S
-        </span>
-        <strong>{source.label ?? `Source ${String(source.address)}`}</strong>
-        <span className="router-address">
-          <span aria-hidden="true">SRC</span> <span>{source.address}</span>
-        </span>
+    <>
+      <span data-hubble-swatch />
+      <span data-hubble-list-number aria-label={`Source ${String(source.address)}`}>
+        {source.address}
       </span>
-      <SourceDestinationTags
-        destinations={destinations}
-        routeDelta={routeDelta}
-        sourceName={source.label ?? `Source ${String(source.address)}`}
-      />
-      <span className="router-source-meta">
-        {selected ? (
-          <span className="router-row-state">Selected source</span>
-        ) : null}
+      <span data-hubble-list-label>{name}</span>
+      <span data-hubble-list-trail>
+        <SourceDestinationTags
+          destinations={destinations}
+          routeDelta={routeDelta}
+          sourceName={name}
+        />
         {currentForSelectedDestination ? (
-          <span className="router-current-marker">
+          <span data-hubble-tag data-tone="healthy">
             Feeds selected destination
           </span>
         ) : null}
         {stagedSource ? (
-          <span className="router-staged-marker">{stagedLabel}</span>
+          <span
+            data-hubble-tag
+            data-tone={stagedLabel === "Not sent" ? "not-sent" : "neutral"}
+          >
+            {stagedLabel}
+          </span>
+        ) : null}
+        {selected ? (
+          <span className="router-visually-hidden">Selected source</span>
         ) : null}
       </span>
-      {/* At the row's right edge, as on a destination, so the name does not move when it shows. */}
-      {stagedSource ? (
-        <span
-          className="router-row-action-mark"
-          aria-hidden="true"
-          data-state="staged"
-        >
-          <Check size={12} strokeWidth={2.4} />
-        </span>
-      ) : null}
-    </div>
+    </>
   );
 }
+
+/** The most destination names a source's row names before it counts the rest. */
+const SOURCE_ROW_DESTINATIONS = 3;
 
 function SourceDestinationTags({
   destinations,
@@ -2012,65 +1903,59 @@ function SourceDestinationTags({
   readonly destinations: readonly RouterRouteDeltaEndpoint[];
   readonly routeDelta: SourceRouteDelta | undefined;
   readonly sourceName: string;
-}): React.JSX.Element {
-  const additions = new Map(
-    routeDelta?.additions.map((destination) => [
-      destination.address,
-      destination,
-    ]),
+}): React.JSX.Element | null {
+  const additions = routeDelta?.additions ?? [];
+  const removals = routeDelta?.removals ?? [];
+  const changed = new Set(
+    [...additions, ...removals].map(({ address }) => address),
   );
-  const removals = new Map(
-    routeDelta?.removals.map((destination) => [
-      destination.address,
-      destination,
-    ]),
-  );
-  const current = destinations.filter(
-    (destination) =>
-      !additions.has(destination.address) && !removals.has(destination.address),
-  );
-
+  const current = destinations.filter(({ address }) => !changed.has(address));
+  if (current.length + additions.length + removals.length === 0) return null;
+  const names = (list: readonly RouterRouteDeltaEndpoint[]): string =>
+    list.length <= SOURCE_ROW_DESTINATIONS
+      ? list.map(({ name }) => name).join(", ")
+      : `${list
+          .slice(0, SOURCE_ROW_DESTINATIONS - 1)
+          .map(({ name }) => name)
+          .join(", ")} and ${String(list.length - SOURCE_ROW_DESTINATIONS + 1)} more`;
+  const every = (list: readonly RouterRouteDeltaEndpoint[]): string =>
+    list.map(({ name }) => name).join(", ");
   return (
     <span
-      className="router-source-destinations"
+      className="router-row-routes"
       aria-label={`Destinations fed by ${sourceName}`}
     >
-      {current.map((destination) => (
+      {current.length > 0 ? (
         <span
-          key={`current-${String(destination.address)}`}
-          className="router-destination-tag"
-          title={`Feeds ${destination.name}`}
+          data-hubble-list-note
+          data-hubble-tip={`Feeds ${every(current)}`}
         >
-          <span aria-hidden="true">D</span>
-          {destination.name}
+          Feeds {names(current)}
         </span>
-      ))}
-      {[...removals.values()].map((destination) => (
+      ) : null}
+      {removals.length > 0 ? (
         <span
-          key={`remove-${String(destination.address)}`}
-          className="router-route-delta-pill"
-          data-kind="remove"
-          title={`Remove ${destination.name}`}
+          data-hubble-tag
+          data-tone="not-sent"
+          data-hubble-tip={`Not sent: stops feeding ${every(removals)}`}
         >
-          <Minus aria-hidden="true" size={9} strokeWidth={2.6} />
-          {destination.name}
+          Leaves {names(removals)}
         </span>
-      ))}
-      {[...additions.values()].map((destination) => (
+      ) : null}
+      {additions.length > 0 ? (
         <span
-          key={`add-${String(destination.address)}`}
-          className="router-route-delta-pill"
-          data-kind="add"
-          title={`Route ${destination.name}`}
+          data-hubble-tag
+          data-tone="not-sent"
+          data-hubble-tip={`Not sent: will feed ${every(additions)}`}
         >
-          <Plus aria-hidden="true" size={9} strokeWidth={2.6} />
-          {destination.name}
+          Adds {names(additions)}
         </span>
-      ))}
+      ) : null}
     </span>
   );
 }
 
+/** What a destination's row holds: its number and name, then what feeds it and what waits. */
 export function DestinationRow({
   destination,
   lockOwner,
@@ -2084,7 +1969,7 @@ export function DestinationRow({
   state,
   visibleLevels,
 }: {
-  /** What the marker says for a staged route; Salvos says "In salvo". */
+  /** What the tag says for a staged route; Salvos says "In salvo". */
   readonly stagedLabel?: string;
   readonly destination: RouterDestinationEntry;
   readonly lockOwner?: number | null | undefined;
@@ -2104,12 +1989,16 @@ export function DestinationRow({
       ? "a selected source"
       : sourceDisplayName(sourceLabels, selectedSource);
   return (
-    <div
-      className="router-resource-row router-destination-row"
-      data-selected={selected ? "true" : "false"}
-      data-staged={draft === undefined ? "false" : "true"}
-      data-testid={`stage-destination-${String(destination.address)}`}
-    >
+    <>
+      <span data-hubble-swatch />
+      <span
+        data-hubble-list-number
+        aria-label={`Destination ${String(destination.address)}`}
+        data-testid={`stage-destination-${String(destination.address)}`}
+      >
+        {destination.address}
+      </span>
+      <span data-hubble-list-label>{destinationName}</span>
       <span className="router-visually-hidden">
         {draft === undefined
           ? "Not staged"
@@ -2118,8 +2007,19 @@ export function DestinationRow({
         {stageDisabled
           ? `Routing ${destinationName} with ${selectedSourceName} is unavailable.`
           : `Activate to stage ${destinationName} with ${selectedSourceName}.`}
+        {selected ? " Selected destination." : ""}
       </span>
-      <span className="router-destination-meta">
+      <span data-hubble-list-trail>
+        {/* A lock the router has not reported is not a state of this row: say nothing. */}
+        {lockOwner === undefined || lockOwner === null ? null : (
+          <span data-hubble-tag data-tone={lockOwner === 0 ? "off" : "attention"}>
+            {lockOwner === 0
+              ? "Unlocked"
+              : lockOwner === 255
+                ? "Locked"
+                : `Owned · panel ${String(lockOwner - 1)}`}
+          </span>
+        )}
         <DestinationSummary
           destination={destination}
           showsLevels={showsLevels}
@@ -2131,61 +2031,44 @@ export function DestinationRow({
           <DestinationRouteDelta
             draft={draft}
             sourceLabels={sourceLabels}
+            stagedLabel={stagedLabel}
             visibleLevels={visibleLevels}
           />
         )}
-        {selected ? (
-          <span className="router-row-state">Selected destination</span>
-        ) : null}
-        {draft === undefined ? null : (
-          <span className="router-staged-marker">
-            {stagedLabel ?? draftStatusLabel(draft.status)}
-          </span>
-        )}
       </span>
-      <span className="router-resource-copy">
-        <span
-          className="router-endpoint-kind"
-          data-side="destination"
-          aria-hidden="true"
-        >
-          D
-        </span>
-        <strong>{destinationName}</strong>
-        {/* A lock the router has not reported is not a state of this row: say nothing. */}
-        {lockOwner === undefined || lockOwner === null ? null : (
-          <span className="router-row-state">
-            {lockOwner === 0
-                ? "Unlocked"
-                : lockOwner === 255
-                  ? "Locked"
-                  : `Owned · panel ${String(lockOwner - 1)}`}
-          </span>
-        )}
-        <span className="router-address">
-          <span aria-hidden="true">DST</span> <span>{destination.address}</span>
-        </span>
-      </span>
-      {draft === undefined ? null : (
-        <span
-          className="router-row-action-mark"
-          aria-hidden="true"
-          data-state="staged"
-        >
-          <Check size={12} strokeWidth={2.4} />
-        </span>
-      )}
-    </div>
+    </>
   );
+}
+
+/** How a draft's state is said in a tag: its tone in Hubble's words for state. */
+function draftTone(
+  status: RouterDraftMapping["status"],
+): "not-sent" | "attention" | "failure" | "healthy" | "neutral" {
+  switch (status) {
+    case "staged":
+      return "not-sent";
+    case "submitting":
+    case "pending":
+    case "conflict":
+    case "unconfirmed":
+    case "stale":
+      return "attention";
+    case "failed":
+      return "failure";
+    case "confirmed":
+      return "healthy";
+  }
 }
 
 function DestinationRouteDelta({
   draft,
   sourceLabels,
+  stagedLabel,
   visibleLevels,
 }: {
   readonly draft: RouterDraftMapping;
   readonly sourceLabels: ReadonlyMap<number, string | null>;
+  readonly stagedLabel: string | undefined;
   readonly visibleLevels: readonly number[];
 }): React.JSX.Element {
   const removedSources = [
@@ -2197,41 +2080,28 @@ function DestinationRouteDelta({
   ].filter(
     (source): source is number => source !== null && source !== draft.source,
   );
+  const words = `${removedSources
+    .map((source) => `${sourceDisplayName(sourceLabels, source)} removed`)
+    .join(
+      ", ",
+    )}${removedSources.length > 0 ? "; " : ""}${sourceDisplayName(sourceLabels, draft.source)} added`;
   return (
-    <span
-      className="router-destination-delta"
-      aria-label={`${removedSources
-        .map((source) => `${sourceDisplayName(sourceLabels, source)} removed`)
-        .join(
-          ", ",
-        )}${removedSources.length > 0 ? "; " : ""}${sourceDisplayName(sourceLabels, draft.source)} added`}
-    >
-      {removedSources.map((source) => (
-        <span
-          key={source}
-          className="router-route-delta-pill"
-          data-kind="remove"
-          title={`Remove ${sourceDisplayName(sourceLabels, source)}`}
-        >
-          {sourceDisplayName(sourceLabels, source)}
-          <Minus aria-hidden="true" size={9} strokeWidth={2.6} />
-        </span>
-      ))}
-      <span className="router-delta-arrow" aria-hidden="true">
-        →
+    <span className="router-row-routes" aria-label={words}>
+      <span data-hubble-list-note aria-hidden="true">
+        → {sourceDisplayName(sourceLabels, draft.source)}
       </span>
       <span
-        className="router-route-delta-pill"
-        data-kind="add"
-        title={`Route ${sourceDisplayName(sourceLabels, draft.source)}`}
+        data-hubble-tag
+        data-tone={stagedLabel === undefined ? draftTone(draft.status) : "neutral"}
+        data-hubble-tip={words}
       >
-        {sourceDisplayName(sourceLabels, draft.source)}
-        <Plus aria-hidden="true" size={9} strokeWidth={2.6} />
+        {stagedLabel ?? draftStatusLabel(draft.status)}
       </span>
     </span>
   );
 }
 
+/** What feeds a destination now, in the row's quieter words. */
 function DestinationSummary({
   destination,
   showsLevels,
@@ -2256,85 +2126,34 @@ function DestinationSummary({
     showsLevels,
     noRouteLabel,
   );
-  const staleQualifier = truthReady ? null : (
-    <span aria-hidden="true" data-kind="status">
-      Last observed
+  const sources =
+    summary.kind === "uniform"
+      ? sourceDisplayName(sourceLabels, summary.source)
+      : summary.kind === "unknown"
+        ? noRouteLabel
+        : summary.sources
+            .map((source) => sourceDisplayName(sourceLabels, source))
+            .join(", ");
+  return (
+    <span
+      className="router-row-routes"
+      data-state={truthReady ? summary.kind : "stale"}
+      aria-label={routeTruthLabel}
+      data-hubble-tip={routeTruthLabel}
+    >
+      <span data-hubble-list-note aria-hidden="true">
+        {sources}
+      </span>
+      {summary.kind === "partial" ? (
+        <span data-hubble-tag data-tone="attention">
+          {showsLevels
+            ? `${String(summary.knownLevels)} of ${String(summary.totalLevels)} levels known`
+            : "Not all known"}
+        </span>
+      ) : null}
+      {truthReady ? null : <span data-hubble-tag>Last known</span>}
     </span>
   );
-  switch (summary.kind) {
-    case "uniform":
-      return (
-        <span
-          className={`router-summary${truthReady ? "" : " router-summary-sources"}`}
-          data-state={truthReady ? "uniform" : "stale"}
-          title={routeTruthLabel}
-        >
-          <span className="router-visually-hidden">{routeTruthLabel}</span>
-          <span
-            aria-hidden="true"
-            data-kind={truthReady ? undefined : "source"}
-            data-state={truthReady ? "uniform" : undefined}
-          >
-            {sourceDisplayName(sourceLabels, summary.source)}
-          </span>
-          {staleQualifier}
-        </span>
-      );
-    case "mixed":
-      return (
-        <span
-          className="router-summary router-summary-sources"
-          data-state={truthReady ? "mixed" : "stale"}
-          title={routeTruthLabel}
-        >
-          <span className="router-visually-hidden">{routeTruthLabel}</span>
-          {summary.sources.map((source) => (
-            <span aria-hidden="true" data-kind="source" key={source}>
-              {sourceDisplayName(sourceLabels, source)}
-            </span>
-          ))}
-          {staleQualifier}
-        </span>
-      );
-    case "partial":
-      return (
-        <span
-          className="router-summary router-summary-sources"
-          data-state={truthReady ? "partial" : "stale"}
-          title={routeTruthLabel}
-        >
-          <span className="router-visually-hidden">{routeTruthLabel}</span>
-          {summary.sources.map((source) => (
-            <span aria-hidden="true" data-kind="source" key={source}>
-              {sourceDisplayName(sourceLabels, source)}
-            </span>
-          ))}
-          <span aria-hidden="true" data-kind="status">
-            {showsLevels
-              ? `Partial · ${String(summary.knownLevels)}/${String(summary.totalLevels)} levels`
-              : "Partial route truth"}
-          </span>
-          {staleQualifier}
-        </span>
-      );
-    case "unknown":
-      return (
-        <span
-          className="router-summary"
-          data-state={truthReady ? "unknown" : "stale"}
-          title={routeTruthLabel}
-        >
-          {truthReady ? (
-            noRouteLabel
-          ) : (
-            <>
-              <span className="router-visually-hidden">{routeTruthLabel}</span>
-              <span aria-hidden="true">Unknown · Last observed</span>
-            </>
-          )}
-        </span>
-      );
-  }
 }
 
 function RouteComposer({
@@ -2414,47 +2233,39 @@ function RouteComposer({
       patchGuidance = `${sourceDisplayName(sourceLabels, selectedSourceAddress)} and ${destinationDisplayName(state, selectedDestinationAddress)} selected. Choose another endpoint or retry.`;
     }
   }
-  const expanded = drafts.length > 0;
-
   return (
     <section
       className="router-route-tray"
       aria-labelledby="router-route-composer-title"
-      data-expanded={expanded ? "true" : "false"}
+      data-expanded={drafts.length > 0 ? "true" : "false"}
       data-revision={state.version.revision}
-      tabIndex={0}
     >
-      <div className="router-route-tray-bar">
-        <h3 id="router-route-composer-title">Route activity</h3>
-        <div className="router-route-activity-content">
-          <div
-            className={
-              expanded ? "router-visually-hidden" : "router-patch-guidance"
-            }
-            role="status"
-            aria-label="Router patch selection"
-            aria-live="polite"
-          >
-            {patchGuidance}
-          </div>
-          {expanded ? (
-            <StagedRouteList
-              drafts={drafts}
-              mutationsAvailable={mutationsAvailable}
-              onCancelRouteReplacement={onCancelRouteReplacement}
-              onConfirmRouteReplacement={onConfirmRouteReplacement}
-              onRebaseMapping={onRebaseMapping}
-              onRemoveMapping={onRemoveMapping}
-              onRequestRouteReplacement={onRequestRouteReplacement}
-              pendingRouteReplacement={pendingRouteReplacement}
-              selectedLevels={selectedLevels}
-              showsLevels={showsLevels}
-              sourceLabels={sourceLabels}
-              state={state}
-            />
-          ) : null}
-        </div>
+      <div data-hubble-strip="actions">
+        <h2 data-hubble-strip-title id="router-route-composer-title">
+          Route activity
+        </h2>
+        <span
+          data-hubble-strip-text
+          role="status"
+          aria-label="Router patch selection"
+        >
+          {patchGuidance}
+        </span>
       </div>
+      <StagedRouteList
+        drafts={drafts}
+        mutationsAvailable={mutationsAvailable}
+        onCancelRouteReplacement={onCancelRouteReplacement}
+        onConfirmRouteReplacement={onConfirmRouteReplacement}
+        onRebaseMapping={onRebaseMapping}
+        onRemoveMapping={onRemoveMapping}
+        onRequestRouteReplacement={onRequestRouteReplacement}
+        pendingRouteReplacement={pendingRouteReplacement}
+        selectedLevels={selectedLevels}
+        showsLevels={showsLevels}
+        sourceLabels={sourceLabels}
+        state={state}
+      />
     </section>
   );
 }
@@ -2487,10 +2298,9 @@ function StagedRouteList({
   readonly state: RouterState;
 }): React.JSX.Element | null {
   const noRouteLabel = useContext(NoRouteLabelContext);
-  const sectionRef = useRef<HTMLElement | null>(null);
+  const sectionRef = useRef<HTMLUListElement | null>(null);
   const cardRefs = useRef(new Map<number, HTMLLIElement>());
   const focusAfterUpdateRef = useRef<number | null>(null);
-  const inlineConfirmationRef = useRef<HTMLDivElement | null>(null);
 
   useLayoutEffect(
     () => () => {
@@ -2501,14 +2311,8 @@ function StagedRouteList({
     [],
   );
 
-  useLayoutEffect(() => {
-    if (pendingRouteReplacement !== null) {
-      inlineConfirmationRef.current
-        ?.querySelector<HTMLButtonElement>("button")
-        ?.focus();
-    }
-  }, [pendingRouteReplacement]);
-
+  // A row that changed or left takes its buttons with it: focus goes to the row, the list or
+  // the staging controls, never nowhere.
   useLayoutEffect(() => {
     const destination = focusAfterUpdateRef.current;
     if (destination === null) return;
@@ -2519,335 +2323,277 @@ function StagedRouteList({
     else document.querySelector<HTMLElement>(".router-action-bar")?.focus();
   }, [pendingRouteReplacement, state.drafts]);
 
+  // Replacing a staged route is asked in Hubble's own dialog.
+  const replacing =
+    pendingRouteReplacement === null
+      ? undefined
+      : drafts.find(({ destination }) => destination === pendingRouteReplacement);
+  useQuestion(
+    replacing === undefined
+      ? null
+      : {
+          title: `Replace the staged route to ${destinationDisplayName(state, replacing.destination)}?`,
+          ...(showsLevels
+            ? {
+                message: `${formatLevelRanges(replacing.levels)} becomes ${formatLevelRanges(selectedLevels)}.`,
+              }
+            : {}),
+          confirmLabel: "Replace route",
+        },
+    (yes) => {
+      if (replacing !== undefined)
+        focusAfterUpdateRef.current = replacing.destination;
+      if (yes) onConfirmRouteReplacement();
+      else onCancelRouteReplacement();
+    },
+  );
+
   if (drafts.length === 0) return null;
   return (
-    <section
-      className="router-staged-section"
-      aria-labelledby="router-staged-title"
+    <ul
+      className="router-staged-list"
+      data-hubble-list
+      role="list"
+      aria-label="Staged routes"
+      data-hubble-key="staged-routes"
       ref={sectionRef}
       tabIndex={-1}
     >
-      <h4 id="router-staged-title" className="router-visually-hidden">
-        Staged routes
-      </h4>
-      <ul className="router-staged-list" aria-label="Staged routes">
-        {drafts.map((draft) => {
-          const sourceName = sourceDisplayName(sourceLabels, draft.source);
-          const destinationName = destinationDisplayName(
-            state,
-            draft.destination,
-          );
-          const baseline = routeSourceSummary(
-            draft.expected.map(({ source }) => source),
-            sourceLabels,
-            noRouteLabel,
-          );
-          const current = routeSourceSummary(
-            draft.levels.map((level) =>
-              sourceAt(state, draft.destination, level),
-            ),
-            sourceLabels,
-            noRouteLabel,
-          );
-          const activityLabel = draftActivityLabel(draft);
-          const targetDetails = draft.targets.map((target) => {
-            const currentSource = sourceAt(
-              state,
-              draft.destination,
-              target.level,
-            );
-            const currentLabel =
-              currentSource === null
-                ? noRouteLabel
-                : `${sourceDisplayName(sourceLabels, currentSource)} · ${String(currentSource)}`;
-            const expectedLabel =
-              target.expectedSource === null
-                ? noRouteLabel
-                : `${sourceDisplayName(sourceLabels, target.expectedSource)} · ${String(target.expectedSource)}`;
-            const targetStatus = `${draftStatusLabel(target.status)}, expected ${expectedLabel}, current ${currentLabel}, router answer ${dispatchOutcomeLabel(target.dispatchOutcome)}`;
-            return showsLevels
-              ? `Level ${String(target.level)}, ${targetStatus}`
-              : targetStatus;
-          });
-          const ticketDescription = [
-            `${sourceName}, source ${String(draft.source)} to ${destinationName}, destination ${String(draft.destination)}`,
-            ...(showsLevels ? [formatLevelRanges(draft.levels)] : []),
-            activityLabel,
-            ...targetDetails,
-            ...(draft.dispatchDiagnostics.length === 0
-              ? []
-              : [
-                  `Router answer: ${draft.dispatchDiagnostics
-                    .map(dispatchOutcomeLabel)
-                    .join(", ")}`,
-                ]),
-          ].join("; ");
-          const failureReason = draftFailureReason(draft);
-          const replacementOpen = pendingRouteReplacement === draft.destination;
-          const canRestage =
-            showsLevels &&
-            state.selection.source === draft.source &&
-            selectedLevels.length > 0 &&
-            draft.status !== "submitting" &&
-            draft.status !== "pending";
-          return (
-            <li
-              key={draft.mappingId}
-              className="router-staged-card"
-              data-state={draft.status}
-              aria-label={ticketDescription}
-              ref={(element) => {
-                if (element === null)
-                  cardRefs.current.delete(draft.destination);
-                else cardRefs.current.set(draft.destination, element);
-              }}
-              tabIndex={-1}
-              title={ticketDescription}
-            >
-              <div className="router-staged-signal" aria-hidden="true">
-                <span className="router-staged-endpoint" data-side="source">
-                  <strong>{sourceName}</strong>
-                  <span className="router-address">SRC {draft.source}</span>
-                </span>
-                <span className="router-staged-arrow">→</span>
-                <span
-                  className="router-staged-endpoint"
-                  data-side="destination"
-                >
-                  <strong>{destinationName}</strong>
-
-                  <span className="router-address">
-                    DST {draft.destination}
-                  </span>
-                </span>
-              </div>
-              {showsLevels ? (
-                <span className="router-level-range">
-                  {formatLevelRanges(draft.levels)}
-                </span>
-              ) : null}
-              <span className="router-draft-status">
-                {activityLabel}
-                {failureReason === null ? null : `: ${failureReason}`}
-              </span>
+      {drafts.map((draft) => {
+        const sourceName = sourceDisplayName(sourceLabels, draft.source);
+        const destinationName = destinationDisplayName(state, draft.destination);
+        const baseline = routeSourceSummary(
+          draft.expected.map(({ source }) => source),
+          sourceLabels,
+          noRouteLabel,
+        );
+        const current = routeSourceSummary(
+          draft.levels.map((level) => sourceAt(state, draft.destination, level)),
+          sourceLabels,
+          noRouteLabel,
+        );
+        const activityLabel = draftActivityLabel(draft);
+        const targetDetails = draft.targets.map((target) => {
+          const currentSource = sourceAt(state, draft.destination, target.level);
+          const currentLabel =
+            currentSource === null
+              ? noRouteLabel
+              : `${sourceDisplayName(sourceLabels, currentSource)} · ${String(currentSource)}`;
+          const expectedLabel =
+            target.expectedSource === null
+              ? noRouteLabel
+              : `${sourceDisplayName(sourceLabels, target.expectedSource)} · ${String(target.expectedSource)}`;
+          const targetStatus = `${draftStatusLabel(target.status)}, expected ${expectedLabel}, current ${currentLabel}, router answer ${dispatchOutcomeLabel(target.dispatchOutcome)}`;
+          return showsLevels
+            ? `Level ${String(target.level)}, ${targetStatus}`
+            : targetStatus;
+        });
+        const ticketDescription = [
+          `${sourceName}, source ${String(draft.source)} to ${destinationName}, destination ${String(draft.destination)}`,
+          ...(showsLevels ? [formatLevelRanges(draft.levels)] : []),
+          activityLabel,
+          ...targetDetails,
+          ...(draft.dispatchDiagnostics.length === 0
+            ? []
+            : [
+                `Router answer: ${draft.dispatchDiagnostics
+                  .map(dispatchOutcomeLabel)
+                  .join(", ")}`,
+              ]),
+        ].join("; ");
+        const failureReason = draftFailureReason(draft);
+        const canRestage =
+          showsLevels &&
+          state.selection.source === draft.source &&
+          selectedLevels.length > 0 &&
+          draft.status !== "submitting" &&
+          draft.status !== "pending";
+        const sending =
+          draft.status === "submitting" || draft.status === "pending";
+        return (
+          <li
+            key={draft.mappingId}
+            className="router-staged-card"
+            data-hubble-list-row
+            data-state={draft.status}
+            aria-label={ticketDescription}
+            aria-busy={sending ? "true" : undefined}
+            ref={(element) => {
+              if (element === null) cardRefs.current.delete(draft.destination);
+              else cardRefs.current.set(draft.destination, element);
+            }}
+            tabIndex={-1}
+          >
+            <span data-hubble-list-label aria-hidden="true">
+              {sourceName} → {destinationName}
+            </span>
+            <span data-hubble-list-note aria-hidden="true">
+              SRC {draft.source} → DST {draft.destination}
+              {showsLevels ? ` · ${formatLevelRanges(draft.levels)}` : ""}
+            </span>
+            <span data-hubble-list-trail>
               {draft.status === "conflict" ? (
-                <p className="router-conflict-summary">
-                  <span>
-                    Expected <strong>{baseline}</strong>
-                  </span>
-                  <span>
-                    Now <strong>{current}</strong>
-                  </span>
-                </p>
+                <span data-hubble-list-note className="router-conflict-summary">
+                  Expected {baseline} · Now {current}
+                </span>
               ) : null}
-              <div className="router-staged-card-actions">
-                {canRestage ? (
-                  <button
-                    className="router-link-button"
-                    type="button"
-                    disabled={!mutationsAvailable}
-                    onClick={() => {
-                      onRequestRouteReplacement(draft.destination);
-                    }}
-                    aria-label={`Restage ${destinationName} with selected levels`}
-                  >
-                    Update levels
-                  </button>
-                ) : null}
-                {draft.status === "conflict" ? (
-                  <button
-                    className="router-link-button"
-                    type="button"
-                    disabled={!mutationsAvailable}
-                    onClick={() => {
-                      focusAfterUpdateRef.current = draft.destination;
-                      onRebaseMapping(draft.mappingId);
-                    }}
-                  >
-                    Use current as baseline
-                  </button>
-                ) : null}
-                {draft.status === "failed" || draft.status === "unconfirmed" ? (
-                  <button
-                    className="router-link-button"
-                    type="button"
-                    disabled={!mutationsAvailable}
-                    title={
-                      mutationsAvailable
-                        ? "Stage this route again, ready for Take"
-                        : "Not available until the router is connected"
-                    }
-                    aria-label={`Try ${destinationName} route again`}
-                    onClick={() => {
-                      focusAfterUpdateRef.current = draft.destination;
-                      onRebaseMapping(draft.mappingId);
-                    }}
-                  >
-                    Try again
-                  </button>
-                ) : null}
-                {draft.status !== "submitting" && draft.status !== "pending" ? (
-                  <button
-                    className="router-icon-button"
-                    type="button"
-                    aria-label={`Remove staged ${destinationName} route`}
-                    title={`Remove staged ${destinationName} route`}
-                    onClick={() => {
-                      focusAfterUpdateRef.current = draft.destination;
-                      onRemoveMapping(draft.mappingId);
-                    }}
-                  >
-                    <Trash2 aria-hidden="true" size={12} />
-                  </button>
-                ) : null}
-              </div>
-              {replacementOpen ? (
-                <div
-                  className="router-inline-confirmation"
-                  role="alertdialog"
-                  aria-label={`Replace staged ${destinationName} route`}
-                  aria-describedby={`router-replace-route-${draft.mappingId}`}
-                  ref={inlineConfirmationRef}
-                  tabIndex={-1}
-                  onKeyDown={(event) => {
-                    if (event.key !== "Escape") return;
-                    event.preventDefault();
-                    event.stopPropagation();
+              {failureReason === null ? null : (
+                <span data-hubble-list-note data-tone="failure">
+                  {failureReason}
+                </span>
+              )}
+              <span data-hubble-tag data-tone={draftTone(draft.status)}>
+                {activityLabel}
+              </span>
+              {canRestage ? (
+                <button
+                  type="button"
+                  data-hubble-button="quiet"
+                  data-hubble-key={`staged-${draft.mappingId}-levels`}
+                  disabled={!mutationsAvailable}
+                  onClick={() => {
+                    onRequestRouteReplacement(draft.destination);
+                  }}
+                  aria-label={`Restage ${destinationName} with selected levels`}
+                >
+                  Update levels
+                </button>
+              ) : null}
+              {draft.status === "conflict" ? (
+                <button
+                  type="button"
+                  data-hubble-button="quiet"
+                  data-hubble-key={`staged-${draft.mappingId}-rebase`}
+                  disabled={!mutationsAvailable}
+                  onClick={() => {
                     focusAfterUpdateRef.current = draft.destination;
-                    onCancelRouteReplacement();
+                    onRebaseMapping(draft.mappingId);
                   }}
                 >
-                  <span id={`router-replace-route-${draft.mappingId}`}>
-                    {showsLevels
-                      ? `Replace ${formatLevelRanges(draft.levels)} with ${formatLevelRanges(selectedLevels)}?`
-                      : "Replace this staged route?"}
-                  </span>
-                  <div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        focusAfterUpdateRef.current = draft.destination;
-                        onCancelRouteReplacement();
-                      }}
-                    >
-                      Keep route
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        focusAfterUpdateRef.current = draft.destination;
-                        onConfirmRouteReplacement();
-                      }}
-                    >
-                      Replace route
-                    </button>
-                  </div>
-                </div>
+                  Use current as baseline
+                </button>
               ) : null}
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+              {draft.status === "failed" || draft.status === "unconfirmed" ? (
+                <button
+                  type="button"
+                  data-hubble-button="quiet"
+                  data-hubble-key={`staged-${draft.mappingId}-again`}
+                  disabled={!mutationsAvailable}
+                  data-hubble-tip={
+                    mutationsAvailable
+                      ? "Stage this route again, ready for Take"
+                      : "Not available until the router is connected"
+                  }
+                  aria-label={`Try ${destinationName} route again`}
+                  onClick={() => {
+                    focusAfterUpdateRef.current = draft.destination;
+                    onRebaseMapping(draft.mappingId);
+                  }}
+                >
+                  Try again
+                </button>
+              ) : null}
+              {sending ? null : (
+                <button
+                  type="button"
+                  data-hubble-button="danger"
+                  data-icon-only="true"
+                  data-hubble-key={`staged-${draft.mappingId}-remove`}
+                  aria-label={`Remove staged ${destinationName} route`}
+                  data-hubble-tip={`Remove staged ${destinationName} route`}
+                  onClick={() => {
+                    focusAfterUpdateRef.current = draft.destination;
+                    onRemoveMapping(draft.mappingId);
+                  }}
+                >
+                  <Trash2 aria-hidden="true" size={12} />
+                </button>
+              )}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
-/** "Route: All levels": which levels a pick routes. Patch and Salvos share it. */
+/**
+ * "Route: All levels": which levels a pick routes. Patch and Salvos share it. The button is
+ * Hubble's picker and the list of levels is Hubble's menu of tick boxes.
+ */
 export function RouterLevelSelector({
   configuredLevels,
   disabled,
+  disabledReason,
   label = "Route",
-  onOpenChange,
   onSelectedLevelsChange,
   onToggleLevel,
-  open,
   selectedLevels,
 }: {
   readonly configuredLevels: readonly number[];
   readonly disabled: boolean;
+  readonly disabledReason?: string | undefined;
   readonly label?: string;
-  readonly onOpenChange: (open: boolean) => void;
   readonly onSelectedLevelsChange: (levels: readonly number[]) => void;
   readonly onToggleLevel: (level: number, checked: boolean) => void;
-  readonly open: boolean;
   readonly selectedLevels: readonly number[];
 }): React.JSX.Element {
-  const levelSelectorButtonRef = useRef<HTMLButtonElement | null>(null);
-  const allLevelsCheckboxRef = useRef<HTMLInputElement | null>(null);
-  const levelSelectorOpen = open;
-  const onLevelSelectorOpenChange = onOpenChange;
-  useLayoutEffect(() => {
-    if (allLevelsCheckboxRef.current !== null) {
-      allLevelsCheckboxRef.current.indeterminate =
-        selectedLevels.length > 0 &&
-        selectedLevels.length < configuredLevels.length;
-    }
-  }, [configuredLevels.length, selectedLevels]);
+  const button = useRef<HTMLButtonElement | null>(null);
   const allLevelsSelected = numberArraysEqual(configuredLevels, selectedLevels);
   const levelScopeLabel = allLevelsSelected
     ? "All levels"
-    : formatLevelRanges(selectedLevels);
+    : selectedLevels.length === 0
+      ? "No levels"
+      : formatLevelRanges(selectedLevels);
+  // Hubble reads the list again after each tick, before this page has drawn the new choice:
+  // keep what was just chosen beside the props.
+  const chosen = useRef(selectedLevels);
+  chosen.current = selectedLevels;
+  useKitMenu(
+    button,
+    () => [
+      {
+        id: "all",
+        label: "All levels",
+        group: "all",
+        checked: numberArraysEqual(configuredLevels, chosen.current),
+        onSelect: () => {
+          const next = numberArraysEqual(configuredLevels, chosen.current)
+            ? []
+            : configuredLevels;
+          chosen.current = next;
+          onSelectedLevelsChange(next);
+        },
+      },
+      ...configuredLevels.map((level) => ({
+        id: `level-${String(level)}`,
+        label: `Level ${String(level)}`,
+        group: "levels",
+        checked: chosen.current.includes(level),
+        onSelect: () => {
+          const checked = !chosen.current.includes(level);
+          chosen.current = checked
+            ? [...new Set([...chosen.current, level])].sort(
+                (left, right) => left - right,
+              )
+            : chosen.current.filter((candidate) => candidate !== level);
+          onToggleLevel(level, checked);
+        },
+      })),
+    ],
+    "Routing levels",
+  );
   return (
-    <div className="router-level-selector">
-            <button
-              className="router-control-button"
-              data-hubble-button="quiet"
-              type="button"
-              ref={levelSelectorButtonRef}
-              disabled={disabled}
-              aria-expanded={levelSelectorOpen}
-              aria-controls="router-level-selector-panel"
-              onClick={() => {
-                onLevelSelectorOpenChange(!levelSelectorOpen);
-              }}
-            >
-              {label}: {levelScopeLabel}
-            </button>
-            {levelSelectorOpen ? (
-              <fieldset
-                id="router-level-selector-panel"
-                className="router-level-selector-panel"
-                onKeyDown={(event) => {
-                  if (event.key !== "Escape") return;
-                  event.preventDefault();
-                  event.stopPropagation();
-                  onLevelSelectorOpenChange(false);
-                  queueMicrotask(() => {
-                    levelSelectorButtonRef.current?.focus();
-                  });
-                }}
-              >
-                <legend>Routing levels</legend>
-                <label className="router-level-all">
-                  <input
-                    type="checkbox"
-                    ref={allLevelsCheckboxRef}
-                    checked={allLevelsSelected}
-                    onChange={(event) => {
-                      onSelectedLevelsChange(
-                        event.currentTarget.checked ? configuredLevels : [],
-                      );
-                    }}
-                  />
-                  All levels
-                </label>
-                <div className="router-level-options">
-                  {configuredLevels.map((level) => (
-                    <label key={level}>
-                      <input
-                        type="checkbox"
-                        checked={selectedLevels.includes(level)}
-                        onChange={(event) => {
-                          onToggleLevel(level, event.currentTarget.checked);
-                        }}
-                      />
-                      Level {level}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            ) : null}
-          </div>
+    <button
+      type="button"
+      data-hubble-button="picker"
+      data-hubble-key="route-levels"
+      ref={button}
+      disabled={disabled}
+      data-hubble-tip={disabled ? disabledReason : undefined}
+    >
+      {label}: {levelScopeLabel}
+    </button>
   );
 }
 
@@ -2858,9 +2604,7 @@ function RouterActionBar({
   clearStagedOpen,
   configuredLevels,
   counts,
-  levelSelectorOpen,
   onClearStagedOpenChange,
-  onLevelSelectorOpenChange,
   onReplaceSourceCandidateChange,
   onSelectedLevelsChange,
   onToggleLevel,
@@ -2878,9 +2622,7 @@ function RouterActionBar({
   readonly clearStagedOpen: boolean;
   readonly configuredLevels: readonly number[];
   readonly counts: ReturnType<typeof draftCounts>;
-  readonly levelSelectorOpen: boolean;
   readonly onClearStagedOpenChange: (open: boolean) => void;
-  readonly onLevelSelectorOpenChange: (open: boolean) => void;
   readonly onReplaceSourceCandidateChange: (source: number | null) => void;
   readonly onSelectedLevelsChange: (levels: readonly number[]) => void;
   readonly onToggleLevel: (level: number, checked: boolean) => void;
@@ -2893,42 +2635,7 @@ function RouterActionBar({
   readonly truthReady: boolean;
 }): React.JSX.Element {
   const actionBarRef = useRef<HTMLElement | null>(null);
-  const clearStagedButtonRef = useRef<HTMLButtonElement | null>(null);
-  const replaceSourceButtonRef = useRef<HTMLButtonElement | null>(null);
-  const clearDialogRef = useRef<HTMLDivElement | null>(null);
-  const replaceDialogRef = useRef<HTMLDivElement | null>(null);
-  const previousClearOpenRef = useRef(false);
-  const previousReplaceOpenRef = useRef(false);
   const focusAfterMutationRef = useRef(false);
-  const replaceSourceOpen = replaceSourceCandidate !== null;
-
-  useLayoutEffect(() => {
-    const previouslyOpen = previousClearOpenRef.current;
-    previousClearOpenRef.current = clearStagedOpen;
-    if (clearStagedOpen && !previouslyOpen) {
-      clearDialogRef.current
-        ?.querySelector<HTMLButtonElement>("button")
-        ?.focus();
-    } else if (!clearStagedOpen && previouslyOpen) {
-      const trigger = clearStagedButtonRef.current;
-      if (trigger !== null && !trigger.disabled) trigger.focus();
-      else actionBarRef.current?.focus();
-    }
-  }, [clearStagedOpen]);
-
-  useLayoutEffect(() => {
-    const previouslyOpen = previousReplaceOpenRef.current;
-    previousReplaceOpenRef.current = replaceSourceOpen;
-    if (replaceSourceOpen && !previouslyOpen) {
-      replaceDialogRef.current
-        ?.querySelector<HTMLButtonElement>("button")
-        ?.focus();
-    } else if (!replaceSourceOpen && previouslyOpen) {
-      const trigger = replaceSourceButtonRef.current;
-      if (trigger !== null && !trigger.disabled) trigger.focus();
-      else actionBarRef.current?.focus();
-    }
-  }, [replaceSourceOpen]);
 
   useLayoutEffect(() => {
     if (!focusAfterMutationRef.current) return;
@@ -2954,7 +2661,6 @@ function RouterActionBar({
   );
   const unavailableReason = takeReady ? null : takeUnavailableReason(state);
   const countLabel = stagedCountLabel(counts.mappings);
-  const takeLabel = `${taking ? "Sending" : "Take"} ${String(counts.mappings)} ${counts.mappings === 1 ? "route" : "routes"}`;
   const selectedSourceName =
     selectedSource === null
       ? null
@@ -2963,29 +2669,57 @@ function RouterActionBar({
     replaceSourceCandidate === null
       ? null
       : sourceDisplayName(sourceLabels, replaceSourceCandidate);
+  const routesWord = counts.mappings === 1 ? "route" : "routes";
 
+  // Both questions are asked in Hubble's own dialog, which gives focus back to its button.
+  useQuestion(
+    replaceSourceCandidate === null || replacementSourceName === null
+      ? null
+      : {
+          title: `Replace the staged source with ${replacementSourceName}?`,
+          message: `${String(counts.mappings)} ${routesWord} will use ${replacementSourceName}.`,
+          confirmLabel: "Replace source",
+        },
+    (yes) => {
+      const source = replaceSourceCandidate;
+      onReplaceSourceCandidateChange(null);
+      if (yes && source !== null) router.replaceStagedSource(source);
+    },
+  );
+  useQuestion(
+    clearStagedOpen
+      ? {
+          title: `Clear ${pendingDraftLabel(state.drafts)}?`,
+          message:
+            "Routes already sent to the router stay as the router has them. Their results remain in the Status Log.",
+          confirmLabel: "Clear staged",
+          danger: true,
+        }
+      : null,
+    (yes) => {
+      onClearStagedOpenChange(false);
+      if (yes) router.clearStaged();
+    },
+  );
+
+  const nothingSelected =
+    state.selection.source === null && state.selection.destination === null;
   return (
     <footer
       className="router-action-bar"
+      data-hubble-strip="actions"
       aria-label="Router staging controls"
+      data-hubble-key="staging-controls"
       ref={actionBarRef}
       tabIndex={-1}
     >
-      <div className="router-action-primary">
+      <div data-hubble-group>
         <button
-          className="router-control-button"
           data-hubble-button="quiet"
+          data-hubble-key="clear-selection"
           type="button"
-          title={
-            state.selection.source === null &&
-            state.selection.destination === null
-              ? "Nothing is selected"
-              : undefined
-          }
-          disabled={
-            state.selection.source === null &&
-            state.selection.destination === null
-          }
+          data-hubble-tip={nothingSelected ? "Nothing is selected" : undefined}
+          disabled={nothingSelected}
           onClick={() => {
             focusAfterMutationRef.current = true;
             router.clearSelection();
@@ -2994,11 +2728,16 @@ function RouterActionBar({
           Clear selection
         </button>
         <button
-          className="router-control-button"
           type="button"
           data-hubble-button="quiet"
-          ref={clearStagedButtonRef}
-          title={state.drafts.length === 0 ? "No routes are staged" : undefined}
+          data-hubble-key="clear-staged"
+          data-hubble-tip={
+            state.drafts.length === 0
+              ? "No routes are staged"
+              : truthReady
+                ? undefined
+                : "Not available until the routes are current"
+          }
           disabled={!truthReady || state.drafts.length === 0}
           onClick={() => {
             onReplaceSourceCandidateChange(null);
@@ -3015,20 +2754,17 @@ function RouterActionBar({
           <RouterLevelSelector
             configuredLevels={configuredLevels}
             disabled={!truthReady}
-            open={levelSelectorOpen}
+            disabledReason="Not available until the routes are current"
             selectedLevels={selectedLevels}
-            onOpenChange={onLevelSelectorOpenChange}
             onSelectedLevelsChange={onSelectedLevelsChange}
             onToggleLevel={onToggleLevel}
           />
         ) : null}
-      </div>
-
-      <div className="router-batch-summary">
         {sourceReplacementAvailable && selectedSourceName !== null ? (
           <button
-            className="router-link-button"
             type="button"
+            data-hubble-button="quiet"
+            data-hubble-key="replace-staged-source"
             disabled={
               !truthReady ||
               state.drafts.some((draft) =>
@@ -3042,40 +2778,52 @@ function RouterActionBar({
               onClearStagedOpenChange(false);
               onReplaceSourceCandidateChange(selectedSource);
             }}
-            ref={replaceSourceButtonRef}
           >
             Replace staged source with {selectedSourceName}
           </button>
         ) : null}
       </div>
 
-      <div className="router-take-summary">
-        <span className="router-count-summary">{countLabel}</span>
-        {unavailableReason === null || state.drafts.length === 0 ? null : (
-          <span className="router-take-reason">{unavailableReason}</span>
-        )}
-      </div>
-      <div className="router-take-controls">
+      <span data-hubble-spacer />
+
+      <span
+        data-hubble-strip-text
+        className="router-take-summary"
+        data-tone={
+          state.drafts.length === 0
+            ? undefined
+            : hasCriticalDraft
+              ? "failure"
+              : unavailableReason === null
+                ? undefined
+                : "attention"
+        }
+      >
+        {countLabel}
+        {unavailableReason === null || state.drafts.length === 0
+          ? null
+          : ` · ${unavailableReason}`}
+      </span>
+      <div data-hubble-group>
         {onAutomaticTakeChange === undefined ? null : (
-          <div
-            className="router-automatic-take"
-            title="Route each Router page selection at once instead of staging it for Take. Button Matrix buttons keep their own setting."
-          >
-            <span aria-hidden="true">Automatic Take</span>
-            <SettingSwitch
-              label="Router page Automatic Take"
-              checked={automaticTake}
-              onChange={onAutomaticTakeChange}
-            />
-          </div>
+          <SettingSwitch
+            label="Automatic Take"
+            tip="Route each Router page selection at once instead of staging it for Take. Button Matrix buttons keep their own setting."
+            checked={automaticTake}
+            onChange={onAutomaticTakeChange}
+          />
         )}
         <button
           className="router-take-button"
           data-hubble-button="main"
+          data-hubble-key="take"
           type="button"
           // Sending is busy, not unavailable: the button keeps its look and says the verb.
-          aria-busy={taking}
-          title={
+          data-busy-verb="Taking"
+          aria-busy={taking ? "true" : undefined}
+          data-hubble-count={counts.mappings > 0 ? counts.mappings : undefined}
+          aria-label={`Take ${String(counts.mappings)} ${routesWord}`}
+          data-hubble-tip={
             takeReady || taking
               ? undefined
               : state.drafts.length === 0
@@ -3089,7 +2837,7 @@ function RouterActionBar({
             void router.submitTake();
           }}
         >
-          {takeLabel}
+          Take
         </button>
       </div>
 
@@ -3099,121 +2847,15 @@ function RouterActionBar({
           : `Router staging update: ${draftStatusAnnouncement(state.drafts)}`}
       </div>
       {hasCriticalDraft ? (
-        <div
-          className="router-visually-hidden"
-          role="alert"
-          aria-live="assertive"
-        >
+        <div className="router-visually-hidden" aria-live="assertive">
           {draftStatusAnnouncement(state.drafts)}
-        </div>
-      ) : null}
-
-      {replaceSourceOpen || clearStagedOpen ? (
-        <div className="router-confirmation-scrim" aria-hidden="true" />
-      ) : null}
-
-      {replaceSourceOpen && replacementSourceName !== null ? (
-        <div
-          className="router-action-confirmation"
-          role="alertdialog"
-          aria-labelledby="router-replace-source-title"
-          aria-describedby="router-replace-source-description"
-          aria-modal="true"
-          ref={replaceDialogRef}
-          tabIndex={-1}
-          onKeyDown={(event) => {
-            handleConfirmationDialogKeyDown(event, () => {
-              onReplaceSourceCandidateChange(null);
-            });
-          }}
-        >
-          <strong id="router-replace-source-title">
-            Replace staged source
-          </strong>
-          <span id="router-replace-source-description">
-            {counts.mappings} {counts.mappings === 1 ? "route" : "routes"} will
-            use {replacementSourceName}.
-          </span>
-          <div>
-            <button
-              type="button"
-              onClick={() => {
-                onReplaceSourceCandidateChange(null);
-              }}
-            >
-              Keep source
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onReplaceSourceCandidateChange(null);
-                router.replaceStagedSource(replaceSourceCandidate);
-              }}
-            >
-              Replace source
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {clearStagedOpen ? (
-        <div
-          className="router-action-confirmation"
-          role="alertdialog"
-          aria-labelledby="router-clear-staged-title"
-          aria-describedby="router-clear-staged-description"
-          aria-modal="true"
-          ref={clearDialogRef}
-          tabIndex={-1}
-          onKeyDown={(event) => {
-            handleConfirmationDialogKeyDown(event, () => {
-              onClearStagedOpenChange(false);
-            });
-          }}
-        >
-          <strong id="router-clear-staged-title">Clear staged routes</strong>
-          <span id="router-clear-staged-description">
-            Clear {pendingDraftLabel(state.drafts)}? Dispatch results will
-            remain in the status log.
-          </span>
-          <div>
-            <button
-              type="button"
-              onClick={() => {
-                onClearStagedOpenChange(false);
-              }}
-            >
-              Keep staged
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onClearStagedOpenChange(false);
-                router.clearStaged();
-              }}
-            >
-              Clear staged
-            </button>
-          </div>
         </div>
       ) : null}
     </footer>
   );
 }
 
-/** Says the router on this page is the stand-in that runs inside Hubble. */
-function RouterSimulatedBadge(): React.JSX.Element {
-  return (
-    <span
-      className="router-simulated-badge"
-      title="A stand-in router inside Hubble. Nothing goes on the network."
-    >
-      <span className="router-simulated-mark" aria-hidden="true" />
-      <span>Simulated</span>
-    </span>
-  );
-}
-
+/** How the router stands, as Hubble's status: a dot Hubble draws, and the words. */
 function RouterPhaseStatus({
   state,
   status,
@@ -3222,16 +2864,32 @@ function RouterPhaseStatus({
   readonly status: RouterConnection["status"];
 }): React.JSX.Element {
   const presentation = routerPhasePresentation(state, status);
+  const tone = {
+    ready: "healthy",
+    warning: "attention",
+    reconnecting: "attention",
+    stale: "attention",
+    failed: "failure",
+    inactive: "off",
+    loading: undefined,
+  }[presentation.state];
   return (
-    <output
+    <span
+      data-hubble-status
       className="router-phase-status"
-      aria-label="Router status"
+      data-tone={tone}
+      // Still trying: the dot breathes in any tone.
+      data-busy={
+        presentation.state === "loading" ||
+        presentation.label.startsWith("Reconnecting")
+          ? ""
+          : undefined
+      }
       data-state={presentation.state}
-      title={presentation.title}
+      data-hubble-tip={presentation.title}
     >
-      <span className="router-status-mark" aria-hidden="true" />
-      <span>{presentation.label}</span>
-    </output>
+      {presentation.label}
+    </span>
   );
 }
 
@@ -3240,7 +2898,14 @@ function routerPhasePresentation(
   status: RouterConnection["status"],
 ): {
   readonly label: string;
-  readonly state: string;
+  readonly state:
+    | "ready"
+    | "warning"
+    | "reconnecting"
+    | "stale"
+    | "failed"
+    | "inactive"
+    | "loading";
   /** The router's revision counter: for support, so in the tooltip and not the words. */
   readonly title?: string;
 } {
@@ -3653,7 +3318,7 @@ export function formatLevelRanges(levelsValue: readonly number[]): string {
 function draftStatusLabel(status: RouterDraftMapping["status"]): string {
   switch (status) {
     case "staged":
-      return "Staged";
+      return "Not sent";
     case "submitting":
       return "Sending";
     case "pending":
@@ -3791,41 +3456,6 @@ export function numberArraysEqual(
     left.length === right.length &&
     left.every((value, index) => value === right[index])
   );
-}
-
-function handleConfirmationDialogKeyDown(
-  event: React.KeyboardEvent<HTMLDivElement>,
-  onDismiss: () => void,
-): void {
-  if (event.key === "Escape") {
-    event.preventDefault();
-    event.stopPropagation();
-    onDismiss();
-    return;
-  }
-  if (event.key !== "Tab") return;
-  const focusable = [
-    ...event.currentTarget.querySelectorAll<HTMLButtonElement>(
-      "button:not(:disabled)",
-    ),
-  ];
-  if (focusable.length === 0) return;
-  const first = focusable[0] as HTMLButtonElement;
-  const last = focusable.at(-1) as HTMLButtonElement;
-  const active = event.currentTarget.ownerDocument.activeElement;
-  if (
-    event.shiftKey &&
-    (active === first || !event.currentTarget.contains(active))
-  ) {
-    event.preventDefault();
-    last.focus();
-  } else if (
-    !event.shiftKey &&
-    (active === last || !event.currentTarget.contains(active))
-  ) {
-    event.preventDefault();
-    first.focus();
-  }
 }
 
 export function normalizedSearch(value: string): string | null {

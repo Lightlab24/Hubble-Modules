@@ -131,15 +131,8 @@ function KeyTextSetting({
   }, [bridge, revision]);
   return (
     <section className="button-matrix-context" aria-label="Key text">
-      <div className="button-matrix-row">
-        <div>
-          <strong>Number with the name on keys</strong>
-          <span>
-            A key whose Button Text is = its SRC / DST cell shows the router's
-            name, and a switch shows the destination it is on. Turn on to put
-            the number first, like 6 DIT 1. Saves immediately.
-          </span>
-        </div>
+      {/* Hubble's switch brings its own name, so the setting is the switch and its hint. */}
+      <div className="button-matrix-setting">
         <SettingSwitch
           label="Number with the name on keys"
           checked={numbers}
@@ -163,6 +156,11 @@ function KeyTextSetting({
               });
           }}
         />
+        <span data-hubble-field-hint>
+          A key whose Button Text is = its SRC / DST cell shows the router's
+          name, and a switch shows the destination it is on. Turn on to put
+          the number first, like 6 DIT 1. Saves immediately.
+        </span>
       </div>
     </section>
   );
@@ -203,21 +201,18 @@ function ContextSettings({
       aria-label={named ? row.name : undefined}
     >
       {named && <h3>{row.name}</h3>}
-      <div className="button-matrix-row">
-        <div>
-          <strong>Automatic Take</strong>
-          <span>
-            Select SRC buttons route at once. Turn off to hold the selection
-            until a Take button. Saves immediately.
-          </span>
-        </div>
+      <div className="button-matrix-setting">
         <SettingSwitch
-          label={`${prefix}Button Matrix Automatic Take`}
+          label={`${prefix}Automatic Take`}
           checked={row.automaticTake}
           onChange={(enabled) => {
             model.current?.setAutomaticTake(row.contextId, enabled);
           }}
         />
+        <span data-hubble-field-hint>
+          Select SRC buttons route at once. Turn off to hold the selection
+          until a Take button. Saves immediately.
+        </span>
       </div>
       <div className="button-matrix-groups">
         <div className="button-matrix-groups-heading">
@@ -225,7 +220,7 @@ function ContextSettings({
             <strong>Groups</strong>
             <span>Each group keeps its own source and destination selection.</span>
           </div>
-          <span className="button-matrix-count">
+          <span data-hubble-tag>
             {String(row.groups.length)} / {String(MAX_ROUTING_GROUPS)}
           </span>
         </div>
@@ -234,6 +229,7 @@ function ContextSettings({
             {row.groups.map((group) => (
               <GroupName
                 key={group.id}
+                id={`${row.contextId}:${group.id}`}
                 name={group.name}
                 rename={(name) =>
                   model.current?.renameGroup(row.contextId, group.id, name) ??
@@ -257,7 +253,8 @@ function ContextSettings({
           type="button"
           className="button-matrix-add-group"
           data-hubble-button="other"
-          title={
+          data-hubble-key={`add-group:${row.contextId}`}
+          data-hubble-tip={
             row.groups.length >= MAX_ROUTING_GROUPS
               ? `${String(MAX_ROUTING_GROUPS)} groups is the most there can be`
               : undefined
@@ -275,10 +272,13 @@ function ContextSettings({
 }
 
 function GroupName({
+  id,
   name,
   rename,
   remove,
 }: {
+  /** Stable across redraws, so Hubble keeps the caret in this field. */
+  readonly id: string;
   readonly name: string;
   readonly rename: (name: string) => Promise<void>;
   readonly remove: () => void;
@@ -293,6 +293,8 @@ function GroupName({
   return (
     <li className="router-group-row">
       <input
+        data-hubble-field
+        data-hubble-key={`group-name:${id}`}
         aria-label="Routing group name"
         value={draft}
         onFocus={() => {
@@ -324,6 +326,7 @@ function GroupName({
       <button
         type="button"
         data-hubble-button="danger"
+        data-hubble-key={`group-delete:${id}`}
         aria-label={`Delete group ${name}`}
         onClick={remove}
       >

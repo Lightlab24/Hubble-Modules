@@ -23,7 +23,8 @@ import {
 } from "./routes-sheet-model.js";
 import { uuid } from "./uuid.js";
 
-const ROW_HEIGHT = 26;
+/** The height Hubble draws a sheet row at (--hubble-sheet-row-height). */
+const ROW_HEIGHT = 38;
 const OVERSCAN_ROWS = 8;
 /** The destination column, typed like a source cell when the salvo has its own rows. */
 const DESTINATION_COLUMN_ID = "dst";
@@ -218,6 +219,8 @@ export function SalvoSheet({
       root,
       viewport,
       extendedEditing: true,
+      // Hubble draws each cell's state, and "Mixed" where a salvo's levels differ.
+      cellStates: true,
       getRows: () => latest.current.rowIds,
       getColumns: () => latest.current.hostColumns,
       getCell: ({ rowId, columnId }): SpreadsheetCell | null => {
@@ -237,6 +240,7 @@ export function SalvoSheet({
           value: cell.kind === "source" ? String(cell.source) : "",
           readOnly: !current.editable,
           choices: current.choices,
+          ...(cell.kind === "mixed" ? { mixed: true } : {}),
         };
       },
       onEdit: (batch) => {
@@ -307,6 +311,8 @@ export function SalvoSheet({
     <div
       ref={viewportRef}
       className="router-sheet-viewport"
+      data-hubble-sheet-scroll
+      data-hubble-region-content
       onScroll={(event) => {
         setFirstVisible(Math.floor(event.currentTarget.scrollTop / ROW_HEIGHT));
       }}
@@ -314,6 +320,7 @@ export function SalvoSheet({
       <table
         ref={gridRef}
         className="router-sheet router-salvo-sheet"
+        data-hubble-sheet
         role="grid"
         aria-label={`${salvo.name} routes`}
         aria-rowcount={rows.length + 1}
@@ -330,14 +337,36 @@ export function SalvoSheet({
         </colgroup>
         <thead>
           <tr role="row" aria-rowindex={1}>
-            <th role="columnheader" className="router-sheet-gutter">
-              #
-            </th>
-            <th role="columnheader" className="router-sheet-name">
+            <th
+              role="columnheader"
+              className="router-sheet-gutter"
+              data-hubble-corner
+              data-hubble-pinned
+              data-hubble-frozen
+              aria-label="Number"
+            />
+            <th
+              role="columnheader"
+              className="router-sheet-name"
+              data-hubble-column-heading="start"
+              data-hubble-column={
+                mode === "salvo" ? DESTINATION_COLUMN_ID : undefined
+              }
+              data-hubble-pinned
+              data-hubble-frozen="edge"
+            >
               DST
             </th>
-            {columns.map(({ id, label }) => (
-              <th key={id} role="columnheader">
+            {columns.map(({ id, label }, index) => (
+              <th
+                key={id}
+                role="columnheader"
+                data-hubble-column-heading={
+                  index === columns.length - 1 ? "end" : ""
+                }
+                data-hubble-column={id}
+                data-hubble-pinned
+              >
                 {label}
               </th>
             ))}
@@ -367,8 +396,8 @@ export function SalvoSheet({
 
 function SpacerRow({ height }: { readonly height: number }): React.JSX.Element {
   return (
-    <tr aria-hidden="true" style={{ height }}>
-      <td className="router-sheet-spacer" colSpan={999} />
+    <tr aria-hidden="true" className="router-sheet-spacer" style={{ height }}>
+      <td colSpan={999} />
     </tr>
   );
 }
@@ -390,19 +419,30 @@ const SalvoSheetRow = memo(function SalvoSheetRow({
 }): React.JSX.Element {
   return (
     <tr role="row" aria-rowindex={rowIndex}>
-      <th role="rowheader" scope="row" className="router-sheet-gutter">
+      <th
+        role="rowheader"
+        scope="row"
+        className="router-sheet-gutter"
+        data-hubble-row-number
+        data-hubble-frozen
+      >
         {row.number}
       </th>
       {mode === "salvo" ? (
         <td
           role="gridcell"
-          className="router-sheet-name router-salvo-destination-cell"
+          className="router-sheet-name"
           data-hubble-row={row.id}
           data-hubble-column={DESTINATION_COLUMN_ID}
-          title={row.name ?? undefined}
+          data-hubble-frozen="edge"
+          data-hubble-tip={
+            row.destination === null
+              ? "Type a destination's number or name"
+              : (row.name ?? undefined)
+          }
         >
           {row.destination === null ? (
-            <span className="router-salvo-placeholder">Type DST</span>
+            <span data-hubble-cell-empty />
           ) : (
             <>
               <span className="router-sheet-number">{row.destination}</span>{" "}
@@ -414,9 +454,11 @@ const SalvoSheetRow = memo(function SalvoSheetRow({
         <th
           role="rowheader"
           className="router-sheet-name"
-          title={row.name ?? undefined}
+          data-hubble-row-number
+          data-hubble-frozen="edge"
+          data-hubble-tip={row.name ?? undefined}
         >
-          {row.name ?? ""}
+          <span className="router-sheet-name-text">{row.name ?? ""}</span>
         </th>
       )}
       {columns.map((column) => {
@@ -431,14 +473,14 @@ const SalvoSheetRow = memo(function SalvoSheetRow({
             data-route-phase={cell.kind === "empty" ? undefined : "staged"}
             data-route-kind={cell.kind === "empty" ? undefined : cell.kind}
           >
-            {cell.kind === "mixed" ? (
-              "Mixed"
-            ) : cell.kind === "source" ? (
+            {cell.kind === "mixed" ? null : cell.kind === "source" ? (
               <>
                 <span className="router-sheet-number">{cell.source}</span>{" "}
                 {sourceLabels.get(cell.source) ?? ""}
               </>
-            ) : null}
+            ) : (
+              <span data-hubble-cell-empty />
+            )}
           </td>
         );
       })}

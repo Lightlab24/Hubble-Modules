@@ -221,7 +221,8 @@ export function withRouterInterface(
     ...base,
     lifecycle: { runWhenDisabled: true },
     host: {
-      minimumVersion: "2.0.18",
+      // The page kit first shipped in this Hubble, and nothing here is drawn without it.
+      minimumVersion: "2.4.0-beta.14",
       requiredFeatures: [
         ...new Set([
           ...("requiredFeatures" in base.host
@@ -251,11 +252,14 @@ export function withRouterInterface(
           "module-page-windows-v1",
           "module-spreadsheet-controls-v1",
           "module-spreadsheet-extended-editing-v1",
-          // The Router and Routing settings pages are drawn with Hubble's own pieces, with no
-          // copies of their own for an older Hubble: its colours and sizes, its buttons, its
-          // switch, its toast with Undo, and its "not sent" cell state on the sheets.
+          // The Router and Routing settings pages are built from Hubble's page kit: every
+          // strip, button, field, list, sheet, tag, status, menu, dialog and toast on them is
+          // Hubble's piece, placed by this module. There is no copy for a Hubble without it.
+          "module-page-kit-v1",
           "module-theme-v1",
           "module-controls-v1",
+          "module-controls-inline-v1",
+          "module-controls-disabled-reason-v1",
           "module-buttons-v1",
           "module-page-toast-undo-v1",
           "module-spreadsheet-cell-states-v1",
