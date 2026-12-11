@@ -153,6 +153,9 @@
     const install=panel.querySelector('[data-action="fw-install"]');
     install.textContent='Install';install.setAttribute('aria-busy',String(running));install.setAttribute('aria-label','Install on '+firmwareCount(n));
     install.disabled=!n||firmwareLocked()||!pkg||!pkg.ready||pkg.problems.length>0;
+    // Off, it says what it is waiting for.
+    const why=!install.disabled||firmwareLocked()?'':!pkg?'Choose a firmware file first':pkg.problems.length>0?'This file can’t be installed':!pkg.ready?'The file is still being read':'Tick a device to install on';
+    if(why){if(install.title!==why)install.title=why;}else if(install.hasAttribute('title'))install.removeAttribute('title');
     panel.querySelector('[data-action="fw-choose"]').disabled=running||firmware.sending;
     const body=panel.querySelector('[data-role="fw-rows"]');
     body.innerHTML=firmware.targets.length?firmware.targets.map(firmwareRow).join(''):'<tr class="cv-empty-row"><td colspan="7"><div class="cv-empty-card"><h2>No firmware file yet</h2><p>Choose a RIO, RCP or Gateway firmware file (.swu). Hubble checks it against each device and lists the ones it can go to before anything is sent.</p></div></td></tr>';

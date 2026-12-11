@@ -33,11 +33,12 @@ test('Off and On switch a camera on its controller, its copy follows, and the co
   // Camera Control Enabled is a different column and stays as it was.
   await source.getByRole('button', { name: 'Off', exact: true }).click();
   await expect(source.getByRole('button', { name: 'Off', exact: true })).toHaveAttribute('aria-pressed', 'true', { timeout: 300 });
-  await expect(ui.getByText('Camera 1 on Stage RIO switched off with 1 copy')).toBeVisible();
+  // News is Hubble's toast now; the page's own line holds the same words out of sight.
+  await expect(ui.locator('.hubble-toast').getByText('Camera 1 on Stage RIO switched off with 1 copy')).toBeVisible();
   await expect.poll(async () => (await inspect(request)).fleet.map((device: any) => Object.values(device.config.Camera).map((camera: any) => camera.Enabled).join(''))).toEqual(['0', '0', '']);
   await expect(copy.getByRole('button', { name: 'Off', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await source.getByRole('button', { name: 'On', exact: true }).click();
-  await expect(ui.getByText('Camera 1 on Stage RIO switched on with 1 copy')).toBeVisible();
+  await expect(ui.locator('.hubble-toast').getByText('Camera 1 on Stage RIO switched on with 1 copy')).toBeVisible();
   await expect(copy.getByRole('button', { name: 'On', exact: true })).toHaveAttribute('aria-pressed', 'true');
   const { fleet } = await inspect(request);
   expect(enabledWrites(fleet[0].actions)).toEqual(['0', '1']);
@@ -52,7 +53,7 @@ test('the refresh button switches the camera off and on, then its copy, without 
   // It says what it is doing while it runs, and can't be pressed twice.
   await expect(refresh).toBeDisabled();
   await expect(source.locator('[data-camera-enabled-note]')).toHaveText(/Off, turning on…|Refreshing copies…/);
-  await expect(ui.getByText('Camera 1 on Stage RIO refreshed with 1 copy')).toBeVisible();
+  await expect(ui.locator('.hubble-toast').getByText('Camera 1 on Stage RIO refreshed with 1 copy')).toBeVisible();
   await expect(refresh).toBeEnabled();
   await expect(source.getByRole('button', { name: 'On', exact: true })).toHaveAttribute('aria-pressed', 'true');
   const { fleet } = await inspect(request);
@@ -64,7 +65,7 @@ test('Refresh camera on a copy\'s right-click menu refreshes only that copy', as
   const { ui, copy } = await openWithCopy(page, request);
   await copy.locator('xpath=..').locator('td[data-column="model"]').click({ button: 'right' });
   await ui.getByRole('menuitem', { name: 'Refresh camera', exact: true }).click();
-  await expect(ui.getByText('Camera 1 on Master RCP refreshed')).toBeVisible();
+  await expect(ui.locator('.hubble-toast').getByText('Camera 1 on Master RCP refreshed')).toBeVisible();
   const { fleet } = await inspect(request);
   expect(enabledWrites(fleet[0].actions)).toEqual([]);
   expect(enabledWrites(fleet[1].actions)).toEqual(['0', '1']);

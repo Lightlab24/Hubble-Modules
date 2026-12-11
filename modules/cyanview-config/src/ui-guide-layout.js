@@ -194,18 +194,24 @@
       if (status && status.dataset.tone !== tone) status.dataset.tone = tone;
     }
     const band = $('setup-band'), options = action('prep-options');
-    if (options) options.disabled = !band || band.hidden;
+    if (options) {
+      const off = !band || band.hidden, words = off ? 'Prep mode is off. Turn it on to see its choices' : 'Prep mode choices';
+      if (options.disabled !== off) options.disabled = off;
+      if (options.title !== words) options.title = words;
+    }
     return result;
   };
   // Messages are Hubble's fading toast. The page's own line still holds the words, out of sight.
   const toastBeforeGuide = toast;
-  toast = function(message) {
+  // `undo` puts back what the message is about: Hubble's toast then carries Undo, and ⌘Z runs it while it shows.
+  toast = function(message, { undo } = {}) {
     toastBeforeGuide(message);
     if (!hubbleControlsAvailable()) return;
     $('toast')?.classList.add('cv-visually-hidden');
-    // A refusal or a failure is red; news, such as Prep mode turning on, isn't.
+    // A refusal or a failure is red; news, such as Prep mode turning on, isn't. Hubble's toast has two kinds, success
+    // and failure, and plain news names neither.
     const failed = /couldn’t|could not|can’t|cannot|^not |^no |^there is no|^nothing was|failed|refused|error|invalid|is offline|unavailable|didn’t|wasn’t/i.test(String(message));
-    void hubbleToast({ kind: failed ? 'failure' : 'info', title: String(message) }).catch(() => $('toast')?.classList.remove('cv-visually-hidden'));
+    void hubbleToast({ ...(failed ? { kind: 'failure' } : {}), title: String(message), ...(undo ? { undo } : {}) }).catch(() => $('toast')?.classList.remove('cv-visually-hidden'));
   };
   const renderCamerasBeforeGuide = renderCameras;
   renderCameras = function(...args) { const drawn = renderCamerasBeforeGuide(...args); refreshGuideMirrors(); return drawn; };
@@ -223,6 +229,7 @@
   const dressedPlaces = ':is(.hc-module-header, .cv-strip, .hc-pending-sends > header, .hc-pending-actions, .hc-modal-head, .hc-modal-foot, .cv-dialog-actions, .cv-preset-dialog, #hc-defaults, #hc-projects, .hc-device-section-link, .hc-outside-tools, .hc-remi-panel, .hc-list-popover > footer)';
   const hubbleButtonKindsByClass = [['.hc-project-delete, .hc-danger, .cv-dialog-accept[data-preset-delete-confirm]', 'danger'], ['.hc-primary, .cv-dialog-accept', 'main']];
   function dressButtons() {
+    const dressed = [];
     for (const button of root.querySelectorAll(dressedPlaces + ' button:not([data-hubble-button]), button' + dressedPlaces + ':not([data-hubble-button])')) {
       if (button.closest('.hc-segment, .hc-sheet-zoom, .hc-stepper, .cv-control-slot, .hc-column-menu, [role="menu"], [class^="hubble-"], [class*=" hubble-"]') || button.matches('.hc-conflict-chip, .hc-choice-cell, .hc-sort-heading, .hubble-spreadsheet-checkbox, .hc-dropdown, td[data-column] button')) continue;
       // The header's, a strip's and the list of what is not sent keep their earlier exclusion of what sits in a dialog.
@@ -231,7 +238,45 @@
       const inDialog = !!button.closest('.hc-modal, .cv-dialog, .cv-preset-dialog, [role="dialog"], [role="alertdialog"]');
       button.dataset.hubbleButton = hubbleButtonKinds[button.dataset.action] ?? (inDialog || button.matches('.hc-project-delete') ? hubbleButtonKindsByClass.find(([selector]) => button.matches(selector))?.[1] : undefined) ?? 'quiet';
       if (!button.textContent.trim()) button.dataset.iconOnly = 'true';
+      dressed.push(button);
     }
+    // A button that says its kind in its markup is drawn right from its first frame. One dressed here may already have
+    // been drawn without it (the code that made it focused or measured it), and its 120ms hover transition would then
+    // play as an entrance. So the change of look is taken at once, with the transition off while it lands.
+    if (!dressed.length) return;
+    for (const button of dressed) button.style.transition = 'none';
+    for (const button of dressed) void getComputedStyle(button).color;
+    for (const button of dressed) { button.style.transition = ''; if (!button.getAttribute('style')) button.removeAttribute('style'); }
+  }
+  // ── A page dialog keeps the keyboard ─────────────────────────────────────────────────────────────
+  // The page's own dialogs say aria-modal, so Tab stays inside the open one, and when it closes the keyboard goes back
+  // to what had it before (the button that opened it), unless closing put it somewhere on purpose. Hubble's own
+  // question (confirm) looks after itself.
+  const dialogLayers = '.cv-dialog-layer, [data-role="modal-layer"]';
+  const openDialogLayer = () => [...root.querySelectorAll('.cv-dialog-layer')].at(-1) ?? ($('modal-layer') && !$('modal-layer').hidden ? $('modal-layer') : null);
+  let focusBeforeDialog = null, dialogWasOpen = false;
+  function dialogChanged() {
+    const open = !!openDialogLayer(), active = document.activeElement, back = focusBeforeDialog;
+    if (dialogWasOpen && !open && back && (!active || active === document.body || !active.isConnected || active.closest(dialogLayers))) {
+      // The button itself, or the one drawn in its place since (a sheet drawn again under the dialog): same action, same row.
+      const { element, action: name, id } = back;
+      const target = element.isConnected ? element : name ? root.querySelector('button[data-action="' + CSS.escape(name) + '"]' + (id ? '[data-id="' + CSS.escape(id) + '"]' : '')) : null;
+      if (target && !target.disabled) target.focus({ preventScroll: true });
+    }
+    dialogWasOpen = open;
+  }
+  function holdDialogKeyboard() {
+    root.addEventListener('focusin', event => { if (!event.target.closest?.(dialogLayers)) focusBeforeDialog = { element: event.target, action: event.target.dataset?.action ?? '', id: event.target.dataset?.id ?? '' }; });
+    root.addEventListener('keydown', event => {
+      const layer = event.key === 'Tab' ? openDialogLayer() : null;
+      if (!layer) return;
+      const stops = [...layer.querySelectorAll('button, [href], input, select, textarea, [tabindex]')].filter(element => !element.disabled && element.tabIndex >= 0 && element.getClientRects().length);
+      if (!stops.length) return;
+      const active = document.activeElement, to = !layer.contains(active) ? stops[0] : event.shiftKey && active === stops[0] ? stops.at(-1) : !event.shiftKey && active === stops.at(-1) ? stops[0] : null;
+      if (to) { event.preventDefault(); to.focus(); }
+    }, true);
+    new MutationObserver(dialogChanged).observe($('modal-layer'), { attributes: true, attributeFilter: ['hidden'] });
+    new MutationObserver(dialogChanged).observe(root, { childList: true });
   }
   let dressQueued = false;
   const dressSoon = () => { if (dressQueued) return; dressQueued = true; queueMicrotask(() => { dressQueued = false; dressButtons(); }); };
@@ -242,6 +287,9 @@
     arrangeToolbars();
     placeRefreshAll();
     dressButtons();
+    // Refresh all's width is settled before it is first pressed (and again once the page shows, ui-backend-hooks.js).
+    reserveBusyWidth(refreshAllButton(), 'Refreshing…');
+    holdDialogKeyboard();
     new MutationObserver(dressSoon).observe(root, { childList: true, subtree: true });
     new MutationObserver(placeRefreshAll).observe(root.querySelector('.hc-tabs'), { attributes: true, subtree: true, attributeFilter: ['aria-selected'] });
     root.addEventListener('click', event => {

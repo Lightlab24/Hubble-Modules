@@ -80,7 +80,7 @@
 #cyanview-design .cv-dialog p { margin: 0; color: var(--hubble-text-secondary, #b2b2b2); }
 #cyanview-design .cv-dialog-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 #cyanview-design .cv-dialog-actions .cv-note { margin-right: auto; color: var(--hubble-text-secondary, #b2b2b2); }
-#cyanview-design .cv-dialog-actions button { min-height: var(--hubble-control-height-row, 30px); padding: 0 12px; border-radius: 6px; font: 600 var(--hubble-text-size-small, 12px) var(--hubble-font, system-ui); }
+#cyanview-design .cv-dialog-actions button { min-height: var(--hubble-control-height-row, 30px); padding: 0 12px; font: 600 var(--hubble-text-size-small, 12px) var(--hubble-font, system-ui); }
 #cyanview-design .cv-dialog-actions button.cv-dialog-cancel { border: 1px solid var(--hubble-line-strong, #3b3b3b); background: var(--hubble-raised, #222); color: var(--hubble-text, #dedede); }
 #cyanview-design .cv-dialog-actions button.cv-dialog-accept { border: 1px solid var(--hubble-text, #e5e5e5); background: var(--hubble-text, #e5e5e5); color: var(--hubble-sheet, #111); }
 #cyanview-design .cv-ticks { display: flex; flex-wrap: wrap; gap: 6px 16px; }
@@ -359,3 +359,6 @@
    words under the pointer (ui-camera-workbook.js). */
 #cyanview-design .hc-grid td.hc-changed[data-cv-not-sent-narrow] { position: relative; background-color: var(--hc-pending) !important; }
 #cyanview-design .hc-grid td.hc-changed[data-cv-not-sent-narrow]::after { content: ''; position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: light-dark(#93600c, var(--hubble-not-sent-ink, #f2c76e)); pointer-events: none; }
+/* Offline is a word people read, so it takes the secondary text colour (4.5:1 on a lane). Its dot stays the grey of off. */
+#cyanview-design .hc-offline { color: var(--hubble-text-secondary, var(--hc-secondary)); }
+#cyanview-design .hc-offline .hc-dot { background: var(--hubble-status-dot-off, var(--hc-faint)); }

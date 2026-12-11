@@ -488,7 +488,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if(!items.length)return;reviewItems=items.map(i=>i.id);
     const remiRemoval=deleting&&importedCamera(items[0]);
     const title=deleting?(remiRemoval?'Remove REMI camera':'Delete camera from device'):kind==='lan'?'Send LAN changes':'Send camera changes';
-    $('modal-layer').innerHTML='<section class="hc-modal" role="dialog" aria-modal="true" aria-labelledby="hc-review-title"><div class="hc-modal-head"><div><h3 id="hc-review-title">'+title+'</h3><p>'+items.length+' '+(deleting?'camera':'change')+(items.length===1?'':'s')+' · '+new Set(items.map(i=>i.device)).size+' devices</p></div><button data-action="close-modal" aria-label="Close">'+icon('x')+'</button></div><div class="hc-modal-body">'+items.map(item=>'<div class="hc-change-item"><div><strong>'+esc(device(item.device).name)+(kind==='camera'?' · Camera '+esc(item.number):'')+'</strong><span class="hc-caption">'+esc(deleting?'Delete':kind==='lan'?item.operation:item.isNew?'Create':'Update')+'</span></div>'+(kind==='lan'?'<div class="hc-diff hc-mono"><span class="hc-before">'+esc(item.current||'Not assigned')+'</span>'+icon('arrow-right')+'<span class="hc-after">'+esc(item.planned)+'</span></div><small>Management retained · '+esc(device(item.device).base)+'</small>':'<div>'+esc(item.name)+'</div><small>'+esc(item.model+(item.lens!=='None'?' · '+item.lens+' / '+item.lensPort:''))+'</small>')+'</div>').join('')+'</div><div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Cancel</button><button class="'+(deleting?'hc-button hc-danger':'hc-primary')+'" data-action="confirm-send" data-kind="'+kind+'" data-delete="'+deleting+'">'+(deleting?(remiRemoval&&ui.sendMode==='Manual'?'Stage removal':remiRemoval?'Remove camera':'Delete camera'):'Send '+items.length+' changes')+'</button></div></section>';$('modal-layer').hidden=false;icons();
+    $('modal-layer').innerHTML='<section class="hc-modal" role="dialog" aria-modal="true" aria-labelledby="hc-review-title"><div class="hc-modal-head"><div><h3 id="hc-review-title">'+title+'</h3><p>'+items.length+' '+(deleting?'camera':'change')+(items.length===1?'':'s')+' · '+new Set(items.map(i=>i.device)).size+' devices</p></div><button data-action="close-modal" aria-label="Close">'+icon('x')+'</button></div><div class="hc-modal-body">'+items.map(item=>'<div class="hc-change-item"><div><strong>'+esc(device(item.device).name)+(kind==='camera'?' · Camera '+esc(item.number):'')+'</strong><span class="hc-caption">'+esc(deleting?'Delete':kind==='lan'?item.operation:item.isNew?'Create':'Update')+'</span></div>'+(kind==='lan'?'<div class="hc-diff hc-mono"><span class="hc-before">'+esc(item.current||'Not assigned')+'</span>'+icon('arrow-right')+'<span class="hc-after">'+esc(item.planned)+'</span></div><small>Management retained · '+esc(device(item.device).base)+'</small>':'<div>'+esc(item.name)+'</div><small>'+esc(item.model+(item.lens!=='None'?' · '+item.lens+' / '+item.lensPort:''))+'</small>')+'</div>').join('')+'</div><div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Cancel</button><button class="'+(deleting?'hc-button hc-danger':'hc-primary')+'" data-hubble-button="'+(deleting?'danger':'main')+'" data-action="confirm-send" data-kind="'+kind+'" data-delete="'+deleting+'">'+(deleting?(remiRemoval&&ui.sendMode==='Manual'?'Stage removal':remiRemoval?'Remove camera':'Delete camera'):'Send '+items.length+' changes')+'</button></div></section>';$('modal-layer').hidden=false;icons();
   }
   function addCamera(id,model){
     if(cameras.length>=512){toast('Camera capacity reached');return;}
@@ -500,7 +500,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   function renderResults(){
     const countNew=results.filter(r=>!devices.some(d=>d.serial===r.serial)).length;$('found-count').textContent=results.length+' found · '+countNew+' new';
     if(results.length)$('discovery-results').innerHTML='<table class="hc-results-table" aria-label="Discovered devices"><thead><tr><th></th><th>Device</th><th>Reachable addresses</th><th>Status</th><th>Managed list</th></tr></thead><tbody>'+results.map(r=>{const added=devices.some(d=>d.serial===r.serial);return '<tr><td><input type="checkbox" data-select-found="'+r.id+'" aria-label="Select '+esc(r.serial)+'"'+(added?' disabled':selectedResults.has(r.id)?' checked':'')+'></td><td>'+esc(r.name)+'<small class="hc-mono">'+esc(r.serial)+'</small></td><td class="hc-mono">'+esc(r.base)+(r.alias?'<small class="hc-mono">'+esc(r.alias)+'</small>':'')+'</td><td>'+status(true)+'</td><td><span class="hc-collection-state">'+(added?'Added':'Not added')+'</span></td></tr>';}).join('')+'</tbody></table>';
-    const selected=results.filter(r=>selectedResults.has(r.id)&&!devices.some(d=>d.serial===r.serial)).length;$('found-selected').textContent=selected;action('add-discovered').disabled=!selected||addingDiscovered;
+    const selected=results.filter(r=>selectedResults.has(r.id)&&!devices.some(d=>d.serial===r.serial)).length;$('found-selected').textContent=selected;action('add-discovered').disabled=!selected;
   }
   function startScan(){
     if(moduleBridge&&!moduleBridge.preview){startLiveScan();return;}
@@ -610,7 +610,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       case 'stop-scan':if(moduleBridge&&!moduleBridge.preview)void moduleBridge.stopScan().catch(error=>toast(error.message));if(scanTimer)clearInterval(scanTimer);scanTimer=null;action('scan').disabled=false;action('stop-scan').hidden=true;$('scan-label').textContent='Scan stopped · partial results';break;
       case 'add-discovered':addResults();break;
       case 'probe-ip':probeIP();break;
-      case 'refresh-all':if(moduleBridge&&!moduleBridge.preview){void refreshLive();break;}action('refresh-all').disabled=true;setTimeout(()=>{action('refresh-all').disabled=false;toast('Settings refreshed · edits retained');},500);break;
+      case 'refresh-all':if(moduleBridge&&!moduleBridge.preview){void refreshLive();break;}setButtonBusy(action('refresh-all'),'Refreshing…');setTimeout(()=>{setButtonBusy(action('refresh-all'),'');toast('Settings refreshed · edits retained');},500);break;
     }
   });
   root.addEventListener('dragstart',event=>{const handle=event.target.closest('[data-reorder-handle]');if(!handle||!root.contains(handle))return;draggedDevice=handle.dataset.reorderHandle;event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',draggedDevice);handle.closest('[data-controller]').dataset.dragging='true';});
@@ -626,6 +626,54 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // sure?" questions with Hubble's shared controls (module-controls-v1, module-sliders-v1), as the
   // module page guide asks. A Hubble that doesn't serve them gets the page's own stand-ins, so nothing
   // goes missing on an older one.
+  /** Writes text only where it differs, so a state message leaves what hasn't changed alone. */
+  function setText(element, text) { if (element && element.textContent !== String(text)) element.textContent = text; }
+  /**
+   * A button that is working says what it is doing and keeps its look: `verb` ("Refreshing…") takes its label's place
+   * and aria-busy turns its icon (workbook-controls.css), and '' puts the label back. It isn't greyed out, since
+   * nothing is wrong with it; presses on it are ignored until it is done.
+   */
+  function setButtonBusy(button, verb) {
+    if (!button) return;
+    const busy = button.getAttribute('aria-busy') === 'true', label = [...button.childNodes].reverse().find(node => node.nodeType === 3 && node.data.trim());
+    if (verb && !busy) {
+      reserveBusyWidth(button, verb);
+      button.setAttribute('aria-busy', 'true');
+      if (label) { button.dataset.idleLabel = label.data; label.data = verb; }
+    } else if (!verb && busy) {
+      button.removeAttribute('aria-busy');
+      if (label && button.dataset.idleLabel !== undefined) label.data = button.dataset.idleLabel;
+      delete button.dataset.idleLabel;
+    }
+  }
+  /** Gives a button the width of the wider of its label and its busy word, so the strip doesn't move when one takes the other's place. */
+  function reserveBusyWidth(button, verb) {
+    const label = button && [...button.childNodes].reverse().find(node => node.nodeType === 3 && node.data.trim());
+    if (!label || button.dataset.busyWidth === verb || button.getAttribute('aria-busy') === 'true' || !button.offsetWidth) return;
+    const words = label.data;
+    button.style.minWidth = '';
+    const idle = button.getBoundingClientRect().width;
+    label.data = verb;
+    const working = button.getBoundingClientRect().width;
+    label.data = words;
+    // Only where the busy word is the wider one. A button that is already wide enough keeps its own width, to the pixel.
+    if (working > idle + 0.01) button.style.minWidth = Math.ceil(working) + 'px';
+    else if (!button.getAttribute('style')) button.removeAttribute('style');
+    button.dataset.busyWidth = verb;
+  }
+  root.addEventListener('click', event => { if (event.target.closest?.('button[aria-busy="true"]')) { event.preventDefault(); event.stopImmediatePropagation(); } }, true);
+  /** A control that is off says why in its title, for as long as it is off. `reason()` gives the words, or '' for none. */
+  function explainDisabled(control, reason) {
+    if (!control) return;
+    const paint = () => {
+      const text = control.disabled ? reason() : '';
+      if (text) { if (control.title !== text) { control.title = text; control.dataset.offReason = 'true'; } }
+      else if (control.dataset.offReason) { control.removeAttribute('title'); delete control.dataset.offReason; }
+    };
+    new MutationObserver(paint).observe(control, { attributes: true, attributeFilter: ['disabled'] });
+    paint();
+    return paint;
+  }
   const hubbleFeatures = new Set(moduleBridge?.hostFeatures ?? []);
   // Every list is a plain select, which opens Hubble's list (theme-v1.css), as the guide asks. The page's own
   // pop-up list stands down before any select is drawn; a select keeps the name its pop-up button had.
@@ -678,7 +726,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       const layer = document.createElement('div');
       layer.className = 'cv-dialog-layer';
       layer.innerHTML = '<section class="cv-dialog" role="alertdialog" aria-modal="true" aria-label="' + esc(title) + '" style="width:min(420px,100%)"><h2>' + esc(title) + '</h2>' + (message ? '<p>' + esc(message) + '</p>' : '') +
-        '<div class="cv-dialog-actions"><button type="button" class="cv-dialog-cancel">' + esc(cancelLabel) + '</button><button type="button" class="cv-dialog-accept">' + esc(confirmLabel) + '</button></div></section>';
+        '<div class="cv-dialog-actions"><button type="button" class="cv-dialog-cancel" data-hubble-button="quiet">' + esc(cancelLabel) + '</button><button type="button" class="cv-dialog-accept" data-hubble-button="main">' + esc(confirmLabel) + '</button></div></section>';
       const done = answer => { layer.remove(); resolve(answer); };
       layer.addEventListener('click', event => { if (event.target.closest('.cv-dialog-accept')) done(true); else if (event.target.closest('.cv-dialog-cancel') || event.target === layer) done(false); });
       layer.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); done(false); } });
@@ -842,6 +890,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const install=panel.querySelector('[data-action="fw-install"]');
     install.textContent='Install';install.setAttribute('aria-busy',String(running));install.setAttribute('aria-label','Install on '+firmwareCount(n));
     install.disabled=!n||firmwareLocked()||!pkg||!pkg.ready||pkg.problems.length>0;
+    // Off, it says what it is waiting for.
+    const why=!install.disabled||firmwareLocked()?'':!pkg?'Choose a firmware file first':pkg.problems.length>0?'This file can’t be installed':!pkg.ready?'The file is still being read':'Tick a device to install on';
+    if(why){if(install.title!==why)install.title=why;}else if(install.hasAttribute('title'))install.removeAttribute('title');
     panel.querySelector('[data-action="fw-choose"]').disabled=running||firmware.sending;
     const body=panel.querySelector('[data-role="fw-rows"]');
     body.innerHTML=firmware.targets.length?firmware.targets.map(firmwareRow).join(''):'<tr class="cv-empty-row"><td colspan="7"><div class="cv-empty-card"><h2>No firmware file yet</h2><p>Choose a RIO, RCP or Gateway firmware file (.swu). Hubble checks it against each device and lists the ones it can go to before anything is sent.</p></div></td></tr>';
@@ -959,7 +1010,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     root.querySelectorAll('input[data-control-single]').forEach(input=>{input.checked=singleSwitch[input.dataset.controlSingle]===true;});
     root.querySelectorAll('button[data-action="control-enable-all"]').forEach(button=>{
       const id=button.dataset.id,label=cameraControlAllLabel(id,enabled);
-      button.textContent=label;button.setAttribute('aria-label',label+' cameras on '+(device(id)?.name||'controller'));button.disabled=!cameraControlRows(id).length;
+      const name=label+' cameras on '+(device(id)?.name||'controller'),none=!cameraControlRows(id).length;
+      setText(button,label);if(button.getAttribute('aria-label')!==name)button.setAttribute('aria-label',name);if(button.disabled!==none)button.disabled=none;
     });
     root.querySelectorAll('[data-control-count]').forEach(count=>{
       const markup=cameraControlCountMarkup(count.dataset.controlCount,enabled);
@@ -1032,7 +1084,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   }
   /** Draws markup into host around kept. Returns what kept would have been replaced with, or null when everything was replaced. */
   function redrawAround(host,markup,kept,findTwin){
-    const next=document.createElement('div');next.innerHTML=markup;
+    // Parsed as the host's own kind of element, so a table's sections survive.
+    const next=document.createElement(host.tagName);next.innerHTML=markup;
     const twin=kept&&host.contains(kept)?findTwin(next):null;
     const path=(top,leaf)=>{const nodes=[];for(let node=leaf;node&&node!==top;node=node.parentElement)nodes.unshift(node);return nodes;};
     const from=twin?path(host,kept):[],to=twin?path(next,twin):[];
@@ -1109,7 +1162,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     devices.splice(index,1);lans=lans.filter(row=>row.device!==id);cameras=[...cameras.filter(row=>row.device!==id),...kept.map(entry=>entry.row)];deviceOrder=deviceOrder.filter(value=>value!==id);openControllers.delete(id);
     routeTreeMemo=null;
     syncFilter();renderLans();renderCameras();renderResults();syncSummary();remember();
-    toast(d.name+' removed from managed list'+(kept.length?' · '+(kept.length===1?'Camera '+kept[0].row.number+' stays':cameraCountText(kept.length)+' stay')+' in Camera Configuration with no Source':''));
+    toast(d.name+' removed from managed list'+(kept.length?' · '+(kept.length===1?'Camera '+kept[0].row.number+' stays':cameraCountText(kept.length)+' stay')+' in Camera Configuration with no Source':''),{undo:()=>undoRemovedDevice(id)});
   }
   function undoDeviceRemoval(){
     const entry=removedDevices.pop();if(!entry)return;if(device(entry.device.id)){syncSummary();toast('This device is already managed');return;}
@@ -1674,8 +1727,12 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     for(const d of devices){
       d.online=controllerConnection(d);d.lastSeen=liveObservations[d.id]?.lastSeen||d.lastSeen;
       const markup=status(d.online);
-      root.querySelectorAll('[data-controller="'+d.id+'"] .hc-controller-header > .hc-status,[data-network-controller="'+d.id+'"] .hc-controller-header > .hc-status').forEach(mark=>{if(mark.outerHTML!==markup)mark.outerHTML=markup;});
-      const note=root.querySelector('[data-controller="'+d.id+'"] [data-connection-note]');if(note)note.textContent=connectionNote(d);
+      root.querySelectorAll('[data-controller="'+d.id+'"] .hc-controller-header > .hc-status,[data-network-controller="'+d.id+'"] .hc-controller-header > .hc-status').forEach(mark=>{
+        // Compared by what it says: the browser writes the markup back differently than it was given, so the text of it never matches.
+        const next=document.createElement('template');next.innerHTML=markup;const drawn=next.content.firstElementChild;
+        if(mark.className!==drawn.className||mark.textContent!==drawn.textContent)mark.replaceWith(drawn);
+      });
+      const note=root.querySelector('[data-controller="'+d.id+'"] [data-connection-note]');setText(note,connectionNote(d));
     }
     const rows=new Map();
     for(const camera of cameras){camera.online=cameraConnection(camera,device(camera.device));rows.set(camera.id,camera);}
@@ -1703,7 +1760,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       $('discovery-method').value=['ping','broadcast'].includes(ui.discoveryMethod)?ui.discoveryMethod:'ping';
       persistence='saved';syncSummary();preferBaseAddresses();void setupGuideLoadedNow();
     }catch(error){devices.splice(0);cameras=[];lans=[];renderLans();renderCameras();toast(error.message||'Configuration could not be loaded');}
-    root.hidden=false;icons();
+    root.hidden=false;icons();reserveBusyWidth(action('refresh-all'),'Refreshing…');
   }
   // The models a camera can be given when its controller's own list isn't loaded: the list its controller
   // gave in this session's read, otherwise every model any controller has listed plus every model
@@ -1776,7 +1833,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     $('scan-progress').style.width=percent+'%';root.querySelector('.hc-progress').setAttribute('aria-valuenow',String(percent));
     $('scan-addresses').textContent=quick?(scan.results||[]).length+' found':scan.checked.toLocaleString()+' / '+scan.total.toLocaleString();
     $('scan-label').textContent=(quick?(scan.state==='scanning'?'Live discovery · ':scan.state==='complete'?'Discovery complete · ':'Discovery stopped · '):(scan.state==='scanning'?'Pinging IP addresses · ':scan.state==='complete'?'Discovery complete · ':'Discovery stopped · '))+scan.range;
-    action('scan').disabled=scan.state==='scanning'&&!quick||!$('scan-range').value;action('stop-scan').hidden=scan.state!=='scanning';
+    setButtonBusy(action('scan'),scan.state==='scanning'&&!quick?'Scanning…':'');action('scan').disabled=!$('scan-range').value;action('stop-scan').hidden=scan.state!=='scanning';
     scanDiscoveries=scan.results||[];mergeDiscoveries();
     if(scan.error){$('discovery-error').textContent=scan.error;$('discovery-error').hidden=false;}
     if(!results.length&&scan.state!=='scanning')$('discovery-results').innerHTML='<div class="hc-state-empty"><strong>'+(quick?'No Cyanview devices announced on this range':'No Cyanview devices found')+'</strong><span class="hc-caption">'+(quick?'Try Find by IP, or Fast IP discovery for routed networks.':'Check the network range or try a known device IP.')+'</span></div>';
@@ -1784,19 +1841,19 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   async function startLiveScan(){
     const range=$('scan-range').value==='custom'?$('custom-range').value.trim():$('scan-range').value;
     if(!range)return;
-    $('discovery-error').hidden=true;scanDiscoveries=[];mergeDiscoveries();action('scan').disabled=true;action('stop-scan').hidden=false;
+    $('discovery-error').hidden=true;scanDiscoveries=[];mergeDiscoveries();setButtonBusy(action('scan'),'Scanning…');action('stop-scan').hidden=false;
     if(!results.length)$('discovery-results').innerHTML='<div class="hc-state-empty"><strong>Looking for Cyanview devices…</strong></div>';
-    try{await moduleBridge.scan(range,$('discovery-method').value);}catch(error){$('discovery-error').textContent=error.message;$('discovery-error').hidden=false;action('scan').disabled=false;action('stop-scan').hidden=true;}
+    try{await moduleBridge.scan(range,$('discovery-method').value);}catch(error){$('discovery-error').textContent=error.message;$('discovery-error').hidden=false;setButtonBusy(action('scan'),'');action('stop-scan').hidden=true;}
   }
   async function probeLiveIP(){
     const address=$('manual-ip').value.trim();if(!ipv4(address)){$('discovery-error').textContent='Enter a valid IPv4 address.';$('discovery-error').hidden=false;return;}
-    $('discovery-error').hidden=true;action('probe-ip').disabled=true;
+    $('discovery-error').hidden=true;setButtonBusy(action('probe-ip'),'Finding…');
     try{const reply=await moduleBridge.probe(address),candidate=reply.device;manualDiscoveries.set(candidate.serial,candidate);if(!devices.some(item=>item.serial===candidate.serial))selectedResults.add(candidate.id);$('scan-label').textContent='Device lookup complete · '+address;mergeDiscoveries();}
     catch(error){$('discovery-error').textContent=error.message;$('discovery-error').hidden=false;}
-    finally{action('probe-ip').disabled=false;}
+    finally{setButtonBusy(action('probe-ip'),'');}
   }
   async function addLiveResults(){
-    if(addingDiscovered)return;addingDiscovered=true;action('add-discovered').disabled=true;let count=0;
+    if(addingDiscovered)return;addingDiscovered=true;setButtonBusy(action('add-discovered'),'Adding… ');let count=0;
     try{for(const candidate of results.filter(item=>selectedResults.has(item.id)&&!devices.some(d=>d.serial===item.serial))){
       if(devices.length>=128)throw new Error('Controller capacity reached');
       const snapshot=await moduleBridge.importDevice(candidate);if(cameras.length+snapshot.cameras.length>512)throw new Error('Camera capacity reached');
@@ -1808,13 +1865,13 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       reclaimKeptCameras(snapshot.device.id);selectedResults.delete(candidate.id);count++;
     }}catch(error){toast(error.message);}
     if(count)await restoreCameraChoiceCatalogs();
-    addingDiscovered=false;syncFilter();renderResults();renderLans();renderCameras();if(count)toast(count+' devices added');remember();
+    addingDiscovered=false;setButtonBusy(action('add-discovered'),'');syncFilter();renderResults();renderLans();renderCameras();if(count)toast(count+' devices added');remember();
   }
   async function refreshLive(){
-    action('refresh-all').disabled=true;
+    setButtonBusy(action('refresh-all'),'Refreshing…');
     try{const reply=await moduleBridge.refresh();const cleared=clearPendingSends();for(const snapshot of reply.snapshots||[])mergeSnapshot(snapshot);await restoreCameraChoiceCatalogs();renderLans();renderCameras();applyLiveState({observations:reply.observations});const failed=(reply.failed||[]).map(id=>device(id)?.name||id);const clearedText=cleared?' · '+cleared+(cleared===1?' change':' changes')+' not sent cleared':'';toast((failed.length?'Could not read '+(failed.length===1?failed[0]:failed.length+' controllers'):'Settings refreshed')+clearedText);remember();}
     catch(error){toast(error.message);}
-    finally{action('refresh-all').disabled=false;}
+    finally{setButtonBusy(action('refresh-all'),'');}
   }
 
   const remiPanels = new Map();
@@ -1991,8 +2048,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       '<div class="hc-modal-head"><div><h3>Send camera changes</h3><p>'+esc(device(id).name)+'</p></div>'+
       '<button data-action="close-modal" aria-label="Close">'+icon('x')+'</button></div>'+
       '<div class="hc-modal-body">'+changes.map(label => '<div class="hc-change-item">'+esc(label)+'</div>').join('')+'</div>'+
-      '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Cancel</button>'+
-      '<button class="hc-primary" data-remi-apply>Send '+changes.length+(changes.length===1?' change':' changes')+'</button></div></section>';
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Cancel</button>'+
+      '<button class="hc-primary" data-hubble-button="main" data-remi-apply>Send '+changes.length+(changes.length===1?' change':' changes')+'</button></div></section>';
     $('modal-layer').hidden = false;
     icons();
     $('modal-layer').querySelector('[data-remi-apply]').focus();
@@ -2623,7 +2680,10 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const cell = element.closest(cameraCellSelector);
     const editor = element.matches('input[data-field].hc-cell-editing');
     if (editor) element.classList.remove('hc-cell-editing');
+    // A sort heading or a row's button (hide, bin) that has the keyboard gets it back in the sheet as drawn again.
+    const pressed = element.closest('button[data-action]'), row = pressed?.closest('tbody tr[data-id]');
     return {
+      button: pressed ? { action: pressed.dataset.action, sort: pressed.dataset.sortField ?? '', row: row?.dataset.id ?? '', index: row ? [...table.querySelectorAll('tbody tr[data-id]')].indexOf(row) : -1 } : null,
       deviceId: table.dataset.cameraDevice,
       address: cell ? cameraAddress(cell) : cameraAddresses.get(table.dataset.cameraDevice),
       editor: editor ? { value: element.value, start: element.selectionStart, end: element.selectionEnd } : null,
@@ -2947,6 +3007,12 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     sheet.restoreFocus = focus => {
       if (focus?.deviceId !== deviceId || document.activeElement !== document.body || table.closest('[hidden]')) return;
       table.focus({ preventScroll: true });
+      if (focus.button) {
+        // The same heading, or the same button of the same row. When that row is gone, the row now in its place.
+        const { action, sort, row, index } = focus.button, rows = [...table.querySelectorAll('tbody tr[data-id]')];
+        const scope = sort || index < 0 ? table : rows.find(item => item.dataset.id === row) ?? rows[Math.min(index, rows.length - 1)];
+        scope?.querySelector('button[data-action="' + CSS.escape(action) + '"]' + (sort ? '[data-sort-field="' + CSS.escape(sort) + '"]' : '') + ':not(:disabled)')?.focus({ preventScroll: true });
+      }
       if (focus.editor && focus.address) {
         const input = cells.get(cameraCellKey(focus.address))?.querySelector('input[data-field]:enabled');
         if (input) {
@@ -3989,28 +4055,28 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     for (const toggle of root.querySelectorAll('.hc-toolbar [data-action="toggle-pending-sends"]')) { toggle.dataset.pending = String(total > 0); toggle.setAttribute('aria-expanded', String(pendingSendsOpen)); toggle.dataset.state = pendingSendsOpen ? 'open' : 'closed'; }
     const cameraRows = assignmentRows();
     const foot = total + ' not sent · ' + cameraRows.filter(camera => camera.online === false).length + ' cameras offline' + uncheckedCount(cameraRows, ' · ');
-    $('assignment-foot').textContent = foot;
-    $('setup-foot').textContent = foot;
+    setText($('assignment-foot'), foot);
+    setText($('setup-foot'), foot);
     if (total && !cameras.some(camera => camera.jobs > 0) && !lans.some(lan => lan.jobs > 0)) {
       const everything = total;
-      $('pending-summary').textContent = everything + (everything === 1 ? ' change not sent' : ' changes not sent');
+      setText($('pending-summary'), everything + (everything === 1 ? ' change not sent' : ' changes not sent'));
       $('pending-summary').classList.add('hc-changes-label');
     }
     for (const quick of root.querySelectorAll('[data-action="send-all-pending-quick"]')) {
       quick.hidden = false;
       quick.disabled = !readyCount;
-      quick.querySelector('[data-pending-quick-label]').textContent = 'Send all';
+      setText(quick.querySelector('[data-pending-quick-label]'), 'Send all');
       quick.setAttribute('aria-label', 'Send ' + readyCount + (readyCount === 1 ? ' change' : ' changes'));
     }
     placePendingSends();
     pendingAside.hidden = !pendingSendsOpen || !['devices', 'setup', 'cameras', 'assignment', 'panel'].includes(tab);
     if (pendingAside.hidden) { paintedPending = null; return; }
-    pendingAside.querySelector('h3').textContent = total ? total + ' not sent' : 'Not sent';
+    setText(pendingAside.querySelector('h3'), total ? total + ' not sent' : 'Not sent');
     const markup = remiJobs.map(remiJobMarkup).join('') + networks.map(lanGroupMarkup).join('') + extras.map(item => item.kind.markup(item.group)).join('') + rows.map(pendingGroupMarkup).join('') + groups.map(remiGroupMarkup).join('');
     if (markup !== paintedPending) { $('pending-sends-list').innerHTML = markup; paintedPending = markup; }
-    $('pending-sends-summary').textContent = !total ? (sendsRunning ? 'Sending…' : 'Nothing is waiting to send.') : total + (groups.length + networks.length + remiJobs.length + extras.length ? (total === 1 ? ' item. ' : ' items. ') : total === 1 ? ' change on ' : ' changes on ') + (groups.length + networks.length + remiJobs.length ? '' : rows.length + (rows.length === 1 ? ' camera. ' : ' cameras. ')) + (ui.sendMode === 'Auto send' ? 'New edits send as you make them. Deletes, moves and Master RCP changes stay here until you press Send.' : 'Nothing goes to a controller until you press Send.');
+    setText($('pending-sends-summary'), !total ? (sendsRunning ? 'Sending…' : 'Nothing is waiting to send.') : total + (groups.length + networks.length + remiJobs.length + extras.length ? (total === 1 ? ' item. ' : ' items. ') : total === 1 ? ' change on ' : ' changes on ') + (groups.length + networks.length + remiJobs.length ? '' : rows.length + (rows.length === 1 ? ' camera. ' : ' cameras. ')) + (ui.sendMode === 'Auto send' ? 'New edits send as you make them. Deletes, moves and Master RCP changes stay here until you press Send.' : 'Nothing goes to a controller until you press Send.'));
     const all = action('send-all-pending');
-    all.textContent = readyCount ? 'Send all (' + readyCount + ')' : 'Send all';
+    setText(all, readyCount ? 'Send all (' + readyCount + ')' : 'Send all');
     all.disabled = !readyCount;
     action('cancel-all-pending').disabled = total === remiJobs.length || !groups.length && !networks.length && !extras.some(item => !item.kind.busy(item.group)) && rows.every(row => row.camera.jobs || row.camera.deleting);
   }
@@ -4261,12 +4327,12 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   syncSummary = function() {
     syncBeforeAssignment();
     const rows = assignmentRows(), matrix = matrixRows(), waiting = rows.length - matrix.length;
-    $('all-camera-count').textContent = matrix.length;
-    $('camera-count').textContent = rows.length;
-    $('assignment-summary').textContent = devices.length + ' controllers · ' + matrix.length + ' cameras';
-    $('setup-summary').textContent = rows.length + (rows.length === 1 ? ' camera' : ' cameras') + (waiting ? ' · ' + waiting + ' not assigned' : '');
-    $('assignment-note').textContent = ui.sendMode === 'Manual' ? 'Manual · click a circle to send a camera on to that RCP, then send it from Not sent.' : 'Auto send · circles send as you click them. Deletes, moves and Master RCP changes wait under Not sent.';
-    $('setup-note').textContent = 'Set up each camera, then choose its Source. ' + (ui.sendMode === 'Manual' ? 'Nothing goes to a controller until you press Send under Not sent.' : 'Settings send as you make them. Deletes and moves wait under Not sent.');
+    setText($('all-camera-count'), matrix.length);
+    setText($('camera-count'), rows.length);
+    setText($('assignment-summary'), devices.length + ' controllers · ' + matrix.length + ' cameras');
+    setText($('setup-summary'), rows.length + (rows.length === 1 ? ' camera' : ' cameras') + (waiting ? ' · ' + waiting + ' not assigned' : ''));
+    setText($('assignment-note'), ui.sendMode === 'Manual' ? 'Manual · click a circle to send a camera on to that RCP, then send it from Not sent.' : 'Auto send · circles send as you click them. Deletes, moves and Master RCP changes wait under Not sent.');
+    setText($('setup-note'), 'Set up each camera, then choose its Source. ' + (ui.sendMode === 'Manual' ? 'Nothing goes to a controller until you press Send under Not sent.' : 'Settings send as you make them. Deletes and moves wait under Not sent.'));
     for (const name of Object.values(virtualHosts)) {
       const group = $(name + '-group');
       if (group.querySelector('table[data-camera-device]')) syncCameraDeleteButton(group);
@@ -4537,17 +4603,27 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const all = value => states.length > 0 && states.every(state => state === value);
     const button = on => '<button type="button" data-action="camera-priority-all" data-priority="' + (on ? 'camera' : 'post') + '" data-priority-sheet="' + esc(sheetId) +
       '" aria-pressed="' + String(all(on ? 'camera' : 'post')) + '"' + (!rows.length || cameraPriorityBusy ? ' disabled' : '') + '>' + (on ? 'All camera' : 'All post') + '</button>';
-    return '<span class="hc-segment hc-camera-priority-all" data-priority-header="' + esc(sheetId) + '" role="group" aria-label="Priority for every camera on this sheet">' + button(true) + button(false) + '</span>';
+    return '<span class="hc-segment hc-camera-priority-all" data-priority-header="' + esc(sheetId) + '" role="group" aria-label="Priority for every camera on this sheet"' + (rows.length ? '' : ' title="No camera on this sheet reports its priority"') + '>' + button(true) + button(false) + '</span>';
   }
   function paintCameraPriority() {
     for (const cell of root.querySelectorAll('td[data-column="priority"][data-camera]')) {
       const camera = cameras.find(row => row.id === cell.dataset.camera);
       const markup = camera ? cameraPriorityCell(camera) : '';
-      if (cell.innerHTML !== markup) cell.innerHTML = markup;
+      // Compared with what was last painted: the browser writes a disabled button back differently than it was given.
+      if ((cell.paintedPriority ?? cell.innerHTML) !== markup) { cell.innerHTML = markup; cell.paintedPriority = markup; }
     }
+    // The header's two buttons stay the same elements, so one that has the keyboard keeps it; only what changed is set.
+    const next = document.createElement('template');
     for (const header of root.querySelectorAll('[data-priority-header]')) {
-      const markup = cameraPriorityHeader(header.dataset.priorityHeader);
-      if (header.outerHTML !== markup) header.outerHTML = markup;
+      next.innerHTML = cameraPriorityHeader(header.dataset.priorityHeader);
+      const why = next.content.firstElementChild.getAttribute('title');
+      if (why === null) { if (header.hasAttribute('title')) header.removeAttribute('title'); } else if (header.title !== why) header.title = why;
+      for (const [index, button] of [...header.children].entries()) {
+        const other = next.content.firstElementChild.children[index];
+        if (!other) continue;
+        if (button.getAttribute('aria-pressed') !== other.getAttribute('aria-pressed')) button.setAttribute('aria-pressed', other.getAttribute('aria-pressed'));
+        if (button.disabled !== other.disabled) button.disabled = other.disabled;
+      }
     }
   }
   const paintCameraControlBeforePriority = paintCameraControl;
@@ -5018,9 +5094,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       const waiting = blanks.filter(blank => blank.kind === kind).sort((a, b) => a.number - b.number).map(blank => ({ blank, number: blank.number }));
       const members = byNumber ? [...real, ...waiting].sort((a, b) => (down ? b.number - a.number : a.number - b.number)) : [...real, ...waiting];
       // As lanes, the line over each kind's rows is a heading Hubble draws, with the way to Defaults after it.
-      return (deviceLanesDrawn ? '<tr class="hc-device-section" data-device-section="' + esc(kind) + '" data-device-section-count="' + members.length + '"><td colspan="' + columns.length + '" data-hubble-lane-heading><div class="cv-lane-heading-line">' + deviceLaneSlot('heading:' + kind) + '<button type="button" class="hc-ip-link hc-device-section-link" data-action="open-defaults">Defaults</button></div></td></tr>'
+      return (deviceLanesDrawn ? '<tr class="hc-device-section" data-device-section="' + esc(kind) + '" data-device-section-count="' + members.length + '"><td colspan="' + columns.length + '" data-hubble-lane-heading><div class="cv-lane-heading-line">' + deviceLaneSlot('heading:' + kind) + '<button type="button" class="hc-ip-link hc-device-section-link" data-hubble-button="quiet" data-action="open-defaults">Defaults</button></div></td></tr>'
         : '<tr class="hc-device-section" data-device-section="' + esc(kind) + '"><td colspan="' + columns.length + '"><span class="hc-device-section-name">' + esc(kindPlural[kind] ?? kind) + '</span><span class="hc-device-section-count">' + members.length + '</span>' +
-        '<span class="hc-device-section-note">' + esc(deviceSectionNote(kind)) + '</span><button type="button" class="hc-ip-link hc-device-section-link" data-action="open-defaults">Defaults</button></td></tr>') +
+        '<span class="hc-device-section-note">' + esc(deviceSectionNote(kind)) + '</span><button type="button" class="hc-ip-link hc-device-section-link" data-hubble-button="quiet" data-action="open-defaults">Defaults</button></td></tr>') +
         members.map(({ d, blank }) => blank ? blankDeviceRow(blank, columns) : '<tr data-device-row="' + esc(d.id) + '"' + (d.id === selectedDeviceId ? ' class="hc-device-selected"' : '') + '>' + columns.map(column => deviceCell(d, column)).join('') + '</tr>').join('');
     }).join('');
     const span = columns.length - 7;
@@ -5033,8 +5109,17 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     // As lanes, what was found on the network has a heading of its own, and a strip under the table counts what it holds.
     const foundHead = deviceLanesDrawn && foundRows ? '<tr class="hc-device-section" data-device-section="found"><td colspan="' + columns.length + '" data-hubble-lane-heading><div class="cv-lane-heading-line">' + deviceLaneSlot('heading:found') + '</div></td></tr>' : '';
     const foot = deviceLanesDrawn ? '<tfoot><tr class="cv-lane-foots">' + deviceLanes(columns).map(lane => '<td class="cv-lane-foot" colspan="' + lane.columns.length + '">' + deviceLaneSlot('footer:' + lane.id) + '</td>').join('') + '</tr></tfoot>' : '';
-    const markup = '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid" data-device-sheet aria-label="Devices" style="width:' + columns.reduce((total, column) => total + column.width, 0) + 'px">' + deviceSheetHeader(columns) + '<tbody>' + rows + foundHead + foundRows + addRow + '</tbody>' + foot + '</table></div></div>';
-    const keeping = deviceSheetKept(host), twin = redrawAround(host, markup, keeping?.kept, keeping?.find ?? (() => null));
+    // The sheet, its scroller and its table are made once and stay, so Hubble's viewport (pinch and ⌘-scroll zoom) stays
+    // mounted on them and where the sheet is scrolled is kept. Only the table's rows are drawn again.
+    let table = host.querySelector(':scope > .hc-sheet > .hc-scroll > table[data-device-sheet]');
+    if (!table) {
+      host.innerHTML = '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid" data-device-sheet aria-label="Devices"></table></div></div>';
+      table = host.querySelector('table[data-device-sheet]');
+    }
+    const width = columns.reduce((total, column) => total + column.width, 0) + 'px';
+    if (table.style.width !== width) table.style.width = width;
+    const markup = deviceSheetHeader(columns) + '<tbody>' + rows + foundHead + foundRows + addRow + '</tbody>' + foot;
+    const keeping = deviceSheetKept(host), twin = redrawAround(table, markup, keeping?.kept, keeping?.find ?? (() => null));
     const scroll = host.querySelector('.hc-scroll');
     if (scroll && scroll.scrollLeft !== left) scroll.scrollLeft = left;
     icons();
@@ -5087,16 +5172,16 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     for (const row of host.querySelectorAll('tr[data-device-row]')) row.classList.toggle('hc-device-selected', row.dataset.deviceRow === selectedDeviceId);
     icons();
     const found = foundDevices().length;
-    $('found-summary').textContent = found ? found + ' found' : '';
+    setText($('found-summary'), found ? found + ' found' : '');
     const addAll = action('add-all-found');
-    addAll.hidden = !found;
-    addAll.disabled = deviceAddBusy;
-    addAll.querySelector('[data-add-all-label]').textContent = 'Add all ' + found;
+    if (addAll.hidden !== !found) addAll.hidden = !found;
+    if (addAll.disabled !== deviceAddBusy) addAll.disabled = deviceAddBusy;
+    setText(addAll.querySelector('[data-add-all-label]'), 'Add all ' + found);
     // Devices that aren't here yet are counted, and said to be that.
     const waitingDevices = blankDeviceList().length, allDevices = devices.length + waitingDevices;
-    $('device-summary').textContent = allDevices + (allDevices === 1 ? ' device' : ' devices') + ' · ' + devices.filter(d => d.online).length + ' online' + (waitingDevices ? ' · ' + waitingDevices + ' not here yet' : '');
-    if (waitingDevices) $('device-count').textContent = allDevices;
-    $('lan-foot').textContent = 'Type a number in # to renumber a device: its name and LAN IP from Defaults change with it. Type over a LAN IP to change it on the device, or empty it to remove it. Address changes wait under Not sent until you press Send.';
+    setText($('device-summary'), allDevices + (allDevices === 1 ? ' device' : ' devices') + ' · ' + devices.filter(d => d.online).length + ' online' + (waitingDevices ? ' · ' + waitingDevices + ' not here yet' : ''));
+    if (waitingDevices) setText($('device-count'), allDevices);
+    setText($('lan-foot'), 'Type a number in # to renumber a device: its name and LAN IP from Defaults change with it. Type over a LAN IP to change it on the device, or empty it to remove it. Address changes wait under Not sent until you press Send.');
     releaseHeldDeviceEdits();
   }
   function releaseHeldDeviceEdits() {
@@ -5293,7 +5378,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       choice('outside', 'Only cameras not set up by Hubble', outside.length ? outside.length + (outside.length === 1 ? ' camera' : ' cameras') + ' on ' + name + ' that ' + (outside.length === 1 ? 'isn’t' : 'aren’t') + ' in Camera Configuration. Your cameras stay.' : 'There are none on ' + name + '.', !outside.length) +
       choice('all', 'All cameras, yours too', 'Everything on ' + name + ', and your cameras on it come out of Camera Configuration as well.', !rows.length) +
       '</div></div>' + (list.length ? '<div class="hc-device-clear-list">' + list.join('') + '</div>' : '') + notes.map(note => '<p class="hc-device-clear-note">' + note + '</p>').join('') + '</div>' +
-      '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Cancel</button><button class="hc-danger hc-danger-solid" data-clear-device-confirm="' + esc(id) + '"></button></div></section>';
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Cancel</button><button class="hc-danger hc-danger-solid" data-hubble-button="danger" data-clear-device-confirm="' + esc(id) + '"></button></div></section>';
     $('modal-layer').hidden = false;
     icons();
     syncDeviceClear();
@@ -5399,7 +5484,10 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     placeScanControls();
   }
   const initializeDevicePanel = initializeDeviceWorkflow;
-  initializeDeviceWorkflow = function() { initializeDevicePanel(); createDeviceSheet(); };
+  initializeDeviceWorkflow = function() {
+    initializeDevicePanel(); createDeviceSheet();
+    explainDisabled(action('scan'), () => $('scan-range').value ? '' : 'Choose a network first');
+  };
   // Found devices are rows in the sheet. The old finder's own table, with a tick on each, is never drawn.
   renderResults = function() { renderDeviceSheet(); };
   const syncLiveConnections = syncConnections;
@@ -5648,8 +5736,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (listed.length) items.push('<div class="hc-change-item"><small>A box that doesn’t answer on its 10.192 address is skipped, and nothing on it changes. What is deleted from a box can’t be undone from Hubble.</small></div>');
     else items.unshift('<div class="hc-change-item"><strong>There are no RCPs or Gateways left to clear</strong></div>');
     $('modal-layer').innerHTML = '<section class="hc-modal hc-setup-review" role="dialog" aria-modal="true" aria-label="Clear the RCPs and Gateways already here"><div class="hc-modal-head"><div><h3>Clear the RCPs and Gateways already here?</h3><p>Each one is cleared over its 10.192 address, which stays.</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
-      '<div class="hc-modal-body">' + items.join('') + '</div><div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Cancel</button>' +
-      (listed.length ? '<button class="hc-danger hc-danger-solid" data-action="confirm-setup-clear"></button>' : '') + '</div></section>';
+      '<div class="hc-modal-body">' + items.join('') + '</div><div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Cancel</button>' +
+      (listed.length ? '<button class="hc-danger hc-danger-solid" data-hubble-button="danger" data-action="confirm-setup-clear"></button>' : '') + '</div></section>';
     $('modal-layer').hidden = false;
     icons();
     syncSetupReview();
@@ -6039,14 +6127,17 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const shown = rows.filter(camera => cameras.includes(camera) && !clearBusy(camera));
     const entries = removeFromWorkspace(shown);
     if (!entries.length) { if (rows.length) toast('Wait for its send to finish'); return; }
-    recordCameraHistory(sheetId, { kind: 'cleared', entries });
+    const step = { kind: 'cleared', entries };
+    recordCameraHistory(sheetId, step);
     renderCameras();
     schedulePendingSends();
     remember();
     const where = [...new Set(shown.map(camera => camera.device))];
     toast(shown.length === 1
       ? 'Camera ' + shown[0].number + ' cleared from the workspace. Nothing on ' + (where[0] && device(where[0]) ? controllerName(where[0]) : 'the RCPs') + ' changed · ⌘Z puts it back'
-      : shown.length + ' cameras cleared from the workspace. Nothing on the RCPs changed · ⌘Z puts them back');
+      : shown.length + ' cameras cleared from the workspace. Nothing on the RCPs changed · ⌘Z puts them back',
+      // The toast's Undo is this sheet's own undo, for as long as clearing is still its latest step.
+      { undo() { if (cameraHistory(sheetId).undo.at(-1) === step) cameraHistoryStep(sheetId, 'undo'); } });
   }
   // ⌘Z puts cleared cameras back where they were. One a read has already found again under Not set up by
   // Hubble goes back as it was before it was cleared.
@@ -6127,7 +6218,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       '<div class="hc-modal-body"><div class="hc-change-item"><div><strong>' + esc(where) + ' · Camera ' + esc(camera.number) + '</strong><span class="hc-caption">Delete</span></div><div>' + esc(camera.name) + '</div>' + (detail ? '<small>' + esc(detail) + '</small>' : '') + lines.map(line => '<small>' + line + '</small>').join('') + '</div>' +
       (blocked ? '<div class="hc-change-item"><small class="hc-error-text" data-role="clear-rcp-blocked">' + blocked + '</small></div>' : '') +
       '<div class="hc-change-item"><small>This can’t be undone from Hubble.</small></div></div>' +
-      '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Cancel</button><button class="hc-danger hc-danger-solid" data-clear-rcp-confirm="' + esc(camera.id) + '"' + (blocked ? ' disabled' : '') + '>Clear from ' + esc(where) + '</button></div></section>';
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Cancel</button><button class="hc-danger hc-danger-solid" data-hubble-button="danger" data-clear-rcp-confirm="' + esc(camera.id) + '"' + (blocked ? ' disabled' : '') + '>Clear from ' + esc(where) + '</button></div></section>';
     $('modal-layer').hidden = false;
     icons();
     $('modal-layer').querySelector('.hc-modal-foot [data-action="close-modal"]').focus();
@@ -6982,7 +7073,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       (list.length ? renameCount(list.length) + ' would get a new name. Untick any to leave as ' + (list.length === 1 ? 'it is.' : 'they are.') : 'Every camera already has the name this pattern gives it.') + '</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body">' + (list.length ? '<label class="hc-rename-all"><input type="checkbox" data-camera-rename-all checked>All ' + list.length + '</label><div class="hc-rename-list">' + lines + '</div>' : '') +
       notes.map(note => '<p class="hc-takeover-note">' + note + '</p>').join('') + '</div>' +
-      '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">' + (list.length ? 'Cancel' : 'Close') + '</button>' + (list.length ? '<button class="hc-primary" data-action="confirm-camera-renames">Rename ' + renameCount(list.length) + '</button>' : '') + '</div></section>';
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">' + (list.length ? 'Cancel' : 'Close') + '</button>' + (list.length ? '<button class="hc-primary" data-hubble-button="main" data-action="confirm-camera-renames">Rename ' + renameCount(list.length) + '</button>' : '') + '</div></section>';
     $('modal-layer').hidden = false;
     icons();
     ($('modal-layer').querySelector('[data-action="confirm-camera-renames"]') ?? $('modal-layer').querySelector('.hc-modal-foot [data-action="close-modal"]'))?.focus();
@@ -7155,7 +7246,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     ].filter(Boolean);
     $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review" role="dialog" aria-modal="true" aria-label="Change the Master RCP"><div class="hc-modal-head"><div><h3>Make ' + esc(to) + ' the Master RCP?</h3><p>' + esc(old) + ' is the master now.</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body">' + lines.map(line => '<p class="hc-master-review-line">' + line + '</p>').join('') + '</div>' +
-      '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Cancel</button><button class="hc-primary" data-action="confirm-master-change" data-master="' + esc(next) + '">Change master</button></div></section>';
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Cancel</button><button class="hc-primary" data-hubble-button="main" data-action="confirm-master-change" data-master="' + esc(next) + '">Change master</button></div></section>';
     $('modal-layer').hidden = false;
     icons();
     $('modal-layer').querySelector('[data-action="confirm-master-change"]').focus();
@@ -7420,7 +7511,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const waiting = blankCameras(blank.id), brings = [blank.name + '’s name', 'number', ...(blank.lan ? ['LAN IP'] : []), ...(waiting.length ? [waiting.length === 1 ? 'Camera ' + waiting[0].number : waiting.length + ' cameras'] : [])];
     $('modal-layer').innerHTML = '<section class="hc-modal hc-takeover-review" role="dialog" aria-modal="true" aria-label="Cameras already on this ' + esc(label) + '"><div class="hc-modal-head"><div><h3>This ' + esc(label) + ' already has ' + count + ' ' + noun + ' on it</h3><p>' + esc(d.serial + ' at ' + (d.address || d.base) + ' is about to become ' + blank.name + '.') + '</p></div><button data-action="cancel-takeover" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body"><div class="hc-takeover-cameras">' + rows + '</div><p class="hc-takeover-note"><b>Clear them</b> deletes ' + (count === 1 ? 'this camera' : 'these ' + count + ' cameras') + ' from the ' + esc(label) + '.<br><b>Keep them</b> leaves ' + (count === 1 ? 'it' : 'them') + ' on the ' + esc(label) + ' and lists ' + (count === 1 ? 'it' : 'them') + ' under Not set up by Hubble on Camera Configuration.<br>Either way the ' + esc(label) + ' takes ' + esc(brings.slice(0, -1).join(', ') + (brings.length > 1 ? ' and ' : '') + brings.at(-1)) + ', which wait under Not sent.</p></div>' +
-      '<div class="hc-modal-foot"><button class="hc-button" data-action="cancel-takeover">Cancel</button><button class="hc-button" data-action="keep-takeover-cameras">Keep them</button><button class="hc-danger hc-danger-solid" data-action="clear-takeover-cameras">Clear them</button></div></section>';
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="cancel-takeover">Cancel</button><button class="hc-button" data-hubble-button="quiet" data-action="keep-takeover-cameras">Keep them</button><button class="hc-danger hc-danger-solid" data-hubble-button="danger" data-action="clear-takeover-cameras">Clear them</button></div></section>';
     $('modal-layer').hidden = false;
     icons();
     $('modal-layer').querySelector('[data-action="keep-takeover-cameras"]').focus();
@@ -7582,7 +7673,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const master = masterController(), kind = kindSingular[kindOf(own)] ?? kindOf(own);
     $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review" role="dialog" aria-modal="true" aria-label="Take the camera off its ' + esc(kind) + '"><div class="hc-modal-head"><div><h3>Take camera ' + esc(camera.number) + ' off ' + esc(own.name) + '?</h3><p>' + esc(own.name) + ' is ' + esc(aKind(kind)) + ' that is here.</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body"><p class="hc-master-review-line">' + esc(camera.name || 'The camera') + '’s Source becomes Master RCP' + (master ? ', which is ' + esc(master.name) : '') + '. ' + esc(own.name) + ' stays on Devices.</p><p class="hc-master-review-line">' + (ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so the move is sent now.' : 'The move waits under Not sent until you press Send.') + '</p></div>' +
-      '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Cancel</button><button class="hc-primary" data-action="confirm-leave-rio" data-camera="' + esc(camera.id) + '">Take it off the ' + esc(kind) + '</button></div></section>';
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Cancel</button><button class="hc-primary" data-hubble-button="main" data-action="confirm-leave-rio" data-camera="' + esc(camera.id) + '">Take it off the ' + esc(kind) + '</button></div></section>';
     $('modal-layer').hidden = false;
     icons();
     $('modal-layer').querySelector('[data-action="confirm-leave-rio"]').focus();
@@ -7622,7 +7713,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     }).join('');
     $('modal-layer').innerHTML = '<section class="hc-modal hc-takeover-review" role="dialog" aria-modal="true" aria-label="Renumber the ' + esc(what) + ' too"><div class="hc-modal-head"><div><h3>Renumber ' + (one ? 'its ' + esc(what) : 'their ' + esc(whats)) + ' too?</h3><p>' + (one ? 'This camera’s ' + esc(what) + ' is numbered after it.' : 'These cameras’ ' + esc(whats) + ' are numbered after them.') + '</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body"><div class="hc-takeover-cameras hc-rio-renumbers">' + lines + '</div><p class="hc-takeover-note">A device’s name and LAN IP from Defaults follow its number. ' + (moves.some(move => !move.blank) ? 'One that is here gets its new address as a change that waits under Not sent.' : 'Nothing is sent: ' + (one ? 'this ' + esc(what) + ' isn’t' : 'these ' + esc(whats) + ' aren’t') + ' here yet.') + '</p></div>' +
-      '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Leave ' + (one ? 'it' : 'them') + '</button><button class="hc-primary" data-action="confirm-rio-renumber">Renumber</button></div></section>';
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Leave ' + (one ? 'it' : 'them') + '</button><button class="hc-primary" data-hubble-button="main" data-action="confirm-rio-renumber">Renumber</button></div></section>';
     $('modal-layer').hidden = false;
     icons();
     $('modal-layer').querySelector('[data-action="confirm-rio-renumber"]').focus();
@@ -7988,7 +8079,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       '<div class="hc-blank-add-row">' + field('number', 'Number', input('number', ' inputmode="numeric" maxlength="3"')) + field('name', 'Name', input('name', ' maxlength="160"')) + field('lan', 'LAN IP', input('lan')) + '</div>' +
       field('box', 'Which box', '<div class="hc-box-combo">' + input('box', ' placeholder="Not known yet · pick a saved ' + esc(label) + ' or type its 10.192 IP"') + '<button type="button" class="hc-box-combo-open" data-action="blank-add-box-list" aria-label="' + esc('Saved and found ' + (kindPlural[kind] ?? kind)) + '" aria-haspopup="listbox" aria-expanded="false" tabindex="-1">' + dropdownChevron + '</button></div>') +
       '</div><p class="hc-project-note hc-blank-add-note" data-blank-add-note></p></div>' +
-      '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Cancel</button><button class="hc-primary" data-action="confirm-blank-add"></button></div></section>';
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Cancel</button><button class="hc-primary" data-hubble-button="main" data-action="confirm-blank-add"></button></div></section>';
     $('modal-layer').hidden = false;
     icons();
     const select = $('modal-layer').querySelector('[data-blank-add-field="camera"]');
@@ -8482,6 +8573,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     return { value: lanIndex(address.columnId) >= 0 ? '' : td.innerText.trim(), readOnly: true, ...deviceCellState(td, address) };
   }
   function commitDeviceGridEdits(batch) {
+    newestRemovedDevice = '';
     for (const edit of batch.edits) {
       const key = edit.rowId + ':' + edit.columnId;
       commitDeviceCell(edit.rowId, edit.columnId, edit.value);
@@ -8575,7 +8667,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   const runDeviceCommitBeforeGrid = runDeviceCommit;
   runDeviceCommit = function(key, value) {
     const id = key.slice(0, key.lastIndexOf(':')), field = key.slice(key.lastIndexOf(':') + 1);
-    if (!gridHeldDeviceEdits.delete(key) && !deviceBusy(id)) deviceGrid?.history?.record([{ rowId: id, columnId: field, value: String(value) }]);
+    if (!gridHeldDeviceEdits.delete(key) && !deviceBusy(id)) { deviceGrid?.history?.record([{ rowId: id, columnId: field, value: String(value) }]); newestRemovedDevice = ''; }
     return runDeviceCommitBeforeGrid(key, value);
   };
   // Removing a device only takes it off this list, so Undo can put it back, as Undo removal does.
@@ -8585,25 +8677,60 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     removedDevices.push(...removedDevices.splice(index, 1));
     undoDeviceRemoval();
   }
+  // The toast's Undo for a removal. While the removal is still the grid's newest step it is undone as that step, so
+  // Shift+Command+Z can take the device away again; after another edit it puts the device back directly.
+  let newestRemovedDevice = '';
+  function undoRemovedDevice(id) {
+    if (newestRemovedDevice === id && deviceGrid?.history?.state().undo) deviceGrid.history.undo();
+    else restoreRemovedDevice(id);
+  }
   const removeManagedDeviceBeforeGrid = removeManagedDevice;
   removeManagedDevice = function(id) {
     const listed = !!device(id);
     const result = removeManagedDeviceBeforeGrid(id);
-    if (listed && !device(id) && !replayingDeviceStep) {
+    if (listed && !device(id) && deviceGrid?.history) {
       const replay = run => () => { replayingDeviceStep = true; try { run(); } finally { replayingDeviceStep = false; } };
-      deviceGrid?.history?.recordChange({ undo: replay(() => restoreRemovedDevice(id)), redo: replay(() => removeManagedDevice(id)) });
+      if (!replayingDeviceStep) deviceGrid.history.recordChange({ undo: replay(() => { newestRemovedDevice = ''; restoreRemovedDevice(id); }), redo: replay(() => removeManagedDevice(id)) });
+      // Removed just now or by Redo, the removal is the grid's newest step either way.
+      newestRemovedDevice = id;
     }
     return result;
   };
   // A redraw draws new cells: the grid paints the selection onto them.
   const renderDeviceSheetBeforeGrid = renderDeviceSheet;
   let drawingDeviceSheet = false;
+  // A button that has the keyboard when the sheet is drawn again keeps it: a sort heading, a lane's collapse box (Hubble's
+  // own element, which is moved into the new markup), a kind's Defaults link, or a row's button. When that row has left
+  // the list (its trash was pressed) the same button of the row now in its place takes the keyboard, and the grid does
+  // when no row is left. A cell's box and the cell around a list are kept by the draw itself (deviceSheetKept).
+  function deviceSheetButtonFocus(host) {
+    const active = document.activeElement;
+    if (!host || !active || active === host || !host.contains(active) || active.matches('input, select, textarea')) return null;
+    if (active.closest('.cv-lane-slot')) return () => active;
+    if (active.dataset.deviceSort) return () => host.querySelector('[data-device-sort="' + CSS.escape(active.dataset.deviceSort) + '"]');
+    const section = active.closest('tr[data-device-section]');
+    if (section) return () => host.querySelector('tr[data-device-section="' + CSS.escape(section.dataset.deviceSection) + '"] .hc-device-section-link');
+    const row = active.closest('tr[data-device-row]'), column = active.closest('td[data-device-column]')?.dataset.deviceColumn;
+    if (!row || !column) return null;
+    const id = row.dataset.deviceRow, index = [...host.querySelectorAll('tr[data-device-row]')].indexOf(row), action = active.dataset.action;
+    return () => {
+      const rows = [...host.querySelectorAll('tr[data-device-row]')];
+      const cell = (rows.find(item => item.dataset.deviceRow === id) ?? rows[Math.min(index, rows.length - 1)])?.querySelector('td[data-device-column="' + CSS.escape(column) + '"]');
+      return (action ? cell?.querySelector('button[data-action="' + CSS.escape(action) + '"]:not(:disabled)') : null) ?? cell?.querySelector('button:not(:disabled)') ?? null;
+    };
+  }
   renderDeviceSheet = function(...args) {
+    const host = deviceGridHost(), focused = deviceSheetButtonFocus(host);
     drawingDeviceSheet = true;
     let drawn;
     try { drawn = renderDeviceSheetBeforeGrid(...args); } finally { drawingDeviceSheet = false; }
     placeDeviceLanes();
     deviceGrid?.refresh();
+    // Only when the draw took the keyboard away: an action that moved it on purpose (a dialog opening) keeps it.
+    if (focused && (!document.activeElement || document.activeElement === document.body)) {
+      const target = focused();
+      (target?.isConnected && !target.disabled ? target : host).focus({ preventScroll: true });
+    }
     return drawn;
   };
   // Status and counts are painted in place between draws. What Hubble draws from them follows: a cell's dot, the dimmed
@@ -8705,7 +8832,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     }
     $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review hc-reassign-review" role="dialog" aria-modal="true" aria-label="' + esc(head.replace(/<[^>]+>/g, '')) + '"><div class="hc-modal-head"><div><h3>' + head + '</h3><p>' + sub + '</p></div><button data-action="cancel-reassign" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body">' + body + '</div>' +
-      '<div class="hc-modal-foot"><button class="hc-button" data-action="cancel-reassign">Cancel</button><button class="hc-primary" data-action="confirm-reassign">' + confirm + '</button></div></section>';
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="cancel-reassign">Cancel</button><button class="hc-primary" data-hubble-button="main" data-action="confirm-reassign">' + confirm + '</button></div></section>';
     $('modal-layer').hidden = false;
     icons();
     $('modal-layer').querySelector('[data-action="confirm-reassign"]').focus();
@@ -8863,7 +8990,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     ];
     $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review hc-reassign-review" role="dialog" aria-modal="true" aria-label="Use ' + box + ' in place of ' + fromName + '"><div class="hc-modal-head"><div><h3>Use ' + box + ' in place of ' + fromName + '?</h3><p>' + fromName + ' is ' + esc(boxWord(from)) + (from.online === false ? ', which is offline' : '') + '.</p></div><button data-action="cancel-use-as" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body">' + lines.map(line => '<p class="hc-master-review-line">' + line + '</p>').join('') + '</div>' +
-      '<div class="hc-modal-foot"><button class="hc-button" data-action="cancel-use-as">Cancel</button><button class="hc-primary" data-action="confirm-use-as">Use in place of ' + fromName + '</button></div></section>';
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="cancel-use-as">Cancel</button><button class="hc-primary" data-hubble-button="main" data-action="confirm-use-as">Use in place of ' + fromName + '</button></div></section>';
     $('modal-layer').hidden = false;
     icons();
     $('modal-layer').querySelector('[data-action="confirm-use-as"]').focus();
@@ -8948,7 +9075,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const sub = from ? title + ' is on ' + esc(from.name) + '.' : word + ' has no ' + label + '.' + was;
     $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review hc-reassign-review hc-use-for-camera" role="dialog" aria-modal="true" aria-label="' + esc('Use ' + candidate.serial + ' for camera ' + camera.number) + '"><div class="hc-modal-head"><div><h3>Use ' + box + ' for ' + word + ' ' + title + '?</h3><p>' + sub + '</p></div></div>' +
       '<div class="hc-modal-body">' + lines.map(line => '<p class="hc-master-review-line">' + line + '</p>').join('') + '</div>' +
-      '<div class="hc-modal-foot"><button class="hc-button" data-action="cancel-use-for-camera">Cancel</button><button class="hc-primary" data-action="confirm-use-for-camera">Use for ' + word + '</button></div></section>';
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="cancel-use-for-camera">Cancel</button><button class="hc-primary" data-hubble-button="main" data-action="confirm-use-for-camera">Use for ' + word + '</button></div></section>';
     $('modal-layer').hidden = false;
     icons();
     $('modal-layer').querySelector('[data-action="confirm-use-for-camera"]').focus();
@@ -9104,6 +9231,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   function paintSheetZoom(control, ratio) {
     if (!control) return;
     const value = control.querySelector('[data-zoom-step="0"]');
+    if (value.textContent === zoomPercent(ratio)) return;
     value.textContent = zoomPercent(ratio);
     value.setAttribute('aria-label', 'Zoom ' + zoomPercent(ratio) + '. Back to 100%');
     control.querySelector('[data-zoom-step="-1"]').disabled = ratio <= sheetZoomSteps[0] + 0.005;
@@ -9140,43 +9268,50 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   }
 
   // ----- Devices -----
+  // The Devices sheet zooms through Hubble's viewport too, as one picture under a pinch or a ⌘-scroll, like the camera
+  // sheets beside it. Its table and scroller stay across draws (ui-device-sheet.js), so the viewport is mounted once.
   const deviceTable = () => root.querySelector('[data-role="device-sheet"] table[data-device-sheet]');
-  function paintDeviceZoom() {
-    const ratio = cleanZoom(deviceSheet.zoom), table = deviceTable();
-    if (table && table.style.zoom !== String(ratio)) table.style.zoom = ratio === 1 ? '' : String(ratio);
-    paintSheetZoom(root.querySelector('[data-sheet-zoom="devices"]'), ratio);
-  }
-  function setDeviceZoom(ratio) {
-    const next = cleanZoom(ratio);
-    if (Math.abs(next - cleanZoom(deviceSheet.zoom)) < 0.005) return;
-    if (next === 1) delete deviceSheet.zoom; else deviceSheet.zoom = next;
-    paintDeviceZoom();
+  let deviceViewport = null;
+  function deviceZoomChanged(ratio) {
+    const now = cleanZoom(Math.min(sheetZoomMost, Math.max(sheetZoomLeast, ratio)));
+    paintSheetZoom(root.querySelector('[data-sheet-zoom="devices"]'), now);
     deviceGrid?.refresh();
+    if (Math.abs(now - cleanZoom(deviceSheet.zoom)) < 0.005) return;
+    if (now === 1) delete deviceSheet.zoom; else deviceSheet.zoom = now;
     rememberZoomSoon();
+  }
+  function setDeviceZoom(ratio) { driveCameraZoom(deviceViewport, cleanZoom(ratio)); }
+  function mountDeviceViewport() {
+    const table = deviceTable(), viewport = table?.closest('.hc-scroll');
+    if (!table || deviceViewport?.table === table) return;
+    deviceViewport?.controls?.dispose();
+    const sheet = deviceViewport = { table, viewport, scale: 1, controls: null };
+    void mountSpreadsheetViewport({ root: table, viewport, onZoom(ratio) { sheet.scale = ratio; deviceZoomChanged(ratio); } }).then(controls => {
+      if (deviceViewport !== sheet) { controls.dispose(); return; }
+      sheet.controls = controls;
+      // The sheet opens at the zoom it was left at in this window.
+      setDeviceZoom(deviceSheet.zoom);
+    }, error => toast(error.message));
   }
   const renderDeviceSheetBeforeZoom = renderDeviceSheet;
   renderDeviceSheet = function(...args) {
     const drawn = renderDeviceSheetBeforeZoom(...args);
-    if (cleanZoom(deviceSheet.zoom) !== 1 || deviceTable()?.style.zoom) { paintDeviceZoom(); deviceGrid?.refresh(); }
+    mountDeviceViewport();
+    // A zoom that came with the window's saved view (the page opened again, or restored) is put on.
+    if (deviceViewport?.controls && Math.abs((deviceViewport.scale || 1) - cleanZoom(deviceSheet.zoom)) >= 0.006) setDeviceZoom(deviceSheet.zoom);
+    paintSheetZoom(root.querySelector('[data-sheet-zoom="devices"]'), cleanZoom(deviceSheet.zoom));
     return drawn;
   };
   const initializeDeviceWorkflowBeforeZoom = initializeDeviceWorkflow;
   initializeDeviceWorkflow = function(...args) {
     const result = initializeDeviceWorkflowBeforeZoom(...args);
-    root.querySelector('#hc-devices [data-action="lan-columns"]')?.insertAdjacentHTML('beforebegin', sheetZoomControl('devices'));
+    // The zoom takes the place of the approved Columns button. That button listed the columns of the earlier LAN table,
+    // and the Devices sheet has lanes with a collapse box each instead, so it opened an empty box.
+    const columnsButton = root.querySelector('#hc-devices [data-action="lan-columns"]');
+    columnsButton?.insertAdjacentHTML('beforebegin', sheetZoomControl('devices'));
+    columnsButton?.remove();
     return result;
   };
-  // Pinching on a trackpad, or ⌘- or Ctrl-scrolling, over the Devices sheet steps its zoom.
-  let deviceWheel = 0;
-  root.addEventListener('wheel', event => {
-    if (!event.ctrlKey && !event.metaKey || !event.target.closest?.('[data-role="device-sheet"]')) return;
-    event.preventDefault();
-    deviceWheel += event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
-    if (Math.abs(deviceWheel) < 40) return;
-    const direction = deviceWheel > 0 ? -1 : 1;
-    deviceWheel = 0;
-    setDeviceZoom(nextSheetZoom(cleanZoom(deviceSheet.zoom), direction));
-  }, { passive: false });
 
   root.addEventListener('click', event => {
     const button = event.target.closest?.('[data-sheet-zoom] [data-zoom-step]');
@@ -10217,7 +10352,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const title = root.querySelector('.hc-module-title');
     if (title.nextElementSibling !== projectControl) title.after(projectControl);
     const tab = root.querySelector('.hc-tabs [data-tab="projects"]');
-    if (tab) { tab.hidden = !usable; const count = tab.querySelector('.hc-tab-count'); if (count && count.textContent !== String(projectList.projects.length)) count.textContent = String(projectList.projects.length); }
+    if (tab) { if (tab.hidden !== !usable) tab.hidden = !usable; const count = tab.querySelector('.hc-tab-count'); if (count && count.textContent !== String(projectList.projects.length)) count.textContent = String(projectList.projects.length); }
     if (!usable) return;
     countOpenProject();
     const open = openProject();
@@ -10527,7 +10662,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       choice('devices', 'The same devices, no cameras', esc(name) + '’s ' + (open ? open.devices + (open.devices === 1 ? ' device' : ' devices') : 'devices') + ' with their names, numbers and addresses, and its Defaults.') +
       choice('copy', 'A copy of ' + esc(name), 'Its devices' + (open ? ', ' + open.cameras + (open.cameras === 1 ? ' camera' : ' cameras') : ', cameras') + ', REMI Matrix, Defaults and Master RCP.') +
       '</div></div><p class="hc-project-note">Nothing is sent to any controller.</p></div></div>' +
-      '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Cancel</button><button class="hc-primary" data-action="confirm-new-project">Create and open</button></div></section>';
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Cancel</button><button class="hc-primary" data-hubble-button="main" data-action="confirm-new-project">Create and open</button></div></section>';
     $('modal-layer').hidden = false;
     icons();
     const input = $('modal-layer').querySelector('[data-role="new-project-name"]');
@@ -10559,7 +10694,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const title = (clearing ? 'Clear ' : 'Delete ') + esc(project.name) + '?';
     $('modal-layer').innerHTML = '<section class="hc-modal hc-project-modal" role="dialog" aria-modal="true" aria-label="' + (clearing ? 'Clear project' : 'Delete project') + '"><div class="hc-modal-head"><div><h3>' + title + '</h3><p>' + esc(projectCounts(project)) + '</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body">' + lines.map(line => '<p class="hc-master-review-line">' + line + '</p>').join('') + '</div>' +
-      '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Cancel</button><button class="hc-danger" data-action="' + (clearing ? 'confirm-clear-project' : 'confirm-delete-project') + '" data-id="' + esc(project.id) + '">' + (clearing ? 'Clear project' : 'Delete project') + '</button></div></section>';
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Cancel</button><button class="hc-danger" data-hubble-button="danger" data-action="' + (clearing ? 'confirm-clear-project' : 'confirm-delete-project') + '" data-id="' + esc(project.id) + '">' + (clearing ? 'Clear project' : 'Delete project') + '</button></div></section>';
     $('modal-layer').hidden = false;
     icons();
     $('modal-layer').querySelector('[data-action="close-modal"].hc-button').focus();
@@ -10996,9 +11131,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       mountPanelSliders();
       if (focused?.host.isConnected) focused.host.querySelector('[role="slider"]')?.focus({ preventScroll: true });
     }
-    $('panel-rcp-count').textContent = String(rcps.length);
-    const tabCount = root.querySelector('[data-role="panel-tab-count"]');
-    if (tabCount) tabCount.textContent = String(rcps.length);
+    setText($('panel-rcp-count'), String(rcps.length));
+    setText(root.querySelector('[data-role="panel-tab-count"]'), String(rcps.length));
     panelSection.querySelector('[data-role="panel-empty"]').hidden = rcps.length > 0;
     syncPanelCopyButton();
     paintPresetButton();
@@ -11015,7 +11149,10 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   }
   function syncPanelCopyButton() {
     const button = panelSection?.querySelector('[data-action="panel-copy"]');
-    if (button) button.disabled = !panelCopySource || panelRcps().length < 2 || !panelTopicsOf(panelCopySource.id);
+    if (!button) return;
+    const why = panelRcps().length < 2 ? 'Copying needs a second RCP' : !panelCopySource ? 'Select settings on one RCP to copy' : !panelTopicsOf(panelCopySource.id) ? 'This RCP hasn’t reported its settings yet' : '';
+    if (button.disabled !== !!why) button.disabled = !!why;
+    if (why) { if (button.title !== why) button.title = why; } else if (button.hasAttribute('title')) button.removeAttribute('title');
   }
   function openPanelCopy(source = panelSelectionSource() ?? panelCopySource) {
     if (!source || !panelTopicsOf(source.id)) return;
@@ -11041,7 +11178,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
         '<div class="cv-copy-list">' + plans.map(({ d, plan }) => '<div class="cv-copy-target"><div class="cv-copy-head"><strong>' + esc(d.name) + '</strong> <span>' + esc(panelLive[d.id]?.version ?? '') + '</span><span class="cv-copy-sum"><b>' + plan.changes.length + (plan.changes.length === 1 ? ' change' : ' changes') + '</b> · ' + plan.refused.length + ' can’t be copied · ' + plan.same + ' already match</span></div>' +
           (d.online === false ? '<div class="cv-copy-note">Offline: its changes wait under Not sent until it is back</div>' : '') +
           plan.changes.map(change => line(change.id, change, false)).join('') + plan.refused.map(change => line(change.id, change, true)).join('') + '</div>').join('') + '</div>' +
-        '<div class="cv-dialog-actions"><span class="cv-note">' + changes + (changes === 1 ? ' change' : ' changes') + ' to ' + wanted.targets.size + (wanted.targets.size === 1 ? ' RCP' : ' RCPs') + (refused ? ' · ' + refused + ' can’t be copied' : '') + '</span><button type="button" class="cv-dialog-cancel">Cancel</button><button type="button" class="cv-dialog-accept"' + (changes ? '' : ' disabled') + '>Copy settings</button></div></section>';
+        '<div class="cv-dialog-actions"><span class="cv-note">' + changes + (changes === 1 ? ' change' : ' changes') + ' to ' + wanted.targets.size + (wanted.targets.size === 1 ? ' RCP' : ' RCPs') + (refused ? ' · ' + refused + ' can’t be copied' : '') + '</span><button type="button" class="cv-dialog-cancel" data-hubble-button="quiet">Cancel</button><button type="button" class="cv-dialog-accept" data-hubble-button="main"' + (changes ? '' : ' disabled') + '>Copy settings</button></div></section>';
     };
     layer.addEventListener('change', event => {
       const box = event.target;
@@ -11259,8 +11396,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const result = applyLiveStateBeforePanel(values);
     const panels = values?.cameraControl?.panelSettings;
     if (panels && !moduleBridge?.preview) { panelLive = panels; settlePanelDrafts(); redrawPanelSettings(); schedulePendingSends(); }
-    const count = root.querySelector('[data-role="panel-tab-count"]');
-    if (count) count.textContent = String(panelRcps().length);
+    setText(root.querySelector('[data-role="panel-tab-count"]'), String(panelRcps().length));
     return result;
   };
   // Each RCP's Status row follows the page's own connection marks as the worker reports them.
@@ -11346,7 +11482,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
         '<div class="cv-copy-fields"><span>From</span><div class="cv-ticks"><select class="cv-preset-source" data-preset-source aria-label="RCP to save from">' + reporting().map(d => '<option value="' + esc(d.id) + '"' + (d.id === state.source ? ' selected' : '') + '>' + esc(d.name) + ' · ' + esc(panelLive[d.id]?.version ?? 'firmware not reported') + '</option>').join('') + '</select></div>' +
         '<span>Settings</span><div class="cv-ticks">' + PANEL_SECTIONS.map(section => { const ids = PANEL_SETTINGS.filter(def => def.section === section).map(def => def.id), known = Object.keys(source ? panelPresetValues(panelTopicsOf(source.id), ids) : {}).length; return tick('section', section, state.sections.has(section), section.split(' › ')[1], known + ' of ' + ids.length); }).join('') + '</div>' +
         '<span>Name</span><div class="cv-preset-name-row"><input type="text" class="cv-preset-name" data-preset-name maxlength="64" placeholder="Preset name" aria-label="Preset name" value="' + esc(state.name) + '">' +
-        '<button type="button" class="cv-dialog-accept" data-preset-save' + (state.name.trim() && count ? '' : ' disabled') + '>' + (replace ? 'Replace ' + esc(replace.name) : 'Save preset') + '</button></div></div>' +
+        '<button type="button" class="cv-dialog-accept" data-hubble-button="main" data-preset-save' + (state.name.trim() && count ? '' : ' disabled') + '>' + (replace ? 'Replace ' + esc(replace.name) : 'Save preset') + '</button></div></div>' +
         '<p class="cv-note">' + count + (count === 1 ? ' setting' : ' settings') + ' from ' + esc(source?.name ?? 'this RCP') + '. Encoders and buttons the RCP hasn’t reported aren’t saved.' + (replace ? ' This replaces the preset called ' + esc(replace.name) + '.' : '') + '</p>'
         : '<p class="cv-note">No RCP has reported its panel settings yet.</p>') + '</div>';
       const rows = presetList().map(preset => {
@@ -11355,14 +11491,14 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
           : '<strong>' + esc(preset.name) + '</strong>';
         const from = [preset.from, preset.version, when(preset.savedAt)].filter(Boolean).join(' · ');
         const actions = state.deleting === preset.id
-          ? '<span class="cv-preset-confirm">Delete ' + esc(preset.name) + '?</span><button type="button" class="cv-dialog-accept" data-preset-delete-confirm="' + esc(preset.id) + '">Delete</button><button type="button" class="cv-dialog-cancel" data-preset-delete-keep>Keep</button>'
-          : '<button type="button" class="cv-dialog-accept" data-preset-apply="' + esc(preset.id) + '"' + (reporting().length ? '' : ' disabled') + '>Apply…</button><button type="button" class="cv-dialog-cancel" data-preset-rename-start="' + esc(preset.id) + '">Rename</button><button type="button" class="cv-dialog-cancel" data-preset-delete="' + esc(preset.id) + '">Delete</button>';
+          ? '<span class="cv-preset-confirm">Delete ' + esc(preset.name) + '?</span><button type="button" class="cv-dialog-accept" data-hubble-button="danger" data-preset-delete-confirm="' + esc(preset.id) + '">Delete</button><button type="button" class="cv-dialog-cancel" data-hubble-button="quiet" data-preset-delete-keep>Keep</button>'
+          : '<button type="button" class="cv-dialog-accept" data-hubble-button="main" data-preset-apply="' + esc(preset.id) + '"' + (reporting().length ? '' : ' disabled') + '>Apply…</button><button type="button" class="cv-dialog-cancel" data-hubble-button="quiet" data-preset-rename-start="' + esc(preset.id) + '">Rename</button><button type="button" class="cv-dialog-cancel" data-hubble-button="quiet" data-preset-delete="' + esc(preset.id) + '">Delete</button>';
         return '<tr data-preset-row="' + esc(preset.id) + '"><td>' + name + '</td><td>' + presetCount(preset) + '</td><td>' + esc(from) + '</td><td class="cv-preset-actions">' + actions + '</td></tr>';
       }).join('');
       return '<section class="cv-dialog cv-copy-dialog cv-preset-dialog" role="dialog" aria-modal="true" aria-label="Panel presets"><h2>Panel presets</h2>' + save +
         '<div class="cv-preset-saved"><h3>Saved presets</h3>' + (rows ? '<table class="hc-list-table cv-preset-table"><thead><tr><th>Name</th><th>Settings</th><th>Saved from</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' : '<div class="hc-list-empty">No presets yet. Save an RCP’s settings above to make one.</div>') + '</div>' +
         (state.error ? '<p class="cv-preset-error" role="alert">' + esc(state.error) + '</p>' : '') +
-        '<div class="cv-dialog-actions"><span class="cv-note">Presets are kept with the workspace and every project.</span><button type="button" class="cv-dialog-cancel" data-preset-close>Close</button></div></section>';
+        '<div class="cv-dialog-actions"><span class="cv-note">Presets are kept with the workspace and every project.</span><button type="button" class="cv-dialog-cancel" data-hubble-button="quiet" data-preset-close>Close</button></div></section>';
     };
     const line = (change, refused) => {
       const def = PANEL_SETTING_BY_ID.get(change.id);
@@ -11383,7 +11519,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
         '<div class="cv-copy-list">' + plans.map(({ d, plan }) => '<div class="cv-copy-target" data-preset-review="' + esc(d.id) + '"><div class="cv-copy-head"><strong>' + esc(d.name) + '</strong> <span>' + esc(panelLive[d.id]?.version ?? '') + '</span><span class="cv-copy-sum"><b>' + plan.changes.length + (plan.changes.length === 1 ? ' change' : ' changes') + '</b> · ' + plan.refused.length + ' can’t be applied · ' + plan.same + ' already match</span></div>' +
           (d.online === false ? '<div class="cv-copy-note">Offline: its changes wait under Not sent until it is back</div>' : '') +
           plan.changes.map(change => line(change, false)).join('') + plan.refused.map(change => line(change, true)).join('') + '</div>').join('') + '</div>' +
-        '<div class="cv-dialog-actions"><span class="cv-note">' + changes + (changes === 1 ? ' change' : ' changes') + ' to ' + plans.length + (plans.length === 1 ? ' RCP' : ' RCPs') + (refused ? ' · ' + refused + ' can’t be applied' : '') + '</span><button type="button" class="cv-dialog-cancel" data-preset-back>Back</button><button type="button" class="cv-dialog-accept" data-preset-apply-confirm' + (changes ? '' : ' disabled') + '>Apply preset</button></div></section>';
+        '<div class="cv-dialog-actions"><span class="cv-note">' + changes + (changes === 1 ? ' change' : ' changes') + ' to ' + plans.length + (plans.length === 1 ? ' RCP' : ' RCPs') + (refused ? ' · ' + refused + ' can’t be applied' : '') + '</span><button type="button" class="cv-dialog-cancel" data-hubble-button="quiet" data-preset-back>Back</button><button type="button" class="cv-dialog-accept" data-hubble-button="main" data-preset-apply-confirm' + (changes ? '' : ' disabled') + '>Apply preset</button></div></section>';
     };
     const draw = (focus) => {
       layer.innerHTML = state.view === 'apply' ? applyView() : listView();
@@ -11525,12 +11661,30 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     }).join('');
     if (select.dataset.options !== options) { select.innerHTML = options; select.dataset.options = options; }
     select.disabled = running || !!capture.busy;
-    const set = (role, on) => { const button = captureSection.querySelector('[data-action="' + role + '"]'); if (button) button.disabled = !on || !!capture.busy; };
-    set('capture-start', usable && !running && !ready);
-    set('capture-stop', usable && phase === 'running');
-    set('capture-download', usable && ready);
-    set('capture-reveal', !!capture.saved);
-    set('capture-delete', usable && ready);
+    // The button whose command is running says so and keeps its look; the others stay as they were, and one command
+    // runs at a time (captureCommand). One that is off says why.
+    const verbs = { start: 'Starting…', stop: 'Stopping…', download: 'Downloading…', delete: 'Deleting…' };
+    const set = (role, on, why) => {
+      const button = captureSection.querySelector('[data-action="' + role + '"]');
+      if (!button) return;
+      const working = !!capture.busy && role === 'capture-' + capture.busy && !!verbs[capture.busy];
+      setButtonBusy(button, working ? verbs[capture.busy] : '');
+      const off = !working && !on;
+      if (button.disabled !== off) button.disabled = off;
+      if (off && why) { if (button.title !== why) button.title = why; } else if (button.hasAttribute('title')) button.removeAttribute('title');
+    };
+    // Why this unit can't record, in the words its row uses: Offline, Not checked yet, Needs firmware 26.11.1rc4 or later.
+    const noUnit = !d ? 'Choose a unit first' : !usable ? name + ': ' + captureUnitText(d).toLowerCase() : '';
+    // What to record, Stop at and where to write are Hubble's controls. Their slots say why they are off.
+    const lockedWhy = noUnit || (running ? 'A capture is running on ' + name : ready ? 'Download or delete the capture on ' + name + ' first' : '');
+    for (const slot of captureSection.querySelectorAll('[data-slot="capture-what"], [data-slot="capture-size"], [data-slot="capture-where"]')) {
+      if (lockedWhy) { if (slot.title !== lockedWhy) slot.title = lockedWhy; } else if (slot.hasAttribute('title')) slot.removeAttribute('title');
+    }
+    set('capture-start', usable && !running && !ready, noUnit || (running ? 'A capture is already running on ' + name : 'Download or delete the capture on ' + name + ' first'));
+    set('capture-stop', usable && phase === 'running', noUnit || 'No capture is running');
+    set('capture-download', usable && ready, noUnit || (running ? 'Stop the capture first' : 'Nothing to download yet'));
+    set('capture-reveal', !!capture.saved, 'Nothing has been downloaded yet');
+    set('capture-delete', usable && ready, noUnit || (running ? 'Stop the capture first' : 'There is no capture to delete'));
     const body = captureSection.querySelector('[data-role="capture-units"]');
     const units = captureUnitsMarkup();
     if (body.dataset.markup !== units) { body.innerHTML = units; body.dataset.markup = units; }
@@ -11586,7 +11740,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   }
   async function captureStart() {
     const d = captureDevice(capture.unit);
-    if (!d) return;
+    if (!d || capture.busy) return;
     const minutes = String(captureSection.querySelector('[data-role="capture-minutes"]').value).trim(), target = String(captureSection.querySelector('[data-role="capture-target"]').value).trim();
     const filter = capture.filter === 'easy' ? { mode: 'easy', ...(() => { const [ip, port] = target.split(':'); return { ip, ...(port ? { port: Number(port) } : {}) }; })() } : capture.filter === 'advanced' ? { mode: 'advanced', expr: target } : { mode: 'all' };
     const ok = await askFirst({ title: 'Start a capture on ' + d.name + '?', message: d.name + ' (' + (d.base || d.address) + ') records its network traffic and logs until the capture reaches ' + capture.maxMb + ' MB' + (minutes ? ' or ' + minutes + ' minutes' : '') + ' or you press Stop capture. The panel keeps working while it records, but only run a capture on a unit that isn’t on air.', confirmLabel: 'Start capture' });
@@ -11598,7 +11752,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   }
   async function captureDelete() {
     const d = captureDevice(capture.unit);
-    if (!d) return;
+    if (!d || capture.busy) return;
     const ok = await askFirst({ title: 'Delete the capture on ' + d.name + '?', message: capture.saved ? 'It is saved on this Mac, in Downloads › Cyanview captures.' : 'It hasn’t been downloaded, so it will be gone.', confirmLabel: 'Delete capture', danger: true });
     if (ok) await captureCommand('delete', () => moduleBridge.captureDiscard(d.id), 'Deleted the capture on ' + d.name);
   }
@@ -11949,18 +12103,24 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       if (status && status.dataset.tone !== tone) status.dataset.tone = tone;
     }
     const band = $('setup-band'), options = action('prep-options');
-    if (options) options.disabled = !band || band.hidden;
+    if (options) {
+      const off = !band || band.hidden, words = off ? 'Prep mode is off. Turn it on to see its choices' : 'Prep mode choices';
+      if (options.disabled !== off) options.disabled = off;
+      if (options.title !== words) options.title = words;
+    }
     return result;
   };
   // Messages are Hubble's fading toast. The page's own line still holds the words, out of sight.
   const toastBeforeGuide = toast;
-  toast = function(message) {
+  // `undo` puts back what the message is about: Hubble's toast then carries Undo, and ⌘Z runs it while it shows.
+  toast = function(message, { undo } = {}) {
     toastBeforeGuide(message);
     if (!hubbleControlsAvailable()) return;
     $('toast')?.classList.add('cv-visually-hidden');
-    // A refusal or a failure is red; news, such as Prep mode turning on, isn't.
+    // A refusal or a failure is red; news, such as Prep mode turning on, isn't. Hubble's toast has two kinds, success
+    // and failure, and plain news names neither.
     const failed = /couldn’t|could not|can’t|cannot|^not |^no |^there is no|^nothing was|failed|refused|error|invalid|is offline|unavailable|didn’t|wasn’t/i.test(String(message));
-    void hubbleToast({ kind: failed ? 'failure' : 'info', title: String(message) }).catch(() => $('toast')?.classList.remove('cv-visually-hidden'));
+    void hubbleToast({ ...(failed ? { kind: 'failure' } : {}), title: String(message), ...(undo ? { undo } : {}) }).catch(() => $('toast')?.classList.remove('cv-visually-hidden'));
   };
   const renderCamerasBeforeGuide = renderCameras;
   renderCameras = function(...args) { const drawn = renderCamerasBeforeGuide(...args); refreshGuideMirrors(); return drawn; };
@@ -11978,6 +12138,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   const dressedPlaces = ':is(.hc-module-header, .cv-strip, .hc-pending-sends > header, .hc-pending-actions, .hc-modal-head, .hc-modal-foot, .cv-dialog-actions, .cv-preset-dialog, #hc-defaults, #hc-projects, .hc-device-section-link, .hc-outside-tools, .hc-remi-panel, .hc-list-popover > footer)';
   const hubbleButtonKindsByClass = [['.hc-project-delete, .hc-danger, .cv-dialog-accept[data-preset-delete-confirm]', 'danger'], ['.hc-primary, .cv-dialog-accept', 'main']];
   function dressButtons() {
+    const dressed = [];
     for (const button of root.querySelectorAll(dressedPlaces + ' button:not([data-hubble-button]), button' + dressedPlaces + ':not([data-hubble-button])')) {
       if (button.closest('.hc-segment, .hc-sheet-zoom, .hc-stepper, .cv-control-slot, .hc-column-menu, [role="menu"], [class^="hubble-"], [class*=" hubble-"]') || button.matches('.hc-conflict-chip, .hc-choice-cell, .hc-sort-heading, .hubble-spreadsheet-checkbox, .hc-dropdown, td[data-column] button')) continue;
       // The header's, a strip's and the list of what is not sent keep their earlier exclusion of what sits in a dialog.
@@ -11986,7 +12147,45 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       const inDialog = !!button.closest('.hc-modal, .cv-dialog, .cv-preset-dialog, [role="dialog"], [role="alertdialog"]');
       button.dataset.hubbleButton = hubbleButtonKinds[button.dataset.action] ?? (inDialog || button.matches('.hc-project-delete') ? hubbleButtonKindsByClass.find(([selector]) => button.matches(selector))?.[1] : undefined) ?? 'quiet';
       if (!button.textContent.trim()) button.dataset.iconOnly = 'true';
+      dressed.push(button);
     }
+    // A button that says its kind in its markup is drawn right from its first frame. One dressed here may already have
+    // been drawn without it (the code that made it focused or measured it), and its 120ms hover transition would then
+    // play as an entrance. So the change of look is taken at once, with the transition off while it lands.
+    if (!dressed.length) return;
+    for (const button of dressed) button.style.transition = 'none';
+    for (const button of dressed) void getComputedStyle(button).color;
+    for (const button of dressed) { button.style.transition = ''; if (!button.getAttribute('style')) button.removeAttribute('style'); }
+  }
+  // ── A page dialog keeps the keyboard ─────────────────────────────────────────────────────────────
+  // The page's own dialogs say aria-modal, so Tab stays inside the open one, and when it closes the keyboard goes back
+  // to what had it before (the button that opened it), unless closing put it somewhere on purpose. Hubble's own
+  // question (confirm) looks after itself.
+  const dialogLayers = '.cv-dialog-layer, [data-role="modal-layer"]';
+  const openDialogLayer = () => [...root.querySelectorAll('.cv-dialog-layer')].at(-1) ?? ($('modal-layer') && !$('modal-layer').hidden ? $('modal-layer') : null);
+  let focusBeforeDialog = null, dialogWasOpen = false;
+  function dialogChanged() {
+    const open = !!openDialogLayer(), active = document.activeElement, back = focusBeforeDialog;
+    if (dialogWasOpen && !open && back && (!active || active === document.body || !active.isConnected || active.closest(dialogLayers))) {
+      // The button itself, or the one drawn in its place since (a sheet drawn again under the dialog): same action, same row.
+      const { element, action: name, id } = back;
+      const target = element.isConnected ? element : name ? root.querySelector('button[data-action="' + CSS.escape(name) + '"]' + (id ? '[data-id="' + CSS.escape(id) + '"]' : '')) : null;
+      if (target && !target.disabled) target.focus({ preventScroll: true });
+    }
+    dialogWasOpen = open;
+  }
+  function holdDialogKeyboard() {
+    root.addEventListener('focusin', event => { if (!event.target.closest?.(dialogLayers)) focusBeforeDialog = { element: event.target, action: event.target.dataset?.action ?? '', id: event.target.dataset?.id ?? '' }; });
+    root.addEventListener('keydown', event => {
+      const layer = event.key === 'Tab' ? openDialogLayer() : null;
+      if (!layer) return;
+      const stops = [...layer.querySelectorAll('button, [href], input, select, textarea, [tabindex]')].filter(element => !element.disabled && element.tabIndex >= 0 && element.getClientRects().length);
+      if (!stops.length) return;
+      const active = document.activeElement, to = !layer.contains(active) ? stops[0] : event.shiftKey && active === stops[0] ? stops.at(-1) : !event.shiftKey && active === stops.at(-1) ? stops[0] : null;
+      if (to) { event.preventDefault(); to.focus(); }
+    }, true);
+    new MutationObserver(dialogChanged).observe($('modal-layer'), { attributes: true, attributeFilter: ['hidden'] });
+    new MutationObserver(dialogChanged).observe(root, { childList: true });
   }
   let dressQueued = false;
   const dressSoon = () => { if (dressQueued) return; dressQueued = true; queueMicrotask(() => { dressQueued = false; dressButtons(); }); };
@@ -11997,6 +12196,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     arrangeToolbars();
     placeRefreshAll();
     dressButtons();
+    // Refresh all's width is settled before it is first pressed (and again once the page shows, ui-backend-hooks.js).
+    reserveBusyWidth(refreshAllButton(), 'Refreshing…');
+    holdDialogKeyboard();
     new MutationObserver(dressSoon).observe(root, { childList: true, subtree: true });
     new MutationObserver(placeRefreshAll).observe(root.querySelector('.hc-tabs'), { attributes: true, subtree: true, attributeFilter: ['aria-selected'] });
     root.addEventListener('click', event => {

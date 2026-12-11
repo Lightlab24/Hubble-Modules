@@ -138,7 +138,10 @@
     const cell = element.closest(cameraCellSelector);
     const editor = element.matches('input[data-field].hc-cell-editing');
     if (editor) element.classList.remove('hc-cell-editing');
+    // A sort heading or a row's button (hide, bin) that has the keyboard gets it back in the sheet as drawn again.
+    const pressed = element.closest('button[data-action]'), row = pressed?.closest('tbody tr[data-id]');
     return {
+      button: pressed ? { action: pressed.dataset.action, sort: pressed.dataset.sortField ?? '', row: row?.dataset.id ?? '', index: row ? [...table.querySelectorAll('tbody tr[data-id]')].indexOf(row) : -1 } : null,
       deviceId: table.dataset.cameraDevice,
       address: cell ? cameraAddress(cell) : cameraAddresses.get(table.dataset.cameraDevice),
       editor: editor ? { value: element.value, start: element.selectionStart, end: element.selectionEnd } : null,
@@ -462,6 +465,12 @@
     sheet.restoreFocus = focus => {
       if (focus?.deviceId !== deviceId || document.activeElement !== document.body || table.closest('[hidden]')) return;
       table.focus({ preventScroll: true });
+      if (focus.button) {
+        // The same heading, or the same button of the same row. When that row is gone, the row now in its place.
+        const { action, sort, row, index } = focus.button, rows = [...table.querySelectorAll('tbody tr[data-id]')];
+        const scope = sort || index < 0 ? table : rows.find(item => item.dataset.id === row) ?? rows[Math.min(index, rows.length - 1)];
+        scope?.querySelector('button[data-action="' + CSS.escape(action) + '"]' + (sort ? '[data-sort-field="' + CSS.escape(sort) + '"]' : '') + ':not(:disabled)')?.focus({ preventScroll: true });
+      }
       if (focus.editor && focus.address) {
         const input = cells.get(cameraCellKey(focus.address))?.querySelector('input[data-field]:enabled');
         if (input) {

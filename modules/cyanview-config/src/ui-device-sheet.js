@@ -252,9 +252,9 @@
       const waiting = blanks.filter(blank => blank.kind === kind).sort((a, b) => a.number - b.number).map(blank => ({ blank, number: blank.number }));
       const members = byNumber ? [...real, ...waiting].sort((a, b) => (down ? b.number - a.number : a.number - b.number)) : [...real, ...waiting];
       // As lanes, the line over each kind's rows is a heading Hubble draws, with the way to Defaults after it.
-      return (deviceLanesDrawn ? '<tr class="hc-device-section" data-device-section="' + esc(kind) + '" data-device-section-count="' + members.length + '"><td colspan="' + columns.length + '" data-hubble-lane-heading><div class="cv-lane-heading-line">' + deviceLaneSlot('heading:' + kind) + '<button type="button" class="hc-ip-link hc-device-section-link" data-action="open-defaults">Defaults</button></div></td></tr>'
+      return (deviceLanesDrawn ? '<tr class="hc-device-section" data-device-section="' + esc(kind) + '" data-device-section-count="' + members.length + '"><td colspan="' + columns.length + '" data-hubble-lane-heading><div class="cv-lane-heading-line">' + deviceLaneSlot('heading:' + kind) + '<button type="button" class="hc-ip-link hc-device-section-link" data-hubble-button="quiet" data-action="open-defaults">Defaults</button></div></td></tr>'
         : '<tr class="hc-device-section" data-device-section="' + esc(kind) + '"><td colspan="' + columns.length + '"><span class="hc-device-section-name">' + esc(kindPlural[kind] ?? kind) + '</span><span class="hc-device-section-count">' + members.length + '</span>' +
-        '<span class="hc-device-section-note">' + esc(deviceSectionNote(kind)) + '</span><button type="button" class="hc-ip-link hc-device-section-link" data-action="open-defaults">Defaults</button></td></tr>') +
+        '<span class="hc-device-section-note">' + esc(deviceSectionNote(kind)) + '</span><button type="button" class="hc-ip-link hc-device-section-link" data-hubble-button="quiet" data-action="open-defaults">Defaults</button></td></tr>') +
         members.map(({ d, blank }) => blank ? blankDeviceRow(blank, columns) : '<tr data-device-row="' + esc(d.id) + '"' + (d.id === selectedDeviceId ? ' class="hc-device-selected"' : '') + '>' + columns.map(column => deviceCell(d, column)).join('') + '</tr>').join('');
     }).join('');
     const span = columns.length - 7;
@@ -267,8 +267,17 @@
     // As lanes, what was found on the network has a heading of its own, and a strip under the table counts what it holds.
     const foundHead = deviceLanesDrawn && foundRows ? '<tr class="hc-device-section" data-device-section="found"><td colspan="' + columns.length + '" data-hubble-lane-heading><div class="cv-lane-heading-line">' + deviceLaneSlot('heading:found') + '</div></td></tr>' : '';
     const foot = deviceLanesDrawn ? '<tfoot><tr class="cv-lane-foots">' + deviceLanes(columns).map(lane => '<td class="cv-lane-foot" colspan="' + lane.columns.length + '">' + deviceLaneSlot('footer:' + lane.id) + '</td>').join('') + '</tr></tfoot>' : '';
-    const markup = '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid" data-device-sheet aria-label="Devices" style="width:' + columns.reduce((total, column) => total + column.width, 0) + 'px">' + deviceSheetHeader(columns) + '<tbody>' + rows + foundHead + foundRows + addRow + '</tbody>' + foot + '</table></div></div>';
-    const keeping = deviceSheetKept(host), twin = redrawAround(host, markup, keeping?.kept, keeping?.find ?? (() => null));
+    // The sheet, its scroller and its table are made once and stay, so Hubble's viewport (pinch and ⌘-scroll zoom) stays
+    // mounted on them and where the sheet is scrolled is kept. Only the table's rows are drawn again.
+    let table = host.querySelector(':scope > .hc-sheet > .hc-scroll > table[data-device-sheet]');
+    if (!table) {
+      host.innerHTML = '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid" data-device-sheet aria-label="Devices"></table></div></div>';
+      table = host.querySelector('table[data-device-sheet]');
+    }
+    const width = columns.reduce((total, column) => total + column.width, 0) + 'px';
+    if (table.style.width !== width) table.style.width = width;
+    const markup = deviceSheetHeader(columns) + '<tbody>' + rows + foundHead + foundRows + addRow + '</tbody>' + foot;
+    const keeping = deviceSheetKept(host), twin = redrawAround(table, markup, keeping?.kept, keeping?.find ?? (() => null));
     const scroll = host.querySelector('.hc-scroll');
     if (scroll && scroll.scrollLeft !== left) scroll.scrollLeft = left;
     icons();
@@ -321,16 +330,16 @@
     for (const row of host.querySelectorAll('tr[data-device-row]')) row.classList.toggle('hc-device-selected', row.dataset.deviceRow === selectedDeviceId);
     icons();
     const found = foundDevices().length;
-    $('found-summary').textContent = found ? found + ' found' : '';
+    setText($('found-summary'), found ? found + ' found' : '');
     const addAll = action('add-all-found');
-    addAll.hidden = !found;
-    addAll.disabled = deviceAddBusy;
-    addAll.querySelector('[data-add-all-label]').textContent = 'Add all ' + found;
+    if (addAll.hidden !== !found) addAll.hidden = !found;
+    if (addAll.disabled !== deviceAddBusy) addAll.disabled = deviceAddBusy;
+    setText(addAll.querySelector('[data-add-all-label]'), 'Add all ' + found);
     // Devices that aren't here yet are counted, and said to be that.
     const waitingDevices = blankDeviceList().length, allDevices = devices.length + waitingDevices;
-    $('device-summary').textContent = allDevices + (allDevices === 1 ? ' device' : ' devices') + ' · ' + devices.filter(d => d.online).length + ' online' + (waitingDevices ? ' · ' + waitingDevices + ' not here yet' : '');
-    if (waitingDevices) $('device-count').textContent = allDevices;
-    $('lan-foot').textContent = 'Type a number in # to renumber a device: its name and LAN IP from Defaults change with it. Type over a LAN IP to change it on the device, or empty it to remove it. Address changes wait under Not sent until you press Send.';
+    setText($('device-summary'), allDevices + (allDevices === 1 ? ' device' : ' devices') + ' · ' + devices.filter(d => d.online).length + ' online' + (waitingDevices ? ' · ' + waitingDevices + ' not here yet' : ''));
+    if (waitingDevices) setText($('device-count'), allDevices);
+    setText($('lan-foot'), 'Type a number in # to renumber a device: its name and LAN IP from Defaults change with it. Type over a LAN IP to change it on the device, or empty it to remove it. Address changes wait under Not sent until you press Send.');
     releaseHeldDeviceEdits();
   }
   function releaseHeldDeviceEdits() {
@@ -527,7 +536,7 @@
       choice('outside', 'Only cameras not set up by Hubble', outside.length ? outside.length + (outside.length === 1 ? ' camera' : ' cameras') + ' on ' + name + ' that ' + (outside.length === 1 ? 'isn’t' : 'aren’t') + ' in Camera Configuration. Your cameras stay.' : 'There are none on ' + name + '.', !outside.length) +
       choice('all', 'All cameras, yours too', 'Everything on ' + name + ', and your cameras on it come out of Camera Configuration as well.', !rows.length) +
       '</div></div>' + (list.length ? '<div class="hc-device-clear-list">' + list.join('') + '</div>' : '') + notes.map(note => '<p class="hc-device-clear-note">' + note + '</p>').join('') + '</div>' +
-      '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Cancel</button><button class="hc-danger hc-danger-solid" data-clear-device-confirm="' + esc(id) + '"></button></div></section>';
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Cancel</button><button class="hc-danger hc-danger-solid" data-hubble-button="danger" data-clear-device-confirm="' + esc(id) + '"></button></div></section>';
     $('modal-layer').hidden = false;
     icons();
     syncDeviceClear();
@@ -633,7 +642,10 @@
     placeScanControls();
   }
   const initializeDevicePanel = initializeDeviceWorkflow;
-  initializeDeviceWorkflow = function() { initializeDevicePanel(); createDeviceSheet(); };
+  initializeDeviceWorkflow = function() {
+    initializeDevicePanel(); createDeviceSheet();
+    explainDisabled(action('scan'), () => $('scan-range').value ? '' : 'Choose a network first');
+  };
   // Found devices are rows in the sheet. The old finder's own table, with a tick on each, is never drawn.
   renderResults = function() { renderDeviceSheet(); };
   const syncLiveConnections = syncConnections;

@@ -3,6 +3,54 @@
   // sure?" questions with Hubble's shared controls (module-controls-v1, module-sliders-v1), as the
   // module page guide asks. A Hubble that doesn't serve them gets the page's own stand-ins, so nothing
   // goes missing on an older one.
+  /** Writes text only where it differs, so a state message leaves what hasn't changed alone. */
+  function setText(element, text) { if (element && element.textContent !== String(text)) element.textContent = text; }
+  /**
+   * A button that is working says what it is doing and keeps its look: `verb` ("Refreshing…") takes its label's place
+   * and aria-busy turns its icon (workbook-controls.css), and '' puts the label back. It isn't greyed out, since
+   * nothing is wrong with it; presses on it are ignored until it is done.
+   */
+  function setButtonBusy(button, verb) {
+    if (!button) return;
+    const busy = button.getAttribute('aria-busy') === 'true', label = [...button.childNodes].reverse().find(node => node.nodeType === 3 && node.data.trim());
+    if (verb && !busy) {
+      reserveBusyWidth(button, verb);
+      button.setAttribute('aria-busy', 'true');
+      if (label) { button.dataset.idleLabel = label.data; label.data = verb; }
+    } else if (!verb && busy) {
+      button.removeAttribute('aria-busy');
+      if (label && button.dataset.idleLabel !== undefined) label.data = button.dataset.idleLabel;
+      delete button.dataset.idleLabel;
+    }
+  }
+  /** Gives a button the width of the wider of its label and its busy word, so the strip doesn't move when one takes the other's place. */
+  function reserveBusyWidth(button, verb) {
+    const label = button && [...button.childNodes].reverse().find(node => node.nodeType === 3 && node.data.trim());
+    if (!label || button.dataset.busyWidth === verb || button.getAttribute('aria-busy') === 'true' || !button.offsetWidth) return;
+    const words = label.data;
+    button.style.minWidth = '';
+    const idle = button.getBoundingClientRect().width;
+    label.data = verb;
+    const working = button.getBoundingClientRect().width;
+    label.data = words;
+    // Only where the busy word is the wider one. A button that is already wide enough keeps its own width, to the pixel.
+    if (working > idle + 0.01) button.style.minWidth = Math.ceil(working) + 'px';
+    else if (!button.getAttribute('style')) button.removeAttribute('style');
+    button.dataset.busyWidth = verb;
+  }
+  root.addEventListener('click', event => { if (event.target.closest?.('button[aria-busy="true"]')) { event.preventDefault(); event.stopImmediatePropagation(); } }, true);
+  /** A control that is off says why in its title, for as long as it is off. `reason()` gives the words, or '' for none. */
+  function explainDisabled(control, reason) {
+    if (!control) return;
+    const paint = () => {
+      const text = control.disabled ? reason() : '';
+      if (text) { if (control.title !== text) { control.title = text; control.dataset.offReason = 'true'; } }
+      else if (control.dataset.offReason) { control.removeAttribute('title'); delete control.dataset.offReason; }
+    };
+    new MutationObserver(paint).observe(control, { attributes: true, attributeFilter: ['disabled'] });
+    paint();
+    return paint;
+  }
   const hubbleFeatures = new Set(moduleBridge?.hostFeatures ?? []);
   // Every list is a plain select, which opens Hubble's list (theme-v1.css), as the guide asks. The page's own
   // pop-up list stands down before any select is drawn; a select keeps the name its pop-up button had.
@@ -55,7 +103,7 @@
       const layer = document.createElement('div');
       layer.className = 'cv-dialog-layer';
       layer.innerHTML = '<section class="cv-dialog" role="alertdialog" aria-modal="true" aria-label="' + esc(title) + '" style="width:min(420px,100%)"><h2>' + esc(title) + '</h2>' + (message ? '<p>' + esc(message) + '</p>' : '') +
-        '<div class="cv-dialog-actions"><button type="button" class="cv-dialog-cancel">' + esc(cancelLabel) + '</button><button type="button" class="cv-dialog-accept">' + esc(confirmLabel) + '</button></div></section>';
+        '<div class="cv-dialog-actions"><button type="button" class="cv-dialog-cancel" data-hubble-button="quiet">' + esc(cancelLabel) + '</button><button type="button" class="cv-dialog-accept" data-hubble-button="main">' + esc(confirmLabel) + '</button></div></section>';
       const done = answer => { layer.remove(); resolve(answer); };
       layer.addEventListener('click', event => { if (event.target.closest('.cv-dialog-accept')) done(true); else if (event.target.closest('.cv-dialog-cancel') || event.target === layer) done(false); });
       layer.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); done(false); } });

@@ -31,17 +31,27 @@
     const all = value => states.length > 0 && states.every(state => state === value);
     const button = on => '<button type="button" data-action="camera-priority-all" data-priority="' + (on ? 'camera' : 'post') + '" data-priority-sheet="' + esc(sheetId) +
       '" aria-pressed="' + String(all(on ? 'camera' : 'post')) + '"' + (!rows.length || cameraPriorityBusy ? ' disabled' : '') + '>' + (on ? 'All camera' : 'All post') + '</button>';
-    return '<span class="hc-segment hc-camera-priority-all" data-priority-header="' + esc(sheetId) + '" role="group" aria-label="Priority for every camera on this sheet">' + button(true) + button(false) + '</span>';
+    return '<span class="hc-segment hc-camera-priority-all" data-priority-header="' + esc(sheetId) + '" role="group" aria-label="Priority for every camera on this sheet"' + (rows.length ? '' : ' title="No camera on this sheet reports its priority"') + '>' + button(true) + button(false) + '</span>';
   }
   function paintCameraPriority() {
     for (const cell of root.querySelectorAll('td[data-column="priority"][data-camera]')) {
       const camera = cameras.find(row => row.id === cell.dataset.camera);
       const markup = camera ? cameraPriorityCell(camera) : '';
-      if (cell.innerHTML !== markup) cell.innerHTML = markup;
+      // Compared with what was last painted: the browser writes a disabled button back differently than it was given.
+      if ((cell.paintedPriority ?? cell.innerHTML) !== markup) { cell.innerHTML = markup; cell.paintedPriority = markup; }
     }
+    // The header's two buttons stay the same elements, so one that has the keyboard keeps it; only what changed is set.
+    const next = document.createElement('template');
     for (const header of root.querySelectorAll('[data-priority-header]')) {
-      const markup = cameraPriorityHeader(header.dataset.priorityHeader);
-      if (header.outerHTML !== markup) header.outerHTML = markup;
+      next.innerHTML = cameraPriorityHeader(header.dataset.priorityHeader);
+      const why = next.content.firstElementChild.getAttribute('title');
+      if (why === null) { if (header.hasAttribute('title')) header.removeAttribute('title'); } else if (header.title !== why) header.title = why;
+      for (const [index, button] of [...header.children].entries()) {
+        const other = next.content.firstElementChild.children[index];
+        if (!other) continue;
+        if (button.getAttribute('aria-pressed') !== other.getAttribute('aria-pressed')) button.setAttribute('aria-pressed', other.getAttribute('aria-pressed'));
+        if (button.disabled !== other.disabled) button.disabled = other.disabled;
+      }
     }
   }
   const paintCameraControlBeforePriority = paintCameraControl;

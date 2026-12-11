@@ -148,6 +148,7 @@
     return { value: lanIndex(address.columnId) >= 0 ? '' : td.innerText.trim(), readOnly: true, ...deviceCellState(td, address) };
   }
   function commitDeviceGridEdits(batch) {
+    newestRemovedDevice = '';
     for (const edit of batch.edits) {
       const key = edit.rowId + ':' + edit.columnId;
       commitDeviceCell(edit.rowId, edit.columnId, edit.value);
@@ -241,7 +242,7 @@
   const runDeviceCommitBeforeGrid = runDeviceCommit;
   runDeviceCommit = function(key, value) {
     const id = key.slice(0, key.lastIndexOf(':')), field = key.slice(key.lastIndexOf(':') + 1);
-    if (!gridHeldDeviceEdits.delete(key) && !deviceBusy(id)) deviceGrid?.history?.record([{ rowId: id, columnId: field, value: String(value) }]);
+    if (!gridHeldDeviceEdits.delete(key) && !deviceBusy(id)) { deviceGrid?.history?.record([{ rowId: id, columnId: field, value: String(value) }]); newestRemovedDevice = ''; }
     return runDeviceCommitBeforeGrid(key, value);
   };
   // Removing a device only takes it off this list, so Undo can put it back, as Undo removal does.
@@ -251,25 +252,60 @@
     removedDevices.push(...removedDevices.splice(index, 1));
     undoDeviceRemoval();
   }
+  // The toast's Undo for a removal. While the removal is still the grid's newest step it is undone as that step, so
+  // Shift+Command+Z can take the device away again; after another edit it puts the device back directly.
+  let newestRemovedDevice = '';
+  function undoRemovedDevice(id) {
+    if (newestRemovedDevice === id && deviceGrid?.history?.state().undo) deviceGrid.history.undo();
+    else restoreRemovedDevice(id);
+  }
   const removeManagedDeviceBeforeGrid = removeManagedDevice;
   removeManagedDevice = function(id) {
     const listed = !!device(id);
     const result = removeManagedDeviceBeforeGrid(id);
-    if (listed && !device(id) && !replayingDeviceStep) {
+    if (listed && !device(id) && deviceGrid?.history) {
       const replay = run => () => { replayingDeviceStep = true; try { run(); } finally { replayingDeviceStep = false; } };
-      deviceGrid?.history?.recordChange({ undo: replay(() => restoreRemovedDevice(id)), redo: replay(() => removeManagedDevice(id)) });
+      if (!replayingDeviceStep) deviceGrid.history.recordChange({ undo: replay(() => { newestRemovedDevice = ''; restoreRemovedDevice(id); }), redo: replay(() => removeManagedDevice(id)) });
+      // Removed just now or by Redo, the removal is the grid's newest step either way.
+      newestRemovedDevice = id;
     }
     return result;
   };
   // A redraw draws new cells: the grid paints the selection onto them.
   const renderDeviceSheetBeforeGrid = renderDeviceSheet;
   let drawingDeviceSheet = false;
+  // A button that has the keyboard when the sheet is drawn again keeps it: a sort heading, a lane's collapse box (Hubble's
+  // own element, which is moved into the new markup), a kind's Defaults link, or a row's button. When that row has left
+  // the list (its trash was pressed) the same button of the row now in its place takes the keyboard, and the grid does
+  // when no row is left. A cell's box and the cell around a list are kept by the draw itself (deviceSheetKept).
+  function deviceSheetButtonFocus(host) {
+    const active = document.activeElement;
+    if (!host || !active || active === host || !host.contains(active) || active.matches('input, select, textarea')) return null;
+    if (active.closest('.cv-lane-slot')) return () => active;
+    if (active.dataset.deviceSort) return () => host.querySelector('[data-device-sort="' + CSS.escape(active.dataset.deviceSort) + '"]');
+    const section = active.closest('tr[data-device-section]');
+    if (section) return () => host.querySelector('tr[data-device-section="' + CSS.escape(section.dataset.deviceSection) + '"] .hc-device-section-link');
+    const row = active.closest('tr[data-device-row]'), column = active.closest('td[data-device-column]')?.dataset.deviceColumn;
+    if (!row || !column) return null;
+    const id = row.dataset.deviceRow, index = [...host.querySelectorAll('tr[data-device-row]')].indexOf(row), action = active.dataset.action;
+    return () => {
+      const rows = [...host.querySelectorAll('tr[data-device-row]')];
+      const cell = (rows.find(item => item.dataset.deviceRow === id) ?? rows[Math.min(index, rows.length - 1)])?.querySelector('td[data-device-column="' + CSS.escape(column) + '"]');
+      return (action ? cell?.querySelector('button[data-action="' + CSS.escape(action) + '"]:not(:disabled)') : null) ?? cell?.querySelector('button:not(:disabled)') ?? null;
+    };
+  }
   renderDeviceSheet = function(...args) {
+    const host = deviceGridHost(), focused = deviceSheetButtonFocus(host);
     drawingDeviceSheet = true;
     let drawn;
     try { drawn = renderDeviceSheetBeforeGrid(...args); } finally { drawingDeviceSheet = false; }
     placeDeviceLanes();
     deviceGrid?.refresh();
+    // Only when the draw took the keyboard away: an action that moved it on purpose (a dialog opening) keeps it.
+    if (focused && (!document.activeElement || document.activeElement === document.body)) {
+      const target = focused();
+      (target?.isConnected && !target.disabled ? target : host).focus({ preventScroll: true });
+    }
     return drawn;
   };
   // Status and counts are painted in place between draws. What Hubble draws from them follows: a cell's dot, the dimmed
