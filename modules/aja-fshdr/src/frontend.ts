@@ -538,8 +538,8 @@ try {
   el('loading').hidden = true; saveStatus.textContent = 'Workspace unavailable'; setTone(saveStatus, 'failure');
   el('fleet-status').textContent = 'Workspace unavailable'; el('fleet-status').removeAttribute('data-busy'); setTone(el('fleet-status'), 'failure');
   for (const node of [el('toolbar'), el('sheet-tabs'), el('empty'), el('header-actions'), el('sheets')]) node.hidden = true;
+  el('work-area').append((el('start-failed-state') as HTMLTemplateElement).content.cloneNode(true));
   el('start-failed-reason').textContent = error instanceof Error && error.message ? error.message : 'The workspace did not answer.';
-  el('start-failed').hidden = false;
   el('start-retry').addEventListener('click', () => location.reload());
   el('start-retry').focus();
 }

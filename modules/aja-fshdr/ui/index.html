@@ -47,7 +47,8 @@
     </div>
     <div id="loading" data-hubble-state="loading" role="status"><span data-hubble-spinner></span>Connecting to workspace</div>
     <div id="part-gone" data-hubble-state="empty" hidden><h2 data-hubble-state-title>This tab is no longer in FS-HDR</h2><p data-hubble-state-body>It was removed. Close this window, or open FS-HDR from the sidebar.</p></div>
-    <div id="start-failed" data-hubble-state="failed" role="alert" hidden><div data-hubble-notice data-tone="failure"><strong data-hubble-notice-title>FS-HDR could not start</strong><p data-hubble-notice-body id="start-failed-reason"></p><div data-hubble-notice-actions><button type="button" id="start-retry" data-hubble-button="other" data-hubble-key="start-retry">Try again</button></div></div></div>
+    <!-- Put in the work area only when the page cannot start: Hubble dims the sheets under any failed state the area holds, even a hidden one. -->
+    <template id="start-failed-state"><div id="start-failed" data-hubble-state="failed" role="alert"><div data-hubble-notice data-tone="failure"><strong data-hubble-notice-title>FS-HDR could not start</strong><p data-hubble-notice-body id="start-failed-reason"></p><div data-hubble-notice-actions><button type="button" id="start-retry" data-hubble-button="other" data-hubble-key="start-retry">Try again</button></div></div></div></template>
     <div id="empty" data-hubble-state="empty" hidden><h2 data-hubble-state-title>No FS-HDRs yet</h2><p data-hubble-state-body>Set how many FS-HDRs you have in the toolbar, then drag to fill their IPs. Or add one by address.</p><div data-hubble-state-actions><button type="button" id="empty-add" data-hubble-button="main" data-hubble-key="empty-add" aria-label="Add your first FS-HDR">Add FS-HDR</button></div></div>
   </main>
   <div id="sheet-tabs" class="sheet-tabs"></div>
