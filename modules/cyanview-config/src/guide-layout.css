@@ -356,6 +356,9 @@
 #cyanview-design :is(.hc-modal-foot, .cv-dialog-actions, .cv-preset-actions) [data-hubble-button="danger"] { color: var(--hubble-button-danger-solid-ink, #190606); background: var(--hubble-button-danger-solid, #e88c86); box-shadow: none; }
 #cyanview-design :is(.hc-modal-foot, .cv-dialog-actions, .cv-preset-actions) [data-hubble-button="danger"]:hover:not(:disabled) { background: var(--hubble-button-danger-solid-hover, #f3b0ab); }
 /* A camera cell too narrow for Hubble's Not sent tag: the same Not sent colours, a fill and a corner mark, with the
-   words under the pointer (ui-camera-workbook.js). */
-#cyanview-design .hc-grid td.hc-changed[data-cv-not-sent-narrow] { position: relative; background-color: var(--hc-pending) !important; }
+   words under the pointer (ui-camera-workbook.js). The mark sits in the cell because every camera cell is already
+   positioned (workbook-controls.css): relative, or sticky in the frozen columns. Setting position here took #, and a
+   Camera name narrower than the tag, out of sticky, so each slid right by its own left and scrolled away, and the
+   row's eye and bin were left over the camera's other cells (Dec 11, 2026). */
+#cyanview-design .hc-grid td.hc-changed[data-cv-not-sent-narrow] { background-color: var(--hc-pending) !important; }
 #cyanview-design .hc-grid td.hc-changed[data-cv-not-sent-narrow]::after { content: ''; position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: light-dark(#93600c, var(--hubble-not-sent-ink, #f2c76e)); pointer-events: none; }

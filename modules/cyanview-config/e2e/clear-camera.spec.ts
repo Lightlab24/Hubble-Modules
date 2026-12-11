@@ -233,3 +233,91 @@ test('the eye, the bin and Clear workspace show their hover text at once, and it
   await expect(tip).toBeHidden();
 });
 
+// Where a row's frozen cells are drawn (#, Camera name, then the eye and the bin), the first cell after them, and what
+// the page finds at the middle of the eye and the bin and at the left edge of that first cell.
+async function frozenStrip(r: Locator) {
+  return r.evaluate(tr => {
+    const cells = [...(tr as HTMLTableRowElement).cells], frozen = cells.filter(td => td.classList.contains('hc-camera-frozen'));
+    const next = cells.find(td => !td.classList.contains('hc-camera-frozen'))!, nextBox = next.getBoundingClientRect();
+    const hit = (x: number, y: number) => document.elementFromPoint(x, y);
+    const middle = (element: Element) => { const box = element.getBoundingClientRect(); return hit(box.left + box.width / 2, box.top + box.height / 2); };
+    const eye = tr.querySelector('[data-action="clear-workspace-row"]')!, bin = tr.querySelector('[data-clear-row]:not([data-action="clear-workspace-row"])')!;
+    return {
+      frozen: frozen.map(td => { const box = td.getBoundingClientRect(); return { column: td.dataset.column ?? 'eye and bin', position: getComputedStyle(td).position, left: Math.round(box.left), right: Math.round(box.right) }; }),
+      next: { column: next.dataset.column, left: Math.round(nextBox.left) },
+      eyeHit: eye.contains(middle(eye)), binHit: bin.contains(middle(bin)),
+      nextEdgeHit: next.contains(hit(nextBox.left + 4, nextBox.top + nextBox.height / 2)),
+    };
+  });
+}
+
+// Dec 11, 2026, on 0.8.2: "big issue with cyanview the trash icon is going over EVERYTHING else". A cell too narrow for
+// Hubble's Not sent tag (# always, Camera name once narrower than 130 px) was given position: relative, which took a
+// frozen cell out of sticky: # and the name slid right by their own left and scrolled away with the sheet, and the eye
+// and the bin were left over the camera's model, between a clipped model and the rest of it.
+test('a camera whose changes are not sent keeps #, its name, the eye and the bin frozen side by side', async ({ page, request }) => {
+  const f = await open(page, request);
+  const sheet = setup(f), tip = f.locator('.hc-quick-tip');
+  // Camera name narrowed with Hubble's handle, below the width the Not sent tag needs.
+  const handle = await f.locator('.hubble-column-resize-handle[aria-label="Resize Camera name"]:visible').boundingBox();
+  await page.mouse.move(handle!.x + handle!.width / 2, handle!.y + handle!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle!.x + handle!.width / 2 - 46, handle!.y + handle!.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(() => sheet.locator('col[data-hubble-column="name"]').evaluate(col => parseFloat((col as HTMLElement).style.width))).toBeLessThan(130);
+  // A new camera: every cell of it waits under Not sent, so # and its name are marked in the Not sent colours.
+  const rows = sheet.locator('tbody tr[data-id]'), count = await rows.count();
+  await press(sheet.locator('[data-count-step="1"]'));
+  await expect(rows).toHaveCount(count + 1);
+  const added = sheet.locator('tbody tr[data-id="' + await rows.nth(count).getAttribute('data-id') + '"]');
+  for (const column of ['number', 'name']) await expect(cell(added, column)).toHaveAttribute('data-cv-not-sent-narrow', '');
+
+  const expectStrip = async (strip: Awaited<ReturnType<typeof frozenStrip>>) => {
+    expect(strip.frozen.map(cell => [cell.column, cell.position])).toEqual([['row', 'sticky'], ['number', 'sticky'], ['name', 'sticky'], ['eye and bin', 'sticky']]);
+    for (const [index, cell] of strip.frozen.entries()) if (index) expect(Math.abs(cell.left - strip.frozen[index - 1]!.right), cell.column + ' starts where the cell before it ends').toBeLessThanOrEqual(1);
+    expect(strip.eyeHit && strip.binHit, 'nothing covers the eye or the bin').toBe(true);
+  };
+  const before = await frozenStrip(added);
+  await expectStrip(before);
+  // Nothing of the frozen cells reaches over the model, which takes its own clicks.
+  expect(before.next.column).toBe('model');
+  expect(before.next.left).toBeGreaterThanOrEqual(before.frozen.at(-1)!.right - 1);
+  expect(before.nextEdgeHit, 'the left edge of Camera model is the model’s own').toBe(true);
+
+  // Scrolled sideways, the frozen cells move together, by no more than the sheet's margin, and the rest passes under them.
+  await sheet.locator('.hc-scroll').hover();
+  await page.mouse.wheel(90, 0);
+  await expect.poll(() => sheet.locator('.hc-scroll').evaluate(scroll => scroll.scrollLeft)).toBeGreaterThan(40);
+  const scrolled = await frozenStrip(added), scrollLeft = await sheet.locator('.hc-scroll').evaluate(scroll => scroll.scrollLeft);
+  await expectStrip(scrolled);
+  const shift = before.frozen[0]!.left - scrolled.frozen[0]!.left;
+  expect(shift).toBeLessThan(scrollLeft / 2);
+  expect(scrolled.frozen.map(cell => [cell.column, cell.left + shift, cell.right + shift])).toEqual(before.frozen.map(cell => [cell.column, cell.left, cell.right]));
+
+  // The eye and the bin still answer: their hover text, the eye clears the camera, and ⌘Z puts it back as it was.
+  await eye(added).hover();
+  await expect(tip).toContainText('from the workspace');
+  await eye(added).click();
+  await expect(added).toHaveCount(0);
+  await expect(toast(f)).toContainText('⌘Z puts it back');
+  await sheet.locator('table[role="grid"]').focus();
+  await page.keyboard.press('Meta+z');
+  await expect(added).toHaveCount(1);
+  await expectStrip(await frozenStrip(added));
+  // Jib, renamed and not sent, keeps its bin, which asks before it clears anything from Master RCP.
+  const renamed = sheet.locator('tbody tr[data-id="' + await named(sheet, 'Jib').getAttribute('data-id') + '"]');
+  await cell(renamed, 'name').dblclick();
+  await page.keyboard.press('Meta+a');
+  await page.keyboard.type('Jib wide');
+  await page.keyboard.press('Enter');
+  await expect(cell(renamed, 'name').locator('input')).toHaveValue('Jib wide');
+  await expect(cell(renamed, 'name')).toHaveAttribute('data-cv-not-sent-narrow', '');
+  await expectStrip(await frozenStrip(renamed));
+  await bin(renamed).click();
+  const dialog = f.getByRole('dialog');
+  await expect(dialog.locator('h3')).toHaveText('Clear camera 7 from Master RCP?');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(renamed).toHaveCount(1);
+});
+
