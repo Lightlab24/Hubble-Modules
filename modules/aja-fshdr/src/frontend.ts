@@ -1,5 +1,5 @@
 import { connectModuleFrontend, ModuleFrontendValueSchema } from '@hubble/module-sdk/frontend';
-import { mountSpreadsheetSheets, type SpreadsheetAddress } from '@hubble/module-sdk/spreadsheet-controls';
+import { mountSpreadsheetSheets, mountSpreadsheetToolbar, type SpreadsheetAddress } from '@hubble/module-sdk/spreadsheet-controls';
 import { confirm, mountSegmented, showToast, type ToastHandle } from '@hubble/module-sdk/controls';
 import { attachPage, mountSidePanel, promptForm } from '@hubble/module-sdk/page-kit';
 import { activeKind, activeSheet, activeSheetId, addSheet, autoSendOn, clone, fieldById, groupsOf, isFlipped, isSimulated, masterSelection, moveSheet, nameField, newUnit, parseRowId, removeSheet, renameSheet, scopeOf, setOrientation, setUnitCount, sheetList, unitHasData, validHost, valueOf, viewChange, type CellEdit, type Field, type Mutation, type Orientation, type SheetKind, type Unit, type View } from './model.js';
@@ -86,6 +86,11 @@ try {
   const doc = () => store.shown;
   const layoutChange = (view: View) => viewChange(doc(), view, part !== null);
   const partGone = () => part !== null && !store.document.sheets.some(sheet => sheet.id === part);
+  // Hubble's text size tool. A sheet Hubble draws keeps Hubble's text size, so the size scales the sheet (ui-grid.ts).
+  const textControls = await mountSpreadsheetToolbar({ root: el('text-size'), textSize: {
+    get: () => doc().view.textSize ?? 13,
+    onChange(textSize) { store.submit(layoutChange({ ...clone(doc().view), textSize })); },
+  } });
   const submitSheets = (operation: Mutation | null, refusal: string) => { if (operation) store.submit(operation); else report(refusal); };
   const sheetTabs = await mountSpreadsheetSheets({
     root: el('sheet-tabs'),
@@ -157,7 +162,7 @@ try {
   }
   function update() {
     showKind();
-    sheetTabs.refresh();
+    textControls.refresh(); sheetTabs.refresh();
     const kind = activeKind(doc());
     sendMode.refresh(); sheetLayout.refresh();
     if (store.error !== lastSaveError) { lastSaveError = store.error; if (lastSaveError) report(lastSaveError); }
@@ -173,6 +178,8 @@ try {
     const states = [liveCount ? liveCount + ' live' : '', simulatedCount ? simulatedCount + ' simulated' : '', offlineCount ? offlineCount + ' offline' : '', count('connecting') ? count('connecting') + ' connecting' : '', count('unset') ? count('unset') + ' with no address' : '', otherCount ? otherCount + ' not connected' : ''].filter(Boolean).join(' · ');
     setText(el('fleet-status'), units.length ? plural(units.length, 'unit') + ' · ' + states : 'No units');
     setTone(el('fleet-status'), liveCount + simulatedCount === 0 ? 'off' : offlineCount ? 'attention' : 'healthy');
+    // The dot breathes while a unit is still connecting or the units are being read.
+    el('fleet-status').toggleAttribute('data-busy', working?.kind === 'refresh' || count('connecting') > 0);
     const unitCount = input('unit-count'); if (document.activeElement !== unitCount) unitCount.value = String(units.length);
     const refresh = el<HTMLButtonElement>('refresh-units'), refreshingAll = working?.kind === 'refresh' && working.all, reachable = units.some(unit => hostOf(unit) || isSimulated(unit));
     setBusy(refresh, refreshingAll); refresh.disabled = !!working || !reachable;
@@ -372,11 +379,12 @@ try {
   }
   // A value the unit has confirmed stops being staged, so the sheet goes back to showing what the unit reports.
   function dropConfirmed(rowId: string, verified: readonly { id: string; value: string }[] = []) {
-    const seen = seenRow(rowId);
+    const seen = seenRow(rowId), open = openGrid().editing;
     if (!seen) return;
     store.confirm(pendingFieldsOrStaged(rowId).filter(field => {
       const value = valueOf(doc(), rowId, field.id);
-      if (!value || unsent.get(rowId)?.some(entry => entry.id === field.id)) return false;
+      // A cell open in Hubble's editor keeps its staged value until the edit is done.
+      if (!value || (open?.rowId === rowId && open.columnId === field.id) || unsent.get(rowId)?.some(entry => entry.id === field.id)) return false;
       return value === seen.values[field.id] || verified.some(entry => entry.id === field.id && entry.value === value);
     }).map(field => ({ rowId, columnId: field.id, value: '', expected: valueOf(doc(), rowId, field.id) })));
   }
@@ -524,11 +532,11 @@ try {
   void followChanges();
   const first = rowsFor(doc(), observed, activeKind(doc())).find(row => row.kind !== 'master');
   if (first && !partGone()) openGrid().select({ rowId: first.id, columnId: activeKind(doc()) === 'setup' ? 'unit-name' : 'row-unit' });
-  window.addEventListener('pagehide', () => { disposed = true; follow.dispose(); stop(); for (const grid of grids.values()) grid.dispose(); sheetTabs.dispose(); sendMode.dispose(); sheetLayout.dispose(); details.dispose(); notSent.dispose(); attached.dispose(); client.dispose(); }, { once: true });
+  window.addEventListener('pagehide', () => { disposed = true; follow.dispose(); stop(); for (const grid of grids.values()) grid.dispose(); textControls.dispose(); sheetTabs.dispose(); sendMode.dispose(); sheetLayout.dispose(); details.dispose(); notSent.dispose(); attached.dispose(); client.dispose(); }, { once: true });
 } catch (error) {
   // Nothing on the page works without the workspace, so the page says what went wrong and offers to start again.
   el('loading').hidden = true; saveStatus.textContent = 'Workspace unavailable'; setTone(saveStatus, 'failure');
-  el('fleet-status').textContent = 'Workspace unavailable'; setTone(el('fleet-status'), 'failure');
+  el('fleet-status').textContent = 'Workspace unavailable'; el('fleet-status').removeAttribute('data-busy'); setTone(el('fleet-status'), 'failure');
   for (const node of [el('toolbar'), el('sheet-tabs'), el('empty'), el('header-actions'), el('sheets')]) node.hidden = true;
   el('start-failed-reason').textContent = error instanceof Error && error.message ? error.message : 'The workspace did not answer.';
   el('start-failed').hidden = false;

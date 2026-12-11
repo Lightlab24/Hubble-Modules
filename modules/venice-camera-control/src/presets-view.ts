@@ -1,5 +1,6 @@
 import { ModuleFrontendValueSchema, type connectModuleFrontend } from '@hubble/module-sdk/frontend';
 import { mountMenu,type MenuItem } from '@hubble/module-sdk/page-kit';
+import { mountSpreadsheetToolbar } from '@hubble/module-sdk/spreadsheet-controls';
 import { clone,groups,type Field } from './model.js';
 import { applyPresetMutation,basePreset,capturedOffers,capturedValues,inversePreset,isBase,knownValues,newRole,nameRowId,offeredChange,planSend,presetById,presetFields,resolvedValues,uniqueName,type PlannedSend,type PresetDocument,type PresetMutation,type SendChoice } from './presets-model.js';
 import { Drafts,followSaved,type Receipt } from './draft-store.js';
@@ -37,6 +38,11 @@ export async function mountPresetsView({client,report,onChange}:PresetsViewOptio
     adopt(reply);return reply;
   },applyPresetMutation,inversePreset);
   const doc=()=>store.document;
+  // Hubble's text size tool. A sheet Hubble draws keeps Hubble's text size, so the size scales the sheet (presets-grid.ts).
+  const textControls=await mountSpreadsheetToolbar({root:el('preset-text-size'),textSize:{
+    get:()=>doc().view.textSize??13,
+    onChange(textSize){store.submit({kind:'view',view:{...clone(doc().view),textSize},expected:clone(doc().view)});}
+  }});
   // The Send box. A role is the usual choice; Base works too.
   const chosenPreset=()=>presetById(doc(),doc().send?.presetId)??doc().presets[1]??basePreset(doc());
   const chosenCamera=()=>cameras.find(c=>c.id===doc().send?.cameraId)??cameras.find(c=>c.host);
@@ -74,6 +80,7 @@ export async function mountPresetsView({client,report,onChange}:PresetsViewOptio
   function update(){
     onChange();
     if(!shown)return;
+    textControls.refresh();
     const preset=chosenPreset(),camera=chosenCamera(),obs=observationOf(camera),job=chosen().job,planned=plan();
     // The two choices in the Send box are Hubble's picker buttons: each shows what is chosen.
     setText(el('pick-preset'),preset.name);
@@ -205,6 +212,6 @@ export async function mountPresetsView({client,report,onChange}:PresetsViewOptio
       if(!grid.active)grid.select({rowId:nameRowId,columnId:chosenPreset().id});
     },
     hide(){shown=false;following++;},
-    dispose(){disposed=true;following++;followPresets.dispose();stopState();grid.dispose();for(const menu of menus)menu.dispose();}
+    dispose(){disposed=true;following++;followPresets.dispose();stopState();grid.dispose();textControls.dispose();for(const menu of menus)menu.dispose();}
   };
 }

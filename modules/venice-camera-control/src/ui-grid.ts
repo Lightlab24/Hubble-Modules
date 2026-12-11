@@ -32,6 +32,18 @@ const setText=(node:Element,value:string)=>{if(node.textContent!==value)node.tex
 const setAttr=(node:Element,name:string,value:string)=>{if(node.getAttribute(name)!==value)node.setAttribute(name,value);};
 const setMark=(node:HTMLElement,key:string,value:string|undefined)=>{if(node.dataset[key]===value)return;if(value===undefined)delete node.dataset[key];else node.dataset[key]=value;};
 const setHidden=(node:HTMLElement,hidden:boolean)=>{if(node.hidden!==hidden)node.hidden=hidden;};
+/** Hubble's cell editor. Edit cell opens it the way F2 does. */
+export const EDITOR='.hubble-spreadsheet-cell-editor';
+/**
+ * The text size the toolbar sets, as a scale on the sheet's wrapper: a sheet Hubble draws keeps Hubble's text size, so the
+ * size scales the whole sheet, and 13 (the plan's default) is Hubble's own size. Resize handles read it with the pinch zoom.
+ */
+export function textScale(table:HTMLElement,size:number|undefined){
+  const scale=(size??13)/13,wrapper=table.parentElement;
+  if(wrapper?.classList.contains('sheet-scale')&&wrapper.style.zoom!==String(scale))wrapper.style.zoom=String(scale);
+  return scale;
+}
+export function openEditor(table:HTMLElement){table.dispatchEvent(new KeyboardEvent('keydown',{key:'F2',bubbles:true,cancelable:true}));}
 const settingLabelsId='setting-labels',defaultLabelWidth=240,defaultCameraWidth=170,rowHeight=38,numberWidth=34;
 const recordingLabels:Record<string,string>={recording:'REC',standby:'STBY',starting:'Starting'};
 /** The tally's own red: a colour that is the camera's data, shown as the dot of Hubble's device tag and nowhere else. */
@@ -91,9 +103,10 @@ export async function createCameraGrid(options:GridOptions){
   /** Writes where a cell is in its lane, or takes the mark off a cell that is in none. */
   const mark=(cell:HTMLElement|undefined,words:string|undefined)=>{if(!cell)return;if(words===undefined)cell.removeAttribute(LANE.cell);else if(cell.getAttribute(LANE.cell)!==words)cell.setAttribute(LANE.cell,words);};
   let active:SpreadsheetAddress|undefined,controls:SpreadsheetControls,disposed=false,shownLayout='';
+  let typed:{address:SpreadsheetAddress;expected:string;shown:string}|undefined;
   let resize:Awaited<ReturnType<typeof mountSpreadsheetResize>>|undefined;
   let reorder:Awaited<ReturnType<typeof mountSpreadsheetReorder>>|undefined;
-  let zoomRatio=1;
+  let zoomRatio=1,scaled=1;
   // The frame a redraw is waiting for.
   let queued=0;
   let viewportControls:Awaited<ReturnType<typeof mountSpreadsheetViewport>>|undefined;
@@ -302,10 +315,11 @@ export async function createCameraGrid(options:GridOptions){
   loginSection.className='setting-section';loginHeader.scope='rowgroup';loginHeader.className='setting-group setting-label';loginHeader.setAttribute(SHEET.columnHeading,'');loginHeader.textContent='Login';
   function settingRow(id:string){let row=settingRows.get(id);if(!row){row=document.createElement('tr');row.dataset.settingId=id;settingRows.set(id,row);}return row;}
 
-  function submit(edits:readonly SpreadsheetEdit[]):boolean{
+  function submit(edits:readonly SpreadsheetEdit[],expected?:string):boolean{
     const changes=edits.flatMap(edit=>{
-      const row=currentRow(edit.rowId),cell=cellValue(edit);if(!row||!cell||cell.readOnly)return [];
-      return [{rowId:edit.rowId,columnId:edit.columnId,value:edit.value,expected:valueOf(row,edit.columnId)}];
+      // An edit already open when its camera drops offline still saves. Only an open editor passes `expected`.
+      const row=currentRow(edit.rowId),cell=cellValue(edit);if(!row||!cell||(cell.readOnly&&expected===undefined))return [];
+      return [{rowId:edit.rowId,columnId:edit.columnId,value:edit.value,expected:expected??valueOf(row,edit.columnId)}];
     }).filter(edit=>edit.value!==edit.expected);
     if(!changes.length)return true;
     const accepted=store.submit({kind:'edit',edits:changes});
@@ -328,9 +342,14 @@ export async function createCameraGrid(options:GridOptions){
     getCell:address=>stated(position(address)),
     onEdit(batch){
       const edits=batch.edits.map(position);
+      // A value typed in Hubble's editor expects what the cell held when the editor opened. Leaving it unchanged is no
+      // edit, even if the camera has moved on since; retyping a refused value sends it again.
+      const open=batch.source==='text'&&edits.length===1&&typed&&addressKey(typed.address)===addressKey(edits[0]!)?typed:undefined;
+      if(batch.source==='text')typed=undefined;
+      if(open&&edits[0]!.value===open.shown&&!store.invalid.has(addressKey(open.address)))return;
       // Typing over a refused value replaces it, also with the value the plan already holds.
       if(batch.source==='text')for(const edit of edits)if(store.invalid.has(addressKey(edit)))store.discard(edit.rowId,edit.columnId);
-      submit(edits);
+      submit(edits,open?.expected);
     },
     onSelection(address){active=address&&position(address);options.onSelect(active);if(flipped())controls.refresh();},
     onHistory(direction){
@@ -405,6 +424,16 @@ export async function createCameraGrid(options:GridOptions){
       });controlsToDispose.push(search);searchControls=search;
     }
   }
+  // Hubble's cell editor is an input with this class, which no contract names yet. It takes the focus on the active cell,
+  // so what that cell held at that moment is what a value typed in it expects.
+  const noteTyping=(event:FocusEvent)=>{
+    const row=active&&currentRow(active.rowId);
+    if(!active||!row||!table.isConnected||!table.getClientRects().length||!(event.target as Element|null)?.closest?.(EDITOR))return;
+    typed={address:active,expected:valueOf(row,active.columnId),shown:cellValue(active)?.value??''};
+  };
+  document.addEventListener('focusin',noteTyping);controlsToDispose.push({dispose:()=>document.removeEventListener('focusin',noteTyping)});
+  /** The cell Hubble's editor is open on, if it is open on this sheet. */
+  const editing=()=>typed&&(document.activeElement as Element|null)?.closest?.(EDITOR)?typed.address:undefined;
   const menu=await createSpreadsheetContextMenu({root:table,onError:error=>options.onError(error.message)});controlsToDispose.push(menu);
   table.addEventListener('contextmenu',event=>{
     const target=(event.target as Element).closest<HTMLTableCellElement>('td,th');if(!target)return;
@@ -417,7 +446,7 @@ export async function createCameraGrid(options:GridOptions){
     const hide=hideable?[{id:'hide',label:'Hide '+settingLabel(hideId)!,run:()=>setVisible(hideId,false)}]:[];
     menu.open({x:event.clientX,y:event.clientY,label:rowId?'Camera':settingLabel(hideId!)!,items:rowId?[
       {id:'refresh',label:'Refresh camera',run:()=>options.onRefresh(rowId)},
-      ...(columnId?[{id:'discard',label:'Discard invalid draft',disabled:!store.invalid.has(rowId+'/'+columnId),run:()=>store.discard(rowId,columnId)}]:[]),
+      ...(columnId?[{id:'edit',label:'Edit cell',disabled:!!cellValue({rowId,columnId})?.readOnly,run:()=>{controls.select(position({rowId,columnId}));openEditor(table);}},{id:'discard',label:'Discard invalid draft',disabled:!store.invalid.has(rowId+'/'+columnId),run:()=>store.discard(rowId,columnId)}]:[]),
       ...(hide.length?[{separator:true as const},...hide]:[]),
       {separator:true},{id:'remove',label:'Remove camera from plan',danger:true,run:()=>options.onRemove(rowId)}
     ]:hide});
@@ -432,7 +461,7 @@ export async function createCameraGrid(options:GridOptions){
     return box.bottom>(flipped()?labelHeads.get('connection-status')!:corner).getBoundingClientRect().bottom+1;
   }
   resize=await mountSpreadsheetResize({
-    root:table,viewport,getScale:()=>zoomRatio,
+    root:table,viewport,getScale:()=>zoomRatio*scaled,
     getItems:()=>(flipped()?[
       {id:settingLabelsId,label:'setting names',axis:'column' as const,header:numberCorner,size:view().settingLabelWidth??defaultLabelWidth,min:120,max:800},
       ...shownCameras().map(row=>({id:row.id,label:valueOf(row,'camera-name'),axis:'column' as const,header:numberHeads.get(row.id)!,size:view().cameraWidths?.[row.id]??defaultCameraWidth,min:96,max:800})),
@@ -664,6 +693,7 @@ export async function createCameraGrid(options:GridOptions){
   function render(){
     if(disposed)return;
     if(queued){cancelAnimationFrame(queued);queued=0;}
+    scaled=textScale(table,view().textSize);
     const flip=flipped();
     setMark(table,'orientation',flip?'columns':'rows');
     const ids=new Set(store.document.cameras.map(row=>row.id));
@@ -684,5 +714,5 @@ export async function createCameraGrid(options:GridOptions){
   }
   const unsubscribe=store.subscribe(render);
   render();
-  return {refresh:render,refreshSoon:renderSoon,select:(address:SpreadsheetAddress)=>controls.select(position(address)),get active(){return active;},getValue:(address:SpreadsheetAddress)=>cellValue(address),dispose(){disposed=true;clearTimeout(searchRefresh);cancelAnimationFrame(queued);unsubscribe();cameraLanes.dispose();for(const control of controlsToDispose.reverse())control.dispose();}};
+  return {refresh:render,refreshSoon:renderSoon,select:(address:SpreadsheetAddress)=>controls.select(position(address)),get active(){return active;},get editing(){return editing();},getValue:(address:SpreadsheetAddress)=>cellValue(address),dispose(){disposed=true;clearTimeout(searchRefresh);cancelAnimationFrame(queued);unsubscribe();cameraLanes.dispose();for(const control of controlsToDispose.reverse())control.dispose();}};
 }

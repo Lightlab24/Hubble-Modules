@@ -52,6 +52,18 @@ const freeze = (cell: HTMLElement, left: number, edge = false) => { cell.setAttr
 const unfreeze = (cell: HTMLElement) => { cell.removeAttribute(SHEET.frozen); cell.style.removeProperty('--hubble-frozen-left'); };
 const pin = (cell: HTMLElement, top: number) => { cell.setAttribute(SHEET.pinned, ''); cell.style.setProperty('--hubble-sheet-pinned-top', top + 'px'); };
 const unpin = (cell: HTMLElement) => { cell.removeAttribute(SHEET.pinned); cell.style.removeProperty('--hubble-sheet-pinned-top'); };
+/** Hubble's cell editor, an input with this class that no contract names yet. Edit cell opens it the way F2 does. */
+const EDITOR = '.hubble-spreadsheet-cell-editor';
+const openEditor = (table: HTMLElement) => table.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true, cancelable: true }));
+/**
+ * The text size the toolbar sets, as a scale on the sheet's wrapper: a sheet Hubble draws keeps Hubble's text size, so the
+ * size scales the whole sheet, and 13 (the plan's default) is Hubble's own size. Resize handles read it with the pinch zoom.
+ */
+function textScale(table: HTMLElement, size: number | undefined) {
+  const scale = (size ?? 13) / 13, wrapper = table.parentElement;
+  if (wrapper?.classList.contains('sheet-scale') && wrapper.style.zoom !== String(scale)) wrapper.style.zoom = String(scale);
+  return scale;
+}
 const settingLabelsId = 'setting-labels', defaultLabelWidth = 240, defaultChannelWidth = 170, rowHeight = 38;
 
 // Every address the grid keeps or hands out is {rowId: unit or channel, columnId: setting}.
@@ -81,9 +93,10 @@ export async function createGrid(options: GridOptions) {
   const unitHeadings = new Map<string, UnitHeading>();
   const sliders = new Map<string, SliderCell>();
   let active: SpreadsheetAddress | undefined, controls: SpreadsheetControls, disposed = false, shownLayout = '', wasShowing = false;
+  let typed: { address: SpreadsheetAddress; expected: string; shown: string } | undefined;
   let resize: Awaited<ReturnType<typeof mountSpreadsheetResize>> | undefined;
   let reorder: Awaited<ReturnType<typeof mountSpreadsheetReorder>> | undefined;
-  let zoomRatio = 1, rows: Row[] = [], rowById = new Map<string, Row>();
+  let zoomRatio = 1, scaled = 1, rows: Row[] = [], rowById = new Map<string, Row>();
   let searchControls: { refresh(): void } | undefined, searchRefresh: ReturnType<typeof setTimeout> | undefined;
   // The grid changed under a live search: look again shortly, once, rather than on every redraw. Forty units' cells
   // take tens of milliseconds to read, and a Send all redraws many times.
@@ -517,9 +530,15 @@ export async function createGrid(options: GridOptions) {
     getCell: address => showing() ? stated(position(address)) : null,
     onEdit(batch) {
       const edits = batch.edits.map(position);
+      // A value typed in Hubble's editor expects what the cell held when the editor opened. Leaving it unchanged is no edit,
+      // even if the unit has moved on since; retyping a refused value sends it again. The Master row and a unit's name
+      // fan out, so they expect what each target holds.
+      const open = batch.source === 'text' && edits.length === 1 && typed && addressKey(typed.address) === addressKey(edits[0]!) ? typed : undefined;
+      if (batch.source === 'text') typed = undefined;
+      if (open && edits[0]!.value === open.shown && !store.invalid.has(addressKey(open.address))) return;
       // Typing over a refused value replaces it, also with the value the plan already holds.
       if (batch.source === 'text') for (const edit of edits) if (store.invalid.has(addressKey(edit))) store.discard(edit.rowId, edit.columnId);
-      submit(edits);
+      submit(edits, open && rowById.get(open.address.rowId)?.kind !== 'master' && open.address.columnId !== 'unit-name' ? open.expected : undefined);
     },
     onSelection(address) { active = address && position(address); options.onSelect(active); if (flipped()) controls.refresh(); },
     onHistory(direction) { if (active && store.invalid.has(addressKey(active))) { store.discard(active.rowId, active.columnId); return; } store.history(direction === 'redo'); },
@@ -581,6 +600,14 @@ export async function createGrid(options: GridOptions) {
       onError: error => options.onError(error.message),
     }); controlsToDispose.push(search); searchControls = search;
   }
+  // Hubble's cell editor takes the focus on the active cell: what that cell held then is what a value typed in it expects.
+  const noteTyping = (event: FocusEvent) => {
+    if (!active || !showing() || !(event.target as Element | null)?.closest?.(EDITOR)) return;
+    typed = { address: active, expected: valueOf(store.shown, active.rowId, active.columnId), shown: cellValue(active)?.value ?? '' };
+  };
+  document.addEventListener('focusin', noteTyping); controlsToDispose.push({ dispose: () => document.removeEventListener('focusin', noteTyping) });
+  /** The cell Hubble's editor is open on, if it is open on this sheet. */
+  const editing = () => typed && (document.activeElement as Element | null)?.closest?.(EDITOR) ? typed.address : undefined;
   const menu = await createSpreadsheetContextMenu({ root: table, onError: error => options.onError(error.message) }); controlsToDispose.push(menu);
   table.addEventListener('contextmenu', event => {
     const target = (event.target as Element).closest<HTMLTableCellElement>('td,th'); if (!target) return;
@@ -592,7 +619,7 @@ export async function createGrid(options: GridOptions) {
     const hide = hideable ? [{ id: 'hide', label: 'Hide ' + settingLabel(hideId!)!, run: () => setVisible(hideId!, false) }] : [];
     menu.open({ x: event.clientX, y: event.clientY, label: unit ? rowName(row!) : settingLabel(hideId!)!, items: unit ? [
       { id: 'refresh', label: 'Refresh this FS-HDR', run: () => options.onRefresh(unit.id) },
-      ...(columnId ? [{ id: 'discard', label: 'Discard invalid draft', disabled: !store.invalid.has(row!.id + '/' + columnId), run: () => store.discard(row!.id, columnId) }] : []),
+      ...(columnId ? [{ id: 'edit', label: 'Edit cell', disabled: !!cellValue({ rowId: row!.id, columnId })?.readOnly, run: () => { controls.select(position({ rowId: row!.id, columnId })); openEditor(table); } }, { id: 'discard', label: 'Discard invalid draft', disabled: !store.invalid.has(row!.id + '/' + columnId), run: () => store.discard(row!.id, columnId) }] : []),
       ...(hide.length ? [{ separator: true as const }, ...hide] : []),
       ...(kind === 'setup' ? [{ separator: true as const }, { id: 'remove', label: 'Remove this FS-HDR from the plan', danger: true, run: () => options.onRemove(unit.id) }] : []),
     ] : hide });
@@ -608,7 +635,7 @@ export async function createGrid(options: GridOptions) {
     return box.bottom > (flipped() ? labelHead(lastMeta.id) : corner).getBoundingClientRect().bottom + 1;
   }
   resize = await mountSpreadsheetResize({
-    root: table, viewport, getScale: () => zoomRatio,
+    root: table, viewport, getScale: () => zoomRatio * scaled,
     getItems: () => !showing() ? [] : (flipped() ? [
       { id: settingLabelsId, label: 'setting names', axis: 'column' as const, header: numberCorner, size: view().settingLabelWidth ?? defaultLabelWidth, min: 120, max: 800 },
       ...rows.map(row => ({ id: row.id, label: rowName(row), axis: 'column' as const, header: numberHeads.get(row.id)!, size: view().cameraWidths?.[row.id] ?? defaultChannelWidth, min: 96, max: 800 })),
@@ -772,6 +799,7 @@ export async function createGrid(options: GridOptions) {
     if (disposed) return;
     if (!showing()) { if (wasShowing) { wasShowing = false; resize?.refresh(); reorder?.refresh(); } return; }
     wasShowing = true;
+    scaled = textScale(table, view().textSize);
     const flip = flipped();
     table.dataset.orientation = flip ? 'columns' : 'rows';
     table.toggleAttribute(LANE.grid, laned());
@@ -826,5 +854,5 @@ export async function createGrid(options: GridOptions) {
   const drawSoon = () => { if (drawQueued) return; drawQueued = true; requestAnimationFrame(() => { drawQueued = false; render(); }); };
   const unsubscribe = store.subscribe(() => { if (batching) drawSoon(); else render(); });
   render();
-  return { kind, refresh: render, refreshSoon: drawSoon, batch<T>(run: () => T): T { batching++; try { return run(); } finally { batching--; drawSoon(); } }, select: (address: SpreadsheetAddress) => controls.select(position(address)), get active() { return active; }, getValue: (address: SpreadsheetAddress) => cellValue(address), dispose() { disposed = true; clearTimeout(searchRefresh); unsubscribe(); for (const key of [...sliders.keys()]) dropSlider(key); for (const heading of unitHeadings.values()) { heading.gone = true; heading.controls?.dispose(); } for (const control of controlsToDispose.reverse()) control.dispose(); } };
+  return { kind, refresh: render, refreshSoon: drawSoon, batch<T>(run: () => T): T { batching++; try { return run(); } finally { batching--; drawSoon(); } }, select: (address: SpreadsheetAddress) => controls.select(position(address)), get active() { return active; }, get editing() { return editing(); }, getValue: (address: SpreadsheetAddress) => cellValue(address), dispose() { disposed = true; clearTimeout(searchRefresh); unsubscribe(); for (const key of [...sliders.keys()]) dropSlider(key); for (const heading of unitHeadings.values()) { heading.gone = true; heading.controls?.dispose(); } for (const control of controlsToDispose.reverse()) control.dispose(); } };
 }

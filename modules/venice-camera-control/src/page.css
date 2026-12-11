@@ -38,8 +38,13 @@ body {
   overflow: auto;
   overscroll-behavior: contain;
 }
-.sheet-scroll > table {
+.sheet-scale > table {
   table-layout: fixed;
+}
+/* The toolbar's text size scales the whole sheet from Hubble's own size, which a sheet Hubble draws keeps for its text:
+   ui-grid.ts sets this wrapper's zoom (1 at the plan's 13). The sheet's own pinch zoom is on the table inside it. */
+.sheet-scale {
+  width: max-content;
 }
 /* The camera sheets' tab bar has its height from the start, so nothing moves when Hubble fills it. */
 .sheet-tabs {
@@ -83,4 +88,15 @@ body {
 .copied {
   -webkit-user-select: text;
   user-select: text;
+}
+
+/* Hubble's text size tool comes inside its own command strip, made for a workbook's formula bar: a 35px bar with an edge
+   and a 6px margin under it. In a toolbar strip that makes the toolbar 54px, not 48px. This takes that strip's frame off
+   and leaves the control itself as Hubble draws it. A kit gap: the tool has no form that sits in a toolbar strip. */
+:is(#text-size, #preset-text-size) .hubble-spreadsheet-workbook-tools {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-height: 0;
+  background: transparent;
 }

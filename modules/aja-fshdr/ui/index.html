@@ -9,7 +9,7 @@
     <div data-hubble-page-header-words><h1 data-hubble-page-header-title>FS-HDR</h1><span data-hubble-page-header-version id="app-version"></span><span data-hubble-page-header-note>AJA FS-HDR</span></div>
     <span data-hubble-spacer></span>
     <div class="header-search"><div id="search-setup" data-for="setup"></div><div id="search-master" data-for="master"></div><div id="search-channels" data-for="channels"></div></div>
-    <span data-hubble-page-header-status><span data-hubble-status id="fleet-status">Connecting to workspace</span></span>
+    <span data-hubble-page-header-status><span data-hubble-status id="fleet-status" data-busy>Connecting to workspace</span></span>
     <span data-hubble-page-header-actions id="header-actions"><span id="send-mode" data-hubble-tip="Manual: edits wait in Not sent until you press Send all. Auto send: Enter, Tab or leaving a cell sends that edit to its FS-HDR."></span></span>
   </header>
   <div data-hubble-strip="toolbar" id="toolbar" role="toolbar" aria-label="FS-HDR controls">
@@ -41,9 +41,9 @@
   </div>
   <main class="work-area" id="work-area" data-hubble-region>
     <div class="sheets" id="sheets" data-hubble-region-content>
-      <div class="sheet-scroll" id="viewport-setup" data-hubble-sheet-scroll><table id="grid-setup" data-hubble-sheet role="grid" aria-label="FS-HDR setup"><colgroup></colgroup></table></div>
-      <div class="sheet-scroll" id="viewport-master" data-hubble-sheet-scroll hidden><table id="grid-master" data-hubble-sheet role="grid" aria-label="FS-HDR master control"><colgroup></colgroup></table></div>
-      <div class="sheet-scroll" id="viewport-channels" data-hubble-sheet-scroll hidden><table id="grid-channels" data-hubble-sheet role="grid" aria-label="FS-HDR settings"><colgroup></colgroup></table></div>
+      <div class="sheet-scroll" id="viewport-setup" data-hubble-sheet-scroll><div class="sheet-scale"><table id="grid-setup" data-hubble-sheet role="grid" aria-label="FS-HDR setup"><colgroup></colgroup></table></div></div>
+      <div class="sheet-scroll" id="viewport-master" data-hubble-sheet-scroll hidden><div class="sheet-scale"><table id="grid-master" data-hubble-sheet role="grid" aria-label="FS-HDR master control"><colgroup></colgroup></table></div></div>
+      <div class="sheet-scroll" id="viewport-channels" data-hubble-sheet-scroll hidden><div class="sheet-scale"><table id="grid-channels" data-hubble-sheet role="grid" aria-label="FS-HDR settings"><colgroup></colgroup></table></div></div>
     </div>
     <div id="loading" data-hubble-state="loading" role="status"><span data-hubble-spinner></span>Connecting to workspace</div>
     <div id="part-gone" data-hubble-state="empty" hidden><h2 data-hubble-state-title>This tab is no longer in FS-HDR</h2><p data-hubble-state-body>It was removed. Close this window, or open FS-HDR from the sidebar.</p></div>

@@ -1,5 +1,5 @@
 import { connectModuleFrontend, ModuleFrontendValueSchema } from '@hubble/module-sdk/frontend';
-import { mountSpreadsheetSheets,type SpreadsheetAddress } from '@hubble/module-sdk/spreadsheet-controls';
+import { mountSpreadsheetSheets,mountSpreadsheetToolbar,type SpreadsheetAddress } from '@hubble/module-sdk/spreadsheet-controls';
 import { mountSegmented,mountSwitch,type MountedControl } from '@hubble/module-sdk/controls';
 import { attachPage,mountSidePanel,promptForm } from '@hubble/module-sdk/page-kit';
 import { alertChoices, alertsOn, autoSendOn, liveOn, readFieldIds, sameValue, type AlertChoices, groups, fields, fieldById, valueOf, clone, validHost, activeSheetId, isFlipped, sheetList, sheetRowCount, addSheet, renameSheet, removeSheet, moveSheet, setOrientation, viewChange, setCameraCount, cameraHasData, loginVisible, type Camera, type CameraDocument, type CellEdit, type Field, type Mutation, type Orientation } from './model.js';
@@ -75,6 +75,11 @@ try {
     const reply=await client.call('save',ModuleFrontendValueSchema.parse({operation})) as unknown as Snapshot;
     adopt(reply);return reply;
   });
+  // Hubble's text size tool. A sheet Hubble draws keeps Hubble's text size, so the size scales the sheet (ui-grid.ts).
+  const textControls=await mountSpreadsheetToolbar({root:el('text-size'),textSize:{
+    get:()=>store.document.view.textSize??13,
+    onChange(textSize){store.submit(viewChange(store.document,{...clone(store.document.view),textSize}));}
+  }});
   const submitSheets=(operation:Mutation|null)=>{if(operation)store.submit(operation);};
   const sheetTabs=await mountSpreadsheetSheets({
     root:el('sheet-tabs'),
@@ -135,7 +140,7 @@ try {
   /** After news from a camera: the sheet is redrawn once in the next frame however often this is asked, and the rest now. */
   const redraw=()=>{grid.refreshSoon();update();};
   function update(){
-    sheetTabs.refresh();
+    textControls.refresh();sheetTabs.refresh();
     if(store.error!==lastSaveError){lastSaveError=store.error;if(lastSaveError)report(lastSaveError,'error','The plan could not be saved');}
     const all=store.document.cameras.reduce((n,r)=>n+pending(r.id).length,0);
     const inFlight=store.document.cameras.reduce((n,r)=>{const o=rowObservation(r.id);return n+new Set([...(unsent.get(r.id)??[]).map(entry=>entry.id),...(o?.queued??[]),...(o?.sending??[])]).size;},0);
@@ -150,6 +155,8 @@ try {
     setText(el('fleet-status'),cameraTotal?cameraTotal+' camera'+(cameraTotal===1?'':'s')+' · '+(ready?ready:'none')+' ready':'No cameras yet');
     // Green while every camera answers, amber while only some do, grey while none does. The words say how many.
     setTone(el('fleet-status'),!ready?'off':ready<cameraTotal?'attention':'healthy');
+    // The dot breathes while the cameras are being read.
+    el('fleet-status').toggleAttribute('data-busy',busy==='refresh');
     const cameraCount=input('camera-count');if(document.activeElement!==cameraCount)cameraCount.value=String(store.document.cameras.length);
     const refresh=el<HTMLButtonElement>('refresh-camera');
     setOff(refresh,busy==='refresh'?'Reading the cameras':busy==='send'?'Sending settings':store.document.cameras.some(r=>valueOf(r,'camera-host'))?'':'No camera has an address yet');
@@ -354,11 +361,12 @@ try {
   }
   // A value the camera has confirmed stops being staged, so the sheet goes back to showing what the camera reports.
   function dropConfirmed(rowId:string,verified:readonly {id:string;value:string}[]=[]){
-    const row=store.document.cameras.find(r=>r.id===rowId),obs=rowObservation(rowId);
+    const row=store.document.cameras.find(r=>r.id===rowId),obs=rowObservation(rowId),open=grid.editing;
     if(!row||obs?.state!=='online')return;
     store.confirm(fields.filter(f=>{
       const value=row.values[f.id];
-      if(!value||unsent.get(rowId)?.some(entry=>entry.id===f.id))return false;
+      // A cell open in Hubble's editor keeps its staged value until the edit is done.
+      if(!value||(open?.rowId===rowId&&open.columnId===f.id)||unsent.get(rowId)?.some(entry=>entry.id===f.id))return false;
       return sameValue(f,value,obs.values[f.id])||verified.some(entry=>entry.id===f.id&&entry.value===value);
     }).map(f=>({rowId,columnId:f.id,value:'',expected:row.values[f.id]!})));
   }
@@ -513,16 +521,16 @@ try {
   else {const first=store.document.cameras[0];if(first)grid.select({rowId:first.id,columnId:'camera-name'});}
   // Loaded behind the Cameras tab, so the Presets tab shows its count and opens at once. The Cameras window has no tab for it.
   if(part===null)setTimeout(()=>void loadPresets(),0);
-  window.addEventListener('pagehide',()=>{disposed=true;for(const control of hubbleControls)control.dispose();follow.dispose();clearTimeout(watchTimer);stop();grid.dispose();sheetTabs.dispose();presets?.dispose();for(const [panel]of panels)panel.dispose();attached.dispose();client.dispose();},{once:true});
+  window.addEventListener('pagehide',()=>{disposed=true;for(const control of hubbleControls)control.dispose();follow.dispose();clearTimeout(watchTimer);stop();grid.dispose();textControls.dispose();sheetTabs.dispose();presets?.dispose();for(const [panel]of panels)panel.dispose();attached.dispose();client.dispose();},{once:true});
 }catch(error){
   delete el('app').dataset.starting;el('loading').hidden=true;
   // Either way the page says plainly what happened, in the work area, with nothing left on it that does nothing.
   for(const id of ['page-tabs','camera-toolbar','preset-toolbar','preset-area','sheet-tabs','camera-sheets','empty','search-cameras','search-presets','header-actions'])el(id).hidden=true;
   el('camera-area').hidden=false;saveStatus.textContent='';el('pending-status').hidden=true;el('preset-status').hidden=true;
-  if(error instanceof PartGone){el('part-gone').hidden=false;el('fleet-status').textContent='Not in this version';setTone(el('fleet-status'),'off');}
+  if(error instanceof PartGone){el('part-gone').hidden=false;el('fleet-status').textContent='Not in this version';el('fleet-status').removeAttribute('data-busy');setTone(el('fleet-status'),'off');}
   else {
     // The page never started: say why, and offer the one thing that can help. Loading the page again starts it afresh.
-    el('fleet-status').textContent='Workspace unavailable';setTone(el('fleet-status'),'failure');
+    el('fleet-status').textContent='Workspace unavailable';el('fleet-status').removeAttribute('data-busy');setTone(el('fleet-status'),'failure');
     el('start-failed-reason').textContent=error instanceof Error&&error.message?error.message:'Camera Control could not start.';
     el('start-failed').hidden=false;
     const retry=el<HTMLButtonElement>('start-retry');

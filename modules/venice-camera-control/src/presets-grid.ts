@@ -7,7 +7,7 @@ import { groups,fieldById,clone,visibleFields,withColumnVisibility,withNoColumns
 import { nameRowId,holdsRowId,isPresetField,isBase,presetById,presetFields,resolvedValues,roleFieldIds,heldCount,allowedValues,withPresetFolding,presetFolded,type Preset,type PlannedSend,type PresetDocument,type PresetEdit,type PresetMutation } from './presets-model.js';
 import type { Drafts } from './draft-store.js';
 import { unitLanes } from './unit-lanes.js';
-import { emptyDash,freeze,pin,recordingTag,unfreeze,unpin } from './ui-grid.js';
+import { EDITOR,textScale,emptyDash,freeze,pin,recordingTag,unfreeze,unpin } from './ui-grid.js';
 import type { CameraSummary,Observation,PresetSend } from './backend.js';
 
 export const cameraColumnId='camera-now';
@@ -70,7 +70,8 @@ export async function createPresetGrid(options:PresetGridOptions){
   /** A section's empty cell in one preset's lane. */
   const laneFiller=(sectionId:string,presetId:string)=>{const id=sectionId+'|'+presetId;let cell=laneFillers.get(id);if(!cell){cell=document.createElement('td');cell.setAttribute('aria-hidden','true');laneFillers.set(id,cell);}return cell;};
   const mark=(cell:HTMLElement,words:string)=>{if(cell.getAttribute(LANE.cell)!==words)cell.setAttribute(LANE.cell,words);};
-  let active:SpreadsheetAddress|undefined,disposed=false,zoomRatio=1;
+  let active:SpreadsheetAddress|undefined,disposed=false,zoomRatio=1,scaled=1;
+  let typed:{address:SpreadsheetAddress;expected:string;shown:string}|undefined;
   const doc=()=>store.document,view=()=>doc().view;
   const columnIds=()=>[...doc().presets.map(p=>p.id),cameraColumnId];
   // Every setting a preset can hold has a row, whether or not a camera has been read: presets are often set up with the cameras off.
@@ -194,13 +195,15 @@ export async function createPresetGrid(options:PresetGridOptions){
     const shown=invalid?.edit.value??preset.values[field.id]??(isBase(preset)?undefined:doc().presets[0]!.values[field.id])??'';
     return shown?label(field,shown):'';
   }
-  function submit(edits:readonly SpreadsheetEdit[]):boolean{
+  /** What a preset holds at an address: what an edit there expects. */
+  const held=(address:SpreadsheetAddress)=>{const preset=presetById(doc(),address.columnId);return !preset?'':address.rowId===nameRowId?preset.name:preset.values[address.rowId]??'';};
+  function submit(edits:readonly SpreadsheetEdit[],expected?:string):boolean{
     const changes:PresetEdit[]=edits.flatMap(edit=>{
       const preset=presetById(doc(),edit.columnId),cell=cellValue(edit);
       if(!preset||!cell||cell.readOnly||edit.rowId===holdsRowId)return [];
       // Delete on a name means nothing: a preset always has one.
-      if(edit.rowId===nameRowId){const value=edit.value.trim();return value?[{rowId:edit.rowId,columnId:edit.columnId,value,expected:preset.name}]:[];}
-      return [{rowId:edit.rowId,columnId:edit.columnId,value:edit.value,expected:preset.values[edit.rowId]??''}];
+      if(edit.rowId===nameRowId){const value=edit.value.trim();return value?[{rowId:edit.rowId,columnId:edit.columnId,value,expected:expected??preset.name}]:[];}
+      return [{rowId:edit.rowId,columnId:edit.columnId,value:edit.value,expected:expected??held(edit)}];
     }).filter(edit=>edit.value!==edit.expected);
     if(!changes.length)return true;
     return store.submit({kind:'edit',edits:changes});
@@ -213,9 +216,14 @@ export async function createPresetGrid(options:PresetGridOptions){
     cellStates:true,
     getCell:address=>stated(address),
     onEdit(batch){
+      // A value typed in Hubble's editor expects what the preset held when the editor opened. Leaving it unchanged is no
+      // edit; retyping a refused value sends it again.
+      const open=batch.source==='text'&&batch.edits.length===1&&typed&&addressKey(typed.address)===addressKey(batch.edits[0]!)?typed:undefined;
+      if(batch.source==='text')typed=undefined;
+      if(open&&batch.edits[0]!.value===open.shown&&!store.invalid.has(addressKey(open.address)))return;
       // Typing over a refused value replaces it, also with the value the preset already holds.
       if(batch.source==='text')for(const edit of batch.edits)if(store.invalid.has(addressKey(edit)))store.discard(edit.rowId,edit.columnId);
-      submit(batch.edits);
+      submit(batch.edits,open?.expected);
     },
     onSelection(address){active=address;options.onSelect(address);},
     onHistory(direction){
@@ -326,6 +334,12 @@ export async function createPresetGrid(options:PresetGridOptions){
     if(all){if(all.visible){columnEditor.refresh();return;}layout(withNoColumns(view()));return;}
     layout(withColumnVisibility(folded(),changes));
   }
+  // Hubble's cell editor takes the focus on the active cell: what the preset held then is what a value typed in it expects.
+  const noteTyping=(event:FocusEvent)=>{
+    if(!active||!table.isConnected||!table.getClientRects().length||!(event.target as Element|null)?.closest?.(EDITOR))return;
+    typed={address:active,expected:held(active),shown:cellValue(active)?.value??''};
+  };
+  document.addEventListener('focusin',noteTyping);disposers.push({dispose:()=>document.removeEventListener('focusin',noteTyping)});
   const menu=await createSpreadsheetContextMenu({root:table,onError:error=>options.onError(error.message)});disposers.push(menu);
   table.addEventListener('contextmenu',event=>{
     const target=(event.target as Element).closest<HTMLTableCellElement>('td,th');if(!target)return;
@@ -349,7 +363,7 @@ export async function createPresetGrid(options:PresetGridOptions){
     event.preventDefault();menu.open({x:event.clientX,y:event.clientY,label:title,items});
   });
   const resize=await mountSpreadsheetResize({
-    root:table,viewport,getScale:()=>zoomRatio,
+    root:table,viewport,getScale:()=>zoomRatio*scaled,
     getItems:()=>[
       {id:labelWidthId,label:'setting names',axis:'column' as const,header:numberCorner,size:view().settingLabelWidth??defaultLabelWidth,min:120,max:800},
       ...columnIds().filter(id=>numberHeads.has(id)).map(id=>({id,label:id===cameraColumnId?'camera':presetById(doc(),id)?.name??id,axis:'column' as const,header:numberHeads.get(id)!,size:widthOf(id),min:96,max:800}))
@@ -405,6 +419,7 @@ export async function createPresetGrid(options:PresetGridOptions){
   function render(){
     if(disposed)return;
     if(queued){cancelAnimationFrame(queued);queued=0;}
+    scaled=textScale(table,view().textSize);
     const columns=columnIds(),presets=doc().presets;
     // Tracks and the number row.
     for(const id of [...columnTracks.keys()])if(!columns.includes(id)){columnTracks.get(id)!.remove();columnTracks.delete(id);numberHeads.get(id)?.remove();numberHeads.delete(id);for(const [key,cell]of cells)if(key.endsWith('/'+id)){cell.remove();cells.delete(key);}}
