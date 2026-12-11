@@ -3,7 +3,7 @@
 MQTT Capture 1.1.0 is an independently packaged sidebar utility for investigating MQTT traffic, including
 CCC gain controls. It has no workbook actions or feedback assignments. It requires
 a Hubble host that advertises `module-page-controls-v1`, `module-pages-v1`,
-`module-runtime-directory-v1`, and `module-custom-pages-v1` (minimum Hubble 2.0.11;
+`module-runtime-directory-v1`, `module-custom-pages-v1` and `module-page-kit-v1` (minimum Hubble 2.4.0-beta.14;
 check the host feature list).
 
 Open **MQTT Capture** in the sidebar, enter the broker's IPv4 or IPv6 address,
