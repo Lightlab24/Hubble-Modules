@@ -474,6 +474,9 @@ test('offline status allows fresh camera sends and holds LAN sends, with plain h
   await request.post('/__simulate',{data:{closeBroker:true}});
   await expect(cameraGroup.locator('.hc-controller-header > .hc-status')).toHaveText('Offline');
   await expect(camera.locator('[data-column="control"]')).toContainText('Offline');
+  // Offline is Hubble's failure tone, red, wherever a controller or a camera shows it (owner decision 15).
+  await expect(cameraGroup.locator('.hc-controller-header > .hc-status')).toHaveAttribute('data-tone', 'failure');
+  await expect(camera.locator('[data-column="control"] [data-hubble-status]')).toHaveAttribute('data-tone', 'failure');
   await expect(cameraGroup.locator('[data-action="send-controller"]')).toBeEnabled();
   await cameraGroup.locator('[data-action="send-controller"]').click();
   await expect(camera.locator('[data-column="sync"]')).toContainText('Verified');
@@ -483,6 +486,7 @@ test('offline status allows fresh camera sends and holds LAN sends, with plain h
   await f.locator('[data-tab="devices"]').click();
   const device=deviceRows(f);
   await expect(device.locator('[data-device-column="status"]')).toHaveText('Offline');
+  await expect(device.locator('[data-device-column="status"]')).toHaveAttribute('data-hubble-cell-status', 'failure');
   await expect(device.locator('[data-device-cell$=":lan1"]')).toHaveValue('10.20.101.200/16');
   await f.locator('[data-role="device-sheet"] [data-action="toggle-device-group"][data-group="lan"], [data-role="device-sheet"] th[data-device-group-header="lan"] button:is([aria-label^="Expand "], [aria-label^="Collapse "])').click();
   const second=device.locator('[data-device-cell$=":lan2"]');

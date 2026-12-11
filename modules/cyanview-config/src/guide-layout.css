@@ -147,5 +147,3 @@
    row's eye and bin were left over the camera's other cells (Dec 11, 2026). */
 #cyanview-design .hc-grid td.hc-changed[data-cv-not-sent-narrow] { background-color: var(--hubble-not-sent-fill); }
 #cyanview-design .hc-grid td.hc-changed[data-cv-not-sent-narrow]::after { content: ''; position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--hubble-not-sent-ink); pointer-events: none; }
-/* Offline is a word people read, so it takes the secondary text colour (4.5:1 on a lane). Its dot stays the grey of off. */
-#cyanview-design .hc-offline { color: var(--hubble-text-secondary); }

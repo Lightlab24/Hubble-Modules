@@ -283,15 +283,20 @@ test('Offline only follows a connection that failed or a camera that reported it
   await request.post('/__restart');
   await expect(status).toHaveText('Connecting to the controller');
   await expect(control).toHaveText('Not checked');await expect(mark(rio)).toHaveText('Not checked');await expect(mark(rcp)).toHaveText('Not checked');
+  // Not checked is the grey dot with no tone: only Offline is red.
+  await expect(mark(rio)).not.toHaveAttribute('data-tone');await expect(control.locator('[data-hubble-status]')).not.toHaveAttribute('data-tone');
   await expect(mark(rio)).toHaveText('Offline',{timeout:6000});await expect(control).toHaveText('Offline');
+  // Offline is Hubble's failure tone, red, on the controller and its camera (owner decision 15).
+  await expect(mark(rio)).toHaveAttribute('data-tone','failure');await expect(control.locator('[data-hubble-status]')).toHaveAttribute('data-tone','failure');
   await expect(status).toHaveText('CyanView RCP connection timed out');await expect(note).toHaveText('Last reported offline');
-  await expect(live).toContainText('0 of 3 devices online');
+  await expect(live).toContainText('0 of 3 devices online');await expect(live).toHaveAttribute('data-tone','failure');
   // It reconnects by itself.
   await simulate({mqttControls:{silent:false}});
   await expect(control).toHaveText('Online',{timeout:8000});await expect(status).toHaveText('Ready');await expect(mark(rio)).toHaveText('Online');
   // A camera that reports offline doesn't take its controller with it.
   await simulate({mqtt:{topic:'unit/a/camhead/status/volatile/control',value:'offline'}});
   await expect(control).toHaveText('Offline');await expect(status).toHaveText('Camera offline');await expect(mark(rio)).toHaveText('Online');
+  await expect(control.locator('[data-hubble-status]')).toHaveAttribute('data-tone','failure');await expect(mark(rio)).toHaveAttribute('data-tone','healthy');
   await simulate({mqtt:{topic:'unit/a/camhead/status/volatile/control',value:'online'}});
   await expect(control).toHaveText('Online');
   await simulate({closeBroker:true});
@@ -342,7 +347,10 @@ test('sample data keeps its own status', async ({page,request})=>{
   await ui.locator('[data-tab="assignment"]').click().then(() => pickChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   await expect(mark(ui.locator('[data-controller="rcp1"]'))).toHaveText('Online');
   await expect(mark(ui.locator('[data-controller="rio3"]'))).toHaveText('Offline');
+  await expect(mark(ui.locator('[data-controller="rio3"]'))).toHaveAttribute('data-tone','failure');
   await expect(ui.locator('[data-role="live-summary"]')).toContainText('4 of 5 devices online');
+  // One controller offline turns the header's count red, not amber.
+  await expect(ui.locator('[data-role="live-summary"]')).toHaveAttribute('data-tone','failure');
   await expect(ui.locator('[data-role="live-summary"]')).not.toContainText('not checked');
 });
 
