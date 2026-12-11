@@ -122,11 +122,12 @@ try {
   await clash.press("Enter");
   await expect.poll(async () => (await monitorIn("seed-2")).values.port).toBe("18201");
   await expect(cell(two, "seed-2", "port")).toHaveText("18201");
-  await expect(one.locator("#error")).toHaveText("Client's Port was also changed in another window. What you entered here is kept.");
-  await expect(one.locator("#error")).toHaveAttribute("data-tone", "note");
+  // Hubble's toast: a note, not a failure.
+  await expect(one.locator(".hubble-toast")).toHaveText("Client's Port was also changed in another windowWhat you entered here is kept.");
+  await expect(one.locator(".hubble-toast")).not.toHaveAttribute("data-kind", "failure");
   check("the same cell typed in both copies keeps the later value, and that copy says so");
 
-  await expect(two.locator("#error")).toBeHidden();
+  await expect(two.locator(".hubble-toast")).toHaveCount(0);
   for (const frame of [one, two]) await expect(frame.locator("#save-status")).toHaveText("Workspace saved");
   check("neither copy shows a refusal, and both say the workspace is saved");
   assert.deepEqual(errors, []);

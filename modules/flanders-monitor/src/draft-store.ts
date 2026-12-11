@@ -10,6 +10,8 @@ export interface SaveReceipt {
 export interface InvalidDraft {
   edit: CellEdit;
   message: string;
+  /** The value passed this page's checks and the save itself failed, so sending it again can work. */
+  refused?: true;
 }
 interface Pending {
   id: number;
@@ -136,14 +138,51 @@ export class DraftStore {
   history(forward: boolean) {
     const from = forward ? this.redo : this.undo;
     const operation = from.pop();
-    if (!operation) return;
+    if (operation) this.replay(operation, forward);
+  }
+
+  /** The Undo entry the change just made put on the list, for `revert`. */
+  get lastUndo(): Mutation | undefined {
+    return this.undo.at(-1);
+  }
+
+  /**
+   * Undoes one change this copy made, wherever it is on the Undo list, so a toast's Undo puts back
+   * what the toast names even after later edits. False if that change is no longer there to undo.
+   */
+  revert(entry: Mutation): boolean {
+    const index = this.undo.lastIndexOf(entry);
+    if (index < 0) return false;
+    this.undo.splice(index, 1);
+    return this.replay(entry, false);
+  }
+
+  private replay(operation: Mutation, forward: boolean): boolean {
+    const from = forward ? this.redo : this.undo;
     const reverse = inverse(this.document, operation);
     const before = this.next;
     if (this.submit({ ...operation, strict: true }, false)) {
       (forward ? this.undo : this.redo).push(reverse);
       const item = this.pending.find((pending) => pending.id === before + 1);
       if (item) item.entry = reverse;
-    } else if (!(this.failure instanceof LeftAlone)) from.push(operation);
+      return true;
+    }
+    if (!(this.failure instanceof LeftAlone)) from.push(operation);
+    return false;
+  }
+
+  /** The values whose save failed, which `retry` sends again. */
+  get refused(): InvalidDraft[] {
+    return [...this.invalid.values()].filter((draft) => draft.refused);
+  }
+
+  /** Sends every value whose save failed again, over what the list holds now. One step to undo. */
+  retry(): boolean {
+    const edits = this.refused.flatMap(({ edit }) => {
+      const row = this.document.monitors.find((monitor) => monitor.id === edit.rowId);
+      return row ? [{ ...edit, expected: row.values[edit.columnId] ?? "" }] : [];
+    });
+    return edits.length ? this.submit({ kind: "edit", edits }) : false;
   }
 
   discard(rowId: string, columnId: string) {
@@ -160,7 +199,7 @@ export class DraftStore {
     }
   }
 
-  private reject(item: Pending, error: unknown) {
+  private reject(item: Pending, error: unknown, refused = false) {
     const message = error instanceof Error ? error.message : String(error);
     this.error = message;
     if (item.entry) {
@@ -170,7 +209,7 @@ export class DraftStore {
     if (item.operation.kind === "edit" && !item.operation.strict)
       for (const edit of item.operation.edits) {
         const key = `${edit.rowId}/${edit.columnId}`;
-        if (this.lastEdit.get(key) === item.id) this.invalid.set(key, { edit, message });
+        if (this.lastEdit.get(key) === item.id) this.invalid.set(key, { edit, message, ...(refused ? { refused: true as const } : {}) });
       }
   }
 
@@ -188,7 +227,7 @@ export class DraftStore {
           this.epoch++;
           if (reply.clashes?.length) for (const listener of [...this.clashListeners]) listener(reply.clashes);
         } catch (error) {
-          this.reject(item, error);
+          this.reject(item, error, true);
           refused = true;
           // A later edit to the same cell was made over the value that was refused, which never
           // reached the list. It goes onto the value as saved, which is not another window's change.

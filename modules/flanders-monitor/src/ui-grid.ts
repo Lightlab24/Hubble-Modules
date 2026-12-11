@@ -6,6 +6,7 @@ import {
   mountSpreadsheetViewport,
   type SpreadsheetAddress,
   type SpreadsheetCell,
+  type SpreadsheetCellStatus,
   type SpreadsheetControls,
   type SpreadsheetEdit,
 } from "@hubble/module-sdk/spreadsheet-controls";
@@ -13,6 +14,9 @@ import type { Statuses } from "./backend.js";
 import { cellEdits, resizeChange } from "./changes.js";
 import type { DraftStore } from "./draft-store.js";
 import { columns, idleStatus, moveRows, valueOf, whenInUseChoices, type CellEdit, type MonitorRow } from "./model.js";
+
+/** The dot Hubble draws before each Status word. A monitor never contacted has the quiet one. */
+const STATUS_TONES: Record<string, SpreadsheetCellStatus["tone"]> = { ok: "healthy", held: "attention", failed: "failure" };
 
 export interface GridOptions {
   readonly table: HTMLTableElement;
@@ -27,6 +31,10 @@ export interface GridOptions {
 const GUTTER = 34;
 const ROW_HEIGHT = 36;
 const key = (address: SpreadsheetAddress) => `${address.rowId}/${address.columnId}`;
+/** Writes an attribute only when it changes, so a status update leaves every other cell untouched. */
+const setAttribute = (element: Element, name: string, value: string) => {
+  if (element.getAttribute(name) !== value) element.setAttribute(name, value);
+};
 const labelOf = (columnId: string) => columns.find((column) => column.id === columnId)?.label ?? columnId;
 // One stable provider, so the shared choice editor isn't rebuilt on every refresh.
 const whenInUseProvider = async (query: string, signal: AbortSignal) => {
@@ -38,7 +46,9 @@ const whenInUseProvider = async (query: string, signal: AbortSignal) => {
 /**
  * The monitor list, drawn by the page and edited through Hubble's shared
  * spreadsheet controls: selection, fill, clipboard, choice editor, checkboxes,
- * menus, resize, row moves and zoom are the same as in the Button Matrix.
+ * menus, resize, row moves and zoom are the same as in the Button Matrix. Hubble also draws each
+ * cell's state (module-spreadsheet-cell-states-v1): Status as a dot and a word, and a value that
+ * was not saved in the failure colour with its reason.
  */
 export async function createMonitorGrid(options: GridOptions) {
   const { table, viewport, store } = options;
@@ -58,6 +68,8 @@ export async function createMonitorGrid(options: GridOptions) {
   let drawn: string[] = store.document.monitors.map((row) => row.id);
   /** A save arrived while a cell was being typed in, so the rows wait until it is finished. */
   let deferred: ReturnType<typeof setTimeout> | undefined;
+  /** What each cell last showed, so a redraw writes only the cells whose text changed. */
+  const shown = new WeakMap<HTMLTableCellElement, string>();
 
   const view = () => store.document.view;
   const widthOf = (columnId: string) => view().widths[columnId] ?? columns.find((column) => column.id === columnId)!.width;
@@ -82,11 +94,21 @@ export async function createMonitorGrid(options: GridOptions) {
         return { value: valueOf(row, "enabled"), kind: "boolean" };
       case "whenInUse":
         return { value: valueOf(row, "whenInUse"), choices: whenInUseProvider };
-      case "status":
-        return { value: statusOf(row)?.text ?? idleStatus(row), readOnly: true };
+      case "status": {
+        const status = statusOf(row);
+        const text = status?.text ?? idleStatus(row);
+        const tone = status ? STATUS_TONES[status.tone]! : text === "Needs an IP address" ? "attention" : "off";
+        return { value: text, readOnly: true, status: { tone, text } };
+      }
       default:
         return null;
     }
+  }
+  /** The cell with its state, for Hubble to draw: a value that was not saved, with the reason. */
+  function stated(address: SpreadsheetAddress): SpreadsheetCell | null {
+    const cell = cellValue(address);
+    const invalid = store.invalid.get(key(address));
+    return cell && invalid ? { ...cell, invalid: invalid.message } : cell;
   }
 
   function submit(edits: readonly SpreadsheetEdit[], expected?: string): boolean {
@@ -114,7 +136,6 @@ export async function createMonitorGrid(options: GridOptions) {
     th.scope = "col";
     th.textContent = column.label;
     th.dataset.columnId = column.id;
-    th.tabIndex = 0;
     if (column.id === "name") th.className = "frozen";
     headers.set(column.id, th);
     headerRow.append(th);
@@ -135,7 +156,8 @@ export async function createMonitorGrid(options: GridOptions) {
     workbookEditing: true,
     getRows: () => drawn,
     getColumns: () => columns.map((column) => ({ id: column.id, label: column.label, fill: column.fill })),
-    getCell: cellValue,
+    cellStates: true,
+    getCell: stated,
     onEdit: (batch) => {
       submit(batch.edits);
     },
@@ -147,7 +169,10 @@ export async function createMonitorGrid(options: GridOptions) {
         store.discard(active.rowId, active.columnId);
         return;
       }
-      store.history(direction === "redo");
+      // The value whose save just failed is the last thing done here, so Undo takes that back first.
+      const refused = direction === "undo" ? store.refused.at(-1) : undefined;
+      if (refused) store.discard(refused.edit.rowId, refused.edit.columnId);
+      else store.history(direction === "redo");
     },
     onError: (error) => options.onError(error.message),
   });
@@ -170,8 +195,9 @@ export async function createMonitorGrid(options: GridOptions) {
         ...(columnId && columnId !== "status" && columnId !== "enabled" && columnId !== "whenInUse"
           ? [{ id: "edit", label: "Edit cell", run: () => startEdit(target) }]
           : []),
+        ...(columnId && store.invalid.get(`${rowId}/${columnId}`)?.refused ? [{ id: "retry", label: "Try saving again", run: () => void store.retry() }] : []),
         ...(columnId && store.invalid.has(`${rowId}/${columnId}`)
-          ? [{ id: "discard", label: "Discard invalid draft", run: () => store.discard(rowId, columnId) }]
+          ? [{ id: "discard", label: "Discard unsaved value", run: () => store.discard(rowId, columnId) }]
           : []),
         { id: "above", label: "Add monitor above", icon: "add", run: () => options.onInsert(rowId) },
         { id: "below", label: "Add monitor below", icon: "add", run: () => options.onInsert(drawn[index + 1] ?? null) },
@@ -274,6 +300,7 @@ export async function createMonitorGrid(options: GridOptions) {
     });
     input.addEventListener("blur", () => finish(true, false), { once: true });
     delete cell.dataset.empty;
+    shown.delete(cell);
     cell.replaceChildren(input);
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
@@ -291,6 +318,12 @@ export async function createMonitorGrid(options: GridOptions) {
     },
     { capture: true },
   );
+  // Tab reaches the grid with no cell chosen yet: choose the first, so the arrow keys have somewhere
+  // to start and the selection shows where the keyboard is. A click chooses its own cell.
+  table.addEventListener("focus", () => {
+    const first = drawn[0];
+    if (first && table.matches(":focus-visible") && !table.querySelector('[data-hubble-spreadsheet-active="true"]')) controls.select({ rowId: first, columnId: "name" });
+  });
   table.addEventListener("dblclick", (event) => {
     const cell = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLTableCellElement>("td");
     if (cell && table.contains(cell) && !editor) startEdit(cell);
@@ -318,34 +351,36 @@ export async function createMonitorGrid(options: GridOptions) {
     rows.set(row.id, tr);
   }
 
-  /** One cell's value, as saved or as a typed draft in red. Never the cell being typed in. */
+  /** One cell's value, as saved or as a typed value that was not saved. Never the cell being typed in. */
   function paint(row: MonitorRow, column: (typeof columns)[number], cell: HTMLTableCellElement) {
     if (cell === editor?.cell) return;
     const address = { rowId: row.id, columnId: column.id };
     const value = cellValue(address)!;
     const invalid = store.invalid.get(key(address));
-    cell.setAttribute("aria-readonly", String(!!value.readOnly));
-    if (invalid) cell.setAttribute("aria-invalid", "true");
+    setAttribute(cell, "aria-readonly", String(!!value.readOnly));
+    if (invalid) setAttribute(cell, "aria-invalid", "true");
     else cell.removeAttribute("aria-invalid");
-    cell.title = invalid?.message ?? "";
-    cell.setAttribute("aria-label", `${column.label}${invalid ? `: ${invalid.message}` : ""}`);
-    if (column.id === "status") {
-      const tone = statusOf(row)?.tone;
-      if (tone) cell.dataset.tone = tone;
-      else delete cell.dataset.tone;
-    }
+    const reason = invalid ? (invalid.refused ? `Not saved: ${invalid.message}` : invalid.message) : "";
+    if (cell.title !== reason) cell.title = reason;
+    // Hubble draws Status, its dot then the word, from the cell's state, so the cell's name carries the word.
+    setAttribute(cell, "aria-label", `${column.label}${value.status ? `: ${value.status.text}` : ""}${reason ? `: ${reason}` : ""}`);
+    if (value.status) return;
     if (value.kind === "boolean" && !invalid) {
       delete cell.dataset.empty;
       if (!cell.firstElementChild?.hasAttribute("data-hubble-boolean")) {
         const slot = document.createElement("span");
         slot.setAttribute("data-hubble-boolean", "");
         cell.replaceChildren(slot);
+        shown.delete(cell);
       }
       return;
     }
-    cell.textContent =
-      invalid?.edit.value ?? (column.id === "whenInUse" ? whenInUseChoices.find((choice) => choice.value === value.value)?.label : undefined) ?? value.value;
-    if (!cell.textContent && !value.readOnly) cell.dataset.empty = "true";
+    const text = invalid?.edit.value ?? (column.id === "whenInUse" ? whenInUseChoices.find((choice) => choice.value === value.value)?.label : undefined) ?? value.value;
+    if (shown.get(cell) !== text) {
+      cell.textContent = text;
+      shown.set(cell, text);
+    }
+    if (!text && !value.readOnly) cell.dataset.empty = "true";
     else delete cell.dataset.empty;
   }
 
@@ -400,8 +435,9 @@ export async function createMonitorGrid(options: GridOptions) {
       const tr = rows.get(row.id)!;
       if (body.children[index] !== tr) body.insertBefore(tr, body.children[index] ?? null);
       tr.style.height = `${view().rowHeights[row.id] ?? ROW_HEIGHT}px`;
-      tr.cells[0]!.textContent = String(index + 1);
-      tr.cells[0]!.setAttribute("aria-label", valueOf(row, "name"));
+      const number = tr.cells[0]!;
+      if (number.textContent !== String(index + 1)) number.textContent = String(index + 1);
+      setAttribute(number, "aria-label", valueOf(row, "name"));
       for (const column of columns) {
         const cell = cells.get(`${row.id}/${column.id}`)!;
         if (column.id === "name") cell.style.left = `${GUTTER}px`;

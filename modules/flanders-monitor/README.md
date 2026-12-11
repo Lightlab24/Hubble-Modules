@@ -25,6 +25,23 @@ other apps** looks at this Mac's connections for each monitor and shows who is c
 contacting any monitor. Monitors are saved in the workspace's `monitor-plan` module document, so they
 travel with workspace export and import.
 
+Hubble draws every general piece of the page, and the page keeps no copy of its own for an older
+Hubble; the manifest requires each feature:
+
+- **Buttons** (`module-buttons-v1`): **Add monitor** is the main action and **Check for other
+  apps** an outlined one. While it checks, the button is busy, not disabled: it keeps its look, its
+  width and the keyboard, and says **Checking**.
+- **Cell states** (`module-spreadsheet-cell-states-v1`): Status is a dot and a word, and a value
+  that was not saved is edged in the failure colour with its reason.
+- **The toast** (`module-controls-v1`, `module-page-toast-undo-v1`): **Remove monitor** takes the
+  row off at once and offers **Undo**, which puts back that monitor whatever was edited since.
+  Failures and notes from another window use the same toast.
+
+A value whose save failed stays in its cell. The bar under the list says **Not saved** with the
+reason and offers **Try again**; the cell's menu has **Try saving again** and **Discard unsaved
+value**, and ⌘Z takes the value back. If the list cannot be opened at all, the page says so and
+offers **Try again**. Tab reaches the grid on its first cell.
+
 ## In several windows
 
 The Flanders page can be open in several HubDash windows at once, and on other computers connected

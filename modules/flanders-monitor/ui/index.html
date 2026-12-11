@@ -5,23 +5,22 @@
 <div class="flanders-app" id="app">
   <header class="app-header">
     <div class="app-title"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="3.5" width="19" height="13" rx="1.5"/><path d="M12 16.5v4M8 20.5h8"/></svg><div><h1>Flanders <span class="app-version" id="app-version"></span></h1><p>FSI monitors</p></div></div>
-    <div class="header-status"><span class="status-dot"></span><span id="fleet-status">Loading workspace…</span></div>
+    <div class="header-status" data-tone="off"><span class="status-dot" aria-hidden="true"></span><span id="fleet-status">Loading workspace…</span></div>
   </header>
   <div class="toolbar" role="toolbar" aria-label="Monitor controls">
-    <button id="add-monitor" class="primary"><span aria-hidden="true">+</span> Add monitor</button>
+    <button id="add-monitor" type="button" data-hubble-button="main"><span aria-hidden="true">+</span> Add monitor</button>
     <span class="toolbar-divider"></span>
-    <button id="check-apps" title="Looks at this Mac's connections for other apps, such as LiveGrade, connected to each monitor. Contacts no monitor."><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><span id="check-label">Check for other apps</span></button>
+    <button id="check-apps" type="button" data-hubble-button="other" title="Looks at this Mac's connections for other apps, such as LiveGrade, connected to each monitor. Contacts no monitor."><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><span class="check-label"><span data-when="idle">Check for other apps</span><span data-when="busy">Checking</span></span></button>
     <output id="check-result" aria-live="polite"></output>
     <span class="toolbar-spacer"></span>
     <div id="text-size" aria-label="Text size"></div>
   </div>
-  <div id="error" class="notice error" role="alert" hidden></div>
   <main class="work-area">
     <div class="sheet-scroll" id="viewport"><table id="monitor-grid" role="grid" aria-label="Flanders monitors" tabindex="0"><colgroup></colgroup></table></div>
-    <div id="loading" class="loading" role="status">Connecting to workspace…</div>
-    <div id="empty" class="empty" hidden><h2>Add a monitor</h2><p>One row per FSI monitor: the name your buttons use, the IP address from the monitor's System menu, and its port.</p><button id="empty-add" class="primary">Add monitor</button></div>
+    <div id="loading" class="loading" role="status"><p id="loading-text">Connecting to workspace…</p><button id="loading-retry" type="button" data-hubble-button="other" hidden>Try again</button></div>
+    <div id="empty" class="empty" hidden><h2>No monitors yet</h2><p>One row per FSI monitor: the name your buttons use, the IP address from the monitor's System menu, and its port.</p><button id="empty-add" type="button" data-hubble-button="main">Add the first monitor</button></div>
   </main>
-  <footer class="app-footer"><output id="save-status" aria-live="polite">Loading…</output><span>Hubble connects only while sending a key, and first checks this Mac for other apps connected to that monitor.</span></footer>
+  <footer class="app-footer"><span class="save-state"><output id="save-status" aria-live="polite">Loading…</output><button id="retry-save" type="button" data-hubble-button="quiet" hidden>Try again</button></span><span>Hubble connects only while sending a key, and first checks this Mac for other apps connected to that monitor.</span></footer>
 </div>
 <script type="module" src="./app.js"></script>
 </body></html>
