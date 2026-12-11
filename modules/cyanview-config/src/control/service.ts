@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { MODULE_PROMPT_CHANNEL, hostSupports, moduleMatrixColumnActionId, type ModuleContext, type ModuleExecutionContext, type ModuleFeedbackSubscription, type ModulePromptInput, type ModuleValues } from '@hubble/module-sdk';
-import { blankDeviceOf, controlDevice, controllerKeyText, controllerLabel, emptyPlan, keyController, keyControllers, MASTER_RCP, masterDevice, notHereLabel, object, selectsCamera, type Plan, type RecordValue } from '../model.js';
+import { blankDeviceOf, boxLabel, controlDevice, controllerKeyText, controllerName, emptyPlan, keyController, keyControllers, MASTER_RCP, masterDevice, notHereLabel, object, selectsCamera, validIp, type Plan, type RecordValue } from '../model.js';
 import type { PlanRepository } from '../repository.js';
 import { commands, commandGroup, cameraCommands, localCommands, feedbackCommands, ndCommands, baseGainCommands, PROC_USE_POST, PROC_CAMERA_FIRST, groupCommands, namedGroupCommands, litGroupCommands, panelCommands, GROUP_NAME_MAX, type Command, type CyanViewRcpConnectionDefinition } from './config.js';
 import { ControlSelection, everyControllerMutations, numberedCameras, type SelectionMutation } from './selection.js';
@@ -12,6 +12,8 @@ import { recordingCheckpoint } from './recording-checkpoint.js';
 import { actionResult, type RecordingTargetResult } from './recording-result.js';
 
 /** What a key that follows the Master RCP reads: the name alone, since the serial is the master's business. */
+/** The heading over the boxes in the Cyanview Controller list: a key set to one stays on that box, whatever name it has. */
+const boxGroup = 'Always this box';
 const masterLabel = (device?: RecordValue, waiting?: { name: string }) => 'Master RCP · ' + (device ? String(device.name || device.serial) : waiting ? waiting.name + ' (not here yet)' : 'not set');
 export type FeedbackWait = { baseMs: number; perCameraMs: number; maxMs: number };
 export type ControlOptions = {
@@ -492,13 +494,18 @@ export class CameraControl {
       // named, so keys can be set up ahead of the equipment.
       const master = masterDevice(plan);
       const panelOnly = panelCommands.includes(String(draft.actionType)) || provider === 'control-rcps';
-      // Each controller is saved by its label on Devices, such as RCP 5, so a key goes to whichever box has that label when
-      // it is pressed (0.6.14). The list still shows the box that has it now.
-      choices = [{ id: MASTER_RCP, label: masterLabel(master, blankDeviceOf(plan, plan.master?.id)) }, ...plan.devices.filter(device => controlDevice(device) && (!panelOnly || selectsCamera(device))).map(device => ({
-        id: controllerKeyText(plan, device), label: controllerLabel(device),
-      })),
+      const controllers = plan.devices.filter(device => controlDevice(device) && (!panelOnly || selectsCamera(device)));
+      // Each controller is listed by its label on Devices and nothing else, such as RCP 5, and that label is what is saved,
+      // so a key goes to whichever box has it when it is pressed (0.6.14). The cell reads the same (0.8.2).
+      choices = [{ id: MASTER_RCP, label: masterLabel(master, blankDeviceOf(plan, plan.master?.id)) }, ...controllers.flatMap(device => {
+        const text = controllerKeyText(plan, device);
+        return text === device.id ? [] : [{ id: text, label: text }];
+      }),
       // Devices that aren't here yet, so keys can be set up ahead of them. A key keeps working when the real one arrives.
-      ...(plan.blankDevices ?? []).filter(blank => !panelOnly || selectsCamera(blank)).map(blank => ({ id: controllerKeyText(plan, blank), label: notHereLabel(blank) }))];
+      ...(plan.blankDevices ?? []).filter(blank => !panelOnly || selectsCamera(blank)).map(blank => ({ id: controllerKeyText(plan, blank), label: notHereLabel(blank) })),
+      // Then every box by its serial, with the name it has now in brackets, for a key that must stay on that box whatever
+      // it is called (0.8.2).
+      ...controllers.map(device => ({ id: String(device.id), label: boxLabel(device), group: boxGroup }))];
     } else if (provider === 'control-cameras' && !namedGroupCommands.includes(String(draft.actionType))) {
       const id = keyController(plan, draft['module.controllerId'] ?? draft.controllerId);
       const local = localCommands.includes(String(draft.actionType)), everywhere = !id && local;
@@ -851,7 +858,7 @@ export class CameraControl {
     const device = this.plan.devices.find(row => row.id === controllerId && controlDevice(row));
     if (device) return device;
     const text = typeof asked === 'string' ? asked.trim() : '';
-    if (keyControllers(this.plan, asked).length > 1) throw new Error(`More than one Cyanview controller is called ${text}. Rename one on Cyanview’s Devices page, or pick one in the Cyanview Controller cell`);
+    if (keyControllers(this.plan, asked).length > 1) throw new Error(validIp(text) ? `More than one Cyanview controller has the address ${text}. Pick one in the Cyanview Controller cell` : `More than one Cyanview controller is called ${text}. Rename one on Cyanview’s Devices page, or pick one in the Cyanview Controller cell`);
     throw new Error('Choose a named Cyanview controller' + (text ? `: there is no ${text} in this project` : ''));
   }
   private accept<T>(controllerId: string, operation: () => Promise<T>): Promise<T> {
@@ -944,7 +951,7 @@ export class CameraControl {
       const cells: RecordValue = {};
       const waiting = blankDeviceOf(this.plan, followsMaster ? this.plan.master?.id : this.named(values['module.controllerId']));
       if (followsMaster) cells['module.controllerId'] = { label: masterLabel(device, waiting), color: null };
-      else if (device) cells['module.controllerId'] = { label: controllerLabel(device), color: null };
+      else if (device) cells['module.controllerId'] = { label: controllerName(device), color: null };
       else if (waiting) cells['module.controllerId'] = { label: notHereLabel(waiting), color: null };
       if (resolved) cells['module.cameraNumber'] = { label: `${matches[0]!.number} · ${matches[0]!.name || 'Camera'}`, color: null };
       if (groupRow && namedGroupCommands.includes(command)) {
@@ -1084,7 +1091,7 @@ export class CameraControl {
         const clip = (text: string) => (text.length > 28 ? text.slice(0, 27) + '…' : text);
         const number = Number(values['module.cameraNumber']);
         if (device && session?.snapshot().phase === 'unavailable') {
-          const name = clip(controllerLabel(device));
+          const name = clip(controllerName(device));
           mark('module.controllerId', name + ' is offline'); mark('module.cameraNumber', name + ' is offline');
           lane?.controllers.set(device.id, name);
         } else if (connection === 'camera-offline' || connection === 'rio-offline') {
