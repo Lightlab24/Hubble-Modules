@@ -15,11 +15,15 @@
   }
   /** Hubble's tip on a control: what it does, or why it is off. '' takes it away. */
   function setTip(element, words) { setAttr(element, 'data-hubble-tip', words || null); }
-  /** A tab one part of the page adds to Hubble's row of tabs. */
+  /**
+   * A tab one part of the page adds to Hubble's row of tabs. Where the row has no room for every tab, and on a page
+   * 480px wide or less, it leaves the row (data-hubble-tab-fold, the kit's narrow rule) and More in the header lists it
+   * (ui-tab-fold.js), so Devices, Camera Configuration and REMI Matrix stay whole on one line down to 420px.
+   */
   function pageTab(name, label, panelId) {
     const tab = document.createElement('button');
     Object.assign(tab, { type: 'button', id: 'hc-tab-' + name, textContent: label });
-    for (const [attribute, value] of [['role', 'tab'], ['aria-controls', panelId], ['aria-selected', 'false'], ['data-tab', name], ['data-label', label], ['data-hubble-key', 'tab-' + name]]) tab.setAttribute(attribute, value);
+    for (const [attribute, value] of [['role', 'tab'], ['aria-controls', panelId], ['aria-selected', 'false'], ['data-tab', name], ['data-label', label], ['data-hubble-key', 'tab-' + name], ['data-hubble-tab-fold', '']]) tab.setAttribute(attribute, value);
     return tab;
   }
   /** A tab's count, drawn by Hubble after its words, and read out with them. */

@@ -12,6 +12,7 @@ import type {
   ModuleLogicalContext,
 } from "@hubble/module-sdk";
 import { RouterGroupController } from "../src/group-controller.js";
+import { editRouterGroups } from "../src/group-page.js";
 import {
   normalizeRouterGroups,
   RouterGroupDocumentSchema,
@@ -724,4 +725,107 @@ it("rereads authoritative settings before routing while a configuration watch is
     automaticTake: false,
     stagedSource: 2,
   });
+});
+
+it("routes each group's Select SRC by that group's own Automatic Take, and a group saved without one by its context's", async () => {
+  const f = await fixture();
+  const contextId = f.action().moduleConnectionId;
+  const signal = new AbortController().signal;
+  const stage = randomUUID();
+  const truck = randomUUID();
+  // Two groups saved as before this change: no value of their own, so the context's (off).
+  await editRouterGroups(
+    f.controller,
+    { operation: "add", contextId, id: stage, name: "Stage" },
+    signal,
+  );
+  const page = await editRouterGroups(
+    f.controller,
+    { operation: "add", contextId, id: truck, name: "Truck" },
+    signal,
+  );
+  expect(page.groups.map((group) => group.automaticTake)).toEqual([
+    false,
+    false,
+  ]);
+  // Stage alone routes at once.
+  const turned = await editRouterGroups(
+    f.controller,
+    { operation: "group-automatic-take", contextId, id: stage, enabled: true },
+    signal,
+  );
+  expect(turned).toMatchObject({
+    automaticTake: false,
+    groups: [
+      { id: stage, automaticTake: true },
+      { id: truck, automaticTake: false },
+    ],
+  });
+
+  await expect(
+    f.controller.dispatch("selectDestination", {
+      ...f.action(0, stage),
+      destination: 9,
+    }),
+  ).rejects.toThrow("selected source is not configured");
+  await f.controller.dispatch("selectSource", {
+    ...f.action(0, stage),
+    source: 2,
+    levels: [1],
+  });
+  expect(f.manager.submitDirectRouteTracked).toHaveBeenCalledTimes(1);
+
+  await f.controller.dispatch("selectDestination", {
+    ...f.action(0, truck),
+    destination: 10,
+  });
+  await f.controller.dispatch("selectSource", {
+    ...f.action(0, truck),
+    source: 3,
+    levels: [1],
+  });
+  expect(f.manager.submitDirectRouteTracked).toHaveBeenCalledTimes(1);
+  await f.controller.dispatch("take", { ...f.action(0, truck), levels: [1] });
+  expect(f.manager.submitDirectRouteTracked).toHaveBeenCalledTimes(2);
+  expect(f.manager.submitDirectRouteTracked).toHaveBeenLastCalledWith(
+    expect.objectContaining({ source: 3, destination: 10 }),
+  );
+
+  // The saved document holds Stage's own value; Truck still has none and follows its context.
+  const saved = RouterGroupDocumentSchema.parse(f.document.value).contexts.find(
+    (context) => context.reference.contextId === contextId,
+  )!;
+  expect(saved.groups).toEqual([
+    { id: stage, name: "Stage", automaticTake: true },
+    { id: truck, name: "Truck" },
+  ]);
+
+  // The last group goes: the keys keep its Automatic Take.
+  await editRouterGroups(
+    f.controller,
+    { operation: "delete", contextId, id: truck },
+    signal,
+  );
+  const last = await editRouterGroups(
+    f.controller,
+    { operation: "delete", contextId, id: stage },
+    signal,
+  );
+  expect(last).toMatchObject({ automaticTake: true, groups: [] });
+  // Undo puts it back with its own value.
+  const back = await editRouterGroups(
+    f.controller,
+    {
+      operation: "add",
+      contextId,
+      id: stage,
+      name: "Stage",
+      index: 0,
+      automaticTake: false,
+    },
+    signal,
+  );
+  expect(back.groups).toEqual([
+    { id: stage, name: "Stage", automaticTake: false },
+  ]);
 });

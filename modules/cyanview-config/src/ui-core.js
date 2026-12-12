@@ -409,6 +409,7 @@ prepareSpreadsheetRuntime();
 /*#include ui-panel-presets.js*/
 /*#include ui-support-capture.js*/
 /*#include ui-part-window.js*/
+/*#include ui-tab-fold.js*/
 /*#include ui-guide-layout.js*/
   initializeDeviceWorkflow();initializeFirmwareTab();syncFilter();renderLans();renderCameras();setTab('devices',false);restore(window.openai?.widgetState);
   if(moduleBridge)void initializeBackend();else root.hidden=false;

@@ -48,7 +48,9 @@ Labels and wording are in [names and wording](naming.md).
 
 ## View tabs
 
-30 px tall. Only when the page has more than one view.
+A 36 px row under the header, only when the page has more than one view. Hubble draws the tabs
+as one pill group, the same control as `mountSegmented` and the app's own: a 26 px track that
+starts 10 px in, in line with the toolbar under it, with the open view's pill lit.
 
 ```html
 <nav data-hubble-tabs role="tablist" aria-label="Device list views">
@@ -80,15 +82,129 @@ Labels and wording are in [names and wording](naming.md).
 
 - Each tab is a `button` with `role="tab"`, directly inside the marked row.
 - The page says which view is open: `aria-selected="true"` on that tab, `tabindex="-1"` on the
-  others, and `hidden` on the panels that are not open. Hubble draws the open tab with strong
-  words and an underline.
+  others, and `hidden` on the panels that are not open. Hubble lights the open tab's pill.
 - `data-hubble-count` draws a quieter number after the words. Give that tab an `aria-label`
   that reads the words and the number, such as "Presets, 12". The validator asks for it.
-- A view that cannot be opened now takes `aria-disabled="true"` and says why in a tip. Do not
-  remove the tab: a tab that comes and goes moves the others.
+- A view that cannot be opened now takes `aria-disabled="true"` and says why in a tip. Hubble
+  dims it in place. Do not remove the tab: a tab that comes and goes moves the others.
 - Left, Right, Home and End move between tabs, and the row is one Tab stop. Hubble does that
   once the page has called `attachPage`; write no key handler for it.
 - Give each tab a `data-hubble-key`, so focus stays on it when the page draws the row again.
+
+### One choice about the whole page, beside the tabs
+
+When one choice applies to the whole page, such as how a router shows its views (Destinations
+or Matrix), put it in the tabs' row, right after the tabs, as a second pill group. It has no
+label of its own: its `aria-label` says what it chooses. Put the tabs and the choice in a row
+marked `data-hubble-tabs-row`; the tablist keeps `data-hubble-tabs` and its tabs as above.
+
+```html
+<div data-hubble-tabs-row>
+  <nav data-hubble-tabs role="tablist" aria-label="Router views">
+    <button
+      role="tab"
+      type="button"
+      aria-selected="true"
+      data-hubble-key="tab-routes"
+    >
+      Routes
+    </button>
+    <button
+      role="tab"
+      type="button"
+      aria-selected="false"
+      tabindex="-1"
+      data-hubble-key="tab-names"
+    >
+      Names
+    </button>
+  </nav>
+  <div data-hubble-tabs-choice role="radiogroup" aria-label="Show as">
+    <button
+      type="button"
+      role="radio"
+      aria-checked="true"
+      data-hubble-key="show-destinations"
+    >
+      Destinations
+    </button>
+    <button
+      type="button"
+      role="radio"
+      aria-checked="false"
+      tabindex="-1"
+      data-hubble-key="show-matrix"
+    >
+      Matrix
+    </button>
+  </div>
+</div>
+```
+
+- One choice per row, two to five options. Hubble draws it 16 px after the tabs (8 px on a
+  page 760 px wide or less), as the tabs are drawn. It is not a label and a control: no words
+  before it, and no `mountSegmented`.
+- The page says which option is chosen with `aria-checked`. The choice is its own Tab stop,
+  after the tabs'. Left, Right, Home and End move and choose, as in the tabs: your `click`
+  handler runs.
+- Where the choice does not apply to the open view, keep it in place: set
+  `aria-disabled="true"` on each of its buttons (not `disabled`) and say why in
+  `data-hubble-tip` on the group ("Show as applies to Routes and Salvos"). Hubble dims it and
+  nothing moves. Tab still reaches it, Hubble's hint gives the reason under the pointer and on
+  keyboard focus, and Hubble tells each button the reason for a screen reader
+  (`aria-description`). The arrows move along it and choose nothing; a press must choose
+  nothing too, so your `click` handler returns on a button with `aria-disabled="true"`. With
+  `disabled` it still dims, but Tab passes it and the reason is never heard.
+- The validator asks for its `aria-label` (`kit-tabs-choice-name`) and its
+  `role="radiogroup"` (`kit-tabs-choice-role`).
+
+### A narrow page
+
+The row stays on one line at every width, down to a page 420 px wide. Mark the views that can
+leave the row with `data-hubble-tab-fold`. Hubble takes them out of the row while it has no
+room for every tab, at any width, and always on a page 480 px wide or less
+(`TABS_FOLD_QUERY`), and writes `data-hubble-tabs-folded` on the element the page attached
+meanwhile. Read that attribute, not the width: list each such view in the header's More menu
+(`mountMenu`) while it is there, and open it with the tab's own click:
+
+```ts
+import { mountMenu } from "@hubble/module-sdk/page-kit";
+
+// The element the page passed to attachPage.
+const folded = () => pageRoot.hasAttribute("data-hubble-tabs-folded");
+mountMenu({
+  anchor: moreButton,
+  align: "end",
+  items: () => [
+    ...(folded()
+      ? [
+          {
+            id: "settings",
+            label: "Settings",
+            group: "views",
+            note: open === "settings" ? "Open" : undefined,
+            onSelect: () => settingsTab.click(),
+          },
+        ]
+      : []),
+    ...commands,
+  ],
+});
+```
+
+- Mark as few as make the row fit at 420 px, and on a page with many views every view that can
+  live in More. The marked tabs fold together. With a router's words both groups need 429 px,
+  and 362 px with Settings folded, so a router marks Settings. Cyanview marks the views its parts
+  add: its seven views fold to three below about 715 px, and below about 795 px with Projects.
+- A More that shows only while views are folded watches the attribute (a `MutationObserver` on
+  the attached element, `attributeFilter: ["data-hubble-tabs-folded"]`).
+- The room is the row's own width: keep the row as wide as its place (a block, not
+  `width: max-content`), or it never runs out of room.
+- A folded view that is open stays open: no pill in the row is lit, and More says it is open.
+  The arrow keys and Tab pass a folded tab. A tab with the keyboard on it that folds hands the
+  keyboard to the first tab left in the row.
+- Folding needs `attachPage`. Nothing else in the row changes, and the row is 36 px at every
+  width.
 
 ## Strips: toolbar, actions, footer
 
@@ -364,8 +480,9 @@ skipped rows, a firmware that is too old. A result of a press is a toast.
 ## What not to write
 
 - CSS for the look of anything above, or a class that restyles it.
-- A `div` for a status dot, a tag's dot or a tab's underline. Hubble draws them.
-- `transition`, `animation` or `@keyframes` for a dot, a spinner or a tab.
+- A `div` for a status dot, a tag's dot or a tab row's pill track. Hubble draws them.
+- `transition`, `animation` or `@keyframes` for a dot, a spinner, a tab or the choice beside
+  the tabs.
 - A second `h1`, a status with no words, a spinner with no words, a tag that is a button.
 - A key handler for arrows in tabs or a toolbar, or a live region for status changes.
 - An error line that pushes a strip taller. Use a toast, a notice or the failed state.

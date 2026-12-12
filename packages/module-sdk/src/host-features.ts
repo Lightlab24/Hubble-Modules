@@ -494,6 +494,13 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "restart: 'keep-open' keeps a page open while its module restarts, with onRestart.",
   ),
   feature(
+    "module-frontend-connection-settings-v1",
+    "2.4.0-beta.14",
+    "pages",
+    "custom-pages.md",
+    "A custom page reads the settings it saves with readSettings, keeps them in Module Connections too with settingsInConnections, and opens Module Connections with openConnections.",
+  ),
+  feature(
     "module-frontend-locked-v1",
     "2.4.0-beta.14",
     "pages",

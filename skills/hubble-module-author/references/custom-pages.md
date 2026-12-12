@@ -126,6 +126,47 @@ Use this only for settings that already belong to the module. A value an operato
 while a device runs belongs in a page command or a module document, which do not restart
 the module.
 
+### A second way in: read the settings, and keep them in Module Connections
+
+By default Module Connections leaves the settings a page saves to that page and names the
+page instead. A page that is a second way to set them, such as a device page with a
+settings tab, keeps them in Module Connections with `settingsInConnections: true`, reads
+their saved values with `readSettings`, and requires `module-frontend-connection-settings-v1`
+(Hubble 2.4.0-beta.14):
+
+```ts
+{
+  type: 'custom', id: 'app', label: 'Router', entry: 'ui/index.html', commands: [],
+  settings: ['host', 'port'],
+  settingsInConnections: true,
+}
+```
+
+```ts
+const saved = await page.readSettings(); // { host: "10.0.40.22", port: 5254 }
+await page.saveSettings({ host: "10.0.40.23" });
+```
+
+- `readSettings` gives the settings the section lists, as Module Connections shows them:
+  what was last saved there or by the page, defaults filled in, even while the module is
+  still restarting to take a save. Read again after `onRestart` or a reload, since Module
+  Connections may have saved meanwhile.
+- `readSettings` fails for one of three reasons, each with its own message:
+  - `MODULE_SETTINGS_NOT_READ_MESSAGE`: Hubble has not read the connection's saved settings
+    yet, for example just after HubDash opens or reconnects. It passes. Show the boxes as
+    loading, keep anything the operator typed, offer no save yet, and read again after a
+    moment or after `onRestart`. It does not mean the page is in a window of its own: a page
+    reads its settings in any window.
+  - "Module settings cannot be read here": the screen the page is on offers no settings at
+    all. Show what the backend runs with, read-only, and say where they are set.
+  - "This page did not declare settings": the section lists none; a mistake in the manifest.
+- A secret never reaches a page, so a page cannot list it. Where the page names a setting
+  it cannot set, such as a password, offer `openConnections()` from a click or key press;
+  Hubble shows Module Connections, and refuses the call by itself or where Module
+  Connections cannot be shown, such as a window of its own.
+- Check each value as the setting's declaration says before saving, and say beside the
+  field what is wrong: Hubble refuses an invalid save as a whole, with one message.
+
 ## Stay open while the module restarts
 
 Hubble ties an open page to one run of its module. When the module restarts, Hubble closes

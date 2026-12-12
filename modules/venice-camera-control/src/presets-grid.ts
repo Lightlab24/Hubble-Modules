@@ -504,7 +504,8 @@ export async function createPresetGrid(options:PresetGridOptions){
   render();
   return {
     refresh:render,refreshSoon:renderSoon,
-    select:(address:SpreadsheetAddress)=>controls.select(address),
+    /** `focus: false` chooses the cell without taking the keyboard from where it is. */
+    select:(address:SpreadsheetAddress,options?:{focus?:boolean})=>controls.select(address,undefined,options),
     get active(){return active;},
     /** The sheet's sizes at its text size, for the toolbar's Hubble size when the presets have none. */
     metrics:()=>controls.metrics(),

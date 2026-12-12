@@ -43,6 +43,12 @@ export interface MultiLevelRouterManagedClient {
     readonly levels?: readonly number[]
   }): Promise<void>
   recallSalvo?(salvo: number, signal?: AbortSignal): Promise<void>
+  /** Store crosspoints as the router's own salvo `salvo`, where its protocol documents how. */
+  storeSalvo?(
+    salvo: number,
+    crosspoints: readonly { readonly destination: number; readonly level: number; readonly source: number }[],
+    signal?: AbortSignal,
+  ): Promise<void>
   setDestinationLock?(destination: number, locked: boolean, signal?: AbortSignal): Promise<void>
   destinationLocks?(): ReadonlyMap<number, number>
   snapshot(): UltrixOgpSnapshot

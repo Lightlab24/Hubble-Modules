@@ -113,8 +113,8 @@ fallback, as [Hubble's look](theme.md) explains.
 
 - **Page.** `--hubble-sheet` behind everything, `--hubble-text` at `--hubble-text-size`
   in `--hubble-font`. `html` and `body` are 100% high with no scrolling of their own.
-- **Header, tabs, toolbar and footer** are Hubble's, at the Button Matrix's own heights: 48 px,
-  30 px, 48 px and 28 px. Write none of them. A toolbar too narrow for its groups wraps a whole
+- **Header, tabs, toolbar and footer** are Hubble's: 48 px, 36 px, 48 px and 28 px, the Button
+  Matrix's own bars and a row of pill tabs. Write none of them. A toolbar too narrow for its groups wraps a whole
   group onto the next line, and the group after the spacer stays on the right. To place
   something beside a strip, read `--hubble-strip-header-height`,
   `--hubble-strip-toolbar-height`, `--hubble-strip-footer-height` and `--hubble-tabs-height`.
@@ -129,20 +129,21 @@ fallback, as [Hubble's look](theme.md) explains.
 
 Mount these. Do not draw your own.
 
-| For                                         | Use                                            |
-| ------------------------------------------- | ---------------------------------------------- |
-| On and off                                  | `mountSwitch`, `layout: "inline"` in a toolbar |
-| One of a few choices, including view tabs   | `mountSegmented`                               |
-| A number with − and +                       | `mountStepper`                                 |
-| A level a person drags                      | `mountSlider`                                  |
-| One of many choices                         | a `<select>`, which opens Hubble's list        |
-| A choice with groups and search             | `mountChoicePicker`                            |
-| A colour                                    | `mountColorPicker`                             |
-| An error, or a result worth a line          | `showToast`                                    |
-| "Are you sure?" before something is removed | `confirm`                                      |
-| A number the operator types on a key press  | a [dialog](prompts-and-alerts.md)              |
-| The sheet's cells, selection, copy and fill | `mountSpreadsheetControls`                     |
-| Columns, text size, search, sheet tabs      | the matching `mountSpreadsheet…` call          |
+| For                                         | Use                                                              |
+| ------------------------------------------- | ---------------------------------------------------------------- |
+| On and off                                  | `mountSwitch`, `layout: "inline"` in a toolbar                   |
+| One of a few choices                        | `mountSegmented`                                                 |
+| Views, and one choice about the whole page  | `data-hubble-tabs` ([page strips](page-kit-strips.md#view-tabs)) |
+| A number with − and +                       | `mountStepper`                                                   |
+| A level a person drags                      | `mountSlider`                                                    |
+| One of many choices                         | a `<select>`, which opens Hubble's list                          |
+| A choice with groups and search             | `mountChoicePicker`                                              |
+| A colour                                    | `mountColorPicker`                                               |
+| An error, or a result worth a line          | `showToast`                                                      |
+| "Are you sure?" before something is removed | `confirm`                                                        |
+| A number the operator types on a key press  | a [dialog](prompts-and-alerts.md)                                |
+| The sheet's cells, selection, copy and fill | `mountSpreadsheetControls`                                       |
+| Columns, text size, search, sheet tabs      | the matching `mountSpreadsheet…` call                            |
 
 [Controls](controls.md), [sliders](sliders.md) and
 [spreadsheet controls](spreadsheet-controls.md) describe each one. `validate` warns when

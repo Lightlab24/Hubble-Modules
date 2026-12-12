@@ -132,9 +132,18 @@ export class RouterActionExecutor implements TypedActionExecutor<RouterActionDef
             signal: context.signal,
           })
           break
-        case 'ross-ultrix-ogp.recall-salvo': {
+        case 'ross-ultrix-ogp.recall-salvo':
+        case 'evertz-quartz.recall-hubble-salvo':
+        case 'aja-kumo.recall-hubble-salvo':
+        case 'blackmagic-videohub.recall-hubble-salvo': {
+          // A Hubble salvo, on every router: sent as routes, at once or on the group's Take.
+          const [unconfigured, rejected] = kumo
+            ? (['aja_kumo_unconfigured', 'aja_kumo_rejected'] as const)
+            : singleLevel
+              ? (['blackmagic_unconfigured', 'blackmagic_rejected'] as const)
+              : (['ross_unconfigured', 'ross_rejected'] as const)
           if (this.#groups.selectSalvo === undefined)
-            return failure('ross_unconfigured', 'This router has no salvos')
+            return failure(unconfigured, 'This router has no salvos')
           try {
             await this.#groups.selectSalvo({
               workspaceId: this.#workspaceId,
@@ -145,11 +154,15 @@ export class RouterActionExecutor implements TypedActionExecutor<RouterActionDef
               signal: context.signal,
             })
           } catch (error) {
-            const mapped = mapRossError(error)
+            const mapped = kumo
+              ? mapKumoError(error)
+              : singleLevel
+                ? mapBlackmagicError(error)
+                : mapRossError(error)
             // A salvo's own words say which salvo and why; keep them.
-            return mapped.outcome === 'failure' && mapped.errorCode === 'ross_unconfigured'
+            return mapped.outcome === 'failure' && mapped.errorCode === unconfigured
               ? mapped
-              : failure('ross_rejected', error instanceof Error ? error.message : String(error))
+              : failure(rejected, error instanceof Error ? error.message : String(error))
           }
           break
         }
@@ -268,6 +281,8 @@ function singleLevelActionExceedsEffectiveDimensions(
     case 'blackmagic-videohub.toggle-group-enabled':
     case 'aja-kumo.refresh-names':
     case 'aja-kumo.recall-salvo':
+    case 'aja-kumo.recall-hubble-salvo':
+    case 'blackmagic-videohub.recall-hubble-salvo':
     case 'blackmagic-videohub.refresh-names':
       return false
   }

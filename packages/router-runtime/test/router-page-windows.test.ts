@@ -179,7 +179,7 @@ async function startRouter(
     "routing-groups": { contexts: [] },
     // What an earlier version saved: its own Router zoom, at 125%. This version leaves it alone.
     "router-view": { zoom: 125 },
-    // Ross keeps salvos; Hubble seeds the declared document for every router.
+    // Hubble seeds the declared salvos document for every router.
     "router-salvos": { salvos: [] },
   });
   const services = {
@@ -410,7 +410,7 @@ it("declares the Router page and its Button Matrix settings for several windows"
   ).toContain("module-page-windows-v1");
 });
 
-it("a window the sidebar opens for Patch, Spreadsheet or Salvos shows that part, and any other view is gone", () => {
+it("a window the sidebar opens for Matrix, Destinations or Salvos shows that part, and any other view is gone", () => {
   expect(routerPagePart(null)).toBeNull();
   expect(routerPagePart("patch")).toBe("patch");
   // Saved windows keep the Spreadsheet's older name.
@@ -419,16 +419,18 @@ it("a window the sidebar opens for Patch, Spreadsheet or Salvos shows that part,
   // A view a later version named, restored by HubDash after a downgrade.
   expect(routerPagePart("levels")).toBe("gone");
   expect(ROUTER_PAGE_PARTS.map((part) => [part.view, part.title])).toEqual([
-    ["patch", "Patch"],
-    ["routes", "Spreadsheet"],
+    ["patch", "Matrix"],
+    ["routes", "Destinations"],
     ["salvos", "Salvos"],
     ["names", "Names"],
   ]);
   expect(routerPagePart("names")).toBe("names");
-  // Only Ross keeps salvos and lets a controller rename.
+  // Every router keeps Hubble salvos and has Names.
   expect(routerPageParts(false).map((part) => part.view)).toEqual([
     "patch",
     "routes",
+    "salvos",
+    "names",
   ]);
 });
 
@@ -549,6 +551,86 @@ it("page preferences saved from two windows at once are all kept", async () => {
     keyTextNumbers: false,
     view: "routes",
     tab: "names",
+    destinations: { sourcesFolded: false, keptLevels: [] },
+    matrix: {
+      routes: { levelsOpen: null, tickedLevels: null },
+      salvos: { levelsOpen: null, tickedLevels: null },
+    },
+  });
+});
+
+it("saves the Matrix's Levels panels, Routes' and Salvos' apart, keeping the rest", async () => {
+  const router = await startRouter();
+  const first = await openPage(router);
+  const second = await openPage(router);
+  // An older file has no matrix: the page opens as it did.
+  expect(await first.bridge.call("settings")).toMatchObject({
+    matrix: {
+      routes: { levelsOpen: null, tickedLevels: null },
+      salvos: { levelsOpen: null, tickedLevels: null },
+    },
+  });
+  const matrix = {
+    routes: { levelsOpen: false, tickedLevels: [3, 1] },
+    salvos: { levelsOpen: true, tickedLevels: null },
+  };
+  await Promise.all([
+    first.bridge.call("set-matrix-layout", matrix),
+    second.bridge.call("set-destinations-layout", {
+      sourcesFolded: true,
+      keptLevels: [2],
+    }),
+  ]);
+  expect(router.store.value("router-view")).toMatchObject({
+    matrix: {
+      routes: { levelsOpen: false, tickedLevels: [1, 3] },
+      salvos: { levelsOpen: true, tickedLevels: null },
+    },
+    destinations: { sourcesFolded: true, keptLevels: [2] },
+  });
+  const reopened = await openPage(router);
+  expect(await reopened.bridge.call("settings")).toMatchObject({
+    matrix: {
+      routes: { levelsOpen: false, tickedLevels: [1, 3] },
+      salvos: { levelsOpen: true, tickedLevels: null },
+    },
+  });
+  await expect(
+    first.bridge.call("set-matrix-layout", { routes: matrix.routes }),
+  ).rejects.toThrow();
+  expect(router.store.value("router-view")).toMatchObject({
+    matrix: { routes: { tickedLevels: [1, 3] } },
+  });
+});
+
+it("saves the Destinations view's fold and kept levels and opens on the Settings tab, keeping the rest", async () => {
+  const router = await startRouter();
+  const first = await openPage(router);
+  const second = await openPage(router);
+  await Promise.all([
+    first.bridge.call("set-destinations-layout", {
+      sourcesFolded: true,
+      keptLevels: [3, 1],
+    }),
+    second.bridge.call("set-tab", "settings"),
+    second.bridge.call("set-view", "routes"),
+  ]);
+  expect(router.store.value("router-view")).toMatchObject({
+    destinations: { sourcesFolded: true, keptLevels: [1, 3] },
+    tab: "settings",
+    view: "routes",
+  });
+  const reopened = await openPage(router);
+  expect(await reopened.bridge.call("settings")).toMatchObject({
+    tab: "settings",
+    view: "routes",
+    destinations: { sourcesFolded: true, keptLevels: [1, 3] },
+  });
+  await expect(
+    first.bridge.call("set-destinations-layout", { sourcesFolded: "yes" }),
+  ).rejects.toThrow();
+  expect(router.store.value("router-view")).toMatchObject({
+    destinations: { sourcesFolded: true, keptLevels: [1, 3] },
   });
 });
 

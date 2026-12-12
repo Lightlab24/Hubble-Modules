@@ -54,12 +54,26 @@ import {
 } from "./requests.js";
 import type { RouterConnectionDefinition } from "./types.js";
 import { SalvoStore } from "./salvo-store.js";
+import {
+  DestinationsLayoutInputSchema,
+  readDestinationsLayout,
+  type DestinationsLayout,
+} from "./destinations-layout.js";
+import {
+  MatrixLayoutInputSchema,
+  matrixLayoutJson,
+  readMatrixLayout,
+  type MatrixLayout,
+} from "./matrix-layout.js";
 import { recallSalvo } from "./salvo-recall.js";
-import { findSalvo, SalvoEditError, SalvoEditsSchema } from "./salvos.js";
+import { recallFromPage, routerOwnSalvos, storeOnRouter } from "./salvo-page.js";
+import { findSalvo, PageSalvoEditsSchema, SalvoEditError } from "./salvos.js";
 import {
   RouterNameChangesSchema,
   type RouterNamesService,
 } from "./router-names.js";
+import { LevelNameStore } from "./level-name-store.js";
+import { LevelNameEditError, LevelNameEditsSchema } from "./level-names.js";
 
 const address = z.int().positive().max(65536);
 const levels = z.array(z.int().positive().max(256)).max(256);
@@ -153,9 +167,9 @@ export function routerModule(
           ? new RouterPageRuntime(manager, context.scope.connectionId)
           : null;
       const documents = createModuleDocumentClient(context.services!);
-      // Ross keeps Hubble salvos; every open page and salvo key follows the saved copy.
+      // Every router keeps Hubble salvos; every open page and salvo key follows the saved copy.
       const salvoStore =
-        type === "ross-ultrix-ogp" && context.scope.kind === "connection"
+        context.scope.kind === "connection"
           ? new SalvoStore(documents, (state) => {
               pageRuntime?.notifySalvos(state.revision);
               emitFeedback();
@@ -172,7 +186,20 @@ export function routerModule(
           throw new Error(`No salvo called ${reference.trim()}`);
         await recallSalvo(manager, context.scope.connectionId, salvo, signal);
       };
-      // Names kept on the router itself (Ross). The manager makes the service with its client.
+      // Hubble's own level names for a router with levels, saved in the workspace. Every open
+      // page reads them again when they change, as it does the router's names.
+      const levelNameStore =
+        (type === "ross-ultrix-ogp" || type === "evertz-quartz") &&
+        context.scope.kind === "connection"
+          ? new LevelNameStore(documents, () => pageRuntime?.notifyNames())
+          : null;
+      const levelCount = (): number => {
+        const definition = manager.snapshots()[0]?.definition;
+        return definition !== undefined && "levels" in definition
+          ? definition.levels
+          : 1;
+      };
+      // Names kept on the router itself. The manager makes the service with its client.
       const routerNames = (): RouterNamesService | null =>
         connectionEnabled && context.scope.kind === "connection"
           ? (manager.names?.(context.scope.connectionId) ?? null)
@@ -580,6 +607,7 @@ export function routerModule(
           await legacy.start();
           await groupController.start();
           await salvoStore?.start();
+          await levelNameStore?.start();
           await readKeyText().catch(() => {
             // Unreadable preferences leave the name alone on keys.
           });
@@ -831,6 +859,8 @@ export function routerModule(
                       : view.tab,
                   salvos: salvoStore !== null,
                   names: routerNames() !== null,
+                  destinations: view.destinations,
+                  matrix: matrixLayoutJson(view.matrix),
                 });
               }
               case "names":
@@ -839,10 +869,17 @@ export function routerModule(
                 if (names === null)
                   throw new Error("This router's names can't be changed from Hubble");
                 if (input.commandId === "names")
-                  return pageRuntime.commandResult(() => names.read(execution.signal));
+                  return pageRuntime.commandResult(async () => ({
+                    ...(await names.read(execution.signal)),
+                    // The last line names the router before Rename on router.
+                    router: manager.snapshots()[0]?.definition.name ?? "",
+                  }));
                 const changes = RouterNameChangesSchema.parse(input.value);
                 await names.rename(changes, execution.signal);
                 pageRuntime.notifyNames();
+                // A KUMO or Videohub publishes each confirmed name to keys and lists itself.
+                if ("publishesRenames" in names && names.publishesRenames === true)
+                  return null;
                 // Patch, the Spreadsheet and keys read their names over OGP: refresh those
                 // too, so a rename shows everywhere without Refresh router names.
                 followRename(
@@ -851,6 +888,30 @@ export function routerModule(
                   ),
                 );
                 return null;
+              }
+              case "level-names":
+              case "edit-level-names": {
+                // A router of one level has nothing to name: its page shows no Levels sheet.
+                if (input.commandId === "level-names")
+                  return json({
+                    count: levelCount(),
+                    levels:
+                      levelNameStore === null
+                        ? []
+                        : (await levelNameStore.read(execution.signal)).value.levels,
+                  });
+                if (levelNameStore === null)
+                  throw new Error("This router has one level");
+                try {
+                  const saved = await levelNameStore.edit(
+                    LevelNameEditsSchema.parse(input.value),
+                    execution.signal,
+                  );
+                  return json({ count: levelCount(), levels: saved.value.levels });
+                } catch (error) {
+                  if (error instanceof LevelNameEditError) throw new Error(error.message);
+                  throw error;
+                }
               }
               case "refresh": {
                 // Refresh router names. The route lists refresh at once; the Names lists
@@ -869,22 +930,41 @@ export function routerModule(
               }
               case "salvos":
               case "edit-salvos":
+              case "store-salvo":
               case "recall-salvo": {
                 if (salvoStore === null)
                   throw new Error("This router has no salvos");
                 if (input.commandId === "salvos")
-                  return json(await salvoStore.read(execution.signal));
-                if (input.commandId === "recall-salvo") {
-                  const { salvoId } = z
-                    .strictObject({ salvoId: z.uuid() })
-                    .parse(input.value);
-                  await recallSavedSalvo(salvoId, execution.signal);
-                  return null;
-                }
+                  return json({
+                    ...(await salvoStore.read(execution.signal)),
+                    router: routerOwnSalvos(type, manager.snapshots()[0]),
+                  });
+                if (input.commandId === "recall-salvo")
+                  return json(
+                    await recallFromPage({
+                      manager,
+                      connectionId: context.scope.kind === "connection" ? context.scope.connectionId : "",
+                      type,
+                      store: salvoStore,
+                      value: input.value,
+                      signal: execution.signal,
+                    }),
+                  );
+                if (input.commandId === "store-salvo")
+                  return json(
+                    await storeOnRouter({
+                      manager,
+                      connectionId: context.scope.kind === "connection" ? context.scope.connectionId : "",
+                      type,
+                      store: salvoStore,
+                      value: input.value,
+                      signal: execution.signal,
+                    }),
+                  );
                 try {
                   return json(
                     await salvoStore.edit(
-                      SalvoEditsSchema.parse(input.value),
+                      PageSalvoEditsSchema.parse(input.value),
                       execution.signal,
                     ),
                   );
@@ -896,13 +976,29 @@ export function routerModule(
               }
               case "set-view":
               case "set-tab":
-              case "set-automatic-take": {
+              case "set-automatic-take":
+              case "set-destinations-layout":
+              case "set-matrix-layout": {
                 const change: Record<string, ModuleJsonValue> =
                   input.commandId === "set-view"
                     ? { view: RouterPageViewSchema.parse(input.value) }
                     : input.commandId === "set-tab"
                       ? { tab: RouterPageTabSchema.parse(input.value) }
-                      : { automaticTake: z.boolean().parse(input.value) };
+                      : input.commandId === "set-destinations-layout"
+                        ? {
+                            destinations: json(
+                              DestinationsLayoutInputSchema.parse(input.value),
+                            ),
+                          }
+                        : input.commandId === "set-matrix-layout"
+                          ? {
+                              matrix: json(
+                                matrixLayoutJson(
+                                  MatrixLayoutInputSchema.parse(input.value),
+                                ),
+                              ),
+                            }
+                          : { automaticTake: z.boolean().parse(input.value) };
                 await saveViewPreference(change);
                 return null;
               }
@@ -939,6 +1035,7 @@ export function routerModule(
           pageRuntime?.stop();
           if (nameFollow !== null) clearTimeout(nameFollow);
           await salvoStore?.stop();
+          await levelNameStore?.stop();
           await groupController.stop();
           await legacy.dispose();
         },
@@ -947,10 +1044,13 @@ export function routerModule(
   };
 }
 
-/** How routes show: "routes" is the Spreadsheet, kept under its older name in saved data. */
+/**
+ * How Routes and Salvos show. Saved data keeps the older names: "routes" (once the Spreadsheet)
+ * is Destinations and "patch" is Matrix.
+ */
 const RouterPageViewSchema = z.enum(["patch", "routes"]);
-/** What the page shows: live routes, saved salvos or the router's names (Ross). */
-const RouterPageTabSchema = z.enum(["routes", "salvos", "names"]);
+/** What the page shows: live routes, saved salvos (Ross), the router's names, or its settings. */
+const RouterPageTabSchema = z.enum(["routes", "salvos", "names", "settings"]);
 
 /**
  * Router page preferences; Automatic Take here is the page's own, not the Button Matrix's.
@@ -963,9 +1063,13 @@ const RouterPageTabSchema = z.enum(["routes", "salvos", "names"]);
 export function routerViewPreferences(value: unknown): {
   readonly automaticTake: boolean;
   readonly view: "patch" | "routes";
-  readonly tab: "routes" | "salvos" | "names";
+  readonly tab: "routes" | "salvos" | "names" | "settings";
   /** Key text from a SRC / DST cell shows the number with the name. */
   readonly keyTextNumbers: boolean;
+  /** The Destinations view's Sources lane: folded or open, and the levels kept when folded. */
+  readonly destinations: DestinationsLayout;
+  /** The Matrix's Levels panel on Routes and on Salvos: its fold and the levels ticked. */
+  readonly matrix: MatrixLayout;
 } {
   const view = z
     .object({
@@ -973,12 +1077,16 @@ export function routerViewPreferences(value: unknown): {
       view: RouterPageViewSchema.catch("patch"),
       tab: RouterPageTabSchema.catch("routes"),
       keyTextNumbers: z.boolean().catch(false),
+      destinations: z.unknown().optional(),
+      matrix: z.unknown().optional(),
     })
     .catch({
       automaticTake: false,
       view: "patch" as const,
       tab: "routes" as const,
       keyTextNumbers: false,
+      destinations: undefined,
+      matrix: undefined,
     })
     .parse(value ?? {});
   return {
@@ -986,6 +1094,8 @@ export function routerViewPreferences(value: unknown): {
     view: view.view,
     tab: view.tab,
     keyTextNumbers: view.keyTextNumbers,
+    destinations: readDestinationsLayout(view.destinations),
+    matrix: readMatrixLayout(view.matrix),
   };
 }
 

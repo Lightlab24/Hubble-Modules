@@ -6,6 +6,7 @@ import type {
 import type {
   SheetCellControlKind,
   SheetCellEditControls,
+  SheetSelectionControls,
   SheetCellMultiChoiceKind,
   SheetCellMultiChoiceOptions,
   SheetCellStates,
@@ -42,6 +43,8 @@ export type {
   SheetEditCellOptions,
   SheetEditEnd,
   SheetEditStart,
+  SheetSelection,
+  SheetSelectionControls,
   SheetTextSizeControls,
   SheetTextSizeMetrics,
   SheetToolbarOptions,
@@ -175,6 +178,12 @@ export interface SpreadsheetColumnGroup {
   readonly subLabel?: string;
   /** The header dot. `text` is required unless the tone is healthy: a dot never speaks alone. */
   readonly status?: SpreadsheetLaneStatus;
+  /**
+   * The lane's identity colour, drawn as the page kit's swatch (a 3px bar) right before the name,
+   * as a pane's or a column's heading draws one. A CSS colour of the page's own; one the browser
+   * cannot read draws no bar. It is a mark only: the lane is heard by its name.
+   */
+  readonly swatch?: string;
   /** The strip under the lane: what the page counts in it, and what needs attention. */
   readonly footer?: { readonly text?: string; readonly warning?: string };
   /**
@@ -192,6 +201,8 @@ export interface SpreadsheetLaneHeading {
   readonly label: string;
   readonly subLabel?: string;
   readonly status?: SpreadsheetLaneStatus;
+  /** The lane's identity colour before the name, as a column group's `swatch`. */
+  readonly swatch?: string;
 }
 export interface SpreadsheetLaneHeadingOptions {
   /** An empty slot in a cell that carries `data-hubble-lane-heading`. */
@@ -375,11 +386,13 @@ export interface SpreadsheetControlsOptions extends SheetControlsOptions {
 /**
  * `setTextSize` and `metrics` (SheetTextSizeControls) and `editCell`, `insertText` and
  * `editing` (SheetCellEditControls) come with module-page-kit-v1: an older Hubble, without the
- * kit, does not supply them.
+ * kit, does not supply them. `selection()` (SheetSelectionControls) is the kit's too: a page
+ * on an older Hubble checks it is a function before calling it.
  */
 export interface SpreadsheetControls
   extends SheetTextSizeControls,
-    SheetCellEditControls {
+    SheetCellEditControls,
+    SheetSelectionControls {
   refresh(): void;
   select(
     anchor: SpreadsheetAddress,

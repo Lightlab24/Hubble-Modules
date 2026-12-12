@@ -98,6 +98,13 @@ export interface RouterConnectionManagerContract {
     signal?: AbortSignal,
   ): Promise<void>
   recallSalvo?(connectionId: string, salvo: number, signal?: AbortSignal): Promise<void>
+  /** Store crosspoints as the router's own salvo `salvo` (only where its protocol documents how). */
+  storeSalvo?(
+    connectionId: string,
+    salvo: number,
+    crosspoints: readonly { readonly destination: number; readonly level: number; readonly source: number }[],
+    signal?: AbortSignal,
+  ): Promise<void>
   /** Names kept on the router that a controller may change, or null when it has none. */
   names?(connectionId: string): RouterNamesService | null
   snapshots(): readonly ManagedRouterConnectionSnapshot[]

@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { failureReason, sentence, showFailure } from "./failure-toast.js";
-import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { attachPage, mountSidePanel } from "@hubble/module-sdk/page-kit";
+import { attachPage } from "@hubble/module-sdk/page-kit";
 import { connectModuleFrontend } from "@hubble/module-sdk/frontend";
 import {
   RouterView,
@@ -17,11 +16,19 @@ import {
   ButtonMatrixSettings,
   type ButtonMatrixSettingsBridge,
 } from "./ButtonMatrixSettings.js";
+import { SettingsView, type SettingsViewBridge } from "./SettingsView.js";
 import { PreferenceSaveQueue } from "./preference-save-queue.js";
+import { openThroughRestart } from "./restart.js";
 import { prepareSheetViewports } from "./sheet-viewport.js";
 import { uuid } from "./uuid.js";
 import type { ConnectionView } from "./connection-view.js";
 import { routerPagePart } from "../page-contract.js";
+import {
+  readDestinationsLayout,
+  type DestinationsLayout,
+} from "../destinations-layout.js";
+import { matrixLayoutJson, readMatrixLayout } from "../matrix-layout.js";
+import { MatrixLayoutSaver } from "./matrix-levels-state.js";
 import "./page.css";
 
 // Every failure on these pages is shown in Hubble's own toast.
@@ -34,16 +41,19 @@ function RouterPage({
   initialAutomaticTake,
   initialTab,
   initialView,
+  initialDestinationsLayout,
   part,
   salvosAvailable,
   namesAvailable,
 }: {
   moduleVersion: string;
-  bridge: ButtonMatrixSettingsBridge;
+  /** The whole client Hubble gave the page: the Settings tab reads and saves settings with it. */
+  bridge: SettingsViewBridge;
   initial: ConnectionView;
   initialAutomaticTake: boolean;
   initialTab: RouterPageTab;
   initialView: RouterPageView;
+  initialDestinationsLayout: DestinationsLayout;
   /**
    * In a window the sidebar opened for Patch, Spreadsheet or Salvos: that part alone, and
    * nothing about it saved.
@@ -57,27 +67,26 @@ function RouterPage({
   const [connection, setConnection] = useState(initial);
   const [revision, setRevision] = useState("initial");
   const [refreshing, setRefreshing] = useState(false);
-  // The Button Matrix groups open in Hubble's side panel, over the page's right edge.
-  const pageElement = useRef<HTMLElement | null>(null);
-  const groupsOpener = useRef<HTMLButtonElement | null>(null);
-  const [groupsBody] = useState(() => {
-    const body = document.createElement("div");
-    body.className = "router-groups";
-    return body;
-  });
-  useEffect(() => {
-    const root = pageElement.current;
-    const opener = groupsOpener.current;
-    if (part !== null || root === null || opener === null) return;
-    const panel = mountSidePanel({
-      root,
-      title: "Button Matrix: Automatic Take and groups",
-      body: groupsBody,
-      opener,
-    });
-    return () => panel.dispose();
-  }, [groupsBody, part]);
   const [automaticTake, setAutomaticTake] = useState(initialAutomaticTake);
+  // The Destinations view's Sources lane: shown at once, saved in order, and put back as last
+  // saved if a save fails while no newer choice waits.
+  const [destinationsLayout, setDestinationsLayout] = useState(
+    initialDestinationsLayout,
+  );
+  const [layoutQueue] = useState(
+    () =>
+      new PreferenceSaveQueue<DestinationsLayout>(
+        initialDestinationsLayout,
+        (layout) =>
+          bridge.call("set-destinations-layout", {
+            sourcesFolded: layout.sourcesFolded,
+            keptLevels: [...layout.keptLevels],
+          }),
+        setDestinationsLayout,
+        (reason) =>
+          failed(`The Destinations columns weren't saved: ${reason}`),
+      ),
+  );
   // The saved value is read once per page load; later choices live in the queue.
   const [automaticTakeQueue] = useState(
     () =>
@@ -117,14 +126,22 @@ function RouterPage({
   const [names] = useState(() =>
     namesAvailable ? new NamesModel(bridge, failed) : null,
   );
+  // After a restart the router's names are read again once the new run reaches the router, so
+  // a router that does not answer shows the stream's offline state and no names failure.
+  const namesAfterRestart = useRef(false);
   const api = useMemo(
     () =>
       createRouterPageApi(
-        bridge,
+        openThroughRestart(bridge),
         (next, revision, salvoRevision, namesRevision) => {
           setConnection(next);
           if (revision) setRevision(revision);
           salvos?.follow(salvoRevision);
+          if (namesAfterRestart.current) {
+            if (next.status !== "connected") return;
+            namesAfterRestart.current = false;
+            if (names?.view().loaded) void names.load();
+          }
           names?.follow(namesRevision);
         },
       ),
@@ -134,31 +151,52 @@ function RouterPage({
     randomUUID: uuid,
     allowUnassigned: connection.type === "ross-ultrix-ogp",
   });
+  // The page stays open while the module restarts (after Save and reconnect, or a save in Module
+  // Connections) and reads the new run again: salvos and names here, the route stream by itself
+  // (restart.ts), or from here if it had given up before the restart.
+  const { reconnect, status } = router;
+  const streamFailed = useRef(false);
+  streamFailed.current = status === "failed";
+  useEffect(
+    () =>
+      bridge.onRestart?.(() => {
+        if (streamFailed.current) reconnect();
+        void salvos?.load();
+        void names?.levels.load();
+        namesAfterRestart.current = true;
+      }),
+    [bridge, names, reconnect, salvos],
+  );
   return (
-    <main className="router-page" ref={pageElement}>
-      {part === null
-        ? createPortal(
-            <ButtonMatrixSettings
-              bridge={bridge}
-              revision={revision}
-              failed={failed}
-            />,
-            groupsBody,
-          )
-        : null}
+    <main className="router-page">
       <RouterView
-        headerActions={
-          part === null ? (
-            <button
-              type="button"
-              ref={groupsOpener}
-              data-hubble-button="quiet"
-              data-hubble-key="button-matrix-groups"
-            >
-              Button Matrix groups
-            </button>
-          ) : null
+        // The Settings tab: the connection (staged behind Save and reconnect) on one side, and
+        // what saves at once (this page's Automatic Take, the keys, Button Matrix groups) on the
+        // other. After Save and reconnect the page stays open on Settings while Hubble restarts
+        // the module, and reads the new run again (above).
+        settings={
+          part === null
+            ? (openTab: (tab: RouterPageTab) => void) => (
+                <SettingsView
+                  bridge={bridge}
+                  connection={connection}
+                  automaticTake={automaticTake}
+                  onAutomaticTakeChange={(enabled) => {
+                    void automaticTakeQueue.set(enabled);
+                  }}
+                  groupsRevision={revision}
+                  onNameLevels={() => {
+                    openTab("names");
+                  }}
+                  failed={failed}
+                />
+              )
+            : null
         }
+        destinationsLayout={destinationsLayout}
+        onDestinationsLayoutChange={(layout) => {
+          void layoutQueue.set(layout);
+        }}
         moduleVersion={moduleVersion}
         connections={[connection]}
         selectedConnectionId={connection.connectionId}
@@ -270,6 +308,8 @@ async function start(moduleVersion: string) {
     tab?: RouterPageTab;
     salvos?: boolean;
     names?: boolean;
+    destinations?: unknown;
+    matrix?: unknown;
   };
   if (
     (part === "salvos" && settings.salvos !== true) ||
@@ -282,17 +322,27 @@ async function start(moduleVersion: string) {
   prepareSheetViewports();
   const root = createRoot(element);
   root.render(
-    <RouterPage
-      moduleVersion={moduleVersion}
-      bridge={bridge}
-      initial={settings.connection}
-      initialAutomaticTake={settings.automaticTake === true}
-      initialView={settings.view ?? "patch"}
-      initialTab={settings.tab ?? "routes"}
-      part={part}
-      salvosAvailable={settings.salvos === true}
-      namesAvailable={settings.names === true}
-    />,
+    // The Matrix's Levels panels, Routes' and Salvos', as last left.
+    <MatrixLayoutSaver
+      initial={readMatrixLayout(settings.matrix)}
+      save={(layout) =>
+        bridge.call("set-matrix-layout", matrixLayoutJson(layout))
+      }
+      failed={failed}
+    >
+      <RouterPage
+        moduleVersion={moduleVersion}
+        bridge={bridge}
+        initial={settings.connection}
+        initialAutomaticTake={settings.automaticTake === true}
+        initialView={settings.view ?? "patch"}
+        initialTab={settings.tab ?? "routes"}
+        initialDestinationsLayout={readDestinationsLayout(settings.destinations)}
+        part={part}
+        salvosAvailable={settings.salvos === true}
+        namesAvailable={settings.names === true}
+      />
+    </MatrixLayoutSaver>,
   );
   window.addEventListener(
     "pagehide",

@@ -1,4 +1,4 @@
-import { Trash2 } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -16,51 +16,67 @@ import {
   salvoIsOnRouter,
   salvoMappings,
   salvoRouterMatch,
-  salvoSummary,
   type Salvo,
   type SalvoEdit,
-  type SalvoMapping,
 } from "../salvos.js";
-import type { RouterSourceEntry } from "../page-contract.js";
+import type { SalvoRecallFailure } from "../salvo-recall.js";
+import type { RouterOwnSalvo } from "../salvo-page.js";
+import {
+  DEFAULT_DESTINATIONS_LAYOUT,
+  withKeptLevels,
+  type DestinationsLayout,
+} from "../destinations-layout.js";
 import {
   MAX_ROUTER_CACHED_PAGES_PER_RESOURCE,
   sourceAt,
-  type RouterDraftMapping,
   type RouterState,
 } from "./router-state.js";
 import type { RouterConnection } from "./use-router-state.js";
-import { VirtualRouterList } from "./VirtualRouterList.js";
 import {
-  DestinationRow,
-  ROUTER_LIST_OVERSCAN,
-  ROUTER_PAGE_SIZE,
-  ROUTER_SEARCH_DELAY_MS,
-  RouterLevelSelector,
-  RouterListStatus,
-  RouterPaneHeading,
   RouterSearchField,
-  SourceRow,
-  destinationDisplayName,
   destinationListModel,
   destinationPageLimit,
   normalizedSearch,
-  pageListIdentity,
   pageRequestIdentity,
   routeTruthIsReady,
-  sourceDisplayName,
   sourceLabelMap,
   sourceListModel,
-  sourceRouteDeltaMap,
-  sourceRouteDestinationMap,
   useCoalescedFirstPageReload,
-  useDebouncedValue,
   useRouterPageLoader,
+  ROUTER_PAGE_SIZE,
   type RouterPageView,
 } from "./RouterView.js";
-import { useSalvos, type SalvoModel } from "./salvo-client.js";
+import type { MountedMenu } from "@hubble/module-sdk/page-kit";
+import { ColumnsMenuButton, KitMenuButton } from "./router-kit-adapter.js";
+import {
+  useSalvos,
+  type SalvoModel,
+  type SalvoRecallOutcome,
+} from "./salvo-client.js";
 import { SalvoSheet, type SalvoSheetMode } from "./SalvoSheet.js";
-import { routesSheetColumns } from "./routes-sheet-model.js";
+import { MatrixView } from "./MatrixView.js";
+import { useMatrixLevels } from "./matrix-levels-state.js";
+import {
+  columnLevel,
+  routesSheetColumns,
+  sourcesFold,
+} from "./routes-sheet-model.js";
+import {
+  duplicateSalvoEdit,
+  recallFailureCells,
+  recallLine,
+  salvoLevelName,
+  salvoMatrixEdits,
+  salvoRecallCount,
+  salvoRouteTable,
+  salvoRoutesWords,
+  sentenceCase,
+  setFromOnAirEdits,
+} from "./salvo-model.js";
+import { levelName, useLevelNames } from "./level-names-client.js";
 import { uuid } from "./uuid.js";
+import { AlsoOnRouter } from "./AlsoOnRouter.js";
+import "./salvos.css";
 
 const SALVO_SHOW_OPTIONS: readonly {
   readonly id: SalvoSheetMode;
@@ -70,17 +86,42 @@ const SALVO_SHOW_OPTIONS: readonly {
   { id: "salvo", label: "In salvo" },
 ];
 
-interface UndoNotice {
-  readonly text: string;
-  readonly edits: readonly SalvoEdit[];
+/** Under this width the salvo list becomes a picker in the toolbar. */
+const NARROW_QUERY = "(max-width: 760px)";
+/** Under this width the last line keeps Recall and drops its words. */
+const TINY_QUERY = "(max-width: 480px)";
+
+/** Which salvo is shown: one of Hubble's, by identity, or one the router keeps, by number. */
+type SalvoChoice =
+  | { readonly kind: "hubble"; readonly id: string }
+  | { readonly kind: "router"; readonly number: number };
+
+/** A Recall that didn't all go: what failed, and why, for the cells and the row over the last line. */
+interface RecallFailure {
+  /** The salvo it was: "h:<id>" or "r:<number>". */
+  readonly key: string;
+  readonly failed: readonly SalvoRecallFailure[];
+  readonly message: string;
+}
+
+/** What the page knows of its router connection: its name and what it has locked. */
+export interface SalvoConnection {
+  readonly name?: string | null | undefined;
+  readonly destinationLocks?:
+    | readonly { readonly destination: number; readonly owner: number }[]
+    | undefined;
 }
 
 /**
- * The Salvos tab: saved salvos on the left, and the same Patch lists or
- * Spreadsheet as Routes on the right, where picks go into the selected salvo
- * instead of the router. Recall sends the whole salvo at once.
+ * The Salvos tab. Left, the salvo list: Hubble's salvos, then the router's own (recall only). On
+ * the right the salvo as the page's view, Destinations or Matrix, with no switch of its own.
+ * Editing a salvo saves at once and never reaches the router: Recall is the only control that
+ * does, and the last line names the router and counts what it changes first.
  */
 export function SalvosWorkspace({
+  connection,
+  destinationsLayout,
+  onDestinationsLayoutChange,
   onFailure,
   presentation,
   router,
@@ -88,6 +129,11 @@ export function SalvosWorkspace({
   showsLevels,
   state,
 }: {
+  /** The router's name for the last line, and its locked destinations. */
+  readonly connection?: SalvoConnection | undefined;
+  /** The Destinations view's lane fold and kept levels, shared with Routes. */
+  readonly destinationsLayout?: DestinationsLayout | undefined;
+  readonly onDestinationsLayoutChange?: ((layout: DestinationsLayout) => void) | undefined;
   readonly onFailure: ((message: string) => void) | undefined;
   readonly presentation: RouterPageView;
   readonly router: RouterConnection;
@@ -99,49 +145,567 @@ export function SalvosWorkspace({
   useEffect(() => {
     void salvos.load();
   }, [salvos]);
+  const narrow = useMediaQuery(NARROW_QUERY);
+  const tiny = useMediaQuery(TINY_QUERY);
   const list = view.document.salvos;
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const selected = list.find(({ id }) => id === selectedId) ?? list[0] ?? null;
+  const own = view.router?.salvos ?? [];
+  const [chosen, setChosen] = useState<SalvoChoice | null>(null);
+  const salvo: Salvo | null =
+    chosen?.kind === "router"
+      ? null
+      : (list.find(({ id }) => id === chosen?.id) ??
+        (chosen === null || chosen.kind === "hubble" ? list[0] : undefined) ??
+        null);
+  const routerSalvo: RouterOwnSalvo | null =
+    chosen?.kind === "router"
+      ? (own.find(({ number }) => number === chosen.number) ?? null)
+      : null;
+  const selectedKey =
+    routerSalvo !== null
+      ? `r:${String(routerSalvo.number)}`
+      : salvo !== null
+        ? `h:${salvo.id}`
+        : null;
   const [renamingId, setRenamingId] = useState<string | null>(null);
-  // What was just taken away is said in Hubble's toast, with Undo (and ⌘Z while it shows).
-  const setUndo = (notice: UndoNotice): void => {
-    showUndo(notice.text, () => {
-      edit(notice.edits);
-    });
-  };
   // Every destination first; In salvo narrows to the salvo's own rows.
   const [show, setShow] = useState<SalvoSheetMode>("all");
   const [recalling, setRecalling] = useState(false);
-  const [picks, setPicks] = useState<SalvoPicks>(NO_PICKS);
-  // A different salvo starts a fresh pick.
-  useEffect(() => setPicks(NO_PICKS), [selected?.id]);
+  const [failure, setFailure] = useState<RecallFailure | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  // The Destinations view's lanes, shared with Routes when the page gives them.
+  const [ownLayout, setOwnLayout] = useState(DEFAULT_DESTINATIONS_LAYOUT);
+  const layout = destinationsLayout ?? ownLayout;
+  const changeLayout = (next: DestinationsLayout): void => {
+    if (onDestinationsLayoutChange === undefined) setOwnLayout(next);
+    else onDestinationsLayoutChange(next);
+  };
 
   const configuredLevels = useMemo(
-    () => Array.from({ length: state.levels }, (_, index) => index + 1),
+    () => Array.from({ length: Math.max(1, state.levels) }, (_, index) => index + 1),
     [state.levels],
   );
-  const [pickLevels, setPickLevels] =
-    useState<readonly number[]>(configuredLevels);
+  // Levels to change and the Levels panel's fold as last left (router-view's `matrix`): every
+  // level, and open beside the crosspoints (folded in a narrow window, where it would lie over them).
+  const {
+    ticked: tickedLevels,
+    setTicked: setTickedLevels,
+    open: levelsPanelOpen,
+    setOpen: setLevelsPanelOpen,
+  } = useMatrixLevels("salvos", configuredLevels);
+  const [armedSource, setArmedSource] = useState<number | null>(null);
   const truthReady = routeTruthIsReady(state);
 
   const edit = useCallback(
     (edits: readonly SalvoEdit[]): boolean => salvos.edit(edits),
     [salvos],
   );
+  const failed = (message: string): void => onFailure?.(message);
 
-  // Salvos show what every destination has now, so every page loads, as on the Spreadsheet.
+  // Salvos show what every destination has now, so every page loads, as on Destinations.
   const sourceModel = useMemo(() => sourceListModel(state, null), [state]);
   const destinationModel = useMemo(
     () => destinationListModel(state, null, null, []),
     [state],
   );
+  useEveryPage(router, state, sourceModel, destinationModel);
+
+  const sourceLabels = useMemo(() => sourceLabelMap(state), [state]);
+  const live = useCallback(
+    (destination: number, level: number) => sourceAt(state, destination, level),
+    [state],
+  );
+  const locked = useMemo(
+    () =>
+      new Set(
+        (connection?.destinationLocks ?? []).map(({ destination }) => destination),
+      ),
+    [connection?.destinationLocks],
+  );
+  const count = useMemo(
+    () => (salvo === null ? null : salvoRecallCount(salvo, live, locked)),
+    [live, locked, salvo],
+  );
+  const shownFailure = failure !== null && failure.key === selectedKey ? failure : null;
+  const failureCells = useMemo(
+    () => recallFailureCells(shownFailure?.failed ?? []),
+    [shownFailure],
+  );
+
+  const choose = (next: SalvoChoice): void => {
+    setChosen(next);
+    setArmedSource(null);
+  };
+
+  const addSalvo = (): void => {
+    const id = uuid();
+    if (edit([{ type: "add-salvo", salvoId: id, name: nextSalvoName(list) }])) {
+      choose({ kind: "hubble", id });
+      setRenamingId(id);
+      // On Destinations a new salvo starts on its own rows, ready for a count; Matrix keeps
+      // every destination so there is something to press.
+      if (presentation === "routes") setShow("salvo");
+    }
+  };
+  const deleteSalvo = (target: Salvo): void => {
+    const index = list.findIndex(({ id }) => id === target.id);
+    const neighbour = list[index + 1] ?? list[index - 1];
+    if (edit([{ type: "delete-salvo", salvoId: target.id }])) {
+      if (salvo?.id === target.id && neighbour !== undefined)
+        choose({ kind: "hubble", id: neighbour.id });
+      // What was just taken away is said in Hubble's toast, with Undo (and ⌘Z while it shows).
+      showUndo(`${target.name} deleted`, () => {
+        edit([{ type: "restore-salvo", salvo: target, index }]);
+      });
+    }
+  };
+  const duplicateSalvo = (target: Salvo): void => {
+    const copy = duplicateSalvoEdit(list, target, uuid);
+    if (edit([copy])) choose({ kind: "hubble", id: copy.salvo.id });
+  };
+  const renameSalvo = (target: Salvo, name: string): void => {
+    setRenamingId(null);
+    if (name.trim() !== "" && name.trim() !== target.name)
+      edit([{ type: "rename-salvo", salvoId: target.id, name }]);
+  };
+  const setRowCount = (target: Salvo, next: number): void => {
+    const wanted = Math.max(0, Math.min(256, Math.floor(next)));
+    if (wanted === target.rows.length) return;
+    const rowIds = Array.from(
+      { length: Math.max(0, wanted - target.rows.length) },
+      () => uuid(),
+    );
+    if (
+      edit([{ type: "set-row-count", salvoId: target.id, count: wanted, rowIds }]) &&
+      wanted < target.rows.length
+    ) {
+      const removed = target.rows.slice(wanted);
+      if (removed.some(({ destination, routes }) => destination !== null || routes.length > 0))
+        showUndo(
+          `${String(removed.length)} ${removed.length === 1 ? "row" : "rows"} taken out of ${target.name}`,
+          () => {
+            edit([{ type: "restore-rows", salvoId: target.id, rows: removed, index: wanted }]);
+          },
+        );
+    }
+  };
+  const setFromOnAir = (target: Salvo): void => {
+    const change = setFromOnAirEdits(target, live);
+    if (change.edits.length === 0) {
+      setAnnouncement(`${target.name} already holds what is on air`);
+      return;
+    }
+    if (edit(change.edits))
+      showUndo(
+        `${target.name} set from on air on ${String(change.destinations)} ${change.destinations === 1 ? "destination" : "destinations"}`,
+        () => {
+          edit(change.undo);
+        },
+      );
+  };
+
+  const recall = (): void => {
+    if (recalling) return;
+    const key = selectedKey;
+    const name = routerSalvo?.name ?? salvo?.name;
+    if (key === null || name === undefined) return;
+    const target =
+      routerSalvo !== null ? { routerSalvo: routerSalvo.number } : { salvoId: salvo!.id };
+    const everyRoute: readonly SalvoRecallFailure[] =
+      salvo === null
+        ? []
+        : salvoMappings(salvo).map((mapping) => ({ ...mapping, reason: "" }));
+    setRecalling(true);
+    setFailure((current) => (current?.key === key ? null : current));
+    void salvos
+      .recall(target)
+      .then((outcome: SalvoRecallOutcome) => {
+        // A failed Recall shows in its routes' cells and one row over the last line, and raises
+        // no toast (the owner's rule for a failed Take).
+        if (outcome.kind === "error") {
+          const reason = sentenceCase(outcome.reason);
+          setFailure({
+            key,
+            failed: everyRoute.map((route) => ({ ...route, reason })),
+            message: `${name} wasn't recalled: ${reason}`,
+          });
+          return;
+        }
+        if (outcome.message !== null) {
+          setFailure({ key, failed: outcome.failed, message: outcome.message });
+          return;
+        }
+        setAnnouncement(
+          outcome.skipped.length === 0
+            ? `${name} recalled`
+            : `${name} recalled; ${String(outcome.skipped.length)} locked ${outcome.skipped.length === 1 ? "destination stays" : "destinations stay"} as it was`,
+        );
+      })
+      .finally(() => setRecalling(false));
+  };
+
+  const recallUnavailable =
+    routerSalvo === null && salvo === null
+      ? "Select a salvo first"
+      : salvo !== null && salvoMappings(salvo).length === 0
+        ? "This salvo has no routes"
+        : state.transport !== "connected" || !truthReady
+          ? "Not available until the router is connected"
+          : null;
+  const routerName = connection?.name?.trim() || null;
+  const lastLine =
+    routerSalvo !== null
+      ? `${routerName === null ? "" : `${routerName} · `}${routerSalvo.name} is kept on the router`
+      : salvo !== null && count !== null
+        ? recallLine({ routerName, salvoName: salvo.name, count })
+        : "No salvo selected";
+
+  // The salvo's name and how many routes it holds, or, in a narrow window, the picker.
+  const title = narrow ? (
+    salvo !== null && renamingId === salvo.id ? (
+      <SalvoNameInput
+        id={salvo.id}
+        name={salvo.name}
+        onCancel={() => setRenamingId(null)}
+        onCommit={(name) => renameSalvo(salvo, name)}
+      />
+    ) : (
+      <SalvoPicker
+        list={list}
+        own={own}
+        ownLabel={view.router?.label ?? null}
+        salvo={salvo}
+        routerSalvo={routerSalvo}
+        loaded={view.loaded}
+        onChoose={choose}
+        onAdd={addSalvo}
+        onRename={() => {
+          if (salvo !== null) setRenamingId(salvo.id);
+        }}
+      />
+    )
+  ) : (
+    <div data-hubble-group className="router-salvo-title">
+      <h2 data-hubble-strip-title id="router-salvo-title">
+        {routerSalvo?.name ?? salvo?.name ?? "Salvo"}
+      </h2>
+      <span data-hubble-label>
+        {routerSalvo !== null
+          ? "On the router"
+          : salvo !== null
+            ? salvoRoutesWords(salvo)
+            : ""}
+      </span>
+    </div>
+  );
+  const showControl =
+    salvo === null ? null : (
+      <KitSegmented
+        label="Show"
+        options={SALVO_SHOW_OPTIONS}
+        value={show}
+        onChange={setShow}
+      />
+    );
+  const deleteButton =
+    salvo === null ? null : (
+      <div data-hubble-group>
+        <button
+          type="button"
+          data-hubble-button="quiet"
+          data-hubble-key="duplicate-salvo"
+          data-hubble-tip={
+            list.length >= 256 ? "256 salvos is the most there can be" : `A copy of ${salvo.name}`
+          }
+          disabled={list.length >= 256}
+          onClick={() => duplicateSalvo(salvo)}
+        >
+          Duplicate
+        </button>
+        <button
+          type="button"
+          data-hubble-button="danger"
+          data-hubble-key="delete-salvo"
+          onClick={() => deleteSalvo(salvo)}
+        >
+          Delete salvo
+        </button>
+      </div>
+    );
+
+  const matrixDestinations = useMemo(() => {
+    if (show === "all" || salvo === null) return destinationModel.items;
+    const inSalvo = new Set(
+      salvo.rows.flatMap(({ destination }) => (destination === null ? [] : [destination])),
+    );
+    return destinationModel.items.filter(({ address }) => inSalvo.has(address));
+  }, [destinationModel.items, salvo, show]);
+  const matrixRoutes = useMemo(() => salvoRouteTable(salvo), [salvo]);
+  const onAir = useMemo(
+    () => ({ get: (destination: number) => state.destinations.get(destination)?.routes }),
+    [state],
+  );
+  // Level headings, the Columns menu and the Levels panel follow a rename at once.
+  const levelNamesView = useLevelNames();
+  const matrixLevels = useMemo(
+    () =>
+      configuredLevels.map((level) => ({
+        level,
+        // The Levels panel says a level by name, as on Routes ("Level 3" until named).
+        name: showsLevels ? levelName(level) : "Source",
+      })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [configuredLevels, showsLevels, levelNamesView],
+  );
+  const sheetColumns = useMemo(
+    () => routesSheetColumns(state.levels, showsLevels, salvoLevelName),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [showsLevels, state.levels, levelNamesView],
+  );
+
+  const main =
+    routerSalvo !== null ? (
+      <section
+        className="router-pane router-salvo-main"
+        aria-labelledby="router-salvo-title"
+      >
+        <div data-hubble-strip="toolbar" role="toolbar" aria-label="Salvo tools">
+          {title}
+        </div>
+        <div className="router-list-frame" data-hubble-region>
+          <div data-hubble-state="empty" role="status">
+            <h3 data-hubble-state-title>{routerSalvo.name} is kept on the router</h3>
+            <p data-hubble-state-body>
+              Recall asks the router to run it. Its routes are the router's own, so Hubble can't
+              show or change them here.
+            </p>
+          </div>
+        </div>
+      </section>
+    ) : presentation === "patch" ? (
+      <section
+        className="router-pane router-salvo-main router-salvo-matrix-pane"
+        aria-label={salvo === null ? "Salvo" : `${salvo.name} routes`}
+      >
+        {salvo === null ? (
+          <>
+            <div data-hubble-strip="toolbar" role="toolbar" aria-label="Salvo tools">
+              {title}
+            </div>
+            <div className="router-list-frame" data-hubble-region>
+              <NoSalvo />
+            </div>
+          </>
+        ) : (
+          <div className="router-list-frame router-salvo-matrix-frame" data-hubble-region>
+            <MatrixView
+              subject="salvo"
+              destinations={matrixDestinations}
+              sources={sourceModel.items}
+              levels={matrixLevels}
+              routes={matrixRoutes}
+              onAir={onAir}
+              staged={NO_STAGED}
+              failed={failureCells}
+              tickedLevels={tickedLevels}
+              armedSource={armedSource}
+              editable
+              levelsPanelOpen={levelsPanelOpen}
+              onPress={(press) => {
+                setArmedSource(press.source);
+                const edits = salvoMatrixEdits({
+                  salvo,
+                  destination: press.destination,
+                  source: press.source,
+                  levels: showsLevels ? tickedLevels : configuredLevels.slice(0, 1),
+                  newRowId: uuid(),
+                });
+                if (edits.length > 0) edit(edits);
+              }}
+              onTickedLevelsChange={setTickedLevels}
+              onLevelsPanelOpenChange={setLevelsPanelOpen}
+              onError={failed}
+              toolbarStart={
+                <>
+                  {title}
+                  <div data-hubble-group>{showControl}</div>
+                </>
+              }
+              toolbarEnd={deleteButton}
+              sheetName="salvo-matrix"
+            />
+          </div>
+        )}
+      </section>
+    ) : (
+      <SalvoDestinationsPane
+        columns={sheetColumns}
+        destinations={destinationModel.items}
+        edit={edit}
+        failures={failureCells}
+        layout={layout}
+        live={live}
+        liveRevision={state}
+        locked={locked}
+        compact={tiny}
+        onFailure={failed}
+        onLayoutChange={changeLayout}
+        onRowCount={setRowCount}
+        salvo={salvo}
+        show={show}
+        sourceLabels={sourceLabels}
+        sources={sourceModel.items}
+        title={title}
+        showControl={showControl}
+        deleteButton={deleteButton}
+      />
+    );
+
+  return (
+    <div
+      className="router-workspace router-salvo-workspace"
+      data-view={presentation === "patch" ? "matrix" : "destinations"}
+      data-narrow={narrow ? "" : undefined}
+    >
+      {narrow ? null : (
+        <SalvoListPane
+          current={live}
+          list={list}
+          own={own}
+          ownLabel={view.router?.label ?? null}
+          loaded={view.loaded}
+          renamingId={renamingId}
+          selectedKey={selectedKey}
+          onAdd={addSalvo}
+          onDelete={deleteSalvo}
+          onRename={renameSalvo}
+          onRenameStart={setRenamingId}
+          onRenameCancel={() => setRenamingId(null)}
+          onSelect={choose}
+        />
+      )}
+      {main}
+      {shownFailure === null ? null : (
+        <section className="router-failed-rows" aria-label="Recall that needs a look">
+          <RecallFailedRow
+            failure={shownFailure}
+            available={recallUnavailable === null}
+            showsLevels={showsLevels}
+            onTryAgain={recall}
+            onDismiss={() => setFailure(null)}
+          />
+        </section>
+      )}
+      <footer
+        ref={pinnedStrip}
+        className="router-action-bar"
+        data-hubble-strip="actions"
+        aria-label="Salvo controls"
+      >
+        <div data-hubble-group>
+          {routerSalvo === null ? (
+            <button
+              type="button"
+              data-hubble-button="quiet"
+              data-hubble-key="salvo-set-from-on-air"
+              data-hubble-tip={
+                salvo === null
+                  ? "Select a salvo first"
+                  : salvoMappings(salvo).length === 0
+                    ? "This salvo has no routes yet"
+                    : !truthReady
+                      ? "Not available until the router is connected"
+                      : `Every level ${salvo.name} holds takes what is on air there now`
+              }
+              disabled={salvo === null || salvoMappings(salvo).length === 0 || !truthReady}
+              onClick={() => {
+                if (salvo !== null) setFromOnAir(salvo);
+              }}
+            >
+              Set from on air
+            </button>
+          ) : null}
+          {routerSalvo === null && salvo !== null && view.router?.keeps === true ? (
+            <AlsoOnRouter
+              compact={narrow}
+              document={view.document}
+              edit={edit}
+              onAnnounce={setAnnouncement}
+              onFailure={failed}
+              own={own}
+              routerName={routerName ?? "the router"}
+              salvo={salvo}
+              store={(salvoId, number) => salvos.store(salvoId, number)}
+              unavailable={
+                state.transport !== "connected" || !truthReady
+                  ? "Not available until the router is connected"
+                  : null
+              }
+            />
+          ) : null}
+        </div>
+        <span data-hubble-spacer />
+        {tiny ? null : (
+          <span
+            data-hubble-strip-text
+            className="router-take-summary"
+            data-tone={shownFailure === null ? undefined : "failure"}
+          >
+            {lastLine}
+          </span>
+        )}
+        <button
+          className="router-take-button"
+          data-hubble-button="main"
+          data-hubble-key="salvo-recall"
+          type="button"
+          // Busy, not unavailable: the button keeps its look while the salvo goes out.
+          data-busy-verb="Recalling"
+          aria-busy={recalling ? "true" : undefined}
+          data-hubble-count={
+            salvo !== null && count !== null && count.changes > 0 ? count.changes : undefined
+          }
+          aria-label={
+            salvo !== null && count !== null
+              ? `${recalling ? "Recalling" : "Recall"} ${salvo.name}, ${String(count.changes)} ${count.changes === 1 ? "change" : "changes"}`
+              : routerSalvo !== null
+                ? `${recalling ? "Recalling" : "Recall"} ${routerSalvo.name} on the router`
+                : undefined
+          }
+          data-hubble-tip={recalling ? undefined : (recallUnavailable ?? undefined)}
+          disabled={!recalling && recallUnavailable !== null}
+          onClick={recall}
+        >
+          Recall
+        </button>
+        <div className="router-visually-hidden" role="status" aria-live="polite">
+          {announcement}
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+const NO_STAGED = new Map();
+
+function NoSalvo(): React.JSX.Element {
+  return (
+    <div data-hubble-state="empty" role="status">
+      <h3 data-hubble-state-title>No salvo yet</h3>
+      <p data-hubble-state-body>Make a new salvo to start.</p>
+    </div>
+  );
+}
+
+/** Loads every source and destination page, so a salvo shows what every destination has now. */
+function useEveryPage(
+  router: RouterConnection,
+  state: RouterState,
+  sourceModel: ReturnType<typeof sourceListModel>,
+  destinationModel: ReturnType<typeof destinationListModel>,
+): void {
   const requestSource = useCallback(
     (afterAddress: number | null): Promise<void> =>
-      router.loadSourcePage({
-        afterAddress,
-        limit: ROUTER_PAGE_SIZE,
-        search: null,
-      }),
+      router.loadSourcePage({ afterAddress, limit: ROUTER_PAGE_SIZE, search: null }),
     [router],
   );
   const requestDestination = useCallback(
@@ -160,24 +724,14 @@ export function SalvosWorkspace({
     search: null,
     source: null,
   });
-  const destinationRequestIdentity = pageRequestIdentity(
-    state,
-    "destinations",
-    { levels: [], search: null, source: null },
-  );
-  const sourceLoader = useRouterPageLoader(
-    sourceRequestIdentity,
-    requestSource,
-  );
-  const destinationLoader = useRouterPageLoader(
-    destinationRequestIdentity,
-    requestDestination,
-  );
-  useCoalescedFirstPageReload(
-    state.pageReloads.sources,
-    sourceRequestIdentity,
-    sourceLoader.loadPage,
-  );
+  const destinationRequestIdentity = pageRequestIdentity(state, "destinations", {
+    levels: [],
+    search: null,
+    source: null,
+  });
+  const sourceLoader = useRouterPageLoader(sourceRequestIdentity, requestSource);
+  const destinationLoader = useRouterPageLoader(destinationRequestIdentity, requestDestination);
+  useCoalescedFirstPageReload(state.pageReloads.sources, sourceRequestIdentity, sourceLoader.loadPage);
   useCoalescedFirstPageReload(
     state.pageReloads.destinations,
     destinationRequestIdentity,
@@ -196,258 +750,379 @@ export function SalvosWorkspace({
   const loadSourcePage = sourceLoader.loadPage;
   const loadDestinationPage = destinationLoader.loadPage;
   useEffect(() => {
-    if (loadMoreSources)
-      void loadSourcePage(sourceModel.nextAfterAddress).catch(() => undefined);
+    if (loadMoreSources) void loadSourcePage(sourceModel.nextAfterAddress).catch(() => undefined);
   }, [loadMoreSources, loadSourcePage, sourceModel.nextAfterAddress]);
   useEffect(() => {
     if (loadMoreDestinations)
-      void loadDestinationPage(destinationModel.nextAfterAddress).catch(
-        () => undefined,
-      );
-  }, [
-    destinationModel.nextAfterAddress,
-    loadDestinationPage,
-    loadMoreDestinations,
-  ]);
+      void loadDestinationPage(destinationModel.nextAfterAddress).catch(() => undefined);
+  }, [destinationModel.nextAfterAddress, loadDestinationPage, loadMoreDestinations]);
+}
 
-  const sourceLabels = useMemo(() => sourceLabelMap(state), [state]);
-  const current = useCallback(
-    (destination: number, level: number) =>
-      sourceAt(state, destination, level),
-    [state],
+/** Whether a media query matches the page's window now. */
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia(query).matches,
   );
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia(query);
+    const changed = (): void => setMatches(media.matches);
+    changed();
+    media.addEventListener("change", changed);
+    return () => media.removeEventListener("change", changed);
+  }, [query]);
+  return matches;
+}
 
-  const removeRowsNotice = (salvo: Salvo, count: number): void => {
-    const removed = salvo.rows.slice(count);
-    if (
-      removed.some(
-        ({ destination, routes }) => destination !== null || routes.length > 0,
-      )
-    )
-      setUndo({
-        text: `${String(removed.length)} ${removed.length === 1 ? "row" : "rows"} taken out of ${salvo.name}`,
-        edits: [
-          {
-            type: "restore-rows",
-            salvoId: salvo.id,
-            rows: removed,
-            index: count,
-          },
-        ],
-      });
-  };
-  const setRowCount = (salvo: Salvo, count: number): void => {
-    const next = Math.max(0, Math.min(256, Math.floor(count)));
-    if (next === salvo.rows.length) return;
-    const rowIds = Array.from(
-      { length: Math.max(0, next - salvo.rows.length) },
-      () => uuid(),
-    );
-    if (
-      edit([
-        { type: "set-row-count", salvoId: salvo.id, count: next, rowIds },
-      ]) &&
-      next < salvo.rows.length
-    )
-      removeRowsNotice(salvo, next);
-  };
-
-  const recall = (salvo: Salvo): void => {
-    setRecalling(true);
-    void salvos.recall(salvo.id).finally(() => setRecalling(false));
-  };
-
-  const match = useMemo(
-    () => (selected === null ? null : salvoRouterMatch(selected, current)),
-    [current, selected],
-  );
-
+/** The salvo as the Destinations view: its toolbar, then the two lanes. */
+function SalvoDestinationsPane({
+  columns,
+  deleteButton,
+  destinations,
+  edit,
+  failures,
+  layout,
+  live,
+  liveRevision,
+  locked,
+  compact,
+  onFailure,
+  onLayoutChange,
+  onRowCount,
+  salvo,
+  show,
+  showControl,
+  sourceLabels,
+  sources,
+  title,
+}: {
+  readonly columns: ReturnType<typeof routesSheetColumns>;
+  readonly deleteButton: React.ReactNode;
+  readonly destinations: ReturnType<typeof destinationListModel>["items"];
+  readonly edit: (edits: readonly SalvoEdit[]) => boolean;
+  readonly failures: ReturnType<typeof recallFailureCells>;
+  readonly layout: DestinationsLayout;
+  readonly live: (destination: number, level: number) => number | null;
+  readonly liveRevision: unknown;
+  readonly locked: ReadonlySet<number>;
+  readonly compact: boolean;
+  readonly onFailure: (message: string) => void;
+  readonly onLayoutChange: (layout: DestinationsLayout) => void;
+  readonly onRowCount: (salvo: Salvo, count: number) => void;
+  readonly salvo: Salvo | null;
+  readonly show: SalvoSheetMode;
+  readonly showControl: React.ReactNode;
+  readonly sourceLabels: ReadonlyMap<number, string | null>;
+  readonly sources: ReturnType<typeof sourceListModel>["items"];
+  readonly title: React.ReactNode;
+}): React.JSX.Element {
+  const [searchInput, setSearchInput] = useState("");
+  const search = normalizedSearch(searchInput);
+  const zoomSlot = useRef<HTMLSpanElement | null>(null);
   return (
-    <div
-      className="router-workspace router-salvo-workspace"
-      data-presentation={presentation}
+    <section
+      className="router-pane router-sheet-pane router-destinations-pane router-salvo-main"
+      aria-label={salvo === null ? "Salvo" : `${salvo.name} routes`}
     >
-      <SalvoListPane
-        current={current}
-        list={list}
-        loaded={view.loaded}
-        renamingId={renamingId}
-        selectedId={selected?.id ?? null}
-        onAdd={() => {
-          const id = uuid();
-          if (
-            edit([{ type: "add-salvo", salvoId: id, name: nextSalvoName(list) }])
-          ) {
-            setSelectedId(id);
-            setRenamingId(id);
-            // On the Spreadsheet a new salvo starts on its own rows, ready for a count;
-            // Patch keeps every destination so there is something to pick.
-            if (presentation === "routes") setShow("salvo");
-          }
-        }}
-        onDelete={(salvo) => {
-          const index = list.findIndex(({ id }) => id === salvo.id);
-          if (edit([{ type: "delete-salvo", salvoId: salvo.id }]))
-            setUndo({
-              text: `${salvo.name} deleted`,
-              edits: [{ type: "restore-salvo", salvo, index }],
-            });
-        }}
-        onRename={(salvo, name) => {
-          setRenamingId(null);
-          if (name.trim() !== "" && name.trim() !== salvo.name)
-            edit([{ type: "rename-salvo", salvoId: salvo.id, name }]);
-        }}
-        onRenameStart={setRenamingId}
-        onRenameCancel={() => setRenamingId(null)}
-        onSelect={setSelectedId}
-      />
-      {presentation === "patch" ? (
-        <SalvoPatch
-          configuredLevels={configuredLevels}
-          destinationLoader={destinationLoader}
-          destinationModel={destinationModel}
-          edit={edit}
-          pickLevels={pickLevels}
-          picks={picks}
-          salvo={selected}
-          show={show}
-          showsLevels={showsLevels}
-          sourceLabels={sourceLabels}
-          sourceLoader={sourceLoader}
-          sourceModel={sourceModel}
-          state={state}
-          onPicksChange={setPicks}
-          onShowChange={setShow}
-        />
-      ) : (
-        <section
-          className="router-pane router-sheet-pane"
-          aria-label={selected === null ? "Salvo" : `${selected.name} routes`}
-        >
-          <SalvoSheetPane
-            destinations={destinationModel.items}
-            edit={edit}
-            onFailure={onFailure}
-            onRowCount={setRowCount}
-            salvo={selected}
-            show={show}
-            showsLevels={showsLevels}
-            sourceLabels={sourceLabels}
-            sources={sourceModel.items}
-            state={state}
-            onShowChange={setShow}
+      <div data-hubble-strip="toolbar" role="toolbar" aria-label="Salvo sheet tools">
+        {title}
+        {salvo === null ? null : <div data-hubble-group>{showControl}</div>}
+        {salvo === null ? null : (
+          <RouterSearchField
+            id="salvo-sheet"
+            label="Search destinations"
+            placeholder="Search destinations"
+            value={searchInput}
+            onChange={setSearchInput}
           />
-        </section>
-      )}
-      {presentation === "patch" ? (
-        <SalvoTray
-          current={current}
-          edit={edit}
-          salvo={selected}
-          sourceLabels={sourceLabels}
-          state={state}
-        />
-      ) : null}
-      <footer
-        ref={pinnedStrip}
-        className="router-action-bar"
-        data-hubble-strip="actions"
-        aria-label="Salvo controls"
-      >
-        <div data-hubble-group>
-          {presentation === "patch" ? (
-            <button
-              data-hubble-button="quiet"
-              data-hubble-key="salvo-clear-selection"
-              type="button"
-              data-hubble-tip={
-                picks.source === null && picks.destinations.length === 0
-                  ? "Nothing is selected"
-                  : undefined
-              }
-              disabled={
-                picks.source === null && picks.destinations.length === 0
-              }
-              onClick={() => setPicks(NO_PICKS)}
-            >
-              Clear selection
-            </button>
-          ) : null}
-          {presentation === "patch" && showsLevels ? (
-            <RouterLevelSelector
-              configuredLevels={configuredLevels}
-              disabled={selected === null}
-              disabledReason="Add a salvo first"
-              label="Add"
-              selectedLevels={pickLevels}
-              onSelectedLevelsChange={setPickLevels}
-              onToggleLevel={(level, checked) =>
-                setPickLevels((levels) =>
-                  checked
-                    ? [...new Set([...levels, level])].sort(
-                        (left, right) => left - right,
-                      )
-                    : levels.filter((item) => item !== level),
-                )
-              }
-            />
-          ) : null}
-        </div>
+        )}
         <span data-hubble-spacer />
-        <span data-hubble-strip-text className="router-take-summary">
-          {selected === null || match === null
-            ? "No salvo selected"
-            : salvoMatchLabel(selected, match)}
-        </span>
-        <button
-          className="router-take-button"
-          data-hubble-button="main"
-          data-hubble-key="salvo-recall"
-          type="button"
-          // Busy, not unavailable: the button keeps its look while the salvo goes out.
-          data-busy-verb="Recalling"
-          aria-busy={recalling ? "true" : undefined}
-          data-hubble-tip={
-            recalling
-              ? undefined
-              : selected === null
-                ? "Select a salvo first"
-                : salvoMappings(selected).length === 0
-                  ? "This salvo has no routes"
-                  : state.transport !== "connected" || !truthReady
-                    ? "Not available until the router is connected"
-                    : undefined
-          }
-          disabled={
-            !recalling &&
-            (selected === null ||
-              salvoMappings(selected).length === 0 ||
-              state.transport !== "connected" ||
-              !truthReady)
-          }
-          onClick={() => {
-            if (selected !== null && !recalling) recall(selected);
-          }}
-        >
-          {selected === null ? "Recall" : `Recall ${selected.name}`}
-        </button>
-      </footer>
-    </div>
+        {show === "salvo" && salvo !== null ? (
+          <div data-hubble-group>
+            <KitStepper
+              label="Destinations"
+              min={0}
+              max={256}
+              value={salvo.rows.length}
+              onChange={(next) => onRowCount(salvo, next)}
+            />
+          </div>
+        ) : null}
+        {salvo !== null && sourcesFold(columns) ? (
+          // Which levels the folded In salvo lane keeps beside All: the same as Routes.
+          <ColumnsMenuButton
+            keyName="salvo-sheet-columns"
+            columns={() =>
+              columns.flatMap((column) =>
+                columnLevel(column) === null ? [] : [{ id: column.id, label: column.label }],
+              )
+            }
+            kept={() => layout.keptLevels.map((level) => `level:${String(level)}`)}
+            onChange={(kept) => {
+              onLayoutChange(
+                withKeptLevels(
+                  layout,
+                  kept.flatMap((id) => {
+                    const level = /^level:(\d+)$/u.exec(id)?.[1];
+                    return level === undefined ? [] : [Number(level)];
+                  }),
+                ),
+              );
+            }}
+            onError={onFailure}
+          />
+        ) : null}
+        {/* Hubble draws the sheet's zoom control here. */}
+        {salvo !== null ? <span ref={zoomSlot} /> : null}
+        {deleteButton}
+      </div>
+      <div className="router-list-frame" data-hubble-region>
+        {salvo === null ? (
+          <NoSalvo />
+        ) : (
+          <SalvoSheet
+            columns={columns}
+            layout={layout}
+            onLayoutChange={onLayoutChange}
+            destinations={destinations}
+            edit={edit}
+            mode={show}
+            salvo={salvo}
+            search={search}
+            sourceLabels={sourceLabels}
+            sources={sources}
+            live={live}
+            liveRevision={liveRevision}
+            locked={locked}
+            failures={failures}
+            compact={compact}
+            onError={onFailure}
+            zoomSlot={zoomSlot}
+          />
+        )}
+        {salvo !== null && show === "salvo" && salvo.rows.length === 0 ? (
+          <div data-hubble-state="empty" role="status">
+            <h3 data-hubble-state-title>{salvo.name} has no destinations yet</h3>
+            <p data-hubble-state-body>
+              Set how many destinations it controls, or pick routes on All.
+            </p>
+          </div>
+        ) : null}
+      </div>
+    </section>
   );
 }
 
-function salvoMatchLabel(
-  salvo: Salvo,
-  match: ReturnType<typeof salvoRouterMatch>,
-): string {
-  if (match.total === 0) return `${salvo.name} has no routes yet`;
-  const count = `${String(match.total)} ${match.total === 1 ? "destination" : "destinations"}`;
-  if (salvoIsOnRouter(match)) return `${count} · on the router now`;
-  const changes = match.total - match.onRouter;
-  return changes === match.total
-    ? `${count} · Recall changes all ${String(changes)}`
-    : `${count} · Recall changes ${String(changes)}`;
+/** A Recall that didn't all go: one row over the last line, with why and Try again. */
+function RecallFailedRow({
+  available,
+  failure,
+  onDismiss,
+  onTryAgain,
+  showsLevels,
+}: {
+  readonly available: boolean;
+  readonly failure: RecallFailure;
+  readonly onDismiss: () => void;
+  readonly onTryAgain: () => void;
+  readonly showsLevels: boolean;
+}): React.JSX.Element {
+  const split = failure.message.indexOf(": ");
+  const headline = split === -1 ? failure.message : failure.message.slice(0, split);
+  const reason = split === -1 ? "" : sentenceCase(failure.message.slice(split + 2));
+  const destinations = [...new Set(failure.failed.map(({ destination }) => destination))];
+  const levels = [...new Set(failure.failed.flatMap(({ levels }) => levels))];
+  const where =
+    destinations.length === 0
+      ? ""
+      : `${destinations.length === 1 ? "DST" : "DSTs"} ${destinations.slice(0, 6).join(", ")}${destinations.length > 6 ? "…" : ""}${showsLevels && levels.length > 0 ? ` · ${levelRangeLabel(levels)}` : ""}`;
+  return (
+    <ul className="router-staged-list" data-hubble-list role="list" aria-label="Recall failed">
+      <li
+        className="router-staged-card"
+        data-hubble-list-row
+        data-hubble-key="salvo-recall-failed"
+        data-state="failed"
+        aria-label={`${headline}${reason === "" ? "" : `; ${reason}`}`}
+        tabIndex={-1}
+      >
+        <span data-hubble-list-label aria-hidden="true">
+          {headline}
+        </span>
+        {where === "" ? null : (
+          <span data-hubble-list-note aria-hidden="true">
+            {where}
+          </span>
+        )}
+        <span data-hubble-list-trail>
+          {reason === "" ? null : (
+            <span data-hubble-list-note data-tone="failure">
+              {reason}
+            </span>
+          )}
+          <span data-hubble-tag data-tone="failure">
+            Failed
+          </span>
+          <button
+            type="button"
+            data-hubble-button="quiet"
+            data-hubble-key="salvo-recall-again"
+            disabled={!available}
+            data-hubble-tip={
+              available ? "Recall the salvo again" : "Not available until the router is connected"
+            }
+            onClick={onTryAgain}
+          >
+            Try again
+          </button>
+          <button
+            type="button"
+            data-hubble-button="quiet"
+            data-icon-only="true"
+            data-hubble-key="salvo-recall-dismiss"
+            aria-label="Dismiss the failed Recall"
+            data-hubble-tip="Dismiss"
+            onClick={onDismiss}
+          >
+            <X aria-hidden="true" size={12} />
+          </button>
+        </span>
+      </li>
+    </ul>
+  );
+}
+
+/** Whether a salvo's name (or a router salvo's number) holds the search, as the salvo list asks. */
+function salvoMatches(search: string | null, name: string, number?: number): boolean {
+  return (
+    search === null ||
+    name.normalize("NFKC").toLocaleLowerCase("en-US").includes(search) ||
+    (number !== undefined && String(number).includes(search))
+  );
+}
+
+/**
+ * In a narrow window: the salvo list as a picker in the toolbar, with New salvo and Rename, and
+ * Hubble's search field beside it, as the list has one at every width. What is typed narrows the
+ * picker to the salvos whose name holds it, Hubble's and the router's own (a router salvo by its
+ * number too), as the list's search does; New salvo and Rename stay. Down or Enter in the field
+ * opens the picker on what matches; Escape clears the field (Hubble's search field). The kit's
+ * menu has no search field of its own (December 12, 2026), so the field is the page's, next to it.
+ */
+function SalvoPicker({
+  list,
+  loaded,
+  onAdd,
+  onChoose,
+  onRename,
+  own,
+  ownLabel,
+  routerSalvo,
+  salvo,
+}: {
+  readonly list: readonly Salvo[];
+  readonly loaded: boolean;
+  readonly onAdd: () => void;
+  readonly onChoose: (choice: SalvoChoice) => void;
+  readonly onRename: () => void;
+  readonly own: readonly RouterOwnSalvo[];
+  readonly ownLabel: string | null;
+  readonly routerSalvo: RouterOwnSalvo | null;
+  readonly salvo: Salvo | null;
+}): React.JSX.Element {
+  const [searchInput, setSearchInput] = useState("");
+  const search = normalizedSearch(searchInput);
+  const shown = list.filter(({ name }) => salvoMatches(search, name));
+  const shownOwn = own.filter(({ name, number }) => salvoMatches(search, name, number));
+  const menu = useRef<MountedMenu | null>(null);
+  const nothing = search !== null && list.length + own.length > 0 && shown.length + shownOwn.length === 0;
+  return (
+    <div data-hubble-group className="router-salvo-picker">
+      <KitMenuButton
+        label="Salvo"
+        keyName="salvo-picker"
+        menuRef={menu}
+        groupLabels={{
+          hubble: "In Hubble",
+          ...(ownLabel === null ? {} : { router: `On the router · ${ownLabel}` }),
+        }}
+        items={() => [
+          ...shown.map((item) => ({
+            id: `h:${item.id}`,
+            label: item.name,
+            group: "hubble",
+            note: item.id === salvo?.id ? `Shown · ${salvoRoutesWords(item)}` : salvoRoutesWords(item),
+            onSelect: () => onChoose({ kind: "hubble", id: item.id }),
+          })),
+          ...shownOwn.map((item) => ({
+            id: `r:${String(item.number)}`,
+            label: `${String(item.number)} ${item.name}`,
+            group: "router",
+            note: item.number === routerSalvo?.number ? "Shown · Recall only" : "Recall only",
+            onSelect: () => onChoose({ kind: "router", number: item.number }),
+          })),
+          ...(nothing
+            ? [
+                {
+                  id: "none",
+                  label: `No salvos match '${searchInput.trim()}'`,
+                  group: "search",
+                  disabledReason: "Change the search, or clear it",
+                },
+                {
+                  id: "clear-search",
+                  label: "Clear search",
+                  group: "search",
+                  onSelect: () => setSearchInput(""),
+                },
+              ]
+            : []),
+          {
+            id: "new",
+            label: "New salvo",
+            group: "actions",
+            ...(loaded && list.length < 256
+              ? {}
+              : { disabledReason: loaded ? "256 salvos is the most there can be" : "Salvos are loading" }),
+            onSelect: onAdd,
+          },
+          {
+            id: "rename",
+            label: salvo === null ? "Rename" : `Rename ${salvo.name}`,
+            group: "actions",
+            ...(salvo === null ? { disabledReason: "Select one of Hubble's salvos first" } : {}),
+            onSelect: onRename,
+          },
+        ]}
+      >
+        <span className="router-salvo-picker-name" id="router-salvo-title">
+          {routerSalvo?.name ?? salvo?.name ?? "Salvos"}
+        </span>
+        <ChevronDown aria-hidden="true" size={13} strokeWidth={1.8} />
+      </KitMenuButton>
+      <span
+        className="router-salvo-picker-search"
+        onKeyDown={(event) => {
+          // Down or Enter opens the picker on the salvos that match.
+          if ((event.key !== "ArrowDown" && event.key !== "Enter") || event.nativeEvent.isComposing)
+            return;
+          event.preventDefault();
+          menu.current?.open();
+        }}
+      >
+        <RouterSearchField
+          id="salvo-picker"
+          label="Search salvos"
+          placeholder="Search salvos"
+          value={searchInput}
+          onChange={setSearchInput}
+        />
+      </span>
+    </div>
+  );
 }
 
 function SalvoListPane({
@@ -460,8 +1135,10 @@ function SalvoListPane({
   onRenameCancel,
   onRenameStart,
   onSelect,
+  own,
+  ownLabel,
   renamingId,
-  selectedId,
+  selectedKey,
 }: {
   readonly current: (destination: number, level: number) => number | null;
   readonly list: readonly Salvo[];
@@ -471,18 +1148,20 @@ function SalvoListPane({
   readonly onRename: (salvo: Salvo, name: string) => void;
   readonly onRenameCancel: () => void;
   readonly onRenameStart: (id: string) => void;
-  readonly onSelect: (id: string) => void;
+  readonly onSelect: (choice: SalvoChoice) => void;
+  readonly own: readonly RouterOwnSalvo[];
+  readonly ownLabel: string | null;
   readonly renamingId: string | null;
-  readonly selectedId: string | null;
+  readonly selectedKey: string | null;
 }): React.JSX.Element {
   const [searchInput, setSearchInput] = useState("");
   const search = normalizedSearch(searchInput);
-  const shown =
-    search === null
-      ? list
-      : list.filter(({ name }) =>
-          name.normalize("NFKC").toLocaleLowerCase("en-US").includes(search),
-        );
+  const matches = (name: string): boolean =>
+    search === null || name.normalize("NFKC").toLocaleLowerCase("en-US").includes(search);
+  const shown = list.filter(({ name }) => matches(name));
+  const shownOwn = own.filter(
+    ({ number, name }) => matches(name) || (search !== null && String(number).includes(search)),
+  );
   // The list is Hubble's: one Tab stop, the arrow keys move between rows and Space chooses.
   // Enter or F2 renames and Delete deletes (with Undo). When a rename ends, focus goes back
   // to its row.
@@ -492,8 +1171,12 @@ function SalvoListPane({
     const previous = wasRenaming.current;
     wasRenaming.current = renamingId;
     if (previous !== null && renamingId === null)
-      rowRefs.current.get(previous)?.focus();
+      rowRefs.current.get(`h:${previous}`)?.focus();
   }, [renamingId]);
+  const keyed = (key: string) => (element: HTMLLIElement | null) => {
+    if (element === null) rowRefs.current.delete(key);
+    else rowRefs.current.set(key, element);
+  };
   return (
     <section
       className="router-pane router-resource-pane router-salvo-pane"
@@ -505,9 +1188,21 @@ function SalvoListPane({
           <h2 data-hubble-strip-title id="router-salvos-title">
             Salvos
           </h2>
-          <span data-hubble-label>{list.length}</span>
+          <span data-hubble-label>{list.length + own.length}</span>
         </div>
         <span data-hubble-spacer />
+        <button
+          data-hubble-button="other"
+          data-hubble-key="add-salvo"
+          type="button"
+          data-hubble-tip={list.length >= 256 ? "256 salvos is the most there can be" : undefined}
+          disabled={!loaded || list.length >= 256}
+          onClick={onAdd}
+        >
+          New salvo
+        </button>
+      </div>
+      <div className="router-salvo-search">
         <RouterSearchField
           id="salvos"
           label="Search salvos"
@@ -515,18 +1210,6 @@ function SalvoListPane({
           value={searchInput}
           onChange={setSearchInput}
         />
-        <button
-          data-hubble-button="other"
-          data-hubble-key="add-salvo"
-          type="button"
-          data-hubble-tip={
-            list.length >= 256 ? "256 salvos is the most there can be" : undefined
-          }
-          disabled={!loaded || list.length >= 256}
-          onClick={onAdd}
-        >
-          Add salvo
-        </button>
       </div>
       <div className="router-list-frame" data-hubble-region>
         <ul
@@ -536,10 +1219,16 @@ function SalvoListPane({
           role="listbox"
           aria-label="Salvos"
         >
+          {shown.length > 0 && own.length > 0 ? (
+            <li role="presentation" data-hubble-list-heading>
+              In Hubble
+            </li>
+          ) : null}
           {shown.map((salvo) => {
+            const key = `h:${salvo.id}`;
             const match = salvoRouterMatch(salvo, current);
             const live = salvoIsOnRouter(match);
-            const selected = salvo.id === selectedId;
+            const selected = key === selectedKey;
             return (
               <li
                 key={salvo.id}
@@ -548,25 +1237,22 @@ function SalvoListPane({
                 data-hubble-list-row
                 data-hubble-key={`salvo-${salvo.id}`}
                 data-hubble-tip="Double-click or press Enter to rename"
-                ref={(element) => {
-                  if (element === null) rowRefs.current.delete(salvo.id);
-                  else rowRefs.current.set(salvo.id, element);
-                }}
+                ref={keyed(key)}
                 onKeyDown={(event) => {
-                  // Keys typed in the name field or on the row's own button are theirs.
+                  // Keys typed in the name field are its own.
                   if (event.target !== event.currentTarget) return;
                   const index = shown.findIndex(({ id }) => id === salvo.id);
                   if (event.key === "Enter" || event.key === "F2") {
                     event.preventDefault();
-                    onSelect(salvo.id);
+                    onSelect({ kind: "hubble", id: salvo.id });
                     onRenameStart(salvo.id);
                   } else if (event.key === "Delete" || event.key === "Backspace") {
                     event.preventDefault();
                     const neighbour = shown[index + 1] ?? shown[index - 1];
                     onDelete(salvo);
                     if (neighbour !== undefined) {
-                      onSelect(neighbour.id);
-                      rowRefs.current.get(neighbour.id)?.focus();
+                      onSelect({ kind: "hubble", id: neighbour.id });
+                      rowRefs.current.get(`h:${neighbour.id}`)?.focus();
                     }
                   }
                 }}
@@ -574,9 +1260,9 @@ function SalvoListPane({
                 // sheet shows the salvo they reach, so Delete and Enter act on the salvo shown.
                 onFocus={(event) => {
                   if (event.target === event.currentTarget && !selected)
-                    onSelect(salvo.id);
+                    onSelect({ kind: "hubble", id: salvo.id });
                 }}
-                onClick={() => onSelect(salvo.id)}
+                onClick={() => onSelect({ kind: "hubble", id: salvo.id })}
                 onDoubleClick={() => onRenameStart(salvo.id)}
               >
                 <span data-hubble-swatch />
@@ -591,51 +1277,64 @@ function SalvoListPane({
                   <span data-hubble-list-label>{salvo.name}</span>
                 )}
                 <span data-hubble-list-trail>
-                  <span data-hubble-list-note>{salvoSummary(salvo)}</span>
                   {live ? (
                     <span data-hubble-tag data-tone="healthy">
                       On router
                     </span>
                   ) : match.onRouter > 0 ? (
                     <span data-hubble-tag>
-                      {String(match.onRouter)} of {String(match.total)} on
-                      router
+                      {String(match.onRouter)} of {String(match.total)} on router
                     </span>
                   ) : null}
-                  {selected ? (
-                    <button
-                      data-hubble-button="danger"
-                      data-icon-only="true"
-                      data-hubble-key={`salvo-${salvo.id}-delete`}
-                      type="button"
-                      aria-label={`Delete ${salvo.name}`}
-                      data-hubble-tip={`Delete ${salvo.name}`}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        onDelete(salvo);
-                      }}
-                    >
-                      <Trash2 aria-hidden="true" size={13} strokeWidth={1.8} />
-                    </button>
-                  ) : null}
+                  <span data-hubble-list-note>{salvoRoutesWords(salvo)}</span>
+                </span>
+              </li>
+            );
+          })}
+          {shownOwn.length > 0 ? (
+            <li role="presentation" data-hubble-list-heading>
+              On the router{ownLabel === null ? "" : ` · ${ownLabel}`}
+            </li>
+          ) : null}
+          {shownOwn.map((item) => {
+            const key = `r:${String(item.number)}`;
+            const selected = key === selectedKey;
+            return (
+              <li
+                key={key}
+                role="option"
+                aria-selected={selected}
+                aria-description="Kept on the router: Recall only"
+                data-hubble-list-row
+                data-hubble-key={`router-salvo-${String(item.number)}`}
+                ref={keyed(key)}
+                onFocus={(event) => {
+                  if (event.target === event.currentTarget && !selected)
+                    onSelect({ kind: "router", number: item.number });
+                }}
+                onClick={() => onSelect({ kind: "router", number: item.number })}
+              >
+                <span data-hubble-swatch />
+                <span data-hubble-list-number>{item.number}</span>
+                <span data-hubble-list-label>{item.name}</span>
+                <span data-hubble-list-trail>
+                  <span data-hubble-list-note>Recall only</span>
                 </span>
               </li>
             );
           })}
         </ul>
-        {loaded && list.length === 0 ? (
+        {loaded && list.length === 0 && own.length === 0 ? (
           <div data-hubble-state="empty" role="status">
             <h3 data-hubble-state-title>No salvos yet</h3>
             <p data-hubble-state-body>
-              A salvo is a set of routes recalled together. Add one to start.
+              A salvo is a set of routes recalled together. Make a new one to start.
             </p>
           </div>
         ) : null}
-        {loaded && list.length > 0 && shown.length === 0 ? (
+        {loaded && list.length + own.length > 0 && shown.length + shownOwn.length === 0 ? (
           <div data-hubble-state="empty" role="status">
-            <h3 data-hubble-state-title>
-              No salvos match '{searchInput.trim()}'
-            </h3>
+            <h3 data-hubble-state-title>No salvos match '{searchInput.trim()}'</h3>
             <div data-hubble-state-actions>
               <button
                 type="button"
@@ -697,610 +1396,5 @@ function SalvoNameInput({
         if (!done.current) onCommit(draft);
       }}
     />
-  );
-}
-
-type Loader = ReturnType<typeof useRouterPageLoader>;
-
-interface SalvoPicks {
-  readonly source: number | null;
-  readonly destinations: readonly number[];
-}
-const NO_PICKS: SalvoPicks = { source: null, destinations: [] };
-
-/** What a salvo routes, shown the way staged routes show on Patch. */
-function salvoDrafts(
-  salvo: Salvo | null,
-  state: RouterState,
-): readonly RouterDraftMapping[] {
-  if (salvo === null) return [];
-  return salvoMappings(salvo).map(
-    (mapping): RouterDraftMapping => ({
-      mappingId: `${salvo.id}:${String(mapping.destination)}:${String(mapping.source)}`,
-      source: mapping.source,
-      destination: mapping.destination,
-      levels: mapping.levels,
-      expected: mapping.levels.map((level) => ({
-        level,
-        source: sourceAt(state, mapping.destination, level),
-      })),
-      baselineGeneration: state.version.generation,
-      operationId: null,
-      observedDesiredLevels: [],
-      observedContradictoryLevels: [],
-      targets: [],
-      dispatchDiagnostics: [],
-      dispatchOutcomes: [],
-      status: "staged",
-    }),
-  );
-}
-
-function SalvoPatch({
-  configuredLevels,
-  destinationLoader,
-  destinationModel,
-  edit,
-  onPicksChange,
-  onShowChange,
-  pickLevels,
-  picks,
-  salvo,
-  show,
-  showsLevels,
-  sourceLabels,
-  sourceLoader,
-  sourceModel,
-  state,
-}: {
-  readonly configuredLevels: readonly number[];
-  readonly destinationLoader: Loader;
-  readonly destinationModel: ReturnType<typeof destinationListModel>;
-  readonly edit: (edits: readonly SalvoEdit[]) => boolean;
-  readonly onPicksChange: (picks: SalvoPicks) => void;
-  readonly onShowChange: (show: SalvoSheetMode) => void;
-  readonly pickLevels: readonly number[];
-  readonly picks: SalvoPicks;
-  readonly salvo: Salvo | null;
-  readonly show: SalvoSheetMode;
-  readonly showsLevels: boolean;
-  readonly sourceLabels: ReadonlyMap<number, string | null>;
-  readonly sourceLoader: Loader;
-  readonly sourceModel: ReturnType<typeof sourceListModel>;
-  readonly state: RouterState;
-}): React.JSX.Element {
-  const [sourceSearchInput, setSourceSearchInput] = useState("");
-  const [destinationSearchInput, setDestinationSearchInput] = useState("");
-  const sourceSearch = normalizedSearch(
-    useDebouncedValue(sourceSearchInput, ROUTER_SEARCH_DELAY_MS),
-  );
-  const destinationSearch = normalizedSearch(
-    useDebouncedValue(destinationSearchInput, ROUTER_SEARCH_DELAY_MS),
-  );
-  const pickedSource = picks.source;
-  const pickedDestinations = picks.destinations;
-  const anchor = useRef<number | null>(null);
-  const [focusedSource, setFocusedSource] = useState<number | null>(null);
-  const [focusedDestination, setFocusedDestination] = useState<number | null>(
-    null,
-  );
-  const drafts = useMemo(() => salvoDrafts(salvo, state), [salvo, state]);
-  const displayState = useMemo(
-    () => ({ ...state, drafts }) as RouterState,
-    [drafts, state],
-  );
-  const inSalvo = useMemo(
-    () =>
-      new Set(
-        salvo?.rows.flatMap(({ destination }) =>
-          destination === null ? [] : [destination],
-        ) ?? [],
-      ),
-    [salvo],
-  );
-  const sourceRouteDeltas = useMemo(
-    () => sourceRouteDeltaMap(displayState, configuredLevels),
-    [configuredLevels, displayState],
-  );
-  const sourceRouteDestinations = useMemo(
-    () => sourceRouteDestinationMap(state, configuredLevels),
-    [configuredLevels, state],
-  );
-  const sourceItems = useMemo(
-    () =>
-      sourceSearch === null
-        ? sourceModel.items
-        : sourceModel.items.filter((item) =>
-            matches(item.address, item.label, sourceSearch),
-          ),
-    [sourceModel.items, sourceSearch],
-  );
-  const destinationItems = useMemo(
-    () =>
-      destinationModel.items.filter(
-        (item) =>
-          (show === "all" || inSalvo.has(item.address)) &&
-          (destinationSearch === null ||
-            matches(item.address, item.label, destinationSearch)),
-      ),
-    [destinationModel.items, destinationSearch, inSalvo, show],
-  );
-
-  const assign = useCallback(
-    (source: number, destinations: readonly number[]): void => {
-      if (salvo === null || destinations.length === 0) return;
-      if (pickLevels.length === 0) return;
-      edit([
-        {
-          type: "set-sources",
-          salvoId: salvo.id,
-          changes: destinations.map((destination) => ({
-            target: { destination, newRowId: uuid() },
-            levels: pickLevels,
-            source,
-          })),
-        },
-      ]);
-    },
-    [edit, pickLevels, salvo],
-  );
-
-  /** A source pick puts that source on every picked destination, at the chosen levels. */
-  const pickSource = (source: number): void => {
-    onPicksChange({ source, destinations: pickedDestinations });
-    assign(source, pickedDestinations);
-  };
-  /** Click picks one destination, ⌘-click adds or drops one, Shift-click a run. */
-  const pickDestination = (
-    destination: number,
-    gesture: { readonly range: boolean; readonly toggle: boolean },
-  ): void => {
-    let next: readonly number[];
-    let added: readonly number[];
-    if (gesture.range && anchor.current !== null) {
-      const from = destinationItems.findIndex(
-        ({ address }) => address === anchor.current,
-      );
-      const to = destinationItems.findIndex(
-        ({ address }) => address === destination,
-      );
-      const run =
-        from < 0 || to < 0
-          ? [destination]
-          : destinationItems
-              .slice(Math.min(from, to), Math.max(from, to) + 1)
-              .map(({ address }) => address);
-      added = run.filter((item) => !pickedDestinations.includes(item));
-      next = [...pickedDestinations, ...added];
-    } else if (gesture.toggle) {
-      anchor.current = destination;
-      if (pickedDestinations.includes(destination)) {
-        next = pickedDestinations.filter((item) => item !== destination);
-        added = [];
-      } else {
-        next = [...pickedDestinations, destination];
-        added = [destination];
-      }
-    } else {
-      anchor.current = destination;
-      next = [destination];
-      added = [destination];
-    }
-    onPicksChange({ source: pickedSource, destinations: next });
-    if (pickedSource !== null) assign(pickedSource, added);
-  };
-  const clearPicks = (event: React.KeyboardEvent): void => {
-    if (event.key === "Escape") onPicksChange(NO_PICKS);
-  };
-
-  return (
-    <>
-      <section
-        className="router-pane router-resource-pane router-source-pane"
-        aria-labelledby="router-salvo-sources-title"
-        onKeyDown={clearPicks}
-      >
-        <div
-          data-hubble-strip="toolbar"
-          role="toolbar"
-          aria-label="Sources tools"
-        >
-          <RouterPaneHeading
-            id="router-salvo-sources-title"
-            label="Sources"
-            loadedCount={sourceModel.items.length}
-            totalCount={sourceModel.totalCount}
-          />
-          <span data-hubble-spacer />
-          <RouterSearchField
-            id="salvo-sources"
-            label="Search sources"
-            placeholder="Search label or address"
-            value={sourceSearchInput}
-            onChange={setSourceSearchInput}
-          />
-        </div>
-        <div className="router-list-frame" data-hubble-region>
-          <VirtualRouterList
-            activeAddress={
-              focusedSource ?? pickedSource ?? sourceItems[0]?.address ?? null
-            }
-            ariaLabel="Sources"
-            busy={sourceLoader.phase === "loading"}
-            className="router-virtual-list"
-            keyPrefix="salvo-source"
-            hasMore={false}
-            items={sourceItems}
-            loadPage={sourceLoader.loadPage}
-            onActiveAddressChange={setFocusedSource}
-            onActivateAddress={pickSource}
-            onToggleAddress={pickSource}
-            overscan={ROUTER_LIST_OVERSCAN}
-            pageIdentity={`salvo-sources:${String(sourceSearch)}`}
-            renderRow={(source: RouterSourceEntry) => (
-              <SourceRow
-                currentForSelectedDestination={false}
-                destinations={sourceRouteDestinations.get(source.address) ?? []}
-                routeDelta={sourceRouteDeltas.get(source.address)}
-                selected={pickedSource === source.address}
-                source={source}
-                stagedLabel="In salvo"
-                stagedSource={drafts.some(
-                  (draft) => draft.source === source.address,
-                )}
-              />
-            )}
-            selectedAddress={pickedSource}
-            totalCount={sourceItems.length}
-          />
-          <RouterListStatus
-            busy={sourceLoader.phase === "loading"}
-            hasPage={sourceModel.hasPage}
-            itemCount={sourceItems.length}
-            label="sources"
-            phase={sourceLoader.phase}
-            search={sourceSearch}
-            totalCount={sourceItems.length}
-            onRetry={() => sourceLoader.loadPage(sourceLoader.failedAfterAddress)}
-          />
-        </div>
-      </section>
-      <section
-        className="router-pane router-resource-pane router-destination-pane"
-        aria-labelledby="router-salvo-destinations-title"
-        onKeyDown={clearPicks}
-      >
-        <div
-          data-hubble-strip="toolbar"
-          role="toolbar"
-          aria-label="Destinations tools"
-        >
-          <RouterPaneHeading
-            id="router-salvo-destinations-title"
-            label="Destinations"
-            loadedCount={destinationModel.items.length}
-            totalCount={destinationModel.totalCount}
-          />
-          <span data-hubble-spacer />
-          <RouterSearchField
-            id="salvo-destinations"
-            label="Search destinations"
-            placeholder="Search label or address"
-            value={destinationSearchInput}
-            onChange={setDestinationSearchInput}
-          />
-          <KitSegmented
-            label="Show destinations"
-            options={SALVO_SHOW_OPTIONS}
-            value={show}
-            onChange={onShowChange}
-          />
-        </div>
-        <div className="router-list-frame" data-hubble-region>
-          <VirtualRouterList
-            activeAddress={
-              focusedDestination ??
-              pickedDestinations.at(-1) ??
-              destinationItems[0]?.address ??
-              null
-            }
-            ariaLabel="Destinations"
-            busy={destinationLoader.phase === "loading"}
-            className="router-virtual-list"
-            keyPrefix="salvo-destination"
-            hasMore={false}
-            isAddressChecked={(address) => inSalvo.has(address)}
-            items={destinationItems}
-            loadPage={destinationLoader.loadPage}
-            onActiveAddressChange={setFocusedDestination}
-            onActivateAddress={pickDestination}
-            onToggleAddress={pickDestination}
-            overscan={ROUTER_LIST_OVERSCAN}
-            pageIdentity={`salvo-destinations:${show}:${String(destinationSearch)}`}
-            renderRow={(destination) => (
-              <DestinationRow
-                destination={destination}
-                draft={drafts.find(
-                  (draft) => draft.destination === destination.address,
-                )}
-                selected={pickedDestinations.includes(destination.address)}
-                selectedSource={pickedSource}
-                showsLevels={showsLevels}
-                sourceLabels={sourceLabels}
-                stageDisabled={salvo === null}
-                stagedLabel="In salvo"
-                state={state}
-                visibleLevels={configuredLevels}
-              />
-            )}
-            selectedAddress={pickedDestinations.at(-1) ?? null}
-            totalCount={destinationItems.length}
-          />
-          {show === "salvo" &&
-          destinationSearch === null &&
-          destinationItems.length === 0 &&
-          destinationModel.hasPage ? (
-            <div data-hubble-state="empty" role="status">
-              <h3 data-hubble-state-title>
-                {salvo === null
-                  ? "No salvo yet"
-                  : `No destinations in ${salvo.name} yet`}
-              </h3>
-              <p data-hubble-state-body>
-                {salvo === null
-                  ? "Add a salvo to start."
-                  : "Show All to pick some."}
-              </p>
-            </div>
-          ) : (
-            <RouterListStatus
-              busy={destinationLoader.phase === "loading"}
-              hasPage={destinationModel.hasPage}
-              itemCount={destinationItems.length}
-              label="destinations"
-              phase={destinationLoader.phase}
-              search={destinationSearch}
-              totalCount={destinationItems.length}
-              onRetry={() =>
-                destinationLoader.loadPage(destinationLoader.failedAfterAddress)
-              }
-            />
-          )}
-        </div>
-      </section>
-    </>
-  );
-}
-
-function matches(address: number, label: string | null, search: string) {
-  return (
-    String(address).includes(search) ||
-    (label !== null &&
-      label.normalize("NFKC").toLocaleLowerCase("en-US").includes(search))
-  );
-}
-
-/** The selected salvo's routes, one card each, as staged routes show on Patch. */
-function SalvoTray({
-  current,
-  edit,
-  salvo,
-  sourceLabels,
-  state,
-}: {
-  readonly current: (destination: number, level: number) => number | null;
-  readonly edit: (edits: readonly SalvoEdit[]) => boolean;
-  readonly salvo: Salvo | null;
-  readonly sourceLabels: ReadonlyMap<number, string | null>;
-  readonly state: RouterState;
-}): React.JSX.Element {
-  const mappings = salvo === null ? [] : salvoMappings(salvo);
-  const remove = (mapping: SalvoMapping): void => {
-    if (salvo === null) return;
-    const row = salvo.rows.find(
-      ({ destination }) => destination === mapping.destination,
-    );
-    const leavesNothing =
-      row !== undefined &&
-      row.routes.every(({ level }) => mapping.levels.includes(level));
-    edit([
-      leavesNothing
-        ? {
-            type: "remove-destination",
-            salvoId: salvo.id,
-            destination: mapping.destination,
-          }
-        : {
-            type: "set-sources",
-            salvoId: salvo.id,
-            changes: [
-              {
-                target: { destination: mapping.destination, newRowId: uuid() },
-                levels: mapping.levels,
-                source: null,
-              },
-            ],
-          },
-    ]);
-  };
-  return (
-    <section
-      className="router-route-tray"
-      aria-labelledby="router-salvo-tray-title"
-      data-expanded={mappings.length > 0 ? "true" : "false"}
-    >
-      <div data-hubble-strip="actions">
-        <h2 data-hubble-strip-title id="router-salvo-tray-title">
-          {salvo === null ? "Salvo" : `In ${salvo.name}`}
-        </h2>
-        <span data-hubble-strip-text role="status">
-          {salvo === null
-            ? "Add a salvo to start."
-            : mappings.length === 0
-              ? `Pick destinations and a source to add routes to ${salvo.name}.`
-              : `${String(mappings.length)} ${mappings.length === 1 ? "route" : "routes"}`}
-        </span>
-      </div>
-      {mappings.length === 0 ? null : (
-        <ul
-          className="router-staged-list"
-          data-hubble-list
-          role="list"
-          aria-label="Salvo routes"
-        >
-          {mappings.map((mapping) => {
-            const onRouter = mapping.levels.every(
-              (level) => current(mapping.destination, level) === mapping.source,
-            );
-            const sourceName = sourceDisplayName(sourceLabels, mapping.source);
-            const destinationName = destinationDisplayName(
-              state,
-              mapping.destination,
-            );
-            const key = `${String(mapping.destination)}:${String(mapping.source)}`;
-            return (
-              <li
-                key={key}
-                className="router-staged-card"
-                data-hubble-list-row
-                data-state={onRouter ? "confirmed" : "staged"}
-                aria-label={`${sourceName} to ${destinationName}, ${levelRangeLabel(mapping.levels)}${onRouter ? ", on the router" : ""}`}
-              >
-                <span data-hubble-list-label aria-hidden="true">
-                  {sourceName} → {destinationName}
-                </span>
-                <span data-hubble-list-note aria-hidden="true">
-                  SRC {mapping.source} → DST {mapping.destination} ·{" "}
-                  {levelRangeLabel(mapping.levels)}
-                </span>
-                <span data-hubble-list-trail>
-                  <span
-                    data-hubble-tag
-                    data-tone={onRouter ? "healthy" : "neutral"}
-                  >
-                    {onRouter ? "On router" : "Changes"}
-                  </span>
-                  <button
-                    data-hubble-button="danger"
-                    data-icon-only="true"
-                    data-hubble-key={`salvo-route-${key}-remove`}
-                    type="button"
-                    aria-label={`Take ${destinationName} ${levelRangeLabel(mapping.levels)} out of ${salvo!.name}`}
-                    data-hubble-tip="Take out of the salvo"
-                    onClick={() => remove(mapping)}
-                  >
-                    <Trash2 aria-hidden="true" size={13} strokeWidth={1.8} />
-                  </button>
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-function SalvoSheetPane({
-  destinations,
-  edit,
-  onFailure,
-  onRowCount,
-  onShowChange,
-  salvo,
-  show,
-  showsLevels,
-  sourceLabels,
-  sources,
-  state,
-}: {
-  readonly destinations: readonly {
-    readonly address: number;
-    readonly label: string | null;
-  }[];
-  readonly edit: (edits: readonly SalvoEdit[]) => boolean;
-  readonly onFailure: ((message: string) => void) | undefined;
-  readonly onRowCount: (salvo: Salvo, count: number) => void;
-  readonly onShowChange: (show: SalvoSheetMode) => void;
-  readonly salvo: Salvo | null;
-  readonly show: SalvoSheetMode;
-  readonly showsLevels: boolean;
-  readonly sourceLabels: ReadonlyMap<number, string | null>;
-  readonly sources: readonly RouterSourceEntry[];
-  readonly state: RouterState;
-}): React.JSX.Element {
-  const [searchInput, setSearchInput] = useState("");
-  const search = normalizedSearch(searchInput);
-  const columns = useMemo(
-    () => routesSheetColumns(state.levels, showsLevels),
-    [showsLevels, state.levels],
-  );
-  const zoomSlot = useRef<HTMLSpanElement | null>(null);
-  return (
-    <>
-      <div
-        data-hubble-strip="toolbar"
-        role="toolbar"
-        aria-label="Salvo sheet tools"
-      >
-        <RouterSearchField
-          id="salvo-sheet"
-          label="Search destinations"
-          placeholder="Search DST name or number"
-          value={searchInput}
-          onChange={setSearchInput}
-        />
-        <span data-hubble-spacer />
-        {show === "salvo" && salvo !== null ? (
-          <div data-hubble-group>
-            <KitStepper
-              label="Destinations"
-              min={0}
-              max={256}
-              value={salvo.rows.length}
-              onChange={(count) => onRowCount(salvo, count)}
-            />
-          </div>
-        ) : null}
-        <KitSegmented
-          label="Show destinations"
-          options={SALVO_SHOW_OPTIONS}
-          value={show}
-          onChange={onShowChange}
-        />
-        {/* Hubble draws the sheet's zoom control here. */}
-        {salvo !== null ? <span ref={zoomSlot} /> : null}
-      </div>
-      <div className="router-list-frame" data-hubble-region>
-        {salvo === null ? (
-          <div data-hubble-state="empty" role="status">
-            <h3 data-hubble-state-title>No salvo yet</h3>
-            <p data-hubble-state-body>Add a salvo to start.</p>
-          </div>
-        ) : (
-          <SalvoSheet
-            columns={columns}
-            destinations={destinations}
-            edit={edit}
-            mode={show}
-            salvo={salvo}
-            search={search}
-            sourceLabels={sourceLabels}
-            sources={sources}
-            state={state}
-            onError={(message) => onFailure?.(message)}
-            zoomSlot={zoomSlot}
-          />
-        )}
-        {salvo !== null && show === "salvo" && salvo.rows.length === 0 ? (
-          <div data-hubble-state="empty" role="status">
-            <h3 data-hubble-state-title>{salvo.name} has no destinations yet</h3>
-            <p data-hubble-state-body>
-              Set how many destinations it controls, or pick routes on All.
-            </p>
-          </div>
-        ) : null}
-      </div>
-    </>
   );
 }

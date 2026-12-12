@@ -131,7 +131,10 @@ export interface PromptFormOptions {
 export type PromptFormResult = Readonly<Record<string, PromptValue>> | null
 
 export interface SidePanelOptions {
-  /** The region the panel lies over, at its right edge. The region is never resized. */
+  /**
+   * The region the panel lies over, at its right edge, and never resizes. Docked: the region
+   * the panel docks in, at its right, beside the region's content (its other children).
+   */
   readonly root: HTMLElement
   /** The panel's name, shown in its header. A function is read again on `update()`. */
   readonly title: string | (() => string)
@@ -145,6 +148,32 @@ export interface SidePanelOptions {
   readonly closeOnOutsidePress?: boolean | undefined
   /** After the panel closed by Escape, its close button, its opener or an outside press. */
   readonly onClose?: () => void
+  /**
+   * Docks the panel at the right of `root`, beside its content, which it pushes: Hubble lays the
+   * region out as a row while the panel is mounted, the content taking the room the panel leaves.
+   * No shadow and no entrance: it is part of the page. Its heading's button folds it away (to
+   * the right, "Fold …") and the region's content takes the room back; `opener` unfolds it. The
+   * keyboard stays where it is when it unfolds, and Escape and a press outside are the page's.
+   * In a window 760px wide or narrower it lies over the region's right edge as a panel that is
+   * not docked does, with its close button, Escape, and the keyboard moved into it; it changes
+   * form, open or folded, as the window crosses that width. Default `false`.
+   */
+  readonly dock?: boolean | undefined
+  /**
+   * Open at once, without moving the keyboard: the page's saved state for a docked panel that
+   * was left open. Default `false`: the panel starts folded (or closed) until it is opened.
+   */
+  readonly open?: boolean | undefined
+  /**
+   * After every open and every fold or close, by the operator or by the page's own call, with
+   * the state it is in now: the page saves it, for a docked panel's folded state.
+   */
+  readonly onOpenChange?: (open: boolean) => void
+  /**
+   * Its width in CSS pixels, never wider than the region. Default Hubble's panel, 320px. A panel
+   * of a short list of ticks asks for less.
+   */
+  readonly width?: number | undefined
   readonly onError?: (error: Error) => void
 }
 
@@ -235,6 +264,39 @@ export interface MenuOptions {
   readonly closeAfterPick?: boolean | undefined
   /** Runs after the item's own `onSelect`. */
   readonly onSelect?: (id: string) => void
+  readonly onError?: (error: Error) => void
+}
+
+/** A column a Columns menu offers to keep when its group is folded. */
+export interface ColumnsMenuColumn {
+  /** The column's ID, as the group's `columns` and `collapsedColumnIds` name it. */
+  readonly id: string
+  /** The column's name, as its heading says it. */
+  readonly label: string
+  /** Quiet words at the row's trailing edge. */
+  readonly note?: string | undefined
+  /** Why it cannot be ticked or unticked now. It stays in the menu with the reason. */
+  readonly disabledReason?: string | undefined
+}
+
+export interface ColumnsMenuOptions {
+  /** The toolbar button the menu belongs to: a quiet button that says "Columns". */
+  readonly anchor: HTMLElement
+  /** The columns the menu offers, in the order it lists them. A function is read on each open. */
+  readonly columns: readonly ColumnsMenuColumn[] | (() => readonly ColumnsMenuColumn[])
+  /** The IDs the group keeps when folded now: the group's `collapsedColumnIds`. */
+  readonly kept: () => readonly string[]
+  /**
+   * A tick changed: the IDs the group keeps when folded from now on. Those the menu does not
+   * offer (a column always kept, such as "All") stay first as they were; the ticked ones follow
+   * in the menu's order. Show it at once and save it: the menu reads `kept` again for its ticks.
+   */
+  readonly onChange: (kept: readonly string[]) => void
+  /** The heading over the ticks. Default "Show when folded". */
+  readonly heading?: string | undefined
+  /** The menu's name. Default "Columns". */
+  readonly label?: string | undefined
+  readonly align?: 'start' | 'end' | undefined
   readonly onError?: (error: Error) => void
 }
 

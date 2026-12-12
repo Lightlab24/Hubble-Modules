@@ -311,8 +311,11 @@ control in Hubble and follows a later change to Hubble's look with no change to 
 
 - An off switch shows a ring (`--hubble-switch-off-ring`), so its state does not rest on the
   knob alone.
-- A segmented control is a pill track with the chosen segment lit, the same as a row of tabs
-  drawn from `--hubble-segment-track`. It is as tall as it was.
+- A segmented control is the app's own: a 26 px pill track with 2 px of room and an inset ring,
+  22 px segments with 10 px at each side, the chosen one lit, the same as the view tabs. It is
+  as tall as the buttons and fields beside it in a toolbar; it was 30 px until December 12, 2026.
+  Under a coarse pointer (a touch screen) it keeps the 44 px track and 40 px segments it always
+  had there.
 - `mountButton`, a toast's **Undo** and "Try again", and the buttons of `confirm` are pills.
   The confirming button is Hubble's main action, and the one that confirms a delete is solid
   red.

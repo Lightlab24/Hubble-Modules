@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { PreferenceSaveQueue } from "../src/frontend/preference-save-queue.js";
+import { DEFAULT_MATRIX_LAYOUT } from "../src/matrix-layout.js";
 import { routerViewPreferences } from "../src/module.js";
 
 const deferred = () => {
@@ -90,6 +91,8 @@ it("reads the Router page preferences with safe defaults, and not the Router zoo
     keyTextNumbers: false,
     view: "patch",
     tab: "routes",
+    destinations: { sourcesFolded: false, keptLevels: [] },
+    matrix: DEFAULT_MATRIX_LAYOUT,
   });
   expect(
     routerViewPreferences({ zoom: 125, automaticTake: true, view: "routes" }),
@@ -98,6 +101,8 @@ it("reads the Router page preferences with safe defaults, and not the Router zoo
     keyTextNumbers: false,
     view: "routes",
     tab: "routes",
+    destinations: { sourcesFolded: false, keptLevels: [] },
+    matrix: DEFAULT_MATRIX_LAYOUT,
   });
   expect(
     routerViewPreferences({ zoom: "big", automaticTake: 1, view: "other" }),
@@ -106,11 +111,15 @@ it("reads the Router page preferences with safe defaults, and not the Router zoo
     keyTextNumbers: false,
     view: "patch",
     tab: "routes",
+    destinations: { sourcesFolded: false, keptLevels: [] },
+    matrix: DEFAULT_MATRIX_LAYOUT,
   });
   expect(routerViewPreferences(null)).toEqual({
     automaticTake: false,
     keyTextNumbers: false,
     view: "patch",
     tab: "routes",
+    destinations: { sourcesFolded: false, keptLevels: [] },
+    matrix: DEFAULT_MATRIX_LAYOUT,
   });
 });

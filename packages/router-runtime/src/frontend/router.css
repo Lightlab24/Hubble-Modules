@@ -14,7 +14,7 @@
   --router-stale: #a0a0a8;
 }
 
-/* The header, then (in a narrow window) its toolbar, then the tabs, then the routing. A window
+/* The header, then the tab row (the tabs and the page's view), then the routing. A window
    shorter than the routing's least height (each pane's toolbar and two rows, what is staged and the
    staging strip) is not squeezed, at any width: the page scrolls its own content down, header and
    all (DESIGN.md, "A window smaller than its page"), and the staging strip stays pinned to the
@@ -25,7 +25,7 @@
   min-width: 0;
   height: 100%;
   min-height: 0;
-  grid-template-rows: max-content max-content max-content minmax(min-content, 1fr);
+  grid-template-rows: max-content max-content minmax(min-content, 1fr);
   overflow-x: hidden;
   overflow-y: auto;
   /* A pan past the page's own end stops there, as one past a list's end does (below): the Router
@@ -41,7 +41,21 @@
   display: grid;
   min-width: 0;
   min-height: 0;
-  grid-row: 4;
+  grid-row: 3;
+}
+/* A window with no tab row (Salvos from the sidebar) holds the view choice in a toolbar. */
+.router-view-toolbar > .router-view-choice {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+/* The Settings tab: SettingsView fills it and lays itself out (settings-view.css). It scrolls with
+   the page, so its last line (Save and reconnect) pins to the bottom of .router-view as the other
+   tabs' last lines do. */
+.router-settings-tab {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
 }
 .router-connection-select {
   width: 220px;
@@ -167,6 +181,27 @@
   /* At the zoom the sheet is drawn at (sheet-viewport.ts sets it). */
   min-height: calc(3 * var(--hubble-sheet-row-height) * var(--router-sheet-zoom, 1));
 }
+/* The Destinations sheet heads its lanes too: the lane headers, the column names and two rows. */
+.router-workspace > .router-destinations-pane > .router-list-frame {
+  min-height: calc(
+    (var(--hubble-lane-header-height) + 3 * var(--hubble-sheet-row-height)) *
+      var(--router-sheet-zoom, 1)
+  );
+}
+/* The Matrix keeps its own toolbar, a heading row and two rows at its zoom (matrix.css's
+   --router-matrix-least) and says that as its least height, so its frame is as tall as that and
+   the page scrolls in a window shorter than the whole. */
+.router-matrix-pane {
+  grid-column: 1 / -1;
+}
+.router-workspace > .router-matrix-pane > .router-list-frame {
+  min-height: min-content;
+  contain: none;
+}
+.router-list-frame > .router-matrix {
+  height: auto;
+  flex: 1 1 auto;
+}
 .router-list-frame > [data-hubble-state="empty"] {
   position: absolute;
   inset: 0;
@@ -205,8 +240,10 @@
   min-width: 0;
 }
 
-/* What is staged, under both panes. A few rows show; more scroll. */
-.router-route-tray {
+/* What is staged, under both panes. A few rows show; more scroll. On the Destinations sheet only
+   a route that failed or needs a look has a row here, over the last line. */
+.router-route-tray,
+.router-failed-rows {
   display: flex;
   min-width: 0;
   grid-column: 1 / -1;
@@ -260,6 +297,28 @@
 }
 .router-sheet-route-column {
   width: 168px;
+}
+/* The Destinations sheet: two lanes, Destinations and Sources, with the kit's gap between. */
+.router-lanes-sheet {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.router-lanes-sheet .router-sheet-name-column {
+  width: 160px;
+}
+.router-lanes-sheet .router-sheet-gap-column {
+  width: var(--hubble-lane-gap);
+}
+.router-lanes-sheet .router-sheet-route-column {
+  width: 124px;
+}
+/* A destination's name is the page's own cell in its lane: its words start where a cell's do. */
+.router-lanes-sheet td.router-sheet-name {
+  padding-inline: var(--hubble-sheet-cell-padding);
+}
+/* The column names sit a lane header under the lanes' headers, and stay there on a scroll. */
+.router-sheet-column-names > th {
+  --hubble-sheet-pinned-top: var(--hubble-lane-header-height);
 }
 .router-names-name-column {
   width: 260px;
@@ -316,7 +375,8 @@
     flex: 1 1 0;
     overflow: hidden;
   }
-  .router-workspace > .router-route-tray {
+  .router-workspace > .router-route-tray,
+  .router-workspace > .router-failed-rows {
     flex: none;
   }
   .router-workspace > .router-action-bar {

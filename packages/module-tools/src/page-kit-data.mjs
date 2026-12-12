@@ -53,6 +53,9 @@ export const PAGE_KIT_MARKS = [
   "data-hubble-page-header-status",
   "data-hubble-page-header-actions",
   "data-hubble-tabs",
+  "data-hubble-tabs-row",
+  "data-hubble-tabs-choice",
+  "data-hubble-tab-fold",
   "data-hubble-strip",
   "data-hubble-divider",
   "data-hubble-spacer",
@@ -105,6 +108,7 @@ export const PAGE_KIT_MARKS = [
   "data-hubble-dialog-error",
   "data-hubble-dialog-actions",
   "data-hubble-side-panel",
+  "data-hubble-side-panel-dock",
   "data-hubble-side-panel-header",
   "data-hubble-side-panel-title",
   "data-hubble-side-panel-close",
@@ -123,6 +127,8 @@ export const PAGE_KIT_MARKS = [
   "data-hubble-tip-bubble",
   // k5-sheet
   "data-hubble-sheet",
+  "data-hubble-sheet-rows",
+  "data-hubble-sheet-not-sent",
   "data-hubble-sheet-scroll",
   "data-hubble-sheet-scrolls",
   "data-hubble-row-number",
@@ -136,6 +142,10 @@ export const PAGE_KIT_MARKS = [
   "data-hubble-cell-number",
   "data-hubble-cell-note",
   "data-hubble-cell-lines",
+  "data-hubble-crosspoint",
+  "data-hubble-crosspoint-name",
+  "data-hubble-crosspoint-number",
+  "data-hubble-crosspoint-mark",
   "data-hubble-row",
   "data-hubble-column",
   "data-hubble-lane",
@@ -263,6 +273,7 @@ export const PAGE_KIT_MOUNTS = [
   "mountSidePanel",
   "mountPopover",
   "mountMenu",
+  "mountColumnsMenu",
 ];
 
 /**
@@ -336,6 +347,22 @@ export const PAGE_KIT_GROUP_CHECKS = [
     "files": "html|ts|tsx|js",
     "pattern": "<(?=[^>]*\\brole=[\"']tab[\"'])(?=[^>]*\\bdata-hubble-count=)(?![^>]*\\baria-label=)[^>]*>",
     "message": "a tab with a count needs aria-label that reads the words and the count, such as \"Presets, 12\""
+  },
+  {
+    "group": "k2-strips",
+    "code": "kit-tabs-choice-name",
+    "level": "error",
+    "files": "html|ts|tsx|js",
+    "pattern": "<(?=[^>]*\\bdata-hubble-tabs-choice(?![\\w-]))(?![^>]*\\baria-label(?:ledby)?=)[^>]*>",
+    "message": "a choice beside the view tabs needs aria-label that says what it chooses, such as \"Show as\"; it has no visible label"
+  },
+  {
+    "group": "k2-strips",
+    "code": "kit-tabs-choice-role",
+    "level": "error",
+    "files": "html|ts|tsx|js",
+    "pattern": "<(?=[^>]*\\bdata-hubble-tabs-choice(?![\\w-]))(?![^>]*\\brole=[\"']radiogroup[\"'])[^>]*>",
+    "message": "a choice beside the view tabs is role=\"radiogroup\", its buttons role=\"radio\" with aria-checked"
   },
   {
     "group": "k2-strips",
@@ -494,7 +521,7 @@ export const PAGE_KIT_GROUP_CHECKS = [
     "code": "kit-sheet-cell-look",
     "level": "error",
     "files": "css",
-    "pattern": "\\[data-hubble-(?:row|column|lane-header|cell-[a-z-]+|spreadsheet-[a-z-]+)[^\\]]*\\][^{,]*\\{[^}]*\\b(?:color|background|outline|border|font|padding|height|opacity)\\s*:",
+    "pattern": "\\[data-hubble-(?:row|column|lane-header|cell-[a-z-]+|crosspoint(?:-[a-z]+)?|spreadsheet-[a-z-]+)[^\\]]*\\][^{,]*\\{[^}]*\\b(?:color|background|outline|border|font|padding|height|opacity)\\s*:",
     "message": "a cell's look is Hubble's: module CSS for cells is column widths only"
   },
   {

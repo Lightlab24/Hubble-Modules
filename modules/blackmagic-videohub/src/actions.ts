@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import {
+  BlackmagicVideohubRecallHubbleSalvoActionDefinitionSchema,
   BlackmagicVideohubDirectRouteActionDefinitionSchema,
   BlackmagicVideohubRefreshNamesActionDefinitionSchema,
   BlackmagicVideohubSelectDestinationActionDefinitionSchema,
@@ -18,6 +19,7 @@ export const actionSchemas = {
     BlackmagicVideohubToggleGroupEnabledActionDefinitionSchema,
   'blackmagic-videohub.direct-route': BlackmagicVideohubDirectRouteActionDefinitionSchema,
   'blackmagic-videohub.refresh-names': BlackmagicVideohubRefreshNamesActionDefinitionSchema,
+  'blackmagic-videohub.recall-hubble-salvo': BlackmagicVideohubRecallHubbleSalvoActionDefinitionSchema,
 } as const
 export const ActionDefinitionSchema = z.union([
   BlackmagicVideohubSelectSourceActionDefinitionSchema,
@@ -26,5 +28,6 @@ export const ActionDefinitionSchema = z.union([
   BlackmagicVideohubToggleGroupEnabledActionDefinitionSchema,
   BlackmagicVideohubDirectRouteActionDefinitionSchema,
   BlackmagicVideohubRefreshNamesActionDefinitionSchema,
+  BlackmagicVideohubRecallHubbleSalvoActionDefinitionSchema,
 ])
 export type ActionDefinition = z.infer<typeof ActionDefinitionSchema>

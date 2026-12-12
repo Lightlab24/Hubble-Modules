@@ -297,6 +297,27 @@ export type EvertzQuartzControlActionDefinition =
       enabled: boolean
       wrap?: boolean | undefined
     }>
+  | Readonly<{
+      type: 'evertz-quartz.recall-hubble-salvo'
+      groupId: (string & z.core.$brand<'RossActionGroupId'>) | null
+      /** A Hubble salvo's identity, or a typed name. */
+      salvo: string
+      drivesTally: boolean
+      feedbackColor: string & z.core.$brand<'RgbHex'>
+      actionId: string
+      actionColumnId: string & z.core.$brand<'ActionColumnId'>
+      interaction:
+        | 'press'
+        | 'rotate-left'
+        | 'rotate-right'
+        | 'long-press-1s'
+        | 'long-press-2s'
+        | 'long-press-3s'
+      connectionId: string & z.core.$brand<'ConnectionId'>
+      moduleConnectionId: string & z.core.$brand<'WorkspaceModuleConnectionId'>
+      enabled: boolean
+      wrap?: boolean | undefined
+    }>
 export type AjaKumoActionDefinition =
   | Readonly<{
       type: 'aja-kumo.select-source'
@@ -432,6 +453,27 @@ export type AjaKumoActionDefinition =
       enabled: boolean
       wrap?: boolean | undefined
     }>
+  | Readonly<{
+      type: 'aja-kumo.recall-hubble-salvo'
+      groupId: (string & z.core.$brand<'RossActionGroupId'>) | null
+      /** A Hubble salvo's identity, or a typed name. */
+      salvo: string
+      drivesTally: boolean
+      feedbackColor: string & z.core.$brand<'RgbHex'>
+      actionId: string
+      actionColumnId: string & z.core.$brand<'ActionColumnId'>
+      interaction:
+        | 'press'
+        | 'rotate-left'
+        | 'rotate-right'
+        | 'long-press-1s'
+        | 'long-press-2s'
+        | 'long-press-3s'
+      connectionId: string & z.core.$brand<'ConnectionId'>
+      moduleConnectionId: string & z.core.$brand<'WorkspaceModuleConnectionId'>
+      enabled: boolean
+      wrap?: boolean | undefined
+    }>
 export type BlackmagicVideohubActionDefinition =
   | Readonly<{
       type: 'blackmagic-videohub.select-source'
@@ -536,6 +578,27 @@ export type BlackmagicVideohubActionDefinition =
     }>
   | Readonly<{
       type: 'blackmagic-videohub.refresh-names'
+      actionId: string
+      actionColumnId: string & z.core.$brand<'ActionColumnId'>
+      interaction:
+        | 'press'
+        | 'rotate-left'
+        | 'rotate-right'
+        | 'long-press-1s'
+        | 'long-press-2s'
+        | 'long-press-3s'
+      connectionId: string & z.core.$brand<'ConnectionId'>
+      moduleConnectionId: string & z.core.$brand<'WorkspaceModuleConnectionId'>
+      enabled: boolean
+      wrap?: boolean | undefined
+    }>
+  | Readonly<{
+      type: 'blackmagic-videohub.recall-hubble-salvo'
+      groupId: (string & z.core.$brand<'RossActionGroupId'>) | null
+      /** A Hubble salvo's identity, or a typed name. */
+      salvo: string
+      drivesTally: boolean
+      feedbackColor: string & z.core.$brand<'RgbHex'>
       actionId: string
       actionColumnId: string & z.core.$brand<'ActionColumnId'>
       interaction:

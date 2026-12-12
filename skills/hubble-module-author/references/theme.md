@@ -37,7 +37,7 @@ Write a name without a fallback: `var(--hubble-sheet)`. A page requires
 | `--hubble-text-size`, `--hubble-text-size-small` | Body text (13 px) and labels (12 px)              |
 | `--hubble-control-text-size`                     | Text inside toolbar controls (11 px)              |
 | `--hubble-control-height`                        | Toolbar buttons, filters, sheet tools (26 px)     |
-| `--hubble-control-height-row`                    | Header actions and tabs (30 px)                   |
+| `--hubble-control-height-row`                    | Header actions and rows (30 px)                   |
 | `--hubble-control-height-field`                  | Settings boxes and the main button (34 px)        |
 | `--hubble-radius-control`                        | Every control's corner                            |
 | `--hubble-radius-surface`                        | Panels and dialogs                                |
@@ -80,8 +80,8 @@ fallback.
 | `--hubble-button-danger-ink`, `-danger-ink-hover`                   | Destructive actions: the text                           |
 | `--hubble-button-danger-hover`, `-danger-pressed`                   | Destructive actions: the fill under the pointer         |
 | `--hubble-button-danger-solid`, `-danger-solid-hover`, `-solid-ink` | The button that confirms a delete, and nowhere else     |
-| `--hubble-segment-track`, `-segment-line`, `-segment-selected`      | A row of tabs drawn by hand, to match `mountSegmented`  |
-| `--hubble-segment-ink`                                              | Its unchosen text                                       |
+| `--hubble-segment-track`, `-segment-line`, `-segment-selected`      | A pill group Hubble does not draw, as `mountSegmented`  |
+| `--hubble-segment-ink`, `-segment-hover`, `-segment-padding`        | Its unchosen text, its no-fill hover, its 10 px sides   |
 | `--hubble-switch-off-ring`                                          | The edge of an off switch, to match `mountSwitch`       |
 | `--hubble-space-1` to `--hubble-space-7`                            | Gaps and padding: 2, 4, 6, 8, 12, 16 and 24 px          |
 | `--hubble-selection`                                                | The selected cell's outline and a copied range          |
@@ -101,7 +101,7 @@ fallback.
 | `--hubble-sheet-row-height`, `--hubble-sheet-cell-padding`          | A row (38 px) and a cell's side room (10 px) on a sheet |
 | `--hubble-sheet-text-size-min`, `--hubble-sheet-text-size-max`      | A sheet's least and greatest text size (9 and 24 px)    |
 | `--hubble-strip-header-height`, `--hubble-strip-toolbar-height`     | A page's header and toolbar (48 px each)                |
-| `--hubble-strip-footer-height`, `--hubble-tabs-height`              | A page's footer (28 px) and view tabs (30 px)           |
+| `--hubble-strip-footer-height`, `--hubble-tabs-height`              | A page's footer (28 px) and view tabs (36 px)           |
 
 These `--hubble-sheet-*` sizes are for placing something beside [a sheet Hubble
 draws](page-kit-sheet.md). Its row is 38px at every text size, and its text follows your page's

@@ -15,7 +15,11 @@ const name = z
     (value) => !/[\u0000-\u001F\u007F-\u009F\u2028\u2029]/u.test(value),
     "Enter a single-line group name",
   );
-const group = z.object({ id: z.uuid(), name }).catchall(z.json());
+// A group's own Automatic Take. A group saved before groups had one reads without it and follows
+// its context's `automaticTake`, as every group did then.
+const group = z
+  .object({ id: z.uuid(), name, automaticTake: z.boolean().optional() })
+  .catchall(z.json());
 export const RouterContextSettingsSchema = z
   .object({
     reference: ModuleContextReferenceSchema,
@@ -75,6 +79,18 @@ export function contextSettings(
         !item.reference.unresolved &&
         key(item.reference) === key(context.reference),
     ) ?? RouterContextSettingsSchema.parse({ reference: context.reference })
+  );
+}
+
+/** Each group's Automatic Take, by group id: its own value, or its context's when it has none. */
+export function groupAutomaticTake(
+  settings: RouterContextSettings,
+): Record<string, boolean> {
+  return Object.fromEntries(
+    settings.groups.map((item) => [
+      item.id,
+      item.automaticTake ?? settings.automaticTake,
+    ]),
   );
 }
 
