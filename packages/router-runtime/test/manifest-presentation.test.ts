@@ -60,6 +60,8 @@ it.each([
       "module-matrix-field-presentation-v1",
       "module-matrix-quiet-incomplete-v1",
       "module-spreadsheet-controls-v1",
+      // Each sheet's pan and zoom, and Hubble's zoom control in its toolbar.
+      "module-spreadsheet-workbook-tools-v1",
       "module-matrix-collapsed-fields-v1",
     ])
       expect(

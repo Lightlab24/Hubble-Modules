@@ -822,7 +822,6 @@ export function routerModule(
                 const view = routerViewPreferences(saved.value);
                 return json({
                   connection: connectionView(snapshot),
-                  zoom: view.zoom,
                   automaticTake: view.automaticTake,
                   view: view.view,
                   tab:
@@ -895,29 +894,15 @@ export function routerModule(
                   throw error;
                 }
               }
-              case "set-zoom":
               case "set-view":
               case "set-tab":
               case "set-automatic-take": {
                 const change: Record<string, ModuleJsonValue> =
-                  input.commandId === "set-zoom"
-                    ? {
-                        zoom: z
-                          .union([
-                            z.literal(75),
-                            z.literal(90),
-                            z.literal(100),
-                            z.literal(110),
-                            z.literal(125),
-                            z.literal(150),
-                          ])
-                          .parse(input.value),
-                      }
-                    : input.commandId === "set-view"
-                      ? { view: RouterPageViewSchema.parse(input.value) }
-                      : input.commandId === "set-tab"
-                        ? { tab: RouterPageTabSchema.parse(input.value) }
-                        : { automaticTake: z.boolean().parse(input.value) };
+                  input.commandId === "set-view"
+                    ? { view: RouterPageViewSchema.parse(input.value) }
+                    : input.commandId === "set-tab"
+                      ? { tab: RouterPageTabSchema.parse(input.value) }
+                      : { automaticTake: z.boolean().parse(input.value) };
                 await saveViewPreference(change);
                 return null;
               }
@@ -967,9 +952,15 @@ const RouterPageViewSchema = z.enum(["patch", "routes"]);
 /** What the page shows: live routes, saved salvos or the router's names (Ross). */
 const RouterPageTabSchema = z.enum(["routes", "salvos", "names"]);
 
-/** Router page preferences; Automatic Take here is the page's own, not the Button Matrix's. */
+/**
+ * Router page preferences; Automatic Take here is the page's own, not the Button Matrix's.
+ *
+ * The Router zoom an earlier version saved here (`zoom`, in percent) is no longer read or
+ * written: each sheet's zoom is Hubble's now, kept on this Mac (owner decision 17), and a sheet
+ * opens at 100% once. A saved `zoom` stays in the document as it was, since every save keeps
+ * what it does not change.
+ */
 export function routerViewPreferences(value: unknown): {
-  readonly zoom: number;
   readonly automaticTake: boolean;
   readonly view: "patch" | "routes";
   readonly tab: "routes" | "salvos" | "names";
@@ -978,14 +969,12 @@ export function routerViewPreferences(value: unknown): {
 } {
   const view = z
     .object({
-      zoom: z.number().catch(100),
       automaticTake: z.boolean().catch(false),
       view: RouterPageViewSchema.catch("patch"),
       tab: RouterPageTabSchema.catch("routes"),
       keyTextNumbers: z.boolean().catch(false),
     })
     .catch({
-      zoom: 100,
       automaticTake: false,
       view: "patch" as const,
       tab: "routes" as const,
@@ -993,7 +982,6 @@ export function routerViewPreferences(value: unknown): {
     })
     .parse(value ?? {});
   return {
-    zoom: view.zoom,
     automaticTake: view.automaticTake,
     view: view.view,
     tab: view.tab,

@@ -177,7 +177,8 @@ async function startRouter(
   };
   const store = documentStore(scope, `hubble-${type}`, {
     "routing-groups": { contexts: [] },
-    "router-view": { zoom: 100 },
+    // What an earlier version saved: its own Router zoom, at 125%. This version leaves it alone.
+    "router-view": { zoom: 125 },
     // Ross keeps salvos; Hubble seeds the declared document for every router.
     "router-salvos": { salvos: [] },
   });
@@ -539,17 +540,28 @@ it("page preferences saved from two windows at once are all kept", async () => {
   const first = await openPage(router);
   const second = await openPage(router);
   await Promise.all([
-    first.bridge.call("set-zoom", 125),
+    first.bridge.call("set-tab", "names"),
     second.bridge.call("set-view", "routes"),
     first.bridge.call("set-automatic-take", true),
   ]);
   expect(routerViewPreferences(router.store.value("router-view"))).toEqual({
-    zoom: 125,
     automaticTake: true,
     keyTextNumbers: false,
     view: "routes",
-    tab: "routes",
+    tab: "names",
   });
+});
+
+it("leaves the Router zoom an earlier version saved unread and as it was: each sheet's zoom is Hubble's", async () => {
+  const router = await startRouter();
+  const page = await openPage(router);
+  const settings = (await page.bridge.call("settings")) as Record<string, unknown>;
+  expect(settings).not.toHaveProperty("zoom");
+  await expect(page.bridge.call("set-zoom", 100)).rejects.toThrow(
+    "Unknown router page command",
+  );
+  await page.bridge.call("set-view", "routes");
+  expect(router.store.value("router-view")).toEqual({ zoom: 125, view: "routes" });
 });
 
 it("routes and refreshes from two windows at the same moment all go through", async () => {

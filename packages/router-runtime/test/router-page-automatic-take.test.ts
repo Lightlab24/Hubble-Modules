@@ -84,9 +84,8 @@ it("keeps a newer choice when an older save fails", async () => {
   expect(queue.value).toBe(true);
 });
 
-it("reads the Router page preferences with safe defaults", () => {
+it("reads the Router page preferences with safe defaults, and not the Router zoom an earlier version saved", () => {
   expect(routerViewPreferences({ zoom: 100 })).toEqual({
-    zoom: 100,
     automaticTake: false,
     keyTextNumbers: false,
     view: "patch",
@@ -95,7 +94,6 @@ it("reads the Router page preferences with safe defaults", () => {
   expect(
     routerViewPreferences({ zoom: 125, automaticTake: true, view: "routes" }),
   ).toEqual({
-    zoom: 125,
     automaticTake: true,
     keyTextNumbers: false,
     view: "routes",
@@ -104,14 +102,12 @@ it("reads the Router page preferences with safe defaults", () => {
   expect(
     routerViewPreferences({ zoom: "big", automaticTake: 1, view: "other" }),
   ).toEqual({
-    zoom: 100,
     automaticTake: false,
     keyTextNumbers: false,
     view: "patch",
     tab: "routes",
   });
   expect(routerViewPreferences(null)).toEqual({
-    zoom: 100,
     automaticTake: false,
     keyTextNumbers: false,
     view: "patch",

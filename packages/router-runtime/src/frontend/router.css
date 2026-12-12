@@ -16,7 +16,6 @@
 
 /* The header, then (in a narrow window) its toolbar, then the tabs, then the routing. */
 .router-view {
-  --router-zoom: 1;
   display: grid;
   min-width: 0;
   height: 100%;
@@ -29,16 +28,9 @@
   min-width: 0;
   min-height: 0;
   grid-row: 4;
-  /* The Router zoom (RouterView.tsx): the routing below the header and the tabs, which keep
-     Hubble's strip heights. */
-  zoom: var(--router-zoom);
 }
 .router-connection-select {
   width: 220px;
-}
-/* The zoom keeps its three buttons whole wherever it sits. */
-.router-zoom {
-  flex: none;
 }
 
 /* The router's connection status (declared in RouterView.tsx): the installed module's look, its
@@ -191,7 +183,9 @@
   min-width: 104px;
 }
 
-/* The sheets. Hubble draws the grid; column widths and where the grid sits are the page's. */
+/* The sheets. Hubble draws the grid, a number leading a cell (data-hubble-cell-number) and the
+   zoom control in each sheet's toolbar, and pans and zooms what each sheet scrolls in; column
+   widths and where the grid sits are the page's. */
 .router-sheet-pane {
   grid-column: 1 / -1;
 }
@@ -232,12 +226,6 @@
   overflow: hidden;
   text-align: left;
   text-overflow: ellipsis;
-}
-/* A source's number before its name, in the field-name grey Hubble uses for numbers (declared in
-   RoutesSheet.tsx and SalvoSheet.tsx: the sheet's cells have no mark for it). */
-.router-sheet-number[data-hubble-own] {
-  color: var(--hubble-text-field-name);
-  font-variant-numeric: tabular-nums;
 }
 
 /* Salvos: the list of salvos, then the same panes or the salvo's sheet. */

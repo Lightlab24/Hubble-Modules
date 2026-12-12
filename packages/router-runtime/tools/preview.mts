@@ -13,6 +13,8 @@
 // / for the Router page, /?entry=settings.html for Routing settings, and add &view=<view> for a
 // window's view. POST /__simulate takes any of: holdRoute, releaseRoute, failRoute, failAll,
 // failPoll, holdAll, failWrites (each true or false), to hold or fail what the page waits on.
+// Like HubDash, the preview ends a closed page's calls and keeps each sheet's zoom across a
+// reload (in the browser's storage for this origin).
 import { createServer } from "node:http";
 import { readFile, mkdtemp, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -56,7 +58,7 @@ const saved = new Map<string, { revision: string | null; value: unknown }>(
         },
       ],
     },
-    "router-view": { zoom: 100 },
+    "router-view": {},
     "router-salvos": { salvos: [] },
   }).map(([id, value]) => [id, { revision: null, value }]),
 );
@@ -166,6 +168,20 @@ window.addEventListener('message', event => {
   port.start();
   frame.contentWindow.postMessage({ type: 'hubble.module.frontend.connect.v1', id: event.data.id, window: { view: ${JSON.stringify(view)}, canOpen: false }, features: [] }, '*', [channel.port2]);
 });
+// HubDash keeps each sheet's zoom for the page, which has no storage of its own in its frame
+// (hubble.module.spreadsheet.zoom.v1): this keeps it in the preview's storage the same way, so a
+// reload opens each sheet at the zoom it was left at. 100% keeps nothing.
+const zoomKey = 'router-preview.sheet-zoom.${moduleName}';
+const keptZooms = () => { try { return JSON.parse(localStorage.getItem(zoomKey) || '{}') ?? {}; } catch { return {}; } };
+window.addEventListener('message', event => {
+  const data = event.data;
+  if (event.source !== document.querySelector('iframe').contentWindow || data?.type !== 'hubble.module.spreadsheet.zoom.v1') return;
+  if (data.read === true) { event.ports[0]?.postMessage({ zooms: keptZooms() }); event.ports[0]?.close(); return; }
+  if (typeof data.sheet !== 'string' || typeof data.ratio !== 'number' || !Number.isFinite(data.ratio)) return;
+  const zooms = keptZooms();
+  if (Math.abs(data.ratio - 1) < 1e-6) delete zooms[data.sheet]; else zooms[data.sheet] = data.ratio;
+  localStorage.setItem(zoomKey, JSON.stringify(zooms));
+});
 let shown = '';
 setInterval(async () => {
   try { const text = await (await fetch('/__state')).text(); if (text === shown) return; shown = text; window.__port?.postMessage({ type: 'state', value: JSON.parse(text) }); } catch {}
@@ -192,6 +208,14 @@ const server = createServer(async (request, response) => {
   };
   try {
     if (request.method === "POST") {
+      // HubDash ends a page's calls when it closes the page: a call whose page went away (the
+      // request was dropped before its answer) is ended the same way here. Without it a closed
+      // page's poll held its session for a minute, and the ninth page opened in that minute was
+      // refused ("Route stream unavailable").
+      const call = new AbortController();
+      response.once("close", () => {
+        if (!response.writableFinished) call.abort(new Error("Module page closed or changed"));
+      });
       const chunks: Buffer[] = [];
       for await (const chunk of request) chunks.push(Buffer.from(chunk));
       const input = JSON.parse(Buffer.concat(chunks).toString() || "{}");
@@ -227,7 +251,7 @@ const server = createServer(async (request, response) => {
               commandId: input.commandId,
               value: input.value ?? null,
             },
-            { signal: new AbortController().signal, log: () => {} },
+            { signal: call.signal, log: () => {} },
           ),
         });
       } catch (error) {
