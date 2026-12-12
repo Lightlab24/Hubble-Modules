@@ -13,6 +13,7 @@
 // / for the Router page, /?entry=settings.html for Routing settings, and add &view=<view> for a
 // window's view. POST /__simulate takes any of: holdRoute, releaseRoute, failRoute, failAll,
 // failPoll, holdAll, failWrites (each true or false), to hold or fail what the page waits on.
+// Like HubDash, the preview ends a closed page's calls.
 import { createServer } from "node:http";
 import { readFile, mkdtemp, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -192,6 +193,14 @@ const server = createServer(async (request, response) => {
   };
   try {
     if (request.method === "POST") {
+      // HubDash ends a page's calls when it closes the page: a call whose page went away (the
+      // request was dropped before its answer) is ended the same way here. Without it a closed
+      // page's poll held its session for a minute, and the ninth page opened in that minute was
+      // refused ("Route stream unavailable").
+      const call = new AbortController();
+      response.once("close", () => {
+        if (!response.writableFinished) call.abort(new Error("Module page closed or changed"));
+      });
       const chunks: Buffer[] = [];
       for await (const chunk of request) chunks.push(Buffer.from(chunk));
       const input = JSON.parse(Buffer.concat(chunks).toString() || "{}");
@@ -227,7 +236,7 @@ const server = createServer(async (request, response) => {
               commandId: input.commandId,
               value: input.value ?? null,
             },
-            { signal: new AbortController().signal, log: () => {} },
+            { signal: call.signal, log: () => {} },
           ),
         });
       } catch (error) {
