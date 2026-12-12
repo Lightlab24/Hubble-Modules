@@ -46,8 +46,11 @@ it("declares every setting but the KUMO password on the Router page, and keeps t
     const section = manifest.pages?.[0]?.sections[0] as {
       settings?: string[];
       settingsInConnections?: boolean;
+      restart?: string;
     };
     expect(section.settingsInConnections).toBe(true);
+    // Save and reconnect keeps the page open while the module restarts.
+    expect(section.restart).toBe("keep-open");
     expect(section.settings).toEqual(
       routerSettings(type)
         .filter((field) => field.id !== "password")
@@ -60,6 +63,7 @@ it("declares every setting but the KUMO password on the Router page, and keeps t
       expect.arrayContaining([
         "module-frontend-settings-v1",
         "module-frontend-connection-settings-v1",
+        "module-frontend-restart-v1",
       ]),
     );
     const model = connectionModel(type);
