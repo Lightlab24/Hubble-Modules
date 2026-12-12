@@ -75,29 +75,27 @@ export function defaultDocument(): MonitorDocument {
 }
 
 /**
- * The monitor list's schema version, as the manifest declares it. Version 1 saved the toolbar's
- * text size as a scale on a wrapper round the sheet (13 drew Hubble's 12px text, each step one
- * part in 13), and saved column widths and row heights before that scale. Version 2 gives the
- * size to Hubble, which draws the cells at it in whole pixels, and saves sizes as drawn.
+ * The monitor list's schema version, as the manifest declares it. Version 1 (the installed module, before the page kit) drew
+ * a saved text size s as s pixel text, and 13 when none was saved; it drew saved column widths and row heights at their own
+ * pixels. Version 2 gives the size to Hubble, which draws the cells at it in whole pixels, and at Hubble's own 12 when
+ * there is none. Widths and row heights mean the same in both.
  */
 export const DOCUMENT_VERSION = 2;
 
+/** The text size version 1 drew when a list had none saved. */
+export const VERSION_1_TEXT_SIZE = 13;
+
 /**
- * Version 1 to 2, once, when the package is chosen: the size the operator saw stays. A saved
- * size s drew 12 × s / 13 pixel text, so it becomes that, kept from 9 to 24, and 12 (the old
- * default of 13) becomes no size at all. Each saved column width and row height drew at s / 13
- * of its number, so it is multiplied by that, kept inside the sizes the list accepts. Column
- * widths and rows the operator never set stay Hubble's and the column's own.
+ * Version 1 to 2, once, when the package is chosen: the list draws as it did. A saved size stays that size, kept from 9 to 24,
+ * and a list with none saved takes 13, the size version 1 drew for it. Saved column widths and row heights stay as they are,
+ * kept inside the sizes the list accepts. Widths and rows the operator never set stay the column's own and Hubble's.
  */
 export function migrateView(view: View): View {
-  const saved = typeof view.textSize === "number" && Number.isFinite(view.textSize) ? view.textSize : 13;
-  const scale = saved / 13;
-  const keep = (value: number, least: number, most: number) => Math.min(most, Math.max(least, Math.round(value * scale)));
-  const size = Math.min(24, Math.max(9, Math.round((12 * saved) / 13)));
-  const { textSize: _old, ...rest } = view;
+  const keep = (value: number, least: number, most: number) => Math.min(most, Math.max(least, Math.round(value)));
+  const saved = typeof view.textSize === "number" && Number.isFinite(view.textSize) ? view.textSize : VERSION_1_TEXT_SIZE;
   return {
-    ...rest,
-    ...(size === 12 ? {} : { textSize: size }),
+    ...view,
+    textSize: keep(saved, 9, 24),
     widths: Object.fromEntries(Object.entries(view.widths ?? {}).map(([id, width]) => [id, keep(width, 60, 800)])),
     rowHeights: Object.fromEntries(Object.entries(view.rowHeights ?? {}).map(([id, height]) => [id, keep(height, 28, 200)])),
   };

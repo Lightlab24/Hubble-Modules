@@ -5,7 +5,7 @@ import module from '../src/index.js';
 import manifest from '../src/manifest.js';
 import { clone, defaultDocument, migratePlan, newUnit, PLAN_VERSION, validateDocument, type FsDocument, type View } from '../src/model.js';
 
-/** A plan as version 1 saved it: each tab's text size as the wrapper's scale, and its sizes before that scale. */
+/** A plan as version 1 (the installed module, before the page kit) saved it: each tab's text size and sizes in pixels as drawn. */
 function saved(open: Partial<View>, master: Partial<View> = {}, hdr: Partial<View> = {}): FsDocument {
   const doc = defaultDocument();
   doc.units = [newUnit('unit-1', 'Stage', '10.0.0.21'), newUnit('unit-2', '', '')];
@@ -17,30 +17,41 @@ function saved(open: Partial<View>, master: Partial<View> = {}, hdr: Partial<Vie
 }
 const migrate = (value: unknown) => migratePlan({ id: 'fshdr-plan', fromVersion: 1, toVersion: PLAN_VERSION, value });
 const sizeOf = (view: View | undefined) => view?.textSize;
+/** Hubble's sheet text size when a tab has none of its own (the kit's `metrics().baseTextSize`). */
+const HUBBLE_TEXT_SIZE = 12;
+/** What version 1 drew (origin/main's ui-grid.ts): `--camera-text-size` of `textSize ?? 13` px, every size at its own px. */
+const version1Drew = (view: View) => ({ text: view.textSize ?? 13, sizes: [view.widths, view.rowHeights, view.cameraWidths, view.settingHeights, view.settingLabelWidth] });
+/** What version 2 draws: Hubble's sheet at `textSize`, or its own size with none, every size at its own px. */
+const version2Draws = (view: View) => ({ text: view.textSize ?? HUBBLE_TEXT_SIZE, sizes: [view.widths, view.rowHeights, view.cameraWidths, view.settingHeights, view.settingLabelWidth] });
 
-test('every tab keeps the text the operator saw: 12 × s / 13 in whole pixels, from 9 to 24, and 13 as no size', () => {
-  const sizes = [9, 10, 12, 13, 14, 16, 18, 20, 24].map(size => sizeOf(migrate(saved({ textSize: size })).view));
-  assert.deepEqual(sizes, [9, 9, 11, undefined, 13, 15, 17, 18, 22]);
+test('every tab draws its text at the size version 1 drew: a saved size stays, and a tab with none keeps version 1\'s 13', () => {
+  for (const size of [9, 10, 12, 13, 14, 16, 18, 20, 24]) {
+    const before = saved({ textSize: size });
+    assert.equal(version2Draws(migrate(before).view).text, version1Drew(before.view).text);
+  }
   const next = migrate(saved({ textSize: 13 }, { textSize: 18 }, { textSize: 9 }));
-  assert.equal('textSize' in next.view, false, 'the open tab at the old default has no size of its own');
-  assert.equal(sizeOf(next.sheets[1]!.view), 17, 'a tab that is not open moves too');
-  assert.equal(sizeOf(next.sheets[2]!.view), 9);
-  // A layout saved before it had a size was drawn at the old default, so it stays at Hubble's.
+  assert.deepEqual([sizeOf(next.view), sizeOf(next.sheets[1]!.view), sizeOf(next.sheets[2]!.view)], [13, 18, 9], 'a tab that is not open moves too');
+  // A layout saved without a size drew at version 1's 13, so it keeps 13 rather than take Hubble's 12.
   const { textSize: _none, ...unsized } = saved({}).view;
-  assert.equal('textSize' in migrate({ ...saved({}), view: unsized }).view, false);
+  assert.equal(sizeOf(migrate({ ...saved({}), view: unsized }).view), 13);
 });
 
-test('each saved width and height stays as wide and tall as it was drawn, inside the sizes a layout accepts', () => {
-  const next = migrate(saved(
+test('each saved width and height stays as it was drawn, kept only inside the sizes a layout accepts', () => {
+  const before = saved(
     { textSize: 18, widths: { 'unit-name': 200, 'unit-host': 700 }, rowHeights: { 'unit-1': 44, 'unit-2': 160 } },
     { textSize: 9, cameraWidths: { 'unit-1#1': 120 }, settingHeights: { 'hdr-mode': 30 }, settingLabelWidth: 150 },
-  ));
-  // 18 / 13 of each, rounded: 200 → 277, 44 → 61; 700 → 969 is kept at 800, 160 → 222 at 200.
-  assert.deepEqual(next.view.widths, { 'unit-name': 277, 'unit-host': 800 });
-  assert.deepEqual(next.view.rowHeights, { 'unit-1': 61, 'unit-2': 200 });
-  // 9 / 13 of each: 120 → 83; 30 → 21 is kept at 28 (and drawn at Hubble's row, which is taller); 150 → 104 at 120.
+  );
+  const next = migrate(before);
+  assert.deepEqual(version2Draws(next.view), version1Drew(before.view));
+  assert.deepEqual(version2Draws(next.sheets[1]!.view!), version1Drew(before.sheets[1]!.view!));
+  assert.deepEqual(next.view.widths, { 'unit-name': 200, 'unit-host': 700 });
+  assert.deepEqual(next.view.rowHeights, { 'unit-1': 44, 'unit-2': 160 });
   const master = next.sheets[1]!.view!;
-  assert.deepEqual([master.cameraWidths, master.settingHeights, master.settingLabelWidth], [{ 'unit-1#1': 83 }, { 'hdr-mode': 28 }, 120]);
+  assert.deepEqual([master.cameraWidths, master.settingHeights, master.settingLabelWidth], [{ 'unit-1#1': 120 }, { 'hdr-mode': 30 }, 150]);
+  // Version 1 accepted the same sizes; a value outside them (hand-edited) is kept at the nearest one.
+  const edited = { ...before, view: { ...before.view, widths: { 'unit-name': 20, 'unit-host': 900 }, rowHeights: { 'unit-1': 10 }, settingLabelWidth: 90 } };
+  const kept = migrate(edited).view;
+  assert.deepEqual([kept.widths, kept.rowHeights, kept.settingLabelWidth], [{ 'unit-name': 44, 'unit-host': 800 }, { 'unit-1': 28 }, 120]);
   const same = migrate(saved({ widths: { 'unit-name': 211 }, rowHeights: { 'unit-1': 50 } }));
   assert.deepEqual([same.view.widths, same.view.rowHeights], [{ 'unit-name': 211 }, { 'unit-1': 50 }]);
   assert.equal('cameraWidths' in same.sheets[2]!.view!, false, 'a size the operator never set is not added');

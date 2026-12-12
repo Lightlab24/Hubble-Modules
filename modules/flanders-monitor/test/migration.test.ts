@@ -5,7 +5,7 @@ import manifest from "../src/manifest.js";
 import { defaultDocument, DOCUMENT_ID, DOCUMENT_VERSION, migrateMonitorDocument, validateDocument, type MonitorDocument } from "../src/model.js";
 
 const monitor = (id: string, name: string) => ({ id, values: { name, enabled: "TRUE", host: "10.0.0.5", port: "18181", whenInUse: "wait" } });
-/** A list as version 1 saved it: the text size as the wrapper's scale, sizes before that scale. */
+/** A list as version 1 (the installed module, before the page kit) saved it: the text size and sizes in pixels as drawn. */
 const saved = (textSize: number | undefined, widths: Record<string, number> = {}, rowHeights: Record<string, number> = {}) =>
   ({
     version: 1,
@@ -14,23 +14,34 @@ const saved = (textSize: number | undefined, widths: Record<string, number> = {}
   }) as MonitorDocument;
 const migrate = (value: unknown) => migrateMonitorDocument({ id: DOCUMENT_ID, fromVersion: 1, toVersion: DOCUMENT_VERSION, value });
 
-describe("moving off the zoom wrapper (version 1 to 2)", () => {
-  it("keeps the text the operator saw: 12 × s / 13 in whole pixels, from 9 to 24, and the old default as no size", () => {
-    const sizes = [9, 10, 12, 13, 14, 16, 18, 20, 24].map((size) => migrate(saved(size)).view.textSize);
-    expect(sizes).toEqual([9, 9, 11, undefined, 13, 15, 17, 18, 22]);
-    expect("textSize" in migrate(saved(13)).view).toBe(false);
-    // A list saved before it had a size is at the old default, so it stays at Hubble's.
-    expect(migrate(saved(undefined)).view).toEqual({ widths: {}, rowHeights: {} });
+/** Hubble's sheet text size when a list has none of its own (the kit's `metrics().baseTextSize`). */
+const HUBBLE_TEXT_SIZE = 12;
+/** What version 1 drew (origin/main's ui-grid.ts): `--grid-text-size` of `textSize ?? 13` px, widths and rows at their own px. */
+const version1Drew = (view: MonitorDocument["view"]) => ({ text: view.textSize ?? 13, widths: view.widths, rowHeights: view.rowHeights });
+/** What version 2 draws: Hubble's sheet at `textSize`, or its own size with none, widths and rows at their own px. */
+const version2Draws = (view: MonitorDocument["view"]) => ({ text: view.textSize ?? HUBBLE_TEXT_SIZE, widths: view.widths, rowHeights: view.rowHeights });
+
+describe("moving to Hubble's sheet text size (version 1 to 2)", () => {
+  it("draws the text at the size version 1 drew: a saved size stays, and a list with none keeps version 1's 13", () => {
+    for (const size of [9, 10, 12, 13, 14, 16, 18, 20, 24, undefined]) {
+      const before = saved(size);
+      expect(version2Draws(migrate(before).view).text).toBe(version1Drew(before.view).text);
+    }
+    expect([9, 12, 13, 18, 24, undefined].map((size) => migrate(saved(size)).view.textSize)).toEqual([9, 12, 13, 18, 24, 13]);
   });
 
-  it("keeps each saved width and row height as wide and tall as it was drawn, inside the sizes a list accepts", () => {
-    const next = migrate(saved(18, { name: 200, port: 70, status: 700 }, { a: 44, b: 160 }));
-    // 18 / 13 of each, rounded: 200 → 277, 70 → 97; 700 → 969 is kept at 800, 160 → 222 at 200.
-    expect(next.view).toEqual({ textSize: 17, widths: { name: 277, port: 97, status: 800 }, rowHeights: { a: 61, b: 200 } });
-    const small = migrate(saved(9, { name: 70 }, { a: 38 }));
-    // 9 / 13 of each: 70 → 48 is kept at 60, 38 → 26 at 28 (and drawn at Hubble's row, which is taller).
-    expect(small.view).toEqual({ textSize: 9, widths: { name: 60 }, rowHeights: { a: 28 } });
-    expect(migrate(saved(13, { name: 211 }, { a: 50 })).view).toEqual({ widths: { name: 211 }, rowHeights: { a: 50 } });
+  it("keeps each saved width and row height as it was drawn, kept only inside the sizes a list accepts", () => {
+    const before = saved(18, { name: 150, host: 220, status: 700 }, { a: 60, b: 160 });
+    const next = migrate(before);
+    expect(version2Draws(next.view)).toEqual(version1Drew(before.view));
+    expect(next.view).toEqual({ textSize: 18, widths: { name: 150, host: 220, status: 700 }, rowHeights: { a: 60, b: 160 } });
+    // Version 1 accepted the same sizes; a value outside them (hand-edited) is kept at the nearest one.
+    expect(migrate(saved(13, { name: 40, host: 900 }, { a: 20, b: 250 })).view).toEqual({
+      textSize: 13,
+      widths: { name: 60, host: 800 },
+      rowHeights: { a: 28, b: 200 },
+    });
+    expect(migrate(saved(undefined)).view).toEqual({ textSize: 13, widths: {}, rowHeights: {} });
   });
 
   it("keeps every monitor, its identity, its values and their order, and never changes the document it is given", () => {

@@ -6,7 +6,7 @@ import manifest from '../src/manifest.js';
 import { addSheet, applyMutation, clone, defaultDocument, DOCUMENT_VERSION, migrateCameraPlan, validateDocument, type CameraDocument, type View } from '../src/model.js';
 import { defaultPresetDocument, migratePresetDocument, validatePresetDocument, type PresetDocument } from '../src/presets-model.js';
 
-/** A camera plan as version 1 saved it: the text size as the wrapper's scale, and sizes before that scale. */
+/** A camera plan as version 1 (the installed module, before the page kit) saved it: the text size and sizes in pixels as drawn. */
 function savedPlan(open: Partial<View>, other?: Partial<View>): CameraDocument {
   let doc = defaultDocument();
   doc.view = { ...doc.view, textSize: 13, ...(other ?? open) };
@@ -25,30 +25,46 @@ function savedPresets(view: Partial<View>): PresetDocument {
   return validatePresetDocument(doc);
 }
 const plan = (value: unknown) => migrateCameraPlan(value);
+/** Hubble's sheet text size when a sheet has none of its own (the kit's `metrics().baseTextSize`). */
+const HUBBLE_TEXT_SIZE = 12;
+/** What version 1 drew (origin/main's ui-grid.ts and presets-grid.ts): `--camera-text-size` of `textSize ?? 13` px, every size at its own px. */
+const version1Drew = (view: View) => ({ text: view.textSize ?? 13, sizes: [view.widths, view.rowHeights, view.cameraWidths, view.settingHeights, view.settingLabelWidth] });
+/** What version 2 draws: Hubble's sheet at `textSize`, or its own size with none, every size at its own px. */
+const version2Draws = (view: View) => ({ text: view.textSize ?? HUBBLE_TEXT_SIZE, sizes: [view.widths, view.rowHeights, view.cameraWidths, view.settingHeights, view.settingLabelWidth] });
 
-test('the camera plan, every tab of it, and the presets keep the text the operator saw: 12 × s / 13, from 9 to 24, and 13 as none', () => {
-  const sizes = [9, 10, 12, 13, 14, 16, 18, 20, 24].map(size => plan(savedPlan({ textSize: size })).view.textSize);
-  assert.deepEqual(sizes, [9, 9, 11, undefined, 13, 15, 17, 18, 22]);
+test('the camera plan, every tab of it, and the presets draw text at the size version 1 drew: a saved size stays, and none keeps 13', () => {
+  for (const size of [9, 10, 12, 13, 14, 16, 18, 20, 24]) {
+    const before = savedPlan({ textSize: size });
+    assert.equal(version2Draws(plan(before).view).text, version1Drew(before.view).text);
+    const presets = savedPresets({ textSize: size });
+    assert.equal(version2Draws(migratePresetDocument(presets).view).text, version1Drew(presets.view).text);
+  }
   const tabs = plan(savedPlan({ textSize: 20 }, { textSize: 16 }));
   assert.equal(tabs.activeSheetId, 'two');
-  assert.equal(tabs.view.textSize, 18, 'the open tab');
-  assert.equal(tabs.sheets!.find(sheet => sheet.id === 'settings')!.view!.textSize, 15, 'a tab that is not open moves too');
-  assert.equal('textSize' in plan(savedPlan({ textSize: 13 })).view, false);
-  assert.deepEqual([18, 13, 9].map(size => migratePresetDocument(savedPresets({ textSize: size })).view.textSize), [17, undefined, 9]);
+  assert.equal(tabs.view.textSize, 20, 'the open tab');
+  assert.equal(tabs.sheets!.find(sheet => sheet.id === 'settings')!.view!.textSize, 16, 'a tab that is not open moves too');
+  // A sheet saved without a size drew at version 1's 13, so it keeps 13 rather than take Hubble's 12.
+  const { textSize: _none, ...unsized } = savedPlan({}).view;
+  assert.equal(plan({ ...savedPlan({}), view: unsized }).view.textSize, 13);
+  const { textSize: _nonePresets, ...unsizedPresets } = savedPresets({}).view;
+  assert.equal(migratePresetDocument({ ...savedPresets({}), view: unsizedPresets }).view.textSize, 13);
 });
 
-test('each saved width and height stays as wide and tall as it was drawn, inside the sizes a layout accepts', () => {
-  const next = plan(savedPlan({ textSize: 18, widths: { 'camera-name': 200, ei: 700 }, rowHeights: { 'venice-tested-body': 44 }, cameraWidths: { 'venice-tested-body': 160 }, settingHeights: { ei: 150 }, settingLabelWidth: 240 }));
-  // 18 / 13 of each, rounded: 200 → 277, 44 → 61, 160 → 222, 240 → 332; 700 → 969 is kept at 800, 150 → 208 at 200.
+test('each saved width and height stays as it was drawn, kept only inside the sizes a layout accepts', () => {
+  const before = savedPlan({ textSize: 18, widths: { 'camera-name': 200, ei: 700 }, rowHeights: { 'venice-tested-body': 44 }, cameraWidths: { 'venice-tested-body': 160 }, settingHeights: { ei: 150 }, settingLabelWidth: 240 });
+  const next = plan(before);
+  assert.deepEqual(version2Draws(next.view), version1Drew(before.view));
   assert.deepEqual(
     [next.view.widths, next.view.rowHeights, next.view.cameraWidths, next.view.settingHeights, next.view.settingLabelWidth],
-    [{ 'camera-name': 277, ei: 800 }, { 'venice-tested-body': 61 }, { 'venice-tested-body': 222 }, { ei: 200 }, 332],
+    [{ 'camera-name': 200, ei: 700 }, { 'venice-tested-body': 44 }, { 'venice-tested-body': 160 }, { ei: 150 }, 240],
   );
-  // 9 / 13 of each: 100 → 69 is kept at 72, 38 → 26 at 28 (and drawn at Hubble's row, which is taller).
-  const small = plan(savedPlan({ textSize: 9, widths: { 'camera-host': 100 }, rowHeights: { 'venice-tested-body': 38 } }));
-  assert.deepEqual([small.view.widths, small.view.rowHeights], [{ 'camera-host': 72 }, { 'venice-tested-body': 28 }]);
-  const presets = migratePresetDocument(savedPresets({ textSize: 16, cameraWidths: { 'c-cam': 150 }, settingLabelWidth: 200 }));
-  assert.deepEqual([presets.view.cameraWidths, presets.view.settingLabelWidth], [{ 'c-cam': 185 }, 246]);
+  // Version 1 accepted the same sizes; a value outside them (hand-edited) is kept at the nearest one.
+  const edited = { ...before, view: { ...before.view, widths: { 'camera-host': 30, ei: 900 }, rowHeights: { 'venice-tested-body': 10 } } };
+  assert.deepEqual([plan(edited).view.widths, plan(edited).view.rowHeights], [{ 'camera-host': 72, ei: 800 }, { 'venice-tested-body': 28 }]);
+  const presetsBefore = savedPresets({ textSize: 16, cameraWidths: { 'c-cam': 150 }, settingLabelWidth: 200 });
+  const presets = migratePresetDocument(presetsBefore);
+  assert.deepEqual(version2Draws(presets.view), version1Drew(presetsBefore.view));
+  assert.deepEqual([presets.view.cameraWidths, presets.view.settingLabelWidth], [{ 'c-cam': 150 }, 200]);
   const same = plan(savedPlan({ widths: { 'camera-name': 211 } }));
   assert.deepEqual(same.view.widths, { 'camera-name': 211 });
   assert.equal('cameraWidths' in same.view, false, 'a size the operator never set is not added');

@@ -131,15 +131,15 @@ Hubble's (12). Cameras and Presets each keep their own. **Edit cell** in a row's
 cell as F2 does. A value the workspace refused stays in its cell with the reason: Enter and
 Enter again sends it again, as **Try saving again** in the cell's menu does.
 
-Version 2 of `camera-plan` and `camera-presets` (this package) keeps the text size as the size
-Hubble draws. Version 1 kept it as a scale on a wrapper round the sheet, where 13 drew Hubble's
-12px text, and kept widths and heights before that scale. Choosing this package moves both
-documents once (`module-document-migrations-v1`, `migrateDocument` in `src/index.ts`), every tab
-open or not: a size `s` becomes `round(12 × s / 13)`, kept from 9 to 24, and 13 becomes no size
-of its own; each saved column width, camera width, setting-name width, row height and setting
-height is multiplied by `s / 13`, inside the sizes a layout accepts, so it stays as wide and tall
-as the operator saw it. A row saved under Hubble's 38px row draws at 38px. Documents exported
-from version 1 are moved the same way when they are imported.
+Version 2 of `camera-plan` and `camera-presets` (this package) gives the text size to Hubble,
+which draws the cells at it, and at Hubble's own 12px when a sheet has none. Version 1, the module
+before the page kit, drew a saved size `s` as `s` pixel text, and 13px when none was saved.
+Choosing this package moves both documents once (`module-document-migrations-v1`,
+`migrateDocument` in `src/index.ts`), every tab open or not, so they draw as they did: a saved size
+stays, kept from 9 to 24, and a sheet with none takes 13. Saved column widths, camera widths,
+setting-name widths, row heights and setting heights mean the same in both versions and stay as
+they are, inside the sizes a layout accepts. A row saved under Hubble's 38px row draws at 38px.
+Documents exported from version 1 are moved the same way when they are imported.
 
 The search in the header (⌘F) has three choices, on Cameras and on Presets, and keeps the
 words when you switch. **Columns**, where it starts, shows only the settings whose names have

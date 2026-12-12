@@ -71,14 +71,14 @@ to the same Hubble. Every copy shows what the others save straight away, without
 
 ## Saved list versions
 
-Version 2 of the monitor list (this package) keeps the text size as the size Hubble draws. Version 1
-kept it as a scale on a wrapper round the sheet, where 13 drew Hubble's 12px text, and kept column
-widths and row heights before that scale. Choosing this package moves a saved list once
-(`module-document-migrations-v1`, `migrateMonitorDocument` in `src/model.ts`): a size `s` becomes
-`round(12 × s / 13)`, kept from 9 to 24, and 13 becomes no size of its own; each saved width and
-row height is multiplied by `s / 13`, inside the sizes a list accepts, so every column and row stays
-as wide and tall as the operator saw it. A row saved under Hubble's 38px row draws at 38px. A list
-exported from version 1 is moved the same way when it is imported.
+Version 2 of the monitor list (this package) gives the text size to Hubble, which draws the cells
+at it, and at Hubble's own 12px when a list has none. Version 1, the module before the page kit,
+drew a saved size `s` as `s` pixel text, and 13px when none was saved. Choosing this package moves
+a saved list once (`module-document-migrations-v1`, `migrateMonitorDocument` in `src/model.ts`), so
+it draws as it did: a saved size stays, kept from 9 to 24, and a list with none takes 13. Saved
+column widths and row heights mean the same in both versions and stay as they are, inside the sizes
+a list accepts. A row saved under Hubble's 38px row draws at 38px. A list exported from version 1
+is moved the same way when it is imported.
 
 ## Buttons
 

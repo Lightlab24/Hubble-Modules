@@ -217,25 +217,25 @@ export const autoSendOn = (doc?: { autoSend?: boolean }): boolean => doc?.autoSe
 export const masterSelection = (doc?: { master?: string[] }): string[] => doc?.master ?? [];
 
 /**
- * The plan's schema version, as the manifest declares it. Version 1 saved a tab's text size as a scale on a wrapper round its
- * sheet (13 drew Hubble's 12px text, each step one part in 13), and saved widths and heights before that scale. Version 2
- * gives the size to Hubble, which draws the cells at it in whole pixels, and saves sizes as drawn.
+ * The plan's schema version, as the manifest declares it. Version 1 (the installed module, before the page kit) drew a tab's
+ * saved text size s as s pixel text, and 13 when none was saved; it drew saved widths and heights at their own pixels.
+ * Version 2 gives the size to Hubble, which draws the cells at it in whole pixels, and at Hubble's own 12 when there is none.
+ * Widths and heights mean the same in both.
  */
 export const PLAN_VERSION = 2;
+/** The text size version 1 drew when a tab had none saved. */
+export const VERSION_1_TEXT_SIZE = 13;
 /**
- * One tab's layout from version 1 to 2, so what the operator saw stays: a saved size s drew 12 × s / 13 pixel text, so it
- * becomes that, kept from 9 to 24, and 12 (the old default of 13) becomes no size at all. Each saved width and height drew
- * at s / 13 of its number, so it is multiplied by that, kept inside the sizes a layout accepts (validateView). Widths and
- * heights the operator never set stay Hubble's and the setting's own.
+ * One tab's layout from version 1 to 2, so it draws as it did: a saved size stays that size, kept from 9 to 24, and a tab with
+ * none saved takes 13, the size version 1 drew for it. Saved widths and heights stay as they are, kept inside the sizes a
+ * layout accepts (validateView). Widths and heights the operator never set stay Hubble's and the setting's own.
  */
 export function migrateView(view: View): View {
-  const saved = typeof view.textSize === 'number' && Number.isFinite(view.textSize) ? view.textSize : 13, scale = saved / 13;
-  const keep = (value: number, least: number, most: number) => Math.min(most, Math.max(least, Math.round(value * scale)));
+  const keep = (value: number, least: number, most: number) => Math.min(most, Math.max(least, Math.round(value)));
   const each = (sizes: Record<string, number> | undefined, least: number, most: number) => Object.fromEntries(Object.entries(sizes ?? {}).map(([id, size]) => [id, keep(size, least, most)]));
-  const size = Math.min(24, Math.max(9, Math.round(12 * saved / 13)));
-  const { textSize: _old, ...rest } = view;
+  const saved = typeof view.textSize === 'number' && Number.isFinite(view.textSize) ? view.textSize : VERSION_1_TEXT_SIZE;
   return {
-    ...rest, ...(size === 12 ? {} : { textSize: size }),
+    ...view, textSize: keep(saved, 9, 24),
     widths: each(view.widths, 44, 800), rowHeights: each(view.rowHeights, 28, 200),
     ...(view.cameraWidths ? { cameraWidths: each(view.cameraWidths, 72, 800) } : {}),
     ...(view.settingHeights ? { settingHeights: each(view.settingHeights, 28, 200) } : {}),
