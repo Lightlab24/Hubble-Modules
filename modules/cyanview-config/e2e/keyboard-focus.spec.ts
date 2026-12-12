@@ -96,7 +96,7 @@ test('a page dialog keeps Tab inside it, draws its confirming button at once, an
   expect(await keyboardOn(f)).toBe('cell:clearCameras');
 });
 
-test('the Devices sheet zooms through Hubble’s viewport, as one picture while ⌘-scrolling', async ({ page, request }) => {
+test('the Devices sheet zooms through Hubble’s viewport, as one picture while Control-scrolling', async ({ page, request }) => {
   const f = await open(page, request);
   const table = sheet(f).locator('table[data-device-sheet]'), box = (await table.boundingBox())!;
   await page.mouse.move(box.x + 300, box.y + 100);
@@ -109,7 +109,8 @@ test('the Devices sheet zooms through Hubble’s viewport, as one picture while 
   await page.keyboard.up('Control');
   // While the gesture runs the scroller is a scaled picture, not a table laid out again at fixed steps.
   expect(during.some(transform => transform !== 'none')).toBe(true);
-  const value = f.locator('[data-sheet-zoom="devices"] [data-zoom-step="0"]');
+  // Hubble's zoom control shows the zoom, and its percentage puts the sheet back to 100%.
+  const value = f.locator('[data-sheet-zoom="devices"] [data-hubble-sheet-zoom-reset]');
   await expect(value).not.toHaveText('100%');
   await expect.poll(() => table.evaluate(element => getComputedStyle(element.closest('.hc-scroll')!).transform)).toBe('none');
   await value.click();

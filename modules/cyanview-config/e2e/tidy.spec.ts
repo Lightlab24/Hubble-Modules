@@ -4,7 +4,7 @@ import { cameraRow } from './sheet-cells.js';
 
 // The tidied page: a camera count instead of Add camera, no sheet tabs, Hubble's own lists instead
 // of system menus, Add and Add all for found devices, Clear all on each controller, a small Pending
-// sends that never opens by itself, and ⌘+ / ⌘− for the sheets' text size.
+// sends that never opens by itself, and Hubble's zoom control on every sheet (⌘+, ⌘− and ⌘0 are HubDash's window zoom).
 const ui = (page: Page) => page.frameLocator('iframe');
 const RIO = 'CY-RIO-1-10', MASTER = 'CY-RCP-1-20', LEAF = 'CY-RCP-1-30';
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
@@ -159,25 +159,24 @@ test('the remove button sits beside the name on Devices, as on the camera sheets
   expect(cells).toEqual(['row', 'name', 'remove']);
 });
 
-test('⌘+ and ⌘− change the text size on every sheet, ⌘0 puts it back, and it is kept', async ({ page, request }) => {
+// ⌘+, ⌘− and ⌘0 zoom HubDash's whole window and never reach the page (owner decision 10), so the page has no key of its
+// own for them: a press changes no sheet's text and saves nothing. Each sheet zooms with Hubble's control instead.
+test('⌘+, ⌘− and ⌘0 are not the page’s: every sheet keeps its text size, and each has Hubble’s zoom control', async ({ page, request }) => {
   const f = await open(page, request);
   await showSetup(f);
-  // A press on the bare part of the tab's toolbar puts the keyboard on the page, as a press on the old tools strip did.
   await f.locator('#hc-setup [data-hubble-strip="toolbar"]').first().click({ position: { x: 600, y: 10 } });
-  await page.keyboard.press('Meta+Equal');
-  await page.keyboard.press('Meta+Equal');
+  const saves = (await (await request.get('/__inspect')).json()).planSaves;
+  for (const key of ['Meta+Equal', 'Meta+Equal', 'Meta+Minus', 'Meta+Digit0']) await page.keyboard.press(key);
   // The size Hubble draws a sheet's cells at, from the size the page keeps (followSheetTextSize).
   const size = (id: string) => f.locator('table[data-camera-device="' + id + '"] td[data-hubble-row][data-hubble-column]').first().evaluate(cell => getComputedStyle(cell).fontSize);
-  await expect.poll(() => size('__camera-setup__')).toBe('15px');
-  await expect(f.locator('[data-hubble-toasts]')).toContainText('Text size 15');
+  await expect.poll(() => size('__camera-setup__')).toBe('13px');
+  await expect(f.getByText(/^Text size/)).toHaveCount(0);
+  expect((await (await request.get('/__inspect')).json()).planSaves).toBe(saves);
+  const zoom = f.locator('#hc-setup [data-sheet-zoom]');
+  await expect(zoom).toHaveAttribute('role', 'group');
+  await expect(zoom).toHaveAttribute('aria-label', 'Zoom');
+  await expect(zoom.getByRole('button')).toHaveCount(3);
   await f.locator('[data-tab="assignment"]').click();
-  await expect.poll(() => size('__all-cameras__')).toBe('15px');
-  await page.keyboard.press('Meta+Minus');
-  await expect.poll(() => size('__all-cameras__')).toBe('14px');
-  await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
-  await page.reload();
-  await f.locator('[data-tab="assignment"]').click();
-  await expect.poll(() => size('__all-cameras__')).toBe('14px');
-  await page.keyboard.press('Meta+Digit0');
   await expect.poll(() => size('__all-cameras__')).toBe('13px');
+  await expect(f.locator('#hc-assignment [data-sheet-zoom] [data-hubble-sheet-zoom-reset]')).toHaveText('100%');
 });

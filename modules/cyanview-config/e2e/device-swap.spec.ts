@@ -251,30 +251,38 @@ test('Undo removal puts the device back with its camera where it was', async ({ 
   await expect(f.locator('[data-role="outside"]')).toBeHidden();
 });
 
-test('each sheet zooms out and in from its toolbar, and keeps its zoom when the page opens again', async ({ page, request }) => {
+// Each sheet's zoom is Hubble's control in its toolbar (owner decision 17): −, the percentage, which puts it back to 100%,
+// and +, stepping through the stops a browser zooms by. Hubble keeps each sheet's zoom on this Mac under the sheet's
+// name, as HubDash does through the preview's wrapper, so the page opens again at it.
+test('each sheet zooms out and in from Hubble’s control in its toolbar, and keeps its zoom when the page opens again', async ({ page, request }) => {
   const f = await open(page, request);
   await showDevices(f);
-  const devicesZoom = f.locator('[data-sheet-zoom="devices"]'), table = f.locator('[data-role="device-sheet"] table[data-device-sheet]');
+  const devicesZoom = f.locator('#hc-devices [data-sheet-zoom="devices"]'), table = f.locator('[data-role="device-sheet"] table[data-device-sheet]');
+  const figure = (zoom: Locator) => zoom.locator('[data-hubble-sheet-zoom-reset]');
+  await expect(devicesZoom).toHaveAttribute('data-hubble-sheet-zoom', '');
   const width = async () => (await table.boundingBox())!.width, wide = await width();
-  await devicesZoom.getByRole('button', { name: 'Zoom out' }).click();
-  await devicesZoom.getByRole('button', { name: 'Zoom out' }).click();
-  await expect(devicesZoom.locator('[data-zoom-step="0"]')).toHaveText('80%');
-  await expect.poll(width).toBeLessThan(wide * 0.85);
+  await devicesZoom.getByRole('button', { name: 'Zoom out', exact: true }).click();
+  await devicesZoom.getByRole('button', { name: 'Zoom out', exact: true }).click();
+  await expect(figure(devicesZoom)).toHaveText('75%');
+  await expect.poll(width).toBeLessThan(wide * 0.8);
   await showSetup(f);
   const cameraZoom = f.locator('[data-camera-selection="__camera-setup__"] [data-sheet-zoom]');
-  await cameraZoom.getByRole('button', { name: 'Zoom out' }).click();
-  await cameraZoom.getByRole('button', { name: 'Zoom out' }).click();
-  await cameraZoom.getByRole('button', { name: 'Zoom out' }).click();
-  await expect(cameraZoom.locator('[data-zoom-step="0"]')).toHaveText('70%');
-  await expect.poll(() => setup(f).locator('table[role="grid"]').evaluate(element => (element as HTMLElement).style.zoom)).toBe('0.7');
+  for (let step = 0; step < 3; step++) await cameraZoom.getByRole('button', { name: 'Zoom out', exact: true }).click();
+  await expect(figure(cameraZoom)).toHaveText('67%');
+  await expect.poll(() => setup(f).locator('table[role="grid"]').evaluate(element => (element as HTMLElement).style.zoom)).toBe('0.67');
+  // Hubble keeps a zoom 250ms after it last changed.
   await page.waitForTimeout(600);
   await page.reload();
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await showSetup(f);
-  await expect(cameraZoom.locator('[data-zoom-step="0"]')).toHaveText('70%');
-  await expect.poll(() => setup(f).locator('table[role="grid"]').evaluate(element => (element as HTMLElement).style.zoom)).toBe('0.7');
-  await cameraZoom.locator('[data-zoom-step="0"]').click();
-  await expect(cameraZoom.locator('[data-zoom-step="0"]')).toHaveText('100%');
+  await expect(figure(cameraZoom)).toHaveText('67%');
+  await expect.poll(() => setup(f).locator('table[role="grid"]').evaluate(element => (element as HTMLElement).style.zoom)).toBe('0.67');
+  await figure(cameraZoom).click();
+  await expect(figure(cameraZoom)).toHaveText('100%');
   await showDevices(f);
-  await expect(devicesZoom.locator('[data-zoom-step="0"]')).toHaveText('80%');
+  await expect(figure(devicesZoom)).toHaveText('75%');
+  // None of it is in the page's saved place, where the page kept its own zoom before.
+  const place = (await (await request.post('/__rpc', { data: { commandId: 'page-view', value: null } })).json()).result.view;
+  expect(place?.remiView?.devices ?? {}).not.toHaveProperty('zoom');
+  expect(place?.remiView?.devices ?? {}).not.toHaveProperty('cameraZoom');
 });

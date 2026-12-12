@@ -1159,11 +1159,8 @@
     const sheet = view?.devices ?? {};
     Object.assign(deviceSheet, { lanOpen: sheet.lanOpen === true, wanOpen: sheet.wanOpen === true,
       sort: deviceSortable.has(sheet.sort?.field) && ['asc', 'desc'].includes(sheet.sort.direction) ? { field: sheet.sort.field, direction: sheet.sort.direction } : null });
-    // How far each sheet is zoomed in this window (ui-sheet-zoom.js).
-    delete deviceSheet.zoom; delete deviceSheet.cameraZoom;
-    if (cleanZoom(sheet.zoom) !== 1) deviceSheet.zoom = cleanZoom(sheet.zoom);
-    const zooms = sheet.cameraZoom && typeof sheet.cameraZoom === 'object' && !Array.isArray(sheet.cameraZoom) ? Object.entries(sheet.cameraZoom).filter(([id, ratio]) => typeof id === 'string' && id.length <= 160 && cleanZoom(ratio) !== 1).slice(0, 160) : [];
-    if (zooms.length) deviceSheet.cameraZoom = Object.fromEntries(zooms.map(([id, ratio]) => [id, cleanZoom(ratio)]));
+    // A sheet's zoom is Hubble's, kept on this Mac (ui-sheet-zoom.js). The zoom an earlier version kept here
+    // (sheet.zoom, sheet.cameraZoom) is not read, and the next save of this place leaves it out.
     // Saved before Camera Configuration was one list, this tab meant that page and not the view under REMI Matrix.
     if (data.tab === 'cameras' && view?.byController === undefined) data.tab = 'setup';
     cameras = [...cameras.filter(camera => !unassigned(camera)), ...saved.map(restoredRow)];

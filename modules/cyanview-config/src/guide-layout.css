@@ -17,12 +17,13 @@
    Configuration, the REMI Matrix, Panel settings) does not scroll its work area (cv-sheet-work): every box from the
    work area down to the sheet's scroller (cv-sheet-fill) fills what is left, and that scroller (the .hc-scroll marked
    data-hubble-sheet-scroll) alone scrolls both ways. Its pinned headings then stay at its top as the rows go under them, and a pinch zooms the
-   rows under the fingers instead of the work area around them. REMI's By controller view is a list of sheets, so its
-   work area still scrolls the list. */
+   rows under the fingers instead of the work area around them. Hubble stops a pan at the sheet's end
+   (overscroll-behavior on what it marks). REMI's By controller view is a list of sheets, so its work area still
+   scrolls the list. */
 #cyanview-design .cv-work.cv-sheet-work { display: flex; overflow: hidden; }
 #cyanview-design .cv-sheet-work .cv-sheet-fill { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 /* By its class: the validator reads overflow on a data-hubble-sheet-scroll selector as a look of Hubble's (a kit gap). */
-#cyanview-design .cv-sheet-work .cv-sheet-fill > .hc-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+#cyanview-design .cv-sheet-work .cv-sheet-fill > .hc-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
 /* Defaults and Projects: their forms fill the work area with room around them, as before the kit. */
 #cyanview-design :is(#hc-defaults, #hc-projects) > .hc-defaults { padding: 18px 20px 24px; }
 #cyanview-design .cv-padded { padding: 16px 20px 24px; display: grid; gap: 16px; align-content: start; }
@@ -124,7 +125,9 @@
    scrolling the form. */
 #cyanview-design .hc-defaults-grid[data-hubble-lanes] .hc-sheet { border: 0; border-radius: 0; background: transparent; }
 #cyanview-design #hc-defaults > .hc-defaults.cv-work { flex: none; overflow: visible; }
-#cyanview-design .hc-defaults-grid .hc-scroll { overflow-x: auto; overflow-y: hidden; }
+/* Each Defaults table zooms in this box (ui-defaults-grid.js), which holds what is in the table, so a zoomed table's
+   hidden words (the Remove heading) stay inside it instead of widening the tab. */
+#cyanview-design .hc-defaults-grid .hc-scroll { position: relative; overflow-x: auto; overflow-y: hidden; }
 
 /* Lists that are read, not edited (Projects, Support capture, Feedback defaults), are Hubble's tables (data-hubble-table):
    Hubble draws their heading row, rows, hover and selected row. What is left here is where they sit. */

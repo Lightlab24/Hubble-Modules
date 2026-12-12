@@ -284,11 +284,15 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       return '<tr data-id="'+esc(camera.id)+'"'+(removalStaged(camera)?' class="hc-remove-staged"':'')+'>'+columns.map(column=>cell(camera,column)).join('')+'</tr>';
     }).join('')+'</tbody>';
   }
+  // REMI's By controller is a list of sheets that scrolls as one, and each controller's sheet scrolls only sideways in
+  // its own box. That box is not marked as the sheet's scroller (data-hubble-sheet-scroll): Hubble keeps a pan inside
+  // what it marks, so a scroll down over a sheet would stop there instead of moving the list. Each sheet still zooms in
+  // it (ui-camera-workbook.js), and the tab stops a pan at its end (frame.css).
   function renderCameras(){
     const scrolls=new Map([...root.querySelectorAll('[data-controller]')].map(el=>[el.dataset.controller,el.querySelector('.hc-scroll')?.scrollLeft||0]));
     $('controllers').innerHTML=orderedDevices().map(d=>{
       const rows=cameras.filter(c=>c.device===d.id&&!c.leftBehind&&!c.foreign),open=openControllers.has(d.id),selection=cellSelections.get(d.id)||['C2',rows[0]?.name||''];
-      return '<section class="hc-controller" data-controller="'+d.id+'"><div class="hc-controller-header"><button type="button" class="hc-controller-handle" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="reorder:'+d.id+'" draggable="true" data-reorder-handle="'+d.id+'" aria-label="Reorder '+esc(d.name)+'" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" data-hubble-tip="Drag to reorder; Alt + up/down also moves this device">'+icon('grip-vertical')+'</button><button type="button" class="hc-controller-expander" data-hubble-button="quiet" data-hubble-key="expand:'+d.id+'" data-action="toggle-controller" data-id="'+d.id+'" aria-expanded="'+open+'" aria-controls="hc-controller-'+d.id+'">'+icon(open?'chevron-down':'chevron-right')+'<strong>'+esc(d.name)+'</strong><span class="hc-device-type">'+d.kind+'</span><span class="hc-controller-serial">'+esc(d.serial)+'</span></button><span class="hc-controller-camera-count">'+rows.length+' camera'+(rows.length===1?'':'s')+'</span>'+cameraControlCount(d)+status(d.online)+'<span class="hc-controller-pending" data-controller-pending></span></div><div id="hc-controller-'+d.id+'"'+(!open?' hidden':'')+'><div class="hc-controller-tools" data-hubble-strip="toolbar" role="toolbar" aria-label="'+esc(d.name)+' tools">'+cameraCountControl(d.id)+'<button type="button" data-hubble-button="danger" data-hubble-key="delete-camera:'+d.id+'" data-action="delete-controller" data-id="'+d.id+'" disabled>'+icon('trash-2')+'<span data-camera-delete-label>Delete camera</span></button>'+cameraControlTools(d)+'<span data-hubble-spacer></span><div data-hubble-group><button type="button" data-hubble-button="danger" data-hubble-key="clear-cameras:'+d.id+'" data-action="clear-device-cameras" data-id="'+d.id+'"'+(rows.length?'':' disabled')+'>'+icon('eraser')+'Clear all cameras</button><button type="button" data-hubble-button="danger" data-hubble-key="remove-device:'+d.id+'" data-action="remove-device" data-id="'+d.id+'" aria-label="Remove '+esc(d.name)+' from managed list">'+icon('trash-2')+'Remove device</button><button type="button" data-hubble-button="other" data-hubble-key="send-controller:'+d.id+'" data-busy-verb="Sending" data-hubble-count="0" data-action="send-controller" data-id="'+d.id+'">'+icon('send')+'Send changes</button></div>'+cameraSelectionStrip(d.id)+'</div><div class="hc-sheet"><div class="hc-scroll" data-hubble-sheet-scroll><table class="hc-grid" role="grid" data-hubble-sheet data-camera-device="'+d.id+'" aria-label="Camera and lens spreadsheet for '+esc(d.name)+'">'+cameraGrid(rows,d.id)+'</table></div></div><span class="hc-visually-hidden" data-connection-note>'+esc(connectionNote(d))+'</span></div></section>';
+      return '<section class="hc-controller" data-controller="'+d.id+'"><div class="hc-controller-header"><button type="button" class="hc-controller-handle" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="reorder:'+d.id+'" draggable="true" data-reorder-handle="'+d.id+'" aria-label="Reorder '+esc(d.name)+'" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" data-hubble-tip="Drag to reorder; Alt + up/down also moves this device">'+icon('grip-vertical')+'</button><button type="button" class="hc-controller-expander" data-hubble-button="quiet" data-hubble-key="expand:'+d.id+'" data-action="toggle-controller" data-id="'+d.id+'" aria-expanded="'+open+'" aria-controls="hc-controller-'+d.id+'">'+icon(open?'chevron-down':'chevron-right')+'<strong>'+esc(d.name)+'</strong><span class="hc-device-type">'+d.kind+'</span><span class="hc-controller-serial">'+esc(d.serial)+'</span></button><span class="hc-controller-camera-count">'+rows.length+' camera'+(rows.length===1?'':'s')+'</span>'+cameraControlCount(d)+status(d.online)+'<span class="hc-controller-pending" data-controller-pending></span></div><div id="hc-controller-'+d.id+'"'+(!open?' hidden':'')+'><div class="hc-controller-tools" data-hubble-strip="toolbar" role="toolbar" aria-label="'+esc(d.name)+' tools">'+cameraCountControl(d.id)+'<button type="button" data-hubble-button="danger" data-hubble-key="delete-camera:'+d.id+'" data-action="delete-controller" data-id="'+d.id+'" disabled>'+icon('trash-2')+'<span data-camera-delete-label>Delete camera</span></button>'+cameraControlTools(d)+'<span data-hubble-spacer></span><div data-hubble-group><button type="button" data-hubble-button="danger" data-hubble-key="clear-cameras:'+d.id+'" data-action="clear-device-cameras" data-id="'+d.id+'"'+(rows.length?'':' disabled')+'>'+icon('eraser')+'Clear all cameras</button><button type="button" data-hubble-button="danger" data-hubble-key="remove-device:'+d.id+'" data-action="remove-device" data-id="'+d.id+'" aria-label="Remove '+esc(d.name)+' from managed list">'+icon('trash-2')+'Remove device</button><button type="button" data-hubble-button="other" data-hubble-key="send-controller:'+d.id+'" data-busy-verb="Sending" data-hubble-count="0" data-action="send-controller" data-id="'+d.id+'">'+icon('send')+'Send changes</button></div>'+cameraSelectionStrip(d.id)+'</div><div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid" role="grid" data-hubble-sheet data-camera-device="'+d.id+'" aria-label="Camera and lens spreadsheet for '+esc(d.name)+'">'+cameraGrid(rows,d.id)+'</table></div></div><span class="hc-visually-hidden" data-connection-note>'+esc(connectionNote(d))+'</span></div></section>';
     }).join('');syncSummary();icons();
     for(const [id,left] of scrolls){const scroll=root.querySelector('[data-controller="'+id+'"] .hc-scroll');if(scroll)scroll.scrollLeft=left;}
   }
@@ -1386,7 +1390,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       '<span class="hc-camera-location hc-visually-hidden" data-camera-location>Select a cell</span>'+
       '<span class="hc-camera-value hc-visually-hidden" data-camera-value></span>'+
       '<span data-camera-search-hint hidden></span>'+
-      sheetZoomControl(deviceId,cameraZoomFor(deviceId))+
+      sheetZoomSlot(deviceId)+
       cameraViewControl(deviceId)+'<div data-camera-columns data-hubble-tip="Choose which settings this sheet shows"></div>'+
       '</div>';
   }
@@ -2846,12 +2850,16 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     sheet.refresh();
     const presentation = await Promise.all([
       mountSpreadsheetColumnEditor({ root: sheet.strip.querySelector('[data-camera-columns]'), getItems: () => cameraColumnItems(deviceId), onVisibilityChange: (id, visible) => changeCameraVisibility(deviceId, [{ id, visible }]), onVisibilityChanges: changes => changeCameraVisibility(deviceId, changes), ...cameraColumnSectionHandlers(deviceId) }),
-      mountSpreadsheetViewport({ root: table, viewport: sheet.viewport, getFrozen: () => [...table.querySelectorAll('[data-hubble-frozen]')].map(element => ({ element, left: Number.parseFloat(element.style.left) || 0, edge: element.getAttribute('data-hubble-frozen') === 'edge' })), onZoom(ratio) { sheet.scale = ratio; cameraZoomChanged(deviceId, ratio); controls.refresh(); sheet.layout?.refresh(); } }),
+      // Hubble's zoom (ui-sheet-zoom.js): its control in the place the sheet's toolbar keeps for it, and the zoom kept
+      // under the sheet's name. The column handles measure in the sheet's own pixels at its zoom (sheet.scale).
+      mountSpreadsheetViewport({
+        root: table, viewport: sheet.viewport, sheet: sheetZoomName(deviceId), zoomControl: sheet.strip.querySelector('[data-sheet-zoom]') ?? undefined,
+        getFrozen: () => frozenCellsOf(table),
+        onZoom(ratio) { sheet.scale = ratio; controls.refresh(); sheet.layout?.refresh(); },
+      }),
     ]);
     if (listeners.signal.aborted) { presentation.forEach(control => control.dispose()); return; }
     sheet.presentation = presentation;
-    // Each sheet opens at the zoom it was left at in this window (ui-sheet-zoom.js).
-    restoreCameraZoom(sheet, deviceId);
 
     let menuReady;
     function openCameraMenu(camera, cell, x, y) {
@@ -4204,11 +4212,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const sheet = view?.devices ?? {};
     Object.assign(deviceSheet, { lanOpen: sheet.lanOpen === true, wanOpen: sheet.wanOpen === true,
       sort: deviceSortable.has(sheet.sort?.field) && ['asc', 'desc'].includes(sheet.sort.direction) ? { field: sheet.sort.field, direction: sheet.sort.direction } : null });
-    // How far each sheet is zoomed in this window (ui-sheet-zoom.js).
-    delete deviceSheet.zoom; delete deviceSheet.cameraZoom;
-    if (cleanZoom(sheet.zoom) !== 1) deviceSheet.zoom = cleanZoom(sheet.zoom);
-    const zooms = sheet.cameraZoom && typeof sheet.cameraZoom === 'object' && !Array.isArray(sheet.cameraZoom) ? Object.entries(sheet.cameraZoom).filter(([id, ratio]) => typeof id === 'string' && id.length <= 160 && cleanZoom(ratio) !== 1).slice(0, 160) : [];
-    if (zooms.length) deviceSheet.cameraZoom = Object.fromEntries(zooms.map(([id, ratio]) => [id, cleanZoom(ratio)]));
+    // A sheet's zoom is Hubble's, kept on this Mac (ui-sheet-zoom.js). The zoom an earlier version kept here
+    // (sheet.zoom, sheet.cameraZoom) is not read, and the next save of this place leaves it out.
     // Saved before Camera Configuration was one list, this tab meant that page and not the view under REMI Matrix.
     if (data.tab === 'cameras' && view?.byController === undefined) data.tab = 'setup';
     cameras = [...cameras.filter(camera => !unassigned(camera)), ...saved.map(restoredRow)];
@@ -5942,12 +5947,11 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   });
 
 
-  // ⌘+ and ⌘− make the text on every sheet bigger or smaller, and ⌘0 puts it back to 13. It's the text
-  // size each sheet already keeps, now set for all of them at once. Zooming the whole page from inside
-  // it would draw the sheets' column handles in the wrong place, so the toolbars keep their size.
-  const sheetTextSizes = [10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24];
+  // Each sheet's text size, as the saved layouts keep it (cameraLayouts' textSize, 13 when none was set). The page used
+  // to change it with ⌘+, ⌘− and ⌘0, but HubDash takes those keys before the page sees them: they zoom the whole window
+  // (owner decision 10), and a sheet's own zoom is Hubble's control in its toolbar (ui-sheet-zoom.js). So the page has
+  // no key of its own for the size; a saved size is still drawn.
   function paintSheetTextSize() {
-    root.style.setProperty('--hc-sheet-text-size', (cameraLayout(cameraSetupSheet).textSize ?? 13) + 'px');
     for (const [controls, size] of kitSheetTextSizes) controls.setTextSize?.(size());
   }
   // Hubble draws a sheet's text, at the size the page keeps (the page kit's sheet text size): each sheet on Hubble's
@@ -5961,22 +5965,6 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     controls.setTextSize?.(size());
   }
   function forgetSheetTextSize(controls) { kitSheetTextSizes.delete(controls); }
-  function nextSheetTextSize(current, direction) {
-    if (!direction) return 13;
-    const index = sheetTextSizes.indexOf(current), from = index >= 0 ? index : Math.max(0, sheetTextSizes.findIndex(size => size >= current));
-    return sheetTextSizes[Math.max(0, Math.min(sheetTextSizes.length - 1, from + direction))];
-  }
-  document.addEventListener('keydown', event => {
-    if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
-    const direction = ['=', '+'].includes(event.key) ? 1 : ['-', '_'].includes(event.key) ? -1 : event.key === '0' ? 0 : null;
-    if (direction === null) return;
-    event.preventDefault();
-    const next = nextSheetTextSize(cameraLayout(cameraSetupSheet).textSize ?? 13, direction);
-    // Not an edit to undo, so it stays out of the sheets' undo history.
-    for (const { id } of sheetOwners()) if ((cameraLayout(id).textSize ?? 13) !== next) changeCameraPresentation(id, () => { cameraLayout(id).textSize = next; }, false, false);
-    paintSheetTextSize();
-    toast('Text size ' + next + (next === 13 ? '' : ' · ⌘0 resets'));
-  }, true);
   const restoreBeforeTextSize = restore;
   restore = function(...args) { const restored = restoreBeforeTextSize(...args); paintSheetTextSize(); return restored; };
 
@@ -6424,7 +6412,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       'A name or address that came from here follows its device or camera to a new number. One you typed yourself is never replaced.</p>' +
       '<section class="hc-defaults-section" aria-labelledby="hc-defaults-devices"><div class="hc-defaults-heading"><h4 id="hc-defaults-devices">Devices</h4><span>RCPs, RIOs and Gateways are numbered separately, so RCP 1 and RIO 1 can both exist.</span></div>' +
       '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid hc-defaults-table" data-defaults-table="devices" aria-label="Device defaults"><colgroup><col style="width:120px"><col><col><col style="width:90px"></colgroup><thead><tr>' + defaultsHeadings('devices') + '</tr></thead><tbody>' + deviceRows + '</tbody></table></div></div>' +
-      '<div class="hc-defaults-chips"><span>Insert into the box you’re in:</span>' + chip('%number%') + '</div>' + problemLine(problems.devices, 'defaults-device-problems') + '</section>' +
+      '<div class="hc-defaults-chips"><span>Insert into the box you’re in:</span>' + chip('%number%') + sheetZoomSlot('defaults-devices') + '</div>' + problemLine(problems.devices, 'defaults-device-problems') + '</section>' +
       '<section class="hc-defaults-section" aria-labelledby="hc-defaults-cameras"><div class="hc-defaults-heading"><h4 id="hc-defaults-cameras">Cameras</h4><span>A model without a row below uses its own model name for %type%. Type None in a model’s Camera IP or Username when its cameras have none.</span></div>' +
       '<div class="hc-defaults-fields">' +
       field('camera:name', defaults.camera.name, 'Camera name', chip('%number%', 'camera:name') + chip('%type%', 'camera:name'), { placeholder: 'Empty: Camera 1, 2, 3…', pattern: true }, renameButton) +
@@ -6437,7 +6425,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       cameraRenamesDoneLine() +
       '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid hc-defaults-table" data-defaults-table="types" aria-label="Camera models"><colgroup><col style="width:220px"><col style="width:150px"><col><col style="width:160px"><col style="width:160px"><col style="width:44px"></colgroup><thead><tr>' + defaultsHeadings('types') + '<th scope="col"><span class="hc-visually-hidden">Remove</span></th></tr></thead><tbody>' +
       (typeRows || '<tr><td colspan="6" class="hc-muted hc-defaults-empty">No camera models yet. Add one to give it a type, an address or a login.</td></tr>') + '</tbody></table></div></div>' +
-      '<div class="hc-defaults-actions"><button data-hubble-button="quiet" data-hubble-key="add-camera-type" type="button" class="hc-button" data-action="add-camera-type"' + (cameraTypes.length >= 128 ? ' disabled' : '') + '>' + icon('plus') + 'Add a camera model</button><span class="hc-muted">Usernames and passwords show as typed.</span></div>' +
+      '<div class="hc-defaults-actions"><button data-hubble-button="quiet" data-hubble-key="add-camera-type" type="button" class="hc-button" data-action="add-camera-type"' + (cameraTypes.length >= 128 ? ' disabled' : '') + '>' + icon('plus') + 'Add a camera model</button><span class="hc-muted">Usernames and passwords show as typed.</span>' + sheetZoomSlot('defaults-camera-models') + '</div>' +
       problemLine(problems.cameras, 'defaults-camera-problems') + '</section>' +
       '<p class="hc-defaults-intro">Saved and exported with the workspace. Changing a default leaves the devices and cameras you already have as they are. Rename cameras to this pattern puts the cameras you have on it.</p></div>';
   }
@@ -7450,7 +7438,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // new set (ui-device-grid.js), and pickDeviceCameras puts on or takes off what changed, as Source on Camera
   // Configuration does. A pick the page doesn't take (a camera that can only move elsewhere) leaves its circle as it was.
   // Cameras on a controller that aren't this project's own (not set up by Hubble, copies, ones being removed) are listed
-  // chosen, and can't be changed here, so the cell still counts them.
+  // chosen, and can't be changed here, so the cell still counts them. A RIO carries one camera: its list closes after a
+  // pick and puts the keyboard back on the cell (closeAfterPick, owner decision 18). It can still hold several, and taking
+  // one off leaves the list open for another. An RCP's list stays open for the next pick.
   function deviceCamerasCell(target) {
     const list = ownCameraRows().sort(byCameraNumber), held = new Set(deviceHolds(target)), rio = deviceKindOf(target) === 'RIO', number = deviceNumberOf(target);
     const choice = (camera, group) => {
@@ -7465,7 +7455,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const otherWhy = camera => camera.foreign ? 'Not set up by Hubble' : importedCamera(camera) ? 'A copy of a camera on another controller' : 'Being removed';
     choices.push(...others.map(camera => ({ value: camera.id, label: camera.number + ' · ' + (camera.name || 'Camera'), group: 'Also on ' + target.name, note: otherWhy(camera), disabledReason: otherWhy(camera) + ': change it on Camera Configuration' })));
     const busy = !blankDevice(target.id) && deviceBusy(target.id);
-    return { kind: 'multi-choice', value: sheetChoicesValue([...held, ...others].map(camera => camera.id)), choices, ...(busy ? { disabledReason: 'A send to ' + target.name + ' is running' } : {}) };
+    return { kind: 'multi-choice', value: sheetChoicesValue([...held, ...others].map(camera => camera.id)), choices, closeAfterPick: rio, ...(busy ? { disabledReason: 'A send to ' + target.name + ' is running' } : {}) };
   }
   // The column is wide enough for a camera's number and name.
   const deviceSheetColumnsBeforePick = deviceSheetColumns;
@@ -8626,126 +8616,64 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     try { return await takeOverBeforeSwap(...args); } finally { reclaimPaused--; }
   };
 
-  // ── Zooming a sheet out and in (asked Dec 4, 2026) ──────────────────────────────────────────────────────────────────
-  // Each sheet zooms on its own from − and + at the end of its toolbar, and the percentage between them puts it back to
-  // 100%. Zoomed out, a sheet's text, columns and rows all shrink together, so more of it fits. Camera Configuration's
-  // sheets could already be zoomed by pinching or ⌘-scrolling over them (Hubble's spreadsheet viewport), but nothing
-  // said so, and ⌘+ and ⌘− in HubDash zoom the whole window, toolbars and all, before the page sees the keys. The
-  // buttons step the same zoom the pinch drives, and the Devices sheet zooms too. Where each sheet is zoomed belongs to
-  // this window, like its tab and sort (`remiView.devices`), so zooming never writes the project.
-  const sheetZoomSteps = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 2];
-  const sheetZoomLeast = 0.25, sheetZoomMost = 3;
-  const zoomPercent = ratio => Math.round(ratio * 100) + '%';
-  const cleanZoom = value => typeof value === 'number' && Number.isFinite(value) && value >= sheetZoomLeast && value <= sheetZoomMost ? Math.round(value * 100) / 100 : 1;
-  function nextSheetZoom(current, direction) {
-    if (!direction) return 1;
-    const steps = direction > 0 ? sheetZoomSteps.filter(step => step > current + 0.005) : sheetZoomSteps.filter(step => step < current - 0.005).reverse();
-    return steps[0] ?? current;
-  }
-  // The control: − 100% +. `owner` is a camera sheet's id, or 'devices'.
-  function sheetZoomControl(owner, ratio = 1) {
-    const key = 'zoom:' + esc(owner);
-    return '<span class="hc-sheet-zoom" data-hubble-group role="group" aria-label="Zoom this sheet" data-sheet-zoom="' + esc(owner) + '">' +
-      '<button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="' + key + ':out" data-zoom-step="-1" aria-label="Zoom out" data-hubble-tip="Zoom out. Pinching or ⌘-scrolling over the sheet zooms too."' + (ratio <= sheetZoomSteps[0] + 0.005 ? ' disabled' : '') + '>' + icon('minus') + '</button>' +
-      '<button type="button" class="hc-sheet-zoom-value" data-hubble-button="quiet" data-hubble-key="' + key + ':reset" data-zoom-step="0" data-camera-zoom aria-label="Zoom ' + zoomPercent(ratio) + '. Back to 100%" data-hubble-tip="Back to 100%">' + zoomPercent(ratio) + '</button>' +
-      '<button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="' + key + ':in" data-zoom-step="1" aria-label="Zoom in" data-hubble-tip="Zoom in"' + (ratio >= sheetZoomSteps.at(-1) - 0.005 ? ' disabled' : '') + '>' + icon('plus') + '</button></span>';
-  }
-  function paintSheetZoom(control, ratio) {
-    if (!control) return;
-    const value = control.querySelector('[data-zoom-step="0"]');
-    if (value.textContent === zoomPercent(ratio)) return;
-    value.textContent = zoomPercent(ratio);
-    value.setAttribute('aria-label', 'Zoom ' + zoomPercent(ratio) + '. Back to 100%');
-    control.querySelector('[data-zoom-step="-1"]').disabled = ratio <= sheetZoomSteps[0] + 0.005;
-    control.querySelector('[data-zoom-step="1"]').disabled = ratio >= sheetZoomSteps.at(-1) - 0.005;
-  }
-  // Saved after the zoom settles, since a pinch reports every frame.
-  let zoomSaveTimer = null;
-  function rememberZoomSoon() { clearTimeout(zoomSaveTimer); zoomSaveTimer = setTimeout(() => { zoomSaveTimer = null; remember(); }, 400); }
+  // ── A sheet's zoom is Hubble's (owner decision 17, Dec 11, 2026) ────────────────────────────────────────────────────
+  // Every sheet on the page zooms on its own: Devices, Camera Configuration, the REMI Matrix, each controller's sheet,
+  // Defaults' two tables and Panel settings. Hubble draws its zoom control (−, the percentage, which puts the sheet back
+  // to 100%, and +) in the empty place the sheet's toolbar keeps for it, and a pinch or Control-scroll over the sheet
+  // zooms it about the fingers. All of it is the sheet's viewport (mountSpreadsheetViewport). Hubble keeps each sheet's
+  // zoom on this Mac under the name given here, as it keeps the Button Matrix's, and opens the sheet at it again; none
+  // of it is in the project or in this window's saved place. ⌘+, ⌘− and ⌘0 are HubDash's window zoom and never reach
+  // the page.
+  // Until this version the page drew a − 100% + of its own, drove the viewport with made-up pinches, and kept each
+  // sheet's zoom in its saved place (remiView.devices.zoom and .cameraZoom, on the computer Hubble runs on). That zoom
+  // is not read any more, and the next save of the page's place leaves it out, so each sheet opens at 100% once and
+  // then at the zoom the operator leaves it at (the module skill, "Moving off your own text size and zoom").
 
-  // ----- Camera Configuration, the REMI Matrix and each controller's sheet -----
-  const cameraZoomFor = id => cleanZoom(deviceSheet.cameraZoom?.[id]);
-  // Hubble's viewport keeps the zoom itself; the page tells it what to be as a pinch would, so a pinch after a press goes
-  // on from where the press left it.
-  function driveCameraZoom(sheet, ratio) {
-    if (!sheet?.viewport) return;
-    const from = sheet.scale || 1, fire = (type, scale) => { const event = new Event(type, { cancelable: true }); Object.defineProperty(event, 'scale', { value: scale }); sheet.viewport.dispatchEvent(event); };
-    if (Math.abs(from - ratio) < 0.005) return;
-    fire('gesturestart', 1);
-    fire('gestureend', ratio / from);
+  /** The empty place in a sheet's toolbar where Hubble draws the zoom control. `owner` names the sheet on the page. */
+  function sheetZoomSlot(owner) { return '<span class="cv-sheet-zoom" data-sheet-zoom="' + esc(owner) + '"></span>'; }
+  /** The name Hubble keeps a sheet's zoom under: one a sheet, the same in every window. */
+  function sheetZoomName(owner) {
+    if (owner === cameraSetupSheet) return 'camera-configuration';
+    if (owner === allCamerasSheet) return 'remi-matrix';
+    if (['devices', 'panel-settings', 'defaults-devices', 'defaults-camera-models'].includes(owner)) return owner;
+    // A controller's own sheet, under REMI's By controller. Its ID is made from its serial, with no spaces.
+    return ('controller:' + owner).slice(0, 120);
   }
-  function cameraZoomChanged(id, ratio) {
-    const was = cameraZoomFor(id), now = cleanZoom(ratio);
-    for (const [table, sheet] of cameraSheets) if (table.dataset.cameraDevice === id) paintSheetZoom(sheet.strip?.querySelector('[data-sheet-zoom]'), now);
-    if (Math.abs(was - now) < 0.005) return;
-    deviceSheet.cameraZoom = { ...(deviceSheet.cameraZoom ?? {}), [id]: now };
-    if (now === 1) delete deviceSheet.cameraZoom[id];
-    rememberZoomSoon();
-  }
-  // A sheet drawn again, or opened in another window, starts at its zoom.
-  function restoreCameraZoom(sheet, id) {
-    const ratio = cameraZoomFor(id);
-    paintSheetZoom(sheet.strip?.querySelector('[data-sheet-zoom]'), sheet.scale || 1);
-    if (Math.abs((sheet.scale || 1) - ratio) >= 0.005) driveCameraZoom(sheet, ratio);
+  /** The frozen cells of a sheet, as its viewport holds them while it zooms: each with the left it is frozen at. */
+  function frozenCellsOf(table) {
+    return [...table.querySelectorAll('[data-hubble-frozen]')].map(element => ({ element, left: Number.parseFloat(element.style.getPropertyValue('--hubble-frozen-left')) || 0, edge: element.getAttribute('data-hubble-frozen') === 'edge' }));
   }
 
   // ----- Devices -----
-  // The Devices sheet zooms through Hubble's viewport too, as one picture under a pinch or a ⌘-scroll, like the camera
-  // sheets beside it. Its table and scroller stay across draws (ui-device-sheet.js), so the viewport is mounted once.
+  // The Devices sheet's table and scroller stay across draws (ui-device-sheet.js), so its viewport is mounted once. Its
+  // zoom ends the strip's view tools, where the page's own − 100% + was. The place is made now, before the sheet is
+  // first drawn, so the viewport finds it when it mounts.
+  root.querySelector('#hc-devices [data-role="devices-view-tools"]')?.insertAdjacentHTML('beforeend', '<span data-hubble-divider></span>' + sheetZoomSlot('devices'));
   const deviceTable = () => root.querySelector('[data-role="device-sheet"] table[data-device-sheet]');
   let deviceViewport = null;
-  function deviceZoomChanged(ratio) {
-    const now = cleanZoom(Math.min(sheetZoomMost, Math.max(sheetZoomLeast, ratio)));
-    paintSheetZoom(root.querySelector('[data-sheet-zoom="devices"]'), now);
-    deviceGrid?.refresh();
-    if (Math.abs(now - cleanZoom(deviceSheet.zoom)) < 0.005) return;
-    if (now === 1) delete deviceSheet.zoom; else deviceSheet.zoom = now;
-    rememberZoomSoon();
-  }
-  function setDeviceZoom(ratio) { driveCameraZoom(deviceViewport, cleanZoom(ratio)); }
   function mountDeviceViewport() {
-    const table = deviceTable(), viewport = table?.closest('.hc-scroll');
-    if (!table || deviceViewport?.table === table) return;
-    deviceViewport?.controls?.dispose();
-    const sheet = deviceViewport = { table, viewport, scale: 1, controls: null };
-    // The columns that name a device stay put as the pinch draws the sheet (the frozen marks, ui-device-sheet.js).
-    const getFrozen = () => [...table.querySelectorAll('[data-hubble-frozen]')].map(element => ({ element, left: Number.parseFloat(element.style.getPropertyValue('--hubble-frozen-left')) || 0, edge: element.getAttribute('data-hubble-frozen') === 'edge' }));
-    void mountSpreadsheetViewport({ root: table, viewport, getFrozen, onZoom(ratio) { sheet.scale = ratio; deviceZoomChanged(ratio); } }).then(controls => {
-      if (deviceViewport !== sheet) { controls.dispose(); return; }
-      sheet.controls = controls;
-      // The sheet opens at the zoom it was left at in this window.
-      setDeviceZoom(deviceSheet.zoom);
+    const table = deviceTable(), viewport = table?.closest('[data-hubble-sheet-scroll]'), slot = root.querySelector('#hc-devices [data-sheet-zoom="devices"]');
+    if (!table || !viewport || deviceViewport?.table === table) return;
+    deviceViewport?.view?.dispose();
+    const sheet = deviceViewport = { table, view: null };
+    void mountSpreadsheetViewport({
+      root: table, viewport, sheet: sheetZoomName('devices'), zoomControl: slot ?? undefined,
+      // The columns that name a device stay put as the sheet zooms (the frozen marks, ui-device-sheet.js).
+      getFrozen: () => frozenCellsOf(table),
+      onZoom() { deviceGrid?.refresh(); },
+    }).then(view => {
+      if (deviceViewport !== sheet) { view.dispose(); return; }
+      sheet.view = view;
     }, error => toast(error.message));
   }
   const renderDeviceSheetBeforeZoom = renderDeviceSheet;
   renderDeviceSheet = function(...args) {
     const drawn = renderDeviceSheetBeforeZoom(...args);
     mountDeviceViewport();
-    // A zoom that came with the window's saved view (the page opened again, or restored) is put on.
-    if (deviceViewport?.controls && Math.abs((deviceViewport.scale || 1) - cleanZoom(deviceSheet.zoom)) >= 0.006) setDeviceZoom(deviceSheet.zoom);
-    paintSheetZoom(root.querySelector('[data-sheet-zoom="devices"]'), cleanZoom(deviceSheet.zoom));
+    // The frozen cells are drawn anew with the rows.
+    deviceViewport?.view?.refresh();
     return drawn;
   };
-  const initializeDeviceWorkflowBeforeZoom = initializeDeviceWorkflow;
-  initializeDeviceWorkflow = function(...args) {
-    const result = initializeDeviceWorkflowBeforeZoom(...args);
-    // The Devices sheet's zoom ends the strip's view tools, as on the camera sheets. (It took the place of a Columns
-    // button that listed the columns of the earlier LAN table, which the lanes' collapse boxes replaced.)
-    const viewTools = root.querySelector('#hc-devices [data-role="devices-view-tools"]');
-    if (viewTools && !viewTools.querySelector('[data-sheet-zoom]')) viewTools.insertAdjacentHTML('beforeend', '<span data-hubble-divider></span>' + sheetZoomControl('devices'));
-    return result;
-  };
-
-  root.addEventListener('click', event => {
-    const button = event.target.closest?.('[data-sheet-zoom] [data-zoom-step]');
-    if (!button || button.disabled) return;
-    const owner = button.closest('[data-sheet-zoom]').dataset.sheetZoom, direction = Number(button.dataset.zoomStep);
-    if (owner === 'devices') { setDeviceZoom(nextSheetZoom(cleanZoom(deviceSheet.zoom), direction)); return; }
-    for (const [table, sheet] of cameraSheets) {
-      if (table.dataset.cameraDevice !== owner || !sheet.strip?.contains(button)) continue;
-      driveCameraZoom(sheet, nextSheetZoom(sheet.scale || 1, direction));
-    }
-  });
 
   // ── Defaults' two tables on Hubble's sheet ──────────────────────────────────────────────────────
   // Devices (a name, LAN IP and mask pattern for each kind) and the camera models are sheets Hubble draws (the page
@@ -8763,12 +8691,12 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   const cameraTypeById = id => cameraTypes.find(row => cameraTypeId(row) === id);
   const defaultsGridSpecs = [
     {
-      table: 'devices', label: 'Device defaults',
+      table: 'devices', label: 'Device defaults', zoom: 'defaults-devices',
       columns: [{ id: 'type', label: 'Type' }, { id: 'name', label: 'Name' }, { id: 'lan', label: 'LAN IP' }, { id: 'mask', label: 'Mask' }],
       rows: () => deviceKinds.slice(), key: (rowId, columnId) => columnId === 'type' ? '' : 'device:' + rowId + ':' + columnId,
     },
     {
-      table: 'types', label: 'Camera models',
+      table: 'types', label: 'Camera models', zoom: 'defaults-camera-models',
       columns: [{ id: 'model', label: 'Camera model' }, { id: 'type', label: '%type%' }, { id: 'ip', label: 'Camera IP' }, { id: 'login', label: 'Username' }, { id: 'password', label: 'Password' }],
       rows: () => cameraTypes.map(cameraTypeId), key: (rowId, columnId) => { const index = cameraTypes.indexOf(cameraTypeById(rowId)); return index < 0 ? '' : 'type:' + index + ':' + columnId; },
     },
@@ -8817,18 +8745,40 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     }
   }
   // Each table sits in a host that outlives the panel's redraws, so the grid and its undo do too. The host is the sheet
-  // Hubble draws; the tab's work area is what it scrolls in, and its own box clips it sideways on a narrow window.
+  // Hubble draws; the tab's work area is what it scrolls in, and its own box clips it sideways on a narrow window. The
+  // table and that box outlive the redraws as well, with only their rows and headings drawn again, so the table's zoom
+  // stays mounted on them; so does the place Hubble draws its zoom control in, under the table.
   function placeDefaultsGrids() {
     for (const grid of defaultsGrids) {
       const table = defaultsPanel?.querySelector('[data-defaults-table="' + grid.spec.table + '"]');
       const sheet = table?.closest('.hc-sheet');
-      if (!sheet || sheet.parentElement === grid.host) continue;
-      sheet.replaceWith(grid.host);
-      grid.host.replaceChildren(sheet);
-      // As on the other sheets, each table is one lane of Hubble's (ui-camera-workbook.js).
-      grid.host.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, '');
-      if (table.isConnected) markLaneCells(table);
+      if (sheet && sheet.parentElement !== grid.host) {
+        sheet.replaceWith(grid.host);
+        if (grid.table) grid.table.replaceChildren(...table.childNodes);
+        else { grid.host.replaceChildren(sheet); grid.table = table; }
+        // As on the other sheets, each table is one lane of Hubble's (ui-camera-workbook.js).
+        grid.host.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, '');
+        if (grid.table.isConnected) markLaneCells(grid.table);
+        grid.view?.refresh?.();
+      }
+      const slot = defaultsPanel?.querySelector('[data-sheet-zoom="' + grid.spec.zoom + '"]');
+      if (slot && grid.zoomSlot && slot !== grid.zoomSlot) slot.replaceWith(grid.zoomSlot);
+      else if (slot && !grid.zoomSlot) grid.zoomSlot = slot;
+      if (grid.table && !grid.view) mountDefaultsZoom(grid);
     }
+  }
+  // Each table zooms on its own, as every sheet does (ui-sheet-zoom.js): Hubble's control under it, and a pinch or
+  // Control-scroll over it, in the box that clips it sideways. The tab is a form that scrolls as one, so that box is not
+  // marked as the sheet's scroller: Hubble keeps a pan inside what it marks, and a scroll down over a table would then
+  // stop at the table instead of moving the tab.
+  function mountDefaultsZoom(grid) {
+    const table = grid.table, viewport = table.closest('.hc-scroll');
+    if (!viewport) return;
+    grid.view = { pending: true };
+    void mountSpreadsheetViewport({
+      root: table, viewport, sheet: sheetZoomName(grid.spec.zoom), zoomControl: grid.zoomSlot ?? undefined,
+      onZoom() { grid.controls?.refresh(); },
+    }).then(view => { grid.view = view; }, error => { grid.view = null; toast(error.message); });
   }
   // The cell an operator was last in, in Name or LAN IP of the device table: where + %number% writes.
   let lastDevicePatternCell = null, devicePatternTyped = null;
@@ -8840,7 +8790,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     host.setAttribute('aria-label', spec.label);
     // The tab is a form with two sheets in it: the tab scrolls as one, and each table's own box only clips it sideways.
     defaultsPanel.setAttribute('data-hubble-sheet-scroll', '');
-    const grid = { spec, host, controls: null };
+    const grid = { spec, host, controls: null, table: null, view: null, zoomSlot: null };
     defaultsGrids.push(grid);
     placeDefaultsGrids();
     const options = {
@@ -10214,7 +10164,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   /** Changes not yet confirmed: device id → Map(setting id → { value, state: staged|sending|sent|failed, error, sentAt }). */
   const panelDrafts = new Map();
   const panelView = { onlyDiffs: false, layout: 'columns' };
-  let panelTabButton = null, panelSection = null, panelControls = null, panelCopySource = null, panelRedrawQueued = false;
+  let panelTabButton = null, panelSection = null, panelControls = null, panelViewport = null, panelCopySource = null, panelRedrawQueued = false;
   const panelSliders = new Map();
   // Hubble draws each cell's state (module-spreadsheet-cell-states-v1): what a panel reports about itself is read-only,
   // Status is a dot and a word, a change the panel does not have yet carries Not sent (Waiting while its RCP is
@@ -10554,6 +10504,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       // With RCPs in rows the settings' names are pinned under the sections' row.
       const bands = table.tHead?.querySelector('tr.hc-camera-bands');
       if (bands) for (const th of table.tHead.querySelectorAll('tr.cv-panel-names > th')) th.style.setProperty('--hubble-sheet-pinned-top', bands.offsetHeight + 'px');
+      // The frozen names and the lanes' headers are new: the zoom holds them again.
+      panelViewport?.refresh();
     }
     panelSection.querySelector('[data-role="panel-empty"]').hidden = rcps.length > 0;
     panelSection.querySelector('.cv-panel-sheet').hidden = !rcps.length;
@@ -10728,9 +10680,16 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       followSheetTextSize(panelControls);
     } catch (error) { toast(error.message); }
     panelControls?.refresh();
-    // A pinch or ⌘-scroll zooms the sheet in its one scroller, as on the other sheets, the settings' names staying put.
+    // The sheet zooms in its one scroller, as the other sheets do (ui-sheet-zoom.js): Hubble's control first in the tab's
+    // view tools, a pinch or Control-scroll over it, and the zoom Hubble keeps for it. The settings' names stay put. The
+    // control comes before Layout, as it comes before Rows and Columns on the camera sheets: the toolbar's arrow keys go
+    // round inside a segmented control and never past it, so nothing after Layout could be reached from the keyboard.
     const table = host.querySelector('table.cv-panel-grid');
-    void mountSpreadsheetViewport({ root: table, viewport: host, getFrozen: () => [...table.querySelectorAll('[data-hubble-frozen]')].map(element => ({ element, left: 0, edge: true })) }).catch(() => {});
+    panelViewport = await mountSpreadsheetViewport({
+      root: table, viewport: host, sheet: sheetZoomName('panel-settings'), zoomControl: panelSection.querySelector('[data-sheet-zoom="panel-settings"]') ?? undefined,
+      getFrozen: () => frozenCellsOf(table),
+      onZoom() { panelControls?.refresh(); },
+    }).catch(error => { toast(error.message); return null; });
   }
   function initializePanelSettingsTab() {
     const nav = root.querySelector('.hc-tabs'), main = root.querySelector('.hc-main');
@@ -10743,7 +10702,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     panelSection.innerHTML = '<div class="cv-strip hc-toolbar" data-hubble-strip="toolbar" role="toolbar" aria-label="Panel settings tools">' +
       '<div data-hubble-group data-strip="start"><button type="button" data-hubble-button="quiet" data-hubble-key="panel-copy" data-action="panel-copy" disabled>' + icon('copy') + 'Copy to other RCPs</button><button type="button" data-hubble-button="quiet" data-hubble-key="panel-presets" data-hubble-count="0" data-action="panel-presets">' + icon('bookmark') + 'Presets</button></div>' +
       '<div data-hubble-group data-strip="commands">' + pendingSendsToggle('panel') + '</div><span data-hubble-spacer></span>' +
-      '<div data-hubble-group data-strip="view"><span class="cv-control-slot" data-slot="panel-diffs"></span><span data-hubble-divider></span><span class="cv-control-slot" data-slot="panel-layout"></span></div></div>' +
+      '<div data-hubble-group data-strip="view">' + sheetZoomSlot('panel-settings') + '<span data-hubble-divider></span><span class="cv-control-slot" data-slot="panel-diffs"></span><span data-hubble-divider></span><span class="cv-control-slot" data-slot="panel-layout"></span></div></div>' +
       '<div class="cv-work cv-sheet-work" data-pending-host="panel"><div class="hc-controller cv-panel-sheet cv-sheet-fill"><div class="hc-sheet cv-sheet-fill"><div class="hc-scroll cv-panel-host" data-hubble-sheet data-hubble-sheet-scroll tabindex="0"><table class="hc-grid cv-grid cv-panel-grid" role="grid" data-camera-device="__panel-settings__" data-cv-sheet aria-label="Panel settings"></table></div></div></div>' +
       '<div data-hubble-state="empty" data-role="panel-empty" hidden><h2 data-hubble-state-title>No RCPs yet</h2><p data-hubble-state-body>Each RCP on Devices shows here, with its panel settings as its panel reports them.</p></div></div>';
     main.insertBefore(panelSection, main.querySelector('.hc-global-foot'));

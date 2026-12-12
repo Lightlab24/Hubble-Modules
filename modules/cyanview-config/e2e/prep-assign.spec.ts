@@ -142,8 +142,8 @@ test('the Cameras column picks cameras afterwards: a RIO takes one and closes, a
   await forCamera(dialog, f, 'No camera yet');
   await dialog.locator('[data-blank-add-field="number"]').fill('3');
   await dialog.getByRole('button', { name: 'Add Cam 3', exact: true }).click();
-  // A RIO's list starts with the camera of its number. It should close on a pick: Hubble's multi-choice list has no
-  // close after one pick yet (a kit gap), so for now it stays open for the next, as an RCP's does, until Escape.
+  // A RIO's list starts with the camera of its number, and closes after a pick with the keyboard back on the cell
+  // (Hubble's closeAfterPick, owner decision 18). Taking a camera off leaves it open for another.
   const rio = blankRow(f, 'Cam 3');
   await openPick(rio);
   const menu = f.locator('.hubble-multi-choice-editor');
@@ -151,9 +151,16 @@ test('the Cameras column picks cameras afterwards: a RIO takes one and closes, a
   await expect(menu.getByRole('option').first()).toContainText('3 · ');
   await menu.getByRole('option').first().click();
   await expect(pick(rio)).toContainText('3 · ');
-  await expect(menu.getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
-  await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
+  await expect(pick(rio)).toHaveAttribute('data-hubble-spreadsheet-active', 'true');
+  await openPick(rio);
+  await expect(menu.getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
+  await menu.getByRole('option').first().click();
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole('option').first()).toHaveAttribute('aria-selected', 'false');
+  await menu.getByRole('option').first().click();
+  await expect(menu).toHaveCount(0);
+  await expect(pick(rio)).toContainText('3 · ');
   // An RCP takes several, with the keyboard too, and its list stays open.
   dialog = await notHereYet(f, 'RCP');
   await forCamera(dialog, f, 'No camera yet');
