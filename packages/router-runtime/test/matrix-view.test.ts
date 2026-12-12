@@ -2,7 +2,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import type { SpreadsheetControls } from "@hubble/module-sdk/spreadsheet-controls";
+
 import { LevelsPanel } from "../src/frontend/LevelsPanel.js";
+import { pressedDestinations } from "../src/frontend/matrix-kit.js";
 import {
   crosspointReadout,
   levelsSummary,
@@ -499,5 +502,36 @@ describe("LevelsPanel", () => {
     );
     expect(apart).toContain("On air: some levels shown");
     expect(apart).toContain("On air: every level shown");
+  });
+});
+
+describe("pressedDestinations (the kit adapter)", () => {
+  const controls = (rows: number[], columns: number[]) =>
+    ({
+      selection: () => ({
+        active: { rowId: `d${String(rows[0])}`, columnId: `s${String(columns[0])}` },
+        rows: rows.map((row) => `d${String(row)}`),
+        cells: rows.flatMap((row) =>
+          columns.map((column) => ({ rowId: `d${String(row)}`, columnId: `s${String(column)}` })),
+        ),
+      }),
+    }) as unknown as SpreadsheetControls;
+
+  it("is every selected row for a selection in the pressed source's column", () => {
+    expect(pressedDestinations(controls([3, 4, 5], [9]), 3, 9)).toEqual([3, 4, 5]);
+  });
+
+  it("is the crosspoint alone for one cell, another column, two columns or a row outside", () => {
+    expect(pressedDestinations(controls([3], [9]), 3, 9)).toBeNull();
+    expect(pressedDestinations(controls([3, 4], [8]), 3, 9)).toBeNull();
+    expect(pressedDestinations(controls([3, 4], [9, 10]), 3, 9)).toBeNull();
+    expect(pressedDestinations(controls([3, 4], [9]), 7, 9)).toBeNull();
+    expect(pressedDestinations(null, 3, 9)).toBeNull();
+  });
+
+  it("with the kit's range press, is every selected row in the pressed column", () => {
+    expect(
+      pressedDestinations(controls([3, 4], [8, 9]), 4, 9, { range: true }),
+    ).toEqual([3, 4]);
   });
 });

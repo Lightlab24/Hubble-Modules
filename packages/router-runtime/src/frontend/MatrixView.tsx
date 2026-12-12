@@ -82,6 +82,7 @@ import {
   FoldChevron,
   MATRIX_CROSSPOINT_WIDTH,
   MATRIX_SHEET_MARKS,
+  pressedDestinations,
   useDockedPanel,
 } from "./matrix-kit.js";
 import {
@@ -453,20 +454,9 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
     const current = latest.current;
     if (!current.editable) return;
     // A selection in this source's column, with this crosspoint in it: one press for each row.
-    const selection = current.rangePress
-      ? controlsRef.current?.selection?.()
-      : undefined;
-    const column = matrixColumnId(source);
-    const rows =
-      selection !== undefined &&
-      selection.rows.length > 1 &&
-      selection.rows.includes(matrixRowId(destination)) &&
-      selection.cells.every(({ columnId }) => columnId === column)
-        ? selection.rows.flatMap((rowId) => {
-            const address = matrixAddressOf(rowId, column);
-            return address === null ? [] : [address.destination];
-          })
-        : null;
+    const rows = current.rangePress
+      ? pressedDestinations(controlsRef.current, destination, source)
+      : null;
     const next =
       rows === null
         ? matrixPress({

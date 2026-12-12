@@ -6,7 +6,14 @@ import {
   type MountedSidePanel,
 } from "@hubble/module-sdk/page-kit";
 
-import type { MatrixMark } from "./matrix-model.js";
+import type { SpreadsheetControls } from "@hubble/module-sdk/spreadsheet-controls";
+
+import {
+  matrixAddressOf,
+  matrixColumnId,
+  matrixRowId,
+  type MatrixMark,
+} from "./matrix-model.js";
 
 /**
  * The Matrix view's pieces of Hubble's page kit (module-page-kit-v1), in one place:
@@ -18,6 +25,8 @@ import type { MatrixMark } from "./matrix-model.js";
  * 2. Short rows: `data-hubble-sheet-rows="short"` on the grid (MATRIX_SHEET_MARKS), 30px.
  * 3. The Levels panel, docked at the right of the view's body and pushing the sheet
  *    (`useDockedPanel`, the kit's `mountSidePanel({ dock: true })`).
+ * 4. The destinations one press is for, read from the kit's selection (`pressedDestinations`).
+ *    The one place to switch when the kit reports a Shift-press on a crosspoint (see there).
  *
  * The legend under the levels pictures each mark outside the sheet, where the kit draws none, so
  * its small pictures stay the module's own (`MatrixMarkPicture`, data-hubble-own).
@@ -180,4 +189,50 @@ export function FoldChevron({
   ) : (
     <ChevronLeft aria-hidden="true" size={14} />
   );
+}
+
+/**
+ * How the kit pressed a crosspoint. Today's kit says nothing beyond the address, so the page
+ * passes nothing. `range` is the kit ask in router-matrix-picks.md: a pointer press with Shift
+ * held, released on the crosspoint it went down on, after Hubble extended the selection from the
+ * active crosspoint to it.
+ */
+export interface MatrixCrosspointPress {
+  readonly range?: boolean;
+}
+
+/**
+ * The destinations a press on `destination`/`source` stages that source on, in the sheet's order,
+ * or null for that crosspoint alone.
+ *
+ * Today (no `range` from the kit): Enter or Space on a selection in one source column, with the
+ * pressed crosspoint in it, is for every selected row. A selection over several columns is for
+ * the pressed crosspoint alone, as before.
+ *
+ * To switch when the kit lands: forward onCellAction's second argument from MatrixView as `press`.
+ * With `range`, every selected row is pressed in the pressed crosspoint's column, whatever columns
+ * the selection spans (a Shift-press from a crosspoint in another column).
+ */
+export function pressedDestinations(
+  controls: SpreadsheetControls | null,
+  destination: number,
+  source: number,
+  press?: MatrixCrosspointPress,
+): readonly number[] | null {
+  const selection =
+    controls !== null && typeof controls.selection === "function"
+      ? controls.selection()
+      : undefined;
+  if (selection === undefined || selection.rows.length < 2) return null;
+  if (!selection.rows.includes(matrixRowId(destination))) return null;
+  const column = matrixColumnId(source);
+  if (
+    press?.range !== true &&
+    !selection.cells.every(({ columnId }) => columnId === column)
+  )
+    return null;
+  return selection.rows.flatMap((rowId) => {
+    const address = matrixAddressOf(rowId, column);
+    return address === null ? [] : [address.destination];
+  });
 }
