@@ -1,5 +1,6 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
 import { pickChoice, segmentChoice } from './guide-controls.js';
+import { editCell } from './sheet-cells.js';
 
 // One part of the page in a window of its own (Nov 27, 2026). Right-click Cyanview in Hubble's sidebar, and Open in
 // its own window › offers Devices, Camera Configuration, REMI Matrix, Firmware and Defaults. Hubble opens the page
@@ -39,13 +40,7 @@ async function openSecond(page: Page, view?: string) {
 }
 /** Types a camera's name with real key presses on REMI Matrix by controller. */
 async function rename(page: Page, f: FrameLocator, row: string, text: string) {
-  const target = cameraCell(f, row);
-  await target.dblclick();
-  const editor = target.locator('input');
-  await expect(editor).toHaveClass(/hc-cell-editing/);
-  await editor.fill('');
-  await page.keyboard.type(text);
-  await editor.press('Enter');
+  await editCell(cameraCell(f, row), text, 'Enter');
 }
 async function byController(f: FrameLocator) {
   await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller');
@@ -129,11 +124,11 @@ test('edits in a part window show in the whole page, and the other way, without 
   await byController(f);
   await rename(second, f, 'cam3', 'Part 3');
   await expect.poll(async () => (await savedPlan(request)).cameras.find((camera: { id: string }) => camera.id === 'cam3')?.name).toBe('Part 3');
-  await expect(cameraCell(whole, 'cam3').locator('input')).toHaveValue('Part 3');
+  await expect(cameraCell(whole, 'cam3').locator('[data-field]')).toHaveText('Part 3');
   await rename(page, whole, 'cam2', 'Whole 2');
   await expect.poll(async () => (await savedPlan(request)).cameras.find((camera: { id: string }) => camera.id === 'cam2')?.name).toBe('Whole 2');
-  await expect(cameraCell(f, 'cam2').locator('input')).toHaveValue('Whole 2');
-  await expect(cameraCell(f, 'cam3').locator('input')).toHaveValue('Part 3');
+  await expect(cameraCell(f, 'cam2').locator('[data-field]')).toHaveText('Whole 2');
+  await expect(cameraCell(f, 'cam3').locator('[data-field]')).toHaveText('Part 3');
   // Neither moved: the part's window still shows only REMI Matrix, and the whole page keeps its tabs.
   await expect(f.locator('.hc-tabs')).toBeHidden();
   await expect(shownPanels(f)).toHaveAttribute('id', 'hc-cameras');
@@ -158,9 +153,8 @@ test('Pending sends lists and sends a change made in a part window', async ({ pa
   await request.post('/__reset', { data: { sample: false, remi: true } });
   const f = await open(page, 'setup');
   const row = setup(f).locator('tbody tr[data-id]').first();
-  const name = row.locator('[data-column="name"] input');
-  await name.fill('Part wide');
-  await name.press('Enter');
+  const name = row.locator('[data-column="name"] [data-field]');
+  await editCell(name, 'Part wide', 'Enter');
   await f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await expect(pending(f)).toBeVisible();
   // The list sits in the part this window shows.

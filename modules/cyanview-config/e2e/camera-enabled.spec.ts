@@ -1,8 +1,8 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { pickChoice } from './guide-controls.js';
 
-// Camera Enabled is Cyanview's own Enabled on each camera. A REMI copy follows its source, and Refresh
-// switches a camera off and on again, then its copies.
+// Camera Enabled is Cyanview's own Enabled on each camera, Hubble's On | Off switch in the cell (a segmented cell of
+// the page kit's sheet). A REMI copy follows its source, and Refresh switches a camera off and on again, then its copies.
 const inspect = async (request: APIRequestContext) => (await request.get('/__inspect')).json();
 const enabledWrites = (actions: any[]) => actions.map(action => action.update?.changes?.enabled).filter((value: unknown) => value !== undefined);
 async function openWithCopy(page: Page, request: APIRequestContext) {
@@ -21,25 +21,25 @@ async function openWithCopy(page: Page, request: APIRequestContext) {
   await expect(master.locator('[data-remi-model]')).toHaveText('Venice-IP');
   for (const id of ['CY-RIO-1-10', 'CY-RCP-1-20']) if (!await sheet(id).locator('td[data-column="cameraEnabled"]').first().isVisible()) await sheet(id).locator('[data-action="toggle-controller"]').click();
   const cell = (id: string) => sheet(id).locator('td[data-column="cameraEnabled"]').first();
-  await expect(cell('CY-RIO-1-10').getByRole('button', { name: 'On', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(cell('CY-RIO-1-10').getByRole('radio', { name: 'On', exact: true })).toHaveAttribute('aria-checked', 'true');
   return { ui, cell, source: cell('CY-RIO-1-10'), copy: cell('CY-RCP-1-20') };
 }
 
 test('Off and On switch a camera on its controller, its copy follows, and the copy\'s own switch is locked', async ({ page, request }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   const { ui, source, copy } = await openWithCopy(page, request);
-  await expect(copy.getByRole('button', { name: 'On', exact: true })).toBeDisabled();
+  await expect(copy.getByRole('radio', { name: 'On', exact: true })).toBeDisabled();
   await expect(copy).toContainText('follows Stage RIO');
   // Camera Control Enabled is a different column and stays as it was.
-  await source.getByRole('button', { name: 'Off', exact: true }).click();
-  await expect(source.getByRole('button', { name: 'Off', exact: true })).toHaveAttribute('aria-pressed', 'true', { timeout: 300 });
+  await source.getByRole('radio', { name: 'Off', exact: true }).click();
+  await expect(source.getByRole('radio', { name: 'Off', exact: true })).toHaveAttribute('aria-checked', 'true', { timeout: 300 });
   // News is Hubble's toast now; the page's own line holds the same words out of sight.
   await expect(ui.locator('[data-hubble-toast]').getByText('Camera 1 on Stage RIO switched off with 1 copy')).toBeVisible();
   await expect.poll(async () => (await inspect(request)).fleet.map((device: any) => Object.values(device.config.Camera).map((camera: any) => camera.Enabled).join(''))).toEqual(['0', '0', '']);
-  await expect(copy.getByRole('button', { name: 'Off', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await source.getByRole('button', { name: 'On', exact: true }).click();
+  await expect(copy.getByRole('radio', { name: 'Off', exact: true })).toHaveAttribute('aria-checked', 'true');
+  await source.getByRole('radio', { name: 'On', exact: true }).click();
   await expect(ui.locator('[data-hubble-toast]').getByText('Camera 1 on Stage RIO switched on with 1 copy')).toBeVisible();
-  await expect(copy.getByRole('button', { name: 'On', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(copy.getByRole('radio', { name: 'On', exact: true })).toHaveAttribute('aria-checked', 'true');
   const { fleet } = await inspect(request);
   expect(enabledWrites(fleet[0].actions)).toEqual(['0', '1']);
   expect(enabledWrites(fleet[1].actions)).toEqual(['0', '1']);
@@ -53,13 +53,14 @@ test('the refresh button switches the camera off and on, then its copy, without 
   // It says what it is doing while it runs, and can't be pressed twice: Hubble's busy, a spinner and Refreshing.
   await expect(refresh).toHaveAttribute('aria-busy', 'true');
   await expect(refresh).toHaveAttribute('data-busy-verb', 'Refreshing');
-  // A second press while it runs starts nothing: the writes below are one cycle.
-  await refresh.click();
+  // A second press while it runs starts nothing: the writes below are one cycle. Hubble marks the cell aria-disabled while
+  // its switch is off for the refresh, which Playwright reads as the button being off too; a person can still press it.
+  await refresh.click({ force: true });
   await expect(source.locator('[data-camera-enabled-note]')).toHaveText(/Off, turning on…|Refreshing copies…/);
   await expect(ui.locator('[data-hubble-toast]').getByText('Camera 1 on Stage RIO refreshed with 1 copy')).toBeVisible();
   await expect(refresh).not.toHaveAttribute('aria-busy', /./);
   await expect(refresh).toBeEnabled();
-  await expect(source.getByRole('button', { name: 'On', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(source.getByRole('radio', { name: 'On', exact: true })).toHaveAttribute('aria-checked', 'true');
   const { fleet } = await inspect(request);
   expect(enabledWrites(fleet[0].actions)).toEqual(['0', '1']);
   expect(enabledWrites(fleet[1].actions)).toEqual(['0', '1']);
@@ -79,10 +80,10 @@ test('a camera switched off in Cyanview\'s own page shows Off here, and its copy
   const { source, copy } = await openWithCopy(page, request);
   await expect.poll(async () => (await inspect(request)).openSockets).toEqual([1, 1, 1]);
   await request.post('/__simulate', { data: { editCamera: { device: 0, key: 'wide', fields: { Enabled: '0' } } } });
-  await expect(source.getByRole('button', { name: 'Off', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(copy.getByRole('button', { name: 'Off', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(source.getByRole('radio', { name: 'Off', exact: true })).toHaveAttribute('aria-checked', 'true');
+  await expect(copy.getByRole('radio', { name: 'Off', exact: true })).toHaveAttribute('aria-checked', 'true');
   await request.post('/__simulate', { data: { editCamera: { device: 0, key: 'wide', fields: { Enabled: '1' } } } });
-  await expect(copy.getByRole('button', { name: 'On', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(copy.getByRole('radio', { name: 'On', exact: true })).toHaveAttribute('aria-checked', 'true');
   const { fleet } = await inspect(request);
   expect(enabledWrites(fleet[0].actions), 'Nothing is written to the camera that was changed outside').toEqual([]);
   expect(enabledWrites(fleet[1].actions)).toEqual(['0', '1']);

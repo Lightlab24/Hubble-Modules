@@ -1,9 +1,10 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
 import { oneMoreCamera } from './guide-controls.js';
+import { cameraRow } from './sheet-cells.js';
 
 const ui = (page: Page) => page.frameLocator('iframe');
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
-const named = (scope: Locator, name: string) => scope.locator('tbody tr[data-id]:has(input[data-field="name"][value="' + name + '"])');
+const named = (scope: Locator, name: string) => cameraRow(scope, name);
 const cell = (r: Locator, column: string) => r.locator('[data-column="' + column + '"]');
 const gridOf = (r: Locator) => r.locator('xpath=ancestor::table[1]');
 const logins = (f: FrameLocator) => f.locator('#hc-defaults');
@@ -77,31 +78,31 @@ test('Camera logins fill a new camera and a model change, in plain text, and the
   await oneMoreCamera(setup(f));
   await expect(rows).toHaveCount(before + 1);
   await choose(f, rows.last(), 'model', 'Venice-IP');
-  await expect(cell(rows.last(), 'name').locator('input')).toHaveValue(/Venice-IP/);
-  const name = await cell(rows.last(), 'name').locator('input').inputValue(), added = named(setup(f), name);
-  await expect(cell(added, 'login').locator('input')).toHaveValue('operator');
-  await expect(cell(added, 'password').locator('input')).toHaveValue('venice1');
+  await expect(cell(rows.last(), 'name').locator('[data-field]')).toHaveText(/Venice-IP/);
+  const name = await cell(rows.last(), 'name').locator('[data-field]').innerText(), added = named(setup(f), name);
+  await expect(cell(added, 'login').locator('[data-field]')).toHaveText('operator');
+  await expect(cell(added, 'password').locator('[data-field]')).toHaveText('venice1');
   // Changing the model brings that model's login, and the cells show the change. Burano has no username
   // of its own, so it takes the one Defaults gives every model.
   await choose(f, added, 'model', 'Burano');
   const burano = named(setup(f), name.replace('Venice-IP', 'Burano'));
   await expect(cell(burano, 'model')).toContainText('Burano');
-  await expect(cell(burano, 'login').locator('input')).toHaveValue('admin');
-  await expect(cell(burano, 'password').locator('input')).toHaveValue('Burano2026');
+  await expect(cell(burano, 'login').locator('[data-field]')).toHaveText('admin');
+  await expect(cell(burano, 'password').locator('[data-field]')).toHaveText('Burano2026');
   await expect(cell(burano, 'password')).toHaveClass(/hc-changed/);
   // The selected cell's value reads in plain text too.
   await cell(burano, 'password').click();
   await expect(f.locator('[data-camera-value]').first()).toHaveText('Burano2026');
   // Back to Venice-IP, the one model the simulated RIO and Hubble both offer here, brings its login back.
   await choose(f, burano, 'model', 'Venice-IP');
-  await expect(cell(added, 'login').locator('input')).toHaveValue('operator');
-  await expect(cell(added, 'password').locator('input')).toHaveValue('venice1');
+  await expect(cell(added, 'login').locator('[data-field]')).toHaveText('operator');
+  await expect(cell(added, 'password').locator('[data-field]')).toHaveText('venice1');
   // Typing over the login wins over the saved one.
   await cell(added, 'login').click();
   await gridOf(added).press('Enter');
   await f.locator('input:focus').fill('override');
   await f.locator('input:focus').press('Enter');
-  await expect(cell(added, 'login').locator('input')).toHaveValue('override');
+  await expect(cell(added, 'login').locator('[data-field]')).toHaveText('override');
 
   // Kept with the workspace.
   await settled(request);

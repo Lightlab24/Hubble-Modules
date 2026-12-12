@@ -1,5 +1,6 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
 import { chosen, pickChoice } from './guide-controls.js';
+import { cameraRow } from './sheet-cells.js';
 
 // The tidied page: a camera count instead of Add camera, no sheet tabs, Hubble's own lists instead
 // of system menus, Add and Add all for found devices, Clear all on each controller, a small Pending
@@ -15,7 +16,7 @@ const pendingButton = (f: FrameLocator) => f.locator('.hc-panel:not([hidden]) [d
 const quickSend = (f: FrameLocator) => f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="send-all-pending-quick"]');
 const deviceRow = (f: FrameLocator, id: string) => f.locator('[data-role="device-sheet"] tr[data-device-row="' + id + '"]');
 const fleet = async (request: APIRequestContext) => (await (await request.get('/__inspect')).json()).fleet as { config: { Camera: Record<string, { Name: string }> }; actions: unknown[] }[];
-const names = (rows: Locator) => rows.locator('input[data-field="name"]').evaluateAll(list => list.map(input => (input as HTMLInputElement).value));
+const names = (rows: Locator) => rows.locator('[data-field="name"]').evaluateAll(list => list.map(input => (input as HTMLElement).innerText.trim()));
 
 async function open(page: Page, request: APIRequestContext, data: Record<string, unknown> = {}) {
   await request.post('/__reset', { data: { sample: false, remi: true, ...data } });
@@ -46,7 +47,7 @@ test('the camera count adds rows at the end and takes them off the end, and noth
   await count(f).locator('input').press('Enter');
   await expect(setupRows(f)).toHaveCount(2);
   await expect(setup(f).locator('tbody tr.hc-remove-staged')).toHaveCount(1);
-  await expect(setup(f).locator('tbody tr.hc-remove-staged input[data-field="name"]')).toHaveValue('Jib');
+  await expect(setup(f).locator('tbody tr.hc-remove-staged [data-field="name"]')).toHaveText('Jib');
   await expect(count(f).locator('input')).toHaveValue('1');
   // Pending sends says so in its button and stays shut.
   await expect(pendingButton(f)).toHaveAttribute('data-hubble-count', '1');
@@ -62,7 +63,7 @@ test('the camera count adds rows at the end and takes them off the end, and noth
   await expect(quickSend(f)).toBeDisabled();
   // A camera cleared with its own eye stays cleared; raising the count makes a new row instead, numbered on
   // from the cameras still in the workspace.
-  await setup(f).locator('tbody tr[data-id]:has(input[data-field="name"][value="Jib"]) [data-action="clear-workspace-row"]').click();
+  await cameraRow(setup(f), 'Jib').locator('[data-action="clear-workspace-row"]').click();
   await expect(count(f).locator('input')).toHaveValue('1');
   await more(f).click();
   expect(await names(setupRows(f))).toEqual(['Wide', 'Camera 2']);
@@ -78,7 +79,7 @@ test('the camera count on a controller adds rows there, and Clear all cameras as
   await expect(count(f, MASTER).locator('input')).toHaveValue('1');
   await more(f, MASTER).click();
   await expect(card.locator('tbody tr[data-id]')).toHaveCount(2);
-  await expect(card.locator('tbody tr[data-id]').nth(1).locator('input[data-field="number"]')).toHaveValue('8');
+  await expect(card.locator('tbody tr[data-id]').nth(1).locator('[data-field="number"]')).toHaveText('8');
   // No sheet tabs and no footer under a controller's sheet.
   await expect(card.locator('.hc-sheet-tabs, [data-camera-sheets], .hc-controller-bottom')).toHaveCount(0);
   await expect(card.getByRole('tab')).toHaveCount(0);

@@ -1,5 +1,6 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
 import { chosen, oneMoreCamera, pickChoice } from './guide-controls.js';
+import { cameraRow } from './sheet-cells.js';
 
 // Master RCP as a camera's Source, cameras added to the master automatically, and what a new master takes over.
 // The preview's rig: a RIO named Stage RIO with camera Wide, and two RCPs named Master RCP and Downstream RCP.
@@ -7,7 +8,7 @@ import { chosen, oneMoreCamera, pickChoice } from './guide-controls.js';
 const ui = (page: Page) => page.frameLocator('iframe');
 const matrix = (f: FrameLocator) => f.locator('[data-controller="__all-cameras__"]');
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
-const named = (scope: Locator, name: string) => scope.locator('tbody tr[data-id]:has(input[data-field="name"][value="' + name + '"])');
+const named = (scope: Locator, name: string) => cameraRow(scope, name);
 const cell = (r: Locator, column: string) => r.locator('[data-column="' + column + '"]');
 const picker = (f: FrameLocator) => f.getByRole('combobox', { name: 'Master RCP', exact: true });
 // Auto add is Hubble's switch (0.8.1), which drives the page's own tick.
@@ -63,7 +64,7 @@ async function sendAll(f: FrameLocator) {
 test('a camera’s Source can be Master RCP before a master exists, and it lands on the master once one is picked', async ({ page, request }) => {
   const f = await open(page, request);
   await showSetup(f);
-  const camera = await addCamera(f), name = await cell(camera, 'name').locator('input').inputValue();
+  const camera = await addCamera(f), name = await cell(camera, 'name').locator('[data-field]').innerText();
   await expect(cell(camera, 'source')).toHaveText('Choose source');
   // Master RCP is first in the Source list, and says no master is named yet.
   await cell(camera, 'source').click({ position: { x: 6, y: 6 } });
@@ -126,7 +127,7 @@ test('with Auto add on, a camera on a RIO is sent on to the master and a new cam
   expect((await savedPlan(request)).master).toEqual({ id: SECOND, autoAdd: true });
   // A new camera made with no controller starts with the master as its Source.
   await showSetup(f);
-  const camera = await addCamera(f), name = await cell(camera, 'name').locator('input').inputValue();
+  const camera = await addCamera(f), name = await cell(camera, 'name').locator('[data-field]').innerText();
   await expect(cell(camera, 'source')).toHaveText('Master RCP · Downstream RCP');
   await sendAll(f);
   await expect.poll(() => camerasOn(request, SECOND)).toEqual([name, 'Wide'].sort());
@@ -152,7 +153,7 @@ test('changing the master asks first and says what moves; Cancel changes nothing
   await pickMaster(f, 'Downstream RCP');
   await auto(f).check();
   await showSetup(f);
-  const camera = await addCamera(f), name = await cell(camera, 'name').locator('input').inputValue();
+  const camera = await addCamera(f), name = await cell(camera, 'name').locator('[data-field]').innerText();
   await sendAll(f);
   await expect.poll(() => camerasOn(request, SECOND)).toEqual([name, 'Wide'].sort());
   // One camera has Master RCP as its Source and one is sent on to the master.

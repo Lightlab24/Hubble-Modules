@@ -1,5 +1,6 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
 import { choose, oneMoreCamera, pickChoice } from './guide-controls.js';
+import { editCell } from './sheet-cells.js';
 
 // Asked for Dec 4, 2026: "there's no way to default them right? how do we do that". A camera name pattern only
 // names new cameras, so Defaults has Rename cameras to this pattern: a review of every camera whose name the
@@ -9,7 +10,7 @@ const ui = (page: Page) => page.frameLocator('iframe');
 const tab = (f: FrameLocator) => f.locator('#hc-defaults');
 const box = (f: FrameLocator, name: string) => tab(f).getByRole('textbox', { name, exact: true });
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
-const names = (f: FrameLocator) => setup(f).locator('tbody tr[data-id] input[data-field="name"]');
+const names = (f: FrameLocator) => setup(f).locator('tbody tr[data-id] [data-field="name"]');
 const review = (f: FrameLocator) => f.locator('[role="dialog"]:has(.hc-rename-review)');
 const reviewRow = (f: FrameLocator, text: string) => review(f).locator('.hc-rename-list > label', { hasText: text });
 const done = (f: FrameLocator) => tab(f).locator('[data-role="camera-renames-done"]');
@@ -55,8 +56,7 @@ async function open(page: Page, request: APIRequestContext) {
   return f;
 }
 async function type(input: Locator, value: string) {
-  await input.fill(value);
-  await input.press('Enter');
+  await editCell(input, value, 'Enter');
 }
 async function pendingSends(f: FrameLocator) {
   const panel = f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');

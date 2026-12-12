@@ -41,7 +41,7 @@ async function addCameras(f: FrameLocator, count: number) {
   await expect(rows).toHaveCount(before + count);
   await showDevices(f);
 }
-const cameraRow = (f: FrameLocator, number: string) => setup(f).locator('tbody tr[data-id]:has(input[data-field="number"][value="' + number + '"])');
+const cameraRow = (f: FrameLocator, number: string) => setup(f).locator('xpath=.//tbody/tr[@data-id][.//*[@data-field="number"][normalize-space(.)="' + number + '"]]');
 async function notHereYet(f: FrameLocator, kind: 'RCP' | 'RIO' | 'Gateway') {
   await choose(f, 'Add a device that isn’t here yet', kind);
   const dialog = f.getByRole('dialog', { name: 'Add ' + (kind === 'RCP' ? 'an RCP' : 'a ' + kind) + ' that isn’t here yet' });

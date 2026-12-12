@@ -57,7 +57,7 @@ test('a camera on a RIO that isn’t here yet offers Port 1 and Port 2, and the 
   await oneMoreCamera(setup(f));
   await expect(rows).toHaveCount(1);
   const id = await rows.first().getAttribute('data-id'), camera = setup(f).locator('tbody tr[data-id="' + id + '"]');
-  await cell(camera, 'sourceType').getByRole('button', { name: 'RIO', exact: true }).click();
+  await cell(camera, 'sourceType').getByRole('radio', { name: 'RIO', exact: true }).click();
   await expect(cell(camera, 'source')).toHaveText('Cam 1');
   await pick(f, camera, 'lens', grid, 'B4 Generic');
   await expect(cell(camera, 'lens')).toContainText('B4 Generic');

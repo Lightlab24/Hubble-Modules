@@ -21,7 +21,7 @@ async function open(page: Page, request: APIRequestContext, data: Record<string,
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
 const cameraRows = (f: FrameLocator) => setup(f).locator('tbody tr[data-id]');
 const cell = (r: Locator, column: string) => r.locator('[data-column="' + column + '"]');
-const nameOf = (r: Locator) => cell(r, 'name').locator('input');
+const nameOf = (r: Locator) => cell(r, 'name').locator('[data-field]');
 const panel = (f: FrameLocator) => f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
 const deviceRows = (f: FrameLocator) => f.locator('tr[data-device-row]');
 const projectRows = (f: FrameLocator) => f.locator('#hc-projects tr[data-project-row]');
@@ -128,7 +128,7 @@ test('a new empty project opens with nothing in it and sends nothing, and the fi
   await pick(f, 'Project 1');
   await expect(shown(f)).toHaveText('Project 1');
   await expect(cameraRows(f)).toHaveCount(1);
-  await expect(nameOf(cameraRows(f).first())).toHaveValue('Wide');
+  await expect(nameOf(cameraRows(f).first())).toHaveText('Wide');
   await f.locator('[data-tab="devices"]').click();
   await expect(deviceRows(f)).toHaveCount(3);
   await expect(f.locator('tr[data-device-row="' + RIO + '"] input.hc-device-name')).toHaveValue('Stage RIO');
@@ -155,7 +155,7 @@ test('a setting the controller holds differently waits in Pending sends when its
   await pick(f, 'Project 1');
   await expect(shown(f)).toHaveText('Project 1');
   const camera = cameraRows(f).first();
-  await expect(nameOf(camera)).toHaveValue('Wide');
+  await expect(nameOf(camera)).toHaveText('Wide');
   await expect(cell(camera, 'name')).toHaveClass(/hc-changed/);
   await expect(cell(camera, 'sync')).toHaveText('Not sent');
   await expect(toast(f).filter({ hasText: 'Nothing was sent. 1 thing this project wants is not on the controllers yet, and waits under Not sent.' }).last()).toHaveText('Nothing was sent. 1 thing this project wants is not on the controllers yet, and waits under Not sent.');
@@ -168,7 +168,7 @@ test('a setting the controller holds differently waits in Pending sends when its
   await settled(request);
   await pick(f, 'Arena Show');
   await expect(shown(f)).toHaveText('Arena Show');
-  await expect(nameOf(cameraRows(f).first())).toHaveValue('Tight');
+  await expect(nameOf(cameraRows(f).first())).toHaveText('Tight');
   await expect(cell(cameraRows(f).first(), 'sync')).toHaveText('Not sent');
   expect(await camerasOn(request, RIO)).toEqual(['Wide']);
 });
@@ -193,7 +193,7 @@ test('a camera its controller no longer has is one to add again, and one the pro
   await pick(f, 'Project 1');
   await expect(shown(f)).toHaveText('Project 1');
   await expect(cameraRows(f)).toHaveCount(1);
-  await expect(nameOf(cameraRows(f).first())).toHaveValue('Wide');
+  await expect(nameOf(cameraRows(f).first())).toHaveText('Wide');
   await expect(cell(cameraRows(f).first(), 'sync')).toHaveText('Not sent');
   expect(await camerasOn(request, RIO)).toEqual([]);
   await sendAll(f);
@@ -287,7 +287,7 @@ test('Clear asks first, empties the open project and keeps its name, and Undo pu
   await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '3');
   await expect(projectRows(f).first().locator('td').nth(3)).toHaveText('1');
   await showSetup(f);
-  await expect(nameOf(cameraRows(f).first())).toHaveValue('Wide');
+  await expect(nameOf(cameraRows(f).first())).toHaveText('Wide');
   expect(await sent(request)).toBe(before);
   expect(await camerasOn(request, RIO)).toEqual(['Wide']);
 });
@@ -314,15 +314,15 @@ test('a second window follows when a project is opened in the first, and its edi
   await settled(request);
   await pick(g, 'Project 1');
   await expect(shown(f)).toHaveText('Project 1');
-  await expect(nameOf(cameraRows(f).first())).toHaveValue('Wide');
-  await expect(nameOf(cameraRows(g).first())).toHaveValue('Wide');
+  await expect(nameOf(cameraRows(f).first())).toHaveText('Wide');
+  await expect(nameOf(cameraRows(g).first())).toHaveText('Wide');
   const list = (await projects(request)).projects as { name: string; cameras: number }[];
   expect(list.map(project => [project.name, project.cameras])).toEqual([['Project 1', 1], ['Arena Show', 1]]);
   await other.close();
 });
 
 const matrix = (f: FrameLocator) => f.locator('[data-controller="__all-cameras__"]');
-const matrixRow = (f: FrameLocator, name: string) => matrix(f).locator('tbody tr[data-id]:has(input[data-field="name"][value="' + name + '"])');
+const matrixRow = (f: FrameLocator, name: string) => cameraRow(matrix(f), name);
 const circle = (r: Locator, id: string) => cell(r, 'remi:' + id).locator('[role="checkbox"]');
 const MASTER = 'CY-RCP-1-20';
 const cameraCount = async (request: APIRequestContext, serial: string) => (await camerasOn(request, serial)).length;
@@ -407,14 +407,14 @@ test('a controller that is off when its project opens is compared with it when i
   await pick(f, 'Project 1');
   await expect(shown(f)).toHaveText('Project 1');
   const camera = cameraRows(f).first();
-  await expect(nameOf(camera)).toHaveValue('Wide');
+  await expect(nameOf(camera)).toHaveText('Wide');
   // The two RCPs answered. The RIO didn't, so it is still to be compared, and the project shows as it was saved.
   await expect.poll(async () => (await savedPlan(request)).devices.filter((device: { projectOpened?: boolean }) => device.projectOpened).map((device: { id: string }) => device.id)).toEqual([RIO]);
   await expect(cell(camera, 'name')).not.toHaveClass(/hc-changed/);
   await request.post('/__simulate', { data: { power: { device: 0, on: true } } });
   await f.locator('[data-action="refresh-all"]').click();
   await expect(cell(camera, 'name')).toHaveClass(/hc-changed/);
-  await expect(nameOf(camera)).toHaveValue('Wide');
+  await expect(nameOf(camera)).toHaveText('Wide');
   await expect(cell(camera, 'sync')).toHaveText('Not sent');
   expect(await camerasOn(request, RIO)).toEqual(['Tight']);
   await expect.poll(async () => (await savedPlan(request)).devices.some((device: { projectOpened?: boolean }) => device.projectOpened)).toBe(false);
@@ -434,7 +434,7 @@ test('in Auto send too, opening a project sends nothing', async ({ page, request
   await pick(f, 'Project 1');
   await expect(shown(f)).toHaveText('Project 1');
   const camera = cameraRows(f).first();
-  await expect(nameOf(camera)).toHaveValue('Wide');
+  await expect(nameOf(camera)).toHaveText('Wide');
   await expect(cell(camera, 'sync')).toHaveText('Not sent');
   // Long enough for an automatic send to have gone, had there been one.
   await page.waitForTimeout(1200);

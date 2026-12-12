@@ -82,7 +82,7 @@ test('Refresh all lists the rest of a rig set up outside Hubble, by reading only
   await outside(f).getByRole('button', { name: 'Move 1 Wide to my cameras' }).click();
   await expect(outside(f)).toBeHidden();
   await expect(setup(f)).toHaveCount(1);
-  await expect(cell(setup(f).first(), 'ip').locator('input')).toHaveValue('10.20.20.1');
+  await expect(cell(setup(f).first(), 'ip').locator('[data-field]')).toHaveText('10.20.20.1');
   await f.locator('[data-tab="assignment"]').click();
   await expect(matrix(f)).toHaveCount(1);
   await expect(circle(matrix(f).first(), LEAF)).toBeChecked();
