@@ -52,6 +52,13 @@ export const ModuleFrontendSectionSchema = z
      */
     settings: z.array(Id).min(1).max(64).optional(),
     /**
+     * `true`: Module Connections keeps showing the settings this page lists under `settings`,
+     * so the page is a second way to set them rather than the only one. Without it Module
+     * Connections leaves them to the page and names the page instead.
+     * Requires module-frontend-connection-settings-v1.
+     */
+    settingsInConnections: z.literal(true).optional(),
+    /**
      * `'keep-open'`: the page stays open while its module restarts, for example after a settings
      * save, and hears of it through `onRestart`. Without it Hubble reloads the page for each
      * restart. Requires module-frontend-restart-v1.
@@ -87,12 +94,23 @@ export const ModuleFrontendSectionSchema = z
     (value) => new Set(value.settings ?? []).size === (value.settings ?? []).length,
     'Duplicate custom page setting ID',
   )
+  .refine((value) => value.settingsInConnections === undefined || !!value.settings, {
+    message: 'A page keeps settings in Module Connections only when it lists settings',
+    path: ['settingsInConnections'],
+  })
 
 /**
  * What a call fails with while the module behind a page that stays open is between two runs.
  * The page asks again once `onRestart` fires.
  */
 export const MODULE_RESTARTING_MESSAGE = 'Module is restarting'
+/**
+ * What `readSettings` fails with while Hubble has not yet read the connection's saved settings,
+ * for example just after HubDash opens or reconnects. It passes: show the settings as loading,
+ * keep what the operator typed, and read again shortly or after `onRestart`.
+ */
+export const MODULE_SETTINGS_NOT_READ_MESSAGE =
+  "Hubble has not read this connection's settings yet. Try again in a moment."
 export const ModuleFrontendTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/u)
 export const ModuleFrontendReadySchema = z.strictObject({
   type: z.literal('hubble.module.frontend.ready.v1'),
@@ -225,6 +243,16 @@ export const ModuleFrontendRequestSchema = z.discriminatedUnion('operation', [
         'Custom page payload exceeds 256K characters',
       ),
   }),
+  /**
+   * Read the saved values of the settings the section lists, as Module Connections shows them.
+   * Requires module-frontend-connection-settings-v1.
+   */
+  z.strictObject({ id: Id, operation: z.literal('settings-read') }),
+  /**
+   * Show Module Connections, for a setting the page cannot set itself, such as a password. Only
+   * in answer to a click or key press. Requires module-frontend-connection-settings-v1.
+   */
+  z.strictObject({ id: Id, operation: z.literal('open-connections') }),
   /** Open this page in a window of its own, showing `view`. Requires `windows: true`. */
   z.strictObject({
     id: Id,
@@ -452,6 +480,8 @@ export function createModuleFrontendClient(
       | { operation: 'state' }
       | { operation: 'call'; commandId: string; value: ModuleFrontendValue }
       | { operation: 'settings'; values: Record<string, ModuleFrontendValue> }
+      | { operation: 'settings-read' }
+      | { operation: 'open-connections' }
       | { operation: 'open-window'; view: string; title: string }
       | { operation: 'window-title'; title: string }
       | { operation: 'feedback-defaults' }
@@ -499,6 +529,24 @@ export function createModuleFrontendClient(
      */
     saveSettings: (values: Record<string, ModuleFrontendValue>) =>
       request({ operation: 'settings', values }),
+    /**
+     * The saved values of the settings the section lists under `settings`, as Module
+     * Connections shows them: what was last saved, there or with `saveSettings`, even while the
+     * module is still restarting to take it. A setting that has never been saved and has no
+     * default is left out. Read again after `onRestart`, or after the page reloads. Fails with
+     * `MODULE_SETTINGS_NOT_READ_MESSAGE` while Hubble has not read the connection's settings
+     * yet, which passes: show them as loading and read again shortly.
+     * Requires module-frontend-connection-settings-v1.
+     */
+    readSettings: () =>
+      request({ operation: 'settings-read' }).then((value) => z.record(Id, z.json()).parse(value)),
+    /**
+     * Shows Module Connections, for a setting the page cannot set itself, such as a password,
+     * which never reaches a page. Call it in answer to a click or key press; Hubble refuses it
+     * otherwise, and where Module Connections cannot be shown, such as a window of its own.
+     * Requires module-frontend-connection-settings-v1.
+     */
+    openConnections: () => request({ operation: 'open-connections' }).then(() => undefined),
     /**
      * For a section with `restart: 'keep-open'`: called each time the module has restarted and
      * is answering again. Read everything from the backend again, because what the page holds

@@ -1215,6 +1215,16 @@ export const ModuleManifestSchema = z
                     "A page that saves settings requires module-frontend-settings-v1",
                 });
               if (
+                section.settingsInConnections &&
+                !features.includes("module-frontend-connection-settings-v1")
+              )
+                ctx.addIssue({
+                  code: "custom",
+                  path: [...path, "settingsInConnections"],
+                  message:
+                    "A page that leaves its settings in Module Connections requires module-frontend-connection-settings-v1",
+                });
+              if (
                 declared.length !== section.settings.length ||
                 moduleFieldsContainSecrets(declared)
               )
