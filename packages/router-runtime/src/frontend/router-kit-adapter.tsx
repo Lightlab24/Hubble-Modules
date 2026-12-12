@@ -248,6 +248,7 @@ export function KitMenuButton({
   keyName,
   iconOnly = false,
   disabled = false,
+  menuRef,
 }: {
   readonly label: string;
   readonly items: () => readonly MenuItem[];
@@ -257,6 +258,8 @@ export function KitMenuButton({
   readonly keyName: string;
   readonly iconOnly?: boolean;
   readonly disabled?: boolean;
+  /** The mounted menu, for a page that opens it from elsewhere (a search field's Down key). */
+  readonly menuRef?: React.MutableRefObject<MountedMenu | null>;
 }): React.JSX.Element {
   const anchor = useRef<HTMLButtonElement | null>(null);
   const latest = useRef(items);
@@ -277,11 +280,13 @@ export function KitMenuButton({
       groupLabels: JSON.parse(groups) as Record<string, string>,
     });
     menu.current = mounted;
+    if (menuRef !== undefined) menuRef.current = mounted;
     return () => {
       menu.current = null;
+      if (menuRef !== undefined) menuRef.current = null;
       mounted.dispose();
     };
-  }, [align, groups, label]);
+  }, [align, groups, label, menuRef]);
   return (
     <button
       ref={anchor}

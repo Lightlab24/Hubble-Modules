@@ -46,6 +46,7 @@ import {
   ROUTER_PAGE_SIZE,
   type RouterPageView,
 } from "./RouterView.js";
+import type { MountedMenu } from "@hubble/module-sdk/page-kit";
 import { ColumnsMenuButton, KitMenuButton } from "./router-kit-adapter.js";
 import {
   useSalvos,
@@ -972,7 +973,23 @@ function RecallFailedRow({
   );
 }
 
-/** In a narrow window: the salvo list as a picker in the toolbar, with New salvo and Rename. */
+/** Whether a salvo's name (or a router salvo's number) holds the search, as the salvo list asks. */
+function salvoMatches(search: string | null, name: string, number?: number): boolean {
+  return (
+    search === null ||
+    name.normalize("NFKC").toLocaleLowerCase("en-US").includes(search) ||
+    (number !== undefined && String(number).includes(search))
+  );
+}
+
+/**
+ * In a narrow window: the salvo list as a picker in the toolbar, with New salvo and Rename, and
+ * Hubble's search field beside it, as the list has one at every width. What is typed narrows the
+ * picker to the salvos whose name holds it, Hubble's and the router's own (a router salvo by its
+ * number too), as the list's search does; New salvo and Rename stay. Down or Enter in the field
+ * opens the picker on what matches; Escape clears the field (Hubble's search field). The kit's
+ * menu has no search field of its own (December 12, 2026), so the field is the page's, next to it.
+ */
 function SalvoPicker({
   list,
   loaded,
@@ -994,30 +1011,53 @@ function SalvoPicker({
   readonly routerSalvo: RouterOwnSalvo | null;
   readonly salvo: Salvo | null;
 }): React.JSX.Element {
+  const [searchInput, setSearchInput] = useState("");
+  const search = normalizedSearch(searchInput);
+  const shown = list.filter(({ name }) => salvoMatches(search, name));
+  const shownOwn = own.filter(({ name, number }) => salvoMatches(search, name, number));
+  const menu = useRef<MountedMenu | null>(null);
+  const nothing = search !== null && list.length + own.length > 0 && shown.length + shownOwn.length === 0;
   return (
     <div data-hubble-group className="router-salvo-picker">
       <KitMenuButton
         label="Salvo"
         keyName="salvo-picker"
+        menuRef={menu}
         groupLabels={{
           hubble: "In Hubble",
           ...(ownLabel === null ? {} : { router: `On the router · ${ownLabel}` }),
         }}
         items={() => [
-          ...list.map((item) => ({
+          ...shown.map((item) => ({
             id: `h:${item.id}`,
             label: item.name,
             group: "hubble",
             note: item.id === salvo?.id ? `Shown · ${salvoRoutesWords(item)}` : salvoRoutesWords(item),
             onSelect: () => onChoose({ kind: "hubble", id: item.id }),
           })),
-          ...own.map((item) => ({
+          ...shownOwn.map((item) => ({
             id: `r:${String(item.number)}`,
             label: `${String(item.number)} ${item.name}`,
             group: "router",
             note: item.number === routerSalvo?.number ? "Shown · Recall only" : "Recall only",
             onSelect: () => onChoose({ kind: "router", number: item.number }),
           })),
+          ...(nothing
+            ? [
+                {
+                  id: "none",
+                  label: `No salvos match '${searchInput.trim()}'`,
+                  group: "search",
+                  disabledReason: "Change the search, or clear it",
+                },
+                {
+                  id: "clear-search",
+                  label: "Clear search",
+                  group: "search",
+                  onSelect: () => setSearchInput(""),
+                },
+              ]
+            : []),
           {
             id: "new",
             label: "New salvo",
@@ -1041,6 +1081,24 @@ function SalvoPicker({
         </span>
         <ChevronDown aria-hidden="true" size={13} strokeWidth={1.8} />
       </KitMenuButton>
+      <span
+        className="router-salvo-picker-search"
+        onKeyDown={(event) => {
+          // Down or Enter opens the picker on the salvos that match.
+          if ((event.key !== "ArrowDown" && event.key !== "Enter") || event.nativeEvent.isComposing)
+            return;
+          event.preventDefault();
+          menu.current?.open();
+        }}
+      >
+        <RouterSearchField
+          id="salvo-picker"
+          label="Search salvos"
+          placeholder="Search salvos"
+          value={searchInput}
+          onChange={setSearchInput}
+        />
+      </span>
     </div>
   );
 }
