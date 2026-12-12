@@ -60,6 +60,7 @@ import {
 import { useSalvos, type SalvoModel } from "./salvo-client.js";
 import { SalvoSheet, type SalvoSheetMode } from "./SalvoSheet.js";
 import { routesSheetColumns } from "./routes-sheet-model.js";
+import { useLevelNames } from "./level-names-client.js";
 import { uuid } from "./uuid.js";
 
 const SALVO_SHOW_OPTIONS: readonly {
@@ -1231,9 +1232,12 @@ function SalvoSheetPane({
 }): React.JSX.Element {
   const [searchInput, setSearchInput] = useState("");
   const search = normalizedSearch(searchInput);
+  // Level headings follow a rename at once.
+  const levelNamesView = useLevelNames();
   const columns = useMemo(
     () => routesSheetColumns(state.levels, showsLevels),
-    [showsLevels, state.levels],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [showsLevels, state.levels, levelNamesView],
   );
   const zoomSlot = useRef<HTMLSpanElement | null>(null);
   return (

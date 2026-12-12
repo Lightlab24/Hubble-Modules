@@ -4,9 +4,14 @@ import {
   type SpreadsheetCell,
   type SpreadsheetColumnGroup,
   type SpreadsheetColumnGroupControls,
+  type SpreadsheetControls,
 } from "@hubble/module-sdk/spreadsheet-controls";
 import {
+  TABS_FOLD_QUERY,
+  mountColumnsMenu,
+  type PageKitMark,
   mountMenu,
+  type ColumnsMenuColumn,
   type MenuItem,
   type MountedMenu,
 } from "@hubble/module-sdk/page-kit";
@@ -16,30 +21,24 @@ import {
 } from "@hubble/module-sdk/controls";
 
 /**
- * The router page's one adapter onto Hubble's page kit, for the pieces the redesign (December 12,
- * 2026) asks of the kit that are still being built by the kit's own session. Each is built here
- * on today's kit; when the kit's piece lands, only this file changes. What to switch:
+ * The router page's pieces of Hubble's page kit that the redesign (December 12, 2026) asked the
+ * kit for, in one place. Each is the kit's own piece now (module-page-kit-v1):
  *
  * 1. SHEET_MARKS, on the grid: `data-hubble-sheet-rows="short"` for 30px rows and
- *    `data-hubble-sheet-not-sent="tint"` for Not sent as yellow words on a tint with no tag
- *    (router-kit-pieces, Hubble `claude/router-kit-pieces-ba551b` 414ed3a0). A Hubble without them
- *    ignores both marks: 38px rows and the Not sent tag, which widens its column to fit.
+ *    `data-hubble-sheet-not-sent="tint"` for Not sent as yellow words on a tint with no tag.
  * 2. stagedCell(): what a staged cell says; the look is the grid's mark above.
- * 3. failedCell(): a route that failed. Today's kit draws a refused value (`invalid`): the
- *    failure colour round the cell and the reason under the pointer.
- * 4. selectedSheetCells(): the cells selected in a sheet, so one pick stages every selected
- *    destination. The kit has no call for the selection yet; this reads the mark Hubble puts on a
- *    selected cell that is drawn. A selection that runs past the drawn rows is cut at them.
- * 5. TabsChoice: the page's Destinations | Matrix choice straight after the tabs, in the kit's
- *    tab row (`data-hubble-tabs-row`, `data-hubble-tabs-choice`, and `data-hubble-tab-fold` for
- *    the tab that moves into More at 480px; Hubble `claude/kit-pill-tabs` 903a9696). The SDK
- *    does not export these marks or TABS_FOLD_QUERY yet, so they are written here. ViewChoice
- *    (Hubble's segmented control) stays for a window with no tab row, such as Salvos opened from
- *    the sidebar.
- * 6. KitMenuButton: the Columns menu ("Show when folded") and More, on Hubble's menu. The kit's
- *    `mountColumnsMenu` (router-kit-pieces) is the Columns menu's own piece once the SDK has it.
- * 7. useColumnGroup(): a lane's header, and the folding group that keeps chosen columns, on
- *    `mountSpreadsheetColumnGroup` as it is today.
+ * 3. failedCell(): a route that failed: the kit's refused value (`invalid`), the failure colour
+ *    round the cell and the reason under the pointer.
+ * 4. selectedSheetCells(): every selected cell, from the sheet's own selection
+ *    (`controls.selection()`), so one pick stages every selected destination.
+ * 5. TabsChoice: Destinations | Matrix straight after the tabs, in the kit's tab row
+ *    (`data-hubble-tabs-row`, `data-hubble-tabs-choice`, `data-hubble-tab-fold` for the tab that
+ *    moves into More while TABS_FOLD_QUERY matches). ViewChoice (Hubble's segmented control) is
+ *    for a window with no tab row, such as Salvos opened from the sidebar.
+ * 6. ColumnsMenuButton: the Columns menu ("Show when folded"), the kit's `mountColumnsMenu`.
+ *    KitMenuButton: More, on Hubble's menu.
+ * 7. useColumnGroup(): a lane's header and the folding group that keeps chosen columns,
+ *    `mountSpreadsheetColumnGroup`.
  */
 
 /** Marks for the Destinations grid: 30px rows, and Not sent as a tint with no tag. */
@@ -48,15 +47,15 @@ export const SHEET_MARKS: Readonly<Record<string, string>> = Object.freeze({
   "data-hubble-sheet-not-sent": "tint",
 });
 
-/** The kit's tab row: the tabs, then one choice about the whole page. */
+/** The kit's tab row: the tabs, then one choice about the whole page (module-page-kit-v1). */
 export const TABS_ROW_MARKS = Object.freeze({
   row: "data-hubble-tabs-row",
   choice: "data-hubble-tabs-choice",
   /** On a tab that leaves the row in a narrow window, for the page's More menu to list. */
   fold: "data-hubble-tab-fold",
-});
-/** When the kit folds a marked tab out of the row (its TABS_FOLD_QUERY). */
-export const TABS_FOLD_QUERY = "(max-width: 480px)";
+} satisfies Record<string, PageKitMark>);
+/** When the kit folds a marked tab out of the row. */
+export { TABS_FOLD_QUERY };
 
 /**
  * The choice after the tabs, as the kit's tab row draws it: a radio group, its arrows and its Tab
@@ -113,10 +112,21 @@ export function failedCell(reason: string): Pick<SpreadsheetCell, "invalid"> {
   return { invalid: reason };
 }
 
-/** The cells Hubble shows selected in a sheet, among the rows the page has drawn. */
+/**
+ * Every cell selected in a sheet, drawn or not, from Hubble's own selection
+ * (`controls.selection()`, the page kit's). Before the sheet's controls are mounted, and on a
+ * Hubble whose controls have no `selection`, it reads the mark Hubble puts on a selected cell that
+ * is drawn.
+ */
 export function selectedSheetCells(
+  controls: Pick<SpreadsheetControls, "selection"> | null,
   root: HTMLElement | null,
 ): readonly { readonly rowId: string; readonly columnId: string }[] {
+  if (controls !== null && typeof controls.selection === "function")
+    return controls.selection().cells.map(({ rowId, columnId }) => ({
+      rowId,
+      columnId,
+    }));
   if (root === null) return [];
   return [
     ...root.querySelectorAll<HTMLElement>(
@@ -252,6 +262,65 @@ export function KitMenuButton({
       disabled={disabled}
     >
       {children}
+    </button>
+  );
+}
+
+/**
+ * The toolbar's Columns button and Hubble's Columns menu on it ("Show when folded"): which
+ * columns a folded column group keeps. `columns` and `kept` are read each time the menu opens
+ * and after each tick; `onChange` gets the whole kept list.
+ */
+export function ColumnsMenuButton({
+  keyName,
+  columns,
+  kept,
+  onChange,
+  onError,
+}: {
+  readonly keyName: string;
+  readonly columns: () => readonly ColumnsMenuColumn[];
+  readonly kept: () => readonly string[];
+  readonly onChange: (kept: readonly string[]) => void;
+  readonly onError: (message: string) => void;
+}): React.JSX.Element {
+  const anchor = useRef<HTMLButtonElement | null>(null);
+  const latest = useRef({ columns, kept, onChange, onError });
+  const menu = useRef<MountedMenu | null>(null);
+  useLayoutEffect(() => {
+    latest.current = { columns, kept, onChange, onError };
+    if (menu.current?.isOpen() === true) menu.current.update();
+  });
+  useEffect(() => {
+    const element = anchor.current;
+    if (element === null) return;
+    const mounted = mountColumnsMenu({
+      anchor: element,
+      align: "end",
+      columns: () => latest.current.columns(),
+      kept: () => latest.current.kept(),
+      onChange: (next) => {
+        latest.current.onChange(next);
+      },
+      onError: (error) => {
+        latest.current.onError(error.message);
+      },
+    });
+    menu.current = mounted;
+    return () => {
+      menu.current = null;
+      mounted.dispose();
+    };
+  }, []);
+  return (
+    <button
+      ref={anchor}
+      type="button"
+      data-hubble-button="quiet"
+      data-hubble-key={keyName}
+      aria-haspopup="menu"
+    >
+      Columns
     </button>
   );
 }

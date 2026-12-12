@@ -67,11 +67,14 @@ import {
 
 import { MAX_ROUTER_SEARCH_LENGTH } from "../page-contract.js";
 import { useSheetRowHeight } from "./drawn-row-height.js";
-import { LevelsPanel, MatrixMarkPicture } from "./LevelsPanel.js";
+import { LevelsPanel } from "./LevelsPanel.js";
 import {
   CrosspointHeading,
+  CrosspointMark,
   FoldChevron,
   MATRIX_CROSSPOINT_WIDTH,
+  MATRIX_SHEET_MARKS,
+  useDockedPanel,
 } from "./matrix-kit.js";
 import {
   crosspointReadout,
@@ -177,7 +180,6 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
     toolbarEnd,
     sheetName = subject === "salvo" ? "salvo-matrix" : "matrix",
   } = props;
-  const panelId = `router-matrix-levels-${sheetName}`;
   const multiLevel = levels.length > 1;
   // One level is always the level a press routes.
   const ticked = useMemo(
@@ -229,6 +231,8 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
   const headRef = useRef<HTMLTableSectionElement | null>(null);
   const frameRef = useRef<HTMLDivElement | null>(null);
   const zoomSlot = useRef<HTMLSpanElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const levelsButton = useRef<HTMLButtonElement | null>(null);
   const controlsRef = useRef<SpreadsheetControls | null>(null);
   const rowHeight = useSheetRowHeight(gridRef, 'tbody > tr[role="row"]');
 
@@ -374,11 +378,6 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
     destination: number;
     source: number;
   } | null>(null);
-  const activeRef = useRef(active);
-  const pressedAt = useRef<{ destination: number; source: number } | null>(
-    null,
-  );
-  activeRef.current = active;
 
   const latest = useRef({
     rows,
@@ -502,8 +501,14 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
         setPointed(null);
         if (next !== null) revealRef.current(next.destination, next.source);
       },
-      // Nothing is typed into a crosspoint: a press is its only change.
+      // Nothing is typed into a crosspoint: a press is its only change. Hubble calls this for a
+      // pointer press released on the same crosspoint, or Enter or Space on the active one; a
+      // press dragged into a range is a selection and presses nothing.
       onEdit: () => undefined,
+      onCellAction: ({ rowId, columnId }) => {
+        const address = matrixAddressOf(rowId, columnId);
+        if (address !== null) press(address.destination, address.source);
+      },
       onError: (error) => {
         latestError.current(error.message);
       },
@@ -528,7 +533,7 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
       mounted?.dispose();
       controlsRef.current = null;
     };
-  }, []);
+  }, [press]);
 
   // Cells that came into view, and every change of what they show, are read again by Hubble.
   useLayoutEffect(() => {
@@ -542,6 +547,22 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
     stale,
     armedSource,
   ]);
+
+  // The column under the pointer is tinted by the kit: only the attribute changes, on the
+  // cells already drawn, never a redraw of the grid.
+  const pointedSource = pointed?.source ?? null;
+  useLayoutEffect(() => {
+    const grid = gridRef.current;
+    if (grid === null) return;
+    const id = pointedSource === null ? null : matrixColumnId(pointedSource);
+    for (const cell of grid.querySelectorAll<HTMLElement>(
+      "[data-hubble-crosspoint]",
+    )) {
+      const next = cell.dataset.hubbleColumn === id ? "pointed" : "";
+      if (cell.getAttribute("data-hubble-crosspoint") !== next)
+        cell.setAttribute("data-hubble-crosspoint", next);
+    }
+  }, [pointedSource, shownRows, shownColumns, markOf]);
 
   // A new search starts at its first match.
   useLayoutEffect(() => {
@@ -589,6 +610,25 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
         });
 
   const levelsWords = levelsSummary(ticked, levels);
+  const levelsPanel = useDockedPanel({
+    root: bodyRef,
+    opener: levelsButton,
+    title: "Levels to change",
+    width: narrow ? 180 : 220,
+    open: levelsPanelOpen,
+    onOpenChange: onLevelsPanelOpenChange,
+    onError: props.onError,
+    enabled: multiLevel,
+    body: (
+      <LevelsPanel
+        levels={levels}
+        ticked={ticked}
+        subject={subject}
+        enabled={editable || subject === "salvo"}
+        onTickedChange={onTickedLevelsChange}
+      />
+    ),
+  });
   const lastColumn = columns.at(-1)?.address;
   const searched = destinationSearch !== null || fedBy !== null;
 
@@ -656,20 +696,13 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
         )}
         {multiLevel ? (
           <div data-hubble-group>
+            {/* Hubble's side panel presses this to open and fold Levels to change. */}
             <button
+              ref={levelsButton}
               type="button"
               data-hubble-button="quiet"
               data-hubble-key={`${sheetName}-levels`}
               className="router-matrix-levels-button"
-              aria-expanded={levelsPanelOpen}
-              aria-controls={levelsPanelOpen ? panelId : undefined}
-              aria-pressed={levelsPanelOpen}
-              data-hubble-tip={
-                levelsPanelOpen ? "Fold Levels to change" : "Show Levels to change"
-              }
-              onClick={() => {
-                onLevelsPanelOpenChange(!levelsPanelOpen);
-              }}
             >
               <span>Levels:</span>
               <strong>{levelsWords}</strong>
@@ -683,217 +716,170 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
         {toolbarEnd}
       </div>
 
-      <div className="router-matrix-body">
-        <div
-          ref={frameRef}
-          className="router-matrix-frame"
-          data-hubble-region
-        >
+      <div ref={bodyRef} className="router-matrix-body">
+        {/* The docked panel's region lays its other children out as plain boxes (Hubble's look
+            wins on them), so the sheet's frame sits one level in. */}
+        <div className="router-matrix-work">
           <div
-            ref={viewportRef}
-            className="router-matrix-viewport"
-            data-hubble-sheet-scroll
-            data-hubble-region-content
-            onScroll={readScroll}
-            onPointerMove={(event) => {
-              const next = cellAt(event.target);
-              setPointed((current) =>
-                current?.destination === next?.destination &&
-                current?.source === next?.source
-                  ? current
-                  : next,
-              );
-            }}
-            onPointerLeave={() => {
-              setPointed(null);
-            }}
-            onPointerDown={(event) => {
-              pressedAt.current =
-                event.button === 0 && !event.shiftKey && !event.metaKey
-                  ? cellAt(event.target)
-                  : null;
-            }}
-            onClick={(event) => {
-              // Hubble's controls hold the pointer while it is down, so the click lands on the
-              // grid: the crosspoint is the one under the press, and still under it on release.
-              const down = pressedAt.current;
-              pressedAt.current = null;
-              const up = cellAt(
-                document.elementFromPoint(event.clientX, event.clientY),
-              );
-              if (
-                down !== null &&
-                up !== null &&
-                down.destination === up.destination &&
-                down.source === up.source
-              )
-                press(up.destination, up.source);
-            }}
-            onKeyDownCapture={(event) => {
-              // Enter or Space presses the crosspoint the keyboard is on.
-              if (
-                (event.key !== "Enter" && event.key !== " ") ||
-                event.altKey ||
-                event.metaKey ||
-                event.ctrlKey ||
-                event.shiftKey
-              )
-                return;
-              if (!(event.target instanceof Element)) return;
-              if (event.target.closest("[data-hubble-sheet]") === null) return;
-              const current = activeRef.current;
-              if (current === null) return;
-              event.preventDefault();
-              event.stopPropagation();
-              press(current.destination, current.source);
-            }}
+            ref={frameRef}
+            className="router-matrix-frame"
+            data-hubble-region
           >
-            <table
-              ref={gridRef}
-              className="router-matrix-sheet"
-              data-hubble-sheet
-              role="grid"
-              aria-label={subject === "salvo" ? "Salvo crosspoints" : "Crosspoints"}
-              aria-rowcount={rows.length + 1}
-              aria-colcount={columns.length + 2}
-              data-editable={editable}
-              style={{
-                width:
-                  GUTTER_WIDTH +
-                  nameWidth +
-                  columns.length * MATRIX_CROSSPOINT_WIDTH,
+            <div
+              ref={viewportRef}
+              className="router-matrix-viewport"
+              data-hubble-sheet-scroll
+              data-hubble-region-content
+              onScroll={readScroll}
+              onPointerMove={(event) => {
+                const next = cellAt(event.target);
+                setPointed((current) =>
+                  current?.destination === next?.destination &&
+                  current?.source === next?.source
+                    ? current
+                    : next,
+                );
+              }}
+              onPointerLeave={() => {
+                setPointed(null);
               }}
             >
-              <colgroup>
-                <col style={{ width: GUTTER_WIDTH }} />
-                <col style={{ width: nameWidth }} />
-                {columnWindow.start > 0 ? (
-                  <col
-                    style={{
-                      width: columnWindow.start * MATRIX_CROSSPOINT_WIDTH,
-                    }}
-                  />
-                ) : null}
-                {shownColumns.map(({ address }) => (
-                  <col
-                    key={address}
-                    style={{ width: MATRIX_CROSSPOINT_WIDTH }}
-                  />
-                ))}
-                {columnWindow.end < columns.length ? (
-                  <col
-                    style={{
-                      width:
-                        (columns.length - columnWindow.end) *
-                        MATRIX_CROSSPOINT_WIDTH,
-                    }}
-                  />
-                ) : null}
-              </colgroup>
-              <thead ref={headRef}>
-                <tr role="row" aria-rowindex={1}>
-                  <th
-                    role="columnheader"
-                    className="router-matrix-gutter"
-                    data-hubble-corner
-                    data-hubble-pinned
-                    data-hubble-frozen
-                    aria-label="Number"
-                  />
-                  <th
-                    role="columnheader"
-                    className="router-matrix-name router-matrix-name-heading"
-                    data-hubble-column-heading="start"
-                    data-hubble-pinned
-                    data-hubble-frozen="edge"
-                  >
-                    <span data-hubble-swatch />
-                    <span className="router-matrix-name-heading-words">
-                      Destination
-                    </span>
-                  </th>
-                  {columnWindow.start > 0 ? <SpacerCell heading /> : null}
-                  {shownColumns.map((source, offset) => (
-                    <th
-                      key={source.address}
-                      role="columnheader"
-                      aria-colindex={columnWindow.start + offset + 3}
-                      aria-label={`${String(source.address)} ${endpointName(source)}`}
-                      className="router-matrix-source-heading"
-                      data-hubble-column-heading={
-                        source.address === lastColumn ? "end" : ""
-                      }
-                      data-hubble-column={matrixColumnId(source.address)}
-                      data-hubble-pinned
-                      data-hubble-tip={endpointName(source)}
-                    >
-                      {source.address === armedSource ? <ArmedTint /> : null}
-                      <CrosspointHeading
-                        name={endpointName(source)}
-                        number={source.address}
-                        compact={compact}
-                      />
-                    </th>
+              <table
+                ref={gridRef}
+                className="router-matrix-sheet"
+                data-hubble-sheet
+                {...MATRIX_SHEET_MARKS}
+                role="grid"
+                aria-label={subject === "salvo" ? "Salvo crosspoints" : "Crosspoints"}
+                aria-rowcount={rows.length + 1}
+                aria-colcount={columns.length + 2}
+                data-editable={editable}
+                style={{
+                  width:
+                    GUTTER_WIDTH +
+                    nameWidth +
+                    columns.length * MATRIX_CROSSPOINT_WIDTH,
+                }}
+              >
+                <colgroup>
+                  <col style={{ width: GUTTER_WIDTH }} />
+                  <col style={{ width: nameWidth }} />
+                  {columnWindow.start > 0 ? (
+                    <col
+                      style={{
+                        width: columnWindow.start * MATRIX_CROSSPOINT_WIDTH,
+                      }}
+                    />
+                  ) : null}
+                  {shownColumns.map(({ address }) => (
+                    <col
+                      key={address}
+                      style={{ width: MATRIX_CROSSPOINT_WIDTH }}
+                    />
                   ))}
                   {columnWindow.end < columns.length ? (
-                    <SpacerCell heading />
+                    <col
+                      style={{
+                        width:
+                          (columns.length - columnWindow.end) *
+                          MATRIX_CROSSPOINT_WIDTH,
+                      }}
+                    />
                   ) : null}
-                </tr>
-              </thead>
-              <tbody>
-                {rowWindow.start > 0 ? (
-                  <SpacerRow height={rowWindow.start * rowHeight} />
-                ) : null}
-                {shownRows.map((destination, offset) => (
-                  <MatrixRow
-                    key={destination.address}
-                    destination={destination}
-                    rowIndex={rowWindow.start + offset + 2}
-                    columns={shownColumns}
-                    columnStart={columnWindow.start}
-                    leading={columnWindow.start > 0}
-                    trailing={columnWindow.end < columns.length}
-                    armedSource={armedSource}
-                    markOf={markOf}
-                  />
-                ))}
-                {rowWindow.end < rows.length ? (
-                  <SpacerRow height={(rows.length - rowWindow.end) * rowHeight} />
-                ) : null}
-              </tbody>
-            </table>
+                </colgroup>
+                <thead ref={headRef}>
+                  <tr role="row" aria-rowindex={1}>
+                    <th
+                      role="columnheader"
+                      className="router-matrix-gutter"
+                      data-hubble-corner
+                      data-hubble-pinned
+                      data-hubble-frozen
+                      aria-label="Number"
+                    />
+                    <th
+                      role="columnheader"
+                      className="router-matrix-name router-matrix-name-heading"
+                      data-hubble-column-heading="start"
+                      data-hubble-pinned
+                      data-hubble-frozen="edge"
+                    >
+                      <span data-hubble-swatch />
+                      <span className="router-matrix-name-heading-words">
+                        Destination
+                      </span>
+                    </th>
+                    {columnWindow.start > 0 ? <SpacerCell heading /> : null}
+                    {shownColumns.map((source, offset) => (
+                      <th
+                        key={source.address}
+                        role="columnheader"
+                        aria-colindex={columnWindow.start + offset + 3}
+                        aria-label={`${String(source.address)} ${endpointName(source)}`}
+                        className="router-matrix-source-heading"
+                        data-hubble-column-heading={
+                          source.address === lastColumn ? "end" : ""
+                        }
+                        data-hubble-column={matrixColumnId(source.address)}
+                        data-hubble-crosspoint=""
+                        data-hubble-pinned
+                        data-hubble-tip={endpointName(source)}
+                      >
+                        {source.address === armedSource ? <ArmedTint /> : null}
+                        <CrosspointHeading
+                          name={endpointName(source)}
+                          number={source.address}
+                          compact={compact}
+                        />
+                      </th>
+                    ))}
+                    {columnWindow.end < columns.length ? (
+                      <SpacerCell heading />
+                    ) : null}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rowWindow.start > 0 ? (
+                    <SpacerRow height={rowWindow.start * rowHeight} />
+                  ) : null}
+                  {shownRows.map((destination, offset) => (
+                    <MatrixRow
+                      key={destination.address}
+                      destination={destination}
+                      rowIndex={rowWindow.start + offset + 2}
+                      columns={shownColumns}
+                      columnStart={columnWindow.start}
+                      leading={columnWindow.start > 0}
+                      trailing={columnWindow.end < columns.length}
+                      armedSource={armedSource}
+                      markOf={markOf}
+                    />
+                  ))}
+                  {rowWindow.end < rows.length ? (
+                    <SpacerRow height={(rows.length - rowWindow.end) * rowHeight} />
+                  ) : null}
+                </tbody>
+              </table>
+            </div>
+            {rows.length === 0 || columns.length === 0 ? (
+              <MatrixEmpty
+                noun={rows.length === 0 ? "destinations" : "sources"}
+                search={
+                  rows.length === 0 ? destinationSearch : sourceSearchValue
+                }
+                fedOnly={rows.length === 0 && fedBy !== null}
+                searched={rows.length === 0 ? searched : sourceSearchValue !== null}
+                onClear={() => {
+                  if (rows.length === 0) {
+                    setDestinationTyped("");
+                    setFedOnly(false);
+                  } else setSourceTyped("");
+                }}
+              />
+            ) : null}
           </div>
-          {rows.length === 0 || columns.length === 0 ? (
-            <MatrixEmpty
-              noun={rows.length === 0 ? "destinations" : "sources"}
-              search={
-                rows.length === 0 ? destinationSearch : sourceSearchValue
-              }
-              fedOnly={rows.length === 0 && fedBy !== null}
-              searched={rows.length === 0 ? searched : sourceSearchValue !== null}
-              onClear={() => {
-                if (rows.length === 0) {
-                  setDestinationTyped("");
-                  setFedOnly(false);
-                } else setSourceTyped("");
-              }}
-            />
-          ) : null}
         </div>
-        {multiLevel && levelsPanelOpen ? (
-          <LevelsPanel
-            id={panelId}
-            levels={levels}
-            ticked={ticked}
-            subject={subject}
-            compact={compact}
-            enabled={editable || subject === "salvo"}
-            onTickedChange={onTickedLevelsChange}
-            onFold={() => {
-              onLevelsPanelOpenChange(false);
-            }}
-          />
-        ) : null}
+        {levelsPanel}
       </div>
     </div>
   );
@@ -937,10 +923,24 @@ const MatrixRow = memo(function MatrixRow({
         className="router-matrix-name"
         data-hubble-row-number
         data-hubble-frozen="edge"
-        data-hubble-tip={destination.label ?? undefined}
+        data-hubble-tip={
+          destination.lock === undefined
+            ? (destination.label ?? undefined)
+            : `${destination.label ?? ""} · ${destination.lock}`
+        }
       >
-        <span className="router-matrix-name-text">
-          {destination.label ?? ""}
+        <span className="router-matrix-name-line">
+          <span className="router-matrix-name-text">
+            {destination.label ?? ""}
+          </span>
+          {destination.lock === undefined ? null : (
+            <span
+              data-hubble-tag
+              data-tone={destination.lock === "Unlocked" ? "off" : "attention"}
+            >
+              {destination.lock}
+            </span>
+          )}
         </span>
       </th>
       {leading ? <SpacerCell /> : null}
@@ -952,14 +952,16 @@ const MatrixRow = memo(function MatrixRow({
             role="gridcell"
             aria-colindex={columnStart + offset + 3}
             aria-readonly="true"
-            aria-label={mark === null ? undefined : MARK_WORDS[mark]}
             className="router-matrix-crosspoint"
             data-hubble-row={rowId}
             data-hubble-column={matrixColumnId(source.address)}
+            data-hubble-crosspoint=""
             data-mark={mark ?? undefined}
           >
             {source.address === armedSource ? <ArmedTint /> : null}
-            {mark === null ? null : <MatrixMarkPicture mark={mark} />}
+            {mark === null ? null : (
+              <CrosspointMark mark={mark} words={MARK_WORDS[mark]} />
+            )}
           </td>
         );
       })}

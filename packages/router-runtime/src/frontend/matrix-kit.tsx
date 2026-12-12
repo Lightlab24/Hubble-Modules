@@ -1,27 +1,37 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import {
+  mountSidePanel,
+  type MountedSidePanel,
+} from "@hubble/module-sdk/page-kit";
+
+import type { MatrixMark } from "./matrix-model.js";
 
 /**
- * The page kit pieces the Matrix view waits for, and what it draws in their place until each
- * lands (router-kit-pieces is building them in Hubble's page kit). Everything the Matrix view
- * draws that is not yet a kit piece is here and nowhere else, so the switch is this file:
+ * The Matrix view's pieces of Hubble's page kit (module-page-kit-v1), in one place:
  *
- * 1. A 28px crosspoint column with a standing heading. Until then: the column is our own
- *    `<col>` width, and the heading's name stands on end in an element of our own
- *    (`CrosspointHeading`), inside Hubble's column heading.
- * 2. A 30px sheet row. Until then: Hubble's 38px row; the sheet reads the drawn height, so
- *    nothing here changes when the row does.
- * 3. A side panel that docks and pushes the page. Until then: `DockedPanel`, a region of our own
- *    beside the sheet. Hubble's `mountSidePanel` lies over the sheet's right edge and never
- *    pushes it, which would hide the last sources under the levels.
+ * 1. A crosspoint column: `data-hubble-crosspoint` on each source's heading and cells, the name
+ *    standing over the number in the heading (`CrosspointHeading`), one mark in a cell
+ *    (`CrosspointMark`), 28px wide (`--hubble-sheet-crosspoint-width`). A press on a crosspoint is
+ *    the sheet controls' `onCellAction`.
+ * 2. Short rows: `data-hubble-sheet-rows="short"` on the grid (MATRIX_SHEET_MARKS), 30px.
+ * 3. The Levels panel, docked at the right of the view's body and pushing the sheet
+ *    (`useDockedPanel`, the kit's `mountSidePanel({ dock: true })`).
  *
- * A crosspoint's mark pictures the router's own routes, so it stays the module's own element
- * (its `data-hubble-own` reason is written out on each element, for `validate`) after the kit
- * pieces land.
+ * The legend under the levels pictures each mark outside the sheet, where the kit draws none, so
+ * its small pictures stay the module's own (`MatrixMarkPicture`, data-hubble-own).
  */
+
+/** The crosspoint column's width, as the kit draws it (`--hubble-sheet-crosspoint-width`). */
 export const MATRIX_CROSSPOINT_WIDTH = 28;
 
-/** A source's heading: its name on end over its number, or the number alone when compact. */
+/** The marks the Matrix grid carries. */
+export const MATRIX_SHEET_MARKS: Readonly<Record<string, string>> = Object.freeze({
+  "data-hubble-sheet-rows": "short",
+});
+
+/** A source's heading: its name standing over its number, or the number alone when compact. */
 export function CrosspointHeading({
   name,
   number,
@@ -32,67 +42,130 @@ export function CrosspointHeading({
   readonly compact: boolean;
 }): React.JSX.Element {
   return (
-    <span className="router-matrix-heading" data-hubble-own="A crosspoint column's standing heading, until the page kit draws one">
-      {compact ? null : (
-        <span className="router-matrix-heading-name">{name}</span>
-      )}
-      <span className="router-matrix-heading-number">{number}</span>
-    </span>
+    <>
+      {compact ? null : <span data-hubble-crosspoint-name>{name}</span>}
+      <span data-hubble-crosspoint-number>{number}</span>
+    </>
   );
 }
 
-/**
- * A panel docked at the right of `MatrixView`'s body, which gives the sheet the room that is
- * left. Folded, it is not drawn at all. Its heading folds it.
- */
-export function DockedPanel({
-  id,
-  title,
-  foldLabel,
-  onFold,
-  children,
-  footer,
+/** The kit's mark for each of the view's marks; a route on its way is drawn as staged. */
+const KIT_MARK: Record<MatrixMark, string> = {
+  full: "on",
+  half: "some",
+  staged: "staged",
+  sending: "staged",
+  ring: "leaving",
+  failed: "failed",
+};
+
+/** One crosspoint's mark, with its state in words for assistive technology. */
+export function CrosspointMark({
+  mark,
+  words,
 }: {
-  readonly id: string;
-  readonly title: string;
-  readonly foldLabel: string;
-  readonly onFold: () => void;
-  readonly children: ReactNode;
-  readonly footer?: ReactNode;
+  readonly mark: MatrixMark;
+  readonly words: string;
 }): React.JSX.Element {
+  return <span data-hubble-crosspoint-mark={KIT_MARK[mark]}>{words}</span>;
+}
+
+/**
+ * A panel docked at the right of `root` (the view's body), pushing the sheet beside it: the kit's
+ * side panel. `open` is the page's; the panel reports each fold and unfold through
+ * `onOpenChange`, its heading folds it, and `opener` (the toolbar's Levels button) unfolds it.
+ * The page's content is drawn into the panel's body and footer through portals. At 760px wide and
+ * under, the kit lays it over the sheet instead.
+ */
+export function useDockedPanel({
+  root,
+  opener,
+  title,
+  width,
+  open,
+  onOpenChange,
+  onError,
+  body,
+  footer,
+  enabled,
+}: {
+  readonly root: React.RefObject<HTMLElement | null>;
+  readonly opener: React.RefObject<HTMLElement | null>;
+  readonly title: string;
+  readonly width: number;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly onError: (message: string) => void;
+  readonly body: ReactNode;
+  readonly footer?: ReactNode;
+  /** False where there is no panel, such as a router with one level. */
+  readonly enabled: boolean;
+}): ReactNode {
+  const [bodyElement] = useState(() => {
+    const element = document.createElement("div");
+    element.className = "router-matrix-dock-body";
+    return element;
+  });
+  const [footerElement] = useState(() => {
+    const element = document.createElement("div");
+    element.className = "router-matrix-dock-footer";
+    return element;
+  });
+  const panel = useRef<MountedSidePanel | null>(null);
+  const latest = useRef({ title, open, onOpenChange, onError });
+  useLayoutEffect(() => {
+    latest.current = { title, open, onOpenChange, onError };
+  });
+  const hasFooter = footer !== undefined && footer !== null;
+  useLayoutEffect(() => {
+    const region = root.current;
+    if (!enabled || region === null) return;
+    let mounted: MountedSidePanel;
+    try {
+      mounted = mountSidePanel({
+        root: region,
+        dock: true,
+        width,
+        open: latest.current.open,
+        title: () => latest.current.title,
+        body: bodyElement,
+        ...(hasFooter ? { footer: footerElement } : {}),
+        ...(opener.current === null ? {} : { opener: opener.current }),
+        onOpenChange: (next) => {
+          if (next !== latest.current.open) latest.current.onOpenChange(next);
+        },
+        onError: (error) => {
+          latest.current.onError(error.message);
+        },
+      });
+    } catch (error) {
+      latest.current.onError(
+        `Levels to change unavailable: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return;
+    }
+    panel.current = mounted;
+    return () => {
+      panel.current = null;
+      mounted.dispose();
+    };
+  }, [bodyElement, enabled, footerElement, hasFooter, opener, root, width]);
+  // The page's open state wins: a change of it opens or folds the panel.
+  useEffect(() => {
+    const mounted = panel.current;
+    if (mounted === null || mounted.isOpen() === open) return;
+    if (open) mounted.open();
+    else mounted.close();
+  }, [open]);
+  useEffect(() => {
+    panel.current?.update();
+  }, [title]);
+  if (!enabled) return null;
   return (
-    <section
-      id={id}
-      className="router-matrix-dock"
-      aria-labelledby={`${id}-title`}
-      data-hubble-own="Levels to change docks beside the sheet and pushes it, until the page kit's side panel docks"
-    >
-      <div
-        className="router-matrix-dock-heading"
-        data-hubble-strip="toolbar"
-        role="toolbar"
-        aria-label={title}
-      >
-        <span data-hubble-strip-title id={`${id}-title`}>
-          {title}
-        </span>
-        <span data-hubble-spacer />
-        <button
-          type="button"
-          data-hubble-button="quiet"
-          data-hubble-key={`${id}-fold`}
-          aria-label={foldLabel}
-          data-hubble-tip={foldLabel}
-          onClick={onFold}
-        >
-          <ChevronRight aria-hidden="true" size={14} />
-        </button>
-      </div>
-      <div className="router-matrix-dock-body">{children}</div>
-      {footer === undefined ? null : (
-        <div className="router-matrix-dock-footer">{footer}</div>
-      )}
-    </section>
+    <>
+      {createPortal(body, bodyElement)}
+      {hasFooter ? createPortal(footer, footerElement) : null}
+    </>
   );
 }
 

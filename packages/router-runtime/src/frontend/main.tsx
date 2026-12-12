@@ -16,6 +16,7 @@ import {
   ButtonMatrixSettings,
   type ButtonMatrixSettingsBridge,
 } from "./ButtonMatrixSettings.js";
+import { SettingsView, type SettingsViewBridge } from "./SettingsView.js";
 import { PreferenceSaveQueue } from "./preference-save-queue.js";
 import { prepareSheetViewports } from "./sheet-viewport.js";
 import { uuid } from "./uuid.js";
@@ -43,7 +44,8 @@ function RouterPage({
   namesAvailable,
 }: {
   moduleVersion: string;
-  bridge: ButtonMatrixSettingsBridge;
+  /** The whole client Hubble gave the page: the Settings tab reads and saves settings with it. */
+  bridge: SettingsViewBridge;
   initial: ConnectionView;
   initialAutomaticTake: boolean;
   initialTab: RouterPageTab;
@@ -141,15 +143,28 @@ function RouterPage({
   return (
     <main className="router-page">
       <RouterView
-        // Button Matrix: Automatic Take and groups, on the Settings tab (it was a side panel).
+        // The Settings tab: the connection (staged behind Save and reconnect) on one side, and
+        // what saves at once (this page's Automatic Take, the keys, Button Matrix groups) on the
+        // other. After Save and reconnect Hubble restarts the module and reloads the page, which
+        // opens on Settings again (the tab is saved).
         settings={
-          part === null ? (
-            <ButtonMatrixSettings
-              bridge={bridge}
-              revision={revision}
-              failed={failed}
-            />
-          ) : null
+          part === null
+            ? (openTab: (tab: RouterPageTab) => void) => (
+                <SettingsView
+                  bridge={bridge}
+                  connection={connection}
+                  automaticTake={automaticTake}
+                  onAutomaticTakeChange={(enabled) => {
+                    void automaticTakeQueue.set(enabled);
+                  }}
+                  groupsRevision={revision}
+                  onNameLevels={() => {
+                    openTab("names");
+                  }}
+                  failed={failed}
+                />
+              )
+            : null
         }
         destinationsLayout={destinationsLayout}
         onDestinationsLayoutChange={(layout) => {

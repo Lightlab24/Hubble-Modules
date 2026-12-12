@@ -78,6 +78,16 @@ export class RouteSendQueue {
       : { source: confirming.source, phase: "confirming" };
   }
 
+  /** Every route the queue holds or waits to see confirmed, as `overlay` reads each. */
+  overlays(): ReadonlyMap<string, RouteCellOverlay> {
+    const overlays = new Map<string, RouteCellOverlay>();
+    for (const [key, confirming] of this.#confirming)
+      overlays.set(key, { source: confirming.source, phase: "confirming" });
+    for (const [key, desired] of this.#desired)
+      overlays.set(key, { source: desired.source, phase: desired.phase });
+    return overlays;
+  }
+
   enqueue(pick: RoutePick): void {
     this.#waiting = this.#waiting
       .map((waiting) =>

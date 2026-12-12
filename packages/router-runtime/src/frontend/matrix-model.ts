@@ -11,6 +11,11 @@ import { routeCellKey, type RouteCellOverlay } from "./routes-sheet-model.js";
 export interface MatrixEndpoint {
   readonly address: number;
   readonly label: string | null;
+  /**
+   * A destination's lock as the router says it (Quartz: "Unlocked", "Locked", "Owned · panel 2"),
+   * shown after its name. Absent where the router says nothing of locks.
+   */
+  readonly lock?: string;
 }
 
 /** One of the router's levels, by the name the page shows for it. */

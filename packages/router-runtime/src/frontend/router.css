@@ -186,6 +186,20 @@
       var(--router-sheet-zoom, 1)
   );
 }
+/* The Matrix keeps its own toolbar, a heading row and two rows at its zoom (matrix.css's
+   --router-matrix-least) and says that as its least height, so its frame is as tall as that and
+   the page scrolls in a window shorter than the whole. */
+.router-matrix-pane {
+  grid-column: 1 / -1;
+}
+.router-workspace > .router-matrix-pane > .router-list-frame {
+  min-height: min-content;
+  contain: none;
+}
+.router-list-frame > .router-matrix {
+  height: auto;
+  flex: 1 1 auto;
+}
 .router-list-frame > [data-hubble-state="empty"] {
   position: absolute;
   inset: 0;

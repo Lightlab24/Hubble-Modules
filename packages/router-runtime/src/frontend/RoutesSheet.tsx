@@ -293,7 +293,10 @@ export function RoutesSheet({
       onEdit: (batch) => {
         // One pick while several cells are selected stages it on every selected destination.
         latest.current.onEdit(
-          pickForSelection(batch, selectedSheetCells(gridRef.current)),
+          pickForSelection(
+            batch,
+            selectedSheetCells(controlsRef.current, gridRef.current),
+          ),
         );
       },
       onError: (error) => {

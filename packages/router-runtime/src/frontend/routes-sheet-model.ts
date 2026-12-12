@@ -4,6 +4,7 @@ import {
 } from "../page-contract.js";
 import type { RouterDraftMapping, StagedRouteChange } from "./router-state.js";
 import type { DestinationsLayout } from "../destinations-layout.js";
+import { levelNames } from "./level-names-client.js";
 
 /**
  * What the sheet shows for a cell whose route has been requested but not observed. "failed" is
@@ -55,11 +56,12 @@ export interface RouteSendOutcome {
 export const ALL_LEVELS_COLUMN_ID = "all";
 
 /**
- * A level's name in a heading. Level names are Hubble's own, saved in the workspace by the Names
- * tab (router-names-levels); until that reader is joined in, every level is today's L1, L2.
+ * A level's name in a heading: Hubble's own name for it, saved in the workspace from the Names
+ * tab, and until it is named today's L1, L2. Draw with `useLevelNames()` so a heading follows a
+ * rename.
  */
 export function levelName(level: number): string {
-  return `L${String(level)}`;
+  return levelNames.view().names.get(level)?.name || `L${String(level)}`;
 }
 
 export function routeCellKey(destination: number, level: number): string {

@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
 
-import { DockedPanel } from "./matrix-kit.js";
 import {
   toggleLevel,
   type MatrixLevel,
@@ -9,47 +8,34 @@ import {
 } from "./matrix-model.js";
 
 /**
- * "Levels to change", docked at the right of the Matrix view: All levels and a tick per level by
- * name. A press on a crosspoint changes only the ticked levels. Its heading folds it away; the
- * toolbar's Levels button opens it again. A one-level router has no panel: this draws nothing.
- * Under the levels, what each mark means.
+ * What "Levels to change" holds, in the panel the kit docks at the right of the Matrix view
+ * (matrix-kit.tsx): All levels and a tick per level by name. A press on a crosspoint changes only
+ * the ticked levels. The panel's heading folds it away; the toolbar's Levels button opens it
+ * again. A one-level router has no panel: this draws nothing. Under the levels, what each mark
+ * means.
  */
 export interface LevelsPanelProps {
-  /** The element id, for the Levels button's `aria-controls`. */
-  readonly id: string;
   readonly levels: readonly MatrixLevel[];
   readonly ticked: readonly number[];
   readonly subject: MatrixSubject;
-  /** A short view: the key to the marks scrolls with the levels, so the levels keep their room. */
-  readonly compact?: boolean;
   /** False while route truth can't be trusted: the ticks show, and do not change. */
   readonly enabled: boolean;
   readonly onTickedChange: (levels: readonly number[]) => void;
-  readonly onFold: () => void;
 }
 
 export function LevelsPanel({
-  id,
   levels,
   ticked,
   subject,
-  compact = false,
   enabled,
   onTickedChange,
-  onFold,
 }: LevelsPanelProps): React.JSX.Element | null {
   if (levels.length < 2) return null;
   const chosen = new Set(ticked);
   const count = levels.filter(({ level }) => chosen.has(level)).length;
   const all = count === levels.length;
   return (
-    <DockedPanel
-      id={id}
-      title="Levels to change"
-      foldLabel="Fold Levels to change"
-      onFold={onFold}
-      {...(compact ? {} : { footer: <MatrixLegend subject={subject} /> })}
-    >
+    <>
       <div className="router-matrix-levels-all">
         <CheckRow
           label="All levels"
@@ -80,8 +66,8 @@ export function LevelsPanel({
           </li>
         ))}
       </ul>
-      {compact ? <MatrixLegend subject={subject} /> : null}
-    </DockedPanel>
+      <MatrixLegend subject={subject} />
+    </>
   );
 }
 

@@ -1,8 +1,8 @@
 /* Routes as Matrix. Hubble draws the toolbar, its fields, switch and buttons, the sheet's cells,
-   headings, selection and states, the check boxes and the region states. This file places them,
-   and draws only what is the module's own (data-hubble-own): a crosspoint's mark, the lit
-   source's wash, the standing heading and, until the kit docks a side panel, the Levels dock
-   (matrix-kit.tsx says what each waits for). */
+   the crosspoint columns (their standing headings and marks), selection and states, the docked
+   Levels panel, the check boxes and the region states. This file places them, and draws only
+   what is the module's own (data-hubble-own): the lit source's wash and the legend's small
+   pictures of the marks, outside the sheet. */
 
 /* The toolbar, then the sheet beside the Levels dock. The view is as tall as the frame gives it,
    and never shorter than its toolbar plus the sheet's least: a one-row heading (the numbers
@@ -10,7 +10,8 @@
    that scrolls the page rather than squeezing the sheet. Its scroll stays in the sheet's box. */
 .router-matrix {
   --router-matrix-least: calc(
-    3 * var(--hubble-sheet-row-height) * var(--router-matrix-zoom, 1)
+    3 * var(--hubble-sheet-row-height-short, var(--hubble-sheet-row-height)) *
+      var(--router-matrix-zoom, 1)
   );
   display: grid;
   min-width: 0;
@@ -38,14 +39,23 @@
   white-space: nowrap;
 }
 
-/* The sheet beside the Levels dock; the sheet takes the room that is left. */
+/* The sheet, and beside it the Levels panel the kit docks (it lays the body out as a row while
+   the panel is mounted); the sheet takes the room that is left. */
 .router-matrix-body {
-  display: flex;
   min-width: 0;
   min-height: var(--router-matrix-least);
   /* The sheet's frozen and pinned cells stack inside the view, never over the page's pinned
      strips (the last line, the failed row) when the page scrolls in a short window. */
   isolation: isolate;
+}
+.router-matrix-body:not([data-hubble-side-panel-dock]),
+.router-matrix-work {
+  display: flex;
+}
+.router-matrix-work {
+  min-width: 0;
+  min-height: var(--router-matrix-least);
+  flex: 1 1 auto;
 }
 .router-matrix-frame {
   position: relative;
@@ -74,43 +84,29 @@
 .router-matrix-name-heading-words {
   margin-inline-start: 8px;
 }
+/* A destination's name, and after it the router's lock where it says one (Quartz). */
+.router-matrix-name-line {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
 .router-matrix-name-text {
-  display: block;
   overflow: hidden;
+  min-width: 0;
+  flex: 1 1 auto;
   text-align: left;
   text-overflow: ellipsis;
 }
+.router-matrix-name-line > [data-hubble-tag] {
+  flex: none;
+}
 
-/* A source's heading: the name stands on end, read from the bottom, over the number. */
+/* The lit source's column: its wash sits under the kit's mark. */
 .router-matrix-source-heading,
 .router-matrix-crosspoint {
   position: relative;
 }
-.router-matrix-heading[data-hubble-own] {
-  display: flex;
-  min-width: 0;
-  height: 104px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-}
-.router-matrix-heading-name {
-  overflow: hidden;
-  max-height: 84px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  writing-mode: vertical-rl;
-  rotate: 180deg;
-}
-.router-matrix[data-compact] .router-matrix-heading[data-hubble-own] {
-  height: auto;
-}
-.router-matrix-heading-number {
-  font-variant-numeric: tabular-nums;
-}
-
-/* The lit source's column. */
 .router-matrix-armed[data-hubble-own] {
   position: absolute;
   inset: 0;
@@ -118,13 +114,7 @@
   pointer-events: none;
 }
 
-/* A crosspoint's mark: a dot in the middle of its 28px column. */
-.router-matrix-crosspoint > .router-matrix-mark[data-hubble-own] {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  translate: -50% -50%;
-}
+/* The legend's pictures of the kit's crosspoint marks (k5-sheet.css), drawn outside the sheet. */
 .router-matrix-mark[data-hubble-own] {
   display: inline-block;
   box-sizing: border-box;
@@ -135,11 +125,11 @@
   pointer-events: none;
 }
 .router-matrix-mark[data-mark="full"] {
-  background: var(--hubble-text);
+  background: var(--hubble-text-strong);
 }
 .router-matrix-mark[data-mark="half"] {
-  border: 1.5px solid var(--hubble-text);
-  background: linear-gradient(90deg, var(--hubble-text) 50%, transparent 50%);
+  border: 1.5px solid var(--hubble-text-strong);
+  background: linear-gradient(90deg, var(--hubble-text-strong) 50%, transparent 50%);
 }
 .router-matrix-mark[data-mark="ring"] {
   border: 1.5px solid var(--hubble-text-secondary);
@@ -162,7 +152,7 @@
 }
 .router-matrix-mark[data-mark="failed"] {
   background: var(--hubble-failure);
-  box-shadow: 0 0 0 3px rgb(232 140 134 / 18%);
+  box-shadow: 0 0 0 3px var(--hubble-tag-failure-fill);
 }
 @keyframes router-matrix-sending {
   50% {
@@ -175,38 +165,9 @@
   }
 }
 
-/* The Levels dock (matrix-kit.tsx: until the kit's side panel docks). */
-.router-matrix-dock[data-hubble-own] {
-  /* Its levels scroll inside it: they never make the view taller than the frame gives it. */
-  contain: size;
-  display: flex;
-  width: 220px;
-  min-height: 0;
-  flex: none;
-  flex-direction: column;
-  border-left: 1px solid var(--hubble-line);
-  background: var(--hubble-sheet);
-}
-.router-matrix-dock-heading {
-  flex: none;
-}
-.router-matrix-dock-body {
-  min-height: 0;
-  flex: 1 1 auto;
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
-  padding: 4px 12px 8px;
-}
-.router-matrix[data-narrow] .router-matrix-dock[data-hubble-own] {
-  width: 180px;
-}
+/* What the kit's docked Levels panel holds. */
 .router-matrix-dock-body > .router-matrix-legend {
   margin-top: 8px;
-}
-.router-matrix-dock-footer {
-  flex: none;
-  border-top: 1px solid var(--hubble-line);
-  padding: 8px 12px;
 }
 .router-matrix-levels-all {
   border-bottom: 1px solid var(--hubble-line);
