@@ -388,6 +388,14 @@ test("each group's checks are read from its manifest and find the mistake they n
     "kit-sets-hubble-name": [`src/frontend.css`, `.mine { --hubble-text: red; }`],
     "kit-status-no-words": ["ui/index.html", `<span data-hubble-status data-tone="failure"></span>`],
     "kit-tab-count-label": ["ui/index.html", `<button role="tab" data-hubble-count="12">Presets</button>`],
+    "kit-tabs-choice-name": [
+      "ui/index.html",
+      `<div data-hubble-tabs-choice role="radiogroup"><button role="radio" aria-checked="true">Destinations</button></div>`,
+    ],
+    "kit-tabs-choice-role": [
+      "ui/index.html",
+      `<div data-hubble-tabs-choice aria-label="Show as"><button aria-pressed="true">Destinations</button></div>`,
+    ],
     "kit-tag-no-words": ["ui/index.html", `<span data-hubble-tag data-tone="warning"></span>`],
     "kit-tag-pressable": ["ui/index.html", `<button data-hubble-tag>Offline</button>`],
     "kit-spinner-alone": ["ui/index.html", `<div><span data-hubble-spinner></span></div>`],

@@ -53,6 +53,9 @@ export const PAGE_KIT_MARKS = [
   "data-hubble-page-header-status",
   "data-hubble-page-header-actions",
   "data-hubble-tabs",
+  "data-hubble-tabs-row",
+  "data-hubble-tabs-choice",
+  "data-hubble-tab-fold",
   "data-hubble-strip",
   "data-hubble-divider",
   "data-hubble-spacer",
@@ -335,6 +338,22 @@ export const PAGE_KIT_GROUP_CHECKS = [
     "files": "html|ts|tsx|js",
     "pattern": "<(?=[^>]*\\brole=[\"']tab[\"'])(?=[^>]*\\bdata-hubble-count=)(?![^>]*\\baria-label=)[^>]*>",
     "message": "a tab with a count needs aria-label that reads the words and the count, such as \"Presets, 12\""
+  },
+  {
+    "group": "k2-strips",
+    "code": "kit-tabs-choice-name",
+    "level": "error",
+    "files": "html|ts|tsx|js",
+    "pattern": "<(?=[^>]*\\bdata-hubble-tabs-choice(?![\\w-]))(?![^>]*\\baria-label(?:ledby)?=)[^>]*>",
+    "message": "a choice beside the view tabs needs aria-label that says what it chooses, such as \"Show as\"; it has no visible label"
+  },
+  {
+    "group": "k2-strips",
+    "code": "kit-tabs-choice-role",
+    "level": "error",
+    "files": "html|ts|tsx|js",
+    "pattern": "<(?=[^>]*\\bdata-hubble-tabs-choice(?![\\w-]))(?![^>]*\\brole=[\"']radiogroup[\"'])[^>]*>",
+    "message": "a choice beside the view tabs is role=\"radiogroup\", its buttons role=\"radio\" with aria-checked"
   },
   {
     "group": "k2-strips",
