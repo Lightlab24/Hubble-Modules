@@ -28,7 +28,7 @@
   const panelLaned = () => panelGridDrawn && panelView.layout === 'columns';
   const PANEL_LANE_GAP = 12, panelLaneParts = new Map();
   const panelLaneSlot = key => '<div data-panel-lane-slot="' + esc(key) + '"></div>';
-  const panelGapCell = (tag = 'td') => '<' + tag + ' ' + SPREADSHEET_LANE_ATTRIBUTES.gap + ' aria-hidden="true"></' + tag + '>';
+  const panelGapCell = (tag = 'td') => '<' + tag + ' ' + SPREADSHEET_LANE_ATTRIBUTES.gap + (tag === 'th' ? ' data-hubble-pinned' : '') + ' aria-hidden="true"></' + tag + '>';
   const panelLaneMark = place => panelLaned() ? ' ' + SPREADSHEET_LANE_ATTRIBUTES.cell + '="' + spreadsheetLaneCell({ column: 0, columns: 1, ...place }) + '"' : '';
   const panelSectionNotes = { Panel: 'Read-only, as each panel reports it' };
   /** One lane, as Hubble draws its header and footer: the settings' names, or one RCP. */
@@ -79,7 +79,8 @@
     const offline = panelOffline(d);
     if (!draft) return offline ? { stale: { reason: d.name + ' is offline' } } : {};
     // Sent, and not yet reported back by the panel.
-    if (draft.state === 'sending' || draft.state === 'sent') return { attention: 'Sent. Waiting for the panel to report it' };
+    if (draft.state === 'sending') return { sending: true };
+    if (draft.state === 'sent') return { attention: 'Sent. Waiting for the panel to report it' };
     return { notSent: offline ? { waitingFor: d.name } : true, ...(draft.state === 'failed' ? { invalid: draft.error || 'The panel didn’t take this value' } : {}) };
   }
   const PANEL_LEVEL_WIDTH = 236, PANEL_LABEL_WIDTH = 300;
@@ -134,7 +135,7 @@
     // The unit's CyanOS, and the panel's own software, which doesn't follow it: CyanOS 26.11.1rc4 runs panel software 26.11.1rc3.
     { id: '__cyanos', label: 'CyanOS', text: d => panelLive[d.id]?.osVersion?.replace(/^CyanOS\s+/i, '') ?? (panelTopicsOf(d.id) ? 'Unknown' : 'Not reported yet'), copyable: true },
     { id: '__firmware', label: 'Panel software', text: d => panelLive[d.id]?.version ?? (panelTopicsOf(d.id) ? 'Unknown' : 'Not reported yet'), copyable: true },
-    { id: '__joystick', label: 'Iris Joystick', text: d => panelLive[d.id]?.joystickVersion ? 'Connected' : panelTopicsOf(d.id) ? 'None' : '—' },
+    { id: '__joystick', label: 'Iris Joystick', text: d => panelLive[d.id]?.joystickVersion ? 'Connected' : panelTopicsOf(d.id) ? 'None' : '' },
   ];
   function panelSections() {
     const shown = def => !panelView.onlyDiffs || panelDiffers(def);
@@ -150,7 +151,7 @@
     if (row.status) {
       const text = row.status.text(d);
       // Where Hubble draws the states, Status holds the word alone and Hubble puts the dot before it.
-      const inner = row.status.status ? esc(text) : '<span' + (row.status.copyable ? ' class="hubble-copyable"' : '') + '>' + esc(text) + '</span>';
+      const inner = row.status.status || !text ? sheetText(text) : '<span' + (row.status.copyable ? ' class="hubble-copyable"' : '') + '>' + esc(text) + '</span>';
       return '<td class="cv-panel-ro' + (offline ? ' cv-panel-offline' : '') + '" aria-readonly="true"' + attributes + '>' + inner + '</td>';
     }
     const def = row.def, cell = panelValue(def, d.id);
@@ -161,12 +162,13 @@
     const note = cell?.draft ? panelUnreportedNote(def, cell.topics) : '';
     const tip = cell?.draft?.error ? ' data-hubble-tip="' + esc(cell.draft.error) + '"' : note ? ' data-hubble-tip="' + esc(note) + '"' : cell && !cell.read.reported && cell.value !== null ? ' data-hubble-tip="Not reported by the panel: its factory value"' : '';
     if (cell && cell.value === null && panelUnknownEditable(def, cell.topics))
-      return '<td class="' + classes.concat('cv-panel-unreported').join(' ') + '"' + attributes + ' data-hubble-tip="' + esc(panelUnknownTip(def, cell.topics)) + '"><button type="button" tabindex="-1" class="hc-cell-input hc-choice-cell" aria-label="' + esc(def.label + ' for ' + d.name + ' · Not reported') + '">Not reported</button></td>';
-    if (!cell || cell.value === null) return '<td class="' + classes.concat('hc-axis-inactive', 'cv-panel-ro').join(' ') + '" aria-readonly="true"' + attributes + tip + '>—</td>';
+      return '<td class="' + classes.concat('cv-panel-unreported').join(' ') + '"' + attributes + ' data-hubble-tip="' + esc(panelUnknownTip(def, cell.topics)) + '">Not reported</td>';
+    if (!cell || cell.value === null) return '<td class="' + classes.concat('cv-panel-ro').join(' ') + '" aria-readonly="true"' + attributes + tip + '><span data-hubble-cell-empty></span></td>';
     if (def.kind === 'bool') return '<td class="' + classes.concat('hc-check').join(' ') + '"' + attributes + tip + '><span data-hubble-boolean></span></td>';
-    if (def.kind === 'level') return '<td class="' + classes.concat('cv-panel-level').join(' ') + '"' + attributes + tip + '><span class="cv-panel-level-text">' + esc(cell.label) + '</span><input class="hc-cell-input" data-panel-input inputmode="numeric" value="' + esc(cell.label) + '" tabindex="-1" aria-label="' + esc(def.label + ' for ' + d.name) + '"></td>';
-    if (def.kind === 'text') return '<td class="' + classes.join(' ') + (panelInactive(def, d.id) ? ' hc-axis-inactive' : '') + '"' + attributes + tip + '><input class="hc-cell-input" data-panel-input value="' + esc(cell.label) + '" tabindex="-1" aria-label="' + esc(def.label + ' for ' + d.name) + '"></td>';
-    return '<td class="' + classes.join(' ') + '"' + attributes + tip + '><button type="button" tabindex="-1" class="hc-cell-input hc-choice-cell" aria-label="' + esc(def.label + ' for ' + d.name + ' · ' + cell.label) + '">' + esc(cell.label) + '</button></td>';
+    // A level is Hubble's slider, put in the cell once it is drawn (mountPanelSliders); typing a number in it opens Hubble's editor.
+    if (def.kind === 'level') return '<td class="' + classes.concat('cv-panel-level').join(' ') + '"' + attributes + tip + '><span class="cv-panel-level-text">' + esc(cell.label) + '</span></td>';
+    if (def.kind === 'text') return '<td class="' + classes.join(' ') + '"' + attributes + tip + '>' + sheetText(cell.label) + '</td>';
+    return '<td class="' + classes.join(' ') + '"' + attributes + tip + '>' + sheetText(cell.label) + '</td>';
   }
   /** The camera list is only used when Access all cameras is off. */
   function panelInactive(def, id) {
@@ -177,7 +179,7 @@
   const panelHeading = d => '<div class="hc-camera-heading"><strong>' + esc(String(d.number ?? '')) + '</strong><span>' + esc(d.name) + '</span></div>';
   function panelLabelCell(row, frozenLeft = 0) {
     const label = row.status ? row.status.label : row.def.label, differs = row.def && panelDiffers(row.def);
-    return '<td class="hc-camera-frozen hc-camera-setting-label cv-panel-label' + (differs ? ' cv-has-pill' : '') + '" role="rowheader" data-hubble-frozen' + panelLaneMark({}) + ' style="left:' + frozenLeft + 'px;--hubble-frozen-left:' + frozenLeft + 'px"><span class="cv-panel-label-text">' + esc(label) + '</span>' + (differs ? '<span class="cv-pill" data-hubble-tag>Differs</span>' : '') + '</td>';
+    return '<td class="hc-camera-frozen hc-camera-setting-label cv-panel-label' + (differs ? ' cv-has-pill' : '') + '" role="rowheader" data-hubble-frozen="edge"' + panelLaneMark({}) + ' style="left:' + frozenLeft + 'px;--hubble-frozen-left:' + frozenLeft + 'px"><span class="cv-panel-label-text">' + esc(label) + '</span>' + (differs ? '<span class="cv-pill" data-hubble-tag>Differs</span>' : '') + '</td>';
   }
   function panelTableMarkup() {
     const rcps = panelRcps(), sections = panelSections();
@@ -187,22 +189,22 @@
       // (Panel, System › Settings) belongs to every RCP alike, so its heading is a row of the lanes, named in the Setting
       // lane, and each RCP's plane runs on through it unbroken (DESIGN.md: a gap means a different thing).
       let html = '<colgroup><col data-hubble-column="__label" style="width:' + PANEL_LABEL_WIDTH + 'px">' + rcps.map(d => '<col style="width:' + PANEL_LANE_GAP + 'px"><col data-hubble-column="' + esc(d.id) + '" style="width:' + PANEL_LEVEL_WIDTH + 'px">').join('') + '</colgroup>';
-      html += '<thead><tr><th scope="col" class="hc-camera-frozen cv-lane-head" data-setting-header data-hubble-frozen' + panelLaneMark({ top: true }) + ' style="left:0;--hubble-frozen-left:0px">' + panelLaneSlot('header:__label') + '</th>' +
-        rcps.map(d => panelGapCell('th') + '<th scope="col" class="cv-lane-head" data-panel-heading="' + esc(d.id) + '" data-hubble-tip="' + esc(d.name) + '"' + panelLaneMark({ top: true }) + '>' + panelLaneSlot('header:' + d.id) + '</th>').join('') + '</tr></thead><tbody>';
+      html += '<thead><tr><th scope="col" class="hc-camera-frozen cv-lane-head" data-setting-header data-hubble-frozen="edge" data-hubble-pinned' + panelLaneMark({ top: true }) + ' style="left:0;--hubble-frozen-left:0px">' + panelLaneSlot('header:__label') + '</th>' +
+        rcps.map(d => panelGapCell('th') + '<th scope="col" class="cv-lane-head" data-panel-heading="' + esc(d.id) + '" data-hubble-pinned data-hubble-tip="' + esc(d.name) + '"' + panelLaneMark({ top: true }) + '>' + panelLaneSlot('header:' + d.id) + '</th>').join('') + '</tr></thead><tbody>';
       for (const section of sections) {
         const note = panelSectionNotes[section.label];
-        html += '<tr class="hc-camera-section-row cv-panel-section-row"><td class="hc-camera-frozen hc-camera-section-label cv-panel-section" role="rowheader" data-hubble-frozen' + panelLaneMark({}) + ' style="left:0;--hubble-frozen-left:0px"><strong>' + esc(section.label) + '</strong>' + (note ? '<span>' + esc(note) + '</span>' : '') + '</td>' +
+        html += '<tr class="hc-camera-section-row cv-panel-section-row"><td class="hc-camera-frozen hc-camera-section-label cv-panel-section" role="rowheader" data-hubble-frozen="edge"' + panelLaneMark({}) + ' style="left:0;--hubble-frozen-left:0px"><strong>' + esc(section.label) + '</strong>' + (note ? '<span>' + esc(note) + '</span>' : '') + '</td>' +
           rcps.map(() => panelGapCell() + '<td class="cv-panel-section-rest" aria-hidden="true"' + panelLaneMark({}) + '></td>').join('') + '</tr>';
         for (const row of section.rows) html += '<tr data-panel-row="' + esc(row.id) + '">' + panelLabelCell(row) + rcps.map(d => panelGapCell() + panelCellMarkup(row, d, { rowId: row.id, columnId: d.id })).join('') + '</tr>';
       }
-      return html + '</tbody><tfoot><tr><td class="hc-camera-frozen cv-lane-foot" data-hubble-frozen' + panelLaneMark({ bottom: true }) + ' style="left:0;--hubble-frozen-left:0px">' + panelLaneSlot('footer:__label') + '</td>' +
+      return html + '</tbody><tfoot><tr><td class="hc-camera-frozen cv-lane-foot" data-hubble-frozen="edge"' + panelLaneMark({ bottom: true }) + ' style="left:0;--hubble-frozen-left:0px">' + panelLaneSlot('footer:__label') + '</td>' +
         rcps.map(d => panelGapCell() + '<td class="cv-lane-foot"' + panelLaneMark({ bottom: true }) + '>' + panelLaneSlot('footer:' + d.id) + '</td>').join('') + '</tr></tfoot>';
     }
     if (panelView.layout === 'columns') {
       let html = '<colgroup><col data-hubble-column="__label" style="width:' + PANEL_LABEL_WIDTH + 'px">' + rcps.map(d => '<col data-hubble-column="' + esc(d.id) + '" style="width:' + PANEL_LEVEL_WIDTH + 'px">').join('') + '</colgroup>';
-      html += '<thead><tr><th scope="col" class="hc-camera-frozen" data-setting-header data-hubble-frozen style="left:0;--hubble-frozen-left:0px">Setting</th>' + rcps.map(d => '<th scope="col" data-panel-heading="' + esc(d.id) + '" data-hubble-tip="' + esc(d.name) + '">' + panelHeading(d) + '</th>').join('') + '</tr></thead><tbody>';
+      html += '<thead><tr><th scope="col" class="hc-camera-frozen" data-setting-header data-hubble-frozen="edge" data-hubble-pinned style="left:0;--hubble-frozen-left:0px">Setting</th>' + rcps.map((d, index) => '<th scope="col" data-panel-heading="' + esc(d.id) + '" data-hubble-column-heading="' + (index === rcps.length - 1 ? 'end' : '') + '" data-hubble-column="' + esc(d.id) + '" data-hubble-pinned data-hubble-tip="' + esc(d.name) + '">' + panelHeading(d) + '</th>').join('') + '</tr></thead><tbody>';
       for (const section of sections) {
-        html += '<tr class="hc-camera-section-row"><td class="hc-camera-frozen hc-camera-section-label" role="rowheader" data-hubble-frozen style="left:0;--hubble-frozen-left:0px">' + esc(section.label) + '</td><td class="hc-camera-section-rest" colspan="' + rcps.length + '"></td></tr>';
+        html += '<tr class="hc-camera-section-row"><td class="hc-camera-frozen hc-camera-section-label" role="rowheader" data-hubble-frozen="edge" style="left:0;--hubble-frozen-left:0px">' + esc(section.label) + '</td><td class="hc-camera-section-rest" colspan="' + rcps.length + '"></td></tr>';
         for (const row of section.rows) html += '<tr data-panel-row="' + esc(row.id) + '">' + panelLabelCell(row) + rcps.map(d => panelCellMarkup(row, d, { rowId: row.id, columnId: d.id })).join('') + '</tr>';
       }
       return html + '</tbody>';
@@ -210,9 +212,10 @@
     // RCPs in rows: one row per RCP, the settings as columns under their panel sections.
     const columns = sections.flatMap(section => section.rows.map(row => ({ section: section.label, row })));
     let html = '<colgroup><col data-hubble-column="__label" style="width:180px">' + columns.map(({ row }) => '<col data-hubble-column="' + esc(row.id) + '" style="width:' + (row.def?.key === 'rcp/assignables' ? 190 : row.def?.kind === 'level' ? 170 : 150) + 'px">').join('') + '</colgroup>';
-    html += '<thead><tr class="hc-camera-bands"><th class="hc-camera-band hc-camera-band-gutter hc-camera-frozen" data-hubble-frozen style="left:0;--hubble-frozen-left:0px"></th>' + sections.map(section => '<th colspan="' + section.rows.length + '" scope="colgroup" class="hc-camera-band">' + esc(section.label) + '</th>').join('') + '</tr>';
-    html += '<tr><th scope="col" class="hc-camera-frozen" data-hubble-frozen style="left:0;--hubble-frozen-left:0px">RCP</th>' + columns.map(({ row }) => '<th scope="col">' + esc(row.status ? row.status.label : row.def.label) + (row.def && panelDiffers(row.def) ? ' <span class="cv-pill" data-hubble-tag>Differs</span>' : '') + '</th>').join('') + '</tr></thead><tbody>';
-    for (const d of rcps) html += '<tr data-panel-row="' + esc(d.id) + '"><td class="hc-camera-frozen hc-camera-setting-label cv-panel-label" role="rowheader" data-panel-heading="' + esc(d.id) + '" data-hubble-frozen style="left:0;--hubble-frozen-left:0px">' + panelHeading(d) + '</td>' + columns.map(({ row }) => panelCellMarkup(row, d, { rowId: d.id, columnId: row.id })).join('') + '</tr>';
+    // Two heading rows, both pinned: the sections, and under them the settings' names (redrawPanelSettings sets how far down).
+    html += '<thead><tr class="hc-camera-bands"><th class="hc-camera-band hc-camera-band-gutter hc-camera-frozen" data-hubble-frozen="edge" data-hubble-pinned style="left:0;--hubble-frozen-left:0px"></th>' + sections.map(section => '<th colspan="' + section.rows.length + '" scope="colgroup" class="hc-camera-band" data-hubble-pinned>' + esc(section.label) + '</th>').join('') + '</tr>';
+    html += '<tr class="cv-panel-names"><th scope="col" class="hc-camera-frozen" data-hubble-frozen="edge" data-hubble-pinned style="left:0;--hubble-frozen-left:0px">RCP</th>' + columns.map(({ row }, index) => '<th scope="col" data-hubble-column-heading="' + (index === 0 ? 'start' : index === columns.length - 1 ? 'end' : '') + '" data-hubble-column="' + esc(row.id) + '" data-hubble-pinned>' + esc(row.status ? row.status.label : row.def.label) + (row.def && panelDiffers(row.def) ? ' <span class="cv-pill" data-hubble-tag>Differs</span>' : '') + '</th>').join('') + '</tr></thead><tbody>';
+    for (const d of rcps) html += '<tr data-panel-row="' + esc(d.id) + '"><td class="hc-camera-frozen hc-camera-setting-label cv-panel-label" role="rowheader" data-panel-heading="' + esc(d.id) + '" data-hubble-frozen="edge" style="left:0;--hubble-frozen-left:0px">' + panelHeading(d) + '</td>' + columns.map(({ row }) => panelCellMarkup(row, d, { rowId: d.id, columnId: row.id })).join('') + '</tr>';
     return html + '</tbody>';
   }
   const panelAddress = ({ rowId, columnId }) => panelView.layout === 'columns' ? { setting: rowId, device: columnId } : { setting: columnId, device: rowId };
@@ -229,7 +232,8 @@
     const def = PANEL_SETTING_BY_ID.get(setting), cell = def && panelValue(def, id), state = panelCellState(d, cell?.draft ?? null);
     if (def && cell && cell.value === null && panelUnknownEditable(def, cell.topics)) {
       const choices = def.kind === 'bool' ? [{ value: 'TRUE', label: 'On' }, { value: 'FALSE', label: 'Off' }] : panelChoicesFor(def, panelFirmwareFamily(cell.topics.version));
-      return { value: '', choices: choices.map(choice => ({ value: choice.value, label: choice.label, ...(choice.group ? { group: choice.group } : {}) })) };
+      // Not reported by the panel: Not reported in quieter text, still chosen from its list.
+      return { value: '', inherited: true, choices: choices.map(choice => ({ value: choice.value, label: choice.label, ...(choice.group ? { group: choice.group } : {}) })) };
     }
     if (!def || !cell || cell.value === null) return { value: '', readOnly: true };
     if (def.kind === 'bool') return { kind: 'boolean', value: cell.value === true || cell.value === 'TRUE' ? 'TRUE' : 'FALSE', ...state };
@@ -239,6 +243,7 @@
       if (!choices.length) return { value: cell.label, readOnly: true, ...state };
       return { value: String(cell.value), choices: choices.map(choice => ({ value: choice.value, label: choice.label, ...(choice.group ? { group: choice.group } : {}) })), ...state };
     }
+    if (panelInactive(def, id)) return { value: String(cell.label), ...state, disabledReason: 'Used only when Access all cameras is off' };
     return { value: String(cell.label), ...state };
   }
   /** One change to one RCP's setting: staged, or sent at once in Auto send. Back to the panel's own value, it is no longer a change. */
@@ -275,26 +280,6 @@
     schedulePendingSends();
     if (ui.sendMode === 'Auto send') for (const id of touched) void sendPanelDrafts(id);
   }
-  // Typing into a level or the camera list: the cell's own box, as on the Devices sheet.
-  function startPanelTyping(td, replacement) {
-    const box = td?.querySelector('input[data-panel-input]');
-    if (!box || td.classList.contains('hc-axis-inactive')) return false;
-    box.classList.add('hc-cell-editing');
-    box.focus({ preventScroll: true });
-    if (replacement === undefined) box.select(); else { box.value = replacement; box.setSelectionRange(replacement.length, replacement.length); }
-    return true;
-  }
-  function finishPanelTyping(box, { cancel = false, rows = 0, columns = 0 } = {}) {
-    const td = box.closest('td'), address = { rowId: td.dataset.hubbleRow, columnId: td.dataset.hubbleColumn };
-    box.classList.remove('hc-cell-editing');
-    const before = panelGridCell(address)?.value ?? '';
-    if (!cancel && box.value !== before) {
-      panelControls?.history?.record?.([{ ...address, value: box.value }]);
-      applyPanelEdits([{ ...address, value: box.value }]);
-    } else box.value = before;
-    panelSection.querySelector('.cv-panel-host')?.focus({ preventScroll: true });
-    if (rows || columns) panelControls?.move?.(columns, rows);
-  }
   function mountPanelSliders() {
     for (const td of panelSection.querySelectorAll('td.cv-panel-level')) {
       const key = td.dataset.panelSetting + '|' + td.dataset.panelDevice;
@@ -308,6 +293,19 @@
         // slider is not one of the editors it leaves alone. The slider then never sees the drag or the release,
         // so it never sends and keeps showing where it was pressed. A press on the track or thumb stays with the
         // slider; its cell is still selected, without taking the keyboard from the thumb.
+        // A double press on the track is two settings, not a request to type: Hubble's sheet does not hear it.
+        host.addEventListener('dblclick', event => { if (event.target !== host) event.stopPropagation(); });
+        // The thumb has the keyboard for its arrows. Enter, F2 or a digit opens Hubble's editor on its cell to type the
+        // level. Hubble's editor opens on what the cell holds: it takes no typed text from the page (a kit gap), so the
+        // digit that opened it is not typed in.
+        host.addEventListener('keydown', event => {
+          if (event.target === host || event.metaKey || event.ctrlKey || event.altKey || !(event.key === 'Enter' || event.key === 'F2' || /^[0-9]$/.test(event.key))) return;
+          const td = host.closest('td[data-hubble-row]');
+          if (!td || !panelControls) return;
+          event.preventDefault();
+          event.stopPropagation();
+          panelControls.editCell({ rowId: td.dataset.hubbleRow, columnId: td.dataset.hubbleColumn });
+        });
         host.addEventListener('pointerdown', event => {
           // The slider is all the host holds, so a press on anything inside the host is on the slider.
           if (event.target === host) return;
@@ -333,8 +331,8 @@
     // The tab counts the RCPs whether or not it is open, as it did before it was Hubble's tab.
     if (panelTabButton) setTabCount(panelTabButton, panelRcps().length);
     if (!panelSection || panelSection.hidden) return;
-    // A cell being typed in keeps the keyboard: the sheet is drawn again once it is left.
-    if (panelSection.querySelector('input[data-panel-input].hc-cell-editing')) { panelRedrawQueued = true; return; }
+    // A cell being typed in, or a list open on one, keeps its cell where it is: the sheet is drawn again once it closes.
+    if (panelControls?.editing()) { panelRedrawQueued = true; return; }
     panelRedrawQueued = false;
     if (moduleBridge?.preview && panelRcps().some(d => !panelLive[d.id])) panelLive = panelPreviewSample();
     const table = panelSection.querySelector('table.cv-panel-grid'), rcps = panelRcps();
@@ -349,8 +347,12 @@
       table.style.width = panelView.layout === 'columns' ? (PANEL_LABEL_WIDTH + (PANEL_LEVEL_WIDTH + (panelLaned() ? PANEL_LANE_GAP : 0)) * rcps.length) + 'px' : '';
       mountPanelSliders();
       if (focused?.host.isConnected) focused.host.querySelector('[role="slider"]')?.focus({ preventScroll: true });
+      // With RCPs in rows the settings' names are pinned under the sections' row.
+      const bands = table.tHead?.querySelector('tr.hc-camera-bands');
+      if (bands) for (const th of table.tHead.querySelectorAll('tr.cv-panel-names > th')) th.style.setProperty('--hubble-sheet-pinned-top', bands.offsetHeight + 'px');
     }
     panelSection.querySelector('[data-role="panel-empty"]').hidden = rcps.length > 0;
+    panelSection.querySelector('.cv-panel-sheet').hidden = !rcps.length;
     syncPanelCopyButton();
     paintPresetButton();
     placePanelLanes(table);
@@ -507,19 +509,24 @@
     host.dataset.cvStates = 'hubble';
     redrawPanelSettings();
     const options = {
-      root: host, viewport: panelSection.querySelector('.cv-work'), extendedEditing: true, cellStates: true,
+      root: host, viewport: host, extendedEditing: true, cellStates: true, cellEditor: true,
       getRows: panelGridRows,
       getColumns: panelGridColumns,
       getCell: panelGridCell,
       // Hubble marks the selected cells when it paints, after this is called, so they are read once it has.
       onSelection() { requestAnimationFrame(() => setTimeout(() => { panelCopySource = panelSelectionSource(); syncPanelCopyButton(); }, 0)); },
       onEdit(batch) { applyPanelEdits(batch.edits); },
+      onEditEnd() { if (panelRedrawQueued) queueMicrotask(redrawPanelSettings); },
       onError: error => toast(error.message),
     };
     try {
       panelControls = await mountSpreadsheetControls({ ...options, history: true });
+      followSheetTextSize(panelControls);
     } catch (error) { toast(error.message); }
     panelControls?.refresh();
+    // A pinch or ⌘-scroll zooms the sheet in its one scroller, as on the other sheets, the settings' names staying put.
+    const table = host.querySelector('table.cv-panel-grid');
+    void mountSpreadsheetViewport({ root: table, viewport: host, getFrozen: () => [...table.querySelectorAll('[data-hubble-frozen]')].map(element => ({ element, left: 0, edge: true })) }).catch(() => {});
   }
   function initializePanelSettingsTab() {
     const nav = root.querySelector('.hc-tabs'), main = root.querySelector('.hc-main');
@@ -533,7 +540,7 @@
       '<div data-hubble-group data-strip="start"><button type="button" data-hubble-button="quiet" data-hubble-key="panel-copy" data-action="panel-copy" disabled>' + icon('copy') + 'Copy to other RCPs</button><button type="button" data-hubble-button="quiet" data-hubble-key="panel-presets" data-hubble-count="0" data-action="panel-presets">' + icon('bookmark') + 'Presets</button></div>' +
       '<div data-hubble-group data-strip="commands">' + pendingSendsToggle('panel') + '</div><span data-hubble-spacer></span>' +
       '<div data-hubble-group data-strip="view"><span class="cv-control-slot" data-slot="panel-diffs"></span><span data-hubble-divider></span><span class="cv-control-slot" data-slot="panel-layout"></span></div></div>' +
-      '<div class="cv-work" data-pending-host="panel"><div class="hc-controller cv-panel-sheet"><div class="hc-sheet"><div class="hc-scroll cv-panel-host" tabindex="0"><table class="hc-grid cv-grid cv-panel-grid" role="grid" data-camera-device="__panel-settings__" data-cv-sheet aria-label="Panel settings"></table></div></div></div>' +
+      '<div class="cv-work cv-sheet-work" data-pending-host="panel"><div class="hc-controller cv-panel-sheet cv-sheet-fill"><div class="hc-sheet cv-sheet-fill"><div class="hc-scroll cv-panel-host" data-hubble-sheet data-hubble-sheet-scroll tabindex="0"><table class="hc-grid cv-grid cv-panel-grid" role="grid" data-camera-device="__panel-settings__" data-cv-sheet aria-label="Panel settings"></table></div></div></div>' +
       '<div data-hubble-state="empty" data-role="panel-empty" hidden><h2 data-hubble-state-title>No RCPs yet</h2><p data-hubble-state-body>Each RCP on Devices shows here, with its panel settings as its panel reports them.</p></div></div>';
     main.insertBefore(panelSection, main.querySelector('.hc-global-foot'));
     icons();
@@ -576,29 +583,6 @@
         { id: 'preset-apply', label: 'Apply a preset…', disabled: !panelTopicsOf(d.id) || !presetList().length, run: () => openPanelPresets({ rcp: d.id, only: true }) },
         { id: 'page', label: 'Open ' + d.name + '’s web page', run: () => void openDevicePage(d.base || d.address) },
       ] })).catch(() => openPanelCopy({ id: d.id, settings: [] }));
-    });
-    // Typing: Enter, F2 or a key on a selected level or camera list cell opens its box.
-    panelSection.addEventListener('keydown', event => {
-      const box = event.target.closest?.('input[data-panel-input].hc-cell-editing');
-      if (box) {
-        if (!['Enter', 'Tab', 'Escape'].includes(event.key)) return;
-        event.preventDefault(); event.stopPropagation();
-        finishPanelTyping(box, { cancel: event.key === 'Escape', rows: event.key === 'Enter' ? (event.shiftKey ? -1 : 1) : 0, columns: event.key === 'Tab' ? (event.shiftKey ? -1 : 1) : 0 });
-        return;
-      }
-      if (!panelControls || event.metaKey || event.ctrlKey || event.altKey) return;
-      const td = panelSection.querySelector('td[data-hubble-spreadsheet-active="true"]');
-      if (!td?.querySelector('input[data-panel-input]')) return;
-      const replacement = event.key.length === 1 ? event.key : undefined;
-      if ((replacement !== undefined || event.key === 'F2') && startPanelTyping(td, replacement)) { event.preventDefault(); event.stopPropagation(); }
-    }, { capture: true });
-    // A double press on a slider's track is two settings, not a request to type.
-    // The slider is all its host (.cv-panel-slider) holds, so a press inside the host, not on it, is on the slider.
-    panelSection.addEventListener('dblclick', event => { const td = event.target.closest('td[data-panel-setting]'), host = event.target.closest('.cv-panel-slider'); if (td && !(host && event.target !== host)) startPanelTyping(td); });
-    panelSection.addEventListener('focusout', event => {
-      const box = event.target.closest?.('input[data-panel-input].hc-cell-editing');
-      if (box) finishPanelTyping(box);
-      if (panelRedrawQueued) queueMicrotask(redrawPanelSettings);
     });
     void switchControl(panelSection.querySelector('[data-slot="panel-diffs"]'), 'Only differences', () => ({ checked: panelView.onlyDiffs }), checked => { panelView.onlyDiffs = checked; redrawPanelSettings(); });
     void segmentedControl(panelSection.querySelector('[data-slot="panel-layout"]'), 'Layout', () => ({ value: panelView.layout, options: [{ value: 'columns', label: 'RCPs in columns' }, { value: 'rows', label: 'RCPs in rows' }] }), value => { panelView.layout = value; redrawPanelSettings(); });

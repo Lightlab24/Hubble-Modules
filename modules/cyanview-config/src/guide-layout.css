@@ -20,7 +20,7 @@
    data-hubble-sheet-scroll) alone scrolls both ways. Its pinned headings then stay at its top as the rows go under them, and a pinch zooms the
    rows under the fingers instead of the work area around them. REMI's By controller view is a list of sheets, so its
    work area still scrolls the list. */
-#cyanview-design .cv-work.cv-sheet-work { overflow: hidden; }
+#cyanview-design .cv-work.cv-sheet-work { display: flex; overflow: hidden; }
 #cyanview-design .cv-sheet-work .cv-sheet-fill { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 /* By its class: the validator reads overflow on a data-hubble-sheet-scroll selector as a look of Hubble's (a kit gap). */
 #cyanview-design .cv-sheet-work .cv-sheet-fill > .hc-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
@@ -35,15 +35,8 @@
 #cyanview-design .cv-tick small { color: var(--hubble-text-secondary); font-size: var(--hubble-text-size-small); }
 
 /* Panel settings: Camera Configuration's sheet with RCPs as columns. */
-#cyanview-design .cv-panel-grid td.cv-panel-label { position: relative; }
 #cyanview-design .cv-panel-grid td.cv-panel-label.cv-has-pill { padding-right: 74px; }
 #cyanview-design .cv-panel-grid td.cv-panel-label .cv-pill { position: absolute; right: 8px; top: 50%; translate: 0 -50%; }
-#cyanview-design .cv-panel-grid td.cv-panel-ro { padding: 0 8px; white-space: nowrap; }
-/* Where Hubble draws the cells' states (data-cv-states on the sheet) the page's own colours for read-only, offline and
-   refused cells stand aside. */
-#cyanview-design .cv-panel-grid td.cv-panel-ro:where(:not([data-cv-states] *)) { color: var(--hubble-text); }
-#cyanview-design .cv-panel-grid td.cv-panel-offline:where(:not([data-cv-states] *)), #cyanview-design .cv-panel-grid td.cv-panel-offline:where(:not([data-cv-states] *)) :is(.hc-cell-input, .cv-panel-level-text) { color: var(--hubble-text-secondary); }
-#cyanview-design .cv-panel-grid td.cv-panel-failed:where(:not([data-cv-states] *)) { box-shadow: inset 0 -2px 0 var(--hubble-failure); }
 /* Panel settings as lanes (data-hubble-lanes on the sheet, module-spreadsheet-lanes-v1): Hubble draws each RCP's plane, the
    gap before it, the row tints, the selection and each lane's header, footer and the headings across. What is left is
    the page's: no frame around the sheet, no padding in a header, footer or heading cell, and the settings' names, which
@@ -56,19 +49,14 @@
 #cyanview-design .hc-controller [data-hubble-lanes] .cv-panel-grid tbody tr.hc-camera-section-row td.cv-lane-heading { height: var(--hubble-lane-header-height); }
 #cyanview-design [data-hubble-lanes] .cv-panel-grid td.cv-lane-heading > .cv-lane-slot { position: sticky; left: 0; display: inline-block; }
 #cyanview-design .hc-controller [data-hubble-lanes] .cv-panel-grid tbody tr:hover > td.cv-panel-label { background-color: var(--hubble-lane-hover); }
-#cyanview-design .cv-panel-grid td.cv-panel-level { position: relative; padding: 0 8px; }
+#cyanview-design .cv-panel-grid td.cv-panel-level { position: relative; }
 /* A section's heading is a row of the lanes: its name in the Setting lane, the RCPs' planes running on through it. */
 #cyanview-design .hc-controller [data-hubble-lanes] .cv-panel-grid tbody tr.cv-panel-section-row > td { height: var(--hubble-lane-header-height); }
 #cyanview-design .hc-controller [data-hubble-lanes] .cv-panel-grid td.cv-panel-section { padding: 0 var(--hubble-space-4); white-space: nowrap; }
 #cyanview-design [data-hubble-lanes] .cv-panel-grid td.cv-panel-section strong { color: var(--hubble-text-strong); font-size: 12px; font-weight: 600; }
 #cyanview-design [data-hubble-lanes] .cv-panel-grid td.cv-panel-section span { margin-left: var(--hubble-space-4); color: var(--hubble-text-field-name); font-size: 11px; }
-#cyanview-design .cv-panel-grid td.cv-panel-level > input[data-panel-input] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
-#cyanview-design .cv-panel-grid td.cv-panel-level > input[data-panel-input].hc-cell-editing { opacity: 1; pointer-events: auto; z-index: 2; background: var(--hubble-sheet); padding: 0 8px; }
 #cyanview-design .cv-panel-grid td.cv-panel-has-slider > .cv-panel-level-text { display: none; }
 #cyanview-design .cv-panel-grid .cv-panel-slider { display: block; --slider-thumb-size: 14px; --slider-hit-size: 26px; }
-#cyanview-design .cv-panel-grid td.cv-panel-offline:where(:not([data-cv-states] *)) .cv-panel-slider { opacity: .55; }
-/* A setting the panel hasn't reported (after a firmware install starts its settings afresh) can still be chosen. */
-#cyanview-design .cv-panel-grid td.cv-panel-unreported .hc-choice-cell { color: var(--hubble-text-secondary); font-style: italic; }
 /* The copy preview. */
 #cyanview-design .cv-copy-fields { display: grid; grid-template-columns: 56px 1fr; gap: 10px 12px; align-items: center; color: var(--hubble-text-secondary); }
 #cyanview-design .cv-copy-list { border-top: 1px solid var(--hubble-line-strong); }
