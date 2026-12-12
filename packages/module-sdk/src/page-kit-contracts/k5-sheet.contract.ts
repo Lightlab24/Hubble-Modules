@@ -59,16 +59,22 @@ export type SheetCellControlKind = 'segmented' | 'switch' | 'button'
 /**
  * A cell whose value is several of its `choices` at once, such as the cameras a controller
  * carries. Hubble draws the chosen choices' names, in the order of `choices`, in the cell's
- * `data-hubble-cell-control` slot (the dash of an empty cell when none is chosen), and picks them
- * in its own choice list, where each choice has a check circle:
+ * `data-hubble-cell-control` slot (the dash of an empty cell when none is chosen, "Mixed" when
+ * the cell is `mixed`, and a value that is not a set, such as refused pasted words, as itself),
+ * and picks them in its own choice list, where each choice has a check circle:
  *
  * - The list opens as a choice cell's does: Enter, F2, Alt+Down, Space, typing (which goes to the
- *   first choice whose name starts with what is typed), the cell's arrow, or `editCell`.
+ *   first choice whose name starts with what is typed, from the key that opened the list on), the
+ *   cell's arrow, or `editCell`.
  * - A press on a choice, or Space on the one the arrows are on, picks it or takes it off, and the
- *   list stays open for the next. Up, Down, Home and End move in the list.
+ *   list stays open for the next. A space typed while a name is being typed is part of the name.
+ *   Up, Down, Home and End move in the list.
  * - Each pick reaches `onEdit` at once, as its own `choice` batch with the cell's whole new set as
  *   its `value` (`sheetChoicesValue`): the page shows it and saves it, as for any edit, and Undo
- *   takes back one pick. A choice with `disabledReason` is not picked.
+ *   takes back one pick. A choice with `disabledReason` is not picked. The next pick is made from
+ *   what `getCell` returns, so `onEdit` must have the cell return the new set before it returns,
+ *   as the immediate interface asks of every edit: a page that shows a pick only after its save
+ *   answers loses the first of two quick picks.
  * - Enter or Escape closes the list, and so does Tab or a press elsewhere. Neither takes back a
  *   pick: each is already the page's.
  *
@@ -222,7 +228,8 @@ export interface SheetEditEnd {
   readonly was: string
   /**
    * The text in the editor as it closed, kept or not. For a choice list or a colour editor, the
-   * value chosen, or `was` when none was. For a multi-choice list, the cell's value as it closed.
+   * value chosen, or `was` when none was. For a multi-choice list, the cell's value as it closed
+   * (what `getCell` returned then), or `was` when its row or column has left the sheet.
    */
   readonly text: string
   /**
@@ -230,9 +237,10 @@ export interface SheetEditEnd {
    * another cell, and the text was kept; or a choice or colour was chosen. `cancel`: Escape, and
    * the text was dropped; or a choice list or colour editor closed with nothing chosen (Escape, a
    * press elsewhere, its cell scrolled out of view). `gone`: the cell's row or column left the
-   * sheet while it was open, and nothing was kept. A multi-choice list reports each pick as it is
-   * made, so it closes as `commit` when at least one pick reached `onEdit` while it was open, and
-   * as `cancel` when none did, however it closed.
+   * sheet while it was open, and what was in the editor was not kept. A multi-choice list reports
+   * each pick as it is made, so it closes as `commit` when at least one pick reached `onEdit`
+   * while it was open and `cancel` when none did, or `gone` if its row or column left the sheet;
+   * picks already reported stay with the page whichever way it closed.
    */
   readonly how: 'commit' | 'cancel' | 'gone'
   /**
