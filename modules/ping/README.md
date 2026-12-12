@@ -2,14 +2,16 @@
 
 Module ID `network-ping`, version 0.5.0. Pings network devices, keeps a timeline of each one, and
 alerts when a device stops answering or answers slowly. It is a workspace module: add it once, and
-its **Ping** page lists every device. It needs a Hubble with module windows
-(`module-page-windows-v1`, Hubble 2.4.0 beta 1 or later); 0.1.8 is the last version for Hubble
-before that.
+its **Ping** page lists every device. It needs a Hubble with module windows and the page kit
+(`module-page-windows-v1` and `module-page-kit-v1`, Hubble 2.4.0 beta 14 or later); 0.1.8 is the
+last version for a Hubble without module windows.
 
 ## The Ping page
 
-One row per device, on Hubble's shared spreadsheet controls (selection, fill, copy and paste, undo,
-checkboxes, menus, resize, row moves, zoom and the Columns list).
+One row per device, on one of Hubble's sheets (`module-page-kit-v1`): Hubble draws the cells, the
+column names, the row numbers, the lane, the selection and the editor, with its shared spreadsheet
+controls (selection, fill, copy and paste, undo, checkboxes, menus, Edit cell, resize, row moves,
+zoom and the Columns list). The strip in each row is Ping's own picture.
 
 | Column | |
 | --- | --- |
@@ -22,29 +24,35 @@ checkboxes, menus, resize, row moves, zoom and the Columns list).
 | Now, Average, Best, Worst, Jitter, Lost | Over the time chosen in Show last. Best and Jitter start hidden. |
 | Last 10 Min | A small history strip; its heading follows Show last. |
 
-From 0.5.0 the page is drawn to Hubble's design where Hubble can draw it, and as before where it
-cannot. Each part is checked when the page opens, and none is required:
+The page is built from Hubble's pieces (`module-page-kit-v1`, Hubble 2.4.0 beta 14 or later), and
+requires them and these features, with no look of its own for a Hubble without them:
 
 - **A lane** (`module-spreadsheet-lanes-v1`): the list is one plane called **Devices** on bare
   sheet, with no grid lines, the row numbers beside it and the column names in small grey type. A
   strip under it counts the sheet's devices and says what Ping sends ("5 devices · 56 bytes every
-  1 s", or Paused), with the ones that need a look in the warning colour ("1 offline · 1 slow").
-  The same words sit beside the lane's name with an amber dot, so they show in a long list too.
-  Every sheet and every pane is the same one lane. Its name and its strip stay in the window while
-  the list scrolls sideways. An empty sheet keeps the lane's header over its own words.
+  1 s", or Paused), with the devices that are slow in amber ("1 slow"). The same words sit beside
+  the lane's name with an amber dot, so they show in a long list too. Devices that do not answer
+  are counted at the end of both, in Ping's No answer purple ("1 offline"). Every sheet and every
+  pane is the same one lane. Its name and its strip stay in the window while the list scrolls
+  sideways. An empty sheet keeps the lane's header over its own words.
 - **Cell states** (`module-spreadsheet-cell-states-v1`): Status is a dot and a word (Online
-  green, Slow amber, Offline in the failure colour, Not checked and No IP address grey), the
-  measured columns are read-only with a thin grey outline when selected, and a value Ping refuses
-  keeps what was typed inside a failure-colour outline, with the reason when the pointer rests on
-  it. Ping sends nothing to a device, so no cell ever says Not sent. The header's dot is green, or
-  amber with the count of alerts beside it.
+  green, Slow amber, Not checked and No IP address grey; Offline in Ping's No answer purple), the
+  measured columns are read-only with a thin grey outline when selected, an empty measurement is
+  Hubble's dash, an alert cell left empty shows the setting it follows from Alerts for every device
+  in quieter italics, a device switched off is dimmed, and a value Ping refuses keeps what was typed
+  inside a failure-colour outline, with the reason when the pointer rests on it; Enter, Enter sends
+  it again. Ping sends nothing to a device, so no cell ever says Not sent. The header says what is
+  wrong ("3 of 5 online · 1 offline · 1 slow"): its dot and words are green while every device
+  answers, amber when the worst is a slow one, and purple while one does not answer.
+- **Text size**: the Text size tool sets the lists' size, 9 to 24 px (Hubble's 12 px for a new
+  list), and Hubble draws it in the frame of the press, in its 38 px rows at every size (Ping's own
+  rows were 36 px). A row made taller keeps its height; one saved under 38 px is drawn at 38.
 - **Buttons** (`module-buttons-v1`): Hubble's pills. **Add device** is an outlined action, **Clear
   history** is the quiet red of something that cannot be undone, and Colors, Back to now, Auto,
   Add pane, the pane's × and the graph's chevron are quiet.
 
 The colours of the history strip and of the timeline's bars are Ping's own and are unchanged,
-purple for no answer included. The page requires these features: it has no look of its own for a
-Hubble without them.
+purple for no answer included.
 
 **Add device** adds one row. The **Devices** box beside it sets how many rows there are: type a
 number to add blank rows at the end or take the last ones off. Blank rows go without asking; a row
@@ -119,8 +127,11 @@ tallest bar on show, at least 1 ms, so a fast device filled most of the graph.)
 **Colors** under the timeline colours bars by answer time: type the time green goes up to, then
 yellow, then orange; anything over the last time is red. Leave a time empty to skip that colour.
 Each time has to be above the one before it. No answer is always purple, as a full-height bar, so a
-lost ping never looks like a slow answer in red (until 0.3.1 both were red). The page's Offline
-status and the header dot while a device is offline are purple too. The legend lists the ranges,
+lost ping never looks like a slow answer in red (until 0.3.1 both were red). On the page, a device
+that does not answer is that purple too: its Offline status, the header while one does not answer,
+and the lanes' offline count (where the purple would read under 4.5:1 on what it sits on, the words
+take the text colour and the dot alone is purple). Ping's lane note in the Button Matrix and its
+keys keep their colours. The legend lists the ranges,
 and the colours apply to the timeline and the strips in the sheet; keys keep their Online, Slow and
 Offline colours. Until a time is typed, and after **Follow alert limit**,
 bars are green under the Answer over alert and amber over it. The colour times are one setting for
@@ -241,6 +252,13 @@ folds and comes back) and that the page never scrolls out of its window.
 
 `tools/flash-check.mjs` watches the timeline frame by frame across each Show last switch, against a
 running preview, and reports any earlier picture that comes back.
+
+`tools/kit-check.mjs` checks the list as Hubble's sheet with real input, against a preview of the
+four devices it names: the text size drawn in the frame of the press in 38 px rows at 9 to 24 px,
+Edit cell, a refused value sent again by Enter, Enter, no answer in purple with its contrast
+measured on screen, amber for slow, no grid lines, picked rows, the focus ring, nothing easing
+between a press and what it sets, and every animation stopping under reduced motion. A check of a
+piece Hubble draws and Ping only mounts (Show last) is reported as Hubble's, not counted.
 
 `test/windows.test.ts` runs two and three copies of the page's own code against one worker.
 `tools/qa-windows.mjs` drives two copies of the built page, each in a browser page of its own as in

@@ -6,6 +6,7 @@ import {
   mountSpreadsheetResize,
   mountSpreadsheetViewport,
   spreadsheetLaneCell,
+  SHEET_ATTRIBUTES,
   SPREADSHEET_LANE_ATTRIBUTES,
   type SpreadsheetAddress,
   type SpreadsheetCell,
@@ -50,15 +51,121 @@ export interface GridOptions {
   onError(message: string): void;
 }
 
+/** The row numbers' column: Ping's placement, which the device's name, the lane's name and its strip stay beside. */
 const GUTTER = 34;
-const ROW_HEIGHT = 36;
 const key = (address: SpreadsheetAddress) => `${address.rowId}/${address.columnId}`;
 const STATE_LABELS = { "not-checked": "Not checked", online: "Online", slow: "Slow", offline: "Offline" } as const;
-/** The same states as Hubble's cell status draws them: a dot in the tone's colour before the word. */
-const STATUS_TONES = { "not-checked": "off", online: "healthy", slow: "attention", offline: "failure" } as const;
+/**
+ * The states Hubble's cell status draws: a dot in the tone's colour before the word. Offline is not
+ * one of them: it is Ping's own purple (owner decision 15), which the page draws in the cell.
+ */
+const STATUS_TONES = { "not-checked": "off", online: "healthy", slow: "attention" } as const;
+/** Where an alert cell left empty takes its value from: the Alerts toolbar. */
+const INHERITED_FROM = "Alerts for every device";
 const LANE = SPREADSHEET_LANE_ATTRIBUTES;
+const SHEET = SHEET_ATTRIBUTES;
 const LANE_ID = "devices";
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+/**
+ * Why a cell's words are Ping's own, in a span of their own inside the cell Hubble draws. Each is a
+ * declared exception to Hubble's look; the cell round them stays Hubble's.
+ */
+type Own = "off" | "inherited" | "offline";
+function ownWords(kind: Own): HTMLSpanElement {
+  const words = document.createElement("span");
+  words.dataset.own = kind;
+  // Each reason is written out, so the module validator lists it.
+  if (kind === "offline")
+    words.setAttribute("data-hubble-own", "An offline device is Ping's own purple, its dot and its word (owner decision 15): no Hubble tone is that purple");
+  else if (kind === "off")
+    words.setAttribute("data-hubble-own", "A device switched off is dimmed and can still be typed in: the kit's sheet has no state for a row that is off but editable");
+  else words.setAttribute("data-hubble-own", "In italics as well as Hubble's quieter inherited text, so a value that follows Alerts for every device does not rest on colour alone");
+  return words;
+}
+/**
+ * Writes a cell's words: Hubble's dash for an empty one (data-hubble-cell-empty), the text, or the
+ * text in Ping's own spans (an off row's outside an inherited value's). Only what differs is
+ * written, so a ping every second never replaces the text a person is selecting.
+ */
+function writeWords(cell: HTMLElement, text: string, kinds: readonly Own[] = []) {
+  const shape = text ? kinds.join(" ") || "text" : "empty";
+  if (cell.dataset.words === shape) {
+    if (!text) return;
+    // The words are in the innermost of Ping's own spans, or the cell itself.
+    let inner: HTMLElement = cell;
+    while (inner.firstElementChild instanceof HTMLElement && inner.firstElementChild.dataset.own) inner = inner.firstElementChild;
+    if (inner.textContent !== text) inner.textContent = text;
+    return;
+  }
+  cell.dataset.words = shape;
+  if (!text) {
+    const empty = document.createElement("span");
+    empty.setAttribute(SHEET.cellEmpty, "");
+    cell.replaceChildren(empty);
+    return;
+  }
+  let holder: HTMLElement = cell;
+  const outer: HTMLElement[] = [];
+  for (const kind of kinds) {
+    const words = ownWords(kind);
+    if (holder === cell) outer.push(words);
+    else holder.append(words);
+    holder = words;
+  }
+  holder.textContent = text;
+  if (outer.length) cell.replaceChildren(...outer);
+}
+/**
+ * "N offline" at the end of the lane's name or of its strip: Ping's own words in its No answer
+ * purple. Hubble's lane says only what is slow, in amber; it has no tone that is Ping's purple.
+ */
+function offlineNote(where: "head" | "foot"): HTMLSpanElement {
+  const note = document.createElement("span");
+  note.className = "lane-offline";
+  note.dataset.own = `offline-${where}`;
+  note.setAttribute(
+    "data-hubble-own",
+    "Devices that do not answer, counted in Ping's own No answer purple beside the lane Hubble draws (owner decision 15): a lane's status and strip have no tone that is that purple",
+  );
+  note.hidden = true;
+  return note;
+}
+/** The lane's name or strip in Hubble's slot, then Ping's offline count, on one line that stays in the window. */
+function laneLine(slot: HTMLElement, note: HTMLElement): HTMLDivElement {
+  const line = document.createElement("div");
+  line.className = "lane-line";
+  line.append(slot, note);
+  return line;
+}
+/**
+ * A row's number: plain, or, while the row is picked by its number, in a span of Ping's own on
+ * the selected tint (frontend.css). Only what differs is written.
+ */
+function writeNumber(cell: HTMLElement, number: string, picked: boolean) {
+  const inner = cell.firstElementChild as HTMLElement | null;
+  if (!picked) {
+    if (inner || cell.textContent !== number) cell.textContent = number;
+    return;
+  }
+  if (inner?.dataset.own === "picked") {
+    if (inner.textContent !== number) inner.textContent = number;
+    return;
+  }
+  const own = document.createElement("span");
+  own.dataset.own = "picked";
+  own.setAttribute("data-hubble-own", "The number of a row picked by its number, on the selected tint: the kit's row numbers have no state for a picked row");
+  own.textContent = number;
+  cell.replaceChildren(own);
+}
+/** Marks a cell that stays put as the list scrolls sideways, `left` px from the left. The last frozen column is the `edge`. */
+function freeze(cell: HTMLElement, left: number, edge = false) {
+  const words = edge ? "edge" : "";
+  if (cell.getAttribute(SHEET.frozen) !== words) cell.setAttribute(SHEET.frozen, words);
+  if (cell.style.getPropertyValue("--hubble-frozen-left") !== `${left}px`) cell.style.setProperty("--hubble-frozen-left", `${left}px`);
+}
+/** Marks a cell that stays put as the list scrolls down; where is the page's stylesheet's (frontend.css). */
+const pin = (cell: HTMLElement) => cell.setAttribute(SHEET.pinned, "");
 
 /** The columns on show, in the saved order. Device is always first and always shown. */
 export function visibleColumns(view: View): Column[] {
@@ -68,10 +175,13 @@ export function visibleColumns(view: View): Column[] {
 }
 
 /**
- * The device list, drawn by the page and edited through Hubble's shared
- * spreadsheet controls: selection, fill, clipboard, choice editor, checkboxes,
- * menus, resize, row moves and zoom are the same as in the Button Matrix.
- * Ping results are written into their own cells without touching the others.
+ * The device list: one of Hubble's sheets (data-hubble-sheet), as one lane. The page keeps the
+ * elements, their marks, the column widths, the text size and what each cell says; Hubble draws
+ * the cells, the headings, the row numbers, the lane, the text at that size in its rows, the
+ * selection and the editor, and edits through its shared spreadsheet controls: selection, fill,
+ * clipboard, editor, checkboxes, menus, resize, row moves and zoom are the same as in the Button
+ * Matrix. Ping results are written into their own cells without touching the others. The strip
+ * in each row is Ping's own canvas.
  */
 export async function createDeviceGrid(options: GridOptions) {
   const { table, viewport, store } = options;
@@ -81,6 +191,8 @@ export async function createDeviceGrid(options: GridOptions) {
   /** As a lane, the list's name sits in a row of its own over the column names. */
   const laneRow = head.insertRow();
   const headerRow = head.insertRow();
+  // The column names stay under the lane's name as the list scrolls down (frontend.css says where).
+  headerRow.className = "names";
   const body = table.createTBody();
   /** As a lane, a strip under the list counts its devices and says which need a look. */
   const foot = table.createTFoot();
@@ -89,14 +201,21 @@ export async function createDeviceGrid(options: GridOptions) {
   const laneFoot = document.createElement("td");
   const laneFootSlot = document.createElement("div");
   const footCorner = document.createElement("td");
+  /** The devices that do not answer, in Ping's own purple at the end of the lane's name and of its strip. */
+  const headOffline = offlineNote("head");
+  const footOffline = offlineNote("foot");
   laneHead.scope = "colgroup";
   laneHead.className = "lane-head";
+  // The lane's name stays at the top as the list scrolls down.
+  pin(laneHead);
   laneHeadSlot.className = "lane-slot";
-  laneHead.append(laneHeadSlot);
+  laneHead.append(laneLine(laneHeadSlot, headOffline));
   laneFoot.className = "lane-foot";
   laneFootSlot.className = "lane-slot";
-  laneFoot.append(laneFootSlot);
-  footCorner.className = "row-number";
+  laneFoot.append(laneLine(laneFootSlot, footOffline));
+  // Bare sheet under the row numbers, beside the lane's strip; it stays at the left like them.
+  footCorner.className = "foot-corner";
+  freeze(footCorner, 0);
   foot.insertRow().append(footCorner, laneFoot);
   table.setAttribute(LANE.grid, "");
   let lane: SpreadsheetColumnGroupControls | undefined;
@@ -112,12 +231,12 @@ export async function createDeviceGrid(options: GridOptions) {
   let shownKey = "";
   /** The devices drawn, in order. The shared controls are told only of these, so they always match the cells on screen. */
   let drawn: string[] = [];
-  /** A save arrived while a cell was being typed in, so the rows and columns wait until it is finished. */
-  let deferred: ReturnType<typeof setTimeout> | undefined;
+  /** A save arrived while one of Hubble's editors was open on a cell, so the rows and columns wait until it closes. */
+  let deferred = false;
   let active: SpreadsheetAddress | undefined;
   /**
    * What the cell held as typing began in Hubble's editor, so a value another window saved
-   * meanwhile is noticed (cellEdits' `expected`). Taken from the key or double press that opens it.
+   * meanwhile is noticed (cellEdits' `expected`). Hubble says when its editor opens (onEditStart).
    */
   let typingFrom: { key: string; expected: string } | undefined;
   let disposed = false;
@@ -135,18 +254,20 @@ export async function createDeviceGrid(options: GridOptions) {
   /** The devices on screen that are still on the list. */
   const drawnRows = () => drawn.map(rowOf).filter((row): row is DeviceRow => !!row && rows.has(row.id));
   const headingOf = (column: Column) => (column.id === "strip" ? spanOf(options.span()).heading : column.label);
-  const pinged = (row: DeviceRow) => valueOf(row, "enabled") === "TRUE" && store.document.settings.pinging;
+  const isOff = (row: DeviceRow) => valueOf(row, "enabled") !== "TRUE";
+  const pinged = (row: DeviceRow) => !isOff(row) && store.document.settings.pinging;
   /** What Ping knows of a device: Not checked while it is off, has no address, or pinging is paused. */
   const stateOf = (row: DeviceRow) => (pinged(row) && valueOf(row, "host") ? (options.live()[row.id]?.state ?? "not-checked") : "not-checked");
 
+  /** A measured cell's words; empty where there is nothing to show, which Hubble draws as its dash. */
   function liveText(row: DeviceRow, columnId: string): string {
     const summary = options.live()[row.id];
     const state = stateOf(row);
-    if (columnId === "status") return !valueOf(row, "host") && valueOf(row, "enabled") === "TRUE" ? "No IP address" : STATE_LABELS[state];
-    if (!summary || state === "not-checked") return "—";
+    if (columnId === "status") return !valueOf(row, "host") && !isOff(row) ? "No IP address" : STATE_LABELS[state];
+    if (!summary || state === "not-checked") return "";
     const value = { now: summary.now, average: summary.average, best: summary.best, worst: summary.worst, jitter: summary.jitter }[columnId];
-    if (columnId === "lostPct") return summary.lostPct === null ? "—" : `${summary.lostPct.toFixed(1)}%`;
-    return value === null || value === undefined ? "—" : formatMs(value);
+    if (columnId === "lostPct") return summary.lostPct === null ? "" : `${summary.lostPct.toFixed(1)}%`;
+    return value === null || value === undefined ? "" : formatMs(value);
   }
 
   function cellValue(address: SpreadsheetAddress): SpreadsheetCell | null {
@@ -155,27 +276,40 @@ export async function createDeviceGrid(options: GridOptions) {
     if (!row || !column) return null;
     if (column.live) return { value: column.id === "strip" ? "" : liveText(row, column.id), readOnly: true };
     if (column.id === "enabled") return { value: valueOf(row, "enabled"), kind: "boolean" };
-    // A value Ping refused stays as typed, so Hubble's editor opens on it to be mended.
+    // A value Ping refused stays as typed, so Hubble's editor opens on it to be mended, or sent again.
     return { value: store.invalid.get(key(address))?.edit.value ?? valueOf(row, column.id) };
   }
   /**
-   * The cell with its state, for Hubble to draw: Status as a dot and a word, and a value Ping refused
-   * with the reason. Ping sends nothing to a device, so no cell is ever waiting to be sent.
+   * The cell with its state, for Hubble to draw: Status as a dot and a word (but Offline, which is
+   * Ping's own purple), a value Ping refused with the reason, and an alert cell left empty as
+   * inherited from the Alerts toolbar. Ping sends nothing to a device, so no cell is ever waiting.
    */
   function stated(address: SpreadsheetAddress): SpreadsheetCell | null {
     const cell = cellValue(address);
     const row = rowOf(address.rowId);
     if (!cell || !row) return cell;
-    if (address.columnId === "status") return { ...cell, status: { tone: STATUS_TONES[stateOf(row)], text: cell.value } };
+    if (address.columnId === "status") {
+      const state = stateOf(row);
+      return state === "offline" ? cell : { ...cell, status: { tone: STATUS_TONES[state], text: cell.value } };
+    }
     const invalid = store.invalid.get(key(address));
-    return invalid ? { ...cell, invalid: invalid.message } : cell;
+    if (invalid) return { ...cell, invalid: invalid.message };
+    if ((address.columnId === "over" || address.columnId === "lost") && ruleText(address.columnId, cell.value, store.document.settings).inherited)
+      return { ...cell, inherited: { from: INHERITED_FROM } };
+    return cell;
   }
   /** The one lane: every column on show. It has nothing to tuck away, so Hubble gives it no collapse box. */
-  function laneGroup(): SpreadsheetColumnGroup {
-    const settings = store.document.settings;
+  /** The devices drawn, and how many of them are slow and do not answer. */
+  function laneCounts() {
     const states = drawnRows().map(stateOf);
     const count = (state: string) => states.filter((item) => item === state).length;
-    const warning = [count("offline") ? `${count("offline")} offline` : "", count("slow") ? `${count("slow")} slow` : ""].filter(Boolean).join(" · ");
+    return { devices: states.length, slow: count("slow"), offline: count("offline") };
+  }
+  function laneGroup(counts = laneCounts()): SpreadsheetColumnGroup {
+    const settings = store.document.settings;
+    const { slow } = counts;
+    // Amber is slow, and only slow: a device that does not answer is Ping's purple (offlineNote).
+    const warning = slow ? `${slow} slow` : "";
     const sending = settings.pinging ? `${settings.sizeBytes} bytes every ${formatInterval(settings.intervalMs)}` : "Paused";
     return {
       id: LANE_ID,
@@ -186,16 +320,22 @@ export async function createDeviceGrid(options: GridOptions) {
       separate: true,
       // What needs a look is said beside the lane's name too: the strip is off screen in a long list.
       ...(warning ? { status: { tone: "attention" as const, text: warning } } : {}),
-      footer: { text: `${plural(states.length, "device")} · ${sending}`, ...(warning ? { warning } : {}) },
+      footer: { text: `${plural(counts.devices, "device")} · ${sending}`, ...(warning ? { warning } : {}) },
     };
   }
-  /** Draws the lane's strip again when what it says has changed. */
+  /** Draws the lane's name and strip again when what they say has changed, and the offline count beside them. */
   function refreshLane() {
     if (!lane) return;
-    const footer = laneGroup().footer!;
-    const said = `${footer.text}|${footer.warning ?? ""}`;
+    const counts = laneCounts();
+    const footer = laneGroup(counts).footer!;
+    const { offline } = counts;
+    const said = `${footer.text}|${footer.warning ?? ""}|${offline}`;
     if (said === footerShown) return;
     footerShown = said;
+    for (const note of [headOffline, footOffline]) {
+      note.hidden = offline === 0;
+      note.textContent = offline ? `${offline} offline` : "";
+    }
     lane.refresh();
   }
   /** Where a cell is in the lane, for Hubble to draw the plane and round its corners. */
@@ -216,8 +356,10 @@ export async function createDeviceGrid(options: GridOptions) {
   }
 
   const corner = document.createElement("th");
-  corner.className = "row-number corner";
+  corner.setAttribute(SHEET.corner, "");
   corner.setAttribute("aria-label", "Device rows");
+  pin(corner);
+  freeze(corner, 0);
   const gutterTrack = document.createElement("col");
   gutterTrack.style.width = `${GUTTER}px`;
 
@@ -242,7 +384,11 @@ export async function createDeviceGrid(options: GridOptions) {
       const th = document.createElement("th");
       th.scope = "col";
       th.dataset.columnId = column.id;
-      th.className = [column.id === "name" ? "frozen" : "", column.numeric ? "num" : ""].join(" ").trim();
+      // In a lane a heading has no place words: the lane's name above it has the corners.
+      th.setAttribute(SHEET.columnHeading, "");
+      th.dataset.hubbleColumn = column.id;
+      pin(th);
+      if (column.id === "name") freeze(th, GUTTER, true);
       mark(th, index);
       headers.set(column.id, th);
       headerRow.append(th);
@@ -263,7 +409,8 @@ export async function createDeviceGrid(options: GridOptions) {
     tr.dataset.rowId = row.id;
     const number = document.createElement("th");
     number.scope = "row";
-    number.className = "row-number";
+    number.setAttribute(SHEET.rowNumber, "");
+    freeze(number, 0);
     number.dataset.rowId = row.id;
     tr.append(number);
     for (const [index, column] of shown.entries()) {
@@ -274,8 +421,11 @@ export async function createDeviceGrid(options: GridOptions) {
       cell.dataset.columnId = column.id;
       cell.dataset.hubbleRow = row.id;
       cell.dataset.hubbleColumn = column.id;
-      cell.className = [column.id === "name" ? "frozen" : "", column.numeric ? "num" : "", column.id === "strip" ? "strip" : ""].join(" ").trim();
-      if (column.id === "strip") cell.append(document.createElement("canvas"));
+      if (column.id === "name") freeze(cell, GUTTER, true);
+      if (column.id === "strip") {
+        cell.className = "strip";
+        cell.append(document.createElement("canvas"));
+      }
       cells.set(`${row.id}/${column.id}`, cell);
     }
     rows.set(row.id, tr);
@@ -291,16 +441,29 @@ export async function createDeviceGrid(options: GridOptions) {
     getRows: () => drawn,
     getColumns: () => shown.map((column) => ({ id: column.id, label: headingOf(column), fill: column.fill })),
     cellStates: true,
-    // Hubble's own editor on Device, IP Address and the two alert cells: typing, Enter, F2 or a
-    // double press opens it on the cell; Enter, Tab, Escape and a press elsewhere close it.
+    // Hubble's own editor on Device, IP Address and the two alert cells: typing, Enter, F2, a
+    // double press or Edit cell opens it on the cell; Enter, Tab, Escape and a press elsewhere close it.
     cellEditor: true,
+    // The text size is this list's own saved setting; Hubble draws it, in its rows (see render).
+    ...(view().textSize !== undefined ? { textSize: view().textSize } : {}),
     getCell: stated,
+    onEditStart({ address }) {
+      const row = rowOf(address.rowId);
+      if (row) typingFrom = { key: key(address), expected: valueOf(row, address.columnId) };
+    },
     onEdit: (batch) => {
-      const from = typingFrom;
-      typingFrom = undefined;
       const one = batch.edits.length === 1 ? batch.edits[0]! : undefined;
       // Typed text is checked against what the cell held as typing began; anything else against now.
-      submit(batch.edits, batch.source === "text" && one && from?.key === key(one) ? from.expected : undefined);
+      // A batch from the editor comes before onEditEnd, so typingFrom is still the start of it.
+      submit(batch.edits, batch.source === "text" && one && typingFrom?.key === key(one) ? typingFrom.expected : undefined);
+    },
+    onEditEnd() {
+      typingFrom = undefined;
+      // Draw what waited for the editor to close, once Hubble has finished closing it.
+      if (deferred)
+        queueMicrotask(() => {
+          if (deferred && !controls.editing()) render();
+        });
     },
     onSelection(address) {
       active = address;
@@ -320,7 +483,7 @@ export async function createDeviceGrid(options: GridOptions) {
     lane = await mountSpreadsheetColumnGroup({
       root: laneHeadSlot,
       footer: laneFootSlot,
-      getGroup: laneGroup,
+      getGroup: () => laneGroup(),
       onChange() {
         // Nothing in this lane collapses, and it has no switch.
       },
@@ -365,7 +528,8 @@ export async function createDeviceGrid(options: GridOptions) {
       y: event.clientY,
       label: targets.length > 1 ? `${targets.length} devices` : valueOf(rowOf(rowId)!, "name") || "Device",
       items: [
-        ...(column && !column.live && column.id !== "enabled" ? [{ id: "edit", label: "Edit cell", run: () => editCell({ rowId, columnId: column.id }) }] : []),
+        // Opens Hubble's editor on the cell, as F2 does, with the keyboard in it.
+        ...(column && !column.live && column.id !== "enabled" ? [{ id: "edit", label: "Edit cell", run: () => void controls.editCell({ rowId, columnId: column.id }) }] : []),
         ...(columnId && store.invalid.has(`${rowId}/${columnId}`)
           ? [{ id: "discard", label: "Discard invalid draft", run: () => store.discard(rowId, columnId) }]
           : []),
@@ -386,6 +550,8 @@ export async function createDeviceGrid(options: GridOptions) {
     });
   });
 
+  /** A row's height: the one the operator gave it, or Hubble's row; never under Hubble's row. */
+  const rowHeight = (row: DeviceRow) => Math.max(controls.metrics().rowHeight, view().rowHeights[row.id] ?? 0);
   const resize = await mountSpreadsheetResize({
     root: table,
     viewport,
@@ -406,8 +572,8 @@ export async function createDeviceGrid(options: GridOptions) {
         label: valueOf(row, "name"),
         axis: "row" as const,
         header: rows.get(row.id)!.cells[0] as HTMLElement,
-        size: view().rowHeights[row.id] ?? ROW_HEIGHT,
-        min: 28,
+        size: rowHeight(row),
+        min: controls.metrics().rowHeight,
         max: 200,
       })),
     ],
@@ -477,10 +643,22 @@ export async function createDeviceGrid(options: GridOptions) {
     markPicked();
     options.onSelect(id);
   }
+  /**
+   * Tints the rows picked by their numbers, as declared exceptions on each row and its number
+   * (frontend.css draws them): the kit's sheet has no state for rows picked apart.
+   */
   function markPicked() {
     for (const [id, tr] of rows) {
-      if (pickedRows.includes(id)) tr.dataset.picked = "true";
-      else delete tr.dataset.picked;
+      const picked = pickedRows.includes(id);
+      writeNumber(tr.cells[0]!, tr.cells[0]!.textContent ?? "", picked);
+      if (picked) {
+        if (tr.dataset.picked === "true") continue;
+        tr.dataset.picked = "true";
+        tr.setAttribute("data-hubble-own", "Rows picked by their numbers (Shift for a range, Command to add or drop one) take the selected row's tint: the sheet controls select one range of cells, not rows picked apart");
+      } else if (tr.dataset.picked) {
+        delete tr.dataset.picked;
+        tr.removeAttribute("data-hubble-own");
+      }
     }
   }
   // Command-click on a row number adds or drops that row. Pressing on a cell goes back to cell selection.
@@ -499,47 +677,6 @@ export async function createDeviceGrid(options: GridOptions) {
   window.addEventListener("pointerdown", pressed, true);
   disposables.push({ dispose: () => window.removeEventListener("pointerdown", pressed, true) });
 
-  /** Notes what a cell held as the key or press that opens Hubble's editor on it arrives. */
-  function noteTyping(address: SpreadsheetAddress | undefined) {
-    const row = address && rowOf(address.rowId);
-    const column = address && columnOf(address.columnId);
-    if (!address || !row || !column || column.live || column.id === "enabled") return;
-    typingFrom = { key: key(address), expected: valueOf(row, address.columnId) };
-  }
-  const activeAddress = (): SpreadsheetAddress | undefined => {
-    const cell = table.querySelector<HTMLElement>('[data-hubble-spreadsheet-active="true"]');
-    return cell?.dataset.rowId && cell.dataset.columnId ? { rowId: cell.dataset.rowId, columnId: cell.dataset.columnId } : undefined;
-  };
-  table.addEventListener(
-    "keydown",
-    (event) => {
-      if (event.target !== table || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (event.key === "F2" || event.key === "Enter" || event.key.length === 1) noteTyping(activeAddress());
-    },
-    { capture: true },
-  );
-  // The second press of a double press opens the editor, which then lies over the cell, so the cell
-  // is read from each press itself rather than from the double-click that follows it. (Hubble's
-  // grid takes the press, so no mousedown follows it.)
-  table.addEventListener(
-    "pointerdown",
-    (event) => {
-      if (event.button !== 0) return;
-      const cell = (event.target as Element).closest<HTMLElement>("td");
-      if (cell?.dataset.rowId && cell.dataset.columnId) noteTyping({ rowId: cell.dataset.rowId, columnId: cell.dataset.columnId });
-    },
-    { capture: true },
-  );
-  /**
-   * Edit cell, from the row's menu: the cell becomes the active one and Hubble's editor opens on it,
-   * as F2 opens it from the keyboard. (The SDK has no call that opens the editor; see the report.)
-   */
-  function editCell(address: SpreadsheetAddress) {
-    controls.select(address);
-    noteTyping(address);
-    table.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", code: "F2", bubbles: true, cancelable: true }));
-  }
-
   /** Writes ping results into their cells. It never touches an editable cell, so typing is never interrupted. */
   function renderLive(drawing = false) {
     if (disposed) return;
@@ -549,7 +686,8 @@ export async function createDeviceGrid(options: GridOptions) {
       const on = pinged(row) && valueOf(row, "host") !== "";
       const summary = live[row.id];
       const limit = rulesOf(row, store.document.settings).overMs;
-      states += `${row.id}:${stateOf(row)},`;
+      const state = stateOf(row);
+      states += `${row.id}:${state},`;
       for (const column of shown) {
         if (!column.live) continue;
         const cell = cells.get(`${row.id}/${column.id}`);
@@ -558,8 +696,7 @@ export async function createDeviceGrid(options: GridOptions) {
           drawStrip(cell.firstElementChild as HTMLCanvasElement, on ? summary?.strip : undefined, limit, store.document.view.bands);
           continue;
         }
-        const text = liveText(row, column.id);
-        if (cell.textContent !== text) cell.textContent = text;
+        writeWords(cell, liveText(row, column.id), column.id === "status" && state === "offline" ? ["offline"] : isOff(row) ? ["off"] : []);
       }
     }
     refreshLane();
@@ -570,50 +707,41 @@ export async function createDeviceGrid(options: GridOptions) {
     }
   }
 
-  /** One editable cell's value, as saved or as a typed draft in red. Never the cell being typed in. */
+  /** One editable cell's value, as saved or as a typed draft Ping refused. Never the editor over it, which is Hubble's. */
   function paint(row: DeviceRow, column: Column, cell: HTMLTableCellElement) {
     if (column.live) return;
     const address = { rowId: row.id, columnId: column.id };
     const value = cellValue(address)!;
     const invalid = store.invalid.get(key(address));
-    if (invalid) cell.setAttribute("aria-invalid", "true");
-    else cell.removeAttribute("aria-invalid");
-    // An alert cell left empty follows the global setting, and shows it dimmed.
+    // An alert cell left empty follows the global setting, and shows it as inherited.
     const rule = !invalid && (column.id === "over" || column.id === "lost") ? ruleText(column.id, value.value, store.document.settings) : undefined;
     // A value that follows Alerts for every device says so, since its quieter look is not read out.
-    cell.setAttribute("aria-label", `${column.label}${invalid ? `: ${invalid.message}` : rule?.inherited ? ", from Alerts for every device" : ""}`);
+    cell.setAttribute("aria-label", `${column.label}${invalid ? `: ${invalid.message}` : rule?.inherited ? `, from ${INHERITED_FROM}` : ""}`);
     if (value.kind === "boolean" && !invalid) {
-      delete cell.dataset.empty;
       if (!cell.firstElementChild?.hasAttribute("data-hubble-boolean")) {
         const slot = document.createElement("span");
         slot.setAttribute("data-hubble-boolean", "");
         cell.replaceChildren(slot);
       }
+      delete cell.dataset.words;
       return;
     }
-    const shownText = invalid?.edit.value ?? rule?.text ?? value.value;
-    if (rule?.inherited) cell.dataset.inherited = "true";
-    else delete cell.dataset.inherited;
-    if (cell.textContent !== shownText || cell.firstElementChild) cell.textContent = shownText;
-    if (!shownText) cell.dataset.empty = "true";
-    else delete cell.dataset.empty;
+    const kinds: Own[] = [];
+    if (isOff(row)) kinds.push("off");
+    if (rule?.inherited) kinds.push("inherited");
+    writeWords(cell, invalid?.edit.value ?? rule?.text ?? value.value, kinds);
   }
 
-  /**
-   * Whether a cell is being typed in: Hubble's editor on a cell, or its choice list. Rows and
-   * columns stay as they are until it is finished, so that cell never moves or clears. Hubble's
-   * editor is a text box of its own, outside the page's elements, that has the focus.
-   */
-  const typing = () => {
-    const focused = document.activeElement as Element | null;
-    if (focused?.closest?.("[data-hubble-cell-editor]")) return true;
-    return focused instanceof HTMLInputElement && !focused.hidden && !focused.closest("#app") && !focused.closest(".colors-panel");
-  };
+  /** Whether one of Hubble's editors is open on a cell. Rows and columns stay as they are until it closes, so that cell never moves. */
+  const typing = () => !!controls.editing();
+  /** The list's text size, as Hubble draws it: the saved size, or Hubble's own. An open editor follows it. */
+  const drawTextSize = () => controls.setTextSize(view().textSize ?? controls.metrics().baseTextSize);
   /** While a cell is being typed in, other windows' saves change only the text of the other cells. */
   function renderValues() {
+    drawTextSize();
     for (const row of drawnRows()) {
       const tr = rows.get(row.id)!;
-      tr.dataset.off = String(valueOf(row, "enabled") !== "TRUE");
+      tr.dataset.off = String(isOff(row));
       tr.cells[0]!.setAttribute("aria-label", valueOf(row, "name"));
       for (const column of shown) {
         const cell = cells.get(`${row.id}/${column.id}`);
@@ -628,20 +756,12 @@ export async function createDeviceGrid(options: GridOptions) {
     if (disposed) return;
     if (typing()) {
       renderValues();
-      // Draw the rest once the typing is finished, however it ends.
-      deferred ??= setTimeout(function check() {
-        deferred = undefined;
-        if (disposed) return;
-        if (typing()) deferred = setTimeout(check, 200);
-        else render();
-      }, 200);
+      // The rest is drawn when the editor closes, however it ends (onEditEnd).
+      deferred = true;
       return;
     }
-    if (deferred) {
-      clearTimeout(deferred);
-      deferred = undefined;
-    }
-    table.style.setProperty("--grid-text-size", `${view().textSize ?? 13}px`);
+    deferred = false;
+    drawTextSize();
     if (visibleColumns(view()).map((column) => column.id).join(",") !== shownKey) buildColumns();
     const ids = new Set(options.rows().map((row) => row.id));
     for (const [id, tr] of rows)
@@ -660,19 +780,20 @@ export async function createDeviceGrid(options: GridOptions) {
       if (header.textContent !== heading) header.textContent = heading;
     }
     table.style.width = `${width}px`;
-    headers.get("name")!.style.left = `${GUTTER}px`;
-    corner.style.left = "0px";
     for (const [index, row] of options.rows().entries()) {
       ensureRow(row);
       const tr = rows.get(row.id)!;
       if (body.children[index] !== tr) body.insertBefore(tr, body.children[index] ?? null);
-      tr.style.height = `${view().rowHeights[row.id] ?? ROW_HEIGHT}px`;
-      tr.dataset.off = String(valueOf(row, "enabled") !== "TRUE");
-      tr.cells[0]!.textContent = String(index + 1);
+      // A row the operator made taller keeps its height; any other is Hubble's row, which a
+      // height saved under it (Ping's rows were 36px) no longer shortens.
+      const height = rowHeight(row);
+      if (height === controls.metrics().rowHeight) tr.style.removeProperty("height");
+      else tr.style.height = `${height}px`;
+      tr.dataset.off = String(isOff(row));
+      writeNumber(tr.cells[0]!, String(index + 1), pickedRows.includes(row.id));
       tr.cells[0]!.setAttribute("aria-label", valueOf(row, "name"));
       for (const column of shown) {
         const cell = cells.get(`${row.id}/${column.id}`)!;
-        if (column.id === "name") cell.style.left = `${GUTTER}px`;
         cell.setAttribute("aria-readonly", String(!!column.live));
         paint(row, column, cell);
       }
@@ -699,9 +820,10 @@ export async function createDeviceGrid(options: GridOptions) {
     selected: () => active,
     /** The devices selected: whole rows picked by number, or rows with a selected cell. */
     selectedRows: selectedRowIds,
+    /** The list's sizes at the text size it is drawn at (Hubble's). */
+    metrics: () => controls.metrics(),
     dispose() {
       disposed = true;
-      clearTimeout(deferred);
       unsubscribe();
       for (const control of disposables.reverse()) control.dispose();
     },

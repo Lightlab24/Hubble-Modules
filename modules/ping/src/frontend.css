@@ -1,7 +1,13 @@
 /* Hubble draws every general piece of this page (module-page-kit-v1): header, toolbars, footer,
-   status, buttons, fields, the popover, toasts, the lane and the cells' states. This sheet says
-   where they go. What it draws itself is Ping's own: the device list's sheet frame (see below),
-   the timeline and its colours, read from Hubble's names. */
+   status, buttons, fields, the popover, toasts, and the device list, which is one of Hubble's
+   sheets. This sheet says where they go. What it draws itself is Ping's own: the timeline and its
+   colours, read from Hubble's names, and the exceptions declared where they are (data-hubble-own):
+   offline in Ping's purple, a switched-off device's words, an inherited alert's italics, and rows
+   picked by their numbers. */
+/* --ping-lost: No answer, the timeline's purple. The page writes the Colors editor's (colors.lost)
+   over it (frontend.ts), and a device that does not answer is drawn in it: its Status cell, the
+   header status and the lanes' offline count (owner decision 15). #a97cf0 is 6.24:1 on the lane,
+   4.87:1 on a selected row and 6.59:1 on the sheet. */
 :root{--ping-ok:#63bc9c;--ping-warn:#dfbc72;--ping-bad:#e5766a;--ping-lost:#a97cf0}
 /* clip, not hidden: nothing, not even a focused cell, can scroll the page out of its window. */
 html,body{height:100%;margin:0;overflow:clip;color-scheme:dark}
@@ -12,6 +18,12 @@ body{color:var(--hubble-text);font:var(--hubble-text-size) var(--hubble-font)}
 .ping-app>.work{flex:1 1 0;min-height:0}
 .ping-app *{box-sizing:border-box}
 #fleet-status{min-width:0}
+/* While a device does not answer the status is Ping's own (frontend.ts declares it): Hubble's status
+   as Hubble draws it, a 6px dot before the words, in the No answer purple. */
+#fleet-status[data-hubble-own]{display:inline-flex;align-items:center;gap:var(--hubble-space-3);color:var(--ping-lost);font-size:var(--hubble-text-size-small);line-height:18px;white-space:nowrap}
+#fleet-status[data-hubble-own]::before{content:"";flex:none;width:var(--hubble-sheet-dot-size);height:var(--hubble-sheet-dot-size);border-radius:50%;background:var(--ping-lost)}
+/* A No answer colour under 4.5:1 (frontend.ts): the words are Hubble's status words, the dot keeps the colour. */
+:root[data-lost-words=plain] #fleet-status[data-hubble-own]{color:var(--hubble-text-secondary)}
 /* The note takes the room left at the end of its line and shortens, so it never starts a line of its own. */
 .toolbar .note{flex:1 1 0;min-width:0}
 .toolbar-end{margin-left:auto}
@@ -23,9 +35,6 @@ body{color:var(--hubble-text);font:var(--hubble-text-size) var(--hubble-font)}
 #alert-lost{min-width:76px}
 /* The module's own picture in Hubble's header, drawn in the header's text colour. */
 .app-header svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-/* Hubble's Text size tool, mounted before the kit, brings a bar of its own; in a kit strip it sits
-   bare, so the strip keeps its 48 px. (Reported: the kit has no strip form of this tool.) */
-#text-size .hubble-spreadsheet-workbook-tools{margin:0;padding:0;border:0;background:transparent;min-height:0}
 .pane-target{width:9em}
 /*
  * The panes of sheets, side by side, each with its own list that scrolls on its own and its own sheet
@@ -67,51 +76,57 @@ body{color:var(--hubble-text);font:var(--hubble-text-size) var(--hubble-font)}
 .ping-app[data-dock=right] .legend .hint{flex:1 0 100%;width:auto;max-width:none}
 
 /*
- * The device list: Ping's own sheet frame. Hubble draws its lane, the cells' states, the selection,
- * the editor and the check circle; the page draws the plain table under them. It is not marked as
- * one of Hubble's sheets because a Hubble sheet's text size is Hubble's, and Ping keeps its Text
- * size tool (see the module's report): the frame reads Hubble's names throughout.
+ * The device list: one of Hubble's sheets (data-hubble-sheet), as one lane (ui-grid.ts). Hubble
+ * draws every cell, column name and row number, the lane, the selection, the editor, the text at
+ * the list's text size and the rows; this says where the list sits and how wide it is.
  */
-.sheet-scroll{min-height:0;min-width:0;flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--hubble-line-strong) var(--hubble-sheet)}
-.device-grid{--header-height:max(33px,calc(var(--grid-text-size,13px)*1.35 + 8px));table-layout:fixed;border-collapse:separate;border-spacing:0;background:var(--hubble-sheet);color:var(--hubble-sheet-cell-text);font:var(--grid-text-size,13px)/1.35 var(--hubble-font)}
-.device-grid td,.device-grid th{border-right:1px solid var(--hubble-sheet-line);border-bottom:1px solid var(--hubble-sheet-line);padding:4px 22px 4px 8px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.device-grid thead th{height:var(--header-height);background:var(--hubble-sheet-header);font-weight:500;position:sticky;top:0;z-index:12;user-select:none}
-.device-grid thead th.frozen{z-index:24}
-.device-grid td{height:36px;position:relative}
-.device-grid .frozen{position:sticky;background:var(--hubble-sheet);z-index:5}
-.device-grid .row-number{width:34px;min-width:34px;max-width:34px;padding:4px;text-align:center;color:var(--hubble-text-field-name);background:var(--hubble-raised);font-size:max(9px,calc(var(--grid-text-size,13px) - 1px));font-weight:400;position:sticky;left:0;z-index:7;user-select:none}
-.device-grid .corner{z-index:26}
-.device-grid td.num,.device-grid th.num{text-align:right;padding:4px 8px;font-variant-numeric:tabular-nums}
-.device-grid tr[data-picked=true] td{background-image:linear-gradient(var(--hubble-lane-selected-row),var(--hubble-lane-selected-row))}
-.device-grid tr[data-picked=true] th.row-number{background:var(--hubble-selected);color:var(--hubble-text-strong)}
-.device-grid tr[data-off=true] td{color:var(--hubble-text-disabled)}
-/* A value that follows Alerts for every device: quieter than a device's own, but still text (4.5:1), and in italics so
-   the difference does not rest on colour alone. Its name says it too (ui-grid.ts). */
-.device-grid td[data-inherited=true]{color:var(--hubble-text-secondary);font-style:italic}
-.device-grid td[data-empty=true]::before{content:"–" / "Empty";color:var(--hubble-text-field-name);pointer-events:none}
-/* Hubble's dot takes the room the cell kept for a caret, so Not checked still fits. */
-.device-grid td[data-column-id=status]{padding-right:8px}
-.device-grid td.strip{padding:0 6px}
+.sheet-scroll{min-height:0;min-width:0;flex:1;overflow:auto;overscroll-behavior:contain}
+/* A little bare sheet over the lane, which scrolls away with the list so the names still stop at the top. */
+.device-grid{table-layout:fixed;margin-top:8px}
+/* The column names stay under the lane's name as the list scrolls down. */
+.device-grid tr.names>th{--hubble-sheet-pinned-top:var(--hubble-lane-header-height)}
+/* The cells that hold Hubble's lane name and lane strip, edge to edge. */
+.device-grid :is(.lane-head,.lane-foot){padding:0;overflow:clip}
+/* The lane's name and its strip stay in the window while the list scrolls sideways (--lane-view is the
+   window's width, from ui-grid.ts), each with the offline count at its end. */
+.device-grid .lane-line{position:sticky;left:34px;display:flex;align-items:center;width:min(100%,var(--lane-view,100%))}
+.device-grid .lane-slot{flex:1 1 0;min-width:0}
+/* Bare sheet under the row numbers, beside the lane's strip, which slides under it. */
+.device-grid .foot-corner{padding:0;background-color:var(--hubble-sheet)}
+/* The strip in each row: Ping's own picture of the device's answers, a canvas in the cell Hubble draws. */
 .device-grid td.strip canvas{display:block;width:100%;height:26px}
-.hubble-spreadsheet-row-resize{min-height:0}
-/* The list as a lane, which Hubble draws on a grid marked data-hubble-lanes. The page supplies the sizes and what is not the lane. */
-/* A little bare sheet over the lane, which scrolls away with the list so the headers still stop at the top. */
-.device-grid[data-hubble-lanes]{margin-top:8px}
-/* The words of an empty sheet sit under the lane's two header rows. */
-.empty{position:absolute;inset:70px 20px auto;max-width:460px;margin:auto}
-.sheet-scroll:has(>.device-grid[data-hubble-lanes])~.empty{top:104px}
-.device-grid[data-hubble-lanes] thead th{color:var(--hubble-text-field-name);font-size:var(--hubble-sheet-field-name-size);font-weight:400}
-.device-grid[data-hubble-lanes] thead tr:nth-child(2) th{top:var(--hubble-lane-header-height)}
-.device-grid[data-hubble-lanes] thead .lane-head{height:var(--hubble-lane-header-height)}
-.device-grid[data-hubble-lanes] :is(.lane-head,.lane-foot){padding:0;overflow:clip}
-.device-grid[data-hubble-lanes] tfoot td{height:var(--hubble-lane-footer-height)}
-.device-grid[data-hubble-lanes] .row-number{border:0;background:var(--hubble-sheet);color:var(--hubble-text-field-name)}
-/* The lane's name and its strip stay in the window while the list scrolls sideways (--lane-view is the window's width, from ui-grid.ts). */
-.device-grid[data-hubble-lanes] .lane-slot{position:sticky;left:34px;width:min(100%,var(--lane-view,100%))}
-/* Each pane's sheets sit under its list. "Move selected rows…" comes and goes with a selection, so it shares the tabs' line and never moves the timeline. */
-.sheet-tabs .hubble-spreadsheet-sheets{display:flex;align-items:center;gap:10px;min-width:0}
-.sheet-tabs .hubble-spreadsheet-sheets>.button-sheet-bar{flex:0 1 auto;min-width:0}
-.sheet-tabs .hubble-spreadsheet-sheets>select{flex:none;margin:0}
+/* The words of an empty sheet sit under the lane's name and the column names. */
+.empty{position:absolute;inset:104px 20px auto;max-width:460px;margin:auto}
+/* Declared exceptions (data-hubble-own, ui-grid.ts), each on Ping's own element inside a cell or on a row: */
+/* a device that does not answer: its dot and word in Ping's No answer purple, as Hubble draws a status; */
+.device-grid [data-hubble-own][data-own=offline]{color:var(--ping-lost)}
+.device-grid [data-hubble-own]:is([data-own=offline],[data-own=offline-head])::before{content:"";display:inline-block;width:var(--hubble-sheet-dot-size);height:var(--hubble-sheet-dot-size);margin-right:var(--hubble-space-3);border-radius:50%;background:var(--ping-lost);vertical-align:middle;translate:0 -1px}
+/* the count of them at the end of the lane's name, as Hubble words a lane's state, and of its strip, as its warning; */
+.device-grid [data-hubble-own].lane-offline{flex:none;padding-right:var(--hubble-space-4);color:var(--ping-lost);white-space:nowrap}
+.device-grid [data-hubble-own][data-own=offline-head]{font-size:var(--hubble-text-size-small);font-weight:400}
+.device-grid [data-hubble-own][data-own=offline-foot]{font-size:var(--hubble-sheet-field-name-size);font-weight:400}
+/* under 4.5:1 (frontend.ts) the words are the text round them and a dot carries the colour, in the strip too; */
+:root[data-lost-words=plain] .device-grid [data-hubble-own][data-own=offline]{color:inherit}
+:root[data-lost-words=plain] .device-grid [data-hubble-own][data-own=offline-head]{color:var(--hubble-text-secondary)}
+:root[data-lost-words=plain] .device-grid [data-hubble-own][data-own=offline-foot]{color:var(--hubble-text-field-name)}
+:root[data-lost-words=plain] .device-grid [data-hubble-own][data-own=offline-foot]::before{content:"";display:inline-block;width:var(--hubble-sheet-dot-size);height:var(--hubble-sheet-dot-size);margin-right:var(--hubble-space-3);border-radius:50%;background:var(--ping-lost);vertical-align:middle;translate:0 -1px}
+/* a device switched off: its words dimmed; */
+.device-grid [data-hubble-own][data-own=off]{color:var(--hubble-text-disabled)}
+/* a value that follows Alerts for every device: italics, over Hubble's quieter inherited text; */
+.device-grid [data-hubble-own][data-own=inherited]{font-style:italic}
+/* rows picked by their numbers: the selected row's tint laid over their cells, lightening only, so
+   their words, dots and strips stay as they are. At the frozen cells' height in the sheet (2), so
+   it covers them and stays under the column names and row numbers (3) as the list scrolls; */
+.device-grid tr[data-hubble-own][data-picked=true]{position:relative}
+.device-grid tr[data-hubble-own][data-picked=true]::after{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;background:var(--hubble-lane-selected-row);mix-blend-mode:lighten}
+/* and their numbers on the selected tint, in strong text. */
+.device-grid [data-hubble-own][data-own=picked]{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--hubble-selected);color:var(--hubble-text-strong)}
+/* Each pane's sheets sit under its list. "Move selected rows…" comes and goes with a selection, so it
+   shares the tabs' line and never moves the timeline: Hubble's sheet tabs are the one element in
+   the slot, the tabs and then the select. (The kit has no mark for them; see the module's report.) */
+.sheet-tabs>*{display:flex;align-items:center;gap:10px;min-width:0}
+.sheet-tabs>*>:first-child{flex:0 1 auto;min-width:0}
+.sheet-tabs>*>select{flex:none;margin:0}
 
 /* The timeline: Ping's own picture of each device's answers. */
 .timeline{position:relative;background:var(--hubble-bar);padding:0 16px 8px;container-type:inline-size}
@@ -160,8 +175,9 @@ body{color:var(--hubble-text);font:var(--hubble-text-size) var(--hubble-font)}
 .legend .hint{width:320px;max-width:320px;flex:1 1 0;min-width:0;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .legend .scale{display:inline-flex;align-items:center;gap:6px}
 .legend-chips{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;white-space:nowrap}
-/* On Auto the box shows Auto's choice, dimmed, until − + or a typed number fixes it. */
-#scale[data-auto=true] .hubble-stepper-input{color:var(--hubble-text-disabled)}
+/* On Auto the box shows Auto's choice, dimmed, until − + or a typed number fixes it: a declared
+   exception (index.html), since Hubble's stepper has no state for a value shown but not chosen. */
+#scale[data-hubble-own][data-auto=true] input{color:var(--hubble-text-disabled)}
 /* The Colors popover's rows: Hubble draws the popover, its title, words, fields and button. */
 .colors-panel{width:260px}
 .color-rows{display:grid;gap:6px;margin:10px 0}

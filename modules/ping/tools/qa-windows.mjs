@@ -33,8 +33,8 @@ const check = (text) => console.log(`ok - ${text}`);
 const one = pages[0].frameLocator("iframe");
 const two = pages[1].frameLocator("iframe");
 const cell = (frame, row, column) => frame.locator(`#device-grid td[data-hubble-row="${row}"][data-hubble-column="${column}"]`);
-/** Hubble's editor, open on a cell: one text box of Hubble's own, laid over the cell it edits. */
-const editorIn = (frame) => frame.locator("input.hubble-spreadsheet-cell-editor:not([hidden])");
+/** Hubble's editor, open on a cell: a text box of Hubble's own with the keyboard in it (the page reads none of its elements, and neither does this). */
+const editorIn = (frame) => frame.locator("input:focus");
 async function type(frame, row, column, value) {
   await cell(frame, row, column).dblclick();
   const input = editorIn(frame, row, column);
@@ -47,7 +47,7 @@ const shot = async (name) => {
   if (shots) for (const [index, page] of pages.entries()) await page.screenshot({ path: `${shots}/${name}-${index + 1}.png` });
 };
 /** Every message a copy shows over its page, from Hubble's toasts, leaving out ones that are hidden. */
-const toasts = (frame) => frame.locator("[data-hubble-toast]:visible, .hubble-toast:visible, [role=status]:visible, [role=alert]:visible").allInnerTexts();
+const toasts = (frame) => frame.locator("[data-hubble-toast]:visible, [role=status]:visible, [role=alert]:visible").allInnerTexts();
 
 try {
   await fetch(`${origin}/__simulate`, { method: "POST", body: JSON.stringify({ reset: true }) });
@@ -74,13 +74,15 @@ try {
   await two.getByRole("menuitem", { name: "Add device above" }).click();
   await two.locator('#device-grid th[data-column-id="average"]').click({ button: "right" });
   await two.getByRole("menuitem", { name: "Hide column" }).click();
+  // A new list has no size of its own and is drawn at Hubble's (12); the press makes it one bigger.
+  const startSize = Number(await two.getByLabel("Workbook text size value").textContent());
   await two.getByRole("button", { name: "Increase text size" }).click();
   await two.getByRole("radio", { name: "1 hr" }).click();
   await type(two, "seed-1", "name", "Studio Mac");
   await expect.poll(async () => {
     const doc = await saved();
     return [doc.devices.length, doc.view.hidden.includes("average"), doc.view.textSize, doc.view.span, doc.devices.find((row) => row.id === "seed-1").values.name];
-  }).toEqual([3, true, 14, "10m", "Studio Mac"]);
+  }).toEqual([3, true, startSize + 1, "10m", "Studio Mac"]);
   check("the second copy's row, column, text size and name saved; its Show last is its own");
 
   // The first copy's other cells follow while it types, but its cell stays where it was, with its text.
@@ -99,7 +101,13 @@ try {
   // Now the first copy draws what waited: the new row above, the hidden column, the text size.
   await expect(one.locator("#device-grid tbody tr")).toHaveCount(3);
   await expect(one.locator('#device-grid th[data-column-id="average"]')).toHaveCount(0);
-  await expect(one.getByLabel("Workbook text size value")).toHaveText("14");
+  await expect(one.getByLabel("Workbook text size value")).toHaveText(String(startSize + 1));
+  // Hubble draws the list at that size, in its 38 px rows.
+  const drawn = await pages[0].frames()[1].evaluate(() => {
+    const table = document.getElementById("device-grid");
+    return { text: getComputedStyle(table.querySelector("td[data-column-id=name]")).fontSize, rows: [...table.querySelectorAll("tbody tr")].map((row) => row.getBoundingClientRect().height) };
+  });
+  assert.ok(drawn.text === `${startSize + 1}px` && drawn.rows.every((height) => height === 38), JSON.stringify(drawn));
   check("the typed address saved, and the first copy then shows the second's devices, columns and text size");
   // Show last stays as each copy chose it.
   await expect(one.getByRole("radio", { name: "10 min" })).toHaveAttribute("aria-checked", "true");
@@ -140,7 +148,7 @@ try {
   check("each copy switches sheets without moving the other");
 
   // The timeline scale is each copy's own too.
-  const scaleBox = (frame) => frame.locator("#scale .hubble-stepper-input");
+  const scaleBox = (frame) => frame.locator("#scale [role=spinbutton]");
   await expect(one.locator("#scale-auto")).toHaveAttribute("aria-pressed", "true");
   await scaleBox(two).click();
   await scaleBox(two).press("Meta+a");

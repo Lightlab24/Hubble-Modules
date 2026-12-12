@@ -142,9 +142,11 @@ try {
   await page.keyboard.press("End");
   now = await state();
   const listRoom = await box(".work-area");
-  // The header is one row of names (33 px), or as a lane its name over them with a little room above (79 px); a row is 36 px.
-  const least = (await box("#device-grid thead")).bottom - listRoom.top + 72;
-  check("End makes it the tallest that leaves the list its header and two rows", now.rows === 2 && listRoom.height >= least && listRoom.height < least + 36, `${listRoom.height} px, ${now.rows} rows, header and two rows ${least} px`);
+  // The header is the lane's name over the column names, with a little room above; a row is Hubble's
+  // sheet row (38 px at every text size), read from the page rather than copied.
+  const row = (await box("#device-grid tbody tr")).height;
+  const least = (await box("#device-grid thead")).bottom - listRoom.top + 2 * row;
+  check("End makes it the tallest that leaves the list its header and two rows", now.rows === 2 && listRoom.height >= least && listRoom.height < least + row, `${listRoom.height} px, ${now.rows} rows of ${row} px, header and two rows ${least} px`);
   await page.keyboard.press("Home");
   check("Home makes it the smallest", (await state()).chart === 56);
   await page.keyboard.press("ArrowDown");
@@ -158,7 +160,8 @@ try {
 
   // Shorter windows: the list keeps two rows, the graph gives way, then folds; taller brings it back.
   const heights = [];
-  for (const height of [800, 600, 500, 420, 360, 300]) {
+  // 440 keeps the graph near its smallest beside two of Hubble's 38 px rows; at 420 it folds.
+  for (const height of [800, 600, 500, 440, 420, 360, 300]) {
     await page.setViewportSize({ width: 1400, height });
     await page.waitForTimeout(250);
     now = await state();

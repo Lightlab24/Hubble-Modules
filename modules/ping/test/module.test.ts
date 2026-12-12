@@ -6,7 +6,7 @@ import { findFping, parsePingLine, pingArguments, Pinger, type PingProcess, type
 import { History } from "../src/history.js";
 import source from "../src/manifest.js";
 import { readPlace, startingPlace } from "../src/place.js";
-import { addSheet, moveRowsToSheet, moveSheet, removeSheet, renameSheet, sheetOf, sheetRows, sheetsOf, applyMutation, bytesPerSecond, colorFor, colorsOf, defaultDocument, PING_COLORS, roundScale, scaleStep, stepScale, DOCUMENT_ID, deviceHasData, formatRate, insertRows, inverse, newDevice, normalizeValue, rulesOf, ruleText, setDeviceCount, validateDocument, validateValue, type DeviceRow, type Mutation, type PingDocument } from "../src/model.js";
+import { addSheet, moveRowsToSheet, moveSheet, removeSheet, renameSheet, sheetOf, sheetRows, sheetsOf, applyMutation, bytesPerSecond, colorFor, colorsOf, contrastRatio, lostWordsReadable, defaultDocument, PING_COLORS, roundScale, scaleStep, stepScale, DOCUMENT_ID, deviceHasData, formatRate, insertRows, inverse, newDevice, normalizeValue, rulesOf, ruleText, setDeviceCount, validateDocument, validateValue, type DeviceRow, type Mutation, type PingDocument } from "../src/model.js";
 import { DeviceWatch } from "../src/watch.js";
 
 const cleanup: (() => unknown)[] = [];
@@ -242,6 +242,22 @@ describe("the saved device list", () => {
     expect(stepScale(2.5, -1)).toBe(2);
     expect(stepScale(40, 1)).toBe(45);
     expect(stepScale(0.1, -1)).toBe(0.1);
+  });
+
+  it("draws No answer's words in its colour only where they read at 4.5:1, and leaves the colour to the dot elsewhere", () => {
+    // Hubble's grounds: the lane, a selected row, the bare sheet and the header's bar.
+    const grounds = ["#0e0f10", "rgb(27, 40, 54)", "#060606", "#0e0f10"];
+    expect(contrastRatio(PING_COLORS.lost, "#0e0f10")).toBeCloseTo(6.24, 2);
+    expect(contrastRatio(PING_COLORS.lost, "#1b2836")).toBeCloseTo(4.87, 2);
+    expect(contrastRatio(PING_COLORS.lost, "#060606")).toBeCloseTo(6.59, 2);
+    expect(contrastRatio("#fff", "#000")).toBeCloseTo(21, 5);
+    expect(contrastRatio("#000", "#fff")).toBeCloseTo(21, 5);
+    expect(lostWordsReadable(PING_COLORS.lost, grounds)).toBe(true);
+    // A darker purple reads on the lane but not on a selected row: the words go back to the text's colour.
+    expect(contrastRatio("#7a52c7", "#0e0f10")).toBeGreaterThan(3);
+    expect(lostWordsReadable("#7a52c7", grounds)).toBe(false);
+    // A ground that can't be read counts as one the words can't be read on.
+    expect(lostWordsReadable(PING_COLORS.lost, [...grounds, "color-mix(in srgb, red, blue)"])).toBe(false);
   });
 
   it("colours bars green, yellow, orange and red by the user's times, or by the alert limit until there are any, and no answer purple", () => {
