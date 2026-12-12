@@ -1,0 +1,235 @@
+/* Routes as Matrix. Hubble draws the toolbar, its fields, switch and buttons, the sheet's cells,
+   headings, selection and states, the check boxes and the region states. This file places them,
+   and draws only what is the module's own (data-hubble-own): a crosspoint's mark, the lit
+   source's wash, the standing heading and, until the kit docks a side panel, the Levels dock
+   (matrix-kit.tsx says what each waits for). */
+
+.router-matrix {
+  display: flex;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+}
+.router-matrix-toolbar {
+  flex: none;
+}
+.router-matrix-search {
+  width: 260px;
+  min-width: 0;
+}
+.router-matrix[data-tight] .router-matrix-search {
+  width: 150px;
+}
+.router-matrix-readout-group {
+  min-width: 0;
+  flex-shrink: 1;
+}
+.router-matrix-readout {
+  overflow: hidden;
+  min-width: 0;
+  max-width: 340px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The sheet beside the Levels dock; the sheet takes the room that is left. */
+.router-matrix-body {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+.router-matrix-frame {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+.router-matrix-viewport {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+.router-matrix-sheet {
+  /* Its width is written on it: the columns' sum, so no cell widens its column. */
+  table-layout: fixed;
+}
+.router-matrix-gutter {
+  --hubble-frozen-left: 0px;
+}
+.router-matrix-name {
+  --hubble-frozen-left: 44px;
+}
+.router-matrix-name-heading {
+  --hubble-swatch: var(--router-destination);
+}
+.router-matrix-name-heading-words {
+  margin-inline-start: 8px;
+}
+.router-matrix-name-text {
+  display: block;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+
+/* A source's heading: the name stands on end, read from the bottom, over the number. */
+.router-matrix-source-heading,
+.router-matrix-crosspoint {
+  position: relative;
+}
+.router-matrix-heading[data-hubble-own] {
+  display: flex;
+  min-width: 0;
+  height: 104px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.router-matrix-heading-name {
+  overflow: hidden;
+  max-height: 84px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+  rotate: 180deg;
+}
+.router-matrix[data-compact] .router-matrix-heading[data-hubble-own] {
+  height: auto;
+}
+.router-matrix-heading-number {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The lit source's column. */
+.router-matrix-armed[data-hubble-own] {
+  position: absolute;
+  inset: 0;
+  background: rgb(255 255 255 / 7%);
+  pointer-events: none;
+}
+
+/* A crosspoint's mark: a dot in the middle of its 28px column. */
+.router-matrix-crosspoint > .router-matrix-mark[data-hubble-own] {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+}
+.router-matrix-mark[data-hubble-own] {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.router-matrix-mark[data-mark="full"] {
+  background: var(--hubble-text);
+}
+.router-matrix-mark[data-mark="half"] {
+  border: 1.5px solid var(--hubble-text);
+  background: linear-gradient(90deg, var(--hubble-text) 50%, transparent 50%);
+}
+.router-matrix-mark[data-mark="ring"] {
+  border: 1.5px solid var(--hubble-text-secondary);
+}
+.router-matrix-mark[data-mark="staged"],
+.router-matrix-mark[data-mark="sending"],
+.router-matrix-mark[data-mark="failed"] {
+  width: 14px;
+  height: 14px;
+}
+.router-matrix-mark[data-mark="staged"] {
+  background: var(--hubble-not-sent-ink);
+  box-shadow: 0 0 0 3px var(--hubble-not-sent-fill);
+}
+.router-matrix-mark[data-hubble-own][data-mark="sending"] {
+  background: var(--hubble-not-sent-ink);
+  box-shadow: 0 0 0 3px var(--hubble-not-sent-fill);
+  animation: router-matrix-sending var(--hubble-motion-breathe) ease-in-out
+    infinite;
+}
+.router-matrix-mark[data-mark="failed"] {
+  background: var(--hubble-failure);
+  box-shadow: 0 0 0 3px rgb(232 140 134 / 18%);
+}
+@keyframes router-matrix-sending {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .router-matrix-mark[data-hubble-own][data-mark="sending"] {
+    animation: none;
+  }
+}
+
+/* The Levels dock (matrix-kit.tsx: until the kit's side panel docks). */
+.router-matrix-dock[data-hubble-own] {
+  display: flex;
+  width: 220px;
+  min-height: 0;
+  flex: none;
+  flex-direction: column;
+  border-left: 1px solid var(--hubble-line);
+  background: var(--hubble-sheet);
+}
+.router-matrix-dock-heading {
+  flex: none;
+}
+.router-matrix-dock-body {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding: 4px 12px 8px;
+}
+.router-matrix-dock-footer {
+  flex: none;
+  border-top: 1px solid var(--hubble-line);
+  padding: 8px 12px;
+}
+.router-matrix-levels-all {
+  border-bottom: 1px solid var(--hubble-line);
+  margin-bottom: 4px;
+}
+.router-matrix-levels {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.router-matrix-check {
+  display: flex;
+  min-height: 28px;
+  align-items: center;
+  gap: 8px;
+}
+.router-matrix-check-label {
+  overflow: hidden;
+  min-width: 0;
+  flex: 1 1 auto;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.router-matrix-legend {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  list-style: none;
+}
+.router-matrix-legend .router-matrix-mark[data-hubble-own] {
+  width: 10px;
+  height: 10px;
+  box-shadow: none;
+}
+.router-matrix-legend > li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
