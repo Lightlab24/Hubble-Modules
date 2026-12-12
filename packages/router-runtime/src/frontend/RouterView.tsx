@@ -42,7 +42,7 @@ import {
 import { SettingSwitch } from "./SettingSwitch.js";
 import { KitSegmented, useKitMenu, useQuestion } from "./kit-controls.js";
 import { RouteSendQueue } from "./route-send-queue.js";
-import { pinnedStrip } from "./pinned-strip.js";
+import { focusPinnedStrip, pinnedStrip } from "./pinned-strip.js";
 import { RoutesSheet } from "./RoutesSheet.js";
 import {
   draftRouteOverlays,
@@ -2332,7 +2332,9 @@ function StagedRouteList({
     () => () => {
       if (focusAfterUpdateRef.current === null) return;
       focusAfterUpdateRef.current = null;
-      document.querySelector<HTMLElement>(".router-action-bar")?.focus();
+      focusPinnedStrip(
+        document.querySelector<HTMLElement>(".router-action-bar"),
+      );
     },
     [],
   );
@@ -2346,7 +2348,10 @@ function StagedRouteList({
     const card = cardRefs.current.get(destination);
     if (card !== undefined) card.focus();
     else if (sectionRef.current !== null) sectionRef.current.focus();
-    else document.querySelector<HTMLElement>(".router-action-bar")?.focus();
+    else
+      focusPinnedStrip(
+        document.querySelector<HTMLElement>(".router-action-bar"),
+      );
   }, [pendingRouteReplacement, state.drafts]);
 
   // Replacing a staged route is asked in Hubble's own dialog.
@@ -2674,7 +2679,7 @@ function RouterActionBar({
   useLayoutEffect(() => {
     if (!focusAfterMutationRef.current) return;
     focusAfterMutationRef.current = false;
-    actionBarRef.current?.focus();
+    focusPinnedStrip(actionBarRef.current);
   }, [state.drafts, state.selection]);
 
   const selectedSource = state.selection.source;

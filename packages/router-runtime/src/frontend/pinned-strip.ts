@@ -23,3 +23,14 @@ export function pinnedStrip(strip: HTMLElement | null): (() => void) | undefined
     view.style.removeProperty("--router-strip-room");
   };
 }
+
+/**
+ * Focus the pinned strip without scrolling the page. The strip is always in view, but the page's
+ * `scroll-padding-bottom` is the strip's own height, so a plain `focus()` asks the browser to bring
+ * the strip above itself: it cannot, and the page scrolls toward its end, moving the lists the
+ * operator was using (Take, Clear selection or Clear staged pressed at the page's top in a short
+ * window).
+ */
+export function focusPinnedStrip(strip: HTMLElement | null | undefined): void {
+  strip?.focus({ preventScroll: true });
+}
