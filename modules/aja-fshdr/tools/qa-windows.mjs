@@ -19,7 +19,7 @@ const staged = async (row, column) => (await state()).document.units.find(unit =
 const shot = async name => { if (shots) await page.screenshot({ path: shots + '/' + name + '.png' }); };
 try {
   await page.goto(origin);
-  for (const frame of [one, two]) await expect(frame.locator('#fleet-status')).toHaveText('2 units · 2 simulated', { timeout: 15000 });
+  for (const frame of [one, two]) await expect(frame.locator('#fleet-status')).toHaveText('2 units / 2 simulated', { timeout: 15000 });
   check('both copies load and show the two simulated units');
 
   // The open tab is saved with the plan, so it is shared: opening Setup in one copy opens it in the other.

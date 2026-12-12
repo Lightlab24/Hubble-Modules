@@ -114,12 +114,11 @@ try {
     }
     const monitors = store.document.monitors;
     const count = monitors.length;
-    const toned = (tone: string) => monitors.filter((row) => statuses[row.id]?.tone === tone).length;
-    const held = toned("held");
-    const failed = toned("failed");
-    say(el("fleet-status"), [plural(count, "monitor"), held ? `${held} in use by another app` : "", failed ? `${failed} not reached` : ""].filter(Boolean).join(" · "));
-    // The dot repeats what the words say: amber while a monitor needs a look, green once there is a list.
-    tone(el("fleet-status"), held || failed ? "attention" : count ? "healthy" : "off");
+    const held = monitors.filter((row) => statuses[row.id]?.tone === "held").length;
+    say(el("fleet-status"), [plural(count, "monitor"), held ? `${held} in use by another app` : ""].filter(Boolean).join(" · "));
+    // The header keeps the look the installed module has (owner decision 15): green once there is a list, grey before.
+    // A monitor in use or not reached is said in its Status cell, in that state's colour.
+    tone(el("fleet-status"), count ? "healthy" : "off");
     const saveStatus = el("save-status");
     say(
       saveStatus,

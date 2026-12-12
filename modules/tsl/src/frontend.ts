@@ -1137,9 +1137,11 @@ try {
         node.toggleAttribute("data-changed", changed.has(field));
       const ip = shown?.ip ?? "";
       const here = localAddresses.includes(ip);
-      setText(nodes.where, !ip ? "" : here ? "This computer" : "Not here");
+      // As installed (owner decision 15): green when the device sends here, grey when it sends elsewhere.
+      setText(nodes.where, !ip ? "" : here ? "this computer" : "not here");
       nodes.where.hidden = !ip;
-      nodes.where.dataset.tone = here ? "healthy" : "attention";
+      if (here) nodes.where.dataset.tone = "healthy";
+      else delete nodes.where.dataset.tone;
       const state = progress.get(line.key) ?? { text: line.status, tone: line.tone };
       const words = nodes.state.firstElementChild as HTMLElement;
       setText(words, state.text);

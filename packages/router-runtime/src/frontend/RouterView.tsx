@@ -541,10 +541,11 @@ function RouterBody({
       <div className="router-page-state">
         <div data-hubble-state="failed" role="alert">
           <div data-hubble-notice data-tone="failure">
-            <strong data-hubble-notice-title>Router not connected</strong>
+            {/* The words the installed module has for this state (owner decision 15). */}
+            <strong data-hubble-notice-title>Router stream unavailable</strong>
             <p data-hubble-notice-body>
-              The routes could not be loaded. Check the connection, then try
-              again.
+              The route stream could not be opened. Confirm the connection, then
+              retry.
             </p>
             <div data-hubble-notice-actions>
               <button
@@ -555,7 +556,7 @@ function RouterBody({
                   router.reconnect();
                 }}
               >
-                Try again
+                Retry Router connection
               </button>
             </div>
           </div>
@@ -572,7 +573,7 @@ function RouterBody({
         role="status"
       >
         <span data-hubble-spinner />
-        Reading sources, destinations and routes
+        Opening Router stream
       </div>
     );
   }
@@ -2855,7 +2856,8 @@ function RouterActionBar({
             ? undefined
             : hasCriticalDraft
               ? "failure"
-              : unavailableReason === null
+              : // A router that is reconnecting is said in grey here, as installed (owner decision 15).
+                unavailableReason === null || state.transport !== "connected"
                 ? undefined
                 : "attention"
         }
@@ -2926,11 +2928,16 @@ function RouterPhaseStatus({
   readonly status: RouterConnection["status"];
 }): React.JSX.Element {
   const presentation = routerPhasePresentation(state, status);
+  // The tones the installed module has for each state (owner decision 15): green when ready,
+  // amber while routes are current and controls reconnect, red when the stream is unavailable,
+  // grey when stale or inactive. Its blue for opening, loading and reconnecting with the routes
+  // out of date has no tone in Hubble's kit; the nearest is no tone with the dot breathing,
+  // which is the kit's "still trying".
   const tone = {
     ready: "healthy",
     warning: "attention",
-    reconnecting: "attention",
-    stale: "attention",
+    reconnecting: undefined,
+    stale: "off",
     failed: "failure",
     inactive: "off",
     loading: undefined,
@@ -2943,7 +2950,7 @@ function RouterPhaseStatus({
       // Still trying: the dot breathes in any tone.
       data-busy={
         presentation.state === "loading" ||
-        presentation.label.startsWith("Reconnecting")
+        presentation.state === "reconnecting"
           ? ""
           : undefined
       }
@@ -2974,19 +2981,22 @@ function routerPhasePresentation(
   const revision =
     state === null ? "" : `Revision ${String(state.version.revision)}`;
   if (status === "inactive") return { label: "Inactive", state: "inactive" };
+  // Opening, unavailable, waiting and reconnecting keep the installed module's words (owner decision 15).
   if (status === "connecting")
-    return { label: "Connecting", state: "loading" };
-  if (status === "failed") return { label: "Not connected", state: "failed" };
-  if (state === null) return { label: "Loading routes", state: "loading" };
+    return { label: "Opening route stream", state: "loading" };
+  if (status === "failed")
+    return { label: "Route stream unavailable", state: "failed" };
+  if (state === null)
+    return { label: "Waiting for route truth", state: "loading" };
   if (connectionPresentationStatus(state.transport) === "reconnecting") {
     if (state.sync === "ready" && !state.resyncRequired) {
       return {
-        label: "Reconnecting · routes are current",
+        label: "Routes current · controls reconnecting",
         state: "warning",
       };
     }
     return {
-      label: "Reconnecting · routes may be out of date",
+      label: "Reconnecting to Router · route truth stale",
       state: "reconnecting",
     };
   }
@@ -3000,10 +3010,10 @@ function routerPhasePresentation(
       state: "failed",
     };
   }
+  // Stale is what a router that dropped off says: grey, with its revision, as installed.
   if (state.sync === "stale") {
     return {
-      label: "Out of date",
-      title: revision,
+      label: `Stale · rev ${String(state.version.revision)}`,
       state: "stale",
     };
   }

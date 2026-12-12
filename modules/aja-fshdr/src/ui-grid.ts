@@ -377,10 +377,8 @@ export async function createGrid(options: GridOptions) {
   function identityDescriptor(): SpreadsheetColumnGroup {
     const channels = rows.filter(row => row.kind === 'channel').length, units = store.shown.units.length;
     const count = kind === 'setup' ? plural(units, 'FS-HDR') : plural(channels, 'channel');
-    // Units that do not answer are counted in the lane's header, in words beside its dot.
-    const offline = store.shown.units.filter(unit => unitState(unit) === 'offline').length;
-    const status = offline ? { status: { tone: 'attention' as const, text: units === 1 ? 'Offline' : offline + ' of ' + units + ' offline' } } : {};
-    return { id: identityLaneId, label: kind === 'setup' ? 'FS-HDR' : 'Channel', ...(kind === 'setup' ? {} : { subLabel: count + ' on ' + plural(units, 'unit') }), ...status, columns: meta.map(m => ({ id: m.id, label: m.label })), expanded: true, collapsedColumnIds: meta.map(m => m.id), footer: { text: count } };
+    // No offline count here: each unit's own lane heading and Connection cell say it, as in the installed module (owner decision 15).
+    return { id: identityLaneId, label: kind === 'setup' ? 'FS-HDR' : 'Channel', ...(kind === 'setup' ? {} : { subLabel: count + ' on ' + plural(units, 'unit') }), columns: meta.map(m => ({ id: m.id, label: m.label })), expanded: true, collapsedColumnIds: meta.map(m => m.id), footer: { text: count } };
   }
   /** What this tab has changed that its units do not have yet, and how much of it waits for a unit to connect. */
   function waitingFooter(): { text: string; warning?: string } {

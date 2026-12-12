@@ -168,15 +168,14 @@ try {
     const sendable = readyToSend(), sendBar = el<HTMLButtonElement>('send-all-bar'), sendingAll = working?.kind === 'send' && working.all, blocked = blockedReason();
     setBusy(sendBar, sendingAll); sendBar.disabled = sendingAll || sendBlocked() || sendable === 0; setCount(sendBar, sendable);
     setTitle(sendBar, sendingAll ? 'Sending to the FS-HDRs that are live' : blocked || (sendable ? 'Send ' + plural(sendable, 'setting') + ' that ' + (sendable === 1 ? 'is' : 'are') + ' not sent to the FS-HDRs that are live' : 'Nothing is waiting to send to a live FS-HDR'));
-    // Every unit is counted in words: live, simulated, and the ones that do not answer. The dot says the same, never alone.
+    // The header keeps the look the installed module has (owner decision 15): the units counted with the live and
+    // simulated ones, or "offline" when none answers, and a green dot while any unit is live, grey while none is.
     const units = doc().units, simulatedCount = units.filter(unit => isSimulatedLive(observed, unit)).length, liveCount = units.filter(unit => isLive(observed, unit)).length - simulatedCount;
-    const away = units.filter(unit => !isLive(observed, unit)).map(unit => unitObservation(observed, unit)?.state ?? (isSimulated(unit) || hostOf(unit) ? 'connecting' : 'unset')), count = (state: string) => away.filter(item => item === state).length;
-    const offlineCount = count('offline'), otherCount = away.length - offlineCount - count('connecting') - count('unset');
-    const states = [liveCount ? liveCount + ' live' : '', simulatedCount ? simulatedCount + ' simulated' : '', offlineCount ? offlineCount + ' offline' : '', count('connecting') ? count('connecting') + ' connecting' : '', count('unset') ? count('unset') + ' with no address' : '', otherCount ? otherCount + ' not connected' : ''].filter(Boolean).join(' · ');
-    setText(el('fleet-status'), units.length ? plural(units.length, 'unit') + ' · ' + states : 'No units');
-    setTone(el('fleet-status'), liveCount + simulatedCount === 0 ? 'off' : offlineCount ? 'attention' : 'healthy');
-    // The dot breathes while a unit is still connecting or the units are being read.
-    el('fleet-status').toggleAttribute('data-busy', working?.kind === 'refresh' || count('connecting') > 0);
+    const states = [liveCount ? liveCount + ' live' : '', simulatedCount ? simulatedCount + ' simulated' : ''].filter(Boolean).join(' · ');
+    setText(el('fleet-status'), plural(units.length, 'unit') + ' / ' + (states || 'offline'));
+    setTone(el('fleet-status'), liveCount + simulatedCount === 0 ? 'off' : 'healthy');
+    // The dot breathes while the units are being read again.
+    el('fleet-status').toggleAttribute('data-busy', working?.kind === 'refresh');
     const unitCount = input('unit-count'); if (document.activeElement !== unitCount) unitCount.value = String(units.length);
     const refresh = el<HTMLButtonElement>('refresh-units'), refreshingAll = working?.kind === 'refresh' && working.all, reachable = units.some(unit => hostOf(unit) || isSimulated(unit));
     setBusy(refresh, refreshingAll); refresh.disabled = !!working || !reachable;

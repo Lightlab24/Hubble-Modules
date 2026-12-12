@@ -41,7 +41,7 @@ async function slowDrag(row, column, from, to, readMid) {
   return { mid, beforeRelease };
 }
 try {
-  await expect(f.locator('#fleet-status')).toHaveText('10 units · 10 live', { timeout: 20000 });
+  await expect(f.locator('#fleet-status')).toHaveText('10 units / 10 live', { timeout: 20000 });
   // The simulator, unlike the real unit, refuses Custom Size while Custom Size/Pos is off. Switch it on everywhere first.
   await Promise.all(hosts.flatMap((_, index) => [1, 2, 3, 4].map(channel => simSet(index, 'eParamID_Vid' + channel + 'CustomSizePos', '1'))));
 

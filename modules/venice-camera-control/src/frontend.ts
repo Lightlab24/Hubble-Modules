@@ -151,9 +151,10 @@ try {
     const ready=store.document.cameras.filter(r=>rowObservation(r.id)?.state==='online').length;
     const cameraTotal=store.document.cameras.length;
     showCount(cameraTab,'Cameras',cameraTotal);
-    setText(el('fleet-status'),cameraTotal?cameraTotal+' camera'+(cameraTotal===1?'':'s')+' · '+(ready?ready:'none')+' ready':'No cameras yet');
-    // Green while every camera answers, amber while only some do, grey while none does. The words say how many.
-    setTone(el('fleet-status'),!ready?'off':ready<cameraTotal?'attention':'healthy');
+    // The header keeps the look the installed module has (owner decision 15): green while any camera is ready, grey
+    // while none is, and the words count the cameras and the ready ones, or say offline.
+    setText(el('fleet-status'),cameraTotal+' camera'+(cameraTotal===1?'':'s')+(ready?' / '+ready+' ready':' / offline'));
+    setTone(el('fleet-status'),ready?'healthy':'off');
     // The dot breathes while the cameras are being read.
     el('fleet-status').toggleAttribute('data-busy',busy==='refresh');
     const cameraCount=input('camera-count');if(document.activeElement!==cameraCount)cameraCount.value=String(store.document.cameras.length);

@@ -62,8 +62,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   // Null means nothing has answered yet, which isn't the same as Offline.
   const connectionText=online=>online==null?'Not checked':online?'Online':'Offline';
-  // A dot and words, drawn by Hubble: green and breathing when it answers, amber when it doesn't, grey when unknown.
-  const status=online=>'<span class="hc-status '+(online==null?'hc-unchecked':online?'hc-online':'hc-offline')+'" data-hubble-status'+(online==null?' data-hubble-tip="Nothing has reported this yet."':' data-tone="'+(online?'healthy':'attention')+'"')+'>'+connectionText(online)+'</span>';
+  // A dot and words, drawn by Hubble: green and breathing when it answers, grey when it doesn't, as installed (owner
+  // decision 15), and grey with no tone when nothing has answered yet.
+  const status=online=>'<span class="hc-status '+(online==null?'hc-unchecked':online?'hc-online':'hc-offline')+'" data-hubble-status'+(online==null?' data-hubble-tip="Nothing has reported this yet."':' data-tone="'+(online?'healthy':'off')+'"')+'>'+connectionText(online)+'</span>';
   const resultWords=result=>result==='Pending'?'Not sent':result==='Queued'?'Sends next':result==='Offline · unsent'?'Waiting':result;
   // What became of a change, as Hubble's tag: Not sent while it waits, a tick's green once the device has it, red when it can't go.
   const resultTone=result=>result==='Verified'?'healthy':['Sending','Verifying','Queued','Pending'].includes(result)?'not-sent':['Invalid IP','Incomplete','Offline · unsent'].includes(result)?'failure':'';

@@ -38,7 +38,7 @@ async function drag(row, column, from, to) {
 }
 const shot = async name => { if (shots) await page.screenshot({ path: shots + '/' + name + '.png' }); };
 try {
-  await expect(f.locator('#fleet-status')).toHaveText('3 units · 3 live', { timeout: 15000 });
+  await expect(f.locator('#fleet-status')).toHaveText('3 units / 3 live', { timeout: 15000 });
   await tab(/Setup/).click();
   await expect(cell(unit(0), 'connection-status')).toHaveText('Live');
   await expect(cell(unit(2), 'unit-mode')).toHaveText('4K/UHD 1 Ch');
@@ -330,7 +330,7 @@ try {
   const simulated = (await state()).document.units[4].id;
   await cell(simulated, 'unit-simulated').locator('[role=checkbox]').click();
   await expect(cell(simulated, 'connection-status')).toHaveText('Simulated', { timeout: 10000 });
-  await expect(f.locator('#fleet-status')).toHaveText('5 units · 4 live · 1 simulated');
+  await expect(f.locator('#fleet-status')).toHaveText('5 units / 4 live · 1 simulated');
   await shot('setup-simulated');
   await tab(/HDR/).click();
   await expect(cell(simulated + '#2', 'row-signal')).toHaveText('Simulated');
