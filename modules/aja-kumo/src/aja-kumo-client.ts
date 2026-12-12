@@ -9,7 +9,7 @@ import type { SingleLevelRouterManagedClient } from '@hubble/router-runtime/sing
 import { setTimeout as delay } from 'node:timers/promises'
 import type { AjaKumoConnectionDefinition } from './config.js'
 import { emptySnapshot } from './kumo-state.js'
-import { KumoHttpError, KumoHttpTransport, oneAtATime } from './kumo-transport.js'
+import { KumoHttpError, KumoHttpTransport, boundedRequests } from './kumo-transport.js'
 import {
   EVENT_TIMEOUT_MS,
   type JsonObject,
@@ -85,6 +85,13 @@ export class AjaKumoClient implements SingleLevelRouterManagedClient {
         (await this.#get('eParamID_NumberOfDestinations', signal)).value,
       )
       const product = await this.#get('eParamID_KumoProductID', signal)
+      // A KUMO control panel answers the reads above but holds no routes, and refuses every
+      // crosspoint read with 406. Say what the address is instead.
+      const model = label(product.value_name)
+      if (/control panel/iu.test(model) || /\(CP\d*\)/u.test(model))
+        throw new Error(
+          `${this.definition.host} is a ${model}, not a router. Enter the router's own address.`,
+        )
       this.#state = Object.freeze({
         ...this.#state,
         deviceStatus: 'present',
@@ -138,7 +145,7 @@ export class AjaKumoClient implements SingleLevelRouterManagedClient {
         requests.push(async () => {
           const line = async (part: 1 | 2): Promise<string> => {
             try {
-              const result = await this.#getName(
+              const result = await this.#get(
                 `eParamID_XPT_${kind}${String(number)}_Line_${String(part)}`,
                 signal,
               )
@@ -158,7 +165,7 @@ export class AjaKumoClient implements SingleLevelRouterManagedClient {
     for (let number = 1; number <= 8; number += 1) {
       requests.push(async () => {
         try {
-          const result = await this.#getName(`eParamID_Salvo${String(number)}`, signal)
+          const result = await this.#get(`eParamID_Salvo${String(number)}`, signal)
           this.#salvoNames.set(number, salvoName(result.value))
         } catch (error) {
           signal.throwIfAborted()
@@ -167,14 +174,14 @@ export class AjaKumoClient implements SingleLevelRouterManagedClient {
         }
       })
     }
-    await oneAtATime(requests)
+    await boundedRequests(requests)
     signal.throwIfAborted()
     this.#publishNames(degraded)
   }
 
   async refreshRoutes(): Promise<void> {
     const signal = this.#signal()
-    await oneAtATime(
+    await boundedRequests(
       Array.from({ length: this.#state.destinationCount ?? 0 }, (_, index) => async () => {
         await this.#readDestination(index + 1, signal)
       }),
@@ -236,7 +243,7 @@ export class AjaKumoClient implements SingleLevelRouterManagedClient {
     }
     // Acknowledgement confirms the recall request, not that every output switched.
     // Read the actual routes, including any outputs the router kept locked.
-    await oneAtATime(
+    await boundedRequests(
       Array.from({ length: this.#state.destinationCount ?? 0 }, (_, index) => async () => {
         await this.#readDestination(index + 1, signal)
       }),
@@ -287,7 +294,7 @@ export class AjaKumoClient implements SingleLevelRouterManagedClient {
   }
 
   async #refreshLocks(signal: AbortSignal): Promise<void> {
-    await oneAtATime(
+    await boundedRequests(
       Array.from({ length: this.#state.destinationCount ?? 0 }, (_, index) => async () => {
         await this.#readLock(index + 1, signal)
       }),
@@ -445,20 +452,14 @@ export class AjaKumoClient implements SingleLevelRouterManagedClient {
     })
   }
 
-  #get(paramid: string, signal: AbortSignal, retryRefused = true): Promise<JsonObject> {
-    return this.#config({ action: 'get', paramid }, signal, undefined, retryRefused).then(object)
-  }
-
-  /** A name the router refuses stands in as its number at once, with no retry pauses. */
-  #getName(paramid: string, signal: AbortSignal): Promise<JsonObject> {
-    return this.#get(paramid, signal, false)
+  #get(paramid: string, signal: AbortSignal): Promise<JsonObject> {
+    return this.#config({ action: 'get', paramid }, signal).then(object)
   }
 
   #config(
     params: Readonly<{ action: string } & Record<string, string>>,
     signal: AbortSignal,
     timeoutMs?: number,
-    retryRefused = true,
   ): Promise<unknown> {
     // `action` comes first, as the KUMO's own web page and the Companion module send it.
     return this.#transport.request(
@@ -466,7 +467,6 @@ export class AjaKumoClient implements SingleLevelRouterManagedClient {
       signal,
       undefined,
       timeoutMs,
-      retryRefused,
     )
   }
 
@@ -503,9 +503,9 @@ export class AjaKumoClient implements SingleLevelRouterManagedClient {
 }
 
 /**
- * A name the router won't give: older firmware has none (404), and a KUMO in use refused the
- * names of two of its sources with 406 on every try while the others read. Its number stands in,
- * and routing goes on; a name never takes the router offline.
+ * A name the router won't give: older firmware has none (404), and a KUMO answers 406 for a
+ * setting it doesn't have. Its number stands in, and routing goes on; a name never takes the
+ * router offline.
  */
 function unreadableName(error: unknown): boolean {
   return error instanceof KumoHttpError && (error.status === 404 || error.status === 406)

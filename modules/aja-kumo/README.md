@@ -1,21 +1,22 @@
 # AJA KUMO
 
-Official module `hubble-aja-kumo`, version **1.4.4**, using stable Hubble module API **1**.
+Official module `hubble-aja-kumo`, version **1.4.5**, using stable Hubble module API **1**.
 AJA KUMO HTTP, cookies, event polling and confirmed crosspoints.
 
-From version **1.4.4** a source, destination or salvo name the router refuses (HTTP 404 or 406) shows as its number,
-and the router still connects and routes. A KUMO 3232 in use refused the first name line of input 3 on every try, so
-1.4.3 stayed offline. Each of a name's two lines stands on its own, and a refused name is asked for once, not retried.
-Same Hubble needs as 1.4.0.
+From version **1.4.5** an address that answers as a KUMO control panel, such as a KUMO CP2, is reported as one
+(`192.0.2.10 is a KUMO Remote Control Panel (CP2), not a router. Enter the router's own address.`) instead of failing
+on its first crosspoint read with HTTP 406. A panel holds no routes, so Hubble needs the router's own address. Reads go
+four at a time again and a refused request isn't retried, as before 1.4.3: one at a time with retries slowed connecting
+and never helped, because a KUMO answers 406 for a setting it doesn't have. Same Hubble needs as 1.4.0.
 
-From version **1.4.3** the module reads the router one request at a time, and sends a request the router refused with
-HTTP 406 again after 50, 150 and 400 ms. A KUMO in use took requests one after another but answered the third and
-fourth of four sent together with 406, so 1.4.2 failed while loading names. Same Hubble needs as 1.4.0.
+From version **1.4.4** a source, destination or salvo name the router refuses (HTTP 404 or 406) shows as its number,
+and the router still connects and routes. Each of a name's two lines stands on its own. Same Hubble needs as 1.4.0.
 
 From version **1.4.2** each request to the router is shaped like the ones the KUMO's own web page and the Companion
-KUMO module send: `action` first in the query, an Accept that takes any reply type, and a User-Agent. A KUMO in use had
-refused every connect request with HTTP 406, so its router never appeared. An HTTP error now names the step the router
-refused, such as `AJA KUMO rejected the connect request (HTTP 406)`. Same Hubble needs as 1.4.0.
+KUMO module send: `action` first in the query, an Accept that takes any reply type, and a User-Agent. A KUMO CP2
+control panel's web server replies as `text/json` and answered HTTP 406 to a request that accepted only
+`application/json`. An HTTP error names the step the router refused, such as
+`AJA KUMO rejected the connect request (HTTP 406)`. Same Hubble needs as 1.4.0.
 
 From version **1.4.0** a new router action column starts collapsed to **SRC / DST**, **Action** and **Enabled**, in
 that order, and starts with them when expanded. Columns already in a workspace keep their own layout. That needs a
