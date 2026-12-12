@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
+import { addModel, modelCell, typeDefault } from './defaults-cells.js';
 import { choose, oneMoreCamera, pickChoice } from './guide-controls.js';
 
 // Asked for Dec 4, 2026: "there's no way to default them right? how do we do that". A camera name pattern only
@@ -48,9 +49,8 @@ async function open(page: Page, request: APIRequestContext) {
   await expect.poll(() => names(f).evaluateAll(list => list.map(input => (input as HTMLInputElement).value))).toEqual(['Wide', 'Venice-IP 2', 'Venice-IP 3']);
   await f.locator('[data-tab="defaults"]').click();
   await expect(tab(f)).toBeVisible();
-  await tab(f).getByRole('button', { name: 'Add a camera model' }).click();
-  await choose(tab(f), 'Camera model 1', 'Venice-IP');
-  await type(box(f, '%type% for Venice-IP'), 'V2');
+  await addModel(f, 'Venice-IP');
+  await typeDefault(f, modelCell(f, 'Venice-IP', 'type'), 'V2');
   await settled(request);
   return f;
 }

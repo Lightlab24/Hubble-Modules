@@ -1,5 +1,6 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
 import { oneMoreCamera } from './guide-controls.js';
+import { addModel, expectDefault, modelCell, typeDefault } from './defaults-cells.js';
 
 const ui = (page: Page) => page.frameLocator('iframe');
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
@@ -41,17 +42,12 @@ async function showDefaults(f: FrameLocator) {
   await f.locator('[data-tab="defaults"]').click();
   await expect(logins(f)).toBeVisible();
 }
-// Camera logins live in the camera model rows on the Defaults tab since 0.1.105.
+// Camera logins live in the camera model rows on the Defaults tab since 0.1.105, a sheet of Hubble's since 0.8.4: a new
+// row opens its Camera model list, and its Username and Password are typed in Hubble's editor.
 async function addLogin(f: FrameLocator, model: string, password: string, username?: string) {
-  await logins(f).getByRole('button', { name: 'Add a camera model' }).click();
-  const index = await logins(f).locator('tbody tr[data-defaults-type]').count();
-  const pick = logins(f).getByRole('combobox', { name: 'Camera model ' + index, exact: true });
-  await expect(pick).toBeFocused();
-  await pick.selectOption({ label: model });
-  if (username !== undefined) await logins(f).getByRole('textbox', { name: 'Username for ' + model }).fill(username);
-  const box = logins(f).getByRole('textbox', { name: 'Password for ' + model });
-  await box.fill(password);
-  await box.press('Enter');
+  await addModel(f, model);
+  if (username !== undefined) await typeDefault(f, modelCell(f, model, 'login'), username);
+  await typeDefault(f, modelCell(f, model, 'password'), password);
 }
 
 test('Camera logins fill a new camera and a model change, in plain text, and the login goes to the controller', async ({ page, request }) => {
@@ -62,12 +58,14 @@ test('Camera logins fill a new camera and a model change, in plain text, and the
   await addLogin(f, 'Venice-IP', 'venice1', 'operator');
   // The models already used aren't offered again.
   await logins(f).getByRole('button', { name: 'Add a camera model' }).click();
-  const third = logins(f).getByRole('combobox', { name: 'Camera model 3', exact: true });
-  await expect(third.locator('option', { hasText: /^Burano$/ })).toHaveCount(0);
+  const list = f.getByRole('dialog', { name: 'Select Camera model' });
+  await expect(list.getByRole('option', { name: 'Venice-Legacy', exact: true })).toBeVisible();
+  await expect(list.getByRole('option', { name: 'Burano', exact: true })).toHaveCount(0);
+  await f.locator('body').press('Escape');
   await logins(f).getByRole('button', { name: 'Remove the row for row 3' }).click();
   await expect(logins(f).locator('tbody tr[data-defaults-type]')).toHaveCount(2);
   // Passwords show as typed.
-  await expect(logins(f).getByRole('textbox', { name: 'Password for Burano' })).toHaveValue('Burano2026');
+  await expectDefault(modelCell(f, 'Burano', 'password'), 'Burano2026');
   // The Camera logins button that used to sit on Camera Configuration is gone.
   await showSetup(f);
   await expect(setup(f).getByRole('button', { name: /^Camera logins/ })).toHaveCount(0);
@@ -111,7 +109,7 @@ test('Camera logins fill a new camera and a model change, in plain text, and the
   await page.reload();
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await showDefaults(f);
-  await expect(logins(f).getByRole('textbox', { name: 'Password for Burano' })).toHaveValue('Burano2026');
+  await expectDefault(modelCell(f, 'Burano', 'password'), 'Burano2026');
   await showSetup(f);
 
   // Sent with a Source, the camera reaches its RIO with the login.
