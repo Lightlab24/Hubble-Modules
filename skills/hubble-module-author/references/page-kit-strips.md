@@ -141,34 +141,42 @@ marked `data-hubble-tabs-row`; the tablist keeps `data-hubble-tabs` and its tabs
 </div>
 ```
 
-- One choice per row, two to five options. Hubble draws it 16 px after the tabs, as the tabs
-  are drawn. It is not a label and a control: no words before it, and no `mountSegmented`.
+- One choice per row, two to five options. Hubble draws it 16 px after the tabs (8 px on a
+  page 760 px wide or less), as the tabs are drawn. It is not a label and a control: no words
+  before it, and no `mountSegmented`.
 - The page says which option is chosen with `aria-checked`. The choice is its own Tab stop,
   after the tabs'. Left, Right, Home and End move and choose, as in the tabs: your `click`
   handler runs.
-- Where the choice does not apply to the open view, keep it in place: set `disabled` on each of
-  its buttons and say why in `data-hubble-tip` on the group ("Show as applies to Routes and
-  Salvos"). Hubble dims it, nothing moves, and Tab passes it.
+- Where the choice does not apply to the open view, keep it in place: set
+  `aria-disabled="true"` on each of its buttons (not `disabled`) and say why in
+  `data-hubble-tip` on the group ("Show as applies to Routes and Salvos"). Hubble dims it and
+  nothing moves. Tab still reaches it, Hubble's hint gives the reason under the pointer and on
+  keyboard focus, and Hubble tells each button the reason for a screen reader
+  (`aria-description`). The arrows move along it and choose nothing; a press must choose
+  nothing too, so your `click` handler returns on a button with `aria-disabled="true"`. With
+  `disabled` it still dims, but Tab passes it and the reason is never heard.
 - The validator asks for its `aria-label` (`kit-tabs-choice-name`) and its
   `role="radiogroup"` (`kit-tabs-choice-role`).
 
 ### A narrow page
 
-Both groups stay on one line down to a page 420 px wide. When they would not fit, mark the
-views that can leave the row with `data-hubble-tab-fold`. While the page is 480 px wide or
-less, Hubble takes them out of the row and writes `data-hubble-tabs-folded` on the element the
-page attached. List each such view in the header's More menu (`mountMenu`) meanwhile, and open
-it with the tab's own click:
+The row stays on one line at every width, down to a page 420 px wide. Mark the views that can
+leave the row with `data-hubble-tab-fold`. Hubble takes them out of the row while it has no
+room for every tab, at any width, and always on a page 480 px wide or less
+(`TABS_FOLD_QUERY`), and writes `data-hubble-tabs-folded` on the element the page attached
+meanwhile. Read that attribute, not the width: list each such view in the header's More menu
+(`mountMenu`) while it is there, and open it with the tab's own click:
 
 ```ts
-import { TABS_FOLD_QUERY, mountMenu } from "@hubble/module-sdk/page-kit";
+import { mountMenu } from "@hubble/module-sdk/page-kit";
 
-const narrow = matchMedia(TABS_FOLD_QUERY); // "(max-width: 480px)"
+// The element the page passed to attachPage.
+const folded = () => pageRoot.hasAttribute("data-hubble-tabs-folded");
 mountMenu({
   anchor: moreButton,
   align: "end",
   items: () => [
-    ...(narrow.matches
+    ...(folded()
       ? [
           {
             id: "settings",
@@ -184,10 +192,17 @@ mountMenu({
 });
 ```
 
-- Mark as few as make the row fit at 420 px. With a router's words both groups need 429 px, and
-  362 px with Settings folded, so a router marks Settings.
+- Mark as few as make the row fit at 420 px, and on a page with many views every view that can
+  live in More. The marked tabs fold together. With a router's words both groups need 429 px,
+  and 362 px with Settings folded, so a router marks Settings. Cyanview, with seven or eight
+  views, folds the five its parts add below about 720 px.
+- A More that shows only while views are folded watches the attribute (a `MutationObserver` on
+  the attached element, `attributeFilter: ["data-hubble-tabs-folded"]`).
+- The room is the row's own width: keep the row as wide as its place (a block, not
+  `width: max-content`), or it never runs out of room.
 - A folded view that is open stays open: no pill in the row is lit, and More says it is open.
-  The arrow keys and Tab pass a folded tab.
+  The arrow keys and Tab pass a folded tab. A tab with the keyboard on it that folds hands the
+  keyboard to the first tab left in the row.
 - Folding needs `attachPage`. Nothing else in the row changes, and the row is 36 px at every
   width.
 

@@ -166,9 +166,11 @@ a whole region from its state while the operator is typing in it.
   `aria-activedescendant` is left alone: its rows are no Tab stops and its keys are its own.
   Hubble's own multi-choice list in a sheet cell is one.
 - With `aria-orientation="vertical"` a row of tabs or a toolbar takes Up and Down.
-- On a page 480 px wide or less, the arrow keys and Tab pass a view tab marked
-  `data-hubble-tab-fold`, which Hubble takes out of the row
+- The arrow keys and Tab pass a view tab marked `data-hubble-tab-fold` while Hubble has it
+  out of the row: where the row has no room for it, and on a page 480 px wide or less
   ([a narrow page](page-kit-strips.md#a-narrow-page)).
+- A choice beside the view tabs dimmed with `aria-disabled="true"` keeps its Tab stop; its
+  arrows move and choose nothing.
 
 **Status is read out.** One polite live region says the new words of a `data-hubble-status`
 and of a footer strip when they change. Write no `aria-live` region of your own for them.
