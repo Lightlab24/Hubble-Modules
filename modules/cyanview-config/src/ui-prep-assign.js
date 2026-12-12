@@ -34,79 +34,6 @@
     return { text: 'no Source', name: '', none: true };
   }
 
-  // ----- One list in Hubble's look, opened from a button that keeps the keyboard -----
-  // Items: { group } | { separator: true } | { value, label, note, chosen, disabled, placeholder }.
-  let pickList = null;
-  function closePickList(focus = false) {
-    if (!pickList) return;
-    const { menu, button } = pickList;
-    pickList = null;
-    menu.remove();
-    button?.setAttribute('aria-expanded', 'false');
-    button?.closest('td')?.classList.remove('hc-camera-pick-open');
-    if (focus) button?.focus({ preventScroll: true });
-  }
-  function paintPickList() {
-    if (!pickList) return;
-    const { menu, items } = pickList;
-    let index = -1;
-    menu.innerHTML = items.map(item => {
-      if (item.group) return '<div class="hc-dropdown-group" role="presentation">' + esc(item.group) + '</div>';
-      if (item.separator) return '<div class="hc-dropdown-separator" role="presentation"></div>';
-      index++;
-      return '<div class="hc-dropdown-option' + (item.placeholder ? ' hc-dropdown-placeholder' : '') + (index === pickList.active ? ' hc-dropdown-active' : '') + '" role="option" data-index="' + index + '" aria-selected="' + !!item.chosen + '"' + (item.disabled ? ' aria-disabled="true" data-hubble-tip="' + esc(item.disabled) + '"' : '') + '><span>' + esc(item.label) + (item.note ? '<span class="hc-dropdown-note">' + esc(item.note) + '</span>' : '') + '</span>' + (item.chosen ? dropdownCheck : '') + '</div>';
-    }).join('');
-  }
-  const pickOptions = () => pickList ? pickList.items.filter(item => item.value !== undefined) : [];
-  function openPickList(button, items, onPick, { minWidth = 220, active } = {}) {
-    closePickList();
-    const menu = document.createElement('div');
-    menu.className = 'hc-dropdown-menu hc-pick-menu';
-    // A declared exception: several cameras are picked at once from a sheet cell, and the list keeps up with the cell as
-    // it is redrawn. Hubble's menu holds one anchor and its sheet has no cell of several choices.
-    menu.setAttribute('data-hubble-own', 'A list of several cameras picked at once from a sheet cell: the kit has no multi-choice cell');
-    menu.setAttribute('role', 'listbox');
-    menu.setAttribute('aria-label', button.getAttribute('aria-label') || 'Choose');
-    pickList = { menu, button, items, onPick, active: 0, typed: '', typedAt: 0 };
-    const options = pickOptions();
-    pickList.active = Math.max(0, active ?? options.findIndex(item => item.chosen && !item.placeholder));
-    paintPickList();
-    root.append(menu);
-    const box = button.getBoundingClientRect(), height = Math.min(menu.scrollHeight, 420);
-    const below = window.innerHeight - box.bottom - 12, top = below >= height || below >= box.top ? box.bottom + 4 : box.top - height - 4;
-    Object.assign(menu.style, { top: Math.max(8, top) + 'px', left: Math.max(8, Math.min(box.left, window.innerWidth - Math.max(box.width, minWidth) - 8)) + 'px', minWidth: Math.max(box.width, minWidth) + 'px', maxHeight: height + 'px' });
-    button.setAttribute('aria-expanded', 'true');
-    button.closest('td')?.classList.add('hc-camera-pick-open');
-    menu.querySelector('.hc-dropdown-active')?.scrollIntoView({ block: 'nearest' });
-    menu.addEventListener('pointerdown', event => event.preventDefault());
-    menu.addEventListener('pointermove', event => { const item = event.target.closest('.hc-dropdown-option'); if (item && pickList && Number(item.dataset.index) !== pickList.active) { pickList.active = Number(item.dataset.index); paintPickList(); } });
-    menu.addEventListener('click', event => { const item = event.target.closest('.hc-dropdown-option'); if (item) choosePick(Number(item.dataset.index)); });
-  }
-  function choosePick(index) {
-    const item = pickOptions()[index];
-    if (!pickList || !item || item.disabled) return;
-    pickList.active = index;
-    pickList.onPick(item);
-  }
-  document.addEventListener('pointerdown', event => { if (pickList && !pickList.menu.contains(event.target) && !pickList.button.contains(event.target)) closePickList(); }, true);
-  root.addEventListener('keydown', event => {
-    if (!pickList || !pickList.button.contains(event.target)) return;
-    // In a box being typed in, only the list's own keys are the list's; letters and digits are the box's.
-    const typing = event.target.tagName === 'INPUT';
-    const options = pickOptions(), usable = index => options[index] && !options[index].disabled;
-    const step = direction => { let index = pickList.active; for (let tries = 0; tries < options.length; tries++) { index = (index + direction + options.length) % options.length; if (usable(index)) break; } pickList.active = index; paintPickList(); pickList.menu.querySelector('.hc-dropdown-active')?.scrollIntoView({ block: 'nearest' }); };
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); event.stopPropagation(); step(event.key === 'ArrowDown' ? 1 : -1); }
-    else if (event.key === 'Enter' || event.key === ' ' && !typing) { event.preventDefault(); event.stopPropagation(); choosePick(pickList.active); }
-    else if (event.key === 'Escape' || event.key === 'Tab') { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); } closePickList(event.key === 'Escape'); }
-    else if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !typing) {
-      // Typing jumps to the first choice that starts with what was typed, a camera's number included.
-      const now = Date.now(); pickList.typed = (now - pickList.typedAt < 900 ? pickList.typed : '') + event.key.toLowerCase(); pickList.typedAt = now;
-      const found = options.findIndex((item, index) => usable(index) && String(item.label).toLowerCase().startsWith(pickList.typed));
-      if (found >= 0) { pickList.active = found; paintPickList(); pickList.menu.querySelector('.hc-dropdown-active')?.scrollIntoView({ block: 'nearest' }); }
-      event.preventDefault(); event.stopPropagation();
-    }
-  }, true);
-
   // ----- Putting a camera on a device, or taking it off -----
   function assignCameraTo(camera, target) {
     const locked = assignmentDisplay(camera, 'source', cameraSetupSheet).locked;
@@ -139,79 +66,44 @@
     return true;
   }
 
-  // ----- The Cameras column: what a device carries, and a list to change it -----
-  function cameraPickButton(target, total = 0) {
-    const held = deviceHolds(target), count = Math.max(total, held.length), none = !count;
-    const label = none ? 'Choose camera' : held.length === 1 && count === 1 ? held[0].number + ' · ' + (held[0].name || 'Camera') : count + (count === 1 ? ' camera' : ' cameras');
-    const busy = !blankDevice(target.id) && deviceBusy(target.id);
-    return '<button type="button" class="hc-dropdown hc-dropdown-cell hc-camera-pick' + (none ? ' hc-dropdown-placeholder' : '') + '" data-camera-pick="' + esc(target.id) + '" aria-haspopup="listbox" aria-expanded="false" aria-label="' + esc('Cameras on ' + target.name + ': ' + label) + '"' + (busy ? ' disabled' : '') + '><span class="hc-dropdown-value">' + esc(label) + '</span>' + dropdownChevron + '</button>';
-  }
-  // The column is wide enough for a camera's number and name beside Clear all.
-  const deviceSheetColumnsBeforePick = deviceSheetColumns;
-  deviceSheetColumns = function(...args) { return deviceSheetColumnsBeforePick(...args).map(column => column.id === 'cameras' ? { ...column, width: 212 } : column); };
-  const deviceCamerasMarkupBeforePick = deviceCamerasMarkup;
-  deviceCamerasMarkup = function(d) {
-    // Clear all stays beside the list; the count it showed is in the list's label.
-    const clear = deviceCamerasMarkupBeforePick(d).replace(/^<span class="hc-device-camera-count">\d+<\/span>/, '');
-    return '<span class="hc-camera-cell">' + cameraPickButton(d, deviceCameraCount(d)) + clear + '</span>';
-  };
-  function cameraPickItems(target) {
+  // ----- The Cameras column: what a device carries, picked in Hubble's list -----
+  // The cell is Hubble's multi-choice cell (the page kit's sheet): it writes the names of the cameras a device carries and
+  // picks them in its list, with a check circle on each. Each pick reaches the sheet's onEdit at once with the cell's whole
+  // new set (ui-device-grid.js), and pickDeviceCameras puts on or takes off what changed, as Source on Camera
+  // Configuration does. A pick the page doesn't take (a camera that can only move elsewhere) leaves its circle as it was.
+  // Cameras on a controller that aren't this project's own (not set up by Hubble, copies, ones being removed) are listed
+  // chosen, and can't be changed here, so the cell still counts them.
+  function deviceCamerasCell(target) {
     const list = ownCameraRows().sort(byCameraNumber), held = new Set(deviceHolds(target)), rio = deviceKindOf(target) === 'RIO', number = deviceNumberOf(target);
-    const item = camera => {
+    const choice = (camera, group) => {
       const chosen = held.has(camera), locked = assignmentDisplay(camera, 'source', cameraSetupSheet).locked;
       const note = chosen ? (camera.moveTo === target.id ? 'moves here when found' : 'on ' + target.name) : camera.moveTo ? 'moving to ' + (blankDevice(camera.moveTo)?.name ?? 'another device') : cameraWhere(camera).text;
-      return { value: camera.id, label: camera.number + ' · ' + (camera.name || 'Camera'), note, chosen, disabled: locked || '' };
+      return { value: camera.id, label: camera.number + ' · ' + (camera.name || 'Camera'), group, note, ...(locked ? { disabledReason: locked } : {}) };
     };
-    if (!list.length) return [{ group: 'There are no cameras on Camera Configuration yet' }];
-    if (!rio) return [{ group: 'Cameras on ' + target.name + ' · pick any number' }, ...list.map(item)];
-    const same = list.filter(camera => Number(camera.number) === number), rest = list.filter(camera => !same.includes(camera));
-    return [...(same.length ? [{ group: 'Same number as ' + target.name }, ...same.map(item)] : []), ...(rest.length ? [{ group: same.length ? 'Other cameras' : 'Cameras' }, ...rest.map(item)] : [])];
+    const same = rio ? list.filter(camera => Number(camera.number) === number) : [], rest = list.filter(camera => !same.includes(camera));
+    const choices = [...same.map(camera => choice(camera, 'Same number as ' + target.name)),
+      ...rest.map(camera => choice(camera, !rio ? 'Cameras on ' + target.name + ' · pick any number' : same.length ? 'Other cameras' : 'Cameras'))];
+    const others = blankDevice(target.id) ? [] : cameras.filter(camera => camera.device === target.id && !list.includes(camera)).sort(byCameraNumber);
+    const otherWhy = camera => camera.foreign ? 'Not set up by Hubble' : importedCamera(camera) ? 'A copy of a camera on another controller' : 'Being removed';
+    choices.push(...others.map(camera => ({ value: camera.id, label: camera.number + ' · ' + (camera.name || 'Camera'), group: 'Also on ' + target.name, note: otherWhy(camera), disabledReason: otherWhy(camera) + ': change it on Camera Configuration' })));
+    const busy = !blankDevice(target.id) && deviceBusy(target.id);
+    return { kind: 'multi-choice', value: sheetChoicesValue([...held, ...others].map(camera => camera.id)), choices, ...(busy ? { disabledReason: 'A send to ' + target.name + ' is running' } : {}) };
   }
-  function openCameraPick(button) {
-    const id = button.dataset.cameraPick, target = device(id) ?? blankDevice(id);
-    if (!target || button.disabled) return;
-    const rio = deviceKindOf(target) === 'RIO';
-    openPickList(button, cameraPickItems(target), item => {
-      const now = device(id) ?? blankDevice(id), camera = cameras.find(row => row.id === item.value);
-      if (!now || !camera) { closePickList(); return; }
-      const changed = item.chosen ? unassignCamera(camera, now) : assignCameraTo(camera, now);
-      // A RIO usually carries one camera, so its list closes on a pick. An RCP's stays open for the next.
-      const again = root.querySelector('[data-camera-pick="' + CSS.escape(id) + '"]');
-      if (again) refreshCameraPick(again, now);
-      if (rio && changed && !item.chosen) { closePickList(); again?.focus({ preventScroll: true }); return; }
-      if (!pickList) return;
-      if (again && pickList.button !== again) { pickList.button = again; again.setAttribute('aria-expanded', 'true'); again.closest('td')?.classList.add('hc-camera-pick-open'); again.focus({ preventScroll: true }); }
-      pickList.items = cameraPickItems(now);
-      paintPickList();
-    }, { minWidth: 240 });
+  // The column is wide enough for a camera's number and name.
+  const deviceSheetColumnsBeforePick = deviceSheetColumns;
+  deviceSheetColumns = function(...args) { return deviceSheetColumnsBeforePick(...args).map(column => column.id === 'cameras' ? { ...column, width: 180 } : column); };
+  // A pick, or a set pasted, filled, cleared or undone into the cell. Returns whether anything changed.
+  function pickDeviceCameras(id, value) {
+    const target = device(id) ?? blankDevice(id), chosen = sheetChosenValues(value);
+    if (!target) return false;
+    if (chosen === undefined) { toast('Pick cameras from the list in the cell'); renderLans(); return false; }
+    const want = new Set(chosen), held = deviceHolds(target), heldIds = new Set(held.map(camera => camera.id));
+    let changed = false;
+    for (const camera of ownCameraRows().sort(byCameraNumber)) if (want.has(camera.id) && !heldIds.has(camera.id)) changed = assignCameraTo(camera, target) || changed;
+    for (const camera of held) if (!want.has(camera.id) && cameras.includes(camera)) changed = unassignCamera(camera, device(id) ?? blankDevice(id) ?? target) || changed;
+    if (!changed) renderLans();
+    return changed;
   }
-  // The label follows at once, even in a cell kept through a redraw because the list is open on it.
-  function refreshCameraPick(button, target) {
-    const total = blankDevice(target.id) ? 0 : deviceCameraCount(target), next = document.createElement('div');
-    next.innerHTML = cameraPickButton(target, total);
-    const fresh = next.firstElementChild;
-    button.querySelector('.hc-dropdown-value').textContent = fresh.querySelector('.hc-dropdown-value').textContent;
-    button.classList.toggle('hc-dropdown-placeholder', fresh.classList.contains('hc-dropdown-placeholder'));
-    button.setAttribute('aria-label', fresh.getAttribute('aria-label'));
-  }
-  root.addEventListener('click', event => {
-    const button = event.target.closest?.('button[data-camera-pick]');
-    if (!button) return;
-    if (pickList?.button === button) { closePickList(true); return; }
-    button.focus({ preventScroll: true });
-    openCameraPick(button);
-  });
-  // On the grid, F2, a double-click or typing on a Cameras cell opens its list, as on a list cell.
-  const startDeviceEditBeforePick = startDeviceEdit;
-  startDeviceEdit = function(td, replacement) {
-    const button = td?.querySelector('button[data-camera-pick]:enabled');
-    if (!button) return startDeviceEditBeforePick(td, replacement);
-    button.focus({ preventScroll: true });
-    openCameraPick(button);
-    return true;
-  };
-  const switchTabBeforePick = setTab;
-  setTab = function(...args) { closePickList(); return switchTabBeforePick(...args); };
 
   // ----- Camera Configuration says when a camera's Source isn't here yet, or where it is moving -----
   const assignmentCellBeforePick = assignmentCell;
@@ -254,17 +146,18 @@
       '<div class="hc-modal-body"><div class="hc-project-form">' +
       field('camera', 'For camera', '<select data-hubble-field data-hubble-key="blank-add:camera" data-blank-add-field="camera" aria-label="For camera">' + (cameraOptions ? '<optgroup label="Cameras">' + cameraOptions + '</optgroup><optgroup data-separator>' : '') + '<option value="">No camera yet</option>' + (cameraOptions ? '</optgroup>' : '') + '</select>') +
       '<div class="hc-blank-add-row">' + field('number', 'Number', input('number', ' inputmode="numeric" maxlength="3"')) + field('name', 'Name', input('name', ' maxlength="160"')) + field('lan', 'LAN IP', input('lan')) + '</div>' +
-      field('box', 'Which box', '<div class="hc-box-combo">' + input('box', ' placeholder="Not known yet · pick a saved ' + esc(label) + ' or type its 10.192 IP"') + '<button type="button" class="hc-box-combo-open" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="blank-add:box-list" data-action="blank-add-box-list" aria-label="' + esc('Saved and found ' + (kindPlural[kind] ?? kind)) + '" aria-haspopup="listbox" aria-expanded="false" tabindex="-1">' + dropdownChevron + '</button></div>') +
+      field('box', 'Which box', '<div class="hc-box-combo">' + input('box', ' placeholder="Not known yet · pick a saved ' + esc(label) + ' or type its 10.192 IP"') + '<button type="button" class="hc-box-combo-open" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="blank-add:box-list" data-action="blank-add-box-list" aria-label="' + esc('Saved and found ' + (kindPlural[kind] ?? kind)) + '" tabindex="-1">' + dropdownChevron + '</button></div>') +
       '</div><p class="hc-project-note hc-blank-add-note" data-blank-add-note></p></div>' +
       '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Cancel</button><button class="hc-primary" data-hubble-button="main" data-action="confirm-blank-add"></button></div></section>';
     openPageDialog();
     icons();
+    mountBoxMenu(modalLayer.querySelector('[data-action="blank-add-box-list"]'));
     const select = modalLayer.querySelector('[data-blank-add-field="camera"]');
     select.value = blankAdd.camera;
     syncBlankAdd({ fill: true });
     // The keyboard starts on the main button when everything is filled in, else on the camera list.
     const confirm = modalLayer.querySelector('[data-action="confirm-blank-add"]');
-    (confirm.disabled ? modalLayer.querySelector('[data-blank-add-field="camera"] + .hc-dropdown') : confirm)?.focus();
+    (confirm.disabled ? modalLayer.querySelector('[data-blank-add-field="camera"]') : confirm)?.focus();
   }
   // Number, name and LAN IP follow the camera until they are typed over.
   function followBlankAddCamera() {
@@ -377,6 +270,7 @@
       target.lan = f.lan.trim() ? lanWithMask(f.lan, f.kind).value : '';
     }
     blankAdd = null;
+    forgetBoxMenu();
     closePageDialog();
     if (camera) assignCameraTo(camera, target);
     redrawBlankDevices();
@@ -384,25 +278,36 @@
     // A box said to be somewhere is looked for there now, and kept on the row if it doesn't answer yet.
     if (box && blankDevice(target.id) && box !== target.expect) void takeOverByAddress(target, box);
   }
-  function openBoxList(button) {
+  // Which box: the saved and found boxes of the kind, in Hubble's menu from the button at the end of the box. A pick puts
+  // its address in the box, which can also be typed in.
+  let boxMenu = null;
+  function forgetBoxMenu() { boxMenu?.close(); boxMenu?.dispose?.(); boxMenu = null; }
+  const savedBoxesGroup = plural => 'Saved ' + plural + ' that aren’t on Devices';
+  function boxMenuItems() {
     const f = blankAdd;
-    if (!f) return;
-    const label = kindSingular[f.kind] ?? f.kind, plural = kindPlural[f.kind] ?? f.kind;
+    if (!f) return [];
+    const label = kindSingular[f.kind] ?? f.kind, plural = kindPlural[f.kind] ?? f.kind, address = item => item.base || item.address, current = f.box.trim();
     const saved = savedNotInList().filter(item => item.kind === f.kind && (item.base || item.address)), found = foundDevices().filter(candidate => candidate.kind === f.kind);
-    const current = f.box.trim(), address = item => item.base || item.address;
-    const items = [{ value: '', label: 'Not known yet', placeholder: true, chosen: !current },
-      ...(saved.length ? [{ group: 'Saved ' + plural + ' that aren’t on Devices' }, ...saved.map(item => ({ value: address(item), label: item.serial, note: address(item), chosen: current === address(item) }))] : []),
-      { group: found.length ? 'Found by Discover' : 'Found by Discover: none now' }, ...found.map(candidate => ({ value: candidate.base || candidate.address, label: candidate.name || candidate.serial, note: candidate.base || candidate.address, chosen: current === (candidate.base || candidate.address) }))];
-    if (!saved.length && !found.length) items.splice(1, 0, { group: 'No saved ' + label + ' to pick. Type its 10.192 IP.' });
-    const combo = button.closest('.hc-box-combo');
-    openPickList(combo, items, item => {
-      if (!blankAdd) { closePickList(); return; }
-      blankAdd.box = item.value;
-      closePickList();
+    const pick = value => () => {
+      if (!blankAdd) return;
+      blankAdd.box = value;
       const input = modalLayer.querySelector('[data-blank-add-field="box"]');
-      if (input) { input.value = item.value; input.focus(); }
+      if (input) { input.value = value; input.focus(); }
       syncBlankAdd();
-    }, { minWidth: combo.getBoundingClientRect().width });
+    };
+    // The box chosen now says so at its end, after its address.
+    const item = (id, name, value, group) => ({ id, label: name, group, onSelect: pick(value), ...(value || id === 'none' ? { note: [value, current === value ? 'chosen' : ''].filter(Boolean).join(' · ') } : {}) });
+    return [item('none', 'Not known yet', '', 'none'),
+      ...saved.map(entry => item('saved:' + address(entry), entry.serial, address(entry), savedBoxesGroup(plural))),
+      ...found.map(candidate => item('found:' + address(candidate), candidate.name || candidate.serial, address(candidate), 'Found by Discover')),
+      ...(!saved.length && !found.length ? [{ id: 'nothing', label: 'No saved or found ' + label, group: 'Found by Discover', disabledReason: 'Type its 10.192 IP' }] : [])];
+  }
+  function mountBoxMenu(button) {
+    forgetBoxMenu();
+    if (!button || !blankAdd) return;
+    const plural = kindPlural[blankAdd.kind] ?? blankAdd.kind;
+    boxMenu = mountMenu({ anchor: button, items: boxMenuItems, label: 'Saved and found ' + plural,
+      groupLabels: { [savedBoxesGroup(plural)]: savedBoxesGroup(plural), 'Found by Discover': 'Found by Discover' }, onError: error => toast(error.message) });
   }
   root.addEventListener('input', event => {
     const element = event.target;
@@ -424,15 +329,14 @@
     const button = event.target.closest?.('button');
     if (!button) return;
     if (button.dataset.action === 'confirm-blank-add') confirmBlankAdd();
-    else if (button.dataset.action === 'blank-add-box-list') { if (pickList?.button.contains(button)) closePickList(); else openBoxList(button); }
-    else if (button.dataset.action === 'close-modal' && blankAdd) { blankAdd = null; closePickList(); }
+    else if (button.dataset.action === 'close-modal' && blankAdd) { blankAdd = null; forgetBoxMenu(); }
   });
   root.addEventListener('keydown', event => {
     if (!blankAdd || !event.target.closest?.('.hc-blank-add-modal')) return;
-    if (event.key === 'Escape') { blankAdd = null; closePickList(); return; }
-    // Enter in a box adds, as the main button does; the list keys are the list's.
-    if (event.key === 'Enter' && !pickList && event.target.matches('input[data-blank-add-field]')) { event.preventDefault(); confirmBlankAdd(); }
-    if (event.key === 'ArrowDown' && event.target.matches('[data-blank-add-field="box"]') && !pickList) { event.preventDefault(); openBoxList(modalLayer.querySelector('[data-action="blank-add-box-list"]')); }
+    if (event.key === 'Escape') { if (boxMenu?.isOpen()) return; blankAdd = null; forgetBoxMenu(); return; }
+    // Enter in a box adds, as the main button does. Down in Which box opens its menu.
+    if (event.key === 'Enter' && event.target.matches('input[data-blank-add-field]')) { event.preventDefault(); confirmBlankAdd(); }
+    if (event.key === 'ArrowDown' && event.target.matches('[data-blank-add-field="box"]') && boxMenu && !boxMenu.isOpen()) { event.preventDefault(); boxMenu.open(); }
   });
 
   // ----- A box expected at an address takes its device over once it answers there -----

@@ -131,10 +131,10 @@
     const kind = kindOf(d), label = kindSingular[kind] ?? kind;
     if (field === 'row') {
       const value = String(raw).trim(), number = /^\d{1,3}$/.test(value) ? Number(value) : NaN;
-      if (!Number.isInteger(number) || number < 1) { toast('Enter a number from 1 to ' + highestNumber); renderLans(); return; }
+      if (!Number.isInteger(number) || number < 1) { refuseDeviceCell(id, field, raw, 'Enter a number from 1 to ' + highestNumber); return; }
       if (number === deviceNumber(d.number)) { renderLans(); return; }
       const other = numberTaken(d, number);
-      if (other) { toast(label + ' ' + number + ' is already ' + other.name); renderLans(); return; }
+      if (other) { refuseDeviceCell(id, field, raw, label + ' ' + number + ' is already ' + other.name); return; }
       renumberDevice(d, number);
       return;
     }

@@ -38,3 +38,16 @@ export const cellText = async (cell: Locator) => (await cell.innerText()).trim()
 
 /** Hubble's list while it is open on a choice cell, or a multi-choice cell's list of check circles. */
 export const cellList = (scope: FrameLocator) => scope.locator('.hubble-multi-choice-editor [role="listbox"], .choice-cell-editor [role="listbox"]').first();
+
+/** Picks a choice in a choice cell's list: selects the cell, opens Hubble's list with Enter, and presses the choice. */
+export async function chooseInCell(scope: FrameLocator, cell: Locator, label: string) {
+  await cell.click();
+  await cell.page().keyboard.press('Enter');
+  await scope.locator('.choice-cell-editor [role="option"]').filter({ hasText: label }).first().click();
+}
+
+/** Whether Hubble draws a cell as one that can't be changed now (its disabledReason). */
+export const cellDisabled = (cell: Locator) => cell.evaluate(element => element.getAttribute('data-hubble-cell-disabled') === 'true');
+
+/** The names a multi-choice cell shows, in order. */
+export const cellChoices = async (cell: Locator) => (await cell.innerText()).trim().split(', ').filter(Boolean);

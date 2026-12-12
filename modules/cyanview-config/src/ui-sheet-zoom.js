@@ -80,7 +80,9 @@
     if (!table || deviceViewport?.table === table) return;
     deviceViewport?.controls?.dispose();
     const sheet = deviceViewport = { table, viewport, scale: 1, controls: null };
-    void mountSpreadsheetViewport({ root: table, viewport, onZoom(ratio) { sheet.scale = ratio; deviceZoomChanged(ratio); } }).then(controls => {
+    // The columns that name a device stay put as the pinch draws the sheet (the frozen marks, ui-device-sheet.js).
+    const getFrozen = () => [...table.querySelectorAll('[data-hubble-frozen]')].map(element => ({ element, left: Number.parseFloat(element.style.getPropertyValue('--hubble-frozen-left')) || 0, edge: element.getAttribute('data-hubble-frozen') === 'edge' }));
+    void mountSpreadsheetViewport({ root: table, viewport, getFrozen, onZoom(ratio) { sheet.scale = ratio; deviceZoomChanged(ratio); } }).then(controls => {
       if (deviceViewport !== sheet) { controls.dispose(); return; }
       sheet.controls = controls;
       // The sheet opens at the zoom it was left at in this window.
