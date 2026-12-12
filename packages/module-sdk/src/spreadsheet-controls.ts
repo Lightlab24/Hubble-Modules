@@ -497,8 +497,20 @@ function requireCustomPage() {
   }
 }
 
+/**
+ * Hubble's sheet runtime once it has loaded. A second `import()` of it is a task away even when it
+ * is loaded, and the browser may draw a frame in between: a sheet mounted in the commit that draws
+ * it would be drawn once before its zoom is mounted. Kept, the call settles within the same task.
+ */
+let loadedRuntime: Awaited<ReturnType<typeof importRuntime>> | undefined;
+
 async function loadRuntime() {
   requireCustomPage();
+  loadedRuntime ??= await importRuntime();
+  return loadedRuntime;
+}
+
+async function importRuntime() {
   const url = new URL("/api/module-controls/spreadsheet-v1.js", location.href)
     .href;
   let runtime: {
