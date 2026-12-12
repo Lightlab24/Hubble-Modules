@@ -181,7 +181,7 @@
 
   // A box comes alive only to be typed in. Until then the cell around it is what a click selects.
   const editingBox = element => element?.matches?.('[data-role="device-sheet"] input[data-device-cell].hc-cell-editing') ? element : null;
-  function startDeviceEdit(td, replacement) {
+  function startDeviceEdit(td, replacement, { caretAtEnd = false } = {}) {
     const list = td?.querySelector('select[data-device-cell]:enabled + .hc-dropdown');
     // The list's keys go to its button, so the keyboard moves there first, as a click would move it.
     if (list) { if (replacement !== undefined) return false; list.focus({ preventScroll: true }); list.click(); return true; }
@@ -189,7 +189,7 @@
     if (!box || box.disabled) return false;
     box.classList.add('hc-cell-editing');
     box.focus({ preventScroll: true });
-    if (replacement === undefined) box.select();
+    if (replacement === undefined) { if (caretAtEnd) box.setSelectionRange(box.value.length, box.value.length); else box.select(); }
     else {
       box.value = replacement;
       typedDeviceCell = box.dataset.deviceCell;
@@ -223,9 +223,12 @@
     const replacement = event.key.length === 1 ? event.key : undefined;
     if ((replacement !== undefined || event.key === 'F2') && startDeviceEdit(td, replacement)) { event.preventDefault(); event.stopPropagation(); }
   }, { capture: true });
+  // Hubble's grid holds the pointer from the first press, so a double-click is reported on the grid and not on the
+  // cell: the cell is the one under the pointer. Its box takes the keyboard with the caret after its text, as Hubble's
+  // own cell editor does.
   root.addEventListener('dblclick', event => {
-    const td = event.target.closest?.('[data-role="device-sheet"] td[data-hubble-row]');
-    if (deviceGrid && td && !editingBox(document.activeElement)) startDeviceEdit(td);
+    const td = document.elementFromPoint(event.clientX, event.clientY)?.closest?.('[data-role="device-sheet"] td[data-hubble-row]');
+    if (deviceGrid && td && !editingBox(document.activeElement)) startDeviceEdit(td, undefined, { caretAtEnd: true });
   });
   // A box reached some other way (Tab from the page, a check) is in use as if typed into.
   root.addEventListener('focusin', event => {
@@ -266,8 +269,12 @@
   let drawingDeviceSheet = false;
   renderDeviceSheet = function(...args) {
     drawingDeviceSheet = true;
+    // The box in use stays in the page through a redraw and takes on what the new drawing gives its cell, the class
+    // too. That took its mark as the one being typed in, so Enter, Tab, Escape and the mouse stopped being the box's.
+    const typing = editingBox(document.activeElement);
     let drawn;
     try { drawn = renderDeviceSheetBeforeGrid(...args); } finally { drawingDeviceSheet = false; }
+    if (typing && typing === document.activeElement) typing.classList.add('hc-cell-editing');
     placeDeviceLanes();
     deviceGrid?.refresh();
     return drawn;

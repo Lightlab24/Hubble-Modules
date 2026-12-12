@@ -201,9 +201,9 @@
   });
   // On the grid, F2, a double-click or typing on a Cameras cell opens its list, as on a list cell.
   const startDeviceEditBeforePick = startDeviceEdit;
-  startDeviceEdit = function(td, replacement) {
+  startDeviceEdit = function(td, replacement, options) {
     const button = td?.querySelector('button[data-camera-pick]:enabled');
-    if (!button) return startDeviceEditBeforePick(td, replacement);
+    if (!button) return startDeviceEditBeforePick(td, replacement, options);
     button.focus({ preventScroll: true });
     openCameraPick(button);
     return true;

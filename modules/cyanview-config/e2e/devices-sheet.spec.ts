@@ -322,6 +322,87 @@ test('a change reported by a controller leaves the cell being typed in alone', a
   expect((await fleet(request)).map(device => device.actions.length)).toEqual([0, 0, 0]);
 });
 
+// Every report from the worker draws the sheet again around the box in use, which stays in the page. The redraw used
+// to take the box's mark as the one being typed in (0.8.4). After it Enter went into the next device's name with its
+// text selected, so the next key typed over that name; Tab went to the remove button; Escape left the keyboard in the
+// box; and a click in the text selected the cell instead of placing the caret.
+async function drawnAgain(f: FrameLocator, typedIn: string) {
+  const other = typedIn === LEAF ? MASTER : LEAF;
+  await row(f, other).evaluate(element => element.setAttribute('data-e2e-drawn', 'before'));
+  await expect(row(f, other)).not.toHaveAttribute('data-e2e-drawn', 'before');
+}
+
+test('a cell being typed in stays in use while the sheet is drawn again', async ({ page, request }) => {
+  const f = await open(page, request);
+  const typeInto = async (id: string, text: string) => {
+    await pick(f, id, 'name').click();
+    await page.keyboard.type(text);
+    await drawnAgain(f, id);
+    await expect(cell(f, id, 'name')).toBeFocused();
+    await expect(cell(f, id, 'name')).toHaveClass(/hc-cell-editing/);
+    await expect(cell(f, id, 'name')).toHaveValue(text);
+  };
+  // Enter goes in and moves down. The grid has the keyboard there, not the next device's box.
+  await typeInto(MASTER, 'Truck A');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => keyboardAt(f)).toBe(LEAF + ':name');
+  await expect(cell(f, LEAF, 'name')).not.toBeFocused();
+  await expect(cell(f, MASTER, 'name')).toHaveValue('Truck A');
+  await expect(cell(f, LEAF, 'name')).toHaveValue('Downstream RCP');
+  // Tab goes in and moves to the next cell, Type: the remove button is not a cell.
+  await typeInto(MASTER, 'Truck B');
+  await page.keyboard.press('Tab');
+  await expect.poll(() => keyboardAt(f)).toBe(MASTER + ':type');
+  await expect(cell(f, MASTER, 'name')).toHaveValue('Truck B');
+  // Escape puts the name back, and the grid has the keyboard again.
+  await typeInto(LEAF, 'Not this');
+  await page.keyboard.press('Escape');
+  await expect(cell(f, LEAF, 'name')).toHaveValue('Downstream RCP');
+  await expect(cell(f, LEAF, 'name')).not.toBeFocused();
+  await expect.poll(() => keyboardAt(f)).toBe(LEAF + ':name');
+  // A click in the text places the caret there: the box still takes the mouse.
+  await typeInto(RIO, 'tage');
+  await expect(cell(f, RIO, 'name')).toHaveCSS('pointer-events', 'auto');
+  await cell(f, RIO, 'name').click({ position: { x: 1, y: 8 } });
+  await page.keyboard.type('S');
+  await expect(cell(f, RIO, 'name')).toHaveValue('Stage');
+  await expect(cell(f, RIO, 'name')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await rpcOf(request)('read-plan')).plan.devices.map((device: { name: string }) => device.name)).toEqual(['Stage', 'Truck B', 'Downstream RCP']);
+  expect((await fleet(request)).map(device => device.actions.length)).toEqual([0, 0, 0]);
+});
+
+// Hubble's grid holds the pointer from the first press, so the browser reports a double-click on the grid and not
+// on the cell. The sheet read the cell from that report and found none, so a double-click never edited (0.8.4).
+test('a double-click on a cell puts the keyboard in its box, after its text', async ({ page, request }) => {
+  const f = await open(page, request);
+  const caret = (id: string, field: string) => cell(f, id, field).evaluate(element => [(element as HTMLInputElement).selectionStart, (element as HTMLInputElement).selectionEnd]);
+  await pick(f, MASTER, 'name').dblclick();
+  await expect(cell(f, MASTER, 'name')).toBeFocused();
+  await expect(cell(f, MASTER, 'name')).toHaveClass(/hc-cell-editing/);
+  expect(await caret(MASTER, 'name')).toEqual([10, 10]);
+  await page.keyboard.type(' 2');
+  await expect(cell(f, MASTER, 'name')).toHaveValue('Master RCP 2');
+  // A double-click in a box already being typed in is the box's own: it picks a word, and the text stays.
+  await pick(f, MASTER, 'name').dblclick();
+  await expect(cell(f, MASTER, 'name')).toBeFocused();
+  await expect(cell(f, MASTER, 'name')).toHaveValue('Master RCP 2');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => keyboardAt(f)).toBe(LEAF + ':name');
+  await expect(cell(f, LEAF, 'name')).not.toBeFocused();
+  // An address cell is edited the same way.
+  await pick(f, RIO, 'lan1').dblclick();
+  await expect(cell(f, RIO, 'lan1')).toBeFocused();
+  expect(await caret(RIO, 'lan1')).toEqual(['10.20.101.200/16'.length, '10.20.101.200/16'.length]);
+  await page.keyboard.press('Escape');
+  await expect(cell(f, RIO, 'lan1')).toHaveValue('10.20.101.200/16');
+  // What a device reports has no box: a double-click there selects the cell and no more.
+  await pick(f, RIO, 'serial').dblclick();
+  await expect.poll(() => keyboardAt(f)).toBe(RIO + ':serial');
+  await expect.poll(async () => (await rpcOf(request)('read-plan')).plan.devices.map((device: { name: string }) => device.name)).toEqual(['Stage RIO', 'Master RCP 2', 'Downstream RCP']);
+  expect((await fleet(request)).map(device => device.actions.length)).toEqual([0, 0, 0]);
+});
+
 test('typing goes on in the next cell while a save is held, and after it lands', async ({ page, request }) => {
   const f = await open(page, request, { wan: true });
   await group(f, 'wan').click();

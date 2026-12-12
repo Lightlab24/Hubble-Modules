@@ -7935,9 +7935,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   });
   // On the grid, F2, a double-click or typing on a Cameras cell opens its list, as on a list cell.
   const startDeviceEditBeforePick = startDeviceEdit;
-  startDeviceEdit = function(td, replacement) {
+  startDeviceEdit = function(td, replacement, options) {
     const button = td?.querySelector('button[data-camera-pick]:enabled');
-    if (!button) return startDeviceEditBeforePick(td, replacement);
+    if (!button) return startDeviceEditBeforePick(td, replacement, options);
     button.focus({ preventScroll: true });
     openCameraPick(button);
     return true;
@@ -8515,7 +8515,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
 
   // A box comes alive only to be typed in. Until then the cell around it is what a click selects.
   const editingBox = element => element?.matches?.('[data-role="device-sheet"] input[data-device-cell].hc-cell-editing') ? element : null;
-  function startDeviceEdit(td, replacement) {
+  function startDeviceEdit(td, replacement, { caretAtEnd = false } = {}) {
     const list = td?.querySelector('select[data-device-cell]:enabled + .hc-dropdown');
     // The list's keys go to its button, so the keyboard moves there first, as a click would move it.
     if (list) { if (replacement !== undefined) return false; list.focus({ preventScroll: true }); list.click(); return true; }
@@ -8523,7 +8523,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (!box || box.disabled) return false;
     box.classList.add('hc-cell-editing');
     box.focus({ preventScroll: true });
-    if (replacement === undefined) box.select();
+    if (replacement === undefined) { if (caretAtEnd) box.setSelectionRange(box.value.length, box.value.length); else box.select(); }
     else {
       box.value = replacement;
       typedDeviceCell = box.dataset.deviceCell;
@@ -8557,9 +8557,12 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const replacement = event.key.length === 1 ? event.key : undefined;
     if ((replacement !== undefined || event.key === 'F2') && startDeviceEdit(td, replacement)) { event.preventDefault(); event.stopPropagation(); }
   }, { capture: true });
+  // Hubble's grid holds the pointer from the first press, so a double-click is reported on the grid and not on the
+  // cell: the cell is the one under the pointer. Its box takes the keyboard with the caret after its text, as Hubble's
+  // own cell editor does.
   root.addEventListener('dblclick', event => {
-    const td = event.target.closest?.('[data-role="device-sheet"] td[data-hubble-row]');
-    if (deviceGrid && td && !editingBox(document.activeElement)) startDeviceEdit(td);
+    const td = document.elementFromPoint(event.clientX, event.clientY)?.closest?.('[data-role="device-sheet"] td[data-hubble-row]');
+    if (deviceGrid && td && !editingBox(document.activeElement)) startDeviceEdit(td, undefined, { caretAtEnd: true });
   });
   // A box reached some other way (Tab from the page, a check) is in use as if typed into.
   root.addEventListener('focusin', event => {
@@ -8600,8 +8603,12 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   let drawingDeviceSheet = false;
   renderDeviceSheet = function(...args) {
     drawingDeviceSheet = true;
+    // The box in use stays in the page through a redraw and takes on what the new drawing gives its cell, the class
+    // too. That took its mark as the one being typed in, so Enter, Tab, Escape and the mouse stopped being the box's.
+    const typing = editingBox(document.activeElement);
     let drawn;
     try { drawn = renderDeviceSheetBeforeGrid(...args); } finally { drawingDeviceSheet = false; }
+    if (typing && typing === document.activeElement) typing.classList.add('hc-cell-editing');
     placeDeviceLanes();
     deviceGrid?.refresh();
     return drawn;
@@ -9307,12 +9314,12 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
 
   // A box comes alive only to be typed in, as on the Devices sheet.
   const defaultsEditing = element => element?.matches?.('.hc-defaults-grid input[data-defaults-field].hc-cell-editing') ? element : null;
-  function startDefaultsEdit(grid, td, replacement) {
+  function startDefaultsEdit(grid, td, replacement, { caretAtEnd = false } = {}) {
     const box = td?.querySelector('input[data-defaults-field]');
     if (!box || box.disabled) return false;
     box.classList.add('hc-cell-editing');
     box.focus({ preventScroll: true });
-    if (replacement === undefined) box.select();
+    if (replacement === undefined) { if (caretAtEnd) box.setSelectionRange(box.value.length, box.value.length); else box.select(); }
     else { box.value = replacement; box.setSelectionRange(replacement.length, replacement.length); }
     return true;
   }
@@ -9341,9 +9348,11 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const replacement = event.key.length === 1 ? event.key : undefined;
     if ((replacement !== undefined || event.key === 'F2') && startDefaultsEdit(grid, td, replacement)) { event.preventDefault(); event.stopPropagation(); }
   }, { capture: true });
+  // Hubble's grid holds the pointer from the first press, so a double-click is reported on the grid and not on the
+  // cell: the cell is the one under the pointer. Its box takes the keyboard with the caret after its text.
   root.addEventListener('dblclick', event => {
-    const td = event.target.closest?.('.hc-defaults-grid td[data-hubble-row]'), grid = td && defaultsGridOf(td);
-    if (grid?.controls && !defaultsEditing(document.activeElement)) startDefaultsEdit(grid, td);
+    const td = document.elementFromPoint(event.clientX, event.clientY)?.closest?.('.hc-defaults-grid td[data-hubble-row]'), grid = td && defaultsGridOf(td);
+    if (grid?.controls && !defaultsEditing(document.activeElement)) startDefaultsEdit(grid, td, undefined, { caretAtEnd: true });
   });
   root.addEventListener('focusin', event => {
     const box = event.target, grid = defaultsGridOf(box);

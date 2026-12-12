@@ -168,6 +168,25 @@ test('the Defaults tab: + puts a wildcard at the cursor, a pattern that can’t 
   expect((await fleet(request)).map(device => device.actions.length)).toEqual([0, 0, 0]);
 });
 
+// Hubble's grid holds the pointer from the first press, so the browser reports a double-click on the grid and not on
+// the cell. The tables read the cell from that report and found none, so a double-click never edited (0.8.4).
+test('a double-click on a Defaults cell puts the keyboard in its box, after its text', async ({ page, request }) => {
+  const f = await open(page, request);
+  await showDefaults(f);
+  const name = box(f, 'Name for RIOs'), before = await name.inputValue();
+  expect(before).not.toBe('');
+  await name.locator('xpath=ancestor::td[1]').dblclick();
+  await expect(name).toBeFocused();
+  await expect(name).toHaveClass(/hc-cell-editing/);
+  expect(await name.evaluate(input => [(input as HTMLInputElement).selectionStart, (input as HTMLInputElement).selectionEnd])).toEqual([before.length, before.length]);
+  await page.keyboard.type(' B');
+  await page.keyboard.press('Enter');
+  await expect(name).toHaveValue(before + ' B');
+  await expect(name).not.toBeFocused();
+  await settled(request);
+  expect((await rpc(request)('read-plan')).plan.defaults.devices.RIO.name).toBe(before + ' B');
+});
+
 test('a camera gets its type and number in its name, its address and its login; a RIO gives it its own number', async ({ page, request }) => {
   const f = await open(page, request);
   await showDefaults(f);
