@@ -16,6 +16,7 @@ import type {
   SheetControlsOptions,
   SheetEditEnd,
   SheetEditStart,
+  SheetSelectionControls,
   SheetTextSizeControls,
   SheetTextSizeMetrics,
   SheetToolbarOptions,
@@ -50,7 +51,11 @@ function bases(source: string): Map<string, string[]> {
 const EXTENDS: Record<string, readonly string[]> = {
   SpreadsheetCell: ["SheetCellStates", "SheetCellMultiChoiceOptions"],
   SpreadsheetControlsOptions: ["SheetControlsOptions"],
-  SpreadsheetControls: ["SheetTextSizeControls", "SheetCellEditControls"],
+  SpreadsheetControls: [
+    "SheetTextSizeControls",
+    "SheetCellEditControls",
+    "SheetSelectionControls",
+  ],
   SpreadsheetToolbarOptions: ["SheetToolbarOptions"],
 };
 
@@ -126,8 +131,9 @@ const satisfied: [
   Satisfies<SpreadsheetControlsOptions, SheetControlsOptions>,
   Satisfies<SpreadsheetControls, SheetTextSizeControls>,
   Satisfies<SpreadsheetControls, SheetCellEditControls>,
+  Satisfies<SpreadsheetControls, SheetSelectionControls>,
   Satisfies<SpreadsheetToolbarOptions, SheetToolbarOptions>,
-] = [true, true, true, true, true, true];
+] = [true, true, true, true, true, true, true];
 const editors: readonly SheetCellEditor[] = ["text", "choices", "color"];
 type Reexported =
   | SheetCellEditing
