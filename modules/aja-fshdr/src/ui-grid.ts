@@ -1,6 +1,6 @@
 import {
   mountSpreadsheetControls, mountSpreadsheetColumnGroup, mountSpreadsheetColumnEditor, mountSpreadsheetSearch,
-  createSpreadsheetContextMenu, mountSpreadsheetReorder, mountSpreadsheetResize,
+  createSpreadsheetContextMenu, mountSpreadsheetReorder, mountSpreadsheetResize, keepSpreadsheetRoom,
   mountSpreadsheetLaneHeading, spreadsheetLaneCell, SPREADSHEET_LANE_ATTRIBUTES, SHEET_ATTRIBUTES, type SpreadsheetLaneHeading,
   type SpreadsheetAddress, type SpreadsheetCell, type SpreadsheetControls, type SpreadsheetColumn, type SpreadsheetColumnGroup,
   type SpreadsheetEdit, type SpreadsheetReorderItem, type SpreadsheetColumnGroupControls, type SpreadsheetColumnEditorItem,
@@ -681,7 +681,11 @@ export async function createGrid(options: GridOptions) {
   }); controlsToDispose.push(reorder);
   // Hubble's pan and zoom, with its zoom control in the toolbar, kept for each tab under the tab's ID (sheet-zoom.ts). A grid
   // whose tab is not open is mounted when it is first shown, so no zoom is laid out on a grid that is not drawn.
-  zoom = sheetZoom({ root: table, viewport, zoomControl: options.zoomControl, onZoom(ratio) { zoomRatio = ratio; controls.refresh(); resize?.refresh(); reorder?.refresh(); }, onError: error => options.onError(error instanceof Error ? error.message : String(error)) });
+  // A window shorter than the page keeps the sheet's headings and two rows in the work area, at the zoom the sheet is laid out
+  // at (page.css reads --work-area-room). The three grids share the work area; the one drawn writes it.
+  const area = viewport.closest<HTMLElement>('.work-area'), room = area ? keepSpreadsheetRoom({ root: table, area, property: '--work-area-room' }) : undefined;
+  if (room) controlsToDispose.push(room);
+  zoom = sheetZoom({ root: table, viewport, zoomControl: options.zoomControl, onZoom(ratio, laid) { zoomRatio = ratio; room?.zoom(laid); controls.refresh(); resize?.refresh(); reorder?.refresh(); }, onError: error => options.onError(error instanceof Error ? error.message : String(error)) });
   if (showing()) await zoom.show(activeSheetId(store.shown));
   // Two quick presses on a slider move it twice; they do not open the cell for typing. A double press on its number does.
   table.addEventListener('dblclick', event => { if (document.elementFromPoint(event.clientX, event.clientY)?.closest(SLIDER + ', .slider-step')) event.stopImmediatePropagation(); }, { capture: true });

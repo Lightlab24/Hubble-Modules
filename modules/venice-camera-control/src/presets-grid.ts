@@ -1,5 +1,5 @@
 import {
-  mountSpreadsheetControls,mountSpreadsheetColumnGroup,mountSpreadsheetColumnEditor,mountSpreadsheetSearch,createSpreadsheetContextMenu,mountSpreadsheetResize,
+  mountSpreadsheetControls,mountSpreadsheetColumnGroup,mountSpreadsheetColumnEditor,mountSpreadsheetSearch,createSpreadsheetContextMenu,mountSpreadsheetResize,keepSpreadsheetRoom,
   spreadsheetLaneCell,SPREADSHEET_LANE_ATTRIBUTES,SHEET_ATTRIBUTES,
   type SpreadsheetAddress,type SpreadsheetCell,type SpreadsheetColumnGroup,type SpreadsheetColumnGroupControls,type SpreadsheetEdit,type SpreadsheetMenuItem
 } from '@hubble/module-sdk/spreadsheet-controls';
@@ -383,7 +383,10 @@ export async function createPresetGrid(options:PresetGridOptions){
   });disposers.push(resize);
   // Hubble's pan and zoom, with its zoom control in the preset toolbar, kept as the presets sheet's. The sheet is built
   // behind the Cameras tab, so its zoom is laid out when it is first shown.
-  const zoom=sheetZoom({root:table,viewport,zoomControl:options.zoomControl,onZoom(ratio){zoomRatio=ratio;controls.refresh();resize.refresh();},onError:error=>options.onError(error instanceof Error?error.message:String(error))});disposers.push(zoom);
+  // A window shorter than the page keeps the sheet's headings and two rows in the work area, at the zoom the sheet is laid
+  // out at (page.css reads --work-area-room).
+  const area=viewport.closest<HTMLElement>('.work-area'),room=area?keepSpreadsheetRoom({root:table,area,property:'--work-area-room'}):undefined;if(room)disposers.push(room);
+  const zoom=sheetZoom({root:table,viewport,zoomControl:options.zoomControl,onZoom(ratio,laid){zoomRatio=ratio;room?.zoom(laid);controls.refresh();resize.refresh();},onError:error=>options.onError(error instanceof Error?error.message:String(error))});disposers.push(zoom);
 
   function place(parent:HTMLElement,nodes:HTMLElement[]){for(let i=0;i<nodes.length;i++)if(parent.children[i]!==nodes[i])parent.insertBefore(nodes[i]!,parent.children[i]??null);while(parent.children.length>nodes.length)parent.lastElementChild!.remove();}
   function rowFor(id:string){let row=rows.get(id);if(!row){row=document.createElement('tr');row.dataset.settingId=id;rows.set(id,row);}return row;}

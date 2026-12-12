@@ -1,5 +1,6 @@
 import {
   createSpreadsheetContextMenu,
+  keepSpreadsheetRoom,
   mountSpreadsheetColumnGroup,
   mountSpreadsheetControls,
   mountSpreadsheetReorder,
@@ -679,6 +680,12 @@ export async function createDeviceGrid(options: GridOptions) {
   });
   disposables.push(reorder);
 
+  // A window shorter than the page keeps the sheet's headings and two rows in the pane's work area, at the zoom the sheet is
+  // laid out at (frontend.css reads --work-area-room).
+  const area = viewport.closest<HTMLElement>(".work-area");
+  const room = area ? keepSpreadsheetRoom({ root: table, area, property: "--work-area-room" }) : undefined;
+  if (room) disposables.push(room);
+
   /**
    * Pan and zoom, as on the Button Matrix: a pinch or Control-scroll about the pointer, and
    * Hubble's zoom control under the list. Each sheet has its own zoom, which Hubble keeps on this
@@ -690,6 +697,7 @@ export async function createDeviceGrid(options: GridOptions) {
   const rezoom = (ratio: number, at: number) => {
     zoom = ratio;
     laid = at;
+    room?.zoom(at);
     refitLane();
     controls.refresh();
     resize.refresh();
