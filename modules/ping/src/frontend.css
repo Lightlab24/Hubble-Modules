@@ -46,7 +46,8 @@ body{color:var(--hubble-text);font:var(--hubble-text-size) var(--hubble-font)}
 .panes{flex:1 1 0;min-width:0;min-height:min-content;display:flex;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:var(--hubble-line-strong) var(--hubble-sheet)}
 .pane{flex:1 1 0;min-width:260px;min-height:0;display:flex;flex-direction:column}
 .pane+.pane{border-left:1px solid var(--hubble-line-strong)}
-.pane>.work-area{flex:1 1 0;min-height:calc(4 * var(--hubble-sheet-row-height) + 2px)}
+/* A pane's work area keeps its sheet's headings and two rows at the zoom the sheet is laid out at, as the grid measures them (ui-grid.ts, keepSpreadsheetRoom writes --work-area-room). */
+.pane>.work-area{flex:1 1 0;min-height:var(--work-area-room,calc(4 * var(--hubble-sheet-row-height) + 2px))}
 .work>.timeline{flex:none}
 .work-area{display:flex;min-height:0;overflow:hidden}
 /* With several panes, the one Add device and the Devices box work on is marked by a line over its headers. */

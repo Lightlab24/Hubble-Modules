@@ -1,7 +1,7 @@
 import {
   mountSpreadsheetControls,mountSpreadsheetColumnGroup,mountSpreadsheetColumnEditor,mountSpreadsheetSearch,
   spreadsheetLaneCell,SPREADSHEET_LANE_ATTRIBUTES,SHEET_ATTRIBUTES,
-  createSpreadsheetContextMenu,mountSpreadsheetReorder,mountSpreadsheetResize,
+  createSpreadsheetContextMenu,mountSpreadsheetReorder,mountSpreadsheetResize,keepSpreadsheetRoom,
   type SpreadsheetAddress,type SpreadsheetCell,type SpreadsheetControls,type SpreadsheetColumn,type SpreadsheetColumnGroup,
   type SpreadsheetEdit,type SpreadsheetReorderItem,type SpreadsheetColumnGroupControls
 } from '@hubble/module-sdk/spreadsheet-controls';
@@ -510,7 +510,10 @@ export async function createCameraGrid(options:GridOptions){
   });controlsToDispose.push(reorder);
   // Hubble's pan and zoom, with its zoom control in the toolbar. Another camera tab opening in this sheet mounts it again
   // under that tab's name, so the tab opens at the zoom it was left at.
-  zoom=sheetZoom({root:table,viewport,zoomControl:options.zoomControl,onZoom(ratio){zoomRatio=ratio;controls.refresh();resize?.refresh();reorder?.refresh();},onError:error=>options.onError(error instanceof Error?error.message:String(error))});
+  // A window shorter than the page keeps the sheet's headings and two rows in the work area, at the zoom the sheet is laid
+  // out at (page.css reads --work-area-room).
+  const area=viewport.closest<HTMLElement>('.work-area'),room=area?keepSpreadsheetRoom({root:table,area,property:'--work-area-room'}):undefined;if(room)controlsToDispose.push(room);
+  zoom=sheetZoom({root:table,viewport,zoomControl:options.zoomControl,onZoom(ratio,laid){zoomRatio=ratio;room?.zoom(laid);controls.refresh();resize?.refresh();reorder?.refresh();},onError:error=>options.onError(error instanceof Error?error.message:String(error))});
   if(options.shown())await zoom.show(zoomName());
   function ensureCamera(row:Camera){
     if(rows.has(row.id))return;

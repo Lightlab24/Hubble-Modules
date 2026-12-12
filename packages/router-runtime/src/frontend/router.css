@@ -322,6 +322,24 @@
   .router-workspace > .router-action-bar {
     flex: none;
   }
+  /* The staging strip pinned whole at the window's bottom edge even when what is above the work
+     area (the header, its toolbar and the tabs) and the strip are taller than the window: a pinned
+     strip stays inside its containing block, the work area, so at the page's top it could not rise
+     above the work area's top, and its bottom fell below the window (Ultrix at 420x280: 7px). Its
+     margin box is what stays inside, so a negative top margin lets it rise as far as the window is
+     tall, and the zero-height spacer before it (the work area's ::after, ordered before the strip,
+     the last child) gives the same room back, so nothing moves while it is not pinned. At the
+     page's top it lies over the last pixels above the work area, which scroll out from under it. */
+  .router-workspace::after {
+    content: "";
+    flex: none;
+    order: 1;
+    margin-bottom: 100vh;
+  }
+  .router-workspace > .router-action-bar {
+    order: 2;
+    margin-top: -100vh;
+  }
   .router-search-field {
     width: 140px;
     flex-basis: 140px;

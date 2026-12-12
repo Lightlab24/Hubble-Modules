@@ -19,14 +19,15 @@ body {
   overflow-x: hidden;
   overflow-y: auto;
 }
-/* Every bar keeps its height; the work area takes what is left, and never less than a sheet's
-   headings and two rows. */
+/* Every bar keeps its height; the work area takes what is left, and never less than the open
+   sheet's headings and two rows at the zoom it is laid out at, as the grid measures them
+   (keepSpreadsheetRoom writes --work-area-room; before it has, a sheet with two heading rows). */
 .page > * {
   flex-shrink: 0;
 }
 .work-area {
   flex: 1 0 0;
-  min-height: calc(4 * var(--hubble-sheet-row-height) + 2px);
+  min-height: var(--work-area-room, calc(4 * var(--hubble-sheet-row-height) + 2px));
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   overflow: hidden;
