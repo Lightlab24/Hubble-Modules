@@ -76,18 +76,19 @@
   function flippedCameraGrid(rows, columns, deviceId, cell) {
     const layout = cameraLayout(deviceId), width = camera => layout.cameraWidths?.[camera.id] ?? 168;
     const fields = columns.filter(column => column.id !== 'row' && !column.tool).map(({ frozen, ...field }) => ({ ...field, label: cameraSortLabels[field.id] ?? field.label }));
-    const frozen = ' class="hc-camera-frozen" style="left:0"';
+    // The settings' names stay at the left (frozen, casting the shadow) and the cameras' headings at the top (pinned).
+    const frozen = ' class="hc-camera-frozen" data-hubble-frozen="edge" style="left:0;--hubble-frozen-left:0px"';
     const head = '<colgroup><col style="width:' + (layout.settingWidth ?? 190) + 'px">' + rows.map(camera => '<col data-hubble-column="' + esc(camera.id) + '" data-label="Camera ' + esc(camera.number) + '" style="width:' + width(camera) + 'px">').join('') + '</colgroup>' +
-      '<thead><tr><th scope="col"' + frozen + ' data-setting-header>Setting</th>' + rows.map(camera => '<th scope="col" data-camera-header="' + esc(camera.id) + '" data-hubble-tip="' + esc(camera.name) + '"><div class="hc-camera-heading" data-camera-heading="' + esc(camera.id) + '">' + cameraHeading(camera) + '</div></th>').join('') + '</tr></thead>';
+      '<thead><tr><th scope="col"' + frozen + ' data-hubble-corner data-hubble-pinned data-setting-header>Setting</th>' + rows.map(camera => '<th scope="col" data-camera-header="' + esc(camera.id) + '" data-hubble-column-heading data-hubble-column="' + esc(camera.id) + '" data-hubble-pinned data-hubble-tip="' + esc(camera.name) + '"><div class="hc-camera-heading" data-camera-heading="' + esc(camera.id) + '">' + cameraHeading(camera) + '</div></th>').join('') + '</tr></thead>';
     let section = null, body = '';
     for (const field of fields) {
       const band = cameraColumnSection(field);
       if (band.id !== section) {
         section = band.id;
-        body += '<tr class="hc-camera-section-row"><td class="hc-camera-frozen hc-camera-section-label" style="left:0" role="rowheader">' + (band.axis ? '<div data-axis-header="' + band.axis + '"></div>' : esc(band.label)) + '</td>' + (rows.length ? '<td class="hc-camera-section-rest" colspan="' + rows.length + '"></td>' : '') + '</tr>';
+        body += '<tr class="hc-camera-section-row"><td class="hc-camera-frozen hc-camera-section-label" data-hubble-frozen="edge" style="left:0;--hubble-frozen-left:0px" role="rowheader">' + (band.axis ? '<div data-axis-header="' + band.axis + '"></div>' : esc(band.label)) + '</td>' + (rows.length ? '<td class="hc-camera-section-rest" colspan="' + rows.length + '"></td>' : '') + '</tr>';
       }
       if (field.placeholder) continue;
-      body += '<tr data-setting="' + field.id + '"><td class="hc-camera-frozen hc-camera-setting-label" style="left:0" role="rowheader"' + cameraSortAria(field, deviceId) + '>' + cameraSortHeading(field, deviceId) + '</td>' + rows.map(camera => { initializeLensFields(camera); return cell(camera, field); }).join('') + '</tr>';
+      body += '<tr data-setting="' + field.id + '"><td class="hc-camera-frozen hc-camera-setting-label" data-hubble-frozen="edge" style="left:0;--hubble-frozen-left:0px" role="rowheader"' + cameraSortAria(field, deviceId) + '>' + cameraSortHeading(field, deviceId) + '</td>' + rows.map(camera => { initializeLensFields(camera); return cell(camera, field); }).join('') + '</tr>';
     }
     return head + '<tbody>' + body + '</tbody>';
   }
@@ -97,7 +98,7 @@
     root.querySelectorAll('tr[data-setting] td[data-camera="' + id + '"]').forEach(cell => {
       const control = cell.querySelector('[data-field]');
       if (control) cell.classList.toggle('hc-changed', item.dirty.has(control.dataset.field) || routeChanged(item, control.dataset.field));
-      if (item.deleting) cell.querySelectorAll('[data-field],input[data-lens-axis]').forEach(element => { element.disabled = true; });
+      if (item.deleting) cell.querySelectorAll('[data-field]').forEach(element => { element.toggleAttribute('data-cv-off', true); });
     });
     root.querySelectorAll('[data-camera-heading="' + id + '"]').forEach(heading => {
       const markup = cameraHeading(item);

@@ -22,7 +22,7 @@
    work area still scrolls the list. */
 #cyanview-design .cv-work.cv-sheet-work { overflow: hidden; }
 #cyanview-design .cv-sheet-work .cv-sheet-fill { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-#cyanview-design .cv-sheet-work .cv-sheet-fill > [data-hubble-sheet-scroll] { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+#cyanview-design .cv-sheet-work .cv-sheet-fill > .hc-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 /* Defaults and Projects: their forms fill the work area with room around them, as before the kit. */
 #cyanview-design :is(#hc-defaults, #hc-projects) > .hc-defaults { padding: 18px 20px 24px; }
 #cyanview-design .cv-padded { padding: 16px 20px 24px; display: grid; gap: 16px; align-content: start; }
@@ -149,12 +149,5 @@
 #cyanview-design :is(.hc-projects-table, .hc-results-table) { width: calc(100% - 2 * var(--hubble-lane-gap)); margin: var(--hubble-lane-gap); }
 /* The chosen unit is Hubble's selected row, as on every sheet, not an outline (DESIGN.md: Selected row). */
 #cyanview-design .cv-capture-grid tr.cv-capture-chosen > td { background-image: none; background-color: var(--hubble-lane-selected-row); box-shadow: none; }
-/* A camera cell too narrow for Hubble's Not sent tag: the same Not sent colours, a fill and a corner mark, with the
-   words under the pointer (ui-camera-workbook.js). The mark sits in the cell because every camera cell is already
-   positioned (workbook-controls.css): relative, or sticky in the frozen columns. Setting position here took #, and a
-   Camera name narrower than the tag, out of sticky, so each slid right by its own left and scrolled away, and the
-   row's eye and bin were left over the camera's other cells (Dec 11, 2026). */
-#cyanview-design .hc-grid td.hc-changed[data-cv-not-sent-narrow] { background-color: var(--hubble-not-sent-fill); }
-#cyanview-design .hc-grid td.hc-changed[data-cv-not-sent-narrow]::after { content: ''; position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--hubble-not-sent-ink); pointer-events: none; }
 /* Offline is a word people read, so it takes the secondary text colour (4.5:1 on a lane). Its dot stays the grey of off. */
 #cyanview-design .hc-offline { color: var(--hubble-text-secondary); }

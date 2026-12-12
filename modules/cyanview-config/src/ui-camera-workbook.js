@@ -14,23 +14,18 @@
   // its columns grouped by topic, so it is one table, not a lane per group (DESIGN.md, Lanes).
   // What a camera's controller reports about it, dimmed while that controller is offline.
   const cameraReportedColumns = new Set(['control', 'cameraStatus', 'sync', 'recording', 'cameraEnabled']);
-  // Hubble's Not sent tag takes 66 px of the cell's right side. A cell too narrow to show its value beside the tag (#,
-  // Port, an iris limit) is marked in the same Not sent colours instead, with the words under the pointer, so its value
-  // never disappears under the tag.
-  const CAMERA_TAG_MIN_WIDTH = 130;
+  // Hubble fits the Not sent tag to a cell too narrow for all of it (#, Port, an iris limit), over the row's tint, so
+  // every changed cell just says so.
   function cameraCellState(cell, camera) {
     const d = device(camera.device), offline = d?.online === false, state = {};
-    const changed = cell.classList.contains('hc-changed'), narrow = changed && cell.offsetWidth < CAMERA_TAG_MIN_WIDTH;
-    cell.toggleAttribute('data-cv-not-sent-narrow', narrow);
-    if (narrow) {
-      const words = offline ? 'Waiting for ' + d.name : 'Not sent';
-      if (!cell.dataset.hubbleTip || cell.dataset.cvNarrowTitle === cell.dataset.hubbleTip) { setTip(cell, words); cell.dataset.cvNarrowTitle = words; }
-    } else if (cell.dataset.cvNarrowTitle) {
-      if (cell.dataset.hubbleTip === cell.dataset.cvNarrowTitle) setTip(cell, '');
-      delete cell.dataset.cvNarrowTitle;
-    }
-    if (changed && !narrow) state.notSent = offline ? { waitingFor: d.name } : true;
+    if (cell.classList.contains('hc-changed')) state.notSent = offline ? { waitingFor: d.name } : true;
     if (offline && cameraReportedColumns.has(cell.dataset.column)) state.stale = { reason: d.name + ' is offline' };
+    // An address that is not one stays as typed, refused, until it is mended; Enter, Enter on it asks again.
+    const field = cell.querySelector('[data-field]')?.dataset.field;
+    if ((field === 'ip' || field === 'lensIp') && !cell.querySelector('[data-cv-off]')) {
+      const typed = String(camera[field] ?? '').trim();
+      if (typed && !ipv4(typed)) state.invalid = 'Enter an address such as 10.20.20.101';
+    }
     return state;
   }
   /** A camera sheet is one lane, with a divider before each group of columns (the bands over them). */
@@ -132,15 +127,13 @@
     const table = element?.closest('table[data-camera-device]:not([data-cv-sheet])');
     if (!table) return null;
     const cell = element.closest(cameraCellSelector);
-    const editor = element.matches('input[data-field].hc-cell-editing');
-    if (editor) element.classList.remove('hc-cell-editing');
     // A sort heading or a row's button (hide, bin) that has the keyboard gets it back in the sheet as drawn again.
+    // Hubble's editor is Hubble's: it lies over the grid, not in a cell, so a redraw keeps it and its text.
     const pressed = element.closest('button[data-action]'), row = pressed?.closest('tbody tr[data-id]');
     return {
       button: pressed ? { action: pressed.dataset.action, sort: pressed.dataset.sortField ?? '', row: row?.dataset.id ?? '', index: row ? [...table.querySelectorAll('tbody tr[data-id]')].indexOf(row) : -1 } : null,
       deviceId: table.dataset.cameraDevice,
       address: cell ? cameraAddress(cell) : cameraAddresses.get(table.dataset.cameraDevice),
-      editor: editor ? { value: element.value, start: element.selectionStart, end: element.selectionEnd } : null,
     };
   }
 
@@ -199,17 +192,16 @@
         fill: seriesFields.includes(col.dataset.hubbleColumn) ? 'series' : 'copy',
       }));
       table.style.width = [...table.querySelectorAll('col')].reduce((width, col) => width + Number.parseInt(col.style.width, 10), 0) + 'px';
+      // A row the operator resized keeps its own height on its row; Hubble's row is its least.
       const heights = flipped ? cameraLayouts.get(deviceId)?.settingHeights : cameraLayouts.get(deviceId)?.rows;
       for (const row of visibleRows) {
         const height = heights?.[flipped ? row.dataset.setting : row.dataset.id];
-        if (height) row.style.setProperty('--hc-camera-row-height', height + 'px');
+        row.style.height = height ? height + 'px' : '';
       }
       cells = new Map([...table.querySelectorAll(cameraCellSelector)].map(cell => [cameraCellKey(cameraAddress(cell)), cell]));
       cameraById = new Map(sheetCameras(deviceId).map(camera => [camera.id, camera]));
       for (const cell of cells.values()) {
-        const input = cell.querySelector('input[data-field]');
-        if (input) input.tabIndex = -1;
-        if (!cell.querySelector('[data-field]:enabled,[data-hubble-boolean]')) cell.setAttribute('aria-readonly', 'true');
+        if (!cell.querySelector('[data-field]:not([data-cv-off]),[data-hubble-boolean],[data-hubble-cell-control]')) cell.setAttribute('aria-readonly', 'true');
       }
       providers.clear();
       markCameraLane(table);
@@ -261,13 +253,16 @@
       if (isAssignmentField(cell.dataset.column)) return assignmentSheetCell(camera, cell.dataset.column, deviceId);
       const axis = lensAxisForUseColumn(cell.dataset.column);
       if (axis) return { kind: 'boolean', value: lensAxisEnabled(camera, axis) ? 'TRUE' : 'FALSE', readOnly: !!camera.deleting };
+      // Camera Enabled and Priority are switches Hubble draws in the cell (ui-camera-enabled.js, ui-camera-priority.js).
+      if (cell.dataset.column === 'cameraEnabled') return cameraEnabledSheetCell(camera);
+      if (cell.dataset.column === 'priority') return cameraPrioritySheetCell(camera);
       const control = cell.querySelector('[data-field]');
       if (!control) {
-        return ['control', 'cameraEnabled', 'priority', 'recording', 'cameraStatus', 'sync'].includes(cell.dataset.column)
+        return ['control', 'recording', 'cameraStatus', 'sync'].includes(cell.dataset.column)
           ? { value: cell.textContent.trim(), readOnly: true }
           : null;
       }
-      if (control.disabled) return null;
+      if (control.hasAttribute('data-cv-off')) return null;
       const field = control.dataset.field;
       if (field === 'controlEnabled') return { kind: 'boolean', value: cameraControlEnabled(camera) ? 'TRUE' : 'FALSE', readOnly: !!camera.deleting || !cameraControlDevice(device(camera.device)) };
       const value = irisSwapCell(camera, field) ? irisSwapValue(camera) : String(camera[field] ?? (field === 'usb' ? 'USB · Automatic' : ''));
@@ -291,6 +286,12 @@
         viewport: sheet.viewport,
         extendedEditing: true,
         cellStates: true,
+        // Typing is Hubble's editor (the page kit's sheet): it opens over the cell and what is typed comes to onEdit.
+        cellEditor: true,
+        textSize: cameraLayout(deviceId).textSize ?? 13,
+        // While it is open the saved plan isn't followed under it (ui-plan-follow.js).
+        onEditStart({ address }) { sheet.editing = address; },
+        onEditEnd() { sheet.editing = null; },
         getRows: () => rows,
         getColumns: () => cameraSheetView(deviceId) === 'columns' ? flippedColumns() : columns,
         getCell,
@@ -304,7 +305,17 @@
           if (cameraSheetView(deviceId) === 'columns') sheet.controls?.refresh();
           showSelection(address);
         },
-        onEdit({ edits }) { applyCameraGridEdits(logicalEdits(edits), cameraById); },
+        // A typed value, a choice from a list, a press on Source type, a paste, a fill and a clear all come here. Camera
+        // Enabled and Priority go to the camera at once, so only a press on them (a `choice`) changes them.
+        onEdit({ source, edits }) {
+          const logical = logicalEdits(edits), pressed = logical.filter(edit => cameraSwitchColumns.has(edit.columnId));
+          if (pressed.length) pressCameraSwitches(pressed, cameraById, source);
+          // A press on Source type waits under Not sent, even in Auto send, as its switch always did.
+          const sourceTypes = source === 'choice' ? logical.filter(edit => edit.columnId === 'sourceType') : [];
+          if (sourceTypes.length) editCameraRoutes(sourceTypes, cameraById, true);
+          const rest = logical.filter(edit => !cameraSwitchColumns.has(edit.columnId) && !sourceTypes.includes(edit));
+          if (rest.length) applyCameraGridEdits(rest, cameraById);
+        },
         onError(error) { toast(error.message); },
       });
     } catch (error) {
@@ -316,6 +327,8 @@
     }
     const controls = sheet.controls;
     if (!table.isConnected || listeners.signal.aborted) { controls.dispose(); return; }
+    followSheetTextSize(controls, () => cameraLayout(deviceId).textSize ?? 13);
+    listeners.signal.addEventListener('abort', () => forgetSheetTextSize(controls), { once: true });
     const activeCellObserver = new MutationObserver(() => {
       const group = table.closest('[data-controller]');
       if (group) syncCameraDeleteButton(group);
@@ -325,7 +338,7 @@
     listeners.signal.addEventListener('abort', () => activeCellObserver.disconnect(), { once: true });
     sheet.refresh = (reindex = false) => {
       if (reindex) indexSheet();
-      table.style.setProperty('--hc-camera-text-size', (cameraLayout(deviceId).textSize ?? 13) + 'px');
+      controls.setTextSize(cameraLayout(deviceId).textSize ?? 13);
       paintCameraView(sheet.strip, deviceId);
       controls.refresh();
       if (reindex) followSelection();
@@ -340,7 +353,7 @@
     sheet.refresh();
     const presentation = await Promise.all([
       mountSpreadsheetColumnEditor({ root: sheet.strip.querySelector('[data-camera-columns]'), getItems: () => cameraColumnItems(deviceId), onVisibilityChange: (id, visible) => changeCameraVisibility(deviceId, [{ id, visible }]), onVisibilityChanges: changes => changeCameraVisibility(deviceId, changes), ...cameraColumnSectionHandlers(deviceId) }),
-      mountSpreadsheetViewport({ root: table, viewport: sheet.viewport, getFrozen: () => [...table.querySelectorAll('.hc-camera-frozen')].map(element => ({ element, left: Number.parseFloat(element.style.left) || 0 })), onZoom(ratio) { sheet.scale = ratio; cameraZoomChanged(deviceId, ratio); controls.refresh(); sheet.layout?.refresh(); } }),
+      mountSpreadsheetViewport({ root: table, viewport: sheet.viewport, getFrozen: () => [...table.querySelectorAll('[data-hubble-frozen]')].map(element => ({ element, left: Number.parseFloat(element.style.left) || 0, edge: element.getAttribute('data-hubble-frozen') === 'edge' })), onZoom(ratio) { sheet.scale = ratio; cameraZoomChanged(deviceId, ratio); controls.refresh(); sheet.layout?.refresh(); } }),
     ]);
     if (listeners.signal.aborted) { presentation.forEach(control => control.dispose()); return; }
     sheet.presentation = presentation;
@@ -373,33 +386,6 @@
     }
 
     const options = { signal: listeners.signal };
-    function editText(cell, replacement) {
-      const input = cell?.querySelector('input[data-field]:enabled');
-      if (!input || input.type === 'checkbox') return false;
-      const address = cameraAddress(cell);
-      const field = getCell(address);
-      if (!field || field.readOnly) return false;
-      controls.select(address, address, { focus: false });
-      input.focus({ preventScroll: true });
-      if (replacement === undefined) input.select();
-      else {
-        input.value = replacement;
-        input.setSelectionRange(replacement.length, replacement.length);
-      }
-      return true;
-    }
-    function finishText(input, cancel) {
-      input.classList.remove('hc-cell-editing');
-      const address = cameraAddress(input.closest(cameraCellSelector));
-      const value = getCell(address)?.value ?? '';
-      if (cancel) input.value = value;
-      else if (input.value !== value) applyCameraGridEdits(logicalEdits([{ ...address, value: input.value }]), cameraById);
-    }
-
-    table.addEventListener('dblclick', event => {
-      const cell = document.elementFromPoint(event.clientX, event.clientY)?.closest(cameraCellSelector);
-      if (cell && table.contains(cell)) editText(cell);
-    }, options);
     table.addEventListener('contextmenu', event => {
       const cell = event.target.closest(cameraCellSelector) ?? event.target.closest('tbody tr[data-id]')?.querySelector(cameraCellSelector);
       const camera = cameraById.get(cell?.dataset.camera ?? event.target.closest('th[data-camera-header]')?.dataset.cameraHeader);
@@ -407,29 +393,8 @@
       event.preventDefault();
       openCameraMenu(camera, cell, event.clientX, event.clientY);
     }, options);
-    table.addEventListener('focusin', event => {
-      const input = event.target;
-      if (!input.matches('input[data-field]:enabled') || input.type === 'checkbox') return;
-      input.classList.add('hc-cell-editing');
-      const address = cameraAddress(input.closest(cameraCellSelector));
-      controls.select(address, address, { focus: false });
-    }, options);
-    table.addEventListener('focusout', event => {
-      if (event.target.matches('input.hc-cell-editing')) finishText(event.target, false);
-    }, options);
     table.addEventListener('keydown', event => {
       if (event.defaultPrevented || event.isComposing) return;
-      if (event.target.matches('input.hc-cell-editing')) {
-        if (!['Enter', 'Tab', 'Escape'].includes(event.key)) return;
-        event.preventDefault();
-        event.stopPropagation();
-        const input = event.target;
-        input.classList.remove('hc-cell-editing');
-        table.focus({ preventScroll: true });
-        if (event.key === 'Tab') controls.move?.(event.shiftKey ? -1 : 1, 0);
-        finishText(input, event.key === 'Escape');
-        return;
-      }
       if (event.target !== table || event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') {
         const cell = table.querySelector(activeCameraCell);
@@ -447,12 +412,6 @@
         event.preventDefault();
         event.stopPropagation();
         if (!selected.readOnly) applyCameraGridEdits(logicalEdits([{ ...address, value: selected.value === 'TRUE' ? 'FALSE' : 'TRUE' }]), cameraById);
-        return;
-      }
-      const replacement = event.key.length === 1 ? event.key : undefined;
-      if ((replacement !== undefined || ['Enter', 'F2'].includes(event.key)) && editText(cells.get(cameraCellKey(address)), replacement)) {
-        event.preventDefault();
-        event.stopPropagation();
       }
     }, options);
     sheet.restoreFocus = focus => {
@@ -464,18 +423,25 @@
         const scope = sort || index < 0 ? table : rows.find(item => item.dataset.id === row) ?? rows[Math.min(index, rows.length - 1)];
         scope?.querySelector('button[data-action="' + CSS.escape(action) + '"]' + (sort ? '[data-sort-field="' + CSS.escape(sort) + '"]' : '') + ':not(:disabled)')?.focus({ preventScroll: true });
       }
-      if (focus.editor && focus.address) {
-        const input = cells.get(cameraCellKey(focus.address))?.querySelector('input[data-field]:enabled');
-        if (input) {
-          input.value = focus.editor.value;
-          input.focus({ preventScroll: true });
-          input.setSelectionRange(focus.editor.start, focus.editor.end);
-        }
-      }
     };
     const selected = cameraAddresses.get(deviceId);
     if (selected && cells.has(cameraCellKey(selected))) controls.select(selected, selected, { focus: false });
     sheet.restoreFocus(focus);
+  }
+
+  // Camera Enabled and Priority: Hubble's switch in the cell, whose press goes to the camera straight away.
+  const cameraSwitchColumns = new Set(['cameraEnabled', 'priority']);
+  function pressCameraSwitches(edits, cameraById, source) {
+    // Pasted, filled or cleared, they stay as the cameras have them: each change is a command to a camera, as a press is.
+    if (source !== 'choice') { refreshCameraStates(); return; }
+    for (const { rowId, columnId, value } of edits) {
+      const camera = cameraById.get(rowId);
+      if (!camera) continue;
+      if (columnId === 'cameraEnabled') {
+        const on = value === 'on';
+        if (['on', 'off'].includes(value) && camera.cameraEnabled !== on) void runCameraEnabled(camera, on);
+      } else if (['camera', 'post'].includes(value) && cameraPriorityShown(camera) !== value) void sendCameraPriority([camera], value === 'camera');
+    }
   }
 
   // What pressing Delete leaves behind in a choice cell that always holds something.
@@ -551,11 +517,10 @@
       else {
         for (const [camera, fields] of changed) {
           for (const field of fields) {
-            const control = root.querySelector('table[data-camera-device] [data-row="' + CSS.escape(camera.id) + '"][data-field="' + field + '"]');
-            if (!control) continue;
-            if (control.hasAttribute('data-camera-choice')) {
-              control.closest('td').innerHTML = cameraChoiceCell(camera, field);
-            } else control.value = camera[field];
+            for (const control of root.querySelectorAll('table[data-camera-device] [data-row="' + CSS.escape(camera.id) + '"][data-field="' + field + '"]')) {
+              if (control.hasAttribute('data-camera-choice')) control.outerHTML = cameraChoiceCell(camera, field, control.hasAttribute('data-cv-off'));
+              else if (!control.hasAttribute('data-cv-off')) control.innerHTML = sheetText(camera[field]);
+            }
           }
           paintItem(camera);
         }
@@ -581,3 +546,6 @@
     }
     cameraSheets.clear();
   }, { once: true });
+
+  // Whether a camera sheet has Hubble's editor open on one of its cells: the plan is not followed under it.
+  function cameraSheetEditing() { for (const sheet of cameraSheets.values()) if (sheet.controls?.editing?.()) return true; return false; }
