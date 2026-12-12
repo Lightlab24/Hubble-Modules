@@ -134,6 +134,8 @@ export const PAGE_KIT_MARKS = [
   "data-hubble-cell-empty",
   "data-hubble-cell-control",
   "data-hubble-cell-number",
+  "data-hubble-cell-note",
+  "data-hubble-cell-lines",
   "data-hubble-row",
   "data-hubble-column",
   "data-hubble-lane",

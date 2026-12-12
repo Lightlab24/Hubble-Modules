@@ -69,6 +69,29 @@ export const SHEET_ATTRIBUTES = {
    */
   cellNumber: 'data-hubble-cell-number',
   /**
+   * On an element after a cell's words, or after the control Hubble draws in it, that holds a
+   * quiet note about it, such as what the control follows or what a job on the row is doing
+   * (`<span data-hubble-cell-control></span><span data-hubble-cell-note>follows Desk 2</span>`).
+   * Hubble draws it in the field-name grey, a pixel under the cell's text, 6px after what comes
+   * before it, on the cell's line and cut by the cell's ellipsis, and the row stays 38px. Inside
+   * a `cellLines` holder it is the second line. The note is part of what the cell shows, not of
+   * its value: `getCell` still says the value the cell copies and edits. A note that says a state
+   * Hubble draws (Not sent, sending, a refused value, a status, "Mixed") is that state instead.
+   */
+  cellNote: 'data-hubble-cell-note',
+  /**
+   * On an element in a cell that holds its words on two lines: the words in its first element,
+   * and a `cellNote` after them, such as a copy's model and where it comes from
+   * (`<span data-hubble-cell-lines><span>Model 7</span><span data-hubble-cell-note>from Desk
+   * 2</span></span>`). Hubble draws the two lines centred in the row, the words in the cell's
+   * colour and size and the note under them as a note is drawn, each cut with an ellipsis at the
+   * cell's edge, while both fit in the 38px row with 3px clear above and below, as the Button
+   * Matrix draws a cell's words on two lines (to 13px text). At a larger text size the note
+   * stands beside the words, on their line. It holds words only, not a control. As with a note,
+   * `getCell` still says the value.
+   */
+  cellLines: 'data-hubble-cell-lines',
+  /**
    * Hubble writes this on the empty element a page passes as `zoomControl` to
    * `mountSpreadsheetViewport`, and draws its zoom control in it: −
    * (`data-hubble-sheet-zoom-step="out"`), the percentage, which puts the sheet back to 100%

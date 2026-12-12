@@ -62,12 +62,44 @@ Put the marks on your own elements. A `<table>` or a grid of `<div>`s both work.
 | `data-hubble-cell-empty`                 | An empty `<span>` inside a cell that holds no value. Hubble draws the dash and names it "Empty"                                                   |
 | `data-hubble-cell-control`               | An empty `<span>` inside a cell whose `kind` is `segmented`, `switch` or `button`. Hubble draws the control in it                                 |
 | `data-hubble-cell-number`                | A `<span>` at the start of a cell's words holding a number that leads them, such as a source's number before its name                             |
+| `data-hubble-cell-note`                  | A `<span>` after a cell's words or its control slot holding a quiet note about it, such as what a switch follows (see below)                      |
+| `data-hubble-cell-lines`                 | A `<span>` holding a cell's words on two lines: a `<span>` of words, then a `data-hubble-cell-note` (see below)                                   |
 
 Hubble draws a cell's leading number (`SHEET_ATTRIBUTES.cellNumber`) in the field-name grey
 with figures of one width, at the cell's own size, in every state of the cell:
 `<span data-hubble-cell-number>12</span> Camera 2`. It is what the cell shows, not its value:
 `getCell` still gives the value the cell copies and edits. Write no colour or font for it, and
 no `data-hubble-own` exception for it.
+
+### Words in a cell besides its value
+
+Every word in a cell is drawn by Hubble at the sheet's text size, in the 38px row. Write no
+font size, colour, line height or vertical alignment for any of them: words of your own at 11px
+made a row 39px. Pick the piece by what the words say:
+
+| The words                                                     | Write                                                                                                    |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| A result or message with no tone ("In sync", "Ready")         | The words as the cell's own text. A read-only cell draws them in its grey, cut at its edge               |
+| Nothing to say                                                | `<span data-hubble-cell-empty></span>`                                                                   |
+| A result in a tone ("Verified", "Invalid IP")                 | A tag straight in the cell: `<span data-hubble-tag data-tone="healthy">Verified</span>`                  |
+| A status the device reports, with its dot ("Online")          | `status: { tone, text }` from `getCell`, the cell left empty                                             |
+| Not sent, sending, a refused value, Mixed                     | The cell state from `getCell` (`notSent`, `sending`, `invalid`, `mixed`), never words                    |
+| A quiet note after the words or the control                   | `<span data-hubble-cell-note>follows Desk 2</span>` after them                                           |
+| The words and a note under them, such as where a copy is from | `<span data-hubble-cell-lines><span>Model 7</span><span data-hubble-cell-note>from Desk 2</span></span>` |
+
+- **A note** (`SHEET_ATTRIBUTES.cellNote`) is in the field-name grey, a pixel under the cell's
+  text, 6px after what comes before it, on the cell's line, and the cell's ellipsis cuts it. It
+  can follow a control slot and a button of yours in the cell:
+  `<span data-hubble-cell-control></span><span data-hubble-cell-note>Refreshing</span>`.
+- **Two lines** (`SHEET_ATTRIBUTES.cellLines`): Hubble centres the words and the note under them
+  in the row while both fit with 3px clear above and below, as the Button Matrix draws two lines
+  in its row (to 13px text), and puts the note beside the words, on their line, at a larger
+  size. Each line is cut with an ellipsis at the cell's edge. It holds words, not a control.
+- **A tag** put straight in a cell (a child of the cell, as its words) is centred in the row at
+  every text size, 10px in. Its look is the tag's ([the page kit](page-kit.md)).
+- A note, two lines and a tag are what the cell shows, not its value: `getCell` still gives the
+  value the cell copies and edits. Words cut short can say themselves whole to a resting pointer
+  in `data-hubble-tip` on the element that holds them.
 
 ### The box the sheet scrolls in
 
@@ -92,6 +124,13 @@ are Hubble's (`kit-sheet-text-size`).
 Lanes work as before: add `data-hubble-lanes` to the grid and `data-hubble-lane` to its cells
 (see [lanes](spreadsheet-controls.md#lanes-drawn-by-hubble)). Use lanes only where there are
 separate units; one table with headings everywhere else.
+
+A cell of your own in a lane, one that is not a cell of the sheet (no `data-hubble-row` and
+`data-hubble-column`), such as a remove button beside a name, takes `data-hubble-lane` like the
+cells around it and nothing else. Hubble draws the lane's plane on it and tints it with its row:
+under the pointer, in the selected row, and inside a range that runs across it, as the Button
+Matrix tints a whole row. Write no background for it: the plane is Hubble's and a tint of yours
+does nothing.
 
 ### Lane headers and bands
 
@@ -641,6 +680,9 @@ pinch (`new WheelEvent('wheel', { ctrlKey: true })`). Hubble owns Cmd +, Cmd −
   grid: use `onEditStart`, `onEditEnd`, `controls.editing()` and `controls.editCell()`.
 - No "Try saving again" that sends a refused value round the editor: Enter, Enter does it.
 - No dash typed into an empty cell, no "Mixed" typed into a cell, no spinner of your own.
+- No size, colour, line height or vertical alignment for words in a cell, a note or a second
+  line of your own: use the cell's text, `data-hubble-cell-note`, `data-hubble-cell-lines` or a
+  tag (see [words in a cell](#words-in-a-cell-besides-its-value)).
 - No Not sent fill, dot or tag of your own on a cell, however narrow: return `notSent` from
   `getCell`. Hubble fits the tag to a cell too narrow for all of it and draws it over the row's
   tint, the selected row's too, which covers any fill of yours.

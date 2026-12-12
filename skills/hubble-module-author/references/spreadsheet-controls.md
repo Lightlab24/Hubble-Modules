@@ -564,7 +564,10 @@ cell.setAttribute(
   `getHeading` returns `{ label, subLabel, status }`. Its dot follows the same rule: say the
   state in words unless it is healthy.
 - **Rows.** Hubble tints the row under the pointer, the selected row and a selected range.
-  It finds a row as a `tr` or an element with `role="row"`.
+  It finds a row as a `tr` or an element with `role="row"`. Every lane cell of a row takes the
+  row's tint, a cell of your own in the lane too (`data-hubble-lane` and no row or column, such
+  as a button beside a name), and a range between two selected cells runs across it as across a
+  gap. A row with no cell of the sheet in it (headers, headings, footers) takes none.
 - **Selection.** In a lane the selected cell has the blue outline, and the three fill
   handles are one pill on the selection's bottom edge: count down, copy, count up. The pill
   rests small, about 32 by 12 px, and grows to 50 by 18 px over 120 ms when the pointer comes

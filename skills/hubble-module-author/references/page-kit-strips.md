@@ -212,6 +212,8 @@ A small label on a thing: a row, a button, a heading. Not a button itself.
   the 3 px swatch on a row's edge and on its pane or column heading, never in a tag.
 - A tag that must be pressed is a button with a tag inside it. The validator fails a tag mark on
   a `button` or an `a`.
+- A tag put straight in a cell of a sheet, as the cell's words, is centred in the row at every
+  text size (see [words in a cell](page-kit-sheet.md#words-in-a-cell-besides-its-value)).
 
 ## Spinner
 
