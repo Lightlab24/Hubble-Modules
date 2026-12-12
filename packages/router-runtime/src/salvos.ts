@@ -37,9 +37,23 @@ export const SalvoSchema = z.strictObject({
   name: SalvoName,
   rows: z.array(SalvoRowSchema).max(MAX_SALVO_ROWS),
 });
+/**
+ * A Hubble salvo also stored in the router's own salvo memory ("Also on router"), where the
+ * router's protocol documents how one is stored (Quartz, AN65 section 3.11). `routes` is
+ * `salvoRoutesKey` of the salvo as it was stored, so the page can say when it changed since.
+ * Kept beside `salvos`, not in a salvo, so a module from before it still reads every salvo (a
+ * salvo is a strict object) and keeps this list as it was when it saves.
+ */
+export const SalvoOnRouterSchema = z.strictObject({
+  salvoId: z.uuid(),
+  routerSalvo: z.int().min(1).max(256),
+  routes: z.string().regex(/^[0-9a-f]{8}$/u),
+});
 export const SalvoDocumentSchema = z
   .object({
     salvos: z.array(SalvoSchema).max(MAX_SALVOS).default([]),
+    // An unreadable list never costs the salvos: it reads as none kept on the router.
+    onRouter: z.array(SalvoOnRouterSchema).max(MAX_SALVOS).optional().catch(undefined),
   })
   .catchall(z.json());
 
@@ -47,6 +61,7 @@ export type SalvoRoute = z.infer<typeof SalvoRouteSchema>;
 export type SalvoRow = z.infer<typeof SalvoRowSchema>;
 export type Salvo = z.infer<typeof SalvoSchema>;
 export type SalvoDocument = z.infer<typeof SalvoDocumentSchema>;
+export type SalvoOnRouter = z.infer<typeof SalvoOnRouterSchema>;
 
 export const EMPTY_SALVO_DOCUMENT: SalvoDocument = Object.freeze({
   salvos: [],
@@ -118,9 +133,23 @@ export const SalvoEditSchema = z.discriminatedUnion("type", [
     salvoId: z.uuid(),
     destination: Address,
   }),
+  /** The router acknowledged storing this salvo as its salvo `routerSalvo` (the worker's edit). */
+  z.strictObject({
+    type: z.literal("keep-on-router"),
+    salvoId: z.uuid(),
+    routerSalvo: z.int().min(1).max(256),
+    routes: z.string().regex(/^[0-9a-f]{8}$/u),
+  }),
+  /** Hubble stops keeping this salvo on the router. Nothing is sent to the router. */
+  z.strictObject({ type: z.literal("forget-on-router"), salvoId: z.uuid() }),
 ]);
 export type SalvoEdit = z.infer<typeof SalvoEditSchema>;
 export const SalvoEditsSchema = z.array(SalvoEditSchema).min(1).max(64);
+/** What a page may save: only the worker notes a salvo as stored on the router, once it is. */
+export const PageSalvoEditsSchema = SalvoEditsSchema.refine(
+  (edits) => edits.every(({ type }) => type !== "keep-on-router"),
+  "Only the router's answer marks a salvo as kept on it",
+);
 
 export class SalvoEditError extends Error {}
 
@@ -130,8 +159,56 @@ export function applySalvoEdits(
   edits: readonly SalvoEdit[],
 ): SalvoDocument {
   let salvos = document.salvos.map(cloneSalvo);
-  for (const edit of edits) salvos = applyOne(salvos, edit);
-  return { ...document, salvos };
+  let onRouter = document.onRouter;
+  for (const edit of edits) {
+    if (edit.type === "keep-on-router") {
+      requireSalvo(salvos, edit.salvoId);
+      // Storing replaces whatever that router salvo held, another Hubble salvo's copy included.
+      onRouter = [
+        ...(onRouter ?? []).filter(
+          ({ salvoId, routerSalvo }) =>
+            salvoId !== edit.salvoId && routerSalvo !== edit.routerSalvo,
+        ),
+        { salvoId: edit.salvoId, routerSalvo: edit.routerSalvo, routes: edit.routes },
+      ];
+    } else if (edit.type === "forget-on-router")
+      onRouter = (onRouter ?? []).filter(({ salvoId }) => salvoId !== edit.salvoId);
+    else salvos = applyOne(salvos, edit);
+  }
+  // A deleted salvo is no longer kept on the router by Hubble; Undo brings the salvo back alone.
+  if (onRouter !== undefined) {
+    const ids = new Set(salvos.map(({ id }) => id));
+    onRouter = onRouter.filter(({ salvoId }) => ids.has(salvoId));
+  }
+  return onRouter === undefined ? { ...document, salvos } : { ...document, salvos, onRouter };
+}
+
+/** Where Hubble keeps this salvo on the router, if it does. */
+export function salvoOnRouter(
+  document: SalvoDocument,
+  salvoId: string,
+): SalvoOnRouter | undefined {
+  return document.onRouter?.find((item) => item.salvoId === salvoId);
+}
+
+/**
+ * A short fingerprint of what a salvo routes (FNV-1a over its routes in order), the same in the
+ * worker and the page: the page compares it with the one stored to say the router's copy is older.
+ */
+export function salvoRoutesKey(salvo: Salvo): string {
+  const routes = salvo.rows
+    .flatMap(({ destination, routes }) =>
+      destination === null ? [] : routes.map(({ level, source }) => [destination, level, source]),
+    )
+    .sort((a, b) => a[0]! - b[0]! || a[1]! - b[1]!)
+    .map((route) => route.join(":"))
+    .join(",");
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < routes.length; index++) {
+    hash ^= routes.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0");
 }
 
 function applyOne(salvos: Salvo[], edit: SalvoEdit): Salvo[] {
@@ -239,6 +316,9 @@ function applyOne(salvos: Salvo[], edit: SalvoEdit): Salvo[] {
       }
       return salvos;
     }
+    case "keep-on-router":
+    case "forget-on-router":
+      return salvos;
     case "remove-destination": {
       const salvo = requireSalvo(salvos, edit.salvoId);
       salvo.rows = salvo.rows.filter(

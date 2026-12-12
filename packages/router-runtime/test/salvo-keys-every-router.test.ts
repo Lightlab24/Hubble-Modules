@@ -177,7 +177,10 @@ it.each(ROUTERS)("%s: the Button Matrix lists Hubble's salvos by name for the ke
 it("evertz-quartz: a salvo key whose route the router refuses fails, as Recall Salvo keys do today", async () => {
   const router = await startRouter("evertz-quartz", { automaticTake: true });
   const salvoId = await saveShowOpen(router, 4);
-  await router.manager.setDestinationLock!(router.connectionId, 4, true);
+  const manager = router.manager as unknown as {
+    setDestinationLock(connectionId: string, destination: number, locked: boolean): Promise<void>;
+  };
+  await manager.setDestinationLock(router.connectionId, 4, true);
   const result = await router.execute({
     actionType: "recall-hubble-salvo",
     actionGroup: router.groupId,

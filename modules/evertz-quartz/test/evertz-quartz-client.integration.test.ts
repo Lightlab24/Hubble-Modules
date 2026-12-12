@@ -312,6 +312,86 @@ describe('native Evertz Quartz TCP client', () => {
     await expect(client.recallSalvo(33)).rejects.toThrow()
   })
 
+  it('stores a salvo with AN65 section 3.11 queue salvo messages, one at a time, in order', async () => {
+    const answers: Record<string, string> = {
+      // The section's examples table answers a select with its echo; section 3.11.1 says `.A`.
+      '.QC10': '.QC10\r',
+      '.QR10': '.A\r',
+      '.QSV1,2': '.A\r',
+      '.QSA2,1': '.A\r',
+      '.QC0': '.A\r',
+    }
+    const { client, commands } = await simulator((command, socket) => {
+      const answer = answers[command]
+      if (answer === undefined) return false
+      socket.write(answer)
+      return true
+    })
+    await ready(client)
+    await client.storeSalvo(10, [
+      { destination: 1, level: 1, source: 2 },
+      { destination: 2, level: 2, source: 1 },
+    ])
+    expect(commands.filter((command) => command.startsWith('.Q'))).toEqual([
+      '.QC10',
+      '.QR10',
+      '.QSV1,2',
+      '.QSA2,1',
+      '.QC0',
+    ])
+    // Storing routes nothing.
+    expect(commands.some((command) => command.startsWith('.S') || command.startsWith('.F'))).toBe(false)
+  })
+
+  it('says which salvo message a Quartz refused, and that the router salvo may hold part of it', async () => {
+    const { client, commands } = await simulator((command, socket) => {
+      if (!command.startsWith('.Q')) return false
+      socket.write(command === '.QSA2,1' ? '.E\r' : '.A\r')
+      return true
+    })
+    await ready(client)
+    await expect(
+      client.storeSalvo(10, [
+        { destination: 1, level: 1, source: 2 },
+        { destination: 2, level: 2, source: 1 },
+      ]),
+    ).rejects.toThrow(
+      'Quartz refused .QSA2,1 while storing destination 2 level A. Router salvo 10 may now hold part of it. Evertz documents storing salvos for an EQX from January 2010 on and an SC-1000 from V2.36.',
+    )
+    expect(commands.filter((command) => command.startsWith('.Q'))).toEqual(['.QC10', '.QR10', '.QSV1,2', '.QSA2,1'])
+    // A refusal is not a lost link.
+    expect(client.snapshot().phase).toBe('connected')
+  })
+
+  it('stops at once when a Quartz without queue salvos refuses the select', async () => {
+    for (const reply of ['.E\r', '.QC0\r']) {
+      const { client, commands } = await simulator((command, socket) => {
+        if (!command.startsWith('.Q')) return false
+        socket.write(reply)
+        return true
+      })
+      await ready(client)
+      await expect(client.storeSalvo(4, [{ destination: 1, level: 1, source: 2 }])).rejects.toThrow(
+        /^Quartz refused \.QC4 while selecting salvo 4\. Evertz documents/u,
+      )
+      expect(commands.filter((command) => command.startsWith('.Q'))).toEqual(['.QC4'])
+      client.disconnect()
+    }
+  })
+
+  it('refuses a salvo it cannot store before sending anything', async () => {
+    const { client, commands } = await simulator()
+    await ready(client)
+    await expect(client.storeSalvo(33, [{ destination: 1, level: 1, source: 1 }])).rejects.toThrow(
+      'Quartz keeps salvos 1 to 32',
+    )
+    await expect(client.storeSalvo(1, [{ destination: 1, level: 3, source: 1 }])).rejects.toThrow(
+      "Level 3 is outside this Quartz's 2 levels",
+    )
+    await expect(client.storeSalvo(1, [{ destination: 3, level: 1, source: 1 }])).rejects.toThrow()
+    expect(commands.filter((command) => command.startsWith('.Q'))).toEqual([])
+  })
+
   it('accepts legacy unindexed names and stops scanning a rejected name table', async () => {
     const { client, commands } = await simulator((command, socket) => {
       if (command === '.RS1') {

@@ -60,8 +60,8 @@ import {
   type DestinationsLayout,
 } from "./destinations-layout.js";
 import { recallSalvo } from "./salvo-recall.js";
-import { recallFromPage, routerOwnSalvos } from "./salvo-page.js";
-import { findSalvo, SalvoEditError, SalvoEditsSchema } from "./salvos.js";
+import { recallFromPage, routerOwnSalvos, storeOnRouter } from "./salvo-page.js";
+import { findSalvo, PageSalvoEditsSchema, SalvoEditError } from "./salvos.js";
 import {
   RouterNameChangesSchema,
   type RouterNamesService,
@@ -923,6 +923,7 @@ export function routerModule(
               }
               case "salvos":
               case "edit-salvos":
+              case "store-salvo":
               case "recall-salvo": {
                 if (salvoStore === null)
                   throw new Error("This router has no salvos");
@@ -942,10 +943,21 @@ export function routerModule(
                       signal: execution.signal,
                     }),
                   );
+                if (input.commandId === "store-salvo")
+                  return json(
+                    await storeOnRouter({
+                      manager,
+                      connectionId: context.scope.kind === "connection" ? context.scope.connectionId : "",
+                      type,
+                      store: salvoStore,
+                      value: input.value,
+                      signal: execution.signal,
+                    }),
+                  );
                 try {
                   return json(
                     await salvoStore.edit(
-                      SalvoEditsSchema.parse(input.value),
+                      PageSalvoEditsSchema.parse(input.value),
                       execution.signal,
                     ),
                   );

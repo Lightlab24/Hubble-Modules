@@ -147,6 +147,23 @@ export class SalvoModel {
     }
   }
 
+  /**
+   * "Also on router": store a Hubble salvo as one of the router's own. It waits for edits on
+   * their way, so the router gets the salvo as saved. Null when it was stored and noted; else
+   * the reason, for the page to say once. The Hubble salvo is never changed by a refusal.
+   */
+  async store(salvoId: string, routerSalvo: number): Promise<string | null> {
+    await this.#saved();
+    try {
+      this.#accept(await this.#bridge.call("store-salvo", { salvoId, routerSalvo }));
+      return null;
+    } catch (error) {
+      // Hubble may have noted it before the reason (a store that went but couldn't be noted).
+      void this.load();
+      return message(error);
+    }
+  }
+
   /** Resolves once no edit waits to be saved. */
   #saved(): Promise<void> {
     if (!this.#saving && this.#pending.length === 0) return Promise.resolve();
@@ -239,10 +256,11 @@ export function useSalvos(model: SalvoModel): SalvoView {
 
 function readRouterOwnSalvos(value: unknown): RouterOwnSalvos | null {
   if (value === null || typeof value !== "object") return null;
-  const { label, salvos } = value as { label?: unknown; salvos?: unknown };
+  const { label, salvos, keeps } = value as { label?: unknown; salvos?: unknown; keeps?: unknown };
   if (typeof label !== "string" || !Array.isArray(salvos)) return null;
   return {
     label,
+    ...(keeps === true ? { keeps: true as const } : {}),
     salvos: salvos.flatMap((item: unknown) => {
       const { number, name } = (item ?? {}) as { number?: unknown; name?: unknown };
       return typeof number === "number" && typeof name === "string" ? [{ number, name }] : [];
