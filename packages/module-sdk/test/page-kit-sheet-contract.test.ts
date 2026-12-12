@@ -62,12 +62,28 @@ it("extends every contract interface Hubble's spreadsheet types extend", () => {
     );
 });
 
+/** `Sheet…Options` the contract's own methods take as an argument, such as `editCell`'s. */
+function argumentOptions(source: string): Set<string> {
+  return new Set(
+    [...source.matchAll(/\b\w+\(([^()]*)\)\s*:/gu)].flatMap((call) =>
+      [...call[1]!.matchAll(/:\s*(Sheet\w+Options)\b/gu)].map((match) => match[1]!),
+    ),
+  );
+}
+
 it("leaves no controls or options interface of the contract unextended", () => {
   // A new `Sheet…Controls` or `Sheet…Options` in a synced contract is something a mount
-  // returns or takes: the SDK's interface must extend it, and EXTENDS above must name it.
+  // returns or takes: the SDK's interface must extend it, and EXTENDS above must name it. An
+  // options bag one of the contract's own methods takes (editCell's SheetEditCellOptions) comes
+  // with that method, which the SDK's interface extends: it is re-exported (the test below), as
+  // Hubble's contract re-exports it, not extended.
+  const taken = argumentOptions(contract);
+  expect(taken).toEqual(new Set(["SheetEditCellOptions"]));
   const declared = [
     ...contract.matchAll(/export interface (Sheet\w+(?:Controls|Options))\b/gu),
-  ].map((match) => match[1]!);
+  ]
+    .map((match) => match[1]!)
+    .filter((name) => !taken.has(name));
   expect(declared.length).toBeGreaterThan(0);
   const extended = new Set([...bases(sdk).values()].flat());
   const named = new Set(Object.values(EXTENDS).flat());
