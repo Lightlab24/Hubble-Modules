@@ -21,6 +21,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   const $=role=>root.querySelector('[data-role="'+role+'"]');
   const action=name=>root.querySelector('[data-action="'+name+'"]');
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  // A cell of a sheet Hubble draws (the page kit's sheet) holds its value as text. An empty one holds Hubble's empty mark,
+  // which Hubble draws as its dash and names Empty; the page never types a dash itself.
+  const sheetText=v=>{const text=String(v??'');return text===''?'<span data-hubble-cell-empty></span>':esc(text);};
   const icon=name=>'<i data-lucide="'+name+'" class="hc-icon" aria-hidden="true"></i>';
   const icons=()=>{if(globalThis.lucide)globalThis.lucide.createIcons({attrs:{width:15,height:15}});};
   const ui={density:'Comfortable',networkAdvanced:false,cameraCredentials:true,lensColumns:true,cameraCore:true,serials:false,sendMode:'Manual'};
