@@ -176,6 +176,26 @@ test('the Defaults tab: + puts a wildcard after what is typed, a pattern that ca
   expect((await fleet(request)).map(device => device.actions.length)).toEqual([0, 0, 0]);
 });
 
+// The grid holds the pointer from the first press, so the browser reports a double-click on the grid and not on the
+// cell. The page's own boxes read the cell from that report and found none, so a double-click never edited (0.8.3,
+// fixed for 0.8.4 on claude/cyanview-fixes). Hubble's sheet finds the cell under the pointer and opens its editor on it.
+test('a double-click on a Defaults cell opens Hubble’s editor on it, after its text', async ({ page, request }) => {
+  const f = await open(page, request);
+  await showDefaults(f);
+  const name = deviceDefault(f, 'RIO', 'name'), before = (await name.innerText()).trim();
+  expect(before).not.toBe('');
+  await name.dblclick();
+  await expect(cellEditor(f)).toBeFocused();
+  await expect(cellEditor(f)).toHaveValue(before);
+  expect(await cellEditor(f).evaluate(input => [(input as HTMLInputElement).selectionStart, (input as HTMLInputElement).selectionEnd])).toEqual([before.length, before.length]);
+  await page.keyboard.type(' B');
+  await page.keyboard.press('Enter');
+  await expect(cellEditor(f)).toBeHidden();
+  await expect(name).toHaveText(before + ' B');
+  await settled(request);
+  expect((await rpc(request)('read-plan')).plan.defaults.devices.RIO.name).toBe(before + ' B');
+});
+
 test('a camera gets its type and number in its name, its address and its login; a RIO gives it its own number', async ({ page, request }) => {
   const f = await open(page, request);
   await showDefaults(f);

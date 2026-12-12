@@ -341,6 +341,104 @@ test('a change reported by a controller leaves the cell being typed in alone', a
   expect((await fleet(request)).map(device => device.actions.length)).toEqual([0, 0, 0]);
 });
 
+// Every report from a controller draws the sheet again under the cell being typed in. On the page's own boxes (0.8.3)
+// the redraw took the box's mark as the one being typed in: Enter then went into the next device's name with its text
+// selected, so the next key typed over it; Tab went to the remove button; Escape left the keyboard in the box; and a
+// click in the text selected the cell (fixed for 0.8.4 on claude/cyanview-fixes). Here Hubble's editor lies over the
+// sheet, so the redraw leaves it as it is, and Enter, Tab, Escape and the mouse stay its own.
+async function drawnAgain(f: FrameLocator, request: APIRequestContext, typedIn: string, report: string) {
+  const other = typedIn === LEAF ? MASTER : LEAF;
+  await row(f, other).evaluate(element => element.setAttribute('data-e2e-drawn', 'before'));
+  await controllerReportsAChange(request, report);
+  await expect(row(f, other)).not.toHaveAttribute('data-e2e-drawn', 'before');
+}
+
+test('a cell being typed in stays in use while the sheet is drawn again', async ({ page, request }) => {
+  const f = await open(page, request, { live: true });
+  await expect.poll(async () => (await (await request.get('/__inspect')).json()).openSockets).toEqual([1, 1, 1]);
+  let reports = 0;
+  const typeInto = async (id: string, text: string) => {
+    await pick(f, id, 'name').click();
+    await page.keyboard.type(text);
+    await cellEditor(f).evaluate(element => { (window as any).__typingIn = element; });
+    await drawnAgain(f, request, id, 'Drawn again ' + reports++);
+    await expect(cellEditor(f)).toBeFocused();
+    expect(await cellEditor(f).evaluate(element => element === (window as any).__typingIn)).toBe(true);
+    await expect(cellEditor(f)).toHaveValue(text);
+    expect(await focusedCell(f)).toBe(id + ':name');
+  };
+  // Enter puts the name in and moves down. The grid has the keyboard there, and the next device's name is left alone.
+  await typeInto(MASTER, 'Truck A');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => focusedCell(f)).toBe(LEAF + ':name');
+  await expect(cellEditor(f)).toBeHidden();
+  await expect(cell(f, MASTER, 'name')).toHaveText('Truck A');
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => focusedCell(f)).toBe(LEAF + ':type');
+  await expect(cell(f, LEAF, 'name')).toHaveText('Downstream RCP');
+  // Tab puts it in and moves to the next cell, Type: the remove button is not a cell.
+  await typeInto(MASTER, 'Truck B');
+  await page.keyboard.press('Tab');
+  await expect.poll(() => focusedCell(f)).toBe(MASTER + ':type');
+  await expect(cellEditor(f)).toBeHidden();
+  await expect(cell(f, MASTER, 'name')).toHaveText('Truck B');
+  // Escape puts the name back, and the grid has the keyboard again.
+  await typeInto(LEAF, 'Not this');
+  await page.keyboard.press('Escape');
+  await expect(cellEditor(f)).toBeHidden();
+  await expect(cell(f, LEAF, 'name')).toHaveText('Downstream RCP');
+  await expect.poll(() => focusedCell(f)).toBe(LEAF + ':name');
+  // A click in the text puts the caret there: the editor still takes the mouse.
+  await typeInto(RIO, 'tage');
+  await expect(cellEditor(f)).toHaveCSS('pointer-events', 'auto');
+  await cellEditor(f).click({ position: { x: 1, y: 8 } });
+  await page.keyboard.type('S');
+  await expect(cellEditor(f)).toHaveValue('Stage');
+  await expect(cellEditor(f)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(cell(f, RIO, 'name')).toHaveText('Stage');
+  await expect.poll(async () => (await rpcOf(request)('read-plan')).plan.devices.map((device: { name: string }) => device.name)).toEqual(['Stage', 'Truck B', 'Downstream RCP']);
+  expect((await fleet(request)).map(device => device.actions.length)).toEqual([0, 0, 0]);
+});
+
+// The grid holds the pointer from the first press, so the browser reports a double-click on the grid and not on the
+// cell. The page's own boxes read the cell from that report and found none, so a double-click never edited (0.8.3,
+// fixed for 0.8.4 on claude/cyanview-fixes). Hubble's sheet finds the cell under the pointer and opens its editor on it.
+test('a double-click on a cell opens Hubble’s editor on it, after its text', async ({ page, request }) => {
+  const f = await open(page, request);
+  const caret = () => cellEditor(f).evaluate(element => [(element as HTMLInputElement).selectionStart, (element as HTMLInputElement).selectionEnd]);
+  await pick(f, MASTER, 'name').dblclick();
+  await expect(cellEditor(f)).toBeFocused();
+  expect(await focusedCell(f)).toBe(MASTER + ':name');
+  await expect(cellEditor(f)).toHaveValue('Master RCP');
+  expect(await caret()).toEqual([10, 10]);
+  await page.keyboard.type(' 2');
+  await expect(cellEditor(f)).toHaveValue('Master RCP 2');
+  // A double-click in the editor is the editor's own: it picks a word, and the text stays.
+  await cellEditor(f).dblclick();
+  await expect(cellEditor(f)).toBeFocused();
+  await expect(cellEditor(f)).toHaveValue('Master RCP 2');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => focusedCell(f)).toBe(LEAF + ':name');
+  await expect(cellEditor(f)).toBeHidden();
+  await expect(cell(f, MASTER, 'name')).toHaveText('Master RCP 2');
+  // An address cell is edited the same way.
+  await pick(f, RIO, 'lan1').dblclick();
+  await expect(cellEditor(f)).toBeFocused();
+  expect(await focusedCell(f)).toBe(RIO + ':lan1');
+  await expect(cellEditor(f)).toHaveValue('10.20.101.200/16');
+  expect(await caret()).toEqual(['10.20.101.200/16'.length, '10.20.101.200/16'.length]);
+  await page.keyboard.press('Escape');
+  await expect(cellEditor(f)).toBeHidden();
+  await expect(cell(f, RIO, 'lan1')).toHaveText('10.20.101.200/16');
+  // What a device reports can't be typed in: a double-click there selects the cell and no more.
+  await pick(f, RIO, 'serial').dblclick();
+  await expect.poll(() => focusedCell(f)).toBe(RIO + ':serial');
+  await expect(cellEditor(f)).toBeHidden();
+  await expect.poll(async () => (await rpcOf(request)('read-plan')).plan.devices.map((device: { name: string }) => device.name)).toEqual(['Stage RIO', 'Master RCP 2', 'Downstream RCP']);
+  expect((await fleet(request)).map(device => device.actions.length)).toEqual([0, 0, 0]);
+});
+
 test('typing goes on in the next cell while a save is held, and after it lands', async ({ page, request }) => {
   const f = await open(page, request, { wan: true });
   await group(f, 'wan').click();
