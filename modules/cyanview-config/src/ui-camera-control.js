@@ -38,10 +38,7 @@
   function cameraStatusText(id){return cameraControlState.cameras?.[id]?.message||'';}
   function cameraStatusCell(id){
     const text=esc(cameraStatusText(id));
-    // Camera offline and RIO offline are Hubble's failure status, a red dot and words, as offline is everywhere but Ping
-    // (owner decision 15). Every other line is a quiet note.
-    const offline=cameraControlState.cameras?.[id]?.online===false;
-    return '<span class="hc-camera-status"'+(offline?' data-hubble-status data-tone="failure"':'')+' data-hubble-tip="'+text+'">'+text+'</span>';
+    return '<span class="hc-camera-status" data-hubble-tip="'+text+'">'+text+'</span>';
   }
   function cameraControlRows(id){return cameras.filter(camera=>camera.device===id);}
   function cameraControlAllLabel(id,enabled){

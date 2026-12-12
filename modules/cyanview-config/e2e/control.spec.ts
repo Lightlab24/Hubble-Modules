@@ -136,14 +136,11 @@ test('Recording and Status follow the camera live and stay read-only', async ({p
   await expect(status).toHaveText('Recording locked');
   await mqtt('unit/a/camhead/status/volatile/control','offline');
   await expect(recording).toHaveText('Unknown');await expect(status).toHaveText('Camera offline');
-  // Camera offline is Hubble's failure status, a red dot and words (owner decision 15); Ready and the rest are quiet notes.
-  await expect(status.locator('[data-hubble-status]')).toHaveAttribute('data-tone','failure');
   await expect(count).toHaveText('1 enabled · 1 unavailable');
   await page.screenshot({path:'artifacts/cyanview-0.1.30-recording-status.png'});
   // A camera that comes back has to report again before it can be trusted.
   await mqtt('unit/a/camhead/status/volatile/control','online');
   await expect(status).toHaveText('Waiting for camera status');await expect(count).toHaveText('1 enabled');
-  await expect(status.locator('[data-hubble-status]')).toHaveCount(0);
   await mqtt('unit/a/camhead/status/volatile/recording','1');
   await expect(recording).toHaveText('Recording');await expect(status).toHaveText('Recording locked');
   // Read-only: selecting shows the value, and a paste changes nothing.
@@ -299,7 +296,6 @@ test('Offline only follows a connection that failed or a camera that reported it
   // A camera that reports offline doesn't take its controller with it.
   await simulate({mqtt:{topic:'unit/a/camhead/status/volatile/control',value:'offline'}});
   await expect(control).toHaveText('Offline');await expect(status).toHaveText('Camera offline');await expect(mark(rio)).toHaveText('Online');
-  await expect(status.locator('[data-hubble-status]')).toHaveAttribute('data-tone','failure');
   await expect(control.locator('[data-hubble-status]')).toHaveAttribute('data-tone','failure');await expect(mark(rio)).toHaveAttribute('data-tone','healthy');
   await simulate({mqtt:{topic:'unit/a/camhead/status/volatile/control',value:'online'}});
   await expect(control).toHaveText('Online');
