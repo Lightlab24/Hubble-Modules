@@ -80,6 +80,39 @@ export function colorsOf(bands: Bands | undefined, limit: number | null): Colors
 export function colorFor(colors: Colors, ms: number) {
   return colors.bands.find((band) => ms <= band.upToMs)?.color ?? colors.over;
 }
+/** The red, green and blue of `#rgb`, `#rrggbb` or `rgb(r, g, b)` (any alpha ignored), or undefined. */
+function channels(color: string): [number, number, number] | undefined {
+  const text = color.trim().toLowerCase();
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/u.exec(text)?.[1];
+  if (hex) {
+    const full = hex.length === 3 ? [...hex].map((digit) => digit + digit).join("") : hex;
+    return [0, 2, 4].map((at) => Number.parseInt(full.slice(at, at + 2), 16)) as [number, number, number];
+  }
+  const rgb = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/u.exec(text);
+  return rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])] : undefined;
+}
+/** How far apart two colours are to read, as WCAG counts it: 1 (the same) to 21. NaN for a colour it can't read. */
+export function contrastRatio(a: string, b: string): number {
+  const light = (color: string) => {
+    const rgb = channels(color);
+    if (!rgb) return Number.NaN;
+    const [r, g, b] = rgb.map((value) => {
+      const c = value / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    }) as [number, number, number];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [x, y] = [light(a), light(b)].sort((p, q) => q - p) as [number, number];
+  return (x + 0.05) / (y + 0.05);
+}
+/**
+ * Whether words in Ping's No answer colour can be read on every ground they sit on (4.5:1, as
+ * for text). When they can't, the words take the text colour round them and the dot alone
+ * carries the colour. A ground it can't read counts as one they can't be read on.
+ */
+export function lostWordsReadable(lost: string, grounds: readonly string[]): boolean {
+  return grounds.every((ground) => contrastRatio(lost, ground) >= 4.5);
+}
 
 export type ColumnId =
   | "name" | "enabled" | "host" | "over" | "lost"
@@ -138,6 +171,10 @@ export interface Settings {
   notify: boolean;
 }
 export interface View {
+  /**
+   * The device lists' text size, 9 to 24 px, which Hubble draws (ui-grid.ts). It was always the
+   * text's size in px, so saved sizes keep their meaning; a new list has none, and Hubble's own.
+   */
   textSize?: number;
   widths: Record<string, number>;
   rowHeights: Record<string, number>;
@@ -202,7 +239,7 @@ export function defaultDocument(): PingDocument {
     version: 1,
     devices: [],
     settings: { intervalMs: 1000, sizeBytes: 56, pinging: true, alertOverMs: null, alertLostMs: 3000, notify: true },
-    view: { textSize: 13, widths: {}, rowHeights: {}, hidden: columns.filter((column) => column.hiddenByDefault).map((column) => column.id), order: columns.map((column) => column.id), span: "10m" },
+    view: { widths: {}, rowHeights: {}, hidden: columns.filter((column) => column.hiddenByDefault).map((column) => column.id), order: columns.map((column) => column.id), span: "10m" },
   };
 }
 

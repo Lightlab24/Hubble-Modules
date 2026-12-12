@@ -21,6 +21,7 @@ import {
   MAX_DEVICES,
   rulesOf,
   colorsOf,
+  lostWordsReadable,
   roundScale,
   stepScale,
   SCALE_MAX_MS,
@@ -210,6 +211,8 @@ try {
   const view = () => store.document.view;
   const setSettings = (change: Partial<Settings>) => store.submit(settingsChange(store.document, change));
   const setView = (change: Partial<View>) => store.submit(viewChange(store.document, change));
+  /** The Text size tool, mounted once the first list is drawn (below). */
+  let textSize: Awaited<ReturnType<typeof mountSpreadsheetToolbar>> | undefined;
   /** Sets this window's timeline scale; null is Auto. */
   function setScale(ms: number | null) {
     if (ms === (place.now.scaleMs ?? null)) return;
@@ -355,10 +358,36 @@ try {
     set: setBands,
     onError: report,
   });
+  /**
+   * Ping's No answer colour (the Colors editor's, colors.lost), which a device that does not answer
+   * is drawn in across the page (--ping-lost: its Status cell, the header status, the lanes' offline
+   * count; frontend.css). Where it reads under 4.5:1 on a ground it sits on (the lane, a selected
+   * row, the sheet, the header's bar), the words take the text colour round them and the dot
+   * alone carries the colour.
+   */
+  let lostDrawn = "";
+  function paintLost(color: string) {
+    if (color === lostDrawn) return;
+    lostDrawn = color;
+    const root = document.documentElement;
+    root.style.setProperty("--ping-lost", color);
+    // Hubble's grounds as the browser has worked them out, whatever form its theme gives them in.
+    const probe = document.createElement("i");
+    probe.hidden = true;
+    document.body.append(probe);
+    const grounds = ["--hubble-lane", "--hubble-lane-selected-row", "--hubble-sheet", "--hubble-bar"].map((name) => {
+      probe.style.color = `var(${name})`;
+      return getComputedStyle(probe).color;
+    });
+    probe.remove();
+    if (lostWordsReadable(color, grounds)) delete root.dataset.lostWords;
+    else root.dataset.lostWords = "plain";
+  }
   /** The legend: one chip per band, then over the last band and no answer. */
   let legendKey = "";
   function renderLegend() {
     const colors = shownColors();
+    paintLost(colors.lost);
     const key = JSON.stringify(colors);
     if (key === legendKey) return;
     legendKey = key;
@@ -425,10 +454,6 @@ try {
     if (!same) refreshGrids();
     update();
   }
-  const textSize = await mountSpreadsheetToolbar({
-    root: el("text-size"),
-    textSize: { get: () => view().textSize ?? 13, onChange: (value) => void setView({ textSize: value }) },
-  });
 
   /** A new device on a pane's sheet, before `beforeId` (or at the end), with its IP Address cell selected. */
   function insert(pane: Pane | undefined, beforeId: string | null) {
@@ -814,6 +839,17 @@ try {
   for (const sheetId of own ? [undefined] : [place.now.sheetId, ...(place.now.panes ?? [])]) panes.push(await openPane(sheetId, panes.length));
   layoutPanes();
   applyDock();
+  /**
+   * Text size: the lists' own saved setting, which Hubble draws in every pane's list, in its rows.
+   * A press saves the size, and the store's change draws it in each list in the same frame
+   * (ui-grid.ts, setTextSize): panes come and go, so the tool is not given a fixed list of sheets.
+   * Without a saved size the lists are at Hubble's own, read from a list. It is mounted once the
+   * first list is there; update() before then (a press during start-up) has no tool to refresh.
+   */
+  textSize = await mountSpreadsheetToolbar({
+    root: el("text-size"),
+    textSize: { get: () => view().textSize ?? panes[0]!.grid.metrics().baseTextSize, onChange: (value) => void setView({ textSize: value }) },
+  });
 
 
   function updateTimeline() {
@@ -863,7 +899,7 @@ try {
     }
     const sheet = first?.shown.sheet();
     if (own && sheet && el("app-sub").textContent !== sheet.name) el("app-sub").textContent = sheet.name;
-    textSize.refresh();
+    textSize?.refresh();
     timeline.setPingTime(settings().intervalMs);
     pinging.refresh();
     notify.refresh();
@@ -890,8 +926,10 @@ try {
     const states = pinged(listed).map((row) => (settings().pinging ? (live.devices[row.id]?.state ?? "not-checked") : "not-checked"));
     const checked = states.filter((state) => state !== "not-checked").length;
     const online = states.filter((state) => state === "online" || state === "slow").length;
-    const alerts = states.filter((state) => state === "offline" || state === "slow").length;
+    const offline = states.filter((state) => state === "offline").length;
+    const slow = states.filter((state) => state === "slow").length;
     const fleet = el("fleet-status");
+    // What is wrong, in words: "3 of 5 online · 1 offline · 1 slow".
     setText(
       el("fleet-status"),
       !listed.length
@@ -900,11 +938,15 @@ try {
           : "No devices yet"
         : !settings().pinging
           ? "Paused"
-          : `${online} of ${checked} online · ${alerts} alert${alerts === 1 ? "" : "s"}`,
+          : [`${online} of ${checked} online`, offline ? `${offline} offline` : "", slow ? `${slow} slow` : ""].filter(Boolean).join(" · "),
     );
-    // Hubble's dot and words: healthy while every device pinged answers, attention while one is slow
-    // or offline, off while pinging is paused, and no tone before any device has been checked.
-    const tone = !settings().pinging ? "off" : !checked ? "" : alerts ? "attention" : "healthy";
+    // Hubble's dot and words: healthy while every device pinged answers, attention while the worst is
+    // one that is slow, off while pinging is paused, and no tone before any device has been checked.
+    // While one is offline the dot and words are Ping's own purple instead (frontend.css).
+    const purple = settings().pinging && offline > 0;
+    if (purple) setAttribute(fleet, "data-hubble-own", "While a device is offline the status is Ping's own purple, its dot and its words (owner decision 15): no Hubble tone is that purple");
+    else fleet.removeAttribute("data-hubble-own");
+    const tone = !settings().pinging ? "off" : purple || !checked ? "" : slow ? "attention" : "healthy";
     if (tone) setAttribute(fleet, "data-tone", tone);
     else fleet.removeAttribute("data-tone");
     fleet.removeAttribute("data-busy");
