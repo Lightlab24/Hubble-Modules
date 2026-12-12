@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import {
+  AjaKumoRecallHubbleSalvoActionDefinitionSchema,
   AjaKumoDirectRouteActionDefinitionSchema,
   AjaKumoRecallSalvoActionDefinitionSchema,
   AjaKumoRefreshNamesActionDefinitionSchema,
@@ -18,6 +19,7 @@ export const actionSchemas = {
   'aja-kumo.direct-route': AjaKumoDirectRouteActionDefinitionSchema,
   'aja-kumo.refresh-names': AjaKumoRefreshNamesActionDefinitionSchema,
   'aja-kumo.recall-salvo': AjaKumoRecallSalvoActionDefinitionSchema,
+  'aja-kumo.recall-hubble-salvo': AjaKumoRecallHubbleSalvoActionDefinitionSchema,
 } as const
 export const ActionDefinitionSchema = z.union([
   AjaKumoSelectSourceActionDefinitionSchema,
@@ -27,5 +29,6 @@ export const ActionDefinitionSchema = z.union([
   AjaKumoDirectRouteActionDefinitionSchema,
   AjaKumoRefreshNamesActionDefinitionSchema,
   AjaKumoRecallSalvoActionDefinitionSchema,
+  AjaKumoRecallHubbleSalvoActionDefinitionSchema,
 ])
 export type ActionDefinition = z.infer<typeof ActionDefinitionSchema>

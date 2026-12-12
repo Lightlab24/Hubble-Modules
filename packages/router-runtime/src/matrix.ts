@@ -50,9 +50,24 @@ const grouped = [
   "take",
   "toggle-group-enabled",
 ];
-/** Ross also keeps Hubble salvos, recalled per routing group. */
-const groupedFor = (type: RouterType): readonly string[] =>
-  type === "ross-ultrix-ogp" ? [...grouped, "recall-salvo"] : grouped;
+/**
+ * The key that recalls a Hubble salvo, per routing group, on every router. Ross's is "recall-salvo";
+ * KUMO and Quartz already use that name for the router's own numbered salvo, so theirs (and
+ * Videohub's) is "recall-hubble-salvo".
+ */
+export const hubbleSalvoAction = (type: RouterType): string =>
+  type === "ross-ultrix-ogp" ? "recall-salvo" : "recall-hubble-salvo";
+/** Hubble salvo keys, by the action type the module runs. */
+const hubbleSalvoTypes: ReadonlySet<string> = new Set([
+  "ross-ultrix-ogp.recall-salvo",
+  "evertz-quartz.recall-hubble-salvo",
+  "aja-kumo.recall-hubble-salvo",
+  "blackmagic-videohub.recall-hubble-salvo",
+]);
+const groupedFor = (type: RouterType): readonly string[] => [
+  ...grouped,
+  hubbleSalvoAction(type),
+];
 const feedbackActionsFor = (type: RouterType): readonly string[] => [
   ...groupedFor(type),
   "route",
@@ -68,7 +83,13 @@ const labels: Record<string, string> = {
   "lock-destination": "Lock Destination",
   "unlock-destination": "Unlock Destination",
   "recall-salvo": "Recall Salvo",
+  "recall-hubble-salvo": "Recall Salvo",
 };
+/** Where a router keeps its own numbered salvos too, "recall-salvo" is one of those. */
+const labelFor = (type: RouterType, action: string): string =>
+  action === "recall-salvo" && type !== "ross-ultrix-ogp"
+    ? "Recall Router Salvo"
+    : (labels[action] ?? action);
 const labelColors: Record<string, string> = {
   "select-source": "#159DDD",
   "select-destination": "#8B5CE5",
@@ -171,7 +192,7 @@ export function routerMatrix(type: RouterType) {
             const canonical = routerActionName(value);
             return {
               value,
-              label: labels[canonical] ?? canonical,
+              label: labelFor(type, canonical),
               ...(labelColors[canonical]
                 ? { textColor: labelColors[canonical] }
                 : {}),
@@ -207,6 +228,7 @@ export function routerMatrix(type: RouterType) {
           "lock-destination",
           "unlock-destination",
           "recall-salvo",
+          "recall-hubble-salvo",
         ),
         rules: [
           { when: when("select-source"), set: { textColor: "#159DDD" } },
@@ -228,6 +250,11 @@ export function routerMatrix(type: RouterType) {
               integer: true,
               fill: "series",
             },
+          },
+          {
+            // A salvo saved on the Router page, picked by name.
+            when: when("recall-hubble-salvo"),
+            set: { type: "text", required: true, fill: "copy" },
           },
           {
             when: when("recall-salvo"),
@@ -372,7 +399,7 @@ export function routerMatrixAction(
   if (action === "toggle-group-enabled" && input.groupId === null)
     throw new Error("Choose a routing group");
   const prefix = singleLevel(type) ? type : "ross-swp08";
-  const id = `${["lock-destination", "unlock-destination", "recall-salvo"].includes(action) ? type : prefix}.${action === "route" ? "direct-route" : action}`;
+  const id = `${["lock-destination", "unlock-destination", "recall-salvo", "recall-hubble-salvo"].includes(action) ? type : prefix}.${action === "route" ? "direct-route" : action}`;
   if (feedbackActionsFor(type).includes(action)) {
     input.drivesTally = values.drivesTally === true;
     if (action === "toggle-group-enabled") {
@@ -422,7 +449,7 @@ export function routerMatrixAction(
     input.levels = routerLevels(values.levels, Number(settings.levels ?? 1));
   if (action === "lock-destination" || action === "unlock-destination")
     input.destination = address(values.actionValue);
-  if (action === "recall-salvo" && type === "ross-ultrix-ogp") {
+  if (action === hubbleSalvoAction(type)) {
     const salvo = String(values.actionValue ?? "").trim();
     if (!salvo) throw new Error("Choose a salvo");
     input.salvo = salvo.slice(0, 128);
@@ -506,8 +533,8 @@ export function routerMatrixChoices(
         choices.push({
           id: `${action}:${group.id}`,
           label: group.name
-            ? `${labels[action]} — ${group.name}`
-            : labels[action]!,
+            ? `${labelFor(type, action)} — ${group.name}`
+            : labelFor(type, action),
           ...(group.name ? { group: group.name } : {}),
           values: { actionType: action, actionGroup: group.id },
         });
@@ -516,7 +543,7 @@ export function routerMatrixChoices(
     ))
       choices.push({
         id: action,
-        label: labels[action]!,
+        label: labelFor(type, action),
         values: { actionType: action, actionGroup: "" },
       });
     return choicePage(choices, query, {
@@ -529,11 +556,7 @@ export function routerMatrixChoices(
   const snapshot = manager
     .snapshots()
     .find((item) => item.definition.connectionId === connectionId);
-  if (
-    query.provider === "matrix-value" &&
-    action === "recall-salvo" &&
-    type === "ross-ultrix-ogp"
-  )
+  if (query.provider === "matrix-value" && action === hubbleSalvoAction(type))
     return choicePage(
       salvos.map(({ id, name }) => ({ id, label: name })),
       query,
@@ -676,7 +699,7 @@ export function createRouterMatrixFeedback(
     cells.actionType = {
       color: null,
       label:
-        `${labels[actionName] ?? actionName}${group ? " — " + group.name : ""}`.slice(
+        `${actionName === "recall-salvo" && !hubbleSalvoTypes.has(action.type) ? "Recall Router Salvo" : (labels[actionName] ?? actionName)}${group ? " — " + group.name : ""}`.slice(
           0,
           160,
         ),
@@ -738,14 +761,15 @@ export function createRouterMatrixFeedback(
         text: keyText(action.destination, false),
       };
     }
+    const hubbleSalvo = hubbleSalvoTypes.has(action.type)
+      ? (action as Extract<RouterActionDefinition, { type: "ross-ultrix-ogp.recall-salvo" }>)
+      : null;
     const salvo =
-      action.type === "ross-ultrix-ogp.recall-salvo"
-        ? findSalvo(salvos, action.salvo)
-        : undefined;
-    if (action.type === "ross-ultrix-ogp.recall-salvo")
+      hubbleSalvo !== null ? findSalvo(salvos, hubbleSalvo.salvo) : undefined;
+    if (hubbleSalvo !== null)
       cells.actionValue = {
         color: null,
-        label: (salvo?.name ?? action.salvo).slice(0, 160),
+        label: (salvo?.name ?? hubbleSalvo.salvo).slice(0, 160),
       };
     const neutral = {
       state: "inactive" as const,
@@ -796,7 +820,10 @@ export function createRouterMatrixFeedback(
         active = feedback.actionIsActive(action);
         color = active ? action.feedbackColor : null;
         break;
-      case "ross-ultrix-ogp.recall-salvo": {
+      case "ross-ultrix-ogp.recall-salvo":
+      case "evertz-quartz.recall-hubble-salvo":
+      case "aja-kumo.recall-hubble-salvo":
+      case "blackmagic-videohub.recall-hubble-salvo": {
         // Lit while the router has every route of the salvo.
         const routes = byId.get(action.connectionId)?.routes.routes;
         active =

@@ -15,6 +15,15 @@ import {
 import { actionSchemas as rossActions } from "../../../modules/ross-ultrix-ogp/src/actions.js";
 import { ConnectionDefinitionSchema as rossConnection } from "../../../modules/ross-ultrix-ogp/src/config.js";
 import { RossUltrixOgpConnectionManager } from "../../../modules/ross-ultrix-ogp/src/ross-ultrix-ogp-connection-manager.js";
+import { actionSchemas as kumoActions } from "../../../modules/aja-kumo/src/actions.js";
+import { ConnectionDefinitionSchema as kumoConnection } from "../../../modules/aja-kumo/src/config.js";
+import { AjaKumoConnectionManager } from "../../../modules/aja-kumo/src/aja-kumo-connection-manager.js";
+import { actionSchemas as videohubActions } from "../../../modules/blackmagic-videohub/src/actions.js";
+import { ConnectionDefinitionSchema as videohubConnection } from "../../../modules/blackmagic-videohub/src/config.js";
+import { BlackmagicVideohubConnectionManager } from "../../../modules/blackmagic-videohub/src/blackmagic-videohub-connection-manager.js";
+import { actionSchemas as quartzActions } from "../../../modules/evertz-quartz/src/actions.js";
+import { ConnectionDefinitionSchema as quartzConnection } from "../../../modules/evertz-quartz/src/config.js";
+import { EvertzQuartzConnectionManager } from "../../../modules/evertz-quartz/src/evertz-quartz-connection-manager.js";
 import { routerSettings } from "../src/manifest.js";
 import { routerModule } from "../src/module.js";
 
@@ -94,7 +103,41 @@ export function documentStore(initial: Record<string, unknown>) {
   };
 }
 
-export async function startRoss(options: { readonly automaticTake?: boolean } = {}) {
+/** Each router's module parts, run as Hubble runs them on its Simulated router. */
+const ROUTER_PARTS = {
+  "ross-ultrix-ogp": {
+    manager: () => new RossUltrixOgpConnectionManager(),
+    connection: rossConnection,
+    actions: rossActions,
+  },
+  "aja-kumo": {
+    manager: () => new AjaKumoConnectionManager(),
+    connection: kumoConnection,
+    actions: kumoActions,
+  },
+  "blackmagic-videohub": {
+    manager: () => new BlackmagicVideohubConnectionManager(),
+    connection: videohubConnection,
+    actions: videohubActions,
+  },
+  "evertz-quartz": {
+    manager: () => new EvertzQuartzConnectionManager(),
+    connection: quartzConnection,
+    actions: quartzActions,
+  },
+} as const;
+export type HarnessRouterType = keyof typeof ROUTER_PARTS;
+
+export function startRoss(options: { readonly automaticTake?: boolean } = {}) {
+  return startRouter("ross-ultrix-ogp", options);
+}
+
+/** A router module with its Simulated router, one routing group and empty salvos. */
+export async function startRouter(
+  type: HarnessRouterType,
+  options: { readonly automaticTake?: boolean } = {},
+) {
+  const parts = ROUTER_PARTS[type];
   const scope = {
     kind: "connection" as const,
     workspaceId: randomUUID(),
@@ -154,7 +197,7 @@ export async function startRoss(options: { readonly automaticTake?: boolean } = 
     instanceId: randomUUID(),
     settings: {
       ...(Object.fromEntries(
-        routerSettings("ross-ultrix-ogp").map((field) => [
+        routerSettings(type).map((field) => [
           field.id,
           moduleFieldDefault(field),
         ]),
@@ -162,7 +205,7 @@ export async function startRoss(options: { readonly automaticTake?: boolean } = 
       simulated: true,
       sourceLimit: 40,
       destinationLimit: 40,
-      levels: 4,
+      ...(type === "ross-ultrix-ogp" || type === "evertz-quartz" ? { levels: 4 } : {}),
     },
     services,
     modules: {
@@ -177,10 +220,10 @@ export async function startRoss(options: { readonly automaticTake?: boolean } = 
     },
     publishEvent: vi.fn(),
   };
-  const manager = new RossUltrixOgpConnectionManager();
-  const instance = routerModule("ross-ultrix-ogp", () => manager, {
-    connection: rossConnection,
-    actions: rossActions,
+  const manager = parts.manager();
+  const instance = routerModule(type, () => manager, {
+    connection: parts.connection,
+    actions: parts.actions,
   } as Parameters<typeof routerModule>[2]).createInstance(context);
   cleanups.push(() => instance.dispose());
   await instance.start();

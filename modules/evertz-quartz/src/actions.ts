@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import {
+  EvertzQuartzRecallHubbleSalvoActionDefinitionSchema,
   EvertzQuartzLockDestinationActionDefinitionSchema,
   EvertzQuartzRecallSalvoActionDefinitionSchema,
   EvertzQuartzUnlockDestinationActionDefinitionSchema,
@@ -22,6 +23,7 @@ export const actionSchemas = {
   'evertz-quartz.lock-destination': EvertzQuartzLockDestinationActionDefinitionSchema,
   'evertz-quartz.unlock-destination': EvertzQuartzUnlockDestinationActionDefinitionSchema,
   'evertz-quartz.recall-salvo': EvertzQuartzRecallSalvoActionDefinitionSchema,
+  'evertz-quartz.recall-hubble-salvo': EvertzQuartzRecallHubbleSalvoActionDefinitionSchema,
 } as const
 export const ActionDefinitionSchema = z.union([
   RossSelectSourceActionDefinitionSchema,
@@ -33,5 +35,6 @@ export const ActionDefinitionSchema = z.union([
   EvertzQuartzLockDestinationActionDefinitionSchema,
   EvertzQuartzUnlockDestinationActionDefinitionSchema,
   EvertzQuartzRecallSalvoActionDefinitionSchema,
+  EvertzQuartzRecallHubbleSalvoActionDefinitionSchema,
 ])
 export type ActionDefinition = z.infer<typeof ActionDefinitionSchema>
