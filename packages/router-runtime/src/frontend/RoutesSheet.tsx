@@ -41,7 +41,7 @@ import {
 import {
   failedCell,
   selectedSheetCells,
-  SHEET_ROW_MARKS,
+  SHEET_MARKS,
   stagedCell,
   useColumnGroup,
 } from "./router-kit-adapter.js";
@@ -377,7 +377,7 @@ export function RoutesSheet({
         className="router-sheet router-lanes-sheet"
         data-hubble-sheet
         {...{ [SPREADSHEET_LANE_ATTRIBUTES.grid]: "" }}
-        {...SHEET_ROW_MARKS}
+        {...SHEET_MARKS}
         role="grid"
         aria-label="Routes"
         aria-rowcount={rows.length + 2}

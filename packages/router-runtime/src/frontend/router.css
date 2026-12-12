@@ -43,17 +43,11 @@
   min-height: 0;
   grid-row: 3;
 }
-/* The page's view, Destinations | Matrix, straight after the tabs in their row (Hubble's
-   segmented control; the kit's tab row will hold it in a slot of its own). */
-.router-view-choice {
+/* A window with no tab row (Salvos from the sidebar) holds the view choice in a toolbar. */
+.router-view-toolbar > .router-view-choice {
   display: inline-flex;
   flex: none;
-  align-self: center;
   align-items: center;
-  margin-inline-start: var(--hubble-space-5);
-}
-.router-view-toolbar > .router-view-choice {
-  margin-inline-start: 0;
 }
 /* The Settings tab: Button Matrix groups and Automatic Take, scrolled on their own. */
 .router-settings-tab {

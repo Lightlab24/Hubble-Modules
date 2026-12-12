@@ -20,27 +20,88 @@ import {
  * 2026) asks of the kit that are still being built by the kit's own session. Each is built here
  * on today's kit; when the kit's piece lands, only this file changes. What to switch:
  *
- * 1. SHEET_ROW_MARKS: a 30px sheet row. Today's kit draws every row 38px and a page may not size
- *    one, so this is empty and the Destinations sheet keeps 38px rows.
- * 2. stagedCell(): Not sent as yellow words on a tint, with no tag. Today's kit draws the value
- *    with a Not sent tag (`notSent: true`).
+ * 1. SHEET_MARKS, on the grid: `data-hubble-sheet-rows="short"` for 30px rows and
+ *    `data-hubble-sheet-not-sent="tint"` for Not sent as yellow words on a tint with no tag
+ *    (router-kit-pieces, Hubble `claude/router-kit-pieces-ba551b` 414ed3a0). A Hubble without them
+ *    ignores both marks: 38px rows and the Not sent tag, which widens its column to fit.
+ * 2. stagedCell(): what a staged cell says; the look is the grid's mark above.
  * 3. failedCell(): a route that failed. Today's kit draws a refused value (`invalid`): the
  *    failure colour round the cell and the reason under the pointer.
  * 4. selectedSheetCells(): the cells selected in a sheet, so one pick stages every selected
  *    destination. The kit has no call for the selection yet; this reads the mark Hubble puts on a
  *    selected cell that is drawn. A selection that runs past the drawn rows is cut at them.
- * 5. ViewChoice: the page's Destinations | Matrix choice, straight after the tabs in the tab row.
- *    The kit is adding a generic slot to its tab row for it; until its mark is known the choice
- *    is Hubble's segmented control in an element of this page at the row's end.
- * 6. KitMenuButton: the Columns menu ("Show when folded") and More, on Hubble's menu.
+ * 5. TabsChoice: the page's Destinations | Matrix choice straight after the tabs, in the kit's
+ *    tab row (`data-hubble-tabs-row`, `data-hubble-tabs-choice`, and `data-hubble-tab-fold` for
+ *    the tab that moves into More at 480px; Hubble `claude/kit-pill-tabs` 903a9696). The SDK
+ *    does not export these marks or TABS_FOLD_QUERY yet, so they are written here. ViewChoice
+ *    (Hubble's segmented control) stays for a window with no tab row, such as Salvos opened from
+ *    the sidebar.
+ * 6. KitMenuButton: the Columns menu ("Show when folded") and More, on Hubble's menu. The kit's
+ *    `mountColumnsMenu` (router-kit-pieces) is the Columns menu's own piece once the SDK has it.
  * 7. useColumnGroup(): a lane's header, and the folding group that keeps chosen columns, on
  *    `mountSpreadsheetColumnGroup` as it is today.
  */
 
-/** Marks for a sheet with 30px rows. Empty until the kit draws one. */
-export const SHEET_ROW_MARKS: Readonly<Record<string, string>> = Object.freeze(
-  {},
-);
+/** Marks for the Destinations grid: 30px rows, and Not sent as a tint with no tag. */
+export const SHEET_MARKS: Readonly<Record<string, string>> = Object.freeze({
+  "data-hubble-sheet-rows": "short",
+  "data-hubble-sheet-not-sent": "tint",
+});
+
+/** The kit's tab row: the tabs, then one choice about the whole page. */
+export const TABS_ROW_MARKS = Object.freeze({
+  row: "data-hubble-tabs-row",
+  choice: "data-hubble-tabs-choice",
+  /** On a tab that leaves the row in a narrow window, for the page's More menu to list. */
+  fold: "data-hubble-tab-fold",
+});
+/** When the kit folds a marked tab out of the row (its TABS_FOLD_QUERY). */
+export const TABS_FOLD_QUERY = "(max-width: 480px)";
+
+/**
+ * The choice after the tabs, as the kit's tab row draws it: a radio group, its arrows and its Tab
+ * stop Hubble's. Dimmed, with why, where it doesn't apply.
+ */
+export function TabsChoice<T extends string>({
+  label,
+  onChange,
+  options,
+  value,
+  disabledReason,
+}: {
+  readonly label: string;
+  readonly onChange: (value: T) => void;
+  readonly options: readonly { readonly id: T; readonly label: string }[];
+  readonly value: T;
+  readonly disabledReason?: string | undefined;
+}): React.JSX.Element {
+  const disabled = disabledReason !== undefined;
+  return (
+    <div
+      {...{ [TABS_ROW_MARKS.choice]: "" }}
+      role="radiogroup"
+      aria-label={label}
+      data-hubble-tip={disabledReason}
+    >
+      {options.map((option) => (
+        <button
+          key={option.id}
+          type="button"
+          role="radio"
+          aria-checked={option.id === value}
+          tabIndex={option.id === value ? undefined : -1}
+          data-hubble-key={`show-as-${option.id}`}
+          disabled={disabled}
+          onClick={() => {
+            if (option.id !== value) onChange(option.id);
+          }}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /** A route held for Take, in the cell. */
 export function stagedCell(): Pick<SpreadsheetCell, "notSent"> {

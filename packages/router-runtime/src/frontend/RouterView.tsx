@@ -42,7 +42,13 @@ import {
 import { SettingSwitch } from "./SettingSwitch.js";
 import type { MenuItem } from "@hubble/module-sdk/page-kit";
 import { useKitMenu, useQuestion } from "./kit-controls.js";
-import { KitMenuButton, ViewChoice } from "./router-kit-adapter.js";
+import {
+  KitMenuButton,
+  TABS_FOLD_QUERY,
+  TABS_ROW_MARKS,
+  TabsChoice,
+  ViewChoice,
+} from "./router-kit-adapter.js";
 import {
   DEFAULT_DESTINATIONS_LAYOUT,
   withKeptLevel,
@@ -230,6 +236,8 @@ export function RouterView({
 }: RouterViewProps): React.JSX.Element {
   const [pageView, setPageView] = useState<RouterPageView>(initialPageView);
   const narrow = useNarrowWindow(NARROW_PAGE_WIDTH);
+  // The kit folds Settings out of the tab row at the same width; More lists it then.
+  const tabsFolded = useMediaQuery(TABS_FOLD_QUERY);
   const [chosenTab, setChosenTab] = useState<RouterPageTab>(initialTab);
   const wantedTab = fixedTab ?? chosenTab;
   const tab: RouterPageTab =
@@ -249,10 +257,6 @@ export function RouterView({
       ),
     [names, salvos, settings],
   );
-  // In a narrow window Settings is in More, so both pill groups stay on one row.
-  const shownTabs = narrow
-    ? pageTabs.filter(({ id }) => id !== "settings")
-    : pageTabs;
   const chooseTab = useCallback(
     (id: RouterPageTab): void => {
       if (id === tab) return;
@@ -315,24 +319,21 @@ export function RouterView({
 
   // Destinations | Matrix: the page's view, which Routes and Salvos both follow. Names and
   // Settings have one form each, so there it stays in place, dimmed.
-  const viewChoice = showViewTabs ? (
-    <ViewChoice
-      label="Show as"
-      options={ROUTER_PAGE_VIEWS}
-      value={pageView}
-      disabledReason={
-        tab === "names"
-          ? "Names has one view"
-          : tab === "settings"
-            ? "Settings has one view"
-            : undefined
-      }
-      onChange={(id) => {
-        setPageView(id);
-        onPageViewChange?.(id);
-      }}
-    />
-  ) : null;
+  const viewChoiceProps = {
+    label: "Show as",
+    options: ROUTER_PAGE_VIEWS,
+    value: pageView,
+    disabledReason:
+      tab === "names"
+        ? "Names has one view"
+        : tab === "settings"
+          ? "Settings has one view"
+          : undefined,
+    onChange: (id: RouterPageView) => {
+      setPageView(id);
+      onPageViewChange?.(id);
+    },
+  };
 
   // Things about the whole page that are not a view: the two refreshes, and Settings in a
   // narrow window.
@@ -359,7 +360,7 @@ export function RouterView({
         router.refreshSelectedDestinations();
       },
     },
-    ...(narrow && settings !== null && fixedTab === null
+    ...(tabsFolded && settings !== null && fixedTab === null
       ? [
           {
             id: "settings",
@@ -467,34 +468,33 @@ export function RouterView({
         </span>
       </header>
 
-      {fixedTab === null && (pageTabs.length > 1 || viewChoice !== null) ? (
-        <nav
-          data-hubble-tabs
-          role="tablist"
-          aria-label="Router views"
+      {fixedTab === null && (pageTabs.length > 1 || showViewTabs) ? (
+        <div
+          {...{ [TABS_ROW_MARKS.row]: "" }}
           className="router-tab-row"
         >
-          {pageTabs.length > 1
-            ? shownTabs.map(({ id, label }) => (
-                <button
-                  key={id}
-                  role="tab"
-                  type="button"
-                  data-hubble-key={`router-tab-${id}`}
-                  aria-selected={tab === id}
-                  aria-controls="router-tab-panel"
-                  tabIndex={tab === id ? undefined : -1}
-                  onClick={() => {
-                    chooseTab(id);
-                  }}
-                >
-                  {label}
-                </button>
-              ))
-            : null}
-          {viewChoice}
-        </nav>
-      ) : viewChoice !== null && fixedTab === "salvos" ? (
+          <nav data-hubble-tabs role="tablist" aria-label="Router views">
+            {pageTabs.map(({ id, label }) => (
+              <button
+                key={id}
+                role="tab"
+                type="button"
+                data-hubble-key={`router-tab-${id}`}
+                {...(id === "settings" ? { [TABS_ROW_MARKS.fold]: "" } : {})}
+                aria-selected={tab === id}
+                aria-controls="router-tab-panel"
+                tabIndex={tab === id ? undefined : -1}
+                onClick={() => {
+                  chooseTab(id);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+          {showViewTabs ? <TabsChoice {...viewChoiceProps} /> : null}
+        </div>
+      ) : showViewTabs && fixedTab === "salvos" ? (
         // A Salvos window from the sidebar has no tabs, but follows the view as the page does.
         <div
           className="router-view-toolbar"
@@ -502,7 +502,7 @@ export function RouterView({
           role="toolbar"
           aria-label="Salvos view"
         >
-          {viewChoice}
+          <ViewChoice {...viewChoiceProps} />
         </div>
       ) : null}
 
@@ -537,7 +537,11 @@ export function RouterView({
 
 /** Whether the page's window is at most `width` wide. */
 function useNarrowWindow(width: number): boolean {
-  const query = `(max-width: ${String(width)}px)`;
+  return useMediaQuery(`(max-width: ${String(width)}px)`);
+}
+
+/** Whether a media query matches the page's window now. */
+function useMediaQuery(query: string): boolean {
   const [narrow, setNarrow] = useState(
     () =>
       typeof window !== "undefined" &&
