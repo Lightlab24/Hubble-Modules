@@ -17,7 +17,8 @@ Hubble draws every general piece of the page: the header and its status, the vie
 their busy spinner, fields, the search box, the macro and album lists, the stills table, tags,
 check circles, menus, the Details popover, toasts and the empty, loading and failed states. The
 page's stylesheet places them. The page draws only the handle and the line used to drag a step,
-which Hubble has no piece for.
+which Hubble has no piece for. A pan on the macro list, the stills or the editor stops at its end
+instead of carrying on into HubDash round the page.
 
 `RESOLVE_RENDERER_ASSETS=<Hubble's renderer assets> RESOLVE_PREVIEW_PORT=<free port> node tools/preview.mjs`
 opens the built page outside Hubble on a made-up project. It contacts neither Resolve nor the helper.
