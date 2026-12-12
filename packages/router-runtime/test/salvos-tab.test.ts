@@ -48,8 +48,13 @@ function showOpen(): Salvo {
 }
 
 /** On air now: DST 1 on 1, DST 2 on 7, DST 3 on 3 and 13. */
+const ON_AIR: Readonly<Record<number, Readonly<Record<number, number>>>> = {
+  1: { 1: 1, 2: 1 },
+  2: { 1: 7, 2: 7 },
+  3: { 1: 3, 2: 13 },
+};
 const onAir = (destination: number, level: number): number | null =>
-  ({ 1: { 1: 1, 2: 1 }, 2: { 1: 7, 2: 7 }, 3: { 1: 3, 2: 13 } })[destination]?.[level] ?? null;
+  ON_AIR[destination]?.[level] ?? null;
 
 describe("what Recall changes", () => {
   it("says Changes, No change, or Locked on the router for each destination of the salvo", () => {
