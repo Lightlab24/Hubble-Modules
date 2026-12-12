@@ -168,8 +168,9 @@ export function drawStrip(canvas: HTMLCanvasElement, series: Series | undefined,
     context.fillRect(index * step, height - barHeight, Math.max(1, step * 0.8), barHeight);
     if (bar.value !== null && bar.value > top) capped.push(index * step, Math.max(1, step * 0.8));
   }
-  // A bar past the top ends in a light cap, as on the timeline.
-  context.fillStyle = "#f4f4f4";
+  // A bar past the top ends in a light cap, as on the timeline: Hubble's strong text, read only when a bar is capped.
+  if (!capped.length) return;
+  context.fillStyle = getComputedStyle(canvas).getPropertyValue("--hubble-text-strong").trim() || "#f4f4f4";
   for (let index = 0; index < capped.length; index += 2) context.fillRect(capped[index]!, 0, capped[index + 1]!, Math.max(1, Math.round(ratio)));
 }
 
