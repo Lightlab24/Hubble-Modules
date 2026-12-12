@@ -31,7 +31,7 @@ async function selectCell(row, column) { await cell(row, column).scrollIntoViewI
 /** A real pointer drag along a slider's track, from one fraction of its length to another, after making its cell active. */
 async function drag(row, column, from, to) {
   await selectCell(row, column);
-  const box = await cell(row, column).locator('.hubble-slider-root').boundingBox(), y = box.y + box.height / 2;
+  const box = await cell(row, column).locator('[data-hubble-slider]').boundingBox(), y = box.y + box.height / 2;
   await page.mouse.move(box.x + box.width * from, y); await page.mouse.down();
   for (let step = 1; step <= 8; step++) await page.mouse.move(box.x + box.width * (from + (to - from) * step / 8), y);
   await page.mouse.up();

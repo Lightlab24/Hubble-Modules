@@ -33,6 +33,11 @@
     <div data-hubble-group>
       <div id="sheet-layout" data-for="channels" data-hubble-tip="How this tab lays out its channels"></div>
       <div id="text-size" aria-label="Sheet text size"></div>
+    </div>
+    <!-- Hubble's zoom control for the open tab's sheet: −, the percentage (back to 100%) and +. Each grid has its own. A group
+         of its own, so a narrow toolbar wraps it whole. -->
+    <div data-hubble-group><span id="zoom-setup" data-for="setup"></span><span id="zoom-master" data-for="master"></span><span id="zoom-channels" data-for="channels"></span></div>
+    <div data-hubble-group>
       <button type="button" id="expand-all" data-hubble-button="quiet" data-hubble-key="expand-all">Expand all</button>
       <button type="button" id="collapse-all" data-hubble-button="quiet" data-hubble-key="collapse-all">Collapse all</button>
       <div id="columns-setup" data-for="setup"></div><div id="columns-master" data-for="master"></div><div id="columns-channels" data-for="channels"></div>
@@ -55,8 +60,6 @@
   <footer data-hubble-strip="footer">
     <span data-hubble-strip-text id="save-status">Connecting to workspace</span>
     <span data-hubble-strip-text id="pending-status">Draft settings stay local until you send.</span>
-    <span data-hubble-spacer></span>
-    <span data-hubble-strip-text data-hubble-tip="Pinch or Ctrl+scroll to zoom the whole sheet">Zoom <span id="zoom-status">100%</span></span>
   </footer>
 </div>
 <script type="module" src="./app.js"></script>

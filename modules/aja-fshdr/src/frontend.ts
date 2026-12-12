@@ -353,7 +353,7 @@ try {
   for (const kind of kinds) grids.set(kind, await createGrid({
     kind, table: el<HTMLTableElement>('grid-' + kind), viewport: el('viewport-' + kind), columnEditor: el('columns-' + kind), search: el('search-' + kind), store,
     observed: () => observed, onSelect: address => { if (activeKind(doc()) === kind) { active = address; update(); } },
-    onZoom: ratio => { el('zoom-status').textContent = Math.round(ratio * 100) + '%'; },
+    zoomControl: el('zoom-' + kind),
     onRefresh: unitId => void refreshUnits([unitId]),
     onEdited: autoSend,
     onLive: sendLive,

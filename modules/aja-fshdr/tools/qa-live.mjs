@@ -31,7 +31,7 @@ async function selectCell(row, column) { await cell(row, column).scrollIntoViewI
 /** Presses on a slider's track and moves along it slowly, giving back the unit's value part-way and at the end, before letting go. */
 async function slowDrag(row, column, from, to, readMid) {
   await selectCell(row, column);
-  const box = await cell(row, column).locator('.hubble-slider-root').boundingBox(), y = box.y + box.height / 2;
+  const box = await cell(row, column).locator('[data-hubble-slider]').boundingBox(), y = box.y + box.height / 2;
   await page.mouse.move(box.x + box.width * from, y); await page.mouse.down();
   let mid;
   for (let step = 1; step <= 10; step++) { await page.mouse.move(box.x + box.width * (from + (to - from) * step / 10), y); await page.waitForTimeout(80); if (step === 5) mid = await readMid(); }
@@ -132,7 +132,7 @@ try {
   await cell(unit(0) + '#1', 'Vid#CustomSize').scrollIntoViewIfNeeded();
   await selectCell(unit(0) + '#1', 'Vid#CustomSize');
   const otherWas = await reading(other, 'Vid#CustomSize');
-  const otherBox = await cell(other, 'Vid#CustomSize').locator('.hubble-slider-root').boundingBox();
+  const otherBox = await cell(other, 'Vid#CustomSize').locator('[data-hubble-slider]').boundingBox();
   await page.mouse.move(otherBox.x + otherBox.width * 0.5, otherBox.y + otherBox.height / 2); await page.mouse.down();
   await page.mouse.move(otherBox.x + otherBox.width * 0.9, otherBox.y + otherBox.height / 2, { steps: 6 }); await page.mouse.up();
   await expect(cell(other, 'Vid#CustomSize')).toHaveAttribute('data-hubble-spreadsheet-active', 'true');
