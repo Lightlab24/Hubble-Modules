@@ -7,11 +7,13 @@
 export const MODULE_PAGE_KIT_FEATURE = 'module-page-kit-v1'
 
 /**
- * Where a page is too narrow for its view tabs and the choice beside them. A view tab marked
- * `data-hubble-tab-fold` leaves the row while this matches, and `attachPage` writes
- * `data-hubble-tabs-folded` on the page's root meanwhile. A page lists each such view in its
- * header's More menu while it matches: `matchMedia(TABS_FOLD_QUERY).matches`, read as the menu
- * opens. 480px, so a router's two groups fit on one line at 420px.
+ * Where a page is always too narrow for its view tabs and the choice beside them: 480px, so a
+ * router's two groups fit on one line at 420px. A view tab marked `data-hubble-tab-fold` leaves
+ * the row while this matches, and also, at any width, while the row has no room for everything
+ * it shows (a page with many views). `attachPage` writes `data-hubble-tabs-folded` on the page's
+ * root while the marked tabs are out, and that attribute is what a page reads: it lists each
+ * such view in its header's More menu while the root has it, read as the menu opens. Reading
+ * this query instead misses a row folded for room.
  */
 export const TABS_FOLD_QUERY = '(max-width: 480px)'
 

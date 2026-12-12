@@ -16,9 +16,9 @@
   /** Hubble's tip on a control: what it does, or why it is off. '' takes it away. */
   function setTip(element, words) { setAttr(element, 'data-hubble-tip', words || null); }
   /**
-   * A tab one part of the page adds to Hubble's row of tabs. On a page 480px wide or less it leaves the row
-   * (data-hubble-tab-fold, the kit's narrow rule) and More in the header lists it (ui-tab-fold.js), so Devices,
-   * Camera Configuration and REMI Matrix stay whole on one line down to 420px.
+   * A tab one part of the page adds to Hubble's row of tabs. Where the row has no room for every tab, and on a page
+   * 480px wide or less, it leaves the row (data-hubble-tab-fold, the kit's narrow rule) and More in the header lists it
+   * (ui-tab-fold.js), so Devices, Camera Configuration and REMI Matrix stay whole on one line down to 420px.
    */
   function pageTab(name, label, panelId) {
     const tab = document.createElement('button');
