@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 import { useSheetRowHeight } from "./drawn-row-height.js";
+import { useSheetViewport } from "./sheet-viewport.js";
 
 import type { RouterNameEntry } from "../router-names.js";
 import {
@@ -223,6 +224,8 @@ function NamesPane({
     [entries, kind, query, staged],
   );
   const short = kind === "source" ? "SRC" : "DST";
+  // Hubble draws this sheet's zoom control here, at the end of its toolbar.
+  const [zoomSlot, setZoomSlot] = useState<HTMLElement | null>(null);
   return (
     <section
       className={`router-pane router-sheet-pane router-names-pane router-${kind}-pane`}
@@ -248,6 +251,7 @@ function NamesPane({
           value={search}
           onChange={setSearch}
         />
+        <span ref={setZoomSlot} />
       </div>
       <div className="router-list-frame" data-hubble-region>
         <NamesSheet
@@ -260,6 +264,7 @@ function NamesPane({
           busy={busy}
           onStage={onStage}
           onError={(message) => onFailure?.(message)}
+          zoomSlot={zoomSlot}
         />
       </div>
     </section>
@@ -280,6 +285,7 @@ function NamesSheet({
   search,
   staged,
   title,
+  zoomSlot,
 }: {
   readonly kind: NameKind;
   readonly title: string;
@@ -290,6 +296,8 @@ function NamesSheet({
   readonly busy: boolean;
   readonly onStage: (edits: readonly NameEdit[]) => void;
   readonly onError: (message: string) => void;
+  /** The empty element in the pane's toolbar where Hubble draws the sheet's zoom control. */
+  readonly zoomSlot: HTMLElement | null;
 }): React.JSX.Element {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef<HTMLTableElement | null>(null);
@@ -298,6 +306,23 @@ function NamesSheet({
   const controlsRef = useRef<SpreadsheetControls | null>(null);
   const [firstVisible, setFirstVisible] = useState(0);
   const [viewportRows, setViewportRows] = useState(40);
+  // Hubble's pan and zoom, one for each list: the rows in view are worked out at the zoom the
+  // grid is laid out at.
+  const laid = useSheetViewport({
+    root: gridRef,
+    viewport: viewportRef,
+    slot: zoomSlot,
+    name: kind === "source" ? "names-sources" : "names-destinations",
+    onZoom: (next) => {
+      const viewport = viewportRef.current;
+      if (viewport !== null)
+        setFirstVisible(Math.floor(viewport.scrollTop / (rowHeight * next)));
+      controlsRef.current?.refresh();
+    },
+    onError: (message) => {
+      latest.current.onError(message);
+    },
+  });
   const rowIds = useMemo(
     () => rows.map(({ address }) => String(address)),
     [rows],
@@ -412,7 +437,7 @@ function NamesSheet({
     const viewport = viewportRef.current;
     if (viewport === null) return;
     const measure = (): void => {
-      setViewportRows(Math.ceil(viewport.clientHeight / rowHeight));
+      setViewportRows(Math.ceil(viewport.clientHeight / (rowHeight * laid)));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -420,7 +445,7 @@ function NamesSheet({
     return () => {
       observer.disconnect();
     };
-  }, [rowHeight]);
+  }, [rowHeight, laid]);
 
   // A new search starts at its first match.
   useLayoutEffect(() => {
@@ -448,7 +473,9 @@ function NamesSheet({
       data-hubble-sheet-scroll
       data-hubble-region-content
       onScroll={(event) => {
-        setFirstVisible(Math.floor(event.currentTarget.scrollTop / rowHeight));
+        setFirstVisible(
+          Math.floor(event.currentTarget.scrollTop / (rowHeight * laid)),
+        );
       }}
     >
       <table

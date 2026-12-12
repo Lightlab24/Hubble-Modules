@@ -1,4 +1,4 @@
-import { Minus, Plus, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import {
   createContext,
   useCallback,
@@ -59,14 +59,6 @@ import {
 import "./router.css";
 import type { SalvoModel } from "./salvo-client.js";
 import { SalvosWorkspace } from "./SalvosView.js";
-import {
-  MAXIMUM_ROUTER_ZOOM,
-  MINIMUM_ROUTER_ZOOM,
-  DEFAULT_ROUTER_ZOOM,
-  routerZoom,
-  stepRouterZoom,
-  type RouterZoom,
-} from "./router-zoom.js";
 import type { NamesModel } from "./names-client.js";
 import { NamesWorkspace } from "./NamesView.js";
 
@@ -154,10 +146,6 @@ export interface RouterViewProps {
   readonly fixedTab?: RouterPageTab | null;
   /** Buttons about the whole page, placed last in the header. */
   readonly headerActions?: React.ReactNode;
-  /** The Router zoom this page opens at, in percent (the saved preference). */
-  readonly initialZoom?: number;
-  /** Called when the operator zooms the Router: the whole page saves it, a part's window doesn't. */
-  readonly onZoomChange?: (zoom: RouterZoom) => void;
 }
 
 interface RouterListModel<T> {
@@ -207,16 +195,8 @@ export function RouterView({
   onTabChange,
   fixedTab = null,
   headerActions = null,
-  initialZoom = DEFAULT_ROUTER_ZOOM,
-  onZoomChange,
 }: RouterViewProps): React.JSX.Element {
   const [pageView, setPageView] = useState<RouterPageView>(initialPageView);
-  const [zoom, setZoom] = useState<RouterZoom>(() => routerZoom(initialZoom));
-  const changeZoom = (next: RouterZoom): void => {
-    if (next === zoom) return;
-    setZoom(next);
-    onZoomChange?.(next);
-  };
   const headerElement = useRef<HTMLElement>(null);
   const compact = useCompactHeader(headerElement);
   const [chosenTab, setChosenTab] = useState<RouterPageTab>(initialTab);
@@ -302,59 +282,11 @@ export function RouterView({
       />
     ) : null;
 
-  // The zoom and the actions: at the header's end, or in the toolbar under it in a narrow window.
+  // The actions: at the header's end, or in the toolbar under it in a narrow window. Each sheet
+  // has Hubble's zoom control in its own toolbar; Cmd +, Cmd − and Cmd 0 are Hubble's and zoom
+  // every window together.
   const headerTools = (
     <>
-      {/* The routing below zooms on its own, so one router page can show more routes.
-          Cmd +, Cmd − and Cmd 0 are Hubble's and zoom every window together. */}
-      <span
-        className="router-zoom"
-        data-hubble-group
-        role="group"
-        aria-label="Router zoom"
-      >
-        <button
-          type="button"
-          data-hubble-button="quiet"
-          data-hubble-key="router-zoom-out"
-          aria-label="Zoom out of Router"
-          data-hubble-tip={
-            zoom <= MINIMUM_ROUTER_ZOOM
-              ? `${MINIMUM_ROUTER_ZOOM}% is the smallest Router zoom`
-              : "Zoom out"
-          }
-          disabled={zoom <= MINIMUM_ROUTER_ZOOM}
-          onClick={() => changeZoom(stepRouterZoom(zoom, "decrease"))}
-        >
-          <Minus aria-hidden="true" size={14} strokeWidth={1.8} />
-        </button>
-        <button
-          type="button"
-          data-hubble-button="quiet"
-          data-hubble-key="router-zoom-reset"
-          aria-label={`Reset Router zoom to 100%, now ${zoom}%`}
-          data-hubble-tip="Reset zoom to 100%"
-          onClick={() => changeZoom(DEFAULT_ROUTER_ZOOM)}
-        >
-          {zoom}%
-        </button>
-        <button
-          type="button"
-          data-hubble-button="quiet"
-          data-hubble-key="router-zoom-in"
-          aria-label="Zoom in to Router"
-          data-hubble-tip={
-            zoom >= MAXIMUM_ROUTER_ZOOM
-              ? `${MAXIMUM_ROUTER_ZOOM}% is the largest Router zoom`
-              : "Zoom in"
-          }
-          disabled={zoom >= MAXIMUM_ROUTER_ZOOM}
-          onClick={() => changeZoom(stepRouterZoom(zoom, "increase"))}
-        >
-          <Plus aria-hidden="true" size={14} strokeWidth={1.8} />
-        </button>
-      </span>
-      <span data-hubble-divider />
       <button
         type="button"
         data-hubble-button="other"
@@ -391,7 +323,6 @@ export function RouterView({
       className="router-view"
       aria-label="Router"
       aria-labelledby="hubble-router-tab"
-      style={{ "--router-zoom": String(zoom / 100) } as React.CSSProperties}
     >
       <header ref={headerElement} data-hubble-page-header>
         <div data-hubble-page-header-words>
@@ -465,8 +396,8 @@ export function RouterView({
       </header>
 
       {compact ? (
-        // A window too narrow for one header line: the view switch, the zoom and the actions
-        // take a toolbar under it, which wraps, so every control keeps its whole size.
+        // A window too narrow for one header line: the view switch and the actions take a
+        // toolbar under it, which wraps, so every control keeps its whole size.
         <div className="router-header-toolbar" data-hubble-strip="toolbar">
           {viewSwitch}
           <span data-hubble-spacer />
@@ -816,6 +747,8 @@ function RouterWorkspace({
   const [clearStagedOpen, setClearStagedOpen] = useState(false);
   const destinationSelectionAnchorRef = useRef<number | null>(null);
   const sheetActive = view === "routes";
+  // Hubble draws the Routes sheet's zoom control here, at the end of its toolbar.
+  const [sheetZoomSlot, setSheetZoomSlot] = useState<HTMLElement | null>(null);
   const debouncedSourceSearch = normalizedSearch(
     useDebouncedValue(sourceSearchInput, ROUTER_SEARCH_DELAY_MS),
   );
@@ -1445,6 +1378,8 @@ function RouterWorkspace({
               value={sheetSearchInput}
               onChange={setSheetSearchInput}
             />
+            <span data-hubble-spacer />
+            <span ref={setSheetZoomSlot} />
           </div>
           <div className="router-list-frame" data-hubble-region>
             <RoutesSheet
@@ -1467,6 +1402,7 @@ function RouterWorkspace({
               onError={(message) => {
                 onRouteFailure?.(message);
               }}
+              zoomSlot={sheetZoomSlot}
             />
             <RouterListStatus
               busy={destinationBusy}
@@ -2964,8 +2900,8 @@ function headerWordsWidth(words: HTMLElement): number {
 
 /**
  * Whether the page header is too narrow for its controls. Hubble draws the header as one 48px
- * line, so when the controls and the words' least room don't fit on it, the view switch, the
- * zoom and the actions move to a toolbar under it, as the header wrapped before the kit. The
+ * line, so when the controls and the words' least room don't fit on it, the view switch and the
+ * actions move to a toolbar under it, as the header wrapped before the kit. The
  * width the one line needed is kept, so they come back only once the header is that wide again.
  */
 function useCompactHeader(

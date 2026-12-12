@@ -72,7 +72,7 @@ function publishedSheetRowHeight(): number {
 
 /**
  * An element's height in its own CSS pixels. The computed height is not scaled by a zoom on an
- * ancestor (the Router zoom), so it matches the `top` and `height` this page writes.
+ * ancestor (Hubble's zoom on the sheet), so it matches the `top` and `height` this page writes.
  */
 function cssPixels(element: HTMLElement): number {
   const value = Number.parseFloat(getComputedStyle(element).height);

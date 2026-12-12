@@ -252,6 +252,8 @@ export function withRouterInterface(
           "module-page-windows-v1",
           "module-spreadsheet-controls-v1",
           "module-spreadsheet-extended-editing-v1",
+          // Hubble's pan and zoom on each sheet, with its zoom control and a zoom kept per sheet.
+          "module-spreadsheet-workbook-tools-v1",
           // The Router and Routing settings pages are built from Hubble's page kit: every
           // strip, button, field, list, sheet, tag, status, menu, dialog and toast on them is
           // Hubble's piece, placed by this module. There is no copy for a Hubble without it.
@@ -296,7 +298,9 @@ export function withRouterInterface(
         id: "router-view",
         label: "Router view preferences",
         version: 1,
-        defaultValue: { zoom: 100 },
+        // The page's open view and tab, its Automatic Take and the key text's numbers. A sheet's
+        // zoom is Hubble's, kept on this Mac; a `zoom` an earlier version saved is left unread.
+        defaultValue: {},
       },
       {
         id: "routing-groups",
@@ -340,7 +344,7 @@ export function withRouterInterface(
             // merged into a fresh read (test/router-page-windows.test.ts).
             windows: true,
             // Patch, Spreadsheet and (Ross) Salvos and Names, each in a window of its own from the sidebar:
-            // that window shows only its view and saves neither the open view nor the zoom.
+            // that window shows only its view and does not save the open view.
             parts: routerPageParts(type === "ross-ultrix-ogp").map((part) => ({
               ...part,
             })),
@@ -354,7 +358,6 @@ export function withRouterInterface(
               "result-page",
               "refresh",
               "settings",
-              "set-zoom",
               "set-view",
               "set-automatic-take",
               "groups",

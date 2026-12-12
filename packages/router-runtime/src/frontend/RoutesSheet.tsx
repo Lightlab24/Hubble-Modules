@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 import { useSheetRowHeight } from "./drawn-row-height.js";
+import { useSheetViewport } from "./sheet-viewport.js";
 
 import type { RouterDestinationRow, RouterState } from "./router-state.js";
 import {
@@ -56,6 +57,8 @@ export interface RoutesSheetProps {
   /** One pick, paste, fill or Delete. The page decides what it does to routes. */
   readonly onEdit: (batch: RouteEditBatch) => void;
   readonly onError: (message: string) => void;
+  /** The empty element in the sheet's toolbar where Hubble draws its zoom control. */
+  readonly zoomSlot: HTMLElement | null;
 }
 
 /**
@@ -75,6 +78,7 @@ export function RoutesSheet({
   overlayRevision,
   onEdit,
   onError,
+  zoomSlot,
 }: RoutesSheetProps): React.JSX.Element {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef<HTMLTableElement | null>(null);
@@ -83,6 +87,22 @@ export function RoutesSheet({
   const controlsRef = useRef<SpreadsheetControls | null>(null);
   const [firstVisible, setFirstVisible] = useState(0);
   const [viewportRows, setViewportRows] = useState(40);
+  // Hubble's pan and zoom: the rows in view are worked out at the zoom the grid is laid out at.
+  const laid = useSheetViewport({
+    root: gridRef,
+    viewport: viewportRef,
+    slot: zoomSlot,
+    name: "routes",
+    onZoom: (next) => {
+      const viewport = viewportRef.current;
+      if (viewport !== null)
+        setFirstVisible(Math.floor(viewport.scrollTop / (rowHeight * next)));
+      controlsRef.current?.refresh();
+    },
+    onError: (message) => {
+      latest.current.onError(message);
+    },
+  });
 
   const rowIds = useMemo(
     () => rows.map(({ address }) => String(address)),
@@ -197,7 +217,7 @@ export function RoutesSheet({
     const viewport = viewportRef.current;
     if (viewport === null) return;
     const measure = (): void => {
-      setViewportRows(Math.ceil(viewport.clientHeight / rowHeight));
+      setViewportRows(Math.ceil(viewport.clientHeight / (rowHeight * laid)));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -205,7 +225,7 @@ export function RoutesSheet({
     return () => {
       observer.disconnect();
     };
-  }, [rowHeight]);
+  }, [rowHeight, laid]);
 
   // A new search starts at its first match.
   useLayoutEffect(() => {
@@ -233,7 +253,9 @@ export function RoutesSheet({
       data-hubble-sheet-scroll
       data-hubble-region-content
       onScroll={(event) => {
-        setFirstVisible(Math.floor(event.currentTarget.scrollTop / rowHeight));
+        setFirstVisible(
+          Math.floor(event.currentTarget.scrollTop / (rowHeight * laid)),
+        );
       }}
     >
       <table
@@ -429,12 +451,8 @@ function RouteCellText({
   if (cell.kind === "mixed") return <></>;
   return (
     <>
-      <span
-        className="router-sheet-number"
-        data-hubble-own="A source's or destination's number before its name, in the field-name grey Hubble gives numbers: Hubble's sheet has no mark for a number that leads a cell"
-      >
-        {cell.source}
-      </span>{" "}
+      {/* Hubble draws a number that leads a cell's words in its field-name grey. */}
+      <span data-hubble-cell-number>{cell.source}</span>{" "}
       {label ?? ""}
     </>
   );

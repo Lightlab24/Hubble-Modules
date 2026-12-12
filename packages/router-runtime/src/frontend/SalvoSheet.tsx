@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 import { useSheetRowHeight } from "./drawn-row-height.js";
+import { useSheetViewport } from "./sheet-viewport.js";
 
 import type { Salvo, SalvoEdit, SalvoRow } from "../salvos.js";
 import type { RouterSourceEntry } from "../page-contract.js";
@@ -76,6 +77,7 @@ export function SalvoSheet({
   sourceLabels,
   sources,
   state,
+  zoomSlot,
 }: {
   readonly columns: readonly RoutesSheetColumn[];
   readonly destinations: readonly {
@@ -90,6 +92,8 @@ export function SalvoSheet({
   readonly sourceLabels: ReadonlyMap<number, string | null>;
   readonly sources: readonly RouterSourceEntry[];
   readonly state: RouterState;
+  /** The empty element in the sheet's toolbar where Hubble draws its zoom control. */
+  readonly zoomSlot: HTMLElement | null;
 }): React.JSX.Element {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef<HTMLTableElement | null>(null);
@@ -98,6 +102,22 @@ export function SalvoSheet({
   const controlsRef = useRef<SpreadsheetControls | null>(null);
   const [firstVisible, setFirstVisible] = useState(0);
   const [viewportRows, setViewportRows] = useState(40);
+  // Hubble's pan and zoom: the rows in view are worked out at the zoom the grid is laid out at.
+  const laid = useSheetViewport({
+    root: gridRef,
+    viewport: viewportRef,
+    slot: zoomSlot,
+    name: "salvo",
+    onZoom: (next) => {
+      const viewport = viewportRef.current;
+      if (viewport !== null)
+        setFirstVisible(Math.floor(viewport.scrollTop / (rowHeight * next)));
+      controlsRef.current?.refresh();
+    },
+    onError: (message) => {
+      latest.current.onError(message);
+    },
+  });
 
   const destinationNames = useMemo(
     () => new Map(destinations.map(({ address, label }) => [address, label])),
@@ -287,13 +307,13 @@ export function SalvoSheet({
     const viewport = viewportRef.current;
     if (viewport === null) return;
     const measure = (): void => {
-      setViewportRows(Math.ceil(viewport.clientHeight / rowHeight));
+      setViewportRows(Math.ceil(viewport.clientHeight / (rowHeight * laid)));
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(viewport);
     return () => observer.disconnect();
-  }, [rowHeight]);
+  }, [rowHeight, laid]);
 
   // A new search or view starts at the top.
   useLayoutEffect(() => {
@@ -315,7 +335,9 @@ export function SalvoSheet({
       data-hubble-sheet-scroll
       data-hubble-region-content
       onScroll={(event) => {
-        setFirstVisible(Math.floor(event.currentTarget.scrollTop / rowHeight));
+        setFirstVisible(
+          Math.floor(event.currentTarget.scrollTop / (rowHeight * laid)),
+        );
       }}
     >
       <table
@@ -446,12 +468,7 @@ const SalvoSheetRow = memo(function SalvoSheetRow({
             <span data-hubble-cell-empty />
           ) : (
             <>
-              <span
-                className="router-sheet-number"
-                data-hubble-own="A source's or destination's number before its name, in the field-name grey Hubble gives numbers: Hubble's sheet has no mark for a number that leads a cell"
-              >
-                {row.destination}
-              </span>{" "}
+              <span data-hubble-cell-number>{row.destination}</span>{" "}
               {row.name ?? ""}
             </>
           )}
@@ -481,12 +498,7 @@ const SalvoSheetRow = memo(function SalvoSheetRow({
           >
             {cell.kind === "mixed" ? null : cell.kind === "source" ? (
               <>
-                <span
-                  className="router-sheet-number"
-                  data-hubble-own="A source's or destination's number before its name, in the field-name grey Hubble gives numbers: Hubble's sheet has no mark for a number that leads a cell"
-                >
-                  {cell.source}
-                </span>{" "}
+                <span data-hubble-cell-number>{cell.source}</span>{" "}
                 {sourceLabels.get(cell.source) ?? ""}
               </>
             ) : (
