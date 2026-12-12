@@ -149,6 +149,7 @@ test('a brightness slider drags, sends where it is let go, and keeps the keyboar
   await page.keyboard.press('Enter');
   await expect.poll(() => sent.at(-1)).toEqual({ deviceId: 'CY-RCP-1-20', edits: [{ id: 'lcd_brightness', value: 72 }] });
   await expect(number).toHaveText('72');
+  await expect(lcd).not.toHaveClass(/hc-changed/);
   // The other three brightnesses drag the same way.
   for (const setting of ['btn_act_brightness', 'btn_pass_brightness', 'oled_brightness']) {
     const level = cell(f, setting, 'CY-RCP-1-30'), bar = (await level.locator('.hubble-slider-track').boundingBox())!;
