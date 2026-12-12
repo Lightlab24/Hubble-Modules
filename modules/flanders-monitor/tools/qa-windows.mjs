@@ -62,6 +62,8 @@ try {
   for (const page of pages) await page.goto(origin);
   for (const frame of [one, two]) await expect(cell(frame, "seed-1", "name")).toHaveText("Grade 1", { timeout: 15_000 });
   check("both copies load and show the two monitors");
+  // A new list has no text size of its own: Hubble's. The other copy's + presses count up from it.
+  const startSize = Number(await one.getByLabel("Workbook text size value").textContent());
 
   await type(one, "seed-1", "name", "Grade A");
   await expect(cell(two, "seed-1", "name")).toHaveText("Grade A");
@@ -88,7 +90,7 @@ try {
   await expect.poll(async () => (await monitorIn("seed-2")).values.host).toBe("127.0.0.2");
   await expect(cell(two, "seed-2", "host")).toHaveText("127.0.0.2");
   await expect(one.locator("#monitor-grid tbody tr")).toHaveCount(3);
-  await expect(one.getByLabel("Workbook text size value")).toHaveText("14");
+  await expect(one.getByLabel("Workbook text size value")).toHaveText(String(startSize + 1));
   check("the typed address saved, and the first copy then shows the other's new monitor and text size");
 
   // Hubble's choice list, open on a cell with a word typed in it, stays while the other copy saves.
@@ -113,7 +115,7 @@ try {
   await expect.poll(async () => (await monitorIn("seed-1")).values.whenInUse).toBe("send");
   await expect(cell(two, "seed-1", "whenInUse")).toHaveText("Send anyway");
   await expect(one.locator("#monitor-grid tbody tr")).toHaveCount(4);
-  await expect(one.getByLabel("Workbook text size value")).toHaveText("15");
+  await expect(one.getByLabel("Workbook text size value")).toHaveText(String(startSize + 2));
   check("the choice saved, and the first copy then shows what waited");
 
   // The same cell in both: the later value is kept, and the copy that typed it is told.

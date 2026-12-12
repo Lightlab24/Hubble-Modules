@@ -90,11 +90,13 @@ try {
     onError: report,
   });
 
-  // Hubble's text size tool. A sheet Hubble draws keeps Hubble's text size, so the size scales the sheet (ui-grid.ts).
+  // Hubble's text size tool, for the sheet: Hubble draws a press at once, then the size is saved with the
+  // list, so every window shows the same one. A list with no size of its own is at Hubble's.
   const textSize = await mountSpreadsheetToolbar({
     root: el("text-size"),
+    sheet: el("monitor-grid"),
     textSize: {
-      get: () => store.document.view.textSize ?? 13,
+      get: () => store.document.view.textSize ?? grid.metrics().baseTextSize,
       onChange: (size) => store.submit(textSizeChange(store.document, size)),
     },
   });
@@ -116,8 +118,9 @@ try {
     const held = toned("held");
     const failed = toned("failed");
     say(el("fleet-status"), [plural(count, "monitor"), held ? `${held} in use by another app` : "", failed ? `${failed} not reached` : ""].filter(Boolean).join(" · "));
-    // The dot repeats what the words say: amber while a monitor needs a look, green once there is a list.
-    tone(el("fleet-status"), held || failed ? "attention" : count ? "healthy" : "off");
+    // The dot repeats what the words say: red while a monitor was not reached (Hubble's failure tone, as
+    // on every module), amber while one is in use by another app, green once there is a list.
+    tone(el("fleet-status"), failed ? "failure" : held ? "attention" : count ? "healthy" : "off");
     const saveStatus = el("save-status");
     say(
       saveStatus,

@@ -69,8 +69,47 @@ export { same };
 export const valueOf = (row: MonitorRow, columnId: string) => row.values[columnId] ?? "";
 export const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
+/** A new list has no text size of its own: Hubble draws the sheet at its own size. */
 export function defaultDocument(): MonitorDocument {
-  return { version: 1, monitors: [], view: { textSize: 13, widths: {}, rowHeights: {} } };
+  return { version: 1, monitors: [], view: { widths: {}, rowHeights: {} } };
+}
+
+/**
+ * The monitor list's schema version, as the manifest declares it. Version 1 saved the toolbar's
+ * text size as a scale on a wrapper round the sheet (13 drew Hubble's 12px text, each step one
+ * part in 13), and saved column widths and row heights before that scale. Version 2 gives the
+ * size to Hubble, which draws the cells at it in whole pixels, and saves sizes as drawn.
+ */
+export const DOCUMENT_VERSION = 2;
+
+/**
+ * Version 1 to 2, once, when the package is chosen: the size the operator saw stays. A saved
+ * size s drew 12 × s / 13 pixel text, so it becomes that, kept from 9 to 24, and 12 (the old
+ * default of 13) becomes no size at all. Each saved column width and row height drew at s / 13
+ * of its number, so it is multiplied by that, kept inside the sizes the list accepts. Column
+ * widths and rows the operator never set stay Hubble's and the column's own.
+ */
+export function migrateView(view: View): View {
+  const saved = typeof view.textSize === "number" && Number.isFinite(view.textSize) ? view.textSize : 13;
+  const scale = saved / 13;
+  const keep = (value: number, least: number, most: number) => Math.min(most, Math.max(least, Math.round(value * scale)));
+  const size = Math.min(24, Math.max(9, Math.round((12 * saved) / 13)));
+  const { textSize: _old, ...rest } = view;
+  return {
+    ...rest,
+    ...(size === 12 ? {} : { textSize: size }),
+    widths: Object.fromEntries(Object.entries(view.widths ?? {}).map(([id, width]) => [id, keep(width, 60, 800)])),
+    rowHeights: Object.fromEntries(Object.entries(view.rowHeights ?? {}).map(([id, height]) => [id, keep(height, 28, 200)])),
+  };
+}
+
+/** The pure document migration Hubble runs when this package is chosen over an older one. */
+export function migrateMonitorDocument(input: { id: string; fromVersion: number; toVersion: number; value: unknown }): MonitorDocument {
+  if (input.id !== DOCUMENT_ID || input.fromVersion !== 1 || input.toVersion !== DOCUMENT_VERSION)
+    throw Error(`The monitor list can't be moved from version ${input.fromVersion} to ${input.toVersion}.`);
+  const doc = input.value as MonitorDocument;
+  if (!doc || typeof doc !== "object" || !doc.view || typeof doc.view !== "object") throw Error("The monitor list can't be read.");
+  return validateDocument({ ...doc, view: migrateView(doc.view) });
 }
 
 export function validHost(value: string): boolean {
