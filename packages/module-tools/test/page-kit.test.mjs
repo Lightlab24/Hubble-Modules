@@ -608,6 +608,51 @@ await mountSpreadsheetControls({ root });`,
     assert.ok(!codes(await check(KIT_PAGE(markup))).includes("kit-sheet-not-marked"), markup);
 });
 
+test("a table or grid made in code is asked for its own mark too", async () => {
+  // The check read tags only, so a table a script made with createElement, or a grid it named
+  // with setAttribute("role", "grid"), passed with no mark at all (Dec 12, 2026).
+  const notMarked = (findings) =>
+    findings.filter((item) => item.code === "kit-sheet-not-marked").map((item) => [item.level, item.file, item.line]);
+  const mistakes = {
+    "src/grid.ts": `const table = document.createElement("table");
+root.append(table);
+await mountSpreadsheetControls({ root: table });`,
+    "src/cells.js": `const grid = document.createElement('div');
+grid.setAttribute('role', 'grid');`,
+    "src/view.ts": `export function draw(view) {
+  view.grid.role = "grid";
+}`,
+    // A scroller's mark is not a sheet's, and a mark on another element is not this one's.
+    "src/scroll.js": `const box = document.createElement('div');
+box.setAttribute('data-hubble-sheet', '');
+const sheet = document.createElement('table');
+sheet.setAttribute('data-hubble-sheet-scroll', '');`,
+  };
+  assert.deepEqual(notMarked(await check({ ...KIT_PAGE(""), ...mistakes })), [
+    ["error", "src/cells.js", 2],
+    ["error", "src/grid.ts", 1],
+    ["error", "src/scroll.js", 3],
+    ["error", "src/view.ts", 2],
+  ]);
+  // Each way a script may set the mark on the element it made, and the mark in a call's props.
+  const marked = {
+    "src/a.js": `const table = document.createElement("table");\ntable.setAttribute("data-hubble-sheet", "");`,
+    "src/b.ts": `const table: HTMLTableElement = document.createElement('table');\ntable.dataset.hubbleTable = '';`,
+    "src/c.ts": `import { SHEET_ATTRIBUTES } from "@hubble/module-sdk/page-kit";
+const SHEET = SHEET_ATTRIBUTES;
+const t = document.createElement("table") as HTMLTableElement;
+t.setAttribute(SHEET.sheet, "");`,
+    "src/d.js": `this.grid = document.createElement('div');
+this.grid.setAttribute('role', 'grid');
+this.grid.setAttribute('data-hubble-own', 'Device stills, one a cell');`,
+    "src/e.js": `const view = React.createElement("table", { "data-hubble-sheet": "", role: "grid" });`,
+    "src/f.js": `const stills = document.createElement('table');\nObject.assign(stills.dataset, { hubbleOwn: 'Device stills, one a cell' });`,
+    // A cell's role is not the grid's.
+    "src/g.js": `cell.setAttribute('role', 'gridcell');`,
+  };
+  assert.deepEqual(notMarked(await check({ ...KIT_PAGE(""), ...marked })), []);
+});
+
 test("a failed state written hidden in a region is an error, and one put in when it fails is not", async () => {
   const hidden = await check(
     KIT_PAGE(`<main data-hubble-region>

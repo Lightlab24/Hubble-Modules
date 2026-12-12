@@ -293,6 +293,81 @@ const PRESCRIBED = {
   },
 };
 
+/** A name a script gives an element: `table`, `this.grid`, `view.sheet`. */
+const ELEMENT_NAME = String.raw`[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*`;
+
+/** The text of a call's next argument from `at` (just after a comma), to its depth's `,` or `)`. */
+function argumentAt(text, at) {
+  let depth = 0;
+  for (let index = at; index < text.length; index += 1) {
+    const character = text[index];
+    if (character === '"' || character === "'" || character === "`") {
+      const quote = character;
+      index += 1;
+      while (index < text.length && text[index] !== quote) index += text[index] === "\\" ? 2 : 1;
+      continue;
+    }
+    if ("([{".includes(character)) depth += 1;
+    else if (")]}".includes(character)) {
+      if (depth === 0) return text.slice(at, index);
+      depth -= 1;
+    } else if (character === "," && depth === 0) return text.slice(at, index);
+  }
+  return text.slice(at);
+}
+
+/**
+ * Tables and grids a script makes or names without writing a tag: `document.createElement("table")`,
+ * and `element.setAttribute("role", "grid")` (or `element.role = "grid"`). Each must carry a
+ * sheet, table or own mark on that element, set in the same file: `setAttribute` or
+ * `toggleAttribute` with the mark (or the SDK's name for it, `SHEET_ATTRIBUTES.sheet` and its
+ * aliases, `PAGE_KIT_EXCEPTION_ATTRIBUTE`), `dataset.hubbleSheet` / `hubbleTable` / `hubbleOwn`,
+ * or the mark in a `createElement` call's props. The group check reads tags only, so a table
+ * made this way and never marked passed it. Returns the offset of each one left unmarked.
+ */
+function unmarkedMadeGrids(text) {
+  const names = sheetNames(text);
+  const markName = [
+    String.raw`["'\x60]data-hubble-(?:sheet|table|own)["'\x60]`,
+    ...names.map((name) => `${name.replace(/\$/gu, "\\$")}\\s*(?:\\.\\s*sheet\\b|\\[\\s*["']sheet["']\\s*\\])`),
+    String.raw`PAGE_KIT_EXCEPTION_ATTRIBUTE\b`,
+  ].join("|");
+  const markedIn = (props) =>
+    new RegExp(`(?:${markName})|\\bdata-hubble-(?:sheet|table|own)(?![\\w-])|["']?hubble(?:Sheet|Table|Own)["']?\\s*:`, "u").test(props);
+  // Where a name is marked: a mark set on it anywhere in the file.
+  const marked = (element) => {
+    const name = element.split(/\s*\.\s*/u).map((part) => part.replace(/\$/gu, "\\$")).join("\\s*\\.\\s*");
+    return new RegExp(
+      `(?<![\\w$.])${name}\\s*\\.\\s*(?:(?:setAttribute|toggleAttribute)\\s*\\(\\s*(?:${markName})` +
+        `|dataset\\s*(?:\\.\\s*hubble(?:Sheet|Table|Own)\\b|\\[\\s*["'\x60]hubble(?:Sheet|Table|Own)["'\x60]\\s*\\]))` +
+        `|Object\\.assign\\(\\s*${name}\\s*\\.\\s*dataset\\s*,\\s*\\{[^}]*\\bhubble(?:Sheet|Table|Own)\\b`,
+      "u",
+    ).test(text);
+  };
+  const found = new Map();
+  const made = /\bcreateElement\s*\(\s*(["'`])table\1\s*([,)])/giu;
+  for (const match of text.matchAll(made)) {
+    if (match[2] === "," && markedIn(argumentAt(text, match.index + match[0].length))) continue;
+    // The name it is given: `const table = …`, `this.grid = …`, `table: HTMLTableElement = …`.
+    const before = text.slice(Math.max(0, match.index - 240), match.index);
+    const call = /(?:[\w$]+\s*\.\s*)*$/u.exec(before)?.[0] ?? "";
+    const named = new RegExp(`(?:^|[^\\w$.])(${ELEMENT_NAME})\\s*(?::[^=;\\n]+?)?(?<![=!<>])=\\s*(?:\\(\\s*)?$`, "u").exec(
+      before.slice(0, before.length - call.length),
+    );
+    if (named && marked(named[1])) continue;
+    found.set(match.index, true);
+  }
+  const role = new RegExp(
+    `(?:^|[^\\w$.])(${ELEMENT_NAME})\\s*(?:\\.\\s*setAttribute\\s*\\(\\s*(["'\x60])role\\2\\s*,\\s*(["'\x60])grid\\3\\s*\\)|\\.\\s*role\\s*=\\s*(["'\x60])grid\\4)`,
+    "gu",
+  );
+  for (const match of text.matchAll(role)) {
+    if (marked(match[1])) continue;
+    found.set(match.index + match[0].indexOf(match[1]), true);
+  }
+  return [...found.keys()].sort((a, b) => a - b);
+}
+
 /**
  * Checks a project's page sources against the page kit. `manifest` is the built manifest, or
  * null when the project has not been built: the kit then counts as not required.
@@ -484,6 +559,24 @@ export async function pageKitFindings(root, pkg, manifest) {
     }
 
     // --- Markup and code -----------------------------------------------------------------
+    // A table or grid made in code, which the group check (it reads tags) cannot see: asked the
+    // same of the element it makes, at the same level, in the files that check reads.
+    const notMarked = PAGE_KIT_GROUP_CHECKS.find((check) => check.code === "kit-sheet-not-marked");
+    if (notMarked?.files.split("|").includes(extension)) {
+      const lines = new Set();
+      for (const offset of unmarkedMadeGrids(checked)) {
+        const line = lineOf(checked, offset);
+        if (lines.has(line)) continue;
+        lines.add(line);
+        add(
+          notMarked.code,
+          notMarked.level,
+          name,
+          line,
+          `${notMarked.message.replace(/\.$/u, "")}. This one is made in code (createElement("table"), or role="grid" set on it), and no mark is set on it in this file: set the mark on that element (setAttribute, or dataset.hubbleSheet).`,
+        );
+      }
+    }
     const code = text;
     const found = marksIn(code, marks);
     if (found.length) usesKit = true;
