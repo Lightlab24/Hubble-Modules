@@ -42,6 +42,7 @@ import {
 import { SettingSwitch } from "./SettingSwitch.js";
 import { KitSegmented, useKitMenu, useQuestion } from "./kit-controls.js";
 import { RouteSendQueue } from "./route-send-queue.js";
+import { pinnedStrip } from "./pinned-strip.js";
 import { RoutesSheet } from "./RoutesSheet.js";
 import {
   draftRouteOverlays,
@@ -2660,6 +2661,14 @@ function RouterActionBar({
   readonly truthReady: boolean;
 }): React.JSX.Element {
   const actionBarRef = useRef<HTMLElement | null>(null);
+  const actionBar = useCallback((element: HTMLElement | null) => {
+    actionBarRef.current = element;
+    const unpin = pinnedStrip(element);
+    return () => {
+      unpin?.();
+      actionBarRef.current = null;
+    };
+  }, []);
   const focusAfterMutationRef = useRef(false);
 
   useLayoutEffect(() => {
@@ -2735,7 +2744,7 @@ function RouterActionBar({
       data-hubble-strip="actions"
       aria-label="Router staging controls"
       data-hubble-key="staging-controls"
-      ref={actionBarRef}
+      ref={actionBar}
       tabIndex={-1}
     >
       <div data-hubble-group>

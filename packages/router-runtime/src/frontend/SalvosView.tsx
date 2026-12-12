@@ -9,6 +9,7 @@ import {
 
 import { showUndo } from "./failure-toast.js";
 import { KitSegmented, KitStepper } from "./kit-controls.js";
+import { pinnedStrip } from "./pinned-strip.js";
 import {
   levelRangeLabel,
   nextSalvoName,
@@ -349,6 +350,7 @@ export function SalvosWorkspace({
         />
       ) : null}
       <footer
+        ref={pinnedStrip}
         className="router-action-bar"
         data-hubble-strip="actions"
         aria-label="Salvo controls"

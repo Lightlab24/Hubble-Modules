@@ -28,6 +28,12 @@
   grid-template-rows: max-content max-content max-content minmax(min-content, 1fr);
   overflow-x: hidden;
   overflow-y: auto;
+  /* A pan past the page's own end stops there, as one past a list's end does (below): the Router
+     page fills the window (layout "full-page"), so nothing round it scrolls in HubDash. */
+  overscroll-behavior-y: contain;
+  /* What Tab or a control scrolled into view stops above: the pinned staging strip, as tall as it
+     is drawn (pinned-strip.ts writes it). */
+  scroll-padding-bottom: var(--router-strip-room, 0px);
   /* Whether the page scrolls, for its lists' pans (below). */
   container-type: scroll-state;
 }

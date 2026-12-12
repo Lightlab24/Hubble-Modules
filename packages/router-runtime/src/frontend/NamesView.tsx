@@ -15,6 +15,7 @@ import {
 } from "react";
 import { useSheetRowHeight } from "./drawn-row-height.js";
 import { useSheetViewport } from "./sheet-viewport.js";
+import { pinnedStrip } from "./pinned-strip.js";
 
 import type { RouterNameEntry } from "../router-names.js";
 import {
@@ -119,6 +120,7 @@ export function NamesWorkspace({
         searchField={searchField}
       />
       <footer
+        ref={pinnedStrip}
         className="router-action-bar"
         data-hubble-strip="actions"
         aria-label="Rename controls"
