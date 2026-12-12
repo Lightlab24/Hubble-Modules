@@ -1,6 +1,14 @@
 # Cyanview configuration module
 
-Version 0.8.2 · module ID `lightlab-cyanview-config` · workspace host module for Hubble 2.0.18 or later with the spreadsheet controls, column groups, layout, and extended editing features.
+Version 0.8.3 · module ID `lightlab-cyanview-config` · workspace host module for Hubble 2.0.18 or later with the spreadsheet controls, column groups, layout, and extended editing features.
+
+From 0.8.3 a camera's **#** and **Camera name** stay frozen at the left of a camera sheet when they wait under Not sent, with the
+row's eye and bin beside them (Dec 11, 2026, on 0.8.2: "the trash icon is going over EVERYTHING else"). A cell too narrow
+for Hubble's Not sent tag, # always and a Camera name narrowed below 130 px, is marked with the Not sent fill and a corner
+dot instead (0.8.1). That mark had also taken the cell out of the frozen columns, so # and the name slid right and
+scrolled with the sheet while the eye and the bin stayed put: the bin then sat over the camera's model, between a clipped
+piece of it and the rest, and a click meant for the model's left edge reached the name. Now the frozen cells keep their
+places and the mark is drawn as before.
 
 From 0.8.2 a key's **Cyanview Controller** cell in the Button Matrix reads the controller's name and nothing else, **RCP 1**
 or **Gateway 1** (asked Dec 10, 2026: the cell "should just be RCP 1 not whatever it autofills to", and "it fills to the

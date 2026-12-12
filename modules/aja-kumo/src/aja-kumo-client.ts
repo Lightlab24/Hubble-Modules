@@ -85,6 +85,13 @@ export class AjaKumoClient implements SingleLevelRouterManagedClient {
         (await this.#get('eParamID_NumberOfDestinations', signal)).value,
       )
       const product = await this.#get('eParamID_KumoProductID', signal)
+      // A KUMO control panel answers the reads above but holds no routes, and refuses every
+      // crosspoint read with 406. Say what the address is instead.
+      const model = label(product.value_name)
+      if (/control panel/iu.test(model) || /\(CP\d*\)/u.test(model))
+        throw new Error(
+          `${this.definition.host} is a ${model}, not a router. Enter the router's own address.`,
+        )
       this.#state = Object.freeze({
         ...this.#state,
         deviceStatus: 'present',
@@ -136,23 +143,22 @@ export class AjaKumoClient implements SingleLevelRouterManagedClient {
       const lines = kind === 'Source' ? this.#sourceLines : this.#destinationLines
       for (let number = 1; number <= (count ?? 0); number += 1) {
         requests.push(async () => {
-          try {
-            const first = await this.#get(
-              `eParamID_XPT_${kind}${String(number)}_Line_1`,
-              signal,
-            )
-            const second = await this.#get(
-              `eParamID_XPT_${kind}${String(number)}_Line_2`,
-              signal,
-            )
-            lines.set(number, [label(first.value), label(second.value)])
-          } catch (error) {
-            signal.throwIfAborted()
-            // Older firmware can omit names. Routing still works with numbered labels.
-            if (!(error instanceof KumoHttpError) || error.status !== 404) throw error
-            degraded = true
-            lines.set(number, ['', ''])
+          const line = async (part: 1 | 2): Promise<string> => {
+            try {
+              const result = await this.#get(
+                `eParamID_XPT_${kind}${String(number)}_Line_${String(part)}`,
+                signal,
+              )
+              return label(result.value)
+            } catch (error) {
+              signal.throwIfAborted()
+              if (!unreadableName(error)) throw error
+              degraded = true
+              return ''
+            }
           }
+          const first = await line(1)
+          lines.set(number, [first, await line(2)])
         })
       }
     }
@@ -163,7 +169,7 @@ export class AjaKumoClient implements SingleLevelRouterManagedClient {
           this.#salvoNames.set(number, salvoName(result.value))
         } catch (error) {
           signal.throwIfAborted()
-          if (!(error instanceof KumoHttpError) || error.status !== 404) throw error
+          if (!unreadableName(error)) throw error
           this.#salvoNames.set(number, '')
         }
       })
@@ -451,12 +457,13 @@ export class AjaKumoClient implements SingleLevelRouterManagedClient {
   }
 
   #config(
-    params: Record<string, string>,
+    params: Readonly<{ action: string } & Record<string, string>>,
     signal: AbortSignal,
     timeoutMs?: number,
   ): Promise<unknown> {
+    // `action` comes first, as the KUMO's own web page and the Companion module send it.
     return this.#transport.request(
-      `/config?${new URLSearchParams({ configid: '0', ...params })}`,
+      `/config?${new URLSearchParams({ action: params.action, configid: '0', ...params })}`,
       signal,
       undefined,
       timeoutMs,
@@ -493,4 +500,13 @@ export class AjaKumoClient implements SingleLevelRouterManagedClient {
       }
     }
   }
+}
+
+/**
+ * A name the router won't give: older firmware has none (404), and a KUMO answers 406 for a
+ * setting it doesn't have. Its number stands in, and routing goes on; a name never takes the
+ * router offline.
+ */
+function unreadableName(error: unknown): boolean {
+  return error instanceof KumoHttpError && (error.status === 404 || error.status === 406)
 }

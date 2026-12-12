@@ -161,6 +161,7 @@ describe('AJA KUMO transport and selected-driver manager', () => {
   it('keeps routing available when older firmware omits optional names and locks', async () => {
     server.replies.set('get:eParamID_KumoProductID', { value: {} })
     server.replies.set('get:eParamID_XPT_Source1_Line_1', { status: 404, value: {} })
+    server.replies.set('get:eParamID_XPT_Source1_Line_2', { status: 404, value: {} })
     server.replies.set('get:eParamID_XPT_Destination1_Locked', { status: 404, value: {} })
     const kumo = client()
     await kumo.connect()
@@ -261,6 +262,65 @@ describe('AJA KUMO transport and selected-driver manager', () => {
     expect(server.writes).toEqual([{ source: 3, destination: 1 }])
     expect(kumo.snapshot().routes).toContainEqual({ source: 3, destination: 1 })
     expect(kumo.snapshot().confirmedOperationSequence).toBe(1)
+  })
+  it('sends requests shaped like the KUMO web page and Companion, action first', async () => {
+    const kumo = client()
+    await kumo.connect()
+    const [connect, firstGet] = server.received
+    expect(connect?.target).toBe('/config?action=connect&configid=0')
+    expect(firstGet?.target).toBe(
+      '/config?action=get&configid=0&paramid=eParamID_NumberOfSources',
+    )
+    for (const { headers } of server.received) {
+      expect(headers.accept).toBe('application/json, text/javascript, */*; q=0.01')
+      expect(headers['user-agent']).toBe('Hubble-AJA-KUMO')
+    }
+  })
+  it('names the refused step when the router answers with an HTTP error', async () => {
+    server.replies.set('connect:', { status: 406, value: {} })
+    const kumo = client()
+    await expect(kumo.connect()).rejects.toThrow(
+      'AJA KUMO rejected the connect request (HTTP 406)',
+    )
+    expect(kumo.snapshot()).toMatchObject({
+      phase: 'disconnected',
+      lastError: 'AJA KUMO rejected the connect request (HTTP 406)',
+    })
+  })
+  it('connects when the router refuses some names every time, with numbers standing in', async () => {
+    server.names.set('eParamID_XPT_Source2_Line_2', 'Camera')
+    server.refuseNext.set('get:eParamID_XPT_Source3_Line_1', 99)
+    server.refuseNext.set('get:eParamID_XPT_Source3_Line_2', 99)
+    server.refuseNext.set('get:eParamID_XPT_Source4_Line_1', 99)
+    const kumo = client()
+    await kumo.connect()
+    expect(kumo.snapshot()).toMatchObject({
+      phase: 'connected',
+      labelsDegraded: true,
+      sources: [
+        { address: 1, name: 'Source 1 Studio' },
+        { address: 2, name: 'Source 2 Camera' },
+        { address: 3, name: '' },
+        // A line that reads still shows when the other is refused.
+        { address: 4, name: 'Studio' },
+      ],
+    })
+    // Each refused line is asked for once.
+    expect(server.refused).toBe(3)
+    await kumo.setCrosspoint({ source: 3, destination: 1 })
+    expect(server.writes).toEqual([{ source: 3, destination: 1 }])
+  })
+  it('says when the address is a KUMO control panel rather than a router', async () => {
+    server.replies.set('get:eParamID_KumoProductID', {
+      value: { value: '7', value_name: 'KUMO Remote Control Panel (CP2)' },
+    })
+    const kumo = client()
+    await expect(kumo.connect()).rejects.toThrow(
+      "127.0.0.1 is a KUMO Remote Control Panel (CP2), not a router. Enter the router's own address.",
+    )
+    expect(kumo.snapshot().phase).toBe('disconnected')
+    // It stops before reading any crosspoint.
+    expect(server.requests.some((url) => url.search.includes('XPT_'))).toBe(false)
   })
   it('authenticates with an encoded form and keeps the session cookie for reads, events, and writes', async () => {
     server.password = 'a&b=secret + ü'

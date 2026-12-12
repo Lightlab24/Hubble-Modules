@@ -25,6 +25,15 @@ export class FakeAjaKumo {
     ]),
   )
   requests = []
+  /** Each request's raw target and headers, in arrival order. */
+  received = []
+  /** Requests refused with 406 by refuseNext. */
+  refused = 0
+  /**
+   * `action:paramid` to how many more times it is refused with 406 before it is answered, as a
+   * KUMO answers for a setting it doesn't have.
+   */
+  refuseNext = new Map()
   replies = new Map()
   server
   sessions = new Map()
@@ -42,6 +51,19 @@ export class FakeAjaKumo {
     this.server = http.createServer((request, response) => {
       const url = new URL(request.url ?? '/', 'http://127.0.0.1')
       this.requests.push(url)
+      this.received.push({ target: request.url ?? '', headers: request.headers })
+      const refuse = () => {
+        this.refused += 1
+        response.writeHead(406, { 'Content-Type': 'text/json' })
+        response.end('{}')
+      }
+      const refusalKey = `${url.searchParams.get('action') ?? ''}:${url.searchParams.get('paramid') ?? ''}`
+      const refusals = this.refuseNext.get(refusalKey) ?? 0
+      if (refusals > 0) {
+        this.refuseNext.set(refusalKey, refusals - 1)
+        refuse()
+        return
+      }
       const json = (value, status = 200) => {
         response.writeHead(status, { 'Content-Type': 'application/json' })
         response.end(JSON.stringify(value))

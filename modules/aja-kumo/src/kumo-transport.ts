@@ -2,16 +2,39 @@ import http from 'node:http'
 import type { AjaKumoConnectionDefinition } from './config.js'
 
 export class KumoHttpError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    request = '',
+  ) {
     super(
       status === 401
         ? 'AJA KUMO authentication required or password rejected'
         : status === 403
           ? 'AJA KUMO rejected the command (destination locked or authentication required)'
-          : `AJA KUMO rejected the request (HTTP ${String(status)})`,
+          : `AJA KUMO rejected the ${request === '' ? '' : `${request} `}request (HTTP ${String(status)})`,
     )
   }
 }
+
+/** Names the request in an error, so a support log shows which step the router refused. */
+function requestName(url: URL): string {
+  if (url.pathname === '/authenticator/login') return 'login'
+  const action = url.searchParams.get('action')
+  const paramid = url.searchParams.get('paramid')
+  if (action === null) return ''
+  return paramid === null ? action : `${action} ${paramid}`
+}
+
+/**
+ * Requests match what the KUMO's own web page and the Companion KUMO module send: an Accept that
+ * takes any reply type and a User-Agent, which Node doesn't add by itself. A KUMO CP2 control
+ * panel's web server replies as text/json and answered HTTP 406 to a request that accepted only
+ * application/json.
+ */
+const REQUEST_HEADERS = Object.freeze({
+  Accept: 'application/json, text/javascript, */*; q=0.01',
+  'User-Agent': 'Hubble-AJA-KUMO',
+})
 
 export async function boundedRequests(
   requests: readonly (() => Promise<void>)[],
@@ -51,14 +74,15 @@ export class KumoHttpTransport {
       this.definition.host.includes(':') && !this.definition.host.startsWith('[')
         ? `[${this.definition.host}]`
         : this.definition.host
+    const url = new URL(path, `http://${host}:${String(this.definition.port)}`)
     return new Promise((resolve, reject) => {
       const request = http.request(
-        new URL(path, `http://${host}:${String(this.definition.port)}`),
+        url,
         {
           method: body === undefined ? 'GET' : 'POST',
           signal,
           headers: {
-            Accept: 'application/json',
+            ...REQUEST_HEADERS,
             ...(this.#cookies.size === 0
               ? {}
               : {
@@ -91,7 +115,7 @@ export class KumoHttpTransport {
             }
             const status = response.statusCode ?? 0
             if (status < 200 || status >= 300) {
-              reject(new KumoHttpError(status))
+              reject(new KumoHttpError(status, requestName(url)))
               return
             }
             for (const cookie of response.headers['set-cookie'] ?? []) {
