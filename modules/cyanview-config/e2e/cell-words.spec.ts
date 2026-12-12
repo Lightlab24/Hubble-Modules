@@ -100,6 +100,57 @@ test('a camera’s status words are the cell’s own, in a span that says them w
   expect(errors).toEqual([]);
 });
 
+// Where a cell's drawing ends, from a picture of the cell: the ink in its right padding, past where its words may go,
+// and the last three marks before that edge, each with its top under the note's highest ink and its height, in px.
+// An ellipsis is three dots on the words' baseline; a letter cut at the edge is as tall as the words.
+const drawnEnd = async (page: Page, cell: Locator) => {
+  const picture = (await cell.screenshot()).toString('base64');
+  const place = await cell.evaluate(element => {
+    const style = getComputedStyle(element), box = element.getBoundingClientRect(), words = element.querySelector('[data-hubble-cell-note]')!.getBoundingClientRect();
+    return { width: box.width, edge: box.width - parseFloat(style.paddingRight), from: words.left - box.left, to: words.right - box.left };
+  });
+  return page.evaluate(async ({ picture, place }) => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + picture;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width; canvas.height = image.height;
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    const { data, width, height } = context.getImageData(0, 0, image.width, image.height);
+    const scale = width / place.width, plane = (width - 1) * 4;
+    const ink = (x: number, y: number) => { const at = (y * width + x) * 4; return [0, 1, 2].some(channel => Math.abs(data[at + channel] - data[plane + channel]) > 40); };
+    const column = (x: number) => { const rows: number[] = []; for (let y = 0; y < height; y++) if (ink(x, y)) rows.push(y); return rows; };
+    const edge = Math.round(place.edge * scale), from = Math.round(place.from * scale);
+    let past = 0, top = height;
+    for (let x = edge; x < width; x++) past += column(x).length;
+    for (let x = from; x < edge; x++) top = Math.min(top, column(x)[0] ?? height);
+    const marks: { top: number; bottom: number }[] = [];
+    let run = null as { top: number; bottom: number } | null;
+    for (let x = edge - 1; x >= from && marks.length < 3; x--) {
+      const rows = column(x);
+      if (rows.length) run = { top: Math.min(run?.top ?? height, rows[0]), bottom: Math.max(run?.bottom ?? 0, rows[rows.length - 1]) };
+      else if (run) { marks.push(run); run = null; }
+    }
+    return { wordsPastEdge: place.to > place.edge, inkPastEdge: past, marks: marks.map(mark => ({ top: (mark.top - top) / scale, height: (mark.bottom - mark.top + 1) / scale })) };
+  }, { picture, place });
+};
+// Saves the text size of Master RCP's sheet in its layout, as the page keeps it.
+async function saveTextSize(request: APIRequestContext, size: number) {
+  const read = async () => (await (await request.post('/__rpc', { data: { commandId: 'read-plan' } })).json()).result;
+  const previous = await read(), plan = previous.plan;
+  plan.uiState.privateContent.cameraLayouts = { ...plan.uiState.privateContent.cameraLayouts, 'CY-RCP-1-20': { ...plan.uiState.privateContent.cameraLayouts?.['CY-RCP-1-20'], textSize: size } };
+  await request.post('/__rpc', { data: { commandId: 'save-plan', value: { revision: previous.revision, plan } } });
+}
+// Opens Master RCP's sheet again after a reload.
+async function reopenMaster(page: Page, f: FrameLocator, master: Locator) {
+  await page.reload();
+  await expect(f.locator('[data-role="saved-label"]')).toBeVisible();
+  await f.locator('[data-tab="assignment"]').click();
+  if (!await master.locator('[data-control="camera-count"]').locator('xpath=..').isVisible()) await master.locator('[data-action="toggle-controller"]').click();
+  await expect(master.locator('[data-remi-model]')).toHaveText('Venice-IP');
+}
+
 // A REMI copy on Master RCP, as camera-enabled.spec opens it.
 async function openWithCopy(page: Page, request: APIRequestContext) {
   await request.post('/__reset', { data: { sample: false, remi: true, live: true } });
@@ -118,7 +169,7 @@ async function openWithCopy(page: Page, request: APIRequestContext) {
   return { f, master };
 }
 
-test('Camera Enabled’s note on a REMI copy is Hubble’s note in a cell, 6px after Refresh, in the 38px row', async ({ page, request }) => {
+test('Camera Enabled’s note on a REMI copy is Hubble’s note in a cell, 6px after Refresh, in the 38px row, cut by the cell’s ellipsis', async ({ page, request }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   const { f, master } = await openWithCopy(page, request);
   // The copy's Camera Enabled: Hubble's switch, Refresh 4px on, then Hubble's note 6px on, saying what it follows.
@@ -129,10 +180,40 @@ test('Camera Enabled’s note on a REMI copy is Hubble’s note in a cell, 6px a
   await expect(enabledNote).toHaveAttribute('data-hubble-cell-note', '');
   await expect(enabledNote).toHaveAttribute('data-hubble-tip', 'follows Stage RIO');
   await expect.poll(() => look(enabledNote)).toEqual(note);
-  const refresh = await box(enabled.locator('.hc-row-refresh-button')), slot = await box(enabled.locator('[data-hubble-cell-control]'));
-  expect(Math.round(refresh.left - slot.right)).toBe(4);
-  expect(Math.round((await box(enabledNote)).left - refresh.right)).toBe(6);
+  // The switch's slot, Refresh and the note stand straight in the cell, so the cell's ellipsis reaches the note.
+  await expect(enabled.locator('> [data-hubble-cell-control] + .hc-row-refresh-button + [data-camera-enabled-note]')).toHaveCount(1);
+  // Where the switch, Refresh and the note sit in the cell: the same at every text size, Refresh in the row's middle.
+  const places = () => enabled.evaluate(cell => {
+    const edge = cell.getBoundingClientRect(), place = (selector: string) => { const r = cell.querySelector(selector)!.getBoundingClientRect(); return [r.left - edge.left, r.right - edge.left, r.top - edge.top, r.bottom - edge.top].map(value => Math.round(value * 10) / 10); };
+    return { slot: place('[data-hubble-cell-control]'), switch: place('[data-hubble-cell-control] > *'), refresh: place('.hc-row-refresh-button'), noteLeft: place('[data-camera-enabled-note]')[0] };
+  });
+  const atPageSize = await places();
+  expect(Math.round(atPageSize.refresh[0] - atPageSize.slot[1])).toBe(4);
+  expect(Math.round(atPageSize.noteLeft - atPageSize.refresh[1])).toBe(6);
+  expect(atPageSize.refresh.slice(2)).toEqual([6, 32]);
   expect(await rowHeight(enabled)).toBe(38);
+  // Saved at 16 and 24px the note is too long for the column. The cell's ellipsis cuts it inside the cell, after the
+  // last whole letter that fits, and nothing is drawn in the cell's padding. In a box of the page's own the note ran
+  // to the cell's edge, cut mid-letter ('follows Stag' at 24px).
+  for (const size of [16, 24]) {
+    await saveTextSize(request, size);
+    await reopenMaster(page, f, master);
+    await expect.poll(() => master.getByRole('grid').evaluate(table => (table as HTMLElement).style.getPropertyValue('--hubble-sheet-text-size'))).toBe(size + 'px');
+    if (!await enabled.isVisible()) await master.locator('[data-action="toggle-controller"]').click();
+    await expect.poll(() => look(enabledNote)).toEqual({ ...note, size: (size - 1) + 'px' });
+    await expect.poll(() => rowHeight(enabled)).toBe(38);
+    expect(await places(), size + 'px').toEqual(atPageSize);
+    await page.mouse.move(1, 1);
+    const end = await drawnEnd(page, enabled);
+    expect(end.wordsPastEdge, size + 'px').toBe(true);
+    expect(end.inkPastEdge, size + 'px').toBe(0);
+    // The last three marks are the ellipsis's dots: each short, and low on the words' line.
+    expect(end.marks, size + 'px').toHaveLength(3);
+    for (const mark of end.marks) {
+      expect(mark.height, size + 'px').toBeLessThanOrEqual(size * 0.25);
+      expect(mark.top, size + 'px').toBeGreaterThanOrEqual(size * 0.4);
+    }
+  }
   expect(errors).toEqual([]);
 });
 
@@ -161,15 +242,8 @@ test('saved at 24px, a REMI copy’s model cell stays in the 38px row with where
   const { f, master } = await openWithCopy(page, request);
   const model = master.locator('td[data-column="model"]').filter({ has: f.locator('[data-remi-model]') }).first();
   // Saved at 24px, the source stands beside the model and the row stays 38px (the page's own two lines made it 44px).
-  const read = async () => (await (await request.post('/__rpc', { data: { commandId: 'read-plan' } })).json()).result;
-  const previous = await read(), plan = previous.plan;
-  plan.uiState.privateContent.cameraLayouts = { ...plan.uiState.privateContent.cameraLayouts, 'CY-RCP-1-20': { ...plan.uiState.privateContent.cameraLayouts?.['CY-RCP-1-20'], textSize: 24 } };
-  await request.post('/__rpc', { data: { commandId: 'save-plan', value: { revision: previous.revision, plan } } });
-  await page.reload();
-  await expect(f.locator('[data-role="saved-label"]')).toBeVisible();
-  await f.locator('[data-tab="assignment"]').click();
-  if (!await master.locator('[data-control="camera-count"]').locator('xpath=..').isVisible()) await master.locator('[data-action="toggle-controller"]').click();
-  await expect(master.locator('[data-remi-model]')).toHaveText('Venice-IP');
+  await saveTextSize(request, 24);
+  await reopenMaster(page, f, master);
   await expect.poll(() => master.getByRole('grid').evaluate(table => (table as HTMLElement).style.getPropertyValue('--hubble-sheet-text-size'))).toBe('24px');
   await expect.poll(() => rowHeight(model)).toBe(38);
   const wide = [await box(model.locator('[data-remi-model]')), await box(model.locator('[data-remi-model-source]'))];

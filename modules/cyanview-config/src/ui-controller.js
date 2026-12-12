@@ -4426,9 +4426,10 @@ prepareSpreadsheetRuntime();
   const cameraEnabledJob = camera => cameraEnabledJobs.find(job => job.device === camera.device && job.key === camera.elementKey);
   // The cell holds Hubble's On | Off switch (a segmented cell of the page kit's sheet, cameraEnabledSheetCell), then
   // Refresh, then a note while a job runs or when the camera follows another: Hubble's note in a cell, drawn at the
-  // sheet's size in its grey and cut at the cell's edge, which says itself whole to a resting pointer. Refresh is Hubble's
-  // quiet button; the keyboard reaches it through the row's menu (Refresh camera), since nothing inside the sheet is a Tab
-  // stop.
+  // sheet's size in its grey and cut by the cell's ellipsis, which says itself whole to a resting pointer. All three
+  // stand straight in the cell, on its one line: in a box of the page's own the cell's ellipsis could not reach the
+  // note, which was cut mid-letter at 16 and 24px. Refresh is Hubble's quiet button; the keyboard reaches it through
+  // the row's menu (Refresh camera), since nothing inside the sheet is a Tab stop.
   function cameraEnabledCell(camera) {
     if (!camera.elementKey || !camera.device) return '<span data-hubble-cell-empty></span>';
     const copy = importedCamera(camera), job = cameraEnabledJob(camera);
@@ -4440,7 +4441,7 @@ prepareSpreadsheetRuntime();
       '" type="button" class="hc-row-refresh-button" data-busy-verb="Refreshing"' + (refreshing ? ' aria-busy="true"' : '') + ' data-action="refresh-camera" data-refresh-row="' + esc(camera.id) +
       '" aria-label="Refresh ' + esc(where) + '" data-hubble-tip="' + esc(copy ? 'Off and on again on this RCP, then any copies made from it' : 'Off and on again, then its REMI copies') + '"' + (busy && !refreshing ? ' disabled' : '') + '>' + icon('refresh-cw') + '</button>';
     const note = job ? job.text : copy ? 'follows ' + source : '';
-    return '<span class="hc-camera-enabled"><span data-hubble-cell-control></span>' + refresh + (note ? '<span data-hubble-cell-note data-camera-enabled-note data-hubble-tip="' + esc(note) + '">' + esc(note) + '</span>' : '') + '</span>';
+    return '<span data-hubble-cell-control></span>' + refresh + (note ? '<span data-hubble-cell-note data-camera-enabled-note data-hubble-tip="' + esc(note) + '">' + esc(note) + '</span>' : '');
   }
   /** What Hubble draws in the cell: the switch, off while a job runs on the camera, or locked on a REMI copy. */
   function cameraEnabledSheetCell(camera) {
