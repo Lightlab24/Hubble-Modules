@@ -14,6 +14,7 @@ import type {
   SheetTextSizeControls,
   SheetToolbarOptions,
 } from "./page-kit-contracts/k5-sheet.contract.js";
+import { SHEET_ATTRIBUTES as SHEET_MARKS } from "./page-kit-contracts/k5-sheet.contract.js";
 
 /**
  * The marks of a sheet Hubble draws (module-page-kit-v1), what the kit adds to a cell, the
@@ -824,9 +825,9 @@ export interface SpreadsheetRoom {
   /** The zoom the grid is laid out at: call it from the viewport's `onZoom` with its `laid`. */
   zoom(laid: number): void;
   /**
-   * Measures again. Changes to the grid's rows, headings and marks and what is hidden or shown
-   * in `area` are heard by themselves; call it after a change they do not show, such as a
-   * stylesheet that hides rows.
+   * Measures again. Changes to the grid's rows, headings and marks, what is hidden or shown in
+   * `area`, and the box's size and scrollbars are heard by themselves; call it after a change
+   * they do not show, such as a stylesheet that hides rows or moves the grid in its box.
    */
   refresh(): void;
   dispose(): void;
@@ -836,9 +837,12 @@ export interface SpreadsheetRoom {
  * Room for a sheet's headings and its first rows in a window shorter than the page. A page that
  * scrolls its own content down there gives its sheet's area a least height (DESIGN.md, "A window
  * smaller than its page"); a fixed height fits one layout at 100%, not more heading rows, another
- * orientation or a zoom. This writes on `area`, as `property`, the height from the grid's top to
- * the end of its `rows`th row under the headings, at the zoom the grid is laid out at, and the
- * page's CSS gives it as the area's least height:
+ * orientation or a zoom. This writes on `area`, as `property`, the height of the box the grid
+ * scrolls in (marked `data-hubble-sheet-scroll`) that shows the grid's headings and its `rows`th
+ * row under them whole: from the top of what the box scrolls (inside its edge, so its padding and
+ * the grid's own margin count) to the end of that row, at the zoom the grid is laid out at, with
+ * the box's edges and a scrollbar along its bottom that takes room (a Mac with a mouse: 11px)
+ * added. The page's CSS gives it as the area's least height:
  *
  *     .work-area { min-height: var(--work-area-room, calc(4 * var(--hubble-sheet-row-height) + 2px)); }
  *
@@ -846,51 +850,167 @@ export interface SpreadsheetRoom {
  * header or a band is a row; a row the grid does not have counts as Hubble's row height. It is
  * written in the task that changes it, so the frame drawn next has it: after the grid's rows or
  * headings change or anything in `area` is hidden or shown (a mutation observer, which runs before
- * the frame is drawn), and on `zoom(laid)`, in the task Hubble lays the zoom out in. Measured in the
- * grid's own lengths, which its zoom does not change, so a pinch's picture does not count. For a
- * grid that draws its rows from the top: a virtualised grid's spacer rows would count as rows.
+ * the frame is drawn), and on `zoom(laid)`, in the task Hubble lays the zoom out in. The grid's
+ * part is measured in its own lengths, which its zoom does not change, so a pinch's picture does
+ * not count. A change to the box's size, as when the window is resized, which can bring a
+ * scrollbar along its bottom or take one away, is heard by a resize observer of the box's border
+ * box that only reads; the room is written in the next frame, before it is drawn, since Hubble's
+ * viewport observes the same box and a write there would raise a ResizeObserver loop. (Its content
+ * box would also hear a scrollbar come and go while Hubble's own observers run, and be left
+ * undelivered, which is a loop error too.) Once a scrollbar along the box's bottom is counted, its room
+ * is kept until the box's width, the grid's width or the zoom changes: a box that grows by it and
+ * no longer needs it would otherwise shrink, need it again, and never settle. With no such box
+ * the room is measured from the grid's top. For a grid that draws its rows from the top: a
+ * virtualised grid's spacer rows would count as rows.
  */
 export function keepSpreadsheetRoom(
   options: SpreadsheetRoomOptions,
 ): SpreadsheetRoom {
   const { root, area, property } = options;
   const wanted = Math.max(1, Math.floor(options.rows ?? 2));
-  /** The room at 100%, or undefined while the grid is not drawn. */
-  let room: number | undefined;
+  const box = spreadsheetRoomBox(root, area);
+  /** The grid's part at 100%, its own top margin included, or undefined while it is not drawn. */
+  let grid: number | undefined;
+  /** The box's part, which the grid's zoom does not change: what it holds above the grid (its padding). */
+  let above = 0;
+  /** The box's edges and a scrollbar along its bottom that takes room, and the widths they were read at. */
+  let edges = 0;
+  let edgesAt = "";
   let laid = 1;
   let gone = false;
+  /** The frame a change of the box's size or scrollbars is measured in. */
+  let soon: number | undefined;
   const write = () => {
-    if (gone || room === undefined) return;
-    const value = `${String(Math.round(room * laid * 100) / 100)}px`;
+    if (gone || grid === undefined) return;
+    const value = `${String(Math.round((above + edges + grid * laid) * 100) / 100)}px`;
     if (area.style.getPropertyValue(property) !== value)
       area.style.setProperty(property, value);
   };
+  /** The widths that decide whether a scrollbar runs along the box's bottom. */
+  const widths = () =>
+    box === undefined
+      ? ""
+      : `${String(box.offsetWidth)} ${String(root.offsetWidth)} ${String(laid)}`;
+  const readEdges = () => {
+    if (box === undefined) return;
+    const at = widths();
+    const now = Math.max(0, box.offsetHeight - box.clientHeight);
+    edges = at === edgesAt ? Math.max(edges, now) : now;
+    edgesAt = at;
+  };
   const measure = () => {
     if (gone) return;
-    room = spreadsheetRoomHeight(root, wanted);
+    const rows = spreadsheetRoomHeight(root, wanted);
+    if (rows === undefined) {
+      grid = undefined;
+      return;
+    }
+    const margin = spreadsheetOwnLength(root, "marginTop");
+    grid = rows + margin;
+    above = box === undefined ? 0 : spreadsheetAboveGrid(root, box, margin);
+    readEdges();
     write();
   };
   const observer =
     typeof MutationObserver === "function"
       ? new MutationObserver((records) => {
-          if (records.some((record) => changesRows(root, record)))
+          if (records.some((record) => changesRows(root, record, box)))
             measure();
         })
       : undefined;
   observer?.observe(area, { subtree: true, childList: true, attributes: true });
+  // Only reads: a write here changes the box Hubble's viewport observes, in the same frame. Its
+  // border box: a scrollbar does not change it, a width that brings one does.
+  const resized =
+    box !== undefined &&
+    typeof ResizeObserver === "function" &&
+    typeof requestAnimationFrame === "function"
+      ? new ResizeObserver(() => {
+          if (gone || grid === undefined || soon !== undefined) return;
+          if (
+            widths() === edgesAt &&
+            box.offsetHeight - box.clientHeight <= edges
+          )
+            return;
+          soon = requestAnimationFrame(() => {
+            soon = undefined;
+            measure();
+          });
+        })
+      : undefined;
+  if (box !== undefined) resized?.observe(box, { box: "border-box" });
   measure();
   return {
     zoom(next) {
       if (!(next > 0) || next === laid) return;
       laid = next;
+      // Hubble has just laid the box out at this zoom, so whether a scrollbar runs along its
+      // bottom now is read with no layout of its own.
+      if (grid !== undefined) readEdges();
       write();
     },
     refresh: measure,
     dispose() {
       gone = true;
       observer?.disconnect();
+      resized?.disconnect();
+      if (soon !== undefined && typeof cancelAnimationFrame === "function")
+        cancelAnimationFrame(soon);
+      soon = undefined;
     },
   };
+}
+
+/** The box the grid scrolls in, inside `area`, or undefined. */
+function spreadsheetRoomBox(
+  root: HTMLTableElement,
+  area: HTMLElement,
+): HTMLElement | undefined {
+  const box =
+    typeof root.closest === "function"
+      ? root.closest<HTMLElement>(`[${SHEET_MARKS.scroll}]`)
+      : null;
+  return box !== null && box !== root && area.contains(box) ? box : undefined;
+}
+
+/** One of the grid's own lengths from its style, in px at 100% (0 where it has none). */
+function spreadsheetOwnLength(
+  root: HTMLTableElement,
+  name: "marginTop",
+): number {
+  if (typeof getComputedStyle !== "function") return 0;
+  const length = Number.parseFloat(getComputedStyle(root)[name]);
+  return Number.isFinite(length) ? length : 0;
+}
+
+/**
+ * What the box holds above the grid, from the top of what it scrolls (inside its edge) to the top
+ * of the grid's margin, which the grid's zoom does not change: the box's padding, and anything
+ * the page puts above the grid in it. Read in the box's layout, with a pinch's picture (a
+ * transform on the box) taken off and its scroll put back to the top. The picture's scale is
+ * read from the transform: the box's drawn height over its offsetHeight, a whole number, is off
+ * by up to half a pixel in its height, and a room measured with it changed with the scroll.
+ */
+function spreadsheetAboveGrid(
+  root: HTMLTableElement,
+  box: HTMLElement,
+  margin: number,
+): number {
+  const outer = box.getBoundingClientRect();
+  const inner = root.getBoundingClientRect();
+  const styled = typeof getComputedStyle === "function";
+  const picture = styled ? spreadsheetPictureScale(getComputedStyle(box).transform) : 1;
+  const zoom = styled ? Number.parseFloat(getComputedStyle(root).zoom) : Number.NaN;
+  const top = (inner.top - outer.top) / picture - box.clientTop + box.scrollTop;
+  return Math.max(0, top - margin * (zoom > 0 ? zoom : 1));
+}
+
+/** The up and down scale of a transform as getComputedStyle gives it (`none`, `matrix()` or `matrix3d()`). */
+function spreadsheetPictureScale(transform: string | undefined): number {
+  const values = /^matrix(3d)?\(([^)]*)\)$/u.exec(transform ?? "");
+  if (values === null) return 1;
+  const scale = Number.parseFloat(values[2]?.split(",")[values[1] ? 5 : 3] ?? "");
+  return Number.isFinite(scale) && scale > 0 ? scale : 1;
 }
 
 /** Marks that a grid changes as it is used and that never change a row's height. */
@@ -903,12 +1023,26 @@ const ROOM_QUIET_ATTRIBUTE =
  * comes a frame or two after its row); a mark on the grid, a row or a cell, apart from those a
  * grid changes as it is used (selection, cell states, tips). What a data cell (`td`) holds does
  * not count, its marks and content alike (a slider being dragged, a value arriving): a row keeps
- * its height whatever its cells say.
+ * its height whatever its cells say. Nor does Hubble's chrome over the grid in its box (the fill
+ * handle, a cell's list button), which it shows and hides as its box is resized, in a resize
+ * observer: measured there, a room that changed would be written while the box's observers run.
  */
-function changesRows(root: HTMLTableElement, record: MutationRecord): boolean {
+function changesRows(
+  root: HTMLTableElement,
+  record: MutationRecord,
+  box: HTMLElement | undefined,
+): boolean {
+  const target = record.target;
+  if (
+    box !== undefined &&
+    target !== box &&
+    box.contains(target) &&
+    target !== root &&
+    !root.contains(target)
+  )
+    return false;
   if (record.type === "attributes" && record.attributeName === "hidden")
     return true;
-  const target = record.target;
   if (target !== root && !root.contains(target)) return false;
   const element =
     target.nodeType === 1 ? (target as Element) : target.parentElement;
