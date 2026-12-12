@@ -46,9 +46,9 @@ import { useKitMenu, useQuestion } from "./kit-controls.js";
 import {
   ColumnsMenuButton,
   KitMenuButton,
-  TABS_FOLD_QUERY,
   TABS_ROW_MARKS,
   TabsChoice,
+  useTabsFolded,
   ViewChoice,
 } from "./router-kit-adapter.js";
 import {
@@ -250,8 +250,9 @@ export function RouterView({
 }: RouterViewProps): React.JSX.Element {
   const [pageView, setPageView] = useState<RouterPageView>(initialPageView);
   const narrow = useNarrowWindow(NARROW_PAGE_WIDTH);
-  // The kit folds Settings out of the tab row at the same width; More lists it then.
-  const tabsFolded = useMediaQuery(TABS_FOLD_QUERY);
+  // Hubble folds Settings out of the tab row at 480px or less and wherever the row runs out of
+  // room, and says so on the page's root; More lists it then.
+  const tabsFolded = useTabsFolded();
   const [chosenTab, setChosenTab] = useState<RouterPageTab>(initialTab);
   const wantedTab = fixedTab ?? chosenTab;
   const tab: RouterPageTab =

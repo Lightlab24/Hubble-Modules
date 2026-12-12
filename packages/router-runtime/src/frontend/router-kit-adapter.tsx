@@ -1,4 +1,9 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import {
   mountSpreadsheetColumnGroup,
   type SpreadsheetCell,
@@ -7,7 +12,6 @@ import {
   type SpreadsheetControls,
 } from "@hubble/module-sdk/spreadsheet-controls";
 import {
-  TABS_FOLD_QUERY,
   mountColumnsMenu,
   type PageKitMark,
   mountMenu,
@@ -33,7 +37,7 @@ import {
  *    (`controls.selection()`), so one pick stages every selected destination.
  * 5. TabsChoice: Destinations | Matrix straight after the tabs, in the kit's tab row
  *    (`data-hubble-tabs-row`, `data-hubble-tabs-choice`, `data-hubble-tab-fold` for the tab that
- *    moves into More while TABS_FOLD_QUERY matches). ViewChoice (Hubble's segmented control) is
+ *    moves into More while Hubble marks the row folded, useTabsFolded). ViewChoice (Hubble's segmented control) is
  *    for a window with no tab row, such as Salvos opened from the sidebar.
  * 6. ColumnsMenuButton: the Columns menu ("Show when folded"), the kit's `mountColumnsMenu`.
  *    KitMenuButton: More, on Hubble's menu.
@@ -51,15 +55,43 @@ export const SHEET_MARKS: Readonly<Record<string, string>> = Object.freeze({
 export const TABS_ROW_MARKS = Object.freeze({
   row: "data-hubble-tabs-row",
   choice: "data-hubble-tabs-choice",
-  /** On a tab that leaves the row in a narrow window, for the page's More menu to list. */
+  /** On a tab that leaves the row when the row has no room, for the page's More menu to list. */
   fold: "data-hubble-tab-fold",
 } satisfies Record<string, PageKitMark>);
-/** When the kit folds a marked tab out of the row. */
-export { TABS_FOLD_QUERY };
+/**
+ * Hubble writes this on the element the page attached while marked tabs are folded out of the
+ * row: at 480px or less, and wherever else the row runs out of room. More lists them then. The
+ * page only reads it.
+ */
+const TABS_FOLDED_MARK = "data-hubble-tabs-folded";
+
+/**
+ * Whether Hubble has folded the marked tabs out of the row, read from its mark on the attached
+ * root (the page attaches document.body), and followed as it changes. Hubble decides by the row's
+ * room, not by a width, so the page does not read TABS_FOLD_QUERY for this.
+ */
+export function useTabsFolded(root: HTMLElement = document.body): boolean {
+  return useSyncExternalStore(
+    (changed) => {
+      const observer = new MutationObserver(changed);
+      observer.observe(root, {
+        attributes: true,
+        attributeFilter: [TABS_FOLDED_MARK],
+      });
+      return () => {
+        observer.disconnect();
+      };
+    },
+    () => root.hasAttribute(TABS_FOLDED_MARK),
+    () => false,
+  );
+}
 
 /**
  * The choice after the tabs, as the kit's tab row draws it: a radio group, its arrows and its Tab
- * stop Hubble's. Dimmed, with why, where it doesn't apply.
+ * stop Hubble's. Dimmed, with why, where it doesn't apply: its radios are aria-disabled, not
+ * disabled, so the group keeps its Tab stop, and Hubble gives each dimmed radio the group's tip as
+ * its description and shows the tip on keyboard focus. A press on a dimmed radio does nothing.
  */
 export function TabsChoice<T extends string>({
   label,
@@ -90,8 +122,9 @@ export function TabsChoice<T extends string>({
           aria-checked={option.id === value}
           tabIndex={option.id === value ? undefined : -1}
           data-hubble-key={`show-as-${option.id}`}
-          disabled={disabled}
+          aria-disabled={disabled ? "true" : undefined}
           onClick={() => {
+            if (disabled) return;
             if (option.id !== value) onChange(option.id);
           }}
         >
