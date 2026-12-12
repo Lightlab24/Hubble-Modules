@@ -83,8 +83,8 @@ it.each([
       type: "custom",
       windows: true,
       parts: [
-        { view: "patch", title: "Patch" },
-        { view: "routes", title: "Spreadsheet" },
+        { view: "patch", title: "Matrix" },
+        { view: "routes", title: "Destinations" },
         ...(type === "ross-ultrix-ogp"
           ? [
               { view: "salvos", title: "Salvos" },

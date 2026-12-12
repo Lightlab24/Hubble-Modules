@@ -54,6 +54,11 @@ import {
 } from "./requests.js";
 import type { RouterConnectionDefinition } from "./types.js";
 import { SalvoStore } from "./salvo-store.js";
+import {
+  DestinationsLayoutInputSchema,
+  readDestinationsLayout,
+  type DestinationsLayout,
+} from "./destinations-layout.js";
 import { recallSalvo } from "./salvo-recall.js";
 import { findSalvo, SalvoEditError, SalvoEditsSchema } from "./salvos.js";
 import {
@@ -831,6 +836,7 @@ export function routerModule(
                       : view.tab,
                   salvos: salvoStore !== null,
                   names: routerNames() !== null,
+                  destinations: view.destinations,
                 });
               }
               case "names":
@@ -896,13 +902,20 @@ export function routerModule(
               }
               case "set-view":
               case "set-tab":
-              case "set-automatic-take": {
+              case "set-automatic-take":
+              case "set-destinations-layout": {
                 const change: Record<string, ModuleJsonValue> =
                   input.commandId === "set-view"
                     ? { view: RouterPageViewSchema.parse(input.value) }
                     : input.commandId === "set-tab"
                       ? { tab: RouterPageTabSchema.parse(input.value) }
-                      : { automaticTake: z.boolean().parse(input.value) };
+                      : input.commandId === "set-destinations-layout"
+                        ? {
+                            destinations: json(
+                              DestinationsLayoutInputSchema.parse(input.value),
+                            ),
+                          }
+                        : { automaticTake: z.boolean().parse(input.value) };
                 await saveViewPreference(change);
                 return null;
               }
@@ -947,10 +960,13 @@ export function routerModule(
   };
 }
 
-/** How routes show: "routes" is the Spreadsheet, kept under its older name in saved data. */
+/**
+ * How Routes and Salvos show. Saved data keeps the older names: "routes" (once the Spreadsheet)
+ * is Destinations and "patch" is Matrix.
+ */
 const RouterPageViewSchema = z.enum(["patch", "routes"]);
-/** What the page shows: live routes, saved salvos or the router's names (Ross). */
-const RouterPageTabSchema = z.enum(["routes", "salvos", "names"]);
+/** What the page shows: live routes, saved salvos, the router's names (Ross), or its settings. */
+const RouterPageTabSchema = z.enum(["routes", "salvos", "names", "settings"]);
 
 /**
  * Router page preferences; Automatic Take here is the page's own, not the Button Matrix's.
@@ -963,9 +979,11 @@ const RouterPageTabSchema = z.enum(["routes", "salvos", "names"]);
 export function routerViewPreferences(value: unknown): {
   readonly automaticTake: boolean;
   readonly view: "patch" | "routes";
-  readonly tab: "routes" | "salvos" | "names";
+  readonly tab: "routes" | "salvos" | "names" | "settings";
   /** Key text from a SRC / DST cell shows the number with the name. */
   readonly keyTextNumbers: boolean;
+  /** The Destinations view's Sources lane: folded or open, and the levels kept when folded. */
+  readonly destinations: DestinationsLayout;
 } {
   const view = z
     .object({
@@ -973,12 +991,14 @@ export function routerViewPreferences(value: unknown): {
       view: RouterPageViewSchema.catch("patch"),
       tab: RouterPageTabSchema.catch("routes"),
       keyTextNumbers: z.boolean().catch(false),
+      destinations: z.unknown().optional(),
     })
     .catch({
       automaticTake: false,
       view: "patch" as const,
       tab: "routes" as const,
       keyTextNumbers: false,
+      destinations: undefined,
     })
     .parse(value ?? {});
   return {
@@ -986,6 +1006,7 @@ export function routerViewPreferences(value: unknown): {
     view: view.view,
     tab: view.tab,
     keyTextNumbers: view.keyTextNumbers,
+    destinations: readDestinationsLayout(view.destinations),
   };
 }
 

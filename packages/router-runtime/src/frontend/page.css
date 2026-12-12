@@ -36,10 +36,6 @@ p {
   height: 100%;
   align-content: center;
 }
-/* The Button Matrix groups inside Hubble's side panel. */
-.router-groups {
-  padding: var(--hubble-space-5);
-}
 html[data-view="settings"],
 html[data-view="settings"] body {
   background: transparent;

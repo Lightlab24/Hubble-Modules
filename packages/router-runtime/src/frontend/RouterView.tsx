@@ -1,4 +1,4 @@
-import { Trash2 } from "lucide-react";
+import { Ellipsis, Trash2 } from "lucide-react";
 import {
   createContext,
   useCallback,
@@ -40,20 +40,36 @@ import {
   type VirtualRouterSelectionGesture,
 } from "./VirtualRouterList.js";
 import { SettingSwitch } from "./SettingSwitch.js";
-import { KitSegmented, useKitMenu, useQuestion } from "./kit-controls.js";
+import type { MenuItem } from "@hubble/module-sdk/page-kit";
+import { useKitMenu, useQuestion } from "./kit-controls.js";
+import {
+  KitMenuButton,
+  TABS_FOLD_QUERY,
+  TABS_ROW_MARKS,
+  TabsChoice,
+  ViewChoice,
+} from "./router-kit-adapter.js";
+import {
+  DEFAULT_DESTINATIONS_LAYOUT,
+  withKeptLevel,
+  type DestinationsLayout,
+} from "../destinations-layout.js";
 import { RouteSendQueue } from "./route-send-queue.js";
 import { focusPinnedStrip, pinnedStrip } from "./pinned-strip.js";
 import { RoutesSheet } from "./RoutesSheet.js";
 import {
+  columnLevel,
   draftRouteOverlays,
   draftsNeedingAttention,
   routeCellKey,
-  routePickFromEdit,
+  routePicksFromEdit,
   routeSendOutcome,
   routesSheetColumns,
   routesSheetRowsMatching,
   sourceChoices,
+  sourcesFold,
   stagedChangesFromEdit,
+  type RouteCellOverlay,
   type RouteEditBatch,
   type RoutePick,
 } from "./routes-sheet-model.js";
@@ -78,10 +94,13 @@ const ROUTER_FILTER_REFRESH_DELAY_MS = 50;
 export const ROUTER_SEARCH_DELAY_MS = 50;
 export const ROUTER_LIST_OVERSCAN = 6;
 
-/** How routes show. "routes" is the Spreadsheet; saved preferences keep that name. */
+/**
+ * How Routes and Salvos show: "routes" is Destinations (once the Spreadsheet) and "patch" is
+ * Matrix. Saved preferences and sidebar windows keep these older names.
+ */
 export type RouterPageView = "patch" | "routes";
-/** What the page shows: live routes, or saved salvos or the router's names (Ross only). */
-export type RouterPageTab = "routes" | "salvos" | "names";
+/** What the page shows: live routes, saved salvos, the router's names, or its settings. */
+export type RouterPageTab = "routes" | "salvos" | "names" | "settings";
 
 /** What this router's Patch view calls a level with no reported source. */
 export const NoRouteLabelContext = createContext("Unknown");
@@ -91,8 +110,8 @@ const ROUTER_PAGE_VIEWS: readonly {
   readonly id: RouterPageView;
   readonly label: string;
 }[] = [
-  { id: "patch", label: "Patch" },
-  { id: "routes", label: "Spreadsheet" },
+  { id: "routes", label: "Destinations" },
+  { id: "patch", label: "Matrix" },
 ];
 
 const ROUTER_PAGE_TABS: readonly {
@@ -102,7 +121,16 @@ const ROUTER_PAGE_TABS: readonly {
   { id: "routes", label: "Routes" },
   { id: "salvos", label: "Salvos" },
   { id: "names", label: "Names" },
+  { id: "settings", label: "Settings" },
 ];
+
+/**
+ * A window this narrow keeps the header to one line and both pill groups to one row: the
+ * version, the note, the revision number and the word More drop, and Settings moves into More.
+ */
+const NARROW_PAGE_WIDTH = 480;
+/** Under this width the last line says "3 staged" for "3 routes staged". */
+const NARROW_STRIP_WIDTH = 760;
 
 type OperatingRouterConnectionView =
   | Extract<
@@ -145,8 +173,14 @@ export interface RouterViewProps {
   readonly onTabChange?: (tab: RouterPageTab) => void;
   /** A window that shows one tab only, such as Salvos from the sidebar. */
   readonly fixedTab?: RouterPageTab | null;
-  /** Buttons about the whole page, placed last in the header. */
+  /** Buttons about the whole page, placed in the header before More. */
   readonly headerActions?: React.ReactNode;
+  /** What the Settings tab holds. Without it the page has no Settings tab. */
+  readonly settings?: React.ReactNode;
+  /** The Destinations view's Sources lane as last left: folded, and the levels kept. */
+  readonly destinationsLayout?: DestinationsLayout;
+  /** The operator folded or opened the Sources lane, or ticked a level to keep. */
+  readonly onDestinationsLayoutChange?: (layout: DestinationsLayout) => void;
 }
 
 interface RouterListModel<T> {
@@ -196,15 +230,20 @@ export function RouterView({
   onTabChange,
   fixedTab = null,
   headerActions = null,
+  settings = null,
+  destinationsLayout = DEFAULT_DESTINATIONS_LAYOUT,
+  onDestinationsLayoutChange,
 }: RouterViewProps): React.JSX.Element {
   const [pageView, setPageView] = useState<RouterPageView>(initialPageView);
-  const headerElement = useRef<HTMLElement>(null);
-  const compact = useCompactHeader(headerElement);
+  const narrow = useNarrowWindow(NARROW_PAGE_WIDTH);
+  // The kit folds Settings out of the tab row at the same width; More lists it then.
+  const tabsFolded = useMediaQuery(TABS_FOLD_QUERY);
   const [chosenTab, setChosenTab] = useState<RouterPageTab>(initialTab);
   const wantedTab = fixedTab ?? chosenTab;
   const tab: RouterPageTab =
     (wantedTab === "salvos" && salvos === null) ||
-    (wantedTab === "names" && names === null)
+    (wantedTab === "names" && names === null) ||
+    (wantedTab === "settings" && settings === null)
       ? "routes"
       : wantedTab;
   const pageTabs = useMemo(
@@ -213,9 +252,18 @@ export function RouterView({
         ({ id }) =>
           id === "routes" ||
           (id === "salvos" && salvos !== null) ||
-          (id === "names" && names !== null),
+          (id === "names" && names !== null) ||
+          (id === "settings" && settings !== null),
       ),
-    [names, salvos],
+    [names, salvos, settings],
+  );
+  const chooseTab = useCallback(
+    (id: RouterPageTab): void => {
+      if (id === tab) return;
+      setChosenTab(id);
+      onTabChange?.(id);
+    },
+    [onTabChange, tab],
   );
   const routerConnections = useMemo(
     () => connections.filter(isEnabledOperatingRouterConnection),
@@ -269,54 +317,63 @@ export function RouterView({
       ? "Select a destination first"
       : "Not available until the router is connected";
 
-  // Names is one sheet for each list: there is no Patch form of it.
-  const viewSwitch =
-    showViewTabs && tab !== "names" ? (
-      <KitSegmented
-        label="Show routes as"
-        options={ROUTER_PAGE_VIEWS}
-        value={pageView}
-        onChange={(id) => {
-          setPageView(id);
-          onPageViewChange?.(id);
-        }}
-      />
-    ) : null;
+  // Destinations | Matrix: the page's view, which Routes and Salvos both follow. Names and
+  // Settings have one form each, so there it stays in place, dimmed.
+  const viewChoiceProps = {
+    label: "Show as",
+    options: ROUTER_PAGE_VIEWS,
+    value: pageView,
+    disabledReason:
+      tab === "names"
+        ? "Names has one view"
+        : tab === "settings"
+          ? "Settings has one view"
+          : undefined,
+    onChange: (id: RouterPageView) => {
+      setPageView(id);
+      onPageViewChange?.(id);
+    },
+  };
 
-  // The actions: at the header's end, or in the toolbar under it in a narrow window. Each sheet
-  // has Hubble's zoom control in its own toolbar; Cmd +, Cmd − and Cmd 0 are Hubble's and zoom
-  // every window together.
-  const headerTools = (
-    <>
-      <button
-        type="button"
-        data-hubble-button="other"
-        data-hubble-key="refresh-names"
-        data-busy-verb="Refreshing names"
-        // Busy keeps the button's look and its place in the tab order; a second press waits.
-        aria-busy={refreshingRouterNames ? "true" : undefined}
-        disabled={routerConnections.length === 0}
-        onClick={() => {
-          if (!refreshingRouterNames) onRefreshRouterNames?.();
-        }}
-      >
-        Refresh router names
-      </button>
-      <button
-        type="button"
-        data-hubble-button="other"
-        data-hubble-key="refresh-destinations"
-        data-hubble-tip={refreshUnavailable}
-        disabled={!refreshEnabled}
-        onClick={() => {
-          router.refreshSelectedDestinations();
-        }}
-      >
-        Refresh selected destinations
-      </button>
-      {headerActions}
-    </>
-  );
+  // Things about the whole page that are not a view: the two refreshes, and Settings in a
+  // narrow window.
+  const moreItems = (): readonly MenuItem[] => [
+    {
+      id: "refresh-names",
+      label: refreshingRouterNames ? "Refreshing router names" : "Refresh router names",
+      ...(routerConnections.length === 0
+        ? { disabledReason: "No router connection" }
+        : refreshingRouterNames
+          ? { disabledReason: "Already refreshing" }
+          : {}),
+      onSelect: () => {
+        if (!refreshingRouterNames) onRefreshRouterNames?.();
+      },
+    },
+    {
+      id: "refresh-destinations",
+      label: "Refresh selected destinations",
+      ...(refreshUnavailable === undefined
+        ? {}
+        : { disabledReason: refreshUnavailable }),
+      onSelect: () => {
+        router.refreshSelectedDestinations();
+      },
+    },
+    ...(tabsFolded && settings !== null && fixedTab === null
+      ? [
+          {
+            id: "settings",
+            label: "Settings",
+            group: "page",
+            ...(tab === "settings" ? { note: "Open" } : {}),
+            onSelect: () => {
+              chooseTab("settings");
+            },
+          },
+        ]
+      : []),
+  ];
 
   return (
     <section
@@ -325,27 +382,29 @@ export function RouterView({
       aria-label="Router"
       aria-labelledby="hubble-router-tab"
     >
-      <header ref={headerElement} data-hubble-page-header>
+      <header data-hubble-page-header>
         <div data-hubble-page-header-words>
           <h1 data-hubble-page-header-title>Router</h1>
-          {moduleVersion ? (
+          {moduleVersion && !narrow ? (
             <span data-hubble-page-header-version>v{moduleVersion}</span>
           ) : null}
-          <span
-            data-hubble-page-header-note
-            aria-label={scope?.label}
-            data-hubble-tip={scope?.tip}
-          >
-            {[
-              brand,
-              routerConnections.length === 1
-                ? routerConnections[0]!.name
-                : null,
-              scope?.text,
-            ]
-              .filter((part) => part != null && part !== "")
-              .join(" · ")}
-          </span>
+          {narrow ? null : (
+            <span
+              data-hubble-page-header-note
+              aria-label={scope?.label}
+              data-hubble-tip={scope?.tip}
+            >
+              {[
+                brand,
+                routerConnections.length === 1
+                  ? routerConnections[0]!.name
+                  : null,
+                scope?.text,
+              ]
+                .filter((part) => part != null && part !== "")
+                .join(" · ")}
+            </span>
+          )}
         </div>
 
         {routerConnections.length > 1 ? (
@@ -377,7 +436,6 @@ export function RouterView({
 
         <span data-hubble-spacer />
 
-        {compact ? null : viewSwitch}
         <span data-hubble-page-header-status>
           {selectedConnection?.simulated === true ? (
             <span
@@ -388,44 +446,64 @@ export function RouterView({
               Simulated
             </span>
           ) : null}
-          <RouterPhaseStatus state={state} status={router.status} />
+          <RouterPhaseStatus
+            state={state}
+            status={router.status}
+            short={narrow}
+          />
         </span>
 
-        {compact ? null : (
-          <span data-hubble-page-header-actions>{headerTools}</span>
-        )}
+        <span data-hubble-page-header-actions>
+          {headerActions}
+          <KitMenuButton
+            label="More"
+            keyName="more"
+            align="end"
+            iconOnly={narrow}
+            items={moreItems}
+          >
+            {narrow ? null : "More"}
+            <Ellipsis aria-hidden="true" size={14} />
+          </KitMenuButton>
+        </span>
       </header>
 
-      {compact ? (
-        // A window too narrow for one header line: the view switch and the actions take a
-        // toolbar under it, which wraps, so every control keeps its whole size.
-        <div className="router-header-toolbar" data-hubble-strip="toolbar">
-          {viewSwitch}
-          <span data-hubble-spacer />
-          {headerTools}
+      {fixedTab === null && (pageTabs.length > 1 || showViewTabs) ? (
+        <div
+          {...{ [TABS_ROW_MARKS.row]: "" }}
+          className="router-tab-row"
+        >
+          <nav data-hubble-tabs role="tablist" aria-label="Router views">
+            {pageTabs.map(({ id, label }) => (
+              <button
+                key={id}
+                role="tab"
+                type="button"
+                data-hubble-key={`router-tab-${id}`}
+                {...(id === "settings" ? { [TABS_ROW_MARKS.fold]: "" } : {})}
+                aria-selected={tab === id}
+                aria-controls="router-tab-panel"
+                tabIndex={tab === id ? undefined : -1}
+                onClick={() => {
+                  chooseTab(id);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+          {showViewTabs ? <TabsChoice {...viewChoiceProps} /> : null}
         </div>
-      ) : null}
-
-      {showViewTabs && pageTabs.length > 1 && fixedTab === null ? (
-        <nav data-hubble-tabs role="tablist" aria-label="Router views">
-          {pageTabs.map(({ id, label }) => (
-            <button
-              key={id}
-              role="tab"
-              type="button"
-              data-hubble-key={`router-tab-${id}`}
-              aria-selected={tab === id}
-              aria-controls="router-tab-panel"
-              onClick={() => {
-                if (id === tab) return;
-                setChosenTab(id);
-                onTabChange?.(id);
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
+      ) : showViewTabs && fixedTab === "salvos" ? (
+        // A Salvos window from the sidebar has no tabs, but follows the view as the page does.
+        <div
+          className="router-view-toolbar"
+          data-hubble-strip="toolbar"
+          role="toolbar"
+          aria-label="Salvos view"
+        >
+          <ViewChoice {...viewChoiceProps} />
+        </div>
       ) : null}
 
       <NoRouteLabelContext.Provider
@@ -441,17 +519,48 @@ export function RouterView({
             onRouteFailure={onRouteFailure}
             salvos={tab === "salvos" ? salvos : null}
             names={tab === "names" ? names : null}
+            settings={tab === "settings" ? settings : null}
             view={pageView}
             connectionCount={routerConnections.length}
             selectedConnection={selectedConnection}
             router={router}
             state={state}
             onAutomaticTakeChange={onAutomaticTakeChange}
+            destinationsLayout={destinationsLayout}
+            onDestinationsLayoutChange={onDestinationsLayoutChange}
           />
         </div>
       </NoRouteLabelContext.Provider>
     </section>
   );
+}
+
+/** Whether the page's window is at most `width` wide. */
+function useNarrowWindow(width: number): boolean {
+  return useMediaQuery(`(max-width: ${String(width)}px)`);
+}
+
+/** Whether a media query matches the page's window now. */
+function useMediaQuery(query: string): boolean {
+  const [narrow, setNarrow] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia(query).matches,
+  );
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia(query);
+    const changed = (): void => {
+      setNarrow(media.matches);
+    };
+    changed();
+    media.addEventListener("change", changed);
+    return () => {
+      media.removeEventListener("change", changed);
+    };
+  }, [query]);
+  return narrow;
 }
 
 function RouterBody({
@@ -461,22 +570,35 @@ function RouterBody({
   onRouteFailure,
   salvos,
   names,
+  settings,
   selectedConnection,
   router,
   state,
   view,
+  destinationsLayout,
+  onDestinationsLayoutChange,
 }: {
   readonly automaticTake: boolean;
   readonly onRouteFailure: ((message: string) => void) | undefined;
   readonly salvos: SalvoModel | null;
   readonly names: NamesModel | null;
+  readonly settings: React.ReactNode;
   readonly view: RouterPageView;
   readonly onAutomaticTakeChange: ((enabled: boolean) => void) | undefined;
   readonly connectionCount: number;
   readonly selectedConnection: OperatingRouterConnectionView | undefined;
   readonly router: RouterConnection;
   readonly state: RouterState | null;
+  readonly destinationsLayout: DestinationsLayout;
+  readonly onDestinationsLayoutChange:
+    | ((layout: DestinationsLayout) => void)
+    | undefined;
 }): React.JSX.Element {
+  // Settings are the page's and the workspace's, not the route stream's: they open whatever the
+  // router is doing.
+  if (settings !== null && settings !== undefined)
+    return <div className="router-settings-tab">{settings}</div>;
+
   if (connectionCount === 0) {
     return (
       <RouterEmptyState title="No Router connection available">
@@ -565,6 +687,8 @@ function RouterBody({
   return (
     <RouterWorkspace
       key={state.connectionId}
+      destinationsLayout={destinationsLayout}
+      onDestinationsLayoutChange={onDestinationsLayoutChange}
       automaticTake={automaticTake}
       onAutomaticTakeChange={onAutomaticTakeChange}
       onRouteFailure={onRouteFailure}
@@ -692,9 +816,18 @@ function RouterEmptyState({
   );
 }
 
+/** A route Automatic Take sent from the Destinations sheet that did not happen. */
+interface FailedPick {
+  readonly id: string;
+  readonly pick: RoutePick;
+  readonly reason: string;
+}
+
 function RouterWorkspace({
   automaticTake,
   destinationLocks,
+  destinationsLayout,
+  onDestinationsLayoutChange,
   onAutomaticTakeChange,
   onRouteFailure,
   router,
@@ -702,6 +835,10 @@ function RouterWorkspace({
   state,
   view,
 }: {
+  readonly destinationsLayout: DestinationsLayout;
+  readonly onDestinationsLayoutChange:
+    | ((layout: DestinationsLayout) => void)
+    | undefined;
   readonly automaticTake: boolean;
   readonly onRouteFailure: ((message: string) => void) | undefined;
   readonly view: RouterPageView;
@@ -1168,6 +1305,10 @@ function RouterWorkspace({
   const unassignedRoutable =
     useContext(NoRouteLabelContext) === UNASSIGNED_LABEL;
   const [routeQueueRevision, setRouteQueueRevision] = useState(0);
+  // Routes Automatic Take sent that did not happen: each shows in its cells and in a row over
+  // the last line with Try again and Remove, never in a toast.
+  const [failedPicks, setFailedPicks] = useState<readonly FailedPick[]>([]);
+  const failedPickCount = useRef(0);
   const routeQueueContext = useRef({ onRouteFailure, router, state });
   useLayoutEffect(() => {
     routeQueueContext.current = { onRouteFailure, router, state };
@@ -1187,8 +1328,19 @@ function RouterWorkspace({
         onChange: () => {
           setRouteQueueRevision((revision) => revision + 1);
         },
-        onFailure: (message) => {
-          routeQueueContext.current.onRouteFailure?.(message);
+        onFailure: (message, failed) => {
+          if (failed.length === 0) {
+            routeQueueContext.current.onRouteFailure?.(message);
+            return;
+          }
+          setFailedPicks((current) => [
+            ...withoutPicks(current, failed),
+            ...failed.map((pick) => ({
+              id: `failed-${String(++failedPickCount.current)}`,
+              pick,
+              reason: message,
+            })),
+          ]);
         },
       }),
   );
@@ -1213,13 +1365,25 @@ function RouterWorkspace({
     () => draftRouteOverlays(state.drafts),
     [state.drafts],
   );
+  const failedPickOverlays = useMemo(() => {
+    const overlays = new Map<string, RouteCellOverlay>();
+    for (const { pick, reason } of failedPicks)
+      for (const level of pick.levels)
+        overlays.set(routeCellKey(pick.destination, level), {
+          source: pick.source,
+          phase: "failed",
+          reason,
+        });
+    return overlays;
+  }, [failedPicks]);
   const sheetOverlay = useCallback(
     (destination: number, level: number) =>
       routeQueue.overlay(destination, level) ??
-      draftOverlays.get(routeCellKey(destination, level)),
+      draftOverlays.get(routeCellKey(destination, level)) ??
+      failedPickOverlays.get(routeCellKey(destination, level)),
     // The queue is mutable; its revision says when its answers change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [draftOverlays, routeQueue, routeQueueRevision],
+    [draftOverlays, failedPickOverlays, routeQueue, routeQueueRevision],
   );
   const sheetLabels = useMemo(
     () => sourceLabelMap(state),
@@ -1230,18 +1394,24 @@ function RouterWorkspace({
   const editRoutesFromSheet = useCallback(
     (batch: RouteEditBatch): void => {
       if (automaticTake && batch.source !== "clear") {
-        const pick = routePickFromEdit(batch, sheetColumns);
-        if (pick === null) {
+        // One pick routes the cell, and every other selected destination it was made for.
+        const picks = routePicksFromEdit(batch, sheetColumns);
+        if (picks === null) {
           onRouteFailure?.(
             "Paste and fill don't send routes. Type in a cell to pick a source.",
           );
           return;
         }
-        // A later Take must not put back what this cell held before this route.
-        router.changeStagedRoutes([
-          { destination: pick.destination, levels: pick.levels, source: null },
-        ]);
-        routeQueue.enqueue(pick);
+        // A later Take must not put back what these cells held before this route.
+        router.changeStagedRoutes(
+          picks.map((pick) => ({
+            destination: pick.destination,
+            levels: pick.levels,
+            source: null,
+          })),
+        );
+        setFailedPicks((current) => withoutPicks(current, picks));
+        for (const pick of picks) routeQueue.enqueue(pick);
         return;
       }
       const changes = stagedChangesFromEdit(batch, sheetColumns, (source) =>
@@ -1251,6 +1421,9 @@ function RouterWorkspace({
         changes === null ? "invalid" : router.changeStagedRoutes(changes);
       const refusal = SHEET_STAGING_REFUSALS[outcome];
       if (refusal !== undefined) onRouteFailure?.(refusal);
+      // A new pick on a cell whose automatic route failed replaces that failure.
+      else if (changes !== null)
+        setFailedPicks((current) => withoutPicks(current, changes));
     },
     [
       automaticTake,
@@ -1365,7 +1538,7 @@ function RouterWorkspace({
     >
       {sheetActive ? (
         <section
-          className="router-pane router-sheet-pane"
+          className="router-pane router-sheet-pane router-destinations-pane"
           aria-label="Routes by destination and level"
         >
           <div
@@ -1376,17 +1549,58 @@ function RouterWorkspace({
             <RouterSearchField
               id="routes-sheet"
               label="Search destinations"
-              placeholder="Search DST name or number"
+              placeholder="Search destinations"
               value={sheetSearchInput}
               onChange={setSheetSearchInput}
             />
             <span data-hubble-spacer />
+            {sourcesFold(sheetColumns) ? (
+              // Which levels the folded Sources lane keeps beside All.
+              <KitMenuButton
+                label="Columns"
+                keyName="sheet-columns"
+                align="end"
+                groupLabels={{ fold: "Show when folded" }}
+                items={() =>
+                  sheetColumns.flatMap((column) => {
+                    const level = columnLevel(column);
+                    return level === null
+                      ? []
+                      : [
+                          {
+                            id: column.id,
+                            label: column.label,
+                            group: "fold",
+                            checked: destinationsLayout.keptLevels.includes(level),
+                            onSelect: () => {
+                              onDestinationsLayoutChange?.(
+                                withKeptLevel(
+                                  destinationsLayout,
+                                  level,
+                                  !destinationsLayout.keptLevels.includes(level),
+                                ),
+                              );
+                            },
+                          },
+                        ];
+                  })
+                }
+              >
+                Columns
+              </KitMenuButton>
+            ) : null}
             <span ref={sheetZoomSlot} />
           </div>
           <div className="router-list-frame" data-hubble-region>
             <RoutesSheet
               state={state}
               columns={sheetColumns}
+              layout={destinationsLayout}
+              onLayoutChange={(layout) => {
+                onDestinationsLayoutChange?.(layout);
+              }}
+              destinationCount={destinationModel.totalCount}
+              automaticTake={automaticTake}
               rows={sheetMatches}
               search={sheetSearch}
               labels={sheetLabels}
@@ -1399,6 +1613,8 @@ function RouterWorkspace({
                   ({ mappingId, status, levels }) =>
                     `${mappingId}:${status}:${levels.join("+")}`,
                 )
+                .join(",")}|${failedPicks
+                .map(({ id, pick }) => `${id}:${pick.levels.join("+")}`)
                 .join(",")}`}
               onEdit={editRoutesFromSheet}
               onError={(message) => {
@@ -1648,7 +1864,61 @@ function RouterWorkspace({
         </>
       )}
 
-      {sheetActive && listedDrafts.length === 0 ? null : (
+      {sheetActive ? (
+        // No staged list: staged routes are in their cells. A route that failed (or needs a
+        // look) is the one exception, a row over the last line with Try again and Remove.
+        listedDrafts.length === 0 && failedPicks.length === 0 ? null : (
+          <section className="router-failed-rows" aria-label="Routes that need a look">
+            <StagedRouteList
+              drafts={listedDrafts}
+              mutationsAvailable={truthReady}
+              onCancelRouteReplacement={() => undefined}
+              onConfirmRouteReplacement={() => undefined}
+              onRebaseMapping={(mappingId) => {
+                if (truthReady) router.rebaseMapping(mappingId);
+              }}
+              onRemoveMapping={(mappingId) => {
+                router.removeStagedMapping(mappingId);
+              }}
+              onRequestRouteReplacement={() => undefined}
+              pendingRouteReplacement={null}
+              selectedLevels={stagingLevels}
+              showsLevels={showsLevels}
+              sourceLabels={sourceLabels}
+              state={state}
+              extraRows={failedPicks.map((failed) => (
+                <FailedPickRow
+                  key={failed.id}
+                  failed={failed}
+                  showsLevels={showsLevels}
+                  sourceLabels={sourceLabels}
+                  state={state}
+                  available={sheetEditable}
+                  onTryAgain={() => {
+                    setFailedPicks((current) =>
+                      current.filter(({ id }) => id !== failed.id),
+                    );
+                    if (automaticTake) routeQueue.enqueue(failed.pick);
+                    else
+                      router.changeStagedRoutes([
+                        {
+                          destination: failed.pick.destination,
+                          levels: failed.pick.levels,
+                          source: failed.pick.source,
+                        },
+                      ]);
+                  }}
+                  onRemove={() => {
+                    setFailedPicks((current) =>
+                      current.filter(({ id }) => id !== failed.id),
+                    );
+                  }}
+                />
+              ))}
+            />
+          </section>
+        )
+      ) : (
         <RouteComposer
           drafts={listedDrafts}
           mutationsAvailable={truthReady}
@@ -1674,6 +1944,8 @@ function RouterWorkspace({
       )}
 
       <RouterActionBar
+        sheet={sheetActive}
+        failedPicks={failedPicks.length}
         automaticTake={automaticTake}
         onAutomaticTakeChange={onAutomaticTakeChange}
         batchSource={sheetActive ? null : batchSource}
@@ -1702,6 +1974,32 @@ function RouterWorkspace({
       />
     </div>
   );
+}
+
+/** Failed picks less the levels a newer pick or route covers. */
+function withoutPicks(
+  current: readonly FailedPick[],
+  covered: readonly { readonly destination: number; readonly levels: readonly number[] }[],
+): readonly FailedPick[] {
+  if (covered.length === 0 || current.length === 0) return current;
+  const next = current.flatMap((failed) => {
+    const levels = failed.pick.levels.filter(
+      (level) =>
+        !covered.some(
+          (route) =>
+            route.destination === failed.pick.destination &&
+            route.levels.includes(level),
+        ),
+    );
+    if (levels.length === failed.pick.levels.length) return [failed];
+    return levels.length === 0
+      ? []
+      : [{ ...failed, pick: { ...failed.pick, levels } }];
+  });
+  return next.length === current.length &&
+    next.every((failed, index) => failed === current[index])
+    ? current
+    : next;
 }
 
 /** A pane's name in its strip: the kind's swatch, the name, and how many there are. */
@@ -2309,6 +2607,7 @@ function StagedRouteList({
   showsLevels,
   sourceLabels,
   state,
+  extraRows = [],
 }: {
   readonly drafts: readonly RouterDraftMapping[];
   readonly mutationsAvailable: boolean;
@@ -2322,6 +2621,8 @@ function StagedRouteList({
   readonly showsLevels: boolean;
   readonly sourceLabels: ReadonlyMap<number, string | null>;
   readonly state: RouterState;
+  /** Rows of the same look after the routes', such as routes Automatic Take could not send. */
+  readonly extraRows?: readonly React.ReactNode[];
 }): React.JSX.Element | null {
   const noRouteLabel = useContext(NoRouteLabelContext);
   const sectionRef = useRef<HTMLUListElement | null>(null);
@@ -2379,7 +2680,7 @@ function StagedRouteList({
     },
   );
 
-  if (drafts.length === 0) return null;
+  if (drafts.length === 0 && extraRows.length === 0) return null;
   return (
     <ul
       className="router-staged-list"
@@ -2544,7 +2845,83 @@ function StagedRouteList({
           </li>
         );
       })}
+      {extraRows}
     </ul>
+  );
+}
+
+/** A route Automatic Take sent from the sheet that did not happen: why, Try again, Remove. */
+function FailedPickRow({
+  available,
+  failed,
+  onRemove,
+  onTryAgain,
+  showsLevels,
+  sourceLabels,
+  state,
+}: {
+  readonly available: boolean;
+  readonly failed: FailedPick;
+  readonly onRemove: () => void;
+  readonly onTryAgain: () => void;
+  readonly showsLevels: boolean;
+  readonly sourceLabels: ReadonlyMap<number, string | null>;
+  readonly state: RouterState;
+}): React.JSX.Element {
+  const { pick, reason } = failed;
+  const sourceName = sourceDisplayName(sourceLabels, pick.source);
+  const destinationName = destinationDisplayName(state, pick.destination);
+  return (
+    <li
+      className="router-staged-card"
+      data-hubble-list-row
+      data-hubble-key={failed.id}
+      data-state="failed"
+      aria-label={`${sourceName}, source ${String(pick.source)} to ${destinationName}, destination ${String(pick.destination)}${showsLevels ? `; ${formatLevelRanges(pick.levels)}` : ""}; failed; ${reason}`}
+      tabIndex={-1}
+    >
+      <span data-hubble-list-label aria-hidden="true">
+        {sourceName} → {destinationName}
+      </span>
+      <span data-hubble-list-note aria-hidden="true">
+        SRC {pick.source} → DST {pick.destination}
+        {showsLevels ? ` · ${formatLevelRanges(pick.levels)}` : ""}
+      </span>
+      <span data-hubble-list-trail>
+        <span data-hubble-list-note data-tone="failure">
+          {reason}
+        </span>
+        <span data-hubble-tag data-tone="failure">
+          Failed
+        </span>
+        <button
+          type="button"
+          data-hubble-button="quiet"
+          data-hubble-key={`${failed.id}-again`}
+          disabled={!available}
+          data-hubble-tip={
+            available
+              ? "Send this route again"
+              : "Not available until the router is connected"
+          }
+          aria-label={`Try ${destinationName} route again`}
+          onClick={onTryAgain}
+        >
+          Try again
+        </button>
+        <button
+          type="button"
+          data-hubble-button="danger"
+          data-icon-only="true"
+          data-hubble-key={`${failed.id}-remove`}
+          aria-label={`Remove failed ${destinationName} route`}
+          data-hubble-tip={`Remove failed ${destinationName} route`}
+          onClick={onRemove}
+        >
+          <Trash2 aria-hidden="true" size={12} />
+        </button>
+      </span>
+    </li>
   );
 }
 
@@ -2629,6 +3006,8 @@ export function RouterLevelSelector({
 }
 
 function RouterActionBar({
+  sheet = false,
+  failedPicks = 0,
   automaticTake,
   onAutomaticTakeChange,
   batchSource,
@@ -2647,6 +3026,10 @@ function RouterActionBar({
   state,
   truthReady,
 }: {
+  /** The Destinations sheet's last line: Clear staged, the count, Automatic Take, Take. */
+  readonly sheet?: boolean;
+  /** Routes Automatic Take sent from the sheet that did not happen, each in a row above. */
+  readonly failedPicks?: number;
   readonly automaticTake: boolean;
   readonly onAutomaticTakeChange: ((enabled: boolean) => void) | undefined;
   readonly batchSource: number | null;
@@ -2699,7 +3082,12 @@ function RouterActionBar({
     ({ status }) => status === "failed" || status === "conflict",
   );
   const unavailableReason = takeReady ? null : takeUnavailableReason(state);
-  const countLabel = stagedCountLabel(counts.mappings);
+  // A window under 760px says "3 staged"; one of 480px or less leaves the count to Take.
+  const shortCount = useNarrowWindow(NARROW_STRIP_WIDTH);
+  const noCount = useNarrowWindow(NARROW_PAGE_WIDTH);
+  const countLabel = shortCount
+    ? `${String(counts.mappings)} staged`
+    : stagedCountLabel(counts.mappings);
   const selectedSourceName =
     selectedSource === null
       ? null
@@ -2743,6 +3131,15 @@ function RouterActionBar({
 
   const nothingSelected =
     state.selection.source === null && state.selection.destination === null;
+  const summary =
+    failedPicks > 0 && state.drafts.length === 0
+      ? `${failedPicks === 1 ? "A route" : `${String(failedPicks)} routes`} failed. Try again or remove ${failedPicks === 1 ? "it" : "them"}`
+      : sheet &&
+          automaticTake &&
+          state.drafts.length === 0 &&
+          unavailableReason === NOTHING_STAGED
+        ? "Automatic Take is on · a pick routes at once"
+        : takeSummary(countLabel, unavailableReason, state.drafts.length);
   return (
     <footer
       className="router-action-bar"
@@ -2753,19 +3150,21 @@ function RouterActionBar({
       tabIndex={-1}
     >
       <div data-hubble-group>
-        <button
-          data-hubble-button="quiet"
-          data-hubble-key="clear-selection"
-          type="button"
-          data-hubble-tip={nothingSelected ? "Nothing is selected" : undefined}
-          disabled={nothingSelected}
-          onClick={() => {
-            focusAfterMutationRef.current = true;
-            router.clearSelection();
-          }}
-        >
-          Clear selection
-        </button>
+        {sheet ? null : (
+          <button
+            data-hubble-button="quiet"
+            data-hubble-key="clear-selection"
+            type="button"
+            data-hubble-tip={nothingSelected ? "Nothing is selected" : undefined}
+            disabled={nothingSelected}
+            onClick={() => {
+              focusAfterMutationRef.current = true;
+              router.clearSelection();
+            }}
+          >
+            Clear selection
+          </button>
+        )}
         <button
           type="button"
           data-hubble-button="quiet"
@@ -2825,22 +3224,26 @@ function RouterActionBar({
 
       <span data-hubble-spacer />
 
-      <span
-        data-hubble-strip-text
-        className="router-take-summary"
-        data-tone={
-          state.drafts.length === 0
-            ? undefined
-            : hasCriticalDraft
+      {sheet && noCount ? null : (
+        <span
+          data-hubble-strip-text
+          className="router-take-summary"
+          data-tone={
+            failedPicks > 0 && state.drafts.length === 0
               ? "failure"
-              : // A router that is reconnecting is said in grey here, as installed (owner decision 15).
-                unavailableReason === null || state.transport !== "connected"
+              : state.drafts.length === 0
                 ? undefined
-                : "attention"
-        }
-      >
-        {takeSummary(countLabel, unavailableReason, state.drafts.length)}
-      </span>
+                : hasCriticalDraft
+                  ? "failure"
+                  : // A router that is reconnecting is said in grey here, as installed (owner decision 15).
+                  unavailableReason === null || state.transport !== "connected"
+                  ? undefined
+                  : "attention"
+          }
+        >
+          {summary}
+        </span>
+      )}
       <div data-hubble-group>
         {onAutomaticTakeChange === undefined ? null : (
           <SettingSwitch
@@ -2893,81 +3296,21 @@ function RouterActionBar({
   );
 }
 
-/** The least room the header's words keep before its controls move to a toolbar under it. */
-const HEADER_WORDS_ROOM = 120;
-
-/** How wide the header's words are when nothing clips them: the title and version, or the note. */
-function headerWordsWidth(words: HTMLElement): number {
-  const title = words.querySelector<HTMLElement>(
-    "[data-hubble-page-header-title]",
-  );
-  const version = words.querySelector<HTMLElement>(
-    "[data-hubble-page-header-version]",
-  );
-  const note = words.querySelector<HTMLElement>(
-    "[data-hubble-page-header-note]",
-  );
-  const gap = Number.parseFloat(getComputedStyle(words).columnGap) || 0;
-  const first =
-    (title?.scrollWidth ?? 0) + (version ? gap + version.scrollWidth : 0);
-  return Math.max(first, note?.scrollWidth ?? 0);
-}
-
-/**
- * Whether the page header is too narrow for its controls. Hubble draws the header as one 48px
- * line, so when the controls and the words' least room don't fit on it, the view switch and the
- * actions move to a toolbar under it, as the header wrapped before the kit. The
- * width the one line needed is kept, so they come back only once the header is that wide again.
- */
-function useCompactHeader(
-  header: React.RefObject<HTMLElement | null>,
-): boolean {
-  const [compact, setCompact] = useState(false);
-  const needed = useRef(0);
-  useLayoutEffect(() => {
-    const element = header.current;
-    if (element === null || typeof ResizeObserver === "undefined") return;
-    const measure = (): void => {
-      const width = element.clientWidth;
-      if (compact) {
-        if (width >= needed.current) setCompact(false);
-        return;
-      }
-      const words = element.querySelector<HTMLElement>(
-        "[data-hubble-page-header-words]",
-      );
-      const short =
-        words === null
-          ? 0
-          : Math.max(
-              0,
-              Math.min(HEADER_WORDS_ROOM, headerWordsWidth(words)) -
-                words.clientWidth,
-            );
-      const over = Math.max(0, element.scrollWidth - width);
-      if (short + over > 1) {
-        needed.current = width + short + over;
-        setCompact(true);
-      }
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    for (const child of Array.from(element.children)) observer.observe(child);
-    measure();
-    return () => observer.disconnect();
-  }, [header, compact]);
-  return compact;
-}
-
 /** How the router stands, as Hubble's status: a dot Hubble draws, and the words. */
 function RouterPhaseStatus({
   state,
   status,
+  short = false,
 }: {
   readonly state: RouterState | null;
   readonly status: RouterConnection["status"];
+  /** A narrow window: the state's words without the revision number. */
+  readonly short?: boolean;
 }): React.JSX.Element {
   const presentation = routerPhasePresentation(state, status);
+  const label = short
+    ? presentation.label.replace(/ · rev \d+/u, "")
+    : presentation.label;
   return (
     <span
       className="router-phase-status"
@@ -2977,7 +3320,9 @@ function RouterPhaseStatus({
       data-state={presentation.state}
     >
       <span className="router-status-mark" aria-hidden="true" />
-      <span>{presentation.label}</span>
+      <span data-hubble-tip={short ? presentation.label : undefined}>
+        {label}
+      </span>
     </span>
   );
 }

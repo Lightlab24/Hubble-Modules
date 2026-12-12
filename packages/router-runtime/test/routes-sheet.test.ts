@@ -238,7 +238,8 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 function setup() {
   const truth = new Map<string, number>();
   const sends: { pick: RoutePick; hold: ReturnType<typeof held> }[] = [];
-  const failed = vi.fn<(message: string) => void>();
+  const failed =
+    vi.fn<(message: string, failed: readonly RoutePick[]) => void>();
   let now = 1000;
   const timers = new Map<number, { at: number; run: () => void }>();
   let nextTimer = 0;
@@ -325,7 +326,8 @@ describe("route send queue", () => {
     });
     await flush();
     expect(queue.overlay(1, 1)).toBeUndefined();
-    expect(failed).toHaveBeenCalledWith("Destination 1 wasn't routed");
+    // The page shows the failed route where it was picked, with Try again: it is handed over.
+    expect(failed).toHaveBeenCalledWith("Destination 1 wasn't routed", [first]);
     expect(queue.overlay(2, 1)).toEqual({ source: 8, phase: "sending" });
     expect(sends[1]?.pick).toEqual(second);
   });
@@ -337,6 +339,7 @@ describe("route send queue", () => {
     await flush();
     expect(queue.overlay(1, 1)).toBeUndefined();
     expect(failed).toHaveBeenCalledOnce();
+    expect(failed.mock.calls[0]?.[1]).toEqual([first]);
   });
 
   it("lets the newest pick for a target replace one that hasn't been sent", async () => {
@@ -375,6 +378,23 @@ describe("route send queue", () => {
     advance(2001);
     expect(queue.overlay(1, 1)).toBeUndefined();
     expect(failed.mock.calls[0]?.[0]).toContain("hasn't confirmed");
+    expect(failed.mock.calls[0]?.[1]).toEqual([first]);
+  });
+
+  it("hands over only the levels that failed", async () => {
+    const { queue, sends, failed } = setup();
+    const both: RoutePick = { destination: 3, source: 7, levels: [1, 2] };
+    queue.enqueue(both);
+    sends[0]!.hold.resolve({
+      succeededLevels: [1],
+      failedLevels: [2],
+      message: "Destination 3 wasn't routed on level 2",
+    });
+    await flush();
+    expect(failed).toHaveBeenCalledWith(
+      "Destination 3 wasn't routed on level 2",
+      [{ destination: 3, source: 7, levels: [2] }],
+    );
   });
 
   it("drops unsent routes instead of firing them after a reconnect", async () => {
@@ -382,7 +402,7 @@ describe("route send queue", () => {
     queue.enqueue(first);
     queue.enqueue(second);
     queue.cancel("Dropped");
-    expect(failed).toHaveBeenCalledWith("Dropped");
+    expect(failed).toHaveBeenCalledWith("Dropped", [first, second]);
     expect(queue.overlay(1, 1)).toBeUndefined();
     expect(queue.overlay(2, 1)).toBeUndefined();
     sends[0]!.hold.resolve(acknowledged(first));
