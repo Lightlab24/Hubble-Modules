@@ -25,7 +25,7 @@
     const shown = value.actions.filter(action => action.defaults.length > 0);
     const rows = shown.flatMap(action => {
       const anyNew = action.defaults.some(entry => entry.newKeys);
-      const radio = (id, on, label) => '<input type="radio" class="hc-feedback-new" data-hubble-own="A choice of one: the kit has no radio, so the page draws its ring" name="feedback-new:' + esc(action.actionType) + '" data-feedback-new="' + esc(action.actionType) + '" value="' + esc(id) + '"' + (on ? ' checked' : '') + ' aria-label="New ' + esc(action.label) + ' keys get ' + esc(label) + '">';
+      const radio = (id, on, label) => '<input data-hubble-radio type="radio" class="hc-feedback-new" name="feedback-new:' + esc(action.actionType) + '" data-feedback-new="' + esc(action.actionType) + '" value="' + esc(id) + '"' + (on ? ' checked' : '') + ' aria-label="New ' + esc(action.label) + ' keys get ' + esc(label) + '">';
       const span = action.defaults.length + 1;
       return [
         '<tr data-feedback-action="' + esc(action.actionType) + '"><th scope="row" rowspan="' + span + '" class="hc-feedback-action">' + esc(action.label) + '</th>' +

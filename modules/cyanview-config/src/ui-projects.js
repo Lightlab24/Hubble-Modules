@@ -335,10 +335,10 @@
     let suggestion = '';
     for (let number = projectList.projects.length + 1; !suggestion; number++) if (!projectList.projects.some(project => project.name.toLocaleLowerCase() === 'project ' + number)) suggestion = 'Project ' + number;
     const start = open && open.devices ? 'devices' : 'empty';
-    const choice = (value, title, text) => '<label class="hc-project-choice"><input type="radio" data-hubble-own="A choice of one: the kit has no radio, so the page draws its ring" name="hc-project-start" value="' + value + '"' + (value === start ? ' checked' : '') + '><span><b>' + title + '</b><span>' + text + '</span></span></label>';
+    const choice = (value, title, text) => '<label class="hc-project-choice" data-hubble-choice><input data-hubble-radio type="radio" name="hc-project-start" value="' + value + '"' + (value === start ? ' checked' : '') + '><span><span data-hubble-choice-title>' + title + '</span><span data-hubble-choice-text>' + text + '</span></span></label>';
     modalLayer.innerHTML = '<section class="hc-modal hc-project-modal" aria-label="New project"><div class="hc-modal-head"><div><h3>New project</h3><p>' + esc(name) + ' is saved as it is and stays in the list.</p></div><button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="close-modal" data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body"><div class="hc-project-form"><label class="hc-project-field">Name<input data-hubble-field data-hubble-key="new-project-name" data-role="new-project-name" maxlength="80" spellcheck="false" autocomplete="off" value="' + esc(suggestion) + '"></label>' +
-      '<div class="hc-project-field" role="radiogroup" aria-label="Start with">Start with<div class="hc-project-choices">' +
+      '<div class="hc-project-field"><span id="hc-project-start">Start with</span><div class="hc-project-choices" data-hubble-choices role="radiogroup" aria-labelledby="hc-project-start">' +
       choice('empty', 'Nothing', 'An empty Devices list, with ' + esc(name) + '’s Defaults.') +
       choice('devices', 'The same devices, no cameras', esc(name) + '’s ' + (open ? open.devices + (open.devices === 1 ? ' device' : ' devices') : 'devices') + ' with their names, numbers and addresses, and its Defaults.') +
       choice('copy', 'A copy of ' + esc(name), 'Its devices' + (open ? ', ' + open.cameras + (open.cameras === 1 ? ' camera' : ' cameras') : ', cameras') + ', REMI Matrix, Defaults and Master RCP.') +

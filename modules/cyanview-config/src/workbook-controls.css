@@ -288,7 +288,6 @@
 #cyanview-design .hc-feedback-looks:hover .hc-feedback-segments, #cyanview-design .hc-feedback-looks:focus-visible .hc-feedback-segments { outline: 2px solid var(--hubble-focus); outline-offset: 1px; }
 #cyanview-design [data-defaults-table="feedback"] td.hc-feedback-count { text-align: center; font-variant-numeric: tabular-nums; }
 #cyanview-design [data-defaults-table="feedback"] td.hc-feedback-radio { text-align: center; }
-#cyanview-design .hc-feedback-radio input[data-hubble-own] { width: 16px; height: 16px; margin: 0; accent-color: var(--hubble-text); }
 #cyanview-design .hc-feedback-empty { margin: 0; padding: 10px 0; font-size: 12px; }
 #cyanview-design .hc-feedback-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 #cyanview-design .hc-feedback-add [data-hubble-field] { width: 220px; }
@@ -363,21 +362,10 @@
 #cyanview-design tr.hc-project-open td { background: color-mix(in srgb, var(--hubble-healthy) 7%, transparent); }
 #cyanview-design .hc-project-form { display: grid; gap: 16px; padding: 4px 0; }
 #cyanview-design .hc-project-field { display: grid; gap: 6px; font-size: 11.5px; color: var(--hubble-text-secondary); }
-#cyanview-design .hc-project-choices { display: grid; gap: 2px; }
-#cyanview-design .hc-project-choice { display: grid; grid-template-columns: 18px 1fr; gap: 10px; align-items: start; padding: 8px 10px; border-radius: 7px; cursor: pointer; }
-#cyanview-design .hc-project-choice:has(input:checked) { background: var(--hubble-hover); }
-#cyanview-design .hc-project-choice input[data-hubble-own] { appearance: none; width: 14px; height: 14px; margin: 2px 0 0; border: 1.5px solid var(--hubble-text-disabled); border-radius: 50%; box-sizing: border-box; background: transparent; cursor: pointer; }
-#cyanview-design .hc-project-choice input[data-hubble-own]:checked { border-color: var(--hubble-text-strong); background: radial-gradient(circle, var(--hubble-text-strong) 0 3.5px, transparent 4px); }
-#cyanview-design .hc-project-choice input[data-hubble-own]:focus-visible { outline: 2px solid var(--hubble-focus); outline-offset: 2px; }
-#cyanview-design .hc-project-choice b { display: block; color: var(--hubble-text-strong); font-size: 13px; font-weight: 500; }
-#cyanview-design .hc-project-choice span span { color: var(--hubble-text-secondary); font-size: 11.5px; }
 #cyanview-design .hc-project-note { margin: 0; color: var(--hubble-text-secondary); font-size: 11.5px; }
 /* Clear on a controller: what to clear, then what happens to each kind of camera on it (Dec 3, 2026). */
 #cyanview-design .hc-modal.hc-device-clear { width: min(620px, 100%); }
 #cyanview-design .hc-device-clear-what { display: grid; gap: 6px; margin-bottom: 14px; color: var(--hubble-text-secondary); font-size: 11.5px; }
-#cyanview-design .hc-device-clear .hc-project-choice > span > span { display: block; margin-top: 3px; color: var(--hubble-text-secondary); font-size: 12px; line-height: 1.55; }
-#cyanview-design .hc-device-clear .hc-project-choice:has(input:disabled) { cursor: default; opacity: .55; }
-#cyanview-design .hc-device-clear .hc-project-choice input[data-hubble-own]:disabled { cursor: default; }
 #cyanview-design .hc-device-clear-list { display: grid; margin-top: 4px; overflow: hidden; border: 1px solid var(--hubble-line-strong); border-radius: 8px; }
 /* Hubble's dialog is 380px wide, so each kind of camera is two lines, what it is over what happens to it: the words
    change with the choice and nothing in the dialog moves. */

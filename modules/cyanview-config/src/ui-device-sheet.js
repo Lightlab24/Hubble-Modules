@@ -498,7 +498,7 @@
     const { rows, outside, copies, own, unsent } = deviceClearGroups(id), name = esc(d.name), master = masterController()?.id === id;
     const shared = own.filter(camera => Object.keys(actualRoute(camera).links).length);
     const pick = outside.length ? 'outside' : 'all';
-    const choice = (value, title, text, off) => '<label class="hc-project-choice"><input type="radio" data-hubble-own="A choice of one: the kit has no radio, so the page draws its ring" name="hc-device-clear" value="' + value + '"' + (value === pick ? ' checked' : '') + (off ? ' disabled' : '') + '><span><b>' + title + '</b><span>' + text + '</span></span></label>';
+    const choice = (value, title, text, off) => '<label class="hc-project-choice" data-hubble-choice><input data-hubble-radio type="radio" name="hc-device-clear" value="' + value + '"' + (value === pick ? ' checked' : '') + (off ? ' disabled' : '') + '><span><span data-hubble-choice-title>' + title + '</span><span data-hubble-choice-text>' + text + '</span></span></label>';
     // Every row is there whichever is chosen, and only the words on its right change, so choosing moves nothing.
     const row = (what, where, fate) => '<div><span><b>' + what + '</b> · ' + where + '</span><span data-clear-fate="' + fate + '"></span></div>';
     const one = copies.length === 1 ? sourceRowOf(copies[0]) : null, from = [...new Set(copies.map(copy => sourceRowOf(copy)?.device).filter(Boolean))];
@@ -510,7 +510,7 @@
     if (shared.length) notes.push('With All cameras, ' + esc(cameraNumbersLabel(shared)) + ' also ' + (shared.length === 1 ? 'comes' : 'come') + ' off the other RCPs ' + (shared.length === 1 ? 'it is' : 'they are') + ' on.');
     if (d.online === false) notes.push('<span class="hc-error-text">' + name + ' reads Offline, so this will probably fail and change nothing.</span>');
     modalLayer.innerHTML = '<section class="hc-modal hc-device-clear" aria-label="Clear cameras on ' + name + '" data-copy-source="' + (one ? esc(controllerName(one.device)) : '') + '" data-copy-number="' + (one ? esc(one.number) : '') + '"><div class="hc-modal-head"><div><h3>Clear cameras on ' + name + '?</h3><p>' + esc(d.serial + ' · ' + (d.address || d.base)) + (master ? ' · Master RCP' : '') + '</p></div><button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="close-modal" data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
-      '<div class="hc-modal-body"><div class="hc-device-clear-what" role="radiogroup" aria-label="What to clear">What to clear<div class="hc-project-choices">' +
+      '<div class="hc-modal-body"><div class="hc-device-clear-what"><span id="hc-device-clear-what">What to clear</span><div class="hc-project-choices" data-hubble-choices role="radiogroup" aria-labelledby="hc-device-clear-what">' +
       choice('outside', 'Only cameras not set up by Hubble', outside.length ? outside.length + (outside.length === 1 ? ' camera' : ' cameras') + ' on ' + name + ' that ' + (outside.length === 1 ? 'isn’t' : 'aren’t') + ' in Camera Configuration. Your cameras stay.' : 'There are none on ' + name + '.', !outside.length) +
       choice('all', 'All cameras, yours too', 'Everything on ' + name + ', and your cameras on it come out of Camera Configuration as well.', !rows.length) +
       '</div></div>' + (list.length ? '<div class="hc-device-clear-list">' + list.join('') + '</div>' : '') + notes.map(note => '<p class="hc-device-clear-note">' + note + '</p>').join('') + '</div>' +
