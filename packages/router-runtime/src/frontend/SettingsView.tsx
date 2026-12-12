@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { createModuleFrontendClient } from "@hubble/module-sdk/frontend";
+import {
+  MODULE_SETTINGS_NOT_READ_MESSAGE,
+  type createModuleFrontendClient,
+} from "@hubble/module-sdk/frontend";
 import {
   ButtonMatrixSettings,
   type ButtonMatrixSettingsBridge,
@@ -184,16 +187,25 @@ function ConnectionSide({
     setLoad((current) =>
       current.kind === "ready" ? current : { kind: "reading" },
     );
-    bridge.readSettings!().then(
-      (values) => {
-        if (live) setLoad({ kind: "ready", saved: values as SavedSettings });
-      },
-      (error: unknown) => {
-        if (live) setLoad({ kind: "failed", reason: failureReason(error) });
-      },
-    );
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const read = () =>
+      bridge.readSettings!().then(
+        (values) => {
+          if (live) setLoad({ kind: "ready", saved: values as SavedSettings });
+        },
+        (error: unknown) => {
+          if (!live) return;
+          // Hubble has not read the connection's settings yet: that passes, so the boxes stay
+          // as loading and the page asks again.
+          if (failureReason(error) === MODULE_SETTINGS_NOT_READ_MESSAGE)
+            again = setTimeout(() => void read(), 500);
+          else setLoad({ kind: "failed", reason: failureReason(error) });
+        },
+      );
+    void read();
     return () => {
       live = false;
+      clearTimeout(again);
     };
   }, [bridge, supported, reading]);
 

@@ -104,6 +104,13 @@ export const ModuleFrontendSectionSchema = z
  * The page asks again once `onRestart` fires.
  */
 export const MODULE_RESTARTING_MESSAGE = 'Module is restarting'
+/**
+ * What `readSettings` fails with while Hubble has not yet read the connection's saved settings,
+ * for example just after HubDash opens or reconnects. It passes: show the settings as loading,
+ * keep what the operator typed, and read again shortly or after `onRestart`.
+ */
+export const MODULE_SETTINGS_NOT_READ_MESSAGE =
+  "Hubble has not read this connection's settings yet. Try again in a moment."
 export const ModuleFrontendTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/u)
 export const ModuleFrontendReadySchema = z.strictObject({
   type: z.literal('hubble.module.frontend.ready.v1'),
@@ -526,7 +533,9 @@ export function createModuleFrontendClient(
      * The saved values of the settings the section lists under `settings`, as Module
      * Connections shows them: what was last saved, there or with `saveSettings`, even while the
      * module is still restarting to take it. A setting that has never been saved and has no
-     * default is left out. Read again after `onRestart`, or after the page reloads.
+     * default is left out. Read again after `onRestart`, or after the page reloads. Fails with
+     * `MODULE_SETTINGS_NOT_READ_MESSAGE` while Hubble has not read the connection's settings
+     * yet, which passes: show them as loading and read again shortly.
      * Requires module-frontend-connection-settings-v1.
      */
     readSettings: () =>

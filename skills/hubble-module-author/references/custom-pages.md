@@ -151,6 +151,15 @@ await page.saveSettings({ host: "10.0.40.23" });
   what was last saved there or by the page, defaults filled in, even while the module is
   still restarting to take a save. Read again after `onRestart` or a reload, since Module
   Connections may have saved meanwhile.
+- `readSettings` fails for one of three reasons, each with its own message:
+  - `MODULE_SETTINGS_NOT_READ_MESSAGE`: Hubble has not read the connection's saved settings
+    yet, for example just after HubDash opens or reconnects. It passes. Show the boxes as
+    loading, keep anything the operator typed, offer no save yet, and read again after a
+    moment or after `onRestart`. It does not mean the page is in a window of its own: a page
+    reads its settings in any window.
+  - "Module settings cannot be read here": the screen the page is on offers no settings at
+    all. Show what the backend runs with, read-only, and say where they are set.
+  - "This page did not declare settings": the section lists none; a mistake in the manifest.
 - A secret never reaches a page, so a page cannot list it. Where the page names a setting
   it cannot set, such as a password, offer `openConnections()` from a click or key press;
   Hubble shows Module Connections, and refuses the call by itself or where Module
