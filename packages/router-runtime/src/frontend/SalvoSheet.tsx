@@ -446,7 +446,12 @@ const SalvoSheetRow = memo(function SalvoSheetRow({
             <span data-hubble-cell-empty />
           ) : (
             <>
-              <span className="router-sheet-number">{row.destination}</span>{" "}
+              <span
+                className="router-sheet-number"
+                data-hubble-own="A source's or destination's number before its name, in the field-name grey Hubble gives numbers: Hubble's sheet has no mark for a number that leads a cell"
+              >
+                {row.destination}
+              </span>{" "}
               {row.name ?? ""}
             </>
           )}
@@ -476,7 +481,12 @@ const SalvoSheetRow = memo(function SalvoSheetRow({
           >
             {cell.kind === "mixed" ? null : cell.kind === "source" ? (
               <>
-                <span className="router-sheet-number">{cell.source}</span>{" "}
+                <span
+                  className="router-sheet-number"
+                  data-hubble-own="A source's or destination's number before its name, in the field-name grey Hubble gives numbers: Hubble's sheet has no mark for a number that leads a cell"
+                >
+                  {cell.source}
+                </span>{" "}
                 {sourceLabels.get(cell.source) ?? ""}
               </>
             ) : (

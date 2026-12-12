@@ -7,28 +7,93 @@
   --router-source: #159ddd;
   --router-destination: #8b5ce5;
   --router-salvo: #c96a12;
+  /* The installed module's blue for a stream that opens, loads or reconnects, and its grey for a
+     stale or inactive one: the connection status keeps them (owner decision 15). Hubble has
+     no blue. */
+  --router-pending: #6ea8e8;
+  --router-stale: #a0a0a8;
 }
 
+/* The header, then (in a narrow window) its toolbar, then the tabs, then the routing. */
 .router-view {
   --router-zoom: 1;
   display: grid;
   min-width: 0;
   height: 100%;
   min-height: 0;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto auto minmax(0, 1fr);
   overflow: hidden;
 }
 .router-view > .router-body {
   display: grid;
   min-width: 0;
   min-height: 0;
-  grid-row: 3;
+  grid-row: 4;
   /* The Router zoom (RouterView.tsx): the routing below the header and the tabs, which keep
      Hubble's strip heights. */
   zoom: var(--router-zoom);
 }
 .router-connection-select {
   width: 220px;
+}
+/* The zoom keeps its three buttons whole wherever it sits. */
+.router-zoom {
+  flex: none;
+}
+
+/* The router's connection status (declared in RouterView.tsx): the installed module's look, its
+   words and a 7px mark in the state's colour, the mark filled once ready and breathing while the
+   stream opens or loads. Hubble's names give the green, amber and red. */
+.router-phase-status[data-hubble-own] {
+  --router-status: var(--hubble-text-secondary);
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  color: var(--router-status);
+  font-size: var(--hubble-text-size-small);
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.router-phase-status[data-hubble-own] > .router-status-mark {
+  box-sizing: border-box;
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.router-phase-status[data-hubble-own][data-state="ready"] {
+  --router-status: var(--hubble-status-dot-healthy);
+}
+.router-phase-status[data-hubble-own][data-state="ready"] > .router-status-mark {
+  background: currentColor;
+}
+.router-phase-status[data-hubble-own]:is([data-state="loading"], [data-state="reconnecting"]) {
+  --router-status: var(--router-pending);
+}
+.router-phase-status[data-hubble-own][data-state="loading"] > .router-status-mark {
+  animation: router-status-pulse var(--hubble-motion-breathe) ease-in-out infinite;
+}
+.router-phase-status[data-hubble-own][data-state="warning"] {
+  --router-status: var(--hubble-status-dot-attention);
+}
+.router-phase-status[data-hubble-own][data-state="failed"] {
+  --router-status: var(--hubble-status-dot-failure);
+}
+.router-phase-status[data-hubble-own]:is([data-state="stale"], [data-state="inactive"]) {
+  --router-status: var(--router-stale);
+}
+@keyframes router-status-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .router-phase-status[data-hubble-own][data-state="loading"] > .router-status-mark {
+    animation: none;
+  }
 }
 
 /* The work area: sources beside destinations, then what is staged, then the staging strip. */
@@ -168,8 +233,9 @@
   text-align: left;
   text-overflow: ellipsis;
 }
-/* A source's number before its name, in the field-name grey Hubble uses for numbers. */
-.router-sheet-number {
+/* A source's number before its name, in the field-name grey Hubble uses for numbers (declared in
+   RoutesSheet.tsx and SalvoSheet.tsx: the sheet's cells have no mark for it). */
+.router-sheet-number[data-hubble-own] {
   color: var(--hubble-text-field-name);
   font-variant-numeric: tabular-nums;
 }
@@ -199,13 +265,22 @@
   grid-row: 2;
 }
 
+/* A narrow window: the panes one under another, sharing the height, then what is staged, then
+   the staging strip, so Take stays whole on the page's last line, which Hubble keeps its toasts
+   above. */
 @media (max-width: 760px) {
-  .router-workspace,
-  .router-salvo-workspace[data-presentation="patch"],
-  .router-salvo-workspace[data-presentation="routes"],
-  .router-names-workspace {
-    grid-template-columns: minmax(0, 1fr);
-    grid-auto-rows: minmax(160px, 1fr);
+  .router-workspace {
+    display: flex;
+    flex-direction: column;
+  }
+  .router-workspace > .router-pane {
+    min-height: 0;
+    flex: 1 1 0;
+    overflow: hidden;
+  }
+  .router-workspace > .router-route-tray,
+  .router-workspace > .router-action-bar {
+    flex: none;
   }
   .router-search-field {
     width: 140px;

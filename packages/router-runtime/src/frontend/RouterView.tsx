@@ -217,6 +217,8 @@ export function RouterView({
     setZoom(next);
     onZoomChange?.(next);
   };
+  const headerElement = useRef<HTMLElement>(null);
+  const compact = useCompactHeader(headerElement);
   const [chosenTab, setChosenTab] = useState<RouterPageTab>(initialTab);
   const wantedTab = fixedTab ?? chosenTab;
   const tab: RouterPageTab =
@@ -286,6 +288,103 @@ export function RouterView({
       ? "Select a destination first"
       : "Not available until the router is connected";
 
+  // Names is one sheet for each list: there is no Patch form of it.
+  const viewSwitch =
+    showViewTabs && tab !== "names" ? (
+      <KitSegmented
+        label="Show routes as"
+        options={ROUTER_PAGE_VIEWS}
+        value={pageView}
+        onChange={(id) => {
+          setPageView(id);
+          onPageViewChange?.(id);
+        }}
+      />
+    ) : null;
+
+  // The zoom and the actions: at the header's end, or in the toolbar under it in a narrow window.
+  const headerTools = (
+    <>
+      {/* The routing below zooms on its own, so one router page can show more routes.
+          Cmd +, Cmd − and Cmd 0 are Hubble's and zoom every window together. */}
+      <span
+        className="router-zoom"
+        data-hubble-group
+        role="group"
+        aria-label="Router zoom"
+      >
+        <button
+          type="button"
+          data-hubble-button="quiet"
+          data-hubble-key="router-zoom-out"
+          aria-label="Zoom out of Router"
+          data-hubble-tip={
+            zoom <= MINIMUM_ROUTER_ZOOM
+              ? `${MINIMUM_ROUTER_ZOOM}% is the smallest Router zoom`
+              : "Zoom out"
+          }
+          disabled={zoom <= MINIMUM_ROUTER_ZOOM}
+          onClick={() => changeZoom(stepRouterZoom(zoom, "decrease"))}
+        >
+          <Minus aria-hidden="true" size={14} strokeWidth={1.8} />
+        </button>
+        <button
+          type="button"
+          data-hubble-button="quiet"
+          data-hubble-key="router-zoom-reset"
+          aria-label={`Reset Router zoom to 100%, now ${zoom}%`}
+          data-hubble-tip="Reset zoom to 100%"
+          onClick={() => changeZoom(DEFAULT_ROUTER_ZOOM)}
+        >
+          {zoom}%
+        </button>
+        <button
+          type="button"
+          data-hubble-button="quiet"
+          data-hubble-key="router-zoom-in"
+          aria-label="Zoom in to Router"
+          data-hubble-tip={
+            zoom >= MAXIMUM_ROUTER_ZOOM
+              ? `${MAXIMUM_ROUTER_ZOOM}% is the largest Router zoom`
+              : "Zoom in"
+          }
+          disabled={zoom >= MAXIMUM_ROUTER_ZOOM}
+          onClick={() => changeZoom(stepRouterZoom(zoom, "increase"))}
+        >
+          <Plus aria-hidden="true" size={14} strokeWidth={1.8} />
+        </button>
+      </span>
+      <span data-hubble-divider />
+      <button
+        type="button"
+        data-hubble-button="other"
+        data-hubble-key="refresh-names"
+        data-busy-verb="Refreshing names"
+        // Busy keeps the button's look and its place in the tab order; a second press waits.
+        aria-busy={refreshingRouterNames ? "true" : undefined}
+        disabled={routerConnections.length === 0}
+        onClick={() => {
+          if (!refreshingRouterNames) onRefreshRouterNames?.();
+        }}
+      >
+        Refresh router names
+      </button>
+      <button
+        type="button"
+        data-hubble-button="other"
+        data-hubble-key="refresh-destinations"
+        data-hubble-tip={refreshUnavailable}
+        disabled={!refreshEnabled}
+        onClick={() => {
+          router.refreshSelectedDestinations();
+        }}
+      >
+        Refresh selected destinations
+      </button>
+      {headerActions}
+    </>
+  );
+
   return (
     <section
       id="hubble-router-panel"
@@ -294,7 +393,7 @@ export function RouterView({
       aria-labelledby="hubble-router-tab"
       style={{ "--router-zoom": String(zoom / 100) } as React.CSSProperties}
     >
-      <header data-hubble-page-header>
+      <header ref={headerElement} data-hubble-page-header>
         <div data-hubble-page-header-words>
           <h1 data-hubble-page-header-title>Router</h1>
           {moduleVersion ? (
@@ -346,19 +445,7 @@ export function RouterView({
 
         <span data-hubble-spacer />
 
-        {/* Names is one sheet for each list: there is no Patch form of it. */}
-        {showViewTabs && tab !== "names" ? (
-          <KitSegmented
-            label="Show routes as"
-            options={ROUTER_PAGE_VIEWS}
-            value={pageView}
-            onChange={(id) => {
-              setPageView(id);
-              onPageViewChange?.(id);
-            }}
-          />
-        ) : null}
-
+        {compact ? null : viewSwitch}
         <span data-hubble-page-header-status>
           {selectedConnection?.simulated === true ? (
             <span
@@ -372,81 +459,20 @@ export function RouterView({
           <RouterPhaseStatus state={state} status={router.status} />
         </span>
 
-        {/* The routing below zooms on its own, so one router page can show more routes.
-            Cmd +, Cmd − and Cmd 0 are Hubble's and zoom every window together. */}
-        <span data-hubble-group role="group" aria-label="Router zoom">
-          <button
-            type="button"
-            data-hubble-button="quiet"
-            data-hubble-key="router-zoom-out"
-            aria-label="Zoom out of Router"
-            data-hubble-tip={
-              zoom <= MINIMUM_ROUTER_ZOOM
-                ? `${MINIMUM_ROUTER_ZOOM}% is the smallest Router zoom`
-                : "Zoom out"
-            }
-            disabled={zoom <= MINIMUM_ROUTER_ZOOM}
-            onClick={() => changeZoom(stepRouterZoom(zoom, "decrease"))}
-          >
-            <Minus aria-hidden="true" size={14} strokeWidth={1.8} />
-          </button>
-          <button
-            type="button"
-            data-hubble-button="quiet"
-            data-hubble-key="router-zoom-reset"
-            aria-label={`Reset Router zoom to 100%, now ${zoom}%`}
-            data-hubble-tip="Reset zoom to 100%"
-            onClick={() => changeZoom(DEFAULT_ROUTER_ZOOM)}
-          >
-            {zoom}%
-          </button>
-          <button
-            type="button"
-            data-hubble-button="quiet"
-            data-hubble-key="router-zoom-in"
-            aria-label="Zoom in to Router"
-            data-hubble-tip={
-              zoom >= MAXIMUM_ROUTER_ZOOM
-                ? `${MAXIMUM_ROUTER_ZOOM}% is the largest Router zoom`
-                : "Zoom in"
-            }
-            disabled={zoom >= MAXIMUM_ROUTER_ZOOM}
-            onClick={() => changeZoom(stepRouterZoom(zoom, "increase"))}
-          >
-            <Plus aria-hidden="true" size={14} strokeWidth={1.8} />
-          </button>
-        </span>
-
-        <span data-hubble-page-header-actions>
-          <button
-            type="button"
-            data-hubble-button="other"
-            data-hubble-key="refresh-names"
-            data-busy-verb="Refreshing names"
-            // Busy keeps the button's look and its place in the tab order; a second press waits.
-            aria-busy={refreshingRouterNames ? "true" : undefined}
-            disabled={routerConnections.length === 0}
-            onClick={() => {
-              if (!refreshingRouterNames) onRefreshRouterNames?.();
-            }}
-          >
-            Refresh router names
-          </button>
-          <button
-            type="button"
-            data-hubble-button="other"
-            data-hubble-key="refresh-destinations"
-            data-hubble-tip={refreshUnavailable}
-            disabled={!refreshEnabled}
-            onClick={() => {
-              router.refreshSelectedDestinations();
-            }}
-          >
-            Refresh selected destinations
-          </button>
-          {headerActions}
-        </span>
+        {compact ? null : (
+          <span data-hubble-page-header-actions>{headerTools}</span>
+        )}
       </header>
+
+      {compact ? (
+        // A window too narrow for one header line: the view switch, the zoom and the actions
+        // take a toolbar under it, which wraps, so every control keeps its whole size.
+        <div className="router-header-toolbar" data-hubble-strip="toolbar">
+          {viewSwitch}
+          <span data-hubble-spacer />
+          {headerTools}
+        </div>
+      ) : null}
 
       {showViewTabs && pageTabs.length > 1 && fixedTab === null ? (
         <nav data-hubble-tabs role="tablist" aria-label="Router views">
@@ -2862,10 +2888,7 @@ function RouterActionBar({
                 : "attention"
         }
       >
-        {countLabel}
-        {unavailableReason === null || state.drafts.length === 0
-          ? null
-          : ` · ${unavailableReason}`}
+        {takeSummary(countLabel, unavailableReason, state.drafts.length)}
       </span>
       <div data-hubble-group>
         {onAutomaticTakeChange === undefined ? null : (
@@ -2919,6 +2942,72 @@ function RouterActionBar({
   );
 }
 
+/** The least room the header's words keep before its controls move to a toolbar under it. */
+const HEADER_WORDS_ROOM = 120;
+
+/** How wide the header's words are when nothing clips them: the title and version, or the note. */
+function headerWordsWidth(words: HTMLElement): number {
+  const title = words.querySelector<HTMLElement>(
+    "[data-hubble-page-header-title]",
+  );
+  const version = words.querySelector<HTMLElement>(
+    "[data-hubble-page-header-version]",
+  );
+  const note = words.querySelector<HTMLElement>(
+    "[data-hubble-page-header-note]",
+  );
+  const gap = Number.parseFloat(getComputedStyle(words).columnGap) || 0;
+  const first =
+    (title?.scrollWidth ?? 0) + (version ? gap + version.scrollWidth : 0);
+  return Math.max(first, note?.scrollWidth ?? 0);
+}
+
+/**
+ * Whether the page header is too narrow for its controls. Hubble draws the header as one 48px
+ * line, so when the controls and the words' least room don't fit on it, the view switch, the
+ * zoom and the actions move to a toolbar under it, as the header wrapped before the kit. The
+ * width the one line needed is kept, so they come back only once the header is that wide again.
+ */
+function useCompactHeader(
+  header: React.RefObject<HTMLElement | null>,
+): boolean {
+  const [compact, setCompact] = useState(false);
+  const needed = useRef(0);
+  useLayoutEffect(() => {
+    const element = header.current;
+    if (element === null || typeof ResizeObserver === "undefined") return;
+    const measure = (): void => {
+      const width = element.clientWidth;
+      if (compact) {
+        if (width >= needed.current) setCompact(false);
+        return;
+      }
+      const words = element.querySelector<HTMLElement>(
+        "[data-hubble-page-header-words]",
+      );
+      const short =
+        words === null
+          ? 0
+          : Math.max(
+              0,
+              Math.min(HEADER_WORDS_ROOM, headerWordsWidth(words)) -
+                words.clientWidth,
+            );
+      const over = Math.max(0, element.scrollWidth - width);
+      if (short + over > 1) {
+        needed.current = width + short + over;
+        setCompact(true);
+      }
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    for (const child of Array.from(element.children)) observer.observe(child);
+    measure();
+    return () => observer.disconnect();
+  }, [header, compact]);
+  return compact;
+}
+
 /** How the router stands, as Hubble's status: a dot Hubble draws, and the words. */
 function RouterPhaseStatus({
   state,
@@ -2928,41 +3017,22 @@ function RouterPhaseStatus({
   readonly status: RouterConnection["status"];
 }): React.JSX.Element {
   const presentation = routerPhasePresentation(state, status);
-  // The tones the installed module has for each state (owner decision 15): green when ready,
-  // amber while routes are current and controls reconnect, red when the stream is unavailable,
-  // grey when stale or inactive. Its blue for opening, loading and reconnecting with the routes
-  // out of date has no tone in Hubble's kit; the nearest is no tone with the dot breathing,
-  // which is the kit's "still trying".
-  const tone = {
-    ready: "healthy",
-    warning: "attention",
-    reconnecting: undefined,
-    stale: "off",
-    failed: "failure",
-    inactive: "off",
-    loading: undefined,
-  }[presentation.state];
   return (
     <span
-      data-hubble-status
       className="router-phase-status"
-      data-tone={tone}
-      // Still trying: the dot breathes in any tone.
-      data-busy={
-        presentation.state === "loading" ||
-        presentation.state === "reconnecting"
-          ? ""
-          : undefined
-      }
+      role="status"
+      aria-label="Router status"
+      data-hubble-own="The router's connection status keeps the installed module's look (owner decision 15): its words and mark in the state's colour, green and still once ready, blue while the stream opens, loads or reconnects. Hubble's status colours a healthy dot only, breathes it, and has no blue."
       data-state={presentation.state}
-      data-hubble-tip={presentation.title}
     >
-      {presentation.label}
+      <span className="router-status-mark" aria-hidden="true" />
+      <span>{presentation.label}</span>
     </span>
   );
 }
 
-function routerPhasePresentation(
+/** The router's connection words, as the installed module says them (owner decision 15). */
+export function routerPhasePresentation(
   state: RouterState | null,
   status: RouterConnection["status"],
 ): {
@@ -2975,13 +3045,8 @@ function routerPhasePresentation(
     | "failed"
     | "inactive"
     | "loading";
-  /** The router's revision counter: for support, so in the tooltip and not the words. */
-  readonly title?: string;
 } {
-  const revision =
-    state === null ? "" : `Revision ${String(state.version.revision)}`;
   if (status === "inactive") return { label: "Inactive", state: "inactive" };
-  // Opening, unavailable, waiting and reconnecting keep the installed module's words (owner decision 15).
   if (status === "connecting")
     return { label: "Opening route stream", state: "loading" };
   if (status === "failed")
@@ -3001,27 +3066,23 @@ function routerPhasePresentation(
     };
   }
   if (state.resyncRequired || state.sync === "synchronizing") {
-    return { label: "Loading routes", state: "loading" };
+    return { label: "Synchronizing route truth", state: "loading" };
   }
   if (state.sync === "degraded") {
     return {
-      label: "Some routes may be wrong",
-      title: revision,
+      label: `Degraded · rev ${String(state.version.revision)}`,
       state: "failed",
     };
   }
-  // Stale is what a router that dropped off says: grey, with its revision, as installed.
   if (state.sync === "stale") {
     return {
       label: `Stale · rev ${String(state.version.revision)}`,
       state: "stale",
     };
   }
-  const labelHealth =
-    state.labels === "ready" ? "" : " · names may be out of date";
+  const labelHealth = state.labels === "ready" ? "" : " · cached labels";
   return {
-    label: `Connected${labelHealth}`,
-    title: revision,
+    label: `Ready · rev ${String(state.version.revision)}${labelHealth}`,
     state: state.labels === "ready" ? "ready" : "warning",
   };
 }
@@ -3459,12 +3520,31 @@ function stagedCountLabel(mappings: number): string {
   return `${String(mappings)} ${mappings === 1 ? "route" : "routes"} staged`;
 }
 
+/**
+ * The staging strip's words. With nothing staged they say why Take is unavailable, as the
+ * installed module does ("Reconnecting · Take unavailable", owner decision 15).
+ */
+export function takeSummary(
+  countLabel: string,
+  unavailableReason: string | null,
+  staged: number,
+): string {
+  if (unavailableReason === null) return countLabel;
+  if (staged > 0) return `${countLabel} · ${unavailableReason}`;
+  return unavailableReason === NOTHING_STAGED
+    ? `${NOTHING_STAGED} · Take unavailable`
+    : `${countLabel} · ${unavailableReason} · Take unavailable`;
+}
+
+const NOTHING_STAGED = "No routes staged";
+
 function takeUnavailableReason(state: RouterState): string {
   if (state.transport !== "connected")
     return connectionPresentationLabel(state.transport);
+  // The installed module's words for routes the router has not confirmed yet (owner decision 15).
   if (state.sync !== "ready" || state.resyncRequired)
-    return "Routes are out of date";
-  if (state.drafts.length === 0) return "No routes staged";
+    return "Route truth is stale";
+  if (state.drafts.length === 0) return NOTHING_STAGED;
   if (
     state.drafts.some((draft) =>
       draft.expected.some(

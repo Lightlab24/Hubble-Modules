@@ -429,7 +429,13 @@ function RouteCellText({
   if (cell.kind === "mixed") return <></>;
   return (
     <>
-      <span className="router-sheet-number">{cell.source}</span> {label ?? ""}
+      <span
+        className="router-sheet-number"
+        data-hubble-own="A source's or destination's number before its name, in the field-name grey Hubble gives numbers: Hubble's sheet has no mark for a number that leads a cell"
+      >
+        {cell.source}
+      </span>{" "}
+      {label ?? ""}
     </>
   );
 }
