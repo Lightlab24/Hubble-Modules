@@ -1,10 +1,12 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator } from '@playwright/test';
+import { typeInCell } from './sheet-cells.js';
 
 // A controller's held settings socket refreshes the page whenever anything changes on it, including
 // while an address change waits to be sent or is being sent.
 const ui = (page: Page) => page.frameLocator('iframe');
 const sheet = (f: FrameLocator) => f.locator('[data-role="device-sheet"]');
-const cell = (f: FrameLocator, id: string, field: string) => sheet(f).locator('[data-device-cell="' + id + ':' + field + '"]');
+// A cell of Hubble's sheet, which holds its value as text.
+const cell = (f: FrameLocator, id: string, field: string) => sheet(f).locator('td[data-hubble-row="' + id + '"][data-hubble-column="' + field + '"]');
 const panel = (f: FrameLocator) => f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
 const RIO = 'CY-RIO-1-10';
 type Lan = { id: string; device: string; elementKey?: string; current: string; planned: string; operation: string; dirty: string[] };
@@ -18,7 +20,7 @@ async function open(page: Page, request: APIRequestContext) {
   const f = ui(page);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await f.locator('[data-action="refresh-all"]').click();
-  await expect(cell(f, RIO, 'lan1')).toHaveValue('10.20.101.200/16');
+  await expect(cell(f, RIO, 'lan1')).toHaveText('10.20.101.200/16');
   await expect.poll(async () => (await (await request.get('/__inspect')).json()).openSockets).toEqual([1, 1, 1]);
   return f;
 }
@@ -29,8 +31,7 @@ async function sendAll(f: FrameLocator) {
 
 test('a changed address keeps Replace through a live update, and its Send leaves one row', async ({ page, request }) => {
   const f = await open(page, request);
-  await cell(f, RIO, 'lan1').fill('10.20.101.212');
-  await cell(f, RIO, 'lan1').press('Enter');
+  await typeInCell(cell(f, RIO, 'lan1'), '10.20.101.212');
   await expect.poll(async () => (await savedLans(request)).find(row => row.planned === '10.20.101.212/16')?.operation).toBe('Replace');
 
   // Something changes on the RIO from outside Hubble, and the page reads it in.
@@ -42,7 +43,7 @@ test('a changed address keeps Replace through a live update, and its Send leaves
   await request.post('/__simulate', { data: { delayProperty: 'where', delayMs: 600 } });
   await sendAll(f);
   await expect(panel(f)).toContainText('Nothing is waiting to send', { timeout: 15000 });
-  await expect(cell(f, RIO, 'lan1')).toHaveValue('10.20.101.212/16');
+  await expect(cell(f, RIO, 'lan1')).toHaveText('10.20.101.212/16');
   expect(await rioAddresses(request)).toContain('10.20.101.212');
   expect(await rioAddresses(request)).not.toContain('10.20.101.200');
   await expect.poll(async () => {
@@ -62,7 +63,7 @@ test('an address change saved on Keep by an earlier version opens as Replace and
   (plan.lans as Lan[]).push({ ...row, id: row.id + '-observed', planned: row.current, operation: 'Keep', dirty: [], pending: false, result: 'In sync' } as Lan);
   await rpc('save-plan', { revision, plan });
   await page.reload();
-  await expect(cell(f, RIO, 'lan1')).toHaveValue('10.20.101.213/16');
+  await expect(cell(f, RIO, 'lan1')).toHaveText('10.20.101.213/16');
   await sendAll(f);
   await expect(panel(f)).toContainText('Nothing is waiting to send', { timeout: 15000 });
   expect(await rioAddresses(request)).toContain('10.20.101.213');

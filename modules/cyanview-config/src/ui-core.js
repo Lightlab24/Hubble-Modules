@@ -9,7 +9,7 @@ import { addressPatternProblem, deviceKinds, deviceNumber, fillAddress, fillName
 import { same as samePlanValue } from './plan-merge.js';
 import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js';
 import { confirm as hubbleConfirm, mountMeter as hubbleMeter, mountSegmented as hubbleSegmented, mountStepper as hubbleStepper, mountSwitch as hubbleSwitch, showToast as hubbleToast } from '@hubble/module-sdk/controls';
-import { mountDialog, mountMenu, mountPopover, mountSidePanel } from '@hubble/module-sdk/page-kit';
+import { mountDialog, mountMenu, mountPopover, mountSidePanel, sheetChoicesValue, sheetChosenValues } from '@hubble/module-sdk/page-kit';
 import { mountSlider as hubbleSlider } from '@hubble/module-sdk/slider-controls';
 import { SECTIONS as PANEL_SECTIONS, SETTINGS as PANEL_SETTINGS, SETTING_BY_ID as PANEL_SETTING_BY_ID, choicesFor as panelChoicesFor, copyPlan as panelCopyPlan, encodeValue as panelEncodeValue, firmwareFamily as panelFirmwareFamily, presetPlan as panelPresetPlan, presetValues as panelPresetValues, readSetting as panelReadSetting, unreportedKey as panelUnreportedKey } from './panel-settings/model.js';
 import { stopReasonText as captureStopReasonText } from './support-capture/protocol.js';

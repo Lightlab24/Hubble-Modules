@@ -95,32 +95,11 @@
 #cyanview-design .hc-pending-status[data-kind="offline"] { color: var(--hubble-text-secondary); }
 /* The Devices sheet looks like the camera sheets, without being one of the shared spreadsheets. */
 #cyanview-design .hc-device-column { display: flex; flex: 1 1 auto; flex-direction: column; gap: 9px; min-width: 0; }
-#cyanview-design .hc-grid[data-device-sheet] { min-width: 0; border-collapse: separate; border-spacing: 0; color: #dedede; font: var(--hc-sheet-text-size, 13px) system-ui, sans-serif; }
-#cyanview-design .hc-grid[data-device-sheet] :is(td, th) { border-color: var(--hubble-line-strong); font-size: var(--hc-sheet-text-size, 13px); }
-#cyanview-design .hc-controller .hc-grid[data-device-sheet] thead th { height: 30px; background: var(--hubble-sheet-header); text-align: left; font-weight: 600; }
-#cyanview-design .hc-controller .hc-grid[data-device-sheet] tbody td { height: max(36px, calc(var(--hc-sheet-text-size, 13px) * 1.35 + 12px)); }
-#cyanview-design .hc-grid[data-device-sheet] td.hc-changed:where(:not([data-cv-states] *)) { background-color: var(--hubble-not-sent-fill); }
-#cyanview-design .hc-controller .hc-grid[data-device-sheet] :is(.hc-status, .hc-cell-input, .hc-mono, .hc-muted) { font-size: var(--hc-sheet-text-size, 13px); line-height: 1.35; }
-#cyanview-design .hc-grid[data-device-sheet] tr.hc-device-selected td:not(.hc-changed):where(:not([data-hubble-lanes] *)) { background-image: linear-gradient(rgb(206 206 206 / 10%), rgb(206 206 206 / 10%)); }
-#cyanview-design .hc-grid[data-device-sheet] .hc-cell-input { width: 100%; min-width: 0; box-sizing: border-box; text-overflow: ellipsis; }
-#cyanview-design .hc-grid[data-device-sheet] td:has(> .hc-device-waiting) .hc-cell-input { width: calc(100% - 78px); }
-#cyanview-design .hc-grid[data-device-sheet] .hc-device-name { font-weight: 500; }
-#cyanview-design .hc-device-waiting { margin-left: 6px; color: #dfbc72; font-size: 11px; white-space: nowrap; }
-/* Folded away, the LAN column counts the device's other addresses and opens them. Its width is set, so the
-   address beside it stays where it is whatever the count, and a full address still fits. */
-#cyanview-design .hc-grid[data-device-sheet] button.hc-device-more { display: inline-block; box-sizing: border-box; width: 46px; min-height: 0; margin-left: 4px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--hubble-text-secondary); font: inherit; font-size: 11px; text-align: left; white-space: nowrap; cursor: pointer; }
-#cyanview-design .hc-grid[data-device-sheet] button.hc-device-more[data-pending="true"] { color: #dfbc72; }
-#cyanview-design .hc-grid[data-device-sheet] button.hc-device-more:is(:hover, :focus-visible) { color: var(--hubble-focus); text-decoration: underline; }
-#cyanview-design .hc-grid[data-device-sheet] td:has(> .hc-device-more) .hc-cell-input { width: calc(100% - 54px); }
-#cyanview-design .hc-grid[data-device-sheet] td:has(> .hc-device-more) > .hc-ip-open { right: 58px; }
-/* An address on its way off the device: still readable, struck through. */
-#cyanview-design .hc-grid[data-device-sheet] .hc-cell-input[data-removing]::placeholder { color: var(--hubble-text-secondary); text-decoration: line-through; opacity: 1; }
-/* A blank address entry on a device: nothing to type into, only to remove. */
-#cyanview-design .hc-grid[data-device-sheet] .hc-device-blank { display: inline-block; padding: 0 7px; color: var(--hubble-warning); font-size: var(--hc-sheet-text-size, 13px); line-height: 1.35; white-space: nowrap; }
-#cyanview-design .hc-grid[data-device-sheet] .hc-device-blank.hc-device-removing { color: var(--hubble-text-secondary); text-decoration: line-through; }
-#cyanview-design .hc-grid[data-device-sheet] .hc-device-remove-address { display: inline-grid; place-items: center; min-height: 0; width: 24px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--hubble-text-secondary); cursor: pointer; vertical-align: middle; }
-#cyanview-design .hc-grid[data-device-sheet] .hc-device-remove-address:is(:hover, :focus-visible) { background: #3a2222; color: var(--hubble-failure); }
-#cyanview-design .hc-grid[data-device-sheet] .hc-device-remove-address .hc-icon { width: 14px; height: 14px; }
+/* The table is as wide as its columns, so zoomed out it shrinks with them instead of filling the scroller. */
+#cyanview-design .hc-grid[data-device-sheet] { min-width: 0; }
+/* The Devices work area is the sheet's frame (cv-sheet-work): its column fills its height, so the sheet's scroller is
+   the one that scrolls (the assignment body's own rows start at the top). */
+#cyanview-design .hc-assignment-body.cv-sheet-work > .hc-device-column { align-self: stretch; }
 #cyanview-design .hc-grid[data-device-sheet] tr.hc-device-add td, #cyanview-design .hc-grid[data-device-sheet] tr.hc-device-found td { font-style: italic; }
 #cyanview-design .hc-grid[data-device-sheet] tr.hc-device-add input { font-style: normal; }
 /* A controller's own web page, one click from its address. A shown address is the link; a typed one gets a button beside it. */
@@ -130,7 +109,6 @@
    the pointer or the keyboard in the cell (display is Hubble's, so the page uses visibility). */
 #cyanview-design .hc-grid[data-device-sheet] .hc-ip-open { position: absolute; top: 50%; right: 4px; translate: 0 -50%; visibility: hidden; }
 #cyanview-design .hc-grid[data-device-sheet] td:is(:hover, :focus-within, [data-hubble-spreadsheet-active='true']) > .hc-ip-open { visibility: visible; }
-#cyanview-design .hc-grid[data-device-sheet] td:has(> .hc-device-waiting) > .hc-ip-open { right: 82px; }
 #cyanview-design .hc-grid[data-device-sheet] .hc-ip-open .hc-icon { width: 14px; height: 14px; }
 
 
@@ -141,18 +119,6 @@
 /* A sheet's camera count. */
 #cyanview-design .hc-count { display: inline-flex; align-items: center; gap: 8px; }
 
-/* Hubble's own pop-up list in place of the system menu. The real select stays, out of sight. */
-#cyanview-design .hc-dropdown { justify-content: space-between; gap: 10px; min-width: 120px; min-height: 28px; padding: 4px 8px 4px 10px; border: 1px solid var(--hubble-line-strong); border-radius: 6px; background: var(--hubble-raised); color: var(--hubble-text); font-size: 12px; text-align: left; }
-#cyanview-design .hc-dropdown > svg { flex: none; color: var(--hubble-text-secondary); }
-#cyanview-design .hc-dropdown .hc-dropdown-value { overflow: hidden; text-overflow: ellipsis; }
-#cyanview-design .hc-dropdown.hc-dropdown-placeholder .hc-dropdown-value { color: var(--hubble-text-secondary); }
-#cyanview-design .hc-dropdown.hc-dropdown-cell { width: 100%; min-width: 0; height: 100%; border-color: transparent; border-radius: 0; background: transparent; font-size: inherit; }
-#cyanview-design .hc-dropdown-menu[data-hubble-own] { position: fixed; z-index: 1300; box-sizing: border-box; overflow: auto; padding: 6px; border: 1px solid var(--hubble-line-strong); border-radius: 7px; background: var(--hubble-raised); box-shadow: var(--hubble-shadow-floating); color: var(--hubble-text-strong); font-size: 13px; }
-#cyanview-design [data-hubble-own] .hc-dropdown-group { padding: 6px 9px 4px; color: var(--hubble-text-secondary); font-size: 11px; }
-#cyanview-design [data-hubble-own] .hc-dropdown-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; padding: 0 9px; border-radius: 4px; white-space: nowrap; }
-#cyanview-design [data-hubble-own] .hc-dropdown-option.hc-dropdown-active { background: var(--hubble-selected); }
-#cyanview-design [data-hubble-own] .hc-dropdown-option[aria-disabled="true"] { opacity: .45; }
-#cyanview-design [data-hubble-own] .hc-dropdown-option.hc-dropdown-placeholder { color: var(--hubble-text-secondary); }
 
 /* Devices: finding devices is one line in the sheet's toolbar, and found devices are rows with Add. */
 
@@ -161,10 +127,6 @@
 #cyanview-design .hc-scan-bar .hc-scan-status { flex-direction: row; align-items: center; gap: 8px; min-height: 0; padding: 0; }
 #cyanview-design .hc-grid[data-device-sheet] tr.hc-device-found td { background: color-mix(in srgb, var(--hubble-lane-selected-row) 60%, transparent); }
 
-#cyanview-design .hc-grid[data-device-sheet] td[data-device-column="cameras"] { white-space: nowrap; }
-#cyanview-design .hc-device-camera-count { display: inline-block; min-width: 22px; }
-#cyanview-design .hc-clear-cameras { margin-left: 4px; }
-#cyanview-design .hc-clear-cameras .hc-icon { width: 13px; height: 13px; }
 /* Camera Enabled: Cyanview's own Enabled as an On/Off switch, a refresh beside it, and what is happening. */
 #cyanview-design .hc-grid[data-camera-device] .hc-camera-enabled { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; vertical-align: middle; }
 #cyanview-design .hc-grid[data-camera-device] .hc-camera-enabled .hc-segment { padding: 1px; }
@@ -200,9 +162,6 @@
 #cyanview-design .hc-outside-grid td.hc-outside-tools { padding: 0 6px; }
 
 #cyanview-design .hc-outside-grid tr.hc-remove-staged td:not(.hc-outside-tools) { color: var(--hubble-text-disabled); text-decoration: line-through; }
-/* A device's place in the Devices list, typed over to move it. */
-#cyanview-design .hc-grid .hc-device-position { text-align: center; color: var(--hubble-text-secondary); }
-#cyanview-design .hc-grid .hc-device-position:focus { color: inherit; }
 
 /* Setup mode (Nov 21, 2026): its On button and the band above the Devices sheet read amber, like a pending cell. */
 #cyanview-design .hc-setup-band { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; margin: 0 0 14px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--hubble-warning) 50%, transparent); border-radius: 8px; background: var(--hubble-not-sent-fill); color: var(--hubble-text); font-size: 12px; }
@@ -253,8 +212,6 @@
 #cyanview-design .hc-defaults-actions { display: flex; align-items: center; gap: 14px; margin-top: 8px; font-size: 12px; }
 #cyanview-design .hc-defaults-problem { display: flex; flex-direction: column; gap: 2px; min-height: 18px; margin: 6px 0 0; font-size: 12px; line-height: 18px; }
 #cyanview-design .hc-defaults-warning { color: var(--hubble-warning); }
-/* Devices on Hubble's grid (ui-device-grid.js): a box takes the mouse only while it is typed in, so a click selects its cell. */
-#cyanview-design [data-role="device-sheet"] td[data-hubble-row] :is(input, select)[data-device-cell]:not(.hc-cell-editing) { pointer-events: none; }
 #cyanview-design [data-role="device-sheet"]:focus-visible { outline: none; }
 /* The Devices sheet as lanes (data-hubble-lanes on it, module-spreadsheet-lanes-v1). Hubble draws the plane, the dividers
    between the groups, the row tints, the selection and each lane's header, footer and headings. What is left is the
@@ -262,9 +219,9 @@
 #cyanview-design [data-role="device-sheet"][data-hubble-lanes] .hc-sheet { padding: 12px; border: 0; border-radius: 0; background: transparent; }
 /* The bin beside a name is not a cell of the grid, so the page gives it its row's tint, from Hubble's names. */
 #cyanview-design [data-hubble-lanes] .hc-grid[data-device-sheet] tr:hover > td[data-device-column="remove"] { background-color: var(--hubble-lane-hover); }
+#cyanview-design [data-hubble-lanes] .hc-grid[data-device-sheet] tr.hc-device-selected > td[data-device-column="remove"] { background-color: var(--hubble-lane-selected-row); }
 #cyanview-design [data-hubble-lanes] .hc-grid[data-device-sheet] :is(th.cv-lane-head, td.cv-lane-foot) { padding: 0; }
 #cyanview-design .hc-controller [data-hubble-lanes] .hc-grid[data-device-sheet] thead th.cv-lane-head { height: var(--hubble-lane-header-height); }
-#cyanview-design .hc-controller [data-hubble-lanes] .hc-grid[data-device-sheet] thead tr.cv-lane-names th { height: 26px; color: var(--hubble-text-field-name); font-size: 11px; font-weight: 400; }
 #cyanview-design .hc-controller [data-hubble-lanes] .hc-grid[data-device-sheet] tfoot td.cv-lane-foot { height: var(--hubble-lane-footer-height); }
 #cyanview-design [data-hubble-lanes] .hc-grid[data-device-sheet] tr.hc-device-section td { font-style: normal; }
 #cyanview-design [data-hubble-lanes] .cv-lane-heading-line { display: flex; align-items: center; gap: 4px; height: 100%; }
@@ -308,7 +265,7 @@
 #cyanview-design .hc-master-control { margin-right: auto; }
 /* Kept narrow so the header stays on one line in a 1300 px window, as it was before the master was in it. */
 #cyanview-design .hc-grid[data-device-sheet] td:has(> .hc-master-mark) { position: relative; }
-#cyanview-design .hc-grid[data-device-sheet] td:has(> .hc-master-mark) > .hc-device-name { padding-right: 64px; }
+#cyanview-design .hc-grid[data-device-sheet] td:has(> .hc-master-mark) > .hc-device-name { display: inline-block; max-width: calc(100% - 64px); overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
 /* Hubble's tag, placed at the end of the name's cell. */
 #cyanview-design .hc-master-mark { position: absolute; top: 50%; right: 8px; translate: 0 -50%; }
 #cyanview-design .hc-master-review .hc-master-review-line { margin: 0 0 10px; font-size: 12.5px; line-height: 1.55; color: var(--hubble-text); }
@@ -316,10 +273,11 @@
 
 
 /* Devices that aren't here yet, Use as on a found device, and the question about cameras a controller already holds. */
-#cyanview-design .hc-grid[data-device-sheet] .hc-blank-status { color: var(--hubble-text-secondary); }
-#cyanview-design .hc-grid[data-device-sheet] tr.hc-device-blank-row td { color: var(--hubble-text-secondary); }
-#cyanview-design .hc-grid[data-device-sheet] tr.hc-device-blank-row .hc-device-name { color: var(--hubble-text); }
 #cyanview-design .hc-grid[data-device-sheet] .hc-add-found + .hc-use-as { margin-left: 8px; vertical-align: top; }
+/* An address, or a blank entry, on its way off a device: still readable in its cell, struck through, until it is sent. */
+#cyanview-design .hc-grid[data-device-sheet] .hc-device-removing { color: var(--hubble-text-secondary); text-decoration: line-through; }
+/* Not here yet on the New device row is Hubble's select, kept to the width of its words beside the row's name. */
+#cyanview-design .hc-grid[data-device-sheet] .hc-blank-add { width: 136px; margin-left: 8px; vertical-align: middle; }
 #cyanview-design .hc-modal.hc-takeover-review { width: min(600px, 100%); }
 #cyanview-design .hc-takeover-cameras { display: grid; border: 1px solid var(--hubble-line-strong); border-radius: 8px; overflow: hidden; }
 #cyanview-design .hc-takeover-cameras > div { display: grid; grid-template-columns: 34px 1fr 170px 110px; gap: 12px; align-items: center; min-height: 36px; padding: 0 12px; font-size: 12.5px; color: var(--hubble-text); }
@@ -341,8 +299,6 @@
 /* Projects (0.5.0): the picker in the header, ahead of the Master RCP, and the Projects tab. */
 #cyanview-design .hc-module-header:has(.hc-project-control) .hc-module-title { margin-right: 10px; }
 #cyanview-design .hc-project-control { margin-right: 4px; }
-#cyanview-design [data-hubble-own] .hc-dropdown-separator { height: 1px; margin: 6px 3px; background: var(--hubble-line-strong); }
-#cyanview-design [data-hubble-own] .hc-dropdown-note { margin-left: 10px; color: var(--hubble-text-secondary); font-size: 11px; }
 #cyanview-design .hc-projects-intro { margin-bottom: 16px; }
 #cyanview-design .hc-projects-table .hc-project-tools { display: flex; align-items: center; gap: 4px; padding: 0 6px; }
 
@@ -365,11 +321,8 @@
 #cyanview-design .hc-device-clear-stay { color: var(--hubble-healthy); font-size: 12px; }
 #cyanview-design .hc-device-clear-note { margin: 12px 2px 0; color: var(--hubble-text-secondary); font-size: 12px; line-height: 1.6; }
 #cyanview-design .hc-device-clear-note + .hc-device-clear-note { margin-top: 4px; }
-}
 
 /* A device that isn't here yet, for the camera it serves (0.5.4, ui-prep-assign.js). */
-/* A list opened inside a dialog opens over it: the veil is 1400. */
-#cyanview-design .hc-dropdown-menu[data-hubble-own] { z-index: 1500; }
 #cyanview-design .hc-modal.hc-blank-add-modal { width: min(600px, 100%); }
 #cyanview-design .hc-blank-add-modal .hc-project-form { gap: 12px; }
 #cyanview-design .hc-blank-add-modal .hc-project-field { min-width: 0; }
@@ -382,12 +335,6 @@
 #cyanview-design .hc-blank-add-note { margin-top: 14px; line-height: 1.6; min-height: 37px; }
 #cyanview-design .hc-box-combo { position: relative; }
 #cyanview-design .hc-box-combo-open { position: absolute; right: 4px; top: 50%; translate: 0 -50%; }
-#cyanview-design .hc-grid[data-device-sheet] .hc-camera-cell { display: flex; align-items: center; gap: 2px; height: 100%; min-width: 0; }
-#cyanview-design .hc-grid[data-device-sheet] .hc-camera-cell .hc-dropdown.hc-camera-pick { flex: 1 1 auto; min-width: 0; height: 100%; min-height: 0; padding: 0 8px 0 0; gap: 6px; justify-content: space-between; font-size: inherit; cursor: pointer; }
-#cyanview-design .hc-grid[data-device-sheet] .hc-camera-cell .hc-dropdown.hc-camera-pick .hc-dropdown-value { white-space: nowrap; }
-#cyanview-design .hc-grid[data-device-sheet] .hc-camera-cell .hc-clear-cameras { flex: none; margin-left: 0; }
-#cyanview-design .hc-grid[data-device-sheet] td.hc-camera-pick-open { outline: 2px solid var(--hubble-focus); outline-offset: -2px; }
-#cyanview-design .hc-grid[data-device-sheet] input[data-blank-expect] { color: var(--hubble-text-secondary); -webkit-text-fill-color: var(--hubble-text-secondary); }
 #cyanview-design .hc-grid[data-camera-device] button.hc-choice-cell[data-later]::after { content: attr(data-later); margin-left: 6px; color: var(--hubble-text-secondary); font-size: 11px; white-space: nowrap; }
 
 /* Zoom out and in on a sheet: − 100% + at the end of its toolbar (ui-sheet-zoom.js). */

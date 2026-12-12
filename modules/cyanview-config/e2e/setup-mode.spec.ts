@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator } from '@playwright/test';
+import { cellChoices } from './sheet-cells.js';
 import { prepModeSwitch, setPrepMode } from './guide-controls.js';
 
 // Setup mode (Nov 21, 2026): while it is on, an RCP added to the list loses its LAN addresses, its WAN settings and
@@ -35,7 +36,7 @@ test('a WAN inside 10.192 is never taken for the base address, and is marked', a
   await expect(column(f, MASTER, 'base')).toHaveText('10.192.1.20');
   await expect(column(f, MASTER, 'wan').locator('.hc-setup-inside')).toHaveAttribute('data-hubble-tip', /inside 10\.192/);
   // The first LAN address the controller lists, whichever it is, and never the WAN or the base.
-  await expect(column(f, MASTER, 'lan1').locator('input')).toHaveValue(/^(10\.20\.101\.(201|240)\/16|192\.168\.10\.40\/24)$/);
+  await expect(column(f, MASTER, 'lan1')).toHaveText(/^(10\.20\.101\.(201|240)\/16|192\.168\.10\.40\/24)$/);
   await expect(column(f, MASTER, 'connected')).toHaveText('Base');
 });
 
@@ -73,10 +74,11 @@ test('Setup mode starts off, clears RCPs already here from a review, and is neve
   // Nothing else was touched.
   expect(addresses(rio!)).toContain('10.20.101.200');
   expect(addresses(downstream!)).toContain('10.20.101.202');
-  await expect(column(f, MASTER, 'lan1').locator('input')).toHaveValue('');
+  await expect(column(f, MASTER, 'lan1')).toHaveText('');
   await expect(column(f, MASTER, 'wan')).toHaveText('Static');
   // Jib (camera 7) waits on Master RCP to be sent again, so the Cameras column still names it (0.5.3 + 0.5.4).
-  await expect(column(f, MASTER, 'cameras').locator('[data-camera-pick]')).toHaveText('7 · Jib');
+  // The Cameras cell is Hubble's multi-choice cell: it writes the names of the cameras the device carries.
+  await expect(column(f, MASTER, 'cameras')).toHaveText('7 · Jib');
   await expect(f.locator('[data-hubble-toasts]')).toContainText('Master RCP cleared for setup · 1 camera deleted · Camera 7 waits under Not sent');
   const jib = (await (await request.post('/__rpc', { data: { commandId: 'read-plan', value: null } })).json()).result.plan.cameras.find((camera: { name: string }) => camera.name === 'Jib');
   expect(jib).toMatchObject({ device: MASTER, number: '7', isNew: true, pending: true });
@@ -161,7 +163,7 @@ async function openGateway(page: Page, request: APIRequestContext) {
   const f = ui(page);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await f.locator('[data-action="refresh-all"]').click();
-  await expect(column(f, GATEWAY, 'lan1').locator('input')).toHaveValue('10.20.101.200/16');
+  await expect(column(f, GATEWAY, 'lan1')).toHaveText('10.20.101.200/16');
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   return f;
 }
@@ -171,7 +173,8 @@ test('a Gateway already here is cleared from the review, and your cameras on it 
   // One camera put on the Gateway outside Hubble, beside Wide, which Hubble set up.
   await request.post('/__simulate', { data: { addCamera: { device: 0, key: 'old', row: { Number: '9', Name: 'Old 9', Model: 'Sony - Venice-IP', IP: '10.20.20.9', Port: '80', Enabled: '1' } } } });
   await f.locator('[data-action="refresh-all"]').click();
-  await expect(column(f, GATEWAY, 'cameras')).toContainText('2');
+  // The Cameras cell names each camera the device carries (Hubble's multi-choice cell).
+  await expect.poll(() => cellChoices(column(f, GATEWAY, 'cameras'))).toHaveLength(2);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   // And one of yours that is only waiting to be sent to it.
   const { revision, plan } = await rpc('read-plan');
@@ -179,7 +182,7 @@ test('a Gateway already here is cleared from the review, and your cameras on it 
   plan.cameras.push({ ...wide, id: 'new-camera-planned', number: '5', name: 'Planned', ip: '10.20.20.5', isNew: true, pending: true, result: 'Pending', dirty: ['number', 'name', 'model', 'ip'], revision: 0 });
   expect((await rpc('save-plan', { revision, plan })).revision).toBeTruthy();
   await page.reload();
-  await expect(column(f, GATEWAY, 'cameras')).toContainText('3');
+  await expect.poll(() => cellChoices(column(f, GATEWAY, 'cameras'))).toHaveLength(3);
 
   await setPrepMode(f, true);
   await f.locator('[data-action="review-setup-clear"]').click();

@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type Locator } from '@playwright/test';
+import { typeInCell } from './sheet-cells.js';
 import { choose, chosen, oneMoreCamera, pickChoice, segmentChoice } from './guide-controls.js';
 const ui = (page: Page) => page.frameLocator('iframe');
 const gridCell = (control: Locator) => control.locator('..');
@@ -483,11 +484,11 @@ test('offline status allows fresh camera sends and holds LAN sends, with plain h
   await f.locator('[data-tab="devices"]').click();
   const device=deviceRows(f);
   await expect(device.locator('[data-device-column="status"]')).toHaveText('Offline');
-  await expect(device.locator('[data-device-cell$=":lan1"]')).toHaveValue('10.20.101.200/16');
+  // The Devices sheet is Hubble's: a cell holds its value as text, and Hubble's editor opens over it to type in.
+  await expect(device.locator('td[data-hubble-column="lan1"]')).toHaveText('10.20.101.200/16');
   await f.locator('[data-role="device-sheet"] [data-action="toggle-device-group"][data-group="lan"], [data-role="device-sheet"] th[data-device-group-header="lan"] button:is([aria-label^="Expand "], [aria-label^="Collapse "])').click();
-  const second=device.locator('[data-device-cell$=":lan2"]');
-  await second.fill('10.20.101.201/16');
-  await second.press('Enter');
+  const second=device.locator('td[data-hubble-column="lan2"]');
+  await typeInCell(second, '10.20.101.201/16');
   // Pending sends holds an address for a controller reading Offline, as it holds a camera change.
   const before=structuredClone((await inspect(request)).config.IP);
   const pending=await openPending(f);
@@ -495,7 +496,7 @@ test('offline status allows fresh camera sends and holds LAN sends, with plain h
   await expect(line).toContainText('10.20.101.201/16');
   await expect(line).toContainText('is offline');
   await expect(pending.locator('[data-pending-lan-send]')).toBeDisabled();
-  await expect(second).toHaveValue('10.20.101.201/16');
+  await expect(second).toHaveText('10.20.101.201/16');
   expect((await inspect(request)).config.IP).toEqual(before);
   await f.locator('html').evaluate(element=>element.scrollTop=0);
   await page.locator('iframe').screenshot({path:'artifacts/cyanview-devices-ui.png'});

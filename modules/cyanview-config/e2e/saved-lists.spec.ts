@@ -180,7 +180,7 @@ test('every added device is saved by serial with no name, and Discover lists sav
   // Added from its saved row, it takes the name the device has now, not one from the saved list.
   const reported = (await savedRow(f, LEAF).locator('td').nth(1).innerText()).trim();
   await savedRow(f, LEAF).getByRole('button', { name: 'Add ' + reported }).click();
-  await expect(deviceRow(f, LEAF).locator('[data-device-cell="' + LEAF + ':name"]')).toHaveValue(reported);
+  await expect(deviceRow(f, LEAF).locator('td[data-hubble-column="name"] .hc-device-name')).toHaveText(reported);
   await expect(savedRow(f, LEAF)).toHaveCount(0);
 
   // Forget takes a device off the saved list only.
