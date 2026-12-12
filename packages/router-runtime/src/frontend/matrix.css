@@ -10,8 +10,7 @@
    that scrolls the page rather than squeezing the sheet. Its scroll stays in the sheet's box. */
 .router-matrix {
   --router-matrix-least: calc(
-    3 * var(--hubble-sheet-row-height-short, var(--hubble-sheet-row-height)) *
-      var(--router-matrix-zoom, 1)
+    3 * var(--hubble-sheet-row-height-short) * var(--router-matrix-zoom, 1)
   );
   display: grid;
   min-width: 0;
@@ -42,17 +41,15 @@
 /* The sheet, and beside it the Levels panel the kit docks (it lays the body out as a row while
    the panel is mounted); the sheet takes the room that is left. */
 .router-matrix-body {
+  display: flex;
   min-width: 0;
   min-height: var(--router-matrix-least);
   /* The sheet's frozen and pinned cells stack inside the view, never over the page's pinned
      strips (the last line, the failed row) when the page scrolls in a short window. */
   isolation: isolate;
 }
-.router-matrix-body:not([data-hubble-side-panel-dock]),
 .router-matrix-work {
   display: flex;
-}
-.router-matrix-work {
   min-width: 0;
   min-height: var(--router-matrix-least);
   flex: 1 1 auto;

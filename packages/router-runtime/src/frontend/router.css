@@ -49,11 +49,13 @@
   flex: none;
   align-items: center;
 }
-/* The Settings tab: Button Matrix groups and Automatic Take, scrolled on their own. */
+/* The Settings tab: SettingsView fills it and lays itself out (settings-view.css). It scrolls with
+   the page, so its last line (Save and reconnect) pins to the bottom of .router-view as the other
+   tabs' last lines do. */
 .router-settings-tab {
+  display: grid;
+  min-width: 0;
   min-height: 0;
-  padding: var(--hubble-space-5);
-  overflow: auto;
 }
 .router-connection-select {
   width: 220px;

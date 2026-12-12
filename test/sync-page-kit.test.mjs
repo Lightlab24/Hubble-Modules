@@ -13,9 +13,10 @@ const sdk = await readFile(
 );
 
 // Hubble's module-spreadsheet/contract.ts as it stands with the multi-choice cell's
-// closeAfterPick (Hubble d7af223d), cut to what the sync compares.
+// closeAfterPick (Hubble d7af223d) and the sheet's selection read (router-kit-pieces 34c2820e),
+// cut to what the sync compares.
 const hubble = `
-import type { SheetCellEditControls, SheetCellMultiChoiceOptions, SheetTextSizeControls, SheetToolbarOptions } from '../module-page-kit/k5-sheet.contract.js'
+import type { SheetCellEditControls, SheetCellMultiChoiceOptions, SheetSelectionControls, SheetTextSizeControls, SheetToolbarOptions } from '../module-page-kit/k5-sheet.contract.js'
 export { SHEET_ATTRIBUTES, SHEET_PROPERTIES, sheetChoicesValue, sheetChosenValues } from '../module-page-kit/k5-sheet.contract.js'
 export type {
   SheetCellEditing,
@@ -36,7 +37,8 @@ export interface SpreadsheetCell extends SheetCellStates, SheetCellMultiChoiceOp
 export interface SpreadsheetControlsOptions extends SheetControlsOptions {
   readonly root: HTMLElement
 }
-export interface SpreadsheetControls extends SheetTextSizeControls, SheetCellEditControls {
+export interface SpreadsheetControls
+  extends SheetTextSizeControls, SheetCellEditControls, SheetSelectionControls {
   refresh(): void
 }
 export interface SpreadsheetToolbarOptions extends SheetToolbarOptions {
@@ -52,7 +54,11 @@ test("reads the contract interfaces an interface extends, over several lines too
     SpreadsheetChoice: ["SheetChoiceDetails"],
     SpreadsheetCell: ["SheetCellMultiChoiceOptions", "SheetCellStates"],
     SpreadsheetControlsOptions: ["SheetControlsOptions"],
-    SpreadsheetControls: ["SheetCellEditControls", "SheetTextSizeControls"],
+    SpreadsheetControls: [
+      "SheetCellEditControls",
+      "SheetSelectionControls",
+      "SheetTextSizeControls",
+    ],
     SpreadsheetToolbarOptions: ["SheetToolbarOptions"],
   });
   assert.deepEqual(contractBases(sdk), contractBases(hubble));
@@ -68,7 +74,10 @@ test("names an interface that stops extending a contract interface, and a lost r
     .replace(/\n\s*SheetEditEnd,/u, "");
   const problems = spreadsheetDrift(hubble, behind);
   assert.equal(problems.length, 2, problems.join("\n"));
-  assert.match(problems[0], /SpreadsheetControls does not extend SheetCellEditControls, SheetTextSizeControls/u);
+  assert.match(
+    problems[0],
+    /SpreadsheetControls does not extend SheetCellEditControls, SheetSelectionControls, SheetTextSizeControls/u,
+  );
   assert.match(problems[1], /SheetEditEnd is not re-exported/u);
 });
 
