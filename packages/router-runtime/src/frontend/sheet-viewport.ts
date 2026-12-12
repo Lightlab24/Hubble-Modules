@@ -15,7 +15,8 @@ export type RouterSheetName =
   | "routes"
   | "salvo"
   | "names-sources"
-  | "names-destinations";
+  | "names-destinations"
+  | "names-levels";
 
 /**
  * Loads Hubble's sheet runtime when the page starts, before any sheet is shown. Loaded, a sheet's

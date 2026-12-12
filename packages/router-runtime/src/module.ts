@@ -65,6 +65,8 @@ import {
   RouterNameChangesSchema,
   type RouterNamesService,
 } from "./router-names.js";
+import { LevelNameStore } from "./level-name-store.js";
+import { LevelNameEditError, LevelNameEditsSchema } from "./level-names.js";
 
 const address = z.int().positive().max(65536);
 const levels = z.array(z.int().positive().max(256)).max(256);
@@ -177,7 +179,20 @@ export function routerModule(
           throw new Error(`No salvo called ${reference.trim()}`);
         await recallSalvo(manager, context.scope.connectionId, salvo, signal);
       };
-      // Names kept on the router itself (Ross). The manager makes the service with its client.
+      // Hubble's own level names for a router with levels, saved in the workspace. Every open
+      // page reads them again when they change, as it does the router's names.
+      const levelNameStore =
+        (type === "ross-ultrix-ogp" || type === "evertz-quartz") &&
+        context.scope.kind === "connection"
+          ? new LevelNameStore(documents, () => pageRuntime?.notifyNames())
+          : null;
+      const levelCount = (): number => {
+        const definition = manager.snapshots()[0]?.definition;
+        return definition !== undefined && "levels" in definition
+          ? definition.levels
+          : 1;
+      };
+      // Names kept on the router itself. The manager makes the service with its client.
       const routerNames = (): RouterNamesService | null =>
         connectionEnabled && context.scope.kind === "connection"
           ? (manager.names?.(context.scope.connectionId) ?? null)
@@ -585,6 +600,7 @@ export function routerModule(
           await legacy.start();
           await groupController.start();
           await salvoStore?.start();
+          await levelNameStore?.start();
           await readKeyText().catch(() => {
             // Unreadable preferences leave the name alone on keys.
           });
@@ -845,10 +861,17 @@ export function routerModule(
                 if (names === null)
                   throw new Error("This router's names can't be changed from Hubble");
                 if (input.commandId === "names")
-                  return pageRuntime.commandResult(() => names.read(execution.signal));
+                  return pageRuntime.commandResult(async () => ({
+                    ...(await names.read(execution.signal)),
+                    // The last line names the router before Rename on router.
+                    router: manager.snapshots()[0]?.definition.name ?? "",
+                  }));
                 const changes = RouterNameChangesSchema.parse(input.value);
                 await names.rename(changes, execution.signal);
                 pageRuntime.notifyNames();
+                // A KUMO or Videohub publishes each confirmed name to keys and lists itself.
+                if ("publishesRenames" in names && names.publishesRenames === true)
+                  return null;
                 // Patch, the Spreadsheet and keys read their names over OGP: refresh those
                 // too, so a rename shows everywhere without Refresh router names.
                 followRename(
@@ -857,6 +880,30 @@ export function routerModule(
                   ),
                 );
                 return null;
+              }
+              case "level-names":
+              case "edit-level-names": {
+                // A router of one level has nothing to name: its page shows no Levels sheet.
+                if (input.commandId === "level-names")
+                  return json({
+                    count: levelCount(),
+                    levels:
+                      levelNameStore === null
+                        ? []
+                        : (await levelNameStore.read(execution.signal)).value.levels,
+                  });
+                if (levelNameStore === null)
+                  throw new Error("This router has one level");
+                try {
+                  const saved = await levelNameStore.edit(
+                    LevelNameEditsSchema.parse(input.value),
+                    execution.signal,
+                  );
+                  return json({ count: levelCount(), levels: saved.value.levels });
+                } catch (error) {
+                  if (error instanceof LevelNameEditError) throw new Error(error.message);
+                  throw error;
+                }
               }
               case "refresh": {
                 // Refresh router names. The route lists refresh at once; the Names lists
@@ -952,6 +999,7 @@ export function routerModule(
           pageRuntime?.stop();
           if (nameFollow !== null) clearTimeout(nameFollow);
           await salvoStore?.stop();
+          await levelNameStore?.stop();
           await groupController.stop();
           await legacy.dispose();
         },
@@ -965,7 +1013,7 @@ export function routerModule(
  * is Destinations and "patch" is Matrix.
  */
 const RouterPageViewSchema = z.enum(["patch", "routes"]);
-/** What the page shows: live routes, saved salvos, the router's names (Ross), or its settings. */
+/** What the page shows: live routes, saved salvos (Ross), the router's names, or its settings. */
 const RouterPageTabSchema = z.enum(["routes", "salvos", "names", "settings"]);
 
 /**

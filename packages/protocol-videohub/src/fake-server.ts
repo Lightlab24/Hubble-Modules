@@ -48,6 +48,10 @@ export class FakeVideohubServer {
   public readonly sockets = new Set<Socket>()
   public readonly routeCommands: VideohubCrosspoint[] = []
   public readonly lockCommands: VideohubOutputLock[] = []
+  /** Label writes a client sent, in order. */
+  public readonly labelCommands: (VideohubRouterLabel & { kind: 'input' | 'output' })[] = []
+  /** Answer NAK to label writes, as a Videohub that refuses them would. */
+  public refuseLabels = false
   public routeStatusRequests = 0
   public inputLabelStatusRequests = 0
   public outputLabelStatusRequests = 0
@@ -256,6 +260,23 @@ export class FakeVideohubServer {
         this.pushInputLabel(this.options.inputLabelDeltaDuringRefresh)
       }
       socket.write(this.outputLabelBlock())
+      return
+    }
+    if (
+      (message.type === 'input-labels' || message.type === 'output-labels') &&
+      message.labels.length > 0
+    ) {
+      // A Videohub answers a label change, then tells every client the labels it now has.
+      if (this.refuseLabels) {
+        socket.write('NAK\n\n')
+        return
+      }
+      const kind = message.type === 'input-labels' ? 'input' : 'output'
+      for (const label of message.labels) this.labelCommands.push({ ...label, kind })
+      socket.write('ACK\n\n')
+      for (const label of message.labels)
+        if (kind === 'input') this.pushInputLabel(label)
+        else this.pushOutputLabel(label)
       return
     }
     if (message.type === 'video-output-locks') {
