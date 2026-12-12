@@ -332,7 +332,7 @@ try {
   grid=await createCameraGrid({
     table:el<HTMLTableElement>('camera-grid'),viewport:el('viewport'),columnEditor:el('column-editor'),search:el('search-cameras'),store,
     observations:()=>observations,onSelect:address=>{active=address;update();},
-    onZoom:ratio=>{el('zoom-status').textContent=Math.round(ratio*100)+'%';},
+    zoomControl:el('camera-zoom'),shown:()=>!presetsOpen,
     onRefresh:refreshCamera,
     onEdited:autoSend,
     onRemove:rowId=>{const camera=store.document.cameras.find(r=>r.id===rowId);if(!camera)return;const operation={kind:'remove' as const,camera:clone(camera)};submitWithUndo(store,operation,removedTitle([camera]));},

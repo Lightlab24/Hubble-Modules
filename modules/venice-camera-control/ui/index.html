@@ -34,6 +34,11 @@
     <div data-hubble-group>
       <span id="view-orientation"></span>
       <div id="text-size" aria-label="Camera sheet text size"></div>
+    </div>
+    <!-- Hubble's zoom control for the camera sheet: −, the percentage (back to 100%) and +. A group of its own, so a narrow
+         toolbar wraps it whole. -->
+    <div data-hubble-group><span id="camera-zoom"></span></div>
+    <div data-hubble-group>
       <button type="button" id="expand-all" data-hubble-button="quiet" data-hubble-key="expand-all">Expand all</button>
       <button type="button" id="collapse-all" data-hubble-button="quiet" data-hubble-key="collapse-all">Collapse all</button>
       <div id="column-editor"></div>
@@ -57,6 +62,10 @@
     <span data-hubble-spacer></span>
     <div data-hubble-group>
       <div id="preset-text-size" aria-label="Preset sheet text size"></div>
+    </div>
+    <!-- Hubble's zoom control for the presets sheet. -->
+    <div data-hubble-group><span id="preset-zoom"></span></div>
+    <div data-hubble-group>
       <button type="button" id="preset-expand-all" data-hubble-button="quiet" data-hubble-key="preset-expand-all">Expand all</button>
       <button type="button" id="preset-collapse-all" data-hubble-button="quiet" data-hubble-key="preset-collapse-all">Collapse all</button>
       <div id="preset-column-editor"></div>
@@ -84,8 +93,6 @@
     <span data-hubble-strip-text id="save-status">Connecting to workspace</span>
     <span data-hubble-strip-text id="pending-status">Draft settings stay local until you send.</span>
     <span data-hubble-strip-text id="preset-status" hidden></span>
-    <span data-hubble-spacer></span>
-    <span data-hubble-strip-text data-hubble-tip="Pinch or Ctrl+scroll to zoom the whole sheet">Zoom <span id="zoom-status">100%</span></span>
   </footer>
 </div>
 <script type="module" src="./app.js"></script>

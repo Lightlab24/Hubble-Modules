@@ -1,13 +1,14 @@
 import {
   mountSpreadsheetControls,mountSpreadsheetColumnGroup,mountSpreadsheetColumnEditor,mountSpreadsheetSearch,
   spreadsheetLaneCell,SPREADSHEET_LANE_ATTRIBUTES,SHEET_ATTRIBUTES,
-  createSpreadsheetContextMenu,mountSpreadsheetReorder,mountSpreadsheetResize,mountSpreadsheetViewport,
+  createSpreadsheetContextMenu,mountSpreadsheetReorder,mountSpreadsheetResize,
   type SpreadsheetAddress,type SpreadsheetCell,type SpreadsheetControls,type SpreadsheetColumn,type SpreadsheetColumnGroup,
   type SpreadsheetEdit,type SpreadsheetReorderItem,type SpreadsheetColumnGroupControls
 } from '@hubble/module-sdk/spreadsheet-controls';
 import { unitLanes } from './unit-lanes.js';
 import { groups,fields,fieldById,valueOf,sameValue,clone,visibleFields,searchedFields,withNoColumns,withSectionVisibility,withShownWhenCollapsed,activeSheetId,isFlipped,viewChange,isLoginField,loginVisible,type View,type Camera,type CellEdit,type Field } from './model.js';
 import { DraftStore } from './draft-store.js';
+import { sheetZoom } from './sheet-zoom.js';
 import type { Observations } from './backend.js';
 
 export interface GridOptions {
@@ -15,7 +16,10 @@ export interface GridOptions {
   /** The header slot for Hubble's search field: Find, Rows or Columns. */
   search?:HTMLElement;
   observations:()=>Observations; onSelect:(address:SpreadsheetAddress|undefined)=>void;
-  onZoom?:(ratio:number)=>void;
+  /** The empty slot in the camera toolbar where Hubble draws the sheet's zoom control. */
+  zoomControl:HTMLElement;
+  /** Whether the camera sheet is on screen: its zoom is laid out only once it is. */
+  shown:()=>boolean;
   onRefresh:(rowId:string)=>void; onRemove:(rowId:string)=>void; onError:(message:string)=>void;
   onEdited?:(edits:CellEdit[])=>void;
 }
@@ -107,7 +111,10 @@ export async function createCameraGrid(options:GridOptions){
   let zoomRatio=1;
   // The frame a redraw is waiting for.
   let queued=0;
-  let viewportControls:Awaited<ReturnType<typeof mountSpreadsheetViewport>>|undefined;
+  /** Hubble's pan and zoom, kept under the open camera tab's name (sheet-zoom.ts). */
+  let zoom:ReturnType<typeof sheetZoom>|undefined;
+  /** Each camera tab keeps its own zoom, as each Button Matrix sheet does. */
+  const zoomName=()=>'cameras:'+activeSheetId(store.document);
   let searchControls:{refresh():void;reveal(address:SpreadsheetAddress):void;state():{query:string}}|undefined,searchRefresh:ReturnType<typeof setTimeout>|undefined,searchDrawing=false;
   // The sheet changed under a live search: look again shortly, once, rather than on every redraw. A Live camera or
   // a Send all redraws many times a second. A redraw the search asked for needs no second look.
@@ -501,8 +508,10 @@ export async function createCameraGrid(options:GridOptions){
       return result;
     },onMove:request=>move(request.ids,request.beforeId,request.scope),onError:error=>options.onError(error.message)
   });controlsToDispose.push(reorder);
-  viewportControls=await mountSpreadsheetViewport({root:table,viewport,onZoom(ratio){zoomRatio=ratio;controls.refresh();resize?.refresh();reorder?.refresh();options.onZoom?.(ratio);}});
-  controlsToDispose.push(viewportControls);
+  // Hubble's pan and zoom, with its zoom control in the toolbar. Another camera tab opening in this sheet mounts it again
+  // under that tab's name, so the tab opens at the zoom it was left at.
+  zoom=sheetZoom({root:table,viewport,zoomControl:options.zoomControl,onZoom(ratio){zoomRatio=ratio;controls.refresh();resize?.refresh();reorder?.refresh();},onError:error=>options.onError(error instanceof Error?error.message:String(error))});
+  if(options.shown())await zoom.show(zoomName());
   function ensureCamera(row:Camera){
     if(rows.has(row.id))return;
     const visible=new Set(shownFields().map(f=>f.id));
@@ -703,6 +712,8 @@ export async function createCameraGrid(options:GridOptions){
   function render(){
     if(disposed)return;
     if(queued){cancelAnimationFrame(queued);queued=0;}
+    // The open tab's own zoom, laid out before the sheet is next drawn.
+    if(options.shown())void zoom?.show(zoomName());
     drawTextSize(view().textSize);
     const flip=flipped();
     setMark(table,'orientation',flip?'columns':'rows');
@@ -724,5 +735,5 @@ export async function createCameraGrid(options:GridOptions){
   }
   const unsubscribe=store.subscribe(render);
   render();
-  return {refresh:render,refreshSoon:renderSoon,select:(address:SpreadsheetAddress)=>controls.select(position(address)),get active(){return active;},get editing(){return editing();},metrics:()=>controls.metrics(),getValue:(address:SpreadsheetAddress)=>cellValue(address),dispose(){disposed=true;clearTimeout(searchRefresh);cancelAnimationFrame(queued);unsubscribe();cameraLanes.dispose();for(const control of controlsToDispose.reverse())control.dispose();}};
+  return {refresh:render,refreshSoon:renderSoon,select:(address:SpreadsheetAddress)=>controls.select(position(address)),get active(){return active;},get editing(){return editing();},metrics:()=>controls.metrics(),getValue:(address:SpreadsheetAddress)=>cellValue(address),dispose(){disposed=true;clearTimeout(searchRefresh);cancelAnimationFrame(queued);unsubscribe();cameraLanes.dispose();zoom?.dispose();for(const control of controlsToDispose.reverse())control.dispose();}};
 }

@@ -32,11 +32,11 @@ body {
   min-height: 0;
   display: grid;
 }
+/* Where a pan stops is Hubble's: it ends at the sheet's edge (overscroll-behavior on data-hubble-sheet-scroll). */
 .sheet-scroll {
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  overscroll-behavior: contain;
 }
 .sheet-scroll > table {
   table-layout: fixed;
