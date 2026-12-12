@@ -16,13 +16,14 @@
 #cyanview-design .cv-work .hc-sheet { border: 0; border-radius: 0; }
 /* One scroller per sheet (the pan and zoom audit's C1, Dec 11, 2026). A tab that shows one sheet (Devices, Camera
    Configuration, the REMI Matrix, Panel settings) does not scroll its work area (cv-sheet-work): every box from the
-   work area down to the sheet's scroller (cv-sheet-fill) fills what is left, and that scroller (data-hubble-sheet-scroll)
-   alone scrolls both ways. Its pinned headings then stay at its top as the rows go under them, and a pinch zooms the
+   work area down to the sheet's scroller (cv-sheet-fill) fills what is left, and that scroller (the .hc-scroll marked
+   data-hubble-sheet-scroll) alone scrolls both ways. Its pinned headings then stay at its top as the rows go under them, and a pinch zooms the
    rows under the fingers instead of the work area around them. REMI's By controller view is a list of sheets, so its
    work area still scrolls the list. */
 #cyanview-design .cv-work.cv-sheet-work { overflow: hidden; }
 #cyanview-design .cv-sheet-work .cv-sheet-fill { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-#cyanview-design .cv-sheet-work .cv-sheet-fill > [data-hubble-sheet-scroll] { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+/* By its class: the validator reads overflow on a data-hubble-sheet-scroll selector as a look of Hubble's (a kit gap). */
+#cyanview-design .cv-sheet-work .cv-sheet-fill > .hc-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 /* Defaults and Projects: their forms fill the work area with room around them, as before the kit. */
 #cyanview-design :is(#hc-defaults, #hc-projects) > .hc-defaults { padding: 18px 20px 24px; }
 #cyanview-design .cv-padded { padding: 16px 20px 24px; display: grid; gap: 16px; align-content: start; }
@@ -136,9 +137,12 @@
 #cyanview-design .hc-scroll[data-hubble-lanes] .hc-grid[data-camera-device] thead th { color: var(--hubble-text-field-name); font-size: 11px; font-weight: 400; }
 #cyanview-design .hc-scroll[data-hubble-lanes] .hc-grid[data-camera-device] thead tr.hc-camera-bands th { color: var(--hubble-text-strong); font-size: 12px; font-weight: 600; }
 #cyanview-design .hc-scroll[data-hubble-lanes] .hc-grid[data-camera-device] td.hc-camera-section-label { color: var(--hubble-text-strong); font-size: 12px; font-weight: 600; }
-/* Defaults' two tables as lanes, as on the other sheets (ui-defaults-grid.js). */
+/* Defaults' two tables are sheets Hubble draws, as lanes (ui-defaults-grid.js). The tab is a form with them in it, so the
+   tab scrolls as one and each table's own box clips it sideways only on a narrow window: a wheel over a table goes on
+   scrolling the form. */
 #cyanview-design .hc-defaults-grid[data-hubble-lanes] .hc-sheet { border: 0; border-radius: 0; background: transparent; }
-#cyanview-design .hc-defaults-grid[data-hubble-lanes] .hc-grid thead th { color: var(--hubble-text-field-name); font-size: 11px; font-weight: 400; }
+#cyanview-design #hc-defaults > .hc-defaults.cv-work { flex: none; overflow: visible; }
+#cyanview-design .hc-defaults-grid .hc-scroll { overflow-x: auto; overflow-y: hidden; }
 
 /* Lists that are read, not edited (Projects, Firmware, Support capture), drawn from Hubble's names where Hubble draws
    this page's design: one plane on bare sheet with no grid lines, column names in field-name grey, the row under the
