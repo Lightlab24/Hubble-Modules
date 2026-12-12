@@ -42,7 +42,7 @@
     const configTab = root.querySelector('#hc-tab-cameras');
     configTab.dataset.tab = 'setup';
     configTab.setAttribute('aria-controls', 'hc-setup');
-    configTab.insertAdjacentHTML('afterend', '<button data-hubble-button="quiet" type="button" role="tab" id="hc-tab-assignment" aria-controls="hc-assignment" aria-selected="false" data-tab="assignment" data-label="REMI Matrix" data-hubble-key="tab-assignment">REMI Matrix</button>');
+    configTab.insertAdjacentHTML('afterend', '<button type="button" role="tab" id="hc-tab-assignment" aria-controls="hc-assignment" aria-selected="false" data-tab="assignment" data-label="REMI Matrix" data-hubble-key="tab-assignment">REMI Matrix</button>');
     const deleteButton = id => '<button type="button" data-hubble-button="danger" data-hubble-key="delete-camera:' + id + '" data-action="delete-controller" data-id="' + id + '" disabled>' + icon('trash-2') + '<span data-camera-delete-label>Delete camera</span></button>';
     const tabPanel = (id, tab, strip, sheet, host) => {
       const panel = document.createElement('section');

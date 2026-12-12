@@ -65,8 +65,10 @@ body {
 }
 
 /* The toolbars, the tabs and the header's controls are kept off screen, in their places, until every
-   Hubble control is in its slot, so the page is drawn once. */
-.page[data-starting] :is([data-hubble-page-header-status], [data-hubble-page-header-actions], [data-hubble-tabs], [data-hubble-strip='toolbar']) > * {
+   Hubble control is in its slot, so the page is drawn once. The tabs' pill track, which Hubble draws
+   behind them, waits with them: alone it was an empty pill for the 10 or so frames of the start. */
+.page[data-starting] :is([data-hubble-page-header-status], [data-hubble-page-header-actions], [data-hubble-tabs], [data-hubble-strip='toolbar']) > *,
+.page[data-starting] [data-hubble-tabs]::before {
   visibility: hidden;
 }
 

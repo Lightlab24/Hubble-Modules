@@ -147,7 +147,9 @@ a whole region from its state while the operator is typing in it.
 | `role="toolbar"`                     | Buttons, links, fields                  | Left, Right, Home, End. Goes round. Passes a `disabled` item     |
 | `role="listbox"`, `data-hubble-list` | `role="option"`, `data-hubble-list-row` | Up, Down, Home, End. Stops at the ends. Space chooses            |
 
-- Moving to a tab presses it: your `click` handler runs, and you set `aria-selected`.
+- Moving to a tab presses it: your `click` handler runs, and you set `aria-selected`. The
+  choice beside the view tabs (`data-hubble-tabs-choice`) is its own Tab stop after the tabs'
+  and works the same, with `aria-checked`.
 - Space on a list row runs your `click` handler. Moving alone chooses nothing.
 - A list inside a list (the rows under a row that opens) is part of the outer list: a tree is one
   Tab stop, and Up and Down pass through the rows of every open group.
@@ -164,6 +166,9 @@ a whole region from its state while the operator is typing in it.
   `aria-activedescendant` is left alone: its rows are no Tab stops and its keys are its own.
   Hubble's own multi-choice list in a sheet cell is one.
 - With `aria-orientation="vertical"` a row of tabs or a toolbar takes Up and Down.
+- On a page 480 px wide or less, the arrow keys and Tab pass a view tab marked
+  `data-hubble-tab-fold`, which Hubble takes out of the row
+  ([a narrow page](page-kit-strips.md#a-narrow-page)).
 
 **Status is read out.** One polite live region says the new words of a `data-hubble-status`
 and of a footer strip when they change. Write no `aria-live` region of your own for them.

@@ -210,7 +210,9 @@ export async function mountPresetsView({client,report,onChange}:PresetsViewOptio
       void follow(++following);
       grid.refresh();update();
       const camera=chosenCamera();if(camera)void readCamera(camera,'quiet');
-      if(!grid.active)grid.select({rowId:nameRowId,columnId:chosenPreset().id});
+      // The first time the presets are shown the sheet starts on the chosen preset's name, and the keyboard stays where
+      // it is: on the tabs, when Presets was opened from them, so Left goes back to Cameras as it does on later visits.
+      if(!grid.active)grid.select({rowId:nameRowId,columnId:chosenPreset().id},{focus:false});
     },
     hide(){shown=false;following++;},
     dispose(){disposed=true;following++;followPresets.dispose();stopState();grid.dispose();textControls.dispose();for(const menu of menus)menu.dispose();}
