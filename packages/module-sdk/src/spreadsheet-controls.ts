@@ -488,11 +488,15 @@ export async function mountSpreadsheetColumnGroup(
   return runtime.mountColumnGroup(options);
 }
 
+function isCustomPage() {
+  return (
+    window.parent !== window &&
+    /^\/api\/module-pages\/[A-Za-z0-9_-]{43}\/ui\//u.test(location.pathname)
+  );
+}
+
 function requireCustomPage() {
-  if (
-    window.parent === window ||
-    !/^\/api\/module-pages\/[A-Za-z0-9_-]{43}\/ui\//u.test(location.pathname)
-  ) {
+  if (!isCustomPage()) {
     throw new Error("Spreadsheet controls require a Hubble custom page");
   }
 }
@@ -503,11 +507,34 @@ function requireCustomPage() {
  * it would be drawn once before its zoom is mounted. Kept, the call settles within the same task.
  */
 let loadedRuntime: Awaited<ReturnType<typeof importRuntime>> | undefined;
+let loadingRuntime: ReturnType<typeof importRuntime> | undefined;
 
 async function loadRuntime() {
   requireCustomPage();
-  loadedRuntime ??= await importRuntime();
-  return loadedRuntime;
+  if (loadedRuntime) return loadedRuntime;
+  loadingRuntime ??= importRuntime().then(
+    (runtime) => {
+      loadedRuntime = runtime;
+      return runtime;
+    },
+    (cause: unknown) => {
+      loadingRuntime = undefined;
+      throw cause;
+    },
+  );
+  return loadingRuntime;
+}
+
+/*
+ * On a Hubble custom page, Hubble's sheet runtime starts loading as the page starts, before the
+ * page's first sheet call. Loading it is what asks HubDash for each sheet's kept zoom, and that
+ * answer has to arrive before a sheet is first drawn for the sheet to be drawn at its kept zoom
+ * from its first frame: a page that waited for its first sheet call drew its sheet at 100% for a
+ * frame or two, then at the kept zoom. A load that fails here is tried again by the first call that
+ * needs it, which reports the failure.
+ */
+if (typeof window !== "undefined" && typeof location !== "undefined" && isCustomPage()) {
+  loadRuntime().catch(() => undefined);
 }
 
 async function importRuntime() {
