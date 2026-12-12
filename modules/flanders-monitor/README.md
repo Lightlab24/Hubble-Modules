@@ -40,6 +40,10 @@ draws none of them:
   headings at the size, from 9 to 24, with rows 38px at every size as in the Button Matrix; a list
   with no size of its own is at Hubble's (12). It is saved with the page, so every window shows the
   same one. ⌘+ and ⌘− zoom the page.
+- **Zoom**: Hubble's zoom control beside the text size, for the sheet: − and + step its zoom, the
+  percentage puts it back to 100%, and a pinch or Control-scroll over the sheet zooms about the
+  pointer. Hubble keeps the zoom on this Mac and opens the list at it again; it is not part of the
+  list and never goes into an export. A pan stops at the sheet's edge.
 - **Cell states** (`module-spreadsheet-cell-states-v1`): Status is a dot and a word, and a value
   that was not saved is edged in the failure colour with its reason.
 - **States**: connecting, no monitors yet, and a list that could not be opened are Hubble's
