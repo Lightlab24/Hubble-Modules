@@ -114,7 +114,14 @@ export function createColorsEditor(options: ColorsEditorOptions) {
     options.set(BAND_STEPS.some((other) => next[other] !== null) ? next : null);
   }
 
-  panel.querySelector(".follow-alert")!.addEventListener("click", () => options.set(null));
+  const follow = panel.querySelector<HTMLButtonElement>(".follow-alert")!;
+  follow.addEventListener("click", () => {
+    options.set(null);
+    refresh();
+    // The button hides once the colours follow the alert limit, and focus would fall out of the
+    // popover with it, where Hubble no longer hears Escape or Tab. It goes to the first time.
+    if (follow.hidden) inputs.get(BAND_STEPS[0])!.focus();
+  });
 
   // Hubble opens it from the button, places it, moves focus into it and back, and closes it on
   // Escape, a press outside or Tab out of it.
