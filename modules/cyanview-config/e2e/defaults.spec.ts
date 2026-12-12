@@ -1,5 +1,7 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
 import { choose, oneMoreCamera } from './guide-controls.js';
+import { cellEditor } from './sheet-cells.js';
+import { addModel, deviceDefault, expectDefault, modelCell, pickModel, typeDefault } from './defaults-cells.js';
 
 // Defaults (0.1.105, asked for Nov 21, 2026): RCPs, RIOs and Gateways numbered separately with gaps,
 // names and LAN IPs from %number% patterns, and new cameras named %type% %number% with their address.
@@ -114,16 +116,17 @@ test('a device added by hand takes the next number of its kind, the name it make
   expect((await fleet(request)).map(device => device.actions.length)).toEqual([0, 0, 0]);
 });
 
-test('the Defaults tab: + puts a wildcard at the cursor, a pattern that can’t make an address says why, and all of it is saved', async ({ page, request }) => {
+test('the Defaults tab: + puts a wildcard after what is typed, a pattern that can’t make an address says why, and all of it is saved', async ({ page, request }) => {
   const f = await open(page, request);
   await showDefaults(f);
-  const name = box(f, 'Name for RIOs');
-  await name.fill('RIO ');
-  await name.press('End');
+  // + %number% under the device table goes after what is being typed in the cell last used, and typing goes on there.
+  await deviceDefault(f, 'RIO', 'name').click();
+  await page.keyboard.type('RIO ');
   await tab(f).locator('.hc-defaults-chips [data-action="insert-wildcard"]').click();
-  await expect(name).toHaveValue('RIO %number%');
-  await expect(name).toBeFocused();
-  // The camera name's own + buttons write into it, where the cursor is.
+  await expect(cellEditor(f)).toHaveValue('RIO %number%');
+  await page.keyboard.press('Enter');
+  await expectDefault(deviceDefault(f, 'RIO', 'name'), 'RIO %number%');
+  // The camera name's own + buttons write into its box, where the cursor is.
   const cameraName = box(f, 'Camera name');
   await cameraName.fill(' cam');
   await cameraName.evaluate(input => (input as HTMLInputElement).setSelectionRange(0, 0));
@@ -132,21 +135,18 @@ test('the Defaults tab: + puts a wildcard at the cursor, a pattern that can’t 
 
   // A pattern that can't make an address is marked and said under its table, and nothing moves.
   const cameras = tab(f).locator('#hc-defaults-cameras'), before = await cameras.boundingBox();
-  await type(box(f, 'LAN IP for RIOs'), '10.20.101.123%number%');
-  await expect(box(f, 'LAN IP for RIOs')).toHaveAttribute('aria-invalid', 'true');
+  await typeDefault(f, deviceDefault(f, 'RIO', 'lan'), '10.20.101.123%number%');
+  await expect(deviceDefault(f, 'RIO', 'lan')).toHaveAttribute('data-hubble-cell-invalid', 'true');
   await expect(tab(f).locator('[data-role="defaults-device-problems"]')).toContainText('RIOs LAN IP: Put at most two digits beside %number% in an address');
   expect((await cameras.boundingBox())?.y).toBe(before?.y);
-  await type(box(f, 'LAN IP for RIOs'), '10.20.101.1%number%');
-  await expect(box(f, 'LAN IP for RIOs')).not.toHaveAttribute('aria-invalid', 'true');
+  await typeDefault(f, deviceDefault(f, 'RIO', 'lan'), '10.20.101.1%number%');
+  await expect(deviceDefault(f, 'RIO', 'lan')).not.toHaveAttribute('data-hubble-cell-invalid', 'true');
   await expect(tab(f).locator('[data-role="defaults-device-problems"]')).toHaveText('');
 
-  // A camera model's row: its type, and a login shown as typed.
-  await tab(f).getByRole('button', { name: 'Add a camera model' }).click();
-  const pick = tab(f).getByRole('combobox', { name: 'Camera model 1', exact: true });
-  await expect(pick).toBeFocused();
-  await pick.selectOption({ label: 'Burano' });
-  await type(box(f, '%type% for Burano'), 'BUR');
-  await type(box(f, 'Password for Burano'), 'Burano2026');
+  // A camera model's row: its type, and a login shown as typed. A new row opens its Camera model list.
+  await addModel(f, 'Burano');
+  await typeDefault(f, modelCell(f, 'Burano', 'type'), 'BUR');
+  await typeDefault(f, modelCell(f, 'Burano', 'password'), 'Burano2026');
   await tab(f).getByLabel('A camera added to a RIO takes the RIO’s number').uncheck();
   // Priority for a new camera starts on Post, the post processor first (Dec 7, 2026).
   const priority = tab(f).getByRole('combobox', { name: 'Priority for a new camera' });
@@ -161,9 +161,11 @@ test('the Defaults tab: + puts a wildcard at the cursor, a pattern that can’t 
   await page.reload();
   await expect(rows(f).first()).toBeVisible();
   await showDefaults(f);
-  await expect(box(f, 'Name for RIOs')).toHaveValue('RIO %number%');
-  await expect(box(f, '%type% for Burano')).toHaveValue('BUR');
-  await expect(box(f, 'Password for Burano')).toHaveValue('Burano2026');
+  await expectDefault(deviceDefault(f, 'RIO', 'name'), 'RIO %number%');
+  await expectDefault(modelCell(f, 'Burano', 'type'), 'BUR');
+  await expectDefault(modelCell(f, 'Burano', 'password'), 'Burano2026');
+  // Its Username is empty, so it shows the one every model falls back on.
+  await expectDefault(modelCell(f, 'Burano', 'login'), 'admin', false);
   await expect(tab(f).getByLabel('A camera added to a RIO takes the RIO’s number')).not.toBeChecked();
   expect((await fleet(request)).map(device => device.actions.length)).toEqual([0, 0, 0]);
 });
