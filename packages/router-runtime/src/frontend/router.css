@@ -149,6 +149,15 @@
   overflow-y: auto;
   align-content: start;
 }
+/* A pan past the end of a source, destination or staged list stops there and does not carry on
+   round the page's frame, as on the installed module, where it was contained (DESIGN.md: a pan
+   stops at the end). Hubble's look contains a sheet's box, not a list. Only the way they scroll:
+   down. In a narrow window the page scrolls its own content, and there a list hands the pan on
+   to it (below). */
+.router-virtual-list,
+.router-staged-list {
+  overscroll-behavior-y: contain;
+}
 /* What a row says about its routes: a quiet line and its tags, side by side. */
 .router-row-routes {
   display: inline-flex;
@@ -254,20 +263,49 @@
 }
 
 /* A narrow window: the panes one under another, sharing the height, then what is staged, then
-   the staging strip, so Take stays whole on the page's last line, which Hubble keeps its toasts
-   above. */
+   the staging strip. Each pane keeps its toolbar and at least two rows of its list (a sheet, its
+   headings and two rows). A window shorter than that is not squeezed: the page scrolls its own
+   content down, header and all (DESIGN.md, "A window smaller than its page"), and the staging
+   strip stays pinned to the window's bottom edge, so Take is whole on the last line, which Hubble
+   keeps its toasts above. */
 @media (max-width: 760px) {
+  .router-view {
+    grid-template-rows: max-content max-content max-content minmax(min-content, 1fr);
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
   .router-workspace {
     display: flex;
     flex-direction: column;
+    overflow: visible;
   }
   .router-workspace > .router-pane {
-    min-height: 0;
+    min-height: min-content;
     flex: 1 1 0;
     overflow: hidden;
   }
-  .router-workspace > .router-route-tray,
+  /* The list's own length is not the pane's least: only its two rows are (size containment). A
+     sheet's pinned headings are layered over its rows; isolated, they pass under the pinned
+     staging strip like the rest of the page (Hubble's lists and menus open on the body). */
+  .router-workspace > .router-pane > .router-list-frame {
+    min-height: calc(2 * var(--hubble-control-height-row));
+    contain: size;
+    isolation: isolate;
+  }
+  .router-workspace > .router-sheet-pane > .router-list-frame {
+    min-height: calc(3 * var(--hubble-sheet-row-height));
+  }
+  .router-workspace > .router-route-tray {
+    flex: none;
+  }
+  .router-virtual-list,
+  .router-staged-list {
+    overscroll-behavior-y: auto;
+  }
   .router-workspace > .router-action-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
     flex: none;
   }
   .router-search-field {
