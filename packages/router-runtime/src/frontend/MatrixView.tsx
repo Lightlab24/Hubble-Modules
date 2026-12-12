@@ -650,7 +650,7 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
         className="router-matrix-toolbar"
       >
         {toolbarStart}
-        <div data-hubble-group>
+        <div data-hubble-group className="router-matrix-search-group">
           <MatrixSearch
             id={`${sheetName}-destinations`}
             label="Search destinations"
@@ -659,7 +659,7 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
           />
         </div>
         {showsSourceSearch && !narrow ? (
-          <div data-hubble-group>
+          <div data-hubble-group className="router-matrix-search-group">
             <MatrixSearch
               id={`${sheetName}-sources`}
               label="Search sources"

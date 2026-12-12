@@ -19,16 +19,28 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: max-content minmax(var(--router-matrix-least), 1fr);
 }
-.router-matrix-search {
-  width: 260px;
+/* What gives way when the toolbar is short of room, before anything wraps to a second line
+   (owner, December 12, 2026: Salvos as Matrix on one line at 1366x800 with the salvo list and the
+   Levels panel open). A search starts at 180px and grows to 260px; under 900px wide it is 150px.
+   The pointed crosspoint's readout claims no room of its own: it takes most of what is left, and
+   its words end in an ellipsis where that is short. */
+.router-matrix-search-group {
   min-width: 0;
+  max-width: 260px;
+  flex: 1 1 180px;
 }
-.router-matrix[data-tight] .router-matrix-search {
-  width: 150px;
+.router-matrix[data-tight] .router-matrix-search-group {
+  max-width: 150px;
+  flex: 0 1 150px;
+}
+.router-matrix-search {
+  width: 100%;
+  min-width: 0;
 }
 .router-matrix-readout-group {
   min-width: 0;
-  flex-shrink: 1;
+  flex: 4 1 0;
+  justify-content: flex-end;
 }
 .router-matrix-readout {
   overflow: hidden;
