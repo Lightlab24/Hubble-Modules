@@ -378,6 +378,11 @@ test('a camera on a RIO that is here is asked about before Master RCP takes it o
   await showSetup(f);
   const wide = setup(f).locator('tbody tr[data-id]:has(input[data-field="name"][value="Wide"])');
   await expect(litType(wide)).toHaveText('RIO');
+  // With no Master RCP chosen there is nowhere for it to go, so it says so and asks nothing (Dec 12, 2026).
+  await setType(f, wide, 'Master RCP');
+  await expect(f.locator('[data-role="toast"]')).toContainText('Pick a Master RCP first');
+  await expect(f.getByRole('dialog', { name: 'Take the camera off its RIO' })).toHaveCount(0);
+  await f.getByRole('combobox', { name: 'Master RCP', exact: true }).selectOption({ label: 'Master RCP' });
   await setType(f, wide, 'Master RCP');
   const dialog = f.getByRole('dialog', { name: 'Take the camera off its RIO' });
   await expect(dialog).toContainText('Stage RIO is a RIO that is here.');

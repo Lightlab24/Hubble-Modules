@@ -21,8 +21,9 @@
       const controller = device(rows[0].device), number = Number(rows[0].number);
       const name = row => String(row.name || '').trim() || 'Camera ' + number;
       const own = rows.filter(row => !importedCamera(row)), used = own.length ? own : rows;
-      const parts = rows.map(row => ({ name: name(row), own: !importedCamera(row), from: importedCamera(row) ? remiDeviceName(row.remi?.peer ?? row.remi?.origin?.serial) : '' }));
-      const what = part => part.own ? 'its own' : 'copied from ' + part.from;
+      // One the controller has that isn't the project's (Not set up by Hubble) was called its own until Dec 12, 2026.
+      const parts = rows.map(row => ({ name: name(row), own: !importedCamera(row), outside: !importedCamera(row) && row.foreign === true, from: importedCamera(row) ? remiDeviceName(row.remi?.peer ?? row.remi?.origin?.serial) : '' }));
+      const what = part => part.outside ? 'not set up by Hubble' : part.own ? 'its own' : 'copied from ' + part.from;
       const listed = parts.length === 2
         ? parts[0].name + ', ' + what(parts[0]) + ', and ' + parts[1].name + ', ' + what(parts[1])
         : conflictNames(parts.map(part => part.name + ' (' + what(part) + ')'));
@@ -63,7 +64,7 @@
   function conflictItemMarkup(conflict) {
     const used = conflict.usedNames.map(name => '<b>' + esc(name) + '</b>');
     return '<div class="hc-conflict-item"><strong>' + esc('Camera ' + conflict.number + ' on ' + conflict.controller.name) + '</strong><ul>' +
-      conflict.parts.map(part => '<li><span>' + esc(part.name) + '</span><span>' + esc(part.own ? 'its own camera' : 'copied from ' + part.from) + '</span></li>').join('') + '</ul>' +
+      conflict.parts.map(part => '<li><span>' + esc(part.name) + '</span><span>' + esc(part.outside ? 'not set up by Hubble' : part.own ? 'its own camera' : 'copied from ' + part.from) + '</span></li>').join('') + '</ul>' +
       '<p>' + esc(conflict.where) + (used.length === 1 ? ' use ' + used[0] : ' act on ' + conflictNames(used) + ' together') + '. Renumber or remove one to clear this.</p></div>';
   }
   function placeConflictList() {

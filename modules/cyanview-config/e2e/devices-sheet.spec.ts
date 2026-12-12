@@ -167,6 +167,8 @@ test('an address typed into LAN IP 2 waits in Pending sends, can be cancelled, a
   await cell(f, LEAF, 'lan2').press('Enter');
   await expect(line).toBeVisible();
   await f.locator('[data-action="refresh-all"]').click();
+  // Changes that aren’t sent are asked about first (Dec 12, 2026).
+  await f.getByRole('dialog', { name: 'Refresh all' }).getByRole('button', { name: /^Refresh and drop/ }).click();
   await expect(panel(f)).toContainText('Nothing is waiting to send');
   await expect(cell(f, LEAF, 'lan2')).toHaveValue('');
 });

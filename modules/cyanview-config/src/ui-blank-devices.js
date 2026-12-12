@@ -41,6 +41,20 @@
     if (row?.lan) { const { address, problem } = fillAddress(row.lan, number); if (address && !problem) lan = address + '/' + (row.mask || '16'); }
     return { name: name || (kindSingular[kind] ?? kind) + ' ' + number, lan };
   }
+  // Two devices may share a name, and a LAN IP may be typed that another device has: neither is refused, since the
+  // other one may be about to change, but both are said. Until Dec 12, 2026 a device that isn't here yet said nothing.
+  function sameNamedDevice(name, except) {
+    const wanted = String(name ?? '').trim().toLocaleLowerCase(), same = item => item !== except && String(item.name ?? '').trim().toLocaleLowerCase() === wanted;
+    return wanted ? devices.find(same) ?? blankDeviceList().find(same) ?? null : null;
+  }
+  const sameNameNote = (name, other) => name + ' is also the name of ' + (other.serial || 'a device that isn’t here yet');
+  function lanOwnerName(address, except) {
+    const plain = String(address ?? '').split('/')[0];
+    if (!plain) return '';
+    const row = lans.find(other => other.device !== except?.id && other.operation !== 'Delete' && String(other.planned ?? '').split('/')[0] === plain);
+    if (row) return device(row.device)?.name ?? 'another device';
+    return blankDeviceList().find(blank => blank !== except && String(blank.lan ?? '').split('/')[0] === plain)?.name ?? '';
+  }
   const blankNumberOwner = (kind, number, except = null) => devices.find(d => kindOf(d) === kind && deviceNumber(d.number) === number) ?? blankDeviceList().find(blank => blank !== except && blank.kind === kind && blank.number === number) ?? null;
   function addBlankDevice(kind, number) {
     const blank = { id: 'blank-' + kind.toLowerCase() + '-' + crypto.randomUUID(), kind, number, ...blankDefaults(kind, number) };
@@ -135,7 +149,11 @@
     }
     if (field === 'name') {
       if (!text) toast('A device needs a name');
-      else blank.name = text.slice(0, 160);
+      else {
+        const other = text.slice(0, 160) !== blank.name ? sameNamedDevice(text.slice(0, 160), blank) : null;
+        blank.name = text.slice(0, 160);
+        if (other) toast(sameNameNote(blank.name, other));
+      }
     } else if (field === 'row') {
       const number = /^\d{1,3}$/.test(text) ? Number(text) : NaN, other = Number.isInteger(number) && number >= 1 ? blankNumberOwner(blank.kind, number, blank) : null;
       if (!Number.isInteger(number) || number < 1) toast('Enter a number from 1 to ' + highestNumber);
@@ -146,7 +164,11 @@
       else {
         const [address, mask = String(defaults.devices[blank.kind]?.mask || '16')] = text.split('/');
         if (!ipv4(address) || !/^\d{1,2}$/.test(mask) || Number(mask) > 32) toast('Enter a LAN IP such as 10.20.101.105/16');
-        else blank.lan = address + '/' + Number(mask);
+        else {
+          blank.lan = address + '/' + Number(mask);
+          const owner = lanOwnerName(address, blank);
+          if (owner) toast(address + ' is already set on ' + owner);
+        }
       }
     }
     blankKnown = true;
@@ -372,6 +394,9 @@
     if (type === current || type === 'Gateway') return false;
     if (type === 'master') {
       // A device that is here is asked about first, since the camera moves off it.
+      // With no Master RCP chosen a camera that is on a controller has nowhere to go, so it is said at once. Until
+      // Dec 12, 2026 the question was asked first and its answer refused.
+      if (own && !blankDeviceList().includes(own) && !masterController() && sent) { toast('Pick a Master RCP first. A camera already on a controller can’t be left on none.'); return false; }
       if (own && !blankDeviceList().includes(own) && own.id !== masterController()?.id) { reviewLeaveDevice(camera, own); return false; }
       leaveBlankDevice(camera);
       camera.followMaster = true;
@@ -396,7 +421,7 @@
   function reviewLeaveDevice(camera, own) {
     const master = masterController(), kind = kindSingular[kindOf(own)] ?? kindOf(own);
     $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review" role="dialog" aria-modal="true" aria-label="Take the camera off its ' + esc(kind) + '"><div class="hc-modal-head"><div><h3>Take camera ' + esc(camera.number) + ' off ' + esc(own.name) + '?</h3><p>' + esc(own.name) + ' is ' + esc(aKind(kind)) + ' that is here.</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
-      '<div class="hc-modal-body"><p class="hc-master-review-line">' + esc(camera.name || 'The camera') + '’s Source becomes Master RCP' + (master ? ', which is ' + esc(master.name) : '') + '. ' + esc(own.name) + ' stays on Devices.</p><p class="hc-master-review-line">' + (ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so the move is sent now.' : 'The move waits under Not sent until you press Send.') + '</p></div>' +
+      '<div class="hc-modal-body"><p class="hc-master-review-line">' + esc(camera.name || 'The camera') + '’s Source becomes Master RCP' + (master ? ', which is ' + esc(master.name) : '') + '. ' + esc(own.name) + ' stays on Devices.</p><p class="hc-master-review-line">' + (ui.sendMode === 'Auto send' ? 'The move waits under Not sent until you press Send, also in Auto send: a move between controllers is never sent on its own.' : 'The move waits under Not sent until you press Send.') + '</p></div>' +
       '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Cancel</button><button class="hc-primary" data-action="confirm-leave-rio" data-camera="' + esc(camera.id) + '">Take it off the ' + esc(kind) + '</button></div></section>';
     $('modal-layer').hidden = false;
     icons();

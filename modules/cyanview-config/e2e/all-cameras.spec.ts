@@ -446,6 +446,8 @@ test('Refresh all clears everything waiting to be sent and shows what the contro
   expect((await fleet(request)).map(device => device.actions.length)).toEqual(before);
 
   await f.locator('[data-action="refresh-all"]').click();
+  // Changes that aren’t sent are asked about first (Dec 12, 2026).
+  await f.getByRole('dialog', { name: 'Refresh all' }).getByRole('button', { name: /^Refresh and drop/ }).click();
   await settle(f);
   await expect(f.locator('[data-role="toast"]')).toContainText('cleared');
   await expect(named(setup(f), 'Jib')).not.toHaveClass(/hc-remove-staged/);
@@ -517,6 +519,8 @@ test('REMI changes staged on a controller are listed in Pending sends, and Refre
   await settle(f);
   await seed();
   await f.locator('[data-action="refresh-all"]').click();
+  // Changes that aren’t sent are asked about first (Dec 12, 2026).
+  await f.getByRole('dialog', { name: 'Refresh all' }).getByRole('button', { name: /^Refresh and drop/ }).click();
   await settle(f);
   await expect(f.locator('.hc-global-foot')).toContainText('All changes verified');
   await page.reload();

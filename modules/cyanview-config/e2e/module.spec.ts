@@ -433,6 +433,9 @@ test('live bridge discovers, explicitly adds, saves and sends to the simulated c
   await expect(f.locator('tr[data-id] [data-field="name"]').first()).toHaveValue('Staged name');
   const restarted = (await inspect(request)).actions.length;
   await f.getByRole('button', { name: 'Refresh all', exact: true }).click();
+  // A change that isn’t sent is asked about first (Dec 12, 2026).
+  await expect(f.getByRole('dialog', { name: 'Refresh all' })).toContainText('Refresh all and drop 1 change that isn’t sent?');
+  await f.getByRole('dialog', { name: 'Refresh all' }).getByRole('button', { name: 'Refresh and drop it' }).click();
   await expect(f.locator('[data-role="toast"]')).toHaveText('Settings refreshed · 1 change not sent cleared');
   await expect(f.locator('tr[data-id] [data-field="name"]').first()).toHaveValue('Studio Camera');
   expect((await inspect(request)).actions).toHaveLength(restarted);

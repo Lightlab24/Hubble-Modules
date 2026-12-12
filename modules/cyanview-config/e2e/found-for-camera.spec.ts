@@ -37,6 +37,9 @@ async function removeStageRio(f: FrameLocator) {
 }
 async function findSpare(f: FrameLocator) {
   await f.locator('.hc-panel:not([hidden]) [data-action="refresh-all"]').click();
+  // Where a test has typed something that isn’t sent, Refresh all asks before it drops it (Dec 12, 2026). These go ahead.
+  const ask = f.getByRole('dialog', { name: 'Refresh all' });
+  if (await ask.isVisible()) await ask.getByRole('button', { name: /^Refresh and drop/ }).click();
   await expect(found(f, SPARE)).toHaveCount(1);
 }
 async function showSetup(f: FrameLocator) {

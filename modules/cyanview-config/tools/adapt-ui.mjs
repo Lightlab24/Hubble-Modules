@@ -136,7 +136,7 @@ export async function buildUiAdapter() {
   replace("  function probeIP(){", "  function probeIP(){if(moduleBridge&&!moduleBridge.preview){void probeLiveIP();return;}");
   replace("action('add-discovered').disabled=!selected;", "action('add-discovered').disabled=!selected||addingDiscovered;");
   replace("case 'stop-scan':if(scanTimer)", "case 'stop-scan':if(moduleBridge&&!moduleBridge.preview)void moduleBridge.stopScan().catch(error=>toast(error.message));if(scanTimer)");
-  replace("case 'refresh-all':action('refresh-all').disabled=true;", "case 'refresh-all':if(moduleBridge&&!moduleBridge.preview){void refreshLive();break;}action('refresh-all').disabled=true;");
+  replace("case 'refresh-all':action('refresh-all').disabled=true;", "case 'refresh-all':if(moduleBridge&&!moduleBridge.preview){requestRefreshAll();break;}action('refresh-all').disabled=true;");
   replace("const isLan=!!el.closest('table[data-lan-device]'),item=(isLan?lans:cameras).find", "persistence='draft';saveSequence++;const isLan=!!el.closest('table[data-lan-device]'),item=(isLan?lans:cameras).find");
   replace("content=inputCell(l,'planned',l.planned,'hc-mono',wan&&l.dhcp)", "content=inputCell(l,'planned',l.planned,'hc-mono',l.readOnly||wan&&l.dhcp)");
   replace("options(wan?['Keep','Edit']:['Keep','Add','Replace'],l.operation)", "options(l.readOnly?['']:wan?['Keep','Edit']:['Keep','Add','Replace'],l.readOnly?'':l.operation)");

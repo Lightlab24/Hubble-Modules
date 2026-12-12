@@ -610,7 +610,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       case 'stop-scan':if(moduleBridge&&!moduleBridge.preview)void moduleBridge.stopScan().catch(error=>toast(error.message));if(scanTimer)clearInterval(scanTimer);scanTimer=null;action('scan').disabled=false;action('stop-scan').hidden=true;$('scan-label').textContent='Scan stopped · partial results';break;
       case 'add-discovered':addResults();break;
       case 'probe-ip':probeIP();break;
-      case 'refresh-all':if(moduleBridge&&!moduleBridge.preview){void refreshLive();break;}action('refresh-all').disabled=true;setTimeout(()=>{action('refresh-all').disabled=false;toast('Settings refreshed · edits retained');},500);break;
+      case 'refresh-all':if(moduleBridge&&!moduleBridge.preview){requestRefreshAll();break;}action('refresh-all').disabled=true;setTimeout(()=>{action('refresh-all').disabled=false;toast('Settings refreshed · edits retained');},500);break;
     }
   });
   root.addEventListener('dragstart',event=>{const handle=event.target.closest('[data-reorder-handle]');if(!handle||!root.contains(handle))return;draggedDevice=handle.dataset.reorderHandle;event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',draggedDevice);handle.closest('[data-controller]').dataset.dragging='true';});
@@ -1077,7 +1077,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const route=wantedRoute(camera),master=masterOf(route,camera.remiMaster),circles=routeCircles(route,camera.remiMaster);
     // A new id: the worker remembers this one as deleted once the plan is saved without it (repository.ts).
     const row=cameraToAddAgain(camera);
-    for(const field of ['routeDraft','moveTo','removeStaged','masterAuto','remiMaster','blankDevice','leftBehind','foreign'])delete row[field];
+    for(const field of ['routeDraft','moveTo','removeStaged','masterAuto','remiMaster','blankDevice','leftBehind','movedAway','foreign'])delete row[field];
     row.device='';
     setPreset(row,{master:master===removedId?'':master,to:circles.filter(other=>other!==removedId),auto:camera.masterAuto===true});
     // Where it was, so the same box added back brings it back as the project's camera rather than as one Hubble didn't set up.
@@ -1104,12 +1104,15 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   function removeManagedDevice(id){
     if(deviceBusy(id)){toast('Wait for this device’s current send to finish');return;}
     const index=devices.findIndex(d=>d.id===id);if(index<0)return;
+    // The project still remembers it as the master, so it is the master again when it is back (Undo, or added again).
+    // Until then the Master RCP reads Not set, which the message now says (Dec 12, 2026).
+    const wasMaster=masterController()?.id===id;
     const d=devices[index],own=cameras.filter(row=>row.device===id),kept=own.filter(keptOnRemoval).map(camera=>({camera,row:cameraWithoutDevice(camera,id)}));
     removedDevices.push({device:{...d},index,orderIndex:deviceOrder.indexOf(id),lans:lans.filter(row=>row.device===id),cameras:own,kept,cameraOpen:openControllers.has(id)});
     devices.splice(index,1);lans=lans.filter(row=>row.device!==id);cameras=[...cameras.filter(row=>row.device!==id),...kept.map(entry=>entry.row)];deviceOrder=deviceOrder.filter(value=>value!==id);openControllers.delete(id);
     routeTreeMemo=null;
     syncFilter();renderLans();renderCameras();renderResults();syncSummary();remember();
-    toast(d.name+' removed from managed list'+(kept.length?' · '+(kept.length===1?'Camera '+kept[0].row.number+' stays':cameraCountText(kept.length)+' stay')+' in Camera Configuration with no Source':''));
+    toast(d.name+' removed from managed list'+(kept.length?' · '+(kept.length===1?'Camera '+kept[0].row.number+' stays':cameraCountText(kept.length)+' stay')+' in Camera Configuration with no Source':'')+(wasMaster?' · Master RCP is Not set until it is back or you choose another':''));
   }
   function undoDeviceRemoval(){
     const entry=removedDevices.pop();if(!entry)return;if(device(entry.device.id)){syncSummary();toast('This device is already managed');return;}
@@ -2445,7 +2448,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       if (!fields.length) continue;
       // What it was before the first edit since the last send, which is what Cancel goes back to.
       const row = rows.find(item => item.id === old.id);
-      for (const field of fields) if (!['routeDraft', 'device', 'remiMaster', 'removeStaged', 'leftBehind', 'followMaster', 'masterAuto'].includes(field) && !(field in (row.sentValues ??= {}))) row.sentValues[field] = old.values[field] ?? null;
+      for (const field of fields) if (!['routeDraft', 'device', 'remiMaster', 'removeStaged', 'leftBehind', 'movedAway', 'followMaster', 'masterAuto'].includes(field) && !(field in (row.sentValues ??= {}))) row.sentValues[field] = old.values[field] ?? null;
       // Undo belongs to the sheet the edit was made on.
       const id = virtualSheet(tab) ?? row.device;
       if (!byDevice.has(id)) byDevice.set(id, []);
@@ -3229,10 +3232,14 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (camera.result === 'Error') camera.result = 'In sync';
     routeTreeMemo = null;
   }
-  // Cancelling that delete keeps the camera where it is, so it is back in the sheets.
+  // Cancelling that delete keeps the camera where it is, so it is back in the sheets. One that was left by a move is
+  // different: the project's camera is on its new controller, so putting this one back would make two of it (found
+  // Dec 12, 2026, after a box took an offline one's place). It stays on the old controller, listed under Not set up
+  // by Hubble, where it can be moved in or cleared.
   function keepLeftBehind(camera) {
     delete camera.removeStaged;
     delete camera.leftBehind;
+    if (camera.movedAway) { delete camera.movedAway; camera.foreign = true; }
     routeTreeMemo = null;
   }
   // A camera waiting on a device that isn't here yet is a row too, so its REMI can be set ahead (ui-blank-devices.js).
@@ -3512,13 +3519,21 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   function stageRemoval(rows, on) {
     rows = rows.filter(camera => !camera.jobs && !camera.deleting && !importedCamera(camera) && !!camera.removeStaged !== on);
     if (!rows.length) return;
-    const before = cameraDraftSnapshot(rows);
+    const before = cameraDraftSnapshot(rows), gone = [];
     for (const camera of rows) {
       routeErrors.delete(camera.id);
-      // A camera that never reached a controller has nothing to delete there.
-      if (on && camera.isNew && !camera.elementKey && !camera.createState) { cameras = cameras.filter(row => row !== camera); queuedSends.delete(camera); continue; }
+      // A camera that never reached a controller has nothing to delete there, so it leaves the sheet at once.
+      if (on && camera.isNew && !camera.elementKey && !camera.createState) { gone.push({ camera, index: cameras.indexOf(camera) }); queuedSends.delete(camera); continue; }
       if (on) camera.removeStaged = true;
       else delete camera.removeStaged;
+    }
+    if (gone.length) {
+      cameras = cameras.filter(camera => !gone.some(entry => entry.camera === camera));
+      // What was typed into it is not thrown away: ⌘Z puts the row back, as it does for Clear from workspace
+      // (ui-camera-clear.js). Until Dec 12, 2026 it was gone for good.
+      recordCameraHistory(virtualSheet(tab) ?? gone[0].camera.device, { kind: 'cleared', entries: gone });
+      const filled = gone.filter(({ camera }) => camera.model !== 'Choose model…' || String(camera.ip ?? '').trim() || camera.device !== '' || camera.blankDevice);
+      if (filled.length) toast(filled.length === 1 ? 'Camera ' + filled[0].camera.number + ' removed · ⌘Z puts it back' : filled.length + ' cameras removed · ⌘Z puts them back');
     }
     recordCameraDrafts(before, rows.filter(camera => cameras.includes(camera)));
     renderCameras();
@@ -3739,7 +3754,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     // The old controller may be off, which is often why the camera is moving. It keeps the camera until it is
     // back, and deleting it there waits under Not sent.
     const oldAway = device(camera.device)?.online === false;
-    if (oldAway) leaveBehind(camera);
+    if (oldAway) { leaveBehind(camera); camera.movedAway = target.id; }
     else await sendItems([camera], 'camera', true);
     movesInFlight.delete(moved);
     if (!oldAway && cameras.includes(camera)) {
@@ -3798,7 +3813,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   }
   function pendingLines(camera) {
     if (importedCamera(camera) || unassigned(camera)) return [];
-    if (camera.leftBehind) return [{ id: 'delete', label: 'Delete camera', change: 'Deleted from ' + controllerName(camera.device), note: 'It is out of the workspace. Cancel puts it back.' }];
+    if (camera.leftBehind) return [{ id: 'delete', label: 'Delete camera', change: 'Deleted from ' + controllerName(camera.device), note: camera.movedAway ? 'It moved to ' + controllerName(camera.movedAway) + '. Cancel leaves this one on ' + controllerName(camera.device) + ', outside the project.' : 'It is out of the workspace. Cancel puts it back.' }];
     if (camera.removeStaged) {
       const copies = Object.keys(actualRoute(camera).links).map(controllerName);
       return [{ id: 'delete', label: 'Delete camera', change: 'Deleted from ' + controllerName(camera.device), note: copies.length ? 'Its REMI copies on ' + copies.join(' and ') + ' come off first.' : '' }];
@@ -3822,6 +3837,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // camera waits to be deleted there. Every other controller it involves has to be on.
   const ownMayBeOff = camera => !camera.leftBehind && !!camera.elementKey && (!!camera.removeStaged || isMove(camera));
   const controllerList = ids => ids.map(controllerName).join(' and ');
+  const cameraNeeds = camera => !String(camera.number ?? '').trim() ? 'Give it a number first' : !String(camera.name ?? '').trim() ? 'Give it a name first' : camera.model === 'Choose model…' ? 'Choose its camera model first' : '';
   function pendingState(camera) {
     if (camera.deleting || camera.jobs) return { text: 'Sending…', kind: 'active', blocked: true };
     if (queuedSends.has(camera)) return { text: 'Sends next', kind: 'active', blocked: true };
@@ -3834,6 +3850,10 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const involved = [...new Set(needed)].filter(id => device(id)?.online === false);
     const ownDown = !camera.leftBehind && !!camera.elementKey && device(camera.device)?.online === false;
     const ownOff = ownDown && (ownMayBeOff(camera) || !!route && !involved.includes(camera.device)), offline = ownOff ? involved.filter(id => id !== camera.device) : involved;
+    // A camera with no number, name or model can't be sent at all (`valid`, ui-send-workflows.js). It says what it
+    // needs and isn't counted in Send all: until Dec 12, 2026 it read Incomplete and Send all counted it, then left it.
+    const needs = camera.pending && !camera.removeStaged && !camera.leftBehind ? cameraNeeds(camera) : '';
+    if (needs) return { text: needs, kind: 'failed', blocked: true };
     const error = routeErrors.get(camera.id) ?? (['Pending', 'Verified', 'In sync', 'Queued', 'Sending', 'Verifying', 'Error'].includes(camera.result) ? '' : camera.result);
     if (error) return { text: error, kind: 'failed', blocked: !!offline.length };
     if (camera.leftBehind && offline.length) return { text: 'Waits until ' + controllerName(camera.device) + ' is back online', kind: 'offline', blocked: true };
@@ -4065,7 +4085,21 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     setRouteDraft(camera, { source: wanted.source, links });
   }
   function cancelLine(camera, line) {
-    if (line === 'new') { cameras = cameras.filter(row => row !== camera); queuedSends.delete(camera); return false; }
+    // A camera that never reached a controller has nothing to take back there. Cancel only takes it off the controller
+    // it was going to: it keeps what was typed and where its REMI was to go, and has no Source, as after Refresh all.
+    // It removed the row until Dec 12, 2026, with no way back. Cameras − is what removes one.
+    if (line === 'new') {
+      const route = wantedRoute(camera), master = masterOf(route, camera.remiMaster), circles = routeCircles(route, camera.remiMaster), auto = camera.masterAuto === true;
+      for (const field of ['routeDraft', 'moveTo', 'masterAuto', 'remiMaster', 'blankDevice', 'followMaster']) delete camera[field];
+      camera.device = '';
+      setPreset(camera, { master, to: circles, auto });
+      queuedSends.delete(camera);
+      routeErrors.delete(camera.id);
+      stopWaiting(camera);
+      if (!['Incomplete', 'Pending'].includes(camera.result)) camera.result = camera.model === 'Choose model…' ? 'Incomplete' : 'Pending';
+      camera.revision++;
+      return false;
+    }
     if (line === 'delete') { keepLeftBehind(camera); routeErrors.delete(camera.id); if (camera.result === 'Error') camera.result = camera.pending ? 'Pending' : 'In sync'; return false; }
     const unknown = line.startsWith('setting:') && cancelSetting(camera, line.slice(8));
     if (!line.startsWith('setting:')) cancelRouteLine(camera, line);
@@ -4136,6 +4170,33 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     await sendPending(pendingRows().map(item => item.camera));
     for (const group of remiDraftGroups()) if (!remiGroupBlocked(group)) await remiSend(group.id, group.items);
   }
+  // Refresh all asks before it drops anything (Dec 12, 2026). It went straight ahead until then, and the only word
+  // of what it had dropped was in a message that the next message replaced.
+  function unsentForRefresh() {
+    const { rows, groups, networks, extras } = pendingSendCounts(), own = rows.filter(row => !row.camera.leftBehind);
+    const changes = own.reduce((count, row) => count + row.lines.length, 0) + groups.reduce((count, group) => count + group.items.length, 0) + networks.reduce((count, group) => count + group.rows.length, 0) + extras.reduce((count, item) => count + item.kind.count(item.group), 0);
+    return { changes, fresh: own.map(row => row.camera).filter(camera => camera.isNew && !camera.elementKey && !camera.createState) };
+  }
+  function requestRefreshAll() {
+    const { changes, fresh } = unsentForRefresh();
+    if (!changes) { void refreshLive(); return; }
+    const one = changes === 1, lines = [
+      (one ? 'The change' : 'The ' + changes + ' changes') + ' waiting under Not sent ' + (one ? 'is' : 'are') + ' dropped. Send ' + (one ? 'it' : 'them') + ' first to keep ' + (one ? 'it' : 'them') + '.',
+      fresh.length === 1 ? 'Camera ' + esc(fresh[0].number) + ' was never sent: it keeps what you typed and loses its Source.' : fresh.length ? fresh.length + ' cameras were never sent: they keep what you typed and lose their Source.' : '',
+    ].filter(Boolean);
+    $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review" role="dialog" aria-modal="true" aria-label="Refresh all"><div class="hc-modal-head"><div><h3>Refresh all and drop ' + (one ? '1 change that isn’t' : changes + ' changes that aren’t') + ' sent?</h3><p>Refresh all reads every controller again and starts from what they say.</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
+      '<div class="hc-modal-body">' + lines.map(line => '<p class="hc-master-review-line">' + line + '</p>').join('') + '</div>' +
+      '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Cancel</button><button class="hc-primary" data-action="confirm-refresh-all">Refresh and drop ' + (one ? 'it' : 'them') + '</button></div></section>';
+    $('modal-layer').hidden = false;
+    icons();
+    // Cancel has the focus: Return on a question that drops work should keep the work.
+    $('modal-layer').querySelector('.hc-modal-foot [data-action="close-modal"]').focus();
+  }
+  root.addEventListener('click', event => {
+    if (!event.target.closest?.('button[data-action="confirm-refresh-all"]')) return;
+    $('modal-layer').hidden = true;
+    void refreshLive();
+  });
   // Refresh all starts again from what the controllers say, so nothing is left waiting to be sent.
   function clearPendingSends() {
     const cleared = pendingRows().filter(row => !row.camera.leftBehind).reduce((count, row) => count + row.lines.length, 0) + pendingLans().length + [...remiPanels.values()].reduce((count, state) => count + state.drafts.size, 0);
@@ -4712,7 +4773,12 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     routeTreeMemo = null;
     renderCameras();
     remember();
-    toast(items.length === 1 ? copyLabel(items[0].camera) + ' is now one of your cameras' : items.length + ' cameras moved to your cameras');
+    // Two of the project's cameras may share a number when they are on different controllers, and nothing else on the
+    // page says so (Numbers used twice is per controller), so the move says it (Dec 12, 2026).
+    const mine = assignmentRows(), sharing = number => mine.filter(camera => String(camera.number) === String(number)).length;
+    const shared = [...new Set(items.map(item => String(item.camera.number)).filter(number => number && sharing(number) > 1))];
+    toast(items.length === 1 ? copyLabel(items[0].camera) + ' is now one of your cameras' + (shared.length ? ' · you now have ' + conflictCount(sharing(shared[0])) + ' cameras numbered ' + shared[0] : '')
+      : items.length + ' cameras moved to your cameras' + (shared.length ? ' · ' + (shared.length === 1 ? 'number ' + shared[0] + ' is' : 'numbers ' + conflictNames(shared) + ' are') + ' now used more than once' : ''));
   }
   function outsideRow(item) {
     const camera = item.camera, copy = item.kind === 'copy', cleared = outsideCleared(item), busy = outsideBusy(item), id = esc(item.id), label = esc(copyLabel(camera));
@@ -5136,7 +5202,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     // A number in # is taken by ui-defaults.js, which renumbers the device.
     if (field === 'name') {
       if (!value || value.length > 160) { refuse('Enter a device name'); return; }
-      if (value !== d.name) { d.name = value; syncFilter(); renderLans(); renderCameras(); remember(); }
+      if (value !== d.name) { const other = sameNamedDevice(value, d); d.name = value; syncFilter(); renderLans(); renderCameras(); remember(); if (other) toast(sameNameNote(value, other)); }
       else renderLans();
       return;
     }
@@ -5158,6 +5224,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       if (!cidr(planned)) { refuse('Enter an address such as 10.20.101.212/16'); return; }
       if (lans.some(other => other !== row && other.device === id && !lanRemoving(other) && plainAddress(other.planned) === plainAddress(planned))) { refuse(plainAddress(planned) + ' is already on ' + d.name); return; }
       if (lans.some(other => other !== row && plainAddress(other.planned) === plainAddress(planned) && other.device !== id)) toast(plainAddress(planned) + ' is already set on ' + (device(lans.find(other => other !== row && plainAddress(other.planned) === plainAddress(planned)).device)?.name ?? 'another device'));
+      else { const waiting = blankDeviceList().find(blank => plainAddress(blank.lan) === plainAddress(planned)); if (waiting) toast(plainAddress(planned) + ' is already set on ' + waiting.name); }
       if (!row) {
         if (lans.length >= 1024) { refuse('Network row capacity reached'); return; }
         lans.push({ id: 'new-lan-' + crypto.randomUUID(), device: id, type: 'LAN', iface: lans.find(item => item.device === id && item.readOnly)?.iface || d.interfaces?.[0] || 'LAN1', current: '', planned, operation: 'Add', pending: true, result: 'Pending', dhcp: false, gateway: '', dns1: '', dns2: '', dirty: new Set(['planned']), revision: 0, jobs: 0 });
@@ -5910,6 +5977,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // Cameras the count box marked for delete, so raising it again brings those back. One deleted
   // with its own bin stays deleted.
   const countMarked = new Set();
+  // Cameras the count box took off that had never been sent, newest last, so raising it again brings those back
+  // as they were instead of making blank rows (Dec 12, 2026).
+  let countRemoved = [];
   function countedCameras(sheetId) {
     return sheetCameras(sheetId).filter(camera => !importedCamera(camera) && !camera.removeStaged && !camera.deleting);
   }
@@ -5937,14 +6007,30 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       const marked = sheetCameras(sheetId).filter(camera => countMarked.has(camera) && camera.removeStaged && !camera.jobs && !camera.deleting).sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0)).slice(0, target - own.length);
       for (const camera of marked) countMarked.delete(camera);
       if (marked.length) stageRemoval(marked, false);
-      const missing = target - own.length - marked.length;
+      let missing = target - own.length - marked.length;
+      // Then the ones it removed that had never been sent, unless their number has been taken since or ⌘Z already
+      // put them back.
+      const taken = () => new Set(cameras.map(camera => String(camera.number)));
+      const back = [];
+      for (const entry of [...countRemoved].reverse()) {
+        if (back.length >= missing) break;
+        if (entry.sheetId !== sheetId || cameras.includes(entry.camera) || cameras.length + back.length >= cameraCountLimit) continue;
+        if (taken().has(String(entry.camera.number)) || back.some(other => String(other.camera.number) === String(entry.camera.number))) continue;
+        back.push(entry);
+      }
+      countRemoved = countRemoved.filter(entry => !back.includes(entry) && !cameras.includes(entry.camera));
+      if (back.length) { restoreToWorkspace(back); missing -= back.length; if (missing <= 0) { renderCameras(); remember(); } }
       if (missing > 0) addCameraRows(sheetId === cameraSetupSheet ? '' : sheetId, missing, countedCameras(sheetId));
       else paintCameraCounts();
     } else {
       // From the end, so the cameras at the top keep their place.
       const rows = [...own].filter(camera => !camera.jobs).sort((a, b) => (Number(b.number) || 0) - (Number(a.number) || 0)).slice(0, own.length - target);
       for (const camera of rows) countMarked.add(camera);
+      // A row nothing was typed into has nothing to bring back: the count makes a new one, numbered on from the highest.
+      const filledIn = camera => camera.model !== 'Choose model…' || !!String(camera.ip ?? '').trim() || camera.device !== '' || !!camera.blankDevice;
+      const fresh = rows.filter(camera => camera.isNew && !camera.elementKey && !camera.createState && !camera.removeStaged && filledIn(camera)).map(camera => ({ camera, index: cameras.indexOf(camera), sheetId }));
       stageRemoval(rows, true);
+      countRemoved = [...countRemoved, ...fresh.filter(entry => !cameras.includes(entry.camera))].slice(-cameraCountLimit);
       paintCameraCounts();
     }
   }
@@ -7175,7 +7261,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const lines = [
       moving.followers.length ? plural(moving.followers.length, 'camera whose Source is Master RCP moves', 'cameras whose Source is Master RCP move') + ' from ' + esc(old) + ' to ' + esc(to) + '.' : '',
       moving.sent.length ? plural(moving.sent.length, 'camera that is sent on to the master is', 'cameras that are sent on to the master are') + ' sent on to ' + esc(to) + ' instead.' : '',
-      'Keys set to Master RCP go to ' + esc(to) + ' at once. ' + (ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so the camera changes are sent now.' : 'The camera changes wait under Not sent until you press Send.'),
+      'Keys set to Master RCP go to ' + esc(to) + ' at once. ' + (ui.sendMode === 'Auto send' ? 'The camera changes wait under Not sent until you press Send, also in Auto send: a move between controllers is never sent on its own.' : 'The camera changes wait under Not sent until you press Send.'),
     ].filter(Boolean);
     $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review" role="dialog" aria-modal="true" aria-label="Change the Master RCP"><div class="hc-modal-head"><div><h3>Make ' + esc(to) + ' the Master RCP?</h3><p>' + esc(old) + ' is the master now.</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body">' + lines.map(line => '<p class="hc-master-review-line">' + line + '</p>').join('') + '</div>' +
@@ -7275,6 +7361,20 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (row?.lan) { const { address, problem } = fillAddress(row.lan, number); if (address && !problem) lan = address + '/' + (row.mask || '16'); }
     return { name: name || (kindSingular[kind] ?? kind) + ' ' + number, lan };
   }
+  // Two devices may share a name, and a LAN IP may be typed that another device has: neither is refused, since the
+  // other one may be about to change, but both are said. Until Dec 12, 2026 a device that isn't here yet said nothing.
+  function sameNamedDevice(name, except) {
+    const wanted = String(name ?? '').trim().toLocaleLowerCase(), same = item => item !== except && String(item.name ?? '').trim().toLocaleLowerCase() === wanted;
+    return wanted ? devices.find(same) ?? blankDeviceList().find(same) ?? null : null;
+  }
+  const sameNameNote = (name, other) => name + ' is also the name of ' + (other.serial || 'a device that isn’t here yet');
+  function lanOwnerName(address, except) {
+    const plain = String(address ?? '').split('/')[0];
+    if (!plain) return '';
+    const row = lans.find(other => other.device !== except?.id && other.operation !== 'Delete' && String(other.planned ?? '').split('/')[0] === plain);
+    if (row) return device(row.device)?.name ?? 'another device';
+    return blankDeviceList().find(blank => blank !== except && String(blank.lan ?? '').split('/')[0] === plain)?.name ?? '';
+  }
   const blankNumberOwner = (kind, number, except = null) => devices.find(d => kindOf(d) === kind && deviceNumber(d.number) === number) ?? blankDeviceList().find(blank => blank !== except && blank.kind === kind && blank.number === number) ?? null;
   function addBlankDevice(kind, number) {
     const blank = { id: 'blank-' + kind.toLowerCase() + '-' + crypto.randomUUID(), kind, number, ...blankDefaults(kind, number) };
@@ -7369,7 +7469,11 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     }
     if (field === 'name') {
       if (!text) toast('A device needs a name');
-      else blank.name = text.slice(0, 160);
+      else {
+        const other = text.slice(0, 160) !== blank.name ? sameNamedDevice(text.slice(0, 160), blank) : null;
+        blank.name = text.slice(0, 160);
+        if (other) toast(sameNameNote(blank.name, other));
+      }
     } else if (field === 'row') {
       const number = /^\d{1,3}$/.test(text) ? Number(text) : NaN, other = Number.isInteger(number) && number >= 1 ? blankNumberOwner(blank.kind, number, blank) : null;
       if (!Number.isInteger(number) || number < 1) toast('Enter a number from 1 to ' + highestNumber);
@@ -7380,7 +7484,11 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       else {
         const [address, mask = String(defaults.devices[blank.kind]?.mask || '16')] = text.split('/');
         if (!ipv4(address) || !/^\d{1,2}$/.test(mask) || Number(mask) > 32) toast('Enter a LAN IP such as 10.20.101.105/16');
-        else blank.lan = address + '/' + Number(mask);
+        else {
+          blank.lan = address + '/' + Number(mask);
+          const owner = lanOwnerName(address, blank);
+          if (owner) toast(address + ' is already set on ' + owner);
+        }
       }
     }
     blankKnown = true;
@@ -7606,6 +7714,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (type === current || type === 'Gateway') return false;
     if (type === 'master') {
       // A device that is here is asked about first, since the camera moves off it.
+      // With no Master RCP chosen a camera that is on a controller has nowhere to go, so it is said at once. Until
+      // Dec 12, 2026 the question was asked first and its answer refused.
+      if (own && !blankDeviceList().includes(own) && !masterController() && sent) { toast('Pick a Master RCP first. A camera already on a controller can’t be left on none.'); return false; }
       if (own && !blankDeviceList().includes(own) && own.id !== masterController()?.id) { reviewLeaveDevice(camera, own); return false; }
       leaveBlankDevice(camera);
       camera.followMaster = true;
@@ -7630,7 +7741,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   function reviewLeaveDevice(camera, own) {
     const master = masterController(), kind = kindSingular[kindOf(own)] ?? kindOf(own);
     $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review" role="dialog" aria-modal="true" aria-label="Take the camera off its ' + esc(kind) + '"><div class="hc-modal-head"><div><h3>Take camera ' + esc(camera.number) + ' off ' + esc(own.name) + '?</h3><p>' + esc(own.name) + ' is ' + esc(aKind(kind)) + ' that is here.</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
-      '<div class="hc-modal-body"><p class="hc-master-review-line">' + esc(camera.name || 'The camera') + '’s Source becomes Master RCP' + (master ? ', which is ' + esc(master.name) : '') + '. ' + esc(own.name) + ' stays on Devices.</p><p class="hc-master-review-line">' + (ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so the move is sent now.' : 'The move waits under Not sent until you press Send.') + '</p></div>' +
+      '<div class="hc-modal-body"><p class="hc-master-review-line">' + esc(camera.name || 'The camera') + '’s Source becomes Master RCP' + (master ? ', which is ' + esc(master.name) : '') + '. ' + esc(own.name) + ' stays on Devices.</p><p class="hc-master-review-line">' + (ui.sendMode === 'Auto send' ? 'The move waits under Not sent until you press Send, also in Auto send: a move between controllers is never sent on its own.' : 'The move waits under Not sent until you press Send.') + '</p></div>' +
       '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Cancel</button><button class="hc-primary" data-action="confirm-leave-rio" data-camera="' + esc(camera.id) + '">Take it off the ' + esc(kind) + '</button></div></section>';
     $('modal-layer').hidden = false;
     icons();
@@ -8276,8 +8387,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       const controller = device(rows[0].device), number = Number(rows[0].number);
       const name = row => String(row.name || '').trim() || 'Camera ' + number;
       const own = rows.filter(row => !importedCamera(row)), used = own.length ? own : rows;
-      const parts = rows.map(row => ({ name: name(row), own: !importedCamera(row), from: importedCamera(row) ? remiDeviceName(row.remi?.peer ?? row.remi?.origin?.serial) : '' }));
-      const what = part => part.own ? 'its own' : 'copied from ' + part.from;
+      // One the controller has that isn't the project's (Not set up by Hubble) was called its own until Dec 12, 2026.
+      const parts = rows.map(row => ({ name: name(row), own: !importedCamera(row), outside: !importedCamera(row) && row.foreign === true, from: importedCamera(row) ? remiDeviceName(row.remi?.peer ?? row.remi?.origin?.serial) : '' }));
+      const what = part => part.outside ? 'not set up by Hubble' : part.own ? 'its own' : 'copied from ' + part.from;
       const listed = parts.length === 2
         ? parts[0].name + ', ' + what(parts[0]) + ', and ' + parts[1].name + ', ' + what(parts[1])
         : conflictNames(parts.map(part => part.name + ' (' + what(part) + ')'));
@@ -8318,7 +8430,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   function conflictItemMarkup(conflict) {
     const used = conflict.usedNames.map(name => '<b>' + esc(name) + '</b>');
     return '<div class="hc-conflict-item"><strong>' + esc('Camera ' + conflict.number + ' on ' + conflict.controller.name) + '</strong><ul>' +
-      conflict.parts.map(part => '<li><span>' + esc(part.name) + '</span><span>' + esc(part.own ? 'its own camera' : 'copied from ' + part.from) + '</span></li>').join('') + '</ul>' +
+      conflict.parts.map(part => '<li><span>' + esc(part.name) + '</span><span>' + esc(part.outside ? 'not set up by Hubble' : part.own ? 'its own camera' : 'copied from ' + part.from) + '</span></li>').join('') + '</ul>' +
       '<p>' + esc(conflict.where) + (used.length === 1 ? ' use ' + used[0] : ' act on ' + conflictNames(used) + ' together') + '. Renumber or remove one to clear this.</p></div>';
   }
   function placeConflictList() {

@@ -162,10 +162,14 @@
     if (camera.result === 'Error') camera.result = 'In sync';
     routeTreeMemo = null;
   }
-  // Cancelling that delete keeps the camera where it is, so it is back in the sheets.
+  // Cancelling that delete keeps the camera where it is, so it is back in the sheets. One that was left by a move is
+  // different: the project's camera is on its new controller, so putting this one back would make two of it (found
+  // Dec 12, 2026, after a box took an offline one's place). It stays on the old controller, listed under Not set up
+  // by Hubble, where it can be moved in or cleared.
   function keepLeftBehind(camera) {
     delete camera.removeStaged;
     delete camera.leftBehind;
+    if (camera.movedAway) { delete camera.movedAway; camera.foreign = true; }
     routeTreeMemo = null;
   }
   // A camera waiting on a device that isn't here yet is a row too, so its REMI can be set ahead (ui-blank-devices.js).
@@ -445,13 +449,21 @@
   function stageRemoval(rows, on) {
     rows = rows.filter(camera => !camera.jobs && !camera.deleting && !importedCamera(camera) && !!camera.removeStaged !== on);
     if (!rows.length) return;
-    const before = cameraDraftSnapshot(rows);
+    const before = cameraDraftSnapshot(rows), gone = [];
     for (const camera of rows) {
       routeErrors.delete(camera.id);
-      // A camera that never reached a controller has nothing to delete there.
-      if (on && camera.isNew && !camera.elementKey && !camera.createState) { cameras = cameras.filter(row => row !== camera); queuedSends.delete(camera); continue; }
+      // A camera that never reached a controller has nothing to delete there, so it leaves the sheet at once.
+      if (on && camera.isNew && !camera.elementKey && !camera.createState) { gone.push({ camera, index: cameras.indexOf(camera) }); queuedSends.delete(camera); continue; }
       if (on) camera.removeStaged = true;
       else delete camera.removeStaged;
+    }
+    if (gone.length) {
+      cameras = cameras.filter(camera => !gone.some(entry => entry.camera === camera));
+      // What was typed into it is not thrown away: ⌘Z puts the row back, as it does for Clear from workspace
+      // (ui-camera-clear.js). Until Dec 12, 2026 it was gone for good.
+      recordCameraHistory(virtualSheet(tab) ?? gone[0].camera.device, { kind: 'cleared', entries: gone });
+      const filled = gone.filter(({ camera }) => camera.model !== 'Choose model…' || String(camera.ip ?? '').trim() || camera.device !== '' || camera.blankDevice);
+      if (filled.length) toast(filled.length === 1 ? 'Camera ' + filled[0].camera.number + ' removed · ⌘Z puts it back' : filled.length + ' cameras removed · ⌘Z puts them back');
     }
     recordCameraDrafts(before, rows.filter(camera => cameras.includes(camera)));
     renderCameras();
@@ -672,7 +684,7 @@
     // The old controller may be off, which is often why the camera is moving. It keeps the camera until it is
     // back, and deleting it there waits under Not sent.
     const oldAway = device(camera.device)?.online === false;
-    if (oldAway) leaveBehind(camera);
+    if (oldAway) { leaveBehind(camera); camera.movedAway = target.id; }
     else await sendItems([camera], 'camera', true);
     movesInFlight.delete(moved);
     if (!oldAway && cameras.includes(camera)) {
@@ -731,7 +743,7 @@
   }
   function pendingLines(camera) {
     if (importedCamera(camera) || unassigned(camera)) return [];
-    if (camera.leftBehind) return [{ id: 'delete', label: 'Delete camera', change: 'Deleted from ' + controllerName(camera.device), note: 'It is out of the workspace. Cancel puts it back.' }];
+    if (camera.leftBehind) return [{ id: 'delete', label: 'Delete camera', change: 'Deleted from ' + controllerName(camera.device), note: camera.movedAway ? 'It moved to ' + controllerName(camera.movedAway) + '. Cancel leaves this one on ' + controllerName(camera.device) + ', outside the project.' : 'It is out of the workspace. Cancel puts it back.' }];
     if (camera.removeStaged) {
       const copies = Object.keys(actualRoute(camera).links).map(controllerName);
       return [{ id: 'delete', label: 'Delete camera', change: 'Deleted from ' + controllerName(camera.device), note: copies.length ? 'Its REMI copies on ' + copies.join(' and ') + ' come off first.' : '' }];
@@ -755,6 +767,7 @@
   // camera waits to be deleted there. Every other controller it involves has to be on.
   const ownMayBeOff = camera => !camera.leftBehind && !!camera.elementKey && (!!camera.removeStaged || isMove(camera));
   const controllerList = ids => ids.map(controllerName).join(' and ');
+  const cameraNeeds = camera => !String(camera.number ?? '').trim() ? 'Give it a number first' : !String(camera.name ?? '').trim() ? 'Give it a name first' : camera.model === 'Choose model…' ? 'Choose its camera model first' : '';
   function pendingState(camera) {
     if (camera.deleting || camera.jobs) return { text: 'Sending…', kind: 'active', blocked: true };
     if (queuedSends.has(camera)) return { text: 'Sends next', kind: 'active', blocked: true };
@@ -767,6 +780,10 @@
     const involved = [...new Set(needed)].filter(id => device(id)?.online === false);
     const ownDown = !camera.leftBehind && !!camera.elementKey && device(camera.device)?.online === false;
     const ownOff = ownDown && (ownMayBeOff(camera) || !!route && !involved.includes(camera.device)), offline = ownOff ? involved.filter(id => id !== camera.device) : involved;
+    // A camera with no number, name or model can't be sent at all (`valid`, ui-send-workflows.js). It says what it
+    // needs and isn't counted in Send all: until Dec 12, 2026 it read Incomplete and Send all counted it, then left it.
+    const needs = camera.pending && !camera.removeStaged && !camera.leftBehind ? cameraNeeds(camera) : '';
+    if (needs) return { text: needs, kind: 'failed', blocked: true };
     const error = routeErrors.get(camera.id) ?? (['Pending', 'Verified', 'In sync', 'Queued', 'Sending', 'Verifying', 'Error'].includes(camera.result) ? '' : camera.result);
     if (error) return { text: error, kind: 'failed', blocked: !!offline.length };
     if (camera.leftBehind && offline.length) return { text: 'Waits until ' + controllerName(camera.device) + ' is back online', kind: 'offline', blocked: true };
@@ -998,7 +1015,21 @@
     setRouteDraft(camera, { source: wanted.source, links });
   }
   function cancelLine(camera, line) {
-    if (line === 'new') { cameras = cameras.filter(row => row !== camera); queuedSends.delete(camera); return false; }
+    // A camera that never reached a controller has nothing to take back there. Cancel only takes it off the controller
+    // it was going to: it keeps what was typed and where its REMI was to go, and has no Source, as after Refresh all.
+    // It removed the row until Dec 12, 2026, with no way back. Cameras − is what removes one.
+    if (line === 'new') {
+      const route = wantedRoute(camera), master = masterOf(route, camera.remiMaster), circles = routeCircles(route, camera.remiMaster), auto = camera.masterAuto === true;
+      for (const field of ['routeDraft', 'moveTo', 'masterAuto', 'remiMaster', 'blankDevice', 'followMaster']) delete camera[field];
+      camera.device = '';
+      setPreset(camera, { master, to: circles, auto });
+      queuedSends.delete(camera);
+      routeErrors.delete(camera.id);
+      stopWaiting(camera);
+      if (!['Incomplete', 'Pending'].includes(camera.result)) camera.result = camera.model === 'Choose model…' ? 'Incomplete' : 'Pending';
+      camera.revision++;
+      return false;
+    }
     if (line === 'delete') { keepLeftBehind(camera); routeErrors.delete(camera.id); if (camera.result === 'Error') camera.result = camera.pending ? 'Pending' : 'In sync'; return false; }
     const unknown = line.startsWith('setting:') && cancelSetting(camera, line.slice(8));
     if (!line.startsWith('setting:')) cancelRouteLine(camera, line);
@@ -1069,6 +1100,33 @@
     await sendPending(pendingRows().map(item => item.camera));
     for (const group of remiDraftGroups()) if (!remiGroupBlocked(group)) await remiSend(group.id, group.items);
   }
+  // Refresh all asks before it drops anything (Dec 12, 2026). It went straight ahead until then, and the only word
+  // of what it had dropped was in a message that the next message replaced.
+  function unsentForRefresh() {
+    const { rows, groups, networks, extras } = pendingSendCounts(), own = rows.filter(row => !row.camera.leftBehind);
+    const changes = own.reduce((count, row) => count + row.lines.length, 0) + groups.reduce((count, group) => count + group.items.length, 0) + networks.reduce((count, group) => count + group.rows.length, 0) + extras.reduce((count, item) => count + item.kind.count(item.group), 0);
+    return { changes, fresh: own.map(row => row.camera).filter(camera => camera.isNew && !camera.elementKey && !camera.createState) };
+  }
+  function requestRefreshAll() {
+    const { changes, fresh } = unsentForRefresh();
+    if (!changes) { void refreshLive(); return; }
+    const one = changes === 1, lines = [
+      (one ? 'The change' : 'The ' + changes + ' changes') + ' waiting under Not sent ' + (one ? 'is' : 'are') + ' dropped. Send ' + (one ? 'it' : 'them') + ' first to keep ' + (one ? 'it' : 'them') + '.',
+      fresh.length === 1 ? 'Camera ' + esc(fresh[0].number) + ' was never sent: it keeps what you typed and loses its Source.' : fresh.length ? fresh.length + ' cameras were never sent: they keep what you typed and lose their Source.' : '',
+    ].filter(Boolean);
+    $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review" role="dialog" aria-modal="true" aria-label="Refresh all"><div class="hc-modal-head"><div><h3>Refresh all and drop ' + (one ? '1 change that isn’t' : changes + ' changes that aren’t') + ' sent?</h3><p>Refresh all reads every controller again and starts from what they say.</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
+      '<div class="hc-modal-body">' + lines.map(line => '<p class="hc-master-review-line">' + line + '</p>').join('') + '</div>' +
+      '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Cancel</button><button class="hc-primary" data-action="confirm-refresh-all">Refresh and drop ' + (one ? 'it' : 'them') + '</button></div></section>';
+    $('modal-layer').hidden = false;
+    icons();
+    // Cancel has the focus: Return on a question that drops work should keep the work.
+    $('modal-layer').querySelector('.hc-modal-foot [data-action="close-modal"]').focus();
+  }
+  root.addEventListener('click', event => {
+    if (!event.target.closest?.('button[data-action="confirm-refresh-all"]')) return;
+    $('modal-layer').hidden = true;
+    void refreshLive();
+  });
   // Refresh all starts again from what the controllers say, so nothing is left waiting to be sent.
   function clearPendingSends() {
     const cleared = pendingRows().filter(row => !row.camera.leftBehind).reduce((count, row) => count + row.lines.length, 0) + pendingLans().length + [...remiPanels.values()].reduce((count, state) => count + state.drafts.size, 0);
