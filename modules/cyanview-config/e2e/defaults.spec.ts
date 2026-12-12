@@ -142,8 +142,13 @@ test('the Defaults tab: + puts a wildcard where the caret is, a pattern that can
   await page.keyboard.press('Enter');
   await expectDefault(deviceDefault(f, 'RIO', 'name'), 'RIO %number% cam');
   // With nothing being typed, it opens Hubble's editor on the Name or LAN IP cell selected last (Enter moved on to
-  // Gateway's) with the wildcard after what it holds, and Escape leaves the cell as it was.
+  // Gateway's) with the wildcard after what it holds. The editor's Undo takes the wildcard out and leaves what the
+  // cell holds, as after typing, and Escape leaves the cell as it was.
   await deviceDefault(f, 'RIO', 'name').click();
+  await chip.click();
+  await expect(cellEditor(f)).toHaveValue('RIO %number% cam%number%');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(cellEditor(f)).toHaveValue('RIO %number% cam');
   await chip.click();
   await expect(cellEditor(f)).toHaveValue('RIO %number% cam%number%');
   await page.keyboard.press('Escape');
@@ -156,6 +161,14 @@ test('the Defaults tab: + puts a wildcard where the caret is, a pattern that can
   await expect(cellEditor(f)).toHaveValue('RIO %number%');
   await page.keyboard.press('Enter');
   await expectDefault(deviceDefault(f, 'RIO', 'name'), 'RIO %number%');
+  // Straight after typing, with the caret where the typing left it, one Undo takes out the wildcard and not the typing.
+  await deviceDefault(f, 'RCP', 'name').click();
+  await page.keyboard.type('Cam ');
+  await chip.click();
+  await expect(cellEditor(f)).toHaveValue('Cam %number%');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(cellEditor(f)).toHaveValue('Cam ');
+  await page.keyboard.press('Escape');
   // The camera name's own + buttons write into its box, where the cursor is.
   const cameraName = box(f, 'Camera name');
   await cameraName.fill(' cam');

@@ -154,15 +154,16 @@
   const devicePatternColumn = address => address.columnId === 'name' || address.columnId === 'lan';
   // + %number% under the device table puts the wildcard where the caret is in the Name or LAN IP cell being typed in, as
   // the + beside a box does in its box: Hubble's editor keeps the keyboard (the button's press does not take it,
-  // ui-defaults.js) and the typing goes on. With no such cell being typed in, Hubble's editor opens on the one last used
-  // with the wildcard after what it holds. Either way the cell changes when the typing is kept, as one edit.
+  // ui-defaults.js) and the typing goes on. With no such cell being typed in, Hubble's editor opens on the one last used,
+  // on what it holds, and the wildcard goes in after it. Either way the editor's Cmd+Z takes the wildcard out, and the
+  // cell changes when the typing is kept, as one edit.
   function insertDevicePattern(token) {
     const controls = devicesGrid();
     if (!controls) return;
     const open = controls.editing();
     if (open && open.by === 'text' && devicePatternColumn(open) && controls.insertText(token)) return;
     const address = lastDevicePatternCell ?? { rowId: 'RCP', columnId: 'name' };
-    controls.editCell(address, { text: (defaults.devices[address.rowId]?.[address.columnId] ?? '') + token });
+    if (controls.editCell(address)) controls.insertText(token);
   }
   // Adding or removing a camera model is a step of the camera models table's undo.
   function recordCameraTypeChange(row, index, added) {

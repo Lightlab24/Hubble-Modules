@@ -49,8 +49,9 @@
 #cyanview-design .hc-controller [data-hubble-lanes] .cv-panel-grid tbody tr:hover > td.cv-panel-label { background-color: var(--hubble-lane-hover); }
 #cyanview-design .cv-panel-grid td.cv-panel-level { position: relative; }
 /* A section's heading is a row of the lanes: its name in the Setting lane, the RCPs' planes running on through it, each
-   cell a lane header (Hubble draws its name). The note after the name is in field-name grey. */
-#cyanview-design [data-hubble-lanes] .cv-panel-grid td.cv-panel-section span { margin-left: var(--hubble-space-4); color: var(--hubble-text-field-name); font-size: 11px; }
+   cell a lane header (Hubble draws its name). The note after the name is in field-name grey, at the weight of the words
+   beside a lane header's name on the Button Matrix (400), not the name's 600. */
+#cyanview-design [data-hubble-lanes] .cv-panel-grid td.cv-panel-section span { margin-left: var(--hubble-space-4); color: var(--hubble-text-field-name); font-size: 11px; font-weight: 400; }
 #cyanview-design .cv-panel-grid td.cv-panel-has-slider > .cv-panel-level-text { display: none; }
 #cyanview-design .cv-panel-grid .cv-panel-slider { display: block; --slider-thumb-size: 14px; --slider-hit-size: 26px; }
 /* The copy preview. */

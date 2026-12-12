@@ -37,7 +37,8 @@ test('lane headers, bands and section headings are the Button Matrix’s lane he
   await expect(deviceHeads.first()).toHaveAttribute('data-hubble-lane-header', '');
   for (const head of await deviceHeads.all()) {
     await expect.poll(() => height(head)).toBe(38);
-    expect((await look(head)).padding).toBe('0px 0px');
+    // Polled: the sheet may redraw as the found devices settle, and a cell read as it is replaced has no style.
+    await expect.poll(async () => (await look(head)).padding).toBe('0px 0px');
   }
   await expect(deviceHeads.first().locator('.hubble-spreadsheet-lane-header')).toHaveCount(1);
 
@@ -72,6 +73,11 @@ test('lane headers, bands and section headings are the Button Matrix’s lane he
   expect(await height(name)).toBe(38);
   expect(await look(name)).toEqual({ padding: '8px 8px', ...laneName });
   expect(await section.locator('td.cv-panel-section-rest').evaluateAll(cells => cells.every(cell => cell.hasAttribute('data-hubble-lane-header')))).toBe(true);
+  // A section's grey note beside its name is drawn as the words beside a lane header's name on the Button Matrix: weight
+  // 400, not the name's 600.
+  const note = f.locator('.cv-panel-grid tr.cv-panel-section-row td.cv-panel-section > span').first();
+  await expect(note).toBeVisible();
+  expect(await note.evaluate(element => getComputedStyle(element).fontWeight)).toBe('400');
 
   // RCPs in rows: the sections are bands over their settings, the names pinned a lane header under them.
   await f.getByRole('radio', { name: 'RCPs in rows' }).click();
