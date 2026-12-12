@@ -546,8 +546,9 @@ function redrawStep(step: Step) {
   const focusKey = focusNext || (active instanceof HTMLElement && row.contains(active) ? active.closest<HTMLElement>("[data-focus-key]")?.dataset.focusKey : undefined);
   focusNext = "";
   rowControls.get(row)?.abort();
-  const next = stepRow(macro, index);
-  row.replaceWith(next);
+  rowControls.delete(row);
+  // Drawn over the row on the page, so the step's line under the pointer stays where it is.
+  const next = stepRow(macro, index, row);
   refreshRows();
   focusOwed = null;
   if (focusKey && (forced || !document.activeElement || document.activeElement === document.body)) {
@@ -1235,17 +1236,26 @@ const readButtons = new WeakMap<Step, HTMLElement>(); // each step's Read from R
 
 // ---------------------------------------------------------------- drawing
 
-function stepRow(macro: Macro, index: number) {
+/**
+ * A step's row. Drawn again over `keep` (the row as it is on the page), the row, its line and the
+ * line's button stay the elements they were and only what is in them is drawn again: the button
+ * is under the pointer that just opened or closed the step, and a new one there would start at
+ * rest and ease back into Hubble's hover fill after the press.
+ */
+function stepRow(macro: Macro, index: number, keep?: HTMLElement) {
   const step = editable(macro, index);
   const s = summary(step, index);
   const open = openSteps.has(step);
-  const row = el("div", "step" + (open ? " open" : ""));
+  const row = keep ?? el("div");
+  row.className = "step" + (open ? " open" : "");
   row.setAttribute("role", "listitem");
   const grip = el("span", "grip", icon("grip"));
   grip.setAttribute("data-hubble-own", "A step's drag handle: the kit has no handle for a list reordered by hand outside a sheet");
   grip.dataset.hubbleTip = "Drag to reorder, or press Option-Up or Option-Down on the step";
+  const line = keep?.querySelector<HTMLElement>(":scope > .step-line") ?? undefined;
   // The step's line is Hubble's list row: its number, its name and what it does, and the box that opens it.
-  const head = el("button");
+  const head = line?.querySelector<HTMLButtonElement>(":scope > [data-hubble-list-row]") ?? el("button");
+  head.replaceChildren();
   head.type = "button";
   head.setAttribute("data-hubble-list-row", "");
   keyed(head, "step:" + index);
@@ -1298,8 +1308,18 @@ function stepRow(macro: Macro, index: number) {
     ),
     keyed(named(iconButton("trash", "Remove step", () => removeStep(macro, step), "danger"), `Remove ${which}`), "remove"),
   );
-  const top = el("div", "step-line", grip, head, tools);
-  row.append(top);
+  let top: HTMLElement;
+  if (line && head.parentElement === line) {
+    // Around the kept button, which never leaves the page: its neighbours and what is under the line go.
+    for (const child of [...line.children]) if (child !== head) child.remove();
+    head.before(grip);
+    head.after(tools);
+    top = line;
+    for (const child of [...row.children]) if (child !== top) child.remove();
+  } else {
+    top = el("div", "step-line", grip, head, tools);
+    row.replaceChildren(top);
+  }
   paintStep(row, s);
   grip.onpointerdown = (e) => startDrag(e, row, index);
   if (open) {
