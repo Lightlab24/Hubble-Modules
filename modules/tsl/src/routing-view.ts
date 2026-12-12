@@ -13,6 +13,7 @@ import {
   type SpreadsheetEdit,
   type SpreadsheetEditBatch,
   type SpreadsheetHistoryChange,
+  type SheetEditEnd,
 } from "@hubble/module-sdk/spreadsheet-controls";
 import type { RoutingLive, RoutingRow, RoutingSave, RoutingSnapshot } from "./routing.js";
 import { applyRoutingChange, noRoutingChange, routingChange, type RoutingChange } from "./changes.js";
@@ -383,21 +384,30 @@ export async function mountRoutingView(options: RoutingViewOptions) {
   };
   /** The cameras as last drawn, and the editor whose camera went away while it was typed in. */
   let drawnRows: RoutingRow[] = rows;
-  /** A camera deleted elsewhere while its cell is typed in here: kept in the sheet until the typing ends. */
-  let ghost: { readonly row: RoutingRow; readonly index: number } | undefined;
+  /**
+   * A camera deleted elsewhere while its cell is typed in here: kept in the sheet until the typing
+   * ends (Hubble's onEditEnd). `was` is what the camera held in that cell when it went, so typing
+   * that changed nothing is not reported as lost.
+   */
+  let ghost: { readonly row: RoutingRow; readonly index: number; readonly was: string } | undefined;
   const sheetRows = () => {
     const ids = rows.map((row) => row.id);
     if (ghost && !ids.includes(ghost.row.id)) ids.splice(Math.min(ghost.index, ids.length), 0, ghost.row.id);
     return ids;
   };
-  /** The cell Hubble's editor is open on, while it has the keys. */
+  /** The cell Hubble's text editor is open on, as Hubble says. */
   const typingIn = () => {
-    const input = document.activeElement;
-    if (!(input instanceof HTMLInputElement) || !input.classList.contains("hubble-spreadsheet-cell-editor")) return undefined;
-    const cell = grid.querySelector<HTMLElement>('[data-hubble-spreadsheet-active="true"]');
-    const rowId = cell?.dataset.hubbleRow;
-    const columnId = cell?.dataset.hubbleColumn;
-    return rowId && columnId ? { input, rowId, columnId } : undefined;
+    const at = controls.editing();
+    return at?.by === "text" ? { rowId: at.rowId, columnId: at.columnId } : undefined;
+  };
+  /** Hubble's editor closed: a camera kept for it goes, and typing that was kept for it is said to be lost. */
+  const editEnded = ({ address, text, how }: SheetEditEnd) => {
+    if (!ghost || ghost.row.id !== address.rowId) return;
+    const { row: camera, was } = ghost;
+    ghost = undefined;
+    draw();
+    if (how === "commit" && text !== was && !rows.some((row) => row.id === address.rowId))
+      options.failed(named([camera], [camera.id]));
   };
   const draw = () => {
     const order = rows.map((row) => row.id);
@@ -407,26 +417,9 @@ export async function mountRoutingView(options: RoutingViewOptions) {
     const typedIn = typed && !order.includes(typed.rowId) ? rowElements.get(typed.rowId) : undefined;
     const index = typed ? drawnRows.findIndex((row) => row.id === typed.rowId) : -1;
     if (typed && typedIn && !ghost && index >= 0) {
-      const { input, rowId, columnId } = typed;
       const camera = drawnRows[index]!;
-      const was = valueOf(camera, columnId);
       // Hubble's sheet still has the row, so its editor stays open on it.
-      ghost = { row: camera, index };
-      let cancelled = false;
-      const escape = (event: KeyboardEvent) => {
-        if (event.key === "Escape") cancelled = true;
-      };
-      input.addEventListener("keydown", escape, { capture: true });
-      input.addEventListener(
-        "blur",
-        () => {
-          input.removeEventListener("keydown", escape, { capture: true });
-          ghost = undefined;
-          draw();
-          if (!cancelled && input.value !== was && !rows.some((row) => row.id === rowId)) options.failed(named([camera], [camera.id]));
-        },
-        { once: true },
-      );
+      ghost = { row: camera, index, was: valueOf(camera, typed.columnId) };
     }
     for (const [id, element] of rowElements)
       if (!order.includes(id) && element !== typedIn) {
@@ -805,6 +798,9 @@ export async function mountRoutingView(options: RoutingViewOptions) {
     history: true,
     getCell: cellOf,
     onEdit: (batch) => submit(batch.edits, batch),
+    onEditEnd: (end) => {
+      if (end.by === "text") editEnded(end);
+    },
     onError: (error) => options.failed(error.message),
     // A Hubble whose grid undo itself leaves a cell that changed since names those cells here, in
     // this page's words. The kit's type for it comes later; an earlier Hubble never calls it, and

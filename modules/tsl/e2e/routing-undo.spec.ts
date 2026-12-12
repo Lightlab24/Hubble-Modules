@@ -124,6 +124,41 @@ test("a refused save leaves nothing to undo, and an undo whose save is refused c
   await expect.poll(() => savedName(request, "camera-1")).toBe("Camera 1");
 });
 
+test("a value refused here is asked for again by Enter, Enter, and an unchanged valid one is not", async ({ page, request }) => {
+  const copy = await open(page, request);
+  const address = async (id: string) =>
+    ((await inspect(request)).routing.rows as { id: string; address: number }[]).find((row) => row.id === id)?.address;
+  const dismiss = () => failures(copy).getByRole("button", { name: /^Dismiss/ }).click();
+  // Refused: Hubble marks the cell, which keeps what was typed, and the card says why.
+  await typeCell(copy, "camera-1", "address", "abc");
+  await expect(cell(copy, "camera-1", "address")).toHaveAttribute("data-hubble-cell-invalid", "true");
+  await expect(cell(copy, "camera-1", "address")).toHaveText("abc");
+  await expect(failures(copy)).toHaveText(/Address is a whole number from 0 to 65534/);
+  await dismiss();
+  await expect(failures(copy)).toHaveCount(0);
+
+  // Enter opens Hubble's editor on what was refused, and Enter again, with nothing changed, asks
+  // for it again: this page refuses it once more and the card says so again.
+  await cell(copy, "camera-1", "address").click();
+  await page.keyboard.press("Enter");
+  await expect(copy.f.getByRole("textbox", { name: "Address", exact: true })).toHaveValue("abc");
+  await page.keyboard.press("Enter");
+  await expect(failures(copy)).toHaveText(/Address is a whole number from 0 to 65534/);
+  await expect(cell(copy, "camera-1", "address")).toHaveAttribute("data-hubble-cell-invalid", "true");
+  expect(await address("camera-1")).toBe(1);
+  await dismiss();
+  await expect(failures(copy)).toHaveCount(0);
+
+  // A valid value's unchanged Enter, Enter asks for nothing.
+  await cell(copy, "camera-2", "address").click();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(400);
+  await expect(failures(copy)).toHaveCount(0);
+  await expect(cell(copy, "camera-2", "address")).not.toHaveAttribute("data-hubble-cell-invalid");
+  expect(await address("camera-2")).toBe(2);
+});
+
 test("Tab into the sheet picks its first cell, and a deleted camera comes back from the toast's Undo", async ({ page, request }) => {
   const copy = await open(page, request);
   const active = copy.f.locator('#routing-grid [data-hubble-spreadsheet-active="true"]');
