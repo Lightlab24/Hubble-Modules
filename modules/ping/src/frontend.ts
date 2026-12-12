@@ -119,6 +119,7 @@ interface Pane {
     readonly emptyAdd: HTMLButtonElement;
     readonly bar: HTMLElement;
     readonly tabs: HTMLElement;
+    readonly zoom: HTMLElement;
     readonly addPane: HTMLButtonElement;
     readonly close: HTMLButtonElement;
   };
@@ -139,6 +140,11 @@ const FIRST_PANE_IDS = [
 const PANE_PAGE: WindowPage = { view: null, setWindowTitle: async () => undefined };
 /** The narrowest the panes and timeline can be for the timeline to sit on their right; narrower keeps it under. */
 const DOCK_MIN_WIDTH = 600;
+/**
+ * The narrowest pane line where Add pane keeps its words: with them, Hubble's zoom control and ×
+ * beside it, the sheet tabs still have about 150 px. A narrower pane's Add pane is its icon alone.
+ */
+const ADD_PANE_WORDS_MIN = 400;
 const setAttribute = (node: Element, name: string, value: string) => {
   if (node.getAttribute(name) !== value) node.setAttribute(name, value);
 };
@@ -614,6 +620,7 @@ try {
       emptyAdd: find<HTMLButtonElement>(".empty-add"),
       bar: find(".pane-bar"),
       tabs: find(".sheet-tabs"),
+      zoom: find(".pane-zoom"),
       addPane: find<HTMLButtonElement>(".add-pane"),
       close: find<HTMLButtonElement>(".pane-close"),
     };
@@ -647,6 +654,9 @@ try {
       live: () => live.devices,
       rows: () => shown.rows(),
       span: () => place.now.span,
+      sheet: () => shown.openId(),
+      // A sheet's own window has no pane bar: its one list's zoom sits in the toolbar.
+      zoomSlot: own ? el("own-zoom") : parts.zoom,
       onInsert: (beforeId) => insert(pane, beforeId),
       onRemove: (rowIds) => void removeDevices(rowIds),
       onSelect(rowId) {
@@ -661,7 +671,10 @@ try {
       onError: report,
     });
     // A sheet's own window has no sheet tabs and no more panes: it shows its one sheet and never opens another.
-    if (own) parts.bar.hidden = true;
+    if (own) {
+      parts.bar.hidden = true;
+      el("own-zoom").hidden = false;
+    }
     else
       pane.tabs = await mountSpreadsheetSheets({
         root: parts.tabs,
@@ -688,6 +701,12 @@ try {
     for (const type of ["pointerup", "keyup"]) parts.table.addEventListener(type, () => refreshTabs());
     parts.emptyAdd.addEventListener("click", () => insert(pane, null));
     parts.addPane.addEventListener("click", () => void addPane());
+    // In a narrow pane Add pane is its icon alone, so the sheet tabs keep room beside Hubble's zoom control.
+    const roomy = new ResizeObserver(() =>
+      setAttribute(parts.addPane, "data-icon-only", String(parts.bar.clientWidth > 0 && parts.bar.clientWidth < ADD_PANE_WORDS_MIN)),
+    );
+    roomy.observe(parts.bar);
+    stops.push(() => roomy.disconnect());
     parts.close.addEventListener("click", () => closePane(pane));
     // The timeline keeps the panes' headers and two rows on show, so it fits again as a list changes size.
     stops.push(grip.observe(parts.table), grip.observe(parts.empty), grip.observe(parts.bar));

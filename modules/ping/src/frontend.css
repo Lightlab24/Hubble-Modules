@@ -54,6 +54,11 @@ body{color:var(--hubble-text);font:var(--hubble-text-size) var(--hubble-font)}
 .pane-bar>.sheet-tabs{flex:1 1 auto;min-width:0}
 .pane-bar>button{flex:none}
 .pane-bar .add-pane{margin:0 8px}
+/* In a narrow pane Add pane is its icon alone (frontend.ts), and keeps its name for the keyboard and a reader. */
+.add-pane[data-icon-only=true]>.add-pane-words{display:none}
+/* Hubble's zoom control for the pane's list (ui-grid.ts): at the end of the line, before ×. */
+.pane-bar>.pane-zoom{margin-right:8px}
+.pane-bar>.add-pane[hidden]+.pane-zoom{margin-left:8px}
 .pane-close{margin-right:8px}
 .pane-bar svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
 .pane-close svg{width:13px;height:13px;stroke-width:2}
@@ -80,7 +85,7 @@ body{color:var(--hubble-text);font:var(--hubble-text-size) var(--hubble-font)}
  * draws every cell, column name and row number, the lane, the selection, the editor, the text at
  * the list's text size and the rows; this says where the list sits and how wide it is.
  */
-.sheet-scroll{min-height:0;min-width:0;flex:1;overflow:auto;overscroll-behavior:contain}
+.sheet-scroll{min-height:0;min-width:0;flex:1;overflow:auto}
 /* A little bare sheet over the lane, which scrolls away with the list so the names still stop at the top. */
 .device-grid{table-layout:fixed;margin-top:8px}
 /* The column names stay under the lane's name as the list scrolls down. */
@@ -101,10 +106,11 @@ body{color:var(--hubble-text);font:var(--hubble-text-size) var(--hubble-font)}
 /* a device that does not answer: its dot and word in Ping's No answer purple, as Hubble draws a status; */
 .device-grid [data-hubble-own][data-own=offline]{color:var(--ping-lost)}
 .device-grid [data-hubble-own]:is([data-own=offline],[data-own=offline-head])::before{content:"";display:inline-block;width:var(--hubble-sheet-dot-size);height:var(--hubble-sheet-dot-size);margin-right:var(--hubble-space-3);border-radius:50%;background:var(--ping-lost);vertical-align:middle;translate:0 -1px}
-/* the count of them at the end of the lane's name, as Hubble words a lane's state, and of its strip, as its warning; */
-.device-grid [data-hubble-own].lane-offline{flex:none;padding-right:var(--hubble-space-4);color:var(--ping-lost);white-space:nowrap}
-.device-grid [data-hubble-own][data-own=offline-head]{font-size:var(--hubble-text-size-small);font-weight:400}
-.device-grid [data-hubble-own][data-own=offline-foot]{font-size:var(--hubble-sheet-field-name-size);font-weight:400}
+/* the count of them just after Hubble's words in the lane's name, as Hubble words a lane's state, and in its strip, as its
+   warning (ui-grid.ts places it where Hubble's words end, and keeps the line's end for it); */
+.device-grid [data-hubble-own].lane-offline{position:absolute;top:50%;translate:0 -50%;color:var(--ping-lost);white-space:nowrap}
+/* (its size is that of Hubble's words beside it, which ui-grid.ts reads from them) */
+.device-grid [data-hubble-own]:is([data-own=offline-head],[data-own=offline-foot]){font-weight:400}
 /* under 4.5:1 (frontend.ts) the words are the text round them and a dot carries the colour, in the strip too; */
 :root[data-lost-words=plain] .device-grid [data-hubble-own][data-own=offline]{color:inherit}
 :root[data-lost-words=plain] .device-grid [data-hubble-own][data-own=offline-head]{color:var(--hubble-text-secondary)}
@@ -128,7 +134,10 @@ body{color:var(--hubble-text);font:var(--hubble-text-size) var(--hubble-font)}
 .sheet-tabs>*>:first-child{flex:0 1 auto;min-width:0}
 .sheet-tabs>*>select{flex:none;margin:0}
 
-/* The timeline: Ping's own picture of each device's answers. */
+/* The timeline: Ping's own picture of each device's answers. Hubble's toasts stand above it and above
+   the panes' bars (data-hubble-toast-above, index.html), so a failure never covers the newest bars,
+   the timeline's buttons, Add pane or a list's zoom. Docked on the right it is the window's height,
+   and Hubble gives it at most half the window. */
 .timeline{position:relative;background:var(--hubble-bar);padding:0 16px 8px;container-type:inline-size}
 /*
  * The timeline's grip, as on HubDash's Variables panel: drag it to make the timeline taller or
