@@ -38,9 +38,6 @@
 #cyanview-design .hc-scroll { overflow-x: auto; scrollbar-color: var(--hubble-line-strong) transparent; scrollbar-width: thin; }
 #cyanview-design .hc-grid { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: max-content; min-width: 100%; font-size: 11.5px; }
 #cyanview-design .hc-grid th, #cyanview-design .hc-grid td { padding: 0 8px; height: var(--hc-row); text-align: left; background: var(--hubble-sheet); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 400; }
-/* Sheets have no grid lines (decision 16; Hubble draws a sheet's cells). The two tables that aren't sheets yet, the
-   cameras not set up by Hubble and REMI's catalog, keep theirs. */
-#cyanview-design .hc-grid:not([data-hubble-sheet], [data-hubble-sheet] .hc-grid) :is(th, td) { border-right: 1px solid var(--hubble-sheet-line); border-bottom: 1px solid var(--hubble-sheet-line); }
 #cyanview-design .hc-grid thead th { height: 32px; background: var(--hubble-raised); font-weight: 500; }
 #cyanview-design .hc-grid .hc-num { width: 28px; padding: 0; text-align: center; font-size: 11px; color: var(--hubble-text-disabled); background: var(--hubble-bar); position: sticky; left: 0; z-index: 2; }
 #cyanview-design .hc-grid .hc-check { width: 28px; padding: 0; text-align: center; }

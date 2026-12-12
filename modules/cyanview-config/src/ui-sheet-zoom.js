@@ -8,8 +8,10 @@
   // the page.
   // Until this version the page drew a − 100% + of its own, drove the viewport with made-up pinches, and kept each
   // sheet's zoom in its saved place (remiView.devices.zoom and .cameraZoom, on the computer Hubble runs on). That zoom
-  // is not read any more, and the next save of the page's place leaves it out, so each sheet opens at 100% once and
-  // then at the zoom the operator leaves it at (the module skill, "Moving off your own text size and zoom").
+  // is not read any more, so each sheet opens at 100% once and then at the zoom the operator leaves it at (the module
+  // skill, "Moving off your own text size and zoom"). It is not written either, but a save of the page's place carries
+  // what an earlier version kept there through unchanged (ui-camera-assignment.js, restoreRemiView), so nothing is lost
+  // while the owner has not decided whether a sheet should open once at it.
 
   /** The empty place in a sheet's toolbar where Hubble draws the zoom control. `owner` names the sheet on the page. */
   function sheetZoomSlot(owner) { return '<span class="cv-sheet-zoom" data-sheet-zoom="' + esc(owner) + '"></span>'; }

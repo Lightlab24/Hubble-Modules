@@ -694,10 +694,12 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const cancelLabel = proxies().find(button => button.dataset.action === cancelAction)?.textContent.trim() || 'Cancel';
     const commands = () => proxies().filter(button => button.dataset.action !== cancelAction);
     const danger = commands().some(button => button.matches('.hc-danger, .hc-danger-solid'));
+    // A review the operator reads before pressing (each device or camera on its own lines) is Hubble's wide dialog.
+    const size = card.matches('.hc-setup-review, .hc-takeover-review, .hc-rename-review') ? 'wide' : 'normal';
     modalLayer.hidden = false;
     let entry = null;
     const dialog = mountDialog({
-      title, body: modalLayer, cancelLabel, danger,
+      title, body: modalLayer, cancelLabel, danger, size,
       actions: () => commands().map((button, index, all) => ({
         id: 'command-' + index, label: button.textContent.trim() || button.getAttribute('aria-label') || 'Continue',
         kind: button.matches('.hc-danger, .hc-danger-solid') ? 'danger' : button.matches('.hc-primary') || index === all.length - 1 ? 'main' : 'other',
@@ -1883,14 +1885,15 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
         (data?.addresses.length?'<div data-hubble-notice-actions>'+remiButton('source-ip','Change source IP',state.busy)+'</div>':'')+'</div>':'')+
       (data?.refreshes.length||state.retry?'<div class="hc-remi-row"><span class="hc-pending-text">REMI refresh pending</span>'+
         remiButton('retry','Retry REMI refresh',state.busy)+'</div>':'')+
-      (rows.length?'<div class="hc-remi-catalog"><table class="hc-grid" aria-label="Remote cameras">'+
-        '<colgroup><col style="width:28px"><col style="width:38px"><col><col style="width:112px"><col style="width:72px"></colgroup>'+
-        '<thead><tr><th></th><th>#</th><th>Camera name</th><th>On receiver</th><th></th></tr></thead><tbody>'+
+      // Hubble's table draws the rows (data-hubble-table); the state's tone is on its words, since the cell's look is Hubble's.
+      (rows.length?'<div class="hc-remi-catalog"><table data-hubble-table aria-label="Remote cameras">'+
+        '<colgroup><col style="width:36px"><col style="width:44px"><col><col style="width:120px"><col style="width:84px"></colgroup>'+
+        '<thead><tr><th scope="col"></th><th scope="col" data-hubble-table-cell="number">#</th><th scope="col">Camera name</th><th scope="col">On receiver</th><th scope="col"></th></tr></thead><tbody>'+
         rows.map(row => {
           const draft = cameraChange(row), label = row.ambiguous?'Ambiguous':draft?(draft.enable?'Not sent · add':'Not sent · removal'):row.assigned?'Added':'Available';
-          return '<tr><td class="hc-check"><input type="checkbox" data-hubble-check data-remi-pick="'+esc(row.key)+'" aria-label="Select camera '+esc(row.number+' '+row.name)+'"'+
-            (state.picks.has(row.key)?' checked':'')+(unavailable||row.ambiguous?' disabled':'')+'></td><td>'+esc(row.number)+'</td><td>'+esc(row.name)+
-            '</td><td class="'+(draft?'hc-pending-text':row.assigned?'hc-online':'hc-muted')+'">'+label+'</td><td>'+
+          return '<tr><td><input type="checkbox" data-hubble-check data-remi-pick="'+esc(row.key)+'" aria-label="Select camera '+esc(row.number+' '+row.name)+'"'+
+            (state.picks.has(row.key)?' checked':'')+(unavailable||row.ambiguous?' disabled':'')+'></td><td data-hubble-table-cell="number">'+esc(row.number)+'</td><td>'+esc(row.name)+
+            '</td><td><span class="'+(draft?'hc-pending-text':row.assigned?'hc-online':'hc-muted')+'">'+label+'</span></td><td>'+
             remiButton('camera',draft?'Undo':row.assigned?'Remove':'Add',unavailable||row.ambiguous,' data-key="'+esc(row.key)+'"')+'</td></tr>';
         }).join('')+'</tbody></table></div><div class="hc-remi-row">'+remiButton('add-selected','Add selected',unavailable||!can(true,true))+
         remiButton('add-all','Add all',unavailable||!can(true,false))+remiButton('remove-selected','Remove selected',unavailable||!can(false,true))+
@@ -4213,7 +4216,12 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     Object.assign(deviceSheet, { lanOpen: sheet.lanOpen === true, wanOpen: sheet.wanOpen === true,
       sort: deviceSortable.has(sheet.sort?.field) && ['asc', 'desc'].includes(sheet.sort.direction) ? { field: sheet.sort.field, direction: sheet.sort.direction } : null });
     // A sheet's zoom is Hubble's, kept on this Mac (ui-sheet-zoom.js). The zoom an earlier version kept here
-    // (sheet.zoom, sheet.cameraZoom) is not read, and the next save of this place leaves it out.
+    // (sheet.zoom, sheet.cameraZoom) is not read, but it is carried through each save of this place as it was, so it is
+    // not lost before the owner decides whether a sheet opens once at it (a one-time seed and a migration) or at 100%.
+    delete deviceSheet.zoom; delete deviceSheet.cameraZoom;
+    if (typeof sheet.zoom === 'number' && Number.isFinite(sheet.zoom)) deviceSheet.zoom = sheet.zoom;
+    const zooms = sheet.cameraZoom && typeof sheet.cameraZoom === 'object' && !Array.isArray(sheet.cameraZoom) ? Object.entries(sheet.cameraZoom).filter(([id, ratio]) => id.length <= 160 && typeof ratio === 'number' && Number.isFinite(ratio)).slice(0, 160) : [];
+    if (zooms.length) deviceSheet.cameraZoom = Object.fromEntries(zooms);
     // Saved before Camera Configuration was one list, this tab meant that page and not the view under REMI Matrix.
     if (data.tab === 'cameras' && view?.byController === undefined) data.tab = 'setup';
     cameras = [...cameras.filter(camera => !unassigned(camera)), ...saved.map(restoredRow)];
@@ -4655,7 +4663,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     '<div class="hc-outside" data-role="outside" hidden><div class="hc-outside-tools" data-hubble-strip="actions"><span data-hubble-strip-title>Not set up by Hubble</span><span data-hubble-strip-text data-role="outside-summary"></span><span data-hubble-spacer></span>' +
     '<div data-hubble-group><button type="button" data-hubble-button="quiet" data-hubble-key="outside-move-all" data-action="outside-move-all">' + icon('plus') + 'Move all to my cameras</button><button type="button" data-hubble-button="danger" data-hubble-key="outside-clear-all" data-action="outside-clear-all">' + icon('trash-2') + 'Clear all</button></div></div>' +
     '<section class="hc-controller" data-role="outside-group"><p class="hc-outside-note">Cyanview has these, but they aren’t cameras of this project: Hubble didn’t set them up, or they are copies of a camera on a controller that isn’t here. Move one into your cameras to manage it here, or clear it from its controller.</p>' +
-    '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid hc-outside-grid" aria-label="Not set up by Hubble"></table></div></div></section></div>');
+    '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-outside-grid" data-hubble-table aria-label="Not set up by Hubble"></table></div></div></section></div>');
   const outsideDraft = item => remiPanels.get(item.camera.device)?.drafts.get('remove:' + item.camera.elementKey);
   // Whether Clear has marked it: a camera to delete, a copy whose circle is off, or a copy with no known source to remove.
   function outsideCleared(item) {
@@ -4696,11 +4704,14 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const moveTip = item.orphan ? 'Its camera isn’t in this project. Add ' + (from ? remiDeviceName(from) : 'the controller it comes from') + ' on Devices to manage it here.' : 'Move to my cameras. Nothing is sent.';
     const tools = '<button data-hubble-button="quiet" data-hubble-key="button:' + id + '" type="button" class="hc-button" data-outside-move="' + id + '" aria-label="Move ' + label + ' to my cameras" data-hubble-tip="' + esc(moveTip) + '"' + (busy || cleared || item.orphan ? ' disabled' : '') + '>Move</button>' +
       '<button data-hubble-button="quiet" data-hubble-key="button:' + id + '" type="button" class="' + (cleared ? 'hc-button' : 'hc-danger') + '" data-outside-clear="' + id + '" aria-label="' + (cleared ? 'Keep ' : 'Clear ') + label + '" data-hubble-tip="' + (cleared ? 'Keep it on ' + esc(controllerName(camera.device)) : 'Delete it from ' + esc(controllerName(camera.device)) + ' when you send it') + '"' + (busy ? ' disabled' : '') + '>' + (cleared ? 'Keep' : 'Clear') + '</button>';
-    return '<tr data-outside-row="' + id + '"' + (cleared ? ' class="hc-remove-staged"' : '') + '><td class="hc-num">' + esc(camera.number) + '</td><td>' + esc(camera.name) + '</td><td class="hc-outside-tools">' + tools + '</td>' +
-      '<td>' + esc(importedCamera(camera) ? remiModelName(camera) : camera.model) + '</td><td class="hc-mono">' + esc(address ?? '') + '</td><td class="hc-mono">' + esc(copy ? '' : camera.port ?? '') + '</td><td>' + esc(copy ? '' : camera.login ?? '') + '</td>' +
-      '<td>' + esc(source) + '</td><td>' + status(camera.online) + '</td><td>' + esc(enabled) + '</td></tr>';
+    // Hubble's table draws the rows (data-hubble-table). A camera Clear has marked keeps its words, struck through, in
+    // the words' own span: the cell's look is Hubble's.
+    const words = text => '<span class="hc-outside-words">' + esc(text) + '</span>';
+    return '<tr data-outside-row="' + id + '"' + (cleared ? ' class="hc-remove-staged"' : '') + '><td data-hubble-table-cell="number">' + words(camera.number) + '</td><td>' + words(camera.name) + '</td><td>' + tools + '</td>' +
+      '<td>' + words(importedCamera(camera) ? remiModelName(camera) : camera.model) + '</td><td>' + words(address ?? '') + '</td><td data-hubble-table-cell="number">' + words(copy ? '' : camera.port ?? '') + '</td><td>' + words(copy ? '' : camera.login ?? '') + '</td>' +
+      '<td>' + words(source) + '</td><td>' + status(camera.online) + '</td><td>' + words(enabled) + '</td></tr>';
   }
-  const outsideColumns = [['#', 42], ['Camera name', 160], ['', 132], ['Camera model', 120], ['Camera IP / interface', 150], ['Port', 60], ['Username', 110], ['Source', 200], ['Control', 110], ['Camera Enabled', 120]];
+  const outsideColumns = [['#', 42, 'number'], ['Camera name', 160], ['', 132], ['Camera model', 120], ['Camera IP / interface', 150], ['Port', 60, 'number'], ['Username', 110], ['Source', 200], ['Control', 110], ['Camera Enabled', 120]];
   let paintedOutside = '';
   function paintOutside() {
     const host = root.querySelector('[data-role="outside"]');
@@ -4712,7 +4723,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     host.querySelector('[data-action="outside-move-all"]').disabled = !items.some(item => !outsideBusy(item) && !outsideCleared(item) && !item.orphan);
     const clearAll = host.querySelector('[data-action="outside-clear-all"]');
     clearAll.disabled = !items.some(item => !outsideBusy(item) && !outsideCleared(item));
-    const markup = '<colgroup>' + outsideColumns.map(([, width]) => '<col style="width:' + width + 'px">').join('') + '</colgroup><thead><tr>' + outsideColumns.map(([label]) => '<th>' + esc(label) + '</th>').join('') + '</tr></thead><tbody>' + items.map(outsideRow).join('') + '</tbody>';
+    const markup = '<colgroup>' + outsideColumns.map(([, width]) => '<col style="width:' + width + 'px">').join('') + '</colgroup><thead><tr>' + outsideColumns.map(([label, , kind]) => '<th scope="col"' + (kind ? ' data-hubble-table-cell="' + kind + '"' : '') + '>' + esc(label) + '</th>').join('') + '</tr></thead><tbody>' + items.map(outsideRow).join('') + '</tbody>';
     // Painting it again only when it changed keeps a pressed button under the pointer.
     if (markup === paintedOutside) return;
     paintedOutside = markup;
@@ -5011,7 +5022,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     // headings stay at its top.
     let table = host.querySelector(':scope > .hc-sheet > [data-hubble-sheet-scroll] > table[data-device-sheet]');
     if (!table) {
-      host.innerHTML = '<div class="hc-sheet cv-sheet-fill"><div class="hc-scroll" data-hubble-sheet-scroll><table class="hc-grid" data-device-sheet aria-label="Devices"></table></div></div>';
+      host.innerHTML = '<div class="hc-sheet cv-sheet-fill"><div class="hc-scroll" data-hubble-sheet-scroll><table class="hc-grid" data-hubble-sheet data-device-sheet aria-label="Devices"></table></div></div>';
       table = host.querySelector('table[data-device-sheet]');
     }
     const width = columns.reduce((total, column) => total + column.width, 0) + 'px';
@@ -6411,7 +6422,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       'In an address, ' + code('%number%') + ' and the digits next to it always make three digits: ' + code('10.20.101.1%number%') + ' gives RIO 5 the address 10.20.101.105 and RIO 21 the address 10.20.101.121, and ' + code('10.20.101.%number%') + ' gives RIO 21 10.20.101.21. ' +
       'A name or address that came from here follows its device or camera to a new number. One you typed yourself is never replaced.</p>' +
       '<section class="hc-defaults-section" aria-labelledby="hc-defaults-devices"><div class="hc-defaults-heading"><h4 id="hc-defaults-devices">Devices</h4><span>RCPs, RIOs and Gateways are numbered separately, so RCP 1 and RIO 1 can both exist.</span></div>' +
-      '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid hc-defaults-table" data-defaults-table="devices" aria-label="Device defaults"><colgroup><col style="width:120px"><col><col><col style="width:90px"></colgroup><thead><tr>' + defaultsHeadings('devices') + '</tr></thead><tbody>' + deviceRows + '</tbody></table></div></div>' +
+      '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid hc-defaults-table" data-hubble-sheet data-defaults-table="devices" aria-label="Device defaults"><colgroup><col style="width:120px"><col><col><col style="width:90px"></colgroup><thead><tr>' + defaultsHeadings('devices') + '</tr></thead><tbody>' + deviceRows + '</tbody></table></div></div>' +
       '<div class="hc-defaults-chips"><span>Insert into the box you’re in:</span>' + chip('%number%') + sheetZoomSlot('defaults-devices') + '</div>' + problemLine(problems.devices, 'defaults-device-problems') + '</section>' +
       '<section class="hc-defaults-section" aria-labelledby="hc-defaults-cameras"><div class="hc-defaults-heading"><h4 id="hc-defaults-cameras">Cameras</h4><span>A model without a row below uses its own model name for %type%. Type None in a model’s Camera IP or Username when its cameras have none.</span></div>' +
       '<div class="hc-defaults-fields">' +
@@ -6423,7 +6434,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       [['post', 'Post · the post processor has priority'], ['camera', 'Camera · the camera has priority'], ['keep', 'Leave as the camera has it']].map(([value, label]) => '<option value="' + value + '"' + (defaults.camera.priority === value ? ' selected' : '') + '>' + label + '</option>').join('') +
       '</select><span class="hc-defaults-under">Set on each camera Hubble adds, once it reports in. Change the cameras you have in Camera Configuration’s Priority column.</span></label></div>' +
       cameraRenamesDoneLine() +
-      '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid hc-defaults-table" data-defaults-table="types" aria-label="Camera models"><colgroup><col style="width:220px"><col style="width:150px"><col><col style="width:160px"><col style="width:160px"><col style="width:44px"></colgroup><thead><tr>' + defaultsHeadings('types') + '<th scope="col"><span class="hc-visually-hidden">Remove</span></th></tr></thead><tbody>' +
+      '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid hc-defaults-table" data-hubble-sheet data-defaults-table="types" aria-label="Camera models"><colgroup><col style="width:220px"><col style="width:150px"><col><col style="width:160px"><col style="width:160px"><col style="width:44px"></colgroup><thead><tr>' + defaultsHeadings('types') + '<th scope="col"><span class="hc-visually-hidden">Remove</span></th></tr></thead><tbody>' +
       (typeRows || '<tr><td colspan="6" class="hc-muted hc-defaults-empty">No camera models yet. Add one to give it a type, an address or a login.</td></tr>') + '</tbody></table></div></div>' +
       '<div class="hc-defaults-actions"><button data-hubble-button="quiet" data-hubble-key="add-camera-type" type="button" class="hc-button" data-action="add-camera-type"' + (cameraTypes.length >= 128 ? ' disabled' : '') + '>' + icon('plus') + 'Add a camera model</button><span class="hc-muted">Usernames and passwords show as typed.</span>' + sheetZoomSlot('defaults-camera-models') + '</div>' +
       problemLine(problems.cameras, 'defaults-camera-problems') + '</section>' +
@@ -8058,7 +8069,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (!host || deviceGrid) return;
     deviceGridDrawn = true;
     host.dataset.cvStates = 'hubble';
-    // Hubble's sheet (the page kit): it draws the cells, their states, its editor and its controls, as lanes.
+    // Hubble's sheet (the page kit): it draws the cells, their states, its editor and its controls, as lanes. The
+    // controls' root is the host, so the host is marked; the table carries the mark on its own tag too
+    // (ui-device-sheet.js), as the validator asks of every table (kit-sheet-not-marked).
     host.setAttribute('data-hubble-sheet', '');
     host.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, '');
     renderDeviceSheet();
@@ -8626,8 +8639,10 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // the page.
   // Until this version the page drew a − 100% + of its own, drove the viewport with made-up pinches, and kept each
   // sheet's zoom in its saved place (remiView.devices.zoom and .cameraZoom, on the computer Hubble runs on). That zoom
-  // is not read any more, and the next save of the page's place leaves it out, so each sheet opens at 100% once and
-  // then at the zoom the operator leaves it at (the module skill, "Moving off your own text size and zoom").
+  // is not read any more, so each sheet opens at 100% once and then at the zoom the operator leaves it at (the module
+  // skill, "Moving off your own text size and zoom"). It is not written either, but a save of the page's place carries
+  // what an earlier version kept there through unchanged (ui-camera-assignment.js, restoreRemiView), so nothing is lost
+  // while the owner has not decided whether a sheet should open once at it.
 
   /** The empty place in a sheet's toolbar where Hubble draws the zoom control. `owner` names the sheet on the page. */
   function sheetZoomSlot(owner) { return '<span class="cv-sheet-zoom" data-sheet-zoom="' + esc(owner) + '"></span>'; }
@@ -8786,6 +8801,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const host = document.createElement('div');
     host.className = 'hc-defaults-grid';
     host.dataset.defaultsGrid = spec.table;
+    // The controls' root; the table in it carries the mark on its own tag too (ui-defaults.js, kit-sheet-not-marked).
     host.setAttribute('data-hubble-sheet', '');
     host.setAttribute('aria-label', spec.label);
     // The tab is a form with two sheets in it: the tab scrolls as one, and each table's own box only clips it sideways.
@@ -9263,7 +9279,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   const setupTour = document.createElement('div');
   setupTour.className = 'cv-tour';
   setupTour.hidden = true;
-  setupTour.innerHTML = '<div class="cv-tour-dim" aria-hidden="true"></div><div class="cv-tour-stage" aria-hidden="true" hidden></div><div class="cv-tour-spot" aria-hidden="true" data-hubble-own="The tour ringing the part a stop is about: no kit piece points at a place on the page"></div>' +
+  setupTour.innerHTML = '<div class="cv-tour-dim" aria-hidden="true"></div><div class="cv-tour-stage" aria-hidden="true" inert hidden></div><div class="cv-tour-spot" aria-hidden="true" data-hubble-own="The tour ringing the part a stop is about: no kit piece points at a place on the page"></div>' +
     '<svg class="cv-tour-lines" aria-hidden="true"><defs><marker id="cv-tour-tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>' +
     '<g class="cv-tour-lead" data-hubble-own="The tour’s arrow from its card to the part a stop is about"><path marker-end="url(#cv-tour-tip)"/></g></svg><div class="cv-tour-tag" aria-hidden="true" data-hubble-own="The tour’s label beside the ringed part, in the ring’s colour"></div>' +
     '<section class="cv-tour-panel" data-hubble-own="The setup tour’s card, which points at the page and leaves it usable: the kit has no tour card" aria-labelledby="cv-tour-title" aria-describedby="cv-tour-what">' +
@@ -9288,20 +9304,42 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const numbers = matrixRows().map(row => Number(row.number)).filter(Number.isFinite).sort((a, b) => a - b);
     return { rcp: String(rcp?.name || 'RCP 1'), rio: String(rio?.name || 'RIO 1'), cam1: String(numbers[0] ?? 1), cam2: String(numbers[1] ?? 2) };
   }
-  const stageCheck = '<span class="cv-stage-check">' + setupTourSvg.check + '</span>';
-  const stageList = '<div class="cv-stage-list" data-stage="list"><span class="cv-stage-search">Type to search</span><b>RCP set active camera</b><span class="cv-stage-on">Select camera</span><b>Cyanview</b>' +
+  // The example is drawn from Hubble's pieces, so it follows Hubble as the Button Matrix does: a read-only sheet Hubble
+  // draws (data-hubble-sheet), with its row numbers, headings and the Cyanview action columns as a lane, Hubble's check
+  // circle in the Enabled cells, and Hubble's strip and buttons above it. The stage is inert: nothing in it is pressed.
+  const stageCheck = '<input type="checkbox" data-hubble-check checked tabindex="-1">';
+  const stageList = '<div class="cv-stage-list" data-stage="list" data-hubble-own="A picture of the Button Matrix’s Action list held open for the tour, with this module’s actions: no kit piece draws a list that stays open as an example">' +
+    '<span class="cv-stage-search">Type to search</span><b>RCP set active camera</b><span class="cv-stage-on">Select camera</span><b>Cyanview</b>' +
     ['Record camera (Toggle)', 'Enable / Disable Camera', 'Enable / Disable All Cameras', 'Single switch', 'Start Recording', 'Stop Recording'].map(item => '<span>' + item + '</span>').join('') + '<em>Clear</em></div>';
   function paintTourStage(stop) {
     tourStage.hidden = !stop.stage;
     if (!stop.stage) return;
-    const { group, list } = stop.stage, rows = stop.stage.rows(stageNames());
-    const head = '<tr class="cv-stage-groups"><th></th><th colspan="3">BUTTON DEFINITION</th>' + (group ? '<th colspan="4" data-stage="group"><span class="cv-stage-collapse">−</span>Cyanview — Cyanview</th>' : '') + '<th class="cv-stage-fill"></th></tr>' +
-      '<tr><th></th><th>Button ID</th><th>Button Text</th><th>Enabled</th>' + (group ? '<th class="cv-stage-first">Enabled</th><th data-stage="action">Action</th><th data-stage="controller">Cyanview Controller</th><th data-stage="camera">Camera</th>' : '') + '<th class="cv-stage-fill"></th></tr>';
-    const body = rows.map((row, index) => '<tr><td class="cv-stage-row">' + (index + 1) + '</td><td>' + (index + 1) + '</td><td class="cv-stage-text">' + esc(row[0]) + '</td><td>' + stageCheck + '</td>' +
-      (group ? '<td class="cv-stage-first">' + stageCheck + '</td><td class="cv-stage-action">' + esc(row[1] ?? '') + (list && index === 0 ? stageList : '') + '</td><td>' + esc(row[2] ?? '') + '</td><td>' + esc(row[3] ?? '') + '</td>' : '') + '<td class="cv-stage-fill"></td></tr>').join('');
-    tourStage.innerHTML = '<div class="cv-stage-head"><b>Button Matrix</b><span>In HubDash · an example</span></div>' +
-      '<div class="cv-stage-toolbar"><span data-stage="add-button">+ Button</span><span data-stage="add-action">+ Action</span></div>' +
-      '<table class="cv-stage-grid"><colgroup>' + [34, 84, 118, 76, ...(group ? [76, 230, 190, 90] : [])].map(width => '<col style="width:' + width + 'px">').join('') + '<col></colgroup><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
+    const { group, list } = stop.stage, rows = stop.stage.rows(stageNames()), last = rows.length - 1;
+    // The lane's own marks on a cell of its column `at` (0 to 3) and row `row` (-2 and -1 are the two heading rows).
+    const lane = (at, row) => ' data-hubble-lane="' + [row === -2 ? 'top' : '', row === last ? 'bottom' : '', at === 0 ? 'start' : '', at === 3 ? 'end' : ''].filter(Boolean).join(' ') + '"';
+    const heading = (text, attributes = '') => '<th scope="col" data-hubble-column-heading' + attributes + '>' + text + '</th>';
+    const head = '<tr class="cv-stage-groups"><th data-hubble-corner></th>' + heading('Button definition', ' colspan="3"') +
+      (group ? '<th scope="colgroup" colspan="4" data-hubble-column-heading data-hubble-lane="top start end" data-stage="group">Cyanview — Cyanview</th>' : '') + '<th class="cv-stage-fill"></th></tr>' +
+      '<tr><th data-hubble-corner></th>' + heading('Button ID') + heading('Button Text') + heading('Enabled') +
+      (group ? heading('Enabled', lane(0, -1)) + heading('Action', lane(1, -1) + ' data-stage="action"') + heading('Cyanview Controller', lane(2, -1) + ' data-stage="controller"') + heading('Camera', lane(3, -1) + ' data-stage="camera"') : '') +
+      '<th class="cv-stage-fill"></th></tr>';
+    const cell = (index, column, content, attributes = '') => '<td data-hubble-row="example-' + index + '" data-hubble-column="' + column + '"' + attributes + '>' + content + '</td>';
+    const body = rows.map((row, index) => '<tr><td class="cv-stage-row" data-hubble-row-number>' + (index + 1) + '</td>' +
+      cell(index, 'id', String(index + 1)) + cell(index, 'text', esc(row[0]), ' class="cv-stage-text"') + cell(index, 'enabled', stageCheck) +
+      (group ? cell(index, 'cyanview-enabled', stageCheck, lane(0, index)) + cell(index, 'action', esc(row[1] ?? ''), ' class="cv-stage-action"' + lane(1, index)) +
+        cell(index, 'controller', esc(row[2] ?? ''), lane(2, index)) + cell(index, 'camera', esc(row[3] ?? ''), lane(3, index)) : '') +
+      '<td class="cv-stage-fill"></td></tr>').join('');
+    tourStage.innerHTML = '<div class="cv-stage-head" data-hubble-strip="toolbar"><span data-hubble-strip-title>Button Matrix</span><span data-hubble-strip-text>In HubDash · an example</span></div>' +
+      '<div class="cv-stage-toolbar" data-hubble-strip="toolbar"><button type="button" data-hubble-button="quiet" data-stage="add-button" tabindex="-1">+ Button</button><button type="button" data-hubble-button="quiet" data-stage="add-action" tabindex="-1">+ Action</button></div>' +
+      '<table class="cv-stage-grid" data-hubble-sheet data-hubble-lanes aria-label="An example Button Matrix"><colgroup>' + [34, 84, 118, 76, ...(group ? [76, 230, 190, 90] : [])].map(width => '<col style="width:' + width + 'px">').join('') + '<col></colgroup><thead>' + head + '</thead><tbody>' + body + '</tbody></table>' +
+      (list ? stageList : '');
+    // The open list hangs under the first row's Action cell. It is placed on the stage, since Hubble's cell clips what it holds.
+    const listed = list && stagePart('list'), under = listed && tourStage.querySelector('tbody td.cv-stage-action');
+    if (listed && under) {
+      const box = tourStage.getBoundingClientRect(), at = under.getBoundingClientRect();
+      listed.style.left = Math.round(at.left - box.left - tourStage.clientLeft) + 'px';
+      listed.style.top = Math.round(at.bottom - box.top - tourStage.clientTop + 4) + 'px';
+    }
   }
   // Scroll positions the tour changed, put back when it ends.
   const setupTourScrolled = new Map();
@@ -10703,7 +10741,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       '<div data-hubble-group data-strip="start"><button type="button" data-hubble-button="quiet" data-hubble-key="panel-copy" data-action="panel-copy" disabled>' + icon('copy') + 'Copy to other RCPs</button><button type="button" data-hubble-button="quiet" data-hubble-key="panel-presets" data-hubble-count="0" data-action="panel-presets">' + icon('bookmark') + 'Presets</button></div>' +
       '<div data-hubble-group data-strip="commands">' + pendingSendsToggle('panel') + '</div><span data-hubble-spacer></span>' +
       '<div data-hubble-group data-strip="view">' + sheetZoomSlot('panel-settings') + '<span data-hubble-divider></span><span class="cv-control-slot" data-slot="panel-diffs"></span><span data-hubble-divider></span><span class="cv-control-slot" data-slot="panel-layout"></span></div></div>' +
-      '<div class="cv-work cv-sheet-work" data-pending-host="panel"><div class="hc-controller cv-panel-sheet cv-sheet-fill"><div class="hc-sheet cv-sheet-fill"><div class="hc-scroll cv-panel-host" data-hubble-sheet data-hubble-sheet-scroll tabindex="0"><table class="hc-grid cv-grid cv-panel-grid" role="grid" data-camera-device="__panel-settings__" data-cv-sheet aria-label="Panel settings"></table></div></div></div>' +
+      '<div class="cv-work cv-sheet-work" data-pending-host="panel"><div class="hc-controller cv-panel-sheet cv-sheet-fill"><div class="hc-sheet cv-sheet-fill"><div class="hc-scroll cv-panel-host" data-hubble-sheet data-hubble-sheet-scroll tabindex="0"><table class="hc-grid cv-grid cv-panel-grid" role="grid" data-hubble-sheet data-camera-device="__panel-settings__" data-cv-sheet aria-label="Panel settings"></table></div></div></div>' +
       '<div data-hubble-state="empty" data-role="panel-empty" hidden><h2 data-hubble-state-title>No RCPs yet</h2><p data-hubble-state-body>Each RCP on Devices shows here, with its panel settings as its panel reports them.</p></div></div>';
     main.insertBefore(panelSection, main.querySelector('.hc-global-foot'));
     icons();

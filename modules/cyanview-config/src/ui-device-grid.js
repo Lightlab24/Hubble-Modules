@@ -213,7 +213,9 @@
     if (!host || deviceGrid) return;
     deviceGridDrawn = true;
     host.dataset.cvStates = 'hubble';
-    // Hubble's sheet (the page kit): it draws the cells, their states, its editor and its controls, as lanes.
+    // Hubble's sheet (the page kit): it draws the cells, their states, its editor and its controls, as lanes. The
+    // controls' root is the host, so the host is marked; the table carries the mark on its own tag too
+    // (ui-device-sheet.js), as the validator asks of every table (kit-sheet-not-marked).
     host.setAttribute('data-hubble-sheet', '');
     host.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, '');
     renderDeviceSheet();

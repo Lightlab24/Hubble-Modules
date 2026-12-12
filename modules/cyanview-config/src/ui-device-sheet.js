@@ -273,7 +273,7 @@
     // headings stay at its top.
     let table = host.querySelector(':scope > .hc-sheet > [data-hubble-sheet-scroll] > table[data-device-sheet]');
     if (!table) {
-      host.innerHTML = '<div class="hc-sheet cv-sheet-fill"><div class="hc-scroll" data-hubble-sheet-scroll><table class="hc-grid" data-device-sheet aria-label="Devices"></table></div></div>';
+      host.innerHTML = '<div class="hc-sheet cv-sheet-fill"><div class="hc-scroll" data-hubble-sheet-scroll><table class="hc-grid" data-hubble-sheet data-device-sheet aria-label="Devices"></table></div></div>';
       table = host.querySelector('table[data-device-sheet]');
     }
     const width = columns.reduce((total, column) => total + column.width, 0) + 'px';

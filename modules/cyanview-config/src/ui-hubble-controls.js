@@ -107,10 +107,12 @@
     const cancelLabel = proxies().find(button => button.dataset.action === cancelAction)?.textContent.trim() || 'Cancel';
     const commands = () => proxies().filter(button => button.dataset.action !== cancelAction);
     const danger = commands().some(button => button.matches('.hc-danger, .hc-danger-solid'));
+    // A review the operator reads before pressing (each device or camera on its own lines) is Hubble's wide dialog.
+    const size = card.matches('.hc-setup-review, .hc-takeover-review, .hc-rename-review') ? 'wide' : 'normal';
     modalLayer.hidden = false;
     let entry = null;
     const dialog = mountDialog({
-      title, body: modalLayer, cancelLabel, danger,
+      title, body: modalLayer, cancelLabel, danger, size,
       actions: () => commands().map((button, index, all) => ({
         id: 'command-' + index, label: button.textContent.trim() || button.getAttribute('aria-label') || 'Continue',
         kind: button.matches('.hc-danger, .hc-danger-solid') ? 'danger' : button.matches('.hc-primary') || index === all.length - 1 ? 'main' : 'other',

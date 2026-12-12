@@ -58,14 +58,15 @@
         (data?.addresses.length?'<div data-hubble-notice-actions>'+remiButton('source-ip','Change source IP',state.busy)+'</div>':'')+'</div>':'')+
       (data?.refreshes.length||state.retry?'<div class="hc-remi-row"><span class="hc-pending-text">REMI refresh pending</span>'+
         remiButton('retry','Retry REMI refresh',state.busy)+'</div>':'')+
-      (rows.length?'<div class="hc-remi-catalog"><table class="hc-grid" aria-label="Remote cameras">'+
-        '<colgroup><col style="width:28px"><col style="width:38px"><col><col style="width:112px"><col style="width:72px"></colgroup>'+
-        '<thead><tr><th></th><th>#</th><th>Camera name</th><th>On receiver</th><th></th></tr></thead><tbody>'+
+      // Hubble's table draws the rows (data-hubble-table); the state's tone is on its words, since the cell's look is Hubble's.
+      (rows.length?'<div class="hc-remi-catalog"><table data-hubble-table aria-label="Remote cameras">'+
+        '<colgroup><col style="width:36px"><col style="width:44px"><col><col style="width:120px"><col style="width:84px"></colgroup>'+
+        '<thead><tr><th scope="col"></th><th scope="col" data-hubble-table-cell="number">#</th><th scope="col">Camera name</th><th scope="col">On receiver</th><th scope="col"></th></tr></thead><tbody>'+
         rows.map(row => {
           const draft = cameraChange(row), label = row.ambiguous?'Ambiguous':draft?(draft.enable?'Not sent · add':'Not sent · removal'):row.assigned?'Added':'Available';
-          return '<tr><td class="hc-check"><input type="checkbox" data-hubble-check data-remi-pick="'+esc(row.key)+'" aria-label="Select camera '+esc(row.number+' '+row.name)+'"'+
-            (state.picks.has(row.key)?' checked':'')+(unavailable||row.ambiguous?' disabled':'')+'></td><td>'+esc(row.number)+'</td><td>'+esc(row.name)+
-            '</td><td class="'+(draft?'hc-pending-text':row.assigned?'hc-online':'hc-muted')+'">'+label+'</td><td>'+
+          return '<tr><td><input type="checkbox" data-hubble-check data-remi-pick="'+esc(row.key)+'" aria-label="Select camera '+esc(row.number+' '+row.name)+'"'+
+            (state.picks.has(row.key)?' checked':'')+(unavailable||row.ambiguous?' disabled':'')+'></td><td data-hubble-table-cell="number">'+esc(row.number)+'</td><td>'+esc(row.name)+
+            '</td><td><span class="'+(draft?'hc-pending-text':row.assigned?'hc-online':'hc-muted')+'">'+label+'</span></td><td>'+
             remiButton('camera',draft?'Undo':row.assigned?'Remove':'Add',unavailable||row.ambiguous,' data-key="'+esc(row.key)+'"')+'</td></tr>';
         }).join('')+'</tbody></table></div><div class="hc-remi-row">'+remiButton('add-selected','Add selected',unavailable||!can(true,true))+
         remiButton('add-all','Add all',unavailable||!can(true,false))+remiButton('remove-selected','Remove selected',unavailable||!can(false,true))+

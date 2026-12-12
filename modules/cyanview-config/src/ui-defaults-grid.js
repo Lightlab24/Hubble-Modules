@@ -109,6 +109,7 @@
     const host = document.createElement('div');
     host.className = 'hc-defaults-grid';
     host.dataset.defaultsGrid = spec.table;
+    // The controls' root; the table in it carries the mark on its own tag too (ui-defaults.js, kit-sheet-not-marked).
     host.setAttribute('data-hubble-sheet', '');
     host.setAttribute('aria-label', spec.label);
     // The tab is a form with two sheets in it: the tab scrolls as one, and each table's own box only clips it sideways.

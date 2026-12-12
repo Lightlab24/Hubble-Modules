@@ -133,11 +133,10 @@
 #cyanview-design .hc-outside { margin-top: 22px; display: grid; gap: 10px; }
 #cyanview-design .hc-outside[hidden] { display: none; }
 #cyanview-design .hc-outside-note { color: var(--hubble-text); font-size: 12px; }
-#cyanview-design .hc-controller .hc-outside-grid tbody td { height: 36px; padding-top: 0; padding-bottom: 0; font-size: 13px; }
-#cyanview-design .hc-controller .hc-outside-grid thead th { height: 36px; font-size: 12.5px; font-weight: 500; }
-#cyanview-design .hc-outside-grid td.hc-outside-tools { padding: 0 6px; }
-
-#cyanview-design .hc-outside-grid tr.hc-remove-staged td:not(.hc-outside-tools) { color: var(--hubble-text-disabled); text-decoration: line-through; }
+/* The list is Hubble's table (data-hubble-table, ui-rig.js): this places it, and Hubble draws its rows. A camera Clear
+   has marked keeps its words struck through, on the words and not on the cell. */
+#cyanview-design .hc-outside-grid { width: max-content; min-width: 100%; }
+#cyanview-design .hc-outside-grid tr.hc-remove-staged .hc-outside-words { color: var(--hubble-text-disabled); text-decoration: line-through; }
 
 /* Setup mode (Nov 21, 2026): its On button and the band above the Devices sheet read amber, like a pending cell. */
 #cyanview-design .hc-setup-band { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; margin: 0 0 14px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--hubble-warning) 50%, transparent); border-radius: 8px; background: var(--hubble-not-sent-fill); color: var(--hubble-text); font-size: 12px; }
@@ -145,7 +144,6 @@
 #cyanview-design .hc-setup-choice { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
 #cyanview-design .hc-setup-note { color: var(--hubble-text-secondary); }
 #cyanview-design .hc-setup-inside { color: var(--hubble-warning); }
-#cyanview-design .hc-modal.hc-setup-review { width: min(760px, 100%); }
 #cyanview-design .hc-setup-review .hc-modal-body { max-height: min(560px, 70vh); }
 #cyanview-design .hc-setup-review-item { display: flex; gap: 12px; align-items: flex-start; }
 #cyanview-design .hc-setup-review-item > input { flex: none; margin-top: 2px; }
@@ -175,7 +173,6 @@
 
 /* Rename cameras to this pattern (ui-defaults.js): a button under the Camera name box, the review it opens, and the line Undo is on. */
 #cyanview-design .hc-defaults-renamed { display: flex; align-items: center; gap: 10px; margin: -4px 0 12px; font-size: 12px; color: var(--hubble-text); }
-#cyanview-design .hc-modal.hc-rename-review { width: min(640px, 100%); }
 #cyanview-design .hc-rename-review .hc-modal-body { max-height: min(560px, 70vh); }
 #cyanview-design .hc-rename-all { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; padding: 0 12px; font-size: 12px; color: var(--hubble-text-secondary); cursor: pointer; }
 #cyanview-design .hc-rename-list { display: grid; border: 1px solid var(--hubble-line-strong); border-radius: 8px; overflow: hidden; }
@@ -251,7 +248,6 @@
 #cyanview-design .hc-grid[data-device-sheet] .hc-device-removing { color: var(--hubble-text-secondary); text-decoration: line-through; }
 /* Not here yet on the New device row is Hubble's select, kept to the width of its words beside the row's name. */
 #cyanview-design .hc-grid[data-device-sheet] .hc-blank-add { width: 136px; margin-left: 8px; vertical-align: middle; }
-#cyanview-design .hc-modal.hc-takeover-review { width: min(600px, 100%); }
 #cyanview-design .hc-takeover-cameras { display: grid; border: 1px solid var(--hubble-line-strong); border-radius: 8px; overflow: hidden; }
 #cyanview-design .hc-takeover-cameras > div { display: grid; grid-template-columns: 34px 1fr 170px 110px; gap: 12px; align-items: center; min-height: 36px; padding: 0 12px; font-size: 12.5px; color: var(--hubble-text); }
 #cyanview-design .hc-takeover-cameras > div + div { border-top: 1px solid var(--hubble-line-strong); }
