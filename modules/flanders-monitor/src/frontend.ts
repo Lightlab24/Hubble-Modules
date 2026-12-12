@@ -95,6 +95,7 @@ try {
   const grid = await createMonitorGrid({
     table: el<HTMLTableElement>("monitor-grid"),
     viewport: el("viewport"),
+    zoomControl: el("sheet-zoom"),
     store,
     statuses: () => statuses,
     onInsert: insert,

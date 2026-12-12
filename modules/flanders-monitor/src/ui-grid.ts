@@ -21,6 +21,8 @@ const STATUS_TONES: Record<string, SpreadsheetCellStatus["tone"]> = { ok: "healt
 export interface GridOptions {
   readonly table: HTMLTableElement;
   readonly viewport: HTMLElement;
+  /** The empty slot in the toolbar where Hubble draws the sheet's zoom control: −, the percentage and +. */
+  readonly zoomControl: HTMLElement;
   readonly store: DraftStore;
   statuses(): Statuses;
   onInsert(beforeId: string | null): void;
@@ -309,6 +311,10 @@ export async function createMonitorGrid(options: GridOptions) {
         { element: tr.cells[1] as HTMLElement, left: GUTTER, edge: true },
       ]),
     ],
+    // The list's one sheet. Hubble keeps its zoom on this Mac under this name, as it keeps a Button Matrix sheet's, and
+    // opens the list at it again. Its zoom control (−, the percentage, +) is Hubble's, in the toolbar.
+    sheet: "monitors",
+    zoomControl: options.zoomControl,
     onZoom(ratio) {
       zoom = ratio;
       controls.refresh();

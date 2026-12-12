@@ -127,7 +127,12 @@ can hide whole sections, paint a range of fields on or off in one drag, and clea
 optional column; right-clicking a column or setting row hides it. The toolbar's text size
 is Hubble's tool for the sheet: Hubble draws the cells and headings at the size, from 9 to 24,
 with rows 38px at every size as in the Button Matrix, and a plan with no size of its own is at
-Hubble's (12). Cameras and Presets each keep their own. **Edit cell** in a row's menu opens the
+Hubble's (12). Cameras and Presets each keep their own. Beside it is Hubble's **zoom control**:
+− and + step the sheet's zoom, the percentage puts it back to 100%, and a pinch or Control-scroll
+over the sheet zooms about the pointer. Hubble keeps the zoom of each camera tab and of Presets on
+this Mac, as it keeps a Button Matrix sheet's, and opens each at it again; it is not part of the
+plan and never goes into an export. It replaces the zoom figure the footer showed, which was never
+saved. A pan stops at the sheet's edge. **Edit cell** in a row's menu opens the
 cell as F2 does. A value the workspace refused stays in its cell with the reason: Enter and
 Enter again sends it again, as **Try saving again** in the cell's menu does.
 

@@ -1,8 +1,9 @@
 import {
-  mountSpreadsheetControls,mountSpreadsheetColumnGroup,mountSpreadsheetColumnEditor,mountSpreadsheetSearch,createSpreadsheetContextMenu,mountSpreadsheetResize,mountSpreadsheetViewport,
+  mountSpreadsheetControls,mountSpreadsheetColumnGroup,mountSpreadsheetColumnEditor,mountSpreadsheetSearch,createSpreadsheetContextMenu,mountSpreadsheetResize,
   spreadsheetLaneCell,SPREADSHEET_LANE_ATTRIBUTES,SHEET_ATTRIBUTES,
   type SpreadsheetAddress,type SpreadsheetCell,type SpreadsheetColumnGroup,type SpreadsheetColumnGroupControls,type SpreadsheetEdit,type SpreadsheetMenuItem
 } from '@hubble/module-sdk/spreadsheet-controls';
+import { sheetZoom } from './sheet-zoom.js';
 import { groups,fieldById,clone,visibleFields,withColumnVisibility,withNoColumns,type View,type Field } from './model.js';
 import { nameRowId,holdsRowId,isPresetField,isBase,presetById,presetFields,resolvedValues,roleFieldIds,heldCount,allowedValues,withPresetFolding,presetFolded,type Preset,type PlannedSend,type PresetDocument,type PresetEdit,type PresetMutation } from './presets-model.js';
 import type { Drafts } from './draft-store.js';
@@ -21,7 +22,10 @@ export interface PresetGridOptions {
   /** The values a setting can take: the module's own list, or what the cameras report. */
   choices:(field:Field)=>{value:string;label:string}[];
   onSelect:(address:SpreadsheetAddress|undefined)=>void;
-  onZoom?:(ratio:number)=>void;
+  /** The empty slot in the preset toolbar where Hubble draws the sheet's zoom control. */
+  zoomControl:HTMLElement;
+  /** Whether the presets sheet is on screen: its zoom is laid out only once it is. */
+  shown:()=>boolean;
   onError:(message:string)=>void;
   onChoosePreset:(presetId:string)=>void;
   onDuplicate:(presetId:string)=>void;
@@ -377,7 +381,9 @@ export async function createPresetGrid(options:PresetGridOptions){
     ],
     onResize(item,size){const next=clone(view());if(item.id===labelWidthId)next.settingLabelWidth=size;else (next.cameraWidths??={})[item.id]=size;layout(next);}
   });disposers.push(resize);
-  const viewportControls=await mountSpreadsheetViewport({root:table,viewport,onZoom(ratio){zoomRatio=ratio;controls.refresh();resize.refresh();options.onZoom?.(ratio);}});disposers.push(viewportControls);
+  // Hubble's pan and zoom, with its zoom control in the preset toolbar, kept as the presets sheet's. The sheet is built
+  // behind the Cameras tab, so its zoom is laid out when it is first shown.
+  const zoom=sheetZoom({root:table,viewport,zoomControl:options.zoomControl,onZoom(ratio){zoomRatio=ratio;controls.refresh();resize.refresh();},onError:error=>options.onError(error instanceof Error?error.message:String(error))});disposers.push(zoom);
 
   function place(parent:HTMLElement,nodes:HTMLElement[]){for(let i=0;i<nodes.length;i++)if(parent.children[i]!==nodes[i])parent.insertBefore(nodes[i]!,parent.children[i]??null);while(parent.children.length>nodes.length)parent.lastElementChild!.remove();}
   function rowFor(id:string){let row=rows.get(id);if(!row){row=document.createElement('tr');row.dataset.settingId=id;rows.set(id,row);}return row;}
@@ -426,6 +432,7 @@ export async function createPresetGrid(options:PresetGridOptions){
   function render(){
     if(disposed)return;
     if(queued){cancelAnimationFrame(queued);queued=0;}
+    if(options.shown())void zoom.show('presets');
     drawTextSize(view().textSize);
     const columns=columnIds(),presets=doc().presets;
     // Tracks and the number row.

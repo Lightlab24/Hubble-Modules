@@ -1,23 +1,26 @@
 import {
   mountSpreadsheetControls, mountSpreadsheetColumnGroup, mountSpreadsheetColumnEditor, mountSpreadsheetSearch,
-  createSpreadsheetContextMenu, mountSpreadsheetReorder, mountSpreadsheetResize, mountSpreadsheetViewport,
+  createSpreadsheetContextMenu, mountSpreadsheetReorder, mountSpreadsheetResize,
   mountSpreadsheetLaneHeading, spreadsheetLaneCell, SPREADSHEET_LANE_ATTRIBUTES, SHEET_ATTRIBUTES, type SpreadsheetLaneHeading,
   type SpreadsheetAddress, type SpreadsheetCell, type SpreadsheetControls, type SpreadsheetColumn, type SpreadsheetColumnGroup,
   type SpreadsheetEdit, type SpreadsheetReorderItem, type SpreadsheetColumnGroupControls, type SpreadsheetColumnEditorItem,
 } from '@hubble/module-sdk/spreadsheet-controls';
 import { mountSlider, type SliderControls, type SliderState } from '@hubble/module-sdk/slider-controls';
+import { CONTROL_ATTRIBUTES } from '@hubble/module-sdk/page-kit';
 import { activeKind, activeSheetId, clone, fieldById, groupById, groupsOf, isFlipped, isSimulated, masterRowId, masterSelection, modeLabel, modes, nameField, plannedMode, scopeOf, valueOf, viewChange, visibleFields, withNoColumns, withSectionVisibility, withShownWhenCollapsed, type CellEdit, type Field, type SheetKind, type View } from './model.js';
 import { choicesOf, displayValue, hostOf, isLive, labelFieldOf, masterRows, normalize, rowObservation, rowsFor, shownLabel, shownName, stagedFields, unitObservation, waitingLabel, type Row } from './rows.js';
 import { DraftStore } from './draft-store.js';
 import type { Observed } from './backend.js';
 import type { Limits } from './device.js';
+import { sheetZoom } from './sheet-zoom.js';
 
 export interface GridOptions {
   kind: SheetKind; table: HTMLTableElement; viewport: HTMLElement; columnEditor: HTMLElement; store: DraftStore;
   /** The header slot for Hubble's search field: Find, Rows or Columns. */
   search?: HTMLElement;
   observed: () => Observed; onSelect: (address: SpreadsheetAddress | undefined) => void;
-  onZoom?: (ratio: number) => void;
+  /** The empty slot in the toolbar where Hubble draws this grid's zoom control. */
+  zoomControl: HTMLElement;
   onRefresh: (unitId: string) => void; onRemove: (unitId: string) => void; onError: (message: string) => void;
   onEdited?: (edits: CellEdit[]) => void;
   /** Slider values while a drag or a held − / + is still going. `final` is the release, which is also staged as usual. */
@@ -45,6 +48,8 @@ const modeChoices = async (query: string, signal: AbortSignal) => { signal.throw
 const modeValue = (typed: string) => modes.find(mode => mode.value === typed || mode.label.toLowerCase() === typed.trim().toLowerCase())?.value;
 const addressKey = (a: SpreadsheetAddress) => a.rowId + '/' + a.columnId;
 const plural = (count: number, word: string) => count + ' ' + word + (count === 1 ? '' : 's');
+/** Hubble's slider in a cell: its track and thumb, which a press moves (the page kit's K3 mark). */
+const SLIDER = '[' + CONTROL_ATTRIBUTES.slider + ']';
 const LANE = SPREADSHEET_LANE_ATTRIBUTES, SHEET = SHEET_ATTRIBUTES, identityLaneId = 'lane-identity', laneGap = 12, numberWidth = 34;
 // Hubble draws the sheet from its marks. Where a cell stays while the sheet scrolls is the page's to say: how far from the
 // left a frozen cell stays, and how far from the top a pinned one does.
@@ -89,6 +94,8 @@ export async function createGrid(options: GridOptions) {
   let resize: Awaited<ReturnType<typeof mountSpreadsheetResize>> | undefined;
   let reorder: Awaited<ReturnType<typeof mountSpreadsheetReorder>> | undefined;
   let zoomRatio = 1, rows: Row[] = [], rowById = new Map<string, Row>();
+  /** Hubble's pan and zoom, kept under the open tab's name. Mounted once the grid is first shown. */
+  let zoom: ReturnType<typeof sheetZoom> | undefined;
   let searchControls: { refresh(): void } | undefined, searchRefresh: ReturnType<typeof setTimeout> | undefined;
   // The grid changed under a live search: look again shortly, once, rather than on every redraw. Forty units' cells
   // take tens of milliseconds to read, and a Send all redraws many times.
@@ -283,14 +290,14 @@ export async function createGrid(options: GridOptions) {
     slot.append(steps[0]!, track, steps[1]!); cell.replaceChildren(slot); refreshSteps(slider);
     // A slider only moves once its cell is the active one. The first press on another cell's slider or − / + just selects that cell.
     slot.addEventListener('pointerdown', event => {
-      if (event.button !== 0 || !(event.target as Element).closest('.hubble-slider-root, .slider-step')) return;
+      if (event.button !== 0 || !(event.target as Element).closest(SLIDER + ', .slider-step')) return;
       if (active && addressKey(active) === key) return;
       event.preventDefault(); event.stopPropagation();
       controls.select(position(address));
     }, { capture: true });
     // The sheet takes the pointer for a range selection on any press in a cell, so a press on the track is kept for the slider. It still selects the cell.
     slot.addEventListener('pointerdown', event => {
-      if (!(event.target as Element).closest('.hubble-slider-root')) return;
+      if (!(event.target as Element).closest(SLIDER)) return;
       event.stopPropagation();
       if (event.button === 0) controls.select(position(address), undefined, { focus: false });
     });
@@ -672,10 +679,12 @@ export async function createGrid(options: GridOptions) {
       return result;
     }, onMove: request => move(request.ids, request.beforeId, request.scope), onError: error => options.onError(error.message),
   }); controlsToDispose.push(reorder);
-  const viewportControls = await mountSpreadsheetViewport({ root: table, viewport, onZoom(ratio) { zoomRatio = ratio; controls.refresh(); resize?.refresh(); reorder?.refresh(); options.onZoom?.(ratio); } });
-  controlsToDispose.push(viewportControls);
+  // Hubble's pan and zoom, with its zoom control in the toolbar, kept for each tab under the tab's ID (sheet-zoom.ts). A grid
+  // whose tab is not open is mounted when it is first shown, so no zoom is laid out on a grid that is not drawn.
+  zoom = sheetZoom({ root: table, viewport, zoomControl: options.zoomControl, onZoom(ratio) { zoomRatio = ratio; controls.refresh(); resize?.refresh(); reorder?.refresh(); }, onError: error => options.onError(error instanceof Error ? error.message : String(error)) });
+  if (showing()) await zoom.show(activeSheetId(store.shown));
   // Two quick presses on a slider move it twice; they do not open the cell for typing. A double press on its number does.
-  table.addEventListener('dblclick', event => { if (document.elementFromPoint(event.clientX, event.clientY)?.closest('.hubble-slider-root, .slider-step')) event.stopImmediatePropagation(); }, { capture: true });
+  table.addEventListener('dblclick', event => { if (document.elementFromPoint(event.clientX, event.clientY)?.closest(SLIDER + ', .slider-step')) event.stopImmediatePropagation(); }, { capture: true });
   function ensureRow(row: Row) {
     if (rowNodes.has(row.id)) return;
     const tr = document.createElement('tr'); tr.dataset.rowId = row.id; if (row.kind === 'master') tr.className = 'master-row'; rowNodes.set(row.id, tr);
@@ -812,6 +821,8 @@ export async function createGrid(options: GridOptions) {
     if (disposed) return;
     if (!showing()) { if (wasShowing) { wasShowing = false; resize?.refresh(); reorder?.refresh(); } return; }
     wasShowing = true;
+    // The tab open in this grid gets its own zoom, laid out before the grid is next drawn.
+    void zoom?.show(activeSheetId(store.shown));
     drawTextSize();
     const flip = flipped();
     table.dataset.orientation = flip ? 'columns' : 'rows';
@@ -867,5 +878,5 @@ export async function createGrid(options: GridOptions) {
   const drawSoon = () => { if (drawQueued) return; drawQueued = true; requestAnimationFrame(() => { drawQueued = false; render(); }); };
   const unsubscribe = store.subscribe(() => { if (batching) drawSoon(); else render(); });
   render();
-  return { kind, refresh: render, refreshSoon: drawSoon, batch<T>(run: () => T): T { batching++; try { return run(); } finally { batching--; drawSoon(); } }, select: (address: SpreadsheetAddress) => controls.select(position(address)), get active() { return active; }, get editing() { return editing(); }, metrics: () => controls.metrics(), getValue: (address: SpreadsheetAddress) => cellValue(address), dispose() { disposed = true; clearTimeout(searchRefresh); unsubscribe(); for (const key of [...sliders.keys()]) dropSlider(key); for (const heading of unitHeadings.values()) { heading.gone = true; heading.controls?.dispose(); } for (const control of controlsToDispose.reverse()) control.dispose(); } };
+  return { kind, refresh: render, refreshSoon: drawSoon, batch<T>(run: () => T): T { batching++; try { return run(); } finally { batching--; drawSoon(); } }, select: (address: SpreadsheetAddress) => controls.select(position(address)), get active() { return active; }, get editing() { return editing(); }, metrics: () => controls.metrics(), getValue: (address: SpreadsheetAddress) => cellValue(address), dispose() { disposed = true; clearTimeout(searchRefresh); unsubscribe(); for (const key of [...sliders.keys()]) dropSlider(key); for (const heading of unitHeadings.values()) { heading.gone = true; heading.controls?.dispose(); } zoom?.dispose(); for (const control of controlsToDispose.reverse()) control.dispose(); } };
 }

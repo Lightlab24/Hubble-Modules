@@ -76,7 +76,12 @@ const pagePath = "/api/module-pages/" + "b".repeat(43);
 const copies = Math.max(1, Math.min(4, Number(process.env.PREVIEW_COPIES || 1)));
 const stateMs = Math.max(20, Number(process.env.PREVIEW_STATE_MS || 50));
 const frames = Array.from({ length: copies }, (_, index) => `<iframe title="Flanders ${index + 1}" sandbox="allow-scripts" src="${pagePath}/ui/index.html"></iframe>`).join("");
+// HubDash keeps each sheet's zoom for a module page (Hubble's module-pages/module-sheet-zoom.ts): the frame asks for it by
+// message and tells it each new zoom. The wrapper answers the same way from its own storage, so a reload opens each sheet
+// at the zoom it was left at, as in HubDash.
+const zoomKeeper = 'addEventListener("message",event=>{const d=event.data;if(!d||d.type!=="hubble.module.spreadsheet.zoom.v1"||![...document.querySelectorAll("iframe")].some(f=>f.contentWindow===event.source))return;const key="hubble.module-sheet-zoom.v1";let all={};try{all=JSON.parse(localStorage.getItem(key)||"{}")||{};}catch{}if(d.read===true){const port=event.ports[0];if(port){port.postMessage({zooms:all});port.close();}return;}if(typeof d.sheet!=="string"||typeof d.ratio!=="number"||!Number.isFinite(d.ratio))return;if(Math.abs(d.ratio-1)<=0.001)delete all[d.sheet];else all[d.sheet]=d.ratio;try{localStorage.setItem(key,JSON.stringify(all));}catch{}});';
 const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Flanders preview</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#141414}body{display:flex;gap:4px}iframe{display:block;flex:1;min-width:0;height:100dvh;border:0}</style>${frames}<script>
+${zoomKeeper}
 const ports=new Map();
 window.addEventListener('message', event => {
   const frame=[...document.querySelectorAll('iframe')].find(item=>item.contentWindow===event.source);if(!frame||event.data?.type!=='hubble.module.frontend.ready.v1')return;
