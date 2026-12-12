@@ -266,10 +266,14 @@ const tagAt = (text, offset) => {
   return start < 0 ? "" : text.slice(start, end < 0 ? text.length : end + 1);
 };
 
-/** The names a text gives SHEET_ATTRIBUTES: its own, and any `const X = SHEET_ATTRIBUTES`. */
+/**
+ * The names a text gives SHEET_ATTRIBUTES: its own, any `const X = SHEET_ATTRIBUTES`, and an
+ * import's `SHEET_ATTRIBUTES as X`.
+ */
 const sheetNames = (text) => [
   "SHEET_ATTRIBUTES",
   ...[...text.matchAll(/\b([A-Za-z_$][\w$]*)\s*=\s*SHEET_ATTRIBUTES\b/gu)].map((match) => match[1]),
+  ...[...text.matchAll(/\bSHEET_ATTRIBUTES\s+as\s+([A-Za-z_$][\w$]*)/gu)].map((match) => match[1]),
 ];
 
 /**
@@ -317,32 +321,104 @@ function argumentAt(text, at) {
 }
 
 /**
+ * The text from `at` to the end of the statement or block that starts there: a `{ … }` block to
+ * its closing brace, anything else to the first `;` or line end at its own depth.
+ */
+function statementAt(text, at) {
+  let start = at;
+  while (start < text.length && /\s/u.test(text[start])) start += 1;
+  const block = text[start] === "{";
+  let depth = 0;
+  for (let index = start; index < text.length; index += 1) {
+    const character = text[index];
+    if (character === '"' || character === "'" || character === "`") {
+      const quote = character;
+      index += 1;
+      while (index < text.length && text[index] !== quote) index += text[index] === "\\" ? 2 : 1;
+      continue;
+    }
+    if ("([{".includes(character)) depth += 1;
+    else if (")]}".includes(character)) {
+      depth -= 1;
+      if (block && depth === 0) return text.slice(start, index + 1);
+      if (depth < 0) return text.slice(start, index);
+    } else if (!block && depth === 0 && (character === ";" || character === "\n")) return text.slice(start, index);
+  }
+  return text.slice(start);
+}
+
+/** A name a script gives an element, as a pattern: `table`, `this . grid`. */
+const namePattern = (element) =>
+  element.split(/\s*\.\s*/u).map((part) => part.replace(/\$/gu, "\\$")).join("\\s*\\.\\s*");
+
+/**
  * Tables and grids a script makes or names without writing a tag: `document.createElement("table")`,
  * and `element.setAttribute("role", "grid")` (or `element.role = "grid"`). Each must carry a
  * sheet, table or own mark on that element, set in the same file: `setAttribute` or
  * `toggleAttribute` with the mark (or the SDK's name for it, `SHEET_ATTRIBUTES.sheet` and its
- * aliases, `PAGE_KIT_EXCEPTION_ATTRIBUTE`), `dataset.hubbleSheet` / `hubbleTable` / `hubbleOwn`,
- * or the mark in a `createElement` call's props. The group check reads tags only, so a table
- * made this way and never marked passed it. Returns the offset of each one left unmarked.
+ * aliases, an import's `as` name too, `PAGE_KIT_EXCEPTION_ATTRIBUTE`), `dataset.hubbleSheet` /
+ * `hubbleTable` / `hubbleOwn`, the mark in a `createElement` call's props, or a call of a
+ * function in the same file that sets the mark on its first parameter. A grid the script found
+ * rather than made is marked where it was found: by a selector that names the mark
+ * (`querySelector("[data-hubble-sheet]")`), or by an id whose tag in the project's markup
+ * carries it (`markedIds`). The group check reads tags only, so a table made this way and never
+ * marked passed it. Returns the offset of each one left unmarked.
  */
-function unmarkedMadeGrids(text) {
+function unmarkedMadeGrids(text, markedIds = new Set()) {
   const names = sheetNames(text);
+  const sheetName = names.map((name) => `${name.replace(/\$/gu, "\\$")}\\s*(?:\\.\\s*sheet\\b|\\[\\s*["']sheet["']\\s*\\])`);
   const markName = [
     String.raw`["'\x60]data-hubble-(?:sheet|table|own)["'\x60]`,
-    ...names.map((name) => `${name.replace(/\$/gu, "\\$")}\\s*(?:\\.\\s*sheet\\b|\\[\\s*["']sheet["']\\s*\\])`),
+    ...sheetName,
     String.raw`PAGE_KIT_EXCEPTION_ATTRIBUTE\b`,
   ].join("|");
   const markedIn = (props) =>
     new RegExp(`(?:${markName})|\\bdata-hubble-(?:sheet|table|own)(?![\\w-])|["']?hubble(?:Sheet|Table|Own)["']?\\s*:`, "u").test(props);
-  // Where a name is marked: a mark set on it anywhere in the file.
-  const marked = (element) => {
-    const name = element.split(/\s*\.\s*/u).map((part) => part.replace(/\$/gu, "\\$")).join("\\s*\\.\\s*");
+  // A mark set on a name within a text.
+  const markedOn = (element, within) => {
+    const name = namePattern(element);
     return new RegExp(
       `(?<![\\w$.])${name}\\s*\\.\\s*(?:(?:setAttribute|toggleAttribute)\\s*\\(\\s*(?:${markName})` +
         `|dataset\\s*(?:\\.\\s*hubble(?:Sheet|Table|Own)\\b|\\[\\s*["'\x60]hubble(?:Sheet|Table|Own)["'\x60]\\s*\\]))` +
         `|Object\\.assign\\(\\s*${name}\\s*\\.\\s*dataset\\s*,\\s*\\{[^}]*\\bhubble(?:Sheet|Table|Own)\\b`,
       "u",
-    ).test(text);
+    ).test(within);
+  };
+  // Functions in the file that set the mark on their first parameter:
+  // `function mark(element) { … }`, `const mark = (element) => …`, `const mark = function (element) { … }`.
+  const helpers = [];
+  const definitions =
+    /\bfunction\s+([A-Za-z_$][\w$]*)\s*\(\s*([A-Za-z_$][\w$]*)[^)]*\)\s*(?::[^{;]+)?|\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=;]+)?=\s*(?:async\s+)?(?:function\b[\w$\s]*\(\s*([A-Za-z_$][\w$]*)[^)]*\)\s*(?::[^{;]+)?|\(\s*([A-Za-z_$][\w$]*)[^)]*\)\s*(?::[^=;]+?)?=>|([A-Za-z_$][\w$]*)\s*=>)/gu;
+  for (const match of text.matchAll(definitions)) {
+    const name = match[1] ?? match[3];
+    const parameter = match[2] ?? match[4] ?? match[5] ?? match[6];
+    if (name && parameter && markedOn(parameter, statementAt(text, match.index + match[0].length)))
+      helpers.push(name.replace(/\$/gu, "\\$"));
+  }
+  // Where a name is marked: a mark set on it anywhere in the file, or a helper called with it.
+  const marked = (element) =>
+    markedOn(element, text) ||
+    (helpers.length > 0 &&
+      new RegExp(`(?<![\\w$.])(?:${helpers.join("|")})\\s*\\(\\s*${namePattern(element)}\\s*[,)]`, "u").test(text));
+  // Where a name is found marked: assigned from a selector that names the mark, or from an id
+  // whose tag carries it.
+  const foundMarked = (element) => {
+    const assigned = new RegExp(`(?:^|[^\\w$.])${namePattern(element)}\\s*(?::[^=;\\n]+?)?(?<![=!<>])=(?![=>])`, "gu");
+    for (const match of text.matchAll(assigned)) {
+      const value = statementAt(text, match.index + match[0].length);
+      if (
+        new RegExp(
+          `\\b(?:querySelector|closest)\\s*\\(\\s*(["'\x60])(?:(?!\\1)[^])*?(?:\\bdata-hubble-(?:sheet|table|own)(?![\\w-])|\\$\\{\\s*(?:${sheetName.join("|")})\\s*\\})`,
+          "u",
+        ).test(value)
+      )
+        return true;
+      const id =
+        /\bgetElementById\s*\(\s*(["'`])([^"'`]+)\1\s*\)/u.exec(value)?.[2] ??
+        /\bquerySelector\s*\(\s*(["'`])#([\w-]+)\1\s*\)/u.exec(value)?.[2];
+      if (id && markedIds.has(id)) return true;
+    }
+    return false;
   };
   const found = new Map();
   const made = /\bcreateElement\s*\(\s*(["'`])table\1\s*([,)])/giu;
@@ -362,7 +438,7 @@ function unmarkedMadeGrids(text) {
     "gu",
   );
   for (const match of text.matchAll(role)) {
-    if (marked(match[1])) continue;
+    if (marked(match[1]) || foundMarked(match[1])) continue;
     found.set(match.index + match[0].indexOf(match[1]), true);
   }
   return [...found.keys()].sort((a, b) => a - b);
@@ -410,6 +486,16 @@ export async function pageKitFindings(root, pkg, manifest) {
   ];
   const sources = [];
   for (const file of files) sources.push({ file, name: relative(file), text: await readFile(file, "utf8") });
+  // The ids whose tag in the page's markup carries a sheet, table or own mark: a script that
+  // finds such an element by its id and gives it role="grid" has marked it there.
+  const markedIds = new Set();
+  for (const { file, text } of sources) {
+    if (!/\.(?:html|[cm]?[jt]sx)$/u.test(file)) continue;
+    for (const [tag] of checkedText(file, text).matchAll(/<[A-Za-z][^<>]*>/gu)) {
+      const id = /\sid\s*=\s*\{?\s*(["'])([^"']+)\1/u.exec(tag)?.[2];
+      if (id && /\bdata-hubble-(?:sheet|table|own)(?![\w-])/u.test(tag)) markedIds.add(id);
+    }
+  }
 
   let usesKit = false;
   let attaches = false;
@@ -564,7 +650,7 @@ export async function pageKitFindings(root, pkg, manifest) {
     const notMarked = PAGE_KIT_GROUP_CHECKS.find((check) => check.code === "kit-sheet-not-marked");
     if (notMarked?.files.split("|").includes(extension)) {
       const lines = new Set();
-      for (const offset of unmarkedMadeGrids(checked)) {
+      for (const offset of unmarkedMadeGrids(checked, markedIds)) {
         const line = lineOf(checked, offset);
         if (lines.has(line)) continue;
         lines.add(line);
@@ -573,7 +659,7 @@ export async function pageKitFindings(root, pkg, manifest) {
           notMarked.level,
           name,
           line,
-          `${notMarked.message.replace(/\.$/u, "")}. This one is made in code (createElement("table"), or role="grid" set on it), and no mark is set on it in this file: set the mark on that element (setAttribute, or dataset.hubbleSheet).`,
+          `${notMarked.message.replace(/\.$/u, "")}. This one is made in code (createElement("table"), or role="grid" set on it), and no mark is set on it in this file, nor was it found by its mark or by an id whose tag has one: set the mark on that element (setAttribute, or dataset.hubbleSheet).`,
         );
       }
     }

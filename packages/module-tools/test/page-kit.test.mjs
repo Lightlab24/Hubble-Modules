@@ -653,6 +653,61 @@ this.grid.setAttribute('data-hubble-own', 'Device stills, one a cell');`,
   assert.deepEqual(notMarked(await check({ ...KIT_PAGE(""), ...marked })), []);
 });
 
+test("a grid marked where the script found it, under an import's own name, or by a helper is marked", async () => {
+  // Each of these was an error, which makes validate and pack refuse the module (Dec 12, 2026).
+  const notMarked = (findings) =>
+    findings.filter((item) => item.code === "kit-sheet-not-marked").map((item) => [item.level, item.file, item.line]);
+  const marked = {
+    ...KIT_PAGE(`<div id="grid" data-hubble-sheet></div><div data-hubble-table></div>`),
+    // Marked in the page's markup; the script gives it its role.
+    "src/a.js": `const grid = document.getElementById("grid");\ngrid.setAttribute("role", "grid");`,
+    "src/b.js": `const grid = root.querySelector('#grid');\ngrid.role = 'grid';`,
+    // Found by its own mark, by name or through the SDK's.
+    "src/c.ts": `const sheet = document.querySelector("[data-hubble-sheet]");\nsheet.setAttribute("role", "grid");`,
+    "src/d.ts": `import { SHEET_ATTRIBUTES } from "@hubble/module-sdk/page-kit";
+const list = host.closest(\`[\${SHEET_ATTRIBUTES.sheet}]\`);
+list.setAttribute("role", "grid");`,
+    // SHEET_ATTRIBUTES imported under another name.
+    "src/e.ts": `import { attachPage, SHEET_ATTRIBUTES as SHEET } from "@hubble/module-sdk/page-kit";
+const table = document.createElement("table");
+table.setAttribute(SHEET.sheet, "");`,
+    // Marked by a function in the same file, in each way one is written.
+    "src/f.js": `const markSheet = (element) => element.setAttribute("data-hubble-sheet", "");
+const table = document.createElement("table");
+markSheet(table);`,
+    "src/g.ts": `function own(element: HTMLElement, reason: string) {
+  element.setAttribute("data-hubble-own", reason);
+}
+const stills = document.createElement("div");
+stills.setAttribute("role", "grid");
+own(stills, "Device stills, one a cell");`,
+    "src/h.js": `const markTable = function (table) { table.dataset.hubbleTable = ""; };
+const table = document.createElement('table');
+markTable(table);`,
+  };
+  assert.deepEqual(notMarked(await check(marked)), []);
+  // Still mistakes: an id whose tag has no mark, a selector without the mark, a helper that sets
+  // another mark, and a helper called with another element.
+  const mistakes = {
+    ...KIT_PAGE(`<div id="grid"></div><div id="sheet" data-hubble-sheet></div>`),
+    "src/a.js": `const grid = document.getElementById("grid");\ngrid.setAttribute("role", "grid");`,
+    "src/b.js": `const grid = document.querySelector(".grid");\ngrid.setAttribute("role", "grid");`,
+    "src/c.js": `const scroller = (element) => element.setAttribute("data-hubble-sheet-scroll", "");
+const table = document.createElement("table");
+scroller(table);`,
+    "src/d.js": `const markSheet = (element) => element.setAttribute("data-hubble-sheet", "");
+const box = document.createElement("div");
+markSheet(box);
+const table = document.createElement("table");`,
+  };
+  assert.deepEqual(notMarked(await check(mistakes)), [
+    ["error", "src/a.js", 2],
+    ["error", "src/b.js", 2],
+    ["error", "src/c.js", 2],
+    ["error", "src/d.js", 4],
+  ]);
+});
+
 test("a failed state written hidden in a region is an error, and one put in when it fails is not", async () => {
   const hidden = await check(
     KIT_PAGE(`<main data-hubble-region>
