@@ -4,15 +4,20 @@
    source's wash, the standing heading and, until the kit docks a side panel, the Levels dock
    (matrix-kit.tsx says what each waits for). */
 
+/* The toolbar, then the sheet beside the Levels dock. The view is as tall as the frame gives it,
+   and never shorter than its toolbar plus the sheet's least: a one-row heading (the numbers
+   alone, MatrixView's compact headings) and two rows, at the sheet's zoom. A frame shorter than
+   that scrolls the page rather than squeezing the sheet. Its scroll stays in the sheet's box. */
 .router-matrix {
-  display: flex;
+  --router-matrix-least: calc(
+    3 * var(--hubble-sheet-row-height) * var(--router-matrix-zoom, 1)
+  );
+  display: grid;
   min-width: 0;
   height: 100%;
-  min-height: 0;
-  flex-direction: column;
-}
-.router-matrix-toolbar {
-  flex: none;
+  min-height: min-content;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: max-content minmax(var(--router-matrix-least), 1fr);
 }
 .router-matrix-search {
   width: 260px;
@@ -37,13 +42,15 @@
 .router-matrix-body {
   display: flex;
   min-width: 0;
-  min-height: 0;
-  flex: 1 1 auto;
+  min-height: var(--router-matrix-least);
+  /* The sheet's frozen and pinned cells stack inside the view, never over the page's pinned
+     strips (the last line, the failed row) when the page scrolls in a short window. */
+  isolation: isolate;
 }
 .router-matrix-frame {
   position: relative;
   min-width: 0;
-  min-height: 0;
+  min-height: var(--router-matrix-least);
   flex: 1 1 auto;
 }
 .router-matrix-viewport {
@@ -170,6 +177,8 @@
 
 /* The Levels dock (matrix-kit.tsx: until the kit's side panel docks). */
 .router-matrix-dock[data-hubble-own] {
+  /* Its levels scroll inside it: they never make the view taller than the frame gives it. */
+  contain: size;
   display: flex;
   width: 220px;
   min-height: 0;
@@ -187,6 +196,12 @@
   overflow-y: auto;
   overscroll-behavior-y: contain;
   padding: 4px 12px 8px;
+}
+.router-matrix[data-narrow] .router-matrix-dock[data-hubble-own] {
+  width: 180px;
+}
+.router-matrix-dock-body > .router-matrix-legend {
+  margin-top: 8px;
 }
 .router-matrix-dock-footer {
   flex: none;

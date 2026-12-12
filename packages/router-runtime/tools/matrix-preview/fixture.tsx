@@ -210,7 +210,11 @@ function FixturePage(): React.JSX.Element {
           }}
         />
       </div>
-      <footer data-hubble-strip="actions" className="matrix-fixture-last-line">
+      <footer
+        ref={pinnedLastLine}
+        data-hubble-strip="actions"
+        className="matrix-fixture-last-line"
+      >
         <button
           type="button"
           data-hubble-button="quiet"
@@ -255,6 +259,27 @@ function FixturePage(): React.JSX.Element {
       </footer>
     </div>
   );
+}
+
+/**
+ * As the router page's pinnedStrip: the pinned last line's drawn height, which grows as it wraps,
+ * is the page scroller's scroll padding, so nothing focused or scrolled into view stops under it.
+ */
+function pinnedLastLine(strip: HTMLElement | null): (() => void) | undefined {
+  const view = strip?.closest<HTMLElement>(".matrix-fixture");
+  if (!strip || !view) return undefined;
+  const write = (): void => {
+    view.style.setProperty(
+      "--fixture-last-line",
+      `${String(Math.ceil(strip.getBoundingClientRect().height))}px`,
+    );
+  };
+  const sizes = new ResizeObserver(write);
+  sizes.observe(strip);
+  write();
+  return () => {
+    sizes.disconnect();
+  };
 }
 
 const root = document.getElementById("root");

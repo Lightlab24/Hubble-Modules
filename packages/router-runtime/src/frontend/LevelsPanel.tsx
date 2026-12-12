@@ -20,6 +20,8 @@ export interface LevelsPanelProps {
   readonly levels: readonly MatrixLevel[];
   readonly ticked: readonly number[];
   readonly subject: MatrixSubject;
+  /** A short view: the key to the marks scrolls with the levels, so the levels keep their room. */
+  readonly compact?: boolean;
   /** False while route truth can't be trusted: the ticks show, and do not change. */
   readonly enabled: boolean;
   readonly onTickedChange: (levels: readonly number[]) => void;
@@ -31,6 +33,7 @@ export function LevelsPanel({
   levels,
   ticked,
   subject,
+  compact = false,
   enabled,
   onTickedChange,
   onFold,
@@ -45,7 +48,7 @@ export function LevelsPanel({
       title="Levels to change"
       foldLabel="Fold Levels to change"
       onFold={onFold}
-      footer={<MatrixLegend subject={subject} />}
+      {...(compact ? {} : { footer: <MatrixLegend subject={subject} /> })}
     >
       <div className="router-matrix-levels-all">
         <CheckRow
@@ -77,6 +80,7 @@ export function LevelsPanel({
           </li>
         ))}
       </ul>
+      {compact ? <MatrixLegend subject={subject} /> : null}
     </DockedPanel>
   );
 }

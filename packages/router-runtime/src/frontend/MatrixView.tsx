@@ -37,6 +37,14 @@
  *
  * The failed row, the last line (Clear selection, Clear staged, the count, Automatic Take, Take)
  * and the tab rows are the page's, drawn under and over this view.
+ *
+ * Height: give it any height. It is never shorter than its toolbar plus one heading row and two
+ * crosspoint rows (at Hubble's 38px row and 100%, 48 + 114 = 162px with the toolbar on one line);
+ * where the frame has less, the view keeps that much and the page's scroller scrolls. The
+ * headings are the numbers alone whenever the standing names would leave under two rows. Its own
+ * scroll stays in the sheet's box, the Levels panel scrolls inside itself, and nothing inside the
+ * view stacks over the page's pinned strips. Like the rest of the page, keep the page scroller's
+ * `scroll-padding-bottom` at the pinned strips' height, so the active crosspoint stops above them.
  */
 import {
   memo,
@@ -132,8 +140,13 @@ const OVERSCAN_COLUMNS = 8;
 /** The frozen columns: the destination's number, then its name. */
 const GUTTER_WIDTH = 44;
 const NAME_WIDTH = 160;
-/** Under this height the headings show source numbers only, as in a 280px window. */
-const COMPACT_HEIGHT = 400;
+/** In a window under NARROW_WIDTH, so a docked Levels panel still leaves crosspoints. */
+const NARROW_NAME_WIDTH = 112;
+/**
+ * The standing headings' height (matrix.css). Where the sheet's box can't hold them and two
+ * rows, the headings are the numbers alone, one row high, as in a 280px window.
+ */
+const STANDING_HEADING_HEIGHT = 104;
 /** Under this width the searches are shorter, so the toolbar wraps as late as it can. */
 const TIGHT_WIDTH = 900;
 /** Under this width the toolbar keeps destination search, Levels and zoom. */
@@ -214,32 +227,38 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef<HTMLTableElement | null>(null);
   const headRef = useRef<HTMLTableSectionElement | null>(null);
+  const frameRef = useRef<HTMLDivElement | null>(null);
   const zoomSlot = useRef<HTMLSpanElement | null>(null);
   const controlsRef = useRef<SpreadsheetControls | null>(null);
   const rowHeight = useSheetRowHeight(gridRef, 'tbody > tr[role="row"]');
 
   // The room the view has: short, the headings are numbers; narrow, the toolbar is shorter.
-  const [room, setRoom] = useState({ width: 1366, height: 800 });
+  // The view's width, and the height of the sheet's box (the frame gives the view any height
+  // down to its least, matrix.css's --router-matrix-least).
+  const [room, setRoom] = useState({ width: 1366, sheet: 800 });
   useLayoutEffect(() => {
     const root = rootRef.current;
-    if (root === null) return;
+    const frame = frameRef.current;
+    if (root === null || frame === null) return;
     const measure = (): void => {
-      const { width, height } = root.getBoundingClientRect();
+      const width = root.getBoundingClientRect().width;
+      const sheet = frame.getBoundingClientRect().height;
       setRoom((current) =>
-        current.width === width && current.height === height
+        current.width === width && current.sheet === sheet
           ? current
-          : { width, height },
+          : { width, sheet },
       );
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(root);
+    observer.observe(frame);
     return () => {
       observer.disconnect();
     };
   }, []);
-  const compact = room.height < COMPACT_HEIGHT;
   const narrow = room.width < NARROW_WIDTH;
+  const nameWidth = narrow ? NARROW_NAME_WIDTH : NAME_WIDTH;
   const tight = room.width < TIGHT_WIDTH;
 
   // Hubble's pan and zoom. The window of drawn cells is worked out at the zoom the grid is
@@ -319,6 +338,9 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
   }, [readScroll]);
 
   const rowSize = rowHeight * laid;
+  // getBoundingClientRect is in drawn pixels: the heading and rows at the zoom laid out.
+  const compact =
+    room.sheet < (STANDING_HEADING_HEIGHT + 2 * rowHeight) * laid;
   const columnSize = MATRIX_CROSSPOINT_WIDTH * laid;
   const rowWindow = matrixWindow({
     offset: scroll.top,
@@ -413,7 +435,7 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
       );
       if (rowIndex < 0 || columnIndex < 0) return;
       const head = headRef.current?.getBoundingClientRect().height ?? 0;
-      const frozen = (GUTTER_WIDTH + NAME_WIDTH) * laid;
+      const frozen = (GUTTER_WIDTH + nameWidth) * laid;
       const top = rowIndex * rowSize;
       const left = columnIndex * columnSize;
       const rowsShown = viewport.clientHeight - head;
@@ -429,7 +451,7 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
       if (nextTop !== viewport.scrollTop || nextLeft !== viewport.scrollLeft)
         viewport.scrollTo({ top: nextTop, left: nextLeft });
     },
-    [columnSize, laid, rowSize],
+    [columnSize, laid, nameWidth, rowSize],
   );
   const revealRef = useRef(reveal);
   revealRef.current = reveal;
@@ -577,6 +599,9 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
       data-compact={compact ? "" : undefined}
       data-narrow={narrow ? "" : undefined}
       data-tight={tight ? "" : undefined}
+      style={
+        { "--router-matrix-zoom": String(laid) } as React.CSSProperties
+      }
     >
       <div
         data-hubble-strip="toolbar"
@@ -659,7 +684,11 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
       </div>
 
       <div className="router-matrix-body">
-        <div className="router-matrix-frame" data-hubble-region>
+        <div
+          ref={frameRef}
+          className="router-matrix-frame"
+          data-hubble-region
+        >
           <div
             ref={viewportRef}
             className="router-matrix-viewport"
@@ -731,13 +760,13 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
               style={{
                 width:
                   GUTTER_WIDTH +
-                  NAME_WIDTH +
+                  nameWidth +
                   columns.length * MATRIX_CROSSPOINT_WIDTH,
               }}
             >
               <colgroup>
                 <col style={{ width: GUTTER_WIDTH }} />
-                <col style={{ width: NAME_WIDTH }} />
+                <col style={{ width: nameWidth }} />
                 {columnWindow.start > 0 ? (
                   <col
                     style={{
@@ -857,6 +886,7 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
             levels={levels}
             ticked={ticked}
             subject={subject}
+            compact={compact}
             enabled={editable || subject === "salvo"}
             onTickedChange={onTickedLevelsChange}
             onFold={() => {

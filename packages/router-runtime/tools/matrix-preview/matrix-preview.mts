@@ -39,8 +39,10 @@ let files = await bundle();
 
 const page = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><title>Matrix preview</title>
 <link rel="stylesheet" href="/api/module-controls/theme-v1.css"><link rel="stylesheet" href="app.css">
-<style>html,body,#root{height:100%;margin:0}.matrix-fixture{display:flex;flex-direction:column;height:100%}
-.matrix-fixture-body{flex:1 1 auto;min-height:0}.matrix-fixture-last-line{flex:none}</style>
+<style>html,body,#root{height:100%;margin:0}
+.matrix-fixture{display:flex;flex-direction:column;height:100%;overflow-y:auto;scroll-padding-bottom:var(--fixture-last-line,48px)}
+.matrix-fixture>header{flex:none}.matrix-fixture-body{display:grid;flex:1 0 auto;min-height:min-content}
+.matrix-fixture-last-line{flex:none;position:sticky;bottom:0;z-index:2}</style>
 </head><body><div id="root"></div><script type="module" src="app.js"></script></body></html>`;
 
 // Hubble's side: the sandboxed frame, and the zoom it keeps for each sheet.
