@@ -64,6 +64,9 @@ Put the marks on your own elements. A `<table>` or a grid of `<div>`s both work.
 | `data-hubble-cell-number`                | A `<span>` at the start of a cell's words holding a number that leads them, such as a source's number before its name                             |
 | `data-hubble-cell-note`                  | A `<span>` after a cell's words or its control slot holding a quiet note about it, such as what a switch follows (see below)                      |
 | `data-hubble-cell-lines`                 | A `<span>` holding a cell's words on two lines: a `<span>` of words, then a `data-hubble-cell-note` (see below)                                   |
+| `data-hubble-sheet-rows="short"`         | On the grid: 30px rows in place of 38px ([short rows](#short-rows))                                                                               |
+| `data-hubble-sheet-not-sent="tint"`      | On the grid: a held change as the Not sent yellow on its tint, with no tag ([not sent as a tint](#not-sent-as-a-tint))                            |
+| `data-hubble-crosspoint`                 | The heading and every cell of a 28px crosspoint column ([a crosspoint column](#a-crosspoint-column))                                              |
 
 Hubble draws a cell's leading number (`SHEET_ATTRIBUTES.cellNumber`) in the field-name grey
 with figures of one width, at the cell's own size, in every state of the cell:
@@ -199,6 +202,13 @@ off the column headings under it.
 </thead>
 ```
 
+A lane's swatch goes first in a band of words: `<th data-hubble-lane-header><span
+data-hubble-swatch style="--hubble-swatch: #8b5ce5"></span>Destinations</th>`. Hubble puts it
+8px before the words and centres it in the header. In the header Hubble draws for a column group
+or a lane heading, give the group `swatch: "#8b5ce5"` instead
+([lanes](spreadsheet-controls.md#lanes-drawn-by-hubble)). See the swatch in
+[lists](page-kit-lists.md).
+
 Where it stays is yours, as for any heading: `data-hubble-pinned`. Pin the column headings
 under it a lane header down, reading Hubble's height rather than copying it:
 
@@ -213,6 +223,124 @@ keyboard passes it by: it is no row of the grid and no Tab stop.
 
 `data-hubble-lane-heading` is another thing: a heading of bare sheet across the whole grid for
 the rows under it (one unit of several), between lanes. It is drawn only on a grid with lanes.
+
+## Short rows
+
+A sheet of many rows that are read more than typed in, such as a router's destinations, asks
+for short rows on its grid:
+
+```html
+<table
+  data-hubble-sheet
+  data-hubble-lanes
+  data-hubble-sheet-rows="short"
+></table>
+```
+
+- Every row, the column headings' row, the row numbers and the corner are 30px at every text
+  size. A lane's header (`data-hubble-lane-header`) stays 38px.
+- `controls.metrics().rowHeight` says 30 on that sheet, so a virtualised sheet places its rows
+  by it and a row resize takes it as its least. Read it; never write 30.
+- Hubble's zoom multiplies it as it multiplies any row. The controls in a cell, the Not sent
+  tag, the dot and the spinner keep their sizes, centred in the shorter row; a tag put straight
+  in a cell is centred too.
+- CSS of yours that places something by the row reads `--hubble-sheet-row-height-short` on this
+  sheet (`--hubble-sheet-row-height` is the 38px row).
+- Without the mark the rows are Hubble's 38px. Use it only for a dense sheet: a sheet the
+  operator types in most of the time keeps the Button Matrix's row.
+
+## Not sent as a tint
+
+A sheet where the operator stages many changes at once, such as a router's staged routes, can
+draw a held change without a tag:
+
+```html
+<table data-hubble-sheet data-hubble-sheet-not-sent="tint"></table>
+```
+
+- A cell that is `notSent` (from `getCell`, as always) draws its words in the Not sent yellow on
+  the yellow's tint, the tag's own colours, over the whole cell, with no tag and no room kept for
+  one.
+- Everything else is the same as the tag's: "Waiting" for a device, the reason for the resting
+  pointer, the cell's description, and what it is heard as (its words, then "Not sent").
+- It wins over the row's tints as the tag does, so a staged cell in the selected row still says
+  it. A Mixed cell that is not sent (`mixed` and `notSent`) says Mixed in the yellow: on a
+  router, a pick in one level stages that level and All says Mixed.
+- It works on a lane cell and on a cell of a sheet with no lanes. `sending` takes its place, as
+  it takes the tag's.
+- The mark is the whole grid's. Write no fill or colour of your own for a held cell
+  (`kit-sheet-not-sent-fill`).
+
+## A crosspoint column
+
+Many narrow columns that cross the rows, such as a router's sources across its destinations,
+are crosspoint columns. Mark the heading and every cell of each one `data-hubble-crosspoint`:
+
+```html
+<colgroup>
+  <col style="width: 32px" />
+  <col style="width: 140px" />
+  <col style="width: var(--hubble-sheet-crosspoint-width)" />
+  <!-- one per source -->
+</colgroup>
+<thead>
+  <tr>
+    <th data-hubble-corner data-hubble-pinned data-hubble-frozen></th>
+    <th
+      data-hubble-column-heading="start"
+      data-hubble-column="name"
+      data-hubble-pinned
+      data-hubble-frozen="edge"
+    >
+      Destination
+    </th>
+    <th
+      data-hubble-column-heading
+      data-hubble-column="s3"
+      data-hubble-crosspoint
+      data-hubble-pinned
+    >
+      <span data-hubble-crosspoint-name>CAM 3</span>
+      <span data-hubble-crosspoint-number>3</span>
+    </th>
+  </tr>
+</thead>
+<tbody>
+  <tr>
+    <!-- … -->
+    <td data-hubble-row="d2" data-hubble-column="s3" data-hubble-crosspoint>
+      <span data-hubble-crosspoint-mark="staged">Staged</span>
+    </td>
+  </tr>
+</tbody>
+```
+
+| Mark                            | What Hubble draws                                                                                         |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `data-hubble-crosspoint`        | On the heading and the cells: a 28px column (`--hubble-sheet-crosspoint-width`), nothing in from its edge |
+| `data-hubble-crosspoint-name`   | In the heading: the name stood on end, read from the bottom up, cut with an ellipsis past 96px            |
+| `data-hubble-crosspoint-number` | In the heading, after the name: the number under it                                                       |
+| `data-hubble-crosspoint-mark`   | In a cell: one mark, centred. `on`, `some`, `staged`, `leaving` or `failed`                               |
+
+- **The heading** is as tall as the longest name in its row, up to 96px of name, in the
+  field-name grey at the field-name size. The other headings of that row (the destinations'
+  own) sit at its foot. Pin it with `data-hubble-pinned` as any heading.
+- **Zoomed out**, the name and the number are never under 9px on screen: Hubble grows their text
+  against the sheet's zoom, up to what the column holds standing. At 50% a name is 9px on screen,
+  not 5.5px.
+- **The marks**: `on`, a dot; `some`, a dot half filled; `staged`, the Not sent yellow ringed in
+  its tint; `leaving`, an empty ring; `failed`, the failure red ringed in its tint. Each keeps its
+  size at every text size. Write the state in words inside the mark ("Staged"): Hubble keeps
+  them out of sight, and the cell is heard by them. A cell with nothing to say holds no mark.
+- **A press** on a crosspoint, or Enter or Space on it while it is the active cell, calls
+  `onCellAction({ rowId, columnId })`, as a button cell does: stage it there, or take it back.
+  A press dragged off the crosspoint into a range calls nothing. A cell with `disabledReason`
+  takes no press; a read-only cell does (that only keeps the editor off it), so return
+  `readOnly: true` for a crosspoint.
+- **The column under the pointer**: set `data-hubble-crosspoint="pointed"` on its heading and
+  cells and Hubble tints it as a hovered row and lights the heading's words. Change the
+  attribute on the cells you have; do not draw the grid again for it.
+- Draw only the marks: no dot, ring, colour or size of your own in a crosspoint cell.
 
 ## Mount the controls
 
@@ -237,6 +365,31 @@ const controls = await mountSpreadsheetControls({
 ```
 
 Call `controls.refresh()` after every draw, as before.
+
+## Reading the selection
+
+`controls.selection()` says what is selected now, from your rows and columns (`getRows`,
+`getColumns`), not from the cells you drew: on a virtualised sheet, a row out of view counts.
+
+```ts
+onEdit(batch) {
+  // One pick in a cell, applied to every selected row.
+  const { rows } = controls.selection();
+  for (const edit of batch.edits)
+    for (const rowId of rows.includes(edit.rowId) ? rows : [edit.rowId])
+      plan.stage(rowId, edit.columnId, edit.value);
+  draw();
+},
+```
+
+| Field    | What it holds                                                                             |
+| -------- | ----------------------------------------------------------------------------------------- |
+| `active` | The active cell, where the keyboard is; `undefined` when nothing is selected              |
+| `rows`   | Every row with a selected cell, once each, in the sheet's order                           |
+| `cells`  | Every selected cell once, row by row, in the columns' order: each range Command added too |
+
+`onSelection` tells you when the active cell moves. Read no `data-hubble-spreadsheet-*` mark off
+your cells for it: those are Hubble's, and only on the cells you drew.
 
 ## Typing in a cell
 
@@ -383,6 +536,8 @@ none, and field names a pixel under the cells. The row is the Matrix's row for o
 cell of yours is always one line. Row numbers, the controls in a cell, the Not sent tag, the dot
 and the spinner keep their sizes. The cell editor opens at the cell's size, and an open editor
 follows a change.
+
+On a sheet of [short rows](#short-rows) every row in the table is 30px.
 
 Never copy these numbers. Read them from the controls: `controls.metrics()` gives `textSize`,
 `baseTextSize`, `minTextSize`, `maxTextSize`, `fieldNameSize` and `rowHeight` for the size the
@@ -643,6 +798,9 @@ const view = await mountSpreadsheetViewport({
   pinch on them is the sheet's. Hubble makes the scroller a containing block
   (`position: relative`) when it is not one. Leave the layer alone, and ignore events from inside
   `.hubble-spreadsheet-cell-chrome` in any handler of your own on the scroller.
+- **A lane wider than the view** keeps its header just right of the frozen columns through a
+  sideways pan, its collapse box and name in view. Hubble's lane header cell clips without being
+  a scroll container; write no `overflow` for it.
 - **Headings stay on their edge** through a pinch, a heading under a few pixels of room too, and a
   lane wider than the view keeps its collapse box and name just right of the frozen columns.
 - **The zoom control goes in the toolbar.** It is a row control high (30px) and a footer strip
@@ -674,7 +832,7 @@ pinch (`new WheelEvent('wheel', { ctrlKey: true })`). Hubble owns Cmd +, Cmd −
 - No CSS for cells, headings, row numbers, the selection, the editor or cell states. Your
   stylesheet for a sheet is column widths and where the grid sits.
 - No text size, line height, row height or zoom of your own for the sheet, and no wrapper that
-  scales it: give your size to `setTextSize` or the toolbar's `sheet`. No 38 or 12 in your code:
+  scales it (a dense sheet asks for `data-hubble-sheet-rows="short"`): give your size to `setTextSize` or the toolbar's `sheet`. No 38 or 12 in your code:
   read `controls.metrics()`.
 - No zoom buttons, zoom figure or zoom saving of your own, and no made-up pinch: pass `sheet` and
   `zoomControl` to `mountSpreadsheetViewport`, and call `zoomTo`, `zoomBy` or `reset`.
@@ -693,7 +851,7 @@ pinch (`new WheelEvent('wheel', { ctrlKey: true })`). Hubble owns Cmd +, Cmd −
   line of your own: use the cell's text, `data-hubble-cell-note`, `data-hubble-cell-lines` or a
   tag (see [words in a cell](#words-in-a-cell-besides-its-value)).
 - No Not sent fill, dot or tag of your own on a cell, however narrow: return `notSent` from
-  `getCell`. Hubble fits the tag to a cell too narrow for all of it and draws it over the row's
+  `getCell`, and mark the grid `data-hubble-sheet-not-sent="tint"` for the tint with no tag. Hubble fits the tag to a cell too narrow for all of it and draws it over the row's
   tint, the selected row's too, which covers any fill of yours.
 - No `tabindex` on anything inside the grid.
 - No copy of Hubble's look for an older Hubble. The page requires [the page kit](page-kit.md).

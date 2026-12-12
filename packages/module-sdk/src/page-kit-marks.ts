@@ -74,6 +74,7 @@ export const PAGE_KIT_MARKS_BY_GROUP = {
     "data-hubble-dialog-error",
     "data-hubble-dialog-actions",
     "data-hubble-side-panel",
+    "data-hubble-side-panel-dock",
     "data-hubble-side-panel-header",
     "data-hubble-side-panel-title",
     "data-hubble-side-panel-close",
@@ -93,6 +94,8 @@ export const PAGE_KIT_MARKS_BY_GROUP = {
   ],
   "k5-sheet": [
     "data-hubble-sheet",
+    "data-hubble-sheet-rows",
+    "data-hubble-sheet-not-sent",
     "data-hubble-sheet-scroll",
     "data-hubble-sheet-scrolls",
     "data-hubble-row-number",
@@ -106,6 +109,10 @@ export const PAGE_KIT_MARKS_BY_GROUP = {
     "data-hubble-cell-number",
     "data-hubble-cell-note",
     "data-hubble-cell-lines",
+    "data-hubble-crosspoint",
+    "data-hubble-crosspoint-name",
+    "data-hubble-crosspoint-number",
+    "data-hubble-crosspoint-mark",
     "data-hubble-row",
     "data-hubble-column",
     "data-hubble-lane",
@@ -264,4 +271,5 @@ export const PAGE_KIT_MOUNTS = [
   "mountSidePanel",
   "mountPopover",
   "mountMenu",
+  "mountColumnsMenu",
 ] as const;

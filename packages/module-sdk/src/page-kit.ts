@@ -22,6 +22,7 @@ import {
   type AttachedPage,
 } from "./page-kit-contracts/k1-foundation.contract.js";
 import type {
+  ColumnsMenuOptions,
   DialogOptions,
   MenuOptions,
   MountedDialog,
@@ -64,6 +65,7 @@ interface KitRuntime {
   mountSidePanel(options: SidePanelOptions): MountedSidePanel;
   mountPopover(options: PopoverOptions): MountedPopover;
   mountMenu(options: MenuOptions): MountedMenu;
+  mountColumnsMenu(options: ColumnsMenuOptions): MountedMenu;
 }
 
 const MISSING = `Host does not supply ${MODULE_PAGE_KIT_FEATURE}`;
@@ -134,7 +136,11 @@ export async function promptForm(
   );
 }
 
-/** A panel that lies over the right edge of a region, with the work still usable beside it. */
+/**
+ * A panel at the right edge of a region, with the work still usable beside it. It lies over the
+ * region, or with `dock: true` docks there and pushes the region's other children aside (it lies
+ * over again at 760px wide and under).
+ */
 export function mountSidePanel(options: SidePanelOptions): MountedSidePanel {
   return kit().mountSidePanel(options);
 }
@@ -147,4 +153,12 @@ export function mountPopover(options: PopoverOptions): MountedPopover {
 /** A menu of commands and tick boxes on a button, or at a point for a row's own menu. */
 export function mountMenu(options: MenuOptions): MountedMenu {
   return kit().mountMenu(options);
+}
+
+/**
+ * A Columns menu on a toolbar button: which columns of a folded column group stay shown
+ * ("Show when folded"). Ticks leave the menu open; each reports the whole kept list.
+ */
+export function mountColumnsMenu(options: ColumnsMenuOptions): MountedMenu {
+  return kit().mountColumnsMenu(options);
 }

@@ -10,6 +10,24 @@
 export const SHEET_ATTRIBUTES = {
   /** On the grid: the element that holds the cells, and the `root` of the sheet controls. */
   sheet: 'data-hubble-sheet',
+  /**
+   * On the grid, beside `sheet`: `short` asks for 30px rows in place of Hubble's 38px, for a
+   * dense sheet of many rows that are read more than typed in (a long list of destinations). The
+   * cells, the row numbers, the corner and the column headings' row are all 30px at every text
+   * size, and `metrics().rowHeight` says 30 on that sheet, so a virtualised sheet places its rows
+   * by it and a row resize takes it as its least. A lane's header (`laneHeader`) stays 38px.
+   * Zoom multiplies it as it multiplies every row. Without the mark the rows are 38px.
+   */
+  rows: 'data-hubble-sheet-rows',
+  /**
+   * On the grid, beside `sheet`: `tint` draws a cell that is `notSent` as the Not sent tag's own
+   * words and fill on the whole cell (the Not sent yellow on its tint) with no tag, for a sheet
+   * where the operator stages many changes at once and a tag in each would cover the values (a
+   * page of staged connections). The state, its "Waiting" for a device, its description and what the
+   * cell is heard as are the same as the tag's; it wins over the row's tints as the tag does, and
+   * a Mixed cell that is not sent says Mixed in the yellow. Without the mark a cell draws the tag.
+   */
+  notSent: 'data-hubble-sheet-not-sent',
   /** On the element the grid scrolls in, when that is not the grid itself. */
   scroll: 'data-hubble-sheet-scroll',
   /**
@@ -91,6 +109,28 @@ export const SHEET_ATTRIBUTES = {
    * `getCell` still says the value.
    */
   cellLines: 'data-hubble-cell-lines',
+  /**
+   * On the heading and every cell of a crosspoint column: one of many 28px columns that cross the
+   * rows, such as many sources across a list of destinations. The heading holds a `crosspointName`
+   * and a `crosspointNumber`; Hubble stands the name on end over the number, the heading as tall
+   * as its longest name (up to 96px of it), and keeps the name 9px or more on screen when the
+   * sheet is zoomed out. A cell holds one `crosspointMark` or nothing, centred. The value
+   * `pointed` on a column's heading and cells tints the column, as a row is tinted under the
+   * pointer. The page pins the heading with `pinned`, as any heading, and gives the column's
+   * track `var(--hubble-sheet-crosspoint-width)`.
+   */
+  crosspoint: 'data-hubble-crosspoint',
+  /** In a crosspoint column's heading: the column's name, which Hubble stands on end. */
+  crosspointName: 'data-hubble-crosspoint-name',
+  /** In a crosspoint column's heading, after the name: the column's number, under it. */
+  crosspointNumber: 'data-hubble-crosspoint-number',
+  /**
+   * In a crosspoint cell: the mark Hubble draws, by its value. `on` (a dot), `some` (a dot half
+   * filled), `staged` (the Not sent yellow, ringed), `leaving` (an empty ring), `failed` (the
+   * failure red, ringed). Write the state in words inside it ("Staged"): Hubble keeps them out of
+   * sight and assistive technology hears them.
+   */
+  crosspointMark: 'data-hubble-crosspoint-mark',
   /**
    * Hubble writes this on the empty element a page passes as `zoomControl` to
    * `mountSpreadsheetViewport`, and draws its zoom control in it: −
@@ -247,6 +287,7 @@ export interface SheetTextSizeMetrics {
   /**
    * A row's height, and the column headings' row: what a row with no height of its own is drawn
    * at, and the shortest a row resize may make one. A virtualised sheet places its rows with it.
+   * 38 on a sheet of Hubble's own rows, 30 on one marked `data-hubble-sheet-rows="short"`.
    */
   readonly rowHeight: number
 }
@@ -347,6 +388,33 @@ export interface SheetEditEnd {
 }
 
 /** What the kit adds to the sheet controls for Hubble's editors. */
+/**
+ * What is selected on a sheet now (`controls.selection()`), worked out from the rows and columns
+ * the page gives (`getRows`, `getColumns`), not from the cells it drew: a virtualised sheet's
+ * cells out of view count too.
+ */
+export interface SheetSelection {
+  /** The active cell, where the keyboard is. Undefined when nothing is selected. */
+  readonly active: SheetCellAddress | undefined
+  /** Every row with a selected cell, once each, in the sheet's order. */
+  readonly rows: readonly string[]
+  /**
+   * Every selected cell once, row by row in the sheet's order and in the columns' order in a
+   * row: the active cell's range and each range added with Command (or Control) held.
+   */
+  readonly cells: readonly SheetCellAddress[]
+}
+
+/** What the kit adds to the sheet controls for reading the selection. */
+export interface SheetSelectionControls {
+  /**
+   * The cells selected now. Read it when the operator acts on the selection, such as a pick in
+   * one cell that the page applies to every selected row; `onSelection` says when the active cell
+   * moves.
+   */
+  selection(): SheetSelection
+}
+
 export interface SheetCellEditControls {
   /**
    * Opens a cell as F2 does: it selects the cell, shows it, and opens its choice list or colour

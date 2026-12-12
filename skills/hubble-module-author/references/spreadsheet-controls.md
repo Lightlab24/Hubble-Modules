@@ -165,6 +165,38 @@ Use `header.refresh()` for incoming module state and `header.dispose()` when
 removing the slot. The module decides whether to keep layout state transient
 or save it in a portable document with its validation and save queue.
 
+**Folded, a group keeps the columns you name.** `collapsedColumnIds` is the
+whole list kept while `expanded` is false, in any number and in the group's
+order: a router's Sources lane keeps All and the levels ticked
+(`['all', 'l2']`), not its first column. In a lane, the header's chip counts
+the columns hidden (`+2 columns`), and a group that keeps every column has no
+collapse box. Every change, the fold and the kept columns, reaches `onChange`
+with the whole new group: save `expanded` and `collapsedColumnIds` from it, and
+draw the group from them when the page opens.
+
+**A Columns menu in the toolbar** chooses the kept columns from a button,
+with Hubble's menu headed "Show when folded" (page kit,
+[`mountColumnsMenu`](page-kit-overlays.md#columns-menu)):
+
+```ts
+import { mountColumnsMenu } from "@hubble/module-sdk/page-kit";
+
+mountColumnsMenu({
+  anchor: columnsButton, // <button data-hubble-button="quiet" data-hubble-key="columns">Columns</button>
+  columns: () =>
+    levels.map((level) => ({ id: level.id, label: levelName(level) })),
+  kept: () => group.collapsedColumnIds,
+  onChange(kept) {
+    // All, which the menu does not offer, stays first: ['all', ...ticked levels].
+    group = { ...group, collapsedColumnIds: kept };
+    renderGroupColumns(visibleColumns(group));
+    header.refresh();
+    controls.refresh();
+    save(group); // the page's own saved layout
+  },
+});
+```
+
 ## Shared menus and row/column dragging
 
 Kit 1.8.0-dev.11 adds `createSpreadsheetContextMenu` and
@@ -411,15 +443,15 @@ const controls = await mountSpreadsheetControls({
 });
 ```
 
-| Field        | What Hubble draws                                                                                                                      |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `readOnly`   | Read-only text colour, no caret and no fill pill. Selected, a thin grey outline in place of the blue one                               |
-| `identifies` | A read-only cell that names its row (a device, a setting) keeps bright text                                                            |
-| `notSent`    | The value with a **Not sent** tag, fitted to a narrow cell. With `{ waitingFor }` the tag says **Waiting** and the pointer is told who |
-| `stale`      | The value, and anything the page drew in the cell, at 60%. `{ reason }` is what the pointer is told                                    |
-| `attention`  | The warning colour on the cell's left edge. The text is the reason                                                                     |
-| `invalid`    | The failure colour around the cell. The typed value stays; the text is the reason                                                      |
-| `status`     | A 6 px dot in the tone's colour before the word. The cell is read-only whatever `readOnly` says                                        |
+| Field        | What Hubble draws                                                                                                                                                                                                                                        |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `readOnly`   | Read-only text colour, no caret and no fill pill. Selected, a thin grey outline in place of the blue one                                                                                                                                                 |
+| `identifies` | A read-only cell that names its row (a device, a setting) keeps bright text                                                                                                                                                                              |
+| `notSent`    | The value with a **Not sent** tag, fitted to a narrow cell. With `{ waitingFor }` the tag says **Waiting** and the pointer is told who. On a sheet marked `data-hubble-sheet-not-sent="tint"`, the words in the Not sent yellow on its tint, with no tag |
+| `stale`      | The value, and anything the page drew in the cell, at 60%. `{ reason }` is what the pointer is told                                                                                                                                                      |
+| `attention`  | The warning colour on the cell's left edge. The text is the reason                                                                                                                                                                                       |
+| `invalid`    | The failure colour around the cell. The typed value stays; the text is the reason                                                                                                                                                                        |
+| `status`     | A 6 px dot in the tone's colour before the word. The cell is read-only whatever `readOnly` says                                                                                                                                                          |
 
 - **Call `controls.refresh()` after every draw.** Hubble reads each cell on screen then and
   writes only what changed. It does not watch your data.
@@ -455,8 +487,9 @@ These options and methods go with them:
 | `onEditEnd(end)`       | It closed: `{ address, by, was, text, how, reported }`, `how` is `commit`, `cancel` or `gone`; after `onEdit` when `reported`                                                     |
 | `controls.editCell(a)` | Opens a cell as F2 does (its choice list or colour editor, else the text editor), for a row menu's "Edit cell". Returns whether it opened; false for a row the page has not drawn |
 | `controls.editing()`   | `{ rowId, columnId, by }` for the cell an editor is open on, or `undefined`                                                                                                       |
+| `controls.selection()` | `{ active, rows, cells }`: what is selected, from `getRows` and `getColumns`, drawn or not ([reading the selection](page-kit-sheet.md#reading-the-selection))                     |
 | `invalid` on a cell    | Also a refused value: when the editor opens on it, Enter or Tab reports it again unchanged while the cell still shows it refused, so Enter, Enter sends it again                  |
-| `onCellAction`         | Called with the cell's address when a `button` cell is pressed, by pointer or with Enter or Space                                                                                 |
+| `onCellAction`         | Called with the cell's address when a `button` cell is pressed, by pointer or with Enter or Space, and when a crosspoint cell (`data-hubble-crosspoint`) is                       |
 
 The editor's element and class are not a contract: see
 [typing in a cell](page-kit-sheet.md#typing-in-a-cell).
@@ -519,6 +552,7 @@ await mountSpreadsheetColumnGroup({
 | `separate` | Nothing by itself: it tells you to put a gap cell before the group, and to mark its edges       |
 | `subLabel` | A quiet line after the name                                                                     |
 | `status`   | The header dot, and its `text` beside the name. `text` is required unless the tone is `healthy` |
+| `swatch`   | The lane's identity colour, a 3px bar right before the name (a CSS colour of yours)             |
 | `footer`   | The strip under the lane: `text` in field-name grey, `warning` in the warning colour            |
 | `toggle`   | An on/off switch alone at the far right. A press calls `onChange` with `checked` flipped        |
 

@@ -165,6 +165,42 @@ const panel = mountSidePanel({
 - `panel.open()`, `panel.close()`, `panel.toggle()` and `panel.isOpen()` are there for the
   page's own reasons to show it, such as the first change that has not been sent.
 
+### A docked side panel
+
+A panel the operator works with beside the sheet, such as a router's "Levels to change" beside
+its Matrix, docks instead of lying over it:
+
+```ts
+const levels = mountSidePanel({
+  root: work, // the region it docks in; its other children are the content it pushes
+  dock: true,
+  width: 220, // CSS pixels; Hubble's 320 when left out
+  open: view.levelsOpen, // the page's saved state; folded when false
+  title: "Levels to change",
+  body: levelTicks,
+  footer: legend,
+  opener: levelsButton, // the toolbar's "Levels: Video, Audio 1" button
+  onOpenChange(open) {
+    view.levelsOpen = open; // save it
+  },
+});
+```
+
+- Hubble lays `root` out as a row while the panel is mounted, folded or not: the panel at the
+  right, the region's height, and the content (the region's other children, usually the box the
+  sheet scrolls in) takes the room it leaves. Write no `display` for `root`; give the content
+  only its own placement.
+- Its heading's button folds it ("Fold Levels to change", a chevron), and the content takes the
+  room back in the same frame. `opener` unfolds and folds it. Unfolding leaves the keyboard where
+  it was; folding with the keyboard in the panel puts it on the opener. Escape and a press
+  outside are the page's while it is docked.
+- `onOpenChange(open)` is told after every open and fold, by the operator or by your own
+  `open()`, `close()` or `toggle()`: save it, and pass it back as `open` when the page opens.
+- **In a window 760px wide or narrower** it lies over the region's right edge as a panel that is
+  not docked does: its close button, Escape and the keyboard moved into it. It changes form where
+  it is, open or folded, as the window crosses that width; nothing of the page changes.
+- No shadow and no entrance: it is part of the page. Do not shrink or move the content yourself.
+
 ## Popover
 
 ```ts
@@ -283,6 +319,37 @@ What the operator gets: a press, Down, Enter or Space on the button opens it; Up
 and End move; typing the start of a name goes to it; Enter or Space chooses; Escape (also with
 the keyboard on nothing), the button again, a press outside or Tab closes it; focus returns to
 the button.
+
+## Columns menu
+
+A sheet's toolbar button that chooses which columns a folded column group keeps:
+
+```ts
+mountColumnsMenu({
+  anchor: columnsButton,
+  columns: () => [
+    { id: "l1", label: "Video" },
+    { id: "l2", label: "Audio 1" },
+  ],
+  kept: () => group.collapsedColumnIds,
+  onChange(kept) {
+    group = { ...group, collapsedColumnIds: kept };
+    draw();
+  },
+});
+```
+
+- It is Hubble's menu ([action menu](#action-menu)) named "Columns", headed "Show when folded",
+  with a tick box per column `columns` offers, ticked when `kept()` holds it. `heading` and
+  `label` change the words.
+- A tick leaves the menu open for the next and calls `onChange` at once with the whole new list:
+  the IDs `columns` does not offer (a column always kept, such as "All") first as they were, then
+  the ticked ones in the menu's order. Show it at once and save it, as for any edit; the menu reads
+  `kept()` again for its ticks.
+- `disabledReason` and `note` on a column work as on a menu item.
+- The group's own header still has its "Shown when collapsed" menu on a secondary press; both
+  change the same `collapsedColumnIds`. See
+  [column groups](spreadsheet-controls.md#optional-expandable-column-groups).
 
 ## Tooltip
 

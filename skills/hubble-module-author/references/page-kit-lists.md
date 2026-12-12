@@ -119,8 +119,9 @@ That colour shows as a thin bar and nowhere else.
 <span data-hubble-swatch style="--hubble-swatch: var(--inputs-colour)"></span>
 ```
 
-- Put it first in a list row, and first in the heading of the pane or the column the rows sit
-  under. Nowhere else.
+- Put it first in a list row, and first in the heading of the pane, the column or the sheet's lane
+  the rows sit under. Nowhere else. In a lane header Hubble draws, it is the group's `swatch`
+  ([a sheet](page-kit-sheet.md#lane-headers-and-bands)).
 - Set the colour through `--hubble-swatch`, on the swatch or on an ancestor. Hubble fixes the bar's
   size and shape.
 - One colour for a kind, never one for each row.
