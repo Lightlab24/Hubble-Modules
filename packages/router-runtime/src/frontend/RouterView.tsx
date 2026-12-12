@@ -879,8 +879,12 @@ function RouterWorkspace({
   const [stagingLevels, setStagingLevels] =
     useState<readonly number[]>(configuredLevels);
   const previousConfiguredLevelsRef = useRef(configuredLevels);
-  // The Matrix's Levels panel starts open on a router with levels; the page keeps its fold.
-  const [levelsPanelOpen, setLevelsPanelOpen] = useState(true);
+  // The Matrix's Levels panel starts open beside the sheet. In a window 760px wide or less the
+  // kit lays it over the sheet instead, so there it starts folded and Levels opens it. The page
+  // keeps its fold while it is open; it is not saved.
+  const [levelsPanelOpen, setLevelsPanelOpen] = useState(
+    () => !window.matchMedia(`(max-width: ${String(NARROW_STRIP_WIDTH)}px)`).matches,
+  );
   const [clearStagedOpen, setClearStagedOpen] = useState(false);
   const sheetActive = view === "routes";
   // Hubble draws the Routes sheet's zoom control here, at the end of its toolbar. A ref, not state:
