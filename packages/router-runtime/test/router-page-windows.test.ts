@@ -410,7 +410,7 @@ it("declares the Router page and its Button Matrix settings for several windows"
   ).toContain("module-page-windows-v1");
 });
 
-it("a window the sidebar opens for Patch, Spreadsheet or Salvos shows that part, and any other view is gone", () => {
+it("a window the sidebar opens for Matrix, Destinations or Salvos shows that part, and any other view is gone", () => {
   expect(routerPagePart(null)).toBeNull();
   expect(routerPagePart("patch")).toBe("patch");
   // Saved windows keep the Spreadsheet's older name.
@@ -419,8 +419,8 @@ it("a window the sidebar opens for Patch, Spreadsheet or Salvos shows that part,
   // A view a later version named, restored by HubDash after a downgrade.
   expect(routerPagePart("levels")).toBe("gone");
   expect(ROUTER_PAGE_PARTS.map((part) => [part.view, part.title])).toEqual([
-    ["patch", "Patch"],
-    ["routes", "Spreadsheet"],
+    ["patch", "Matrix"],
+    ["routes", "Destinations"],
     ["salvos", "Salvos"],
     ["names", "Names"],
   ]);
@@ -549,6 +549,38 @@ it("page preferences saved from two windows at once are all kept", async () => {
     keyTextNumbers: false,
     view: "routes",
     tab: "names",
+    destinations: { sourcesFolded: false, keptLevels: [] },
+  });
+});
+
+it("saves the Destinations view's fold and kept levels and opens on the Settings tab, keeping the rest", async () => {
+  const router = await startRouter();
+  const first = await openPage(router);
+  const second = await openPage(router);
+  await Promise.all([
+    first.bridge.call("set-destinations-layout", {
+      sourcesFolded: true,
+      keptLevels: [3, 1],
+    }),
+    second.bridge.call("set-tab", "settings"),
+    second.bridge.call("set-view", "routes"),
+  ]);
+  expect(router.store.value("router-view")).toMatchObject({
+    destinations: { sourcesFolded: true, keptLevels: [1, 3] },
+    tab: "settings",
+    view: "routes",
+  });
+  const reopened = await openPage(router);
+  expect(await reopened.bridge.call("settings")).toMatchObject({
+    tab: "settings",
+    view: "routes",
+    destinations: { sourcesFolded: true, keptLevels: [1, 3] },
+  });
+  await expect(
+    first.bridge.call("set-destinations-layout", { sourcesFolded: "yes" }),
+  ).rejects.toThrow();
+  expect(router.store.value("router-view")).toMatchObject({
+    destinations: { sourcesFolded: true, keptLevels: [1, 3] },
   });
 });
 

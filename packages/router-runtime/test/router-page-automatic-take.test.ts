@@ -90,6 +90,7 @@ it("reads the Router page preferences with safe defaults, and not the Router zoo
     keyTextNumbers: false,
     view: "patch",
     tab: "routes",
+    destinations: { sourcesFolded: false, keptLevels: [] },
   });
   expect(
     routerViewPreferences({ zoom: 125, automaticTake: true, view: "routes" }),
@@ -98,6 +99,7 @@ it("reads the Router page preferences with safe defaults, and not the Router zoo
     keyTextNumbers: false,
     view: "routes",
     tab: "routes",
+    destinations: { sourcesFolded: false, keptLevels: [] },
   });
   expect(
     routerViewPreferences({ zoom: "big", automaticTake: 1, view: "other" }),
@@ -106,11 +108,13 @@ it("reads the Router page preferences with safe defaults, and not the Router zoo
     keyTextNumbers: false,
     view: "patch",
     tab: "routes",
+    destinations: { sourcesFolded: false, keptLevels: [] },
   });
   expect(routerViewPreferences(null)).toEqual({
     automaticTake: false,
     keyTextNumbers: false,
     view: "patch",
     tab: "routes",
+    destinations: { sourcesFolded: false, keptLevels: [] },
   });
 });

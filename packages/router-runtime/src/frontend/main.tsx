@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { failureReason, sentence, showFailure } from "./failure-toast.js";
-import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { attachPage, mountSidePanel } from "@hubble/module-sdk/page-kit";
+import { attachPage } from "@hubble/module-sdk/page-kit";
 import { connectModuleFrontend } from "@hubble/module-sdk/frontend";
 import {
   RouterView,
@@ -22,6 +21,10 @@ import { prepareSheetViewports } from "./sheet-viewport.js";
 import { uuid } from "./uuid.js";
 import type { ConnectionView } from "./connection-view.js";
 import { routerPagePart } from "../page-contract.js";
+import {
+  readDestinationsLayout,
+  type DestinationsLayout,
+} from "../destinations-layout.js";
 import "./page.css";
 
 // Every failure on these pages is shown in Hubble's own toast.
@@ -34,6 +37,7 @@ function RouterPage({
   initialAutomaticTake,
   initialTab,
   initialView,
+  initialDestinationsLayout,
   part,
   salvosAvailable,
   namesAvailable,
@@ -44,6 +48,7 @@ function RouterPage({
   initialAutomaticTake: boolean;
   initialTab: RouterPageTab;
   initialView: RouterPageView;
+  initialDestinationsLayout: DestinationsLayout;
   /**
    * In a window the sidebar opened for Patch, Spreadsheet or Salvos: that part alone, and
    * nothing about it saved.
@@ -57,27 +62,26 @@ function RouterPage({
   const [connection, setConnection] = useState(initial);
   const [revision, setRevision] = useState("initial");
   const [refreshing, setRefreshing] = useState(false);
-  // The Button Matrix groups open in Hubble's side panel, over the page's right edge.
-  const pageElement = useRef<HTMLElement | null>(null);
-  const groupsOpener = useRef<HTMLButtonElement | null>(null);
-  const [groupsBody] = useState(() => {
-    const body = document.createElement("div");
-    body.className = "router-groups";
-    return body;
-  });
-  useEffect(() => {
-    const root = pageElement.current;
-    const opener = groupsOpener.current;
-    if (part !== null || root === null || opener === null) return;
-    const panel = mountSidePanel({
-      root,
-      title: "Button Matrix: Automatic Take and groups",
-      body: groupsBody,
-      opener,
-    });
-    return () => panel.dispose();
-  }, [groupsBody, part]);
   const [automaticTake, setAutomaticTake] = useState(initialAutomaticTake);
+  // The Destinations view's Sources lane: shown at once, saved in order, and put back as last
+  // saved if a save fails while no newer choice waits.
+  const [destinationsLayout, setDestinationsLayout] = useState(
+    initialDestinationsLayout,
+  );
+  const [layoutQueue] = useState(
+    () =>
+      new PreferenceSaveQueue<DestinationsLayout>(
+        initialDestinationsLayout,
+        (layout) =>
+          bridge.call("set-destinations-layout", {
+            sourcesFolded: layout.sourcesFolded,
+            keptLevels: [...layout.keptLevels],
+          }),
+        setDestinationsLayout,
+        (reason) =>
+          failed(`The Destinations columns weren't saved: ${reason}`),
+      ),
+  );
   // The saved value is read once per page load; later choices live in the queue.
   const [automaticTakeQueue] = useState(
     () =>
@@ -135,30 +139,22 @@ function RouterPage({
     allowUnassigned: connection.type === "ross-ultrix-ogp",
   });
   return (
-    <main className="router-page" ref={pageElement}>
-      {part === null
-        ? createPortal(
+    <main className="router-page">
+      <RouterView
+        // Button Matrix: Automatic Take and groups, on the Settings tab (it was a side panel).
+        settings={
+          part === null ? (
             <ButtonMatrixSettings
               bridge={bridge}
               revision={revision}
               failed={failed}
-            />,
-            groupsBody,
-          )
-        : null}
-      <RouterView
-        headerActions={
-          part === null ? (
-            <button
-              type="button"
-              ref={groupsOpener}
-              data-hubble-button="quiet"
-              data-hubble-key="button-matrix-groups"
-            >
-              Button Matrix groups
-            </button>
+            />
           ) : null
         }
+        destinationsLayout={destinationsLayout}
+        onDestinationsLayoutChange={(layout) => {
+          void layoutQueue.set(layout);
+        }}
         moduleVersion={moduleVersion}
         connections={[connection]}
         selectedConnectionId={connection.connectionId}
@@ -270,6 +266,7 @@ async function start(moduleVersion: string) {
     tab?: RouterPageTab;
     salvos?: boolean;
     names?: boolean;
+    destinations?: unknown;
   };
   if (
     (part === "salvos" && settings.salvos !== true) ||
@@ -289,6 +286,7 @@ async function start(moduleVersion: string) {
       initialAutomaticTake={settings.automaticTake === true}
       initialView={settings.view ?? "patch"}
       initialTab={settings.tab ?? "routes"}
+      initialDestinationsLayout={readDestinationsLayout(settings.destinations)}
       part={part}
       salvosAvailable={settings.salvos === true}
       namesAvailable={settings.names === true}

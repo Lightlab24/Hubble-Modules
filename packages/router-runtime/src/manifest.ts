@@ -298,7 +298,8 @@ export function withRouterInterface(
         id: "router-view",
         label: "Router view preferences",
         version: 1,
-        // The page's open view and tab, its Automatic Take and the key text's numbers. A sheet's
+        // The page's open view and tab, its Automatic Take, the key text's numbers and the
+        // Destinations view's Sources lane (folded, and the levels kept when folded). A sheet's
         // zoom is Hubble's, kept on this Mac; a `zoom` an earlier version saved is left unread.
         defaultValue: {},
       },
@@ -359,6 +360,8 @@ export function withRouterInterface(
               "refresh",
               "settings",
               "set-view",
+              "set-tab",
+              "set-destinations-layout",
               "set-automatic-take",
               "groups",
               "edit-group",
@@ -366,7 +369,6 @@ export function withRouterInterface(
               "set-key-text",
               ...(type === "ross-ultrix-ogp"
                 ? [
-                    "set-tab",
                     "salvos",
                     "edit-salvos",
                     "recall-salvo",

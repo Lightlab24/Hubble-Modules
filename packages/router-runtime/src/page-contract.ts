@@ -28,9 +28,10 @@ export const MAX_ROUTER_SEARCH_LENGTH = 128;
  * part's window shows only that view of the page, with no tabs to switch it.
  */
 export const ROUTER_PAGE_PARTS = [
-  { view: "patch", title: "Patch" },
-  // Saved windows keep the "routes" name; the sheet is called Spreadsheet now.
-  { view: "routes", title: "Spreadsheet" },
+  // Saved windows keep the older names: "patch" is the Matrix view and "routes" (once the
+  // Spreadsheet) is Destinations.
+  { view: "patch", title: "Matrix" },
+  { view: "routes", title: "Destinations" },
   { view: "salvos", title: "Salvos" },
   { view: "names", title: "Names" },
 ] as const;

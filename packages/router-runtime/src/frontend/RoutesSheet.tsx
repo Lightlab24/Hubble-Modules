@@ -1,7 +1,10 @@
 import {
   mountSpreadsheetControls,
+  spreadsheetLaneCell,
+  SPREADSHEET_LANE_ATTRIBUTES,
   type SpreadsheetCell,
   type SpreadsheetColumn,
+  type SpreadsheetColumnGroup,
   type SpreadsheetControls,
 } from "@hubble/module-sdk/spreadsheet-controls";
 import {
@@ -18,12 +21,30 @@ import { useSheetViewport } from "./sheet-viewport.js";
 
 import type { RouterDestinationRow, RouterState } from "./router-state.js";
 import {
+  ALL_LEVELS_COLUMN_ID,
+  failedCellReason,
+  keptColumnIds,
+  keptLevelsFromColumnIds,
+  pickForSelection,
   routesSheetCell,
+  sourcesFold,
   stagedCellReplaces,
+  visibleSourceColumns,
   type RouteCellOverlay,
   type RouteEditBatch,
   type RoutesSheetColumn,
 } from "./routes-sheet-model.js";
+import {
+  destinationsLayoutsEqual,
+  type DestinationsLayout,
+} from "../destinations-layout.js";
+import {
+  failedCell,
+  selectedSheetCells,
+  SHEET_ROW_MARKS,
+  stagedCell,
+  useColumnGroup,
+} from "./router-kit-adapter.js";
 
 const OVERSCAN_ROWS = 8;
 
@@ -39,7 +60,16 @@ export interface RoutesSheetRowEntry {
 
 export interface RoutesSheetProps {
   readonly state: RouterState;
+  /** Every column of the Sources lane: All and each level, or a one-level router's Source. */
   readonly columns: readonly RoutesSheetColumn[];
+  /** The Sources lane folded, and the levels it keeps when folded. */
+  readonly layout: DestinationsLayout;
+  /** The collapse box or the kit's own "Shown when collapsed" changed the layout. */
+  readonly onLayoutChange: (layout: DestinationsLayout) => void;
+  /** How many destinations the router has, beside the Destinations lane's name. */
+  readonly destinationCount: number;
+  /** Automatic Take is on: a pick routes at once, and the Sources lane says so. */
+  readonly automaticTake: boolean;
   readonly rows: readonly RoutesSheetRowEntry[];
   /** The destination search narrowing `rows`. */
   readonly search: string | null;
@@ -62,13 +92,20 @@ export interface RoutesSheetProps {
   readonly zoomSlot: RefObject<HTMLElement | null>;
 }
 
+/** The Destinations lane's one column, as the kit's lane header names it. */
+const NAME_COLUMN: SpreadsheetColumn = { id: "name", label: "Name" };
+
 /**
  * Hubble supplies selection, keyboard handling and the type-to-search source
  * list; this package owns the cells, their data and what a pick does.
  */
 export function RoutesSheet({
   state,
-  columns,
+  columns: allColumns,
+  layout,
+  onLayoutChange,
+  destinationCount,
+  automaticTake,
   rows,
   search,
   labels,
@@ -83,6 +120,17 @@ export function RoutesSheet({
 }: RoutesSheetProps): React.JSX.Element {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef<HTMLTableElement | null>(null);
+  const destinationsSlot = useRef<HTMLSpanElement | null>(null);
+  const sourcesSlot = useRef<HTMLSpanElement | null>(null);
+  // Folded, the Sources lane shows All and the kept levels; its other cells are not drawn.
+  const columns = useMemo(
+    () => visibleSourceColumns(allColumns, layout),
+    [allColumns, layout],
+  );
+  const folds = sourcesFold(allColumns);
+  const levelCount = allColumns.filter(
+    ({ id }) => id !== ALL_LEVELS_COLUMN_ID,
+  ).length;
   // Hubble draws a sheet row; the spacers and the window of drawn rows follow its height.
   const rowHeight = useSheetRowHeight(gridRef, 'tbody > tr[role="row"]');
   const controlsRef = useRef<SpreadsheetControls | null>(null);
@@ -104,6 +152,55 @@ export function RoutesSheet({
       latest.current.onError(message);
     },
   });
+
+  useColumnGroup(
+    destinationsSlot,
+    {
+      id: "destinations",
+      label: "Destinations",
+      subLabel: String(destinationCount),
+      columns: [NAME_COLUMN],
+      expanded: true,
+      // Its one column is always shown, so it has no collapse box.
+      collapsedColumnIds: [NAME_COLUMN.id],
+    },
+    () => undefined,
+    onError,
+  );
+  const sourcesGroup: SpreadsheetColumnGroup = {
+    id: "sources",
+    label: "Sources",
+    ...(folds && !layout.sourcesFolded
+      ? { subLabel: `${String(levelCount)} levels` }
+      : {}),
+    columns: allColumns.map(({ id, label }) => ({ id, label })),
+    expanded: !layout.sourcesFolded || !folds,
+    // A one-level router's lane keeps its one column, so it has nothing to fold.
+    collapsedColumnIds: folds
+      ? keptColumnIds(allColumns, layout)
+      : allColumns.map(({ id }) => id),
+    separate: true,
+    ...(automaticTake
+      ? { status: { tone: "attention", text: "routes at once" } as const }
+      : {}),
+  };
+  useColumnGroup(
+    sourcesSlot,
+    sourcesGroup,
+    (next) => {
+      if (!folds) return;
+      // All stays whatever the kit's own choice says: it is the lane's first column.
+      const changed: DestinationsLayout = {
+        sourcesFolded: !next.expanded,
+        keptLevels: keptLevelsFromColumnIds(
+          allColumns,
+          next.collapsedColumnIds,
+        ),
+      };
+      if (!destinationsLayoutsEqual(changed, layout)) onLayoutChange(changed);
+    },
+    onError,
+  );
 
   const rowIds = useMemo(
     () => rows.map(({ address }) => String(address)),
@@ -169,6 +266,7 @@ export function RoutesSheet({
           (level) => current.overlay(destination, level),
           current.unassignedRoutable,
         );
+        const failed = cell.phase === "failed";
         return {
           value: cell.kind === "source" ? String(cell.source) : "",
           readOnly:
@@ -177,16 +275,26 @@ export function RoutesSheet({
           choices: current.choices,
           // Levels that hold different sources: Hubble writes "Mixed".
           ...(cell.kind === "mixed" ? { mixed: true } : {}),
-          // Typed here and held for Take is Not sent; on its way to the router is sending.
+          // Typed here and held for Take is Not sent; on its way to the router is sending; a
+          // Take that didn't happen is failed, with why.
           ...(cell.phase === "staged"
-            ? { notSent: true }
-            : cell.phase !== null && cell.phase !== undefined
-              ? { sending: true }
-              : {}),
+            ? stagedCell()
+            : failed
+              ? failedCell(
+                  failedCellReason(column, (level) =>
+                    current.overlay(destination, level),
+                  ),
+                )
+              : cell.phase !== null && cell.phase !== undefined
+                ? { sending: true }
+                : {}),
         };
       },
       onEdit: (batch) => {
-        latest.current.onEdit(batch);
+        // One pick while several cells are selected stages it on every selected destination.
+        latest.current.onEdit(
+          pickForSelection(batch, selectedSheetCells(gridRef.current)),
+        );
       },
       onError: (error) => {
         latest.current.onError(error.message);
@@ -247,6 +355,9 @@ export function RoutesSheet({
 
   const visibleRows = useMemo(() => rows.slice(start, end), [end, rows, start]);
 
+  const lane = SPREADSHEET_LANE_ATTRIBUTES.cell;
+  const gap = { [SPREADSHEET_LANE_ATTRIBUTES.gap]: "" };
+  const lastRow = rows.length > 0 && end === rows.length ? rows.length - 1 : -1;
   return (
     <div
       ref={viewportRef}
@@ -259,50 +370,79 @@ export function RoutesSheet({
         );
       }}
     >
+      {/* Two lanes, as the Button Matrix draws them: Destinations, which stays put on a
+          sideways pan, and Sources (All, then a column for each level), which folds. */}
       <table
         ref={gridRef}
-        className="router-sheet"
+        className="router-sheet router-lanes-sheet"
         data-hubble-sheet
+        {...{ [SPREADSHEET_LANE_ATTRIBUTES.grid]: "" }}
+        {...SHEET_ROW_MARKS}
         role="grid"
         aria-label="Routes"
-        aria-rowcount={rows.length + 1}
+        aria-rowcount={rows.length + 2}
         aria-colcount={columns.length + 2}
         data-editable={editable}
       >
         <colgroup>
           <col className="router-sheet-gutter-column" />
           <col className="router-sheet-name-column" />
+          <col className="router-sheet-gap-column" />
           {columns.map(({ id }) => (
             <col key={id} className="router-sheet-route-column" />
           ))}
         </colgroup>
         <thead>
-          <tr role="row" aria-rowindex={1}>
+          <tr role="row" aria-rowindex={1} className="router-sheet-lane-headers">
             <th
               role="columnheader"
               className="router-sheet-gutter"
               data-hubble-corner
               data-hubble-pinned
               data-hubble-frozen
+              rowSpan={2}
               aria-label="Number"
             />
             <th
               role="columnheader"
               className="router-sheet-name"
-              data-hubble-column-heading="start"
+              data-hubble-lane-header
+              {...{ [lane]: "start end top" }}
               data-hubble-pinned
               data-hubble-frozen="edge"
             >
-              DST
+              <span ref={destinationsSlot} />
             </th>
+            <th aria-hidden="true" {...gap} data-hubble-pinned />
+            <th
+              role="columnheader"
+              data-hubble-lane-header
+              {...{ [lane]: "start end top" }}
+              data-hubble-pinned
+              colSpan={Math.max(1, columns.length)}
+            >
+              <span ref={sourcesSlot} />
+            </th>
+          </tr>
+          <tr role="row" aria-rowindex={2} className="router-sheet-column-names">
+            <th
+              role="columnheader"
+              className="router-sheet-name"
+              data-hubble-column-heading
+              {...{ [lane]: "start end" }}
+              data-hubble-pinned
+              data-hubble-frozen="edge"
+            >
+              Name
+            </th>
+            <th aria-hidden="true" {...gap} data-hubble-pinned />
             {columns.map(({ id, label }, index) => (
               <th
                 key={id}
                 role="columnheader"
-                data-hubble-column-heading={
-                  index === columns.length - 1 ? "end" : ""
-                }
+                data-hubble-column-heading
                 data-hubble-column={id}
+                {...{ [lane]: sourceLaneWords(columns, index, false) }}
                 data-hubble-pinned
               >
                 {label}
@@ -316,7 +456,8 @@ export function RoutesSheet({
             <RoutesSheetRow
               key={address}
               address={address}
-              rowIndex={start + offset + 2}
+              rowIndex={start + offset + 3}
+              last={start + offset === lastRow}
               name={state.destinations.get(address)?.label ?? label}
               row={state.destinations.get(address)}
               columns={columns}
@@ -336,6 +477,25 @@ export function RoutesSheet({
   );
 }
 
+/**
+ * Where a Sources lane cell sits, for `data-hubble-lane`: the lane's ends, and the faint divider
+ * between All and the first level.
+ */
+function sourceLaneWords(
+  columns: readonly RoutesSheetColumn[],
+  index: number,
+  bottom: boolean,
+): string {
+  const words = spreadsheetLaneCell({
+    column: index,
+    columns: columns.length,
+    bottom,
+  });
+  return index === 1 && columns[0]?.id === ALL_LEVELS_COLUMN_ID
+    ? `${words} divider`.trim()
+    : words;
+}
+
 function SpacerRow({ height }: { readonly height: number }): React.JSX.Element {
   return (
     <tr aria-hidden="true" className="router-sheet-spacer" style={{ height }}>
@@ -347,6 +507,8 @@ function SpacerRow({ height }: { readonly height: number }): React.JSX.Element {
 interface RoutesSheetRowProps {
   readonly address: number;
   readonly rowIndex: number;
+  /** The sheet's last row: the lanes' bottom edge. */
+  readonly last: boolean;
   readonly name: string | null;
   readonly row: RouterDestinationRow | undefined;
   readonly columns: readonly RoutesSheetColumn[];
@@ -361,6 +523,7 @@ const RoutesSheetRow = memo(
   function RoutesSheetRow({
     address,
     rowIndex,
+    last,
     name,
     row,
     columns,
@@ -380,16 +543,21 @@ const RoutesSheetRow = memo(
         >
           {address}
         </th>
-        <th
+        {/* The Destinations lane's one cell: the page's own, not a cell of the sheet, so Hubble
+            draws the lane's plane on it and tints it with its row. */}
+        <td
           role="rowheader"
           className="router-sheet-name"
-          data-hubble-row-number
+          {...{
+            [SPREADSHEET_LANE_ATTRIBUTES.cell]: last ? "start end bottom" : "start end",
+          }}
           data-hubble-frozen="edge"
           data-hubble-tip={name ?? undefined}
         >
           <span className="router-sheet-name-text">{name ?? ""}</span>
-        </th>
-        {columns.map((column) => {
+        </td>
+        <td aria-hidden="true" {...{ [SPREADSHEET_LANE_ATTRIBUTES.gap]: "" }} />
+        {columns.map((column, index) => {
           const cell = routesSheetCell(
             column,
             (level) => row?.routes.get(level),
@@ -405,6 +573,13 @@ const RoutesSheetRow = memo(
               }
               data-hubble-row={String(address)}
               data-hubble-column={column.id}
+              {...{
+                [SPREADSHEET_LANE_ATTRIBUTES.cell]: sourceLaneWords(
+                  columns,
+                  index,
+                  last,
+                ),
+              }}
               data-route-phase={cell.phase ?? undefined}
               data-route-kind={cell.kind}
               data-hubble-tip={stagedCellReplaces(
@@ -437,7 +612,8 @@ const RoutesSheetRow = memo(
     previous.unassignedRoutable === next.unassignedRoutable &&
     previous.name === next.name &&
     previous.address === next.address &&
-    previous.rowIndex === next.rowIndex,
+    previous.rowIndex === next.rowIndex &&
+    previous.last === next.last,
 );
 
 function RouteCellText({
