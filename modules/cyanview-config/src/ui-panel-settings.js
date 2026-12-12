@@ -526,8 +526,10 @@
       followSheetTextSize(panelControls);
     } catch (error) { toast(error.message); }
     panelControls?.refresh();
-    // The sheet zooms in its one scroller, as the other sheets do (ui-sheet-zoom.js): Hubble's control at the end of the
-    // tab's view tools, a pinch or Control-scroll over it, and the zoom Hubble keeps for it. The settings' names stay put.
+    // The sheet zooms in its one scroller, as the other sheets do (ui-sheet-zoom.js): Hubble's control first in the tab's
+    // view tools, a pinch or Control-scroll over it, and the zoom Hubble keeps for it. The settings' names stay put. The
+    // control comes before Layout, as it comes before Rows and Columns on the camera sheets: the toolbar's arrow keys go
+    // round inside a segmented control and never past it, so nothing after Layout could be reached from the keyboard.
     const table = host.querySelector('table.cv-panel-grid');
     panelViewport = await mountSpreadsheetViewport({
       root: table, viewport: host, sheet: sheetZoomName('panel-settings'), zoomControl: panelSection.querySelector('[data-sheet-zoom="panel-settings"]') ?? undefined,
@@ -546,7 +548,7 @@
     panelSection.innerHTML = '<div class="cv-strip hc-toolbar" data-hubble-strip="toolbar" role="toolbar" aria-label="Panel settings tools">' +
       '<div data-hubble-group data-strip="start"><button type="button" data-hubble-button="quiet" data-hubble-key="panel-copy" data-action="panel-copy" disabled>' + icon('copy') + 'Copy to other RCPs</button><button type="button" data-hubble-button="quiet" data-hubble-key="panel-presets" data-hubble-count="0" data-action="panel-presets">' + icon('bookmark') + 'Presets</button></div>' +
       '<div data-hubble-group data-strip="commands">' + pendingSendsToggle('panel') + '</div><span data-hubble-spacer></span>' +
-      '<div data-hubble-group data-strip="view"><span class="cv-control-slot" data-slot="panel-diffs"></span><span data-hubble-divider></span><span class="cv-control-slot" data-slot="panel-layout"></span><span data-hubble-divider></span>' + sheetZoomSlot('panel-settings') + '</div></div>' +
+      '<div data-hubble-group data-strip="view">' + sheetZoomSlot('panel-settings') + '<span data-hubble-divider></span><span class="cv-control-slot" data-slot="panel-diffs"></span><span data-hubble-divider></span><span class="cv-control-slot" data-slot="panel-layout"></span></div></div>' +
       '<div class="cv-work cv-sheet-work" data-pending-host="panel"><div class="hc-controller cv-panel-sheet cv-sheet-fill"><div class="hc-sheet cv-sheet-fill"><div class="hc-scroll cv-panel-host" data-hubble-sheet data-hubble-sheet-scroll tabindex="0"><table class="hc-grid cv-grid cv-panel-grid" role="grid" data-camera-device="__panel-settings__" data-cv-sheet aria-label="Panel settings"></table></div></div></div>' +
       '<div data-hubble-state="empty" data-role="panel-empty" hidden><h2 data-hubble-state-title>No RCPs yet</h2><p data-hubble-state-body>Each RCP on Devices shows here, with its panel settings as its panel reports them.</p></div></div>';
     main.insertBefore(panelSection, main.querySelector('.hc-global-foot'));
