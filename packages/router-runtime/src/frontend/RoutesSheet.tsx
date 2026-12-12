@@ -11,6 +11,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type RefObject,
 } from "react";
 import { useSheetRowHeight } from "./drawn-row-height.js";
 import { useSheetViewport } from "./sheet-viewport.js";
@@ -58,7 +59,7 @@ export interface RoutesSheetProps {
   readonly onEdit: (batch: RouteEditBatch) => void;
   readonly onError: (message: string) => void;
   /** The empty element in the sheet's toolbar where Hubble draws its zoom control. */
-  readonly zoomSlot: HTMLElement | null;
+  readonly zoomSlot: RefObject<HTMLElement | null>;
 }
 
 /**

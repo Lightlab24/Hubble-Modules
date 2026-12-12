@@ -18,6 +18,7 @@ import {
   type ButtonMatrixSettingsBridge,
 } from "./ButtonMatrixSettings.js";
 import { PreferenceSaveQueue } from "./preference-save-queue.js";
+import { prepareSheetViewports } from "./sheet-viewport.js";
 import { uuid } from "./uuid.js";
 import type { ConnectionView } from "./connection-view.js";
 import { routerPagePart } from "../page-contract.js";
@@ -278,6 +279,7 @@ async function start(moduleVersion: string) {
     window.addEventListener("pagehide", () => bridge.dispose(), { once: true });
     return;
   }
+  prepareSheetViewports();
   const root = createRoot(element);
   root.render(
     <RouterPage

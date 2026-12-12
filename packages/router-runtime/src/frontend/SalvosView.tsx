@@ -1233,7 +1233,7 @@ function SalvoSheetPane({
     () => routesSheetColumns(state.levels, showsLevels),
     [showsLevels, state.levels],
   );
-  const [zoomSlot, setZoomSlot] = useState<HTMLElement | null>(null);
+  const zoomSlot = useRef<HTMLSpanElement | null>(null);
   return (
     <>
       <div
@@ -1267,7 +1267,7 @@ function SalvoSheetPane({
           onChange={onShowChange}
         />
         {/* Hubble draws the sheet's zoom control here. */}
-        {salvo !== null ? <span ref={setZoomSlot} /> : null}
+        {salvo !== null ? <span ref={zoomSlot} /> : null}
       </div>
       <div className="router-list-frame" data-hubble-region>
         {salvo === null ? (

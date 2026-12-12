@@ -11,6 +11,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type RefObject,
 } from "react";
 import { useSheetRowHeight } from "./drawn-row-height.js";
 import { useSheetViewport } from "./sheet-viewport.js";
@@ -225,7 +226,7 @@ function NamesPane({
   );
   const short = kind === "source" ? "SRC" : "DST";
   // Hubble draws this sheet's zoom control here, at the end of its toolbar.
-  const [zoomSlot, setZoomSlot] = useState<HTMLElement | null>(null);
+  const zoomSlot = useRef<HTMLSpanElement | null>(null);
   return (
     <section
       className={`router-pane router-sheet-pane router-names-pane router-${kind}-pane`}
@@ -251,7 +252,7 @@ function NamesPane({
           value={search}
           onChange={setSearch}
         />
-        <span ref={setZoomSlot} />
+        <span ref={zoomSlot} />
       </div>
       <div className="router-list-frame" data-hubble-region>
         <NamesSheet
@@ -297,7 +298,7 @@ function NamesSheet({
   readonly onStage: (edits: readonly NameEdit[]) => void;
   readonly onError: (message: string) => void;
   /** The empty element in the pane's toolbar where Hubble draws the sheet's zoom control. */
-  readonly zoomSlot: HTMLElement | null;
+  readonly zoomSlot: RefObject<HTMLElement | null>;
 }): React.JSX.Element {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef<HTMLTableElement | null>(null);

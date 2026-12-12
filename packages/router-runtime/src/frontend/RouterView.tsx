@@ -747,8 +747,9 @@ function RouterWorkspace({
   const [clearStagedOpen, setClearStagedOpen] = useState(false);
   const destinationSelectionAnchorRef = useRef<number | null>(null);
   const sheetActive = view === "routes";
-  // Hubble draws the Routes sheet's zoom control here, at the end of its toolbar.
-  const [sheetZoomSlot, setSheetZoomSlot] = useState<HTMLElement | null>(null);
+  // Hubble draws the Routes sheet's zoom control here, at the end of its toolbar. A ref, not state:
+  // the sheet mounts its zoom in the commit that draws it, with the slot already in place.
+  const sheetZoomSlot = useRef<HTMLSpanElement | null>(null);
   const debouncedSourceSearch = normalizedSearch(
     useDebouncedValue(sourceSearchInput, ROUTER_SEARCH_DELAY_MS),
   );
@@ -1379,7 +1380,7 @@ function RouterWorkspace({
               onChange={setSheetSearchInput}
             />
             <span data-hubble-spacer />
-            <span ref={setSheetZoomSlot} />
+            <span ref={sheetZoomSlot} />
           </div>
           <div className="router-list-frame" data-hubble-region>
             <RoutesSheet

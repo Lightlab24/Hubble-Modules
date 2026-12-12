@@ -1,9 +1,9 @@
 import {
   mountSpreadsheetViewport,
+  spreadsheetLanesSupported,
   type SpreadsheetViewportControls,
 } from "@hubble/module-sdk/spreadsheet-controls";
 import {
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -16,6 +16,17 @@ export type RouterSheetName =
   | "salvo"
   | "names-sources"
   | "names-destinations";
+
+/**
+ * Loads Hubble's sheet runtime when the page starts, before any sheet is shown. Loaded, a sheet's
+ * zoom mounts in the commit that draws the sheet, so a sheet kept at another zoom is drawn at it
+ * from its first frame, after a switch from Patch or another tab too; and Hubble asks HubDash for
+ * the kept zooms as the runtime loads. Asking whether the runtime draws lanes is the SDK's call
+ * that only loads it.
+ */
+export function prepareSheetViewports(): void {
+  void spreadsheetLanesSupported().catch(() => undefined);
+}
 
 /**
  * Hubble's pan and zoom on one of the page's sheets (owner decision 17), in place of the Router
@@ -37,8 +48,11 @@ export function useSheetViewport({
 }: {
   readonly root: RefObject<HTMLElement | null>;
   readonly viewport: RefObject<HTMLElement | null>;
-  /** The empty element in the sheet's toolbar that Hubble draws its zoom control in. */
-  readonly slot: HTMLElement | null;
+  /**
+   * The empty element in the sheet's toolbar that Hubble draws its zoom control in: a ref, set in
+   * the same commit as the sheet, so the zoom mounts in it before the sheet is first drawn.
+   */
+  readonly slot: RefObject<HTMLElement | null>;
   /** The sheet's name on the page: Hubble keeps its zoom under it. */
   readonly name: RouterSheetName;
   /** The grid was laid out at a new zoom: draw what depends on where its cells are. */
@@ -50,18 +64,21 @@ export function useSheetViewport({
   useLayoutEffect(() => {
     latest.current = { onZoom, onError };
   });
-  useEffect(() => {
+  // Mounted in the commit that draws the sheet, not after it is painted: Hubble lays a kept zoom out
+  // in the next frame, so the sheet's first frame is at its zoom, not at 100%.
+  useLayoutEffect(() => {
     const grid = root.current;
     const scroller = viewport.current;
+    const control = slot.current;
     // The control has its place before the zoom is mounted, so a kept zoom opens with it.
-    if (grid === null || scroller === null || slot === null) return;
+    if (grid === null || scroller === null || control === null) return;
     let cancelled = false;
     let mounted: SpreadsheetViewportControls | null = null;
     void mountSpreadsheetViewport({
       root: grid,
       viewport: scroller,
       sheet: name,
-      zoomControl: slot,
+      zoomControl: control,
       onZoom: (_ratio, next) => {
         if (cancelled) return;
         setLaid(next);

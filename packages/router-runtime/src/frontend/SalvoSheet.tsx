@@ -11,6 +11,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type RefObject,
 } from "react";
 import { useSheetRowHeight } from "./drawn-row-height.js";
 import { useSheetViewport } from "./sheet-viewport.js";
@@ -93,7 +94,7 @@ export function SalvoSheet({
   readonly sources: readonly RouterSourceEntry[];
   readonly state: RouterState;
   /** The empty element in the sheet's toolbar where Hubble draws its zoom control. */
-  readonly zoomSlot: HTMLElement | null;
+  readonly zoomSlot: RefObject<HTMLElement | null>;
 }): React.JSX.Element {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef<HTMLTableElement | null>(null);
