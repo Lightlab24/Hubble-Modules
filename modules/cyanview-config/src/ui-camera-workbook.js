@@ -354,12 +354,16 @@
     sheet.refresh();
     const presentation = await Promise.all([
       mountSpreadsheetColumnEditor({ root: sheet.strip.querySelector('[data-camera-columns]'), getItems: () => cameraColumnItems(deviceId), onVisibilityChange: (id, visible) => changeCameraVisibility(deviceId, [{ id, visible }]), onVisibilityChanges: changes => changeCameraVisibility(deviceId, changes), ...cameraColumnSectionHandlers(deviceId) }),
-      mountSpreadsheetViewport({ root: table, viewport: sheet.viewport, getFrozen: () => [...table.querySelectorAll('[data-hubble-frozen]')].map(element => ({ element, left: Number.parseFloat(element.style.left) || 0, edge: element.getAttribute('data-hubble-frozen') === 'edge' })), onZoom(ratio) { sheet.scale = ratio; cameraZoomChanged(deviceId, ratio); controls.refresh(); sheet.layout?.refresh(); } }),
+      // Hubble's zoom (ui-sheet-zoom.js): its control in the place the sheet's toolbar keeps for it, and the zoom kept
+      // under the sheet's name. The column handles measure in the sheet's own pixels at its zoom (sheet.scale).
+      mountSpreadsheetViewport({
+        root: table, viewport: sheet.viewport, sheet: sheetZoomName(deviceId), zoomControl: sheet.strip.querySelector('[data-sheet-zoom]') ?? undefined,
+        getFrozen: () => frozenCellsOf(table),
+        onZoom(ratio) { sheet.scale = ratio; controls.refresh(); sheet.layout?.refresh(); },
+      }),
     ]);
     if (listeners.signal.aborted) { presentation.forEach(control => control.dispose()); return; }
     sheet.presentation = presentation;
-    // Each sheet opens at the zoom it was left at in this window (ui-sheet-zoom.js).
-    restoreCameraZoom(sheet, deviceId);
 
     let menuReady;
     function openCameraMenu(camera, cell, x, y) {

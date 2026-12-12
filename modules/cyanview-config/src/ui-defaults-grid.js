@@ -14,12 +14,12 @@
   const cameraTypeById = id => cameraTypes.find(row => cameraTypeId(row) === id);
   const defaultsGridSpecs = [
     {
-      table: 'devices', label: 'Device defaults',
+      table: 'devices', label: 'Device defaults', zoom: 'defaults-devices',
       columns: [{ id: 'type', label: 'Type' }, { id: 'name', label: 'Name' }, { id: 'lan', label: 'LAN IP' }, { id: 'mask', label: 'Mask' }],
       rows: () => deviceKinds.slice(), key: (rowId, columnId) => columnId === 'type' ? '' : 'device:' + rowId + ':' + columnId,
     },
     {
-      table: 'types', label: 'Camera models',
+      table: 'types', label: 'Camera models', zoom: 'defaults-camera-models',
       columns: [{ id: 'model', label: 'Camera model' }, { id: 'type', label: '%type%' }, { id: 'ip', label: 'Camera IP' }, { id: 'login', label: 'Username' }, { id: 'password', label: 'Password' }],
       rows: () => cameraTypes.map(cameraTypeId), key: (rowId, columnId) => { const index = cameraTypes.indexOf(cameraTypeById(rowId)); return index < 0 ? '' : 'type:' + index + ':' + columnId; },
     },
@@ -68,18 +68,40 @@
     }
   }
   // Each table sits in a host that outlives the panel's redraws, so the grid and its undo do too. The host is the sheet
-  // Hubble draws; the tab's work area is what it scrolls in, and its own box clips it sideways on a narrow window.
+  // Hubble draws; the tab's work area is what it scrolls in, and its own box clips it sideways on a narrow window. The
+  // table and that box outlive the redraws as well, with only their rows and headings drawn again, so the table's zoom
+  // stays mounted on them; so does the place Hubble draws its zoom control in, under the table.
   function placeDefaultsGrids() {
     for (const grid of defaultsGrids) {
       const table = defaultsPanel?.querySelector('[data-defaults-table="' + grid.spec.table + '"]');
       const sheet = table?.closest('.hc-sheet');
-      if (!sheet || sheet.parentElement === grid.host) continue;
-      sheet.replaceWith(grid.host);
-      grid.host.replaceChildren(sheet);
-      // As on the other sheets, each table is one lane of Hubble's (ui-camera-workbook.js).
-      grid.host.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, '');
-      if (table.isConnected) markLaneCells(table);
+      if (sheet && sheet.parentElement !== grid.host) {
+        sheet.replaceWith(grid.host);
+        if (grid.table) grid.table.replaceChildren(...table.childNodes);
+        else { grid.host.replaceChildren(sheet); grid.table = table; }
+        // As on the other sheets, each table is one lane of Hubble's (ui-camera-workbook.js).
+        grid.host.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, '');
+        if (grid.table.isConnected) markLaneCells(grid.table);
+        grid.view?.refresh?.();
+      }
+      const slot = defaultsPanel?.querySelector('[data-sheet-zoom="' + grid.spec.zoom + '"]');
+      if (slot && grid.zoomSlot && slot !== grid.zoomSlot) slot.replaceWith(grid.zoomSlot);
+      else if (slot && !grid.zoomSlot) grid.zoomSlot = slot;
+      if (grid.table && !grid.view) mountDefaultsZoom(grid);
     }
+  }
+  // Each table zooms on its own, as every sheet does (ui-sheet-zoom.js): Hubble's control under it, and a pinch or
+  // Control-scroll over it, in the box that clips it sideways. The tab is a form that scrolls as one, so that box is not
+  // marked as the sheet's scroller: Hubble keeps a pan inside what it marks, and a scroll down over a table would then
+  // stop at the table instead of moving the tab.
+  function mountDefaultsZoom(grid) {
+    const table = grid.table, viewport = table.closest('.hc-scroll');
+    if (!viewport) return;
+    grid.view = { pending: true };
+    void mountSpreadsheetViewport({
+      root: table, viewport, sheet: sheetZoomName(grid.spec.zoom), zoomControl: grid.zoomSlot ?? undefined,
+      onZoom() { grid.controls?.refresh(); },
+    }).then(view => { grid.view = view; }, error => { grid.view = null; toast(error.message); });
   }
   // The cell an operator was last in, in Name or LAN IP of the device table: where + %number% writes.
   let lastDevicePatternCell = null, devicePatternTyped = null;
@@ -91,7 +113,7 @@
     host.setAttribute('aria-label', spec.label);
     // The tab is a form with two sheets in it: the tab scrolls as one, and each table's own box only clips it sideways.
     defaultsPanel.setAttribute('data-hubble-sheet-scroll', '');
-    const grid = { spec, host, controls: null };
+    const grid = { spec, host, controls: null, table: null, view: null, zoomSlot: null };
     defaultsGrids.push(grid);
     placeDefaultsGrids();
     const options = {

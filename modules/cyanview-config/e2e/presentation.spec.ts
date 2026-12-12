@@ -87,63 +87,66 @@ test('shared Columns paints one save and history step, cancels, searches and kee
   expect((await inspect(request)).actions).toEqual([]); expect(errors).toEqual([]);
 });
 
-test('⌘+ and ⌘− size the text with an editor open and a save held, independently of sheet zoom', async ({ page, request }) => {
+// A sheet's text size is the one the saved layout keeps (13 when none was set). ⌘+, ⌘− and ⌘0 are HubDash's window zoom,
+// taken before the page sees them, so the page has no key of its own for the size. A sheet's zoom is Hubble's, apart
+// from the size: its control in the sheet's toolbar, a pinch or Control-scroll, kept on this Mac (owner decision 17).
+test('a saved text size draws the sheet and its editor, and the sheet’s zoom is Hubble’s, apart from it', async ({ page, request }) => {
   const { f, group, sheet } = await open(page, request);
-  const cell = group.locator('[data-hubble-row="cam2"][data-hubble-column="name"]'), input = cellEditor(f), value = cell.locator('[data-field]');
-  const nameWidth = await group.locator('th[data-field-header="name"]').evaluate(element => (element as HTMLElement).offsetWidth);
+  const previous = await read(request), plan = previous.plan;
+  plan.uiState.privateContent.cameraLayouts.rcp1 = { ...plan.uiState.privateContent.cameraLayouts.rcp1, textSize: 18 };
+  await request.post('/__rpc', { data: { commandId: 'save-plan', value: { revision: previous.revision, plan } } });
+  await page.reload();
   const size = () => textSize(group);
-  await request.post('/__simulate', { data: { holdPlanWrites: true } });
-  await edit(group, 'cam1', 'First held edit');
-  await expect.poll(async () => (await inspect(request)).planSavePending).toBe(1);
-  await cell.dblclick(); await page.keyboard.press('ControlOrMeta+A'); await page.keyboard.type('Typing during a save');
-  await page.keyboard.press('Meta+Equal');
-  await expect.poll(size).toBe('14px'); await expect(input).toBeFocused();
-  expect(await input.evaluate(element => getComputedStyle(element).fontSize)).toBe('14px');
-  expect(await group.locator('th[data-field-header="name"]').evaluate(element => (element as HTMLElement).offsetWidth)).toBe(nameWidth);
+  await expect.poll(size).toBe('18px');
+  const cell = group.locator('[data-hubble-row="cam2"][data-hubble-column="name"]'), input = cellEditor(f);
+  await cell.dblclick();
+  await expect(input).toBeFocused();
+  expect(await input.evaluate(element => getComputedStyle(element).fontSize)).toBe('18px');
   const cellBox = (await cell.boundingBox())!, inputBox = (await input.boundingBox())!;
   for (const edge of ['x', 'y', 'width', 'height'] as const) expect(Math.abs(cellBox[edge] - inputBox[edge])).toBeLessThanOrEqual(1);
-  await request.post('/__simulate', { data: { releasePlanWrites: true } });
-  await expect(input).toBeFocused(); await expect(input).toHaveValue('Typing during a save'); await input.press('Enter');
-  await expect.poll(async () => (await saved(request))?.cameras?.find((row: any) => row.id === 'cam2')?.name).toBe('Typing during a save');
-  // Text size isn't an edit, so Undo takes back the camera edit and leaves the size.
-  await sheet.focus(); await sheet.press('Meta+z'); await expect(value).toHaveText('Venice 2 — wide');
-  await expect.poll(size).toBe('14px');
-  await sheet.press('Meta+Shift+z'); await expect(value).toHaveText('Typing during a save');
-  await group.getByRole('button', { name: 'Expand Iris', exact: true }).click();
-  await sheet.focus();
-  for (let i = 0; i < 10; i++) await page.keyboard.press('Meta+Equal');
-  await expect.poll(size).toBe('24px');
-  const heading = (await group.locator('th.hc-camera-group-header').first().boundingBox())!, child = (await group.locator('th[data-field-header="irisSummary"]').boundingBox())!;
-  expect(Math.abs(heading.y + heading.height - child.y)).toBeLessThanOrEqual(1);
-  const checkbox = (await group.locator('[data-hubble-row="cam1"] [role="checkbox"]').first().boundingBox())!;
-  expect(checkbox.width).toBe(20); expect(checkbox.height).toBe(20);
-  for (let i = 0; i < 15; i++) await page.keyboard.press('Meta+Minus');
-  await expect.poll(size).toBe('10px');
-  for (let i = 0; i < 7; i++) await page.keyboard.press('Meta+Equal');
+  await page.keyboard.press('Escape');
+  // The page hears no ⌘+ of its own: nothing changes and nothing is saved.
+  const saves = (await inspect(request)).planSaves;
+  await sheet.focus(); await page.keyboard.press('Meta+Equal');
   await expect.poll(size).toBe('18px');
-  await expect.poll(async () => (await layout(request))?.textSize).toBe(18);
-  await group.locator('.hc-scroll').evaluate(element => element.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: -10, clientX: 600, clientY: 400, cancelable: true, bubbles: true })));
-  await expect(group.locator('[data-camera-zoom]')).toHaveText('120%'); await expect.poll(size).toBe('18px');
-  await page.reload(); await expect.poll(size).toBe('18px'); await expect(group.locator('[data-camera-zoom]')).toHaveText('100%');
+  expect((await inspect(request)).planSaves).toBe(saves);
+  // A Control-scroll over the sheet zooms it, in Hubble's control, and leaves the size.
+  const zoom = group.locator('[data-sheet-zoom] [data-hubble-sheet-zoom-reset]');
+  const box = (await group.locator('.hc-scroll').boundingBox())!;
+  await page.mouse.move(box.x + 500, box.y + Math.min(box.height / 2, 120));
+  await page.keyboard.down('Control');
+  for (let step = 0; step < 3; step++) await page.mouse.wheel(0, -12);
+  await page.keyboard.up('Control');
+  await expect(zoom).not.toHaveText('100%');
+  const zoomed = await zoom.textContent();
+  await expect.poll(size).toBe('18px');
+  expect((await layout(request))?.textSize).toBe(18);
+  // Kept by Hubble, so the sheet opens at it again.
+  await page.waitForTimeout(600);
+  await page.reload(); await expect.poll(size).toBe('18px'); await expect(zoom).toHaveText(zoomed!);
   expect((await inspect(request)).actions).toEqual([]);
 });
 
-test('a rejected paint rolls back dependent text sizing while an unrelated later camera edit saves', async ({ page, request }) => {
+test('a rejected paint rolls back a dependent row size while an unrelated later camera edit saves', async ({ page, request }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
-  const { group } = await open(page, request);
+  const { f, group } = await open(page, request);
   await request.post('/__simulate', { data: { holdPlanWrites: true } });
   const popup = await menu(page, group, 'Iris'); await paint(page, popup);
   await expect.poll(async () => (await inspect(request)).planSavePending).toBe(1);
   await popup.getByRole('searchbox').press('Escape');
-  await group.getByRole('grid').focus(); await page.keyboard.press('Meta+Equal');
-  await expect.poll(() => textSize(group)).toBe('14px');
+  // A row made taller after it is a change that depends on it.
+  const row = group.locator('tr[data-id="cam1"]'), height = await row.evaluate(element => (element as HTMLElement).offsetHeight);
+  await f.getByRole('separator', { name: 'Resize camera 1 row', exact: true }).press('ArrowDown');
+  await expect.poll(() => row.evaluate(element => (element as HTMLElement).offsetHeight)).toBe(height + 10);
   await edit(group, 'cam1', 'Independent retained draft');
   await request.post('/__simulate', { data: { failPlanWrite: true, releasePlanWrites: true } });
   await expect(group.locator('[data-column="irisMotor"]')).toHaveCount(0);
-  await expect.poll(() => textSize(group)).toBe('13px');
+  // The row has no height of its own again: Hubble's row.
+  await expect.poll(() => row.evaluate(element => (element as HTMLElement).style.height)).toBe('');
+  expect(await row.evaluate(element => (element as HTMLElement).offsetHeight)).toBeLessThan(height + 10);
   await expect.poll(async () => (await saved(request))?.cameras?.find((row: any) => row.id === 'cam1')?.name).toBe('Independent retained draft');
   expect((await layout(request)).groups.iris?.collapsed ?? []).toEqual([]);
-  expect((await layout(request)).textSize).toBe(13);
+  expect((await layout(request)).rows?.cam1).toBeUndefined();
   await expect(frame(page).locator('[data-hubble-toasts]')).toContainText('Simulated storage failure');
   expect((await inspect(request)).actions).toEqual([]); expect(errors).toEqual([]);
 });

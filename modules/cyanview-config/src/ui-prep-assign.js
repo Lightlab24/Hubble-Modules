@@ -72,7 +72,9 @@
   // new set (ui-device-grid.js), and pickDeviceCameras puts on or takes off what changed, as Source on Camera
   // Configuration does. A pick the page doesn't take (a camera that can only move elsewhere) leaves its circle as it was.
   // Cameras on a controller that aren't this project's own (not set up by Hubble, copies, ones being removed) are listed
-  // chosen, and can't be changed here, so the cell still counts them.
+  // chosen, and can't be changed here, so the cell still counts them. A RIO carries one camera: its list closes after a
+  // pick and puts the keyboard back on the cell (closeAfterPick, owner decision 18). It can still hold several, and taking
+  // one off leaves the list open for another. An RCP's list stays open for the next pick.
   function deviceCamerasCell(target) {
     const list = ownCameraRows().sort(byCameraNumber), held = new Set(deviceHolds(target)), rio = deviceKindOf(target) === 'RIO', number = deviceNumberOf(target);
     const choice = (camera, group) => {
@@ -87,7 +89,7 @@
     const otherWhy = camera => camera.foreign ? 'Not set up by Hubble' : importedCamera(camera) ? 'A copy of a camera on another controller' : 'Being removed';
     choices.push(...others.map(camera => ({ value: camera.id, label: camera.number + ' · ' + (camera.name || 'Camera'), group: 'Also on ' + target.name, note: otherWhy(camera), disabledReason: otherWhy(camera) + ': change it on Camera Configuration' })));
     const busy = !blankDevice(target.id) && deviceBusy(target.id);
-    return { kind: 'multi-choice', value: sheetChoicesValue([...held, ...others].map(camera => camera.id)), choices, ...(busy ? { disabledReason: 'A send to ' + target.name + ' is running' } : {}) };
+    return { kind: 'multi-choice', value: sheetChoicesValue([...held, ...others].map(camera => camera.id)), choices, closeAfterPick: rio, ...(busy ? { disabledReason: 'A send to ' + target.name + ' is running' } : {}) };
   }
   // The column is wide enough for a camera's number and name.
   const deviceSheetColumnsBeforePick = deviceSheetColumns;
