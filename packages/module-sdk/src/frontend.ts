@@ -530,9 +530,7 @@ export function createModuleFrontendClient(
      * Requires module-frontend-connection-settings-v1.
      */
     readSettings: () =>
-      request({ operation: 'settings-read' }).then(
-        (value) => z.record(Id, z.json()).parse(value) as Record<string, ModuleFrontendValue>,
-      ),
+      request({ operation: 'settings-read' }).then((value) => z.record(Id, z.json()).parse(value)),
     /**
      * Shows Module Connections, for a setting the page cannot set itself, such as a password,
      * which never reaches a page. Call it in answer to a click or key press; Hubble refuses it
