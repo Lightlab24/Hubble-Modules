@@ -403,7 +403,7 @@ test("each group's checks are read from its manifest and find the mistake they n
     "kit-title-hint": ["ui/index.html", `<button data-hubble-button title="Reads again">Refresh</button>`],
     "kit-drawn-overlay-mark": ["src/frontend.css", `[data-hubble-menu-item] { margin: 0; }`],
     "kit-sheet-own-editor": ["src/frontend.css", `.cell-editor { margin: 0; }`],
-    "kit-sheet-not-marked": ["src/sheet.ts", `await mountSpreadsheetControls({ root });`],
+    "kit-sheet-not-marked": ["ui/index.html", `<table class="grid" aria-label="Cameras"></table>`],
     "kit-sheet-cell-look": ["src/frontend.css", `td[data-hubble-row] {\n  color: red;\n}`],
     "kit-sheet-empty-dash": ["ui/index.html", `<table><tr><td>—</td></tr></table>`],
     "kit-sheet-own-choice-list": ["src/sheet.ts", `list.setAttribute("role", "listbox");`],
@@ -547,28 +547,57 @@ test("the kit's own failed state and a sheet marked through SHEET_ATTRIBUTES are
     both.filter((item) => item.code === "kit-own-alert").map((item) => item.line),
     [2],
   );
-  // A grid marked with the SDK's name for the mark, directly or through an alias.
+  // A grid marked on its own tag with the SDK's name for the mark, directly or through an alias.
   for (const mark of ["SHEET_ATTRIBUTES.sheet", "SHEET.sheet", 'SHEET["sheet"]'])
     assert.ok(
       !codes(
         await check({
           ...KIT_PAGE(""),
-          "src/sheet.ts": `import { SHEET_ATTRIBUTES } from "@hubble/module-sdk/page-kit";
+          "src/sheet.tsx": `import { SHEET_ATTRIBUTES } from "@hubble/module-sdk/page-kit";
 const SHEET = SHEET_ATTRIBUTES;
-table.setAttribute(${mark}, "");
+export const Grid = () => <table {...{ [${mark}]: "" }} onKeyDown={(event) => keys(event)} role="grid" />;
 await mountSpreadsheetControls({ root });`,
         }),
       ).includes("kit-sheet-not-marked"),
       mark,
     );
-  // Importing the names without marking the grid is still the warning.
+  // Importing the names without marking the grid is still the error.
   const unmarked = await check({
     ...KIT_PAGE(""),
-    "src/sheet.ts": `import { SHEET_ATTRIBUTES } from "@hubble/module-sdk/page-kit";
-table.setAttribute(SHEET_ATTRIBUTES.lane, "");
+    "src/sheet.tsx": `import { SHEET_ATTRIBUTES } from "@hubble/module-sdk/page-kit";
+export const Grid = () => <table {...{ [SHEET_ATTRIBUTES.lane]: "" }} role="grid" />;
 await mountSpreadsheetControls({ root });`,
   });
-  assert.ok(codes(unmarked).includes("kit-sheet-not-marked"));
+  assert.ok(codes(unmarked, "error").includes("kit-sheet-not-marked"));
+});
+
+test("each table or grid is asked for its own mark: one marked sheet does not pass another table", async () => {
+  // A page that marks its sheet and writes a second table of its own (Cyanview's list of cameras
+  // not set up by Hubble, Dec 12, 2026): the old check asked only whether the project marked any.
+  const both = await check({
+    ...KIT_PAGE(`<div data-hubble-sheet-scroll><table data-hubble-sheet role="grid" aria-label="Cameras"></table></div>`),
+    "src/outside.js": `host.innerHTML = '<div class="hc-sheet"><table class="hc-grid" aria-label="Not set up by Hubble"></table></div>';
+await mountSpreadsheetControls({ root });`,
+  });
+  assert.deepEqual(
+    both.filter((item) => item.code === "kit-sheet-not-marked").map((item) => [item.level, item.file, item.line]),
+    [["error", "src/outside.js", 1]],
+  );
+  // A mark on the box around the table is not the table's, and a scroller's mark is not a sheet's.
+  for (const markup of [
+    `<div data-hubble-sheet tabindex="0"><table class="grid" role="grid"></table></div>`,
+    `<table data-hubble-sheet-scroll role="grid"></table>`,
+    `<div role="grid" aria-label="Cameras"></div>`,
+  ])
+    assert.ok(codes(await check(KIT_PAGE(markup)), "error").includes("kit-sheet-not-marked"), markup);
+  // Each mark a table may carry, on its own tag.
+  for (const markup of [
+    `<table data-hubble-table aria-label="Presets"></table>`,
+    `<table data-hubble-table="stale" aria-label="Presets"></table>`,
+    `<table class="stills" data-hubble-own="Device stills, one a cell"></table>`,
+    `<table data-hubble-sheet role="grid"><tr><td role="gridcell" data-hubble-row="r" data-hubble-column="c">1</td></tr></table>`,
+  ])
+    assert.ok(!codes(await check(KIT_PAGE(markup))).includes("kit-sheet-not-marked"), markup);
 });
 
 test("a failed state written hidden in a region is an error, and one put in when it fails is not", async () => {

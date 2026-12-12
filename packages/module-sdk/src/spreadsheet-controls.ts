@@ -964,7 +964,8 @@ export interface SpreadsheetViewportOptions {
   /**
    * The sheet's name on its page, such as `cameras`: Hubble keeps its zoom on this Mac under the
    * module, page and this name, 250ms after it last changed, and opens the sheet at it again.
-   * One sheet, one name; a sheet per tab has a name per tab. Without it the zoom is not kept.
+   * One sheet, one name; a sheet per tab has a name per tab (`showSheet` when one grid shows
+   * each tab in turn). Without it the zoom is not kept.
    * Up to 120 characters.
    */
   readonly sheet?: string;
@@ -997,6 +998,14 @@ export interface SpreadsheetViewportControls {
   zoomBy(step: number): number;
   /** Back to 100%. Returns 1. */
   reset(): number;
+  /**
+   * The grid now shows another sheet, such as the tab just opened in it: Hubble keeps the zoom
+   * under `sheet` from here on and lays the grid out at the zoom kept for it (100% when none
+   * is), in the same task when Hubble has it already, so no frame shows the sheet before's zoom
+   * or 100%. The zoom of the sheet before is kept under its own name. Call it in place of
+   * `dispose` and a new mount when one grid shows one tab at a time.
+   */
+  showSheet(sheet: string): void;
   /** Puts the sheet back at 100% and takes the control away. False when already disposed. */
   dispose(): boolean;
 }

@@ -57,10 +57,11 @@ const EARLIER = [
 const GENERATED = ["data-hubble-button", "data-hubble-count"];
 
 /**
- * Checks whose pattern asks about the whole project, not one file: the grid is marked in the
- * page's HTML and mounted from its code.
+ * Checks whose pattern asks about the whole project, not one file. None now: kit-sheet-not-marked
+ * was one (a page that mounted sheet controls and marked any grid anywhere passed), and is now
+ * asked of each grid's own tag.
  */
-const PROJECT_WIDE = ["kit-sheet-not-marked"];
+const PROJECT_WIDE = [];
 
 export async function readKit(hubble) {
   const directory = path.join(hubble, KIT);

@@ -282,12 +282,15 @@ const PRESCRIBED = {
   // `<div data-hubble-state="failed" role="alert">`: that alert is the kit's own.
   "kit-own-alert": (text, offset) =>
     /\bdata-hubble-state\s*=\s*\{?\s*["']failed["']/u.test(tagAt(text, offset)),
-  // A grid marked through the SDK's names (`SHEET_ATTRIBUTES.sheet`, or an alias of them) has
-  // no literal data-hubble-sheet in its sources.
-  "kit-sheet-not-marked": (text) =>
-    sheetNames(text).some((name) =>
-      new RegExp(`(?<![\\w$])${name.replace(/\$/gu, "\\$")}\\s*(?:\\.\\s*sheet\\b|\\[\\s*["']sheet["']\\s*\\])`, "u").test(text),
-    ),
+  // A grid whose own tag is marked through the SDK's names (`SHEET_ATTRIBUTES.sheet`, or an
+  // alias of them, spread into a JSX tag) has no literal data-hubble-sheet on it.
+  "kit-sheet-not-marked": (text, offset) => {
+    // The match is the tag's start; an arrow function in a JSX attribute does not end the tag.
+    const tag = /^<(?:=>|[^>])*>?/u.exec(text.slice(offset))?.[0] ?? "";
+    return sheetNames(text).some((name) =>
+      new RegExp(`(?<![\\w$])${name.replace(/\$/gu, "\\$")}\\s*(?:\\.\\s*sheet\\b|\\[\\s*["']sheet["']\\s*\\])`, "u").test(tag),
+    );
+  },
 };
 
 /**

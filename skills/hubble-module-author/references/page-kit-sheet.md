@@ -466,6 +466,11 @@ const view = await mountSpreadsheetViewport({
 - **Kept.** With `sheet`, Hubble keeps the zoom on this Mac 250ms after it last changed and opens
   the sheet at it, laid out before it is first drawn when it can. Your frame has no storage, so
   Hubble keeps it for you; it is never in a workspace export. Without `sheet` it is not kept.
+- **One grid, one tab at a time.** When the grid shows another tab, call
+  `view.showSheet("presets")` with that tab's name, in place of `dispose` and a new mount. Hubble
+  keeps the tab before's zoom under its name and lays the grid out at the new tab's kept zoom
+  (100% when none is) in the same task, so no frame shows the old zoom or 100%. A dispose and a
+  new mount drew one frame at 100% when the page switched the tab inside a frame.
 - **Read and set it** with `view.ratio()`, `view.zoomTo(ratio, { anchor })`, `view.zoomBy(step)`
   and `view.reset()`. `zoomTo` lays the sheet out once and keeps what was under `anchor` (a point
   of the viewport's box, from its top left; the middle when not given) where it was.
@@ -525,7 +530,7 @@ pinch (`new WheelEvent('wheel', { ctrlKey: true })`). Hubble owns Cmd +, Cmd −
 | `kit-sheet-own-editor`      | error   | An editor of your own for a cell                                                                                         |
 | `kit-sheet-editor-class`    | error   | Your page finds Hubble's editors by class or attribute: use `onEditStart`, `editing()`                                   |
 | `kit-sheet-synthetic-key`   | error   | A made-up F2 `keydown` sent to open a cell: call `controls.editCell(address)`                                            |
-| `kit-sheet-not-marked`      | warning | Sheet controls mounted on a grid with no `data-hubble-sheet`                                                             |
+| `kit-sheet-not-marked`      | error   | A `<table>` or `role="grid"` whose own tag has none of `data-hubble-sheet`, `data-hubble-table` or `data-hubble-own`     |
 | `kit-sheet-cell-look`       | error   | Your CSS draws a cell's look                                                                                             |
 | `kit-sheet-text-size`       | error   | Your CSS sets a font, line height, height, zoom or scale for the sheet, headings or rows                                 |
 | `kit-sheet-scaled`          | error   | Your CSS or markup zooms an element (`zoom:`): Hubble draws the size and owns zoom                                       |

@@ -471,11 +471,10 @@ export const PAGE_KIT_GROUP_CHECKS = [
   {
     "group": "k5-sheet",
     "code": "kit-sheet-not-marked",
-    "level": "warning",
-    "files": "ts|tsx|js",
-    "pattern": "mountSpreadsheetControls\\((?![\\s\\S]*data-hubble-sheet)",
-    "message": "a page that mounts sheet controls marks its grid with data-hubble-sheet so Hubble draws it",
-    "scope": "project"
+    "level": "error",
+    "files": "html|ts|tsx|js|jsx",
+    "pattern": "<(?:table\\b|[a-z][\\w-]*\\b(?=(?:=>|[^>])*?\\brole\\s*=\\s*\\{?\\s*[\"'`]grid[\"'`]))(?!(?:=>|[^>])*?\\bdata-hubble-(?:sheet|table|own)(?![\\w-]))",
+    "message": "a table or grid a page writes carries its mark on its own tag, so Hubble draws it: data-hubble-sheet on a sheet, data-hubble-table on a table that is read, or data-hubble-own with the reason it is the page's own"
   },
   {
     "group": "k5-sheet",
