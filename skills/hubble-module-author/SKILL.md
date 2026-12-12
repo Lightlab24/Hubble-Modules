@@ -144,7 +144,9 @@ For a frontend of the module's own, read [custom pages](references/custom-pages.
   as `settings: [...]`, calls `saveSettings` and requires `module-frontend-settings-v1`
   (Hubble 2.3.1). A saved setting restarts the module, and Hubble reloads the page for
   each restart unless the section declares `restart: 'keep-open'`
-  (`module-frontend-restart-v1`) and listens with `onRestart`.
+  (`module-frontend-restart-v1`) and listens with `onRestart`. A page that is a second
+  way in keeps the settings in Module Connections with `settingsInConnections: true`,
+  reads them with `readSettings` and requires `module-frontend-connection-settings-v1`.
 - HubDash can show a module's page in a window of its own, so the same page can be on
   screen twice, and every copy is live and usable. Declare `windows: true` on the custom
   section, and require `module-page-windows-v1`, once every copy follows what the others

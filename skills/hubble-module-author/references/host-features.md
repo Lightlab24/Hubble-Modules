@@ -93,6 +93,7 @@ The same list is in the SDK as `MODULE_HOST_FEATURE_CATALOG`.
 - `module-custom-pages-full-page-v1` (Hubble 2.0.18): layout: 'full-page' gives one custom section the whole app area. See [custom pages](custom-pages.md).
 - `module-frontend-settings-v1` (Hubble 2.3.1-beta.1): A custom page shows and saves its module's own settings with saveSettings. See [custom pages](custom-pages.md).
 - `module-frontend-restart-v1` (Hubble 2.3.1-beta.1): restart: 'keep-open' keeps a page open while its module restarts, with onRestart. See [custom pages](custom-pages.md).
+- `module-frontend-connection-settings-v1` (Hubble 2.4.0-beta.14): A custom page reads the settings it saves with readSettings, keeps them in Module Connections too with settingsInConnections, and opens Module Connections with openConnections. See [custom pages](custom-pages.md).
 - `module-frontend-locked-v1` (Hubble 2.4.0-beta.14): A page stays open while Hubble is not taking changes and hears of it with onLock. See [custom pages](custom-pages.md).
 - `module-page-windows-v1` (Hubble 2.4.0-beta.1): windows: true says a page is built to be open in several windows, and lets it open named parts of itself. See [custom pages](custom-pages.md).
 - `module-page-icons-v1` (Hubble 2.1.1): pages[].icon: the module's own icon for its sidebar tab. See [pages Hubble draws](declared-pages.md).
