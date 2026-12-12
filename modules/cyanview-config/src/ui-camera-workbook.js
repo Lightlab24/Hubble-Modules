@@ -140,7 +140,8 @@
   function refreshCameraSheets(focus) {
     const tables = new Map([...root.querySelectorAll('table[data-camera-device]:not([data-cv-sheet])')].map(table => [table.dataset.cameraDevice, table]));
     for (const [table, sheet] of cameraSheets) {
-      if (table.isConnected) { sheet.refresh?.(); continue; }
+      // A table drawn again in place (drawVirtualSheet) has new rows: index them again.
+      if (table.isConnected) { sheet.refresh?.(true); continue; }
       const replacement = tables.get(table.dataset.cameraDevice);
       if (replacement && sheet.refresh) {
         // Keep the mounted grid and viewport so the host retains the range.

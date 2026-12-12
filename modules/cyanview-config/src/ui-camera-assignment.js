@@ -1095,9 +1095,13 @@
     const setup = sheetId === cameraSetupSheet, host = $(virtualHosts[sheetId] + '-sheet'), left = host.querySelector('.hc-scroll')?.scrollLeft || 0, rows = sheetCameras(sheetId);
     const tools = host.closest('.hc-panel').querySelector('[data-strip="view"]');
     if (!tools.querySelector('[data-camera-selection]')) tools.insertAdjacentHTML('afterbegin', cameraSelectionStrip(sheetId));
-    host.innerHTML = '<div class="hc-sheet cv-sheet-fill"><div class="hc-scroll" data-hubble-sheet-scroll><table class="hc-grid" role="grid" data-hubble-sheet data-camera-device="' + sheetId + '" aria-label="' + (setup ? 'Cameras' : 'REMI matrix') + '">' + cameraGrid(rows, sheetId) + '</table></div></div>';
+    // The sheet's table stays and only its rows and headings are drawn again, so the keyboard Hubble's sheet has (the
+    // active cell, a switch whose arrows it holds) is never taken away by the redraw.
+    const kept = host.querySelector(':scope > .hc-sheet > .hc-scroll > table[data-camera-device="' + sheetId + '"]');
+    if (kept) kept.innerHTML = cameraGrid(rows, sheetId);
+    else host.innerHTML = '<div class="hc-sheet cv-sheet-fill"><div class="hc-scroll" data-hubble-sheet-scroll><table class="hc-grid" role="grid" data-hubble-sheet data-camera-device="' + sheetId + '" aria-label="' + (setup ? 'Cameras' : 'REMI matrix') + '">' + cameraGrid(rows, sheetId) + '</table></div></div>';
     const scroll = host.querySelector('.hc-scroll');
-    if (scroll) scroll.scrollLeft = left;
+    if (scroll && scroll.scrollLeft !== left) scroll.scrollLeft = left;
     if (!setup) return;
     // A copy with no source here can't be edited, and it says which controller it came from.
     for (const row of rows.filter(importedCamera)) {

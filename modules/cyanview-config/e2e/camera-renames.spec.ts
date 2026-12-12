@@ -1,6 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
 import { choose, oneMoreCamera, pickChoice } from './guide-controls.js';
-import { editCell } from './sheet-cells.js';
 
 // Asked for Dec 4, 2026: "there's no way to default them right? how do we do that". A camera name pattern only
 // names new cameras, so Defaults has Rename cameras to this pattern: a review of every camera whose name the
@@ -56,7 +55,8 @@ async function open(page: Page, request: APIRequestContext) {
   return f;
 }
 async function type(input: Locator, value: string) {
-  await editCell(input, value, 'Enter');
+  await input.fill(value);
+  await input.press('Enter');
 }
 async function pendingSends(f: FrameLocator) {
   const panel = f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
