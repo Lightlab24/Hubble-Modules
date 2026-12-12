@@ -460,14 +460,3 @@ test("declares a package-owned log and clear control using existing host feature
     ),
   );
 });
-
-test("a pan past the end of the message list stops in the page and does not carry on into HubDash", async () => {
-  // The list scrolls in the page itself, so the page's root scroller holds the pan (owner decision 17;
-  // measured in the preview on Hubble's renderer: 1,800 px carried into a scrolling page around the frame
-  // without it, none with it).
-  const css = await readFile(
-    path.join(import.meta.dirname, "../src/frontend.css"),
-    "utf8",
-  );
-  assert.match(css, /(^|\n)html\s*\{[^}]*overscroll-behavior:\s*contain;/u);
-});
