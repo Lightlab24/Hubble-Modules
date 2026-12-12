@@ -72,6 +72,31 @@ test("a page that places Hubble's pieces and draws none of them passes", async (
   assert.doesNotThrow(() => failOnPageKitErrors(findings));
 });
 
+test("a sheet's scroller takes the page's overflow and heights, and keeps Hubble's look and stop", async () => {
+  // One scroller per sheet is the page's layout: overflow and the heights are its to set there.
+  const layout = await check({
+    "ui/index.html": PAGE,
+    "src/frontend.ts": SCRIPT,
+    "src/frontend.css": `[data-hubble-sheet-scroll] { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.pane > [data-hubble-sheet-scroll] { overflow-x: hidden; max-height: 480px; }`,
+  });
+  assert.deepEqual(codes(layout), []);
+  // Where a pan stops, the sheet's colour and its scrollbar are Hubble's, and no other mark takes
+  // overflow or a height from the page by this.
+  const look = await check({
+    "ui/index.html": PAGE,
+    "src/frontend.ts": SCRIPT,
+    "src/frontend.css": `[data-hubble-sheet-scroll] { overscroll-behavior: auto; }
+[data-hubble-sheet-scroll] { scrollbar-width: auto; background-color: black; }
+[data-hubble-sheet] { overflow: auto; min-height: 0; }`,
+  });
+  const overrides = look.filter((item) => item.code === "kit-undeclared-override");
+  assert.equal(overrides.length, 3);
+  assert.match(overrides[0].message, /sets overscroll-behavior on data-hubble-sheet-scroll/u);
+  assert.match(overrides[1].message, /sets scrollbar-width, background-color on data-hubble-sheet-scroll/u);
+  assert.match(overrides[2].message, /sets overflow, min-height on data-hubble-sheet,/u);
+});
+
 test("look written for a kit mark is an error that names the properties and the mark", async () => {
   const findings = await check({
     "ui/index.html": PAGE,

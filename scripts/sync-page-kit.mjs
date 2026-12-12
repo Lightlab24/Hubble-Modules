@@ -204,6 +204,17 @@ export const PAGE_KIT_CHILD_PIECES = {
   "data-hubble-table": ["tr", "th", "td"],
 };
 
+/**
+ * What a module decides on one mark besides \`PAGE_KIT_PLACEMENT\`, as the mark's manifest gives
+ * it (\`pagePlacement\`): the overflow and heights of what a sheet scrolls in. Hubble's rules set
+ * none of them there.
+ */
+export const PAGE_KIT_MARK_PLACEMENT = ${JSON.stringify(
+  Object.assign({}, ...groups.map((group) => group.pagePlacement ?? {})),
+  null,
+  2,
+)};
+
 /** What a module decides for a piece. Every other property is Hubble's look. */
 export const PAGE_KIT_PLACEMENT =
   /^(?:margin(?:-.+)?|position|inset(?:-.+)?|top|right|bottom|left|z-index|order|flex|flex-grow|flex-shrink|flex-basis|align-self|justify-self|grid-area|grid-column(?:-.+)?|grid-row(?:-.+)?|width|min-width|max-width|visibility)$/u;

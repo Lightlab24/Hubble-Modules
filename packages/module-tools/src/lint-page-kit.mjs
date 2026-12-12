@@ -11,6 +11,7 @@ import {
   PAGE_KIT_EXCEPTION,
   PAGE_KIT_FEATURE,
   PAGE_KIT_GROUP_CHECKS,
+  PAGE_KIT_MARK_PLACEMENT,
   PAGE_KIT_MARKS,
   PAGE_KIT_MOUNTS,
   PAGE_KIT_PLACEMENT,
@@ -405,9 +406,16 @@ export async function pageKitFindings(root, pkg, manifest) {
             ...childPieces(selector, subject),
           ];
         });
+        // A property is the page's where it is placement for every piece, or where every piece the
+        // rule draws gives it to the page (the overflow and heights of a sheet's scroller).
         const look = declarations
           .map(({ property }) => property)
-          .filter((property) => !property.startsWith("--") && !PAGE_KIT_PLACEMENT.test(property));
+          .filter(
+            (property) =>
+              !property.startsWith("--") &&
+              !PAGE_KIT_PLACEMENT.test(property) &&
+              !drawn.every((piece) => PAGE_KIT_MARK_PLACEMENT[piece]?.includes(property.toLowerCase())),
+          );
         if (drawn.length && look.length)
           add(
             "kit-undeclared-override",
