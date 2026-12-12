@@ -431,6 +431,12 @@ test("each group's checks are read from its manifest and find the mistake they n
       "src/sheet.ts",
       `table.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));`,
     ],
+    "kit-sheet-zoom-not-kept": ["src/sheet.ts", `const view = await mountSpreadsheetViewport({ root, viewport });`],
+    "kit-sheet-own-zoom": ["src/sheet.ts", `zoomIn.setAttribute("aria-label", "Zoom in");`],
+    "kit-sheet-synthetic-pinch": [
+      "src/sheet.ts",
+      `viewport.dispatchEvent(new WheelEvent("wheel", { ctrlKey: true, deltaY: -10 }));`,
+    ],
     "kit-toast-placement": ["src/frontend.css", `.hubble-toasts { bottom: 60px; }`],
   };
   assert.deepEqual(
@@ -457,6 +463,27 @@ test("each group's checks are read from its manifest and find the mistake they n
       assert.deepEqual(codes(older, "error"), [], item.code);
     }
   }
+});
+
+test("a sheet that names itself and gives Hubble a slot for its zoom control is told nothing of zoom", async () => {
+  const findings = await check({
+    ...KIT_PAGE(`<div data-hubble-strip="footer"><span id="zoom"></span></div>`),
+    "src/sheet.ts": [
+      `const view = await mountSpreadsheetViewport({`,
+      `  root: table,`,
+      `  viewport: scroller,`,
+      `  getFrozen: () => frozen,`,
+      `  sheet: "cameras",`,
+      `  zoomControl: document.querySelector("#zoom"),`,
+      `  onZoom: (ratio, laid) => controls.refresh(),`,
+      `});`,
+      `view.zoomTo(1.5, { anchor: { x: 0, y: 0 } });`,
+    ].join("\n"),
+  });
+  assert.deepEqual(
+    findings.map((item) => item.code).filter((code) => /zoom|pinch|synthetic/u.test(code)),
+    [],
+  );
 });
 
 test("the sheet's text size is Hubble's to write, and a bar the toasts stay above is the page's to mark", async () => {

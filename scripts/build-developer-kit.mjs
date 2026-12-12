@@ -137,6 +137,7 @@ try {
     "sdk/dist/page-kit.js",
     "sdk/src/page-kit-marks.ts",
     "sdk/src/page-kit-contracts/k1-foundation.contract.ts",
+    "sdk/src/page-kit-contracts/k3-controls.contract.ts",
     "sdk/src/page-kit-contracts/k4-overlays.contract.ts",
     "sdk/src/page-kit-contracts/k5-sheet.contract.ts",
     "sdk/src/page-kit-contracts/k6-toast.contract.ts",

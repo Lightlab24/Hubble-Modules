@@ -201,7 +201,13 @@ export interface MenuItem {
   readonly group?: string | undefined
   /** A destructive command, in the danger ink. */
   readonly danger?: boolean | undefined
-  /** Makes the item a tick box. Choosing it leaves the menu open. */
+  /**
+   * Makes the item a tick box, for a menu where several can be picked. Its row shows the check
+   * circle of a check box, an empty ring until it is ticked, and choosing it leaves the menu
+   * open for the next (see `closeAfterPick`). Every row of a menu with a tick box keeps the
+   * circle's slot, so the words line up. A menu where one thing is picked has no tick boxes: it
+   * says which is chosen in the item's `note`.
+   */
   readonly checked?: boolean | undefined
   /** Quiet words at the trailing edge: a shortcut or a value. */
   readonly note?: string | undefined
@@ -221,6 +227,12 @@ export interface MenuOptions {
   readonly label?: string | undefined
   /** Which edge of the anchor it lines up with. Default `start`. */
   readonly align?: 'start' | 'end' | undefined
+  /**
+   * Ticking a tick box closes the menu, as choosing a command does, and focus goes back to the
+   * button: for a menu where several can be picked but one usually is. Taking a tick off leaves
+   * the menu open. Default: the menu stays open after either.
+   */
+  readonly closeAfterPick?: boolean | undefined
   /** Runs after the item's own `onSelect`. */
   readonly onSelect?: (id: string) => void
   readonly onError?: (error: Error) => void

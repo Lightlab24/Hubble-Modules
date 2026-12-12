@@ -95,6 +95,7 @@ export const PAGE_KIT_MARKS = [
   "data-hubble-link",
   "data-hubble-sort",
   "data-hubble-busy-name",
+  "data-hubble-slider",
   // k4-overlays
   "data-hubble-veil",
   "data-hubble-dialog",
@@ -130,6 +131,7 @@ export const PAGE_KIT_MARKS = [
   "data-hubble-column-heading",
   "data-hubble-cell-empty",
   "data-hubble-cell-control",
+  "data-hubble-cell-number",
   "data-hubble-row",
   "data-hubble-column",
   "data-hubble-lane",
@@ -145,12 +147,16 @@ export const PAGE_KIT_MARKS = [
   "data-hubble-cell-mixed",
   "data-hubble-cell-inherited",
   "data-hubble-cell-disabled",
+  "data-hubble-cell-dropdown",
   "data-hubble-spreadsheet-row",
   "data-hubble-spreadsheet-selected",
   "data-hubble-spreadsheet-active",
   "data-hubble-spreadsheet-fill-preview",
   "data-hubble-spreadsheet-caret",
   "data-hubble-spreadsheet-covered",
+  "data-hubble-sheet-zoom",
+  "data-hubble-sheet-zoom-step",
+  "data-hubble-sheet-zoom-reset",
   // k6-toast
   "data-hubble-toasts",
   "data-hubble-toast",
@@ -200,6 +206,7 @@ export const PAGE_KIT_DRAWN_MARKS = [
   "data-hubble-field-clear",
   "data-hubble-field-face",
   "data-hubble-busy-name",
+  "data-hubble-slider",
   "data-hubble-dialog",
   "data-hubble-dialog-title",
   "data-hubble-dialog-body",
@@ -216,6 +223,8 @@ export const PAGE_KIT_DRAWN_MARKS = [
   "data-hubble-menu-item",
   "data-hubble-menu-check",
   "data-hubble-menu-note",
+  "data-hubble-sheet-zoom-step",
+  "data-hubble-sheet-zoom-reset",
   "data-hubble-toasts",
   "data-hubble-toast",
   "data-hubble-toast-arriving",
@@ -539,6 +548,30 @@ export const PAGE_KIT_GROUP_CHECKS = [
     "files": "html|ts|tsx|js",
     "pattern": ">\\s*[\\u2013\\u2014-]\\s*</(?:td|span)>",
     "message": "an empty value is <span data-hubble-cell-empty></span>, not a dash the page writes"
+  },
+  {
+    "group": "k5-sheet",
+    "code": "kit-sheet-zoom-not-kept",
+    "level": "warning",
+    "files": "ts|tsx|js|jsx",
+    "pattern": "mountSpreadsheetViewport\\((?![\\s\\S]{0,1200}?\\bsheet\\s*:)",
+    "message": "a sheet's zoom is kept only when the sheet has a name: pass `sheet` to mountSpreadsheetViewport, one name a sheet and a name per tab, and Hubble opens it at the zoom it was left at"
+  },
+  {
+    "group": "k5-sheet",
+    "code": "kit-sheet-own-zoom",
+    "level": "warning",
+    "files": "html|ts|tsx|js|jsx",
+    "pattern": "['\"`](?:Zoom in|Zoom out|Reset zoom|Zoom to 100%)['\"`]",
+    "message": "a sheet's zoom control is Hubble's (decision 17): pass an empty slot as zoomControl to mountSpreadsheetViewport, and delete the page's own zoom buttons, zoom figure and zoom saving"
+  },
+  {
+    "group": "k5-sheet",
+    "code": "kit-sheet-synthetic-pinch",
+    "level": "error",
+    "files": "html|ts|tsx|js|jsx",
+    "pattern": "new\\s+(?:WheelEvent\\(\\s*['\"`]wheel['\"`]\\s*,\\s*\\{[^}]*\\bctrlKey\\s*:\\s*true|Event\\(\\s*['\"`]gesture(?:start|change|end)['\"`])",
+    "message": "a page zooms its sheet with the viewport's zoomTo, zoomBy and reset, not with a made-up pinch: a made-up pinch draws a picture, lays the grid out twice and is sharp only after it rests"
   },
   {
     "group": "k6-toast",

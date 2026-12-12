@@ -35,6 +35,7 @@ import type {
 } from "./page-kit-contracts/k4-overlays.contract.js";
 
 export * from "./page-kit-contracts/k1-foundation.contract.js";
+export * from "./page-kit-contracts/k3-controls.contract.js";
 export * from "./page-kit-contracts/k4-overlays.contract.js";
 export * from "./page-kit-contracts/k5-sheet.contract.js";
 export * from "./page-kit-contracts/k6-toast.contract.js";

@@ -38,6 +38,25 @@ export const SHEET_ATTRIBUTES = {
   cellEmpty: 'data-hubble-cell-empty',
   /** On an empty element inside a cell whose `kind` is a control: Hubble draws the control in it. */
   cellControl: 'data-hubble-cell-control',
+  /**
+   * On an element at the start of a cell's words that holds a number leading them, such as a
+   * source's or a destination's number before its name (`<span data-hubble-cell-number>12</span>
+   * Camera 2`). Hubble draws it in the field-name grey with figures of one width, at the cell's
+   * own text size, as it draws a list's number and an empty cell's dash, in every state of the
+   * cell. The number is part of what the cell shows, not of its value: `getCell` still says the
+   * value the cell copies and edits.
+   */
+  cellNumber: 'data-hubble-cell-number',
+  /**
+   * Hubble writes this on the empty element a page passes as `zoomControl` to
+   * `mountSpreadsheetViewport`, and draws its zoom control in it: −
+   * (`data-hubble-sheet-zoom-step="out"`), the percentage, which puts the sheet back to 100%
+   * (`data-hubble-sheet-zoom-reset`), and + (`data-hubble-sheet-zoom-step="in"`). The page writes
+   * none of these marks and styles none of them: the control is Hubble's, as the pinch is.
+   */
+  zoom: 'data-hubble-sheet-zoom',
+  zoomStep: 'data-hubble-sheet-zoom-step',
+  zoomReset: 'data-hubble-sheet-zoom-reset',
 } as const
 
 /** A cell, by the stable IDs of its row and its column. */
@@ -68,7 +87,8 @@ export type SheetCellControlKind = 'segmented' | 'switch' | 'button'
  *   cell's arrow, or `editCell`.
  * - A press on a choice, or Space on the one the arrows are on, picks it or takes it off, and the
  *   list stays open for the next. A space typed while a name is being typed is part of the name.
- *   Up, Down, Home and End move in the list.
+ *   Up, Down, Home and End move in the list. A cell with `closeAfterPick` closes it after a pick
+ *   instead (`SheetCellMultiChoiceOptions`).
  * - Each pick reaches `onEdit` at once, as its own `choice` batch with the cell's whole new set as
  *   its `value` (`sheetChoicesValue`): the page shows it and saves it, as for any edit, and Undo
  *   takes back one pick. A choice with `disabledReason` is not picked. The next pick is made from
@@ -83,6 +103,19 @@ export type SheetCellControlKind = 'segmented' | 'switch' | 'button'
  * paste may bring text that is not one, which `sheetChosenValues` answers with `undefined`.
  */
 export type SheetCellMultiChoiceKind = 'multi-choice'
+
+/** What a multi-choice cell may say besides its `kind`, `value` and `choices`. */
+export interface SheetCellMultiChoiceOptions {
+  /**
+   * The list closes after a pick, as a choice cell's list does, and focus goes back to the
+   * cell: for a cell that may hold several but usually holds one, such as the cameras on a
+   * device that carries one. Enter picks the choice the arrows are on, unless it is already
+   * picked, and closes the list. Taking a choice off leaves the list open, so one can be
+   * swapped for another in one visit. A pick the page does not take leaves it open too. The
+   * cell can still hold several. Default: the list stays open after every pick.
+   */
+  readonly closeAfterPick?: boolean
+}
 
 /** What a choice of a multi-choice cell may say besides its value, label and group. */
 export interface SheetChoiceDetails {

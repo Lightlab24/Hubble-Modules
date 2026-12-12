@@ -7,6 +7,7 @@ import type {
   SheetCellControlKind,
   SheetCellEditControls,
   SheetCellMultiChoiceKind,
+  SheetCellMultiChoiceOptions,
   SheetCellStates,
   SheetChoiceDetails,
   SheetControlsOptions,
@@ -33,6 +34,7 @@ export type {
   SheetCellEditing,
   SheetCellEditor,
   SheetCellMultiChoiceKind,
+  SheetCellMultiChoiceOptions,
   SheetCellStates,
   SheetChoiceDetails,
   SheetControlsOptions,
@@ -91,14 +93,17 @@ export interface SpreadsheetChoice extends SheetChoiceDetails {
   readonly label: string;
   readonly group?: string;
 }
-export interface SpreadsheetCell extends SheetCellStates {
+export interface SpreadsheetCell
+  extends SheetCellStates,
+    SheetCellMultiChoiceOptions {
   readonly value: string;
   readonly readOnly?: boolean;
   /**
    * Checkbox cells use TRUE/FALSE on the wire. `segmented`, `switch` and `button` are
    * controls Hubble draws in the cell's `data-hubble-cell-control` slot (the page kit,
    * module-page-kit-v1); a segmented cell's `choices` is a list. `multi-choice` is several of
-   * a list of `choices` at once: Hubble draws their names in that slot and picks them in its list.
+   * a list of `choices` at once: Hubble draws their names in that slot and picks them in its list,
+   * which closes after a pick when the cell has `closeAfterPick`.
    */
   readonly kind?:
     | "boolean"
@@ -518,7 +523,7 @@ async function loadRuntime() {
     ) => SpreadsheetResizeControls;
     mountViewport?: (
       options: SpreadsheetViewportOptions,
-    ) => SpreadsheetResizeControls;
+    ) => SpreadsheetViewportControls;
     createTransfer?: (root: HTMLElement) => SpreadsheetWorkbookTransfer;
     mountResize?: (
       input: SpreadsheetResizeOptions,
@@ -949,7 +954,51 @@ export interface SpreadsheetViewportOptions {
     left: number;
     edge?: boolean;
   }[];
-  onZoom?(ratio: number): void;
+  /**
+   * The grid was laid out at a new zoom: `ratio` is the zoom shown and `laid` the zoom the grid
+   * is laid out at. While a pinch runs the grid is drawn as a picture between layouts, so the two
+   * differ until it rests, when this is called with both at the ratio it rests at. A sheet that
+   * places its own rows (a virtualised one) works them out from `laid`.
+   */
+  onZoom?(ratio: number, laid: number): void;
+  /**
+   * The sheet's name on its page, such as `cameras`: Hubble keeps its zoom on this Mac under the
+   * module, page and this name, 250ms after it last changed, and opens the sheet at it again.
+   * One sheet, one name; a sheet per tab has a name per tab. Without it the zoom is not kept.
+   * Up to 120 characters.
+   */
+  readonly sheet?: string;
+  /** The smallest and largest zoom, inside 0.1 to 4 (the defaults), for pinch and buttons alike. */
+  readonly min?: number;
+  readonly max?: number;
+  /**
+   * An empty element where Hubble draws its zoom control: −, the percentage (which puts the
+   * sheet back to 100%) and +. It drives the same zoom as a pinch and shows it as it changes.
+   * Give it a place in the sheet's toolbar or footer; Hubble marks it `data-hubble-sheet-zoom`
+   * and owns what is in it until `dispose`.
+   */
+  readonly zoomControl?: HTMLElement;
+}
+export interface SpreadsheetViewportControls {
+  /** Reads `getFrozen` again, after the page has drawn its frozen cells anew. */
+  refresh(): void;
+  /** The zoom shown: what a pinch, the zoom control or `zoomTo` last set. */
+  ratio(): number;
+  /**
+   * Lays the sheet out at `ratio` (kept inside `min` and `max`) at once, with no picture, and
+   * keeps it. What was under `anchor` (a point of the viewport's box, from its top left corner;
+   * the middle when not given) stays there. Returns the zoom set.
+   */
+  zoomTo(
+    ratio: number,
+    options?: { readonly anchor?: { readonly x: number; readonly y: number } },
+  ): number;
+  /** Zooms `step` stops in (positive) or out (negative), as − and + do. Returns the zoom set. */
+  zoomBy(step: number): number;
+  /** Back to 100%. Returns 1. */
+  reset(): number;
+  /** Puts the sheet back at 100% and takes the control away. False when already disposed. */
+  dispose(): boolean;
 }
 export interface SpreadsheetWorkbookTransfer {
   copy(text: string): void;
@@ -1026,7 +1075,7 @@ export async function mountSpreadsheetSheets(
 }
 export async function mountSpreadsheetViewport(
   options: SpreadsheetViewportOptions,
-) {
+): Promise<SpreadsheetViewportControls> {
   return requireWorkbookTools((await loadRuntime()).mountViewport)(options);
 }
 export async function createSpreadsheetWorkbookTransfer(root: HTMLElement) {

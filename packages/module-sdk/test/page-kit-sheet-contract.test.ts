@@ -11,6 +11,7 @@ import type {
   SheetCellEditControls,
   SheetCellEditing,
   SheetCellEditor,
+  SheetCellMultiChoiceOptions,
   SheetCellStates,
   SheetControlsOptions,
   SheetEditEnd,
@@ -47,7 +48,7 @@ function bases(source: string): Map<string, string[]> {
 
 /** What each SDK interface takes from the contract, as Hubble's module-spreadsheet/contract.ts does. */
 const EXTENDS: Record<string, readonly string[]> = {
-  SpreadsheetCell: ["SheetCellStates"],
+  SpreadsheetCell: ["SheetCellStates", "SheetCellMultiChoiceOptions"],
   SpreadsheetControlsOptions: ["SheetControlsOptions"],
   SpreadsheetControls: ["SheetTextSizeControls", "SheetCellEditControls"],
   SpreadsheetToolbarOptions: ["SheetToolbarOptions"],
@@ -105,11 +106,12 @@ it("never offers a property Hubble writes on the sheet as one a page may set", (
 type Satisfies<A, B> = [A] extends [B] ? true : false;
 const satisfied: [
   Satisfies<SpreadsheetCell, SheetCellStates>,
+  Satisfies<SpreadsheetCell, SheetCellMultiChoiceOptions>,
   Satisfies<SpreadsheetControlsOptions, SheetControlsOptions>,
   Satisfies<SpreadsheetControls, SheetTextSizeControls>,
   Satisfies<SpreadsheetControls, SheetCellEditControls>,
   Satisfies<SpreadsheetToolbarOptions, SheetToolbarOptions>,
-] = [true, true, true, true, true];
+] = [true, true, true, true, true, true];
 const editors: readonly SheetCellEditor[] = ["text", "choices", "color"];
 type Reexported =
   | SheetCellEditing

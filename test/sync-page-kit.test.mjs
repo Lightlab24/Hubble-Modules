@@ -12,13 +12,17 @@ const sdk = await readFile(
   "utf8",
 );
 
-// Hubble's module-spreadsheet/contract.ts as it stands at the kit's text size and editor API.
+// Hubble's module-spreadsheet/contract.ts as it stands with the multi-choice cell's
+// closeAfterPick (Hubble d7af223d), cut to what the sync compares.
 const hubble = `
-import type { SheetCellEditControls, SheetTextSizeControls, SheetToolbarOptions } from '../module-page-kit/k5-sheet.contract.js'
-export { SHEET_ATTRIBUTES, SHEET_PROPERTIES } from '../module-page-kit/k5-sheet.contract.js'
+import type { SheetCellEditControls, SheetCellMultiChoiceOptions, SheetTextSizeControls, SheetToolbarOptions } from '../module-page-kit/k5-sheet.contract.js'
+export { SHEET_ATTRIBUTES, SHEET_PROPERTIES, sheetChoicesValue, sheetChosenValues } from '../module-page-kit/k5-sheet.contract.js'
 export type {
   SheetCellEditing,
   SheetCellEditor,
+  SheetCellMultiChoiceKind,
+  SheetCellMultiChoiceOptions,
+  SheetChoiceDetails,
   SheetEditEnd,
   SheetEditStart,
   SheetTextSizeMetrics,
@@ -26,7 +30,7 @@ export type {
 export interface SpreadsheetChoice extends SheetChoiceDetails {
   readonly value: string
 }
-export interface SpreadsheetCell extends SheetCellStates {
+export interface SpreadsheetCell extends SheetCellStates, SheetCellMultiChoiceOptions {
   readonly value: string
 }
 export interface SpreadsheetControlsOptions extends SheetControlsOptions {
@@ -46,7 +50,7 @@ export interface SpreadsheetToolbar extends SpreadsheetResizeControls {
 test("reads the contract interfaces an interface extends, over several lines too", () => {
   assert.deepEqual(contractBases(hubble), {
     SpreadsheetChoice: ["SheetChoiceDetails"],
-    SpreadsheetCell: ["SheetCellStates"],
+    SpreadsheetCell: ["SheetCellMultiChoiceOptions", "SheetCellStates"],
     SpreadsheetControlsOptions: ["SheetControlsOptions"],
     SpreadsheetControls: ["SheetCellEditControls", "SheetTextSizeControls"],
     SpreadsheetToolbarOptions: ["SheetToolbarOptions"],
