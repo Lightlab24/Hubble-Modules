@@ -1,5 +1,5 @@
 import { connectModuleFrontend, ModuleFrontendValueSchema } from '@hubble/module-sdk/frontend';
-import { mountSpreadsheetSheets, mountSpreadsheetToolbar, type SpreadsheetAddress } from '@hubble/module-sdk/spreadsheet-controls';
+import { mountSpreadsheetSheets, mountSpreadsheetToolbar, prepareSpreadsheetRuntime, type SpreadsheetAddress } from '@hubble/module-sdk/spreadsheet-controls';
 import { confirm, mountSegmented, showToast, type ToastHandle } from '@hubble/module-sdk/controls';
 import { attachPage, mountSidePanel, promptForm } from '@hubble/module-sdk/page-kit';
 import { activeKind, activeSheet, activeSheetId, addSheet, autoSendOn, clone, fieldById, groupsOf, isFlipped, isSimulated, masterSelection, moveSheet, nameField, newUnit, parseRowId, removeSheet, renameSheet, scopeOf, setOrientation, setUnitCount, sheetList, unitHasData, validHost, valueOf, viewChange, type CellEdit, type Field, type Mutation, type Orientation, type SheetKind, type Unit, type View } from './model.js';
@@ -9,6 +9,9 @@ import { createGrid, type LiveWrite } from './ui-grid.js';
 import type { Observed, WireObserved } from './backend.js';
 import './page.css';
 import modulePackage from '../package.json' with { type: 'json' };
+
+// Hubble's sheet runtime starts loading now, so each sheet is drawn at its kept zoom from its first frame.
+prepareSpreadsheetRuntime();
 
 type Reply = Partial<WireObserved> & { sequence?: number };
 type Snapshot = SaveReceipt & Reply;

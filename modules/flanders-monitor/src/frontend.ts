@@ -1,7 +1,7 @@
 import { showToast } from "@hubble/module-sdk/controls";
 import { connectModuleFrontend } from "@hubble/module-sdk/frontend";
 import { attachPage } from "@hubble/module-sdk/page-kit";
-import { mountSpreadsheetToolbar } from "@hubble/module-sdk/spreadsheet-controls";
+import { mountSpreadsheetToolbar, prepareSpreadsheetRuntime } from "@hubble/module-sdk/spreadsheet-controls";
 import type { Statuses } from "./backend.js";
 import { textSizeChange } from "./changes.js";
 import type { SaveReceipt } from "./draft-store.js";
@@ -10,6 +10,9 @@ import { openMonitorList } from "./page-store.js";
 import { createMonitorGrid } from "./ui-grid.js";
 import "./frontend.css";
 import modulePackage from "../package.json" with { type: "json" };
+
+// Hubble's sheet runtime starts loading now, so each sheet is drawn at its kept zoom from its first frame.
+prepareSpreadsheetRuntime();
 
 type StatusReply = { statuses?: Statuses; sequence?: number; message?: string; revision?: unknown };
 

@@ -1,4 +1,4 @@
-import { createSpreadsheetContextMenu, mountSpreadsheetControls, mountSpreadsheetColumnGroup, mountSpreadsheetResize, mountSpreadsheetColumnEditor, mountSpreadsheetViewport, spreadsheetLaneCell, mountSpreadsheetLaneHeading, SPREADSHEET_LANE_ATTRIBUTES } from '@hubble/module-sdk/spreadsheet-controls';
+import { createSpreadsheetContextMenu, prepareSpreadsheetRuntime, mountSpreadsheetControls, mountSpreadsheetColumnGroup, mountSpreadsheetResize, mountSpreadsheetColumnEditor, mountSpreadsheetViewport, spreadsheetLaneCell, mountSpreadsheetLaneHeading, SPREADSHEET_LANE_ATTRIBUTES } from '@hubble/module-sdk/spreadsheet-controls';
 import { columnSectionItems, sectionItemId, withSectionVisibility, withShownWhenCollapsed } from './column-sections-model.js';
 import { cameraChoiceKey } from './choice-context.js';
 import { cyanviewCameraModels } from './camera-models.js';
@@ -13,6 +13,8 @@ import { mountDialog, mountMenu, mountPopover, mountSidePanel, sheetChoicesValue
 import { mountSlider as hubbleSlider } from '@hubble/module-sdk/slider-controls';
 import { SECTIONS as PANEL_SECTIONS, SETTINGS as PANEL_SETTINGS, SETTING_BY_ID as PANEL_SETTING_BY_ID, choicesFor as panelChoicesFor, copyPlan as panelCopyPlan, encodeValue as panelEncodeValue, firmwareFamily as panelFirmwareFamily, presetPlan as panelPresetPlan, presetValues as panelPresetValues, readSetting as panelReadSetting, unreportedKey as panelUnreportedKey } from './panel-settings/model.js';
 import { stopReasonText as captureStopReasonText } from './support-capture/protocol.js';
+// Hubble's sheet runtime starts loading now, so each sheet is drawn at its kept zoom from its first frame.
+prepareSpreadsheetRuntime();
 (() => {
   const root=document.getElementById('cyanview-design'); if(!root)return;
   const moduleBridge=globalThis.cyanviewModuleBridge;

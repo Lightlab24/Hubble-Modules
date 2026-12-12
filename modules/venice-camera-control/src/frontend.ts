@@ -1,5 +1,5 @@
 import { connectModuleFrontend, ModuleFrontendValueSchema } from '@hubble/module-sdk/frontend';
-import { mountSpreadsheetSheets,mountSpreadsheetToolbar,type SpreadsheetAddress } from '@hubble/module-sdk/spreadsheet-controls';
+import { mountSpreadsheetSheets,mountSpreadsheetToolbar,prepareSpreadsheetRuntime,type SpreadsheetAddress } from '@hubble/module-sdk/spreadsheet-controls';
 import { mountSegmented,mountSwitch,type MountedControl } from '@hubble/module-sdk/controls';
 import { attachPage,mountSidePanel,promptForm } from '@hubble/module-sdk/page-kit';
 import { alertChoices, alertsOn, autoSendOn, liveOn, readFieldIds, sameValue, type AlertChoices, groups, fields, fieldById, valueOf, clone, validHost, activeSheetId, isFlipped, sheetList, sheetRowCount, addSheet, renameSheet, removeSheet, moveSheet, setOrientation, viewChange, setCameraCount, cameraHasData, loginVisible, type Camera, type CameraDocument, type CellEdit, type Field, type Mutation, type Orientation } from './model.js';
@@ -10,6 +10,9 @@ import { report,setBusy,setCount,setTip,setTone,submitWithUndo } from './notices
 import type { Observations } from './backend.js';
 import './page.css';
 import modulePackage from '../package.json' with { type: 'json' };
+
+// Hubble's sheet runtime starts loading now, so each sheet is drawn at its kept zoom from its first frame.
+prepareSpreadsheetRuntime();
 
 type Snapshot=SaveReceipt&{observations:Observations;sequence?:number};
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;

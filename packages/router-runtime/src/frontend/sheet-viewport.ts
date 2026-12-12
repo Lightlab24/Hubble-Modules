@@ -1,6 +1,6 @@
 import {
   mountSpreadsheetViewport,
-  spreadsheetLanesSupported,
+  prepareSpreadsheetRuntime,
   type SpreadsheetViewportControls,
 } from "@hubble/module-sdk/spreadsheet-controls";
 import {
@@ -21,11 +21,11 @@ export type RouterSheetName =
  * Loads Hubble's sheet runtime when the page starts, before any sheet is shown. Loaded, a sheet's
  * zoom mounts in the commit that draws the sheet, so a sheet kept at another zoom is drawn at it
  * from its first frame, after a switch from Patch or another tab too; and Hubble asks HubDash for
- * the kept zooms as the runtime loads. Asking whether the runtime draws lanes is the SDK's call
- * that only loads it.
+ * the kept zooms as the runtime loads. The Button Matrix settings page, which has no sheet, does
+ * not call it, so it does not fetch and run the runtime.
  */
 export function prepareSheetViewports(): void {
-  void spreadsheetLanesSupported().catch(() => undefined);
+  prepareSpreadsheetRuntime();
 }
 
 /**

@@ -8,6 +8,7 @@ import {
   type MountedControl,
 } from "@hubble/module-sdk/controls";
 import { attachPage } from "@hubble/module-sdk/page-kit";
+import { prepareSpreadsheetRuntime } from "@hubble/module-sdk/spreadsheet-controls";
 import type { LiveReply, PageSnapshot, SetupSaved, SharedReply, TallyRow } from "./page.js";
 import {
   applyDeviceEditOps,
@@ -33,6 +34,9 @@ import { mountRoutingView } from "./routing-view.js";
 import { isPageView, PAGE_VIEWS, type PageView } from "./views.js";
 import "./frontend.css";
 import modulePackage from "../package.json" with { type: "json" };
+
+// Hubble's sheet runtime starts loading now, so each sheet is drawn at its kept zoom from its first frame.
+prepareSpreadsheetRuntime();
 
 // Every general piece of this page is Hubble's (module-page-kit-v1): the header, tabs, toolbar and
 // footer, buttons, fields, status dots and tags, tables, the Routing sheet with its editor, the
