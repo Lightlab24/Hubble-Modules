@@ -5,15 +5,16 @@ import { sheetZoom } from '../src/sheet-zoom.js';
 
 /** Stands in for Hubble's viewport mount: records each mount, and how many are mounted at once. */
 function fakeHubble({ fail = new Set<string>() } = {}) {
-  const mounts: { sheet?: string; slot?: HTMLElement; disposed: boolean }[] = [];
+  const mounts: { sheet?: string; slot?: HTMLElement; disposed: boolean; shown: string[] }[] = [];
   let mountedNow = 0, mostAtOnce = 0;
   const mount = async (options: SpreadsheetViewportOptions): Promise<SpreadsheetViewportControls> => {
     await new Promise(resolve => setTimeout(resolve, 5));
     if (options.sheet && fail.has(options.sheet)) throw Error('Hubble refused ' + options.sheet);
-    const record = { sheet: options.sheet, slot: options.zoomControl, disposed: false };
+    const record = { sheet: options.sheet, slot: options.zoomControl, disposed: false, shown: [] as string[] };
     mounts.push(record); mostAtOnce = Math.max(mostAtOnce, ++mountedNow);
     return {
       refresh() {}, ratio: () => 1, zoomTo: ratio => ratio, zoomBy: () => 1, reset: () => 1,
+      showSheet(sheet) { record.sheet = sheet; record.shown.push(sheet); },
       dispose() { if (record.disposed) return false; record.disposed = true; mountedNow--; return true; },
     };
   };
@@ -21,17 +22,18 @@ function fakeHubble({ fail = new Set<string>() } = {}) {
 }
 const slot = {} as HTMLElement, root = {} as HTMLElement, viewport = {} as HTMLElement;
 
-test('each tab is mounted under its own name with Hubble\'s control in the slot, once per change of tab', async () => {
+test('the first tab mounts Hubble\'s viewport under its name with the control in the slot, and each later tab is shown in it', async () => {
   const hubble = fakeHubble(), zooms: number[][] = [];
   const zoom = sheetZoom({ root, viewport, zoomControl: slot, onZoom: (ratio, laid) => zooms.push([ratio, laid]), onError: error => assert.fail(String(error)) }, hubble.mount);
   await zoom.show('cameras:settings');
   await zoom.show('cameras:settings');
   assert.deepEqual(hubble.mounts.map(item => item.sheet), ['cameras:settings']);
   assert.equal(hubble.mounts[0]!.slot, slot);
-  // Another tab: the first goes back to 100% (its zoom is kept under its own name) and the new one is mounted.
+  // Another tab: the same viewport shows it, and Hubble lays it out at its kept zoom (its own zoom is kept under its
+  // own name). The page fakes no 100% of its own between the two, and nothing is mounted again.
   await zoom.show('presets');
-  assert.deepEqual(hubble.live(), ['presets']);
-  assert.deepEqual(zooms, [[1, 1]]);
+  assert.deepEqual(hubble.mounts.map(item => [item.sheet, item.disposed, item.shown]), [['presets', false, ['presets']]]);
+  assert.deepEqual(zooms, []);
   assert.equal(zoom.sheet, 'presets');
 });
 
@@ -42,8 +44,8 @@ test('tabs opened quickly one after another never mount two at once, and the las
   await zoom.show('c');
   assert.deepEqual(hubble.live(), ['c']);
   assert.equal(hubble.mostAtOnce(), 1);
-  // 'b' was asked for and left before its turn came: it was never mounted.
-  assert.ok(!hubble.mounts.some(item => item.sheet === 'b'));
+  // 'a' and 'b' were asked for and left before their turn came: one mount, under 'c', and nothing else shown.
+  assert.deepEqual(hubble.mounts.map(item => [item.sheet, item.shown]), [['c', []]]);
 });
 
 test('a mount that finishes after the grid is gone is taken down, and nothing is mounted afterwards', async () => {

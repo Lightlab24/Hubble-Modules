@@ -683,8 +683,9 @@ export async function createDeviceGrid(options: GridOptions) {
    * Pan and zoom, as on the Button Matrix: a pinch or Control-scroll about the pointer, and
    * Hubble's zoom control under the list. Each sheet has its own zoom, which Hubble keeps on this
    * Mac under the sheet's ID and opens the sheet at, so a tab switched to in this pane is drawn at
-   * its own: the old sheet's viewport is let go (Hubble keeps its zoom) and one for the new sheet
-   * is mounted. One is mounted at a time, in the order the sheets were opened.
+   * its own: the pane's one viewport is told the new sheet's ID (`showSheet`), keeps the old
+   * sheet's zoom under its ID and lays the list out at the new one's in the same task. A dispose
+   * and a new mount drew the list at 100% for a frame on each switch.
    */
   const rezoom = (ratio: number, at: number) => {
     zoom = ratio;
@@ -696,32 +697,17 @@ export async function createDeviceGrid(options: GridOptions) {
   };
   const mountZoom = (id: string) =>
     mountSpreadsheetViewport({ root: table, viewport, sheet: id, zoomControl: options.zoomSlot, onZoom: rezoom });
-  /** The sheet the pane shows, and the one the mounted viewport is for. */
+  /** The sheet the pane shows: the one the viewport keeps the zoom under. */
   let zoomSheet = options.sheet();
-  let zoomMounted = zoomSheet;
-  let zoomControls: SpreadsheetViewportControls | undefined = await mountZoom(zoomSheet);
-  let zoomQueue = Promise.resolve();
-  /** After a draw: when the pane now shows another sheet, its viewport follows. */
+  const zoomControls: SpreadsheetViewportControls = await mountZoom(zoomSheet);
+  /** After a draw: when the pane now shows another sheet, its viewport follows in the same task. */
   function followSheet() {
     const sheet = options.sheet();
-    if (sheet === zoomSheet) return;
+    if (disposed || sheet === zoomSheet) return;
     zoomSheet = sheet;
-    zoomQueue = zoomQueue
-      .then(async () => {
-        // A later switch mounts its own; this one is already out of date, or back where it was.
-        if (disposed || zoomSheet !== sheet || zoomMounted === sheet) return;
-        zoomControls?.dispose();
-        zoomControls = undefined;
-        zoomMounted = sheet;
-        // Let go, the list is back at 100% until the new sheet's kept zoom is laid out.
-        rezoom(1, 1);
-        const next = await mountZoom(sheet);
-        if (disposed) next.dispose();
-        else zoomControls = next;
-      })
-      .catch((error: unknown) => options.onError(error instanceof Error ? error.message : String(error)));
+    zoomControls.showSheet(sheet);
   }
-  disposables.push({ dispose: () => zoomControls?.dispose() });
+  disposables.push({ dispose: () => zoomControls.dispose() });
 
   /** Rows the operator has selected: whole rows picked by number, or else every row with a selected cell. */
   function selectedRowIds(): string[] {
