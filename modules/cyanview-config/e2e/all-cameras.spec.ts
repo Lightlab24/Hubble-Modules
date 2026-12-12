@@ -1,11 +1,14 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
 import { oneMoreCamera, pickChoice, segmentChoice } from './guide-controls.js';
+import { editCell } from './sheet-cells.js';
 
 const ui = (page: Page) => page.frameLocator('iframe');
 const matrix = (f: FrameLocator) => f.locator('[data-controller="__all-cameras__"]');
 const config = (f: FrameLocator, id: string) => f.locator('[data-controller="' + id + '"]');
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
-const named = (scope: Locator, name: string) => scope.locator('tbody tr[data-id]:has(input[data-field="name"][value="' + name + '"])');
+// A camera's row by its name, as its Camera name cell reads.
+const named = (scope: Locator, name: string) => scope.locator('xpath=.//tbody/tr[@data-id][.//*[@data-field="name"][normalize-space(.)="' + name + '"]]');
+const numbered = (scope: Locator) => scope.locator('xpath=.//tbody/tr[@data-id][.//*[@data-field="name"][starts-with(normalize-space(.),"Camera ")]]');
 const row = (f: FrameLocator, name: string) => named(matrix(f), name);
 const cell = (r: Locator, column: string) => r.locator('[data-column="' + column + '"]');
 const RIO = 'CY-RIO-1-10', MASTER = 'CY-RCP-1-20', LEAF = 'CY-RCP-1-30', TRUCK = 'CY-RCP-1-40', CART = 'CY-RCP-1-50';
@@ -99,7 +102,7 @@ async function addCamera(f: FrameLocator, scope: Locator, model = 'Venice-IP') {
   const added = scope.locator('tbody tr[data-id="' + await rows.last().getAttribute('data-id') + '"]');
   if (!(await cell(added, 'model').innerText()).includes(model)) await choose(f, added, 'model', model);
   await expect(cell(added, 'model')).toContainText(model);
-  return await cell(added, 'name').locator('input').inputValue();
+  return await cell(added, 'name').locator('[data-field]').innerText();
 }
 const settle = (f: FrameLocator) => expect(panel(f)).toContainText('Nothing is waiting to send');
 type Device = { config: { Camera: Record<string, Record<string, any>> }; actions: Record<string, any>[] };
@@ -131,7 +134,7 @@ test('Camera Configuration is one list of every camera with its settings and Sou
   expect(headings).not.toContain('Master RCP');
   await expect(cell(named(setup(f), 'Wide'), 'source')).toHaveText('Stage RIO');
   await expect(cell(named(setup(f), 'Jib'), 'source')).toHaveText('Master RCP');
-  await expect(cell(named(setup(f), 'Jib'), 'ip').locator('input')).toHaveValue('10.20.20.7');
+  await expect(cell(named(setup(f), 'Jib'), 'ip').locator('[data-field]')).toHaveText('10.20.20.7');
   await expect(named(setup(f), 'Jib').locator('[data-action="clear-workspace-row"]')).toBeVisible();
   await expect(named(setup(f), 'Jib').locator('[data-action="clear-rcp-row"]')).toBeVisible();
   // The sheets of each controller are no longer a tab of their own.
@@ -154,14 +157,13 @@ test('a new camera needs no controller, and choosing its Source then Send create
   await expect(cell(added, 'sync')).toHaveText('Not assigned');
   // Camera Configuration counts every camera, the REMI Matrix only those with a Source: one is not assigned.
   await expect.poll(async () => (await f.locator('#hc-tab-cameras, #hc-tab-assignment').evaluateAll(tabs => tabs.map(tab => Number(tab.getAttribute('data-hubble-count'))))).reduce((a, b) => a - b)).toBe(1);
-  await cell(added, 'ip').locator('input').fill('10.20.20.42');
-  await cell(added, 'ip').locator('input').press('Enter');
+  await editCell(cell(added, 'ip').locator('[data-field]'), '10.20.20.42', 'Enter');
   await showPending(f);
   await settle(f);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await page.reload();
   await showSetup(f);
-  await expect(cell(named(setup(f), newName), 'ip').locator('input')).toHaveValue('10.20.20.42');
+  await expect(cell(named(setup(f), newName), 'ip').locator('[data-field]')).toHaveText('10.20.20.42');
   await expect(cell(named(setup(f), newName), 'sync')).toHaveText('Not assigned');
   // It isn't on anything yet, so the matrix doesn't list it and the worker never sees it.
   await showMatrix(f);
@@ -186,7 +188,7 @@ test('a new camera with no Source yet can be any camera Cyanview supports', asyn
   const rows = setup(f).locator('tbody tr[data-id]'), before = await rows.count();
   await oneMoreCamera(setup(f));
   await expect(rows).toHaveCount(before + 1);
-  const added = named(setup(f), await cell(rows.last(), 'name').locator('input').inputValue());
+  const added = named(setup(f), await cell(rows.last(), 'name').locator('[data-field]').innerText());
   await expect(cell(added, 'source')).toHaveText('Choose source');
   await cell(added, 'model').click();
   await gridOf(added).press('Enter');
@@ -207,7 +209,7 @@ test('a new camera with lens None has no lens change to send, even one saved by 
   const rows = setup(f).locator('tbody tr[data-id]'), before = await rows.count();
   await oneMoreCamera(setup(f));
   await expect(rows).toHaveCount(before + 1);
-  const name = await cell(rows.last(), 'name').locator('input').inputValue(), added = () => named(setup(f), name);
+  const name = await cell(rows.last(), 'name').locator('[data-field]').innerText(), added = () => named(setup(f), name);
   await expect(cell(added(), 'lens')).toHaveText('None');
   for (const column of ['lens', 'connection']) await expect(cell(added(), column)).not.toHaveClass(/hc-changed/);
   await expect(cell(added(), 'name')).toHaveClass(/hc-changed/);
@@ -232,8 +234,7 @@ test('a new camera with lens None has no lens change to send, even one saved by 
   // A new camera has no model until one is chosen (0.6.12), and can't be sent without one.
   await choose(f, added(), 'model', 'Venice-IP');
   await expect(cell(added(), 'lens')).not.toHaveClass(/hc-changed/);
-  await cell(added(), 'ip').locator('input').fill('10.20.20.43');
-  await cell(added(), 'ip').locator('input').press('Enter');
+  await editCell(cell(added(), 'ip').locator('[data-field]'), '10.20.20.43', 'Enter');
   await setSource(f, name, 'Downstream RCP');
   await sendAll(f);
   await settle(f);
@@ -437,8 +438,7 @@ test('Refresh all clears everything waiting to be sent and shows what the contro
   await showSetup(f);
   await stageDelete(f, 'Jib');
   await showSetup(f);
-  await cell(named(setup(f), 'Wide'), 'name').locator('input').fill('Renamed here');
-  await cell(named(setup(f), 'Wide'), 'name').locator('input').press('Enter');
+  await editCell(cell(named(setup(f), 'Wide'), 'name').locator('[data-field]'), 'Renamed here', 'Enter');
   await showConfig(f);
   const newName = await addCamera(f, config(f, MASTER));
   await showSetup(f);
@@ -486,9 +486,8 @@ test('an unfinished REMI refresh is listed in Pending sends and can be dismissed
   await writePlan(request, revision, plan);
   await page.reload();
   await showSetup(f);
-  const name = cell(named(setup(f), 'Wide'), 'name').locator('input');
-  await name.fill('Wide two');
-  await name.press('Enter');
+  const name = cell(named(setup(f), 'Wide'), 'name').locator('[data-field]');
+  await editCell(name, 'Wide two', 'Enter');
   await sendAll(f);
   const job = panel(f).locator('[data-pending-job]');
   await expect(job).toContainText('Unfinished REMI refresh');
@@ -531,13 +530,13 @@ test('a large delete goes out over one socket per controller', async ({ page, re
   const rpc = rpcOf(request);
   await showSetup(f);
   for (let index = 0; index < 8; index++) await addCamera(f, setup(f), 'Alpha-USB');
-  for (let index = 0; index < 8; index++) await choose(f, setup(f).locator('tbody tr[data-id]:has(input[data-field="name"][value^="Camera "])').nth(index), 'source', 'Master RCP');
+  for (let index = 0; index < 8; index++) await choose(f, numbered(setup(f)).nth(index), 'source', 'Master RCP');
   await sendAll(f);
   await settle(f);
   expect(names((await fleet(request))[1]!)).toHaveLength(8);
-  const rows = setup(f).locator('tbody tr[data-id]:has(input[data-field="name"][value^="Camera "])');
+  const rows = numbered(setup(f));
   await showMatrix(f);
-  const listed = matrix(f).locator('tbody tr[data-id]:has(input[data-field="name"][value^="Camera "])');
+  const listed = numbered(matrix(f));
   for (let index = 0; index < 8; index++) {
     await cell(listed.nth(index), 'name').click();
     await f.locator('[data-action="delete-controller"][data-id="__all-cameras__"]').click();
@@ -631,9 +630,8 @@ test('a move carries every setting: login, lens, lens axis, connection and camer
   const newName = await addCamera(f, sheet);
   const added = named(sheet, newName);
   const type = async (column: string, value: string) => {
-    const input = cell(added, column).locator('input').first();
-    await input.fill(value);
-    await input.press('Enter');
+    const input = cell(added, column).locator('[data-field]').first();
+    await editCell(input, value, 'Enter');
   };
   await type('ip', '10.20.20.42');
   await type('port', '8080');
@@ -759,25 +757,22 @@ test('a setting edited on Camera Configuration is listed with its old value, aft
   const added = named(setup(f), newName);
   await showPending(f);
   await expect(line(f, 'new')).toContainText('Created on Master RCP');
-  const ip = cell(added, 'ip').locator('input'), port = cell(added, 'port').locator('input');
-  await ip.fill('10.20.20.7');
-  await ip.press('Enter');
+  const ip = cell(added, 'ip').locator('[data-field]'), port = cell(added, 'port').locator('[data-field]');
+  await editCell(ip, '10.20.20.7', 'Enter');
   await sendAll(f);
   await expect(cell(added, 'sync')).toHaveText('Verified');
-  await ip.fill('10.20.20.42');
-  await ip.press('Enter');
-  await port.fill('8080');
-  await port.press('Enter');
+  await editCell(ip, '10.20.20.42', 'Enter');
+  await editCell(port, '8080', 'Enter');
   await expect(line(f, 'setting:ip')).toContainText('10.20.20.7 → 10.20.20.42');
   await line(f, 'setting:ip').getByRole('button').click();
-  await expect(ip).toHaveValue('10.20.20.7');
+  await expect(ip).toHaveText('10.20.20.7');
   await expect(cell(added, 'ip')).not.toHaveClass(/hc-changed/);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await page.reload();
   await expect(line(f, 'setting:port')).toContainText('→ 8080');
   await line(f, 'setting:port').getByRole('button').click();
   await settle(f);
-  await expect(cell(named(setup(f), newName), 'port').locator('input')).not.toHaveValue('8080');
+  await expect(cell(named(setup(f), newName), 'port').locator('[data-field]')).not.toHaveText('8080');
 });
 
 test('an edit saved before this version can be cancelled, and the controller says what it was', async ({ page, request }) => {
@@ -814,8 +809,7 @@ test('a move that cannot be created stays in the list and leaves the camera wher
   await showConfig(f);
   const jib = named(config(f, MASTER), 'Jib');
   // Stage RIO already has a camera 1, so it will refuse this one.
-  await cell(jib, 'number').locator('input').fill('1');
-  await cell(jib, 'number').locator('input').press('Enter');
+  await editCell(cell(jib, 'number').locator('[data-field]'), '1', 'Enter');
   await setSource(f, 'Jib', 'Stage RIO');
   await sendAll(f);
   await expect(panel(f).locator('.hc-pending-status[data-kind="failed"]')).toContainText('It is still on Master RCP');
@@ -847,8 +841,7 @@ test('while one camera is sending, a queued one can still be cancelled', async (
   await showConfig(f);
   const sheet = config(f, MASTER);
   const newName = await addCamera(f, sheet);
-  await cell(named(sheet, newName), 'ip').locator('input').fill('10.20.20.8');
-  await cell(named(sheet, newName), 'ip').locator('input').press('Enter');
+  await editCell(cell(named(sheet, newName), 'ip').locator('[data-field]'), '10.20.20.8', 'Enter');
   await sendAll(f);
   await settle(f);
   for (const name of ['Jib', newName]) await setSource(f, name, 'Stage RIO');

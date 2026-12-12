@@ -226,7 +226,7 @@
       }
       for (const row of cameras.filter(row => row.device===item.id&&importedCamera(row))) {
         const selector = 'td[data-camera="'+CSS.escape(row.id)+'"]';
-        for (const field of group.querySelectorAll(selector+' [data-field]:not([data-field="controlEnabled"])')) field.disabled = true;
+        for (const field of group.querySelectorAll(selector+' [data-field]:not([data-field="controlEnabled"])')) field.toggleAttribute('data-cv-off', true);
         const model = group.querySelector(selector+'[data-column="model"]');
         if (model) {
           const origin = row.remi?.origin, camera = remiModelName(row);

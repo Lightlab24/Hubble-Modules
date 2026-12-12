@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
+import { typeInCell } from './sheet-cells.js';
 import { oneMoreCamera, pickChoice, setPrepMode } from './guide-controls.js';
 
 // Lens connection is Port 1 or Port 2 on the camera's own RIO, chosen before that RIO is here or answering, and the
@@ -10,7 +11,7 @@ const ui = (page: Page) => page.frameLocator('iframe');
 const cell = (row: Locator, column: string) => row.locator(`[data-column="${column}"]`);
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
 const blankRows = (f: FrameLocator) => f.locator('tr[data-device-blank]');
-const deviceCell = (row: Locator, field: string) => row.locator('[data-device-cell$=":' + field + '"]');
+const deviceCell = (row: Locator, field: string) => row.locator('td[data-hubble-column="' + field + '"]');
 const panel = (f: FrameLocator) => f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
 // Hubble's toasts stack, a failure card above the pill, so a message is found by its words.
 const toast = (f: FrameLocator) => f.locator('[data-hubble-toast-title]');
@@ -57,7 +58,7 @@ test('a camera on a RIO that isn’t here yet offers Port 1 and Port 2, and the 
   await oneMoreCamera(setup(f));
   await expect(rows).toHaveCount(1);
   const id = await rows.first().getAttribute('data-id'), camera = setup(f).locator('tbody tr[data-id="' + id + '"]');
-  await cell(camera, 'sourceType').getByRole('button', { name: 'RIO', exact: true }).click();
+  await cell(camera, 'sourceType').getByRole('radio', { name: 'RIO', exact: true }).click();
   await expect(cell(camera, 'source')).toHaveText('Cam 1');
   await pick(f, camera, 'lens', grid, 'B4 Generic');
   await expect(cell(camera, 'lens')).toContainText('B4 Generic');
@@ -79,9 +80,7 @@ test('a camera on a RIO that isn’t here yet offers Port 1 and Port 2, and the 
 
   // The real RIO arrives and takes the blank one over. The camera keeps Port 2, and Send finds the RIO's own port 2.
   await f.locator('[data-tab="devices"]').click();
-  const base = deviceCell(blankRows(f).first(), 'base');
-  await base.fill(RIO_IP);
-  await base.press('Enter');
+  await typeInCell(deviceCell(blankRows(f).first(), 'base'), RIO_IP);
   await expect(toast(f).filter({ hasText: RIO + ' is now Cam 1.' }).last()).toContainText(RIO + ' is now Cam 1.');
   await f.locator('[data-tab="setup"]').click();
   await expect(cell(camera, 'connection')).toHaveText('Port 2');

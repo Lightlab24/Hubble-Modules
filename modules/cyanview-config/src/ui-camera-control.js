@@ -32,7 +32,7 @@
   function cameraRecordingCell(id){
     const text=cameraRecordingText(id);
     // Nothing is watching this controller yet, so there is no state to show.
-    if(!text)return '<span class="hc-status hc-muted">—</span>';
+    if(!text)return '<span data-hubble-cell-empty></span>';
     return '<span class="hc-status" data-hubble-status data-tone="'+(text==='Recording'?'failure':'off')+'">'+text+'</span>';
   }
   function cameraStatusText(id){return cameraControlState.cameras?.[id]?.message||'';}

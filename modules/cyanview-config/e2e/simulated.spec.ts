@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { choose, pickChoice } from './guide-controls.js';
+import { editCell } from './sheet-cells.js';
 
 // Simulated runs the worker against the controllers simulated inside it, and the page works as it does live.
 const ui = (page: Page) => page.frameLocator('iframe');
@@ -27,9 +28,9 @@ test('Simulated: Discover finds the simulated rig, which is added, reads Online 
     await expect(f.locator(`[data-controller="${serial}"] .hc-controller-header > .hc-status`)).toHaveText('Online');
   const rio = f.locator('[data-controller="CY-RIO-1-10"]'), wide = rio.locator('tr[data-id]').first();
   if (!await wide.isVisible()) await rio.locator('[data-action="toggle-controller"]').click();
-  await expect(wide.locator('[data-field="name"]')).toHaveValue('Wide');
+  await expect(wide.locator('[data-field="name"]')).toHaveText('Wide');
   await expect(rio.locator('tr[data-id]')).toHaveCount(2);
-  await wide.locator('[data-field="name"]').fill('Wide simulated'); await wide.locator('[data-field="name"]').press('Enter');
+  await editCell(wide.locator('[data-field="name"]'), 'Wide simulated', 'Enter');
   await expect(wide.locator('[data-column="sync"]')).toContainText('Not sent');
   await rio.locator('[data-action="send-controller"]').click();
   await expect(wide.locator('[data-column="sync"]')).toContainText('In sync');
@@ -38,7 +39,7 @@ test('Simulated: Discover finds the simulated rig, which is added, reads Online 
   const names = read.result.snapshots.find((snapshot: any) => snapshot.device.serial === 'CY-RIO-1-10').cameras.map((camera: any) => camera.name);
   expect(names).toEqual(['Wide simulated', 'Tight']);
   await f.getByRole('button', { name: 'Refresh all', exact: true }).click();
-  await expect(wide.locator('[data-field="name"]')).toHaveValue('Wide simulated');
+  await expect(wide.locator('[data-field="name"]')).toHaveText('Wide simulated');
   await expect(wide.locator('[data-column="sync"]')).toContainText('In sync');
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Simulated');
   await page.screenshot({ path: 'artifacts/cyanview-simulated.png' });

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { cellEditor } from './sheet-cells.js';
 import { choose, pickChoice } from './guide-controls.js';
 
 // Panel settings against Simulated's two RCPs: CY-RCP-1-20 runs 26.11.1rc1 and CY-RCP-1-30 26.11.1rc4, with
@@ -127,10 +128,14 @@ test('a brightness slider drags, sends where it is let go, and keeps the keyboar
   expect(pressed).toBeLessThan(30);
   await expect(number).toHaveText(String(pressed));
   await expect(lcd).not.toHaveClass(/hc-changed/);
-  // The thumb keeps the keyboard through the redraw: an arrow steps it, and digits type into its cell.
+  // The thumb keeps the keyboard through the redraw: an arrow steps it, and F2 (Enter, or a digit) opens Hubble's editor on
+  // its cell, on the level it holds, to type another.
   await page.keyboard.press('ArrowRight');
   await expect.poll(() => sent.at(-1)).toEqual({ deviceId: 'CY-RCP-1-20', edits: [{ id: 'lcd_brightness', value: pressed + 1 }] });
   await expect(number).toHaveText(String(pressed + 1));
+  await page.keyboard.press('F2');
+  await expect(cellEditor(f)).toHaveValue(String(pressed + 1));
+  await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.type('66');
   await page.keyboard.press('Enter');
   await expect.poll(() => sent.at(-1)).toEqual({ deviceId: 'CY-RCP-1-20', edits: [{ id: 'lcd_brightness', value: 66 }] });

@@ -19,9 +19,14 @@ export const SHEET_ATTRIBUTES = {
   /**
    * On a cell that stays put when the sheet scrolls sideways. `--hubble-frozen-left` is how far
    * from the left it stays. The value `edge` is the last frozen column, which casts the shadow.
+   * Hubble keeps the active cell clear of the frozen cells before it in its row: the keys scroll
+   * it out from under them, and its arrow, the fill pill and its outline are drawn only past them.
    */
   frozen: 'data-hubble-frozen',
-  /** On a cell that stays put when the sheet scrolls down. `--hubble-sheet-pinned-top` is where. */
+  /**
+   * On a cell that stays put when the sheet scrolls down. `--hubble-sheet-pinned-top` is where.
+   * Hubble keeps the active cell clear of these as it does of the frozen cells.
+   */
   pinned: 'data-hubble-pinned',
   /**
    * On the cell that names a column. Its words say where it is in a table that has no lanes:
@@ -50,6 +55,69 @@ export interface SheetCellAddress {
  * - `button`: `value` is its words. A press, Enter or Space calls `onCellAction`.
  */
 export type SheetCellControlKind = 'segmented' | 'switch' | 'button'
+
+/**
+ * A cell whose value is several of its `choices` at once, such as the cameras a controller
+ * carries. Hubble draws the chosen choices' names, in the order of `choices`, in the cell's
+ * `data-hubble-cell-control` slot (the dash of an empty cell when none is chosen, "Mixed" when
+ * the cell is `mixed`, and a value that is not a set, such as refused pasted words, as itself),
+ * and picks them in its own choice list, where each choice has a check circle:
+ *
+ * - The list opens as a choice cell's does: Enter, F2, Alt+Down, Space, typing (which goes to the
+ *   first choice whose name starts with what is typed, from the key that opened the list on), the
+ *   cell's arrow, or `editCell`.
+ * - A press on a choice, or Space on the one the arrows are on, picks it or takes it off, and the
+ *   list stays open for the next. A space typed while a name is being typed is part of the name.
+ *   Up, Down, Home and End move in the list.
+ * - Each pick reaches `onEdit` at once, as its own `choice` batch with the cell's whole new set as
+ *   its `value` (`sheetChoicesValue`): the page shows it and saves it, as for any edit, and Undo
+ *   takes back one pick. A choice with `disabledReason` is not picked. The next pick is made from
+ *   what `getCell` returns, so `onEdit` must have the cell return the new set before it returns,
+ *   as the immediate interface asks of every edit: a page that shows a pick only after its save
+ *   answers loses the first of two quick picks.
+ * - Enter or Escape closes the list, and so does Tab or a press elsewhere. Neither takes back a
+ *   pick: each is already the page's.
+ *
+ * `choices` is a list, not a function. `value` is `sheetChoicesValue(chosen)`; read it with
+ * `sheetChosenValues`. Copy, paste, fill and clear work on that value as on any other cell: a
+ * paste may bring text that is not one, which `sheetChosenValues` answers with `undefined`.
+ */
+export type SheetCellMultiChoiceKind = 'multi-choice'
+
+/** What a choice of a multi-choice cell may say besides its value, label and group. */
+export interface SheetChoiceDetails {
+  /** Quiet words at the choice's trailing edge in the list, such as where it is now. */
+  readonly note?: string
+  /** Why the choice cannot be picked or taken off now. It stays in the list with the reason. */
+  readonly disabledReason?: string
+}
+
+/**
+ * A multi-choice cell's `value` for these chosen values: empty for none, else a JSON array of
+ * them. Hubble writes each pick so, in the order of the cell's `choices`, with any value that is
+ * no longer among them kept after the rest.
+ */
+export function sheetChoicesValue(values: readonly string[]): string {
+  const unique = [...new Set(values)]
+  return unique.length ? JSON.stringify(unique) : ''
+}
+
+/**
+ * The chosen values a multi-choice cell's `value` holds: none for an empty value, or the values
+ * of `sheetChoicesValue`. Anything else, such as pasted words, is `undefined`: refuse it, or
+ * read it as the page reads its own text.
+ */
+export function sheetChosenValues(value: string): string[] | undefined {
+  if (value.trim() === '') return []
+  try {
+    const read: unknown = JSON.parse(value)
+    return Array.isArray(read) && read.every((each) => typeof each === 'string')
+      ? [...new Set(read)]
+      : undefined
+  } catch {
+    return undefined
+  }
+}
 
 /** What a cell may say besides the states it already had. Drawn on a grid mounted with `cellStates`. */
 export interface SheetCellStates {
@@ -121,9 +189,10 @@ export interface SheetTextSizeControls {
 /**
  * Which of Hubble's editors a cell is open in. `text`: the editor of a text cell, typed in.
  * `choices`: the choice list of a cell that has `choices`. `color`: the colour editor of a cell
- * whose `kind` is `color`.
+ * whose `kind` is `color`. `multi-choice`: the list of a `multi-choice` cell, with a check circle
+ * on each choice.
  */
-export type SheetCellEditor = 'text' | 'choices' | 'color'
+export type SheetCellEditor = 'text' | 'choices' | 'color' | 'multi-choice'
 
 /** A cell open in one of Hubble's editors (`editing()`), and which one. */
 export interface SheetCellEditing extends SheetCellAddress {
@@ -143,8 +212,9 @@ export interface SheetEditStart {
    */
   readonly was: string
   /**
-   * What the editor opened with: `was`, or the key that began typing over it. A choice list or a
-   * colour editor opens with `was`: a key typed into the list only finds a choice in it.
+   * What the editor opened with: `was`, or the key that began typing over it. A choice list, a
+   * multi-choice list or a colour editor opens with `was`: a key typed into the list only finds
+   * a choice in it.
    */
   readonly text: string
 }
@@ -158,7 +228,8 @@ export interface SheetEditEnd {
   readonly was: string
   /**
    * The text in the editor as it closed, kept or not. For a choice list or a colour editor, the
-   * value chosen, or `was` when none was.
+   * value chosen, or `was` when none was. For a multi-choice list, the cell's value as it closed
+   * (what `getCell` returned then), or `was` when its row or column has left the sheet.
    */
   readonly text: string
   /**
@@ -166,12 +237,16 @@ export interface SheetEditEnd {
    * another cell, and the text was kept; or a choice or colour was chosen. `cancel`: Escape, and
    * the text was dropped; or a choice list or colour editor closed with nothing chosen (Escape, a
    * press elsewhere, its cell scrolled out of view). `gone`: the cell's row or column left the
-   * sheet while it was open, and nothing was kept.
+   * sheet while it was open, and what was in the editor was not kept. A multi-choice list reports
+   * each pick as it is made, so it closes as `commit` when at least one pick reached `onEdit`
+   * while it was open and `cancel` when none did, or `gone` if its row or column left the sheet;
+   * picks already reported stay with the page whichever way it closed.
    */
   readonly how: 'commit' | 'cancel' | 'gone'
   /**
    * Whether `onEdit` was called with it, just before this: a `text` batch from the text editor,
-   * a `choice` or `color` batch from the others (only when the value chosen differs).
+   * a `choice` or `color` batch from the others (only when the value chosen differs). For a
+   * multi-choice list, whether any pick reached `onEdit` while it was open.
    */
   readonly reported: boolean
 }

@@ -1,5 +1,6 @@
 import { expect, test, type FrameLocator } from '@playwright/test';
 import { choose, chosen, pickChoice, segmentChoice } from './guide-controls.js';
+import { editCell, typeInCell } from './sheet-cells.js';
 
 // Pending sends doesn't open by itself; this opens it if it's shut.
 async function openPending(frame: FrameLocator) {
@@ -46,10 +47,9 @@ test('adding and renaming a RIO camera updates a chain in Camera Configuration',
   expect((await(await request.get('/__inspect')).json()).fleet[1].actions).toHaveLength(beforeControl);
 
   await ui.locator('[data-tab="devices"]').click();
-  const deviceName = ui.locator('[data-role="device-sheet"] [data-device-cell="CY-RIO-1-10:name"]');
-  await deviceName.fill('Stage Left');
-  await deviceName.press('Enter');
-  await expect(deviceName).toHaveValue('Stage Left');
+  const deviceName = ui.locator('[data-role="device-sheet"] td[data-hubble-row="CY-RIO-1-10"][data-hubble-column="name"]');
+  await typeInCell(deviceName, 'Stage Left');
+  await expect(deviceName.locator('.hc-device-name')).toHaveText('Stage Left');
   await ui.locator('[data-tab="assignment"]').click().then(() => pickChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   await expect(chosen(master.getByRole('combobox', { name: 'REMI source', exact: true }))).toHaveText('Stage Left · RIO');
   await expectImported('CY-RCP-1-20','Stage Left');
@@ -60,13 +60,13 @@ test('adding and renaming a RIO camera updates a chain in Camera Configuration',
   await leaf.getByRole('button',{name:'Add',exact:true}).click();
   await expectImported('CY-RCP-1-30','Stage Left');
 
-  const sourceName = sheet('CY-RIO-1-10').locator('input[data-field="name"]');
-  await sourceName.fill('Stage wide');
-  await sourceName.press('Enter');
+  const sourceName = sheet('CY-RIO-1-10').locator('[data-field="name"]');
+  await editCell(sourceName, 'Stage wide', 'Enter');
   for (const id of ['CY-RCP-1-20','CY-RCP-1-30']) {
-    const name = sheet(id).locator('input[data-field="name"]');
-    await expect(name).toHaveValue('Stage wide');
-    await expect(name).toBeDisabled();
+    const name = sheet(id).locator('[data-field="name"]');
+    await expect(name).toHaveText('Stage wide');
+    // A REMI copy takes its name from the camera it copies: its cell can't be changed.
+    await expect(name).toHaveAttribute('data-cv-off', '');
     await expectImported(id,'Stage Left');
   }
   const { fleet } = await (await request.get('/__inspect')).json();
@@ -89,5 +89,5 @@ test('adding and renaming a RIO camera updates a chain in Camera Configuration',
   await ui.getByRole('dialog').getByRole('button', { name: /^Clear from / }).click();
   await expect(downstream.locator('tr[data-id]')).toHaveCount(0);
   await expectImported('CY-RCP-1-20','Stage Left');
-  await expect(sheet('CY-RIO-1-10').locator('input[data-field="name"]')).toHaveValue('Stage wide');
+  await expect(sheet('CY-RIO-1-10').locator('[data-field="name"]')).toHaveText('Stage wide');
 });

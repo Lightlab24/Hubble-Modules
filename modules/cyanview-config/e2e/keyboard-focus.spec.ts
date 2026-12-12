@@ -8,6 +8,8 @@ const rows = (f: FrameLocator) => sheet(f).locator('tr[data-device-row]');
 const keyboardOn = (f: FrameLocator) => f.locator('body').evaluate(() => {
   const active = document.activeElement as HTMLElement | null;
   if (!active || active === document.body) return 'body';
+  // The Devices sheet itself, which is Hubble's sheet: the cell it has in use.
+  if (active.matches('[data-role="device-sheet"]')) return 'cell:' + (active.querySelector<HTMLElement>('td[data-hubble-spreadsheet-active="true"]')?.dataset.hubbleColumn ?? '');
   return active.dataset.deviceSort ? 'sort:' + active.dataset.deviceSort : active.closest('[role="dialog"]') ? 'dialog' : active.closest('.cv-lane-slot') ? 'lane:' + (active.getAttribute('aria-label') ?? '') : active.dataset.action ?? active.tagName;
 });
 async function open(page: Page, request: APIRequestContext) {
@@ -75,8 +77,9 @@ test('Refresh all says it is refreshing and is not greyed out while it works', a
 
 test('a page dialog keeps Tab inside it, draws its confirming button at once, and gives the keyboard back when it closes', async ({ page, request }) => {
   const f = await open(page, request);
-  const clear = sheet(f).locator('[data-action="clear-device-cameras"]:not(:disabled)').first();
-  await clear.focus();
+  // Clear all is Hubble's button in a cell of its own: the keyboard selects the cell and Enter presses it.
+  await sheet(f).locator('td[data-hubble-column="clearCameras"]:has(button:not(:disabled))').first().click({ position: { x: 3, y: 3 } });
+  await expect(f.getByRole('dialog')).toHaveCount(0);
   await page.keyboard.press('Enter');
   const dialog = f.getByRole('dialog');
   await expect(dialog).toBeVisible();
@@ -90,7 +93,7 @@ test('a page dialog keeps Tab inside it, draws its confirming button at once, an
   }
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
-  expect(await keyboardOn(f)).toBe('clear-device-cameras');
+  expect(await keyboardOn(f)).toBe('cell:clearCameras');
 });
 
 test('the Devices sheet zooms through Hubble’s viewport, as one picture while ⌘-scrolling', async ({ page, request }) => {

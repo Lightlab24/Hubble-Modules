@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
+import { cameraRow, typeInCell } from './sheet-cells.js';
 
 // The project's cameras are its own, not the boxes' (asked Dec 4, 2026): a device removed from Devices leaves its cameras
 // in Camera Configuration, and a box that stops working can be swapped for another, which takes its name, number, LAN IP
@@ -9,12 +10,14 @@ const ui = (page: Page) => page.frameLocator('iframe');
 const RIO = 'CY-RIO-1-10', SPARE = 'CY-RIO-1-60', FIRST = 'CY-RCP-1-20';
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
 const setupRows = (f: FrameLocator) => setup(f).locator('tbody tr[data-id]');
-const named = (f: FrameLocator, name: string) => setup(f).locator('tbody tr[data-id]:has(input[data-field="name"][value="' + name + '"])');
+const named = (f: FrameLocator, name: string) => cameraRow(setup(f), name);
 const cell = (r: Locator, column: string) => r.locator('[data-column="' + column + '"]');
 const deviceRow = (f: FrameLocator, id: string) => f.locator('[data-role="device-sheet"] tr[data-device-row="' + id + '"]');
 const deviceRows = (f: FrameLocator) => f.locator('[data-role="device-sheet"] tr[data-device-row]');
 const found = (f: FrameLocator) => f.locator('[data-role="device-sheet"] tr[data-device-found]');
-const deviceName = (f: FrameLocator, id: string) => deviceRow(f, id).locator('input[data-device-cell="' + id + ':name"]');
+// The Devices sheet is Hubble's: a cell holds its value as text (a name's words are its own, apart from the Master tag).
+const deviceCell = (f: FrameLocator, id: string, field: string) => deviceRow(f, id).locator('td[data-hubble-row="' + id + '"][data-hubble-column="' + field + '"]');
+const deviceName = (f: FrameLocator, id: string) => deviceCell(f, id, 'name').locator('.hc-device-name');
 // Hubble's toasts stack, a failure card above the pill, so a message is found by its words.
 const toast = (f: FrameLocator) => f.locator('[data-hubble-toast-title]');
 const dialog = (f: FrameLocator) => f.locator('[role="dialog"]:has(.hc-reassign-review)');
@@ -58,9 +61,7 @@ async function findSpare(f: FrameLocator) {
 }
 // Stage RIO gets a LAN IP of its own, sent to it, so there is one to hand on.
 async function giveStageLan(f: FrameLocator, request: APIRequestContext) {
-  const lan = deviceRow(f, RIO).locator('input[data-device-cell="' + RIO + ':lan1"]');
-  await lan.fill('10.20.101.101/16');
-  await lan.press('Enter');
+  await typeInCell(deviceCell(f, RIO, 'lan1'), '10.20.101.101/16');
   await sendAll(f);
   await expect.poll(() => addressesOn(request, RIO)).toContain('10.20.101.101');
 }
@@ -97,9 +98,9 @@ test('a RIO that turns up takes the place of one that stopped working, with Use 
   await expect(dialog(f)).toContainText('stays on Devices as Unassigned RIO 1 and gives up 10.20.101.101');
   await dialog(f).getByRole('button', { name: 'Use in place of Stage RIO' }).click();
   await expect(toast(f).filter({ hasText: SPARE + ' is now Stage RIO · ' + RIO + ' is Unassigned RIO 1' }).last()).toContainText(SPARE + ' is now Stage RIO · ' + RIO + ' is Unassigned RIO 1');
-  await expect(deviceName(f, SPARE)).toHaveValue('Stage RIO');
-  await expect(deviceRow(f, SPARE).locator('[data-device-column="row"] input')).toHaveValue('1');
-  await expect(deviceName(f, RIO)).toHaveValue('Unassigned RIO 1');
+  await expect(deviceName(f, SPARE)).toHaveText('Stage RIO');
+  await expect(deviceCell(f, SPARE, 'row')).toHaveText('1');
+  await expect(deviceName(f, RIO)).toHaveText('Unassigned RIO 1');
   // Nothing was sent yet: Send mode is Manual.
   expect(await camerasOn(request, SPARE)).toEqual([]);
   await showSetup(f);
@@ -131,7 +132,7 @@ test('choosing a spare RIO as a camera’s Source asks, and the spare takes the 
   await findSpare(f);
   await found(f).filter({ hasText: SPARE }).getByRole('button', { name: 'Add ' + SPARE }).click();
   await expect(deviceRow(f, SPARE)).toBeVisible();
-  const spareName = await deviceName(f, SPARE).inputValue();
+  const spareName = (await deviceName(f, SPARE).innerText()).trim();
   await showSetup(f);
   const wide = named(f, 'Wide');
   // Cancel leaves everything as it was.
@@ -142,16 +143,16 @@ test('choosing a spare RIO as a camera’s Source asks, and the spare takes the 
   await expect(dialog(f)).toBeHidden();
   await expect(cell(wide, 'source')).toContainText('Stage RIO');
   await showDevices(f);
-  await expect(deviceName(f, RIO)).toHaveValue('Stage RIO');
-  await expect(deviceName(f, SPARE)).toHaveValue(spareName);
+  await expect(deviceName(f, RIO)).toHaveText('Stage RIO');
+  await expect(deviceName(f, SPARE)).toHaveText(spareName);
   // Confirmed, the spare is Stage RIO and the old box is a spare.
   await showSetup(f);
   await choose(f, wide, 'source', spareName);
   await dialog(f).getByRole('button', { name: 'Move camera 1' }).click();
   await expect(cell(wide, 'source')).toContainText('Stage RIO');
   await showDevices(f);
-  await expect(deviceName(f, SPARE)).toHaveValue('Stage RIO');
-  await expect(deviceName(f, RIO)).toHaveValue('Unassigned RIO 1');
+  await expect(deviceName(f, SPARE)).toHaveText('Stage RIO');
+  await expect(deviceName(f, RIO)).toHaveText('Unassigned RIO 1');
   await sendAll(f);
   await expect.poll(() => camerasOn(request, SPARE)).toEqual(['Wide']);
   await expect.poll(() => camerasOn(request, RIO)).toEqual([]);
@@ -167,14 +168,16 @@ test('picking the camera in a spare RIO’s Cameras list asks the same, and Move
   await showDevices(f);
   await findSpare(f);
   await found(f).filter({ hasText: SPARE }).getByRole('button', { name: 'Add ' + SPARE }).click();
-  const spareName = await deviceName(f, SPARE).inputValue();
-  await deviceRow(f, SPARE).locator('button[data-camera-pick]').click();
-  await f.locator('.hc-pick-menu [role="option"]', { hasText: 'Wide' }).click();
+  const spareName = (await deviceName(f, SPARE).innerText()).trim();
+  // Its Cameras cell is Hubble's multi-choice cell: Enter opens its list of check circles.
+  await deviceCell(f, SPARE, 'cameras').click();
+  await page.keyboard.press('Enter');
+  await f.locator('.hubble-multi-choice-editor [role="option"]', { hasText: 'Wide' }).click();
   await expect(dialog(f)).toContainText('Move camera 1 to ' + spareName + '?');
   await dialog(f).getByRole('radio', { name: /Move only camera 1/ }).check();
   await dialog(f).getByRole('button', { name: 'Move camera 1' }).click();
-  await expect(deviceName(f, RIO)).toHaveValue('Stage RIO');
-  await expect(deviceName(f, SPARE)).toHaveValue(spareName);
+  await expect(deviceName(f, RIO)).toHaveText('Stage RIO');
+  await expect(deviceName(f, SPARE)).toHaveText(spareName);
   await sendAll(f);
   await expect.poll(() => camerasOn(request, SPARE)).toEqual(['Wide']);
   await expect.poll(() => camerasOn(request, RIO)).toEqual([]);
@@ -202,7 +205,7 @@ test('removing a device keeps its cameras in Camera Configuration, and lists its
   await showSetup(f);
   await expect(setupRows(f)).toHaveCount(1);
   const wide = named(f, 'Wide');
-  await expect(cell(wide, 'ip').locator('input')).toHaveValue('10.20.20.1');
+  await expect(cell(wide, 'ip').locator('[data-field]')).toHaveText('10.20.20.1');
   // Its Source says it has none now, and which device it was on.
   await expect(cell(wide, 'source')).toHaveText('Unassigned · was Stage RIO (1-10)');
   // Its REMI copies on the RCPs come from a RIO that isn't in the project, so they wait apart, to clear.

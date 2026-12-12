@@ -1,9 +1,11 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
 import { oneMoreCamera } from './guide-controls.js';
+import { cameraRow } from './sheet-cells.js';
+import { addModel, expectDefault, modelCell, typeDefault } from './defaults-cells.js';
 
 const ui = (page: Page) => page.frameLocator('iframe');
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
-const named = (scope: Locator, name: string) => scope.locator('tbody tr[data-id]:has(input[data-field="name"][value="' + name + '"])');
+const named = (scope: Locator, name: string) => cameraRow(scope, name);
 const cell = (r: Locator, column: string) => r.locator('[data-column="' + column + '"]');
 const gridOf = (r: Locator) => r.locator('xpath=ancestor::table[1]');
 const logins = (f: FrameLocator) => f.locator('#hc-defaults');
@@ -41,17 +43,12 @@ async function showDefaults(f: FrameLocator) {
   await f.locator('[data-tab="defaults"]').click();
   await expect(logins(f)).toBeVisible();
 }
-// Camera logins live in the camera model rows on the Defaults tab since 0.1.105.
+// Camera logins live in the camera model rows on the Defaults tab since 0.1.105, a sheet of Hubble's since 0.8.4: a new
+// row opens its Camera model list, and its Username and Password are typed in Hubble's editor.
 async function addLogin(f: FrameLocator, model: string, password: string, username?: string) {
-  await logins(f).getByRole('button', { name: 'Add a camera model' }).click();
-  const index = await logins(f).locator('tbody tr[data-defaults-type]').count();
-  const pick = logins(f).getByRole('combobox', { name: 'Camera model ' + index, exact: true });
-  await expect(pick).toBeFocused();
-  await pick.selectOption({ label: model });
-  if (username !== undefined) await logins(f).getByRole('textbox', { name: 'Username for ' + model }).fill(username);
-  const box = logins(f).getByRole('textbox', { name: 'Password for ' + model });
-  await box.fill(password);
-  await box.press('Enter');
+  await addModel(f, model);
+  if (username !== undefined) await typeDefault(f, modelCell(f, model, 'login'), username);
+  await typeDefault(f, modelCell(f, model, 'password'), password);
 }
 
 test('Camera logins fill a new camera and a model change, in plain text, and the login goes to the controller', async ({ page, request }) => {
@@ -62,12 +59,14 @@ test('Camera logins fill a new camera and a model change, in plain text, and the
   await addLogin(f, 'Venice-IP', 'venice1', 'operator');
   // The models already used aren't offered again.
   await logins(f).getByRole('button', { name: 'Add a camera model' }).click();
-  const third = logins(f).getByRole('combobox', { name: 'Camera model 3', exact: true });
-  await expect(third.locator('option', { hasText: /^Burano$/ })).toHaveCount(0);
+  const list = f.getByRole('dialog', { name: 'Select Camera model' });
+  await expect(list.getByRole('option', { name: 'Venice-Legacy', exact: true })).toBeVisible();
+  await expect(list.getByRole('option', { name: 'Burano', exact: true })).toHaveCount(0);
+  await f.locator('body').press('Escape');
   await logins(f).getByRole('button', { name: 'Remove the row for row 3' }).click();
   await expect(logins(f).locator('tbody tr[data-defaults-type]')).toHaveCount(2);
   // Passwords show as typed.
-  await expect(logins(f).getByRole('textbox', { name: 'Password for Burano' })).toHaveValue('Burano2026');
+  await expectDefault(modelCell(f, 'Burano', 'password'), 'Burano2026');
   // The Camera logins button that used to sit on Camera Configuration is gone.
   await showSetup(f);
   await expect(setup(f).getByRole('button', { name: /^Camera logins/ })).toHaveCount(0);
@@ -77,31 +76,31 @@ test('Camera logins fill a new camera and a model change, in plain text, and the
   await oneMoreCamera(setup(f));
   await expect(rows).toHaveCount(before + 1);
   await choose(f, rows.last(), 'model', 'Venice-IP');
-  await expect(cell(rows.last(), 'name').locator('input')).toHaveValue(/Venice-IP/);
-  const name = await cell(rows.last(), 'name').locator('input').inputValue(), added = named(setup(f), name);
-  await expect(cell(added, 'login').locator('input')).toHaveValue('operator');
-  await expect(cell(added, 'password').locator('input')).toHaveValue('venice1');
+  await expect(cell(rows.last(), 'name').locator('[data-field]')).toHaveText(/Venice-IP/);
+  const name = await cell(rows.last(), 'name').locator('[data-field]').innerText(), added = named(setup(f), name);
+  await expect(cell(added, 'login').locator('[data-field]')).toHaveText('operator');
+  await expect(cell(added, 'password').locator('[data-field]')).toHaveText('venice1');
   // Changing the model brings that model's login, and the cells show the change. Burano has no username
   // of its own, so it takes the one Defaults gives every model.
   await choose(f, added, 'model', 'Burano');
   const burano = named(setup(f), name.replace('Venice-IP', 'Burano'));
   await expect(cell(burano, 'model')).toContainText('Burano');
-  await expect(cell(burano, 'login').locator('input')).toHaveValue('admin');
-  await expect(cell(burano, 'password').locator('input')).toHaveValue('Burano2026');
+  await expect(cell(burano, 'login').locator('[data-field]')).toHaveText('admin');
+  await expect(cell(burano, 'password').locator('[data-field]')).toHaveText('Burano2026');
   await expect(cell(burano, 'password')).toHaveClass(/hc-changed/);
   // The selected cell's value reads in plain text too.
   await cell(burano, 'password').click();
   await expect(f.locator('[data-camera-value]').first()).toHaveText('Burano2026');
   // Back to Venice-IP, the one model the simulated RIO and Hubble both offer here, brings its login back.
   await choose(f, burano, 'model', 'Venice-IP');
-  await expect(cell(added, 'login').locator('input')).toHaveValue('operator');
-  await expect(cell(added, 'password').locator('input')).toHaveValue('venice1');
+  await expect(cell(added, 'login').locator('[data-field]')).toHaveText('operator');
+  await expect(cell(added, 'password').locator('[data-field]')).toHaveText('venice1');
   // Typing over the login wins over the saved one.
   await cell(added, 'login').click();
   await gridOf(added).press('Enter');
   await f.locator('input:focus').fill('override');
   await f.locator('input:focus').press('Enter');
-  await expect(cell(added, 'login').locator('input')).toHaveValue('override');
+  await expect(cell(added, 'login').locator('[data-field]')).toHaveText('override');
 
   // Kept with the workspace.
   await settled(request);
@@ -111,7 +110,7 @@ test('Camera logins fill a new camera and a model change, in plain text, and the
   await page.reload();
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await showDefaults(f);
-  await expect(logins(f).getByRole('textbox', { name: 'Password for Burano' })).toHaveValue('Burano2026');
+  await expectDefault(modelCell(f, 'Burano', 'password'), 'Burano2026');
   await showSetup(f);
 
   // Sent with a Source, the camera reaches its RIO with the login.
@@ -180,7 +179,7 @@ test('every added device is saved by serial with no name, and Discover lists sav
   // Added from its saved row, it takes the name the device has now, not one from the saved list.
   const reported = (await savedRow(f, LEAF).locator('td').nth(1).innerText()).trim();
   await savedRow(f, LEAF).getByRole('button', { name: 'Add ' + reported }).click();
-  await expect(deviceRow(f, LEAF).locator('[data-device-cell="' + LEAF + ':name"]')).toHaveValue(reported);
+  await expect(deviceRow(f, LEAF).locator('td[data-hubble-column="name"] .hc-device-name')).toHaveText(reported);
   await expect(savedRow(f, LEAF)).toHaveCount(0);
 
   // Forget takes a device off the saved list only.

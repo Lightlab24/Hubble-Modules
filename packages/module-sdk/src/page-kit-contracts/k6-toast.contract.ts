@@ -58,4 +58,9 @@ export interface ConfirmOptions {
   readonly cancelLabel?: string | undefined
   /** Shows the confirm button in the destructive style. */
   readonly danger?: boolean | undefined
+  /**
+   * How wide the dialog is, as a kit dialog's `size`: `normal` (380px) or `wide` (760px, for a
+   * long `details` list or words that read as a review). Default `normal`.
+   */
+  readonly size?: 'normal' | 'wide' | undefined
 }

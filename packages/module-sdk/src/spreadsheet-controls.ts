@@ -6,7 +6,9 @@ import type {
 import type {
   SheetCellControlKind,
   SheetCellEditControls,
+  SheetCellMultiChoiceKind,
   SheetCellStates,
+  SheetChoiceDetails,
   SheetControlsOptions,
   SheetTextSizeControls,
   SheetToolbarOptions,
@@ -21,6 +23,8 @@ import type {
 export {
   SHEET_ATTRIBUTES,
   SHEET_PROPERTIES,
+  sheetChoicesValue,
+  sheetChosenValues,
 } from "./page-kit-contracts/k5-sheet.contract.js";
 export type {
   SheetCellAddress,
@@ -28,7 +32,9 @@ export type {
   SheetCellEditControls,
   SheetCellEditing,
   SheetCellEditor,
+  SheetCellMultiChoiceKind,
   SheetCellStates,
+  SheetChoiceDetails,
   SheetControlsOptions,
   SheetEditEnd,
   SheetEditStart,
@@ -79,7 +85,7 @@ export interface SpreadsheetAddress {
   readonly rowId: string;
   readonly columnId: string;
 }
-export interface SpreadsheetChoice {
+export interface SpreadsheetChoice extends SheetChoiceDetails {
   /** Stable stored and clipboard value. Labels may change or be duplicated. */
   readonly value: string;
   readonly label: string;
@@ -91,9 +97,14 @@ export interface SpreadsheetCell extends SheetCellStates {
   /**
    * Checkbox cells use TRUE/FALSE on the wire. `segmented`, `switch` and `button` are
    * controls Hubble draws in the cell's `data-hubble-cell-control` slot (the page kit,
-   * module-page-kit-v1); a segmented cell's `choices` is a list.
+   * module-page-kit-v1); a segmented cell's `choices` is a list. `multi-choice` is several of
+   * a list of `choices` at once: Hubble draws their names in that slot and picks them in its list.
    */
-  readonly kind?: "boolean" | "color" | SheetCellControlKind;
+  readonly kind?:
+    | "boolean"
+    | "color"
+    | SheetCellControlKind
+    | SheetCellMultiChoiceKind;
   readonly formula?: string;
   readonly acceptsFormula?: boolean;
   readonly choices?:

@@ -1,8 +1,9 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
+import { cameraRow, editCell } from './sheet-cells.js';
 
 const ui = (page: Page) => page.frameLocator('iframe');
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
-const named = (f: FrameLocator, name: string) => setup(f).locator('tbody tr[data-id]:has(input[data-field="name"][value="' + name + '"])');
+const named = (f: FrameLocator, name: string) => cameraRow(setup(f), name);
 const cell = (r: Locator, column: string) => r.locator('[data-column="' + column + '"]');
 const mark = (r: Locator) => r.locator('td.hc-camera-row-gutter .hc-conflict-mark');
 const chip = (f: FrameLocator) => f.locator('#hc-setup .hc-conflict-chip');
@@ -33,12 +34,9 @@ async function open(page: Page, request: APIRequestContext, copy: boolean) {
 const places = (f: FrameLocator) => f.locator('#hc-setup').evaluate(panel => {
   const box = (element: Element | null) => { const r = element?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height].map(Math.round).join(',') : 'none'; };
   return [box(panel.querySelector('.hc-toolbar-title h3')), box(panel.querySelector('.hc-sort-heading')), box(panel.querySelector('[data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]')),
-    ...['Wide', 'Jib'].flatMap(name => { const row = panel.querySelector('tbody tr[data-id]:has(input[data-field="name"][value="' + name + '"])'); return [box(row), box(row?.querySelector('input[data-field="number"]') ?? null)]; })].join(' | ');
+    ...['Wide', 'Jib'].flatMap(name => { const row = [...panel.querySelectorAll('tbody tr[data-id]')].find(tr => (tr.querySelector('[data-field="name"]') as HTMLElement | null)?.innerText.trim() === name) ?? null; return [box(row), box(row?.querySelector('[data-field="number"]') ?? null)]; })].join(' | ');
 });
-async function typeNumber(r: Locator, value: string) {
-  await cell(r, 'number').locator('input').fill(value);
-  await cell(r, 'number').locator('input').press('Enter');
-}
+const typeNumber = (r: Locator, value: string) => editCell(cell(r, 'number'), value, 'Enter');
 
 test('a number a controller has twice is marked on its rows, counted on a chip and listed, and nothing moves', async ({ page, request }) => {
   const f = await open(page, request, true);
@@ -79,7 +77,8 @@ test('a number a controller has twice is marked on its rows, counted on a chip a
   await chip(f).click();
   await expect(f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])')).toBeHidden();
   await expect(list(f)).toBeVisible();
-  await list(f).getByRole('button', { name: 'Close numbers used twice' }).click();
+  // Hubble's popover has no close button of its own: its button pressed again closes it.
+  await chip(f).click();
   await expect(list(f)).toBeHidden();
 
   // No other tab carries the marks.

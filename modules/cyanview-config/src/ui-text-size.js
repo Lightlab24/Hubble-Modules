@@ -4,7 +4,19 @@
   const sheetTextSizes = [10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24];
   function paintSheetTextSize() {
     root.style.setProperty('--hc-sheet-text-size', (cameraLayout(cameraSetupSheet).textSize ?? 13) + 'px');
+    for (const [controls, size] of kitSheetTextSizes) controls.setTextSize?.(size());
   }
+  // Hubble draws a sheet's text, at the size the page keeps (the page kit's sheet text size): each sheet on Hubble's
+  // sheet hands its controls here with where its size is kept, and gets that size now and at every change. The size is
+  // the sheet's font size as the page kept it before (13 for a view that never changed it), so text stays the size it
+  // was. `var`, because the sheets mount from parts that run before this one.
+  var kitSheetTextSizes = new Map();
+  function followSheetTextSize(controls, size = () => cameraLayout(cameraSetupSheet).textSize ?? 13) {
+    if (!controls) return;
+    kitSheetTextSizes.set(controls, size);
+    controls.setTextSize?.(size());
+  }
+  function forgetSheetTextSize(controls) { kitSheetTextSizes.delete(controls); }
   function nextSheetTextSize(current, direction) {
     if (!direction) return 13;
     const index = sheetTextSizes.indexOf(current), from = index >= 0 ? index : Math.max(0, sheetTextSizes.findIndex(size => size >= current));

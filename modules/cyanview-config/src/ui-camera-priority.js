@@ -18,40 +18,41 @@
   function cameraPriorityRows(sheetId) {
     return sheetCameras(sheetId).filter(camera => cameraPriorityOwn(camera) && cameraPriorityShown(camera) !== null);
   }
+  // The cell holds Hubble's Camera | Post switch (a segmented cell of the page kit's sheet, cameraPrioritySheetCell).
   function cameraPriorityCell(camera) {
     const shown = cameraPriorityOwn(camera) ? cameraPriorityShown(camera) : null;
-    if (shown === null) return '<span class="hc-caption" data-hubble-tip="' + esc(importedCamera(camera) ? 'A REMI copy follows the camera it comes from' : 'This camera hasn’t reported a post processor priority') + '">—</span>';
-    const where = 'camera ' + camera.number + ' on ' + (device(camera.device)?.name || camera.device), busy = cameraPriorityDrafts.has(camera.id);
-    const choice = on => '<button type="button" data-action="camera-priority" data-priority="' + (on ? 'camera' : 'post') + '" data-priority-row="' + esc(camera.id) +
-      '" aria-pressed="' + String((shown === 'camera') === on) + '"' + (busy ? ' disabled' : '') + '>' + (on ? 'Camera' : 'Post') + '</button>';
-    return '<span class="hc-segment hc-camera-priority-switch" role="group" aria-label="Priority for ' + esc(where) + '" data-hubble-tip="Which has priority: the camera, or its post processor">' + choice(true) + choice(false) + '</span>';
+    if (shown === null) return '<span data-hubble-cell-empty data-hubble-tip="' + esc(importedCamera(camera) ? 'A REMI copy follows the camera it comes from' : 'This camera hasn’t reported a post processor priority') + '"></span>';
+    return '<span data-hubble-cell-control data-hubble-tip="Which has priority: the camera, or its post processor"></span>';
   }
+  /** What Hubble draws in the cell: the switch, off while a change to it is on its way. */
+  function cameraPrioritySheetCell(camera) {
+    const shown = cameraPriorityOwn(camera) ? cameraPriorityShown(camera) : null;
+    if (shown === null) return { value: '', readOnly: true };
+    const cell = { kind: 'segmented', value: shown, choices: [{ value: 'camera', label: 'Camera' }, { value: 'post', label: 'Post' }] };
+    return cameraPriorityDrafts.has(camera.id) ? { ...cell, disabledReason: 'Priority is being changed on camera ' + camera.number } : cell;
+  }
+  // The column's heading carries Hubble's switch for every camera on the sheet: All Camera or All Post (a control the
+  // heading's slot holds, ui-hubble-controls.js). Neither side is lit while the cameras differ.
   function cameraPriorityHeader(sheetId) {
+    return '<span class="hc-camera-priority-all" data-priority-header="' + esc(sheetId) + '">' + controlSlot('priority-all', sheetId) + '</span>';
+  }
+  controlMounts['priority-all'] = (slot, sheetId) => segmentedControl(slot, 'All', () => {
     const rows = cameraPriorityRows(sheetId), states = rows.map(cameraPriorityShown);
     const all = value => states.length > 0 && states.every(state => state === value);
-    const button = on => '<button type="button" data-action="camera-priority-all" data-priority="' + (on ? 'camera' : 'post') + '" data-priority-sheet="' + esc(sheetId) +
-      '" aria-pressed="' + String(all(on ? 'camera' : 'post')) + '"' + (!rows.length || cameraPriorityBusy ? ' disabled' : '') + '>' + (on ? 'All camera' : 'All post') + '</button>';
-    return '<span class="hc-segment hc-camera-priority-all" data-priority-header="' + esc(sheetId) + '" role="group" aria-label="Priority for every camera on this sheet"' + (rows.length ? '' : ' data-hubble-tip="No camera on this sheet reports its priority"') + '>' + button(true) + button(false) + '</span>';
-  }
+    return { value: all('camera') ? 'camera' : all('post') ? 'post' : '', options: [{ value: 'camera', label: 'Camera' }, { value: 'post', label: 'Post' }],
+      disabled: !rows.length || cameraPriorityBusy > 0, disabledReason: !rows.length ? 'No camera on this sheet reports its priority' : cameraPriorityBusy ? 'Priority is being changed' : undefined };
+  }, value => {
+    void sendCameraPriority(cameraPriorityRows(sheetId).filter(camera => cameraPriorityShown(camera) !== value), value === 'camera');
+  });
   function paintCameraPriority() {
     for (const cell of root.querySelectorAll('td[data-column="priority"][data-camera]')) {
       const camera = cameras.find(row => row.id === cell.dataset.camera);
       const markup = camera ? cameraPriorityCell(camera) : '';
-      // Compared with what was last painted: the browser writes a disabled button back differently than it was given.
-      if ((cell.paintedPriority ?? cell.innerHTML) !== markup) { cell.innerHTML = markup; cell.paintedPriority = markup; }
+      // Compared with what was last painted: Hubble draws its switch into the slot, so the cell itself always differs.
+      if ((cell.paintedPriority ?? '') !== markup) { cell.innerHTML = markup; cell.paintedPriority = markup; }
     }
-    // The header's two buttons stay the same elements, so one that has the keyboard keeps it; only what changed is set.
-    const next = document.createElement('template');
-    for (const header of root.querySelectorAll('[data-priority-header]')) {
-      next.innerHTML = cameraPriorityHeader(header.dataset.priorityHeader);
-      setTip(header, next.content.firstElementChild.getAttribute('data-hubble-tip'));
-      for (const [index, button] of [...header.children].entries()) {
-        const other = next.content.firstElementChild.children[index];
-        if (!other) continue;
-        if (button.getAttribute('aria-pressed') !== other.getAttribute('aria-pressed')) button.setAttribute('aria-pressed', other.getAttribute('aria-pressed'));
-        if (button.disabled !== other.disabled) button.disabled = other.disabled;
-      }
-    }
+    for (const entry of placedControls.values()) if (entry.slot.dataset.control === 'priority-all') entry.control?.refresh();
+    refreshCameraStates();
   }
   const paintCameraControlBeforePriority = paintCameraControl;
   paintCameraControl = function() { paintCameraControlBeforePriority(); paintCameraPriority(); };
@@ -79,19 +80,7 @@
       paintCameraPriority();
     }
   }
-  // The header's buttons sit on the column's heading, so a press doesn't also select or sort the column.
+  // The heading's switch sits on the column's heading, so a press on it doesn't also select or sort the column.
   for (const type of ['pointerdown', 'mousedown']) root.addEventListener(type, event => {
     if (event.target.closest?.('[data-priority-header]')) event.stopPropagation();
-  }, true);
-  root.addEventListener('click', event => {
-    const button = event.target.closest('button[data-action="camera-priority"],button[data-action="camera-priority-all"]');
-    if (!button || button.disabled) return;
-    event.stopPropagation();
-    const cameraFirst = button.dataset.priority === 'camera';
-    if (button.dataset.action === 'camera-priority-all') {
-      void sendCameraPriority(cameraPriorityRows(button.dataset.prioritySheet).filter(camera => cameraPriorityShown(camera) !== button.dataset.priority), cameraFirst);
-      return;
-    }
-    const camera = cameras.find(row => row.id === button.dataset.priorityRow);
-    if (camera && cameraPriorityShown(camera) !== button.dataset.priority) void sendCameraPriority([camera], cameraFirst);
   }, true);
