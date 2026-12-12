@@ -205,9 +205,16 @@ await frame.locator("section.timeline").screenshot({ path: `${shots}/ping-0.1.7-
 await frame.locator("#colors").click(); await page.waitForTimeout(200);
 await frame.locator(".follow-alert").click(); await page.waitForTimeout(400);
 check("Follow alert limit drops the times", (await view()).bands === undefined && /Answered/u.test(await frame.locator("#legend-chips").textContent()));
-await page.keyboard.press("Escape");
+check("Focus stays in the panel as Follow alert limit hides itself", await frame.locator("#colors-panel").evaluate((panel) => panel.contains(document.activeElement)));
+await page.keyboard.press("Escape"); await page.waitForTimeout(200);
+check("Escape still closes the panel", await frame.locator("#colors-panel").isHidden());
 
-// 8. Back to now appears without moving anything on the right.
+// 8. Back to now appears without moving anything on the right. Hubble's failure card from the
+// refused save above sits over the newest bars until it fades (6 s with no action, held while the
+// pointer is on it), so the pointer waits away from it first.
+await page.mouse.move(chart.x + 40, chart.y - 40);
+await frame.locator("[data-hubble-toast]").first().waitFor({ state: "detached", timeout: 15000 }).catch(() => undefined);
+check("The failure card has faded off the timeline", (await frame.locator("[data-hubble-toast]").count()) === 0);
 await page.mouse.move(bars.x, bars.y); await page.mouse.wheel(0, -300); await page.waitForTimeout(400);
 check("Back to now appears and nothing on the right moves", (await frame.locator("#tl-live").isVisible()) && (await spots()) === start);
 await frame.locator("#tl-live").click(); await page.waitForTimeout(300);
