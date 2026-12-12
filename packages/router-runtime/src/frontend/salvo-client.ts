@@ -7,6 +7,8 @@ import {
   type SalvoDocument,
   type SalvoEdit,
 } from "../salvos.js";
+import type { SalvoRecallFailure } from "../salvo-recall.js";
+import type { RouterOwnSalvos } from "../salvo-page.js";
 import type { PageBridge } from "./page-client.js";
 
 interface PendingSave {
@@ -18,7 +20,25 @@ export interface SalvoView {
   readonly document: SalvoDocument;
   /** Edits shown but not saved yet. */
   readonly saving: boolean;
+  /** The salvos the router keeps itself (recall only), or null where it keeps none. */
+  readonly router: RouterOwnSalvos | null;
 }
+
+/** What one Recall did, for the page to show in the routes' cells and over its last line. */
+export type SalvoRecallOutcome =
+  | {
+      readonly kind: "report";
+      readonly failed: readonly SalvoRecallFailure[];
+      readonly skipped: readonly number[];
+      readonly message: string | null;
+    }
+  /** The call itself failed: nothing is known to have gone. */
+  | { readonly kind: "error"; readonly reason: string };
+
+/** Recall one of Hubble's salvos, or one the router keeps by its number. */
+export type SalvoRecallTarget =
+  | { readonly salvoId: string }
+  | { readonly routerSalvo: number };
 
 /**
  * The page's salvos. An edit shows at once and saves in the background, in
@@ -35,10 +55,13 @@ export class SalvoModel {
   #pending: PendingSave[] = [];
   #saving = false;
   #reloadWanted = false;
+  #router: RouterOwnSalvos | null = null;
+  #idle: (() => void)[] = [];
   #view: SalvoView = {
     loaded: false,
     document: EMPTY_SALVO_DOCUMENT,
     saving: false,
+    router: null,
   };
 
   constructor(bridge: PageBridge, failed: (message: string) => void) {
@@ -97,12 +120,37 @@ export class SalvoModel {
     return true;
   }
 
-  async recall(salvoId: string): Promise<void> {
+  /**
+   * Recall sends the salvo as saved, so it waits for edits on their way first. A refusal is not
+   * raised as a toast: it comes back for the page to show in the cells (the owner's rule for a
+   * failed Take).
+   */
+  async recall(target: SalvoRecallTarget): Promise<SalvoRecallOutcome> {
+    await this.#saved();
     try {
-      await this.#bridge.call("recall-salvo", { salvoId });
+      const value = (await this.#bridge.call(
+        "recall-salvo",
+        JSON.parse(JSON.stringify(target)),
+      )) as {
+        failed?: SalvoRecallFailure[];
+        skipped?: number[];
+        message?: string | null;
+      } | null;
+      return {
+        kind: "report",
+        failed: Array.isArray(value?.failed) ? value.failed : [],
+        skipped: Array.isArray(value?.skipped) ? value.skipped : [],
+        message: typeof value?.message === "string" ? value.message : null,
+      };
     } catch (error) {
-      this.#failed(message(error));
+      return { kind: "error", reason: message(error) };
     }
+  }
+
+  /** Resolves once no edit waits to be saved. */
+  #saved(): Promise<void> {
+    if (!this.#saving && this.#pending.length === 0) return Promise.resolve();
+    return new Promise((resolve) => this.#idle.push(resolve));
   }
 
   async #drain(): Promise<void> {
@@ -121,6 +169,9 @@ export class SalvoModel {
         } catch (error) {
           this.#pending.shift();
           this.#failed(`Salvo change wasn't saved: ${message(error)}`);
+          // Edits made on top of the refused one (a rename of a salvo whose add was refused) go
+          // with it; edits that still apply stay and save in turn.
+          this.#pending = this.#stillApplying(this.#pending);
           this.#reloadWanted = true;
           this.#publish();
         }
@@ -128,6 +179,7 @@ export class SalvoModel {
     } finally {
       this.#saving = false;
       this.#publish();
+      for (const resolve of this.#idle.splice(0)) resolve();
     }
     if (this.#reloadWanted) {
       this.#reloadWanted = false;
@@ -135,12 +187,28 @@ export class SalvoModel {
     }
   }
 
+  #stillApplying(pending: readonly PendingSave[]): PendingSave[] {
+    let document = this.#confirmed;
+    const kept: PendingSave[] = [];
+    for (const save of pending) {
+      try {
+        document = applySalvoEdits(document, save.edits);
+        kept.push(save);
+      } catch {
+        // Depended on what was refused.
+      }
+    }
+    return kept;
+  }
+
   #accept(state: unknown): void {
     const value =
       state && typeof state === "object" && !Array.isArray(state)
-        ? (state as { revision?: unknown; value?: unknown })
+        ? (state as { revision?: unknown; value?: unknown; router?: unknown })
         : {};
     this.#confirmed = readSalvoDocument(value.value);
+    // An edit's answer has no router list; the last read's stays.
+    if ("router" in value) this.#router = readRouterOwnSalvos(value.router);
     this.#revision = typeof value.revision === "string" ? value.revision : null;
     this.#loaded = true;
     this.#publish();
@@ -159,6 +227,7 @@ export class SalvoModel {
       loaded: this.#loaded,
       document,
       saving: this.#saving || this.#pending.length > 0,
+      router: this.#router,
     };
     for (const listener of this.#listeners) listener();
   }
@@ -166,6 +235,19 @@ export class SalvoModel {
 
 export function useSalvos(model: SalvoModel): SalvoView {
   return useSyncExternalStore(model.subscribe, model.view, model.view);
+}
+
+function readRouterOwnSalvos(value: unknown): RouterOwnSalvos | null {
+  if (value === null || typeof value !== "object") return null;
+  const { label, salvos } = value as { label?: unknown; salvos?: unknown };
+  if (typeof label !== "string" || !Array.isArray(salvos)) return null;
+  return {
+    label,
+    salvos: salvos.flatMap((item: unknown) => {
+      const { number, name } = (item ?? {}) as { number?: unknown; name?: unknown };
+      return typeof number === "number" && typeof name === "string" ? [{ number, name }] : [];
+    }),
+  };
 }
 
 function message(error: unknown): string {

@@ -688,6 +688,9 @@ function RouterBody({
     return (
       <SalvosWorkspace
         key={state.connectionId}
+        connection={selectedConnection}
+        destinationsLayout={destinationsLayout}
+        onDestinationsLayoutChange={onDestinationsLayoutChange}
         onFailure={onRouteFailure}
         presentation={view}
         router={router}

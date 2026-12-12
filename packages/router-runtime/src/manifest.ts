@@ -132,17 +132,13 @@ export function withRouterInterface(
             },
           ]
         : []),
-      // Saved salvos travel with the workspace like the groups do.
-      ...(type === "ross-ultrix-ogp"
-        ? [
-            {
-              id: SALVO_DOCUMENT_ID,
-              label: "Router salvos",
-              version: 1,
-              defaultValue: { salvos: [] },
-            },
-          ]
-        : []),
+      // Saved salvos travel with the workspace like the groups do, on every router.
+      {
+        id: SALVO_DOCUMENT_ID,
+        label: "Router salvos",
+        version: 1,
+        defaultValue: { salvos: [] },
+      },
     ],
     pages: [
       {
@@ -171,7 +167,7 @@ export function withRouterInterface(
               .filter((field) => !("secret" in field && field.secret === true))
               .map(({ id }) => id),
             settingsInConnections: true,
-            // Matrix, Destinations, (Ross) Salvos and Names, each in a window of its own from the sidebar:
+            // Matrix, Destinations, Salvos and Names, each in a window of its own from the sidebar:
             // that window shows only its view and does not save the open view.
             parts: routerPageParts(type === "ross-ultrix-ogp").map((part) => ({
               ...part,
@@ -199,9 +195,10 @@ export function withRouterInterface(
               "rename-names",
               "level-names",
               "edit-level-names",
-              ...(type === "ross-ultrix-ogp"
-                ? ["salvos", "edit-salvos", "recall-salvo"]
-                : []),
+              // Every router keeps Hubble's salvos, and recalls its own where it has any.
+              "salvos",
+              "edit-salvos",
+              "recall-salvo",
             ].map((id) => ({ id, label: id })),
           },
         ],

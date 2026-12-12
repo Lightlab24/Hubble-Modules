@@ -179,7 +179,7 @@ async function startRouter(
     "routing-groups": { contexts: [] },
     // What an earlier version saved: its own Router zoom, at 125%. This version leaves it alone.
     "router-view": { zoom: 125 },
-    // Ross keeps salvos; Hubble seeds the declared document for every router.
+    // Hubble seeds the declared salvos document for every router.
     "router-salvos": { salvos: [] },
   });
   const services = {
@@ -425,10 +425,11 @@ it("a window the sidebar opens for Matrix, Destinations or Salvos shows that par
     ["names", "Names"],
   ]);
   expect(routerPagePart("names")).toBe("names");
-  // Only Ross keeps salvos; every router has Names.
+  // Every router keeps Hubble salvos and has Names.
   expect(routerPageParts(false).map((part) => part.view)).toEqual([
     "patch",
     "routes",
+    "salvos",
     "names",
   ]);
 });
