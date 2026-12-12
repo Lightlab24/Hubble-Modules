@@ -85,14 +85,22 @@ it.each([
       parts: [
         { view: "patch", title: "Patch" },
         { view: "routes", title: "Spreadsheet" },
-        ...(type === "ross-ultrix-ogp"
-          ? [
-              { view: "salvos", title: "Salvos" },
-              { view: "names", title: "Names" },
-            ]
-          : []),
+        ...(type === "ross-ultrix-ogp" ? [{ view: "salvos", title: "Salvos" }] : []),
+        // Every router has Names: renaming, or a Quartz's names to read.
+        { view: "names", title: "Names" },
       ],
     });
+    // Hubble passes a page only the commands its manifest declares.
+    const commands = (routerSection as { commands: { id: string }[] }).commands.map(
+      ({ id }) => id,
+    );
+    expect(commands).toEqual(
+      expect.arrayContaining(["set-tab", "names", "rename-names", "level-names", "edit-level-names"]),
+    );
+    // Level names are saved with the workspace for a router that has levels.
+    expect(manifest.documents?.some(({ id }) => id === "router-level-names")).toBe(
+      type === "ross-ultrix-ogp" || type === "evertz-quartz",
+    );
     // The connection settings screen shows the same saved Automatic Take as the Router page.
     expect(features).toContain("module-settings-pages-v1");
     expect(manifest.capabilities).toContain("service.page.routing-settings");

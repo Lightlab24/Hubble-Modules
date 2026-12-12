@@ -46,6 +46,12 @@ export class FakeAjaKumo {
   holdReads = false
   heldReads = []
   names = new Map()
+  /** Line 1 and Line 2 writes, as `paramid` and the value sent. */
+  nameWrites = []
+  /** Answer name writes with 406, as a KUMO refusing them would. */
+  refuseNames = false
+  /** Keep a name write as this instead of what was sent. */
+  keepNameAs = null
   port = 0
   constructor() {
     this.server = http.createServer((request, response) => {
@@ -153,6 +159,18 @@ export class FakeAjaKumo {
           })
         else json({}, 404)
       } else if (action === 'set') {
+        const nameParam = url.searchParams.get('paramid') ?? ''
+        if (/^eParamID_XPT_(Source|Destination)(\d+)_Line_([12])$/u.test(nameParam)) {
+          if (this.refuseNames) {
+            json({}, 406)
+            return
+          }
+          const value = url.searchParams.get('value') ?? ''
+          this.nameWrites.push({ paramid: nameParam, value })
+          this.names.set(nameParam, this.keepNameAs ?? value)
+          json({ value })
+          return
+        }
         if (url.searchParams.get('paramid') === 'eParamID_TakeSalvo') {
           const number = Number(url.searchParams.get('value'))
           const salvo = this.salvos.get(number)

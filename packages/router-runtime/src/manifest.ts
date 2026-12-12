@@ -3,6 +3,7 @@ import type { ModuleManifestSource } from "@hubble/module-sdk/authoring";
 import { routerMatrix, routerLabels, type RouterType } from "./matrix.js";
 import { directRouteAction } from "./public-api.js";
 import { routerPageParts } from "./page-contract.js";
+import { LEVEL_NAMES_DOCUMENT_ID } from "./level-names.js";
 import { SALVO_DOCUMENT_ID } from "./salvos.js";
 
 /**
@@ -311,6 +312,17 @@ export function withRouterInterface(
         legacyImport: "router-groups",
         prepare: { id: "prepare-routing-groups", version: 1 },
       },
+      // Hubble's own names for the levels of a router that has them (level-names.ts).
+      ...(type === "ross-ultrix-ogp" || type === "evertz-quartz"
+        ? [
+            {
+              id: LEVEL_NAMES_DOCUMENT_ID,
+              label: "Router level names",
+              version: 1,
+              defaultValue: { levels: [] },
+            },
+          ]
+        : []),
       // Saved salvos travel with the workspace like the groups do.
       ...(type === "ross-ultrix-ogp"
         ? [
@@ -343,7 +355,7 @@ export function withRouterInterface(
             // route, groups follow the published routing revision, and each saved preference is
             // merged into a fresh read (test/router-page-windows.test.ts).
             windows: true,
-            // Patch, Spreadsheet and (Ross) Salvos and Names, each in a window of its own from the sidebar:
+            // Patch, Spreadsheet, (Ross) Salvos and Names, each in a window of its own from the sidebar:
             // that window shows only its view and does not save the open view.
             parts: routerPageParts(type === "ross-ultrix-ogp").map((part) => ({
               ...part,
@@ -364,15 +376,14 @@ export function withRouterInterface(
               "edit-group",
               "key-text",
               "set-key-text",
+              // Every router has a Names tab, and a router with levels names them there.
+              "set-tab",
+              "names",
+              "rename-names",
+              "level-names",
+              "edit-level-names",
               ...(type === "ross-ultrix-ogp"
-                ? [
-                    "set-tab",
-                    "salvos",
-                    "edit-salvos",
-                    "recall-salvo",
-                    "names",
-                    "rename-names",
-                  ]
+                ? ["salvos", "edit-salvos", "recall-salvo"]
                 : []),
             ].map((id) => ({ id, label: id })),
           },

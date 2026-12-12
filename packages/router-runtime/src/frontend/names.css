@@ -1,0 +1,20 @@
+/* Names (NamesView.tsx): a router with levels has a third pane, its Levels sheet, narrower than
+   the router's two. The workspace's grid, rows and narrow-window rules are in router.css. */
+.router-names-workspace[data-levels] {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(220px, 0.62fr);
+}
+.router-names-workspace > .router-action-bar {
+  grid-column: 1 / -1;
+}
+/* The Levels pane's quiet last line says where its names are kept. */
+.router-levels-pane {
+  display: flex;
+  flex-direction: column;
+}
+.router-levels-pane > .router-list-frame {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.router-names-short-column {
+  width: 30%;
+}

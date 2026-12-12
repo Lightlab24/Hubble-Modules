@@ -35,13 +35,14 @@ export const ROUTER_PAGE_PARTS = [
   { view: "names", title: "Names" },
 ] as const;
 export type RouterPagePart = (typeof ROUTER_PAGE_PARTS)[number]["view"];
-/** The parts one router offers: Salvos and Names are Ross only. */
+/**
+ * The parts one router offers: Salvos is Ross only. Every router has Names: KUMO and Videohub
+ * rename, a Quartz shows its names to read, and Ross renames and names its levels.
+ */
 export function routerPageParts(
   ross: boolean,
 ): readonly (typeof ROUTER_PAGE_PARTS)[number][] {
-  return ROUTER_PAGE_PARTS.filter(
-    (part) => ross || (part.view !== "salvos" && part.view !== "names"),
-  );
+  return ROUTER_PAGE_PARTS.filter((part) => ross || part.view !== "salvos");
 }
 /**
  * What one window of the Router page shows: the whole page (null), one of its parts, or `gone`

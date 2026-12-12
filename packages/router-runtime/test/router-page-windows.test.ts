@@ -425,10 +425,11 @@ it("a window the sidebar opens for Patch, Spreadsheet or Salvos shows that part,
     ["names", "Names"],
   ]);
   expect(routerPagePart("names")).toBe("names");
-  // Only Ross keeps salvos and lets a controller rename.
+  // Only Ross keeps salvos; every router has Names.
   expect(routerPageParts(false).map((part) => part.view)).toEqual([
     "patch",
     "routes",
+    "names",
   ]);
 });
 

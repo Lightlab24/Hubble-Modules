@@ -29,6 +29,8 @@ import {
   assertHubbleAddress,
   encodePing,
   encodeStatusRequest,
+  encodeVideohubBlock,
+  toVideohubAddress,
   immutableCrosspoint,
   immutableLock,
   type VideohubCrosspoint,
@@ -226,6 +228,29 @@ export class VideohubClient {
     return this.enqueueCommand(async () => {
       this.requireConnected()
       await this.requests.sendWithAcknowledgement(encodePing())
+    })
+  }
+
+  /**
+   * Changes input or output labels. The Videohub answers ACK or NAK, then sends every client the
+   * labels it now has; the catalog takes them as any label change. A label is one line.
+   */
+  public setLabels(
+    kind: 'input' | 'output',
+    labels: readonly Readonly<{ address: number; name: string }>[],
+  ): Promise<void> {
+    if (labels.length === 0) return Promise.resolve()
+    const lines = labels.map(({ address, name }) => {
+      if (kind === 'input') this.validateSource(address)
+      else this.validateDestination(address)
+      if (/[\r\n]/u.test(name)) throw new RangeError('A Videohub label is one line')
+      return `${String(toVideohubAddress(address))} ${name}`
+    })
+    return this.enqueueCommand(async () => {
+      this.requireConnected()
+      await this.requests.sendWithAcknowledgement(
+        encodeVideohubBlock(kind === 'input' ? 'INPUT LABELS' : 'OUTPUT LABELS', lines),
+      )
     })
   }
 
