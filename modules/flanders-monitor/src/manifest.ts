@@ -1,7 +1,7 @@
 import { defineModuleManifest } from "@hubble/module-sdk/authoring";
 import { ModuleDocumentValueSchema } from "@hubble/module-sdk";
 import { actions, feedback, matrix, PAGE_ID } from "./actions.js";
-import { defaultDocument, DOCUMENT_ID } from "./model.js";
+import { defaultDocument, DOCUMENT_ID, DOCUMENT_VERSION } from "./model.js";
 
 export default defineModuleManifest({
   formatVersion: 1,
@@ -30,6 +30,8 @@ export default defineModuleManifest({
       "module-spreadsheet-text-size-v1",
       "module-spreadsheet-workbook-tools-v1",
       "module-documents-v1",
+      // Version 1 of the monitor list kept its text size as a scale on the sheet (model.ts, migrateView).
+      "module-document-migrations-v1",
       "host-service-registry-v1",
       "module-fields-v2",
       "module-matrix-v1",
@@ -41,7 +43,7 @@ export default defineModuleManifest({
   configVersion: 1,
   capabilities: [`service.page.${PAGE_ID}`, "host.documents"],
   documents: [
-    { id: DOCUMENT_ID, label: "Flanders monitors", version: 1, defaultValue: ModuleDocumentValueSchema.parse(defaultDocument()) },
+    { id: DOCUMENT_ID, label: "Flanders monitors", version: DOCUMENT_VERSION, migrate: true, defaultValue: ModuleDocumentValueSchema.parse(defaultDocument()) },
   ],
   settings: [],
   actions: [...actions],

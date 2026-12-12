@@ -31,8 +31,9 @@ const saved = async () => (await (await fetch(`${origin}/__inspect`)).json()).do
 const check = (text) => console.log(`ok - ${text}`);
 const [one, two] = pages.map((page) => page.frameLocator("iframe"));
 const cell = (frame, row, column) => frame.locator(`#monitor-grid td[data-hubble-row="${row}"][data-hubble-column="${column}"]`);
-// Hubble's own text editor: one input in its layer over the grid, shown over the cell being typed in.
-const editorIn = (frame) => frame.locator("input.hubble-spreadsheet-cell-editor");
+// Hubble's own text editor, which has the keyboard while a cell is typed in. Found by its focus: no
+// contract names its class, and a page never reads its elements (onEditStart and onEditEnd tell it).
+const editorIn = (frame) => frame.locator("input:focus");
 async function type(frame, row, column, value) {
   await cell(frame, row, column).dblclick();
   const input = editorIn(frame);
@@ -62,6 +63,8 @@ try {
   for (const page of pages) await page.goto(origin);
   for (const frame of [one, two]) await expect(cell(frame, "seed-1", "name")).toHaveText("Grade 1", { timeout: 15_000 });
   check("both copies load and show the two monitors");
+  // A new list has no text size of its own: Hubble's. The other copy's + presses count up from it.
+  const startSize = Number(await one.getByLabel("Workbook text size value").textContent());
 
   await type(one, "seed-1", "name", "Grade A");
   await expect(cell(two, "seed-1", "name")).toHaveText("Grade A");
@@ -88,7 +91,7 @@ try {
   await expect.poll(async () => (await monitorIn("seed-2")).values.host).toBe("127.0.0.2");
   await expect(cell(two, "seed-2", "host")).toHaveText("127.0.0.2");
   await expect(one.locator("#monitor-grid tbody tr")).toHaveCount(3);
-  await expect(one.getByLabel("Workbook text size value")).toHaveText("14");
+  await expect(one.getByLabel("Workbook text size value")).toHaveText(String(startSize + 1));
   check("the typed address saved, and the first copy then shows the other's new monitor and text size");
 
   // Hubble's choice list, open on a cell with a word typed in it, stays while the other copy saves.
@@ -113,7 +116,7 @@ try {
   await expect.poll(async () => (await monitorIn("seed-1")).values.whenInUse).toBe("send");
   await expect(cell(two, "seed-1", "whenInUse")).toHaveText("Send anyway");
   await expect(one.locator("#monitor-grid tbody tr")).toHaveCount(4);
-  await expect(one.getByLabel("Workbook text size value")).toHaveText("15");
+  await expect(one.getByLabel("Workbook text size value")).toHaveText(String(startSize + 2));
   check("the choice saved, and the first copy then shows what waited");
 
   // The same cell in both: the later value is kept, and the copy that typed it is told.

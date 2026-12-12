@@ -16,6 +16,8 @@ The search in the header has three choices, and keeps the words when you switch.
 
 **Clear all…** in Columns asks first, then hides every setting on the tab. Undo in the toast that follows, or ⌘Z while it shows, puts them back; ⌘Z in the sheet still does afterwards. This is Hubble's own Clear all (host feature `module-spreadsheet-column-clear-v1`); on an earlier Hubble the Columns list keeps its Clear all columns row, which now asks first too.
 
+The toolbar's **text size** is Hubble's tool for the open tab's sheet: Hubble draws the cells and headings at the size, from 9 to 24, with rows 38px at every size as in the Button Matrix, and a tab with no size of its own is at Hubble's (12). The size is saved with the tab's layout. **Edit cell** in a row's menu opens the cell as F2 does. A value the workspace refused stays in its cell with the reason: Enter and Enter again sends it again, as **Try saving again** in the cell's menu does.
+
 A unit in HD/SD mode has four channels and a unit in 4K/UHD mode has one. The FS-HDR name is the unit's own System Name and the input labels are its Channel Names, so they show on the unit as well.
 
 ## Staging and sending
@@ -59,6 +61,8 @@ From 2.6.0 the page is drawn to Hubble's design where Hubble can draw it, and as
 ## Saved data
 
 A search is never saved: it only changes what the page shows. Everything else is in one workspace document, `fshdr-plan`: the units, staged settings, tabs and their columns, the Master selection and the Auto send choice. It travels with workspace export and import. Units set up in 1.x are brought across once, the first time 2.0 starts with an empty plan, keeping whether each could be controlled. They are read straight away, and saved into the plan by the first page command or button press, because Hubble lets a module save its documents only during a command. Removing them later doesn't bring them back.
+
+Version 2 of `fshdr-plan` (this package) keeps each tab's text size as the size Hubble draws. Version 1 kept it as a scale on a wrapper round the sheet, where 13 drew Hubble's 12px text, and kept widths and heights before that scale. Choosing this package moves a saved plan once (`module-document-migrations-v1`, `migratePlan` in `src/model.ts`), every tab open or not: a size `s` becomes `round(12 × s / 13)`, kept from 9 to 24, and 13 becomes no size of its own; each saved column width, channel width, setting-name width, row height and setting height is multiplied by `s / 13`, inside the sizes a layout accepts, so it stays as wide and tall as the operator saw it. A row saved under Hubble's 38px row draws at 38px. A plan exported from version 1 is moved the same way when it is imported.
 
 A second document, `fshdr-sim`, holds what has been written to each simulated unit, by the unit's own setting IDs. It is saved by the page command that sends to a simulated unit, and the entry goes when the row stops being simulated. Planned modes and presets are in `fshdr-plan` with everything else staged.
 

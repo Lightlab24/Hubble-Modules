@@ -86,11 +86,8 @@ try {
   const doc = () => store.shown;
   const layoutChange = (view: View) => viewChange(doc(), view, part !== null);
   const partGone = () => part !== null && !store.document.sheets.some(sheet => sheet.id === part);
-  // Hubble's text size tool. A sheet Hubble draws keeps Hubble's text size, so the size scales the sheet (ui-grid.ts).
-  const textControls = await mountSpreadsheetToolbar({ root: el('text-size'), textSize: {
-    get: () => doc().view.textSize ?? 13,
-    onChange(textSize) { store.submit(layoutChange({ ...clone(doc().view), textSize })); },
-  } });
+  // Hubble's text size tool, mounted once the sheets are (below): one size for the open tab, saved with its layout.
+  let textControls: Awaited<ReturnType<typeof mountSpreadsheetToolbar>> | undefined;
   const submitSheets = (operation: Mutation | null, refusal: string) => { if (operation) store.submit(operation); else report(refusal); };
   const sheetTabs = await mountSpreadsheetSheets({
     root: el('sheet-tabs'),
@@ -162,7 +159,7 @@ try {
   }
   function update() {
     showKind();
-    textControls.refresh(); sheetTabs.refresh();
+    textControls?.refresh(); sheetTabs.refresh();
     const kind = activeKind(doc());
     sendMode.refresh(); sheetLayout.refresh();
     if (store.error !== lastSaveError) { lastSaveError = store.error; if (lastSaveError) report(lastSaveError); }
@@ -355,6 +352,12 @@ try {
     onRemove: unitId => { const unit = doc().units.find(item => item.id === unitId); if (unit) store.submit({ kind: 'units', add: [], remove: [clone(unit)] }); },
     onError: report,
   }));
+  // Hubble draws the open tab's sheet at its text size: a press at once, before the size is saved with the tab's layout, and
+  // the saved size at every refresh, after an Undo or a refused save. A tab with no size of its own is at Hubble's.
+  textControls = await mountSpreadsheetToolbar({ root: el('text-size'), sheet: kinds.map(kind => el<HTMLTableElement>('grid-' + kind)), textSize: {
+    get: () => doc().view.textSize ?? openGrid().metrics().baseTextSize,
+    onChange(textSize) { store.submit(layoutChange({ ...clone(doc().view), textSize })); },
+  } });
   store.subscribe(update);
   let disposed = false;
   // Every open copy of this page, in any window, follows what the others save.
@@ -532,7 +535,7 @@ try {
   void followChanges();
   const first = rowsFor(doc(), observed, activeKind(doc())).find(row => row.kind !== 'master');
   if (first && !partGone()) openGrid().select({ rowId: first.id, columnId: activeKind(doc()) === 'setup' ? 'unit-name' : 'row-unit' });
-  window.addEventListener('pagehide', () => { disposed = true; follow.dispose(); stop(); for (const grid of grids.values()) grid.dispose(); textControls.dispose(); sheetTabs.dispose(); sendMode.dispose(); sheetLayout.dispose(); details.dispose(); notSent.dispose(); attached.dispose(); client.dispose(); }, { once: true });
+  window.addEventListener('pagehide', () => { disposed = true; follow.dispose(); stop(); for (const grid of grids.values()) grid.dispose(); textControls?.dispose(); sheetTabs.dispose(); sendMode.dispose(); sheetLayout.dispose(); details.dispose(); notSent.dispose(); attached.dispose(); client.dispose(); }, { once: true });
 } catch (error) {
   // Nothing on the page works without the workspace, so the page says what went wrong and offers to start again.
   el('loading').hidden = true; saveStatus.textContent = 'Workspace unavailable'; setTone(saveStatus, 'failure');

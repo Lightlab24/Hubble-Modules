@@ -75,11 +75,8 @@ try {
     const reply=await client.call('save',ModuleFrontendValueSchema.parse({operation})) as unknown as Snapshot;
     adopt(reply);return reply;
   });
-  // Hubble's text size tool. A sheet Hubble draws keeps Hubble's text size, so the size scales the sheet (ui-grid.ts).
-  const textControls=await mountSpreadsheetToolbar({root:el('text-size'),textSize:{
-    get:()=>store.document.view.textSize??13,
-    onChange(textSize){store.submit(viewChange(store.document,{...clone(store.document.view),textSize}));}
-  }});
+  // Hubble's text size tool for the camera sheet, mounted once the sheet is (below).
+  let textControls:Awaited<ReturnType<typeof mountSpreadsheetToolbar>>|undefined;
   const submitSheets=(operation:Mutation|null)=>{if(operation)store.submit(operation);};
   const sheetTabs=await mountSpreadsheetSheets({
     root:el('sheet-tabs'),
@@ -142,7 +139,7 @@ try {
   /** After news from a camera: the sheet is redrawn once in the next frame however often this is asked, and the rest now. */
   const redraw=()=>{grid.refreshSoon();update();};
   function update(){
-    textControls.refresh();sheetTabs.refresh();
+    textControls?.refresh();sheetTabs.refresh();
     if(store.error!==lastSaveError){lastSaveError=store.error;if(lastSaveError)report(lastSaveError,'error','The plan could not be saved');}
     const all=store.document.cameras.reduce((n,r)=>n+pending(r.id).length,0);
     const inFlight=store.document.cameras.reduce((n,r)=>{const o=rowObservation(r.id);return n+new Set([...(unsent.get(r.id)??[]).map(entry=>entry.id),...(o?.queued??[]),...(o?.sending??[])]).size;},0);
@@ -331,6 +328,12 @@ try {
     onRemove:rowId=>{const camera=store.document.cameras.find(r=>r.id===rowId);if(!camera)return;const operation={kind:'remove' as const,camera:clone(camera)};submitWithUndo(store,operation,removedTitle([camera]));},
     onError:report
   });
+  // Hubble draws the camera sheet at the plan's text size: a press at once, before the size is saved with the plan, and the
+  // saved size at every refresh, after an Undo or a refused save. A plan with no size of its own is at Hubble's.
+  textControls=await mountSpreadsheetToolbar({root:el('text-size'),sheet:el<HTMLTableElement>('camera-grid'),textSize:{
+    get:()=>store.document.view.textSize??grid.metrics().baseTextSize,
+    onChange(textSize){store.submit(viewChange(store.document,{...clone(store.document.view),textSize}));}
+  }});
   store.subscribe(update);
   let disposed=false;
   // Every open copy of this page, in any window, follows what the others save.
@@ -523,7 +526,7 @@ try {
   else {const first=store.document.cameras[0];if(first)grid.select({rowId:first.id,columnId:'camera-name'});}
   // Loaded behind the Cameras tab, so the Presets tab shows its count and opens at once. The Cameras window has no tab for it.
   if(part===null)setTimeout(()=>void loadPresets(),0);
-  window.addEventListener('pagehide',()=>{disposed=true;for(const control of hubbleControls)control.dispose();follow.dispose();clearTimeout(watchTimer);stop();grid.dispose();textControls.dispose();sheetTabs.dispose();presets?.dispose();for(const [panel]of panels)panel.dispose();attached.dispose();client.dispose();},{once:true});
+  window.addEventListener('pagehide',()=>{disposed=true;for(const control of hubbleControls)control.dispose();follow.dispose();clearTimeout(watchTimer);stop();grid.dispose();textControls?.dispose();sheetTabs.dispose();presets?.dispose();for(const [panel]of panels)panel.dispose();attached.dispose();client.dispose();},{once:true});
 }catch(error){
   delete el('app').dataset.starting;el('loading').hidden=true;
   // Either way the page says plainly what happened, in the work area, with nothing left on it that does nothing.

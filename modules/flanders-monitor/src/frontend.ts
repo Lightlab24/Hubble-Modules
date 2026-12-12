@@ -90,11 +90,13 @@ try {
     onError: report,
   });
 
-  // Hubble's text size tool. A sheet Hubble draws keeps Hubble's text size, so the size scales the sheet (ui-grid.ts).
+  // Hubble's text size tool, for the sheet: Hubble draws a press at once, then the size is saved with the
+  // list, so every window shows the same one. A list with no size of its own is at Hubble's.
   const textSize = await mountSpreadsheetToolbar({
     root: el("text-size"),
+    sheet: el("monitor-grid"),
     textSize: {
-      get: () => store.document.view.textSize ?? 13,
+      get: () => store.document.view.textSize ?? grid.metrics().baseTextSize,
       onChange: (size) => store.submit(textSizeChange(store.document, size)),
     },
   });

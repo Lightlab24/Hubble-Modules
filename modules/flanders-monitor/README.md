@@ -34,10 +34,12 @@ draws none of them:
   While it checks, the button is busy: Hubble's spinner and **Checking**, at the same width.
 - **The sheet**: the monitor list is the page's own table, marked as a sheet. Hubble draws its
   cells, headings, selection, check circles and the text editor, as in the Button Matrix. **Edit
-  cell** in a row's menu opens that editor, as F2 does.
-- **Text size**: Hubble's tool at the end of the toolbar. A sheet Hubble draws keeps Hubble's own
-  text size, so the tool scales the whole sheet, rows and headings with the text; 13 is Hubble's own
-  size. It is saved with the page, so every window shows the same one. ⌘+ and ⌘− zoom the page.
+  cell** in a row's menu opens that cell as F2 does: Hubble's editor for Monitor, IP address and
+  Port, its choice list for When another app is connected.
+- **Text size**: Hubble's tool at the end of the toolbar, for the sheet. Hubble draws the cells and
+  headings at the size, from 9 to 24, with rows 38px at every size as in the Button Matrix; a list
+  with no size of its own is at Hubble's (12). It is saved with the page, so every window shows the
+  same one. ⌘+ and ⌘− zoom the page.
 - **Cell states** (`module-spreadsheet-cell-states-v1`): Status is a dot and a word, and a value
   that was not saved is edged in the failure colour with its reason.
 - **States**: connecting, no monitors yet, and a list that could not be opened are Hubble's
@@ -47,8 +49,8 @@ draws none of them:
   Failures and notes from another window use the same toast.
 
 A value whose save failed stays in its cell. The bar under the list says **Not saved** with the
-reason and offers **Try again**; the cell's menu has **Try saving again** and **Discard unsaved
-value**, and ⌘Z takes the value back. If the list cannot be opened at all, the page says so and
+reason and offers **Try again**; Enter and Enter again in the cell sends it again, the cell's menu
+has **Try saving again** and **Discard unsaved value**, and ⌘Z takes the value back. If the list cannot be opened at all, the page says so and
 offers **Try again**. Tab reaches the grid on its first cell.
 
 ## In several windows
@@ -66,6 +68,17 @@ to the same Hubble. Every copy shows what the others save straight away, without
   the other cells' text. New rows and widths wait until it is finished, so that cell
   never moves or clears.
 - Column widths, row heights and the text size are saved with the page, so every window shows the same ones.
+
+## Saved list versions
+
+Version 2 of the monitor list (this package) keeps the text size as the size Hubble draws. Version 1
+kept it as a scale on a wrapper round the sheet, where 13 drew Hubble's 12px text, and kept column
+widths and row heights before that scale. Choosing this package moves a saved list once
+(`module-document-migrations-v1`, `migrateMonitorDocument` in `src/model.ts`): a size `s` becomes
+`round(12 × s / 13)`, kept from 9 to 24, and 13 becomes no size of its own; each saved width and
+row height is multiplied by `s / 13`, inside the sizes a list accepts, so every column and row stays
+as wide and tall as the operator saw it. A row saved under Hubble's 38px row draws at 38px. A list
+exported from version 1 is moved the same way when it is imported.
 
 ## Buttons
 

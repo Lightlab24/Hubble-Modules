@@ -125,7 +125,21 @@ Each tab along the bottom is a saved view: which settings it shows, their sizes 
 and whether cameras are rows or columns. Camera values are the same on every tab. Columns
 can hide whole sections, paint a range of fields on or off in one drag, and clear every
 optional column; right-clicking a column or setting row hides it. The toolbar's text size
-control changes table text from 9 to 24.
+is Hubble's tool for the sheet: Hubble draws the cells and headings at the size, from 9 to 24,
+with rows 38px at every size as in the Button Matrix, and a plan with no size of its own is at
+Hubble's (12). Cameras and Presets each keep their own. **Edit cell** in a row's menu opens the
+cell as F2 does. A value the workspace refused stays in its cell with the reason: Enter and
+Enter again sends it again, as **Try saving again** in the cell's menu does.
+
+Version 2 of `camera-plan` and `camera-presets` (this package) keeps the text size as the size
+Hubble draws. Version 1 kept it as a scale on a wrapper round the sheet, where 13 drew Hubble's
+12px text, and kept widths and heights before that scale. Choosing this package moves both
+documents once (`module-document-migrations-v1`, `migrateDocument` in `src/index.ts`), every tab
+open or not: a size `s` becomes `round(12 × s / 13)`, kept from 9 to 24, and 13 becomes no size
+of its own; each saved column width, camera width, setting-name width, row height and setting
+height is multiplied by `s / 13`, inside the sizes a layout accepts, so it stays as wide and tall
+as the operator saw it. A row saved under Hubble's 38px row draws at 38px. Documents exported
+from version 1 are moved the same way when they are imported.
 
 The search in the header (⌘F) has three choices, on Cameras and on Presets, and keeps the
 words when you switch. **Columns**, where it starts, shows only the settings whose names have

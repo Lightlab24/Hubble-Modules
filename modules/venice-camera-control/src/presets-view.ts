@@ -38,11 +38,6 @@ export async function mountPresetsView({client,report,onChange}:PresetsViewOptio
     adopt(reply);return reply;
   },applyPresetMutation,inversePreset);
   const doc=()=>store.document;
-  // Hubble's text size tool. A sheet Hubble draws keeps Hubble's text size, so the size scales the sheet (presets-grid.ts).
-  const textControls=await mountSpreadsheetToolbar({root:el('preset-text-size'),textSize:{
-    get:()=>doc().view.textSize??13,
-    onChange(textSize){store.submit({kind:'view',view:{...clone(doc().view),textSize},expected:clone(doc().view)});}
-  }});
   // The Send box. A role is the usual choice; Base works too.
   const chosenPreset=()=>presetById(doc(),doc().send?.presetId)??doc().presets[1]??basePreset(doc());
   const chosenCamera=()=>cameras.find(c=>c.id===doc().send?.cameraId)??cameras.find(c=>c.host);
@@ -75,6 +70,12 @@ export async function mountPresetsView({client,report,onChange}:PresetsViewOptio
     onRemove(presetId){const preset=presetById(doc(),presetId);if(preset&&!isBase(preset))submitWithUndo(store,{kind:'remove',preset:clone(preset),index:doc().presets.indexOf(preset)},'Removed '+preset.name);},
     onRefreshCamera:()=>{const camera=chosenCamera();if(camera)void readCamera(camera,'pressed');}
   });
+  // Hubble's text size tool, for the presets sheet: Hubble draws a press at once, then the size is saved with the presets.
+  // Presets with no size of their own are at Hubble's.
+  const textControls=await mountSpreadsheetToolbar({root:el('preset-text-size'),sheet:el<HTMLTableElement>('preset-grid'),textSize:{
+    get:()=>doc().view.textSize??grid.metrics().baseTextSize,
+    onChange(textSize){store.submit({kind:'view',view:{...clone(doc().view),textSize},expected:clone(doc().view)});}
+  }});
   // What is running, in words for the footer, and which button was pressed for it: only that one reads as busy.
   let busy='',busyFrom:''|'capture'|'send'='';
   function update(){
