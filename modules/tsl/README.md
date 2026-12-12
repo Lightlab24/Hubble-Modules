@@ -46,6 +46,12 @@ so (**Reading…**, **Sending…**, **Deleting…**) and keeps the keyboard's pl
 off says why when the pointer rests on it; and if the page cannot open, the reason stays on screen
 with **Try again**.
 
+The Routing sheet pans and zooms as the Button Matrix does (owner decision 17): a pinch or
+Control-scroll zooms about the pointer, and Hubble's zoom control (−, the percentage, +) sits at
+the end of the toolbar on the Routing tab. The percentage puts the sheet back to 100%. Hubble keeps
+the zoom on this Mac and opens the sheet at it again; it is never saved with the workspace. A pan
+stops at the sheet's end, and at the end of the Tally list and of Setup.
+
 ## The page
 
 `TSL Tally` fills the app area (`layout: "full-page"`) with three tabs. It takes Hubble's own

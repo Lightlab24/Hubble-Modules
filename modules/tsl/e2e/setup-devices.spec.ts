@@ -210,3 +210,21 @@ test("Send to offers where the device sends now and this computer, by click or b
   await expect(state(f, "CP")).toHaveText("—");
   await expect.poll(async () => (await inspect(request)).document.edits).toEqual({});
 });
+
+test("the device list is six of Hubble's rows high under its heading, read or not", async ({ page, request }) => {
+  const f = await setup(page, request);
+  const sizes = () =>
+    f.locator(".device-scroll").evaluate((scroller) => {
+      const row = Number.parseFloat(getComputedStyle(scroller).getPropertyValue("--hubble-control-height-row"));
+      return { row, box: scroller.getBoundingClientRect().height, heading: scroller.querySelector("thead tr")!.getBoundingClientRect().height };
+    });
+  const empty = await sizes();
+  expect(empty.row).toBeGreaterThan(0);
+  // Six rows and the heading, each Hubble's row, and the table's 2 px of edge.
+  expect(empty.box).toBe(empty.row * 7 + 2);
+  expect(empty.heading).toBe(empty.row);
+  await f.locator("#read").click();
+  await expect(f.locator("#device-grid tbody tr")).toHaveCount(3);
+  expect(await sizes()).toEqual(empty);
+  expect(await f.locator("#device-grid tbody tr").first().evaluate((tr) => tr.getBoundingClientRect().height)).toBe(empty.row);
+});

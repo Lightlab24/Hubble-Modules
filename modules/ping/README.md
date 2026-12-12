@@ -10,8 +10,16 @@ last version for a Hubble without module windows.
 
 One row per device, on one of Hubble's sheets (`module-page-kit-v1`): Hubble draws the cells, the
 column names, the row numbers, the lane, the selection and the editor, with its shared spreadsheet
-controls (selection, fill, copy and paste, undo, checkboxes, menus, Edit cell, resize, row moves,
-zoom and the Columns list). The strip in each row is Ping's own picture.
+controls (selection, fill, copy and paste, undo, checkboxes, menus, Edit cell, resize, row moves
+and the Columns list). The strip in each row is Ping's own picture.
+
+Each list pans and zooms as the Button Matrix does (owner decision 17): a pinch or Control-scroll
+zooms about the pointer, and Hubble's zoom control (−, the percentage, +) sits at the end of the
+pane's line under the list, or in the toolbar of a sheet's own window. The percentage puts the
+list back to 100%. Each sheet has its own zoom, which Hubble keeps on this Mac (never in the
+workspace), so a pane switched to another tab shows that sheet at its zoom. A pan stops at the
+list's end. Hubble's toasts stand above the timeline and the panes' lines, so a failure never
+covers the newest bars.
 
 | Column | |
 | --- | --- |
@@ -129,7 +137,8 @@ yellow, then orange; anything over the last time is red. Leave a time empty to s
 Each time has to be above the one before it. No answer is always purple, as a full-height bar, so a
 lost ping never looks like a slow answer in red (until 0.3.1 both were red). On the page, a device
 that does not answer is that purple too: its Offline status, the header while one does not answer,
-and the lanes' offline count (where the purple would read under 4.5:1 on what it sits on, the words
+and the lanes' offline count, just after Hubble's words in the lane's name and its strip (where the
+purple would read under 4.5:1 on what it sits on, the words
 take the text colour and the dot alone is purple). Ping's lane note in the Button Matrix and its
 keys keep their colours. The legend lists the ranges,
 and the colours apply to the timeline and the strips in the sheet; keys keep their Online, Slow and
@@ -259,6 +268,14 @@ Edit cell, a refused value sent again by Enter, Enter, no answer in purple with 
 measured on screen, amber for slow, no grid lines, picked rows, the focus ring, nothing easing
 between a press and what it sets, and every animation stopping under reduced motion. A check of a
 piece Hubble draws and Ping only mounts (Show last) is reported as Hubble's, not counted.
+
+`tools/zoom-check.mjs` checks the lists' pan and zoom with real input, against a preview started
+with `PING_PREVIEW_DEVICES="$(node tools/zoom-check.mjs --devices)"` (Network and Cameras sheets):
+Hubble's zoom control under the list, its steps and the percentage, Control-scroll about the
+pointer, text and rows at Hubble's sizes when zoomed, a pan stopping at each end, each sheet's zoom
+kept across a tab switch and a reload (the check's top page answers for HubDash), the control in a
+sheet's own window's toolbar, the offline count after Hubble's lane words, a failure card above the
+timeline and the pane's line, and nothing easing under reduced motion.
 
 `test/windows.test.ts` runs two and three copies of the page's own code against one worker.
 `tools/qa-windows.mjs` drives two copies of the built page, each in a browser page of its own as in

@@ -14,6 +14,7 @@ import {
   type SpreadsheetColumnGroupControls,
   type SpreadsheetControls,
   type SpreadsheetEdit,
+  type SpreadsheetViewportControls,
 } from "@hubble/module-sdk/spreadsheet-controls";
 import { cellEdits, hideColumnChange, resizeChange } from "./changes.js";
 import type { DraftStore } from "./draft-store.js";
@@ -44,6 +45,13 @@ export interface GridOptions {
   rows(): DeviceRow[];
   /** The Show last this window shows, which the strip column is named after. */
   span(): string;
+  /**
+   * The ID of the sheet on show. Hubble keeps each sheet's zoom under it, so a pane opens a sheet
+   * at the zoom it was left at, and a tab switched to opens at its own.
+   */
+  sheet(): string;
+  /** An empty element where Hubble draws this list's zoom control: −, the percentage and +. */
+  readonly zoomSlot: HTMLElement;
   onInsert(beforeId: string | null): void;
   /** Removes these devices as one step. */
   onRemove(rowIds: readonly string[]): void;
@@ -137,6 +145,47 @@ function laneLine(slot: HTMLElement, note: HTMLElement): HTMLDivElement {
   line.className = "lane-line";
   line.append(slot, note);
   return line;
+}
+/**
+ * Puts the offline count just after the last of Hubble's words in the lane's name or strip (the
+ * name, "1 slow", or the strip's count and warning), at their size and with the gap Hubble leaves
+ * between its own words, as Hubble places a lane's notes. The line's end is kept for the count, so
+ * in a narrow pane Hubble's words are cut short before it, as they would be before a note of
+ * Hubble's. The words are found by their text, so nothing here names an element of Hubble's.
+ * `watch` is given each element holding words, so a change in their size (a font arriving, words
+ * cut short) places the count again.
+ */
+function placeOffline(line: HTMLElement, slot: HTMLElement, note: HTMLElement, watch: (words: Element) => void) {
+  if (note.hidden) {
+    if (slot.style.marginRight) slot.style.removeProperty("margin-right");
+    return;
+  }
+  const words = slot.firstElementChild;
+  const look = words ? getComputedStyle(words) : undefined;
+  const gap = look ? Number.parseFloat(look.columnGap) || 0 : 0;
+  // At the size of Hubble's words in that line: the lane's name line, or its strip's smaller words.
+  if (look && note.style.fontSize !== look.fontSize) note.style.fontSize = look.fontSize;
+  const room = `${Math.ceil(note.offsetWidth + gap)}px`;
+  if (slot.style.marginRight !== room) slot.style.marginRight = room;
+  const box = line.getBoundingClientRect();
+  // Zoom and a pinch's picture scale what is drawn; the count is placed in the line's own pixels.
+  const scale = line.offsetWidth > 0 ? box.width / line.offsetWidth : 1;
+  let end = 0;
+  const walker = document.createTreeWalker(slot, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+    const holder = text.parentElement;
+    if (!text.textContent?.trim() || !holder) continue;
+    watch(holder);
+    range.selectNodeContents(text);
+    const drawn = range.getBoundingClientRect();
+    if (drawn.width <= 0) continue;
+    // Words cut short with an ellipsis end where their element does.
+    const right = Math.min(drawn.right, holder.getBoundingClientRect().right);
+    end = Math.max(end, (right - box.left) / scale);
+  }
+  const at = `${Math.round((end + gap) * 2) / 2}px`;
+  if (note.style.left !== at) note.style.left = at;
 }
 /**
  * A row's number: plain, or, while the row is picked by its number, in a span of Ping's own on
@@ -240,7 +289,9 @@ export async function createDeviceGrid(options: GridOptions) {
    */
   let typingFrom: { key: string; expected: string } | undefined;
   let disposed = false;
+  /** The zoom shown, which a resize reads; and the zoom the list is laid out at, which the lane's width is worked out in. */
   let zoom = 1;
+  let laid = 1;
   let refitLane = () => {};
   /** Whole rows picked by their row numbers: click one, Shift-click to a range, Command-click to add or drop one. */
   let pickedRows: string[] = [];
@@ -337,7 +388,16 @@ export async function createDeviceGrid(options: GridOptions) {
       note.textContent = offline ? `${offline} offline` : "";
     }
     lane.refresh();
+    placeNotes();
   }
+  /** The offline counts after Hubble's words in the lane's name and strip, wherever those now end. */
+  function placeNotes() {
+    placeOffline(laneHead.firstElementChild as HTMLElement, laneHeadSlot, headOffline, watchWords);
+    placeOffline(laneFoot.firstElementChild as HTMLElement, laneFootSlot, footOffline, watchWords);
+  }
+  /** Hubble's elements holding words in the lane, each watched once for a change in size. */
+  const wordsWatched = new WeakSet<Element>();
+  let watchWords = (_words: Element) => {};
   /** Where a cell is in the lane, for Hubble to draw the plane and round its corners. */
   const mark = (cell: HTMLElement, index: number, bottom = false) => {
     const words = spreadsheetLaneCell({ column: index, columns: shown.length, bottom });
@@ -490,8 +550,21 @@ export async function createDeviceGrid(options: GridOptions) {
       onError: (error) => options.onError(error.message),
     });
     disposables.push(lane);
+    // Hubble's words in the lane change as it draws them (a slow count comes or goes), move as it
+    // places them by the frozen columns (written on its elements' style) and shorten as the line
+    // narrows: the offline counts follow in the same frame.
+    const moved = new MutationObserver(placeNotes);
+    for (const slot of [laneHeadSlot, laneFootSlot]) moved.observe(slot, { subtree: true, childList: true, characterData: true, attributes: true });
+    const sized = new ResizeObserver(placeNotes);
+    for (const slot of [laneHeadSlot, laneFootSlot]) sized.observe(slot);
+    watchWords = (words) => {
+      if (wordsWatched.has(words)) return;
+      wordsWatched.add(words);
+      sized.observe(words);
+    };
+    disposables.push({ dispose: () => (moved.disconnect(), sized.disconnect()) });
     // The lane's name and its strip stay at the left edge of the window while the list scrolls sideways.
-    const fit = () => table.style.setProperty("--lane-view", `${Math.max(0, viewport.clientWidth / zoom - GUTTER)}px`);
+    const fit = () => table.style.setProperty("--lane-view", `${Math.max(0, viewport.clientWidth / laid - GUTTER)}px`);
     const watch = new ResizeObserver(fit);
     watch.observe(viewport);
     disposables.push({ dispose: () => watch.disconnect() });
@@ -606,18 +679,49 @@ export async function createDeviceGrid(options: GridOptions) {
   });
   disposables.push(reorder);
 
-  const zoomControls = await mountSpreadsheetViewport({
-    root: table,
-    viewport,
-    onZoom(ratio) {
-      zoom = ratio;
-      refitLane();
-      controls.refresh();
-      resize.refresh();
-      reorder.refresh();
-    },
-  });
-  disposables.push(zoomControls);
+  /**
+   * Pan and zoom, as on the Button Matrix: a pinch or Control-scroll about the pointer, and
+   * Hubble's zoom control under the list. Each sheet has its own zoom, which Hubble keeps on this
+   * Mac under the sheet's ID and opens the sheet at, so a tab switched to in this pane is drawn at
+   * its own: the old sheet's viewport is let go (Hubble keeps its zoom) and one for the new sheet
+   * is mounted. One is mounted at a time, in the order the sheets were opened.
+   */
+  const rezoom = (ratio: number, at: number) => {
+    zoom = ratio;
+    laid = at;
+    refitLane();
+    controls.refresh();
+    resize.refresh();
+    reorder.refresh();
+  };
+  const mountZoom = (id: string) =>
+    mountSpreadsheetViewport({ root: table, viewport, sheet: id, zoomControl: options.zoomSlot, onZoom: rezoom });
+  /** The sheet the pane shows, and the one the mounted viewport is for. */
+  let zoomSheet = options.sheet();
+  let zoomMounted = zoomSheet;
+  let zoomControls: SpreadsheetViewportControls | undefined = await mountZoom(zoomSheet);
+  let zoomQueue = Promise.resolve();
+  /** After a draw: when the pane now shows another sheet, its viewport follows. */
+  function followSheet() {
+    const sheet = options.sheet();
+    if (sheet === zoomSheet) return;
+    zoomSheet = sheet;
+    zoomQueue = zoomQueue
+      .then(async () => {
+        // A later switch mounts its own; this one is already out of date, or back where it was.
+        if (disposed || zoomSheet !== sheet || zoomMounted === sheet) return;
+        zoomControls?.dispose();
+        zoomControls = undefined;
+        zoomMounted = sheet;
+        // Let go, the list is back at 100% until the new sheet's kept zoom is laid out.
+        rezoom(1, 1);
+        const next = await mountZoom(sheet);
+        if (disposed) next.dispose();
+        else zoomControls = next;
+      })
+      .catch((error: unknown) => options.onError(error instanceof Error ? error.message : String(error)));
+  }
+  disposables.push({ dispose: () => zoomControls?.dispose() });
 
   /** Rows the operator has selected: whole rows picked by number, or else every row with a selected cell. */
   function selectedRowIds(): string[] {
@@ -809,6 +913,7 @@ export async function createDeviceGrid(options: GridOptions) {
     controls.refresh();
     resize.refresh();
     reorder.refresh();
+    followSheet();
   }
 
   const unsubscribe = store.subscribe(render);
