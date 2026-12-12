@@ -122,13 +122,37 @@ test('a device added by hand takes the next number of its kind, the name it make
   expect((await fleet(request)).map(device => device.actions.length)).toEqual([0, 0, 0]);
 });
 
-test('the Defaults tab: + puts a wildcard after what is typed, a pattern that can’t make an address says why, and all of it is saved', async ({ page, request }) => {
+test('the Defaults tab: + puts a wildcard where the caret is, a pattern that can’t make an address says why, and all of it is saved', async ({ page, request }) => {
   const f = await open(page, request);
   await showDefaults(f);
-  // + %number% under the device table goes after what is being typed in the cell last used, and typing goes on there.
+  // + %number% under the device table goes where the caret is in what is being typed, and typing goes on there.
+  const chip = tab(f).locator('.hc-defaults-chips [data-action="insert-wildcard"]');
   await deviceDefault(f, 'RIO', 'name').click();
-  await page.keyboard.type('RIO ');
-  await tab(f).locator('.hc-defaults-chips [data-action="insert-wildcard"]').click();
+  await page.keyboard.type('RIO cam');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await chip.click();
+  await expect(cellEditor(f)).toHaveValue('RIO %number%cam');
+  await expect(cellEditor(f)).toBeFocused();
+  await page.keyboard.type(' ');
+  await expect(cellEditor(f)).toHaveValue('RIO %number% cam');
+  // Nothing is saved until the typing is kept.
+  await expect(deviceDefault(f, 'RIO', 'name')).not.toContainText('RIO');
+  await page.keyboard.press('Enter');
+  await expectDefault(deviceDefault(f, 'RIO', 'name'), 'RIO %number% cam');
+  // With nothing being typed, it opens Hubble's editor on the Name or LAN IP cell selected last (Enter moved on to
+  // Gateway's) with the wildcard after what it holds, and Escape leaves the cell as it was.
+  await deviceDefault(f, 'RIO', 'name').click();
+  await chip.click();
+  await expect(cellEditor(f)).toHaveValue('RIO %number% cam%number%');
+  await page.keyboard.press('Escape');
+  await expectDefault(deviceDefault(f, 'RIO', 'name'), 'RIO %number% cam');
+  // From the keyboard too: with the keyboard on it, Enter presses it.
+  await chip.focus();
+  await page.keyboard.press('Enter');
+  await expect(cellEditor(f)).toHaveValue('RIO %number% cam%number%');
+  for (let typed = 0; typed < 12; typed += 1) await page.keyboard.press('Backspace');
   await expect(cellEditor(f)).toHaveValue('RIO %number%');
   await page.keyboard.press('Enter');
   await expectDefault(deviceDefault(f, 'RIO', 'name'), 'RIO %number%');

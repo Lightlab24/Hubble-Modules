@@ -150,10 +150,11 @@
       const active = deviceSheet.sort?.field === column.id;
       return '<button type="button" class="hc-sort-heading" data-hubble-sort="' + (active ? deviceSheet.sort.direction === 'asc' ? 'ascending' : 'descending' : 'none') + '" data-hubble-key="sort-devices:' + column.id + '" data-device-sort="' + column.id + '">' + esc(column.label) + '</button>';
     };
-    // As lanes, each group's header is Hubble's, and every column's name sits in the row under it. Both rows stay at the
-    // top of the sheet's scroller as the rows go under them (data-hubble-pinned); the names sit a lane header under it.
+    // As lanes, each group's header is Hubble's, in a cell Hubble draws as the Button Matrix's lane header
+    // (data-hubble-lane-header), and every column's name sits in the row under it. Both rows stay at the top of the
+    // sheet's scroller as the rows go under them (data-hubble-pinned); the names sit a lane header under it.
     return '<colgroup>' + columns.map(column => '<col style="width:' + column.width + 'px">').join('') + '</colgroup><thead><tr class="cv-lane-heads">' +
-      deviceLanes(columns).map(lane => '<th scope="colgroup" class="cv-lane-head" data-hubble-pinned data-device-group-header="' + lane.id + '" colspan="' + lane.columns.length + '">' + deviceLaneSlot('header:' + lane.id) + '</th>').join('') +
+      deviceLanes(columns).map(lane => '<th scope="colgroup" class="cv-lane-head" data-hubble-lane-header data-hubble-pinned data-device-group-header="' + lane.id + '" colspan="' + lane.columns.length + '">' + deviceLaneSlot('header:' + lane.id) + '</th>').join('') +
       '</tr><tr class="cv-lane-names">' + columns.map(column => {
         const frozen = deviceFrozen(column), pinned = '--hubble-sheet-pinned-top:var(--hubble-lane-header-height)';
         const style = frozen ? frozen.replace(' style="', ' style="' + pinned + ';') : ' style="' + pinned + '"';

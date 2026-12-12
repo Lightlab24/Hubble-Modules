@@ -226,8 +226,8 @@
     // The lane's own marks on a cell of its column `at` (0 to 3) and row `row` (-2 and -1 are the two heading rows).
     const lane = (at, row) => ' data-hubble-lane="' + [row === -2 ? 'top' : '', row === last ? 'bottom' : '', at === 0 ? 'start' : '', at === 3 ? 'end' : ''].filter(Boolean).join(' ') + '"';
     const heading = (text, attributes = '') => '<th scope="col" data-hubble-column-heading' + attributes + '>' + text + '</th>';
-    const head = '<tr class="cv-stage-groups"><th data-hubble-corner></th>' + heading('Button definition', ' colspan="3"') +
-      (group ? '<th scope="colgroup" colspan="4" data-hubble-column-heading data-hubble-lane="top start end" data-stage="group">Cyanview — Cyanview</th>' : '') + '<th class="cv-stage-fill"></th></tr>' +
+    const head = '<tr class="cv-stage-groups"><th data-hubble-corner></th><th scope="colgroup" colspan="3" data-hubble-lane-header>Button definition</th>' +
+      (group ? '<th scope="colgroup" colspan="4" data-hubble-lane-header data-hubble-lane="top start end" data-stage="group">Cyanview — Cyanview</th>' : '') + '<th class="cv-stage-fill"></th></tr>' +
       '<tr><th data-hubble-corner></th>' + heading('Button ID') + heading('Button Text') + heading('Enabled') +
       (group ? heading('Enabled', lane(0, -1)) + heading('Action', lane(1, -1) + ' data-stage="action"') + heading('Cyanview Controller', lane(2, -1) + ' data-stage="controller"') + heading('Camera', lane(3, -1) + ' data-stage="camera"') : '') +
       '<th class="cv-stage-fill"></th></tr>';

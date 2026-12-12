@@ -189,12 +189,12 @@
       // (Panel, System › Settings) belongs to every RCP alike, so its heading is a row of the lanes, named in the Setting
       // lane, and each RCP's plane runs on through it unbroken (DESIGN.md: a gap means a different thing).
       let html = '<colgroup><col data-hubble-column="__label" style="width:' + PANEL_LABEL_WIDTH + 'px">' + rcps.map(d => '<col style="width:' + PANEL_LANE_GAP + 'px"><col data-hubble-column="' + esc(d.id) + '" style="width:' + PANEL_LEVEL_WIDTH + 'px">').join('') + '</colgroup>';
-      html += '<thead><tr><th scope="col" class="hc-camera-frozen cv-lane-head" data-setting-header data-hubble-frozen="edge" data-hubble-pinned' + panelLaneMark({ top: true }) + ' style="left:0;--hubble-frozen-left:0px">' + panelLaneSlot('header:__label') + '</th>' +
-        rcps.map(d => panelGapCell('th') + '<th scope="col" class="cv-lane-head" data-panel-heading="' + esc(d.id) + '" data-hubble-pinned data-hubble-tip="' + esc(d.name) + '"' + panelLaneMark({ top: true }) + '>' + panelLaneSlot('header:' + d.id) + '</th>').join('') + '</tr></thead><tbody>';
+      html += '<thead><tr><th scope="col" class="hc-camera-frozen cv-lane-head" data-setting-header data-hubble-lane-header data-hubble-frozen="edge" data-hubble-pinned' + panelLaneMark({ top: true }) + ' style="left:0;--hubble-frozen-left:0px">' + panelLaneSlot('header:__label') + '</th>' +
+        rcps.map(d => panelGapCell('th') + '<th scope="col" class="cv-lane-head" data-panel-heading="' + esc(d.id) + '" data-hubble-lane-header data-hubble-pinned data-hubble-tip="' + esc(d.name) + '"' + panelLaneMark({ top: true }) + '>' + panelLaneSlot('header:' + d.id) + '</th>').join('') + '</tr></thead><tbody>';
       for (const section of sections) {
         const note = panelSectionNotes[section.label];
-        html += '<tr class="hc-camera-section-row cv-panel-section-row"><td class="hc-camera-frozen hc-camera-section-label cv-panel-section" role="rowheader" data-hubble-frozen="edge"' + panelLaneMark({}) + ' style="left:0;--hubble-frozen-left:0px"><strong>' + esc(section.label) + '</strong>' + (note ? '<span>' + esc(note) + '</span>' : '') + '</td>' +
-          rcps.map(() => panelGapCell() + '<td class="cv-panel-section-rest" aria-hidden="true"' + panelLaneMark({}) + '></td>').join('') + '</tr>';
+        html += '<tr class="hc-camera-section-row cv-panel-section-row"><td class="hc-camera-frozen hc-camera-section-label cv-panel-section" role="rowheader" data-hubble-lane-header data-hubble-frozen="edge"' + panelLaneMark({}) + ' style="left:0;--hubble-frozen-left:0px">' + esc(section.label) + (note ? '<span>' + esc(note) + '</span>' : '') + '</td>' +
+          rcps.map(() => panelGapCell() + '<td class="cv-panel-section-rest" aria-hidden="true" data-hubble-lane-header' + panelLaneMark({}) + '></td>').join('') + '</tr>';
         for (const row of section.rows) html += '<tr data-panel-row="' + esc(row.id) + '">' + panelLabelCell(row) + rcps.map(d => panelGapCell() + panelCellMarkup(row, d, { rowId: row.id, columnId: d.id })).join('') + '</tr>';
       }
       return html + '</tbody><tfoot><tr><td class="hc-camera-frozen cv-lane-foot" data-hubble-frozen="edge"' + panelLaneMark({ bottom: true }) + ' style="left:0;--hubble-frozen-left:0px">' + panelLaneSlot('footer:__label') + '</td>' +
@@ -204,7 +204,7 @@
       let html = '<colgroup><col data-hubble-column="__label" style="width:' + PANEL_LABEL_WIDTH + 'px">' + rcps.map(d => '<col data-hubble-column="' + esc(d.id) + '" style="width:' + PANEL_LEVEL_WIDTH + 'px">').join('') + '</colgroup>';
       html += '<thead><tr><th scope="col" class="hc-camera-frozen" data-setting-header data-hubble-frozen="edge" data-hubble-pinned style="left:0;--hubble-frozen-left:0px">Setting</th>' + rcps.map((d, index) => '<th scope="col" data-panel-heading="' + esc(d.id) + '" data-hubble-column-heading="' + (index === rcps.length - 1 ? 'end' : '') + '" data-hubble-column="' + esc(d.id) + '" data-hubble-pinned data-hubble-tip="' + esc(d.name) + '">' + panelHeading(d) + '</th>').join('') + '</tr></thead><tbody>';
       for (const section of sections) {
-        html += '<tr class="hc-camera-section-row"><td class="hc-camera-frozen hc-camera-section-label" role="rowheader" data-hubble-frozen="edge" style="left:0;--hubble-frozen-left:0px">' + esc(section.label) + '</td><td class="hc-camera-section-rest" colspan="' + rcps.length + '"></td></tr>';
+        html += '<tr class="hc-camera-section-row"><td class="hc-camera-frozen hc-camera-section-label" role="rowheader" data-hubble-lane-header data-hubble-frozen="edge" style="left:0;--hubble-frozen-left:0px">' + esc(section.label) + '</td><td class="hc-camera-section-rest" data-hubble-lane-header colspan="' + rcps.length + '"></td></tr>';
         for (const row of section.rows) html += '<tr data-panel-row="' + esc(row.id) + '">' + panelLabelCell(row) + rcps.map(d => panelCellMarkup(row, d, { rowId: row.id, columnId: d.id })).join('') + '</tr>';
       }
       return html + '</tbody>';
@@ -212,9 +212,11 @@
     // RCPs in rows: one row per RCP, the settings as columns under their panel sections.
     const columns = sections.flatMap(section => section.rows.map(row => ({ section: section.label, row })));
     let html = '<colgroup><col data-hubble-column="__label" style="width:180px">' + columns.map(({ row }) => '<col data-hubble-column="' + esc(row.id) + '" style="width:' + (row.def?.key === 'rcp/assignables' ? 190 : row.def?.kind === 'level' ? 170 : 150) + 'px">').join('') + '</colgroup>';
-    // Two heading rows, both pinned: the sections, and under them the settings' names (redrawPanelSettings sets how far down).
-    html += '<thead><tr class="hc-camera-bands"><th class="hc-camera-band hc-camera-band-gutter hc-camera-frozen" data-hubble-frozen="edge" data-hubble-pinned style="left:0;--hubble-frozen-left:0px"></th>' + sections.map(section => '<th colspan="' + section.rows.length + '" scope="colgroup" class="hc-camera-band" data-hubble-pinned>' + esc(section.label) + '</th>').join('') + '</tr>';
-    html += '<tr class="cv-panel-names"><th scope="col" class="hc-camera-frozen" data-hubble-frozen="edge" data-hubble-pinned style="left:0;--hubble-frozen-left:0px">RCP</th>' + columns.map(({ row }, index) => '<th scope="col" data-hubble-column-heading="' + (index === 0 ? 'start' : index === columns.length - 1 ? 'end' : '') + '" data-hubble-column="' + esc(row.id) + '" data-hubble-pinned>' + esc(row.status ? row.status.label : row.def.label) + (row.def && panelDiffers(row.def) ? ' <span class="cv-pill" data-hubble-tag>Differs</span>' : '') + '</th>').join('') + '</tr></thead><tbody>';
+    // Two heading rows, both pinned: the sections, each a band over its settings that Hubble draws as the Button Matrix's
+    // lane header (with the sheet's top corners), and a lane header under them the settings' names.
+    const pinnedUnder = ' style="--hubble-sheet-pinned-top:var(--hubble-lane-header-height)', bandEnd = index => index === sections.length - 1 ? 'end' : '';
+    html += '<thead><tr class="hc-camera-bands"><th class="hc-camera-band hc-camera-band-gutter hc-camera-frozen" data-hubble-lane-header="start" data-hubble-frozen="edge" data-hubble-pinned style="left:0;--hubble-frozen-left:0px"></th>' + sections.map((section, index) => '<th colspan="' + section.rows.length + '" scope="colgroup" class="hc-camera-band" data-hubble-lane-header="' + bandEnd(index) + '" data-hubble-pinned>' + esc(section.label) + '</th>').join('') + '</tr>';
+    html += '<tr class="cv-panel-names"><th scope="col" class="hc-camera-frozen" data-hubble-frozen="edge" data-hubble-pinned' + pinnedUnder + ';left:0;--hubble-frozen-left:0px">RCP</th>' + columns.map(({ row }) => '<th scope="col" data-hubble-column-heading data-hubble-column="' + esc(row.id) + '" data-hubble-pinned' + pinnedUnder + '">' + esc(row.status ? row.status.label : row.def.label) + (row.def && panelDiffers(row.def) ? ' <span class="cv-pill" data-hubble-tag>Differs</span>' : '') + '</th>').join('') + '</tr></thead><tbody>';
     for (const d of rcps) html += '<tr data-panel-row="' + esc(d.id) + '"><td class="hc-camera-frozen hc-camera-setting-label cv-panel-label" role="rowheader" data-panel-heading="' + esc(d.id) + '" data-hubble-frozen="edge" style="left:0;--hubble-frozen-left:0px">' + panelHeading(d) + '</td>' + columns.map(({ row }) => panelCellMarkup(row, d, { rowId: d.id, columnId: row.id })).join('') + '</tr>';
     return html + '</tbody>';
   }
@@ -295,16 +297,15 @@
         // slider; its cell is still selected, without taking the keyboard from the thumb.
         // A double press on the track is two settings, not a request to type: Hubble's sheet does not hear it.
         host.addEventListener('dblclick', event => { if (event.target !== host) event.stopPropagation(); });
-        // The thumb has the keyboard for its arrows. Enter, F2 or a digit opens Hubble's editor on its cell to type the
-        // level. Hubble's editor opens on what the cell holds: it takes no typed text from the page (a kit gap), so the
-        // digit that opened it is not typed in.
+        // The thumb has the keyboard for its arrows. Enter or F2 opens Hubble's editor on its cell, on the level it holds,
+        // and a digit opens it typed over with that digit, as a digit typed on any cell of the sheet does.
         host.addEventListener('keydown', event => {
           if (event.target === host || event.metaKey || event.ctrlKey || event.altKey || !(event.key === 'Enter' || event.key === 'F2' || /^[0-9]$/.test(event.key))) return;
           const td = host.closest('td[data-hubble-row]');
           if (!td || !panelControls) return;
           event.preventDefault();
           event.stopPropagation();
-          panelControls.editCell({ rowId: td.dataset.hubbleRow, columnId: td.dataset.hubbleColumn });
+          panelControls.editCell({ rowId: td.dataset.hubbleRow, columnId: td.dataset.hubbleColumn }, /^[0-9]$/.test(event.key) ? { text: event.key } : undefined);
         });
         host.addEventListener('pointerdown', event => {
           // The slider is all the host holds, so a press on anything inside the host is on the slider.
@@ -347,9 +348,6 @@
       table.style.width = panelView.layout === 'columns' ? (PANEL_LABEL_WIDTH + (PANEL_LEVEL_WIDTH + (panelLaned() ? PANEL_LANE_GAP : 0)) * rcps.length) + 'px' : '';
       mountPanelSliders();
       if (focused?.host.isConnected) focused.host.querySelector('[role="slider"]')?.focus({ preventScroll: true });
-      // With RCPs in rows the settings' names are pinned under the sections' row.
-      const bands = table.tHead?.querySelector('tr.hc-camera-bands');
-      if (bands) for (const th of table.tHead.querySelectorAll('tr.cv-panel-names > th')) th.style.setProperty('--hubble-sheet-pinned-top', bands.offsetHeight + 'px');
       // The frozen names and the lanes' headers are new: the zoom holds them again.
       panelViewport?.refresh();
     }

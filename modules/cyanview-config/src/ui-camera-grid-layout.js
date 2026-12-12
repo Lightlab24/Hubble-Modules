@@ -98,12 +98,13 @@
     return layout;
   }
   // The headings stay at the top of the sheet's scroller as the rows go under them (data-hubble-pinned): the bands
-  // at its very top, the field names under them, and the names of Iris, Zoom and Focus's settings under those.
-  const cameraBandHeight = '24px';
+  // at its very top, the field names under them, and the names of Iris, Zoom and Focus's settings under those. A band
+  // and the cell that holds Iris, Zoom or Focus's header are the Button Matrix's lane header (data-hubble-lane-header):
+  // Hubble draws them a lane header high at every text size.
   const pinnedAt = top => ' data-hubble-pinned style="--hubble-sheet-pinned-top:' + top + '"';
   function cameraGridHeader(columns, deviceId) {
     const hasGroups = columns.some(column => column.group), top = [], fields = [];
-    const second = cameraBandHeight, third = 'calc(' + cameraBandHeight + ' + var(--hubble-sheet-row-height))';
+    const second = 'var(--hubble-lane-header-height)', third = 'calc(var(--hubble-lane-header-height) * 2)';
     for (const [index, column] of columns.entries()) {
       const id = column.id;
       const quiet = column.placeholder || column.tool;
@@ -112,7 +113,7 @@
       // Priority's heading carries All Camera and All Post for the sheet (ui-camera-priority.js).
       const heading = quiet ? '' : cameraSortHeading(column, deviceId) + (id === 'priority' ? cameraPriorityHeader(deviceId) : '');
       if (column.group) {
-        if (columns[index - 1]?.group !== column.group) top.push('<th class="hc-camera-group-header" scope="colgroup" colspan="' + columns.filter(field => field.group === column.group).length + '"' + pinnedAt(second) + '><div data-axis-header="' + column.group + '"></div></th>');
+        if (columns[index - 1]?.group !== column.group) top.push('<th class="hc-camera-group-header" data-hubble-lane-header scope="colgroup" colspan="' + columns.filter(field => field.group === column.group).length + '"' + pinnedAt(second) + '><div data-axis-header="' + column.group + '"></div></th>');
         fields.push('<th scope="col"' + attributes + ' data-hubble-pinned style="--hubble-sheet-pinned-top:' + third + '">' + heading + '</th>');
       } else {
         const frozen = column.frozen === undefined ? '' : ' class="hc-camera-frozen' + (column.tool ? ' hc-row-remove' : '') + '" data-hubble-frozen' + (column.edge ? '="edge"' : '');
@@ -214,7 +215,7 @@
     // The bands stay at the very top of the scroller; on the REMI Matrix the Camera band stays at the left too.
     return '<tr class="hc-camera-bands">'+bands.map(band=>{
       const frozen=all&&band.left!==undefined;
-      return '<th colspan="'+band.count+'" scope="colgroup" class="hc-camera-band hc-camera-band-'+band.kind+(frozen?' hc-camera-frozen':'')+'" data-hubble-pinned'+(frozen?' data-hubble-frozen style="left:'+band.left+'px;--hubble-frozen-left:'+band.left+'px"':'')+'>'+labels[band.kind]+'</th>';
+      return '<th colspan="'+band.count+'" scope="colgroup" class="hc-camera-band hc-camera-band-'+band.kind+(frozen?' hc-camera-frozen':'')+'" data-hubble-lane-header data-hubble-pinned'+(frozen?' data-hubble-frozen style="left:'+band.left+'px;--hubble-frozen-left:'+band.left+'px"':'')+'>'+labels[band.kind]+'</th>';
     }).join('')+'</tr>';
   }
 

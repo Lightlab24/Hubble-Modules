@@ -91,9 +91,9 @@
     }
   }
   // Each table zooms on its own, as every sheet does (ui-sheet-zoom.js): Hubble's control under it, and a pinch or
-  // Control-scroll over it, in the box that clips it sideways. The tab is a form that scrolls as one, so that box is not
-  // marked as the sheet's scroller: Hubble keeps a pan inside what it marks, and a scroll down over a table would then
-  // stop at the table instead of moving the tab.
+  // Control-scroll over it, in the box that clips it sideways, marked as the sheet's scroller (ui-defaults.js). The tab
+  // is a form that scrolls as one: Hubble stops a pan at a table's box only in the ways the box scrolls in
+  // (data-hubble-sheet-scrolls, which the viewport writes), so a scroll down over a table goes on moving the tab.
   function mountDefaultsZoom(grid) {
     const table = grid.table, viewport = table.closest('.hc-scroll');
     if (!viewport) return;
@@ -104,7 +104,7 @@
     }).then(view => { grid.view = view; }, error => { grid.view = null; toast(error.message); });
   }
   // The cell an operator was last in, in Name or LAN IP of the device table: where + %number% writes.
-  let lastDevicePatternCell = null, devicePatternTyped = null;
+  let lastDevicePatternCell = null;
   async function mountDefaultsGrid(spec) {
     const host = document.createElement('div');
     host.className = 'hc-defaults-grid';
@@ -113,7 +113,9 @@
     host.setAttribute('data-hubble-sheet', '');
     host.setAttribute('aria-label', spec.label);
     // The tab is a form with two sheets in it: the tab scrolls as one, and each table's own box only clips it sideways.
-    defaultsPanel.setAttribute('data-hubble-sheet-scroll', '');
+    // The tab is the controls' viewport but not marked as a sheet's scroller: no viewport of Hubble's is mounted on it to
+    // say which ways it scrolls, so Hubble would stop a pan there in neither way. The tab's own end (frame.css) stops it,
+    // as on every other tab.
     const grid = { spec, host, controls: null, table: null, view: null, zoomSlot: null };
     defaultsGrids.push(grid);
     placeDefaultsGrids();
@@ -138,11 +140,7 @@
         renderDefaults();
       },
       onSelection(address) {
-        if (spec.table === 'devices' && address && (address.columnId === 'name' || address.columnId === 'lan')) lastDevicePatternCell = { ...address };
-      },
-      onEditEnd(end) {
-        // What was typed, as typed: + %number% pressed while typing goes after it, spaces and all.
-        if (spec.table === 'devices') devicePatternTyped = end.how === 'commit' ? { address: end.address, text: end.text, at: performance.now() } : null;
+        if (spec.table === 'devices' && address && devicePatternColumn(address)) lastDevicePatternCell = { ...address };
       },
       onError: error => toast(error.message),
     };
@@ -153,20 +151,18 @@
   }
   const typesGrid = () => defaultsGrids.find(grid => grid.spec.table === 'types')?.controls;
   const devicesGrid = () => defaultsGrids.find(grid => grid.spec.table === 'devices')?.controls;
-  // + %number% under the device table writes the wildcard into the Name or LAN IP cell last used, after what it holds,
-  // and opens Hubble's editor there to type on. Pressed while typing in it, the typing is kept first (the press takes
-  // the editor's keyboard), and the wildcard goes after what was typed. Hubble's editor takes no text from the page, so
-  // it goes at the end of the cell, not where the cursor was.
+  const devicePatternColumn = address => address.columnId === 'name' || address.columnId === 'lan';
+  // + %number% under the device table puts the wildcard where the caret is in the Name or LAN IP cell being typed in, as
+  // the + beside a box does in its box: Hubble's editor keeps the keyboard (the button's press does not take it,
+  // ui-defaults.js) and the typing goes on. With no such cell being typed in, Hubble's editor opens on the one last used
+  // with the wildcard after what it holds. Either way the cell changes when the typing is kept, as one edit.
   function insertDevicePattern(token) {
-    const controls = devicesGrid(), address = lastDevicePatternCell ?? { rowId: 'RCP', columnId: 'name' };
+    const controls = devicesGrid();
     if (!controls) return;
-    const typed = devicePatternTyped && performance.now() - devicePatternTyped.at < 1000 && devicePatternTyped.address.rowId === address.rowId && devicePatternTyped.address.columnId === address.columnId ? devicePatternTyped.text : null;
-    devicePatternTyped = null;
-    const was = typed ?? defaults.devices[address.rowId]?.[address.columnId] ?? '', value = was + token;
-    controls.history?.record([{ ...address, value }]);
-    commitDefaultsValue('device:' + address.rowId + ':' + address.columnId, value);
-    renderDefaults();
-    controls.editCell(address);
+    const open = controls.editing();
+    if (open && open.by === 'text' && devicePatternColumn(open) && controls.insertText(token)) return;
+    const address = lastDevicePatternCell ?? { rowId: 'RCP', columnId: 'name' };
+    controls.editCell(address, { text: (defaults.devices[address.rowId]?.[address.columnId] ?? '') + token });
   }
   // Adding or removing a camera model is a step of the camera models table's undo.
   function recordCameraTypeChange(row, index, added) {

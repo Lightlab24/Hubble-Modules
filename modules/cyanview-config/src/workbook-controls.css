@@ -2,12 +2,11 @@
 
 /* Camera Configuration, the REMI Matrix and each controller's sheet are Hubble's sheets (data-hubble-sheet on the table,
    the page kit's sheet): Hubble draws every cell, its text at the page's size, its states and Not sent, the selection,
-   the editor, the lists and the switches in Source type, Camera Enabled and Priority. What is left here is where
-   things sit in a cell, the bands over the headings, and the heading row Iris, Zoom and Focus share. */
+   the editor, the lists and the switches in Source type, Camera Enabled and Priority, and the bands over the headings
+   and the cells that hold Iris, Zoom and Focus's headers as the Button Matrix's lane headers. What is left here is
+   where things sit in a cell. */
 #cyanview-design .hc-grid[data-camera-device] { min-width: 0; isolation: isolate; }
 #cyanview-design .hc-grid[data-camera-device] td[data-column]:not([data-hubble-frozen]) { position: relative; }
-#cyanview-design .hc-grid[data-camera-device] .hc-camera-bands th { height: 24px; padding-left: 8px; }
-#cyanview-design .hc-grid[data-camera-device] th.hc-camera-group-header { height: var(--hubble-sheet-row-height); padding: 0 4px; }
 #cyanview-design .hc-grid[data-camera-device] tr.hc-remove-staged .cv-cell-value { text-decoration: line-through; }
 /* Camera Enabled: Hubble's switch, then Refresh and a note, on one line. */
 #cyanview-design .hc-grid[data-camera-device] .hc-camera-enabled { display: inline-flex; align-items: center; gap: 4px; height: 100%; white-space: nowrap; vertical-align: top; }
@@ -23,8 +22,6 @@
 #cyanview-design .hc-grid[data-camera-device] th[data-camera-header] { padding: 0 8px; }
 #cyanview-design .hc-camera-heading { display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; }
 #cyanview-design .hc-camera-heading span { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: var(--hubble-text-secondary); }
-#cyanview-design .hc-controller .hc-grid[data-camera-device] tbody tr.hc-camera-section-row td { height: 26px; padding: 0 8px; background: var(--hubble-bar); font-size: 11px; font-weight: 600; color: var(--hubble-text-secondary); }
-#cyanview-design .hc-controller .hc-grid[data-camera-device] tbody tr.hc-camera-section-row td.hc-camera-section-label { padding: 0 4px 0 8px; }
 #cyanview-design .hc-controller .hc-grid[data-camera-device] tbody td.hc-camera-setting-label { background: var(--hubble-sheet-header); font-weight: 500; white-space: nowrap; overflow: hidden; }
 /* The host hangs its resize handles off the body, above everything in this page, including a dialog. */
 #cyanview-design .hc-route-none { color: var(--hubble-text-secondary); }
@@ -187,14 +184,14 @@
 #cyanview-design .hc-defaults-warning { color: var(--hubble-warning); }
 #cyanview-design [data-role="device-sheet"]:focus-visible { outline: none; }
 /* The Devices sheet as lanes (data-hubble-lanes on it, module-spreadsheet-lanes-v1). Hubble draws the plane, the dividers
-   between the groups, the row tints, the selection and each lane's header, footer and headings. What is left is the
-   page's: no frame around the sheet, no padding in a header or footer cell, and column names small and grey. */
+   between the groups, the row tints, the selection, each lane's header, footer and headings, and each header's cell as
+   the Button Matrix's lane header (data-hubble-lane-header). What is left is the page's: no frame around the sheet, no
+   padding in a footer cell, and column names small and grey. */
 #cyanview-design [data-role="device-sheet"][data-hubble-lanes] .hc-sheet { padding: 12px; border: 0; border-radius: 0; background: transparent; }
 /* The bin beside a name is not a cell of the grid, so the page gives it its row's tint, from Hubble's names. */
 #cyanview-design [data-hubble-lanes] .hc-grid[data-device-sheet] tr:hover > td[data-device-column="remove"] { background-color: var(--hubble-lane-hover); }
 #cyanview-design [data-hubble-lanes] .hc-grid[data-device-sheet] tr.hc-device-selected > td[data-device-column="remove"] { background-color: var(--hubble-lane-selected-row); }
-#cyanview-design [data-hubble-lanes] .hc-grid[data-device-sheet] :is(th.cv-lane-head, td.cv-lane-foot) { padding: 0; }
-#cyanview-design .hc-controller [data-hubble-lanes] .hc-grid[data-device-sheet] thead th.cv-lane-head { height: var(--hubble-lane-header-height); }
+#cyanview-design [data-hubble-lanes] .hc-grid[data-device-sheet] td.cv-lane-foot { padding: 0; }
 #cyanview-design .hc-controller [data-hubble-lanes] .hc-grid[data-device-sheet] tfoot td.cv-lane-foot { height: var(--hubble-lane-footer-height); }
 #cyanview-design [data-hubble-lanes] .hc-grid[data-device-sheet] tr.hc-device-section td { font-style: normal; }
 #cyanview-design [data-hubble-lanes] .cv-lane-heading-line { display: flex; align-items: center; gap: 4px; height: 100%; }

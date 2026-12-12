@@ -285,14 +285,14 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     }).join('')+'</tbody>';
   }
   // REMI's By controller is a list of sheets that scrolls as one, and each controller's sheet scrolls only sideways in
-  // its own box. That box is not marked as the sheet's scroller (data-hubble-sheet-scroll): Hubble keeps a pan inside
-  // what it marks, so a scroll down over a sheet would stop there instead of moving the list. Each sheet still zooms in
-  // it (ui-camera-workbook.js), and the tab stops a pan at its end (frame.css).
+  // its own box, marked as the sheet's scroller (data-hubble-sheet-scroll). Hubble stops a pan there only in the ways the
+  // box scrolls in (data-hubble-sheet-scrolls, which the sheet's viewport writes), so a scroll down over a sheet goes on
+  // moving the list. Each sheet zooms in it (ui-camera-workbook.js), and the tab stops a pan at its end (frame.css).
   function renderCameras(){
     const scrolls=new Map([...root.querySelectorAll('[data-controller]')].map(el=>[el.dataset.controller,el.querySelector('.hc-scroll')?.scrollLeft||0]));
     $('controllers').innerHTML=orderedDevices().map(d=>{
       const rows=cameras.filter(c=>c.device===d.id&&!c.leftBehind&&!c.foreign),open=openControllers.has(d.id),selection=cellSelections.get(d.id)||['C2',rows[0]?.name||''];
-      return '<section class="hc-controller" data-controller="'+d.id+'"><div class="hc-controller-header"><button type="button" class="hc-controller-handle" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="reorder:'+d.id+'" draggable="true" data-reorder-handle="'+d.id+'" aria-label="Reorder '+esc(d.name)+'" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" data-hubble-tip="Drag to reorder; Alt + up/down also moves this device">'+icon('grip-vertical')+'</button><button type="button" class="hc-controller-expander" data-hubble-button="quiet" data-hubble-key="expand:'+d.id+'" data-action="toggle-controller" data-id="'+d.id+'" aria-expanded="'+open+'" aria-controls="hc-controller-'+d.id+'">'+icon(open?'chevron-down':'chevron-right')+'<strong>'+esc(d.name)+'</strong><span class="hc-device-type">'+d.kind+'</span><span class="hc-controller-serial">'+esc(d.serial)+'</span></button><span class="hc-controller-camera-count">'+rows.length+' camera'+(rows.length===1?'':'s')+'</span>'+cameraControlCount(d)+status(d.online)+'<span class="hc-controller-pending" data-controller-pending></span></div><div id="hc-controller-'+d.id+'"'+(!open?' hidden':'')+'><div class="hc-controller-tools" data-hubble-strip="toolbar" role="toolbar" aria-label="'+esc(d.name)+' tools">'+cameraCountControl(d.id)+'<button type="button" data-hubble-button="danger" data-hubble-key="delete-camera:'+d.id+'" data-action="delete-controller" data-id="'+d.id+'" disabled>'+icon('trash-2')+'<span data-camera-delete-label>Delete camera</span></button>'+cameraControlTools(d)+'<span data-hubble-spacer></span><div data-hubble-group><button type="button" data-hubble-button="danger" data-hubble-key="clear-cameras:'+d.id+'" data-action="clear-device-cameras" data-id="'+d.id+'"'+(rows.length?'':' disabled')+'>'+icon('eraser')+'Clear all cameras</button><button type="button" data-hubble-button="danger" data-hubble-key="remove-device:'+d.id+'" data-action="remove-device" data-id="'+d.id+'" aria-label="Remove '+esc(d.name)+' from managed list">'+icon('trash-2')+'Remove device</button><button type="button" data-hubble-button="other" data-hubble-key="send-controller:'+d.id+'" data-busy-verb="Sending" data-hubble-count="0" data-action="send-controller" data-id="'+d.id+'">'+icon('send')+'Send changes</button></div>'+cameraSelectionStrip(d.id)+'</div><div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid" role="grid" data-hubble-sheet data-camera-device="'+d.id+'" aria-label="Camera and lens spreadsheet for '+esc(d.name)+'">'+cameraGrid(rows,d.id)+'</table></div></div><span class="hc-visually-hidden" data-connection-note>'+esc(connectionNote(d))+'</span></div></section>';
+      return '<section class="hc-controller" data-controller="'+d.id+'"><div class="hc-controller-header"><button type="button" class="hc-controller-handle" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="reorder:'+d.id+'" draggable="true" data-reorder-handle="'+d.id+'" aria-label="Reorder '+esc(d.name)+'" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" data-hubble-tip="Drag to reorder; Alt + up/down also moves this device">'+icon('grip-vertical')+'</button><button type="button" class="hc-controller-expander" data-hubble-button="quiet" data-hubble-key="expand:'+d.id+'" data-action="toggle-controller" data-id="'+d.id+'" aria-expanded="'+open+'" aria-controls="hc-controller-'+d.id+'">'+icon(open?'chevron-down':'chevron-right')+'<strong>'+esc(d.name)+'</strong><span class="hc-device-type">'+d.kind+'</span><span class="hc-controller-serial">'+esc(d.serial)+'</span></button><span class="hc-controller-camera-count">'+rows.length+' camera'+(rows.length===1?'':'s')+'</span>'+cameraControlCount(d)+status(d.online)+'<span class="hc-controller-pending" data-controller-pending></span></div><div id="hc-controller-'+d.id+'"'+(!open?' hidden':'')+'><div class="hc-controller-tools" data-hubble-strip="toolbar" role="toolbar" aria-label="'+esc(d.name)+' tools">'+cameraCountControl(d.id)+'<button type="button" data-hubble-button="danger" data-hubble-key="delete-camera:'+d.id+'" data-action="delete-controller" data-id="'+d.id+'" disabled>'+icon('trash-2')+'<span data-camera-delete-label>Delete camera</span></button>'+cameraControlTools(d)+'<span data-hubble-spacer></span><div data-hubble-group><button type="button" data-hubble-button="danger" data-hubble-key="clear-cameras:'+d.id+'" data-action="clear-device-cameras" data-id="'+d.id+'"'+(rows.length?'':' disabled')+'>'+icon('eraser')+'Clear all cameras</button><button type="button" data-hubble-button="danger" data-hubble-key="remove-device:'+d.id+'" data-action="remove-device" data-id="'+d.id+'" aria-label="Remove '+esc(d.name)+' from managed list">'+icon('trash-2')+'Remove device</button><button type="button" data-hubble-button="other" data-hubble-key="send-controller:'+d.id+'" data-busy-verb="Sending" data-hubble-count="0" data-action="send-controller" data-id="'+d.id+'">'+icon('send')+'Send changes</button></div>'+cameraSelectionStrip(d.id)+'</div><div class="hc-sheet"><div class="hc-scroll" data-hubble-sheet-scroll><table class="hc-grid" role="grid" data-hubble-sheet data-camera-device="'+d.id+'" aria-label="Camera and lens spreadsheet for '+esc(d.name)+'">'+cameraGrid(rows,d.id)+'</table></div></div><span class="hc-visually-hidden" data-connection-note>'+esc(connectionNote(d))+'</span></div></section>';
     }).join('');syncSummary();icons();
     for(const [id,left] of scrolls){const scroll=root.querySelector('[data-controller="'+id+'"] .hc-scroll');if(scroll)scroll.scrollLeft=left;}
   }
@@ -1265,12 +1265,13 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     return layout;
   }
   // The headings stay at the top of the sheet's scroller as the rows go under them (data-hubble-pinned): the bands
-  // at its very top, the field names under them, and the names of Iris, Zoom and Focus's settings under those.
-  const cameraBandHeight = '24px';
+  // at its very top, the field names under them, and the names of Iris, Zoom and Focus's settings under those. A band
+  // and the cell that holds Iris, Zoom or Focus's header are the Button Matrix's lane header (data-hubble-lane-header):
+  // Hubble draws them a lane header high at every text size.
   const pinnedAt = top => ' data-hubble-pinned style="--hubble-sheet-pinned-top:' + top + '"';
   function cameraGridHeader(columns, deviceId) {
     const hasGroups = columns.some(column => column.group), top = [], fields = [];
-    const second = cameraBandHeight, third = 'calc(' + cameraBandHeight + ' + var(--hubble-sheet-row-height))';
+    const second = 'var(--hubble-lane-header-height)', third = 'calc(var(--hubble-lane-header-height) * 2)';
     for (const [index, column] of columns.entries()) {
       const id = column.id;
       const quiet = column.placeholder || column.tool;
@@ -1279,7 +1280,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       // Priority's heading carries All Camera and All Post for the sheet (ui-camera-priority.js).
       const heading = quiet ? '' : cameraSortHeading(column, deviceId) + (id === 'priority' ? cameraPriorityHeader(deviceId) : '');
       if (column.group) {
-        if (columns[index - 1]?.group !== column.group) top.push('<th class="hc-camera-group-header" scope="colgroup" colspan="' + columns.filter(field => field.group === column.group).length + '"' + pinnedAt(second) + '><div data-axis-header="' + column.group + '"></div></th>');
+        if (columns[index - 1]?.group !== column.group) top.push('<th class="hc-camera-group-header" data-hubble-lane-header scope="colgroup" colspan="' + columns.filter(field => field.group === column.group).length + '"' + pinnedAt(second) + '><div data-axis-header="' + column.group + '"></div></th>');
         fields.push('<th scope="col"' + attributes + ' data-hubble-pinned style="--hubble-sheet-pinned-top:' + third + '">' + heading + '</th>');
       } else {
         const frozen = column.frozen === undefined ? '' : ' class="hc-camera-frozen' + (column.tool ? ' hc-row-remove' : '') + '" data-hubble-frozen' + (column.edge ? '="edge"' : '');
@@ -1381,7 +1382,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     // The bands stay at the very top of the scroller; on the REMI Matrix the Camera band stays at the left too.
     return '<tr class="hc-camera-bands">'+bands.map(band=>{
       const frozen=all&&band.left!==undefined;
-      return '<th colspan="'+band.count+'" scope="colgroup" class="hc-camera-band hc-camera-band-'+band.kind+(frozen?' hc-camera-frozen':'')+'" data-hubble-pinned'+(frozen?' data-hubble-frozen style="left:'+band.left+'px;--hubble-frozen-left:'+band.left+'px"':'')+'>'+labels[band.kind]+'</th>';
+      return '<th colspan="'+band.count+'" scope="colgroup" class="hc-camera-band hc-camera-band-'+band.kind+(frozen?' hc-camera-frozen':'')+'" data-hubble-lane-header data-hubble-pinned'+(frozen?' data-hubble-frozen style="left:'+band.left+'px;--hubble-frozen-left:'+band.left+'px"':'')+'>'+labels[band.kind]+'</th>';
     }).join('')+'</tr>';
   }
 
@@ -1506,7 +1507,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       const band = cameraColumnSection(field);
       if (band.id !== section) {
         section = band.id;
-        body += '<tr class="hc-camera-section-row"><td class="hc-camera-frozen hc-camera-section-label" data-hubble-frozen="edge" style="left:0;--hubble-frozen-left:0px" role="rowheader">' + (band.axis ? '<div data-axis-header="' + band.axis + '"></div>' : esc(band.label)) + '</td>' + (rows.length ? '<td class="hc-camera-section-rest" colspan="' + rows.length + '"></td>' : '') + '</tr>';
+        body += '<tr class="hc-camera-section-row"><td class="hc-camera-frozen hc-camera-section-label" data-hubble-lane-header data-hubble-frozen="edge" style="left:0;--hubble-frozen-left:0px" role="rowheader">' + (band.axis ? '<div data-axis-header="' + band.axis + '"></div>' : esc(band.label)) + '</td>' + (rows.length ? '<td class="hc-camera-section-rest" data-hubble-lane-header colspan="' + rows.length + '"></td>' : '') + '</tr>';
       }
       if (field.placeholder) continue;
       body += '<tr data-setting="' + field.id + '"><td class="hc-camera-frozen hc-camera-setting-label" data-hubble-frozen="edge" style="left:0;--hubble-frozen-left:0px" role="rowheader"' + cameraSortAria(field, deviceId) + '>' + cameraSortHeading(field, deviceId) + '</td>' + rows.map(camera => { initializeLensFields(camera); return cell(camera, field); }).join('') + '</tr>';
@@ -4899,10 +4900,11 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       const active = deviceSheet.sort?.field === column.id;
       return '<button type="button" class="hc-sort-heading" data-hubble-sort="' + (active ? deviceSheet.sort.direction === 'asc' ? 'ascending' : 'descending' : 'none') + '" data-hubble-key="sort-devices:' + column.id + '" data-device-sort="' + column.id + '">' + esc(column.label) + '</button>';
     };
-    // As lanes, each group's header is Hubble's, and every column's name sits in the row under it. Both rows stay at the
-    // top of the sheet's scroller as the rows go under them (data-hubble-pinned); the names sit a lane header under it.
+    // As lanes, each group's header is Hubble's, in a cell Hubble draws as the Button Matrix's lane header
+    // (data-hubble-lane-header), and every column's name sits in the row under it. Both rows stay at the top of the
+    // sheet's scroller as the rows go under them (data-hubble-pinned); the names sit a lane header under it.
     return '<colgroup>' + columns.map(column => '<col style="width:' + column.width + 'px">').join('') + '</colgroup><thead><tr class="cv-lane-heads">' +
-      deviceLanes(columns).map(lane => '<th scope="colgroup" class="cv-lane-head" data-hubble-pinned data-device-group-header="' + lane.id + '" colspan="' + lane.columns.length + '">' + deviceLaneSlot('header:' + lane.id) + '</th>').join('') +
+      deviceLanes(columns).map(lane => '<th scope="colgroup" class="cv-lane-head" data-hubble-lane-header data-hubble-pinned data-device-group-header="' + lane.id + '" colspan="' + lane.columns.length + '">' + deviceLaneSlot('header:' + lane.id) + '</th>').join('') +
       '</tr><tr class="cv-lane-names">' + columns.map(column => {
         const frozen = deviceFrozen(column), pinned = '--hubble-sheet-pinned-top:var(--hubble-lane-header-height)';
         const style = frozen ? frozen.replace(' style="', ' style="' + pinned + ';') : ' style="' + pinned + '"';
@@ -6422,7 +6424,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       'In an address, ' + code('%number%') + ' and the digits next to it always make three digits: ' + code('10.20.101.1%number%') + ' gives RIO 5 the address 10.20.101.105 and RIO 21 the address 10.20.101.121, and ' + code('10.20.101.%number%') + ' gives RIO 21 10.20.101.21. ' +
       'A name or address that came from here follows its device or camera to a new number. One you typed yourself is never replaced.</p>' +
       '<section class="hc-defaults-section" aria-labelledby="hc-defaults-devices"><div class="hc-defaults-heading"><h4 id="hc-defaults-devices">Devices</h4><span>RCPs, RIOs and Gateways are numbered separately, so RCP 1 and RIO 1 can both exist.</span></div>' +
-      '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid hc-defaults-table" data-hubble-sheet data-defaults-table="devices" aria-label="Device defaults"><colgroup><col style="width:120px"><col><col><col style="width:90px"></colgroup><thead><tr>' + defaultsHeadings('devices') + '</tr></thead><tbody>' + deviceRows + '</tbody></table></div></div>' +
+      '<div class="hc-sheet"><div class="hc-scroll" data-hubble-sheet-scroll><table class="hc-grid hc-defaults-table" data-hubble-sheet data-defaults-table="devices" aria-label="Device defaults"><colgroup><col style="width:120px"><col><col><col style="width:90px"></colgroup><thead><tr>' + defaultsHeadings('devices') + '</tr></thead><tbody>' + deviceRows + '</tbody></table></div></div>' +
       '<div class="hc-defaults-chips"><span>Insert into the box you’re in:</span>' + chip('%number%') + sheetZoomSlot('defaults-devices') + '</div>' + problemLine(problems.devices, 'defaults-device-problems') + '</section>' +
       '<section class="hc-defaults-section" aria-labelledby="hc-defaults-cameras"><div class="hc-defaults-heading"><h4 id="hc-defaults-cameras">Cameras</h4><span>A model without a row below uses its own model name for %type%. Type None in a model’s Camera IP or Username when its cameras have none.</span></div>' +
       '<div class="hc-defaults-fields">' +
@@ -6434,7 +6436,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       [['post', 'Post · the post processor has priority'], ['camera', 'Camera · the camera has priority'], ['keep', 'Leave as the camera has it']].map(([value, label]) => '<option value="' + value + '"' + (defaults.camera.priority === value ? ' selected' : '') + '>' + label + '</option>').join('') +
       '</select><span class="hc-defaults-under">Set on each camera Hubble adds, once it reports in. Change the cameras you have in Camera Configuration’s Priority column.</span></label></div>' +
       cameraRenamesDoneLine() +
-      '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid hc-defaults-table" data-hubble-sheet data-defaults-table="types" aria-label="Camera models"><colgroup><col style="width:220px"><col style="width:150px"><col><col style="width:160px"><col style="width:160px"><col style="width:44px"></colgroup><thead><tr>' + defaultsHeadings('types') + '<th scope="col"><span class="hc-visually-hidden">Remove</span></th></tr></thead><tbody>' +
+      '<div class="hc-sheet"><div class="hc-scroll" data-hubble-sheet-scroll><table class="hc-grid hc-defaults-table" data-hubble-sheet data-defaults-table="types" aria-label="Camera models"><colgroup><col style="width:220px"><col style="width:150px"><col><col style="width:160px"><col style="width:160px"><col style="width:44px"></colgroup><thead><tr>' + defaultsHeadings('types') + '<th scope="col"><span class="hc-visually-hidden">Remove</span></th></tr></thead><tbody>' +
       (typeRows || '<tr><td colspan="6" class="hc-muted hc-defaults-empty">No camera models yet. Add one to give it a type, an address or a login.</td></tr>') + '</tbody></table></div></div>' +
       '<div class="hc-defaults-actions"><button data-hubble-button="quiet" data-hubble-key="add-camera-type" type="button" class="hc-button" data-action="add-camera-type"' + (cameraTypes.length >= 128 ? ' disabled' : '') + '>' + icon('plus') + 'Add a camera model</button><span class="hc-muted">Usernames and passwords show as typed.</span>' + sheetZoomSlot('defaults-camera-models') + '</div>' +
       problemLine(problems.cameras, 'defaults-camera-problems') + '</section>' +
@@ -6508,8 +6510,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     remember();
     return kept;
   }
-  // A wildcard goes in where the cursor is, in the box it is beside. The one under the device table goes into the cell
-  // of that table last used (ui-defaults-grid.js).
+  // A wildcard goes in where the cursor is, in the box it is beside. The one under the device table goes in where the
+  // caret is in the Name or LAN IP cell being typed in, or else after what the one last used holds (ui-defaults-grid.js).
   function insertWildcard(button) {
     if (!button.dataset.target) { insertDevicePattern(button.dataset.insert); return; }
     const input = defaultsPanel.querySelector('[data-defaults-field="' + CSS.escape(button.dataset.target) + '"]');
@@ -6544,23 +6546,17 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     tab.addEventListener('click', () => show(true));
     nav.addEventListener('click', event => { const other = event.target.closest('[data-tab]'); if (other && other !== tab) show(false); });
     new MutationObserver(() => { if (!panel.hidden && nav.querySelector('[data-tab]:not([data-tab="defaults"])[aria-selected="true"]')) show(false); }).observe(nav, { attributes: true, subtree: true, attributeFilter: ['aria-selected'] });
-    // A + button beside a box never takes the keyboard from the box it writes into. The one under the device table does,
-    // so what is being typed in a cell is kept before the wildcard goes after it.
-    // The press of the one under the table takes the keyboard from Hubble's editor, which keeps what was typed and draws
-    // the tab again under the pointer, so no click follows: the wildcard goes in once the editor has let go.
-    // A press from the keyboard (a click with no mouse press, detail 0) goes in at once.
+    // A + button never takes the keyboard from the box it writes into: beside a box, from that box; under the device
+    // table, from Hubble's editor, which would close and keep what was typed (ui-defaults-grid.js).
     panel.addEventListener('mousedown', event => {
-      const chip = event.target.closest('[data-action="insert-wildcard"]');
-      if (!chip || event.button !== 0) return;
-      if (chip.dataset.target) { event.preventDefault(); return; }
-      setTimeout(() => insertDevicePattern(chip.dataset.insert), 0);
+      if (event.button === 0 && event.target.closest('[data-action="insert-wildcard"]')) event.preventDefault();
     });
     panel.addEventListener('change', event => { if (event.target.dataset?.defaultsField) commitDefaultsField(event.target); });
     panel.addEventListener('keydown', event => { if (event.key === 'Enter' && event.target.tagName === 'INPUT' && event.target.dataset?.defaultsField) { event.preventDefault(); commitDefaultsField(event.target); } });
     panel.addEventListener('click', event => {
       const button = event.target.closest('button[data-action]');
       if (!button || button.disabled) return;
-      if (button.dataset.action === 'insert-wildcard') { if (!button.dataset.target && event.detail > 0) return; insertWildcard(button); }
+      if (button.dataset.action === 'insert-wildcard') insertWildcard(button);
       else if (button.dataset.action === 'add-camera-type') {
         if (cameraTypes.length >= 128) return;
         cameraTypes.push({ model: '', type: '', ip: '', login: '', password: '' });
@@ -8783,9 +8779,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     }
   }
   // Each table zooms on its own, as every sheet does (ui-sheet-zoom.js): Hubble's control under it, and a pinch or
-  // Control-scroll over it, in the box that clips it sideways. The tab is a form that scrolls as one, so that box is not
-  // marked as the sheet's scroller: Hubble keeps a pan inside what it marks, and a scroll down over a table would then
-  // stop at the table instead of moving the tab.
+  // Control-scroll over it, in the box that clips it sideways, marked as the sheet's scroller (ui-defaults.js). The tab
+  // is a form that scrolls as one: Hubble stops a pan at a table's box only in the ways the box scrolls in
+  // (data-hubble-sheet-scrolls, which the viewport writes), so a scroll down over a table goes on moving the tab.
   function mountDefaultsZoom(grid) {
     const table = grid.table, viewport = table.closest('.hc-scroll');
     if (!viewport) return;
@@ -8796,7 +8792,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     }).then(view => { grid.view = view; }, error => { grid.view = null; toast(error.message); });
   }
   // The cell an operator was last in, in Name or LAN IP of the device table: where + %number% writes.
-  let lastDevicePatternCell = null, devicePatternTyped = null;
+  let lastDevicePatternCell = null;
   async function mountDefaultsGrid(spec) {
     const host = document.createElement('div');
     host.className = 'hc-defaults-grid';
@@ -8805,7 +8801,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     host.setAttribute('data-hubble-sheet', '');
     host.setAttribute('aria-label', spec.label);
     // The tab is a form with two sheets in it: the tab scrolls as one, and each table's own box only clips it sideways.
-    defaultsPanel.setAttribute('data-hubble-sheet-scroll', '');
+    // The tab is the controls' viewport but not marked as a sheet's scroller: no viewport of Hubble's is mounted on it to
+    // say which ways it scrolls, so Hubble would stop a pan there in neither way. The tab's own end (frame.css) stops it,
+    // as on every other tab.
     const grid = { spec, host, controls: null, table: null, view: null, zoomSlot: null };
     defaultsGrids.push(grid);
     placeDefaultsGrids();
@@ -8830,11 +8828,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
         renderDefaults();
       },
       onSelection(address) {
-        if (spec.table === 'devices' && address && (address.columnId === 'name' || address.columnId === 'lan')) lastDevicePatternCell = { ...address };
-      },
-      onEditEnd(end) {
-        // What was typed, as typed: + %number% pressed while typing goes after it, spaces and all.
-        if (spec.table === 'devices') devicePatternTyped = end.how === 'commit' ? { address: end.address, text: end.text, at: performance.now() } : null;
+        if (spec.table === 'devices' && address && devicePatternColumn(address)) lastDevicePatternCell = { ...address };
       },
       onError: error => toast(error.message),
     };
@@ -8845,20 +8839,18 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   }
   const typesGrid = () => defaultsGrids.find(grid => grid.spec.table === 'types')?.controls;
   const devicesGrid = () => defaultsGrids.find(grid => grid.spec.table === 'devices')?.controls;
-  // + %number% under the device table writes the wildcard into the Name or LAN IP cell last used, after what it holds,
-  // and opens Hubble's editor there to type on. Pressed while typing in it, the typing is kept first (the press takes
-  // the editor's keyboard), and the wildcard goes after what was typed. Hubble's editor takes no text from the page, so
-  // it goes at the end of the cell, not where the cursor was.
+  const devicePatternColumn = address => address.columnId === 'name' || address.columnId === 'lan';
+  // + %number% under the device table puts the wildcard where the caret is in the Name or LAN IP cell being typed in, as
+  // the + beside a box does in its box: Hubble's editor keeps the keyboard (the button's press does not take it,
+  // ui-defaults.js) and the typing goes on. With no such cell being typed in, Hubble's editor opens on the one last used
+  // with the wildcard after what it holds. Either way the cell changes when the typing is kept, as one edit.
   function insertDevicePattern(token) {
-    const controls = devicesGrid(), address = lastDevicePatternCell ?? { rowId: 'RCP', columnId: 'name' };
+    const controls = devicesGrid();
     if (!controls) return;
-    const typed = devicePatternTyped && performance.now() - devicePatternTyped.at < 1000 && devicePatternTyped.address.rowId === address.rowId && devicePatternTyped.address.columnId === address.columnId ? devicePatternTyped.text : null;
-    devicePatternTyped = null;
-    const was = typed ?? defaults.devices[address.rowId]?.[address.columnId] ?? '', value = was + token;
-    controls.history?.record([{ ...address, value }]);
-    commitDefaultsValue('device:' + address.rowId + ':' + address.columnId, value);
-    renderDefaults();
-    controls.editCell(address);
+    const open = controls.editing();
+    if (open && open.by === 'text' && devicePatternColumn(open) && controls.insertText(token)) return;
+    const address = lastDevicePatternCell ?? { rowId: 'RCP', columnId: 'name' };
+    controls.editCell(address, { text: (defaults.devices[address.rowId]?.[address.columnId] ?? '') + token });
   }
   // Adding or removing a camera model is a step of the camera models table's undo.
   function recordCameraTypeChange(row, index, added) {
@@ -9318,8 +9310,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     // The lane's own marks on a cell of its column `at` (0 to 3) and row `row` (-2 and -1 are the two heading rows).
     const lane = (at, row) => ' data-hubble-lane="' + [row === -2 ? 'top' : '', row === last ? 'bottom' : '', at === 0 ? 'start' : '', at === 3 ? 'end' : ''].filter(Boolean).join(' ') + '"';
     const heading = (text, attributes = '') => '<th scope="col" data-hubble-column-heading' + attributes + '>' + text + '</th>';
-    const head = '<tr class="cv-stage-groups"><th data-hubble-corner></th>' + heading('Button definition', ' colspan="3"') +
-      (group ? '<th scope="colgroup" colspan="4" data-hubble-column-heading data-hubble-lane="top start end" data-stage="group">Cyanview — Cyanview</th>' : '') + '<th class="cv-stage-fill"></th></tr>' +
+    const head = '<tr class="cv-stage-groups"><th data-hubble-corner></th><th scope="colgroup" colspan="3" data-hubble-lane-header>Button definition</th>' +
+      (group ? '<th scope="colgroup" colspan="4" data-hubble-lane-header data-hubble-lane="top start end" data-stage="group">Cyanview — Cyanview</th>' : '') + '<th class="cv-stage-fill"></th></tr>' +
       '<tr><th data-hubble-corner></th>' + heading('Button ID') + heading('Button Text') + heading('Enabled') +
       (group ? heading('Enabled', lane(0, -1)) + heading('Action', lane(1, -1) + ' data-stage="action"') + heading('Cyanview Controller', lane(2, -1) + ' data-stage="controller"') + heading('Camera', lane(3, -1) + ' data-stage="camera"') : '') +
       '<th class="cv-stage-fill"></th></tr>';
@@ -10381,12 +10373,12 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       // (Panel, System › Settings) belongs to every RCP alike, so its heading is a row of the lanes, named in the Setting
       // lane, and each RCP's plane runs on through it unbroken (DESIGN.md: a gap means a different thing).
       let html = '<colgroup><col data-hubble-column="__label" style="width:' + PANEL_LABEL_WIDTH + 'px">' + rcps.map(d => '<col style="width:' + PANEL_LANE_GAP + 'px"><col data-hubble-column="' + esc(d.id) + '" style="width:' + PANEL_LEVEL_WIDTH + 'px">').join('') + '</colgroup>';
-      html += '<thead><tr><th scope="col" class="hc-camera-frozen cv-lane-head" data-setting-header data-hubble-frozen="edge" data-hubble-pinned' + panelLaneMark({ top: true }) + ' style="left:0;--hubble-frozen-left:0px">' + panelLaneSlot('header:__label') + '</th>' +
-        rcps.map(d => panelGapCell('th') + '<th scope="col" class="cv-lane-head" data-panel-heading="' + esc(d.id) + '" data-hubble-pinned data-hubble-tip="' + esc(d.name) + '"' + panelLaneMark({ top: true }) + '>' + panelLaneSlot('header:' + d.id) + '</th>').join('') + '</tr></thead><tbody>';
+      html += '<thead><tr><th scope="col" class="hc-camera-frozen cv-lane-head" data-setting-header data-hubble-lane-header data-hubble-frozen="edge" data-hubble-pinned' + panelLaneMark({ top: true }) + ' style="left:0;--hubble-frozen-left:0px">' + panelLaneSlot('header:__label') + '</th>' +
+        rcps.map(d => panelGapCell('th') + '<th scope="col" class="cv-lane-head" data-panel-heading="' + esc(d.id) + '" data-hubble-lane-header data-hubble-pinned data-hubble-tip="' + esc(d.name) + '"' + panelLaneMark({ top: true }) + '>' + panelLaneSlot('header:' + d.id) + '</th>').join('') + '</tr></thead><tbody>';
       for (const section of sections) {
         const note = panelSectionNotes[section.label];
-        html += '<tr class="hc-camera-section-row cv-panel-section-row"><td class="hc-camera-frozen hc-camera-section-label cv-panel-section" role="rowheader" data-hubble-frozen="edge"' + panelLaneMark({}) + ' style="left:0;--hubble-frozen-left:0px"><strong>' + esc(section.label) + '</strong>' + (note ? '<span>' + esc(note) + '</span>' : '') + '</td>' +
-          rcps.map(() => panelGapCell() + '<td class="cv-panel-section-rest" aria-hidden="true"' + panelLaneMark({}) + '></td>').join('') + '</tr>';
+        html += '<tr class="hc-camera-section-row cv-panel-section-row"><td class="hc-camera-frozen hc-camera-section-label cv-panel-section" role="rowheader" data-hubble-lane-header data-hubble-frozen="edge"' + panelLaneMark({}) + ' style="left:0;--hubble-frozen-left:0px">' + esc(section.label) + (note ? '<span>' + esc(note) + '</span>' : '') + '</td>' +
+          rcps.map(() => panelGapCell() + '<td class="cv-panel-section-rest" aria-hidden="true" data-hubble-lane-header' + panelLaneMark({}) + '></td>').join('') + '</tr>';
         for (const row of section.rows) html += '<tr data-panel-row="' + esc(row.id) + '">' + panelLabelCell(row) + rcps.map(d => panelGapCell() + panelCellMarkup(row, d, { rowId: row.id, columnId: d.id })).join('') + '</tr>';
       }
       return html + '</tbody><tfoot><tr><td class="hc-camera-frozen cv-lane-foot" data-hubble-frozen="edge"' + panelLaneMark({ bottom: true }) + ' style="left:0;--hubble-frozen-left:0px">' + panelLaneSlot('footer:__label') + '</td>' +
@@ -10396,7 +10388,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       let html = '<colgroup><col data-hubble-column="__label" style="width:' + PANEL_LABEL_WIDTH + 'px">' + rcps.map(d => '<col data-hubble-column="' + esc(d.id) + '" style="width:' + PANEL_LEVEL_WIDTH + 'px">').join('') + '</colgroup>';
       html += '<thead><tr><th scope="col" class="hc-camera-frozen" data-setting-header data-hubble-frozen="edge" data-hubble-pinned style="left:0;--hubble-frozen-left:0px">Setting</th>' + rcps.map((d, index) => '<th scope="col" data-panel-heading="' + esc(d.id) + '" data-hubble-column-heading="' + (index === rcps.length - 1 ? 'end' : '') + '" data-hubble-column="' + esc(d.id) + '" data-hubble-pinned data-hubble-tip="' + esc(d.name) + '">' + panelHeading(d) + '</th>').join('') + '</tr></thead><tbody>';
       for (const section of sections) {
-        html += '<tr class="hc-camera-section-row"><td class="hc-camera-frozen hc-camera-section-label" role="rowheader" data-hubble-frozen="edge" style="left:0;--hubble-frozen-left:0px">' + esc(section.label) + '</td><td class="hc-camera-section-rest" colspan="' + rcps.length + '"></td></tr>';
+        html += '<tr class="hc-camera-section-row"><td class="hc-camera-frozen hc-camera-section-label" role="rowheader" data-hubble-lane-header data-hubble-frozen="edge" style="left:0;--hubble-frozen-left:0px">' + esc(section.label) + '</td><td class="hc-camera-section-rest" data-hubble-lane-header colspan="' + rcps.length + '"></td></tr>';
         for (const row of section.rows) html += '<tr data-panel-row="' + esc(row.id) + '">' + panelLabelCell(row) + rcps.map(d => panelCellMarkup(row, d, { rowId: row.id, columnId: d.id })).join('') + '</tr>';
       }
       return html + '</tbody>';
@@ -10404,9 +10396,11 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     // RCPs in rows: one row per RCP, the settings as columns under their panel sections.
     const columns = sections.flatMap(section => section.rows.map(row => ({ section: section.label, row })));
     let html = '<colgroup><col data-hubble-column="__label" style="width:180px">' + columns.map(({ row }) => '<col data-hubble-column="' + esc(row.id) + '" style="width:' + (row.def?.key === 'rcp/assignables' ? 190 : row.def?.kind === 'level' ? 170 : 150) + 'px">').join('') + '</colgroup>';
-    // Two heading rows, both pinned: the sections, and under them the settings' names (redrawPanelSettings sets how far down).
-    html += '<thead><tr class="hc-camera-bands"><th class="hc-camera-band hc-camera-band-gutter hc-camera-frozen" data-hubble-frozen="edge" data-hubble-pinned style="left:0;--hubble-frozen-left:0px"></th>' + sections.map(section => '<th colspan="' + section.rows.length + '" scope="colgroup" class="hc-camera-band" data-hubble-pinned>' + esc(section.label) + '</th>').join('') + '</tr>';
-    html += '<tr class="cv-panel-names"><th scope="col" class="hc-camera-frozen" data-hubble-frozen="edge" data-hubble-pinned style="left:0;--hubble-frozen-left:0px">RCP</th>' + columns.map(({ row }, index) => '<th scope="col" data-hubble-column-heading="' + (index === 0 ? 'start' : index === columns.length - 1 ? 'end' : '') + '" data-hubble-column="' + esc(row.id) + '" data-hubble-pinned>' + esc(row.status ? row.status.label : row.def.label) + (row.def && panelDiffers(row.def) ? ' <span class="cv-pill" data-hubble-tag>Differs</span>' : '') + '</th>').join('') + '</tr></thead><tbody>';
+    // Two heading rows, both pinned: the sections, each a band over its settings that Hubble draws as the Button Matrix's
+    // lane header (with the sheet's top corners), and a lane header under them the settings' names.
+    const pinnedUnder = ' style="--hubble-sheet-pinned-top:var(--hubble-lane-header-height)', bandEnd = index => index === sections.length - 1 ? 'end' : '';
+    html += '<thead><tr class="hc-camera-bands"><th class="hc-camera-band hc-camera-band-gutter hc-camera-frozen" data-hubble-lane-header="start" data-hubble-frozen="edge" data-hubble-pinned style="left:0;--hubble-frozen-left:0px"></th>' + sections.map((section, index) => '<th colspan="' + section.rows.length + '" scope="colgroup" class="hc-camera-band" data-hubble-lane-header="' + bandEnd(index) + '" data-hubble-pinned>' + esc(section.label) + '</th>').join('') + '</tr>';
+    html += '<tr class="cv-panel-names"><th scope="col" class="hc-camera-frozen" data-hubble-frozen="edge" data-hubble-pinned' + pinnedUnder + ';left:0;--hubble-frozen-left:0px">RCP</th>' + columns.map(({ row }) => '<th scope="col" data-hubble-column-heading data-hubble-column="' + esc(row.id) + '" data-hubble-pinned' + pinnedUnder + '">' + esc(row.status ? row.status.label : row.def.label) + (row.def && panelDiffers(row.def) ? ' <span class="cv-pill" data-hubble-tag>Differs</span>' : '') + '</th>').join('') + '</tr></thead><tbody>';
     for (const d of rcps) html += '<tr data-panel-row="' + esc(d.id) + '"><td class="hc-camera-frozen hc-camera-setting-label cv-panel-label" role="rowheader" data-panel-heading="' + esc(d.id) + '" data-hubble-frozen="edge" style="left:0;--hubble-frozen-left:0px">' + panelHeading(d) + '</td>' + columns.map(({ row }) => panelCellMarkup(row, d, { rowId: d.id, columnId: row.id })).join('') + '</tr>';
     return html + '</tbody>';
   }
@@ -10487,16 +10481,15 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
         // slider; its cell is still selected, without taking the keyboard from the thumb.
         // A double press on the track is two settings, not a request to type: Hubble's sheet does not hear it.
         host.addEventListener('dblclick', event => { if (event.target !== host) event.stopPropagation(); });
-        // The thumb has the keyboard for its arrows. Enter, F2 or a digit opens Hubble's editor on its cell to type the
-        // level. Hubble's editor opens on what the cell holds: it takes no typed text from the page (a kit gap), so the
-        // digit that opened it is not typed in.
+        // The thumb has the keyboard for its arrows. Enter or F2 opens Hubble's editor on its cell, on the level it holds,
+        // and a digit opens it typed over with that digit, as a digit typed on any cell of the sheet does.
         host.addEventListener('keydown', event => {
           if (event.target === host || event.metaKey || event.ctrlKey || event.altKey || !(event.key === 'Enter' || event.key === 'F2' || /^[0-9]$/.test(event.key))) return;
           const td = host.closest('td[data-hubble-row]');
           if (!td || !panelControls) return;
           event.preventDefault();
           event.stopPropagation();
-          panelControls.editCell({ rowId: td.dataset.hubbleRow, columnId: td.dataset.hubbleColumn });
+          panelControls.editCell({ rowId: td.dataset.hubbleRow, columnId: td.dataset.hubbleColumn }, /^[0-9]$/.test(event.key) ? { text: event.key } : undefined);
         });
         host.addEventListener('pointerdown', event => {
           // The slider is all the host holds, so a press on anything inside the host is on the slider.
@@ -10539,9 +10532,6 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       table.style.width = panelView.layout === 'columns' ? (PANEL_LABEL_WIDTH + (PANEL_LEVEL_WIDTH + (panelLaned() ? PANEL_LANE_GAP : 0)) * rcps.length) + 'px' : '';
       mountPanelSliders();
       if (focused?.host.isConnected) focused.host.querySelector('[role="slider"]')?.focus({ preventScroll: true });
-      // With RCPs in rows the settings' names are pinned under the sections' row.
-      const bands = table.tHead?.querySelector('tr.hc-camera-bands');
-      if (bands) for (const th of table.tHead.querySelectorAll('tr.cv-panel-names > th')) th.style.setProperty('--hubble-sheet-pinned-top', bands.offsetHeight + 'px');
       // The frozen names and the lanes' headers are new: the zoom holds them again.
       panelViewport?.refresh();
     }

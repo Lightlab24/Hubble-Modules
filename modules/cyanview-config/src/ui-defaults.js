@@ -311,7 +311,7 @@
       'In an address, ' + code('%number%') + ' and the digits next to it always make three digits: ' + code('10.20.101.1%number%') + ' gives RIO 5 the address 10.20.101.105 and RIO 21 the address 10.20.101.121, and ' + code('10.20.101.%number%') + ' gives RIO 21 10.20.101.21. ' +
       'A name or address that came from here follows its device or camera to a new number. One you typed yourself is never replaced.</p>' +
       '<section class="hc-defaults-section" aria-labelledby="hc-defaults-devices"><div class="hc-defaults-heading"><h4 id="hc-defaults-devices">Devices</h4><span>RCPs, RIOs and Gateways are numbered separately, so RCP 1 and RIO 1 can both exist.</span></div>' +
-      '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid hc-defaults-table" data-hubble-sheet data-defaults-table="devices" aria-label="Device defaults"><colgroup><col style="width:120px"><col><col><col style="width:90px"></colgroup><thead><tr>' + defaultsHeadings('devices') + '</tr></thead><tbody>' + deviceRows + '</tbody></table></div></div>' +
+      '<div class="hc-sheet"><div class="hc-scroll" data-hubble-sheet-scroll><table class="hc-grid hc-defaults-table" data-hubble-sheet data-defaults-table="devices" aria-label="Device defaults"><colgroup><col style="width:120px"><col><col><col style="width:90px"></colgroup><thead><tr>' + defaultsHeadings('devices') + '</tr></thead><tbody>' + deviceRows + '</tbody></table></div></div>' +
       '<div class="hc-defaults-chips"><span>Insert into the box you’re in:</span>' + chip('%number%') + sheetZoomSlot('defaults-devices') + '</div>' + problemLine(problems.devices, 'defaults-device-problems') + '</section>' +
       '<section class="hc-defaults-section" aria-labelledby="hc-defaults-cameras"><div class="hc-defaults-heading"><h4 id="hc-defaults-cameras">Cameras</h4><span>A model without a row below uses its own model name for %type%. Type None in a model’s Camera IP or Username when its cameras have none.</span></div>' +
       '<div class="hc-defaults-fields">' +
@@ -323,7 +323,7 @@
       [['post', 'Post · the post processor has priority'], ['camera', 'Camera · the camera has priority'], ['keep', 'Leave as the camera has it']].map(([value, label]) => '<option value="' + value + '"' + (defaults.camera.priority === value ? ' selected' : '') + '>' + label + '</option>').join('') +
       '</select><span class="hc-defaults-under">Set on each camera Hubble adds, once it reports in. Change the cameras you have in Camera Configuration’s Priority column.</span></label></div>' +
       cameraRenamesDoneLine() +
-      '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid hc-defaults-table" data-hubble-sheet data-defaults-table="types" aria-label="Camera models"><colgroup><col style="width:220px"><col style="width:150px"><col><col style="width:160px"><col style="width:160px"><col style="width:44px"></colgroup><thead><tr>' + defaultsHeadings('types') + '<th scope="col"><span class="hc-visually-hidden">Remove</span></th></tr></thead><tbody>' +
+      '<div class="hc-sheet"><div class="hc-scroll" data-hubble-sheet-scroll><table class="hc-grid hc-defaults-table" data-hubble-sheet data-defaults-table="types" aria-label="Camera models"><colgroup><col style="width:220px"><col style="width:150px"><col><col style="width:160px"><col style="width:160px"><col style="width:44px"></colgroup><thead><tr>' + defaultsHeadings('types') + '<th scope="col"><span class="hc-visually-hidden">Remove</span></th></tr></thead><tbody>' +
       (typeRows || '<tr><td colspan="6" class="hc-muted hc-defaults-empty">No camera models yet. Add one to give it a type, an address or a login.</td></tr>') + '</tbody></table></div></div>' +
       '<div class="hc-defaults-actions"><button data-hubble-button="quiet" data-hubble-key="add-camera-type" type="button" class="hc-button" data-action="add-camera-type"' + (cameraTypes.length >= 128 ? ' disabled' : '') + '>' + icon('plus') + 'Add a camera model</button><span class="hc-muted">Usernames and passwords show as typed.</span>' + sheetZoomSlot('defaults-camera-models') + '</div>' +
       problemLine(problems.cameras, 'defaults-camera-problems') + '</section>' +
@@ -397,8 +397,8 @@
     remember();
     return kept;
   }
-  // A wildcard goes in where the cursor is, in the box it is beside. The one under the device table goes into the cell
-  // of that table last used (ui-defaults-grid.js).
+  // A wildcard goes in where the cursor is, in the box it is beside. The one under the device table goes in where the
+  // caret is in the Name or LAN IP cell being typed in, or else after what the one last used holds (ui-defaults-grid.js).
   function insertWildcard(button) {
     if (!button.dataset.target) { insertDevicePattern(button.dataset.insert); return; }
     const input = defaultsPanel.querySelector('[data-defaults-field="' + CSS.escape(button.dataset.target) + '"]');
@@ -433,23 +433,17 @@
     tab.addEventListener('click', () => show(true));
     nav.addEventListener('click', event => { const other = event.target.closest('[data-tab]'); if (other && other !== tab) show(false); });
     new MutationObserver(() => { if (!panel.hidden && nav.querySelector('[data-tab]:not([data-tab="defaults"])[aria-selected="true"]')) show(false); }).observe(nav, { attributes: true, subtree: true, attributeFilter: ['aria-selected'] });
-    // A + button beside a box never takes the keyboard from the box it writes into. The one under the device table does,
-    // so what is being typed in a cell is kept before the wildcard goes after it.
-    // The press of the one under the table takes the keyboard from Hubble's editor, which keeps what was typed and draws
-    // the tab again under the pointer, so no click follows: the wildcard goes in once the editor has let go.
-    // A press from the keyboard (a click with no mouse press, detail 0) goes in at once.
+    // A + button never takes the keyboard from the box it writes into: beside a box, from that box; under the device
+    // table, from Hubble's editor, which would close and keep what was typed (ui-defaults-grid.js).
     panel.addEventListener('mousedown', event => {
-      const chip = event.target.closest('[data-action="insert-wildcard"]');
-      if (!chip || event.button !== 0) return;
-      if (chip.dataset.target) { event.preventDefault(); return; }
-      setTimeout(() => insertDevicePattern(chip.dataset.insert), 0);
+      if (event.button === 0 && event.target.closest('[data-action="insert-wildcard"]')) event.preventDefault();
     });
     panel.addEventListener('change', event => { if (event.target.dataset?.defaultsField) commitDefaultsField(event.target); });
     panel.addEventListener('keydown', event => { if (event.key === 'Enter' && event.target.tagName === 'INPUT' && event.target.dataset?.defaultsField) { event.preventDefault(); commitDefaultsField(event.target); } });
     panel.addEventListener('click', event => {
       const button = event.target.closest('button[data-action]');
       if (!button || button.disabled) return;
-      if (button.dataset.action === 'insert-wildcard') { if (!button.dataset.target && event.detail > 0) return; insertWildcard(button); }
+      if (button.dataset.action === 'insert-wildcard') insertWildcard(button);
       else if (button.dataset.action === 'add-camera-type') {
         if (cameraTypes.length >= 128) return;
         cameraTypes.push({ model: '', type: '', ip: '', login: '', password: '' });

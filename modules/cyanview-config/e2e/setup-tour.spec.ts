@@ -345,21 +345,23 @@ test('on a short window a column is scrolled clear of the panel, and leaving put
   const f = ui(page);
   await card(page).getByRole('button', { name: 'Exit tour' }).click();
   await findRig(page);
-  const tabPanel = f.locator('.hc-main > .hc-panel:not([hidden])');
-  const before = await tabPanel.evaluate(el => el.scrollTop);
+  // The Devices tab does not scroll: its sheet scrolls in its own box, and the tour scrolls that.
+  const scroller = f.locator('[data-role="device-sheet"] [data-hubble-sheet-scroll]');
+  const before = await scroller.evaluate(el => el.scrollTop);
   await toggle(page).click();
   await goTo(page, 3);
-  // The whole Name column is rung, scrolled above the panel to fit.
-  const sheet = f.locator('[data-role="device-sheet"] table'), head = f.locator('th[data-device-header="name"]');
+  // The Name column is rung, scrolled above the panel to fit: down to the table's end, or to the sheet's own box where
+  // the table runs on past it, as the ring stops there.
+  const sheet = f.locator('[data-role="device-sheet"] table'), box = f.locator('[data-role="device-sheet"]'), head = f.locator('th[data-device-header="name"]');
   await ringsAround(page, async () => {
-    const [h, t] = await Promise.all([head.boundingBox(), sheet.boundingBox()]);
-    return h && t ? { x: h.x, y: h.y, width: h.width, height: t.y + t.height - h.y } : null;
+    const [h, t, b] = await Promise.all([head.boundingBox(), sheet.boundingBox(), box.boundingBox()]);
+    return h && t && b ? { x: h.x, y: h.y, width: h.width, height: Math.min(t.y + t.height, b.y + b.height) - h.y } : null;
   });
   const [ring, panel] = await Promise.all([spot(page).boundingBox(), card(page).boundingBox()]);
   expect(ring!.y + ring!.height).toBeLessThanOrEqual(panel!.y);
-  expect(await tabPanel.evaluate(el => el.scrollTop)).toBeGreaterThan(before);
+  expect(await scroller.evaluate(el => el.scrollTop)).toBeGreaterThan(before);
   await card(page).getByRole('button', { name: 'Exit tour' }).click();
-  await expect.poll(() => tabPanel.evaluate(el => el.scrollTop)).toBe(before);
+  await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBe(before);
 });
 
 test('the Button Matrix steps draw an example of it with this setup’s names, and tick from keys and a press', async ({ page, request }) => {

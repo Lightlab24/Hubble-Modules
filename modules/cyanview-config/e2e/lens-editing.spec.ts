@@ -274,10 +274,13 @@ test('Delete on Lens model and Lens connection clears them, and undo restores ev
 
 test('values an earlier version made up are gone on load, and ones in use stay', async ({ page, request }) => {
   const { row } = await sentCamera(page, request);
+  // The plan is written under the page here, so the page's own save of Iris opened (part of the plan) has to have
+  // landed first: written over, the page opens again with Iris shut and no Use Iris box to press.
   await expect.poll(async () => {
     const reply = await request.post('/__rpc', { data: { operation: 'call', commandId: 'read-plan', value: null } });
-    return (await reply.json()).result.plan?.cameras?.length;
-  }).toBeGreaterThan(0);
+    const plan = (await reply.json()).result.plan;
+    return plan?.cameras?.length > 0 && Object.values(plan.uiState?.privateContent?.axisGroupsByDevice ?? {}).some(groups => (groups as { iris?: boolean }).iris === true);
+  }).toBe(true);
   const { result } = await (await request.post('/__rpc', { data: { operation: 'call', commandId: 'read-plan', value: null } })).json();
   const made = { irisMotor: '3', irisMin: '1.6', irisMax: '32', zoomMotor: '5', focusMotor: '2' };
   Object.assign(result.plan.cameras[0], made, { enabledLensAxes: ['zoom'], dirty: [] });

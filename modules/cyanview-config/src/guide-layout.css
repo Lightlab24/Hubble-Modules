@@ -17,9 +17,9 @@
    Configuration, the REMI Matrix, Panel settings) does not scroll its work area (cv-sheet-work): every box from the
    work area down to the sheet's scroller (cv-sheet-fill) fills what is left, and that scroller (the .hc-scroll marked
    data-hubble-sheet-scroll) alone scrolls both ways. Its pinned headings then stay at its top as the rows go under them, and a pinch zooms the
-   rows under the fingers instead of the work area around them. Hubble stops a pan at the sheet's end
-   (overscroll-behavior on what it marks). REMI's By controller view is a list of sheets, so its work area still
-   scrolls the list. */
+   rows under the fingers instead of the work area around them. Hubble stops a pan at the sheet's end in the ways it
+   scrolls (overscroll-behavior on what it marks). REMI's By controller view is a list of sheets, so its work area still
+   scrolls the list, and each sheet's marked box, which scrolls only sideways, lets a scroll down go on to it. */
 #cyanview-design .cv-work.cv-sheet-work { display: flex; overflow: hidden; }
 #cyanview-design .cv-sheet-work .cv-sheet-fill { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 /* By its class: the validator reads overflow on a data-hubble-sheet-scroll selector as a look of Hubble's (a kit gap). */
@@ -38,22 +38,18 @@
 #cyanview-design .cv-panel-grid td.cv-panel-label.cv-has-pill { padding-right: 74px; }
 #cyanview-design .cv-panel-grid td.cv-panel-label .cv-pill { position: absolute; right: 8px; top: 50%; translate: 0 -50%; }
 /* Panel settings as lanes (data-hubble-lanes on the sheet, module-spreadsheet-lanes-v1): Hubble draws each RCP's plane, the
-   gap before it, the row tints, the selection and each lane's header, footer and the headings across. What is left is
-   the page's: no frame around the sheet, no padding in a header, footer or heading cell, and the settings' names, which
-   are not cells of the grid, take their row's tint from Hubble's names. */
+   gap before it, the row tints, the selection, each lane's header, footer and the headings across, and each header cell
+   and section heading as the Button Matrix's lane header (data-hubble-lane-header). What is left is the page's: no frame
+   around the sheet, no padding in a footer cell, and the settings' names, which are not cells of the grid, take their
+   row's tint from Hubble's names. */
 #cyanview-design .cv-panel-sheet:has([data-hubble-lanes]) .hc-sheet { border: 0; border-radius: 0; background: transparent; }
 #cyanview-design [data-hubble-lanes] .cv-panel-grid { margin: 12px; }
-#cyanview-design .hc-controller [data-hubble-lanes] .cv-panel-grid :is(thead th.cv-lane-head, tfoot td.cv-lane-foot, tbody tr.hc-camera-section-row td.cv-lane-heading) { padding: 0; }
-#cyanview-design .hc-controller [data-hubble-lanes] .cv-panel-grid thead th.cv-lane-head { height: var(--hubble-lane-header-height); }
+#cyanview-design .hc-controller [data-hubble-lanes] .cv-panel-grid tfoot td.cv-lane-foot { padding: 0; }
 #cyanview-design .hc-controller [data-hubble-lanes] .cv-panel-grid tfoot td.cv-lane-foot { height: var(--hubble-lane-footer-height); }
-#cyanview-design .hc-controller [data-hubble-lanes] .cv-panel-grid tbody tr.hc-camera-section-row td.cv-lane-heading { height: var(--hubble-lane-header-height); }
-#cyanview-design [data-hubble-lanes] .cv-panel-grid td.cv-lane-heading > .cv-lane-slot { position: sticky; left: 0; display: inline-block; }
 #cyanview-design .hc-controller [data-hubble-lanes] .cv-panel-grid tbody tr:hover > td.cv-panel-label { background-color: var(--hubble-lane-hover); }
 #cyanview-design .cv-panel-grid td.cv-panel-level { position: relative; }
-/* A section's heading is a row of the lanes: its name in the Setting lane, the RCPs' planes running on through it. */
-#cyanview-design .hc-controller [data-hubble-lanes] .cv-panel-grid tbody tr.cv-panel-section-row > td { height: var(--hubble-lane-header-height); }
-#cyanview-design .hc-controller [data-hubble-lanes] .cv-panel-grid td.cv-panel-section { padding: 0 var(--hubble-space-4); white-space: nowrap; }
-#cyanview-design [data-hubble-lanes] .cv-panel-grid td.cv-panel-section strong { color: var(--hubble-text-strong); font-size: 12px; font-weight: 600; }
+/* A section's heading is a row of the lanes: its name in the Setting lane, the RCPs' planes running on through it, each
+   cell a lane header (Hubble draws its name). The note after the name is in field-name grey. */
 #cyanview-design [data-hubble-lanes] .cv-panel-grid td.cv-panel-section span { margin-left: var(--hubble-space-4); color: var(--hubble-text-field-name); font-size: 11px; }
 #cyanview-design .cv-panel-grid td.cv-panel-has-slider > .cv-panel-level-text { display: none; }
 #cyanview-design .cv-panel-grid .cv-panel-slider { display: block; --slider-thumb-size: 14px; --slider-hit-size: 26px; }
@@ -118,8 +114,6 @@
 #cyanview-design .hc-scroll[data-hubble-lanes] { background: var(--hubble-sheet); }
 #cyanview-design .hc-scroll[data-hubble-lanes] > .hc-grid[data-camera-device] { margin: var(--hubble-lane-gap); }
 #cyanview-design .hc-scroll[data-hubble-lanes] .hc-grid[data-camera-device] thead th { color: var(--hubble-text-field-name); font-size: 11px; font-weight: 400; }
-#cyanview-design .hc-scroll[data-hubble-lanes] .hc-grid[data-camera-device] thead tr.hc-camera-bands th { color: var(--hubble-text-strong); font-size: 12px; font-weight: 600; }
-#cyanview-design .hc-scroll[data-hubble-lanes] .hc-grid[data-camera-device] td.hc-camera-section-label { color: var(--hubble-text-strong); font-size: 12px; font-weight: 600; }
 /* Defaults' two tables are sheets Hubble draws, as lanes (ui-defaults-grid.js). The tab is a form with them in it, so the
    tab scrolls as one and each table's own box clips it sideways only on a narrow window: a wheel over a table goes on
    scrolling the form. */

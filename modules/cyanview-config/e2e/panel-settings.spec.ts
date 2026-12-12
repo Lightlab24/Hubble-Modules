@@ -128,8 +128,8 @@ test('a brightness slider drags, sends where it is let go, and keeps the keyboar
   expect(pressed).toBeLessThan(30);
   await expect(number).toHaveText(String(pressed));
   await expect(lcd).not.toHaveClass(/hc-changed/);
-  // The thumb keeps the keyboard through the redraw: an arrow steps it, and F2 (Enter, or a digit) opens Hubble's editor on
-  // its cell, on the level it holds, to type another.
+  // The thumb keeps the keyboard through the redraw: an arrow steps it, and F2 (or Enter) opens Hubble's editor on its
+  // cell, on the level it holds, to type another.
   await page.keyboard.press('ArrowRight');
   await expect.poll(() => sent.at(-1)).toEqual({ deviceId: 'CY-RCP-1-20', edits: [{ id: 'lcd_brightness', value: pressed + 1 }] });
   await expect(number).toHaveText(String(pressed + 1));
@@ -141,6 +141,14 @@ test('a brightness slider drags, sends where it is let go, and keeps the keyboar
   await expect.poll(() => sent.at(-1)).toEqual({ deviceId: 'CY-RCP-1-20', edits: [{ id: 'lcd_brightness', value: 66 }] });
   await expect(number).toHaveText('66');
   await expect(lcd).not.toHaveClass(/hc-changed/);
+  // A digit typed on the thumb opens Hubble's editor typed over with it, as a digit typed on any cell does.
+  await thumb.focus();
+  await page.keyboard.press('7');
+  await expect(cellEditor(f)).toHaveValue('7');
+  await page.keyboard.type('2');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => sent.at(-1)).toEqual({ deviceId: 'CY-RCP-1-20', edits: [{ id: 'lcd_brightness', value: 72 }] });
+  await expect(number).toHaveText('72');
   // The other three brightnesses drag the same way.
   for (const setting of ['btn_act_brightness', 'btn_pass_brightness', 'oled_brightness']) {
     const level = cell(f, setting, 'CY-RCP-1-30'), bar = (await level.locator('.hubble-slider-track').boundingBox())!;
