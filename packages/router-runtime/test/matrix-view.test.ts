@@ -1,0 +1,357 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+
+import { LevelsPanel } from "../src/frontend/LevelsPanel.js";
+import {
+  crosspointReadout,
+  levelsSummary,
+  matrixAddressOf,
+  matrixColumnId,
+  matrixColumnsMatching,
+  matrixMark,
+  matrixPress,
+  matrixRowId,
+  matrixRowsMatching,
+  matrixWindow,
+  toggleLevel,
+  type MatrixFailure,
+  type MatrixLevel,
+} from "../src/frontend/matrix-model.js";
+import {
+  routeCellKey,
+  type RouteCellOverlay,
+} from "../src/frontend/routes-sheet-model.js";
+
+const LEVELS: readonly MatrixLevel[] = Array.from({ length: 17 }, (_, i) => ({
+  level: i + 1,
+  name: i === 0 ? "Video" : `Audio ${String(i)}`,
+}));
+const ALL = LEVELS.map(({ level }) => level);
+
+function table(
+  rows: Record<number, number | readonly number[]>,
+): ReadonlyMap<number, ReadonlyMap<number, number>> {
+  return new Map(
+    Object.entries(rows).map(([destination, feed]) => [
+      Number(destination),
+      new Map(
+        ALL.map((level) => [
+          level,
+          typeof feed === "number" ? feed : (feed[level - 1] ?? 0),
+        ]),
+      ),
+    ]),
+  );
+}
+
+// VTR MON (4): PGM (7) on video, VTR A (13) on audio. CLIENT 1 (5): PGM on every level.
+const routes = table({
+  1: 1,
+  4: [7, ...Array.from({ length: 16 }, () => 13)],
+  5: 7,
+});
+const none = new Map<string, never>();
+
+function staged(
+  destination: number,
+  source: number,
+  levels: readonly number[] = ALL,
+  phase: RouteCellOverlay["phase"] = "staged",
+): Map<string, RouteCellOverlay> {
+  return new Map(
+    levels.map((level) => [routeCellKey(destination, level), { source, phase }]),
+  );
+}
+
+describe("matrixMark", () => {
+  const mark = (
+    destination: number,
+    source: number,
+    extra: {
+      levels?: readonly number[];
+      staged?: ReadonlyMap<string, RouteCellOverlay>;
+      failed?: ReadonlyMap<string, MatrixFailure>;
+    } = {},
+  ) =>
+    matrixMark({
+      destination,
+      source,
+      levels: extra.levels ?? ALL,
+      routes,
+      staged: extra.staged ?? none,
+      failed: extra.failed ?? none,
+    });
+
+  it("is full on every ticked level and half on some", () => {
+    expect(mark(5, 7)).toBe("full");
+    expect(mark(4, 7)).toBe("half");
+    expect(mark(4, 13)).toBe("half");
+    expect(mark(4, 7, { levels: [1] })).toBe("full");
+    expect(mark(4, 13, { levels: [1] })).toBeNull();
+    expect(mark(5, 3)).toBeNull();
+  });
+
+  it("is yellow where staged and rings the source it will leave", () => {
+    const held = staged(5, 3);
+    expect(mark(5, 3, { staged: held })).toBe("staged");
+    expect(mark(5, 7, { staged: held })).toBe("ring");
+  });
+
+  it("rings only on ticked levels the staged route replaces", () => {
+    const audioOnly = staged(5, 3, [2, 3]);
+    expect(mark(5, 7, { staged: audioOnly, levels: [1] })).toBe("full");
+    expect(mark(5, 7, { staged: audioOnly })).toBe("ring");
+    expect(mark(5, 3, { staged: audioOnly, levels: [1] })).toBeNull();
+  });
+
+  it("says sending once a staged route is on its way", () => {
+    expect(mark(5, 3, { staged: staged(5, 3, ALL, "sending") })).toBe(
+      "sending",
+    );
+  });
+
+  it("is red where the router refused it, and keeps the ring", () => {
+    const failed = new Map(
+      ALL.map((level) => [
+        routeCellKey(5, level),
+        { source: 3, reason: "connection unavailable" },
+      ]),
+    );
+    expect(mark(5, 3, { failed })).toBe("failed");
+    expect(mark(5, 7, { failed })).toBe("ring");
+  });
+
+  it("draws nothing with no level ticked", () => {
+    expect(mark(5, 7, { levels: [] })).toBeNull();
+  });
+
+  it("shows a salvo against what is on air", () => {
+    const salvo = table({ 1: 3, 5: 7 });
+    const onAir = routes;
+    const salvoMark = (destination: number, source: number) =>
+      matrixMark({
+        destination,
+        source,
+        levels: ALL,
+        routes: salvo,
+        onAir,
+        staged: none,
+        failed: none,
+      });
+    expect(salvoMark(1, 3)).toBe("full");
+    // CAM 1 is on air at DIR MON 1 and Recall replaces it.
+    expect(salvoMark(1, 1)).toBe("ring");
+    // The salvo holds what is already on air: no ring.
+    expect(salvoMark(5, 7)).toBe("full");
+    // Not in the salvo: Recall leaves VTR MON alone.
+    expect(salvoMark(4, 7)).toBeNull();
+  });
+});
+
+describe("matrixPress", () => {
+  const press = (
+    destination: number,
+    source: number,
+    extra: {
+      levels?: readonly number[];
+      staged?: ReadonlyMap<string, RouteCellOverlay>;
+      failed?: ReadonlyMap<string, MatrixFailure>;
+    } = {},
+  ) =>
+    matrixPress({
+      destination,
+      source,
+      levels: extra.levels ?? ALL,
+      routes,
+      staged: extra.staged ?? none,
+      failed: extra.failed ?? none,
+    });
+
+  it("stages the source on the ticked levels", () => {
+    const result = press(5, 3, { levels: [1, 2, 3] });
+    expect(result.action).toBe("stage");
+    expect(result.changes).toEqual([
+      { destination: 5, levels: [1, 2, 3], source: 3 },
+    ]);
+  });
+
+  it("leaves out levels already on that source", () => {
+    const result = press(4, 7);
+    expect(result.levels).toEqual(ALL.slice(1));
+  });
+
+  it("changes nothing when the source is on every ticked level", () => {
+    expect(press(5, 7).action).toBe("none");
+    expect(press(5, 7).changes).toEqual([]);
+  });
+
+  it("takes back a staged mark on a second press", () => {
+    const result = press(5, 3, { staged: staged(5, 3, [1, 2]) });
+    expect(result.action).toBe("unstage");
+    expect(result.changes).toEqual([
+      { destination: 5, levels: [1, 2], source: null },
+    ]);
+  });
+
+  it("takes back a failed mark", () => {
+    const failed = new Map([
+      [routeCellKey(5, 1), { source: 3, reason: "refused" }],
+    ]);
+    expect(press(5, 3, { failed }).action).toBe("unstage");
+  });
+
+  it("restages a level staged elsewhere back to what is on air", () => {
+    // CAM 3 is staged to CLIENT 1; a press on PGM, on air there, puts PGM back.
+    const result = press(5, 7, { staged: staged(5, 3) });
+    expect(result.action).toBe("stage");
+    expect(result.levels).toEqual(ALL);
+  });
+});
+
+describe("words", () => {
+  it("names the ticked levels, joining runs", () => {
+    expect(levelsSummary(ALL, LEVELS)).toBe("All");
+    expect(levelsSummary([], LEVELS)).toBe("None");
+    expect(levelsSummary([1, 2, 3], LEVELS)).toBe("Video, Audio 1–2");
+    expect(levelsSummary([2, 3, 5, 9], LEVELS)).toBe(
+      "Audio 1–2, Audio 4, Audio 8",
+    );
+    expect(
+      levelsSummary([1, 3], [
+        { level: 1, name: "L1" },
+        { level: 2, name: "L2" },
+        { level: 3, name: "L3" },
+      ]),
+    ).toBe("L1, L3");
+  });
+
+  it("reads the crosspoint under the pointer", () => {
+    const words = (mark: Parameters<typeof crosspointReadout>[0]["mark"]) =>
+      crosspointReadout({
+        destination: { address: 5, label: "CLIENT 1" },
+        source: { address: 3, label: "CAM 3" },
+        mark,
+        subject: "routes",
+      });
+    expect(words("staged")).toBe("CAM 3 → CLIENT 1 · staged");
+    expect(words("failed")).toBe("CAM 3 → CLIENT 1 · failed");
+    expect(words(null)).toBe("CAM 3 → CLIENT 1");
+    expect(
+      crosspointReadout({
+        destination: { address: 5, label: null },
+        source: { address: 3, label: " " },
+        mark: "ring",
+        subject: "salvo",
+      }),
+    ).toBe("3 → 5 · on air, replaced on Recall");
+  });
+
+  it("keeps the router's order when a level is ticked", () => {
+    expect(toggleLevel([3, 1], 2, true, LEVELS)).toEqual([1, 2, 3]);
+    expect(toggleLevel([1, 2, 3], 2, false, LEVELS)).toEqual([1, 3]);
+  });
+});
+
+describe("rows, columns and the drawn window", () => {
+  const destinations = [
+    { address: 1, label: "DIR MON 1" },
+    { address: 4, label: "VTR MON" },
+    { address: 5, label: "CLIENT 1" },
+  ];
+
+  it("searches by number or name, and Fed only follows the armed source", () => {
+    expect(
+      matrixRowsMatching(destinations, {
+        search: "client",
+        fedBy: null,
+        routes,
+        levels: ALL,
+      }).map(({ address }) => address),
+    ).toEqual([5]);
+    expect(
+      matrixRowsMatching(destinations, {
+        search: null,
+        fedBy: 7,
+        routes,
+        levels: ALL,
+      }).map(({ address }) => address),
+    ).toEqual([4, 5]);
+    // Fed on a level that isn't ticked doesn't count.
+    expect(
+      matrixRowsMatching(destinations, {
+        search: null,
+        fedBy: 7,
+        routes,
+        levels: [2],
+      }).map(({ address }) => address),
+    ).toEqual([5]);
+    expect(matrixColumnsMatching(destinations, "4")).toEqual([
+      { address: 4, label: "VTR MON" },
+    ]);
+  });
+
+  it("draws what is in view and the overscan, at any zoom", () => {
+    expect(
+      matrixWindow({ offset: 0, extent: 300, size: 30, count: 160, overscan: 6 }),
+    ).toEqual({ start: 0, end: 17 });
+    expect(
+      matrixWindow({
+        offset: 3000,
+        extent: 300,
+        size: 30,
+        count: 160,
+        overscan: 6,
+      }),
+    ).toEqual({ start: 94, end: 117 });
+    expect(
+      matrixWindow({
+        offset: 99_999,
+        extent: 300,
+        size: 30,
+        count: 160,
+        overscan: 6,
+      }),
+    ).toEqual({ start: 160, end: 160 });
+    expect(
+      matrixWindow({ offset: 0, extent: 300, size: 0, count: 160, overscan: 6 }),
+    ).toEqual({ start: 0, end: 0 });
+  });
+
+  it("round-trips a cell's address", () => {
+    expect(matrixAddressOf(matrixRowId(160), matrixColumnId(7))).toEqual({
+      destination: 160,
+      source: 7,
+    });
+    expect(matrixAddressOf("x1", "s1")).toBeNull();
+  });
+});
+
+describe("LevelsPanel", () => {
+  const render = (levels: readonly MatrixLevel[], ticked: readonly number[]) =>
+    renderToStaticMarkup(
+      createElement(LevelsPanel, {
+        id: "levels",
+        levels,
+        ticked,
+        subject: "routes",
+        enabled: true,
+        onTickedChange: () => undefined,
+        onFold: () => undefined,
+      }),
+    );
+
+  it("is not drawn on a one-level router", () => {
+    expect(render([{ level: 1, name: "Level 1" }], [1])).toBe("");
+  });
+
+  it("ticks each level by name and counts what is ticked", () => {
+    const markup = render(LEVELS, [1, 2, 3]);
+    expect(markup).toContain("Levels to change");
+    expect(markup).toContain("3 of 17");
+    expect(markup.match(/data-hubble-check/gu)).toHaveLength(18);
+    expect(markup).toContain("Audio 16");
+    expect(markup).toContain("On air: some ticked levels");
+    expect(render(LEVELS, ALL)).toContain(">17<");
+  });
+});
