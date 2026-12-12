@@ -14,10 +14,19 @@ body {
   height: 100%;
   display: flex;
   flex-direction: column;
+  /* A window shorter than the page (DESIGN.md, "A window smaller than its page"): the page scrolls
+     its own content down, header and all, rather than squeezing the sheet to nothing. */
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+/* Every bar keeps its height; the work area takes what is left, and never less than a sheet's
+   headings and two rows. */
+.page > * {
+  flex-shrink: 0;
 }
 .work-area {
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 0;
+  min-height: calc(4 * var(--hubble-sheet-row-height) + 2px);
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   overflow: hidden;

@@ -13,9 +13,11 @@
 html,body{height:100%;margin:0;overflow:clip;color-scheme:dark}
 body{color:var(--hubble-text);font:var(--hubble-text-size) var(--hubble-font)}
 /* One column: the panes and the timeline take whatever the rest leaves, and a row that tucks away moves nothing else out of place. */
-.ping-app{height:100%;overflow:clip;display:flex;flex-direction:column;background:var(--hubble-sheet)}
+/* A window shorter than the page (DESIGN.md, "A window smaller than its page"): the page scrolls its own content down,
+   header and all, and each pane keeps its sheet's headings, two rows and its bar, rather than squeezing them to nothing. */
+.ping-app{height:100%;overflow-x:clip;overflow-y:auto;display:flex;flex-direction:column;background:var(--hubble-sheet)}
 .ping-app>*{flex:none;min-width:0}
-.ping-app>.work{flex:1 1 0;min-height:0}
+.ping-app>.work{flex:1 1 0;min-height:min-content}
 .ping-app *{box-sizing:border-box}
 #fleet-status{min-width:0}
 /* While a device does not answer the status is Ping's own (frontend.ts declares it): Hubble's status
@@ -41,10 +43,10 @@ body{color:var(--hubble-text);font:var(--hubble-text-size) var(--hubble-font)}
  * tabs under it; the timeline under them all, or a pane of its own on their right (data-dock).
  */
 .work{position:relative;display:flex;flex-direction:column;min-height:0;overflow:hidden}
-.panes{flex:1 1 0;min-width:0;min-height:0;display:flex;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:var(--hubble-line-strong) var(--hubble-sheet)}
+.panes{flex:1 1 0;min-width:0;min-height:min-content;display:flex;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:var(--hubble-line-strong) var(--hubble-sheet)}
 .pane{flex:1 1 0;min-width:260px;min-height:0;display:flex;flex-direction:column}
 .pane+.pane{border-left:1px solid var(--hubble-line-strong)}
-.pane>.work-area{flex:1 1 0}
+.pane>.work-area{flex:1 1 0;min-height:calc(4 * var(--hubble-sheet-row-height) + 2px)}
 .work>.timeline{flex:none}
 .work-area{display:flex;min-height:0;overflow:hidden}
 /* With several panes, the one Add device and the Devices box work on is marked by a line over its headers. */
