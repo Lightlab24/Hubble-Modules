@@ -10,7 +10,7 @@ import {
 import { SettingSwitch } from "./SettingSwitch.js";
 import { KitSegmented } from "./kit-controls.js";
 import { pinnedStrip } from "./pinned-strip.js";
-import { failureReason, sentence } from "./failure-toast.js";
+import { failureReason, sentence, showUndo } from "./failure-toast.js";
 import {
   connectionPresentationStatus,
   type ConnectionView,
@@ -43,7 +43,11 @@ export type SettingsViewBridge = ButtonMatrixSettingsBridge &
   Partial<
     Pick<
       ModuleFrontendClient,
-      "readSettings" | "saveSettings" | "openConnections" | "hostFeatures"
+      | "readSettings"
+      | "saveSettings"
+      | "openConnections"
+      | "hostFeatures"
+      | "onRestart"
     >
   >;
 
@@ -106,7 +110,7 @@ export function SettingsView({
           />
           <span data-hubble-field-hint>
             Route each pick on the Routes tab at once instead of staging it for
-            Take. Button Matrix keys keep their own setting below.
+            Take. Button Matrix groups keep their own setting below.
           </span>
         </div>
         <ButtonMatrixSettings
@@ -179,8 +183,35 @@ function ConnectionSide({
   const [saveFailure, setSaveFailure] = useState<{
     readonly reason: string;
     readonly to: string;
+    /** Try again: the save, or the Undo, that was refused. */
+    readonly retry: () => void;
+  } | null>(null);
+  /**
+   * The last Save and reconnect (or its Undo) that Hubble took: where the router is going, and
+   * whether the module has come back since. The last line reads it back until the next edit.
+   */
+  const [reconnect, setReconnect] = useState<{
+    readonly to: string;
+    /** What was saved: the connection runs with these once the new run is up. */
+    readonly values: Readonly<Record<string, SettingValue>>;
+    readonly restarted: boolean;
   } | null>(null);
   const [reading, setReading] = useState(0);
+  // The page stays open while the module restarts: read what is saved again from the new run,
+  // keeping what is typed.
+  useEffect(() => {
+    if (!supported) return;
+    try {
+      return bridge.onRestart?.(() => {
+        setReconnect((current) =>
+          current ? { ...current, restarted: true } : current,
+        );
+        setReading((count) => count + 1);
+      });
+    } catch {
+      return undefined;
+    }
+  }, [bridge, supported]);
   useEffect(() => {
     if (!supported) return;
     let live = true;
@@ -239,11 +270,38 @@ function ConnectionSide({
   const edit = (id: string, next: string | boolean) => {
     setDraft((current) => ({ ...current, [id]: next }));
     setSaveFailure(null);
+    setReconnect(null);
   };
   const discard = () => {
     setDraft({});
     setShown(new Set());
     setSaveFailure(null);
+  };
+  /**
+   * Undo of a Save and reconnect: the settings it changed go back to what they were, and the
+   * module restarts once more. What is typed meanwhile stays typed.
+   */
+  const putBack = async (previous: Record<string, SettingValue>) => {
+    const to = addressOf({ ...saved, ...previous });
+    setSaving(true);
+    try {
+      await bridge.saveSettings!(previous);
+      setLoad((current) =>
+        current.kind === "ready"
+          ? { kind: "ready", saved: { ...current.saved, ...previous } }
+          : current,
+      );
+      setSaveFailure(null);
+      setReconnect({ to, values: previous, restarted: false });
+    } catch (error) {
+      setSaveFailure({
+        reason: failureReason(error),
+        to,
+        retry: () => void putBack(previous),
+      });
+    } finally {
+      setSaving(false);
+    }
   };
   const save = async () => {
     if (!editable || saving) return;
@@ -260,7 +318,7 @@ function ConnectionSide({
     try {
       checkWithModuleRules(model, saved, changes);
     } catch (error) {
-      setSaveFailure({ reason: failureReason(error), to });
+      setSaveFailure({ reason: failureReason(error), to, retry: retrySave });
       return;
     }
     // The failure notice, if any, stays until this try is answered, so its Try again keeps focus.
@@ -278,13 +336,24 @@ function ConnectionSide({
       );
       setShown(new Set());
       setSaveFailure(null);
+      setReconnect({ to, values: changes, restarted: false });
+      // What was just done, with Undo (and ⌘Z while it shows): the settings it changed go back.
+      const previous: Record<string, SettingValue> = {};
+      for (const id of Object.keys(changes))
+        if (saved[id] !== undefined) previous[id] = saved[id];
+      if (Object.keys(previous).length > 0)
+        showUndo(
+          `${name} saved · ${changeSummary(model, changes, saved)}`,
+          () => void putBack(previous),
+        );
     } catch (error) {
       // Refused: every box keeps what was typed, and the notice names where it was going.
-      setSaveFailure({ reason: failureReason(error), to });
+      setSaveFailure({ reason: failureReason(error), to, retry: retrySave });
     } finally {
       setSaving(false);
     }
   };
+  const retrySave = () => void save();
 
   const status = connectionPresentationStatus(connection.status);
   // Where the connection is going: what is saved, which Hubble restarts the module with.
@@ -299,7 +368,13 @@ function ConnectionSide({
     : errorIds.length > 0
       ? `${name} · ${String(errorIds.length)} ${errorIds.length === 1 ? "setting needs" : "settings need"} fixing before saving`
       : changeCount === 0
-        ? `${name} · no connection changes`
+        ? reconnect === null
+          ? `${name} · no connection changes`
+          : reconnect.restarted &&
+              connection.status === "connected" &&
+              runsWith(connection, reconnect.values)
+            ? `${name} · saved · connected to ${reconnect.to}`
+            : `${name} · saved · reconnecting to ${reconnect.to}`
         : `${name} · ${summary} · control stops until it reconnects`;
 
   const field = (item: ConnectionField) => {
@@ -451,7 +526,7 @@ function ConnectionSide({
                 data-hubble-key="connection-save-again"
                 data-busy-verb="Saving"
                 aria-busy={saving ? "true" : undefined}
-                onClick={() => void save()}
+                onClick={saveFailure.retry}
               >
                 Try again
               </button>
@@ -621,6 +696,20 @@ function fieldHint(
     default:
       return item.field.description ?? null;
   }
+}
+
+/**
+ * Whether the connection the page last heard of runs with these saved values: the run that
+ * took the save, not the one before it. A value the page is not told of counts as taken.
+ */
+function runsWith(
+  connection: ConnectionView,
+  values: Readonly<Record<string, SettingValue>>,
+): boolean {
+  const running = runningSettings(connection);
+  return Object.entries(values).every(
+    ([id, value]) => running[id] === undefined || running[id] === value,
+  );
 }
 
 /** Whether the Connection side can read and save on this Hubble. */

@@ -18,9 +18,11 @@
 //
 // It also plays Hubble's part for a page's own settings (module-frontend-connection-settings-v1):
 // it reads them, checks a save with the module's rules, restarts the module with what was saved
-// and reloads the page, as Hubble does. A save that turns the simulator off points the module at
-// a closed port on 127.0.0.1, whatever address was typed, so the router reconnects forever and
-// nothing leaves this Mac. Open /?entry=settings-tab.html for the Settings tab alone, and add
+// and reloads the page, as Hubble does. The Router page stays open through a restart when its
+// section says so (restart: "keep-open", module-frontend-restart-v1): as in Hubble, its calls
+// fail with "Module is restarting" until the new run is up, and then it hears `restarted`. A
+// save that turns the simulator off points the module at a closed port on 127.0.0.1, whatever
+// address was typed, so the router reconnects forever and nothing leaves this Mac. Open /?entry=settings-tab.html for the Settings tab alone, and add
 // &features=none for a Hubble without the feature. POST /__simulate also takes failSettings.
 import { createServer, type Server } from "node:http";
 import { readFile, mkdtemp, rm } from "node:fs/promises";
@@ -36,6 +38,12 @@ const assets = process.env.ROUTER_RENDERER_ASSETS;
 if (!assets) throw new Error("Set ROUTER_RENDERER_ASSETS to a built Hubble's assets folder with the page kit");
 const port = Number(process.env.ROUTER_PREVIEW_PORT ?? 0);
 const dist = path.join(root, "modules", moduleName, "dist/ui");
+// Whether the Router page's section stays open through a restart, as the built manifest says.
+const keepOpen = (
+  JSON.parse(await readFile(path.join(root, "modules", moduleName, "dist/hubble-module.json"), "utf8")) as {
+    pages?: { sections?: { id?: string; restart?: string }[] }[];
+  }
+).pages?.some((page) => page.sections?.some((section) => section.id === "router" && section.restart === "keep-open")) === true;
 
 const { moduleFieldDefault, validateModuleFields } = await import(path.join(root, "packages/module-sdk/src/index.ts"));
 const { routerSettings } = await import(path.join(root, "packages/router-runtime/src/manifest.ts"));
@@ -171,6 +179,8 @@ const startInstance = async () => {
 };
 let instance = await startInstance();
 let failSettings = false;
+/** Between two runs: every call fails as Hubble fails it, and calls still waiting end so. */
+let restarting = false;
 /** What the section declares: every setting but a secret, which never reaches a page. */
 const declaredSettings = fields.filter((field) => field.secret !== true).map((field) => field.id as string);
 
@@ -217,7 +227,11 @@ let run = null;
 setInterval(async () => {
   try {
     const next = await (await fetch('/__generation')).text();
-    if (run !== null && next !== run) { window.__port = undefined; document.querySelector('iframe').src = document.querySelector('iframe').src; }
+    if (run !== null && next !== run) {
+      // A page that stays open hears of the new run; any other page is opened again.
+      if (${JSON.stringify(keepOpen)} && window.__port && !location.search.includes('entry=')) window.__port.postMessage({ type: 'restarted' });
+      else { window.__port = undefined; document.querySelector('iframe').src = document.querySelector('iframe').src; }
+    }
     run = next;
   } catch {}
 }, 250);
@@ -326,17 +340,21 @@ const server = createServer(async (request, response) => {
         }
         savedSettings = next;
         send({ result: null });
-        // The module stops and starts again with what was saved; the page then reloads.
+        // The module stops and starts again with what was saved; the page then reloads, or, for a
+        // page that stays open, hears that the module restarted.
         setTimeout(() => {
           void (async () => {
+            restarting = true;
             await instance.dispose();
             instance = await startInstance();
+            restarting = false;
             generation++;
           })();
         }, 300);
         return;
       }
       if (input.operation !== "call") return send({ error: `Preview does not do ${input.operation}` });
+      if (restarting) return send({ error: "Module is restarting" });
       const settingsPage = url.searchParams.get("page") === "settings.html";
       if (failPoll && (input.commandId === "poll" || input.commandId === "open"))
         return send({ error: "Router stream closed" });
@@ -346,8 +364,20 @@ const server = createServer(async (request, response) => {
         if (failRoute) return send({ error: "The router did not answer." });
       }
       try {
+        const run = instance;
+        const ending = new Promise<never>((_resolve, reject) => {
+          // A call the stopped run had not answered fails as Hubble fails it.
+          const check = setInterval(() => {
+            if (restarting || run !== instance) {
+              clearInterval(check);
+              reject(new Error("Module is restarting"));
+            }
+          }, 20);
+          response.once("close", () => clearInterval(check));
+        });
+        ending.catch(() => {});
         return send({
-          result: await instance.call(
+          result: await Promise.race([ending, run.call(
             settingsPage ? "page.routing-settings" : "page.routing",
             {
               sectionId: settingsPage ? "routing-settings" : "router",
@@ -355,7 +385,7 @@ const server = createServer(async (request, response) => {
               value: input.value ?? null,
             },
             { signal: call.signal, log: () => {} },
-          ),
+          )]),
         });
       } catch (error) {
         return send({ error: error instanceof Error ? error.message : "Preview request failed" });
@@ -369,7 +399,7 @@ const server = createServer(async (request, response) => {
           url.searchParams.get("view"),
           url.searchParams.get("features") === "none"
             ? []
-            : ["module-frontend-settings-v1", "module-frontend-connection-settings-v1"],
+            : ["module-frontend-settings-v1", "module-frontend-connection-settings-v1", "module-frontend-restart-v1"],
         ),
       );
     }

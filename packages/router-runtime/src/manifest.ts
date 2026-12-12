@@ -58,6 +58,8 @@ export function withRouterInterface(
           // Connections too, and opens Module Connections for the KUMO password.
           "module-frontend-settings-v1",
           "module-frontend-connection-settings-v1",
+          // The Router page stays open while the module restarts after Save and reconnect.
+          "module-frontend-restart-v1",
           "module-page-windows-v1",
           "module-spreadsheet-controls-v1",
           "module-spreadsheet-extended-editing-v1",
@@ -168,6 +170,9 @@ export function withRouterInterface(
               .filter((field) => !("secret" in field && field.secret === true))
               .map(({ id }) => id),
             settingsInConnections: true,
+            // Open through a restart (Save and reconnect, or a save in Module Connections): the
+            // page keeps its tab, scroll and typing, and reads the new run again on onRestart.
+            restart: "keep-open",
             // Matrix, Destinations, Salvos and Names, each in a window of its own from the sidebar:
             // that window shows only its view and does not save the open view.
             parts: routerPageParts(type === "ross-ultrix-ogp").map((part) => ({

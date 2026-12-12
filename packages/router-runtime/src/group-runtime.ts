@@ -13,7 +13,10 @@ export interface RossRouteGroupModuleScope {
   readonly workspaceId: string;
   readonly moduleConnectionId: string;
   readonly connectionId: string;
+  /** Automatic Take for keys outside any group, and for a group without a value of its own. */
   readonly automaticTake: boolean;
+  /** A group's own Automatic Take, by group id. A group not listed follows `automaticTake`. */
+  readonly groupAutomaticTake?: Readonly<Record<string, boolean>>;
   readonly groupIds: readonly string[];
   /**
    * Lets configuration reconciliation retain a disabled router module. When
@@ -242,6 +245,7 @@ interface NormalizedModuleScope {
   readonly moduleConnectionId: string;
   readonly connectionId: string;
   readonly automaticTake: boolean;
+  readonly groupAutomaticTake: Readonly<Record<string, boolean>>;
   readonly groupIds: readonly string[];
   readonly levelCount: number;
   readonly connectionFingerprint: string | null;
@@ -297,6 +301,14 @@ interface MutableModuleState {
 }
 
 const GENERIC_GROUP_KEY = "generic";
+
+/** Whether a group's SRC keys route at once: its own value, or its context's when it has none. */
+function automaticTakeOf(state: MutableGroupState): boolean {
+  const scope = state.module.scope;
+  return state.groupId === null
+    ? scope.automaticTake
+    : (scope.groupAutomaticTake[state.groupId] ?? scope.automaticTake);
+}
 
 export class RossRouteGroupRuntime implements RossRouteGroupRuntimeContract {
   readonly #connections: RossRouteGroupConnectionManager;
@@ -447,10 +459,10 @@ export class RossRouteGroupRuntime implements RossRouteGroupRuntimeContract {
     // A source or destination pick replaces a salvo held for Take.
     state.stagedSalvo = null;
     state.stagedLevels = levels;
-    state.intentionalManualStage = !state.module.scope.automaticTake;
+    state.intentionalManualStage = !automaticTakeOf(state);
     state.sourceChosen = true;
     this.#emit();
-    if (!state.module.scope.automaticTake) return Promise.resolve();
+    if (!automaticTakeOf(state)) return Promise.resolve();
     const destination = state.selectedDestination;
     if (destination === null) {
       return Promise.reject(
@@ -594,7 +606,7 @@ export class RossRouteGroupRuntime implements RossRouteGroupRuntimeContract {
     this.#installWatch(state, this.#passiveLevels(state), true);
     this.#persistGroup(state);
     this.#emit();
-    if (!state.module.scope.automaticTake) return Promise.resolve();
+    if (!automaticTakeOf(state)) return Promise.resolve();
     if (stagedSource === null) {
       return Promise.reject(
         new Error("Ross selected source is not configured"),
@@ -640,7 +652,7 @@ export class RossRouteGroupRuntime implements RossRouteGroupRuntimeContract {
         new Error("Ross selected destination is not configured"),
       );
     }
-    state.intentionalManualStage = !state.module.scope.automaticTake;
+    state.intentionalManualStage = !automaticTakeOf(state);
     return this.#submitRoute(
       state,
       state.stagedSource,
@@ -659,7 +671,7 @@ export class RossRouteGroupRuntime implements RossRouteGroupRuntimeContract {
     if (!state.enabled) return disabledGroupAction();
     const salvo = input.salvo.trim();
     if (salvo === "") return Promise.reject(new Error("Choose a salvo"));
-    if (state.module.scope.automaticTake) {
+    if (automaticTakeOf(state)) {
       if (state.stagedSalvo !== null) {
         state.stagedSalvo = null;
         this.#emit();
@@ -984,7 +996,7 @@ export class RossRouteGroupRuntime implements RossRouteGroupRuntimeContract {
     state.stagedSource = promoted.claim.source;
     state.stagedLevels = promoted.claim.levels;
     state.intentionalManualStage =
-      !state.module.scope.automaticTake && promoted.claim.origin === "take";
+      !automaticTakeOf(state) && promoted.claim.origin === "take";
     state.persistedLevels = promoted.claim.levels;
     state.committedTakeSequence = promoted.claim.takeSequence;
     state.passiveBlockedFingerprint = undefined;
@@ -1208,7 +1220,7 @@ export class RossRouteGroupRuntime implements RossRouteGroupRuntimeContract {
   }
 
   #preservesIntentionalManualStage(state: MutableGroupState): boolean {
-    return !state.module.scope.automaticTake && state.intentionalManualStage;
+    return !automaticTakeOf(state) && state.intentionalManualStage;
   }
 
   /** What's routed on a destination nobody chose isn't a source anybody chose. */
@@ -1566,6 +1578,7 @@ export class RossRouteGroupRuntime implements RossRouteGroupRuntimeContract {
           moduleConnectionId: scope.moduleConnectionId,
           connectionId: scope.connectionId,
           automaticTake: scope.automaticTake,
+          groupAutomaticTake: Object.freeze({ ...scope.groupAutomaticTake }),
           groupIds,
           levelCount,
           connectionFingerprint: routerConnectionFingerprint(
@@ -1662,13 +1675,12 @@ function snapshotFor(state: MutableGroupState): RossGroupRuntimeSnapshot {
     connectionId: state.module.scope.connectionId,
     groupId: state.groupId,
     enabled: state.enabled,
-    automaticTake: state.module.scope.automaticTake,
-    manualStageActive:
-      !state.module.scope.automaticTake && state.intentionalManualStage,
+    automaticTake: automaticTakeOf(state),
+    manualStageActive: !automaticTakeOf(state) && state.intentionalManualStage,
     stagedSource: state.stagedSource,
     stagedLevels: Object.freeze([...state.stagedLevels]),
     selectedDestination: state.selectedDestination,
-    stagedSalvo: state.module.scope.automaticTake ? null : state.stagedSalvo,
+    stagedSalvo: automaticTakeOf(state) ? null : state.stagedSalvo,
     routeClaim,
     feedbackClaim,
     pendingRouteClaims: new Map(

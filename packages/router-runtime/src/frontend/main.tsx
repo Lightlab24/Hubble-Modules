@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { failureReason, sentence, showFailure } from "./failure-toast.js";
 import { createRoot } from "react-dom/client";
 import { attachPage } from "@hubble/module-sdk/page-kit";
@@ -18,6 +18,7 @@ import {
 } from "./ButtonMatrixSettings.js";
 import { SettingsView, type SettingsViewBridge } from "./SettingsView.js";
 import { PreferenceSaveQueue } from "./preference-save-queue.js";
+import { openThroughRestart } from "./restart.js";
 import { prepareSheetViewports } from "./sheet-viewport.js";
 import { uuid } from "./uuid.js";
 import type { ConnectionView } from "./connection-view.js";
@@ -125,14 +126,22 @@ function RouterPage({
   const [names] = useState(() =>
     namesAvailable ? new NamesModel(bridge, failed) : null,
   );
+  // After a restart the router's names are read again once the new run reaches the router, so
+  // a router that does not answer shows the stream's offline state and no names failure.
+  const namesAfterRestart = useRef(false);
   const api = useMemo(
     () =>
       createRouterPageApi(
-        bridge,
+        openThroughRestart(bridge),
         (next, revision, salvoRevision, namesRevision) => {
           setConnection(next);
           if (revision) setRevision(revision);
           salvos?.follow(salvoRevision);
+          if (namesAfterRestart.current) {
+            if (next.status !== "connected") return;
+            namesAfterRestart.current = false;
+            if (names?.view().loaded) void names.load();
+          }
           names?.follow(namesRevision);
         },
       ),
@@ -142,13 +151,29 @@ function RouterPage({
     randomUUID: uuid,
     allowUnassigned: connection.type === "ross-ultrix-ogp",
   });
+  // The page stays open while the module restarts (after Save and reconnect, or a save in Module
+  // Connections) and reads the new run again: salvos and names here, the route stream by itself
+  // (restart.ts), or from here if it had given up before the restart.
+  const { reconnect, status } = router;
+  const streamFailed = useRef(false);
+  streamFailed.current = status === "failed";
+  useEffect(
+    () =>
+      bridge.onRestart?.(() => {
+        if (streamFailed.current) reconnect();
+        void salvos?.load();
+        void names?.levels.load();
+        namesAfterRestart.current = true;
+      }),
+    [bridge, names, reconnect, salvos],
+  );
   return (
     <main className="router-page">
       <RouterView
         // The Settings tab: the connection (staged behind Save and reconnect) on one side, and
         // what saves at once (this page's Automatic Take, the keys, Button Matrix groups) on the
-        // other. After Save and reconnect Hubble restarts the module and reloads the page, which
-        // opens on Settings again (the tab is saved).
+        // other. After Save and reconnect the page stays open on Settings while Hubble restarts
+        // the module, and reads the new run again (above).
         settings={
           part === null
             ? (openTab: (tab: RouterPageTab) => void) => (
