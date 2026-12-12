@@ -95,6 +95,11 @@
 #cyanview-design .hc-pending-status[data-kind="offline"] { color: var(--hubble-text-secondary); }
 /* The Devices sheet looks like the camera sheets, without being one of the shared spreadsheets. */
 #cyanview-design .hc-device-column { display: flex; flex: 1 1 auto; flex-direction: column; gap: 9px; min-width: 0; }
+/* The table is as wide as its columns, so zoomed out it shrinks with them instead of filling the scroller. */
+#cyanview-design .hc-grid[data-device-sheet] { min-width: 0; }
+/* The Devices work area is the sheet's frame (cv-sheet-work): its column fills its height, so the sheet's scroller is
+   the one that scrolls (the assignment body's own rows start at the top). */
+#cyanview-design .hc-assignment-body.cv-sheet-work > .hc-device-column { align-self: stretch; }
 #cyanview-design .hc-grid[data-device-sheet] tr.hc-device-add td, #cyanview-design .hc-grid[data-device-sheet] tr.hc-device-found td { font-style: italic; }
 #cyanview-design .hc-grid[data-device-sheet] tr.hc-device-add input { font-style: normal; }
 /* A controller's own web page, one click from its address. A shown address is the link; a typed one gets a button beside it. */

@@ -1,5 +1,6 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
 import { setPrepMode } from './guide-controls.js';
+import { retypeCell } from './sheet-cells.js';
 
 // Nov 23, 2026: a LAN IP change left RCPs with two LAN1 addresses and the sheet listed one of them; a third
 // address had no column at all; nothing could take an address off a device; and RCPs brought in while Setup mode
@@ -9,7 +10,9 @@ const sheet = (f: FrameLocator) => f.locator('[data-role="device-sheet"]');
 const rows = (f: FrameLocator) => sheet(f).locator('tr[data-device-row]');
 const row = (f: FrameLocator, id: string) => sheet(f).locator('tr[data-device-row="' + id + '"]');
 const column = (f: FrameLocator, id: string, name: string) => row(f, id).locator('[data-device-column="' + name + '"]');
-const cell = (f: FrameLocator, id: string, field: string) => sheet(f).locator('[data-device-cell="' + id + ':' + field + '"]');
+// A cell of Hubble's sheet, which holds its value as text; Hubble's editor opens over it to type in.
+const cell = (f: FrameLocator, id: string, field: string) => sheet(f).locator('td[data-hubble-row="' + id + '"][data-hubble-column="' + field + '"]');
+const text = async (cell: Locator) => (await cell.innerText()).trim();
 // A group's fold: the page's own button, or the box in the lane header Hubble draws (0.8.0).
 const group = (f: FrameLocator, name: string) => sheet(f).locator('thead [data-action="toggle-device-group"][data-group="' + name + '"], thead th[data-device-group-header="' + name + '"] button:is([aria-label^="Expand "], [aria-label^="Collapse "])');
 const panel = (f: FrameLocator) => f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
@@ -36,7 +39,7 @@ async function open(page: Page, request: APIRequestContext, data: Record<string,
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await expect(rows(f).first()).toBeVisible();
   await f.locator('[data-action="refresh-all"]').click();
-  await expect(cell(f, DOWNSTREAM, 'lan1')).toHaveValue('10.20.101.202/16');
+  await expect(cell(f, DOWNSTREAM, 'lan1')).toHaveText('10.20.101.202/16');
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   return f;
 }
@@ -48,26 +51,19 @@ async function sendAll(f: FrameLocator) {
   await showPending(f);
   await panel(f).locator('[data-action="send-all-pending"]').click();
 }
-// Real keys: the cell is clicked (the grid selects it; its box takes the mouse only while typed in),
-// its text selected and typed over, and Enter commits it.
-const cellOf = (input: Locator) => input.locator('xpath=ancestor::td[1]');
-async function typeOver(input: Locator, text: string) {
-  await cellOf(input).click();
-  await input.press('ControlOrMeta+a');
-  await input.pressSequentially(text);
-  await input.press('Enter');
+// Real keys: the cell is clicked (the grid selects it), typing replaces what it holds in Hubble's editor, and Enter
+// commits it. Emptying one opens the editor on what it holds (F2), takes it all out and commits.
+async function typeOver(cell: Locator, words: string) {
+  await cell.click();
+  await cell.page().keyboard.type(words);
+  await cell.page().keyboard.press('Enter');
 }
-async function empty(input: Locator) {
-  await cellOf(input).click();
-  await input.press('ControlOrMeta+a');
-  await input.press('Backspace');
-  await input.press('Enter');
-}
+const empty = (f: FrameLocator, cell: Locator) => retypeCell(f, cell, '');
 
 test('typing over a LAN IP changes that address on the device, which never holds two', async ({ page, request }) => {
   const f = await open(page, request);
   await typeOver(cell(f, DOWNSTREAM, 'lan1'), '10.20.101.222');
-  await expect(cell(f, DOWNSTREAM, 'lan1')).toHaveValue('10.20.101.222/16');
+  await expect(cell(f, DOWNSTREAM, 'lan1')).toHaveText('10.20.101.222/16');
   await expect(column(f, DOWNSTREAM, 'lan1')).toHaveClass(/hc-changed/);
   await showPending(f);
   await expect(panel(f).locator('[data-pending-lan-line]')).toContainText('10.20.101.202/16 → 10.20.101.222/16');
@@ -79,14 +75,14 @@ test('typing over a LAN IP changes that address on the device, which never holds
   expect(addresses(downstream)).toEqual(['10.192.1.30', '10.20.101.222']);
   expect(downstream.config.IP.old.IP, 'the element the device already had').toBe('10.20.101.222');
   expect(made(downstream), 'nothing was made and nothing deleted').toEqual([]);
-  await expect(cell(f, DOWNSTREAM, 'lan1')).toHaveValue('10.20.101.222/16');
+  await expect(cell(f, DOWNSTREAM, 'lan1')).toHaveText('10.20.101.222/16');
   await expect(column(f, DOWNSTREAM, 'lan1')).not.toHaveClass(/hc-changed/);
   // A read afterwards agrees, and there is no second address.
   await f.locator('[data-action="refresh-all"]').click();
   await expect(toast(f).filter({ hasText: 'Settings refreshed' }).last()).toContainText('Settings refreshed');
   await group(f, 'lan').click();
-  await expect(cell(f, DOWNSTREAM, 'lan1')).toHaveValue('10.20.101.222/16');
-  await expect(cell(f, DOWNSTREAM, 'lan2')).toHaveValue('');
+  await expect(cell(f, DOWNSTREAM, 'lan1')).toHaveText('10.20.101.222/16');
+  await expect(cell(f, DOWNSTREAM, 'lan2')).toHaveText('');
 });
 
 test('an address another controller has is refused before anything is written', async ({ page, request }) => {
@@ -112,28 +108,28 @@ test('every LAN address a device has is listed, with a column to spare', async (
   const f = await open(page, request, {}, async () => {
     await request.post('/__simulate', { data: { editIp: { device: 1, rows: { second: lan('10.20.101.240'), third: lan('192.168.10.40', '24') } } } });
   });
-  // Folded away, the one column counts the rest, and the address beside the count sits where the others do.
+  // Folded away, More counts the rest (Hubble's button in its cell), and the addresses sit where the others do.
   expect(await head(f)).not.toContain('LAN IP 2');
-  const more = column(f, MASTER, 'lan1').locator('.hc-device-more');
+  const more = column(f, MASTER, 'lanMore').getByRole('button');
   await expect(more).toHaveText('+2 more');
-  await expect(more).toHaveAttribute('data-hubble-tip', /10\.20\.101\.201\/16|192\.168\.10\.40\/24/);
-  await expect(column(f, DOWNSTREAM, 'lan1').locator('.hc-device-more')).toHaveCount(0);
-  // Both read at once: the sheet is drawn again each time the worker's state changes, and a box read on one side of a
+  await expect(column(f, MASTER, 'lanMore')).toHaveAttribute('data-hubble-tip', /10\.20\.101\.201\/16|192\.168\.10\.40\/24/);
+  await expect(column(f, DOWNSTREAM, 'lanMore').getByRole('button')).toHaveCount(0);
+  // Both read at once: the sheet is drawn again each time the worker's state changes, and a cell read on one side of a
   // redraw and the other on the far side is gone (Nov 26, 2026).
-  const lefts = await sheet(f).evaluate((element, ids) => ids.map(id => element.querySelector('[data-device-cell="' + id + ':lan1"]')!.getBoundingClientRect().x), [MASTER, DOWNSTREAM]);
+  const lefts = await sheet(f).evaluate((element, ids) => ids.map(id => element.querySelector('td[data-hubble-row="' + id + '"][data-hubble-column="lan1"]')!.getBoundingClientRect().x), [MASTER, DOWNSTREAM]);
   expect(lefts[0]).toBe(lefts[1]);
 
   await more.click();
   await expect(group(f, 'lan')).toHaveAttribute('aria-expanded', 'true');
   for (const label of ['LAN IP 2', 'LAN IP 3', 'LAN IP 4']) expect(await head(f)).toContain(label);
   expect(await head(f)).not.toContain('LAN IP 5');
-  const listed = async (id: string) => (await Promise.all(['lan1', 'lan2', 'lan3', 'lan4'].map(field => cell(f, id, field).inputValue()))).filter(Boolean).sort();
+  const listed = async (id: string) => (await Promise.all(['lan1', 'lan2', 'lan3', 'lan4'].map(field => text(cell(f, id, field))))).filter(Boolean).sort();
   expect(await listed(MASTER)).toEqual(['10.20.101.201/16', '10.20.101.240/16', '192.168.10.40/24']);
   expect(await listed(DOWNSTREAM)).toEqual(['10.20.101.202/16']);
 
   // The spare column adds another address to any device, as its next one.
   await typeOver(cell(f, DOWNSTREAM, 'lan4'), '10.20.101.232');
-  await expect(cell(f, DOWNSTREAM, 'lan2')).toHaveValue('10.20.101.232/16');
+  await expect(cell(f, DOWNSTREAM, 'lan2')).toHaveText('10.20.101.232/16');
   await showPending(f);
   await expect(panel(f).locator('[data-pending-lan-line]')).toContainText('LAN IP 2');
   await sendAll(f);
@@ -152,13 +148,11 @@ test('emptying a LAN IP takes that address off the device once sent, and typing 
     await request.post('/__simulate', { data: { editIp: { device: 1, rows: { second: lan('10.20.101.240'), third: lan('192.168.10.40', '24') } } } });
   });
   await group(f, 'lan').click();
-  const values = async () => Promise.all(['lan1', 'lan2', 'lan3'].map(field => cell(f, MASTER, field).inputValue()));
+  const values = async () => Promise.all(['lan1', 'lan2', 'lan3'].map(field => text(cell(f, MASTER, field))));
   const field = 'lan' + ((await values()).indexOf('192.168.10.40/24') + 1);
-  await empty(cell(f, MASTER, field));
-  await expect(cell(f, MASTER, field)).toHaveValue('');
+  await empty(f, cell(f, MASTER, field));
   // The address stays readable in its cell, struck through, until it is sent.
-  await expect(cell(f, MASTER, field)).toHaveAttribute('placeholder', '192.168.10.40');
-  await expect(cell(f, MASTER, field)).toHaveAttribute('data-removing', 'true');
+  await expect(cell(f, MASTER, field).locator('.hc-device-removing')).toHaveText('192.168.10.40');
   await expect(column(f, MASTER, field)).toHaveClass(/hc-changed/);
   await showPending(f);
   const line = panel(f).locator('[data-pending-lan-line]');
@@ -170,7 +164,7 @@ test('emptying a LAN IP takes that address off the device once sent, and typing 
   await expect(panel(f)).toContainText('Nothing is waiting to send');
   await expect(column(f, MASTER, field)).not.toHaveClass(/hc-changed/);
 
-  await empty(cell(f, MASTER, field));
+  await empty(f, cell(f, MASTER, field));
   await expect(line).toContainText('192.168.10.40/24 → Removed');
   await sendAll(f);
   await expect(panel(f)).toContainText('Nothing is waiting to send');
@@ -178,8 +172,8 @@ test('emptying a LAN IP takes that address off the device once sent, and typing 
   expect(addresses(master)).toEqual(['10.192.1.20', '10.20.101.201', '10.20.101.240']);
   expect(master.actions).toEqual([{ delete: ['third'] }]);
   // The addresses left close up, and the sheet needs one column fewer.
-  expect((await values()).filter(Boolean).sort()).toEqual(['10.20.101.201/16', '10.20.101.240/16']);
-  await expect(cell(f, MASTER, 'lan3')).toHaveValue('');
+  await expect.poll(async () => (await values()).filter(Boolean).sort()).toEqual(['10.20.101.201/16', '10.20.101.240/16']);
+  await expect(cell(f, MASTER, 'lan3')).toHaveText('');
   expect(await head(f)).not.toContain('LAN IP 4');
 });
 
@@ -196,9 +190,9 @@ test('an address an earlier version left behind mid-change is listed, not hidden
   const again = ui(page);
   await expect(again.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await again.locator('[data-action="refresh-all"]').click();
-  await expect(column(again, DOWNSTREAM, 'lan1').locator('.hc-device-more')).toHaveText('+1 more');
+  await expect(column(again, DOWNSTREAM, 'lanMore').getByRole('button')).toHaveText('+1 more');
   await group(again, 'lan').click();
-  const listed = (await Promise.all(['lan1', 'lan2'].map(field => cell(again, DOWNSTREAM, field).inputValue()))).sort();
+  const listed = (await Promise.all(['lan1', 'lan2'].map(field => text(cell(again, DOWNSTREAM, field))))).sort();
   expect(listed).toEqual(['10.20.101.202/16', '10.20.101.209/16']);
 });
 
@@ -209,14 +203,14 @@ test('a blank entry is listed apart from the WAN and can be removed', async ({ p
   });
   await expect(column(f, MASTER, 'wan')).toHaveText('Static');
   await group(f, 'lan').click();
-  const entry = row(f, MASTER).locator('.hc-device-blank');
-  await expect(entry).toHaveText('Blank entry');
-  // It comes after the device's addresses, so the first column is still an address.
-  await expect(cell(f, MASTER, 'lan1')).toHaveValue('10.20.101.201/16');
-  const remove = row(f, MASTER).locator('[data-action="remove-device-address"]');
-  await expect(remove).toHaveAttribute('data-hubble-tip', /blank address entry/);
+  // A blank entry holds no address: its cell is Hubble's button that removes it. It comes after the device's
+  // addresses, so the first column is still an address.
+  const entry = cell(f, MASTER, 'lan2'), remove = entry.getByRole('button', { name: 'Remove blank entry' });
+  await expect(remove).toBeVisible();
+  await expect(cell(f, MASTER, 'lan1')).toHaveText('10.20.101.201/16');
+  await expect(entry).toHaveAttribute('data-hubble-tip', /blank address entry/);
   await remove.click();
-  await expect(entry).toHaveClass(/hc-device-removing/);
+  await expect(entry.locator('.hc-device-removing')).toHaveText('Blank entry');
   await expect(remove).toHaveCount(0);
   await showPending(f);
   await expect(panel(f).locator('[data-pending-lan-line]')).toContainText('Blank entry → Removed');
@@ -226,8 +220,9 @@ test('a blank entry is listed apart from the WAN and can be removed', async ({ p
   const master = (await fleet(request))[1]!;
   expect(Object.keys(master.config.IP).sort()).toEqual(['old', 'protected', 'wan']);
   expect(master.actions).toEqual([{ delete: ['leftover'] }]);
-  await expect(row(f, MASTER).locator('.hc-device-blank')).toHaveCount(0);
-  await expect(cell(f, MASTER, 'lan1')).toHaveValue('10.20.101.201/16');
+  await expect(row(f, MASTER).getByRole('button', { name: 'Remove blank entry' })).toHaveCount(0);
+  await expect(row(f, MASTER).locator('.hc-device-removing')).toHaveCount(0);
+  await expect(cell(f, MASTER, 'lan1')).toHaveText('10.20.101.201/16');
   await expect(column(f, MASTER, 'wan')).toHaveText('Static');
 });
 
@@ -249,7 +244,7 @@ test('Setup mode clears an RCP’s addresses even when one of its cameras can’
   expect(Object.keys(master.config.IP).sort(), 'only its base address and its WAN are left').toEqual(['protected', 'wan']);
   expect(master.config.IP.wan).toMatchObject({ DHCP: false, IP: '', Gateway: '' });
   expect(Object.keys(master.config.Camera)).toEqual(['direct']);
-  await expect(cell(f, MASTER, 'lan1')).toHaveValue('');
+  await expect(cell(f, MASTER, 'lan1')).toHaveText('');
   await expect(column(f, MASTER, 'wan')).toHaveText('Static');
 });
 
