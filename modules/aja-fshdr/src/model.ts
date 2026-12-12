@@ -84,7 +84,7 @@ export function validateValue(scope: Scope, columnId: string, value: string): st
 
 const everyGroup = (scope: Scope, value: (group: Group) => unknown) => Object.fromEntries(groupsOf(scope).map(g => [g.id, value(g)]));
 export function defaultView(scope: Scope, shown: string[]): View {
-  return { expanded: {}, collapsed: everyGroup(scope, g => [...g.collapsed]) as Record<string, string[]>, order: groupsOf(scope).map(g => g.id), fields: {}, hidden: [], hiddenGroups: groupsOf(scope).map(g => g.id).filter(id => !shown.includes(id)), textSize: 13, widths: {}, rowHeights: {} };
+  return { expanded: {}, collapsed: everyGroup(scope, g => [...g.collapsed]) as Record<string, string[]>, order: groupsOf(scope).map(g => g.id), fields: {}, hidden: [], hiddenGroups: groupsOf(scope).map(g => g.id).filter(id => !shown.includes(id)), widths: {}, rowHeights: {} };
 }
 export const scopeOf = (kind: SheetKind): Scope => kind === 'setup' ? 'unit' : 'channel';
 const channelDefault = () => defaultView('channel', ['hdr', 'input', 'format']);
@@ -215,6 +215,40 @@ function validateSheets(doc: FsDocument): void {
 }
 export const autoSendOn = (doc?: { autoSend?: boolean }): boolean => doc?.autoSend === true;
 export const masterSelection = (doc?: { master?: string[] }): string[] => doc?.master ?? [];
+
+/**
+ * The plan's schema version, as the manifest declares it. Version 1 saved a tab's text size as a scale on a wrapper round its
+ * sheet (13 drew Hubble's 12px text, each step one part in 13), and saved widths and heights before that scale. Version 2
+ * gives the size to Hubble, which draws the cells at it in whole pixels, and saves sizes as drawn.
+ */
+export const PLAN_VERSION = 2;
+/**
+ * One tab's layout from version 1 to 2, so what the operator saw stays: a saved size s drew 12 × s / 13 pixel text, so it
+ * becomes that, kept from 9 to 24, and 12 (the old default of 13) becomes no size at all. Each saved width and height drew
+ * at s / 13 of its number, so it is multiplied by that, kept inside the sizes a layout accepts (validateView). Widths and
+ * heights the operator never set stay Hubble's and the setting's own.
+ */
+export function migrateView(view: View): View {
+  const saved = typeof view.textSize === 'number' && Number.isFinite(view.textSize) ? view.textSize : 13, scale = saved / 13;
+  const keep = (value: number, least: number, most: number) => Math.min(most, Math.max(least, Math.round(value * scale)));
+  const each = (sizes: Record<string, number> | undefined, least: number, most: number) => Object.fromEntries(Object.entries(sizes ?? {}).map(([id, size]) => [id, keep(size, least, most)]));
+  const size = Math.min(24, Math.max(9, Math.round(12 * saved / 13)));
+  const { textSize: _old, ...rest } = view;
+  return {
+    ...rest, ...(size === 12 ? {} : { textSize: size }),
+    widths: each(view.widths, 44, 800), rowHeights: each(view.rowHeights, 28, 200),
+    ...(view.cameraWidths ? { cameraWidths: each(view.cameraWidths, 72, 800) } : {}),
+    ...(view.settingHeights ? { settingHeights: each(view.settingHeights, 28, 200) } : {}),
+    ...(view.settingLabelWidth !== undefined ? { settingLabelWidth: keep(view.settingLabelWidth, 120, 800) } : {}),
+  };
+}
+/** The pure document migration Hubble runs when this package is chosen over an older one: every tab's layout, open or not. */
+export function migratePlan(input: { id: string; fromVersion: number; toVersion: number; value: unknown }): FsDocument {
+  if (input.id !== 'fshdr-plan' || input.fromVersion !== 1 || input.toVersion !== PLAN_VERSION) throw Error('The FS-HDR plan can’t be moved from version ' + input.fromVersion + ' to ' + input.toVersion + '.');
+  const doc = input.value as FsDocument;
+  if (!doc || typeof doc !== 'object' || !doc.view || !Array.isArray(doc.sheets)) throw Error('The FS-HDR plan can’t be read.');
+  return validateDocument({ ...doc, view: migrateView(doc.view), sheets: doc.sheets.map(sheet => sheet.view ? { ...sheet, view: migrateView(sheet.view) } : sheet) });
+}
 
 export function validateDocument(value: unknown): FsDocument {
   const doc = value as FsDocument;

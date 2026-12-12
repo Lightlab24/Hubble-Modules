@@ -52,34 +52,13 @@ const freeze = (cell: HTMLElement, left: number, edge = false) => { cell.setAttr
 const unfreeze = (cell: HTMLElement) => { cell.removeAttribute(SHEET.frozen); cell.style.removeProperty('--hubble-frozen-left'); };
 const pin = (cell: HTMLElement, top: number) => { cell.setAttribute(SHEET.pinned, ''); cell.style.setProperty('--hubble-sheet-pinned-top', top + 'px'); };
 const unpin = (cell: HTMLElement) => { cell.removeAttribute(SHEET.pinned); cell.style.removeProperty('--hubble-sheet-pinned-top'); };
-/** Hubble's cell editor, an input with this class that no contract names yet. Edit cell opens it the way F2 does. */
-const EDITOR = '.hubble-spreadsheet-cell-editor';
-const openEditor = (table: HTMLElement) => table.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true, cancelable: true }));
-/** The text size a plan starts at, which shows the sheet at Hubble's own size. */
-const defaultTextSize = 13;
-/**
- * The text size the toolbar sets, as a scale on the sheet's wrapper: a sheet Hubble draws keeps Hubble's text size
- * (--hubble-sheet-cell-text-size), so the size scales the whole sheet. At the plan's default it is Hubble's sheet exactly,
- * and it stays relative so the sheet follows a change to Hubble's text size. Resize handles read it with the pinch zoom.
- */
-function textScale(table: HTMLElement, size: number | undefined) {
-  const scale = (size ?? defaultTextSize) / defaultTextSize, wrapper = table.parentElement;
-  if (wrapper?.classList.contains('sheet-scale') && wrapper.style.zoom !== String(scale)) wrapper.style.zoom = String(scale);
-  return scale;
-}
 const settingLabelsId = 'setting-labels', defaultLabelWidth = 240, defaultChannelWidth = 170;
-/**
- * The height Hubble draws a sheet row at, and the shortest a resize can make one. Read from Hubble's published name so a change
- * in Hubble reaches this sheet: only a row or setting the operator resized carries a height of its own.
- */
-const sheetRowHeight = () => Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hubble-sheet-row-height')) || 0;
 /** A height the operator saved, or none: Hubble's own. */
 const ownHeight = (saved: number | undefined) => saved === undefined ? '' : saved + 'px';
 
 // Every address the grid keeps or hands out is {rowId: unit or channel, columnId: setting}.
 // Only the shared controls and the cell attributes see the flipped positions.
 export async function createGrid(options: GridOptions) {
-  const rowHeight = sheetRowHeight();
   const { table, viewport, store, kind } = options, scope = scopeOf(kind), meta = metaByKind[kind], groups = groupsOf(scope);
   const tracks = table.createTHead().parentElement!.querySelector('colgroup')!;
   const head = table.tHead!, groupRow = head.insertRow(), fieldRow = head.insertRow(), body = table.createTBody();
@@ -105,9 +84,11 @@ export async function createGrid(options: GridOptions) {
   const sliders = new Map<string, SliderCell>();
   let active: SpreadsheetAddress | undefined, controls: SpreadsheetControls, disposed = false, shownLayout = '', wasShowing = false;
   let typed: { address: SpreadsheetAddress; expected: string; shown: string } | undefined;
+  /** The text size the sheet was last given: the open tab's own, or none for Hubble's. The toolbar draws every tab's sheet at it. */
+  let sized: number | undefined = store.shown.view.textSize;
   let resize: Awaited<ReturnType<typeof mountSpreadsheetResize>> | undefined;
   let reorder: Awaited<ReturnType<typeof mountSpreadsheetReorder>> | undefined;
-  let zoomRatio = 1, scaled = 1, rows: Row[] = [], rowById = new Map<string, Row>();
+  let zoomRatio = 1, rows: Row[] = [], rowById = new Map<string, Row>();
   let searchControls: { refresh(): void } | undefined, searchRefresh: ReturnType<typeof setTimeout> | undefined;
   // The grid changed under a live search: look again shortly, once, rather than on every redraw. Forty units' cells
   // take tens of milliseconds to read, and a Send all redraws many times.
@@ -533,18 +514,26 @@ export async function createGrid(options: GridOptions) {
   const rowName = (row: Row) => row.kind === 'master' ? 'Master' : row.channel === null || kind === 'setup' ? shownName(observed(), row.unit!) || 'FS-HDR' : shownName(observed(), row.unit!) + ' · ' + (shownLabel(observed(), row.unit!, row.channel) || 'Video ' + row.channel);
   const columnsNow = (): SpreadsheetColumn[] => [...meta.map(m => ({ id: m.id, label: m.label, fill: m.fill })), ...shownFields().map(f => ({ id: f.id, label: f.label, fill: 'copy' as const }))];
   controls = await mountSpreadsheetControls({
-    // The grids carry data-hubble-sheet (ui/index.html). Hubble owns the editor of a text cell.
+    // The grids carry data-hubble-sheet (ui/index.html). Hubble owns the editor of a text cell, and draws the sheet at the tab's
+    // text size (the toolbar's, frontend.ts).
     root: table, viewport, extendedEditing: true, workbookEditing: true, cellEditor: true,
+    ...(sized === undefined ? {} : { textSize: sized }),
     getRows: () => flipped() ? columnsNow().map(c => c.id) : shownRows().map(r => r.id),
     getColumns: () => flipped() ? channelColumns() : columnsNow(),
     cellStates: true,
     getCell: address => showing() ? stated(position(address)) : null,
+    // Hubble's text editor opened on a cell: what that cell held then is what a value typed in it expects.
+    onEditStart({ address, by }) {
+      const at = position(address);
+      typed = by === 'text' && showing() ? { address: at, expected: valueOf(store.shown, at.rowId, at.columnId), shown: cellValue(at)?.value ?? '' } : undefined;
+    },
+    onEditEnd() { typed = undefined; },
     onEdit(batch) {
       const edits = batch.edits.map(position);
       // A value typed in Hubble's editor expects what the cell held when the editor opened. Leaving it unchanged is no edit,
-      // even if the unit has moved on since. Hubble reports no edit when a refused value is committed unchanged, so a
-      // refused save is tried again from the cell's menu (Try saving again). The Master row and a unit's name fan out, so
-      // they expect what each target holds.
+      // even if the unit has moved on since, except on a cell drawn refused (`invalid`): there Hubble reports Enter or Tab
+      // unchanged, so Enter, Enter sends the refused value again, as Try saving again in the cell's menu does. The Master row
+      // and a unit's name fan out, so they expect what each target holds.
       const open = batch.source === 'text' && edits.length === 1 && typed && addressKey(typed.address) === addressKey(edits[0]!) ? typed : undefined;
       if (batch.source === 'text') typed = undefined;
       if (open && edits[0]!.value === open.shown && !store.invalid.has(addressKey(open.address))) return;
@@ -612,14 +601,8 @@ export async function createGrid(options: GridOptions) {
       onError: error => options.onError(error.message),
     }); controlsToDispose.push(search); searchControls = search;
   }
-  // Hubble's cell editor takes the focus on the active cell: what that cell held then is what a value typed in it expects.
-  const noteTyping = (event: FocusEvent) => {
-    if (!active || !showing() || !(event.target as Element | null)?.closest?.(EDITOR)) return;
-    typed = { address: active, expected: valueOf(store.shown, active.rowId, active.columnId), shown: cellValue(active)?.value ?? '' };
-  };
-  document.addEventListener('focusin', noteTyping); controlsToDispose.push({ dispose: () => document.removeEventListener('focusin', noteTyping) });
-  /** The cell Hubble's editor is open on, if it is open on this sheet. */
-  const editing = () => typed && (document.activeElement as Element | null)?.closest?.(EDITOR) ? typed.address : undefined;
+  /** The cell one of Hubble's editors is open on, if one is open on this sheet. */
+  const editing = (): SpreadsheetAddress | undefined => { const open = controls.editing(); return open && position({ rowId: open.rowId, columnId: open.columnId }); };
   /** Sends a refused value again, as typing it again did before Hubble's editor: what the cell shows is what is expected. */
   function retry(rowId: string, columnId: string) {
     const draft = store.invalid.get(rowId + '/' + columnId); if (!draft) return;
@@ -637,8 +620,8 @@ export async function createGrid(options: GridOptions) {
     const hide = hideable ? [{ id: 'hide', label: 'Hide ' + settingLabel(hideId!)!, run: () => setVisible(hideId!, false) }] : [];
     menu.open({ x: event.clientX, y: event.clientY, label: unit ? rowName(row!) : settingLabel(hideId!)!, items: unit ? [
       { id: 'refresh', label: 'Refresh this FS-HDR', run: () => options.onRefresh(unit.id) },
-      ...(columnId ? [{ id: 'edit', label: 'Edit cell', disabled: !!cellValue({ rowId: row!.id, columnId })?.readOnly, run: () => { controls.select(position({ rowId: row!.id, columnId })); openEditor(table); } }] : []),
-      // A value the workspace refused is sent again as it is. Committing it unchanged in Hubble's editor is no edit.
+      ...(columnId ? [{ id: 'edit', label: 'Edit cell', disabled: !!cellValue({ rowId: row!.id, columnId })?.readOnly, run: () => void controls.editCell(position({ rowId: row!.id, columnId })) }] : []),
+      // A value the workspace refused is sent again as it is, as Enter, Enter in its cell does.
       ...(columnId && store.invalid.get(row!.id + '/' + columnId)?.refused ? [{ id: 'retry', label: 'Try saving again', run: () => retry(row!.id, columnId) }] : []),
       ...(columnId ? [{ id: 'discard', label: 'Discard invalid draft', disabled: !store.invalid.has(row!.id + '/' + columnId), run: () => store.discard(row!.id, columnId) }] : []),
       ...(hide.length ? [{ separator: true as const }, ...hide] : []),
@@ -656,8 +639,10 @@ export async function createGrid(options: GridOptions) {
     return box.bottom > (flipped() ? labelHead(lastMeta.id) : corner).getBoundingClientRect().bottom + 1;
   }
   resize = await mountSpreadsheetResize({
-    root: table, viewport, getScale: () => zoomRatio * scaled,
-    getItems: () => !showing() ? [] : (flipped() ? [
+    // Hubble draws the text size without scaling the sheet, so a drag on screen is the pinch zoom alone.
+    root: table, viewport, getScale: () => zoomRatio,
+    // Hubble's row at the sheet's text size: a row with no height of its own, and the least a resize makes.
+    getItems: () => !showing() ? [] : ((rowHeight: number) => flipped() ? [
       { id: settingLabelsId, label: 'setting names', axis: 'column' as const, header: numberCorner, size: view().settingLabelWidth ?? defaultLabelWidth, min: 120, max: 800 },
       ...rows.map(row => ({ id: row.id, label: rowName(row), axis: 'column' as const, header: numberHeads.get(row.id)!, size: view().cameraWidths?.[row.id] ?? defaultChannelWidth, min: 96, max: 800 })),
       ...columnsNow().map(c => ({ id: c.id, label: c.label, axis: 'row' as const, header: labelHead(c.id), size: Math.max(rowHeight, view().settingHeights?.[c.id] ?? rowHeight), min: rowHeight, max: 200 })),
@@ -665,7 +650,7 @@ export async function createGrid(options: GridOptions) {
       ...meta.filter(m => m.resizable).map(m => ({ id: m.id, label: m.label, axis: 'column' as const, header: metaHeads[meta.indexOf(m)]!, size: view().widths[m.id] ?? m.width, min: 96, max: 800 })),
       ...shownFields().map(f => ({ id: f.id, label: f.label, axis: 'column' as const, header: fieldHeader(f), size: view().widths[f.id] ?? f.width, min: 96, max: 800 })),
       ...rows.filter(row => row.kind !== 'master').map(row => ({ id: row.id, label: rowName(row), axis: 'row' as const, header: rowNodes.get(row.id)!.cells[0] as HTMLElement, size: Math.max(rowHeight, view().rowHeights[row.id] ?? rowHeight), min: rowHeight, max: 200 })),
-    ]).filter(handleIsExposed),
+    ])(controls.metrics().rowHeight).filter(handleIsExposed),
     onResize(item, size) {
       const next = clone(view());
       if (flipped()) { if (item.axis === 'row') (next.settingHeights ??= {})[item.id] = size; else if (item.id === settingLabelsId) next.settingLabelWidth = size; else (next.cameraWidths ??= {})[item.id] = size; }
@@ -816,11 +801,20 @@ export async function createGrid(options: GridOptions) {
     if (!rowId) return;
     controls.select(position(shownOnTab ? { rowId, columnId: active.columnId } : { rowId, columnId: meta[0]!.id }), undefined, { focus: false });
   }
+  /**
+   * The open tab's text size, given to Hubble only when it changed: another tab, another window's size, an Undo or a refused save.
+   * The toolbar draws a press itself, before the size is saved.
+   */
+  function drawTextSize() {
+    const size = view().textSize;
+    if (size === sized) return;
+    sized = size; controls.setTextSize(size ?? controls.metrics().baseTextSize);
+  }
   function render() {
     if (disposed) return;
     if (!showing()) { if (wasShowing) { wasShowing = false; resize?.refresh(); reorder?.refresh(); } return; }
     wasShowing = true;
-    scaled = textScale(table, view().textSize);
+    drawTextSize();
     const flip = flipped();
     table.dataset.orientation = flip ? 'columns' : 'rows';
     table.toggleAttribute(LANE.grid, laned());
@@ -875,5 +869,5 @@ export async function createGrid(options: GridOptions) {
   const drawSoon = () => { if (drawQueued) return; drawQueued = true; requestAnimationFrame(() => { drawQueued = false; render(); }); };
   const unsubscribe = store.subscribe(() => { if (batching) drawSoon(); else render(); });
   render();
-  return { kind, refresh: render, refreshSoon: drawSoon, batch<T>(run: () => T): T { batching++; try { return run(); } finally { batching--; drawSoon(); } }, select: (address: SpreadsheetAddress) => controls.select(position(address)), get active() { return active; }, get editing() { return editing(); }, getValue: (address: SpreadsheetAddress) => cellValue(address), dispose() { disposed = true; clearTimeout(searchRefresh); unsubscribe(); for (const key of [...sliders.keys()]) dropSlider(key); for (const heading of unitHeadings.values()) { heading.gone = true; heading.controls?.dispose(); } for (const control of controlsToDispose.reverse()) control.dispose(); } };
+  return { kind, refresh: render, refreshSoon: drawSoon, batch<T>(run: () => T): T { batching++; try { return run(); } finally { batching--; drawSoon(); } }, select: (address: SpreadsheetAddress) => controls.select(position(address)), get active() { return active; }, get editing() { return editing(); }, metrics: () => controls.metrics(), getValue: (address: SpreadsheetAddress) => cellValue(address), dispose() { disposed = true; clearTimeout(searchRefresh); unsubscribe(); for (const key of [...sliders.keys()]) dropSlider(key); for (const heading of unitHeadings.values()) { heading.gone = true; heading.controls?.dispose(); } for (const control of controlsToDispose.reverse()) control.dispose(); } };
 }

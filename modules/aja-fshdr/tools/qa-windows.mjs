@@ -14,7 +14,7 @@ const check = text => console.log('ok - ' + text);
 const one = page.frameLocator('iframe >> nth=0'), two = page.frameLocator('iframe >> nth=1');
 const cell = (frame, row, column) => frame.locator(`.sheet-scroll:not([hidden]) td[data-hubble-row="${row}"][data-hubble-column="${column}"]`);
 const tab = (frame, name) => frame.getByRole('tab', { name });
-async function type(frame, row, column, value) { await cell(frame, row, column).scrollIntoViewIfNeeded(); await cell(frame, row, column).dblclick(); const input = frame.locator('input.hubble-spreadsheet-cell-editor:focus'); await expect(input).toBeVisible(); await input.fill(value); await input.press('Enter'); }
+async function type(frame, row, column, value) { await cell(frame, row, column).scrollIntoViewIfNeeded(); await cell(frame, row, column).dblclick(); const input = frame.locator('input:focus'); await expect(input).toBeVisible(); await input.fill(value); await input.press('Enter'); }
 const staged = async (row, column) => (await state()).document.units.find(unit => unit.id === row)?.values[column] ?? '';
 const shot = async name => { if (shots) await page.screenshot({ path: shots + '/' + name + '.png' }); };
 try {
