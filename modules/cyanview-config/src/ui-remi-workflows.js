@@ -232,8 +232,9 @@
         if (model) {
           const origin = row.remi?.origin, camera = remiModelName(row);
           const source = remiDeviceName(origin?.serial || row.remi?.peer || row.remiPeer);
-          model.innerHTML = '<span class="hc-remi-model" data-hubble-tip="'+esc(camera+' · '+source)+'">'+
-            '<span data-remi-model>'+esc(camera)+'</span><span class="hc-caption" data-remi-model-source>'+esc(source)+'</span></span>';
+          // Hubble's two lines in a cell: the model, and under it (beside it from 14px text) where the copy is from.
+          model.innerHTML = '<span data-hubble-cell-lines data-hubble-tip="'+esc(camera+' · '+source)+'">'+
+            '<span data-remi-model>'+esc(camera)+'</span><span data-hubble-cell-note data-remi-model-source>'+esc(source)+'</span></span>';
         }
       }
     }

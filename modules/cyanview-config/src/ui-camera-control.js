@@ -36,9 +36,11 @@
     return '<span class="hc-status" data-hubble-status data-tone="'+(text==='Recording'?'failure':'off')+'">'+text+'</span>';
   }
   function cameraStatusText(id){return cameraControlState.cameras?.[id]?.message||'';}
+  // The camera's own message is the cell's words, which Hubble draws in a read-only cell's grey and cuts at the cell's
+  // edge; the span says them whole to a resting pointer. Nothing reported yet is Hubble's empty dash, as Recording's.
   function cameraStatusCell(id){
     const text=esc(cameraStatusText(id));
-    return '<span class="hc-camera-status" data-hubble-tip="'+text+'">'+text+'</span>';
+    return text?'<span data-hubble-tip="'+text+'">'+text+'</span>':'<span data-hubble-cell-empty></span>';
   }
   function cameraControlRows(id){return cameras.filter(camera=>camera.device===id);}
   function cameraControlAllLabel(id,enabled){

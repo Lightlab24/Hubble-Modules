@@ -193,5 +193,10 @@ test("the page's own rows in a sheet are Hubble's row and text, and a setting's 
   await expect(rcp).toHaveText('RCP');
   await expect(rcp).toHaveAttribute('data-hubble-column-heading', '');
   await expect.poll(() => look(rcp)).toEqual(await look(f.locator('.cv-panel-grid tr.cv-panel-names > th').nth(1)));
+  // Each RCP's name, the heading of its row, is drawn as the RCP heading over it (it was 13px, weight 500 of the page's own).
+  const rcpName = f.locator('.cv-panel-grid td.cv-panel-label[data-panel-heading]').first();
+  await expect.poll(() => look(rcpName)).toEqual(await look(rcp));
+  await expect(rcpName).toHaveAttribute('data-hubble-column-heading', '');
+  expect(await height(rcpName)).toBe(38);
   expect(errors).toEqual([]);
 });

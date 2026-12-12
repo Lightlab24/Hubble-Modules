@@ -71,7 +71,10 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   const resultWords=result=>result==='Pending'?'Not sent':result==='Queued'?'Sends next':result==='Offline · unsent'?'Waiting':result;
   // What became of a change, as Hubble's tag: Not sent while it waits, a tick's green once the device has it, red when it can't go.
   const resultTone=result=>result==='Verified'?'healthy':['Sending','Verifying','Queued','Pending'].includes(result)?'not-sent':['Invalid IP','Incomplete','Offline · unsent'].includes(result)?'failure':'';
-  const resultMark=result=>{const tone=resultTone(result),words=esc(resultWords(result));return tone?'<span class="hc-status" data-hubble-tag data-tone="'+tone+'">'+words+'</span>':'<span class="hc-status hc-muted">'+words+'</span>';};
+  // A result in a tone is Hubble's tag straight in the cell, centred in the row at every text size. One with no tone ("In
+  // sync", "Error") is the cell's own words, which Hubble draws in a read-only cell's grey at the sheet's size, and a cell
+  // with nothing to say holds Hubble's empty dash (the page kit's words in a cell).
+  const resultMark=result=>{const tone=resultTone(result),words=esc(resultWords(result));return tone?'<span data-hubble-tag data-tone="'+tone+'">'+words+'</span>':words&&words!=='—'?words:'<span data-hubble-cell-empty></span>';};
   lans.forEach(l=>{l.pending=l.result==='Pending';l.dirty=new Set(l.pending?['planned']:[]);l.revision=0;l.jobs=0;});
   cameras.forEach(c=>{c.dirty=new Set(c.pending?['name']:[]);c.revision=0;c.jobs=0;});
   const pendingLans=()=>lans.filter(l=>l.pending);
@@ -962,9 +965,11 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     return '<span class="hc-status" data-hubble-status data-tone="'+(text==='Recording'?'failure':'off')+'">'+text+'</span>';
   }
   function cameraStatusText(id){return cameraControlState.cameras?.[id]?.message||'';}
+  // The camera's own message is the cell's words, which Hubble draws in a read-only cell's grey and cuts at the cell's
+  // edge; the span says them whole to a resting pointer. Nothing reported yet is Hubble's empty dash, as Recording's.
   function cameraStatusCell(id){
     const text=esc(cameraStatusText(id));
-    return '<span class="hc-camera-status" data-hubble-tip="'+text+'">'+text+'</span>';
+    return text?'<span data-hubble-tip="'+text+'">'+text+'</span>':'<span data-hubble-cell-empty></span>';
   }
   function cameraControlRows(id){return cameras.filter(camera=>camera.device===id);}
   function cameraControlAllLabel(id,enabled){
@@ -2061,8 +2066,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
         if (model) {
           const origin = row.remi?.origin, camera = remiModelName(row);
           const source = remiDeviceName(origin?.serial || row.remi?.peer || row.remiPeer);
-          model.innerHTML = '<span class="hc-remi-model" data-hubble-tip="'+esc(camera+' · '+source)+'">'+
-            '<span data-remi-model>'+esc(camera)+'</span><span class="hc-caption" data-remi-model-source>'+esc(source)+'</span></span>';
+          // Hubble's two lines in a cell: the model, and under it (beside it from 14px text) where the copy is from.
+          model.innerHTML = '<span data-hubble-cell-lines data-hubble-tip="'+esc(camera+' · '+source)+'">'+
+            '<span data-remi-model>'+esc(camera)+'</span><span data-hubble-cell-note data-remi-model-source>'+esc(source)+'</span></span>';
         }
       }
     }
@@ -4413,8 +4419,10 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   const cameraRefreshing = new Set();
   const cameraEnabledJob = camera => cameraEnabledJobs.find(job => job.device === camera.device && job.key === camera.elementKey);
   // The cell holds Hubble's On | Off switch (a segmented cell of the page kit's sheet, cameraEnabledSheetCell), then
-  // Refresh, then a note while a job runs or when the camera follows another. Refresh is Hubble's quiet button; the
-  // keyboard reaches it through the row's menu (Refresh camera), since nothing inside the sheet is a Tab stop.
+  // Refresh, then a note while a job runs or when the camera follows another: Hubble's note in a cell, drawn at the
+  // sheet's size in its grey and cut at the cell's edge, which says itself whole to a resting pointer. Refresh is Hubble's
+  // quiet button; the keyboard reaches it through the row's menu (Refresh camera), since nothing inside the sheet is a Tab
+  // stop.
   function cameraEnabledCell(camera) {
     if (!camera.elementKey || !camera.device) return '<span data-hubble-cell-empty></span>';
     const copy = importedCamera(camera), job = cameraEnabledJob(camera);
@@ -4426,7 +4434,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       '" type="button" class="hc-row-refresh-button" data-busy-verb="Refreshing"' + (refreshing ? ' aria-busy="true"' : '') + ' data-action="refresh-camera" data-refresh-row="' + esc(camera.id) +
       '" aria-label="Refresh ' + esc(where) + '" data-hubble-tip="' + esc(copy ? 'Off and on again on this RCP, then any copies made from it' : 'Off and on again, then its REMI copies') + '"' + (busy && !refreshing ? ' disabled' : '') + '>' + icon('refresh-cw') + '</button>';
     const note = job ? job.text : copy ? 'follows ' + source : '';
-    return '<span class="hc-camera-enabled"><span data-hubble-cell-control></span>' + refresh + (note ? '<span class="hc-caption" data-camera-enabled-note>' + esc(note) + '</span>' : '') + '</span>';
+    return '<span class="hc-camera-enabled"><span data-hubble-cell-control></span>' + refresh + (note ? '<span data-hubble-cell-note data-camera-enabled-note data-hubble-tip="' + esc(note) + '">' + esc(note) + '</span>' : '') + '</span>';
   }
   /** What Hubble draws in the cell: the switch, off while a job runs on the camera, or locked on a REMI copy. */
   function cameraEnabledSheetCell(camera) {
@@ -4838,8 +4846,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // Setup mode says how its clear is going here instead.
   function deviceSyncMarkup(d) {
     const text = deviceSyncText(d);
-    if (text === 'Not sent') return '<span class="hc-status" data-hubble-tag data-tone="attention">Not sent</span>';
-    if (text === 'Waiting') return '<span class="hc-status" data-hubble-tag data-tone="attention" data-hubble-tip="' + esc('Not sent. Waiting for ' + d.name) + '">Waiting</span>';
+    if (text === 'Not sent') return '<span data-hubble-tag data-tone="attention">Not sent</span>';
+    if (text === 'Waiting') return '<span data-hubble-tag data-tone="attention" data-hubble-tip="' + esc('Not sent. Waiting for ' + d.name) + '">Waiting</span>';
     return resultMark(text);
   }
   const deviceCameraCount = d => cameras.filter(camera => camera.device === d.id).length;
@@ -5011,7 +5019,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     // A saved device shows here only once it answers, to be added. Until then it stays in Saved devices, which
     // says how its check went (Nov 21, 2026).
     const saved = savedSearchRows().filter(row => row.candidate), savedSerials = new Set(saved.map(row => savedKey(row.item.serial)));
-    const foundRows = saved.map(row => savedSearchRowMarkup(row, span)).join('') + found.filter(candidate => !savedSerials.has(savedKey(candidate.serial))).map(candidate => '<tr class="hc-device-found" data-device-found="' + esc(candidate.id) + '"><td' + deviceFrozen({ id: 'row' }) + '><span class="hc-muted">+</span></td><td' + deviceFrozen({ id: 'name' }) + '>' + esc(candidate.name || candidate.serial) + '</td><td' + deviceFrozen({ id: 'remove' }) + '></td><td><span class="hc-muted">' + esc(candidate.kind || '') + '</span></td><td><span class="hc-mono hc-muted">' + esc(candidate.serial) + '</span></td><td><span class="hc-found-tag">Found</span></td><td>' + pageLink(candidate.base || candidate.address, candidate.name || candidate.serial) + '</td><td colspan="' + span + '" data-device-keep="found"><button type="button" class="hc-primary hc-add-found" data-hubble-button="other" data-action="add-found-device" data-id="' + esc(candidate.id) + '" aria-label="Add ' + esc(candidate.name || candidate.serial) + '"' + (deviceAddBusy ? ' disabled' : '') + '>' + icon('plus') + 'Add</button>' + blankUseAs(candidate) + '</td></tr>').join('');
+    const foundRows = saved.map(row => savedSearchRowMarkup(row, span)).join('') + found.filter(candidate => !savedSerials.has(savedKey(candidate.serial))).map(candidate => '<tr class="hc-device-found" data-device-found="' + esc(candidate.id) + '"><td' + deviceFrozen({ id: 'row' }) + '><span class="hc-muted">+</span></td><td' + deviceFrozen({ id: 'name' }) + '>' + esc(candidate.name || candidate.serial) + '</td><td' + deviceFrozen({ id: 'remove' }) + '></td><td><span class="hc-muted">' + esc(candidate.kind || '') + '</span></td><td><span class="hc-mono hc-muted">' + esc(candidate.serial) + '</span></td><td><span data-hubble-tag data-tone="healthy">Found</span></td><td>' + pageLink(candidate.base || candidate.address, candidate.name || candidate.serial) + '</td><td colspan="' + span + '" data-device-keep="found"><button type="button" class="hc-primary hc-add-found" data-hubble-button="other" data-action="add-found-device" data-id="' + esc(candidate.id) + '" aria-label="Add ' + esc(candidate.name || candidate.serial) + '"' + (deviceAddBusy ? ' disabled' : '') + '>' + icon('plus') + 'Add</button>' + blankUseAs(candidate) + '</td></tr>').join('');
     // The New device row: what it says, Not here yet (Hubble's select) and the address to add (Hubble's field). Its first
     // cells stay with the frozen columns.
     const addRow = '<tr class="hc-device-add"><td' + deviceFrozen({ id: 'row' }) + '><span class="hc-muted">+</span></td><td colspan="3" data-device-keep="add" data-hubble-frozen="edge" style="--hubble-frozen-left:' + deviceFrozen({ id: 'name' }).match(/left:(\d+)px/)[1] + 'px"><span class="hc-muted">New device</span>' + blankAddControl() + '</td><td colspan="2"></td>' +
@@ -8001,7 +8009,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       case 'connected': return deviceReadOnly(deviceConnectedOn(d));
       case 'cameras': return deviceCamerasCell(d);
       case 'clearCameras': return deviceCameraCount(d) ? { kind: 'button', value: 'Clear all', ...off(busy ?? (sendsRunning > 0 ? 'Wait for the sends to finish' : undefined)) } : deviceReadOnly('');
-      case 'sync': return deviceReadOnly(deviceSyncText(d));
+      // A device with nothing to say holds Hubble's empty dash (deviceSyncMarkup), so its value is empty, not the dash.
+      case 'sync': { const text = deviceSyncText(d); return deviceReadOnly(text === '—' ? '' : text); }
       default: return null;
     }
   }
@@ -10404,7 +10413,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const pinnedUnder = ' style="--hubble-sheet-pinned-top:var(--hubble-lane-header-height)', bandEnd = index => index === sections.length - 1 ? 'end' : '';
     html += '<thead><tr class="hc-camera-bands"><th class="hc-camera-band hc-camera-band-gutter hc-camera-frozen" data-hubble-lane-header="start" data-hubble-frozen="edge" data-hubble-pinned style="left:0;--hubble-frozen-left:0px"></th>' + sections.map((section, index) => '<th colspan="' + section.rows.length + '" scope="colgroup" class="hc-camera-band" data-hubble-lane-header="' + bandEnd(index) + '" data-hubble-pinned>' + esc(section.label) + '</th>').join('') + '</tr>';
     html += '<tr class="cv-panel-names"><th scope="col" class="hc-camera-frozen" data-hubble-column-heading data-hubble-frozen="edge" data-hubble-pinned' + pinnedUnder + ';left:0;--hubble-frozen-left:0px">RCP</th>' + columns.map(({ row }) => '<th scope="col" data-hubble-column-heading data-hubble-column="' + esc(row.id) + '" data-hubble-pinned' + pinnedUnder + '">' + esc(row.status ? row.status.label : row.def.label) + (row.def && panelDiffers(row.def) ? ' <span class="cv-pill" data-hubble-tag>Differs</span>' : '') + '</th>').join('') + '</tr></thead><tbody>';
-    for (const d of rcps) html += '<tr data-panel-row="' + esc(d.id) + '"><td class="hc-camera-frozen hc-camera-setting-label cv-panel-label" role="rowheader" data-panel-heading="' + esc(d.id) + '" data-hubble-frozen="edge" style="left:0;--hubble-frozen-left:0px">' + panelHeading(d) + '</td>' + columns.map(({ row }) => panelCellMarkup(row, d, { rowId: d.id, columnId: row.id })).join('') + '</tr>';
+    // Each RCP's name is the heading of its row, drawn as Hubble draws a column's heading, as it is over its column with
+    // RCPs in columns and as a setting's name is with settings in rows.
+    for (const d of rcps) html += '<tr data-panel-row="' + esc(d.id) + '"><td class="hc-camera-frozen hc-camera-setting-label cv-panel-label" role="rowheader" data-panel-heading="' + esc(d.id) + '" data-hubble-column-heading data-hubble-frozen="edge" style="left:0;--hubble-frozen-left:0px">' + panelHeading(d) + '</td>' + columns.map(({ row }) => panelCellMarkup(row, d, { rowId: d.id, columnId: row.id })).join('') + '</tr>';
     return html + '</tbody>';
   }
   const panelAddress = ({ rowId, columnId }) => panelView.layout === 'columns' ? { setting: rowId, device: columnId } : { setting: columnId, device: rowId };
@@ -10567,7 +10578,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const wanted = { sections: new Set(source.settings.length ? PANEL_SECTIONS.filter(section => sectionsOf.has(section)) : PANEL_SECTIONS.slice(0, 3)), targets: new Set(panelRcps().filter(d => d.id !== source.id && panelTopicsOf(d.id)).map(d => d.id)) };
     const settingsToCopy = () => PANEL_SETTINGS.filter(def => wanted.sections.has(def.section) && (!source.settings.length || source.settings.includes(def.id))).map(def => def.id);
     // Hubble's dialog (mountDialog) draws the title, Cancel and Copy settings, holds the keyboard inside and gives focus
-    // back; the page fills its body with what is copied where.
+    // back; the page fills its body with what is copied where. It is a review the operator reads before pressing, each
+    // change on its line (a setting's name, then what it was and what it becomes), so it is Hubble's wide dialog: at 380px
+    // 14 of the simulated RCPs' 18 change lines wrapped.
     const body = document.createElement('div');
     body.className = 'cv-copy-dialog';
     let dialog = null, counted = 0;
@@ -10610,7 +10623,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     });
     draw();
     dialog = mountDialog({
-      title: 'Copy ' + from.name + '’s settings to other RCPs', body,
+      title: 'Copy ' + from.name + '’s settings to other RCPs', body, size: 'wide',
       actions: () => [{ id: 'copy', label: 'Copy settings', kind: 'main', disabledReason: counted ? undefined : 'Nothing to copy: tick a section and an RCP that differs', onPress: copy }],
       onError: error => console.error(error),
     });
@@ -10861,7 +10874,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     };
     // Hubble's dialog (mountDialog) draws the title, Close or Cancel and the commands, holds the keyboard inside and gives
     // focus back. The page fills its body. Going from the list to applying one preset and back is a new dialog, since a
-    // dialog's title is fixed.
+    // dialog's title is fixed. Both are Hubble's wide dialog: the list's table of presets needs 430px or more (at 380px
+    // its Delete ran past the dialog's edge), and applying one is the same review as Copy to other RCPs.
     const body = document.createElement('div');
     body.className = 'cv-copy-dialog cv-preset-dialog';
     let dialog = null, dialogView = null;
@@ -10922,7 +10936,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       dialogView = state.view;
       const preset = presetList().find(item => item.id === state.preset);
       dialog = mountDialog({
-        title: state.view === 'apply' && preset ? 'Apply ' + preset.name + ' to RCPs' : 'Panel presets', body,
+        title: state.view === 'apply' && preset ? 'Apply ' + preset.name + ' to RCPs' : 'Panel presets', body, size: 'wide',
         cancelLabel: state.view === 'apply' ? 'Cancel' : 'Close',
         actions: () => state.view !== 'apply' ? [] : [
           { id: 'back', label: 'Back', kind: 'quiet', onPress: () => { queueMicrotask(() => { showList(); draw(); }); return false; } },

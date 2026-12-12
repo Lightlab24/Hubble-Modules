@@ -148,7 +148,8 @@
       case 'connected': return deviceReadOnly(deviceConnectedOn(d));
       case 'cameras': return deviceCamerasCell(d);
       case 'clearCameras': return deviceCameraCount(d) ? { kind: 'button', value: 'Clear all', ...off(busy ?? (sendsRunning > 0 ? 'Wait for the sends to finish' : undefined)) } : deviceReadOnly('');
-      case 'sync': return deviceReadOnly(deviceSyncText(d));
+      // A device with nothing to say holds Hubble's empty dash (deviceSyncMarkup), so its value is empty, not the dash.
+      case 'sync': { const text = deviceSyncText(d); return deviceReadOnly(text === '—' ? '' : text); }
       default: return null;
     }
   }

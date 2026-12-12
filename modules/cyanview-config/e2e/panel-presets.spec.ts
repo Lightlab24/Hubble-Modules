@@ -34,6 +34,8 @@ test('a preset saved from one RCP is kept with the workspace and applied to anot
   await f.locator('[data-action="panel-presets"]').click();
   let dialog = f.getByRole('dialog', { name: 'Panel presets' });
   await expect(dialog).toBeVisible();
+  // Hubble's wide dialog: the table of presets needs more than 380px.
+  await expect(dialog).toHaveAttribute('data-hubble-dialog', 'wide');
   await expect(dialog.locator('[data-preset-source]')).toHaveValue('CY-RCP-1-30');
   await expect(dialog.locator('.hc-list-empty')).toContainText('No presets yet');
   await expect(dialog.locator('[data-preset-save]')).toBeDisabled();
@@ -42,6 +44,10 @@ test('a preset saved from one RCP is kept with the workspace and applied to anot
   await dialog.locator('[data-preset-save]').click();
   const row = dialog.locator('tr[data-preset-row]');
   await expect(row).toHaveCount(1);
+  // The row's last button is inside the dialog (at 380px Delete ran 54px past its edge).
+  const edge = async (item: typeof row) => (await item.boundingBox())!;
+  const last = await edge(row.getByRole('button').last()), box = await edge(dialog);
+  expect(last.x + last.width).toBeLessThanOrEqual(box.x + box.width);
   await expect(row.locator('td').nth(0)).toHaveText('Studio A');
   await expect(row.locator('td').nth(2)).toContainText(/26\.11\.1rc4/);
   await expect(f.locator('[data-action="panel-presets"]')).toHaveAttribute('data-hubble-count', '1');
@@ -69,6 +75,9 @@ test('a preset saved from one RCP is kept with the workspace and applied to anot
   await dialog.locator('tr[data-preset-row]').getByRole('button', { name: 'Apply…' }).click();
   const apply = f.getByRole('dialog', { name: 'Apply Studio A to RCPs' });
   await expect(apply).toBeVisible();
+  // The same review as Copy to other RCPs: Hubble's wide dialog, each change on its one line.
+  await expect(apply).toHaveAttribute('data-hubble-dialog', 'wide');
+  expect(await apply.locator('.cv-copy-line').evaluateAll(lines => lines.filter(line => line.getBoundingClientRect().height > 30).length)).toBe(0);
   await expect(apply.locator('[data-preset-review]')).toHaveCount(2);
   await apply.locator('input[data-preset-target="CY-RCP-1-30"]').uncheck();
   await expect(apply.locator('[data-preset-review="CY-RCP-1-30"]')).toHaveCount(0);

@@ -100,7 +100,6 @@
 
 
 /* Panel settings presets (0.6.11). */
-#cyanview-design .cv-preset-dialog { width: min(820px, 100%); }
 #cyanview-design .cv-preset-dialog h3 { margin: 0 0 8px; font-size: var(--hubble-text-size); font-weight: 600; color: var(--hubble-text); }
 #cyanview-design .cv-preset-save, #cyanview-design .cv-preset-saved { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--hubble-line-strong); }
 #cyanview-design .cv-preset-name-row { display: flex; gap: 8px; align-items: center; }

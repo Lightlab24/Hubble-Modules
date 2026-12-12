@@ -71,7 +71,10 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   const resultWords=result=>result==='Pending'?'Not sent':result==='Queued'?'Sends next':result==='Offline · unsent'?'Waiting':result;
   // What became of a change, as Hubble's tag: Not sent while it waits, a tick's green once the device has it, red when it can't go.
   const resultTone=result=>result==='Verified'?'healthy':['Sending','Verifying','Queued','Pending'].includes(result)?'not-sent':['Invalid IP','Incomplete','Offline · unsent'].includes(result)?'failure':'';
-  const resultMark=result=>{const tone=resultTone(result),words=esc(resultWords(result));return tone?'<span class="hc-status" data-hubble-tag data-tone="'+tone+'">'+words+'</span>':'<span class="hc-status hc-muted">'+words+'</span>';};
+  // A result in a tone is Hubble's tag straight in the cell, centred in the row at every text size. One with no tone ("In
+  // sync", "Error") is the cell's own words, which Hubble draws in a read-only cell's grey at the sheet's size, and a cell
+  // with nothing to say holds Hubble's empty dash (the page kit's words in a cell).
+  const resultMark=result=>{const tone=resultTone(result),words=esc(resultWords(result));return tone?'<span data-hubble-tag data-tone="'+tone+'">'+words+'</span>':words&&words!=='—'?words:'<span data-hubble-cell-empty></span>';};
   lans.forEach(l=>{l.pending=l.result==='Pending';l.dirty=new Set(l.pending?['planned']:[]);l.revision=0;l.jobs=0;});
   cameras.forEach(c=>{c.dirty=new Set(c.pending?['name']:[]);c.revision=0;c.jobs=0;});
   const pendingLans=()=>lans.filter(l=>l.pending);

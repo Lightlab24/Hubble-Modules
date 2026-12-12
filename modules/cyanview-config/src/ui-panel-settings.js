@@ -217,7 +217,9 @@
     const pinnedUnder = ' style="--hubble-sheet-pinned-top:var(--hubble-lane-header-height)', bandEnd = index => index === sections.length - 1 ? 'end' : '';
     html += '<thead><tr class="hc-camera-bands"><th class="hc-camera-band hc-camera-band-gutter hc-camera-frozen" data-hubble-lane-header="start" data-hubble-frozen="edge" data-hubble-pinned style="left:0;--hubble-frozen-left:0px"></th>' + sections.map((section, index) => '<th colspan="' + section.rows.length + '" scope="colgroup" class="hc-camera-band" data-hubble-lane-header="' + bandEnd(index) + '" data-hubble-pinned>' + esc(section.label) + '</th>').join('') + '</tr>';
     html += '<tr class="cv-panel-names"><th scope="col" class="hc-camera-frozen" data-hubble-column-heading data-hubble-frozen="edge" data-hubble-pinned' + pinnedUnder + ';left:0;--hubble-frozen-left:0px">RCP</th>' + columns.map(({ row }) => '<th scope="col" data-hubble-column-heading data-hubble-column="' + esc(row.id) + '" data-hubble-pinned' + pinnedUnder + '">' + esc(row.status ? row.status.label : row.def.label) + (row.def && panelDiffers(row.def) ? ' <span class="cv-pill" data-hubble-tag>Differs</span>' : '') + '</th>').join('') + '</tr></thead><tbody>';
-    for (const d of rcps) html += '<tr data-panel-row="' + esc(d.id) + '"><td class="hc-camera-frozen hc-camera-setting-label cv-panel-label" role="rowheader" data-panel-heading="' + esc(d.id) + '" data-hubble-frozen="edge" style="left:0;--hubble-frozen-left:0px">' + panelHeading(d) + '</td>' + columns.map(({ row }) => panelCellMarkup(row, d, { rowId: d.id, columnId: row.id })).join('') + '</tr>';
+    // Each RCP's name is the heading of its row, drawn as Hubble draws a column's heading, as it is over its column with
+    // RCPs in columns and as a setting's name is with settings in rows.
+    for (const d of rcps) html += '<tr data-panel-row="' + esc(d.id) + '"><td class="hc-camera-frozen hc-camera-setting-label cv-panel-label" role="rowheader" data-panel-heading="' + esc(d.id) + '" data-hubble-column-heading data-hubble-frozen="edge" style="left:0;--hubble-frozen-left:0px">' + panelHeading(d) + '</td>' + columns.map(({ row }) => panelCellMarkup(row, d, { rowId: d.id, columnId: row.id })).join('') + '</tr>';
     return html + '</tbody>';
   }
   const panelAddress = ({ rowId, columnId }) => panelView.layout === 'columns' ? { setting: rowId, device: columnId } : { setting: columnId, device: rowId };
@@ -380,7 +382,9 @@
     const wanted = { sections: new Set(source.settings.length ? PANEL_SECTIONS.filter(section => sectionsOf.has(section)) : PANEL_SECTIONS.slice(0, 3)), targets: new Set(panelRcps().filter(d => d.id !== source.id && panelTopicsOf(d.id)).map(d => d.id)) };
     const settingsToCopy = () => PANEL_SETTINGS.filter(def => wanted.sections.has(def.section) && (!source.settings.length || source.settings.includes(def.id))).map(def => def.id);
     // Hubble's dialog (mountDialog) draws the title, Cancel and Copy settings, holds the keyboard inside and gives focus
-    // back; the page fills its body with what is copied where.
+    // back; the page fills its body with what is copied where. It is a review the operator reads before pressing, each
+    // change on its line (a setting's name, then what it was and what it becomes), so it is Hubble's wide dialog: at 380px
+    // 14 of the simulated RCPs' 18 change lines wrapped.
     const body = document.createElement('div');
     body.className = 'cv-copy-dialog';
     let dialog = null, counted = 0;
@@ -423,7 +427,7 @@
     });
     draw();
     dialog = mountDialog({
-      title: 'Copy ' + from.name + '’s settings to other RCPs', body,
+      title: 'Copy ' + from.name + '’s settings to other RCPs', body, size: 'wide',
       actions: () => [{ id: 'copy', label: 'Copy settings', kind: 'main', disabledReason: counted ? undefined : 'Nothing to copy: tick a section and an RCP that differs', onPress: copy }],
       onError: error => console.error(error),
     });

@@ -56,7 +56,8 @@
     };
     // Hubble's dialog (mountDialog) draws the title, Close or Cancel and the commands, holds the keyboard inside and gives
     // focus back. The page fills its body. Going from the list to applying one preset and back is a new dialog, since a
-    // dialog's title is fixed.
+    // dialog's title is fixed. Both are Hubble's wide dialog: the list's table of presets needs 430px or more (at 380px
+    // its Delete ran past the dialog's edge), and applying one is the same review as Copy to other RCPs.
     const body = document.createElement('div');
     body.className = 'cv-copy-dialog cv-preset-dialog';
     let dialog = null, dialogView = null;
@@ -117,7 +118,7 @@
       dialogView = state.view;
       const preset = presetList().find(item => item.id === state.preset);
       dialog = mountDialog({
-        title: state.view === 'apply' && preset ? 'Apply ' + preset.name + ' to RCPs' : 'Panel presets', body,
+        title: state.view === 'apply' && preset ? 'Apply ' + preset.name + ' to RCPs' : 'Panel presets', body, size: 'wide',
         cancelLabel: state.view === 'apply' ? 'Cancel' : 'Close',
         actions: () => state.view !== 'apply' ? [] : [
           { id: 'back', label: 'Back', kind: 'quiet', onPress: () => { queueMicrotask(() => { showList(); draw(); }); return false; } },

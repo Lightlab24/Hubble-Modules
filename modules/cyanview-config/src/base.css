@@ -37,11 +37,6 @@
 #cyanview-design .hc-grid :is(th, td) { padding: 0 var(--hubble-sheet-cell-padding); text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #cyanview-design .hc-grid > tbody > tr > :is(th, td) { height: var(--hubble-sheet-row-height); }
 #cyanview-design .hc-device-type { font-size: 11px; border: 1px solid var(--hubble-line-strong); border-radius: 3px; padding: 0 3px; color: var(--hubble-text-secondary); }
-#cyanview-design .hc-status { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; white-space: nowrap; }
-/* A result's own words in a sheet's cell ("In sync", "—"): at the line's top, so the 11px words in a cell a row high do not
-   sit on the 13px line's baseline and make the row a pixel taller than Hubble's 38px (the Devices sheet's rows went 38 to
-   39px as a result changed to or from a tag, and the setup tour's ring was left 3px short of the sheet's end). */
-#cyanview-design .hc-grid td > .hc-status.hc-muted { vertical-align: top; }
 #cyanview-design .hc-online { color: var(--hubble-healthy); }
 #cyanview-design .hc-offline { color: var(--hubble-text-disabled); }
 #cyanview-design .hc-pending-text { color: var(--hubble-warning); }

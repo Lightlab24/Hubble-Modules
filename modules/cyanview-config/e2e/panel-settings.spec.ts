@@ -280,6 +280,10 @@ test('copying an RCP’s settings shows what changes on each other RCP, by what 
   await f.locator('[data-action="panel-copy"]').click();
   const dialog = f.getByRole('dialog', { name: /Copy .*settings to other RCPs/ });
   await expect(dialog).toBeVisible();
+  // A review read before pressing is Hubble's wide dialog, each change on its one line (at 380px 14 of 18 wrapped).
+  await expect(dialog).toHaveAttribute('data-hubble-dialog', 'wide');
+  await expect(dialog.locator('.cv-copy-line').first()).toBeVisible();
+  expect(await dialog.locator('.cv-copy-line').evaluateAll(lines => lines.filter(line => line.getBoundingClientRect().height > 30).length)).toBe(0);
   // Iris Joystick isn't on 26.11.1rc1, so it is shown and not copied; IP Configuration is, under rc1's own number.
   await expect(dialog.locator('.cv-copy-refused').filter({ hasText: 'Button 7' })).toContainText('Not on 26.11.1rc1: no Iris Joystick');
   await expect(dialog.locator('.cv-copy-line:not(.cv-copy-refused)').filter({ hasText: 'Button 10' })).toContainText('System Menu → IP Configuration');

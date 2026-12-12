@@ -31,8 +31,6 @@ body { overflow: hidden; }
 #cyanview-design .hc-remi-settings > summary { width: fit-content; color: var(--hubble-text-secondary); padding: 3px 0; font-size: 11px; cursor: pointer; }
 #cyanview-design .hc-remi-chip { display: inline-flex; align-items: center; background: var(--hubble-selected); border-radius: 4px; padding-left: 6px; }
 #cyanview-design .hc-remi-chip button { min-height: 22px; padding: 1px 5px; }
-#cyanview-design .hc-remi-model { display: grid; min-width: 0; line-height: 1.25; }
-#cyanview-design .hc-remi-model > span { overflow: hidden; text-overflow: ellipsis; }
 
 /* Where Hubble draws this page's buttons, lanes and cell states the page is dark, as HubDash is (frontend.ts). */
 #cyanview-design, #cyanview-design select { color-scheme: dark; }
