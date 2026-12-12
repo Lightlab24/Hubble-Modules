@@ -210,12 +210,13 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if(p.torque)return camera[axis+'Torque']&&camera[axis+'Direction']?'T'+camera[axis+'Torque']+' '+(camera[axis+'Direction']==='left'?'Left':'Right'):'';
     return '';
   }
+  // # is wide enough for Hubble's heading with its sort arrow, and Priority for its heading's All Camera | Post switch.
   function cameraGrid(rows,deviceId){rows=sortCameraRows(rows,deviceId);
-    let columns=[{id:'row',label:'',width:26,frozen:0},{id:'number',label:'#',width:42,frozen:50},{id:'name',label:'Camera name',width:160,frozen:78}];
+    let columns=[{id:'row',label:'',width:26,frozen:0},{id:'number',label:'#',width:52,frozen:50},{id:'name',label:'Camera name',width:160,frozen:78}];
     columns.push({id:'model',label:'Camera model',width:120},{id:'ip',label:'Camera IP / interface',width:142});
     columns.push({id:'port',label:'Port',width:55},{id:'login',label:'Username',width:88},{id:'password',label:'Password',width:96});
     columns.push({id:'controlEnabled',label:'Camera Control Enabled',width:175});
-    columns.push({id:'control',label:'Control',width:104},{id:'cameraEnabled',label:'Camera Enabled',width:236},{id:'priority',label:'Priority',width:190},{id:'recording',label:'Recording',width:96},{id:'cameraStatus',label:'Status',width:200});
+    columns.push({id:'control',label:'Control',width:104},{id:'cameraEnabled',label:'Camera Enabled',width:236},{id:'priority',label:'Priority',width:250},{id:'recording',label:'Recording',width:96},{id:'cameraStatus',label:'Status',width:200});
     columns.push({id:'lens',label:'Lens model',width:126},{id:'connection',label:'Lens connection',width:116});
     for (const axis of ['iris', 'zoom', 'focus']) {
       columns.push(...cameraAxisColumns(deviceId, axis));

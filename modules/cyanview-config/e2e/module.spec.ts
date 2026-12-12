@@ -398,10 +398,13 @@ test('live bridge discovers, explicitly adds, saves and sends to the simulated c
   await expect.poll(async () => (await inspect(request)).actions.some((action: any) => action.update?.changes?.password === 'preview-password')).toBe(true);
   await editCell(row.locator('[data-field="password"]'), 'edited-during-send', 'Enter');
   const passwordCell = row.locator('[data-column="password"]');
-  await expect(passwordCell).toHaveCSS('background-color', 'rgb(56, 43, 19)');
+  // Typed during the send, it waits under Hubble's Not sent tag.
+  await expect(passwordCell).toHaveAttribute('data-hubble-cell-not-sent', /Not sent|Waiting/);
+  const dark = await passwordCell.evaluate(cell => getComputedStyle(cell).backgroundColor);
   await page.emulateMedia({ colorScheme: 'light' });
   // The page is drawn in Hubble's design, which is dark as HubDash is (0.8.0), whatever the system's light mode.
-  await expect(passwordCell).toHaveCSS('background-color', 'rgb(56, 43, 19)');
+  await expect(passwordCell).toHaveCSS('background-color', dark);
+  await expect(passwordCell).toHaveAttribute('data-hubble-cell-not-sent', /Not sent|Waiting/);
   await expect(row.locator('[data-column="sync"]')).toContainText('Not sent');
   await expect.poll(async () => Object.values((await inspect(request)).config.Camera)[0]).toMatchObject({ Name: 'Studio Camera', IP: '10.20.100.101', Login: 'operator', Password: 'preview-password' });
   await expect(group.locator('[data-action="send-controller"]')).toBeEnabled();
@@ -581,7 +584,7 @@ test('camera sheets default to numeric order and retain independent header sorti
   const first=group.locator('tr[data-id="'+ids[0]+'"]'),second=group.locator('tr[data-id="'+ids[1]+'"]');
   await editCell(first.locator('[data-field="number"]'), '10', 'Enter');
   await editCell(second.locator('[data-field="number"]'), '2', 'Enter');
-  const numbers=()=>group.locator('tbody [data-field="number"]').evaluateAll(inputs=>inputs.map(input=>Number((input as HTMLInputElement).value)));
+  const numbers=()=>group.locator('tbody [data-field="number"]').evaluateAll(values=>values.map(value=>Number((value as HTMLElement).innerText.trim())));
   const ascending=await numbers();expect(ascending).toEqual([...ascending].sort((a,b)=>a-b));expect(ascending.at(-1)).toBe(10);
   await editCell(first.locator('[data-field="name"]'), 'Zulu', 'Enter');
   await editCell(second.locator('[data-field="name"]'), 'Alpha', 'Enter');

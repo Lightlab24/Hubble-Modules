@@ -20,7 +20,7 @@
    alone scrolls both ways. Its pinned headings then stay at its top as the rows go under them, and a pinch zooms the
    rows under the fingers instead of the work area around them. REMI's By controller view is a list of sheets, so its
    work area still scrolls the list. */
-#cyanview-design .cv-work.cv-sheet-work { overflow: hidden; }
+#cyanview-design .cv-work.cv-sheet-work { display: flex; overflow: hidden; }
 #cyanview-design .cv-sheet-work .cv-sheet-fill { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 #cyanview-design .cv-sheet-work .cv-sheet-fill > .hc-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 /* Defaults and Projects: their forms fill the work area with room around them, as before the kit. */

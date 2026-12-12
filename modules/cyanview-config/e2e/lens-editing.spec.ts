@@ -254,7 +254,7 @@ test('Delete on Lens model and Lens connection clears them, and undo restores ev
   await cell(row, 'lens').click();
   await sheet.press('Delete');
   await expect(field(row, 'lens')).toHaveText('None');
-  await expect(cell(row, 'irisSummary')).toHaveText('—');
+  await expect(cell(row, 'irisSummary').locator('[data-hubble-cell-empty]')).toHaveCount(1);
   await expect(use(row, 'iris')).toHaveCount(0);
 
   await sheet.press('ControlOrMeta+z');
