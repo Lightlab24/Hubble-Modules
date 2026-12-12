@@ -59,6 +59,12 @@ import {
   readDestinationsLayout,
   type DestinationsLayout,
 } from "./destinations-layout.js";
+import {
+  MatrixLayoutInputSchema,
+  matrixLayoutJson,
+  readMatrixLayout,
+  type MatrixLayout,
+} from "./matrix-layout.js";
 import { recallSalvo } from "./salvo-recall.js";
 import { recallFromPage, routerOwnSalvos } from "./salvo-page.js";
 import { findSalvo, SalvoEditError, SalvoEditsSchema } from "./salvos.js";
@@ -854,6 +860,7 @@ export function routerModule(
                   salvos: salvoStore !== null,
                   names: routerNames() !== null,
                   destinations: view.destinations,
+                  matrix: matrixLayoutJson(view.matrix),
                 });
               }
               case "names":
@@ -958,7 +965,8 @@ export function routerModule(
               case "set-view":
               case "set-tab":
               case "set-automatic-take":
-              case "set-destinations-layout": {
+              case "set-destinations-layout":
+              case "set-matrix-layout": {
                 const change: Record<string, ModuleJsonValue> =
                   input.commandId === "set-view"
                     ? { view: RouterPageViewSchema.parse(input.value) }
@@ -970,7 +978,15 @@ export function routerModule(
                               DestinationsLayoutInputSchema.parse(input.value),
                             ),
                           }
-                        : { automaticTake: z.boolean().parse(input.value) };
+                        : input.commandId === "set-matrix-layout"
+                          ? {
+                              matrix: json(
+                                matrixLayoutJson(
+                                  MatrixLayoutInputSchema.parse(input.value),
+                                ),
+                              ),
+                            }
+                          : { automaticTake: z.boolean().parse(input.value) };
                 await saveViewPreference(change);
                 return null;
               }
@@ -1040,6 +1056,8 @@ export function routerViewPreferences(value: unknown): {
   readonly keyTextNumbers: boolean;
   /** The Destinations view's Sources lane: folded or open, and the levels kept when folded. */
   readonly destinations: DestinationsLayout;
+  /** The Matrix's Levels panel on Routes and on Salvos: its fold and the levels ticked. */
+  readonly matrix: MatrixLayout;
 } {
   const view = z
     .object({
@@ -1048,6 +1066,7 @@ export function routerViewPreferences(value: unknown): {
       tab: RouterPageTabSchema.catch("routes"),
       keyTextNumbers: z.boolean().catch(false),
       destinations: z.unknown().optional(),
+      matrix: z.unknown().optional(),
     })
     .catch({
       automaticTake: false,
@@ -1055,6 +1074,7 @@ export function routerViewPreferences(value: unknown): {
       tab: "routes" as const,
       keyTextNumbers: false,
       destinations: undefined,
+      matrix: undefined,
     })
     .parse(value ?? {});
   return {
@@ -1063,6 +1083,7 @@ export function routerViewPreferences(value: unknown): {
     tab: view.tab,
     keyTextNumbers: view.keyTextNumbers,
     destinations: readDestinationsLayout(view.destinations),
+    matrix: readMatrixLayout(view.matrix),
   };
 }
 

@@ -107,8 +107,9 @@ export function withRouterInterface(
         id: "router-view",
         label: "Router view preferences",
         version: 1,
-        // The page's open view and tab, its Automatic Take, the key text's numbers and the
-        // Destinations view's Sources lane (folded, and the levels kept when folded). A sheet's
+        // The page's open view and tab, its Automatic Take, the key text's numbers, the
+        // Destinations view's Sources lane (folded, and the levels kept when folded) and the
+        // Matrix's Levels panel on Routes and Salvos (folded, and the levels ticked). A sheet's
         // zoom is Hubble's, kept on this Mac; a `zoom` an earlier version saved is left unread.
         defaultValue: {},
       },
@@ -185,6 +186,7 @@ export function withRouterInterface(
               "set-view",
               "set-tab",
               "set-destinations-layout",
+              "set-matrix-layout",
               "set-automatic-take",
               "groups",
               "edit-group",

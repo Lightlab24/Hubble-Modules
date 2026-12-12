@@ -56,6 +56,10 @@ describe("the Destinations layout as saved", () => {
       view: "routes",
       tab: "settings",
       destinations: { sourcesFolded: true, keptLevels: [1, 2, 3] },
+      matrix: {
+        routes: { levelsOpen: null, tickedLevels: null },
+        salvos: { levelsOpen: null, tickedLevels: null },
+      },
     });
   });
 

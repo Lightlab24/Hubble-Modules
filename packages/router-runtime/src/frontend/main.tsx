@@ -26,6 +26,8 @@ import {
   readDestinationsLayout,
   type DestinationsLayout,
 } from "../destinations-layout.js";
+import { matrixLayoutJson, readMatrixLayout } from "../matrix-layout.js";
+import { MatrixLayoutSaver } from "./matrix-levels-state.js";
 import "./page.css";
 
 // Every failure on these pages is shown in Hubble's own toast.
@@ -282,6 +284,7 @@ async function start(moduleVersion: string) {
     salvos?: boolean;
     names?: boolean;
     destinations?: unknown;
+    matrix?: unknown;
   };
   if (
     (part === "salvos" && settings.salvos !== true) ||
@@ -294,18 +297,27 @@ async function start(moduleVersion: string) {
   prepareSheetViewports();
   const root = createRoot(element);
   root.render(
-    <RouterPage
-      moduleVersion={moduleVersion}
-      bridge={bridge}
-      initial={settings.connection}
-      initialAutomaticTake={settings.automaticTake === true}
-      initialView={settings.view ?? "patch"}
-      initialTab={settings.tab ?? "routes"}
-      initialDestinationsLayout={readDestinationsLayout(settings.destinations)}
-      part={part}
-      salvosAvailable={settings.salvos === true}
-      namesAvailable={settings.names === true}
-    />,
+    // The Matrix's Levels panels, Routes' and Salvos', as last left.
+    <MatrixLayoutSaver
+      initial={readMatrixLayout(settings.matrix)}
+      save={(layout) =>
+        bridge.call("set-matrix-layout", matrixLayoutJson(layout))
+      }
+      failed={failed}
+    >
+      <RouterPage
+        moduleVersion={moduleVersion}
+        bridge={bridge}
+        initial={settings.connection}
+        initialAutomaticTake={settings.automaticTake === true}
+        initialView={settings.view ?? "patch"}
+        initialTab={settings.tab ?? "routes"}
+        initialDestinationsLayout={readDestinationsLayout(settings.destinations)}
+        part={part}
+        salvosAvailable={settings.salvos === true}
+        namesAvailable={settings.names === true}
+      />
+    </MatrixLayoutSaver>,
   );
   window.addEventListener(
     "pagehide",

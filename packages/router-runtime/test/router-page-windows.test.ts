@@ -552,6 +552,54 @@ it("page preferences saved from two windows at once are all kept", async () => {
     view: "routes",
     tab: "names",
     destinations: { sourcesFolded: false, keptLevels: [] },
+    matrix: {
+      routes: { levelsOpen: null, tickedLevels: null },
+      salvos: { levelsOpen: null, tickedLevels: null },
+    },
+  });
+});
+
+it("saves the Matrix's Levels panels, Routes' and Salvos' apart, keeping the rest", async () => {
+  const router = await startRouter();
+  const first = await openPage(router);
+  const second = await openPage(router);
+  // An older file has no matrix: the page opens as it did.
+  expect(await first.bridge.call("settings")).toMatchObject({
+    matrix: {
+      routes: { levelsOpen: null, tickedLevels: null },
+      salvos: { levelsOpen: null, tickedLevels: null },
+    },
+  });
+  const matrix = {
+    routes: { levelsOpen: false, tickedLevels: [3, 1] },
+    salvos: { levelsOpen: true, tickedLevels: null },
+  };
+  await Promise.all([
+    first.bridge.call("set-matrix-layout", matrix),
+    second.bridge.call("set-destinations-layout", {
+      sourcesFolded: true,
+      keptLevels: [2],
+    }),
+  ]);
+  expect(router.store.value("router-view")).toMatchObject({
+    matrix: {
+      routes: { levelsOpen: false, tickedLevels: [1, 3] },
+      salvos: { levelsOpen: true, tickedLevels: null },
+    },
+    destinations: { sourcesFolded: true, keptLevels: [2] },
+  });
+  const reopened = await openPage(router);
+  expect(await reopened.bridge.call("settings")).toMatchObject({
+    matrix: {
+      routes: { levelsOpen: false, tickedLevels: [1, 3] },
+      salvos: { levelsOpen: true, tickedLevels: null },
+    },
+  });
+  await expect(
+    first.bridge.call("set-matrix-layout", { routes: matrix.routes }),
+  ).rejects.toThrow();
+  expect(router.store.value("router-view")).toMatchObject({
+    matrix: { routes: { tickedLevels: [1, 3] } },
   });
 });
 
