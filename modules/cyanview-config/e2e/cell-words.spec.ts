@@ -106,8 +106,8 @@ test('a camera’s status words are the cell’s own, in a span that says them w
 const drawnEnd = async (page: Page, cell: Locator) => {
   const picture = (await cell.screenshot()).toString('base64');
   const place = await cell.evaluate(element => {
-    const style = getComputedStyle(element), box = element.getBoundingClientRect(), words = element.querySelector('[data-hubble-cell-note]')!.getBoundingClientRect();
-    return { width: box.width, edge: box.width - parseFloat(style.paddingRight), from: words.left - box.left, to: words.right - box.left };
+    const style = getComputedStyle(element), box = element.getBoundingClientRect(), note = element.querySelector<HTMLElement>('[data-hubble-cell-note]')!, words = note.getBoundingClientRect();
+    return { width: box.width, edge: box.width - parseFloat(style.paddingRight), from: words.left - box.left, cut: note.scrollWidth > note.clientWidth && getComputedStyle(note).textOverflow === 'ellipsis' };
   });
   return page.evaluate(async ({ picture, place }) => {
     const image = new Image();
@@ -132,7 +132,7 @@ const drawnEnd = async (page: Page, cell: Locator) => {
       if (rows.length) run = { top: Math.min(run?.top ?? height, rows[0]), bottom: Math.max(run?.bottom ?? 0, rows[rows.length - 1]) };
       else if (run) { marks.push(run); run = null; }
     }
-    return { wordsPastEdge: place.to > place.edge, inkPastEdge: past, marks: marks.map(mark => ({ top: (mark.top - top) / scale, height: (mark.bottom - mark.top + 1) / scale })) };
+    return { noteCut: place.cut, inkPastEdge: past, marks: marks.map(mark => ({ top: (mark.top - top) / scale, height: (mark.bottom - mark.top + 1) / scale })) };
   }, { picture, place });
 };
 // Saves the text size of Master RCP's sheet in its layout, as the page keeps it.
@@ -169,7 +169,7 @@ async function openWithCopy(page: Page, request: APIRequestContext) {
   return { f, master };
 }
 
-test('Camera Enabled’s note on a REMI copy is Hubble’s note in a cell, 6px after Refresh, in the 38px row, cut by the cell’s ellipsis', async ({ page, request }) => {
+test('Camera Enabled’s note on a REMI copy is Hubble’s note in a cell, 6px after Refresh, in the 38px row, cut with its own ellipsis', async ({ page, request }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   const { f, master } = await openWithCopy(page, request);
   // The copy's Camera Enabled: Hubble's switch, Refresh 4px on, then Hubble's note 6px on, saying what it follows.
@@ -180,7 +180,7 @@ test('Camera Enabled’s note on a REMI copy is Hubble’s note in a cell, 6px a
   await expect(enabledNote).toHaveAttribute('data-hubble-cell-note', '');
   await expect(enabledNote).toHaveAttribute('data-hubble-tip', 'follows Stage RIO');
   await expect.poll(() => look(enabledNote)).toEqual(note);
-  // The switch's slot, Refresh and the note stand straight in the cell, so the cell's ellipsis reaches the note.
+  // The switch's slot, Refresh and the note stand straight in the cell, as Hubble's contract writes them.
   await expect(enabled.locator('> [data-hubble-cell-control] + .hc-row-refresh-button + [data-camera-enabled-note]')).toHaveCount(1);
   // Where the switch, Refresh and the note sit in the cell: the same at every text size, Refresh in the row's middle.
   const places = () => enabled.evaluate(cell => {
@@ -192,9 +192,9 @@ test('Camera Enabled’s note on a REMI copy is Hubble’s note in a cell, 6px a
   expect(Math.round(atPageSize.noteLeft - atPageSize.refresh[1])).toBe(6);
   expect(atPageSize.refresh.slice(2)).toEqual([6, 32]);
   expect(await rowHeight(enabled)).toBe(38);
-  // Saved at 16 and 24px the note is too long for the column. The cell's ellipsis cuts it inside the cell, after the
-  // last whole letter that fits, and nothing is drawn in the cell's padding. In a box of the page's own the note ran
-  // to the cell's edge, cut mid-letter ('follows Stag' at 24px).
+  // Saved at 16 and 24px the note is too long for the column. Hubble cuts it with its own ellipsis inside the cell,
+  // after the last whole letter that fits, and nothing is drawn in the cell's padding. In a box of the page's own the
+  // note ran to the cell's edge, cut mid-letter ('follows Stag' at 24px).
   for (const size of [16, 24]) {
     await saveTextSize(request, size);
     await reopenMaster(page, f, master);
@@ -205,13 +205,97 @@ test('Camera Enabled’s note on a REMI copy is Hubble’s note in a cell, 6px a
     expect(await places(), size + 'px').toEqual(atPageSize);
     await page.mouse.move(1, 1);
     const end = await drawnEnd(page, enabled);
-    expect(end.wordsPastEdge, size + 'px').toBe(true);
+    expect(end.noteCut, size + 'px').toBe(true);
     expect(end.inkPastEdge, size + 'px').toBe(0);
     // The last three marks are the ellipsis's dots: each short, and low on the words' line.
     expect(end.marks, size + 'px').toHaveLength(3);
     for (const mark of end.marks) {
       expect(mark.height, size + 'px').toBeLessThanOrEqual(size * 0.25);
       expect(mark.top, size + 'px').toBeGreaterThanOrEqual(size * 0.4);
+    }
+  }
+  expect(errors).toEqual([]);
+});
+
+// Saves the width of the Camera Enabled column on both sheets' layouts, as dragging its edge does, and their text size.
+async function saveEnabledWidth(request: APIRequestContext, size: number, width: number) {
+  const read = async () => (await (await request.post('/__rpc', { data: { commandId: 'read-plan' } })).json()).result;
+  const previous = await read(), plan = previous.plan;
+  const layouts = plan.uiState.privateContent.cameraLayouts ??= {};
+  for (const id of ['CY-RCP-1-20', 'CY-RIO-1-10']) {
+    const layout = layouts[id] = { ...(layouts[id] ?? { version: 2, columns: {}, rows: {}, groups: {}, hiddenGroups: [] }) };
+    layout.textSize = size;
+    layout.columns = { ...(layout.columns ?? {}), cameraEnabled: width };
+  }
+  await request.post('/__rpc', { data: { commandId: 'save-plan', value: { revision: previous.revision, plan } } });
+}
+
+test('in a narrow Camera Enabled column the switch and Refresh keep their size and place, nothing is drawn over them, and only the note is cut', async ({ page, request }) => {
+  test.setTimeout(240_000);
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  const { f, master } = await openWithCopy(page, request);
+  // A camera with a note (the REMI copy on Master RCP, which follows Stage RIO) and one without (Stage RIO's own).
+  const rio = f.locator('[data-controller="CY-RIO-1-10"]');
+  const openRio = async () => { if (!await rio.locator('td[data-column="cameraEnabled"]').first().isVisible()) await rio.locator('[data-action="toggle-controller"]').click(); };
+  const withNote = () => master.locator('td[data-column="cameraEnabled"]').filter({ has: f.locator('[data-camera-enabled-note]') }).first();
+  const withoutNote = () => rio.locator('td[data-column="cameraEnabled"]').filter({ hasNot: f.locator('[data-camera-enabled-note]') }).filter({ has: f.locator('.hc-row-refresh-button') }).first();
+  await openRio();
+  const places = (cell: Locator) => cell.evaluate(element => {
+    const edge = element.getBoundingClientRect(), place = (selector: string) => { const found = element.querySelector(selector); if (!found) return null; const r = found.getBoundingClientRect(); return [r.left - edge.left, r.right - edge.left, r.top - edge.top, r.bottom - edge.top].map(value => Math.round(value * 10) / 10); };
+    const note = element.querySelector<HTMLElement>('[data-camera-enabled-note]');
+    return {
+      width: edge.width, end: edge.width - parseFloat(getComputedStyle(element).paddingRight), ellipsis: getComputedStyle(element).textOverflow,
+      switch: place('[data-hubble-cell-control] > *'), refresh: place('.hc-row-refresh-button'),
+      note: note ? { place: place('[data-camera-enabled-note]'), cut: note.scrollWidth > note.clientWidth, ellipsis: getComputedStyle(note).textOverflow } : null,
+    };
+  });
+  // What is drawn in a cell between two places in it, from a picture of the cell: the pixels that are not its plane.
+  // Between the switch and Refresh, and after the switch where Refresh is past the cell's edge, nothing is: the cell's
+  // ellipsis was drawn there, or over the switch's Off.
+  const inkBetween = async (cell: Locator, from: number, to: number) => {
+    const picture = (await cell.screenshot()).toString('base64');
+    const cssWidth = await cell.evaluate(element => element.getBoundingClientRect().width);
+    return page.evaluate(async ({ picture, cssWidth, from, to }) => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + picture;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width; canvas.height = image.height;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      const { data, width, height } = context.getImageData(0, 0, image.width, image.height);
+      const scale = width / cssWidth, plane = (width - 1) * 4;
+      let ink = 0;
+      for (let x = Math.ceil(from * scale) + 1; x < Math.min(width, Math.floor(to * scale) - 1); x++)
+        for (let y = 0; y < height; y++) { const at = (y * width + x) * 4; if ([0, 1, 2].some(channel => Math.abs(data[at + channel] - data[plane + channel]) > 40)) ink++; }
+      return ink;
+    }, { picture, cssWidth, from, to });
+  };
+  await page.mouse.move(1, 1);
+  const wide = { withNote: await places(withNote()), withoutNote: await places(withoutNote()) };
+  for (const size of [13, 16, 24]) for (const width of [130, 110, 80]) {
+    const at = width + 'px at ' + size + 'px';
+    await saveEnabledWidth(request, size, width);
+    await reopenMaster(page, f, master);
+    if (!await withNote().isVisible()) await master.locator('[data-action="toggle-controller"]').click();
+    await openRio();
+    for (const cell of [withNote(), withoutNote()]) await expect.poll(() => cell.evaluate(element => Math.round(element.getBoundingClientRect().width)), at).toBe(width);
+    await page.mouse.move(1, 1);
+    for (const [name, cell, before] of [['with a note', withNote(), wide.withNote], ['without one', withoutNote(), wide.withoutNote]] as const) {
+      const now = await places(cell);
+      // The cell draws no ellipsis of its own: the switch and Refresh stand where they stand in a wide column, cut
+      // only at the cell's edge, and Refresh stays in the row's middle.
+      expect(now.ellipsis, at + ' ' + name).toBe('clip');
+      expect(now.switch, at + ' ' + name).toEqual(before.switch);
+      expect(now.refresh, at + ' ' + name).toEqual(before.refresh);
+      expect(await rowHeight(cell), at + ' ' + name).toBe(38);
+      if (now.switch && now.refresh) expect(await inkBetween(cell, now.switch[1], Math.min(now.refresh[0], now.width)), at + ' ' + name + ': drawn after the switch').toBe(0);
+      if (!now.note || !now.refresh) continue;
+      // The note from 6px after Refresh to the cell's room, cut with its own ellipsis, or not drawn where there is none.
+      const room = Math.max(0, now.end - (now.refresh[1] + 6));
+      expect(now.note.place![1] - now.note.place![0], at).toBeCloseTo(room, 0);
+      expect(now.note.ellipsis, at).toBe('ellipsis');
+      if (room > 0) expect(now.note.place![0], at).toBeCloseTo(now.refresh[1] + 6, 0);
     }
   }
   expect(errors).toEqual([]);

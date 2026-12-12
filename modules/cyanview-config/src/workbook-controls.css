@@ -8,10 +8,6 @@
 #cyanview-design .hc-grid[data-camera-device] { min-width: 0; isolation: isolate; }
 #cyanview-design .hc-grid[data-camera-device] td[data-column]:not([data-hubble-frozen]) { position: relative; }
 #cyanview-design .hc-grid[data-camera-device] tr.hc-remove-staged .cv-cell-value { text-decoration: line-through; }
-/* Camera Enabled: Hubble's switch, then Refresh 4px on and Hubble's note in a cell (its own 6px on), straight in the cell
-   on its one line, so the cell's ellipsis cuts the note. Refresh stands in the middle of the row at every text size, as
-   the switch does in its row-high slot, not on the words' baseline, which moves with the size. */
-#cyanview-design .hc-grid[data-camera-device] td[data-column="cameraEnabled"] > .hc-row-refresh-button { margin-top: calc((var(--hubble-sheet-row-height) - var(--hubble-control-height)) / 2); margin-left: 4px; vertical-align: top; }
 /* Source and Master RCP: the name, cut short, leaving room for the link and Hubble's list arrow beside it. */
 #cyanview-design .hc-grid[data-camera-device] td:has(> .hc-controller-open) > :is(.hc-choice-cell, .hc-route-text) { display: block; box-sizing: border-box; padding-right: 46px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
