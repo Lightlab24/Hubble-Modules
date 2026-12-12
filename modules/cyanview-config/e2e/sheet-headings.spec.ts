@@ -132,3 +132,66 @@ test('a sheet that scrolls only sideways in a list or a form stops a pan sideway
   expect(await scrollDownOver(page, tables.first(), defaults)).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
+
+// Dec 12, 2026: base.css still drew the page's own cells in a sheet from copies (the --hc-row of 37px, 11px text, 6px
+// side room), so the New device row and a found device's row were a pixel shorter than Hubble's rows and in smaller
+// text, Panel settings' lane footer was 37px, not Hubble's lane footer, and the names of the settings with cameras or
+// RCPs in columns were 11px words of the page's own, not the field names Hubble draws as column headings.
+test("the page's own rows in a sheet are Hubble's row and text, and a setting's name is Hubble's field name", async ({ page, request }) => {
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  await request.post('/__reset', { data: { simulated: true } });
+  await page.goto('/');
+  const f = ui(page);
+  await expect(f.locator('[data-role="saved-label"]')).toContainText('Simulated');
+  await choose(f, 'Network range', '10.192.0.0/16');
+  await f.getByRole('button', { name: 'Discover', exact: true }).click();
+  const sheet = f.locator('[data-role="device-sheet"] table');
+  await expect(sheet.locator('tr[data-device-found]')).toHaveCount(3);
+  const text = (cell: Locator) => cell.evaluate(element => getComputedStyle(element).fontSize);
+  const side = (cell: Locator) => cell.evaluate(element => getComputedStyle(element).paddingLeft);
+  // Hubble's row, the sheet's text size and a cell's side room, from Hubble's names on the sheet.
+  const hubble = await sheet.evaluate(table => {
+    const style = getComputedStyle(table);
+    return { height: Math.round(parseFloat(style.getPropertyValue('--hubble-sheet-row-height'))), text: style.fontSize, side: style.getPropertyValue('--hubble-sheet-cell-padding').trim() };
+  });
+  expect(hubble.height).toBe(38);
+  const rows = (row: Locator) => [row, row.locator('td:not([data-device-column="remove"])').nth(1)] as const;
+  const drawn = async (row: Locator) => { const [line, words] = rows(row); return { height: await height(line), text: await text(words), side: await side(words) }; };
+  await expect.poll(() => drawn(sheet.locator('tr.hc-device-found').first())).toEqual(hubble);
+  await expect.poll(() => drawn(sheet.locator('tr.hc-device-add'))).toEqual(hubble);
+  await f.locator('[data-action="add-all-found"]').click();
+  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '3');
+  // A device's own row, which Hubble draws, is the same.
+  await expect.poll(() => drawn(sheet.locator('tr[data-device-row]').first())).toEqual(hubble);
+  await expect.poll(() => drawn(sheet.locator('tr.hc-device-add'))).toEqual(hubble);
+  const footer = await height(sheet.locator('tfoot tr').first());
+
+  // Cameras in columns: each setting's name is a field name, drawn as the column headings are with cameras in rows.
+  await f.locator('[data-tab="setup"]').click();
+  const setup = f.locator('[data-controller="__camera-setup__"] table');
+  const heading = setup.locator('thead th[data-hubble-column-heading]').first();
+  await expect(heading).toBeVisible();
+  const field = await look(heading);
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'Layout', 'Cameras in columns');
+  const label = setup.locator('td.hc-camera-setting-label').first();
+  await expect(label).toHaveAttribute('data-hubble-column-heading', '');
+  await expect.poll(() => look(label)).toEqual(field);
+
+  // Panel settings: a setting's name is a field name too, Differs stays clear of it, and each lane ends in Hubble's footer.
+  await f.locator('[data-tab="panel"]').click();
+  const name = f.locator('.cv-panel-grid td.cv-panel-label').first();
+  await expect(name).toHaveAttribute('data-hubble-column-heading', '');
+  await expect.poll(() => look(name)).toEqual(field);
+  await expect.poll(() => height(f.locator('.cv-panel-grid tfoot tr').first())).toBe(footer);
+  for (const cell of await f.locator('.cv-panel-grid td.cv-panel-label.cv-has-pill').all()) {
+    const gap = await cell.evaluate(element => element.querySelector('.cv-pill')!.getBoundingClientRect().left - element.querySelector('.cv-panel-label-text')!.getBoundingClientRect().right);
+    expect(gap).toBeGreaterThan(8);
+  }
+  // RCPs in rows: the RCP column's heading is one of the names Hubble draws.
+  await f.getByRole('radio', { name: 'RCPs in rows' }).click();
+  const rcp = f.locator('.cv-panel-grid tr.cv-panel-names > th').first();
+  await expect(rcp).toHaveText('RCP');
+  await expect(rcp).toHaveAttribute('data-hubble-column-heading', '');
+  await expect.poll(() => look(rcp)).toEqual(await look(f.locator('.cv-panel-grid tr.cv-panel-names > th').nth(1)));
+  expect(errors).toEqual([]);
+});

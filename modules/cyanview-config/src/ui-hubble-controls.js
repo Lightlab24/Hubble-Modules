@@ -107,8 +107,9 @@
     const cancelLabel = proxies().find(button => button.dataset.action === cancelAction)?.textContent.trim() || 'Cancel';
     const commands = () => proxies().filter(button => button.dataset.action !== cancelAction);
     const danger = commands().some(button => button.matches('.hc-danger, .hc-danger-solid'));
-    // A review the operator reads before pressing (each device or camera on its own lines) is Hubble's wide dialog.
-    const size = card.matches('.hc-setup-review, .hc-takeover-review, .hc-rename-review') ? 'wide' : 'normal';
+    // A review the operator reads before pressing (each device or camera on its own lines) is Hubble's wide dialog, and so
+    // is Not here yet's form, whose three fields in a row each keep a line for their message (cut short at 380px).
+    const size = card.matches('.hc-setup-review, .hc-takeover-review, .hc-rename-review, .hc-blank-add-modal') ? 'wide' : 'normal';
     modalLayer.hidden = false;
     let entry = null;
     const dialog = mountDialog({

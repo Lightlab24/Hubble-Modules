@@ -402,6 +402,10 @@ test('a blank RCP, RIO or Gateway is added from the New device row, with the nex
   // has two RCPs, so this is RCP 3, and its name can be typed over there.
   const dialog = f.getByRole('dialog', { name: 'Add an RCP that isn’t here yet' });
   await expect(chosen(dialog.getByRole('combobox', { name: 'For camera' }))).toHaveText('No camera yet');
+  // Hubble's wide dialog: in its normal 380px the Name and LAN IP fields were 105px, and their one-line messages
+  // ("Defaults: Cam %number%", "Already Stage RIO’s LAN IP") were cut short (Dec 12, 2026).
+  await expect.poll(async () => Math.round((await dialog.boundingBox())!.width)).toBe(760);
+  for (const line of await dialog.locator('.hc-field-line').all()) expect(await line.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   await expect(dialog.locator('[data-blank-add-field="number"]')).toHaveValue('3');
   await dialog.locator('[data-blank-add-field="name"]').fill('Truck RCP');
   await dialog.locator('[data-blank-add-field="name"]').press('Enter');

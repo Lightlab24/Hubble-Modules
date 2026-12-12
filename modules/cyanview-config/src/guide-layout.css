@@ -35,7 +35,9 @@
 #cyanview-design .cv-tick small { color: var(--hubble-text-secondary); font-size: var(--hubble-text-size-small); }
 
 /* Panel settings: Camera Configuration's sheet with RCPs as columns. */
-#cyanview-design .cv-panel-grid td.cv-panel-label.cv-has-pill { padding-right: 74px; }
+/* A setting's name is a heading Hubble draws (data-hubble-column-heading) with Hubble's side room, so the room for
+   Differs at its end is kept on the name's own words: they stop 74px from the cell's end, as before. */
+#cyanview-design .cv-panel-grid td.cv-panel-label.cv-has-pill > .cv-panel-label-text { display: inline-block; max-width: calc(100% - 64px); overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
 #cyanview-design .cv-panel-grid td.cv-panel-label .cv-pill { position: absolute; right: 8px; top: 50%; translate: 0 -50%; }
 /* Panel settings as lanes (data-hubble-lanes on the sheet, module-spreadsheet-lanes-v1): Hubble draws each RCP's plane, the
    gap before it, the row tints, the selection, each lane's header, footer and the headings across, and each header cell

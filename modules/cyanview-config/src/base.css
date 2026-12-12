@@ -1,5 +1,5 @@
 
-#cyanview-design { --hc-row: 37px; color: var(--hubble-text); font: 12px/1.45 -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif; color-scheme: dark; width: 100%; }
+#cyanview-design { color: var(--hubble-text); font: 12px/1.45 -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif; color-scheme: dark; width: 100%; }
 #cyanview-design * { box-sizing: border-box; }
 /* What is hidden stays hidden, whatever a later rule lays out. The id three times outranks every rule here without
    a mark of importance, which a page that draws with Hubble's pieces never writes. */
@@ -20,28 +20,22 @@
 #cyanview-design .hc-controller-pending { color: var(--hubble-warning); font-size: 11px; }
 
 #cyanview-design .hc-controller .hc-sheet { border-radius: 0; border-left: 0; border-right: 0; border-bottom: 0; }
-#cyanview-design .hc-controller .hc-grid th { font-size: 11px; }
-#cyanview-design .hc-controller .hc-grid td { font-size: 11px; padding-left: 6px; padding-right: 6px; }
-#cyanview-design .hc-controller .hc-grid .hc-num { padding: 0; }
 #cyanview-design .hc-controller[data-drop="before"] { box-shadow: 0 -2px 0 0 var(--hubble-focus); }
 #cyanview-design .hc-controller[data-drop="after"] { box-shadow: 0 2px 0 0 var(--hubble-focus); }
 #cyanview-design .hc-controller[data-dragging="true"] { opacity: .5; }
 #cyanview-design .hc-error-text { color: var(--hubble-failure); }
-#cyanview-design .hc-controller .hc-grid td.hc-axis-inactive { background: #191919; color: var(--hubble-text-disabled); }
-#cyanview-design .hc-controller .hc-grid .hc-axis-summary { color: var(--hubble-text-secondary); font-size: 11px; }
-#cyanview-design .hc-controller .hc-grid :is(th,td).hc-camera-frozen { position: sticky; z-index: 2; background: var(--hubble-sheet); }
-#cyanview-design .hc-controller .hc-grid thead th.hc-camera-frozen { background: var(--hubble-raised); z-index: 4; }
 #cyanview-design .hc-module-title { margin-right: auto; }
 #cyanview-design .hc-panel { padding: 16px 16px 0; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 11px; }
 #cyanview-design select { color-scheme: dark; }
 #cyanview-design .hc-sheet { min-width: 0; border: 1px solid var(--hubble-line-strong); border-radius: 5px; position: relative; background: var(--hubble-sheet); }
 #cyanview-design .hc-scroll { overflow-x: auto; scrollbar-color: var(--hubble-line-strong) transparent; scrollbar-width: thin; }
-#cyanview-design .hc-grid { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: max-content; min-width: 100%; font-size: 11.5px; }
-#cyanview-design .hc-grid th, #cyanview-design .hc-grid td { padding: 0 8px; height: var(--hc-row); text-align: left; background: var(--hubble-sheet); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 400; }
-#cyanview-design .hc-grid thead th { height: 32px; background: var(--hubble-raised); font-weight: 500; }
-#cyanview-design .hc-grid .hc-num { width: 28px; padding: 0; text-align: center; font-size: 11px; color: var(--hubble-text-disabled); background: var(--hubble-bar); position: sticky; left: 0; z-index: 2; }
-#cyanview-design .hc-grid .hc-check { width: 28px; padding: 0; text-align: center; }
-#cyanview-design .hc-grid tbody tr:hover td { background: var(--hubble-bar); }
+/* Every .hc-grid is one of Hubble's sheets (data-hubble-sheet): Hubble draws its cells, headings, lane headers, row
+   numbers, text size, rows and hover. What is left here is how wide the table is, and the few cells of the page's own in
+   it (the New device row, a row's bin, an empty axis): one line in Hubble's row and side room, at the sheet's text size,
+   from Hubble's names. A footer row is Hubble's lane footer, so the row height is the body's only. */
+#cyanview-design .hc-grid { table-layout: fixed; width: max-content; min-width: 100%; }
+#cyanview-design .hc-grid :is(th, td) { padding: 0 var(--hubble-sheet-cell-padding); text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#cyanview-design .hc-grid > tbody > tr > :is(th, td) { height: var(--hubble-sheet-row-height); }
 #cyanview-design .hc-device-type { font-size: 11px; border: 1px solid var(--hubble-line-strong); border-radius: 3px; padding: 0 3px; color: var(--hubble-text-secondary); }
 #cyanview-design .hc-status { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; white-space: nowrap; }
 /* A result's own words in a sheet's cell ("In sync", "—"): at the line's top, so the 11px words in a cell a row high do not
@@ -51,7 +45,6 @@
 #cyanview-design .hc-online { color: var(--hubble-healthy); }
 #cyanview-design .hc-offline { color: var(--hubble-text-disabled); }
 #cyanview-design .hc-pending-text { color: var(--hubble-warning); }
-#cyanview-design .hc-empty td { height: var(--hc-row); }
 #cyanview-design .hc-caption { color: var(--hubble-text-secondary); font-size: 11px; }
 #cyanview-design .hc-changes-label { color: var(--hubble-warning); }
 #cyanview-design .hc-scan-status { display: flex; flex-direction: column; gap: 7px; min-height: 51px; padding: 7px 0; }
@@ -70,8 +63,5 @@
 }
 @media (max-width: 560px) {
   #cyanview-design .hc-panel { padding: 14px 10px 0; }
-}
-@media (pointer: coarse) {
-  #cyanview-design .hc-grid button { min-height: 40px; }
 }
 

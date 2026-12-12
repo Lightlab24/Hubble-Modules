@@ -53,9 +53,10 @@
     if (!cell) return '<td' + place + '></td>';
     return '<td' + place + '>' + (cell.value || !cell.shown ? sheetText(cell.value) : esc(cell.shown)) + '</td>';
   }
-  function defaultsHeadings(table) {
+  // A table with a column of the page's own after its cells (Camera models' Remove) ends with that column's heading.
+  function defaultsHeadings(table, more = false) {
     const columns = defaultsSpec(table).columns;
-    return columns.map((column, index) => '<th scope="col" data-hubble-column-heading="' + (index === 0 ? 'start' : index === columns.length - 1 ? 'end' : '') + '" data-hubble-column="' + esc(column.id) + '">' + esc(column.label) + '</th>').join('');
+    return columns.map((column, index) => '<th scope="col" data-hubble-column-heading="' + (index === 0 ? 'start' : index === columns.length - 1 && !more ? 'end' : '') + '" data-hubble-column="' + esc(column.id) + '">' + esc(column.label) + '</th>').join('');
   }
   // Values change without a redraw of the tab (a camera IP typed in its box above the table): each cell's words follow.
   function paintDefaultsCells() {

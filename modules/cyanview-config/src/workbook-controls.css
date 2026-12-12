@@ -92,6 +92,8 @@
 #cyanview-design .hc-grid[data-device-sheet] .hc-ip-open { position: absolute; top: 50%; right: 4px; translate: 0 -50%; visibility: hidden; }
 #cyanview-design .hc-grid[data-device-sheet] td:is(:hover, :focus-within, [data-hubble-spreadsheet-active='true']) > .hc-ip-open { visibility: visible; }
 #cyanview-design .hc-grid[data-device-sheet] .hc-ip-open .hc-icon { width: 14px; height: 14px; }
+/* A row's bin sits in the middle of its narrow column. */
+#cyanview-design .hc-grid[data-device-sheet] td[data-device-column="remove"] { padding: 0; text-align: center; }
 
 
 /* One toolbar per sheet: its view controls sit at the end of the row. The hints that used to sit
@@ -159,8 +161,7 @@
 #cyanview-design .hc-defaults-heading h4 { margin: 0; font-size: 13px; font-weight: 600; color: var(--hubble-text); }
 #cyanview-design .hc-defaults-heading span { color: var(--hubble-text-secondary); font-size: 12px; }
 #cyanview-design .hc-defaults-table { width: 100%; table-layout: fixed; }
-#cyanview-design .hc-defaults-table .hc-defaults-remove { text-align: center; }
-#cyanview-design .hc-defaults-empty { padding: 0 10px; height: 36px; }
+#cyanview-design .hc-defaults-table .hc-defaults-remove { padding: 0; text-align: center; }
 #cyanview-design .hc-defaults-fields { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 26px; margin: 0 0 12px; }
 #cyanview-design .hc-defaults-field { display: flex; flex-direction: column; gap: 6px; font-size: 11px; color: var(--hubble-text-secondary); }
 #cyanview-design .hc-defaults-field [data-hubble-field] { width: 240px; }
@@ -270,7 +271,6 @@
 #cyanview-design .hc-project-field { display: grid; gap: 6px; font-size: 11.5px; color: var(--hubble-text-secondary); }
 #cyanview-design .hc-project-note { margin: 0; color: var(--hubble-text-secondary); font-size: 11.5px; }
 /* Clear on a controller: what to clear, then what happens to each kind of camera on it (Dec 3, 2026). */
-#cyanview-design .hc-modal.hc-device-clear { width: min(620px, 100%); }
 #cyanview-design .hc-device-clear-what { display: grid; gap: 6px; margin-bottom: 14px; color: var(--hubble-text-secondary); font-size: 11.5px; }
 #cyanview-design .hc-device-clear-list { display: grid; margin-top: 4px; overflow: hidden; border: 1px solid var(--hubble-line-strong); border-radius: 8px; }
 /* Hubble's dialog is 380px wide, so each kind of camera is two lines, what it is over what happens to it: the words
@@ -284,7 +284,6 @@
 #cyanview-design .hc-device-clear-note + .hc-device-clear-note { margin-top: 4px; }
 
 /* A device that isn't here yet, for the camera it serves (0.5.4, ui-prep-assign.js). */
-#cyanview-design .hc-modal.hc-blank-add-modal { width: min(600px, 100%); }
 #cyanview-design .hc-blank-add-modal .hc-project-form { gap: 12px; }
 #cyanview-design .hc-blank-add-modal .hc-project-field { min-width: 0; }
 #cyanview-design .hc-blank-add-modal [data-hubble-field] { width: 100%; min-width: 0; }
