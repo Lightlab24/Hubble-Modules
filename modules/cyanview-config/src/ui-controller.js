@@ -21,6 +21,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   const $=role=>root.querySelector('[data-role="'+role+'"]');
   const action=name=>root.querySelector('[data-action="'+name+'"]');
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  // A cell of a sheet Hubble draws (the page kit's sheet) holds its value as text. An empty one holds Hubble's empty mark,
+  // which Hubble draws as its dash and names Empty; the page never types a dash itself.
+  const sheetText=v=>{const text=String(v??'');return text===''?'<span data-hubble-cell-empty></span>':esc(text);};
   const icon=name=>'<i data-lucide="'+name+'" class="hc-icon" aria-hidden="true"></i>';
   const icons=()=>{if(globalThis.lucide)globalThis.lucide.createIcons({attrs:{width:15,height:15}});};
   const ui={density:'Comfortable',networkAdvanced:false,cameraCredentials:true,lensColumns:true,cameraCore:true,serials:false,sendMode:'Manual'};
@@ -5981,7 +5984,19 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   const sheetTextSizes = [10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24];
   function paintSheetTextSize() {
     root.style.setProperty('--hc-sheet-text-size', (cameraLayout(cameraSetupSheet).textSize ?? 13) + 'px');
+    for (const [controls, size] of kitSheetTextSizes) controls.setTextSize?.(size());
   }
+  // Hubble draws a sheet's text, at the size the page keeps (the page kit's sheet text size): each sheet on Hubble's
+  // sheet hands its controls here with where its size is kept, and gets that size now and at every change. The size is
+  // the sheet's font size as the page kept it before (13 for a view that never changed it), so text stays the size it
+  // was. `var`, because the sheets mount from parts that run before this one.
+  var kitSheetTextSizes = new Map();
+  function followSheetTextSize(controls, size = () => cameraLayout(cameraSetupSheet).textSize ?? 13) {
+    if (!controls) return;
+    kitSheetTextSizes.set(controls, size);
+    controls.setTextSize?.(size());
+  }
+  function forgetSheetTextSize(controls) { kitSheetTextSizes.delete(controls); }
   function nextSheetTextSize(current, direction) {
     if (!direction) return 13;
     const index = sheetTextSizes.indexOf(current), from = index >= 0 ? index : Math.max(0, sheetTextSizes.findIndex(size => size >= current));
