@@ -108,6 +108,8 @@
         for (const edit of batch.edits) {
           const key = spec.key(edit.rowId, edit.columnId), cell = defaultsCell(spec.table, edit.rowId, edit.columnId);
           if (!key || !cell || cell.readOnly || cell.disabledReason) continue;
+          // A model pasted or filled in is one of the list's, as it was when the cell was a list of its own.
+          if (cell.choices && edit.value && !cell.choices.some(choice => choice.value === edit.value)) { toast(edit.value + ' is not a camera model here, or another row has it'); continue; }
           commitDefaultsValue(key, edit.value);
         }
         renderDefaults();
