@@ -338,6 +338,27 @@ test("a camera deleted in one copy while the other types in it is not brought ba
   expect((await savedRows(request)).map((row) => row.id)).toEqual(["camera-1", "camera-3", "camera-4"]);
 });
 
+test("a camera deleted in one copy while the other types in it goes quietly when Escape drops the typing", async ({ page, request }) => {
+  const [one, two] = await twoCopies(page, request);
+  await show(one, "Routing");
+  await show(two, "Routing");
+  const typing = await startTyping(two, "camera-2", "name", "Gone");
+  await cell(one, "camera-2", "name").click({ button: "right" });
+  await one.f.getByRole("menuitem", { name: /Delete/ }).click();
+  await expect.poll(async () => (await savedRows(request)).length).toBe(3);
+  // The row stays under the typing until Hubble's editor closes, as with Enter.
+  await two.page.waitForTimeout(600);
+  await expect(typing).toBeFocused();
+  await expect(cell(two, "camera-2", "name")).toHaveCount(1);
+  // Escape keeps nothing, so there is nothing to say was lost.
+  await two.page.keyboard.press("Escape");
+  await expect(cell(two, "camera-2", "name")).toHaveCount(0);
+  await expect(two.f.locator("#routing-grid tbody tr")).toHaveCount(3);
+  await two.page.waitForTimeout(300);
+  await expect(two.f.locator("[data-hubble-toast]")).toHaveCount(0);
+  expect((await savedRows(request)).map((row) => row.id)).toEqual(["camera-1", "camera-3", "camera-4"]);
+});
+
 test("the switcher setup: both copies' changes are kept, and each copy follows the other", async ({ page, request }) => {
   const [one, two] = await twoCopies(page, request);
   await show(one, "Setup");
