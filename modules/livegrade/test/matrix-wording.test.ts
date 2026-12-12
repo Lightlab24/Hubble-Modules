@@ -53,41 +53,14 @@ const row = (slotId: string) => ({
   values: { "module.application": "7", slotId, sequence: null },
 });
 
-it("keeps a slot's name, marked stale, while its application cannot be reached", () => {
+// The installed module's offline look (owner decision 15): the saved text alone, no kept name.
+it("shows a slot's name while its application answers, and the saved text alone while it cannot be read", () => {
   const marks = ["module-matrix-cell-states-v1"];
   expect(observe(row("LOOK C"), "ready", marks).appearance?.cells).toEqual({
     slotId: { label: "3 — LOOK C", color: null },
   });
-  expect(observe(row("LOOK C"), "not-running", marks).appearance?.cells).toEqual({
-    slotId: {
-      label: "3 — LOOK C",
-      color: null,
-      stale: { reason: "LiveGrade 7 is not running" },
-    },
-  });
-  // A Hubble that would refuse the mark still gets the name.
-  expect(observe(row("LOOK C"), "permission-required").appearance?.cells).toEqual({
-    slotId: { label: "3 — LOOK C", color: null },
-  });
-  // A name never seen is not invented.
-  expect(observe(row("LOOK Z"), "not-running", marks).appearance?.cells).toEqual({});
-  // Reachable again and the slot is gone: so is the name, now and after.
-  expect(
-    liveGradeMatrixFeedback({
-      state,
-      events: new Map(),
-      data: new Map([
-        [
-          "driver.snapshots",
-          [{ applications: [{ application: "7", phase: "ready", slots: [slots[0]] }] }],
-        ],
-      ]),
-      feedback: new Map(),
-      fields: row("LOOK C") as never,
-      settings: { generation: 7 },
-    }).appearance?.cells,
-  ).toEqual({});
-  expect(observe(row("LOOK C"), "not-running", marks).appearance?.cells).toEqual({});
+  for (const phase of ["not-running", "error", "permission-required", "menu-unavailable"])
+    expect(observe(row("LOOK C"), phase, marks).appearance?.cells).toEqual({});
 });
 
 it("gives a row the time of the last change, so an unchanged probe republishes nothing", () => {
@@ -95,12 +68,15 @@ it("gives a row the time of the last change, so an unchanged probe republishes n
   expect(observe(row("LOOK A"), "ready").observedAt).toBe(state.observedAt);
 });
 
-it("says on the lane when the column's application cannot be reached", () => {
+it("says on the lane when the column's application needs a look, and nothing while it is offline", () => {
   const lanes = ["module-matrix-summary-v1"];
   const column = { actionId: "column-abc", actionColumnId: "abc" };
   expect(observe(column, "ready", lanes).appearance).toEqual({ lane: null });
-  expect(observe(column, "not-running", lanes).appearance).toEqual({
-    lane: { attention: "LiveGrade 7 not running" },
+  // Not running or not read is offline: no note, as installed (owner decision 15).
+  expect(observe(column, "not-running", lanes).appearance).toEqual({ lane: null });
+  expect(observe(column, "error", lanes).appearance).toEqual({ lane: null });
+  expect(observe(column, "menu-unavailable", lanes).appearance).toEqual({
+    lane: { attention: "LiveGrade 7 slots unavailable" },
   });
   expect(observe(column, "permission-required", lanes).appearance).toEqual({
     lane: { attention: "Accessibility access needed" },

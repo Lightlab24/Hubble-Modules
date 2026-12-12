@@ -145,7 +145,11 @@ export function liveGradeUnavailableReason(
       return `Looking for ${label}. Type a slot name, or try again in a moment.`;
   }
 }
-/** The few words that go beside the lane's name for the same causes. */
+/**
+ * The few words that go beside the lane's name for the same causes. An application that is
+ * not running or could not be read is offline, and the installed module's lane has no
+ * offline note (owner decision 15), so those say nothing here.
+ */
 function laneAttention(
   application: unknown,
   phase: LiveGradeConnectionPhase | undefined,
@@ -153,30 +157,18 @@ function laneAttention(
   switch (phase) {
     case "ready":
     case "discovering":
+    case "not-running":
+    case "error":
     case undefined:
       return null;
     case "permission-required":
       return "Accessibility access needed";
-    case "not-running":
-      return `${liveGradeApplicationLabel(application)} not running`.slice(0, 40);
     default:
       return `${liveGradeApplicationLabel(application)} slots unavailable`.slice(
         0,
         40,
       );
   }
-}
-/**
- * The label a slot cell last had, by application and query, so a cell keeps "3 — LOOK A"
- * (marked stale) when LiveGrade quits instead of dropping to the bare text. The
- * applications are this Mac's, so one map serves every connection in the worker.
- */
-const lastLabels = new Map<string, string>();
-function rememberLabel(key: string, label: string): void {
-  lastLabels.delete(key);
-  lastLabels.set(key, label);
-  if (lastLabels.size > 4096)
-    lastLabels.delete(lastLabels.keys().next().value!);
 }
 /** The time given to a row before LiveGrade has reported anything. */
 const LOADED_AT = new Date().toISOString();
@@ -281,25 +273,13 @@ export function liveGradeMatrixFeedback({
     (item) => item.application === action.fields.application,
   );
   const query = action.fields.slotId || String(action.fields.sequence);
-  const key = `${action.fields.application}\n${query}`;
   const resolved =
     app?.phase === "ready"
       ? resolveLiveGradeSlotQuery(app.slots, query)
       : null;
   const slot = resolved?.kind === "resolved" ? resolved.slot : null;
-  if (slot)
-    rememberLabel(key, `${slot.position} — ${slot.menuTitle}`.slice(0, 160));
-  else if (app?.phase === "ready") lastLabels.delete(key);
-  // While the application cannot be reached the cell keeps the name it last had, marked
-  // stale where Hubble draws that. Once it is reachable and the slot is gone, so is the name.
-  const reason = liveGradeUnavailableReason(
-    action.fields.application,
-    app?.phase,
-  );
-  const kept = slot || reason === null ? undefined : lastLabels.get(key);
-  const stale =
-    kept !== undefined &&
-    hostSupports({ hostFeatures }, "module-matrix-cell-states-v1");
+  // While the application cannot be read the cell shows its saved text alone, as the
+  // installed module does (owner decision 15).
   return {
     state: "inactive" as const,
     // The time of the last change, not of the clock: a clock time would republish every
@@ -310,18 +290,13 @@ export function liveGradeMatrixFeedback({
       backgroundColor: null,
       glow: null,
       cells: slot
-        ? { slotId: { label: lastLabels.get(key)!, color: null } }
-        : kept !== undefined
-          ? {
-              slotId: {
-                label: kept,
-                color: null,
-                ...(stale
-                  ? { stale: { reason: reason!.split(". ")[0]!.slice(0, 80) } }
-                  : {}),
-              },
-            }
-          : {},
+        ? {
+            slotId: {
+              label: `${slot.position} — ${slot.menuTitle}`.slice(0, 160),
+              color: null,
+            },
+          }
+        : {},
     },
   };
 }

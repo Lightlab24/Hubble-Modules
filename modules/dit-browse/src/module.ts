@@ -46,9 +46,6 @@ export function createDitBrowseModule(
       let unsubscribe = () => {}
       let started = false
       let lastPhase = ''
-      // The client empties its camera list when DIT Browse goes away. The names last seen
-      // are kept here so a Focus camera row still reads "3 — CAM C" while it is offline.
-      let lastCatalog: ModuleState['values'][string] = []
       return {
         start() {
           started = true
@@ -61,20 +58,12 @@ export function createDitBrowseModule(
                 ? 'unavailable'
                 : 'connecting'
             const observedAt = new Date().toISOString()
-            if (snapshot.connected && snapshot.catalog.length)
-              lastCatalog = JSON.parse(JSON.stringify(snapshot.catalog)) as ModuleState['values'][string]
             context.publishState({
               phase,
-              message: snapshot.connected
-                ? null
-                : phase === 'connecting'
-                  ? `Connecting to DIT Browse on port ${definition.port}`
-                  : snapshot.lastError
-                    ? `DIT Browse is offline: ${snapshot.lastError}`.slice(0, 500)
-                    : `DIT Browse is offline. Open DIT Browse on this Mac, or check the port (${definition.port}).`,
+              // The installed module's words for a connection that is not up (owner decision 15).
+              message: snapshot.connected ? null : 'Waiting for DIT Browse',
               observedAt,
               values: {
-                lastCatalog,
                 legacySnapshot: JSON.parse(JSON.stringify(snapshot)) as ModuleState['values'],
               },
             })

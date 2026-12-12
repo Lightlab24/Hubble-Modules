@@ -147,12 +147,15 @@ export function matrixAction(fields: ModuleValues) {
 
 /** The time given to a row that shows nothing before Light Encode has reported any state. */
 const LOADED_AT = new Date().toISOString();
-/** What the lane says about Light Encode as a whole: how many slots record, and the timer. */
+/**
+ * What the lane says about Light Encode as a whole: how many slots record, and the timer.
+ * Nothing while it is away: the installed module's lane has no offline note (owner decision 15).
+ */
 function laneState(
   connection: ManagedLightEncodeConnectionSnapshot["connection"] | undefined,
 ) {
   const current = connection?.phase === "connected" ? connection.state : null;
-  if (!current) return { attention: "Light Encode offline" };
+  if (!current) return null;
   const slots = current.pipelines.length;
   const recording = current.pipelines.filter(
     (pipeline) => pipeline.recordingState === "recording",

@@ -40,8 +40,9 @@ it('says how many slots record and the timer on the lane, where Hubble draws it'
   expect(observe(column, connected([pipeline('idle')]), lanes).appearance).toEqual({
     lane: { summary: 'Not recording' },
   })
+  // While Light Encode is away the lane says nothing, as installed (owner decision 15).
   expect(observe(column, { phase: 'disconnected', state: null }, lanes).appearance).toEqual({
-    lane: { attention: 'Light Encode offline' },
+    lane: null,
   })
   // A Hubble without the feature would refuse a lane, so the column is answered as a row.
   expect(observe(column, connected([])).appearance).toEqual({ backgroundColor: null })

@@ -211,52 +211,40 @@ export function matrixAction(fields: ModuleValues) {
     },
   };
 }
-type Catalog = DitBrowseConnectionSnapshot["catalog"];
 /**
- * While DIT Browse is away the camera keeps the name it last had (`lastCatalog`, kept by
- * module.ts, since the client empties its own list on a disconnect). With no name ever
- * seen the cell shows the saved number alone.
+ * While DIT Browse is away the camera keeps its number and reads Unavailable, as the installed
+ * module has it (owner decision 15: an offline look stays as it is today).
  */
 function cameraLabel(
   values: ModuleValues,
   connection: DitBrowseConnectionSnapshot | undefined,
-  lastCatalog: Catalog,
 ) {
   if (values.actionType !== "focus-camera") return undefined;
   const cameraNumber = Number(values.actionValue);
   if (!Number.isInteger(cameraNumber) || cameraNumber < 1) return undefined;
-  const catalog = connection?.connected ? connection.catalog : lastCatalog;
-  const camera = catalog.find((item) => item.cameraNumber === cameraNumber);
-  if (!connection?.connected && !camera) return undefined;
+  if (!connection?.connected) return cameraName(cameraNumber, "Unavailable");
+  const camera = connection.catalog.find(
+    (item) => item.cameraNumber === cameraNumber,
+  );
   return cameraName(cameraNumber, camera?.title ?? "");
 }
 /** Live presentation of the Value cell. The saved value is never changed. */
 function valueCell(
   values: ModuleValues,
   connection: DitBrowseConnectionSnapshot | undefined,
-  lastCatalog: Catalog,
   color: string | null,
-  hostFeatures: readonly string[] | undefined,
 ): NonNullable<NonNullable<ModuleFeedback["appearance"]>["cells"]> {
-  const label = cameraLabel(values, connection, lastCatalog);
-  // A name shown while DIT Browse is away is the last one seen, and is marked as such.
-  const stale =
-    label !== undefined &&
-    !connection?.connected &&
-    hostSupports({ hostFeatures }, "module-matrix-cell-states-v1");
+  const label = cameraLabel(values, connection);
   return label === undefined && color === null
     ? {}
-    : {
-        actionValue: {
-          color,
-          ...(label === undefined ? {} : { label }),
-          ...(stale ? { stale: { reason: "DIT Browse is offline" } } : {}),
-        },
-      };
+    : { actionValue: { color, ...(label === undefined ? {} : { label }) } };
 }
-/** What the lane says about DIT Browse as a whole, on the column's own subscription. */
+/**
+ * What the lane says about DIT Browse as a whole, on the column's own subscription. Nothing
+ * while it is away: the installed module's lane has no offline note (owner decision 15).
+ */
 function laneState(connection: DitBrowseConnectionSnapshot | undefined) {
-  if (!connection?.connected) return { attention: "DIT Browse offline" };
+  if (!connection?.connected) return null;
   const status = connection.status;
   if (!status) return null;
   const parts = [
@@ -286,7 +274,6 @@ export function matrixFeedback({
   const connection = state?.values.legacySnapshot as unknown as
     | DitBrowseConnectionSnapshot
     | undefined;
-  const lastCatalog = (state?.values.lastCatalog ?? []) as unknown as Catalog;
   // The column's own subscription carries the lane's state. A Hubble without the feature
   // refuses feedback that has a lane, so there it is answered as any other row.
   if (
@@ -309,7 +296,7 @@ export function matrixFeedback({
       observedAt: new Date().toISOString(),
       appearance: {
         backgroundColor: null,
-        cells: valueCell(values, connection, lastCatalog, null, hostFeatures),
+        cells: valueCell(values, connection, null),
       },
     };
   let active: boolean | null = false;
@@ -362,9 +349,7 @@ export function matrixFeedback({
       cells: valueCell(
         values,
         connection,
-        lastCatalog,
         values.actionType === "toggle-grid-lock" ? null : backgroundColor,
-        hostFeatures,
       ),
     },
   };

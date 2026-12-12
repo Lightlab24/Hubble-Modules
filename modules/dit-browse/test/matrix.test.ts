@@ -199,7 +199,6 @@ function observe(
   overrides: Partial<DitBrowseConnectionSnapshot> = {},
   status: Partial<DitBrowseStatus> = {},
   more: {
-    lastCatalog?: DitBrowseConnectionSnapshot['catalog']
     hostFeatures?: readonly string[]
     fields?: Record<string, ModuleJsonValue>
   } = {},
@@ -236,10 +235,7 @@ function observe(
       phase: 'ready',
       message: null,
       observedAt: '2026-11-08T00:00:00.000Z',
-      values: {
-        legacySnapshot,
-        lastCatalog: more.lastCatalog ?? [],
-      } as unknown as ModuleState['values'],
+      values: { legacySnapshot } as unknown as ModuleState['values'],
     },
     events: new Map(),
     data: new Map(),
@@ -263,7 +259,6 @@ it.each([
 })
 
 const offline = { connected: false, phase: 'disconnected', status: null, catalog: [] } as const
-const lastCatalog = [{ cameraNumber: 3, title: 'Camera Three', url: 'fixture:three' }]
 const focusThree = {
   actionType: 'focus-camera',
   actionValue: 3,
@@ -271,33 +266,13 @@ const focusThree = {
   feedbackColor: '#123456',
 }
 
-it('keeps the camera name it last saw while disconnected, and marks it stale', () => {
-  expect(
-    observe(focusThree, offline, {}, {
-      lastCatalog,
-      hostFeatures: ['module-matrix-cell-states-v1'],
-    }),
-  ).toEqual({
-    backgroundColor: null,
-    cells: {
-      actionValue: {
-        color: null,
-        label: '3 — Camera Three',
-        stale: { reason: 'DIT Browse is offline' },
-      },
-    },
-  })
-})
-
-it('sends no stale mark to a Hubble that would refuse it', () => {
-  expect(observe(focusThree, offline, {}, { lastCatalog })).toEqual({
-    backgroundColor: null,
-    cells: { actionValue: { color: null, label: '3 — Camera Three' } },
-  })
-})
-
-it('shows the saved number alone while disconnected with no name ever seen', () => {
-  expect(observe(focusThree, offline)).toEqual({ backgroundColor: null, cells: {} })
+// The installed module's offline look (owner decision 15): the number, marked Unavailable, with no stale mark.
+it('keeps the camera number and marks it Unavailable while disconnected', () => {
+  for (const hostFeatures of [['module-matrix-cell-states-v1'], undefined])
+    expect(observe(focusThree, offline, {}, { hostFeatures })).toEqual({
+      backgroundColor: null,
+      cells: { actionValue: { color: null, label: '3 — Unavailable' } },
+    })
 })
 
 it('says the workspace, the focused camera and a locked grid on the lane', () => {
@@ -309,7 +284,8 @@ it('says the workspace, the focused camera and a locked grid on the lane', () =>
   expect(
     observe({}, {}, { focusMode: true, selectedCameraNumber: 3, expansionEnabled: false }, column),
   ).toEqual({ lane: { summary: 'Workspace 1 · Camera 3 — Camera Three · Grid locked' } })
-  expect(observe({}, offline, {}, column)).toEqual({ lane: { attention: 'DIT Browse offline' } })
+  // While DIT Browse is away the lane says nothing, as installed (owner decision 15).
+  expect(observe({}, offline, {}, column)).toEqual({ lane: null })
   // Without the feature the column's subscription is answered as a row, with no lane.
   expect(observe({}, {}, {}, { fields: column.fields })).toEqual({
     backgroundColor: null,
