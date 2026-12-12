@@ -111,7 +111,14 @@ rest:
   position, `flex`, `width`, …), on this one mark you set `overflow` (and `overflow-x`,
   `overflow-y`), `height`, `min-height` and `max-height` (and their `block-size` forms). A
   scroller in a flex column is typically `flex: 1 1 auto; min-height: 0; overflow: auto`. These are
-  not overrides: Hubble's rules set none of them there, and `validate` lets them be.
+  not overrides: Hubble's rules set none of them there, and `validate` lets them be. In a window
+  shorter than your page, where the page scrolls, keep room for the sheet's headings and first
+  rows with the SDK's `keepSpreadsheetRoom({ root, area, property, rows })`: it writes on `area`
+  the height from the grid's top to the end of its second row under the headings (`rows`), at
+  the zoom the grid is laid out at, as a px property your CSS gives as the area's least height
+  (`min-height: var(--work-area-room, …)`). Call its `zoom(laid)` from the viewport's `onZoom`.
+  A fixed least height fits one layout at 100%, not more heading rows, another orientation or a
+  zoom.
 - **Hubble's:** the sheet's colour behind the grid, its thin scrollbar, and where a pan stops
   (`overscroll-behavior`, contained in the ways the box scrolls in, so a pan stops at the
   sheet's end instead of moving the page around it, and a scroll the box cannot take goes on to
@@ -614,9 +621,11 @@ const view = await mountSpreadsheetViewport({
 - **Kept.** With `sheet`, Hubble keeps the zoom on this Mac 250ms after it last changed and opens
   the sheet at it, laid out before it is first drawn when it can. Your frame has no storage, so
   Hubble keeps it for you; it is never in a workspace export. Without `sheet` it is not kept.
-  Hubble asks HubDash for the kept zooms as its sheet runtime loads, and the SDK starts loading it
-  as soon as `@hubble/module-sdk/spreadsheet-controls` is evaluated on your page, so import it
-  from your page's first script, not from a later `import()`.
+  Hubble asks HubDash for the kept zooms as its sheet runtime loads, so a page with a sheet
+  calls `prepareSpreadsheetRuntime()` (from `@hubble/module-sdk/spreadsheet-controls`) once from
+  its first script, not from a later `import()` or its first sheet call: the load then starts as
+  the page starts, and the sheet is drawn at its kept zoom from its first frame. A page with no
+  sheet does not call it, and does not fetch and run the runtime.
 - **One grid, one tab at a time.** When the grid shows another tab, call
   `view.showSheet("presets")` with that tab's name, in place of `dispose` and a new mount. Hubble
   keeps the tab before's zoom under its name and lays the grid out at the new tab's kept zoom
@@ -696,7 +705,7 @@ pinch (`new WheelEvent('wheel', { ctrlKey: true })`). Hubble owns Cmd +, Cmd −
 | `kit-sheet-own-editor`      | error   | An editor of your own for a cell                                                                                                                                                                                                                                                              |
 | `kit-sheet-editor-class`    | error   | Your page finds Hubble's editors by class or attribute: use `onEditStart`, `editing()`                                                                                                                                                                                                        |
 | `kit-sheet-synthetic-key`   | error   | A made-up F2 `keydown` sent to open a cell: call `controls.editCell(address)`                                                                                                                                                                                                                 |
-| `kit-sheet-not-marked`      | error   | A `<table>` or `role="grid"` whose own tag has none of `data-hubble-sheet`, `data-hubble-table` or `data-hubble-own`; or a table your code makes (`createElement('table')`) or a grid it names (`setAttribute('role', 'grid')`, `.role = 'grid'`) that is given none of them in the same file |
+| `kit-sheet-not-marked`      | error   | A `<table>` or `role="grid"` with none of `data-hubble-sheet`, `data-hubble-table` or `data-hubble-own` on its own tag; or one your code makes or names (`createElement('table')`, `role = 'grid'`) and does not mark in that file (itself or by a helper) or find by its mark or a marked id |
 | `kit-sheet-cell-look`       | error   | Your CSS draws a cell's look                                                                                                                                                                                                                                                                  |
 | `kit-sheet-text-size`       | error   | Your CSS sets a font, line height, height, zoom or scale for the sheet, headings, lane headers or rows                                                                                                                                                                                        |
 | `kit-sheet-own-lane-header` | warning | Your CSS sizes a heading to the lane header (`height: var(--hubble-lane-header-height)`): mark it `data-hubble-lane-header`                                                                                                                                                                   |
