@@ -812,8 +812,9 @@ export interface SpreadsheetRoomOptions {
   readonly root: HTMLTableElement;
   /**
    * The element whose least height the page's CSS reads from `property`: the sheet's work area,
-   * holding the box the sheet scrolls in. Grids shown one at a time may share one: only the grid
-   * drawn writes it.
+   * holding only the box the sheet scrolls in (the value is the box's least height; anything else
+   * the area holds is the page's to add in its CSS). Grids shown one at a time may share one:
+   * only the grid drawn writes it.
    */
   readonly area: HTMLElement;
   /** The custom property written on `area`, such as `--work-area-room`, in px. */
@@ -826,8 +827,10 @@ export interface SpreadsheetRoom {
   zoom(laid: number): void;
   /**
    * Measures again. Changes to the grid's rows, headings and marks, what is hidden or shown in
-   * `area`, and the box's size and scrollbars are heard by themselves; call it after a change
-   * they do not show, such as a stylesheet that hides rows or moves the grid in its box.
+   * `area` (in the box above the grid too), the window's size and the box's size and scrollbars
+   * are heard by themselves; call it after a change they do not show, such as an element added
+   * to or taken from `area` outside the grid, or a stylesheet that hides rows or moves the grid
+   * in its box.
    */
   refresh(): void;
   dispose(): void;
@@ -837,31 +840,35 @@ export interface SpreadsheetRoom {
  * Room for a sheet's headings and its first rows in a window shorter than the page. A page that
  * scrolls its own content down there gives its sheet's area a least height (DESIGN.md, "A window
  * smaller than its page"); a fixed height fits one layout at 100%, not more heading rows, another
- * orientation or a zoom. This writes on `area`, as `property`, the height of the box the grid
- * scrolls in (marked `data-hubble-sheet-scroll`) that shows the grid's headings and its `rows`th
- * row under them whole: from the top of what the box scrolls (inside its edge, so its padding and
- * the grid's own margin count) to the end of that row, at the zoom the grid is laid out at, with
- * the box's edges and a scrollbar along its bottom that takes room (a Mac with a mouse: 11px)
- * added. The page's CSS gives it as the area's least height:
+ * orientation or a zoom. This writes on `area`, as `property`, the least height of the box the
+ * grid scrolls in (marked `data-hubble-sheet-scroll`) that shows the grid's headings and its
+ * `rows`th row under them whole: from the top of what the box scrolls (inside its edge, so its
+ * padding and the grid's own margin count) to the end of that row, at the zoom the grid is laid
+ * out at, with the box's edges and a scrollbar along its bottom that takes room (a Mac with a
+ * mouse: 11px) added. It is the box's height, not the area's: the area holds only the box, or the
+ * page adds what else it holds in its CSS (`calc(var(--work-area-room) + 30px)` for a 30px strip
+ * above the box). The page's CSS gives it as the area's least height:
  *
  *     .work-area { min-height: var(--work-area-room, calc(4 * var(--hubble-sheet-row-height) + 2px)); }
  *
  * A row whose every cell is `aria-hidden` (a filler) is passed over, its height kept; a lane
  * header or a band is a row; a row the grid does not have counts as Hubble's row height. It is
  * written in the task that changes it, so the frame drawn next has it: after the grid's rows or
- * headings change or anything in `area` is hidden or shown (a mutation observer, which runs before
- * the frame is drawn), and on `zoom(laid)`, in the task Hubble lays the zoom out in. The grid's
- * part is measured in its own lengths, which its zoom does not change, so a pinch's picture does
- * not count. A change to the box's size, as when the window is resized, which can bring a
- * scrollbar along its bottom or take one away, is heard by a resize observer of the box's border
- * box that only reads; the room is written in the next frame, before it is drawn, since Hubble's
- * viewport observes the same box and a write there would raise a ResizeObserver loop. (Its content
- * box would also hear a scrollbar come and go while Hubble's own observers run, and be left
- * undelivered, which is a loop error too.) Once a scrollbar along the box's bottom is counted, its room
- * is kept until the box's width, the grid's width or the zoom changes: a box that grows by it and
- * no longer needs it would otherwise shrink, need it again, and never settle. With no such box
- * the room is measured from the grid's top. For a grid that draws its rows from the top: a
- * virtualised grid's spacer rows would count as rows.
+ * headings change or anything in `area` is hidden or shown, in the box above the grid too, but
+ * not Hubble's own chrome over the grid (a mutation observer, which runs before the frame is
+ * drawn); when the window is resized (its `resize`, before the frame's resize observers run),
+ * which can bring a scrollbar along the box's bottom or take one away; and on `zoom(laid)`, in
+ * the task Hubble lays the zoom out in. The grid's part is measured in its own lengths, which its
+ * zoom does not change, so a pinch's picture does not count. Any other change to the box's size
+ * is heard by a resize observer of the box's border box that only reads; the room is written in
+ * the next frame, before it is drawn, since Hubble's viewport observes the same box and a write
+ * there would raise a ResizeObserver loop. (Its content box would also hear a scrollbar come and
+ * go while Hubble's own observers run, and be left undelivered, which is a loop error too.) Once
+ * a scrollbar along the box's bottom is counted, its room is kept until the box's width, the
+ * grid's width or the zoom changes: a box that grows by it and no longer needs it would otherwise
+ * shrink, need it again, and never settle. With no such box the room is measured from the grid's
+ * top. For a grid that draws its rows from the top: a virtualised grid's spacer rows would count
+ * as rows.
  */
 export function keepSpreadsheetRoom(
   options: SpreadsheetRoomOptions,
@@ -914,7 +921,7 @@ export function keepSpreadsheetRoom(
   const observer =
     typeof MutationObserver === "function"
       ? new MutationObserver((records) => {
-          if (records.some((record) => changesRows(root, record, box)))
+          if (records.some((record) => changesRows(root, record)))
             measure();
         })
       : undefined;
@@ -939,6 +946,19 @@ export function keepSpreadsheetRoom(
         })
       : undefined;
   if (box !== undefined) resized?.observe(box, { box: "border-box" });
+  // The window's own resize comes in the frame before its animation callbacks and resize
+  // observers run, so a room measured there is in the first frame drawn at the new size, and no
+  // observer of the box has yet seen it change, so no loop. Heard only by the resize observer, it
+  // was written a frame late: one painted frame showed VENICE's box 11px short, its new
+  // scrollbar over the second row (December 12, 2026).
+  const view = area.ownerDocument?.defaultView;
+  const resizedWindow = () => {
+    if (soon !== undefined && typeof cancelAnimationFrame === "function")
+      cancelAnimationFrame(soon);
+    soon = undefined;
+    measure();
+  };
+  view?.addEventListener("resize", resizedWindow);
   measure();
   return {
     zoom(next) {
@@ -954,6 +974,7 @@ export function keepSpreadsheetRoom(
       gone = true;
       observer?.disconnect();
       resized?.disconnect();
+      view?.removeEventListener("resize", resizedWindow);
       if (soon !== undefined && typeof cancelAnimationFrame === "function")
         cancelAnimationFrame(soon);
       soon = undefined;
@@ -1017,35 +1038,34 @@ function spreadsheetPictureScale(transform: string | undefined): number {
 const ROOM_QUIET_ATTRIBUTE =
   /^(?:aria-|data-hubble-spreadsheet-|data-hubble-cell-|data-hubble-tip|tabindex$|id$|title$)/u;
 
+/** The layer Hubble draws its chrome over the grid in, inside the grid's box (runtime.tsx). */
+const HUBBLE_SHEET_CHROME = ".hubble-spreadsheet-chrome";
+
 /**
- * A change that can move the grid's headings or rows: anything hidden or shown in the area; rows
- * or cells added or taken away; what is in a heading cell (`th`: a lane header's own content
- * comes a frame or two after its row); a mark on the grid, a row or a cell, apart from those a
- * grid changes as it is used (selection, cell states, tips). What a data cell (`td`) holds does
- * not count, its marks and content alike (a slider being dragged, a value arriving): a row keeps
- * its height whatever its cells say. Nor does Hubble's chrome over the grid in its box (the fill
- * handle, a cell's list button), which it shows and hides as its box is resized, in a resize
- * observer: measured there, a room that changed would be written while the box's observers run.
+ * A change that can move the grid's headings or rows: anything hidden or shown in the area, in
+ * the box above the grid too (a notice of the page's); rows or cells added or taken away; what is
+ * in a heading cell (`th`: a lane header's own content comes a frame or two after its row); a
+ * mark on the grid, a row or a cell, apart from those a grid changes as it is used (selection,
+ * cell states, tips). What a data cell (`td`) holds does not count, its marks and content alike
+ * (a slider being dragged, a value arriving): a row keeps its height whatever its cells say. Nor
+ * does Hubble's chrome over the grid in its box (its layer, with the fill handle and a cell's list
+ * button), which it shows and hides as its box is resized, in a resize observer: measured there, a
+ * room that changed would be written while the box's observers run. Only that layer is passed
+ * over: passing over all the box held outside the grid left a notice of the page's above the grid
+ * unheard, so the room stayed as it was until `refresh()` (December 12, 2026).
  */
-function changesRows(
-  root: HTMLTableElement,
-  record: MutationRecord,
-  box: HTMLElement | undefined,
-): boolean {
+function changesRows(root: HTMLTableElement, record: MutationRecord): boolean {
   const target = record.target;
+  const element =
+    target.nodeType === 1 ? (target as Element) : target.parentElement;
   if (
-    box !== undefined &&
-    target !== box &&
-    box.contains(target) &&
-    target !== root &&
-    !root.contains(target)
+    typeof element?.closest === "function" &&
+    element.closest(HUBBLE_SHEET_CHROME) !== null
   )
     return false;
   if (record.type === "attributes" && record.attributeName === "hidden")
     return true;
   if (target !== root && !root.contains(target)) return false;
-  const element =
-    target.nodeType === 1 ? (target as Element) : target.parentElement;
   if (element === null) return false;
   const cell = element.closest("td, th");
   if (cell !== null && cell !== element && cell.nodeName === "TD") return false;

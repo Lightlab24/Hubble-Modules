@@ -118,9 +118,17 @@ function boxed(
     layout: { padding, margin, zoom, picture },
     // Drawn at its layout height, which offsetHeight rounds to a whole number.
     getBoundingClientRect: () => ({ top: 100, height: (box.offsetHeight - 0.47) * box.layout.picture }),
-    /** Hubble's chrome over the grid in the box, and what else the box holds. */
-    chrome: { nodeType: 1, nodeName: "DIV" },
-    contains: (node: unknown) => node === box.chrome || node === table || made.inside.has(node),
+    /** Hubble's chrome over the grid in the box: its layer (`.hubble-spreadsheet-chrome`). */
+    chrome: {
+      nodeType: 1,
+      nodeName: "DIV",
+      closest: (selector: string): unknown =>
+        selector === ".hubble-spreadsheet-chrome" ? box.chrome : null,
+    },
+    /** A notice of the page's above the grid, inside the box. */
+    notice: { nodeType: 1, nodeName: "DIV", closest: (): unknown => null },
+    contains: (node: unknown) =>
+      node === box.chrome || node === box.notice || node === table || made.inside.has(node),
   };
   const table = Object.assign(made.table, {
     offsetWidth: 600,
@@ -396,4 +404,77 @@ it("does not measure for Hubble's chrome over the grid shown or hidden in its bo
   // The box itself, or anything else in the area: measured.
   heard!([{ type: "attributes", attributeName: "hidden", target: made.box }]);
   expect(box.values.get("--work-area-room")).toBe("156px");
+});
+
+it("hears a notice of the page's above the grid in the box shown or hidden, with no refresh", () => {
+  let heard: ((records: unknown[]) => void) | undefined;
+  globalThis.MutationObserver = class {
+    constructor(callback: (records: unknown[]) => void) {
+      heard = callback;
+    }
+    observe() {}
+    disconnect() {}
+  } as unknown as typeof MutationObserver;
+  // The box holds a 40px notice above the grid: 40 + 78 + 2 x 38.
+  const made = boxed(grid(78, [{ height: 38 }, { height: 38 }]), { padding: 40 });
+  const box = areaWithBox();
+  keepIn(made.table, box);
+  expect(box.values.get("--work-area-room")).toBe("194px");
+  // The page hides it: the room is 40px less, before the next frame.
+  made.box.layout.padding = 0;
+  heard!([{ type: "attributes", attributeName: "hidden", target: made.box.notice }]);
+  expect(box.values.get("--work-area-room")).toBe("154px");
+  // And shows it again.
+  made.box.layout.padding = 40;
+  heard!([{ type: "attributes", attributeName: "hidden", target: made.box.notice }]);
+  expect(box.values.get("--work-area-room")).toBe("194px");
+  // Hubble's own chrome over the grid, hidden or shown in the same box, is still passed over.
+  made.box.layout.padding = 0;
+  heard!([{ type: "attributes", attributeName: "hidden", target: made.box.chrome }]);
+  expect(box.values.get("--work-area-room")).toBe("194px");
+});
+
+it("measures in the window's own resize, so the first frame drawn at the new size has the room", () => {
+  const listeners = new Map<string, () => void>();
+  const frames = new Map<number, () => void>();
+  let next = 0;
+  globalThis.requestAnimationFrame = ((callback: () => void) => {
+    frames.set(++next, callback);
+    return next;
+  }) as unknown as typeof requestAnimationFrame;
+  globalThis.cancelAnimationFrame = ((id: number) => {
+    frames.delete(id);
+  }) as unknown as typeof cancelAnimationFrame;
+  let observed: (() => void) | undefined;
+  globalThis.ResizeObserver = class {
+    constructor(callback: () => void) {
+      observed = callback;
+    }
+    observe() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+  const made = boxed(grid(78, [{ height: 38 }, { height: 38 }, { height: 38 }]), { height: 154 });
+  const box = Object.assign(areaWithBox(), {
+    ownerDocument: {
+      defaultView: {
+        addEventListener: (type: string, listener: () => void) => void listeners.set(type, listener),
+        removeEventListener: (type: string, listener: () => void) => {
+          if (listeners.get(type) === listener) listeners.delete(type);
+        },
+      },
+    },
+  });
+  const room = keepIn(made.table, box);
+  expect(box.values.get("--work-area-room")).toBe("154px");
+  // The window narrows and a scrollbar comes along the box's bottom: its resize, which comes
+  // before the frame's animation callbacks and resize observers, writes the room at once.
+  made.box.offsetWidth = 390;
+  made.box.clientHeight = 143;
+  listeners.get("resize")?.();
+  expect(box.values.get("--work-area-room")).toBe("165px");
+  // The box's resize observer then has nothing left to do.
+  observed?.();
+  expect(frames.size).toBe(0);
+  room.dispose();
+  expect(listeners.has("resize")).toBe(false);
 });
