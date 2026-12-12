@@ -241,8 +241,9 @@ slider.addEventListener("keydown", (event) => {
 token.addEventListener("mousedown", (event) => event.preventDefault()); // keep the keyboard
 token.addEventListener("click", () => {
   if (controls.insertText("%number%")) return;
-  // No cell is being typed in: open the one last used with the token after what it holds.
-  controls.editCell(lastUsed, { text: `${plan.shown(lastUsed)}%number%` });
+  // No cell is being typed in: open the one last used on what it holds, then put the token
+  // after it. Cmd+Z in the editor then takes out the token alone, as it does after typing.
+  if (controls.editCell(lastUsed)) controls.insertText("%number%");
 });
 
 // While a cell is open in any of the three: { rowId, columnId, by }, or undefined.
@@ -265,10 +266,12 @@ if (controls.editing()) deferRedraw();
   caret change and the typing goes on, with no second `onEditStart`.
 - `insertText(text)` puts text in the open text editor at its caret, over what is selected in
   it, and leaves the caret after it, as typing does: the editor's own Undo (Cmd+Z) takes it out,
-  and the cell changes only when the typing is kept, as one edit. A press on your button would
-  take the keyboard, and the editor closes when it loses it, so prevent the default of the
-  button's `mousedown`. It returns false, and changes nothing, when no text editor is open (or a
-  choice list or colour editor is): then open the cell with `editCell(address, { text })`.
+  and only it, even straight after typing, and the cell changes only when the typing is kept, as
+  one edit. A press on your button would take the keyboard, and the editor closes when it loses
+  it, so prevent the default of the button's `mousedown`. It returns false, and changes nothing,
+  when no text editor is open (or a choice list or colour editor is): then open the cell on what
+  it holds and put the token in, `if (controls.editCell(address)) controls.insertText(token)`.
+  An editor opened with `{ text }` holding the token cannot Undo it: only Escape takes it out.
 - `editing()` is the cell any of Hubble's editors is open on, with `by` for which one. Hold your
   rows still while it says one is open, and draw what waited at `onEditEnd`: no poll.
 - **A refused value is sent again with Enter, Enter.** Return the typed text as `value` with

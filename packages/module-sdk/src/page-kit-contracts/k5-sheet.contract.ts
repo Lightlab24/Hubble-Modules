@@ -346,16 +346,19 @@ export interface SheetCellEditControls {
    * Puts `text` in the open text editor where its caret is, over the part of its text that is
    * selected, and leaves the caret after it with the keyboard in the editor, as if it had been
    * typed: for a page's button that puts a token in what is being typed, such as a wildcard.
-   * The editor's own Undo (Cmd+Z while typing) takes it out again. The cell still changes only
-   * when the typing is kept (Enter, Tab or a press elsewhere), as one `text` edit.
+   * The editor's own Undo (Cmd+Z while typing) takes it out again, and only it: what was typed
+   * just before stays. The cell still changes only when the typing is kept (Enter, Tab or a
+   * press elsewhere), as one `text` edit.
    *
    * A press on the page's button takes the keyboard, and the editor closes when it loses the
    * keyboard, keeping what was typed. Prevent the default of the button's `mousedown` so the
    * press leaves the keyboard where it is, then call this from its `click`.
    *
    * Returns false, and changes nothing, when no text editor is open: no cell is being typed in,
-   * or a cell's choice list, multi-choice list or colour editor is open. Then open the cell
-   * with `editCell(address, { text })`, with the token where it should go.
+   * or a cell's choice list, multi-choice list or colour editor is open. Then open the cell on
+   * what it holds and put the token in: `if (controls.editCell(address))
+   * controls.insertText(token)`. The editor's Undo then takes the token out and leaves the
+   * cell's text, which an editor opened with `{ text }` holding the token could not.
    */
   insertText(text: string): boolean
   /**
