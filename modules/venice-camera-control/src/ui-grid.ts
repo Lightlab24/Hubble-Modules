@@ -32,27 +32,15 @@ const setText=(node:Element,value:string)=>{if(node.textContent!==value)node.tex
 const setAttr=(node:Element,name:string,value:string)=>{if(node.getAttribute(name)!==value)node.setAttribute(name,value);};
 const setMark=(node:HTMLElement,key:string,value:string|undefined)=>{if(node.dataset[key]===value)return;if(value===undefined)delete node.dataset[key];else node.dataset[key]=value;};
 const setHidden=(node:HTMLElement,hidden:boolean)=>{if(node.hidden!==hidden)node.hidden=hidden;};
-/** Hubble's cell editor. Edit cell opens it the way F2 does. */
-export const EDITOR='.hubble-spreadsheet-cell-editor';
-/** The text size a plan starts at, which shows the sheet at Hubble's own size. */
-const defaultTextSize=13;
-/**
- * The text size the toolbar sets, as a scale on the sheet's wrapper: a sheet Hubble draws keeps Hubble's text size
- * (--hubble-sheet-cell-text-size), so the size scales the whole sheet. At the plan's default it is Hubble's sheet exactly,
- * and it stays relative so the sheet follows a change to Hubble's text size. Resize handles read it with the pinch zoom.
- */
-export function textScale(table:HTMLElement,size:number|undefined){
-  const scale=(size??defaultTextSize)/defaultTextSize,wrapper=table.parentElement;
-  if(wrapper?.classList.contains('sheet-scale')&&wrapper.style.zoom!==String(scale))wrapper.style.zoom=String(scale);
-  return scale;
-}
-export function openEditor(table:HTMLElement){table.dispatchEvent(new KeyboardEvent('keydown',{key:'F2',bubbles:true,cancelable:true}));}
 const settingLabelsId='setting-labels',defaultLabelWidth=240,defaultCameraWidth=170,numberWidth=34;
 /**
- * The height Hubble draws a sheet row at, and the shortest a resize can make one. Read from Hubble's published name so a change
- * in Hubble reaches these sheets: only a row or setting the operator resized carries a height of its own.
+ * Keeps a sheet at a saved text size, telling Hubble only when it changed: another window's size, an Undo or a refused save.
+ * The toolbar draws a press itself, before the size is saved. No size is Hubble's own.
  */
-export const sheetRowHeight=()=>Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hubble-sheet-row-height'))||0;
+export function sheetTextSize(controls:SpreadsheetControls,initial:number|undefined){
+  let sized=initial;
+  return (size:number|undefined)=>{if(size===sized)return;sized=size;controls.setTextSize(size??controls.metrics().baseTextSize);};
+}
 /** A height the operator saved, or none: Hubble's own. */
 export const ownHeight=(saved:number|undefined)=>saved===undefined?'':saved+'px';
 const recordingLabels:Record<string,string>={recording:'REC',standby:'STBY',starting:'Starting'};
@@ -75,7 +63,6 @@ export function emptyDash(cell:HTMLElement){if(cell.firstElementChild?.hasAttrib
 // Every address the grid keeps or hands out is {rowId: camera, columnId: setting}.
 // Only the shared controls and the cell attributes see the flipped positions.
 export async function createCameraGrid(options:GridOptions){
-  const rowHeight=sheetRowHeight();
   const {table,viewport,store}=options;
   const tracks=table.createTHead().parentElement!.querySelector('colgroup')!;
   const head=table.tHead!,groupRow=head.insertRow(),fieldRow=head.insertRow(),body=table.createTBody();
@@ -117,7 +104,7 @@ export async function createCameraGrid(options:GridOptions){
   let typed:{address:SpreadsheetAddress;expected:string;shown:string}|undefined;
   let resize:Awaited<ReturnType<typeof mountSpreadsheetResize>>|undefined;
   let reorder:Awaited<ReturnType<typeof mountSpreadsheetReorder>>|undefined;
-  let zoomRatio=1,scaled=1;
+  let zoomRatio=1;
   // The frame a redraw is waiting for.
   let queued=0;
   let viewportControls:Awaited<ReturnType<typeof mountSpreadsheetViewport>>|undefined;
@@ -345,17 +332,25 @@ export async function createCameraGrid(options:GridOptions){
     return shownCameras().map(row=>({id:row.id,label:row.id===active?.rowId&&open?open:valueOf(row,'camera-name'),fill}));
   }
   controls=await mountSpreadsheetControls({
-    // The grid carries data-hubble-sheet (ui/index.html). Hubble owns the editor of a text cell.
+    // The grid carries data-hubble-sheet (ui/index.html). Hubble owns the editor of a text cell, and draws the sheet at the
+    // plan's text size (the toolbar's, frontend.ts).
     root:table,viewport,extendedEditing:true,workbookEditing:true,cellEditor:true,
+    ...(view().textSize===undefined?{}:{textSize:view().textSize}),
     getRows:()=>flipped()?[...frozenMeta,...shownLogin()].map(m=>m.id).concat(shownFields().map(f=>f.id)):shownCameras().map(r=>r.id),
     getColumns:()=>flipped()?cameraColumns():[...frozenMeta,...shownLogin(),...shownFields().map(f=>({id:f.id,label:f.label,fill:'copy' as const}))],
     cellStates:true,
     getCell:address=>stated(position(address)),
+    // Hubble's text editor opened on a cell: what that cell held then is what a value typed in it expects.
+    onEditStart({address,by}){
+      const at=position(address),row=currentRow(at.rowId);
+      typed=by==='text'&&row?{address:at,expected:valueOf(row,at.columnId),shown:cellValue(at)?.value??''}:undefined;
+    },
+    onEditEnd(){typed=undefined;},
     onEdit(batch){
       const edits=batch.edits.map(position);
       // A value typed in Hubble's editor expects what the cell held when the editor opened. Leaving it unchanged is no
-      // edit, even if the camera has moved on since. Hubble reports no edit when a refused value is committed unchanged,
-      // so a refused save is tried again from the cell's menu (Try saving again).
+      // edit, even if the camera has moved on since, except on a cell drawn refused (`invalid`): there Hubble reports Enter
+      // or Tab unchanged, so Enter, Enter sends the refused value again, as Try saving again in the cell's menu does.
       const open=batch.source==='text'&&edits.length===1&&typed&&addressKey(typed.address)===addressKey(edits[0]!)?typed:undefined;
       if(batch.source==='text')typed=undefined;
       if(open&&edits[0]!.value===open.shown&&!store.invalid.has(addressKey(open.address)))return;
@@ -374,6 +369,7 @@ export async function createCameraGrid(options:GridOptions){
     onError:error=>options.onError(error.message)
   });
   controlsToDispose.push(controls);
+  const drawTextSize=sheetTextSize(controls,view().textSize);
   for(const group of groups){
     const header=await mountSpreadsheetColumnGroup({
       root:groupHeaders.get(group.id)!.firstElementChild as HTMLElement,
@@ -436,21 +432,13 @@ export async function createCameraGrid(options:GridOptions){
       });controlsToDispose.push(search);searchControls=search;
     }
   }
-  // Hubble's cell editor is an input with this class, which no contract names yet. It takes the focus on the active cell,
-  // so what that cell held at that moment is what a value typed in it expects.
-  const noteTyping=(event:FocusEvent)=>{
-    const row=active&&currentRow(active.rowId);
-    if(!active||!row||!table.isConnected||!table.getClientRects().length||!(event.target as Element|null)?.closest?.(EDITOR))return;
-    typed={address:active,expected:valueOf(row,active.columnId),shown:cellValue(active)?.value??''};
-  };
-  document.addEventListener('focusin',noteTyping);controlsToDispose.push({dispose:()=>document.removeEventListener('focusin',noteTyping)});
   /** Sends a refused value again, as typing it again did before Hubble's editor: what the cell holds now is what is expected. */
   function retry(rowId:string,columnId:string){
     const draft=store.invalid.get(rowId+'/'+columnId),row=currentRow(rowId);if(!draft||!row)return;
     store.discard(rowId,columnId);submit([{rowId,columnId,value:draft.edit.value}],valueOf(row,columnId));
   }
-  /** The cell Hubble's editor is open on, if it is open on this sheet. */
-  const editing=()=>typed&&(document.activeElement as Element|null)?.closest?.(EDITOR)?typed.address:undefined;
+  /** The cell one of Hubble's editors is open on, if one is open on this sheet. */
+  const editing=():SpreadsheetAddress|undefined=>{const open=controls.editing();return open&&position({rowId:open.rowId,columnId:open.columnId});};
   const menu=await createSpreadsheetContextMenu({root:table,onError:error=>options.onError(error.message)});controlsToDispose.push(menu);
   table.addEventListener('contextmenu',event=>{
     const target=(event.target as Element).closest<HTMLTableCellElement>('td,th');if(!target)return;
@@ -463,8 +451,8 @@ export async function createCameraGrid(options:GridOptions){
     const hide=hideable?[{id:'hide',label:'Hide '+settingLabel(hideId)!,run:()=>setVisible(hideId,false)}]:[];
     menu.open({x:event.clientX,y:event.clientY,label:rowId?'Camera':settingLabel(hideId!)!,items:rowId?[
       {id:'refresh',label:'Refresh camera',run:()=>options.onRefresh(rowId)},
-      ...(columnId?[{id:'edit',label:'Edit cell',disabled:!!cellValue({rowId,columnId})?.readOnly,run:()=>{controls.select(position({rowId,columnId}));openEditor(table);}}]:[]),
-      // A value the workspace refused is sent again as it is. Committing it unchanged in Hubble's editor is no edit.
+      ...(columnId?[{id:'edit',label:'Edit cell',disabled:!!cellValue({rowId,columnId})?.readOnly,run:()=>void controls.editCell(position({rowId,columnId}))}]:[]),
+      // A value the workspace refused is sent again as it is, as Enter, Enter in its cell does.
       ...(columnId&&store.invalid.get(rowId+'/'+columnId)?.refused?[{id:'retry',label:'Try saving again',run:()=>retry(rowId,columnId)}]:[]),
       ...(columnId?[{id:'discard',label:'Discard invalid draft',disabled:!store.invalid.has(rowId+'/'+columnId),run:()=>store.discard(rowId,columnId)}]:[]),
       ...(hide.length?[{separator:true as const},...hide]:[]),
@@ -481,8 +469,10 @@ export async function createCameraGrid(options:GridOptions){
     return box.bottom>(flipped()?labelHeads.get('connection-status')!:corner).getBoundingClientRect().bottom+1;
   }
   resize=await mountSpreadsheetResize({
-    root:table,viewport,getScale:()=>zoomRatio*scaled,
-    getItems:()=>(flipped()?[
+    // Hubble draws the text size without scaling the sheet, so a drag on screen is the pinch zoom alone.
+    root:table,viewport,getScale:()=>zoomRatio,
+    // Hubble's row at the sheet's text size: a row with no height of its own, and the least a resize makes.
+    getItems:()=>((rowHeight:number)=>flipped()?[
       {id:settingLabelsId,label:'setting names',axis:'column' as const,header:numberCorner,size:view().settingLabelWidth??defaultLabelWidth,min:120,max:800},
       ...shownCameras().map(row=>({id:row.id,label:valueOf(row,'camera-name'),axis:'column' as const,header:numberHeads.get(row.id)!,size:view().cameraWidths?.[row.id]??defaultCameraWidth,min:96,max:800})),
       ...[...frozenMeta,...shownLogin()].map(m=>m.id).concat(shownFields().map(f=>f.id)).filter(id=>id!=='recording-status').map(id=>({id,label:settingLabel(id)!,axis:'row' as const,header:labelHeads.get(id)!,size:Math.max(rowHeight,view().settingHeights?.[id]??rowHeight),min:rowHeight,max:200}))
@@ -490,7 +480,7 @@ export async function createCameraGrid(options:GridOptions){
       ...[...frozenMeta,...shownLogin()].filter(m=>m.id!=='connection-status'&&m.id!=='recording-status').map(m=>({id:m.id,label:m.label,axis:'column' as const,header:metaHeads[meta.indexOf(m)]!,size:view().widths[m.id]??m.width,min:96,max:800})),
       ...shownFields().map(f=>({id:f.id,label:f.label,axis:'column' as const,header:fieldHeaders.get(f.id)!,size:view().widths[f.id]??f.width,min:96,max:800})),
       ...shownCameras().map(row=>({id:row.id,label:valueOf(row,'camera-name'),axis:'row' as const,header:rows.get(row.id)!.cells[0] as HTMLElement,size:Math.max(rowHeight,view().rowHeights[row.id]??rowHeight),min:rowHeight,max:200}))
-    ]).filter(handleIsExposed),
+    ])(controls.metrics().rowHeight).filter(handleIsExposed),
     onResize(item,size){
       const next=clone(view());
       if(flipped()){if(item.axis==='row')(next.settingHeights??={})[item.id]=size;else if(item.id===settingLabelsId)next.settingLabelWidth=size;else (next.cameraWidths??={})[item.id]=size;}
@@ -713,7 +703,7 @@ export async function createCameraGrid(options:GridOptions){
   function render(){
     if(disposed)return;
     if(queued){cancelAnimationFrame(queued);queued=0;}
-    scaled=textScale(table,view().textSize);
+    drawTextSize(view().textSize);
     const flip=flipped();
     setMark(table,'orientation',flip?'columns':'rows');
     const ids=new Set(store.document.cameras.map(row=>row.id));
@@ -734,5 +724,5 @@ export async function createCameraGrid(options:GridOptions){
   }
   const unsubscribe=store.subscribe(render);
   render();
-  return {refresh:render,refreshSoon:renderSoon,select:(address:SpreadsheetAddress)=>controls.select(position(address)),get active(){return active;},get editing(){return editing();},getValue:(address:SpreadsheetAddress)=>cellValue(address),dispose(){disposed=true;clearTimeout(searchRefresh);cancelAnimationFrame(queued);unsubscribe();cameraLanes.dispose();for(const control of controlsToDispose.reverse())control.dispose();}};
+  return {refresh:render,refreshSoon:renderSoon,select:(address:SpreadsheetAddress)=>controls.select(position(address)),get active(){return active;},get editing(){return editing();},metrics:()=>controls.metrics(),getValue:(address:SpreadsheetAddress)=>cellValue(address),dispose(){disposed=true;clearTimeout(searchRefresh);cancelAnimationFrame(queued);unsubscribe();cameraLanes.dispose();for(const control of controlsToDispose.reverse())control.dispose();}};
 }

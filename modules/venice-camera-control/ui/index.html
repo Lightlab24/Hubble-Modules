@@ -64,7 +64,7 @@
   </div>
   <main class="work-area" id="camera-area" role="tabpanel" aria-labelledby="tab-cameras" data-hubble-region>
     <div class="sheets" id="camera-sheets" data-hubble-region-content>
-      <div class="sheet-scroll" id="viewport" data-hubble-sheet-scroll><div class="sheet-scale"><table id="camera-grid" data-hubble-sheet role="grid" aria-label="VENICE camera settings"><colgroup></colgroup></table></div></div>
+      <div class="sheet-scroll" id="viewport" data-hubble-sheet-scroll><table id="camera-grid" data-hubble-sheet role="grid" aria-label="VENICE camera settings"><colgroup></colgroup></table></div>
     </div>
     <div id="loading" data-hubble-state="loading" role="status"><span data-hubble-spinner></span>Connecting to workspace</div>
     <div id="part-gone" data-hubble-state="empty" hidden><h2 data-hubble-state-title>This part of Camera Control is no longer here</h2><p data-hubble-state-body>Close this window, or open Camera Control from the sidebar.</p></div>
@@ -74,7 +74,7 @@
   </main>
   <main class="work-area" id="preset-area" role="tabpanel" aria-labelledby="tab-presets" data-hubble-region hidden>
     <div class="sheets" id="preset-sheets" data-hubble-region-content>
-      <div class="sheet-scroll" id="preset-viewport" data-hubble-sheet-scroll><div class="sheet-scale"><table id="preset-grid" data-hubble-sheet role="grid" aria-label="Camera presets" data-orientation="columns"><colgroup></colgroup></table></div></div>
+      <div class="sheet-scroll" id="preset-viewport" data-hubble-sheet-scroll><table id="preset-grid" data-hubble-sheet role="grid" aria-label="Camera presets" data-orientation="columns"><colgroup></colgroup></table></div>
     </div>
     <div id="preset-loading" data-hubble-state="loading" role="status"><span data-hubble-spinner></span>Reading presets</div>
     <template id="preset-failed-state"><div id="preset-failed" data-hubble-state="failed" role="alert"><div data-hubble-notice data-tone="failure"><strong data-hubble-notice-title>Presets could not be read</strong><p data-hubble-notice-body id="preset-failed-reason"></p><div data-hubble-notice-actions><button type="button" id="preset-retry" data-hubble-button="other" data-hubble-key="preset-retry">Try again</button></div></div></div></template>

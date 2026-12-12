@@ -7,7 +7,7 @@ import { groups,fieldById,clone,visibleFields,withColumnVisibility,withNoColumns
 import { nameRowId,holdsRowId,isPresetField,isBase,presetById,presetFields,resolvedValues,roleFieldIds,heldCount,allowedValues,withPresetFolding,presetFolded,type Preset,type PlannedSend,type PresetDocument,type PresetEdit,type PresetMutation } from './presets-model.js';
 import type { Drafts } from './draft-store.js';
 import { unitLanes } from './unit-lanes.js';
-import { EDITOR,textScale,emptyDash,freeze,ownHeight,pin,recordingTag,unfreeze,unpin } from './ui-grid.js';
+import { emptyDash,freeze,ownHeight,pin,recordingTag,sheetTextSize,unfreeze,unpin } from './ui-grid.js';
 import type { CameraSummary,Observation,PresetSend } from './backend.js';
 
 export const cameraColumnId='camera-now';
@@ -70,7 +70,7 @@ export async function createPresetGrid(options:PresetGridOptions){
   /** A section's empty cell in one preset's lane. */
   const laneFiller=(sectionId:string,presetId:string)=>{const id=sectionId+'|'+presetId;let cell=laneFillers.get(id);if(!cell){cell=document.createElement('td');cell.setAttribute('aria-hidden','true');laneFillers.set(id,cell);}return cell;};
   const mark=(cell:HTMLElement,words:string)=>{if(cell.getAttribute(LANE.cell)!==words)cell.setAttribute(LANE.cell,words);};
-  let active:SpreadsheetAddress|undefined,disposed=false,zoomRatio=1,scaled=1;
+  let active:SpreadsheetAddress|undefined,disposed=false,zoomRatio=1;
   let typed:{address:SpreadsheetAddress;expected:string;shown:string}|undefined;
   const doc=()=>store.document,view=()=>doc().view;
   const columnIds=()=>[...doc().presets.map(p=>p.id),cameraColumnId];
@@ -209,16 +209,21 @@ export async function createPresetGrid(options:PresetGridOptions){
     return store.submit({kind:'edit',edits:changes});
   }
   const controls=await mountSpreadsheetControls({
-    // The grid carries data-hubble-sheet (ui/index.html). Hubble owns the editor of a text cell.
+    // The grid carries data-hubble-sheet (ui/index.html). Hubble owns the editor of a text cell, and draws the sheet at the
+    // presets' text size (the toolbar's, presets-view.ts).
     root:table,viewport,extendedEditing:true,workbookEditing:true,cellEditor:true,
+    ...(view().textSize===undefined?{}:{textSize:view().textSize}),
     getRows:()=>[nameRowId,holdsRowId,...shownRows()],
     getColumns:()=>[...doc().presets.map(p=>({id:p.id,label:p.name,fill:'copy' as const})),{id:cameraColumnId,label:'Camera now',fill:'copy' as const}],
     cellStates:true,
     getCell:address=>stated(address),
+    // Hubble's text editor opened on a cell: what the preset held then is what a value typed in it expects.
+    onEditStart({address,by}){typed=by==='text'?{address,expected:held(address),shown:cellValue(address)?.value??''}:undefined;},
+    onEditEnd(){typed=undefined;},
     onEdit(batch){
       // A value typed in Hubble's editor expects what the preset held when the editor opened. Leaving it unchanged is no
-      // edit. Hubble reports no edit when a refused value is committed unchanged, so a refused save is tried again from
-      // the cell's menu (Try saving again).
+      // edit, except on a cell drawn refused (`invalid`): there Hubble reports Enter or Tab unchanged, so Enter, Enter sends
+      // the refused value again, as Try saving again in the cell's menu does.
       const open=batch.source==='text'&&batch.edits.length===1&&typed&&addressKey(typed.address)===addressKey(batch.edits[0]!)?typed:undefined;
       if(batch.source==='text')typed=undefined;
       if(open&&batch.edits[0]!.value===open.shown&&!store.invalid.has(addressKey(open.address)))return;
@@ -236,6 +241,7 @@ export async function createPresetGrid(options:PresetGridOptions){
     },
     onError:error=>options.onError(error.message)
   });disposers.push(controls);
+  const drawTextSize=sheetTextSize(controls,view().textSize);
   function layout(next:View){store.submit({kind:'view',view:next,expected:clone(view())});}
   function groupDescriptor(id:string):SpreadsheetColumnGroup{
     const group=groups.find(g=>g.id===id)!;
@@ -335,12 +341,6 @@ export async function createPresetGrid(options:PresetGridOptions){
     if(all){if(all.visible){columnEditor.refresh();return;}layout(withNoColumns(view()));return;}
     layout(withColumnVisibility(folded(),changes));
   }
-  // Hubble's cell editor takes the focus on the active cell: what the preset held then is what a value typed in it expects.
-  const noteTyping=(event:FocusEvent)=>{
-    if(!active||!table.isConnected||!table.getClientRects().length||!(event.target as Element|null)?.closest?.(EDITOR))return;
-    typed={address:active,expected:held(active),shown:cellValue(active)?.value??''};
-  };
-  document.addEventListener('focusin',noteTyping);disposers.push({dispose:()=>document.removeEventListener('focusin',noteTyping)});
   const menu=await createSpreadsheetContextMenu({root:table,onError:error=>options.onError(error.message)});disposers.push(menu);
   table.addEventListener('contextmenu',event=>{
     const target=(event.target as Element).closest<HTMLTableCellElement>('td,th');if(!target)return;
@@ -354,7 +354,7 @@ export async function createPresetGrid(options:PresetGridOptions){
       const draft=rowId?store.invalid.get(rowId+'/'+preset.id):undefined;
       items=[
         {id:'choose',label:'Send this preset',run:()=>options.onChoosePreset(preset.id)},
-        // A value the workspace refused is sent again as it is; committing it unchanged in Hubble's editor is no edit.
+        // A value the workspace refused is sent again as it is, as Enter, Enter in its cell does.
         ...(rowId&&draft?.refused?[{id:'retry',label:'Try saving again',run:()=>{store.discard(rowId,preset.id);submit([{rowId,columnId:preset.id,value:draft.edit.value}],held({rowId,columnId:preset.id}));}}]:[]),
         ...(rowId&&draft?[{id:'discard',label:'Discard invalid draft',run:()=>store.discard(rowId,preset.id)}]:[]),
         ...(field&&!isBase(preset)?[{id:'inherit',label:'Use Base for '+field.label,disabled:own===undefined,run:()=>{store.submit({kind:'edit',edits:[{rowId:field.id,columnId:preset.id,value:'',expected:own!}]});}}]:[]),
@@ -369,7 +369,8 @@ export async function createPresetGrid(options:PresetGridOptions){
     event.preventDefault();menu.open({x:event.clientX,y:event.clientY,label:title,items});
   });
   const resize=await mountSpreadsheetResize({
-    root:table,viewport,getScale:()=>zoomRatio*scaled,
+    // Hubble draws the text size without scaling the sheet, so a drag on screen is the pinch zoom alone.
+    root:table,viewport,getScale:()=>zoomRatio,
     getItems:()=>[
       {id:labelWidthId,label:'setting names',axis:'column' as const,header:numberCorner,size:view().settingLabelWidth??defaultLabelWidth,min:120,max:800},
       ...columnIds().filter(id=>numberHeads.has(id)).map(id=>({id,label:id===cameraColumnId?'camera':presetById(doc(),id)?.name??id,axis:'column' as const,header:numberHeads.get(id)!,size:widthOf(id),min:96,max:800}))
@@ -425,7 +426,7 @@ export async function createPresetGrid(options:PresetGridOptions){
   function render(){
     if(disposed)return;
     if(queued){cancelAnimationFrame(queued);queued=0;}
-    scaled=textScale(table,view().textSize);
+    drawTextSize(view().textSize);
     const columns=columnIds(),presets=doc().presets;
     // Tracks and the number row.
     for(const id of [...columnTracks.keys()])if(!columns.includes(id)){columnTracks.get(id)!.remove();columnTracks.delete(id);numberHeads.get(id)?.remove();numberHeads.delete(id);for(const [key,cell]of cells)if(key.endsWith('/'+id)){cell.remove();cells.delete(key);}}
@@ -495,6 +496,8 @@ export async function createPresetGrid(options:PresetGridOptions){
     refresh:render,refreshSoon:renderSoon,
     select:(address:SpreadsheetAddress)=>controls.select(address),
     get active(){return active;},
+    /** The sheet's sizes at its text size, for the toolbar's Hubble size when the presets have none. */
+    metrics:()=>controls.metrics(),
     dispose(){disposed=true;clearTimeout(searchRefresh);cancelAnimationFrame(queued);unsubscribe();for(const item of disposers.reverse())item.dispose();}
   };
 }

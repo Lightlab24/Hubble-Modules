@@ -3,7 +3,8 @@
 // HUBBLE_RENDERER_ASSETS=<folder> is where Hubble's shared controls and stylesheet are read from (the installed app's by
 // default). PORT is the port the page is served on. PREVIEW_CAMERAS=<n> is how many fake cameras answer (default 2); one
 // more camera is in the plan with an address nothing listens on, so the page has an offline camera to show.
-// PREVIEW_EMPTY=1 starts with no cameras. Nothing here reaches a real camera, and no ping is sent.
+// PREVIEW_EMPTY=1 starts with no cameras. POST /fixture/fail-next-save makes the next document write fail, as a workspace that
+// refuses a save does. Nothing here reaches a real camera, and no ping is sent.
 import http from 'node:http';
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
@@ -27,10 +28,12 @@ if (process.env.PREVIEW_EMPTY !== '1') plan.cameras = [
 ];
 const stored = new Map<string, { revision: number; value: unknown }>([['camera-plan', { revision: 1, value: plan }], ['camera-presets', { revision: 1, value: defaultPresetDocument() }]]);
 const record = (id: string) => ({ id, version: 1, revision: String(stored.get(id)!.revision), value: stored.get(id)!.value });
+let failNextSave = false;
 const services = { async request(_service: string, _version: number, input: { method: string; id: string; expectedRevision?: string; value?: unknown }, signal?: AbortSignal) {
   if (!stored.has(input.id)) throw Error('Unknown document ' + input.id);
   if (input.method === 'watch') return await new Promise((_resolve, reject) => signal?.addEventListener('abort', () => reject(Error('cancelled')), { once: true }));
   if (input.method === 'write') {
+    if (failNextSave) { failNextSave = false; throw Error('The workspace refused this save.'); }
     if (input.expectedRevision !== String(stored.get(input.id)!.revision)) return { status: 'conflict', document: record(input.id) };
     stored.set(input.id, { revision: stored.get(input.id)!.revision + 1, value: input.value });
   }
@@ -56,6 +59,7 @@ const server = http.createServer(async (request, response) => {
     if (url.pathname === '/favicon.ico') { response.writeHead(204); response.end(); return; }
     if (url.pathname === '/fixture/live') { json(response, 200, published ?? {}); return; }
     if (url.pathname === '/fixture/state') { json(response, 200, { plan: stored.get('camera-plan')!.value, presets: stored.get('camera-presets')!.value, published, cameras: cameras.map(camera => ({ host: camera.host, values: camera.values, writes: camera.writes })) }); return; }
+    if (url.pathname === '/fixture/fail-next-save') { failNextSave = true; json(response, 200, { ok: true }); return; }
     // A camera starts or stops rolling, as its tally would: POST {"camera":0,"recording":true}.
     if (url.pathname === '/fixture/notify') { const input = await body(request); cameras[Number(input.camera ?? 0)]?.notify(input.changes ?? {}); json(response, 200, { ok: true }); return; }
     if (url.pathname === '/fixture/call') {
