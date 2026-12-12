@@ -74,6 +74,11 @@ export function useSheetViewport({
     if (grid === null || scroller === null || control === null) return;
     let cancelled = false;
     let mounted: SpreadsheetViewportControls | null = null;
+    // The sheet's region keeps its headings and two rows at the zoom they are laid out at
+    // (router.css), so a sheet zoomed in is not cut to its headings and one row in a short window.
+    // Written as Hubble lays the zoom out, not after React draws again, so the region has its height
+    // in the same frame as the rows.
+    const region = scroller.closest<HTMLElement>(".router-list-frame");
     void mountSpreadsheetViewport({
       root: grid,
       viewport: scroller,
@@ -81,6 +86,7 @@ export function useSheetViewport({
       zoomControl: control,
       onZoom: (_ratio, next) => {
         if (cancelled) return;
+        region?.style.setProperty("--router-sheet-zoom", String(next));
         setLaid(next);
         latest.current.onZoom(next);
       },
@@ -103,6 +109,7 @@ export function useSheetViewport({
       cancelled = true;
       // Back to 100% with the control taken away; a zoom changed just now is kept all the same.
       mounted?.dispose();
+      region?.style.removeProperty("--router-sheet-zoom");
       setLaid(1);
     };
   }, [root, viewport, slot, name]);

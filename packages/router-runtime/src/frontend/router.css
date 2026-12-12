@@ -158,7 +158,8 @@
   isolation: isolate;
 }
 .router-workspace > .router-sheet-pane > .router-list-frame {
-  min-height: calc(3 * var(--hubble-sheet-row-height));
+  /* At the zoom the sheet is drawn at (sheet-viewport.ts sets it). */
+  min-height: calc(3 * var(--hubble-sheet-row-height) * var(--router-sheet-zoom, 1));
 }
 .router-list-frame > [data-hubble-state="empty"] {
   position: absolute;
