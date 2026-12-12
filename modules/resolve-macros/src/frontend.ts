@@ -454,9 +454,13 @@ function menuOn(anchor: HTMLElement, groups: () => { title?: string; items: Menu
   controls.signal.addEventListener("abort", () => (overlays.delete(menu), menu.dispose()), { once: true });
   return menu;
 }
-/** Whether something Hubble opened over the page is showing: nothing under it is drawn again meanwhile. */
+/**
+ * Whether something Hubble opened over the page is showing: nothing under it is drawn again
+ * meanwhile. An open dropdown's list (the choice picker) is a dialog and Hubble's confirm an alert
+ * dialog, so their roles say so; the page reads no class or mark of Hubble's own editors.
+ */
 const overlayOpen = () =>
-  [...overlays].some((overlay) => overlay.isOpen()) || Boolean(document.querySelector("[data-hubble-cell-editor], [role=listbox], [role=dialog], [role=alertdialog]"));
+  [...overlays].some((overlay) => overlay.isOpen()) || Boolean(document.querySelector("[role=listbox], [role=dialog], [role=alertdialog]"));
 /** The menus and the popover Hubble has mounted for this page. */
 const overlays = new Set<{ isOpen(): boolean }>();
 
