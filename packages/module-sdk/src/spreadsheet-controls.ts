@@ -38,6 +38,7 @@ export type {
   SheetCellStates,
   SheetChoiceDetails,
   SheetControlsOptions,
+  SheetEditCellOptions,
   SheetEditEnd,
   SheetEditStart,
   SheetTextSizeControls,
@@ -371,9 +372,9 @@ export interface SpreadsheetControlsOptions extends SheetControlsOptions {
   onError?(error: Error): void;
 }
 /**
- * `setTextSize` and `metrics` (SheetTextSizeControls) and `editCell` and `editing`
- * (SheetCellEditControls) come with module-page-kit-v1: an older Hubble, without the kit,
- * does not supply them.
+ * `setTextSize` and `metrics` (SheetTextSizeControls) and `editCell`, `insertText` and
+ * `editing` (SheetCellEditControls) come with module-page-kit-v1: an older Hubble, without the
+ * kit, does not supply them.
  */
 export interface SpreadsheetControls
   extends SheetTextSizeControls,
@@ -975,8 +976,9 @@ export interface SpreadsheetViewportOptions {
   /**
    * An empty element where Hubble draws its zoom control: −, the percentage (which puts the
    * sheet back to 100%) and +. It drives the same zoom as a pinch and shows it as it changes.
-   * Give it a place in the sheet's toolbar or footer; Hubble marks it `data-hubble-sheet-zoom`
-   * and owns what is in it until `dispose`.
+   * Give it a place in the sheet's toolbar, not its footer: the control is a row control high
+   * (30px) and a footer strip is 28px. Hubble marks it `data-hubble-sheet-zoom` and owns what is
+   * in it until `dispose`.
    */
   readonly zoomControl?: HTMLElement;
 }

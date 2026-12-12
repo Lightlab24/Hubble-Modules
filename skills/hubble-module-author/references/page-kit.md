@@ -155,6 +155,8 @@ a whole region from its state while the operator is typing in it.
   `button` or a link and no others. A list of words alone is no Tab stop.
 - In a toolbar, the arrow keys inside a text field move its caret until the caret is at an
   end.
+- In a toolbar, Hubble's segmented control (`mountSegmented`) is part of it: the arrows pass
+  through its segments to what comes after, and Space or Enter chooses one.
 - Hubble sets `tabindex` on the items. Do not set it yourself. Tab lands on the chosen tab, on
   the row in use (`aria-selected` or `aria-current`), or where the operator last was.
 - A list that keeps the keyboard on itself and names the row the keys are on with

@@ -54,6 +54,7 @@ Put the marks on your own elements. A `<table>` or a grid of `<div>`s both work.
 | `data-hubble-sheet-scroll`               | What the grid scrolls in, when that is not the grid itself                                                                                        |
 | `data-hubble-row` + `data-hubble-column` | Every cell, with the stable IDs of its row and column                                                                                             |
 | `data-hubble-column-heading`             | The cell that names a column. In a table without lanes, give the first one the value `start` and the last one `end`. Add `data-hubble-column` too |
+| `data-hubble-lane-header`                | A heading cell drawn as the Button Matrix's lane header: a lane's header cell, or a band over a group of columns (see below)                      |
 | `data-hubble-row-number`                 | The cell that holds a row's number                                                                                                                |
 | `data-hubble-corner`                     | The empty cell where the numbers meet the headings                                                                                                |
 | `data-hubble-pinned`                     | A cell that stays put when the sheet scrolls down. Set `--hubble-sheet-pinned-top` on it when it does not stay at the very top                    |
@@ -80,8 +81,9 @@ rest:
   scroller in a flex column is typically `flex: 1 1 auto; min-height: 0; overflow: auto`. These are
   not overrides: Hubble's rules set none of them there, and `validate` lets them be.
 - **Hubble's:** the sheet's colour behind the grid, its thin scrollbar, and where a pan stops
-  (`overscroll-behavior: contain`, so a pan stops at the sheet's end instead of moving the page
-  around it). A rule of yours for any of these, or for any other look on the box (a border,
+  (`overscroll-behavior`, contained in the ways the box scrolls in, so a pan stops at the
+  sheet's end instead of moving the page around it, and a scroll the box cannot take goes on to
+  the page). A rule of yours for any of these, or for any other look on the box (a border,
   padding, a transform), does nothing and fails `validate` (`kit-undeclared-override`).
 
 The sheet itself (`data-hubble-sheet`) and its cells take no overflow or height of yours: those
@@ -90,6 +92,81 @@ are Hubble's (`kit-sheet-text-size`).
 Lanes work as before: add `data-hubble-lanes` to the grid and `data-hubble-lane` to its cells
 (see [lanes](spreadsheet-controls.md#lanes-drawn-by-hubble)). Use lanes only where there are
 separate units; one table with headings everywhere else.
+
+### Lane headers and bands
+
+A heading above the column headings that names what is under it is the Button Matrix's lane
+header. Mark the cell `data-hubble-lane-header` and Hubble draws it, in a sheet with lanes or
+without:
+
+- **A lane's header cell**, the one that holds `mountSpreadsheetColumnGroup`'s slot. Hubble's
+  header brings its own room, so the cell has none: write no `padding: 0` and no height for it.
+- **A band over a group of columns** that are one thing, such as "Lens" over its fields or a
+  section's name over its settings. Put the words straight in the cell.
+- **A heading row inside a lane** that the lane's plane runs through, such as a section of the
+  settings each unit has.
+
+Hubble draws it 38px high at every text size, as the Matrix's lane header is, on the lane's
+plane when the cell carries `data-hubble-lane` (and on the heading band when it does not), with
+its words in the lane header's name: 12px, weight 600, the strong text, 8px in, on one line. In
+a lane it keeps the lane's top corners and its divider; in a table without lanes give the first
+and last cell of the top row the words `start` and `end`, as a column heading's, and leave them
+off the column headings under it.
+
+```html
+<thead>
+  <tr>
+    <th
+      data-hubble-corner
+      data-hubble-frozen
+      data-hubble-pinned
+      rowspan="2"
+    ></th>
+    <th
+      data-hubble-lane-header
+      data-hubble-lane="start top"
+      data-hubble-pinned
+      colspan="2"
+    >
+      Setup
+    </th>
+    <th
+      data-hubble-lane-header
+      data-hubble-lane="end top divider"
+      data-hubble-pinned
+      colspan="3"
+    >
+      Lens
+    </th>
+  </tr>
+  <tr class="names">
+    <th
+      data-hubble-column-heading
+      data-hubble-column="model"
+      data-hubble-lane="start"
+      data-hubble-pinned
+    >
+      Model
+    </th>
+    <!-- … -->
+  </tr>
+</thead>
+```
+
+Where it stays is yours, as for any heading: `data-hubble-pinned`. Pin the column headings
+under it a lane header down, reading Hubble's height rather than copying it:
+
+```css
+.names > th {
+  --hubble-sheet-pinned-top: var(--hubble-lane-header-height);
+}
+```
+
+Hubble keeps the active cell clear of both rows. A press on a band selects nothing, and the
+keyboard passes it by: it is no row of the grid and no Tab stop.
+
+`data-hubble-lane-heading` is another thing: a heading of bare sheet across the whole grid for
+the rows under it (one unit of several), between lanes. It is drawn only on a grid with lanes.
 
 ## Mount the controls
 
@@ -151,6 +228,23 @@ const controls = await mountSpreadsheetControls({
 // A row menu's "Edit cell": opens the cell as F2 does, with the keyboard in it.
 menuItem.run = () => controls.editCell({ rowId, columnId });
 
+// A control of your own in a cell, such as a slider, has the keyboard for its arrows. A digit
+// typed on it opens Hubble's editor on its cell with the digit in it, as typing over the cell
+// does on the Button Matrix. Prevent the key's default, or it is typed twice.
+slider.addEventListener("keydown", (event) => {
+  if (!/^[0-9]$/.test(event.key)) return;
+  event.preventDefault();
+  controls.editCell(address, { text: event.key });
+});
+
+// A button of yours that puts a token in what is being typed, where the caret is.
+token.addEventListener("mousedown", (event) => event.preventDefault()); // keep the keyboard
+token.addEventListener("click", () => {
+  if (controls.insertText("%number%")) return;
+  // No cell is being typed in: open the one last used with the token after what it holds.
+  controls.editCell(lastUsed, { text: `${plan.shown(lastUsed)}%number%` });
+});
+
 // While a cell is open in any of the three: { rowId, columnId, by }, or undefined.
 if (controls.editing()) deferRedraw();
 ```
@@ -163,6 +257,18 @@ if (controls.editing()) deferRedraw();
 - On a virtualised sheet, `editCell` on a row you have not drawn returns false and leaves the
   selection where it was. Scroll the row into the rows you draw, draw them, then call it (for
   example to type in a row you just added).
+- `editCell(address, { text, caret })` opens the text editor typed over with `text`, as a key
+  typed over the cell does: the caret after it, or at `caret` (characters from the start, kept
+  within the text; `caret` alone puts it in what the cell holds). `onEditStart` says it as its
+  `text`, and Escape puts back what the cell held. On a cell with a choice list the text finds
+  a choice, as a typed key does. On the cell already being typed in, the editor's text and
+  caret change and the typing goes on, with no second `onEditStart`.
+- `insertText(text)` puts text in the open text editor at its caret, over what is selected in
+  it, and leaves the caret after it, as typing does: the editor's own Undo (Cmd+Z) takes it out,
+  and the cell changes only when the typing is kept, as one edit. A press on your button would
+  take the keyboard, and the editor closes when it loses it, so prevent the default of the
+  button's `mousedown`. It returns false, and changes nothing, when no text editor is open (or a
+  choice list or colour editor is): then open the cell with `editCell(address, { text })`.
 - `editing()` is the cell any of Hubble's editors is open on, with `by` for which one. Hold your
   rows still while it says one is open, and draw what waited at `onEditEnd`: no poll.
 - **A refused value is sent again with Enter, Enter.** Return the typed text as `value` with
@@ -450,7 +556,7 @@ const view = await mountSpreadsheetViewport({
   getFrozen: () => frozenCells,
   // One name a sheet, a name per tab: Hubble keeps the zoom under the module, page and name.
   sheet: "cameras",
-  // An empty element in the sheet's toolbar or footer: Hubble draws −, the percentage and + in it.
+  // An empty element in the sheet's toolbar: Hubble draws −, the percentage and + in it.
   zoomControl: zoomSlot,
   onZoom(ratio, laid) {
     controls.refresh();
@@ -485,8 +591,15 @@ const view = await mountSpreadsheetViewport({
   `.hubble-spreadsheet-cell-chrome` in any handler of your own on the scroller.
 - **Headings stay on their edge** through a pinch, a heading under a few pixels of room too, and a
   lane wider than the view keeps its collapse box and name just right of the frozen columns.
-- **A pan stops at the sheet's end** (`overscroll-behavior: contain` on what is marked
-  `data-hubble-sheet-scroll`): write none of your own.
+- **The zoom control goes in the toolbar.** It is a row control high (30px) and a footer strip
+  is 28px, so it does not fit a footer. `validate` warns of a slot in a footer strip when the
+  slot carries `data-hubble-sheet-zoom` in markup it can read (`kit-sheet-zoom-in-footer`).
+- **A pan stops at the sheet's end** in the ways the box marked `data-hubble-sheet-scroll`
+  scrolls in, and only those: the viewport writes them on the box (`data-hubble-sheet-scrolls`,
+  `x`, `y`, both or neither) and reads them again as the sheet grows, shrinks or zooms, and
+  Hubble contains `overscroll-behavior` in those ways. A sheet that scrolls only sideways, in a
+  list or a form, lets the page scroll down over it. Write no `overscroll-behavior` and no
+  `data-hubble-sheet-scrolls` of your own, and mark the box even when it scrolls one way only.
 - **A sheet you stretch to its box** (`min-width: 100%` or `width: 100%`) zooms as a picture of
   itself: while it is zoomed, Hubble holds its width at 100% as its least width (an inline
   `min-width` on the grid), so the columns keep their share and a pinch rests where it was. At
@@ -511,7 +624,10 @@ pinch (`new WheelEvent('wheel', { ctrlKey: true })`). Hubble owns Cmd +, Cmd −
   `zoomControl` to `mountSpreadsheetViewport`, and call `zoomTo`, `zoomBy` or `reset`.
 - No rule for `.hubble-spreadsheet-workbook-tools` or any other class of Hubble's.
 - No editor element of your own, and no key handling for typing, Enter, Tab or Escape in the
-  grid.
+  grid. A digit typed on a control of yours in a cell is `editCell(address, { text })`, and a
+  token your button puts in is `insertText`: no text of yours written into the cell around them.
+- No padding, height, colour or text for a lane's header cell or a band over columns: mark it
+  `data-hubble-lane-header`.
 - Nothing that finds Hubble's editors (`.hubble-spreadsheet-cell-editor`,
   `[data-hubble-cell-editor]`, a `focusin` that looks for them) and no made-up `F2` sent to the
   grid: use `onEditStart`, `onEditEnd`, `controls.editing()` and `controls.editCell()`.
@@ -525,24 +641,26 @@ pinch (`new WheelEvent('wheel', { ctrlKey: true })`). Hubble owns Cmd +, Cmd −
 
 ## What `validate` checks for a sheet
 
-| Code                        | Level   | It means                                                                                                                 |
-| --------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `kit-sheet-own-editor`      | error   | An editor of your own for a cell                                                                                         |
-| `kit-sheet-editor-class`    | error   | Your page finds Hubble's editors by class or attribute: use `onEditStart`, `editing()`                                   |
-| `kit-sheet-synthetic-key`   | error   | A made-up F2 `keydown` sent to open a cell: call `controls.editCell(address)`                                            |
-| `kit-sheet-not-marked`      | error   | A `<table>` or `role="grid"` whose own tag has none of `data-hubble-sheet`, `data-hubble-table` or `data-hubble-own`     |
-| `kit-sheet-cell-look`       | error   | Your CSS draws a cell's look                                                                                             |
-| `kit-sheet-text-size`       | error   | Your CSS sets a font, line height, height, zoom or scale for the sheet, headings or rows                                 |
-| `kit-sheet-scaled`          | error   | Your CSS or markup zooms an element (`zoom:`): Hubble draws the size and owns zoom                                       |
-| `kit-sheet-scaled-code`     | error   | Your code zooms an element (`.style.zoom =`, `setProperty('zoom', …)`)                                                   |
-| `kit-sheet-fixed-text`      | warning | Your page reads Hubble's 12px sheet text sizes: read `controls.metrics()`                                                |
-| `kit-sheet-tools-frame`     | warning | A rule for Hubble's `.hubble-spreadsheet-workbook-tools`                                                                 |
-| `kit-sheet-not-sent-fill`   | warning | Your CSS gives a cell the Not sent fill: return `notSent` and leave the cell's fill alone                                |
-| `kit-sheet-own-choice-list` | warning | Your page opens a list of its own (`role` or `aria-haspopup` `listbox`): use `choices`, `kind: 'multi-choice'` or a menu |
-| `kit-sheet-empty-dash`      | warning | A dash typed into an empty cell                                                                                          |
-| `kit-sheet-zoom-not-kept`   | warning | `mountSpreadsheetViewport` with no `sheet`: the sheet's zoom is not kept                                                 |
-| `kit-sheet-own-zoom`        | warning | Zoom buttons of your own ("Zoom in", "Zoom out"): pass `zoomControl` and delete them                                     |
-| `kit-sheet-synthetic-pinch` | error   | A made-up Control-wheel or gesture event: call the viewport's `zoomTo`, `zoomBy` or `reset`                              |
+| Code                        | Level   | It means                                                                                                                    |
+| --------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `kit-sheet-own-editor`      | error   | An editor of your own for a cell                                                                                            |
+| `kit-sheet-editor-class`    | error   | Your page finds Hubble's editors by class or attribute: use `onEditStart`, `editing()`                                      |
+| `kit-sheet-synthetic-key`   | error   | A made-up F2 `keydown` sent to open a cell: call `controls.editCell(address)`                                               |
+| `kit-sheet-not-marked`      | error   | A `<table>` or `role="grid"` whose own tag has none of `data-hubble-sheet`, `data-hubble-table` or `data-hubble-own`        |
+| `kit-sheet-cell-look`       | error   | Your CSS draws a cell's look                                                                                                |
+| `kit-sheet-text-size`       | error   | Your CSS sets a font, line height, height, zoom or scale for the sheet, headings, lane headers or rows                      |
+| `kit-sheet-own-lane-header` | warning | Your CSS sizes a heading to the lane header (`height: var(--hubble-lane-header-height)`): mark it `data-hubble-lane-header` |
+| `kit-sheet-scaled`          | error   | Your CSS or markup zooms an element (`zoom:`): Hubble draws the size and owns zoom                                          |
+| `kit-sheet-scaled-code`     | error   | Your code zooms an element (`.style.zoom =`, `setProperty('zoom', …)`)                                                      |
+| `kit-sheet-fixed-text`      | warning | Your page reads Hubble's 12px sheet text sizes: read `controls.metrics()`                                                   |
+| `kit-sheet-tools-frame`     | warning | A rule for Hubble's `.hubble-spreadsheet-workbook-tools`                                                                    |
+| `kit-sheet-not-sent-fill`   | warning | Your CSS gives a cell the Not sent fill: return `notSent` and leave the cell's fill alone                                   |
+| `kit-sheet-own-choice-list` | warning | Your page opens a list of its own (`role` or `aria-haspopup` `listbox`): use `choices`, `kind: 'multi-choice'` or a menu    |
+| `kit-sheet-empty-dash`      | warning | A dash typed into an empty cell                                                                                             |
+| `kit-sheet-zoom-not-kept`   | warning | `mountSpreadsheetViewport` with no `sheet`: the sheet's zoom is not kept                                                    |
+| `kit-sheet-own-zoom`        | warning | Zoom buttons of your own ("Zoom in", "Zoom out"): pass `zoomControl` and delete them                                        |
+| `kit-sheet-zoom-in-footer`  | warning | A zoom slot marked `data-hubble-sheet-zoom` inside a footer strip: give it a place in the toolbar                           |
+| `kit-sheet-synthetic-pinch` | error   | A made-up Control-wheel or gesture event: call the viewport's `zoomTo`, `zoomBy` or `reset`                                 |
 
 To depart from Hubble's look on one of your own cells, such as a cell that pictures your
 device's data, put `data-hubble-own="<reason>"` on that cell

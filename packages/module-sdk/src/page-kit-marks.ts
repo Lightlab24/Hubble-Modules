@@ -91,11 +91,13 @@ export const PAGE_KIT_MARKS_BY_GROUP = {
   "k5-sheet": [
     "data-hubble-sheet",
     "data-hubble-sheet-scroll",
+    "data-hubble-sheet-scrolls",
     "data-hubble-row-number",
     "data-hubble-corner",
     "data-hubble-frozen",
     "data-hubble-pinned",
     "data-hubble-column-heading",
+    "data-hubble-lane-header",
     "data-hubble-cell-empty",
     "data-hubble-cell-control",
     "data-hubble-cell-number",

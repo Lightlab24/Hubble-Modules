@@ -549,7 +549,13 @@ cell.setAttribute(
 | `data-hubble-lane="…"`     | Every cell of a lane                                          | The plane, no grid lines, rounded outer corners    |
 | `data-hubble-lane-gap`     | An empty cell before a lane that stands apart, in every row   | 12 px of bare sheet. A range's tint runs across it |
 | `data-hubble-lane-heading` | A cell across the grid, holding `mountSpreadsheetLaneHeading` | Bare sheet, with a dot, a name and words           |
+| `data-hubble-lane-header`  | The lane's header cell, or a band over a group of its columns | On a kit sheet: a lane header high, on the plane   |
 
+- **The header cell is Hubble's to size.** On a sheet Hubble draws (`data-hubble-sheet`), mark
+  the cell that holds the header's slot `data-hubble-lane-header` too, and write no padding or
+  height for it: Hubble draws it 38px at every text size with no room around its header. A band
+  of words over a group of columns takes the same mark (see
+  [the page kit's sheet](page-kit-sheet.md#lane-headers-and-bands)).
 - **The gap is a column of your grid.** Give it a track 12 px wide (`--hubble-lane-gap`) and
   an empty cell in every row, header and footer rows too. It has no `data-hubble-column`, so
   it is never selected.

@@ -237,6 +237,11 @@ await mountSegmented({
 - Status and error text floats under the control instead of adding a line, so an error
   never changes the toolbar's height.
 - `layout: "stacked"` is the default and is what every existing page gets.
+- In a `role="toolbar"`, a segmented control's segments are the toolbar's items, as the
+  Button Matrix's view switch is one of its toolbar's: the toolbar's one Tab stop and its arrow
+  keys reach every item before and after the segments, moving chooses nothing, and Space or
+  Enter chooses. On its own the control is one Tab stop and its arrows choose. Nothing to write
+  for either: the page calls `attachPage` ([the page kit](page-kit.md)).
 
 This needs `module-controls-inline-v1` (Hubble 2.3.1). A Hubble without it ignores the
 option and draws the control stacked, so a page that only looks better with it need not

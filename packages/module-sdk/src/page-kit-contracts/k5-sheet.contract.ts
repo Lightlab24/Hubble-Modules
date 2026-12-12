@@ -12,6 +12,13 @@ export const SHEET_ATTRIBUTES = {
   sheet: 'data-hubble-sheet',
   /** On the element the grid scrolls in, when that is not the grid itself. */
   scroll: 'data-hubble-sheet-scroll',
+  /**
+   * Hubble writes this on the `viewport` a page gives `mountSpreadsheetViewport`: the ways it
+   * scrolls in now, `x`, `y`, `x y` or nothing, read again as the sheet grows, shrinks or zooms.
+   * A pan stops at the sheet's end in those ways only, so the page around a sheet that scrolls
+   * only sideways still scrolls down over it. The page writes and styles none of it.
+   */
+  scrolls: 'data-hubble-sheet-scrolls',
   /** On the cell that holds a row's number. */
   rowNumber: 'data-hubble-row-number',
   /** On the empty cell where the row numbers meet the column headings. */
@@ -34,6 +41,20 @@ export const SHEET_ATTRIBUTES = {
    * column's ID, which is how the keyboard reaches a sort heading inside it.
    */
   columnHeading: 'data-hubble-column-heading',
+  /**
+   * On a heading cell drawn as the Button Matrix draws a lane's header: the cell above a lane's
+   * column headings, or above a group of columns that are one thing (a band such as "Lens"
+   * over its fields), or a heading row inside a lane. Hubble draws it a lane header high (38px)
+   * at every text size, on the lane's plane when it carries `data-hubble-lane` and on the
+   * heading band when it does not, with words in it in the lane header's name: 12px, weight
+   * 600, the strong text, 8px in from each side. A cell that holds Hubble's own lane header (a
+   * column group's slot, or a lane heading's) has no room of its own: the header brings its
+   * own. Its words say where it is in a table that has no lanes, as a column heading's do:
+   * `start` and `end` for the first and last cell of the top row. Where it stays as the sheet
+   * scrolls is the page's (`data-hubble-pinned`); the column headings pinned under it stand at
+   * `--hubble-sheet-pinned-top: var(--hubble-lane-header-height)`.
+   */
+  laneHeader: 'data-hubble-lane-header',
   /** On an empty element inside a cell that holds no value: Hubble draws the dash and names it. */
   cellEmpty: 'data-hubble-cell-empty',
   /** On an empty element inside a cell whose `kind` is a control: Hubble draws the control in it. */
@@ -245,11 +266,29 @@ export interface SheetEditStart {
    */
   readonly was: string
   /**
-   * What the editor opened with: `was`, or the key that began typing over it. A choice list, a
-   * multi-choice list or a colour editor opens with `was`: a key typed into the list only finds
-   * a choice in it.
+   * What the editor opened with: `was`, the key that began typing over it, or the `text` that
+   * `editCell` gave it. A choice list, a multi-choice list or a colour editor opens with `was`:
+   * a key typed into the list only finds a choice in it.
    */
   readonly text: string
+}
+
+/** What `editCell` opens a cell's editor with, besides the cell. */
+export interface SheetEditCellOptions {
+  /**
+   * The text the editor opens with, in place of what the cell holds, as a key typed on the cell
+   * types over it on the Button Matrix: give it the key typed on a control of the page's own in
+   * the cell, such as a digit on a slider's thumb, from that key's `keydown`, and prevent the
+   * key's default so it is not typed twice. `onEditStart` says it as its `text`, and Escape
+   * puts back what the cell held. On a cell with a choice list it finds a choice, as a key typed
+   * on the cell does; a colour editor opens as it would without it.
+   */
+  readonly text?: string
+  /**
+   * Where the caret stands in the editor's text, in characters from its start, kept within it:
+   * 0 is before the first. Default: after the last, as after a typed key or F2.
+   */
+  readonly caret?: number
 }
 
 /** One of Hubble's editors closed (`onEditEnd`). */
@@ -296,8 +335,29 @@ export interface SheetCellEditControls {
    * or a text cell on a grid mounted without `cellEditor`. It also returns false, and leaves the
    * selection where it was, for a cell the page has not drawn: a virtualised sheet draws only the
    * rows near the view, so bring the row into them and draw it, then call this.
+   *
+   * With `text`, the text editor opens with it, as a key typed over the cell, and `caret` says
+   * where the caret stands (see `SheetEditCellOptions`). On a cell already open in the text
+   * editor, the editor's text becomes `text` and its caret moves to `caret`, and the typing goes
+   * on: it is not a second `onEditStart`.
    */
-  editCell(address: SheetCellAddress): boolean
+  editCell(address: SheetCellAddress, options?: SheetEditCellOptions): boolean
+  /**
+   * Puts `text` in the open text editor where its caret is, over the part of its text that is
+   * selected, and leaves the caret after it with the keyboard in the editor, as if it had been
+   * typed: for a page's button that puts a token in what is being typed, such as a wildcard.
+   * The editor's own Undo (Cmd+Z while typing) takes it out again. The cell still changes only
+   * when the typing is kept (Enter, Tab or a press elsewhere), as one `text` edit.
+   *
+   * A press on the page's button takes the keyboard, and the editor closes when it loses the
+   * keyboard, keeping what was typed. Prevent the default of the button's `mousedown` so the
+   * press leaves the keyboard where it is, then call this from its `click`.
+   *
+   * Returns false, and changes nothing, when no text editor is open: no cell is being typed in,
+   * or a cell's choice list, multi-choice list or colour editor is open. Then open the cell
+   * with `editCell(address, { text })`, with the token where it should go.
+   */
+  insertText(text: string): boolean
   /**
    * The cell one of Hubble's editors is open on, and which editor, or undefined. A page that
    * holds its rows still while a cell is edited asks this, and redraws at `onEditEnd`.

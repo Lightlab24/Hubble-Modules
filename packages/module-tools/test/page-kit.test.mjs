@@ -403,6 +403,10 @@ test("each group's checks are read from its manifest and find the mistake they n
     "kit-title-hint": ["ui/index.html", `<button data-hubble-button title="Reads again">Refresh</button>`],
     "kit-drawn-overlay-mark": ["src/frontend.css", `[data-hubble-menu-item] { margin: 0; }`],
     "kit-sheet-own-editor": ["src/frontend.css", `.cell-editor { margin: 0; }`],
+    "kit-sheet-own-lane-header": [
+      "src/frontend.css",
+      `.grid thead th.lane-head { height: var(--hubble-lane-header-height); }`,
+    ],
     "kit-sheet-not-marked": ["ui/index.html", `<table class="grid" aria-label="Cameras"></table>`],
     "kit-sheet-cell-look": ["src/frontend.css", `td[data-hubble-row] {\n  color: red;\n}`],
     "kit-sheet-empty-dash": ["ui/index.html", `<table><tr><td>—</td></tr></table>`],
@@ -432,6 +436,10 @@ test("each group's checks are read from its manifest and find the mistake they n
       `table.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));`,
     ],
     "kit-sheet-zoom-not-kept": ["src/sheet.ts", `const view = await mountSpreadsheetViewport({ root, viewport });`],
+    "kit-sheet-zoom-in-footer": [
+      "ui/index.html",
+      `<footer data-hubble-strip="footer"><span>Saved</span><span data-hubble-sheet-zoom></span></footer>`,
+    ],
     "kit-sheet-own-zoom": ["src/sheet.ts", `zoomIn.setAttribute("aria-label", "Zoom in");`],
     "kit-sheet-synthetic-pinch": [
       "src/sheet.ts",

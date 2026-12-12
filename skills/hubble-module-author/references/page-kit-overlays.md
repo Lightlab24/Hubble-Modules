@@ -186,7 +186,9 @@ mountPopover({ anchor: alertsButton, body: alertsNote, label: "Alerts" });
 A press on `anchor` opens it under the button, with focus on its first control. Escape, the
 button again, a press outside, or Tab out of it closes it. Escape closes it also when the
 keyboard is on nothing, as after your page redrew the control that had focus in it: then the
-popover or menu opened last closes. `align: "end"` lines it up with the button's trailing edge,
+popover or menu opened last closes. With the keyboard on its button, Escape closes it there,
+and Tab or Shift+Tab closes it and goes on to the next or the one before, as Hubble's own
+popovers do. `align: "end"` lines it up with the button's trailing edge,
 exactly, also while it arrives: it grows from its corner at the button.
 
 It is 260px wide. A body that needs more asks for it in the mount, in CSS pixels, and Hubble

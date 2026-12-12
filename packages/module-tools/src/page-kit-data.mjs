@@ -124,11 +124,13 @@ export const PAGE_KIT_MARKS = [
   // k5-sheet
   "data-hubble-sheet",
   "data-hubble-sheet-scroll",
+  "data-hubble-sheet-scrolls",
   "data-hubble-row-number",
   "data-hubble-corner",
   "data-hubble-frozen",
   "data-hubble-pinned",
   "data-hubble-column-heading",
+  "data-hubble-lane-header",
   "data-hubble-cell-empty",
   "data-hubble-cell-control",
   "data-hubble-cell-number",
@@ -470,6 +472,14 @@ export const PAGE_KIT_GROUP_CHECKS = [
   },
   {
     "group": "k5-sheet",
+    "code": "kit-sheet-own-lane-header",
+    "level": "warning",
+    "files": "css|html",
+    "pattern": "(?<![\\w-])(?:min-|max-)?height\\s*:\\s*var\\(\\s*--hubble-lane-header-height\\s*\\)",
+    "message": "a heading cell sized to the lane header by the page: mark it data-hubble-lane-header and delete the rule. Hubble draws it a lane header high at every text size, on the lane's plane, with its name in the lane header's words, and a cell that holds Hubble's own lane header with no room of its own"
+  },
+  {
+    "group": "k5-sheet",
     "code": "kit-sheet-not-marked",
     "level": "error",
     "files": "html|ts|tsx|js|jsx",
@@ -481,7 +491,7 @@ export const PAGE_KIT_GROUP_CHECKS = [
     "code": "kit-sheet-cell-look",
     "level": "error",
     "files": "css",
-    "pattern": "\\[data-hubble-(?:row|column|cell-[a-z-]+|spreadsheet-[a-z-]+)[^\\]]*\\][^{,]*\\{[^}]*\\b(?:color|background|outline|border|font|padding|height|opacity)\\s*:",
+    "pattern": "\\[data-hubble-(?:row|column|lane-header|cell-[a-z-]+|spreadsheet-[a-z-]+)[^\\]]*\\][^{,]*\\{[^}]*\\b(?:color|background|outline|border|font|padding|height|opacity)\\s*:",
     "message": "a cell's look is Hubble's: module CSS for cells is column widths only"
   },
   {
@@ -489,8 +499,8 @@ export const PAGE_KIT_GROUP_CHECKS = [
     "code": "kit-sheet-text-size",
     "level": "error",
     "files": "css",
-    "pattern": "\\[data-hubble-(?:sheet|row-number|corner|column-heading)(?:[~|^$*]?=[^\\]]*)?\\](?:[^{,\\s>+~]*|[^{,]*[\\s>](?:tr|td|th)\\b[^{,\\s>+~]*)\\s*\\{[^}]*(?<![\\w-])(?:font|font-size|line-height|height|zoom|scale)\\s*:",
-    "message": "a sheet's text size and row height are Hubble's: give the page's size with controls.setTextSize or the toolbar's sheet, and write no font, line-height, height, zoom or scale rule for the sheet, its headings, its row numbers or its rows"
+    "pattern": "\\[data-hubble-(?:sheet|row-number|corner|column-heading|lane-header)(?:[~|^$*]?=[^\\]]*)?\\](?:[^{,\\s>+~]*|[^{,]*[\\s>](?:tr|td|th)\\b[^{,\\s>+~]*)\\s*\\{[^}]*(?<![\\w-])(?:font|font-size|line-height|height|zoom|scale)\\s*:",
+    "message": "a sheet's text size and row height are Hubble's: give the page's size with controls.setTextSize or the toolbar's sheet, and write no font, line-height, height, zoom or scale rule for the sheet, its headings, its lane headers, its row numbers or its rows"
   },
   {
     "group": "k5-sheet",
@@ -563,6 +573,14 @@ export const PAGE_KIT_GROUP_CHECKS = [
     "files": "html|ts|tsx|js|jsx",
     "pattern": "['\"`](?:Zoom in|Zoom out|Reset zoom|Zoom to 100%)['\"`]",
     "message": "a sheet's zoom control is Hubble's (decision 17): pass an empty slot as zoomControl to mountSpreadsheetViewport, and delete the page's own zoom buttons, zoom figure and zoom saving"
+  },
+  {
+    "group": "k5-sheet",
+    "code": "kit-sheet-zoom-in-footer",
+    "level": "warning",
+    "files": "html|ts|tsx|js|jsx",
+    "pattern": "data-hubble-strip\\s*=\\s*\\{?\\s*\\\\?[\"'`]footer\\\\?[\"'`](?:(?!data-hubble-strip\\s*=|</footer\\b)[\\s\\S]){0,3000}?\\bdata-hubble-sheet-zoom(?![\\w-])",
+    "message": "Hubble's zoom control is a row control high (30px) and a footer strip is 28px, so the control does not fit there: give mountSpreadsheetViewport a zoomControl slot in the sheet's toolbar. Seen only where the slot carries data-hubble-sheet-zoom in markup"
   },
   {
     "group": "k5-sheet",
