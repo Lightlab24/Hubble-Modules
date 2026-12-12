@@ -127,3 +127,15 @@ export const BlackmagicVideohubRefreshNamesActionDefinitionSchema = z
     type: z.literal('blackmagic-videohub.refresh-names'),
   })
   .readonly()
+
+/** A salvo saved in Hubble (the Router page's Salvos tab), by identity or typed name, in a routing group. */
+export const BlackmagicVideohubRecallHubbleSalvoActionDefinitionSchema = z
+  .strictObject({
+    ...BlackmagicVideohubActionCommonShape,
+    type: z.literal('blackmagic-videohub.recall-hubble-salvo'),
+    groupId: RossActionGroupIdSchema.nullable(),
+    salvo: z.string().trim().min(1).max(128),
+    drivesTally: z.boolean(),
+    feedbackColor: RgbHexSchema.default(DEFAULT_FEEDBACK_COLOR),
+  })
+  .readonly()

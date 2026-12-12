@@ -75,6 +75,7 @@ import {
 } from "./salvo-model.js";
 import { levelName, useLevelNames } from "./level-names-client.js";
 import { uuid } from "./uuid.js";
+import { AlsoOnRouter } from "./AlsoOnRouter.js";
 import "./salvos.css";
 
 const SALVO_SHOW_OPTIONS: readonly {
@@ -622,6 +623,24 @@ export function SalvosWorkspace({
             >
               Set from on air
             </button>
+          ) : null}
+          {routerSalvo === null && salvo !== null && view.router?.keeps === true ? (
+            <AlsoOnRouter
+              compact={narrow}
+              document={view.document}
+              edit={edit}
+              onAnnounce={setAnnouncement}
+              onFailure={failed}
+              own={own}
+              routerName={routerName ?? "the router"}
+              salvo={salvo}
+              store={(salvoId, number) => salvos.store(salvoId, number)}
+              unavailable={
+                state.transport !== "connected" || !truthReady
+                  ? "Not available until the router is connected"
+                  : null
+              }
+            />
           ) : null}
         </div>
         <span data-hubble-spacer />

@@ -4,8 +4,9 @@ import type {
   RouterConnectionManagerContract,
 } from "./connection-contract.js";
 import { sendSalvo, type SalvoRecallReport } from "./salvo-recall.js";
-import type { SalvoStore } from "./salvo-store.js";
-import { findSalvo } from "./salvos.js";
+import type { SalvoStore, SalvoState } from "./salvo-store.js";
+import { QUARTZ_SALVO_COUNT } from "./quartz-salvos.js";
+import { findSalvo, salvoRoutesKey } from "./salvos.js";
 import type { RouterConnectionDefinition } from "./types.js";
 
 /**
@@ -24,6 +25,12 @@ export interface RouterOwnSalvo {
 export interface RouterOwnSalvos {
   readonly label: string;
   readonly salvos: readonly RouterOwnSalvo[];
+  /**
+   * A Hubble salvo can also be stored as one of these ("Also on router"). Only where the
+   * router's published protocol documents how a salvo is stored: Quartz, Evertz AN65 rev 1.4
+   * section 3.11. AJA, Blackmagic and Ross publish no salvo write for KUMO, Videohub or Ultrix.
+   */
+  readonly keeps?: true;
 }
 
 /**
@@ -50,10 +57,11 @@ export function routerOwnSalvos(
   if (type === "evertz-quartz")
     return {
       label: "Quartz salvos 1–32",
-      salvos: Array.from({ length: 32 }, (_, index) => ({
+      salvos: Array.from({ length: QUARTZ_SALVO_COUNT }, (_, index) => ({
         number: index + 1,
         name: `Salvo ${String(index + 1)}`,
       })),
+      keeps: true,
     };
   return null;
 }
@@ -118,4 +126,62 @@ export async function recallFromPage(input: {
     signal,
     skip: lockedDestinations(snapshot),
   });
+}
+
+/** Store a Hubble salvo as one of the router's own: its identity, and the router's number. */
+export const SalvoStoreInputSchema = z.strictObject({
+  salvoId: z.uuid(),
+  routerSalvo: z.int().min(1).max(QUARTZ_SALVO_COUNT),
+});
+
+/**
+ * The page's "Also on router": store a Hubble salvo in the router's own salvo memory, then note
+ * where in the salvos document. Runs only on the operator's choice, never on an edit. A refusal
+ * throws with the router's reason and leaves the Hubble salvo and its saved note as they were.
+ */
+export async function storeOnRouter(input: {
+  readonly manager: Pick<RouterConnectionManagerContract, "storeSalvo">;
+  readonly connectionId: string;
+  readonly type: RouterConnectionDefinition["type"];
+  readonly store: Pick<SalvoStore, "state" | "edit">;
+  readonly value: unknown;
+  readonly signal?: AbortSignal | undefined;
+}): Promise<SalvoState> {
+  const { manager, connectionId, type, store, signal } = input;
+  if (routerOwnSalvos(type, undefined)?.keeps !== true || manager.storeSalvo === undefined)
+    throw new Error("This router can't keep Hubble's salvos");
+  const wanted = SalvoStoreInputSchema.parse(input.value);
+  const salvo = findSalvo(store.state().value.salvos, wanted.salvoId);
+  if (salvo === undefined) throw new Error("That salvo is gone");
+  const crosspoints = salvo.rows.flatMap(({ destination, routes }) =>
+    destination === null ? [] : routes.map(({ level, source }) => ({ destination, level, source })),
+  );
+  if (crosspoints.length === 0) throw new Error(`${salvo.name} has no routes to store`);
+  const routes = salvoRoutesKey(salvo);
+  try {
+    await manager.storeSalvo(connectionId, wanted.routerSalvo, crosspoints, signal);
+  } catch (error) {
+    signal?.throwIfAborted();
+    throw new Error(
+      `${salvo.name} wasn't stored as router salvo ${String(wanted.routerSalvo)}: ${reasonOf(error)}`,
+    );
+  }
+  try {
+    return await store.edit(
+      [{ type: "keep-on-router", salvoId: salvo.id, routerSalvo: wanted.routerSalvo, routes }],
+      signal,
+    );
+  } catch (error) {
+    throw new Error(
+      `Router salvo ${String(wanted.routerSalvo)} now holds ${salvo.name}, but Hubble couldn't note it: ${reasonOf(error)}`,
+    );
+  }
+}
+
+function reasonOf(error: unknown): string {
+  return (
+    (error instanceof Error ? error.message : String(error))
+      .replace(/^(?:[A-Z][A-Za-z]*)?Error:\s*/u, "")
+      .trim() || "the router refused it"
+  );
 }

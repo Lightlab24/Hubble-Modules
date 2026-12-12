@@ -201,6 +201,7 @@ export function withRouterInterface(
               "salvos",
               "edit-salvos",
               "recall-salvo",
+              "store-salvo",
             ].map((id) => ({ id, label: id })),
           },
         ],

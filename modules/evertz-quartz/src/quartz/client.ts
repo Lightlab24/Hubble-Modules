@@ -22,6 +22,12 @@ import {
   asError,
 } from './models.js'
 import { QuartzRequestQueue } from './requests.js'
+import {
+  quartzSalvoRefused,
+  quartzSalvoReply,
+  quartzSalvoStoreSteps,
+  type QuartzSalvoCrosspoint,
+} from '@hubble/router-runtime/quartz-salvos'
 
 export class EvertzQuartzClient implements MultiLevelRouterManagedClient {
   readonly #listeners = new Set<(event: MultiLevelRouterClientEvent) => void>()
@@ -281,6 +287,56 @@ export class EvertzQuartzClient implements MultiLevelRouterManagedClient {
       signal,
     )
     await this.refreshRoutes()
+  }
+
+  /**
+   * Stores crosspoints as Quartz salvo `salvo` with AN65 section 3.11's queue salvo messages
+   * (`@hubble/router-runtime/quartz-salvos`), one at a time, each waiting for its answer. Only the
+   * Salvos tab's "Also on router" calls this, on the operator's own choice. A refusal says which
+   * message and that the router's salvo may hold part of it; the Hubble salvo is never changed.
+   */
+  async storeSalvo(
+    salvo: number,
+    crosspoints: readonly QuartzSalvoCrosspoint[],
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const steps = quartzSalvoStoreSteps(salvo, crosspoints, this.definition.levels)
+    for (const crosspoint of crosspoints) {
+      quartzAddress(crosspoint.destination, this.definition.destinationLimit)
+      quartzAddress(crosspoint.source, this.definition.sourceLimit)
+    }
+    if (this.#phase !== 'connected') throw new Error('Quartz is disconnected')
+    for (const [index, step] of steps.entries()) {
+      let answer: boolean | null = null
+      try {
+        await this.#requests.request(
+          step.command,
+          (message) => {
+            const frame =
+              message.type === 'ack'
+                ? '.A'
+                : message.type === 'salvo-selected'
+                  ? `.QC${String(message.salvo)}`
+                  : null
+            answer = frame === null ? null : quartzSalvoReply(step, frame)
+            return answer !== null
+          },
+          signal,
+        )
+      } catch (error) {
+        if (step.optional === true && error instanceof QuartzCommandError) continue
+        throw new Error(
+          quartzSalvoRefused(
+            salvo,
+            steps,
+            index,
+            error instanceof QuartzCommandError ? undefined : asError(error).message,
+          ),
+        )
+      }
+      if (answer !== true && step.optional !== true)
+        throw new Error(quartzSalvoRefused(salvo, steps, index))
+    }
   }
 
   private async lockRequest(
