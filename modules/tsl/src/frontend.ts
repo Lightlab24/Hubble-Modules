@@ -93,6 +93,16 @@ const setTone = (node: HTMLElement, tone: keyof typeof TONES) => {
   if (TONES[tone]) node.dataset.tone = TONES[tone];
   else delete node.dataset.tone;
 };
+/**
+ * The listener and the switcher's line keep the installed module's look (owner decision 15): grey words, and a still dot in
+ * the state's colour. Hubble's status colours a failure's words red and breathes a healthy dot. While the switcher is being
+ * read (data-busy) Hubble draws the line, breathing.
+ */
+const keepInstalledLook = (node: HTMLElement) => {
+  if (node.hasAttribute("data-busy")) node.removeAttribute("data-hubble-own");
+  else if (!node.hasAttribute("data-hubble-own"))
+    node.setAttribute("data-hubble-own", "A connection line keeps the installed module's look (owner decision 15): grey words, and a still dot in the state's colour");
+};
 /** A cell of one of Hubble's tables. `kind` is `number` or `secondary`, as the table draws them. */
 const cell = (value: string, kind = "") => {
   const td = document.createElement("td");
@@ -186,6 +196,7 @@ try {
     const fresh = [...rows.values()].some((row) => row.fresh);
     const where = `${receiver.transport.toUpperCase()} ${receiver.port} · TSL ${receiver.protocol}`;
     setTone(el("listener-text"), listener.phase === "error" ? "bad" : listener.phase === "listening" && fresh ? "ok" : "idle");
+    keepInstalledLook(el("listener-text"));
     setText(
       el("listener-text"),
       listener.phase === "error"
@@ -1077,6 +1088,7 @@ try {
     setTone(el("found-text"), readingNow ? "idle" : readError ? "bad" : reading ? "ok" : "idle");
     // Still trying: the dot breathes until the switcher has answered.
     el("found-text").toggleAttribute("data-busy", readingNow);
+    keepInstalledLook(el("found-text"));
     setLine(
       el("found-text"),
       readingNow

@@ -68,9 +68,10 @@ td.lamp{position:relative}
 #send{min-width:204px}
 #delete{min-width:136px}
 
-/* Every TSL device: Hubble's table with one of Hubble's fields in each cell. Always six rows high,
-   so nothing under the list moves, and never so narrow that Name has no room. */
-.device-scroll{height:212px;overflow:auto;overscroll-behavior:contain}
+/* Every TSL device: Hubble's table with one of Hubble's fields in each cell. Always six rows high
+   under its heading (Hubble's row height for each, and the table's 2px of edge), so nothing under
+   the list moves, and never so narrow that Name has no room. */
+.device-scroll{height:calc(var(--hubble-control-height-row) * 7 + 2px);overflow:auto;overscroll-behavior:contain}
 #device-grid{table-layout:fixed;min-width:840px}
 #device-grid .c-slot{width:46px}
 #device-grid .c-tsl{width:72px}
@@ -79,7 +80,7 @@ td.lamp{position:relative}
 #device-grid .c-ip{width:226px}
 #device-grid .c-enabled{width:76px}
 #device-grid .c-state{width:124px}
-#device-grid tbody tr{scroll-margin-top:30px}
+#device-grid tbody tr{scroll-margin-top:var(--hubble-control-height-row)}
 /* Send to: the box, and whether that address is this computer. */
 .send-to{display:flex;align-items:center;gap:6px;min-width:0}
 .send-to>input{flex:1}
@@ -95,3 +96,10 @@ td.lamp{position:relative}
 #tally-grid td:not(.lamp),#listener-text,#status-line,#link-text,#match-hint,#found-text,#link-note{-webkit-user-select:text;user-select:text}
 /* The two columns stack before the device table's Name column has no room left. */
 @media(max-width:1180px){.setup{grid-template-columns:minmax(0,1fr)}}
+/* The listener and the switcher's line (declared in frontend.ts): Hubble's status as Hubble draws it, a 6px dot before
+   the words, with the installed module's look (owner decision 15): grey words, and a still dot in the state's colour. */
+#listener-text[data-hubble-own],#found-text[data-hubble-own]{display:inline-flex;min-width:0;align-items:center;gap:var(--hubble-space-3);color:var(--hubble-text-secondary);font-size:var(--hubble-text-size-small);line-height:18px;white-space:nowrap}
+#listener-text[data-hubble-own]::before,#found-text[data-hubble-own]::before{content:"";flex:none;width:var(--hubble-sheet-dot-size);height:var(--hubble-sheet-dot-size);border-radius:50%;background:var(--hubble-status-dot-off)}
+:is(#listener-text,#found-text)[data-hubble-own][data-tone=healthy]::before{background:var(--hubble-status-dot-healthy)}
+:is(#listener-text,#found-text)[data-hubble-own][data-tone=attention]::before{background:var(--hubble-status-dot-attention)}
+:is(#listener-text,#found-text)[data-hubble-own][data-tone=failure]::before{background:var(--hubble-status-dot-failure)}
