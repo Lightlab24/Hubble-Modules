@@ -60,6 +60,7 @@ import {
   type DestinationsLayout,
 } from "./destinations-layout.js";
 import { recallSalvo } from "./salvo-recall.js";
+import { recallFromPage, routerOwnSalvos } from "./salvo-page.js";
 import { findSalvo, SalvoEditError, SalvoEditsSchema } from "./salvos.js";
 import {
   RouterNameChangesSchema,
@@ -158,9 +159,9 @@ export function routerModule(
           ? new RouterPageRuntime(manager, context.scope.connectionId)
           : null;
       const documents = createModuleDocumentClient(context.services!);
-      // Ross keeps Hubble salvos; every open page and salvo key follows the saved copy.
+      // Every router keeps Hubble salvos; every open page and salvo key follows the saved copy.
       const salvoStore =
-        type === "ross-ultrix-ogp" && context.scope.kind === "connection"
+        context.scope.kind === "connection"
           ? new SalvoStore(documents, (state) => {
               pageRuntime?.notifySalvos(state.revision);
               emitFeedback();
@@ -879,14 +880,21 @@ export function routerModule(
                 if (salvoStore === null)
                   throw new Error("This router has no salvos");
                 if (input.commandId === "salvos")
-                  return json(await salvoStore.read(execution.signal));
-                if (input.commandId === "recall-salvo") {
-                  const { salvoId } = z
-                    .strictObject({ salvoId: z.uuid() })
-                    .parse(input.value);
-                  await recallSavedSalvo(salvoId, execution.signal);
-                  return null;
-                }
+                  return json({
+                    ...(await salvoStore.read(execution.signal)),
+                    router: routerOwnSalvos(type, manager.snapshots()[0]),
+                  });
+                if (input.commandId === "recall-salvo")
+                  return json(
+                    await recallFromPage({
+                      manager,
+                      connectionId: context.scope.kind === "connection" ? context.scope.connectionId : "",
+                      type,
+                      store: salvoStore,
+                      value: input.value,
+                      signal: execution.signal,
+                    }),
+                  );
                 try {
                   return json(
                     await salvoStore.edit(

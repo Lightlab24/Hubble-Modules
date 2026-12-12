@@ -36,13 +36,11 @@ export const ROUTER_PAGE_PARTS = [
   { view: "names", title: "Names" },
 ] as const;
 export type RouterPagePart = (typeof ROUTER_PAGE_PARTS)[number]["view"];
-/** The parts one router offers: Salvos and Names are Ross only. */
+/** The parts one router offers: Names is Ross only; every router has Salvos. */
 export function routerPageParts(
   ross: boolean,
 ): readonly (typeof ROUTER_PAGE_PARTS)[number][] {
-  return ROUTER_PAGE_PARTS.filter(
-    (part) => ross || (part.view !== "salvos" && part.view !== "names"),
-  );
+  return ROUTER_PAGE_PARTS.filter((part) => ross || part.view !== "names");
 }
 /**
  * What one window of the Router page shows: the whole page (null), one of its parts, or `gone`

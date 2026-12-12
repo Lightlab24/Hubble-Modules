@@ -312,17 +312,13 @@ export function withRouterInterface(
         legacyImport: "router-groups",
         prepare: { id: "prepare-routing-groups", version: 1 },
       },
-      // Saved salvos travel with the workspace like the groups do.
-      ...(type === "ross-ultrix-ogp"
-        ? [
-            {
-              id: SALVO_DOCUMENT_ID,
-              label: "Router salvos",
-              version: 1,
-              defaultValue: { salvos: [] },
-            },
-          ]
-        : []),
+      // Saved salvos travel with the workspace like the groups do, on every router.
+      {
+        id: SALVO_DOCUMENT_ID,
+        label: "Router salvos",
+        version: 1,
+        defaultValue: { salvos: [] },
+      },
     ],
     pages: [
       {
@@ -344,7 +340,7 @@ export function withRouterInterface(
             // route, groups follow the published routing revision, and each saved preference is
             // merged into a fresh read (test/router-page-windows.test.ts).
             windows: true,
-            // Patch, Spreadsheet and (Ross) Salvos and Names, each in a window of its own from the sidebar:
+            // Matrix, Destinations, Salvos and (Ross) Names, each in a window of its own from the sidebar:
             // that window shows only its view and does not save the open view.
             parts: routerPageParts(type === "ross-ultrix-ogp").map((part) => ({
               ...part,
@@ -367,15 +363,10 @@ export function withRouterInterface(
               "edit-group",
               "key-text",
               "set-key-text",
-              ...(type === "ross-ultrix-ogp"
-                ? [
-                    "salvos",
-                    "edit-salvos",
-                    "recall-salvo",
-                    "names",
-                    "rename-names",
-                  ]
-                : []),
+              "salvos",
+              "edit-salvos",
+              "recall-salvo",
+              ...(type === "ross-ultrix-ogp" ? ["names", "rename-names"] : []),
             ].map((id) => ({ id, label: id })),
           },
         ],

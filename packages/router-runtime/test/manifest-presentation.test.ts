@@ -76,7 +76,7 @@ it.each([
       "full-page",
     );
     expect(features).toContain("module-custom-pages-full-page-v1");
-    // The sidebar's Open in its own window › offers Patch, Spreadsheet and (Ross) Salvos.
+    // The sidebar's Open in its own window › offers Matrix, Destinations, Salvos and (Ross) Names.
     const routerSection = manifest.pages?.find((page) => page.id === "routing")
       ?.sections[0];
     expect(routerSection).toMatchObject({
@@ -85,14 +85,15 @@ it.each([
       parts: [
         { view: "patch", title: "Matrix" },
         { view: "routes", title: "Destinations" },
-        ...(type === "ross-ultrix-ogp"
-          ? [
-              { view: "salvos", title: "Salvos" },
-              { view: "names", title: "Names" },
-            ]
-          : []),
+        { view: "salvos", title: "Salvos" },
+        ...(type === "ross-ultrix-ogp" ? [{ view: "names", title: "Names" }] : []),
       ],
     });
+    // Every router keeps Hubble's salvos in the workspace, and its page reads, edits and recalls them.
+    expect(manifest.documents?.map(({ id }) => id)).toContain("router-salvos");
+    expect(routerSection?.type === "custom" ? routerSection.commands?.map(({ id }) => id) : []).toEqual(
+      expect.arrayContaining(["salvos", "edit-salvos", "recall-salvo"]),
+    );
     // The connection settings screen shows the same saved Automatic Take as the Router page.
     expect(features).toContain("module-settings-pages-v1");
     expect(manifest.capabilities).toContain("service.page.routing-settings");
