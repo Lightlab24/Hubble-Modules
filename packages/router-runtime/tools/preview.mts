@@ -15,7 +15,14 @@
 // failPoll, holdAll, failWrites (each true or false), to hold or fail what the page waits on.
 // Like HubDash, the preview ends a closed page's calls and keeps each sheet's zoom across a
 // reload (in the browser's storage for this origin).
-import { createServer } from "node:http";
+//
+// It also plays Hubble's part for a page's own settings (module-frontend-connection-settings-v1):
+// it reads them, checks a save with the module's rules, restarts the module with what was saved
+// and reloads the page, as Hubble does. A save that turns the simulator off points the module at
+// a closed port on 127.0.0.1, whatever address was typed, so the router reconnects forever and
+// nothing leaves this Mac. Open /?entry=settings-tab.html for the Settings tab alone, and add
+// &features=none for a Hubble without the feature. POST /__simulate also takes failSettings.
+import { createServer, type Server } from "node:http";
 import { readFile, mkdtemp, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
@@ -30,7 +37,7 @@ if (!assets) throw new Error("Set ROUTER_RENDERER_ASSETS to a built Hubble's ass
 const port = Number(process.env.ROUTER_PREVIEW_PORT ?? 0);
 const dist = path.join(root, "modules", moduleName, "dist/ui");
 
-const { moduleFieldDefault } = await import(path.join(root, "packages/module-sdk/src/index.ts"));
+const { moduleFieldDefault, validateModuleFields } = await import(path.join(root, "packages/module-sdk/src/index.ts"));
 const { routerSettings } = await import(path.join(root, "packages/router-runtime/src/manifest.ts"));
 const moduleDefault = (await import(path.join(root, "modules", moduleName, "src/module.ts"))).default;
 
@@ -121,28 +128,51 @@ const services = {
 let state: unknown = null;
 const logs: unknown[] = [];
 const runtimeDirectory = await mkdtemp(path.join(tmpdir(), "router-preview-"));
-const instance = moduleDefault.createInstance({
-  connectionEnabled: true,
-  runtimeDirectory,
-  scope,
-  instanceId: randomUUID(),
-  settings: {
-    ...Object.fromEntries(routerSettings(moduleName).map((field: any) => [field.id, moduleFieldDefault(field)])),
-    // The module's own simulator: no address is dialled.
-    simulated: true,
-    sourceLimit: 40,
-    destinationLimit: 40,
-  },
-  services,
-  modules: { publish: async (_id: string, _version: number, value: unknown) => value },
-  log: (entry: unknown) => logs.push(entry),
-  publishFeedback: () => {},
-  publishState: (next: unknown) => {
-    state = next;
-  },
-  publishEvent: () => {},
+const fields = routerSettings(moduleName) as any[];
+// What Module Connections holds for this connection. The module runs with these, except that a
+// real router's address is never dialled (see closedPort).
+let savedSettings: Record<string, unknown> = {
+  ...Object.fromEntries(fields.map((field) => [field.id, moduleFieldDefault(field)])),
+  // The module's own simulator: no address is dialled.
+  simulated: true,
+  sourceLimit: 40,
+  destinationLimit: 40,
+};
+/** A port on this Mac that nothing listens on: taken, then let go. */
+const closedPort = await new Promise<number>((resolve) => {
+  const probe: Server = createServer();
+  probe.listen(0, "127.0.0.1", () => {
+    const address = probe.address();
+    probe.close(() => resolve(typeof address === "object" && address ? address.port : 9));
+  });
 });
-await instance.start();
+let generation = 0;
+const startInstance = async () => {
+  const running = moduleDefault.createInstance({
+    connectionEnabled: true,
+    runtimeDirectory,
+    scope,
+    instanceId: randomUUID(),
+    settings:
+      savedSettings.simulated === true
+        ? savedSettings
+        : { ...savedSettings, host: "127.0.0.1", port: closedPort },
+    services,
+    modules: { publish: async (_id: string, _version: number, value: unknown) => value },
+    log: (entry: unknown) => logs.push(entry),
+    publishFeedback: () => {},
+    publishState: (next: unknown) => {
+      state = next;
+    },
+    publishEvent: () => {},
+  });
+  await running.start();
+  return running;
+};
+let instance = await startInstance();
+let failSettings = false;
+/** What the section declares: every setting but a secret, which never reaches a page. */
+const declaredSettings = fields.filter((field) => field.secret !== true).map((field) => field.id as string);
 
 let holdRoute: Promise<void> | undefined;
 let releaseRoute: (() => void) | undefined;
@@ -150,7 +180,7 @@ let failRoute = false;
 let failAll = false;
 
 // Hubble's side of the page: the frame, the ready and connect handshake, calls and state.
-const html = (entry: string, view: string | null) => `<!doctype html><html lang="en"><meta charset="utf-8"><title>${moduleName} preview</title>
+const html = (entry: string, view: string | null, features: readonly string[]) => `<!doctype html><html lang="en"><meta charset="utf-8"><title>${moduleName} preview</title>
 <style>html,body{margin:0;height:100%;overflow:hidden;background:#141414}iframe{display:block;width:100%;height:100dvh;border:0}</style>
 <iframe title="page" sandbox="allow-scripts" src="/api/module-pages/${"a".repeat(43)}/ui/${entry}"></iframe><script>
 window.addEventListener('message', event => {
@@ -166,7 +196,7 @@ window.addEventListener('message', event => {
     } catch { port.postMessage({ type: 'error', id: message.id, message: 'Preview bridge disconnected' }); }
   };
   port.start();
-  frame.contentWindow.postMessage({ type: 'hubble.module.frontend.connect.v1', id: event.data.id, window: { view: ${JSON.stringify(view)}, canOpen: false }, features: [] }, '*', [channel.port2]);
+  frame.contentWindow.postMessage({ type: 'hubble.module.frontend.connect.v1', id: event.data.id, window: { view: ${JSON.stringify(view)}, canOpen: false }, features: ${JSON.stringify(features)} }, '*', [channel.port2]);
 });
 // HubDash keeps each sheet's zoom for the page, which has no storage of its own in its frame
 // (hubble.module.spreadsheet.zoom.v1): this keeps it in the preview's storage the same way, so a
@@ -182,12 +212,51 @@ window.addEventListener('message', event => {
   if (Math.abs(data.ratio - 1) < 1e-6) delete zooms[data.sheet]; else zooms[data.sheet] = data.ratio;
   localStorage.setItem(zoomKey, JSON.stringify(zooms));
 });
+// Hubble opens a page again for each run of its module, unless it stays open: so does this.
+let run = null;
+setInterval(async () => {
+  try {
+    const next = await (await fetch('/__generation')).text();
+    if (run !== null && next !== run) { window.__port = undefined; document.querySelector('iframe').src = document.querySelector('iframe').src; }
+    run = next;
+  } catch {}
+}, 250);
 let shown = '';
 setInterval(async () => {
   try { const text = await (await fetch('/__state')).text(); if (text === shown) return; shown = text; window.__port?.postMessage({ type: 'state', value: JSON.parse(text) }); } catch {}
 }, 50);
 </script></html>`;
 
+let settingsTabBuild: Promise<Map<string, Buffer>> | undefined;
+const settingsTab = async (name: string): Promise<Buffer> => {
+  settingsTabBuild ??= (async () => {
+    const { build } = await import("esbuild");
+    const out = await build({
+      entryPoints: [path.join(import.meta.dirname, "settings-tab-preview.tsx")],
+      bundle: true,
+      write: false,
+      format: "esm",
+      platform: "browser",
+      target: "es2022",
+      define: { "process.env.NODE_ENV": '"production"' },
+      jsx: "automatic",
+      outdir: "/out",
+      entryNames: "settings-tab",
+      loader: { ".svg": "text" },
+    });
+    const files = new Map(out.outputFiles.map((item) => [path.basename(item.path), Buffer.from(item.contents)]));
+    files.set(
+      "settings-tab.html",
+      Buffer.from(
+        '<!doctype html><html lang="en"><head><meta charset="UTF-8"><title>Router settings</title><link rel="stylesheet" href="/api/module-controls/theme-v1.css"><link rel="stylesheet" href="settings-tab.css"></head><body><div id="root"></div><script type="module" src="settings-tab.js"></script></body></html>',
+      ),
+    );
+    return files;
+  })();
+  const found = (await settingsTabBuild).get(name);
+  if (!found) throw new Error(`No ${name}`);
+  return found;
+};
 const types: Record<string, string> = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html" };
 const ASSET = /^(?:spreadsheet|controls|slider|workbook-tools)-v1\.js$|^theme-v1\.css$/u;
 const HELD = ["route", "refresh", "rename-names", "recall-salvo", "set-automatic-take", "open", "resources", "names"];
@@ -230,9 +299,43 @@ const server = createServer(async (request, response) => {
         if ("failPoll" in input) failPoll = input.failPoll;
         if ("holdAll" in input) holdAll = input.holdAll;
         if ("failWrites" in input) failWrites = input.failWrites;
+        if ("failSettings" in input) failSettings = input.failSettings;
         return send({ updated: true });
       }
       if (input.operation === "state") return send({ result: state });
+      if (input.operation === "settings-read")
+        return send({
+          result: Object.fromEntries(
+            declaredSettings.flatMap((id) => (savedSettings[id] === undefined ? [] : [[id, savedSettings[id]]])),
+          ),
+        });
+      if (input.operation === "open-connections")
+        return send({ error: "Module Connections is not available in the preview" });
+      if (input.operation === "settings") {
+        // Hubble's settings save: only declared settings, checked as Module Connections checks
+        // them, refused as a whole, then the module restarts with them.
+        if (Object.keys(input.values).some((id) => !declaredSettings.includes(id)))
+          return send({ error: "This page did not declare that setting" });
+        if (holdAll) await holdRoute;
+        if (failSettings) return send({ error: "The workspace refused this save." });
+        const next = { ...savedSettings, ...input.values };
+        try {
+          validateModuleFields(fields, next);
+        } catch (error) {
+          return send({ error: error instanceof Error ? error.message : "Invalid settings" });
+        }
+        savedSettings = next;
+        send({ result: null });
+        // The module stops and starts again with what was saved; the page then reloads.
+        setTimeout(() => {
+          void (async () => {
+            await instance.dispose();
+            instance = await startInstance();
+            generation++;
+          })();
+        }, 300);
+        return;
+      }
       if (input.operation !== "call") return send({ error: `Preview does not do ${input.operation}` });
       const settingsPage = url.searchParams.get("page") === "settings.html";
       if (failPoll && (input.commandId === "poll" || input.commandId === "open"))
@@ -260,8 +363,17 @@ const server = createServer(async (request, response) => {
     }
     if (url.pathname === "/") {
       response.writeHead(200, { "Content-Type": "text/html" });
-      return void response.end(html(url.searchParams.get("entry") ?? "index.html", url.searchParams.get("view")));
+      return void response.end(
+        html(
+          url.searchParams.get("entry") ?? "index.html",
+          url.searchParams.get("view"),
+          url.searchParams.get("features") === "none"
+            ? []
+            : ["module-frontend-settings-v1", "module-frontend-connection-settings-v1"],
+        ),
+      );
     }
+    if (url.pathname === "/__generation") return send(generation);
     if (url.pathname === "/__state") return send(state);
     if (url.pathname === "/__logs") return send(logs.slice(-20));
     if (url.pathname.startsWith("/api/module-controls/")) {
@@ -270,6 +382,9 @@ const server = createServer(async (request, response) => {
     }
     if (url.pathname.includes("/ui/")) {
       const name = path.basename(url.pathname);
+      // The Settings tab alone, built from the source by the preview: the frame mounts it in
+      // the Router page itself.
+      if (name.startsWith("settings-tab.")) return file(await settingsTab(name), name);
       return file(await readFile(path.join(dist, name)), name);
     }
     response.writeHead(404).end();

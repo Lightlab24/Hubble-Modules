@@ -1,0 +1,134 @@
+/* The Router page's Settings tab (SettingsView.tsx): Connection at the left, Routing and keys at
+   the right, on one plane split by a line, and the Connection side's last line pinned to the
+   bottom of the page's scroller, as the other tabs' strips are. Placement and the tab's own
+   headings only: every field, switch, button, tag, notice and strip is Hubble's piece. */
+.router-settings {
+  display: grid;
+  min-width: 0;
+  min-height: 100%;
+  grid-template-areas:
+    "connection routing"
+    "strip strip";
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: 1fr max-content;
+}
+.router-settings-side {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--hubble-space-5);
+  padding: var(--hubble-space-6) var(--hubble-space-7);
+}
+.router-settings-connection {
+  grid-area: connection;
+  border-right: 1px solid var(--hubble-line);
+}
+.router-settings-routing {
+  grid-area: routing;
+}
+.router-settings > .router-settings-strip {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  grid-area: strip;
+}
+
+/* A side's heading: its name, then what a change there does, on one line. */
+.router-settings-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--hubble-space-2) var(--hubble-space-4);
+}
+.router-settings-heading h2 {
+  margin: 0;
+  color: var(--hubble-text-strong);
+  font-size: var(--hubble-text-size);
+  font-weight: 600;
+}
+.router-settings-heading span,
+.router-settings-note {
+  color: var(--hubble-text-secondary);
+}
+.router-settings-note {
+  margin: calc(-1 * var(--hubble-space-2)) 0 0;
+  line-height: 1.45;
+}
+
+.router-settings-connect {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hubble-space-4);
+}
+
+/* The boxes in rows: the address two up, the sizes three up, the timing two up, each group
+   under a line. A narrow side takes them one under another. */
+.router-settings-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  align-items: start;
+  gap: var(--hubble-space-4);
+  padding-top: var(--hubble-space-5);
+  border-top: 1px solid var(--hubble-line);
+}
+.router-settings-fields[data-group="address"] {
+  padding-top: 0;
+  border-top: 0;
+}
+.router-settings-fields[data-group="address"] > [data-field="host"] {
+  grid-column: span 2;
+}
+.router-settings-field {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--hubble-space-2);
+}
+.router-settings-field input,
+.router-settings-field select {
+  width: 100%;
+}
+.router-settings-inline-button {
+  justify-self: start;
+}
+.router-settings-password {
+  max-width: 640px;
+}
+
+/* The Button Matrix's groups under a line, after the switches. */
+.router-settings-routing .button-matrix-groups {
+  padding-top: var(--hubble-space-5);
+  border-top: 1px solid var(--hubble-line);
+}
+
+.router-settings-setting {
+  display: grid;
+  justify-items: start;
+  gap: var(--hubble-space-2);
+}
+
+/* A narrow window: Connection first, then Routing and keys, then the last line. */
+@media (max-width: 760px) {
+  .router-settings {
+    grid-template-areas:
+      "connection"
+      "routing"
+      "strip";
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: max-content max-content 1fr;
+  }
+  .router-settings-side {
+    padding: var(--hubble-space-5);
+  }
+  .router-settings-connection {
+    border-right: 0;
+    border-bottom: 1px solid var(--hubble-line);
+  }
+  .router-settings > .router-settings-strip {
+    align-self: end;
+  }
+  .router-settings-fields[data-group="address"] > [data-field="host"] {
+    grid-column: auto;
+  }
+}

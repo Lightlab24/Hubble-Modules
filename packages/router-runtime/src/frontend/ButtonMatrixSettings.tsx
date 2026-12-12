@@ -58,7 +58,9 @@ export function ButtonMatrixSettings({
       });
     reload.current();
     // The other screen, or another window, can change the same saved values.
-    const stop = bridge.subscribe(followRoutingRevision(() => reload.current()));
+    const stop = bridge.subscribe(
+      followRoutingRevision(() => reload.current()),
+    );
     return () => {
       live = false;
       stop();
@@ -72,7 +74,9 @@ export function ButtonMatrixSettings({
   }, [revision]);
 
   if (rows === null)
-    return <p className="button-matrix-note">Loading Button Matrix settings…</p>;
+    return (
+      <p className="button-matrix-note">Loading Button Matrix settings…</p>
+    );
   if (rows.length === 0)
     return (
       <p className="button-matrix-note">
@@ -158,8 +162,8 @@ function KeyTextSetting({
         />
         <span data-hubble-field-hint>
           A key whose Button Text is = its SRC / DST cell shows the router's
-          name, and a switch shows the destination it is on. Turn on to put
-          the number first, like 6 DIT 1. Saves immediately.
+          name, and a switch shows the destination it is on. Turn on to put the
+          number first, like 6 DIT 1. Saves immediately.
         </span>
       </div>
     </section>
@@ -202,28 +206,34 @@ function ContextSettings({
     >
       {named && <h3>{row.name}</h3>}
       <div className="button-matrix-setting">
+        {/* The keys' own Automatic Take, saved with the groups: not the Router page's. */}
         <SettingSwitch
-          label={`${prefix}Automatic Take`}
+          label={`${prefix}Automatic Take on keys`}
           checked={row.automaticTake}
           onChange={(enabled) => {
             model.current?.setAutomaticTake(row.contextId, enabled);
           }}
         />
         <span data-hubble-field-hint>
-          Select SRC buttons route at once. Turn off to hold the selection
-          until a Take button. Saves immediately.
+          Select SRC keys route at once. Turn off to hold the selection until a
+          Take key. Saves immediately.
         </span>
       </div>
       <div className="button-matrix-groups">
         <div className="button-matrix-groups-heading">
           <div>
-            <strong>Groups</strong>
-            <span>Each group keeps its own source and destination selection.</span>
+            <strong>Button Matrix groups</strong>
+            <span>
+              Each group keeps its own source and destination selection.
+            </span>
           </div>
           <span data-hubble-tag>
-            {String(row.groups.length)} / {String(MAX_ROUTING_GROUPS)}
+            {String(row.groups.length)} of {String(MAX_ROUTING_GROUPS)}
           </span>
         </div>
+        {row.groups.length === 0 && (
+          <p className="button-matrix-note">No Button Matrix groups yet</p>
+        )}
         {row.groups.length > 0 && (
           <ol aria-label={`${prefix}Routing groups`}>
             {row.groups.map((group, position) => (
@@ -240,7 +250,9 @@ function ContextSettings({
                 remove={() => {
                   // Gone at once, with Undo: the group comes back with the same identity, in
                   // the same place, so keys that select into it work again.
-                  const index = row.groups.findIndex(({ id }) => id === group.id);
+                  const index = row.groups.findIndex(
+                    ({ id }) => id === group.id,
+                  );
                   focusAfterDelete.current = index;
                   model.current?.deleteGroup(row.contextId, group.id);
                   showUndo(`Deleted group ${group.name}`, () => {
