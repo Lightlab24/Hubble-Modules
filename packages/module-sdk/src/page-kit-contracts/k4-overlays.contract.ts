@@ -16,6 +16,14 @@ export interface MountedOverlay {
   dispose(): void
 }
 
+/**
+ * How wide a dialog is. `normal` is 380px (`--hubble-dialog-width`): a question, a form of a few
+ * fields. `wide` is 760px (`--hubble-dialog-width-wide`): a review the operator reads before
+ * pressing, such as a table of what will change. Either is never wider than the window less the
+ * veil's 24px each side. Hubble has no other size, so two pages' review dialogs are one width.
+ */
+export type DialogSize = 'normal' | 'wide'
+
 /** How a button in a dialog is drawn. The last action is `main` unless it says otherwise. */
 export type DialogActionKind = 'main' | 'other' | 'quiet' | 'danger'
 
@@ -51,6 +59,8 @@ export interface DialogOptions {
   readonly danger?: boolean | undefined
   /** Cancel's words. Default "Cancel". */
   readonly cancelLabel?: string | undefined
+  /** How wide the dialog is. See `DialogSize`. Default `normal`. */
+  readonly size?: DialogSize | undefined
   /** After the dialog has gone: the pressed action's id, or `null` for Cancel and Escape. */
   readonly onClose?: (result: string | null) => void
   readonly onError?: (error: Error) => void
@@ -106,6 +116,8 @@ export interface PromptFormOptions {
   readonly busyVerb?: string | undefined
   readonly cancelLabel?: string | undefined
   readonly danger?: boolean | undefined
+  /** How wide the dialog is, as `mountDialog`'s `size`. Default `normal`. */
+  readonly size?: DialogSize | undefined
   /**
    * Runs with valid values before the dialog closes, and may return a promise. Return (or
    * resolve to) an object of reasons by field id to keep it open with those fields marked; a
@@ -153,6 +165,19 @@ export interface PopoverOptions {
   readonly label: string
   /** Which edge of the anchor it lines up with. Default `start`. */
   readonly align?: 'start' | 'end' | undefined
+  /**
+   * The popover's width in CSS pixels, for a body that needs more than the 260px it has by
+   * default (`--hubble-popover-width`): a list of saved devices with their serials. Hubble writes
+   * it on the popover; the page writes no rule for a kit surface. Never wider than the window
+   * less 8px each side.
+   */
+  readonly width?: number | undefined
+  /**
+   * The least and the most width, in CSS pixels. With either and no `width`, the popover is as
+   * wide as its body asks, between the two.
+   */
+  readonly minWidth?: number | undefined
+  readonly maxWidth?: number | undefined
   readonly onOpen?: () => void
   readonly onClose?: () => void
   readonly onError?: (error: Error) => void

@@ -83,8 +83,14 @@ export const PAGE_KIT_MARKS = [
   "data-hubble-field-error",
   "data-hubble-field-box",
   "data-hubble-field-clear",
+  "data-hubble-field-face",
   "data-hubble-field-described",
   "data-hubble-check",
+  "data-hubble-radio",
+  "data-hubble-choices",
+  "data-hubble-choice",
+  "data-hubble-choice-title",
+  "data-hubble-choice-text",
   "data-hubble-badge",
   "data-hubble-link",
   "data-hubble-sort",
@@ -144,6 +150,7 @@ export const PAGE_KIT_MARKS = [
   "data-hubble-spreadsheet-active",
   "data-hubble-spreadsheet-fill-preview",
   "data-hubble-spreadsheet-caret",
+  "data-hubble-spreadsheet-covered",
   // k6-toast
   "data-hubble-toasts",
   "data-hubble-toast",
@@ -191,6 +198,7 @@ export const PAGE_KIT_MARKS = [
 export const PAGE_KIT_DRAWN_MARKS = [
   "data-hubble-live",
   "data-hubble-field-clear",
+  "data-hubble-field-face",
   "data-hubble-busy-name",
   "data-hubble-dialog",
   "data-hubble-dialog-title",
@@ -323,8 +331,16 @@ export const PAGE_KIT_GROUP_CHECKS = [
     "code": "kit-own-checkbox",
     "level": "error",
     "files": "html|ts|tsx|js|jsx",
-    "pattern": "<input\\b(?![^>]*\\bdata-hubble-check\\b)(?![^>]*\\brole=[\"']switch[\"'])[^>]*\\btype=[\"']checkbox[\"']",
+    "pattern": "<input\\b(?!(?:[^>\"'{]|\"[^\"]*\"|'[^']*'|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\\bdata-hubble-check\\b)(?!(?:[^>\"'{]|\"[^\"]*\"|'[^']*'|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\\brole=[\"']switch[\"'])(?:[^>\"'{]|\"[^\"]*\"|'[^']*'|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*?\\btype=[\"']checkbox[\"']",
     "message": "a check box needs data-hubble-check, so Hubble draws it as its circle"
+  },
+  {
+    "group": "k3-controls",
+    "code": "kit-own-radio",
+    "level": "error",
+    "files": "html|ts|tsx|js|jsx",
+    "pattern": "<input\\b(?!(?:[^>\"'{]|\"[^\"]*\"|'[^']*'|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\\bdata-hubble-radio\\b)(?:[^>\"'{]|\"[^\"]*\"|'[^']*'|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*?\\btype=[\"']radio[\"']",
+    "message": "a radio needs data-hubble-radio, so Hubble draws it as its circle; a choice that needs a sentence is a data-hubble-choice card around it"
   },
   {
     "group": "k3-controls",
@@ -396,7 +412,7 @@ export const PAGE_KIT_GROUP_CHECKS = [
     "level": "error",
     "files": "html|ts|tsx|js|css",
     "pattern": "data-hubble-(?:veil|dialog(?!-text)|side-panel|menu|popover(?!-title|-text)|tip-bubble)",
-    "message": "Hubble writes this mark on what a mount draws: ask for the piece with its mount function. A page itself writes only data-hubble-tip, data-hubble-popover-title, data-hubble-popover-text and data-hubble-dialog-text"
+    "message": "Hubble writes this mark on what a mount draws: ask for the piece with its mount function. A page itself writes only data-hubble-tip, data-hubble-popover-title, data-hubble-popover-text and data-hubble-dialog-text. A popover's width is mountPopover's width, minWidth and maxWidth, and a dialog's is its size: 'wide'"
   },
   {
     "group": "k5-sheet",
@@ -478,6 +494,22 @@ export const PAGE_KIT_GROUP_CHECKS = [
     "files": "css|ts|tsx|js",
     "pattern": "\\.hubble-spreadsheet-workbook-tools\\b",
     "message": "the toolbar's tools sit in a toolbar strip as Hubble draws them, with no frame to take off: delete the rule for Hubble's own class"
+  },
+  {
+    "group": "k5-sheet",
+    "code": "kit-sheet-own-choice-list",
+    "level": "warning",
+    "files": "html|ts|tsx|js|jsx",
+    "pattern": "setAttribute\\(\\s*['\"`](?:role|aria-haspopup)['\"`]\\s*,\\s*['\"`]listbox['\"`]|aria-haspopup=\\\\?['\"]listbox",
+    "message": "a list the page opens itself: a cell's choices open Hubble's list (choices for one, kind 'multi-choice' for several at once, picked with check circles and reported as they are made), and anywhere else a menu (mountMenu, whose checked items leave it open for the next)"
+  },
+  {
+    "group": "k5-sheet",
+    "code": "kit-sheet-not-sent-fill",
+    "level": "warning",
+    "files": "css",
+    "pattern": "(?:\\btd\\b|\\[data-hubble-row\\b)[^{}]*\\{[^}]*\\bbackground(?:-color)?\\s*:[^;}]*--hubble-not-sent-fill",
+    "message": "Not sent in a cell is Hubble's: return notSent from getCell and leave the cell's fill alone. Hubble draws the tag over the row's tint, the selected row's too, and fits it to a cell too narrow for it; a fill of the page's own is covered by the selected row's tint"
   },
   {
     "group": "k5-sheet",

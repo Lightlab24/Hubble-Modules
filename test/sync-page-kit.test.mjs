@@ -23,6 +23,9 @@ export type {
   SheetEditStart,
   SheetTextSizeMetrics,
 } from '../module-page-kit/k5-sheet.contract.js'
+export interface SpreadsheetChoice extends SheetChoiceDetails {
+  readonly value: string
+}
 export interface SpreadsheetCell extends SheetCellStates {
   readonly value: string
 }
@@ -42,6 +45,7 @@ export interface SpreadsheetToolbar extends SpreadsheetResizeControls {
 
 test("reads the contract interfaces an interface extends, over several lines too", () => {
   assert.deepEqual(contractBases(hubble), {
+    SpreadsheetChoice: ["SheetChoiceDetails"],
     SpreadsheetCell: ["SheetCellStates"],
     SpreadsheetControlsOptions: ["SheetControlsOptions"],
     SpreadsheetControls: ["SheetCellEditControls", "SheetTextSizeControls"],
