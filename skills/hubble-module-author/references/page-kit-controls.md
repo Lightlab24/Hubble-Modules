@@ -240,6 +240,11 @@ try {
   greyed, even though it is disabled.
 - Hubble holds the button at the wider of its two faces from the moment it is drawn, so nothing
   beside it moves when it goes busy or comes back. That is why the verb is written beforehand.
+- A button with an icon alone (`data-icon-only="true"`) has no room for its verb. Busy, Hubble
+  draws the spinner where the icon is and keeps the button's 26px; the verb is not drawn, and its
+  name stays your `aria-label` (`aria-busy` tells a screen reader it is working). Give it a verb
+  anyway, so it reads as the others do, and say what is happening beside it where that helps,
+  as a note in its cell.
 - The verb says what is happening to the operator's thing: "Sending", "Adding", "Taking",
   "Refreshing". Never "Loading", "Working" or "Please wait".
 - Do not change the button's text yourself while it is busy, and do not swap the button for

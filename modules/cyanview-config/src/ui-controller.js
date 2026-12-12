@@ -4426,10 +4426,12 @@ prepareSpreadsheetRuntime();
   const cameraEnabledJob = camera => cameraEnabledJobs.find(job => job.device === camera.device && job.key === camera.elementKey);
   // The cell holds Hubble's On | Off switch (a segmented cell of the page kit's sheet, cameraEnabledSheetCell), then
   // Refresh, then a note while a job runs or when the camera follows another: Hubble's note in a cell, drawn at the
-  // sheet's size in its grey and cut by the cell's ellipsis, which says itself whole to a resting pointer. All three
-  // stand straight in the cell, on its one line: in a box of the page's own the cell's ellipsis could not reach the
-  // note, which was cut mid-letter at 16 and 24px. Refresh is Hubble's quiet button; the keyboard reaches it through
-  // the row's menu (Refresh camera), since nothing inside the sheet is a Tab stop.
+  // sheet's size in its grey and cut with its own ellipsis, which says itself whole to a resting pointer. All three
+  // stand straight in the cell, as Hubble's contract writes them: Hubble keeps the switch and Refresh at their own
+  // width, places Refresh 4px after the switch in the row's middle, and cuts only the note. In a box of the page's
+  // own the note was cut mid-letter at 16 and 24px. Refresh is Hubble's quiet button; busy, Hubble draws its spinner
+  // where its icon is. The keyboard reaches it through the row's menu (Refresh camera), since nothing inside the
+  // sheet is a Tab stop.
   function cameraEnabledCell(camera) {
     if (!camera.elementKey || !camera.device) return '<span data-hubble-cell-empty></span>';
     const copy = importedCamera(camera), job = cameraEnabledJob(camera);

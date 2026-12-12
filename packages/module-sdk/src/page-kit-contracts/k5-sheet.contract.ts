@@ -94,11 +94,18 @@ export const SHEET_ATTRIBUTES = {
    * Write a space between words and the note, as words are written, so the cell's text reads
    * right as plain text too. Hubble draws the note in the field-name grey, a pixel under the
    * cell's text, 6px after what comes before it (a space you wrote included), on the cell's line
-   * and cut by the cell's ellipsis, and the row stays 38px. A screen reader hears it as words of
-   * their own either way: Hubble puts a space before them in the cell's name where you wrote
-   * none, and a space you wrote is heard once. Inside a `cellLines` holder it is the second line. The note is part of what the cell shows, not of
-   * its value: `getCell` still says the value the cell copies and edits. A note that says a state
-   * Hubble draws (Not sent, sending, a refused value, a status, "Mixed") is that state instead.
+   * and cut by the cell's ellipsis, and the row stays 38px. In a cell that holds a control, the
+   * control and a button after it (`<span data-hubble-cell-control></span><button
+   * data-hubble-button="quiet" data-icon-only="true" …>…</button><span
+   * data-hubble-cell-note>follows Desk 2</span>`, all straight in the cell) stand at their own
+   * width and the cell draws no ellipsis, so a narrow column cuts them at its edge and nothing is
+   * drawn over them; the note alone shrinks, from 6px after them to the cell's room, cut with an
+   * ellipsis of its own, and is not drawn where there is no room. A screen reader hears it as
+   * words of their own either way: Hubble puts a space before them in the cell's name where you
+   * wrote none, and a space you wrote is heard once. Inside a `cellLines` holder it is the second
+   * line. The note is part of what the cell shows, not of its value: `getCell` still says the
+   * value the cell copies and edits. A note that says a state Hubble draws (Not sent, sending, a
+   * refused value, a status, "Mixed") is that state instead.
    */
   cellNote: 'data-hubble-cell-note',
   /**
