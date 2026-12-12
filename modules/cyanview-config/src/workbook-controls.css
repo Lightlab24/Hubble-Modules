@@ -116,8 +116,6 @@
 /* Camera Enabled: Cyanview's own Enabled as an On/Off switch, a refresh beside it, and what is happening. */
 
 
-/* A button in a cell that has the keyboard draws its own ring. The cell's ring around it would be a second one. */
-#cyanview-design .hc-grid td:has(button:focus-visible) { outline: none; }
 
 /* Camera logins and Saved devices share one pop-up, opened from their buttons. */
 /* In a button Hubble draws, the count is a plain span after the label, which Hubble draws quieter. */
@@ -125,7 +123,6 @@
 #cyanview-design .hc-list-popover { display: flex; flex-direction: column; }
 #cyanview-design .hc-list-popover > p { margin: 0 12px 8px; color: var(--hubble-text-secondary); font-size: 11px; line-height: 1.45; }
 #cyanview-design .hc-list-table { width: 100%; }
-#cyanview-design .hc-list-table .hc-cell-input { width: 100%; box-sizing: border-box; }
 #cyanview-design .hc-list-table .hc-list-remove { width: 24px; }
 #cyanview-design .hc-list-empty { margin: 0 12px 8px; padding: 10px 0; border-top: 1px solid var(--hubble-line-strong); color: var(--hubble-text-secondary); font-size: 11px; }
 #cyanview-design .hc-list-popover > footer { padding: 8px 12px; font-size: 11px; }

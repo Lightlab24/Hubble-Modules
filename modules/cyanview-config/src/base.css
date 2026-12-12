@@ -6,16 +6,13 @@
 #cyanview-design#cyanview-design#cyanview-design [hidden] { display: none; }
 
 
-/* The controls inside the page's own grids, which are not Hubble's sheets yet, are the page's: flat, in the grid's text,
+/* The controls inside the page's own tables that are not Hubble's sheets are the page's: flat, in the table's text,
    as they were before the kit. Hubble's own pieces in a grid (its buttons, its spreadsheet's handles) are left alone. */
 #cyanview-design .hc-grid :where(:is(button, input, select):not([class^="hubble-"], [data-hubble-button], [data-hubble-field], [data-hubble-check], [data-hubble-own])) { font: inherit; color: inherit; }
 #cyanview-design .hc-grid :where(button:not([class^="hubble-"], [data-hubble-button], [data-hubble-own])) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid transparent; border-radius: 6px; padding: 6px 10px; background: transparent; white-space: nowrap; }
 #cyanview-design .hc-grid :where(button:not([class^="hubble-"], [data-hubble-button], [data-hubble-own]):not(:disabled)) { cursor: pointer; }
 #cyanview-design .hc-grid :where(button:not([class^="hubble-"], [data-hubble-button], [data-hubble-own]):hover:not(:disabled)) { background: var(--hubble-hover); }
 #cyanview-design .hc-grid :where(button:not([class^="hubble-"], [data-hubble-button], [data-hubble-own]):disabled) { opacity: .43; cursor: default; }
-/* Hubble draws the focus ring on every kit piece. The page draws it only on the controls inside its own grids, which
-   are not Hubble's sheets yet. */
-#cyanview-design .hc-grid :is(button, input, select):focus-visible { outline: 2px solid var(--hubble-focus); outline-offset: 1px; }
 
 #cyanview-design .hc-icon { width: 15px; height: 15px; flex: 0 0 auto; }
 #cyanview-design .hc-muted { color: var(--hubble-text-secondary); }
@@ -43,9 +40,6 @@
 #cyanview-design .hc-controller[data-dragging="true"] { opacity: .5; }
 #cyanview-design .hc-error-text { color: var(--hubble-failure); }
 #cyanview-design .hc-controller .hc-grid td.hc-axis-inactive { background: #191919; color: var(--hubble-text-disabled); }
-#cyanview-design .hc-controller .hc-grid td.hc-axis-inactive .hc-cell-input { color: var(--hubble-text-disabled); cursor: not-allowed; }
-#cyanview-design .hc-grid td:has(> .hc-cell-input:disabled) { background: #191919; }
-#cyanview-design .hc-grid select.hc-cell-input:disabled { appearance: none; -webkit-appearance: none; }
 #cyanview-design .hc-controller .hc-grid .hc-axis-summary { color: var(--hubble-text-secondary); font-size: 11px; }
 #cyanview-design .hc-controller .hc-grid :is(th,td).hc-camera-frozen { position: sticky; z-index: 2; background: var(--hubble-sheet); }
 #cyanview-design .hc-controller .hc-grid thead th.hc-camera-frozen { background: var(--hubble-raised); z-index: 4; }
@@ -55,18 +49,14 @@
 #cyanview-design .hc-sheet { min-width: 0; border: 1px solid var(--hubble-line-strong); border-radius: 5px; position: relative; background: var(--hubble-sheet); }
 #cyanview-design .hc-scroll { overflow-x: auto; scrollbar-color: var(--hubble-line-strong) transparent; scrollbar-width: thin; }
 #cyanview-design .hc-grid { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: max-content; min-width: 100%; font-size: 11.5px; }
-#cyanview-design .hc-grid th, #cyanview-design .hc-grid td { padding: 0 8px; height: var(--hc-row); text-align: left; border-right: 1px solid var(--hubble-sheet-line); border-bottom: 1px solid var(--hubble-sheet-line); background: var(--hubble-sheet); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 400; }
+#cyanview-design .hc-grid th, #cyanview-design .hc-grid td { padding: 0 8px; height: var(--hc-row); text-align: left; background: var(--hubble-sheet); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 400; }
+/* Sheets have no grid lines (decision 16; Hubble draws a sheet's cells). The two tables that aren't sheets yet, the
+   cameras not set up by Hubble and REMI's catalog, keep theirs. */
+#cyanview-design .hc-grid:not([data-hubble-sheet], [data-hubble-sheet] .hc-grid) :is(th, td) { border-right: 1px solid var(--hubble-sheet-line); border-bottom: 1px solid var(--hubble-sheet-line); }
 #cyanview-design .hc-grid thead th { height: 32px; background: var(--hubble-raised); font-weight: 500; }
 #cyanview-design .hc-grid .hc-num { width: 28px; padding: 0; text-align: center; font-size: 11px; color: var(--hubble-text-disabled); background: var(--hubble-bar); position: sticky; left: 0; z-index: 2; }
 #cyanview-design .hc-grid .hc-check { width: 28px; padding: 0; text-align: center; }
 #cyanview-design .hc-grid tbody tr:hover td { background: var(--hubble-bar); }
-#cyanview-design .hc-grid td.hc-changed:where(:not([data-cv-states] *)) { background: var(--hubble-not-sent-fill); position: relative; }
-#cyanview-design .hc-grid td.hc-changed:where(:not([data-cv-states] *))::after { content: ''; position: absolute; width: 4px; height: 4px; background: var(--hubble-warning); right: 3px; top: 3px; }
-#cyanview-design .hc-grid td:focus-within { outline: 1.5px solid var(--hubble-focus); outline-offset: -1.5px; }
-#cyanview-design .hc-cell-input { border: 0; border-radius: 0; padding: 0; min-height: 28px; height: 100%; width: 100%; background: transparent; outline-offset: -2px; font-size: inherit; }
-#cyanview-design .hc-cell-input:focus-visible { outline: none; }
-#cyanview-design .hc-cell-input:disabled { color: var(--hubble-text-disabled); }
-#cyanview-design .hc-cell-input.hc-mono { font-size: 11.5px; }
 #cyanview-design .hc-device-type { font-size: 11px; border: 1px solid var(--hubble-line-strong); border-radius: 3px; padding: 0 3px; color: var(--hubble-text-secondary); }
 #cyanview-design .hc-status { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; white-space: nowrap; }
 #cyanview-design .hc-online { color: var(--hubble-healthy); }
@@ -94,6 +84,5 @@
 }
 @media (pointer: coarse) {
   #cyanview-design .hc-grid button { min-height: 40px; }
-  #cyanview-design .hc-cell-input { min-height: 40px; font-size: 16px; }
 }
 

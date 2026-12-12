@@ -2,7 +2,6 @@
 /* Addresses, serials and numbers are text in Hubble's face with even-width digits, as HubDash's sheet draws them.
    Monospace stays only for what is copied character by character in a sentence (the Defaults wildcards). */
 #cyanview-design .hc-mono { font: inherit; font-variant-numeric: tabular-nums; }
-#cyanview-design .hc-cell-input.hc-mono { font-size: inherit; }
 
 /* What deletes stands alone at the strip's far right, after a divider (DESIGN.md, Buttons). */
 #cyanview-design .cv-strip > .cv-destructive-end { order: 99; }
