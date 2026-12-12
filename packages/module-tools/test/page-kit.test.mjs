@@ -565,6 +565,75 @@ host.classList.contains("hubble-toasts");`,
   assert.match(named[2].message, /\.hubble-toasts/u);
 });
 
+test("Hubble's classes picked by attribute are a warning too", async () => {
+  const findings = await check({
+    ...KIT_PAGE(""),
+    "src/app.css": `.grid :where(button:not([class^="hubble-"], [data-hubble-button])) { font: inherit }
+.grid [class*='hubble-menu'] { margin: 0 }
+.grid [class~=hubble-toasts i] { order: 1 }
+.grid [classes^="hubble-"], .grid [data-class^="hubble-"] { order: 2 }`,
+  });
+  const named = findings.filter((item) => item.code === "kit-hubble-class");
+  assert.deepEqual(
+    named.map((item) => [item.level, item.file, item.line]),
+    [
+      ["warning", "src/app.css", 1],
+      ["warning", "src/app.css", 2],
+      ["warning", "src/app.css", 3],
+    ],
+  );
+  assert.match(named[0].message, /\[class\^="hubble-"\]/u);
+  assert.match(named[2].message, /\[class~=hubble-toasts i\]/u);
+});
+
+test("a page's files outside src and ui that its frontend imports are checked with it", async () => {
+  const findings = await check({
+    ...KIT_PAGE(""),
+    "src/frontend.ts": `${SCRIPT}import { startPage } from "../shared/page.js";\nstartPage();\n`,
+    // A shared package's page: TypeScript named by its built name, and the CSS it imports.
+    "shared/page.tsx": `import "./page.css";\nexport { more } from "./more";\nexport const startPage = () => undefined;\n`,
+    "shared/more.ts": `export const more = () => import("./late.js");\n`,
+    "shared/late.ts": `export const late = 1;\n`,
+    "shared/page.css": `.routing {\n  zoom: var(--routing-zoom);\n}\n`,
+    // Not imported by the page, so not part of it.
+    "shared/other.css": `.other { zoom: 2; }\n`,
+    // A package by name is not followed.
+    "node_modules/x/index.css": `.x { zoom: 2; }\n`,
+  });
+  const scaled = findings.filter((item) => item.code === "kit-sheet-scaled");
+  assert.deepEqual(
+    scaled.map((item) => [item.level, item.file, item.line]),
+    [["error", "shared/page.css", 2]],
+  );
+});
+
+test("a made-up gesture, pointer, wheel or key event sent to the page is a warning", async () => {
+  const findings = await check({
+    ...KIT_PAGE(""),
+    "src/zoom.js": `const fire = (type, scale) => {
+  const event = new Event(type, { cancelable: true });
+  Object.defineProperty(event, "scale", { value: scale });
+  sheet.viewport.dispatchEvent(event);
+};
+fire("gesturestart", 1);`,
+    "src/press.ts": `cell.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));`,
+    // A field told its own value changed is not made-up input.
+    "src/search.ts": `search.dispatchEvent(new Event("input", { bubbles: true }));`,
+    // An event made and never sent is not either.
+    "src/test-only.ts": `const made = new KeyboardEvent("keydown", { key: "a" });`,
+  });
+  const made = findings.filter((item) => item.code === "kit-synthetic-input");
+  assert.deepEqual(
+    made.map((item) => [item.level, item.file, item.line]),
+    [
+      ["warning", "src/press.ts", 1],
+      ["warning", "src/zoom.js", 6],
+    ],
+  );
+  assert.match(made[1].message, /gesturestart/u);
+  assert.match(made[0].message, /PointerEvent/u);
+});
+
 test("the validator's marks are the SDK's, and the SDK's entry supplies every mount", async () => {
   const sdk = await import("../../module-sdk/dist/page-kit.js");
   assert.deepEqual([...sdk.PAGE_KIT_MARKS].sort(), [...PAGE_KIT_MARKS].sort());

@@ -38,6 +38,61 @@ async function sourceFiles(directory) {
   return found.sort();
 }
 
+/**
+ * A relative import in a page's code: `import x from "./a.js"`, `import "./b.css"`,
+ * `export * from "../c.js"` and `import("./d.js")`. Packages by name (`@hubble/module-sdk`) are
+ * not followed: the SDK is Hubble's, and a package of the author's is checked on its own.
+ */
+const RELATIVE_IMPORT =
+  /(?:\bimport\s*(?:[^"'`;()]*?\bfrom\s*)?|\bexport\s+[^"'`;]*?\bfrom\s*|\bimport\s*\(\s*)(["'])(\.{1,2}\/[^"'\n]+)\1/gu;
+const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|css|html)$/u;
+
+/** The file an import names, as a bundler finds it: `./a.js` may be `./a.ts` or `./a.tsx`. */
+async function resolveImport(from, specifier) {
+  const base = path.resolve(path.dirname(from), specifier);
+  const script = /\.(?:[cm]?js|jsx)$/u;
+  const candidates = [
+    base,
+    ...(script.test(base) ? [base.replace(script, ".ts"), base.replace(script, ".tsx")] : []),
+    `${base}.ts`,
+    `${base}.tsx`,
+    `${base}.js`,
+    `${base}.mjs`,
+    path.join(base, "index.ts"),
+    path.join(base, "index.js"),
+  ];
+  for (const file of candidates)
+    if (SOURCE_FILE.test(file) && (await stat(file).then((info) => info.isFile(), () => false)))
+      return file;
+  return null;
+}
+
+/**
+ * The files a page's frontend entries import from outside the project's src/ and ui/, followed
+ * through every relative import: a shared package the page is built from (the routers' page and
+ * its CSS in packages/router-runtime) ships in the page as much as the module's own files.
+ */
+async function importedFromOutside(root, entries) {
+  const inside = (file) =>
+    ["src", "ui"].some((folder) => !path.relative(path.join(root, folder), file).startsWith(".."));
+  const seen = new Set(entries);
+  const queue = [...entries];
+  const outside = [];
+  while (queue.length) {
+    const file = queue.shift();
+    const text = await readFile(file, "utf8").catch(() => null);
+    if (text === null) continue;
+    for (const match of blankComments(text).matchAll(RELATIVE_IMPORT)) {
+      const target = await resolveImport(file, match[2]);
+      if (target === null || seen.has(target) || target.split(path.sep).includes("node_modules")) continue;
+      seen.add(target);
+      queue.push(target);
+      if (!inside(target)) outside.push(target);
+    }
+  }
+  return outside.sort();
+}
+
 /** The same text with every comment blanked, so offsets and line numbers hold. */
 const blankComments = (text) =>
   text.replace(/\/\*[\s\S]*?\*\//gu, (comment) => comment.replace(/[^\n]/gu, " "));
@@ -167,9 +222,17 @@ const FOCUSABLE = /^(?:button|a|input|select|textarea|summary)$/iu;
  * notice. `hubble-copyable` is the one a page is told to use.
  */
 const HUBBLE_CLASS = /\.(hubble-(?!copyable(?![\w-]))[a-z0-9]+(?:-[a-z0-9]+)*)/gu;
+/**
+ * The same in attribute form, which picks Hubble's elements by its class names without naming
+ * one: `[class^="hubble-"]`, `[class*="hubble-"]`, `[class~="hubble-menu"]`.
+ */
+const HUBBLE_CLASS_ATTRIBUTE = /\[\s*class\s*[\^*~|$]?=\s*(["']?)(hubble-[\w-]*)\1\s*(?:[is]\s*)?\]/gu;
 /** A string in code that selects one of Hubble's classes: `".hubble-spreadsheet-cell-editor"`. */
 const HUBBLE_CLASS_IN_CODE =
   /(["'`])(?:(?!\1)[^\n])*?\.(hubble-(?!copyable(?![\w-]))[a-z0-9]+(?:-[a-z0-9]+)*)|classList\.(?:add|remove|toggle|contains|replace)\(\s*["'`](hubble-(?!copyable(?![\w-]))[a-z0-9-]+)|getElementsByClassName\(\s*["'`](hubble-(?!copyable(?![\w-]))[a-z0-9-]+)/gu;
+/** A gesture, pointer, wheel, mouse, touch or key event made in code, for a dispatchEvent. */
+const SYNTHETIC_INPUT =
+  /\bnew\s+(Keyboard|Pointer|Mouse|Wheel|Touch)Event\s*\(|(["'`])(gesture(?:start|change|end))\2/u;
 /** A failed state written hidden, in markup: `<div data-hubble-state="failed" hidden>`. */
 const HIDDEN_FAILED_STATE =
   /<[a-z][\w-]*\b(?=[^<>]*\bdata-hubble-state\s*=\s*\{?\s*["']failed["'])(?=[^<>]*\shidden\b(?!-))[^<>]*>/giu;
@@ -253,9 +316,18 @@ export async function pageKitFindings(root, pkg, manifest) {
     });
   };
 
+  const entries = (
+    await Promise.all(
+      Object.values(pkg?.hubble?.frontend ?? {}).map(async (entry) => {
+        const file = path.resolve(root, String(entry));
+        return (await stat(file).then((info) => info.isFile(), () => false)) ? [file] : [];
+      }),
+    )
+  ).flat();
   const files = [
     ...(await sourceFiles(path.join(root, "src"))),
     ...(await sourceFiles(path.join(root, "ui"))),
+    ...(await importedFromOutside(root, entries)),
   ];
   const sources = [];
   for (const file of files) sources.push({ file, name: relative(file), text: await readFile(file, "utf8") });
@@ -305,14 +377,19 @@ export async function pageKitFindings(root, pkg, manifest) {
         }
         if (rule.prelude.startsWith("@")) continue;
         // A rule that reaches into Hubble's own elements by a class no contract names.
-        const named = [...new Set(Array.from(rule.prelude.matchAll(HUBBLE_CLASS), (match) => match[1]))];
+        const named = [
+          ...new Set([
+            ...Array.from(rule.prelude.matchAll(HUBBLE_CLASS), (match) => `.${match[1]}`),
+            ...Array.from(rule.prelude.matchAll(HUBBLE_CLASS_ATTRIBUTE), (match) => match[0].replace(/\s+/gu, " ").replace(/\[ | \]/gu, (edge) => edge.trim())),
+          ]),
+        ];
         if (named.length)
           add(
             "kit-hubble-class",
             "warning",
             name,
             at(rule.offset),
-            `selects ${named.map((item) => `.${item}`).join(", ")}, a class of Hubble's own that no contract names. A rename or a restyle in Hubble changes or breaks this rule without notice: use a mark or a name Hubble publishes, or ask for one.`,
+            `selects ${named.join(", ")}, by a class of Hubble's own that no contract names. A rename or a restyle in Hubble changes or breaks this rule without notice: use a mark or a name Hubble publishes, or ask for one.`,
           );
         const selectors = splitTop(rule.prelude, ",");
         const declarations = declarationsOf(rule.body);
@@ -464,6 +541,19 @@ export async function pageKitFindings(root, pkg, manifest) {
           `looks for .${used}, a class of Hubble's own that no contract names. A rename in Hubble breaks this without notice: use an SDK call or a mark, or ask for one.`,
         );
       }
+    }
+    // Input made up in code: Hubble's pieces answer real input, and a made-up gesture, pointer,
+    // wheel or key event leans on how Hubble handles it inside.
+    if (!file.endsWith(".html") && /\.dispatchEvent\s*\(/u.test(checked)) {
+      const made = SYNTHETIC_INPUT.exec(checked);
+      if (made)
+        add(
+          "kit-synthetic-input",
+          "warning",
+          name,
+          lineOf(checked, made.index),
+          `dispatches a made-up ${made[1] ? `${made[1]}Event` : `${made[3]} event`}. Hubble's pieces answer real input: a made-up event depends on how Hubble handles it inside and breaks without notice. Use an SDK call, or ask for one.`,
+        );
     }
     // A failed state that is in the region while hidden still dims it: Hubble draws a region's
     // content at the stale strength under any failed state it holds.
