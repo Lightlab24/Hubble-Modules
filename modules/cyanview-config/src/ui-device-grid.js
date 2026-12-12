@@ -154,9 +154,12 @@
   }
   // A value the page would not take (an address that isn't one, a number another device has) stays in its cell as it was
   // typed, outlined, with the reason, until it is mended: Enter, Enter on it asks again (the page kit's refused value).
+  // It stands over what the cell held when it was refused: once that changes another way (a name that renumbers the
+  // device, a controller's report), the refusal is about a value no longer there, and the cell shows what it holds.
   const deviceRefused = new Map();
+  const deviceModelValue = (id, field) => { const blank = blankDevice(id), d = blank ? null : device(id); return (blank ? blankDeviceCellModel(blank, field) : d ? deviceCellModel(d, field) : null)?.value; };
   function refuseDeviceCell(id, field, raw, message) {
-    deviceRefused.set(id + ':' + field, { text: String(raw ?? ''), reason: message });
+    deviceRefused.set(id + ':' + field, { text: String(raw ?? ''), reason: message, over: deviceModelValue(id, field) });
     toast(message);
     renderLans();
   }
@@ -178,7 +181,8 @@
     // The cell being typed in is never greyed out under the keyboard; what is typed in it during a send waits for it.
     if (cell.disabledReason && deviceTyping?.rowId === rowId && deviceTyping.columnId === columnId) delete cell.disabledReason;
     const refused = deviceRefused.get(rowId + ':' + columnId);
-    if (refused) Object.assign(cell, { value: refused.text, invalid: refused.reason });
+    if (refused && refused.over !== model.value) deviceRefused.delete(rowId + ':' + columnId);
+    else if (refused) Object.assign(cell, { value: refused.text, invalid: refused.reason });
     return cell;
   }
   function commitDeviceGridEdits(batch) {
