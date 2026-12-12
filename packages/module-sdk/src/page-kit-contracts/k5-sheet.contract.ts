@@ -71,10 +71,14 @@ export const SHEET_ATTRIBUTES = {
   /**
    * On an element after a cell's words, or after the control Hubble draws in it, that holds a
    * quiet note about it, such as what the control follows or what a job on the row is doing
-   * (`<span data-hubble-cell-control></span><span data-hubble-cell-note>follows Desk 2</span>`).
-   * Hubble draws it in the field-name grey, a pixel under the cell's text, 6px after what comes
-   * before it, on the cell's line and cut by the cell's ellipsis, and the row stays 38px. Inside
-   * a `cellLines` holder it is the second line. The note is part of what the cell shows, not of
+   * (`Model 6 <span data-hubble-cell-note>set on the device</span>`, or
+   * `<span data-hubble-cell-control></span><span data-hubble-cell-note>follows Desk 2</span>`).
+   * Write a space between words and the note, as words are written, so the cell's text reads
+   * right as plain text too. Hubble draws the note in the field-name grey, a pixel under the
+   * cell's text, 6px after what comes before it (a space you wrote included), on the cell's line
+   * and cut by the cell's ellipsis, and the row stays 38px. A screen reader hears it as words of
+   * their own either way: Hubble puts a space before them in the cell's name where you wrote
+   * none, and a space you wrote is heard once. Inside a `cellLines` holder it is the second line. The note is part of what the cell shows, not of
    * its value: `getCell` still says the value the cell copies and edits. A note that says a state
    * Hubble draws (Not sent, sending, a refused value, a status, "Mixed") is that state instead.
    */
@@ -86,9 +90,11 @@ export const SHEET_ATTRIBUTES = {
    * 2</span></span>`). Hubble draws the two lines centred in the row, the words in the cell's
    * colour and size and the note under them as a note is drawn, each cut with an ellipsis at the
    * cell's edge, while both fit in the 38px row with 3px clear above and below, as the Button
-   * Matrix draws a cell's words on two lines (to 13px text). At a larger text size the note
-   * stands beside the words, on their line. It holds words only, not a control. As with a note,
-   * `getCell` still says the value.
+   * Matrix draws a cell's words on two lines (to 13px text). From 14px, where they do not fit,
+   * the note stands beside the words on their line and baseline, 6px on: the two share the
+   * cell's room, two parts to the words and one to the note, each no wider than its whole words,
+   * and each is cut with its own ellipsis at the cell's edge. It holds words only, not a
+   * control. As with a note, `getCell` still says the value.
    */
   cellLines: 'data-hubble-cell-lines',
   /**
