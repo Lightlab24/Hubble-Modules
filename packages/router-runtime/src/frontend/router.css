@@ -14,14 +14,22 @@
   --router-stale: #a0a0a8;
 }
 
-/* The header, then (in a narrow window) its toolbar, then the tabs, then the routing. */
+/* The header, then (in a narrow window) its toolbar, then the tabs, then the routing. A window
+   shorter than the routing's least height (each pane's toolbar and two rows, what is staged and the
+   staging strip) is not squeezed, at any width: the page scrolls its own content down, header and
+   all (DESIGN.md, "A window smaller than its page"), and the staging strip stays pinned to the
+   window's bottom edge, so Take is whole on the last line, which Hubble keeps its toasts above. The
+   header rows keep their wrapped height. A window that holds it all is laid out as before. */
 .router-view {
   display: grid;
   min-width: 0;
   height: 100%;
   min-height: 0;
-  grid-template-rows: auto auto auto minmax(0, 1fr);
-  overflow: hidden;
+  grid-template-rows: max-content max-content max-content minmax(min-content, 1fr);
+  overflow-x: hidden;
+  overflow-y: auto;
+  /* Whether the page scrolls, for its lists' pans (below). */
+  container-type: scroll-state;
 }
 .router-view > .router-body {
   display: grid;
@@ -88,15 +96,17 @@
   }
 }
 
-/* The work area: sources beside destinations, then what is staged, then the staging strip. */
+/* The work area: sources beside destinations, then what is staged, then the staging strip. The
+   panes' row is never less than its panes' least height. Clipped, not a scroller of its own, so the
+   staging strip is pinned to the page's. */
 .router-workspace {
   display: grid;
   min-width: 0;
   min-height: 0;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: minmax(0, 1fr) auto auto;
+  grid-template-rows: minmax(min-content, 1fr) auto auto;
   column-gap: var(--hubble-space-2);
-  overflow: hidden;
+  overflow: clip;
 }
 .router-pane {
   display: flex;
@@ -138,6 +148,18 @@
   flex-direction: column;
   overflow: hidden;
 }
+/* A pane keeps its toolbar and at least two rows of its list (a sheet, its headings and two rows):
+   the list's own length is not the pane's least, only its two rows are (size containment). A
+   sheet's pinned headings are layered over its rows; isolated, they pass under the pinned staging
+   strip like the rest of the page (Hubble's lists and menus open on the body). */
+.router-workspace > .router-pane > .router-list-frame {
+  min-height: calc(2 * var(--hubble-control-height-row));
+  contain: size;
+  isolation: isolate;
+}
+.router-workspace > .router-sheet-pane > .router-list-frame {
+  min-height: calc(3 * var(--hubble-sheet-row-height));
+}
 .router-list-frame > [data-hubble-state="empty"] {
   position: absolute;
   inset: 0;
@@ -152,11 +174,17 @@
 /* A pan past the end of a source, destination or staged list stops there and does not carry on
    round the page's frame, as on the installed module, where it was contained (DESIGN.md: a pan
    stops at the end). Hubble's look contains a sheet's box, not a list. Only the way they scroll:
-   down. In a narrow window the page scrolls its own content, and there a list hands the pan on
-   to it (below). */
+   down. In a window too short for the page, the page scrolls its own content, and there a list
+   hands the pan on to it. */
 .router-virtual-list,
 .router-staged-list {
   overscroll-behavior-y: contain;
+}
+@container scroll-state(scrollable: y) {
+  .router-virtual-list,
+  .router-staged-list {
+    overscroll-behavior-y: auto;
+  }
 }
 /* What a row says about its routes: a quiet line and its tags, side by side. */
 .router-row-routes {
@@ -183,10 +211,16 @@
   overflow-y: auto;
 }
 
-/* The staging strip, the page's last line. */
+/* The staging strip, the page's last line, pinned to the window's bottom edge while the page
+   scrolls. */
 .router-action-bar {
   grid-column: 1 / -1;
   grid-row: 3;
+}
+.router-workspace > .router-action-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
 }
 .router-take-button {
   min-width: 104px;
@@ -251,7 +285,7 @@
 /* Names: sources beside destinations, each a sheet. */
 .router-names-workspace {
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(min-content, 1fr) auto;
 }
 .router-names-workspace > .router-names-pane {
   min-width: 0;
@@ -263,17 +297,8 @@
 }
 
 /* A narrow window: the panes one under another, sharing the height, then what is staged, then
-   the staging strip. Each pane keeps its toolbar and at least two rows of its list (a sheet, its
-   headings and two rows). A window shorter than that is not squeezed: the page scrolls its own
-   content down, header and all (DESIGN.md, "A window smaller than its page"), and the staging
-   strip stays pinned to the window's bottom edge, so Take is whole on the last line, which Hubble
-   keeps its toasts above. */
+   the staging strip, each pane keeping its toolbar and two rows as above. */
 @media (max-width: 760px) {
-  .router-view {
-    grid-template-rows: max-content max-content max-content minmax(min-content, 1fr);
-    overflow-x: hidden;
-    overflow-y: auto;
-  }
   .router-workspace {
     display: flex;
     flex-direction: column;
@@ -284,28 +309,10 @@
     flex: 1 1 0;
     overflow: hidden;
   }
-  /* The list's own length is not the pane's least: only its two rows are (size containment). A
-     sheet's pinned headings are layered over its rows; isolated, they pass under the pinned
-     staging strip like the rest of the page (Hubble's lists and menus open on the body). */
-  .router-workspace > .router-pane > .router-list-frame {
-    min-height: calc(2 * var(--hubble-control-height-row));
-    contain: size;
-    isolation: isolate;
-  }
-  .router-workspace > .router-sheet-pane > .router-list-frame {
-    min-height: calc(3 * var(--hubble-sheet-row-height));
-  }
   .router-workspace > .router-route-tray {
     flex: none;
   }
-  .router-virtual-list,
-  .router-staged-list {
-    overscroll-behavior-y: auto;
-  }
   .router-workspace > .router-action-bar {
-    position: sticky;
-    bottom: 0;
-    z-index: 1;
     flex: none;
   }
   .router-search-field {
