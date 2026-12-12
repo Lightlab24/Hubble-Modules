@@ -89,11 +89,17 @@ made a row 39px. Pick the piece by what the words say:
 
 - **A note** (`SHEET_ATTRIBUTES.cellNote`) is in the field-name grey, a pixel under the cell's
   text, 6px after what comes before it (a space you write after words included), on the cell's
-  line, and the cell's ellipsis cuts it. It can follow a control slot and a button of yours in
-  the cell: `<span data-hubble-cell-control></span><span data-hubble-cell-note>Refreshing</span>`.
-  A screen reader hears it as words of their own: Hubble puts a space before them in the cell's
-  name where you wrote none, and a space you wrote is heard once. Write the space after words
-  anyway, so the cell's text reads right as plain text.
+  line, and the cell's ellipsis cuts it. A screen reader hears it as words of their own: Hubble
+  puts a space before them in the cell's name where you wrote none, and a space you wrote is
+  heard once. Write the space after words anyway, so the cell's text reads right as plain text.
+- **A note after a control** follows the control slot, and a button of yours if the cell has
+  one, all straight in the cell:
+  `<span data-hubble-cell-control></span><button data-hubble-button="quiet" data-icon-only="true" …>…</button><span data-hubble-cell-note>Refreshing</span>`.
+  The control and the button stand at their own width and the cell draws no ellipsis, so a
+  narrow column cuts them at its edge and nothing is drawn over them; the note alone shrinks,
+  from 6px after them to the cell's room, with an ellipsis of its own, and is not drawn where
+  there is no room. Hubble puts the button 4px after the control in the middle of the row at
+  every text size: write no margin or alignment for it, and no box of your own around the three.
 - **Two lines** (`SHEET_ATTRIBUTES.cellLines`): Hubble centres the words and the note under them
   in the row while both fit with 3px clear above and below, as the Button Matrix draws two lines
   in its row (to 13px text), and from 14px puts the note beside the words, on their line. Beside
@@ -138,8 +144,11 @@ cells around it and nothing else. Hubble draws the lane's plane on it and tints 
 under the pointer, in the selected row, and inside a range that runs across it, as the Button
 Matrix tints a whole row. Write no background for it: the plane is Hubble's and a tint of yours
 does nothing. A heading of yours that names a row at its start, such as a setting's name in a
-sheet of settings (`data-hubble-column-heading` and `data-hubble-lane`, no address), is tinted
-with its row the same way, as the Button Matrix tints the column that names its rows.
+sheet of settings (`data-hubble-column-heading` and `data-hubble-lane`, no address), takes the
+selected row's tint and a range's, and stays on the lane's plane under the pointer: the Button
+Matrix lifts only the cells of a hovered row that can be edited, and a heading never can. A row's
+number and the corner stay the bare sheet whatever you mark them with, so a page that marks every
+cell of its table as one lane may give them the lane's mark too.
 
 ### Lane headers and bands
 
@@ -719,18 +728,29 @@ const view = await mountSpreadsheetViewport({
 - **What you give it:** `root`, the grid marked `data-hubble-sheet`; `area`, the element whose
   least height your CSS reads; `property`, the custom property it writes there (`--` and a name
   of yours); and `rows`, how many rows under the headings to keep room for (2 when not given).
-- **What it writes:** on `area`, as `property` in px, the height the area needs to show the
-  grid's headings (its `<thead>`, whatever it holds) and its first `rows` rows, at the zoom the
-  grid is laid out at. Among the rows, a lane header or a band counts as one, a row whose every
-  cell is `aria-hidden` (a filler) is passed over, and a grid with fewer rows counts each missing
-  one as Hubble's row height. It writes nothing while the grid is not drawn, so the fallback in
-  your CSS holds until then.
+- **What it writes:** on `area`, as `property` in px, the least height of the box the grid
+  scrolls in (marked `data-hubble-sheet-scroll`) that shows the grid's headings (its `<thead>`,
+  whatever it holds) and its first `rows` rows whole, at the zoom the grid is laid out at: from
+  the top of what the box scrolls (its padding and the grid's own margin count) to the end of
+  that row, with the box's edges and a scrollbar along its bottom that takes room. Among the
+  rows, a lane header or a band counts as one, a row whose every cell is `aria-hidden` (a filler)
+  is passed over, and a grid with fewer rows counts each missing one as Hubble's row height. It
+  writes nothing while the grid is not drawn, so the fallback in your CSS holds until then. With
+  no such box it is measured from the grid's top.
+- **The area holds only the box.** The value is the box's height, not the area's: anything else
+  of yours in the area, such as a strip or a filter line above the box, is not in it, and the box
+  would be short by that much. Put such things outside the area, or add their height in your CSS
+  (`calc(var(--work-area-room) + 30px)`).
 - **When it measures:** by itself, before the next frame, when the grid's rows or headings
   change, a mark on the grid, a row or a cell changes (not the ones a grid changes as it is used,
-  such as the selection and a cell's state), or anything in `area` is hidden or shown; and on
-  `zoom(laid)`, which you call from the viewport's `onZoom` with the zoom the grid is laid out
-  at (a pinch's picture does not count). Call `refresh()` after a change it cannot see, such as
-  a stylesheet of yours that hides rows, and `dispose()` when the grid goes.
+  such as the selection and a cell's state), or anything in `area` is hidden or shown with the
+  `hidden` attribute, inside the box above the grid too (not Hubble's own pieces over the grid);
+  when the window is resized, in the same frame, which can bring a scrollbar along the box's
+  bottom or take it away; when the box's size changes for another reason, in the next frame; and
+  on `zoom(laid)`, which you call from the viewport's `onZoom` with the zoom the grid is laid
+  out at (a pinch's picture does not count). Call `refresh()` after a change it cannot see, such
+  as an element you add or remove outside the grid or a stylesheet of yours that hides rows or
+  moves the grid in its box, and `dispose()` when the grid goes.
 - **Grids shown one at a time** can share one area: only the grid that is drawn writes it.
 - **Not for a virtualised grid** that stands spacer rows in for rows out of view: they would
   count as rows. Keep a least height of your own there.
