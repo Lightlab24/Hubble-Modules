@@ -802,6 +802,156 @@ export function spreadsheetColumnsOnScreen(
   );
 }
 
+/** What `keepSpreadsheetRoom` is given. */
+export interface SpreadsheetRoomOptions {
+  /** The grid: a `<table>` marked `data-hubble-sheet`. */
+  readonly root: HTMLTableElement;
+  /**
+   * The element whose least height the page's CSS reads from `property`: the sheet's work area,
+   * holding the box the sheet scrolls in. Grids shown one at a time may share one: only the grid
+   * drawn writes it.
+   */
+  readonly area: HTMLElement;
+  /** The custom property written on `area`, such as `--work-area-room`, in px. */
+  readonly property: `--${string}`;
+  /** How many rows under the headings to keep room for. 2 when not given. */
+  readonly rows?: number;
+}
+export interface SpreadsheetRoom {
+  /** The zoom the grid is laid out at: call it from the viewport's `onZoom` with its `laid`. */
+  zoom(laid: number): void;
+  /**
+   * Measures again. Changes to the grid's rows, headings and marks and what is hidden or shown
+   * in `area` are heard by themselves; call it after a change they do not show, such as a
+   * stylesheet that hides rows.
+   */
+  refresh(): void;
+  dispose(): void;
+}
+
+/**
+ * Room for a sheet's headings and its first rows in a window shorter than the page. A page that
+ * scrolls its own content down there gives its sheet's area a least height (DESIGN.md, "A window
+ * smaller than its page"); a fixed height fits one layout at 100%, not more heading rows, another
+ * orientation or a zoom. This writes on `area`, as `property`, the height from the grid's top to
+ * the end of its `rows`th row under the headings, at the zoom the grid is laid out at, and the
+ * page's CSS gives it as the area's least height:
+ *
+ *     .work-area { min-height: var(--work-area-room, calc(4 * var(--hubble-sheet-row-height) + 2px)); }
+ *
+ * A row whose every cell is `aria-hidden` (a filler) is passed over, its height kept; a lane
+ * header or a band is a row; a row the grid does not have counts as Hubble's row height. It is
+ * written in the task that changes it, so the frame drawn next has it: after the grid's rows or
+ * headings change or anything in `area` is hidden or shown (a mutation observer, which runs before
+ * the frame is drawn), and on `zoom(laid)`, in the task Hubble lays the zoom out in. Measured in the
+ * grid's own lengths, which its zoom does not change, so a pinch's picture does not count. For a
+ * grid that draws its rows from the top: a virtualised grid's spacer rows would count as rows.
+ */
+export function keepSpreadsheetRoom(
+  options: SpreadsheetRoomOptions,
+): SpreadsheetRoom {
+  const { root, area, property } = options;
+  const wanted = Math.max(1, Math.floor(options.rows ?? 2));
+  /** The room at 100%, or undefined while the grid is not drawn. */
+  let room: number | undefined;
+  let laid = 1;
+  let gone = false;
+  const write = () => {
+    if (gone || room === undefined) return;
+    const value = `${String(Math.round(room * laid * 100) / 100)}px`;
+    if (area.style.getPropertyValue(property) !== value)
+      area.style.setProperty(property, value);
+  };
+  const measure = () => {
+    if (gone) return;
+    room = spreadsheetRoomHeight(root, wanted);
+    write();
+  };
+  const observer =
+    typeof MutationObserver === "function"
+      ? new MutationObserver((records) => {
+          if (records.some((record) => changesRows(root, record)))
+            measure();
+        })
+      : undefined;
+  observer?.observe(area, { subtree: true, childList: true, attributes: true });
+  measure();
+  return {
+    zoom(next) {
+      if (!(next > 0) || next === laid) return;
+      laid = next;
+      write();
+    },
+    refresh: measure,
+    dispose() {
+      gone = true;
+      observer?.disconnect();
+    },
+  };
+}
+
+/** Marks that a grid changes as it is used and that never change a row's height. */
+const ROOM_QUIET_ATTRIBUTE =
+  /^(?:aria-|data-hubble-spreadsheet-|data-hubble-cell-|data-hubble-tip|tabindex$|id$|title$)/u;
+
+/**
+ * A change that can move the grid's headings or rows: anything hidden or shown in the area; rows
+ * or cells added or taken away; what is in a heading cell (`th`: a lane header's own content
+ * comes a frame or two after its row); a mark on the grid, a row or a cell, apart from those a
+ * grid changes as it is used (selection, cell states, tips). What a data cell (`td`) holds does
+ * not count, its marks and content alike (a slider being dragged, a value arriving): a row keeps
+ * its height whatever its cells say.
+ */
+function changesRows(root: HTMLTableElement, record: MutationRecord): boolean {
+  if (record.type === "attributes" && record.attributeName === "hidden")
+    return true;
+  const target = record.target;
+  if (target !== root && !root.contains(target)) return false;
+  const element =
+    target.nodeType === 1 ? (target as Element) : target.parentElement;
+  if (element === null) return false;
+  const cell = element.closest("td, th");
+  if (cell !== null && cell !== element && cell.nodeName === "TD") return false;
+  if (record.type === "attributes")
+    return !ROOM_QUIET_ATTRIBUTE.test(record.attributeName ?? "");
+  if (/^(?:TABLE|THEAD|TBODY|TFOOT|TR)$/u.test(element.nodeName)) return true;
+  return cell !== null && cell.nodeName === "TH";
+}
+
+/**
+ * From the grid's top to the end of its `wanted`th row under the headings, at 100% (offsetTop and
+ * offsetHeight are the grid's own lengths under its zoom); undefined when it is not drawn.
+ */
+function spreadsheetRoomHeight(
+  root: HTMLTableElement,
+  wanted: number,
+): number | undefined {
+  if (!root.isConnected || root.offsetHeight === 0) return undefined;
+  const head = root.tHead;
+  let end =
+    head && head.offsetHeight > 0 ? head.offsetTop + head.offsetHeight : 0;
+  let count = 0;
+  for (const body of Array.from(root.tBodies))
+    for (const row of Array.from(body.rows)) {
+      if (row.offsetHeight === 0) continue;
+      if (
+        Array.from(row.cells).every(
+          (cell) => cell.getAttribute("aria-hidden") === "true",
+        )
+      )
+        continue;
+      end = row.offsetTop + row.offsetHeight;
+      if (++count === wanted) return end;
+    }
+  const row =
+    typeof getComputedStyle === "function"
+      ? Number.parseFloat(
+          getComputedStyle(root).getPropertyValue("--hubble-sheet-row-height"),
+        )
+      : Number.NaN;
+  return end + (wanted - count) * (row > 0 ? row : 38);
+}
+
 /**
  * Whether this Hubble draws each cell's state on a grid mounted with `cellStates`
  * (module-spreadsheet-cell-states-v1). Where it does not, the page draws its own as before.
