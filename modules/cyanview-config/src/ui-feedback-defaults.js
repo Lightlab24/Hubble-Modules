@@ -32,14 +32,14 @@
           '<td><span class="hc-feedback-name">' + esc(value.moduleLabel) + '<small>' + feedbackOwn(value.moduleLabel) + '</small></span></td>' +
           '<td class="hc-feedback-face"><img alt="" src="' + esc(action.moduleFace) + '"></td>' +
           '<td>' + feedbackSegments(action, {}) + '</td>' +
-          '<td class="hc-feedback-count">' + action.moduleKeys + '</td>' +
+          '<td class="hc-feedback-count" data-hubble-table-cell="number">' + action.moduleKeys + '</td>' +
           '<td class="hc-feedback-radio">' + radio('module', !anyNew, value.moduleLabel) + '</td><td></td></tr>',
         ...action.defaults.map(entry =>
           '<tr data-feedback-default="' + esc(entry.id) + '">' +
-            '<td><input class="hc-cell-input" data-feedback-name="' + esc(entry.id) + '" value="' + esc(entry.name) + '" aria-label="Name of the ' + esc(action.label) + ' default ' + esc(entry.name) + '" maxlength="40" spellcheck="false" autocomplete="off"></td>' +
+            '<td><input data-hubble-field data-hubble-key="feedback-name:' + esc(entry.id) + '" data-feedback-name="' + esc(entry.id) + '" value="' + esc(entry.name) + '" aria-label="Name of the ' + esc(action.label) + ' default ' + esc(entry.name) + '" maxlength="40" spellcheck="false" autocomplete="off"></td>' +
             '<td class="hc-feedback-face"><img alt="" src="' + esc(entry.face) + '"></td>' +
             '<td><button type="button" class="hc-feedback-looks" data-hubble-button="quiet" data-hubble-own="The looks of a default: the colours of its key are the button" data-action="edit-feedback-default" data-id="' + esc(entry.id) + '" aria-label="Change the looks of ' + esc(entry.name) + '" data-hubble-tip="Change these looks in Hubble’s feedback editor">' + feedbackSegments(action, entry.looks) + '</button></td>' +
-            '<td class="hc-feedback-count">' + entry.keys + '</td>' +
+            '<td class="hc-feedback-count" data-hubble-table-cell="number">' + entry.keys + '</td>' +
             '<td class="hc-feedback-radio">' + radio(entry.id, entry.newKeys, entry.name) + '</td>' +
             '<td class="hc-defaults-remove"><button data-hubble-button="quiet" data-icon-only="true" data-hubble-key="remove-feedback-default:' + esc(entry.id) + '" type="button" class="hc-row-remove-button" data-action="remove-feedback-default" data-id="' + esc(entry.id) + '" aria-label="Remove ' + esc(entry.name) + '" data-hubble-tip="Remove this default. Keys that use it keep its looks as their own.">' + icon('x') + '</button></td></tr>'),
       ];
@@ -53,8 +53,8 @@
       : '';
     return '<section class="hc-defaults-section" data-role="feedback-defaults" aria-labelledby="hc-defaults-feedback"><div class="hc-defaults-heading"><h4 id="hc-defaults-feedback">Feedback</h4><span>How ' + esc(value.moduleLabel) + ' keys light, by action. A key that uses a default follows it, so changing a look here changes every key that uses it.</span></div>' +
       (rows
-        ? '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid hc-defaults-table" data-defaults-table="feedback"><colgroup><col style="width:200px"><col style="width:190px"><col style="width:62px"><col><col style="width:70px"><col style="width:92px"><col style="width:44px"></colgroup>' +
-          '<thead><tr><th scope="col">Action</th><th scope="col">Default</th><th scope="col">Key</th><th scope="col">Looks</th><th scope="col">Keys</th><th scope="col">New keys</th><th scope="col"><span class="hc-visually-hidden">Remove</span></th></tr></thead><tbody>' + rows + '</tbody></table></div></div>'
+        ? '<div class="hc-feedback-scroll"><table class="hc-feedback-table" data-hubble-table data-defaults-table="feedback" aria-label="Feedback defaults"><colgroup><col style="width:200px"><col style="width:190px"><col style="width:62px"><col><col style="width:70px"><col style="width:92px"><col style="width:44px"></colgroup>' +
+          '<thead><tr><th scope="col">Action</th><th scope="col">Default</th><th scope="col">Key</th><th scope="col">Looks</th><th scope="col" data-hubble-table-cell="number">Keys</th><th scope="col">New keys</th><th scope="col"><span class="hc-visually-hidden">Remove</span></th></tr></thead><tbody>' + rows + '</tbody></table></div>'
         : '<p class="hc-muted hc-feedback-empty">No feedback defaults yet. Add one, or save a key’s look as a default from its Feedback Color cell in the Button Matrix.</p>') +
       adding +
       '<div class="hc-defaults-actions">' + (feedbackAdding ? '' : '<button data-hubble-button="quiet" data-hubble-key="add-feedback-default" type="button" class="hc-button" data-action="add-feedback-default">' + icon('plus') + 'Add a default</button>') +

@@ -9105,14 +9105,14 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
           '<td><span class="hc-feedback-name">' + esc(value.moduleLabel) + '<small>' + feedbackOwn(value.moduleLabel) + '</small></span></td>' +
           '<td class="hc-feedback-face"><img alt="" src="' + esc(action.moduleFace) + '"></td>' +
           '<td>' + feedbackSegments(action, {}) + '</td>' +
-          '<td class="hc-feedback-count">' + action.moduleKeys + '</td>' +
+          '<td class="hc-feedback-count" data-hubble-table-cell="number">' + action.moduleKeys + '</td>' +
           '<td class="hc-feedback-radio">' + radio('module', !anyNew, value.moduleLabel) + '</td><td></td></tr>',
         ...action.defaults.map(entry =>
           '<tr data-feedback-default="' + esc(entry.id) + '">' +
-            '<td><input class="hc-cell-input" data-feedback-name="' + esc(entry.id) + '" value="' + esc(entry.name) + '" aria-label="Name of the ' + esc(action.label) + ' default ' + esc(entry.name) + '" maxlength="40" spellcheck="false" autocomplete="off"></td>' +
+            '<td><input data-hubble-field data-hubble-key="feedback-name:' + esc(entry.id) + '" data-feedback-name="' + esc(entry.id) + '" value="' + esc(entry.name) + '" aria-label="Name of the ' + esc(action.label) + ' default ' + esc(entry.name) + '" maxlength="40" spellcheck="false" autocomplete="off"></td>' +
             '<td class="hc-feedback-face"><img alt="" src="' + esc(entry.face) + '"></td>' +
             '<td><button type="button" class="hc-feedback-looks" data-hubble-button="quiet" data-hubble-own="The looks of a default: the colours of its key are the button" data-action="edit-feedback-default" data-id="' + esc(entry.id) + '" aria-label="Change the looks of ' + esc(entry.name) + '" data-hubble-tip="Change these looks in Hubble’s feedback editor">' + feedbackSegments(action, entry.looks) + '</button></td>' +
-            '<td class="hc-feedback-count">' + entry.keys + '</td>' +
+            '<td class="hc-feedback-count" data-hubble-table-cell="number">' + entry.keys + '</td>' +
             '<td class="hc-feedback-radio">' + radio(entry.id, entry.newKeys, entry.name) + '</td>' +
             '<td class="hc-defaults-remove"><button data-hubble-button="quiet" data-icon-only="true" data-hubble-key="remove-feedback-default:' + esc(entry.id) + '" type="button" class="hc-row-remove-button" data-action="remove-feedback-default" data-id="' + esc(entry.id) + '" aria-label="Remove ' + esc(entry.name) + '" data-hubble-tip="Remove this default. Keys that use it keep its looks as their own.">' + icon('x') + '</button></td></tr>'),
       ];
@@ -9126,8 +9126,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       : '';
     return '<section class="hc-defaults-section" data-role="feedback-defaults" aria-labelledby="hc-defaults-feedback"><div class="hc-defaults-heading"><h4 id="hc-defaults-feedback">Feedback</h4><span>How ' + esc(value.moduleLabel) + ' keys light, by action. A key that uses a default follows it, so changing a look here changes every key that uses it.</span></div>' +
       (rows
-        ? '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid hc-defaults-table" data-defaults-table="feedback"><colgroup><col style="width:200px"><col style="width:190px"><col style="width:62px"><col><col style="width:70px"><col style="width:92px"><col style="width:44px"></colgroup>' +
-          '<thead><tr><th scope="col">Action</th><th scope="col">Default</th><th scope="col">Key</th><th scope="col">Looks</th><th scope="col">Keys</th><th scope="col">New keys</th><th scope="col"><span class="hc-visually-hidden">Remove</span></th></tr></thead><tbody>' + rows + '</tbody></table></div></div>'
+        ? '<div class="hc-feedback-scroll"><table class="hc-feedback-table" data-hubble-table data-defaults-table="feedback" aria-label="Feedback defaults"><colgroup><col style="width:200px"><col style="width:190px"><col style="width:62px"><col><col style="width:70px"><col style="width:92px"><col style="width:44px"></colgroup>' +
+          '<thead><tr><th scope="col">Action</th><th scope="col">Default</th><th scope="col">Key</th><th scope="col">Looks</th><th scope="col" data-hubble-table-cell="number">Keys</th><th scope="col">New keys</th><th scope="col"><span class="hc-visually-hidden">Remove</span></th></tr></thead><tbody>' + rows + '</tbody></table></div>'
         : '<p class="hc-muted hc-feedback-empty">No feedback defaults yet. Add one, or save a key’s look as a default from its Feedback Color cell in the Button Matrix.</p>') +
       adding +
       '<div class="hc-defaults-actions">' + (feedbackAdding ? '' : '<button data-hubble-button="quiet" data-hubble-key="add-feedback-default" type="button" class="hc-button" data-action="add-feedback-default">' + icon('plus') + 'Add a default</button>') +
@@ -10155,13 +10155,14 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (!projectsPanel || projectsPanel.hidden) return;
     const open = openProject(), count = projectList.projects.length;
     const summary = count + (count === 1 ? ' project' : ' projects') + (open ? ' · ' + open.name + ' is open' : '');
-    const quiet = value => '<td class="hc-project-plain' + (value.quiet ? ' hc-project-quiet' : '') + '">' + esc(value.text) + '</td>';
+    const quiet = value => '<td class="hc-project-plain"' + (value.number ? ' data-hubble-table-cell="number"' : value.quiet ? ' data-hubble-table-cell="secondary"' : '') + '>' + esc(value.text) + '</td>';
     const rows = projectList.projects.map(project => {
       const id = esc(project.id), name = esc(project.name);
-      return '<tr data-project-row="' + id + '"' + (project.current ? ' class="hc-project-open"' : '') + '><td>' +
+      // Hubble's table (the page kit): the open project is its selected row.
+      return '<tr data-project-row="' + id + '"' + (project.current ? ' class="hc-project-open" aria-selected="true"' : '') + '><td>' +
         (project.current ? '<span class="hc-project-open-now" data-hubble-status data-tone="healthy">Open</span>' : '<div class="hc-project-tools"><button data-hubble-button="quiet" data-hubble-key="open-project:' + id + '" type="button" class="hc-project-open-button" data-action="open-project" data-id="' + id + '" aria-label="Open ' + name + '"' + (projectBusy ? ' disabled' : '') + '>Open</button></div>') + '</td>' +
         '<td><input data-hubble-field data-hubble-key="project-name:' + id + '" data-project-name="' + id + '" aria-label="Name of ' + name + '" maxlength="80" spellcheck="false" autocomplete="off" value="' + name + '"></td>' +
-        quiet({ text: String(project.devices) }) + quiet({ text: String(project.cameras) }) + quiet({ text: project.master || 'Not set', quiet: !project.master }) + quiet({ text: project.current ? 'Open now' : projectWhen(project.modified), quiet: true }) +
+        quiet({ text: String(project.devices), number: true }) + quiet({ text: String(project.cameras), number: true }) + quiet({ text: project.master || 'Not set', quiet: !project.master }) + quiet({ text: project.current ? 'Open now' : projectWhen(project.modified), quiet: true }) +
         '<td><div class="hc-project-tools"><button data-hubble-button="quiet" data-icon-only="true" data-hubble-key="duplicate-project:' + id + '" type="button" class="hc-project-tool" data-action="duplicate-project" data-id="' + id + '" aria-label="Duplicate ' + name + '" data-hubble-tip="Duplicate"' + (projectBusy ? ' disabled' : '') + '>' + icon('copy') + '</button>' +
         (project.current ? '<button data-hubble-button="quiet" data-icon-only="true" data-hubble-key="clear-project:' + id + '" type="button" class="hc-project-tool" data-action="clear-project" data-id="' + id + '" aria-label="Clear ' + name + '" data-hubble-tip="Clear project: empty its devices and cameras"' + (projectBusy ? ' disabled' : '') + '>' + icon('eraser') + '</button>' : '<span class="hc-project-tool" aria-hidden="true"></span>') +
         '<button data-hubble-button="quiet" data-icon-only="true" data-hubble-key="delete-project:' + id + '" type="button" class="hc-project-tool hc-project-delete" data-action="delete-project" data-id="' + id + '" aria-label="Delete ' + name + '" data-hubble-tip="Delete project"' + (projectBusy ? ' disabled' : '') + '>' + icon('trash-2') + '</button></div></td></tr>';
@@ -10264,8 +10265,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       '<button type="button" data-hubble-button="quiet" data-hubble-key="undo-project" data-action="undo-project" hidden>' + icon('undo-2') + '<span>Undo</span></button></div>' +
       '<span data-hubble-spacer></span><span data-hubble-strip-text data-role="projects-summary"></span></div>' +
       '<div class="hc-defaults cv-work"><p class="hc-defaults-intro hc-projects-intro">A project is one whole Cyanview setup: its <b>Devices</b>, <b>Camera Configuration</b>, <b>REMI Matrix</b>, <b>Defaults</b> and <b>Master RCP</b>. Everything you change is saved into the open project as you change it. Opening another project swaps this page to that setup and sends nothing: whatever its controllers hold differently waits under Not sent until you press Send.</p>' +
-      '<div class="hc-defaults-grid"><div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid hc-defaults-table hc-projects-table" aria-label="Projects"><colgroup><col style="width:104px"><col><col style="width:110px"><col style="width:110px"><col style="width:220px"><col style="width:200px"><col style="width:118px"></colgroup>' +
-      '<thead><tr><th scope="col"><span class="hc-visually-hidden">Open</span></th><th scope="col">Name</th><th scope="col">Devices</th><th scope="col">Cameras</th><th scope="col">Master RCP</th><th scope="col">Last changed</th><th scope="col"><span class="hc-visually-hidden">Duplicate, clear or delete</span></th></tr></thead><tbody></tbody></table></div></div></div>' +
+      '<div class="hc-projects-scroll"><table class="hc-projects-table" data-hubble-table aria-label="Projects"><colgroup><col style="width:104px"><col><col style="width:110px"><col style="width:110px"><col style="width:220px"><col style="width:200px"><col style="width:118px"></colgroup>' +
+      '<thead><tr><th scope="col"><span class="hc-visually-hidden">Open</span></th><th scope="col">Name</th><th scope="col" data-hubble-table-cell="number">Devices</th><th scope="col" data-hubble-table-cell="number">Cameras</th><th scope="col">Master RCP</th><th scope="col">Last changed</th><th scope="col"><span class="hc-visually-hidden">Duplicate, clear or delete</span></th></tr></thead><tbody></tbody></table></div>' +
       '<p class="hc-defaults-intro">Type over a name to rename a project. Clearing or deleting a project asks first and can be undone. Saved devices and your Button Matrix keys are shared by every project.</p></div>';
     main.insertBefore(panel, main.querySelector('.hc-global-foot'));
     projectsPanel = panel;
@@ -11201,10 +11202,12 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   function captureUnitsMarkup() {
     return captureDevices().map(d => {
       const chosen = d.id === capture.unit, usable = captureCan(d.id), text = captureUnitText(d), recording = capture.units[d.id]?.phase === 'running';
-      return '<tr data-capture-unit="' + esc(d.id) + '" class="' + (chosen ? 'cv-capture-chosen' : '') + (usable ? '' : ' cv-capture-unusable') + '">' +
-        '<td>' + esc(d.name) + '</td><td>' + esc(d.kind) + '</td><td><span class="hubble-copyable">' + esc(d.base || d.address || '') + '</span></td>' +
+      // Hubble's table (the page kit): the chosen unit is its selected row, one that can't record now is quieted, and a
+      // capture that is recording says so as a status.
+      return '<tr data-capture-unit="' + esc(d.id) + '" class="' + (chosen ? 'cv-capture-chosen' : '') + (usable ? '' : ' cv-capture-unusable') + '"' + (chosen ? ' aria-selected="true"' : '') + (usable ? '' : ' aria-disabled="true"') + '>' +
+        '<td>' + esc(d.name) + '</td><td data-hubble-table-cell="secondary">' + esc(d.kind) + '</td><td><span class="hubble-copyable">' + esc(d.base || d.address || '') + '</span></td>' +
         '<td>' + status(d.online) + '</td>' +
-        '<td' + (recording ? ' class="cv-capture-recording"' : '') + '>' + esc(text) + '</td></tr>';
+        '<td' + (recording ? ' class="cv-capture-recording"' : '') + '>' + (recording ? '<span data-hubble-status data-tone="failure">' + esc(text) + '</span>' : esc(text)) + '</td></tr>';
     }).join('');
   }
   function renderCapture() {
@@ -11336,8 +11339,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       '<div data-hubble-group><button type="button" data-hubble-button="main" data-hubble-key="capture-start" data-busy-verb="Starting" data-action="capture-start" disabled>' + icon('circle') + 'Start capture</button><button type="button" data-hubble-button="quiet" data-hubble-key="capture-stop" data-busy-verb="Stopping" data-action="capture-stop" disabled>' + icon('square') + 'Stop capture</button></div><span data-hubble-divider></span>' +
       '<div data-hubble-group><button type="button" data-hubble-button="quiet" data-hubble-key="capture-download" data-busy-verb="Downloading" data-action="capture-download" disabled>' + icon('download') + 'Download to this Mac</button><button type="button" data-hubble-button="quiet" data-hubble-key="capture-reveal" data-action="capture-reveal" disabled>' + icon('folder') + 'Show in Finder</button></div>' +
       '<span data-hubble-spacer></span><div data-hubble-group><button type="button" data-hubble-button="danger" data-hubble-key="capture-delete" data-busy-verb="Deleting" data-action="capture-delete" disabled>' + icon('trash-2') + 'Delete capture</button></div></div>' +
-      '<div class="cv-work cv-padded"><div class="hc-controller cv-capture-sheet"><div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid cv-grid cv-capture-grid" data-camera-device="__capture__" data-cv-sheet aria-label="Units"><colgroup><col style="width:200px"><col style="width:100px"><col style="width:180px"><col style="width:160px"><col></colgroup>' +
-      '<thead><tr><th scope="col">Unit</th><th scope="col">Type</th><th scope="col">Address</th><th scope="col">Status</th><th scope="col">Capture</th></tr></thead><tbody data-role="capture-units"></tbody></table></div></div></div>' +
+      '<div class="cv-work cv-padded"><div class="cv-capture-sheet"><table class="cv-capture-grid" data-hubble-table aria-label="Units"><colgroup><col style="width:200px"><col style="width:100px"><col style="width:180px"><col style="width:160px"><col></colgroup>' +
+      '<thead><tr><th scope="col">Unit</th><th scope="col">Type</th><th scope="col">Address</th><th scope="col">Status</th><th scope="col">Capture</th></tr></thead><tbody data-role="capture-units"></tbody></table></div>' +
       '<section class="cv-capture-form" aria-labelledby="hc-capture-heading"><h2 id="hc-capture-heading" data-role="capture-heading">Choose a unit</h2>' +
       '<div class="cv-capture-fields">' +
       '<div class="cv-field"><span class="cv-control-slot" data-slot="capture-what"></span><span class="cv-field-line" data-role="capture-what-line"></span></div>' +

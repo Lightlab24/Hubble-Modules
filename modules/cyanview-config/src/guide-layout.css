@@ -86,13 +86,8 @@
 #cyanview-design .cv-copy-note { padding: 0 0 6px 12px; color: var(--hubble-text-secondary); }
 
 /* Support capture: the units, then the chosen unit's capture. Nothing here moves between its states. */
-#cyanview-design .cv-capture-sheet { border: 1px solid var(--hubble-sheet-line); }
 #cyanview-design .cv-capture-grid { width: 100%; }
-#cyanview-design .cv-capture-grid td { padding: 0 10px; white-space: nowrap; cursor: pointer; }
-#cyanview-design .cv-capture-grid tr.cv-capture-unusable td { color: var(--hubble-text-secondary); }
-#cyanview-design .cv-capture-grid tr.cv-capture-chosen td { background-image: linear-gradient(rgb(206 206 206 / 12%), rgb(206 206 206 / 12%)); box-shadow: inset 0 1px 0 var(--hubble-focus), inset 0 -1px 0 var(--hubble-focus); }
-#cyanview-design .cv-capture-grid tr.cv-capture-chosen td:first-child { box-shadow: inset 0 1px 0 var(--hubble-focus), inset 0 -1px 0 var(--hubble-focus), inset 1px 0 0 var(--hubble-focus); }
-#cyanview-design .cv-capture-grid td.cv-capture-recording { color: var(--hubble-failure); }
+#cyanview-design .cv-capture-grid tbody tr { cursor: pointer; }
 #cyanview-design .cv-capture-form { display: grid; gap: 16px; padding: 4px 2px 0; }
 #cyanview-design .cv-capture-form h2 { margin: 0; font-size: var(--hubble-text-size); font-weight: 600; color: var(--hubble-text-strong); }
 #cyanview-design .cv-capture-fields { display: grid; grid-template-columns: minmax(280px, 380px) minmax(200px, 260px) minmax(240px, 300px) minmax(220px, 260px); gap: 22px; align-items: start; }
@@ -144,15 +139,9 @@
 #cyanview-design #hc-defaults > .hc-defaults.cv-work { flex: none; overflow: visible; }
 #cyanview-design .hc-defaults-grid .hc-scroll { overflow-x: auto; overflow-y: hidden; }
 
-/* Lists that are read, not edited (Projects, Firmware, Support capture), drawn from Hubble's names where Hubble draws
-   this page's design: one plane on bare sheet with no grid lines, column names in field-name grey, the row under the
-   pointer lifted (DESIGN.md: Separation; the design of a module page: a list a person only reads is one table). */
-#cyanview-design :is(.hc-projects-table, .cv-capture-grid) { border-collapse: separate; border-spacing: 0; border: 0; border-radius: var(--hubble-radius-surface); background: var(--hubble-lane); overflow: hidden; }
-#cyanview-design :is(.hc-projects-table, .cv-capture-grid) :is(th, td) { border: 0; background: transparent; }
-#cyanview-design :is(.hc-projects-table, .cv-capture-grid) thead th { height: var(--hubble-lane-header-height); color: var(--hubble-text-field-name); font-size: 11px; font-weight: 400; background: transparent; }
+/* Lists that are read, not edited (Projects, Support capture, Feedback defaults), are Hubble's tables (data-hubble-table):
+   Hubble draws their heading row, rows, hover and selected row. What is left here is where they sit. */
 #cyanview-design :is(.hc-projects-table, .hc-results-table) { width: calc(100% - 2 * var(--hubble-lane-gap)); margin: var(--hubble-lane-gap); }
-/* The chosen unit is Hubble's selected row, as on every sheet, not an outline (DESIGN.md: Selected row). */
-#cyanview-design .cv-capture-grid tr.cv-capture-chosen > td { background-image: none; background-color: var(--hubble-lane-selected-row); box-shadow: none; }
 /* A camera cell too narrow for Hubble's Not sent tag: the same Not sent colours, a fill and a corner mark, with the
    words under the pointer (ui-camera-workbook.js). The mark sits in the cell because every camera cell is already
    positioned (workbook-controls.css): relative, or sticky in the frozen columns. Setting position here took #, and a

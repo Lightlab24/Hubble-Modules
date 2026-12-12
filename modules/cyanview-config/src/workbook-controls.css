@@ -270,7 +270,6 @@
 #cyanview-design [data-hubble-lanes] .cv-lane-heading-line { display: flex; align-items: center; gap: 4px; height: 100%; }
 
 /* Feedback defaults (module-feedback-defaults-v1): named looks for Cyanview keys, kept by Hubble. */
-#cyanview-design [data-defaults-table="feedback"] td, #cyanview-design [data-defaults-table="feedback"] th { vertical-align: middle; }
 #cyanview-design .hc-feedback-action { font-weight: 600; }
 #cyanview-design .hc-feedback-name { display: flex; flex-direction: column; gap: 2px; padding: 0 10px; }
 #cyanview-design .hc-feedback-name small { color: var(--hubble-text-secondary); font-size: 11px; }
@@ -280,8 +279,8 @@
 #cyanview-design .hc-feedback-off { color: var(--hubble-text-secondary); background: repeating-linear-gradient(135deg, #151517 0 6px, #1b1b1e 6px 12px); }
 #cyanview-design .hc-feedback-looks { display: block; width: 100%; min-height: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 #cyanview-design .hc-feedback-looks:hover .hc-feedback-segments, #cyanview-design .hc-feedback-looks:focus-visible .hc-feedback-segments { outline: 2px solid var(--hubble-focus); outline-offset: 1px; }
-#cyanview-design [data-defaults-table="feedback"] td.hc-feedback-count { text-align: center; font-variant-numeric: tabular-nums; }
 #cyanview-design [data-defaults-table="feedback"] td.hc-feedback-radio { text-align: center; }
+#cyanview-design .hc-feedback-table [data-hubble-field] { width: 100%; }
 #cyanview-design .hc-feedback-empty { margin: 0; padding: 10px 0; font-size: 12px; }
 #cyanview-design .hc-feedback-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 #cyanview-design .hc-feedback-add [data-hubble-field] { width: 220px; }
@@ -345,15 +344,11 @@
 #cyanview-design [data-hubble-own] .hc-dropdown-separator { height: 1px; margin: 6px 3px; background: var(--hubble-line-strong); }
 #cyanview-design [data-hubble-own] .hc-dropdown-note { margin-left: 10px; color: var(--hubble-text-secondary); font-size: 11px; }
 #cyanview-design .hc-projects-intro { margin-bottom: 16px; }
-#cyanview-design .hc-projects-table td, #cyanview-design .hc-projects-table th { height: var(--hc-row); }
-#cyanview-design .hc-projects-table td.hc-project-plain { padding: 0 10px; color: var(--hubble-text); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#cyanview-design .hc-projects-table td.hc-project-quiet { color: var(--hubble-text-secondary); }
 #cyanview-design .hc-projects-table .hc-project-tools { display: flex; align-items: center; gap: 4px; padding: 0 6px; }
 
 #cyanview-design .hc-project-open-now { margin: 0 10px; }
 #cyanview-design span.hc-project-tool { display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--hubble-text-secondary); flex: none; }
 
-#cyanview-design tr.hc-project-open td { background: color-mix(in srgb, var(--hubble-healthy) 7%, transparent); }
 #cyanview-design .hc-project-form { display: grid; gap: 16px; padding: 4px 0; }
 #cyanview-design .hc-project-field { display: grid; gap: 6px; font-size: 11.5px; color: var(--hubble-text-secondary); }
 #cyanview-design .hc-project-note { margin: 0; color: var(--hubble-text-secondary); font-size: 11.5px; }
