@@ -194,8 +194,8 @@ mountMenu({
 
 - Mark as few as make the row fit at 420 px, and on a page with many views every view that can
   live in More. The marked tabs fold together. With a router's words both groups need 429 px,
-  and 362 px with Settings folded, so a router marks Settings. Cyanview, with seven or eight
-  views, folds the five its parts add below about 720 px.
+  and 362 px with Settings folded, so a router marks Settings. Cyanview marks the views its parts
+  add: its seven views fold to three below about 715 px, and below about 795 px with Projects.
 - A More that shows only while views are folded watches the attribute (a `MutationObserver` on
   the attached element, `attributeFilter: ["data-hubble-tabs-folded"]`).
 - The room is the row's own width: keep the row as wide as its place (a block, not
