@@ -1,6 +1,6 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator } from '@playwright/test';
 import { pickChoice } from './guide-controls.js';
-import { editCell } from './sheet-cells.js';
+import { editCell, typeInCell } from './sheet-cells.js';
 
 // A page reads the saved plan only when it opens. If another page saves the same workspace (a second
 // window, or a test driving the live page, as happened on Nov 17, 2026), this page has to keep saving
@@ -70,9 +70,7 @@ test('a device added after another editor saved is saved, and a send to it reach
 
   // The send reads the saved plan, so it finds the device the page added.
   await sheet.locator('[data-action="toggle-device-group"][data-group="lan"], th[data-device-group-header="lan"] button:is([aria-label^="Expand "], [aria-label^="Collapse "])').click();
-  const second = sheet.locator('[data-device-cell="' + LEAF + ':lan2"]');
-  await second.fill('10.20.101.213');
-  await second.press('Enter');
+  await typeInCell(sheet.locator('td[data-hubble-row="' + LEAF + '"][data-hubble-column="lan2"]'), '10.20.101.213');
   const panel = f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
   if (await panel.isHidden()) await f.locator('#hc-devices [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await panel.locator('[data-pending-lan-send="' + LEAF + '"]').click();

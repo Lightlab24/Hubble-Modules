@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
+import { cameraRow, typeInCell } from './sheet-cells.js';
 import { chosen, oneMoreCamera, pickChoice } from './guide-controls.js';
 
 // Projects (0.5.0): whole Cyanview setups switched between from the header's Project picker and the Projects tab.
@@ -131,7 +132,7 @@ test('a new empty project opens with nothing in it and sends nothing, and the fi
   await expect(nameOf(cameraRows(f).first())).toHaveText('Wide');
   await f.locator('[data-tab="devices"]').click();
   await expect(deviceRows(f)).toHaveCount(3);
-  await expect(f.locator('tr[data-device-row="' + RIO + '"] input.hc-device-name')).toHaveValue('Stage RIO');
+  await expect(f.locator('tr[data-device-row="' + RIO + '"] .hc-device-name')).toHaveText('Stage RIO');
   // Nothing was written to a controller by any of it, and nothing waits to be sent: the controllers hold what the project says.
   expect(await sent(request)).toBe(before);
   await expect(f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]')).toHaveAttribute('data-hubble-count', '0');
@@ -369,16 +370,15 @@ test('REMI the project wants and the controllers no longer hold waits in Pending
 
 test('a LAN address the project has and the controller no longer holds is a pending address change', async ({ page, request }) => {
   const f = await open(page, request);
-  const lan = (g: FrameLocator) => g.locator('tr[data-device-row="' + RIO + '"] [data-device-cell$=":lan1"]');
+  const lan = (g: FrameLocator) => g.locator('tr[data-device-row="' + RIO + '"] td[data-hubble-column="lan1"]');
   // The preview's plan starts without the controllers' addresses, so they are read in first.
   await f.locator('[data-action="refresh-all"]').click();
-  await expect(lan(f)).toHaveValue('10.20.101.200/16');
+  await expect(lan(f)).toHaveText('10.20.101.200/16');
   await settled(request);
   await newProject(f, 'Arena Show', 'A copy of');
   await f.locator('[data-tab="devices"]').click();
-  await expect(lan(f)).toHaveValue('10.20.101.200/16');
-  await lan(f).fill('10.20.60.9');
-  await lan(f).press('Enter');
+  await expect(lan(f)).toHaveText('10.20.101.200/16');
+  await typeInCell(lan(f), '10.20.60.9');
   await sendAll(f);
   await expect.poll(() => addressesOn(request, RIO)).toContain('10.20.60.9');
   expect(await addressesOn(request, RIO)).not.toContain('10.20.101.200');
@@ -386,7 +386,7 @@ test('a LAN address the project has and the controller no longer holds is a pend
   const before = await sent(request);
   await pick(f, 'Project 1');
   await expect(shown(f)).toHaveText('Project 1');
-  await expect(lan(f)).toHaveValue('10.20.101.200/16');
+  await expect(lan(f)).toHaveText('10.20.101.200/16');
   await expect(f.locator('tr[data-device-row="' + RIO + '"] td[data-device-column="sync"]')).toContainText('Not sent');
   expect(await sent(request)).toBe(before);
   expect(await addressesOn(request, RIO)).toContain('10.20.60.9');

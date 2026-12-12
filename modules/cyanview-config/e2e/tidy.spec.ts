@@ -166,7 +166,8 @@ test('⌘+ and ⌘− change the text size on every sheet, ⌘0 puts it back, an
   await f.locator('#hc-setup [data-hubble-strip="toolbar"]').first().click({ position: { x: 600, y: 10 } });
   await page.keyboard.press('Meta+Equal');
   await page.keyboard.press('Meta+Equal');
-  const size = (id: string) => f.locator('table[data-camera-device="' + id + '"]').evaluate(table => (table as HTMLElement).style.getPropertyValue('--hc-camera-text-size'));
+  // The size Hubble draws a sheet's cells at, from the size the page keeps (followSheetTextSize).
+  const size = (id: string) => f.locator('table[data-camera-device="' + id + '"] td[data-hubble-row][data-hubble-column]').first().evaluate(cell => getComputedStyle(cell).fontSize);
   await expect.poll(() => size('__camera-setup__')).toBe('15px');
   await expect(f.locator('[data-hubble-toasts]')).toContainText('Text size 15');
   await f.locator('[data-tab="assignment"]').click();

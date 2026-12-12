@@ -92,7 +92,7 @@ test('Not here yet asks which camera the RIO is for, and takes its number, name 
   await expect(toast(f).filter({ hasText: 'Cam 3 added for Camera 3. Nothing is sent: Cam 3 isn’t here yet.' }).last()).toContainText('Cam 3 added for Camera 3. Nothing is sent: Cam 3 isn’t here yet.');
   await showSetup(f);
   await expect(cameraCell(cameraRow(f, '3'), 'source')).toHaveText('Cam 3');
-  await expect(cameraCell(cameraRow(f, '3'), 'source').locator('button')).toHaveAttribute('data-later', 'not here yet');
+  await expect(cameraCell(cameraRow(f, '3'), 'source').locator('[data-later]')).toHaveAttribute('data-later', 'not here yet');
   const plan = await savedPlan(request);
   expect(plan.blankDevices.map((blank: any) => [blank.kind, blank.number, blank.name, blank.lan])).toEqual([['RIO', 3, 'Cam 3', '10.20.101.103/16']]);
 });
@@ -176,7 +176,7 @@ test('the Cameras column picks cameras afterwards: a RIO takes one and closes, a
   await expect.poll(() => cellChoices(pick(rcp))).toHaveLength(2);
   await showSetup(f);
   await expect(cameraCell(cameraRow(f, '2'), 'source')).toHaveText('Truck RCP');
-  await expect(cameraCell(cameraRow(f, '2'), 'source').locator('button')).toHaveAttribute('data-later', 'not here yet');
+  await expect(cameraCell(cameraRow(f, '2'), 'source').locator('[data-later]')).toHaveAttribute('data-later', 'not here yet');
   // Unticking sends a camera back to the master.
   await showDevices(f);
   await openPick(rcp);
@@ -207,7 +207,7 @@ test('a camera sent to a controller that is here waits there, and moves once the
   await expect(pick(deviceRow(f, STAGE_RIO))).toHaveText('1 · Wide');
   await showSetup(f);
   await expect(cameraCell(cameraRow(f, '1'), 'source')).toHaveText('Stage RIO');
-  await expect(cameraCell(cameraRow(f, '1'), 'source').locator('button').first()).toHaveAttribute('data-later', 'moving to RCP 3');
+  await expect(cameraCell(cameraRow(f, '1'), 'source').locator('[data-later]').first()).toHaveAttribute('data-later', 'moving to RCP 3');
   expect((await savedPlan(request)).cameras.find((camera: any) => camera.number === '1').moveTo).toMatch(/^blank-rcp-/);
   // The real RCP takes RCP 3 over by its IP, and Wide's move to it waits in Pending sends.
   await showDevices(f);

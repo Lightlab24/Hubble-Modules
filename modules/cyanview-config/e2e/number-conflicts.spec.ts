@@ -77,7 +77,8 @@ test('a number a controller has twice is marked on its rows, counted on a chip a
   await chip(f).click();
   await expect(f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])')).toBeHidden();
   await expect(list(f)).toBeVisible();
-  await list(f).getByRole('button', { name: 'Close numbers used twice' }).click();
+  // Hubble's popover has no close button of its own: its button pressed again closes it.
+  await chip(f).click();
   await expect(list(f)).toBeHidden();
 
   // No other tab carries the marks.

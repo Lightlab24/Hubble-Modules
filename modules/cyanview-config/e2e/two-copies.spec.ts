@@ -153,7 +153,8 @@ test('a reopened page comes back where it was left, and the plan holds no tab, s
 
 test('a device name being typed in one copy survives the other copy renaming another device', async ({ page, request }) => {
   const MASTER = 'CY-RCP-1-20', LEAF = 'CY-RCP-1-30';
-  const name = (f: FrameLocator, id: string) => f.locator('[data-role="device-sheet"] [data-device-cell="' + id + ':name"]');
+  // A Devices name cell of Hubble's sheet; its own words are in .hc-device-name, beside any Master mark.
+  const name = (f: FrameLocator, id: string) => f.locator('[data-role="device-sheet"] td[data-hubble-row="' + id + '"][data-hubble-column="name"]');
   const savedDevice = async (id: string) => (await saved(request)).devices.find((device: { id: string }) => device.id === id)?.name;
   await request.post('/__reset', { data: { sample: false, remi: true } });
   const one = await open(page);
@@ -162,24 +163,22 @@ test('a device name being typed in one copy survives the other copy renaming ano
   const two = await open(second);
   await expect(name(two, LEAF)).toBeVisible();
   await settled(request);
-  // The second copy is part way through a name. A click selects its cell; typing goes into its box.
-  await name(two, LEAF).locator('xpath=ancestor::td[1]').click();
-  await second.keyboard.press('ControlOrMeta+A');
+  // The second copy is part way through a name. A click selects its cell; typing opens Hubble's editor over it.
+  await name(two, LEAF).click();
   await second.keyboard.type('Typed in two');
   // The first copy renames another device.
-  await name(one, MASTER).locator('xpath=ancestor::td[1]').click();
-  await page.keyboard.press('ControlOrMeta+A');
+  await name(one, MASTER).click();
   await page.keyboard.type('Master renamed');
   await page.keyboard.press('Enter');
   await expect.poll(() => savedDevice(MASTER)).toBe('Master renamed');
   await second.waitForTimeout(1200);
-  await expect(name(two, LEAF)).toHaveValue('Typed in two');
-  await expect(name(two, LEAF)).toBeFocused();
+  await expect(cellEditor(two)).toHaveValue('Typed in two');
+  await expect(cellEditor(two)).toBeFocused();
   await second.keyboard.press('Enter');
   await expect.poll(() => savedDevice(LEAF)).toBe('Typed in two');
   expect(await savedDevice(MASTER), 'the first copy’s rename is not undone').toBe('Master renamed');
-  await expect(name(two, MASTER)).toHaveValue('Master renamed');
-  await expect(name(one, LEAF)).toHaveValue('Typed in two');
+  await expect(name(two, MASTER).locator('.hc-device-name')).toHaveText('Master renamed');
+  await expect(name(one, LEAF).locator('.hc-device-name')).toHaveText('Typed in two');
   for (const f of [one, two]) await expect(f.locator('[data-role="saved-label"]')).not.toContainText('not saved');
 });
 
