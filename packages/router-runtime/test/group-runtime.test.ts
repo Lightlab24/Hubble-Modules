@@ -2427,6 +2427,48 @@ describe("RossRouteGroupRuntime", () => {
     });
   });
 
+  it("routes one group's Select SRC at once while another waits for its Take, by each group's own Automatic Take", async () => {
+    const { connections, runtime } = await makeRuntime([
+      moduleScope({
+        automaticTake: false,
+        groupAutomaticTake: { [GROUP_1]: true },
+      }),
+    ]);
+    const first = actionScope({ groupId: GROUP_1 });
+    const second = actionScope({ groupId: GROUP_2 });
+    expect(
+      runtime
+        .snapshots()
+        .map(({ groupId, automaticTake }) => [groupId, automaticTake]),
+    ).toEqual([
+      [GROUP_1, true],
+      [GROUP_2, false],
+    ]);
+
+    // With Automatic Take a destination pick routes what is staged; nothing is staged yet.
+    await expect(
+      runtime.selectDestination({ ...first, destination: 7 }),
+    ).rejects.toThrow("Ross selected source is not configured");
+    await runtime.selectSource({ ...first, source: 21, levels: [1] });
+    expect(connections.submissions).toHaveLength(1);
+
+    await runtime.selectDestination({ ...second, destination: 8 });
+    await runtime.selectSource({ ...second, source: 22, levels: [1] });
+    expect(connections.submissions).toHaveLength(1);
+    expect(
+      runtime.snapshots().find(({ groupId }) => groupId === GROUP_2),
+    ).toMatchObject({ stagedSource: 22, manualStageActive: true });
+
+    await runtime.take({ ...second, levels: [1] });
+    expect(connections.submissions).toHaveLength(2);
+
+    // A group with no value of its own follows its context's, as every group did before.
+    await runtime.reconcile([moduleScope({ automaticTake: true })]);
+    expect(
+      runtime.snapshots().map(({ automaticTake }) => automaticTake),
+    ).toEqual([true, true]);
+  });
+
   it("retains in-memory staging across reconciliation and prunes removed watches without routing", async () => {
     const { connections, runtime } = await makeRuntime();
     await runtime.selectSource({
@@ -2927,10 +2969,7 @@ describe("Matrix destination defaults", () => {
 
   it("keeps a source staged before the first destination row arrives", async () => {
     const connections = new FakeConnections();
-    connections.immediateReadySources.set(
-      `${CONNECTION_1}:2`,
-      readyRoutes(12),
-    );
+    connections.immediateReadySources.set(`${CONNECTION_1}:2`, readyRoutes(12));
     const { runtime } = await makeRuntime(
       [moduleScope({ automaticTake: false })],
       new FakeStateStore(),

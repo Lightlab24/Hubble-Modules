@@ -39,14 +39,26 @@ it("creates full stable groups immediately and keeps a second edit through the f
     id,
     name: "Truck",
   });
-  expect(queue.snapshot.groups).toEqual([{ id, name: "Truck" }]);
+  expect(queue.snapshot.groups).toEqual([
+    { id, name: "Truck", automaticTake: false },
+  ]);
   expect(save).toHaveBeenCalledTimes(1);
-  first.resolve({ ...initial, groups: [{ id, name: "Studio" }] });
+  first.resolve({
+    ...initial,
+    groups: [{ id, name: "Studio", automaticTake: false }],
+  });
   await add;
-  expect(queue.snapshot.groups).toEqual([{ id, name: "Truck" }]);
-  second.resolve({ ...initial, groups: [{ id, name: "Truck" }] });
+  expect(queue.snapshot.groups).toEqual([
+    { id, name: "Truck", automaticTake: false },
+  ]);
+  second.resolve({
+    ...initial,
+    groups: [{ id, name: "Truck", automaticTake: false }],
+  });
   await rename;
-  expect(queue.snapshot.groups).toEqual([{ id, name: "Truck" }]);
+  expect(queue.snapshot.groups).toEqual([
+    { id, name: "Truck", automaticTake: false },
+  ]);
   expect(queue.busy).toBe(false);
 });
 
@@ -76,7 +88,7 @@ it("rolls back a failed addition and its dependent rename, preserves unrelated w
   });
   expect(queue.snapshot).toMatchObject({
     automaticTake: true,
-    groups: [{ id, name: "Truck" }],
+    groups: [{ id, name: "Truck", automaticTake: false }],
   });
   first.reject(new Error("Save failed"));
   expect(await add).toBeInstanceOf(Error);
@@ -94,8 +106,8 @@ it("removes a row immediately and restores it on rejection while keeping another
     a = randomUUID(),
     b = randomUUID();
   initial.groups = [
-    { id: a, name: "A" },
-    { id: b, name: "B" },
+    { id: a, name: "A", automaticTake: false },
+    { id: b, name: "B", automaticTake: false },
   ];
   const save = vi
     .fn()
@@ -103,8 +115,8 @@ it("removes a row immediately and restores it on rejection while keeping another
     .mockResolvedValueOnce({
       ...initial,
       groups: [
-        { id: a, name: "A" },
-        { id: b, name: "Truck" },
+        { id: a, name: "A", automaticTake: false },
+        { id: b, name: "Truck", automaticTake: false },
       ],
     });
   const queue = new GroupEditQueue(initial, save, vi.fn(), vi.fn()),
@@ -118,13 +130,15 @@ it("removes a row immediately and restores it on rejection while keeping another
     id: b,
     name: "Truck",
   });
-  expect(queue.snapshot.groups).toEqual([{ id: b, name: "Truck" }]);
+  expect(queue.snapshot.groups).toEqual([
+    { id: b, name: "Truck", automaticTake: false },
+  ]);
   first.reject(new Error("Storage failed"));
   await remove;
   await rename;
   expect(queue.snapshot.groups).toEqual([
-    { id: a, name: "A" },
-    { id: b, name: "Truck" },
+    { id: a, name: "A", automaticTake: false },
+    { id: b, name: "Truck", automaticTake: false },
   ]);
 });
 
@@ -133,9 +147,9 @@ it("puts a deleted group back where it was, at once, for Undo", async () => {
   const initial = {
       ...page(),
       groups: [
-        { id: a, name: "A" },
-        { id: b, name: "B" },
-        { id: c, name: "C" },
+        { id: a, name: "A", automaticTake: false },
+        { id: b, name: "B", automaticTake: false },
+        { id: c, name: "C", automaticTake: false },
       ],
     },
     removed = deferred<GroupPage>(),
@@ -156,8 +170,15 @@ it("puts a deleted group back where it was, at once, for Undo", async () => {
     name: "B",
     index: 1,
   });
-  expect(queue.snapshot.groups.map(({ name }) => name)).toEqual(["A", "B", "C"]);
-  removed.resolve({ ...initial, groups: [initial.groups[0]!, initial.groups[2]!] });
+  expect(queue.snapshot.groups.map(({ name }) => name)).toEqual([
+    "A",
+    "B",
+    "C",
+  ]);
+  removed.resolve({
+    ...initial,
+    groups: [initial.groups[0]!, initial.groups[2]!],
+  });
   await remove;
   expect(save).toHaveBeenLastCalledWith({
     operation: "add",
@@ -169,4 +190,65 @@ it("puts a deleted group back where it was, at once, for Undo", async () => {
   restored.resolve(initial);
   await undo;
   expect(queue.snapshot.groups.map(({ id }) => id)).toEqual([a, b, c]);
+});
+
+it("shows each group's Automatic Take at once, keeps a second group's while the first save is held, and puts back a refused one alone", async () => {
+  const initial = page();
+  const a = randomUUID(),
+    b = randomUUID();
+  initial.groups = [
+    { id: a, name: "A", automaticTake: false },
+    { id: b, name: "B", automaticTake: false },
+  ];
+  const first = deferred<GroupPage>(),
+    second = deferred<GroupPage>();
+  const save = vi
+    .fn()
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(second.promise);
+  const changed = vi.fn(),
+    failed = vi.fn();
+  const queue = new GroupEditQueue(initial, save, changed, failed),
+    contextId = initial.contextId!;
+  const turnA = queue
+    .edit({
+      operation: "group-automatic-take",
+      contextId,
+      id: a,
+      enabled: true,
+    })
+    .catch((error) => error);
+  expect(queue.snapshot.groups.map((group) => group.automaticTake)).toEqual([
+    true,
+    false,
+  ]);
+  const turnB = queue.edit({
+    operation: "group-automatic-take",
+    contextId,
+    id: b,
+    enabled: true,
+  });
+  expect(queue.snapshot.groups.map((group) => group.automaticTake)).toEqual([
+    true,
+    true,
+  ]);
+  first.reject(new Error("The workspace refused this save."));
+  expect(await turnA).toBeInstanceOf(Error);
+  expect(failed).toHaveBeenCalledWith("The workspace refused this save.");
+  expect(queue.snapshot.groups.map((group) => group.automaticTake)).toEqual([
+    false,
+    true,
+  ]);
+  second.resolve({
+    ...initial,
+    groups: [
+      { id: a, name: "A", automaticTake: false },
+      { id: b, name: "B", automaticTake: true },
+    ],
+  });
+  await turnB;
+  expect(queue.snapshot.groups.map((group) => group.automaticTake)).toEqual([
+    false,
+    true,
+  ]);
 });

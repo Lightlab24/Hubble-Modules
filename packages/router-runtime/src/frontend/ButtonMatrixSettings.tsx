@@ -205,26 +205,31 @@ function ContextSettings({
       aria-label={named ? row.name : undefined}
     >
       {named && <h3>{row.name}</h3>}
-      <div className="button-matrix-setting">
-        {/* The keys' own Automatic Take, saved with the groups: not the Router page's. */}
-        <SettingSwitch
-          label={`${prefix}Automatic Take on keys`}
-          checked={row.automaticTake}
-          onChange={(enabled) => {
-            model.current?.setAutomaticTake(row.contextId, enabled);
-          }}
-        />
-        <span data-hubble-field-hint>
-          Select SRC keys route at once. Turn off to hold the selection until a
-          Take key. Saves immediately.
-        </span>
-      </div>
+      {/* The keys' own Automatic Take, saved with the groups: not the Router page's. Each group
+          has its own, in its row; with no groups the keys have this one. */}
+      {row.groups.length === 0 && (
+        <div className="button-matrix-setting">
+          <SettingSwitch
+            label={`${prefix}Automatic Take on keys`}
+            checked={row.automaticTake}
+            onChange={(enabled) => {
+              model.current?.setAutomaticTake(row.contextId, enabled);
+            }}
+          />
+          <span data-hubble-field-hint>
+            Select SRC keys route at once. Turn off to hold the selection until
+            a Take key. Saves immediately.
+          </span>
+        </div>
+      )}
       <div className="button-matrix-groups">
         <div className="button-matrix-groups-heading">
           <div>
             <strong>Button Matrix groups</strong>
             <span>
-              Each group keeps its own source and destination selection.
+              Each group keeps its own source and destination selection, and its
+              own Automatic Take: on, its Select SRC keys route at once; off,
+              they wait for its Take key. Saves immediately.
             </span>
           </div>
           <span data-hubble-tag>
@@ -243,6 +248,14 @@ function ContextSettings({
                 // Each field has its own name: "Routing group name" twice reads as one field.
                 label={`${prefix}Name of group ${String(position + 1)}`}
                 name={group.name}
+                automaticTake={group.automaticTake}
+                setAutomaticTake={(enabled) => {
+                  model.current?.setGroupAutomaticTake(
+                    row.contextId,
+                    group.id,
+                    enabled,
+                  );
+                }}
                 rename={(name) =>
                   model.current?.renameGroup(row.contextId, group.id, name) ??
                   Promise.reject(new Error("Routing settings unavailable"))
@@ -289,6 +302,8 @@ function GroupName({
   id,
   label,
   name,
+  automaticTake,
+  setAutomaticTake,
   rename,
   remove,
 }: {
@@ -297,6 +312,9 @@ function GroupName({
   /** The field's own name, by the group's place in the list. */
   readonly label: string;
   readonly name: string;
+  /** The group's own Automatic Take, shown at once and saved behind. */
+  readonly automaticTake: boolean;
+  readonly setAutomaticTake: (enabled: boolean) => void;
   readonly rename: (name: string) => Promise<void>;
   readonly remove: () => void;
 }) {
@@ -308,47 +326,56 @@ function GroupName({
     if (!active.current && !dirty.current) setDraft(name);
   }, [name]);
   return (
-    <li className="router-group-row">
-      <input
-        data-hubble-field
-        data-hubble-key={`group-name:${id}`}
-        aria-label={label}
-        value={draft}
-        onFocus={() => {
-          active.current = true;
-        }}
-        onChange={(event) => {
-          dirty.current = true;
-          editVersion.current++;
-          setDraft(event.target.value);
-        }}
-        onBlur={() => {
-          active.current = false;
-          if (!dirty.current) return;
-          const version = editVersion.current;
-          void rename(draft)
-            .then(() => {
-              if (version === editVersion.current) {
-                dirty.current = false;
-                setDraft(draft.trim());
-              }
-            })
-            // A refused name stays in the field so the operator can correct it.
-            .catch(() => {});
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") event.currentTarget.blur();
-        }}
-      />
-      <button
-        type="button"
-        data-hubble-button="danger"
-        data-hubble-key={`group-delete:${id}`}
-        aria-label={`Delete group ${name}`}
-        onClick={remove}
-      >
-        Delete group
-      </button>
+    <li>
+      {/* Named by the group, so its switch reads "Stage Left, Automatic Take" and not one of
+          several "Automatic Take" switches. */}
+      <div className="router-group-row" role="group" aria-label={name}>
+        <input
+          data-hubble-field
+          data-hubble-key={`group-name:${id}`}
+          aria-label={label}
+          value={draft}
+          onFocus={() => {
+            active.current = true;
+          }}
+          onChange={(event) => {
+            dirty.current = true;
+            editVersion.current++;
+            setDraft(event.target.value);
+          }}
+          onBlur={() => {
+            active.current = false;
+            if (!dirty.current) return;
+            const version = editVersion.current;
+            void rename(draft)
+              .then(() => {
+                if (version === editVersion.current) {
+                  dirty.current = false;
+                  setDraft(draft.trim());
+                }
+              })
+              // A refused name stays in the field so the operator can correct it.
+              .catch(() => {});
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
+        />
+        <SettingSwitch
+          label="Automatic Take"
+          checked={automaticTake}
+          onChange={setAutomaticTake}
+        />
+        <button
+          type="button"
+          data-hubble-button="danger"
+          data-hubble-key={`group-delete:${id}`}
+          aria-label={`Delete group ${name}`}
+          onClick={remove}
+        >
+          Delete group
+        </button>
+      </div>
     </li>
   );
 }

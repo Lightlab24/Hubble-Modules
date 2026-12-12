@@ -102,6 +102,15 @@
   border-top: 1px solid var(--hubble-line);
 }
 
+/* A group's row: its name, its Automatic Take, and Delete group at the row's end. A narrow side
+   takes the switch and Delete group under the name. */
+.router-group-row {
+  flex-wrap: wrap;
+}
+.router-settings-routing .router-group-row > [data-hubble-button="danger"] {
+  margin-left: auto;
+}
+
 .router-settings-setting {
   display: grid;
   justify-items: start;

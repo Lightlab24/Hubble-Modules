@@ -106,7 +106,7 @@ export function SettingsView({
           />
           <span data-hubble-field-hint>
             Route each pick on the Routes tab at once instead of staging it for
-            Take. Button Matrix keys keep their own setting below.
+            Take. Button Matrix groups keep their own setting below.
           </span>
         </div>
         <ButtonMatrixSettings
