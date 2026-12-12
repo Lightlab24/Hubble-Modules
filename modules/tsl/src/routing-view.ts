@@ -3,6 +3,7 @@ import {
   createSpreadsheetContextMenu,
   mountSpreadsheetColumnGroup,
   mountSpreadsheetControls,
+  mountSpreadsheetViewport,
   SPREADSHEET_LANE_ATTRIBUTES,
   spreadsheetLaneCell,
   type SpreadsheetAddress,
@@ -827,6 +828,18 @@ export async function mountRoutingView(options: RoutingViewOptions) {
       }),
     );
   }
+  // With its lanes drawn, the sheet pans and zooms as the Button Matrix does: a pinch or
+  // Control-scroll about the pointer, and Hubble's zoom control (−, the percentage, +) in the
+  // toolbar. Hubble keeps the zoom on this Mac under the name "routing" and opens the sheet at it
+  // again. The row numbers and names stay frozen by their own marks (draw), so Hubble is given no
+  // frozen cells to look after.
+  const view = await mountSpreadsheetViewport({
+    root: grid,
+    viewport,
+    sheet: "routing",
+    zoomControl: el("routing-zoom"),
+    onZoom: () => controls.refresh(),
+  });
 
   // Escape lets go of a refused value: the cell shows what the camera has again. Typing, Enter, F2,
   // a double press and Tab into the sheet are Hubble's.
@@ -992,6 +1005,8 @@ export async function mountRoutingView(options: RoutingViewOptions) {
     },
     dispose() {
       followControl.dispose();
+      // A zoom changed just before the page closes is still kept.
+      view.dispose();
       for (const lane of lanes) lane.dispose();
       controls.dispose();
       menu.dispose();
