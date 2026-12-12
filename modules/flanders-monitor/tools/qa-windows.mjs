@@ -31,8 +31,9 @@ const saved = async () => (await (await fetch(`${origin}/__inspect`)).json()).do
 const check = (text) => console.log(`ok - ${text}`);
 const [one, two] = pages.map((page) => page.frameLocator("iframe"));
 const cell = (frame, row, column) => frame.locator(`#monitor-grid td[data-hubble-row="${row}"][data-hubble-column="${column}"]`);
-// Hubble's own text editor: one input in its layer over the grid, shown over the cell being typed in.
-const editorIn = (frame) => frame.locator("input.hubble-spreadsheet-cell-editor");
+// Hubble's own text editor, which has the keyboard while a cell is typed in. Found by its focus: no
+// contract names its class, and a page never reads its elements (onEditStart and onEditEnd tell it).
+const editorIn = (frame) => frame.locator("input:focus");
 async function type(frame, row, column, value) {
   await cell(frame, row, column).dblclick();
   const input = editorIn(frame);

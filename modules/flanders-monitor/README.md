@@ -40,9 +40,6 @@ draws none of them:
   headings at the size, from 9 to 24, with rows 38px at every size as in the Button Matrix; a list
   with no size of its own is at Hubble's (12). It is saved with the page, so every window shows the
   same one. ⌘+ and ⌘− zoom the page.
-- **Status**: the header's dot is red while a monitor was not reached (Hubble's failure tone, as on
-  every module), amber while one is in use by another app, and green otherwise. A row's Status is
-  the same dot and word.
 - **Cell states** (`module-spreadsheet-cell-states-v1`): Status is a dot and a word, and a value
   that was not saved is edged in the failure colour with its reason.
 - **States**: connecting, no monitors yet, and a list that could not be opened are Hubble's

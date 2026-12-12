@@ -118,9 +118,8 @@ try {
     const held = toned("held");
     const failed = toned("failed");
     say(el("fleet-status"), [plural(count, "monitor"), held ? `${held} in use by another app` : "", failed ? `${failed} not reached` : ""].filter(Boolean).join(" · "));
-    // The dot repeats what the words say: red while a monitor was not reached (Hubble's failure tone, as
-    // on every module), amber while one is in use by another app, green once there is a list.
-    tone(el("fleet-status"), failed ? "failure" : held ? "attention" : count ? "healthy" : "off");
+    // The dot repeats what the words say: amber while a monitor needs a look, green once there is a list.
+    tone(el("fleet-status"), held || failed ? "attention" : count ? "healthy" : "off");
     const saveStatus = el("save-status");
     say(
       saveStatus,
