@@ -1,6 +1,12 @@
 /* A read-only list of the latest messages. Hubble draws the table, the states and the button;
    this file says how wide the columns are and draws the one thing that is the device's own
    data: a topic and a payload, set in a fixed-width face and wrapped, never cut. */
+/* The list scrolls in the page itself. A pan past its end stops there and does not carry on into
+   HubDash round the frame (it ran 600 px on), as a pan on a sheet stops at the sheet's end (owner
+   decision 17). */
+html {
+  overscroll-behavior: contain;
+}
 body {
   margin: 0;
 }
