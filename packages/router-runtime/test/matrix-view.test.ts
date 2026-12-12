@@ -2,7 +2,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import type { SpreadsheetControls } from "@hubble/module-sdk/spreadsheet-controls";
+
 import { LevelsPanel } from "../src/frontend/LevelsPanel.js";
+import { pressedDestinations } from "../src/frontend/matrix-kit.js";
 import {
   crosspointReadout,
   levelsSummary,
@@ -11,9 +14,12 @@ import {
   matrixColumnsMatching,
   matrixMark,
   matrixPress,
+  matrixRangePress,
   matrixRowId,
   matrixRowsMatching,
+  matrixShownLevels,
   matrixWindow,
+  replacedRouteWords,
   toggleLevel,
   type MatrixFailure,
   type MatrixLevel,
@@ -207,6 +213,122 @@ describe("matrixPress", () => {
     expect(result.action).toBe("stage");
     expect(result.levels).toEqual(ALL);
   });
+
+  it("says which staged routes from another source a press would replace, by level", () => {
+    // CAM 3 staged on levels 1-2 and CAM 4 on level 3 of CLIENT 1; PGM pressed on levels 2-4.
+    const both = new Map([...staged(5, 3, [1, 2]), ...staged(5, 4, [3])]);
+    const result = press(5, 9, { levels: [2, 3, 4], staged: both });
+    expect(result.action).toBe("stage");
+    expect(result.replaces).toEqual([
+      { destination: 5, source: 3, levels: [2] },
+      { destination: 5, source: 4, levels: [3] },
+    ]);
+    // A press on the staged crosspoint itself takes it back, and replaces nothing.
+    expect(press(5, 3, { staged: both }).replaces).toEqual([]);
+    // Nothing staged, or staged from this source: nothing to replace.
+    expect(press(5, 3).replaces).toEqual([]);
+    // A route on its way is not asked about: the page can't change it while it is sent.
+    expect(
+      press(5, 9, { staged: staged(5, 3, ALL, "sending") }).replaces,
+    ).toEqual([]);
+  });
+});
+
+describe("matrixRangePress", () => {
+  const range = (
+    destinations: readonly number[],
+    source: number,
+    extra: { staged?: ReadonlyMap<string, RouteCellOverlay>; levels?: readonly number[] } = {},
+  ) =>
+    matrixRangePress({
+      destinations,
+      pressed: destinations.at(-1) ?? 0,
+      source,
+      levels: extra.levels ?? ALL,
+      routes,
+      staged: extra.staged ?? none,
+      failed: none,
+    });
+
+  it("stages one source on every selected destination, one change each", () => {
+    const result = range([1, 2, 3], 9, { levels: [1, 2] });
+    expect(result.action).toBe("stage");
+    expect(result.destination).toBe(3);
+    expect(result.changes).toEqual([
+      { destination: 1, levels: [1, 2], source: 9 },
+      { destination: 2, levels: [1, 2], source: 9 },
+      { destination: 3, levels: [1, 2], source: 9 },
+    ]);
+    expect(result.replaces).toEqual([]);
+  });
+
+  it("leaves a destination already on the source, staged from it, or staged from another", () => {
+    // 5 is on PGM (7) already; 2 is staged from PGM; 3 is staged from CAM 3.
+    const held = new Map([...staged(2, 7), ...staged(3, 3)]);
+    const result = range([2, 3, 5, 6], 7, { staged: held });
+    expect(result.changes).toEqual([{ destination: 6, levels: ALL, source: 7 }]);
+    expect(range([5], 7).action).toBe("none");
+  });
+});
+
+describe("View routes", () => {
+  it("follows the ticked levels, or shows every level or one", () => {
+    expect(matrixShownLevels("ticked", [2, 3], LEVELS)).toEqual([2, 3]);
+    expect(matrixShownLevels("all", [2, 3], LEVELS)).toEqual(ALL);
+    expect(matrixShownLevels(1, [2, 3], LEVELS)).toEqual([1]);
+    // A level the router no longer has reads as following the ticks.
+    expect(matrixShownLevels(40, [2, 3], LEVELS)).toEqual([2, 3]);
+  });
+
+  it("marks routes on the levels shown, and staged routes on the ticked ones too", () => {
+    // VTR MON: PGM on video, VTR A on audio. Shown: video only; ticked: audio 1.
+    const mark = (source: number, stagedHere = none as ReadonlyMap<string, RouteCellOverlay>) =>
+      matrixMark({
+        destination: 4,
+        source,
+        levels: [1],
+        stagedLevels: [1, 2],
+        routes,
+        staged: stagedHere,
+        failed: none,
+      });
+    expect(mark(7)).toBe("full");
+    expect(mark(13)).toBeNull();
+    expect(mark(9, staged(4, 9, [2]))).toBe("staged");
+  });
+});
+
+describe("Replace the staged route?", () => {
+  const name = (address: number) => ({ 3: "CAM 3", 4: "CAM 4", 9: "PGM" })[address] ?? "?";
+  it("says what becomes what, and on which levels where there are several", () => {
+    expect(
+      replacedRouteWords({
+        replaces: [{ destination: 5, source: 3, levels: [1] }],
+        source: 9,
+        sourceName: name,
+        levels: [],
+      }),
+    ).toBe("CAM 3 becomes PGM.");
+    expect(
+      replacedRouteWords({
+        replaces: [
+          { destination: 5, source: 3, levels: [1, 2] },
+          { destination: 5, source: 4, levels: [3] },
+        ],
+        source: 9,
+        sourceName: name,
+        levels: LEVELS,
+      }),
+    ).toBe("CAM 3 and CAM 4 become PGM on Video, Audio 1–2.");
+    expect(
+      replacedRouteWords({
+        replaces: [{ destination: 5, source: 3, levels: ALL }],
+        source: 9,
+        sourceName: name,
+        levels: LEVELS,
+      }),
+    ).toBe("CAM 3 becomes PGM on every level.");
+  });
 });
 
 describe("words", () => {
@@ -333,6 +455,8 @@ describe("LevelsPanel", () => {
       createElement(LevelsPanel, {
         levels,
         ticked,
+        shown: "ticked",
+        onShownChange: () => undefined,
         subject: "routes",
         enabled: true,
         onTickedChange: () => undefined,
@@ -351,5 +475,63 @@ describe("LevelsPanel", () => {
     expect(markup).toContain("Audio 16");
     expect(markup).toContain("On air: some ticked levels");
     expect(render(LEVELS, ALL)).toContain(">17<");
+  });
+
+  it("has View routes, following Levels to change, then All levels and each level by name", () => {
+    const markup = render(LEVELS, [1, 2, 3]);
+    expect(markup).toContain("View routes");
+    const options = [...markup.matchAll(/<option value="([^"]+)"[^>]*>([^<]+)</gu)].map(
+      ([, value, words]) => `${value ?? ""}=${words ?? ""}`,
+    );
+    expect(options.slice(0, 3)).toEqual([
+      "ticked=Levels to change",
+      "all=All levels",
+      "1=Video",
+    ]);
+    expect(options).toHaveLength(19);
+    const apart = renderToStaticMarkup(
+      createElement(LevelsPanel, {
+        levels: LEVELS,
+        ticked: [1],
+        shown: "all",
+        onShownChange: () => undefined,
+        subject: "routes",
+        enabled: true,
+        onTickedChange: () => undefined,
+      }),
+    );
+    expect(apart).toContain("On air: some levels shown");
+    expect(apart).toContain("On air: every level shown");
+  });
+});
+
+describe("pressedDestinations (the kit adapter)", () => {
+  const controls = (rows: number[], columns: number[]) =>
+    ({
+      selection: () => ({
+        active: { rowId: `d${String(rows[0])}`, columnId: `s${String(columns[0])}` },
+        rows: rows.map((row) => `d${String(row)}`),
+        cells: rows.flatMap((row) =>
+          columns.map((column) => ({ rowId: `d${String(row)}`, columnId: `s${String(column)}` })),
+        ),
+      }),
+    }) as unknown as SpreadsheetControls;
+
+  it("is every selected row for a selection in the pressed source's column", () => {
+    expect(pressedDestinations(controls([3, 4, 5], [9]), 3, 9)).toEqual([3, 4, 5]);
+  });
+
+  it("is the crosspoint alone for one cell, another column, two columns or a row outside", () => {
+    expect(pressedDestinations(controls([3], [9]), 3, 9)).toBeNull();
+    expect(pressedDestinations(controls([3, 4], [8]), 3, 9)).toBeNull();
+    expect(pressedDestinations(controls([3, 4], [9, 10]), 3, 9)).toBeNull();
+    expect(pressedDestinations(controls([3, 4], [9]), 7, 9)).toBeNull();
+    expect(pressedDestinations(null, 3, 9)).toBeNull();
+  });
+
+  it("with the kit's range press, is every selected row in the pressed column", () => {
+    expect(
+      pressedDestinations(controls([3, 4], [8, 9]), 4, 9, { range: true }),
+    ).toEqual([3, 4]);
   });
 });

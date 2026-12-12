@@ -75,27 +75,41 @@ export interface MatrixCellInput {
   readonly failed: ReadonlyMap<string, MatrixFailure>;
 }
 
-/** The one mark a crosspoint shows, or null for none. Failed wins, then staged, ring, full, half. */
-export function matrixMark(input: MatrixCellInput): MatrixMark | null {
+/**
+ * The one mark a crosspoint shows, or null for none. Failed wins, then staged, ring, full, half.
+ * `levels` are the levels whose routes the marks show; `stagedLevels` (default `levels`) are
+ * the levels whose staged and failed routes show, so a route staged on a level the marks leave
+ * out is still seen (View routes apart from Levels to change).
+ */
+export function matrixMark(
+  input: MatrixCellInput & { readonly stagedLevels?: readonly number[] },
+): MatrixMark | null {
   const { destination, source, levels, routes, onAir, staged, failed } =
     input;
-  if (levels.length === 0) return null;
-  const held = routes.get(destination);
-  const live = onAir === undefined ? held : onAir.get(destination);
-  let holds = 0;
+  const stagedLevels = input.stagedLevels ?? levels;
   let stagedHere: MatrixMark | null = null;
-  let leaving = false;
   let failedHere = false;
-  for (const level of levels) {
+  for (const level of stagedLevels) {
     const key = routeCellKey(destination, level);
-    const failure = failed.get(key);
+    if (failed.get(key)?.source === source) failedHere = true;
     const overlay = staged.get(key);
-    if (failure?.source === source) failedHere = true;
     if (overlay?.source === source)
       stagedHere =
         overlay.phase === "staged" || stagedHere === "staged"
           ? "staged"
           : "sending";
+  }
+  if (failedHere) return "failed";
+  if (stagedHere !== null) return stagedHere;
+  if (levels.length === 0) return null;
+  const held = routes.get(destination);
+  const live = onAir === undefined ? held : onAir.get(destination);
+  let holds = 0;
+  let leaving = false;
+  for (const level of levels) {
+    const key = routeCellKey(destination, level);
+    const failure = failed.get(key);
+    const overlay = staged.get(key);
     const heldSource = held?.get(level) ?? null;
     if (heldSource === source) holds += 1;
     const liveSource = live?.get(level) ?? null;
@@ -109,8 +123,6 @@ export function matrixMark(input: MatrixCellInput): MatrixMark | null {
         leaving = true;
     }
   }
-  if (failedHere) return "failed";
-  if (stagedHere !== null) return stagedHere;
   if (leaving) return "ring";
   if (holds === levels.length) return "full";
   return holds > 0 ? "half" : null;
@@ -130,7 +142,21 @@ export interface MatrixPress {
   readonly levels: readonly number[];
   /** The same as changes for `changeStagedRoutes`; empty for `none`. */
   readonly changes: readonly StagedRouteChange[];
+  /**
+   * Routes staged from another source that this press would replace, by destination: the page
+   * asks "Replace the staged route?" first. Empty when it replaces none, as for `unstage`.
+   */
+  readonly replaces: readonly MatrixReplacedRoute[];
 }
+
+/** A staged route a press would replace: its destination, source and the levels it loses. */
+export interface MatrixReplacedRoute {
+  readonly destination: number;
+  readonly source: number;
+  readonly levels: readonly number[];
+}
+
+const NOTHING_REPLACED: readonly MatrixReplacedRoute[] = Object.freeze([]);
 
 /**
  * A press on a crosspoint. It stages that source to that destination on the ticked levels; a
@@ -156,6 +182,7 @@ export function matrixPress(
       changes: Object.freeze([
         Object.freeze({ destination, levels: Object.freeze(back), source: null }),
       ]),
+      replaces: NOTHING_REPLACED,
     });
   const held = routes.get(destination);
   const change = levels.filter(
@@ -170,7 +197,18 @@ export function matrixPress(
       action: "none",
       levels: Object.freeze([]),
       changes: Object.freeze([]),
+      replaces: NOTHING_REPLACED,
     });
+  // Staged routes from other sources on the levels this press changes, by source.
+  const replacedLevels = new Map<number, number[]>();
+  for (const level of change) {
+    const overlay = staged.get(routeCellKey(destination, level));
+    if (overlay === undefined || overlay.phase !== "staged") continue;
+    if (overlay.source === source) continue;
+    const list = replacedLevels.get(overlay.source) ?? [];
+    list.push(level);
+    replacedLevels.set(overlay.source, list);
+  }
   return Object.freeze({
     destination,
     source,
@@ -179,7 +217,101 @@ export function matrixPress(
     changes: Object.freeze([
       Object.freeze({ destination, levels: Object.freeze(change), source }),
     ]),
+    replaces:
+      replacedLevels.size === 0
+        ? NOTHING_REPLACED
+        : Object.freeze(
+            [...replacedLevels].map(([from, levels]) =>
+              Object.freeze({
+                destination,
+                source: from,
+                levels: Object.freeze(levels),
+              }),
+            ),
+          ),
   });
+}
+
+/**
+ * One source pressed for several destinations at once: a selection in one source column, then
+ * Space or Enter. Each destination is staged as a press on it would stage it, with three
+ * differences, as the Patch lists did with a range: a destination already staged from this
+ * source keeps it (a range never takes back), one staged from another source keeps that route
+ * (nothing is replaced without asking), and one already on this source is left alone. `pressed`
+ * is the crosspoint the keyboard is on; the press reports it as its destination.
+ */
+export function matrixRangePress(
+  input: Omit<MatrixCellInput, "onAir" | "destination"> & {
+    readonly destinations: readonly number[];
+    readonly pressed: number;
+  },
+): MatrixPress {
+  const { destinations, pressed, source, levels, routes, staged, failed } =
+    input;
+  const changes: StagedRouteChange[] = [];
+  const changed = new Set<number>();
+  for (const destination of new Set(destinations)) {
+    const one = matrixPress({
+      destination,
+      source,
+      levels,
+      routes,
+      staged,
+      failed,
+    });
+    if (one.action !== "stage" || one.replaces.length > 0) continue;
+    // A level already staged from this source needs nothing more.
+    const fresh = one.levels.filter(
+      (level) => staged.get(routeCellKey(destination, level))?.source !== source,
+    );
+    if (fresh.length === 0) continue;
+    fresh.forEach((level) => changed.add(level));
+    changes.push(
+      Object.freeze({ destination, levels: Object.freeze(fresh), source }),
+    );
+  }
+  return Object.freeze({
+    destination: pressed,
+    source,
+    action: changes.length === 0 ? "none" : "stage",
+    levels: Object.freeze(levels.filter((level) => changed.has(level))),
+    changes: Object.freeze(changes),
+    replaces: NOTHING_REPLACED,
+  });
+}
+
+/**
+ * Words for "Replace the staged route to …?": what becomes what, and on which levels where the
+ * router has several. "CAM 3 becomes PGM." / "CAM 3 and CAM 4 become PGM on Video, Audio 1–2."
+ */
+export function replacedRouteWords({
+  replaces,
+  source,
+  sourceName,
+  levels,
+}: {
+  readonly replaces: readonly MatrixReplacedRoute[];
+  readonly source: number;
+  readonly sourceName: (address: number) => string;
+  /** The router's levels by name; one level says no levels. */
+  readonly levels: readonly MatrixLevel[];
+}): string {
+  const from = [...new Set(replaces.map((route) => route.source))].map(
+    sourceName,
+  );
+  const names =
+    from.length <= 1
+      ? (from[0] ?? "")
+      : `${from.slice(0, -1).join(", ")} and ${from.at(-1) ?? ""}`;
+  const verb = from.length > 1 ? "become" : "becomes";
+  if (levels.length < 2) return `${names} ${verb} ${sourceName(source)}.`;
+  const lost = [...new Set(replaces.flatMap((route) => route.levels))];
+  const order = levels.filter(({ level }) => lost.includes(level));
+  return `${names} ${verb} ${sourceName(source)} on ${levelsSummary(
+    order.map(({ level }) => level),
+    levels,
+    { all: "every level" },
+  )}.`;
 }
 
 /** What the toolbar's readout says of the crosspoint under the pointer or the keyboard. */
@@ -236,11 +368,12 @@ export function defaultLevelName(level: number): string {
 export function levelsSummary(
   ticked: readonly number[],
   levels: readonly MatrixLevel[],
+  words: { readonly all?: string } = {},
 ): string {
   const chosen = new Set(ticked);
   const picked = levels.filter(({ level }) => chosen.has(level));
   if (picked.length === 0) return "None";
-  if (picked.length === levels.length) return "All";
+  if (picked.length === levels.length) return words.all ?? "All";
   const parts: string[] = [];
   let run: { prefix: string; first: number; last: number } | null = null;
   const close = (): void => {
@@ -374,4 +507,22 @@ export function matrixAddressOf(
   return Number.isInteger(destination) && Number.isInteger(source)
     ? { destination, source }
     : null;
+}
+
+/**
+ * Which levels' routes the marks show ("View routes"): the levels a press changes (the default,
+ * so the page opens as approved), every level, or one level.
+ */
+export type MatrixRoutesShown = "ticked" | "all" | number;
+
+/** The levels the marks show for a View routes choice; a level the router lost reads as ticked. */
+export function matrixShownLevels(
+  shown: MatrixRoutesShown,
+  ticked: readonly number[],
+  levels: readonly MatrixLevel[],
+): readonly number[] {
+  if (shown === "all") return levels.map(({ level }) => level);
+  if (typeof shown === "number" && levels.some(({ level }) => level === shown))
+    return [shown];
+  return ticked;
 }

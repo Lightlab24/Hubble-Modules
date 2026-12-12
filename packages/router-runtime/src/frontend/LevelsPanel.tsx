@@ -4,6 +4,7 @@ import {
   toggleLevel,
   type MatrixLevel,
   type MatrixMark,
+  type MatrixRoutesShown,
   type MatrixSubject,
 } from "./matrix-model.js";
 
@@ -11,12 +12,16 @@ import {
  * What "Levels to change" holds, in the panel the kit docks at the right of the Matrix view
  * (matrix-kit.tsx): All levels and a tick per level by name. A press on a crosspoint changes only
  * the ticked levels. The panel's heading folds it away; the toolbar's Levels button opens it
- * again. A one-level router has no panel: this draws nothing. Under the levels, what each mark
- * means.
+ * again. A one-level router has no panel: this draws nothing. Under the levels, View routes: which
+ * levels' routes the marks show, the ticked ones unless the operator picks every level or one, as
+ * the Patch lists' View routes did. Last, what each mark means.
  */
 export interface LevelsPanelProps {
   readonly levels: readonly MatrixLevel[];
   readonly ticked: readonly number[];
+  /** View routes: "ticked" follows the ticked levels. */
+  readonly shown: MatrixRoutesShown;
+  readonly onShownChange: (shown: MatrixRoutesShown) => void;
   readonly subject: MatrixSubject;
   /** False while route truth can't be trusted: the ticks show, and do not change. */
   readonly enabled: boolean;
@@ -26,6 +31,8 @@ export interface LevelsPanelProps {
 export function LevelsPanel({
   levels,
   ticked,
+  shown,
+  onShownChange,
   subject,
   enabled,
   onTickedChange,
@@ -66,7 +73,30 @@ export function LevelsPanel({
           </li>
         ))}
       </ul>
-      <MatrixLegend subject={subject} />
+      <label className="router-matrix-view-routes">
+        <span data-hubble-label>View routes</span>
+        <select
+          data-hubble-field
+          data-hubble-key="view-level"
+          aria-label="View routes on"
+          value={typeof shown === "number" ? String(shown) : shown}
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            onShownChange(
+              value === "ticked" || value === "all" ? value : Number(value),
+            );
+          }}
+        >
+          <option value="ticked">Levels to change</option>
+          <option value="all">All levels</option>
+          {levels.map(({ level, name }) => (
+            <option key={level} value={String(level)}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <MatrixLegend subject={subject} follows={shown === "ticked"} />
     </>
   );
 }
@@ -140,15 +170,18 @@ const LEGENDS: Record<
 /** What each mark on the sheet means, in the words of what the sheet shows. */
 export function MatrixLegend({
   subject,
+  follows = true,
 }: {
   readonly subject: MatrixSubject;
+  /** False while View routes shows other levels than the ticked ones. */
+  readonly follows?: boolean;
 }): React.JSX.Element {
   return (
     <ul className="router-matrix-legend" aria-label="Marks">
       {LEGENDS[subject].map(({ mark, words }) => (
         <li key={mark} data-hubble-label>
           <MatrixMarkPicture mark={mark} />
-          {words}
+          {follows ? words : words.replace(/ticked (levels?)/u, "$1 shown")}
         </li>
       ))}
     </ul>

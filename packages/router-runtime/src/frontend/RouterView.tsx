@@ -57,6 +57,7 @@ import {
   type DestinationsLayout,
 } from "../destinations-layout.js";
 import { MatrixView, type MatrixPress } from "./MatrixView.js";
+import { useMatrixLevels } from "./matrix-levels-state.js";
 import {
   levelName,
   levelNames,
@@ -878,35 +879,24 @@ function RouterWorkspace({
     () => Array.from({ length: state.levels }, (_, index) => index + 1),
     [state.levels],
   );
-  // The levels a Matrix press changes ("Levels to change"); every level until the operator
-  // unticks one.
-  const [stagingLevels, setStagingLevels] =
-    useState<readonly number[]>(configuredLevels);
-  const previousConfiguredLevelsRef = useRef(configuredLevels);
-  // The Matrix's Levels panel starts open beside the sheet. In a window 760px wide or less the
-  // kit lays it over the sheet instead, so there it starts folded and Levels opens it. The page
-  // keeps its fold while it is open; it is not saved.
-  const [levelsPanelOpen, setLevelsPanelOpen] = useState(
-    () => !window.matchMedia(`(max-width: ${String(NARROW_STRIP_WIDTH)}px)`).matches,
-  );
+  // The levels a Matrix press changes ("Levels to change") and the Levels panel's fold, as last
+  // left (saved in router-view's `matrix`): every level and open (folded at 760px or less) at first.
+  const {
+    ticked: stagingLevels,
+    setTicked: setStagingLevels,
+    open: levelsPanelOpen,
+    setOpen: setLevelsPanelOpen,
+  } = useMatrixLevels("routes", configuredLevels);
+  // "Replace staged source with X": the source the question is about, while it is asked.
+  const [replaceSourceCandidate, setReplaceSourceCandidate] = useState<
+    number | null
+  >(null);
   const [clearStagedOpen, setClearStagedOpen] = useState(false);
   const sheetActive = view === "routes";
   // Hubble draws the Routes sheet's zoom control here, at the end of its toolbar. A ref, not state:
   // the sheet mounts its zoom in the commit that draws it, with the slot already in place.
   const sheetZoomSlot = useRef<HTMLSpanElement | null>(null);
   const truthReady = routeTruthIsReady(state);
-
-  useEffect(() => {
-    const previousConfiguredLevels = previousConfiguredLevelsRef.current;
-    if (numberArraysEqual(previousConfiguredLevels, configuredLevels)) return;
-    previousConfiguredLevelsRef.current = configuredLevels;
-    setStagingLevels((current) => {
-      const next = numberArraysEqual(current, previousConfiguredLevels)
-        ? configuredLevels
-        : current.filter((level) => configuredLevels.includes(level));
-      return numberArraysEqual(current, next) ? current : next;
-    });
-  }, [configuredLevels]);
 
   const [previousTruthReady, setPreviousTruthReady] = useState(truthReady);
   if (previousTruthReady !== truthReady) {
@@ -1216,13 +1206,14 @@ function RouterWorkspace({
       router.selectDestination(press.destination);
       if (press.action === "none") return;
       if (automaticTake && press.action === "stage") {
-        routeNow([
-          {
-            destination: press.destination,
+        // One route per destination: several for a press on a selection in one column.
+        routeNow(
+          press.changes.map(({ destination, levels }) => ({
+            destination,
             source: press.source,
-            levels: press.levels,
-          },
-        ]);
+            levels,
+          })),
+        );
         return;
       }
       stageChanges(press.changes);
@@ -1500,7 +1491,9 @@ function RouterWorkspace({
         clearStagedOpen={truthReady && clearStagedOpen}
         configuredLevels={configuredLevels}
         counts={counts}
-        replaceSourceCandidate={null}
+        replaceSourceCandidate={
+          truthReady && !sheetActive ? replaceSourceCandidate : null
+        }
         router={router}
         selectedLevels={stagingLevels}
         showsLevels={false}
@@ -1510,7 +1503,7 @@ function RouterWorkspace({
         onClearStagedOpenChange={(open) => {
           setClearStagedOpen(truthReady && open);
         }}
-        onReplaceSourceCandidateChange={() => undefined}
+        onReplaceSourceCandidateChange={setReplaceSourceCandidate}
         onSelectedLevelsChange={(levels) => {
           if (truthReady) setStagingLevels(levels);
         }}
@@ -2508,10 +2501,13 @@ function RouterActionBar({
   }, [state.drafts, state.selection]);
 
   const selectedSource = state.selection.source;
-  const sourceReplacementAvailable =
-    batchSource !== null &&
-    selectedSource !== null &&
-    batchSource !== selectedSource;
+  // The Matrix stages any mix of sources: there, any staged route from another source.
+  const sourceReplacementAvailable = matrix
+    ? selectedSource !== null &&
+      state.drafts.some(({ source }) => source !== selectedSource)
+    : batchSource !== null &&
+      selectedSource !== null &&
+      batchSource !== selectedSource;
   // Only a route on its way to the router is worth a question: a failed card is cleared like a staged one.
   const clearNeedsConfirmation = state.drafts.some(
     ({ status }) => status === "submitting" || status === "pending",
@@ -2654,12 +2650,22 @@ function RouterActionBar({
                 ),
               )
             }
+            // At 480px or less the last line has no room for the source's name: the question
+            // names it before anything changes.
+            {...(noCount
+              ? {
+                  "aria-label": `Replace staged source with ${selectedSourceName}`,
+                  "data-hubble-tip": `Replace staged source with ${selectedSourceName}`,
+                }
+              : {})}
             onClick={() => {
               onClearStagedOpenChange(false);
               onReplaceSourceCandidateChange(selectedSource);
             }}
           >
-            Replace staged source with {selectedSourceName}
+            {noCount
+              ? "Replace staged source"
+              : `Replace staged source with ${selectedSourceName}`}
           </button>
         ) : null}
       </div>

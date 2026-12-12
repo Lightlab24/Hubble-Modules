@@ -27,13 +27,20 @@
  * - `automaticTake`: with it on, a press routes at once; the readout says so.
  * - `levelsPanelOpen` and `onLevelsPanelOpenChange`: the Levels panel's fold, kept by the page.
  * - `onPress`: a crosspoint was pressed (pointer, or Enter or Space on the active one). `press`
- *   says what it asks for and carries the changes for `changeStagedRoutes`; with Automatic Take
- *   the page takes them at once. The page also arms `press.source`.
+ *   says what it asks for and carries the changes for `changeStagedRoutes`, one per destination;
+ *   with Automatic Take the page takes them at once. The page also arms `press.source`. With
+ *   `rangePress` (on for routes), Enter or Space on a selection in one source column presses that
+ *   source for every selected destination (`matrixRangePress`). For routes, a press that would
+ *   replace a route staged from another source asks "Replace the staged route to …?" in Hubble's
+ *   dialog first, and `onPress` hears of it only on Replace route.
  * - `onError`: a kit piece could not load; show it as the page shows failures.
  * - `sourceSearch`, `fedOnly`: the toolbar's source search and Fed only (both on for routes).
  * - `toolbarStart`, `toolbarEnd`: groups of the page's own in the toolbar, such as a salvo's
  *   All | In salvo and Delete salvo.
  * - `sheetName`: the name Hubble keeps the sheet's zoom under.
+ *
+ * View routes, in the Levels panel, sets which levels' routes the marks show apart from Levels to
+ * change. It follows Levels to change until the operator picks another, and is the view's own.
  *
  * The failed row, the last line (Clear selection, Clear staged, the count, Automatic Take, Take)
  * and the tab rows are the page's, drawn under and over this view.
@@ -67,6 +74,7 @@ import {
 
 import { MAX_ROUTER_SEARCH_LENGTH } from "../page-contract.js";
 import { useSheetRowHeight } from "./drawn-row-height.js";
+import { useQuestion } from "./kit-controls.js";
 import { LevelsPanel } from "./LevelsPanel.js";
 import {
   CrosspointHeading,
@@ -74,6 +82,7 @@ import {
   FoldChevron,
   MATRIX_CROSSPOINT_WIDTH,
   MATRIX_SHEET_MARKS,
+  pressedDestinations,
   useDockedPanel,
 } from "./matrix-kit.js";
 import {
@@ -85,9 +94,12 @@ import {
   matrixColumnsMatching,
   matrixMark,
   matrixPress,
+  matrixRangePress,
   matrixRowId,
   matrixRowsMatching,
+  matrixShownLevels,
   matrixWindow,
+  replacedRouteWords,
   searchText,
   type MatrixEndpoint,
   type MatrixFailure,
@@ -95,6 +107,7 @@ import {
   type MatrixMark,
   type MatrixPress,
   type MatrixRouteTable,
+  type MatrixRoutesShown,
   type MatrixSubject,
 } from "./matrix-model.js";
 import type { RouteCellOverlay } from "./routes-sheet-model.js";
@@ -135,6 +148,8 @@ export interface MatrixViewProps {
   readonly toolbarStart?: ReactNode;
   readonly toolbarEnd?: ReactNode;
   readonly sheetName?: string;
+  /** Enter or Space on a selection in one source column presses it for each row. */
+  readonly rangePress?: boolean;
 }
 
 /** Rows and columns drawn past each edge of the view, so a pan shows no gap. */
@@ -179,6 +194,7 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
     toolbarStart,
     toolbarEnd,
     sheetName = subject === "salvo" ? "salvo-matrix" : "matrix",
+    rangePress = subject === "routes",
   } = props;
   const multiLevel = levels.length > 1;
   // One level is always the level a press routes.
@@ -186,6 +202,25 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
     () =>
       multiLevel ? tickedLevels : levels.slice(0, 1).map(({ level }) => level),
     [levels, multiLevel, tickedLevels],
+  );
+  // View routes: which levels' routes the marks show. It follows Levels to change by default.
+  const [shown, setShown] = useState<MatrixRoutesShown>("ticked");
+  const viewLevels = useMemo(
+    () => (multiLevel ? matrixShownLevels(shown, ticked, levels) : ticked),
+    [levels, multiLevel, shown, ticked],
+  );
+  const followsTicked =
+    viewLevels.length === ticked.length &&
+    viewLevels.every((level, index) => ticked[index] === level);
+  // A route staged or failed on a ticked level shows even where the marks leave that level out.
+  const markedLevels = useMemo(
+    () =>
+      followsTicked
+        ? ticked
+        : levels
+            .map(({ level }) => level)
+            .filter((level) => ticked.includes(level) || viewLevels.includes(level)),
+    [followsTicked, levels, ticked, viewLevels],
   );
 
   const [destinationTyped, setDestinationTyped] = useState("");
@@ -201,9 +236,10 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
         search: destinationSearch,
         fedBy,
         routes,
-        levels: ticked.length > 0 ? ticked : levels.map(({ level }) => level),
+        levels:
+          viewLevels.length > 0 ? viewLevels : levels.map(({ level }) => level),
       }),
-    [destinationSearch, destinations, fedBy, levels, routes, ticked],
+    [destinationSearch, destinations, fedBy, levels, routes, viewLevels],
   );
   const columns = useMemo(
     () => matrixColumnsMatching(sources, sourceSearchValue),
@@ -216,13 +252,14 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
       matrixMark({
         destination,
         source,
-        levels: ticked,
+        levels: viewLevels,
+        stagedLevels: markedLevels,
         routes,
         onAir: subject === "salvo" ? onAir : undefined,
         staged,
         failed,
       }),
-    [failed, onAir, routes, staged, subject, ticked],
+    [failed, markedLevels, onAir, routes, staged, subject, viewLevels],
   );
 
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -391,6 +428,8 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
     staged,
     failed,
     onPress: props.onPress,
+    rangePress,
+    subject,
   });
   latest.current = {
     rows,
@@ -404,22 +443,76 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
     staged,
     failed,
     onPress: props.onPress,
+    rangePress,
+    subject,
   };
+
+  // A press that would replace a route staged from another source, waiting on the question.
+  const [asking, setAsking] = useState<MatrixPress | null>(null);
 
   const press = useCallback((destination: number, source: number) => {
     const current = latest.current;
     if (!current.editable) return;
-    current.onPress(
-      matrixPress({
-        destination,
-        source,
-        levels: current.ticked,
-        routes: current.routes,
-        staged: current.staged,
-        failed: current.failed,
-      }),
-    );
+    // A selection in this source's column, with this crosspoint in it: one press for each row.
+    const rows = current.rangePress
+      ? pressedDestinations(controlsRef.current, destination, source)
+      : null;
+    const next =
+      rows === null
+        ? matrixPress({
+            destination,
+            source,
+            levels: current.ticked,
+            routes: current.routes,
+            staged: current.staged,
+            failed: current.failed,
+          })
+        : matrixRangePress({
+            destinations: rows,
+            pressed: destination,
+            source,
+            levels: current.ticked,
+            routes: current.routes,
+            staged: current.staged,
+            failed: current.failed,
+          });
+    if (current.subject === "routes" && next.replaces.length > 0) {
+      setAsking(next);
+      return;
+    }
+    current.onPress(next);
   }, []);
+
+  // "Replace the staged route?" in Hubble's dialog, in the Patch lists' words.
+  const askingDestination =
+    asking === null
+      ? undefined
+      : destinations.find(({ address }) => address === asking.destination);
+  const nameOfSource = (address: number): string =>
+    sources.find((source) => source.address === address)?.label ??
+    `Source ${String(address)}`;
+  useQuestion(
+    asking === null
+      ? null
+      : {
+          title: `Replace the staged route to ${
+            askingDestination?.label ?? `Destination ${String(asking.destination)}`
+          }?`,
+          message: replacedRouteWords({
+            replaces: asking.replaces,
+            source: asking.source,
+            sourceName: nameOfSource,
+            levels: multiLevel ? levels : [],
+          }),
+          confirmLabel: "Replace route",
+        },
+    (yes) => {
+      const answered = asking;
+      setAsking(null);
+      if (yes && answered !== null && latest.current.editable)
+        latest.current.onPress(answered);
+    },
+  );
 
   /** Scrolls a crosspoint the keyboard moved to into view when it is not drawn yet. */
   const reveal = useCallback(
@@ -610,6 +703,8 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
         });
 
   const levelsWords = levelsSummary(ticked, levels);
+  // The marks' levels in words, on the Levels button too while they differ from the ticked ones.
+  const shownWords = levelsSummary(viewLevels, levels);
   const levelsPanel = useDockedPanel({
     root: bodyRef,
     opener: levelsButton,
@@ -623,6 +718,8 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
       <LevelsPanel
         levels={levels}
         ticked={ticked}
+        shown={shown}
+        onShownChange={setShown}
         subject={subject}
         enabled={editable || subject === "salvo"}
         onTickedChange={onTickedLevelsChange}
@@ -706,6 +803,12 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
             >
               <span>Levels:</span>
               <strong>{levelsWords}</strong>
+              {followsTicked ? null : (
+                <>
+                  <span>· View:</span>
+                  <strong>{shownWords}</strong>
+                </>
+              )}
               <FoldChevron open={levelsPanelOpen} />
             </button>
           </div>
@@ -853,6 +956,7 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
                       trailing={columnWindow.end < columns.length}
                       armedSource={armedSource}
                       markOf={markOf}
+                      markWords={followsTicked ? MARK_WORDS : SHOWN_MARK_WORDS}
                     />
                   ))}
                   {rowWindow.end < rows.length ? (
@@ -894,6 +998,7 @@ interface MatrixRowProps {
   readonly trailing: boolean;
   readonly armedSource: number | null;
   readonly markOf: (destination: number, source: number) => MatrixMark | null;
+  readonly markWords: Record<MatrixMark, string>;
 }
 
 const MatrixRow = memo(function MatrixRow({
@@ -905,6 +1010,7 @@ const MatrixRow = memo(function MatrixRow({
   trailing,
   armedSource,
   markOf,
+  markWords,
 }: MatrixRowProps): React.JSX.Element {
   const rowId = matrixRowId(destination.address);
   return (
@@ -960,7 +1066,7 @@ const MatrixRow = memo(function MatrixRow({
           >
             {source.address === armedSource ? <ArmedTint /> : null}
             {mark === null ? null : (
-              <CrosspointMark mark={mark} words={MARK_WORDS[mark]} />
+              <CrosspointMark mark={mark} words={markWords[mark]} />
             )}
           </td>
         );
@@ -977,6 +1083,13 @@ const MARK_WORDS: Record<MatrixMark, string> = {
   sending: "Sending",
   ring: "Leaving",
   failed: "Failed",
+};
+
+/** The same, while View routes shows other levels than the ticked ones. */
+const SHOWN_MARK_WORDS: Record<MatrixMark, string> = {
+  ...MARK_WORDS,
+  full: "On every level shown",
+  half: "On some levels shown",
 };
 
 /** The lit source's column: a light wash under its heading and crosspoints. */

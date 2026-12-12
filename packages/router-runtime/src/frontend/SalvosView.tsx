@@ -55,6 +55,7 @@ import {
 } from "./salvo-client.js";
 import { SalvoSheet, type SalvoSheetMode } from "./SalvoSheet.js";
 import { MatrixView } from "./MatrixView.js";
+import { useMatrixLevels } from "./matrix-levels-state.js";
 import {
   columnLevel,
   routesSheetColumns,
@@ -182,12 +183,14 @@ export function SalvosWorkspace({
     () => Array.from({ length: Math.max(1, state.levels) }, (_, index) => index + 1),
     [state.levels],
   );
-  const [tickedLevels, setTickedLevels] = useState<readonly number[]>(configuredLevels);
-  useEffect(() => setTickedLevels(configuredLevels), [configuredLevels]);
-  // Open beside the crosspoints in a wide window; in a narrow one it would lie over them.
-  const [levelsPanelOpen, setLevelsPanelOpen] = useState(
-    () => typeof window.matchMedia !== "function" || !window.matchMedia(NARROW_QUERY).matches,
-  );
+  // Levels to change and the Levels panel's fold as last left (router-view's `matrix`): every
+  // level, and open beside the crosspoints (folded in a narrow window, where it would lie over them).
+  const {
+    ticked: tickedLevels,
+    setTicked: setTickedLevels,
+    open: levelsPanelOpen,
+    setOpen: setLevelsPanelOpen,
+  } = useMatrixLevels("salvos", configuredLevels);
   const [armedSource, setArmedSource] = useState<number | null>(null);
   const truthReady = routeTruthIsReady(state);
 

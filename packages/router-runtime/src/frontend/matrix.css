@@ -200,6 +200,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* View routes: its label over Hubble's select, under the ticks and apart from them. */
+.router-matrix-view-routes {
+  display: grid;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hubble-line);
+  gap: 4px;
+}
+.router-matrix-view-routes > select {
+  min-width: 0;
+}
 .router-matrix-legend {
   display: flex;
   margin: 0;
