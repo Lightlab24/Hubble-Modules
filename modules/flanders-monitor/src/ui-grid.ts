@@ -160,7 +160,10 @@ export async function createMonitorGrid(options: GridOptions) {
     tracks.append(track);
   }
 
-  // Draw the saved rows before mounting, so every control finds its cells.
+  // Draw the saved rows before mounting, so every control finds its cells. Hubble gives the sheet the list's
+  // text size as it mounts, a few frames on (its controls load first): until then the sheet is out of sight,
+  // so a list saved at another size is never seen at Hubble's own first.
+  table.style.visibility = "hidden";
   for (const row of store.document.monitors) {
     ensureRow(row);
     body.append(rows.get(row.id)!);
@@ -212,6 +215,7 @@ export async function createMonitorGrid(options: GridOptions) {
     },
     onError: (error) => options.onError(error.message),
   });
+  table.style.removeProperty("visibility");
   disposables.push(controls);
 
   const menu = await createSpreadsheetContextMenu({ root: table, onError: (error) => options.onError(error.message) });
