@@ -87,7 +87,8 @@ const context = {
 /**
  * PING_PREVIEW_FAKE=1 answers with a stand-in for fping instead of real pings: about 0.8 ms with a
  * spike now and then, and the last few minutes filled in at the start, so the timeline's scale can
- * be looked at without waiting for a real network to misbehave. Addresses in 192.0.2.x never answer.
+ * be looked at without waiting for a real network to misbehave. Addresses in 192.0.2.x never answer,
+ * and addresses in 198.51.100.x answer in about 150 ms, so a device with an alert limit is Slow.
  */
 function fakePinger(args: readonly string[]): PingProcess {
   const every = Number(args[args.indexOf("-p") + 1]) || 1000;
@@ -101,7 +102,7 @@ function fakePinger(args: readonly string[]): PingProcess {
     addresses
       .map((address) => {
         const spike = random() < 0.012 ? 4 + random() * 22 : 0;
-        const rtt = 0.5 + random() * 0.6 + spike;
+        const rtt = 0.5 + random() * 0.6 + spike + (address.startsWith("198.51.100.") ? 150 : 0);
         return address.startsWith("192.0.2.")
           ? `[${(at / 1000).toFixed(5)}] ${address} : [${count}], timed out (NaN avg, 100% loss)\n`
           : `[${(at / 1000).toFixed(5)}] ${address} : [${count}], 64 bytes, ${rtt.toFixed(3)} ms (0.8 avg, 0% loss)\n`;

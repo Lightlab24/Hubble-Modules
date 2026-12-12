@@ -78,7 +78,7 @@ async function drag(fromY, toY) {
   await page.mouse.up();
   await page.waitForTimeout(400);
 }
-const box = frame.locator("#scale .hubble-stepper-input");
+const box = frame.locator("#scale [role=spinbutton]");
 async function typeScale(text) {
   await box.click(); await box.press("Meta+a"); await box.type(text); await box.press("Enter");
 }
