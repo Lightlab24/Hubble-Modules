@@ -112,6 +112,9 @@ const dialog = mountDialog({
 dialog.update();
 ```
 
+- A dialog is 380px wide. `size: "wide"` makes it 760px, for a review the operator reads
+  before pressing, such as a table of what will change; `promptForm` and `confirm` take the same
+  `size`. There is no other width: never set one. Either is never wider than the window.
 - Hubble draws Cancel itself, first. `actions` are the page's commands, with the primary one
   last. `kind` is `main`, `other`, `quiet` or `danger`; the last action is `main` unless it
   says otherwise.
@@ -181,8 +184,28 @@ mountPopover({ anchor: alertsButton, body: alertsNote, label: "Alerts" });
 ```
 
 A press on `anchor` opens it under the button, with focus on its first control. Escape, the
-button again, a press outside, or Tab out of it closes it. `align: "end"` lines it up with the
-button's trailing edge. Its width is the page's to set; nothing else about it is.
+button again, a press outside, or Tab out of it closes it. Escape closes it also when the
+keyboard is on nothing, as after your page redrew the control that had focus in it: then the
+popover or menu opened last closes. `align: "end"` lines it up with the button's trailing edge,
+exactly, also while it arrives: it grows from its corner at the button.
+
+It is 260px wide. A body that needs more asks for it in the mount, in CSS pixels, and Hubble
+writes it on the popover; never wider than the window less 8px each side:
+
+```ts
+mountPopover({
+  anchor: savedButton,
+  body: savedList,
+  label: "Saved devices",
+  width: 640,
+});
+// Or as wide as its body asks, between two widths:
+mountPopover({ anchor, body, label, minWidth: 200, maxWidth: 420 });
+```
+
+Write no rule that names `data-hubble-popover`, and do not set the width on the mounted
+`element`'s style: the width is the mount's option, as the validator says
+(`kit-drawn-overlay-mark`).
 
 ## Action menu
 
@@ -231,8 +254,22 @@ mountMenu({
 
 - `group` keeps items together, with a line between one group and the next. A group has a
   heading only when `groupLabels` names one.
-- `checked` makes the item a tick box. Choosing it leaves the menu open and reads `items`
-  again, so return the new state from the function. Any other item closes the menu.
+- `checked` makes the item a tick box, for a menu where several can be picked. Choosing it
+  leaves the menu open and reads `items` again, so return the new state from the function. Any
+  other item closes the menu. A menu of `checked` items is how a page picks several of a list
+  outside a sheet; in a sheet's cell, use
+  [a multi-choice cell](page-kit-sheet.md#several-choices-in-one-cell). Hubble draws every tick
+  box with the check box's circle, the one Button Tally's checklist and a multi-choice cell's
+  list have: an empty ring until it is ticked, then green with a white tick, so each row shows
+  it can be picked. Every row of a menu with a tick box keeps the circle's slot, so the words
+  line up. The page draws nothing for it.
+- A menu where one thing is picked has no tick boxes: say which is chosen in the item's `note`
+  (`"Chosen"`), and let choosing an item close the menu as a command does. The circle always
+  means "pick any".
+- `closeAfterPick: true` (on the menu's options) closes the menu when a tick box is ticked, as
+  on a command, with focus back on the button; taking a tick off leaves it open. Use it for a
+  list where several may be picked but one usually is, so the common pick is one press and a
+  swap is two in one visit.
 - `note` is quiet text at the trailing edge: a shortcut or a value.
 - `disabledReason` keeps the item in the menu, reachable by keyboard, with the reason written
   on it. Do not leave a command out because it cannot run now.
@@ -241,8 +278,9 @@ mountMenu({
   secondary press.
 
 What the operator gets: a press, Down, Enter or Space on the button opens it; Up, Down, Home
-and End move; typing the start of a name goes to it; Enter or Space chooses; Escape, the button
-again, a press outside or Tab closes it; focus returns to the button.
+and End move; typing the start of a name goes to it; Enter or Space chooses; Escape (also with
+the keyboard on nothing), the button again, a press outside or Tab closes it; focus returns to
+the button.
 
 ## Tooltip
 
@@ -298,8 +336,9 @@ writes none of them.
 
 ## What not to write
 
-- CSS for the look, size, colour or motion of any of these. Place them (width of a popover,
-  position of the region a panel lies over) and nothing else.
+- CSS for the look, size, colour or motion of any of these. Place the region a panel lies over
+  and nothing else; a popover's width is `mountPopover`'s `width`, `minWidth` and `maxWidth`,
+  and a dialog's is its `size`.
 - The marks Hubble writes on what it draws: `data-hubble-dialog`, `data-hubble-veil`,
   `data-hubble-side-panel`, `data-hubble-popover`, `data-hubble-menu` and their parts. A page
   writes only `data-hubble-tip`, `data-hubble-popover-title`, `data-hubble-popover-text` and

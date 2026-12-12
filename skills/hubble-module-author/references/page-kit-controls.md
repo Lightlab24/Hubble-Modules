@@ -1,4 +1,4 @@
-# Page kit: fields, search, check boxes and button states
+# Page kit: fields, search, check boxes, radios and button states
 
 Part of [the page kit](page-kit.md). Hubble draws each of these from a mark on your own markup.
 You write the markup, the words and where it goes. You write no CSS for how it looks, and no
@@ -22,6 +22,11 @@ the keyboard and the caret return to it.
 </label>
 ```
 
+- **A select** shows its choice on one line, cut with an ellipsis when the box is narrower,
+  with its chevron in the box; its open list wraps a long choice. Hubble puts a face in it to
+  draw this (a `<button data-hubble-field-face>` first, holding `<selectedcontent>`), so write
+  only its options, never a `<button>` of your own in it, and no `white-space` of your own. Give
+  it the width it needs.
 - **Alone in a strip** a field is the height of a button. **In a field row** it is taller, with
   its name above it, a hint and the reason it is not valid below.
 - **`data-layout="row"` on the row** makes a settings row: the name and the hint at the left, one
@@ -107,6 +112,58 @@ empty ring when off, green with a tick when on, green with a dash when mixed.
 - A disabled check box needs its reason beside it or in a tip.
 - A check box without the mark fails validation. So does a square box drawn by hand. An on/off
   setting that takes effect at once is a switch, not a check box.
+
+## Radio and choice card
+
+A choice of one among a few: `data-hubble-radio` on each `<input type="radio">` of a group
+that shares a `name`. Hubble draws the check box's circle: the ring, and when chosen the green
+fill with a white dot. Put the group in an element with `role="radiogroup"` and a name.
+
+```html
+<td>
+  <input
+    type="radio"
+    name="iris-new"
+    value="amber"
+    data-hubble-radio
+    aria-label="New Iris keys get Amber"
+    checked
+  />
+</td>
+```
+
+When each choice needs a sentence, make each one a card: `data-hubble-choice` on the `<label>`
+round the radio, with `data-hubble-choice-title` and `data-hubble-choice-text` inside, after the
+radio (together in one element, as below, or straight in the label), and the cards in a
+`data-hubble-choices` element. A press anywhere on a card chooses it; the chosen card has the
+selected fill. Hubble names the radio by the title and describes it by the sentence, so a screen
+reader says the title on each arrow key and the sentence after it; write `aria-label` or
+`aria-describedby` yourself only when those words are wrong for it.
+
+```html
+<div data-hubble-choices role="radiogroup" aria-labelledby="start-title">
+  <label data-hubble-choice>
+    <input type="radio" name="start" value="copy" data-hubble-radio checked />
+    <span>
+      <span data-hubble-choice-title>Copy the open project</span>
+      <span data-hubble-choice-text
+        >Every camera and its settings, under a new name.</span
+      >
+    </span>
+  </label>
+</div>
+```
+
+- The keys are the browser's own for a radio group, so write none: Tab reaches the chosen one,
+  Up, Down, Left and Right choose the next or the one before, passing a disabled one, and the
+  group is one Tab stop. Listen for `change`.
+- A disabled choice: `disabled` on its radio. Its card's words take the disabled ink; say why in
+  its sentence or a tip.
+- Two choices that turn one thing on or off are a switch; several that can each be on are check
+  boxes. Five or more choices are a select.
+- A radio without the mark fails validation (`kit-own-radio`), and so does a ring drawn by hand.
+  In markup built from strings, write the mark before `type`: the check cannot see a mark that
+  comes after a quoted piece of code.
 
 ## Button states
 

@@ -60,6 +60,32 @@ Put the marks on your own elements. A `<table>` or a grid of `<div>`s both work.
 | `data-hubble-frozen`                     | A cell that stays put when the sheet scrolls sideways. Set `--hubble-frozen-left` on it. Give the last frozen column the value `edge`             |
 | `data-hubble-cell-empty`                 | An empty `<span>` inside a cell that holds no value. Hubble draws the dash and names it "Empty"                                                   |
 | `data-hubble-cell-control`               | An empty `<span>` inside a cell whose `kind` is `segmented`, `switch` or `button`. Hubble draws the control in it                                 |
+| `data-hubble-cell-number`                | A `<span>` at the start of a cell's words holding a number that leads them, such as a source's number before its name                             |
+
+Hubble draws a cell's leading number (`SHEET_ATTRIBUTES.cellNumber`) in the field-name grey
+with figures of one width, at the cell's own size, in every state of the cell:
+`<span data-hubble-cell-number>12</span> Camera 2`. It is what the cell shows, not its value:
+`getCell` still gives the value the cell copies and edits. Write no colour or font for it, and
+no `data-hubble-own` exception for it.
+
+### The box the sheet scrolls in
+
+Give each sheet one scroller: the element you mark `data-hubble-sheet-scroll`, with the grid
+inside it and nothing around it scrolling the grid too. Its layout is yours, and Hubble draws the
+rest:
+
+- **Yours:** where it goes and how big it is. Besides the placement every piece takes (margin,
+  position, `flex`, `width`, …), on this one mark you set `overflow` (and `overflow-x`,
+  `overflow-y`), `height`, `min-height` and `max-height` (and their `block-size` forms). A
+  scroller in a flex column is typically `flex: 1 1 auto; min-height: 0; overflow: auto`. These are
+  not overrides: Hubble's rules set none of them there, and `validate` lets them be.
+- **Hubble's:** the sheet's colour behind the grid, its thin scrollbar, and where a pan stops
+  (`overscroll-behavior: contain`, so a pan stops at the sheet's end instead of moving the page
+  around it). A rule of yours for any of these, or for any other look on the box (a border,
+  padding, a transform), does nothing and fails `validate` (`kit-undeclared-override`).
+
+The sheet itself (`data-hubble-sheet`) and its cells take no overflow or height of yours: those
+are Hubble's (`kit-sheet-text-size`).
 
 Lanes work as before: add `data-hubble-lanes` to the grid and `data-hubble-lane` to its cells
 (see [lanes](spreadsheet-controls.md#lanes-drawn-by-hubble)). Use lanes only where there are
@@ -220,31 +246,40 @@ Hubble draws a new size in the frame it is set, with nothing eased in: a `transi
 
 The size is your module's own saved setting. Hubble saves nothing of it.
 
-### Moving off a zoom wrapper
+### Moving off your own text size and zoom
 
-A module that scaled a wrapper round its sheet (`.sheet-scale` with `zoom`, 13 as scale 1) saved
-its sizes in that wrapper's units, in a document that lives in the operator's workspace.
-Dropping the wrapper changes what those saved values mean, so it comes with a document migration
-(`module-document-migrations-v1`, see [portable documents](documents.md)) and that module's own
-import and export coverage:
+No installed module scaled a wrapper round its sheet. Each drew its own text size, its own zoom,
+or both, and that is where a move onto the kit starts:
 
-- **The text size.** The wrapper drew Hubble's 12px text at a scale of `s / 13`, so a saved `s`
-  showed text at `12 × s / 13`. Map it once to `round(12 × s / 13)`, kept from 9 to 24: 13
-  becomes 12, Hubble's own (or no size at all). Left alone, an untouched view of 13 draws 13px
-  text where it showed 12px, and every other size grows by about a pixel.
-- **Widths and row heights.** A resize under the wrapper saved them before its zoom (its
-  `getScale` was the pinch times `s / 13`). Hubble does not scale a width by the text size, so
-  decide whether to multiply saved widths and row heights by `s / 13` to keep what the operator
-  saw. Left alone, a view saved at 18 shows each column at 72% of the width the operator set, and
-  each resized row as much shorter. The wrapper also scaled Hubble's own 38px row (53px at 18);
-  without it a row with no height of its own is 38px at every size, as a one-line Button Matrix
-  row is.
-- **Rows under Hubble's row.** A saved row shorter than `controls.metrics().rowHeight` is drawn
-  at that row: rows saved at 28 to 37px draw at 38px.
-- **New documents** start with no text size, not 13.
+- **Text size.** Flanders, FS-HDR, VENICE and Ping wrote the size on their table themselves
+  (`--grid-text-size` or `--camera-text-size`, set from the toolbar's text size tool): a saved
+  size `s` drew `s`px text, and a view with no size drew 13px. Saved widths and row heights were
+  their own pixels at every size. So keep a saved size as it is
+  (kept from 9 to 24), give a view with none 13, which is what it showed (Hubble's own is 12),
+  and leave every saved width and row height as it is, only kept inside your own limits. Delete
+  your own `font-size`, `line-height`, row height and size variable for the sheet, and give
+  Hubble the size (`textSize`, the toolbar's `sheet`, or `controls.setTextSize`). A row saved
+  shorter than `controls.metrics().rowHeight` is drawn at that row: rows saved at 28 to 37px draw
+  at 38px. Writing 13 into views that had none changes what a saved document holds, so it comes
+  with a document migration (`module-document-migrations-v1`, see
+  [portable documents](documents.md)) and the module's own import and export coverage, with a
+  test that a document saved by the installed module draws the same text, widths and rows.
+  **New documents** start with no text size, which is Hubble's 12.
+- **Zoom.** FS-HDR and VENICE showed the pinch's zoom as a figure in their footer ("100% · Pinch
+  to zoom", written from `onZoom`); the routers zoomed their routing area with CSS `zoom` and
+  their own −, percentage and + buttons, and saved that zoom in the module's settings; Cyanview
+  drew −, a percentage and + for each sheet and drove Hubble's viewport with made-up gesture
+  events, kept for its window. Hubble's one zoom control replaces all of them (owner decision
+  17, December 11, 2026): give `mountSpreadsheetViewport` a `sheet` name and an empty
+  `zoomControl` element where your own control was ([Pan and zoom](#pan-and-zoom)), and delete
+  your buttons, your figure, your CSS `zoom`, your made-up events and the zoom you saved. Hubble
+  keeps each sheet's zoom on this Mac, as it keeps the Button Matrix's, and nothing of it is in
+  a workspace. A zoom your module saved is not read by Hubble: the sheet opens at 100% once, then
+  at the zoom the operator leaves it at. The validator refuses a CSS `zoom` (`kit-sheet-scaled`)
+  and warns of a made-up gesture, pointer, wheel or key event (`kit-synthetic-input`).
 
-A module whose saved size was already its sheet's font size keeps its values, and only stops
-writing 13 into a new view.
+The text size is still yours to keep, in your own saved view; the zoom is Hubble's. The two
+multiply on screen, so a resize's `getScale` is the zoom alone.
 
 ## What the operator gets
 
@@ -263,6 +298,12 @@ writing 13 into a new view.
   even when every cell is a new element, and an open editor keeps its text.
 - **A sort heading** inside a column heading is reached with Up from the column's first row.
   Left and Right move between sort headings; Down or Escape goes back to the cells.
+- **Frozen columns and pinned headings** (`data-hubble-frozen`, `data-hubble-pinned`) stay over
+  the cells that scroll under them, and Hubble keeps the active cell clear of them: the arrow
+  keys, `editCell`, typing and Enter scroll it whole into the part of the view that scrolls, and
+  its dropdown arrow, the fill pill, its list, the editor and its outline are drawn only there.
+  Write no scrolling of your own for it, and give the frozen cells the marks so Hubble finds
+  them: a sticky cell of your own that is not marked is not counted.
 
 ## States a cell can say
 
@@ -276,6 +317,10 @@ mounted with `cellStates: true`.
 | `mixed`          | "Mixed" in quieter text. Leave `value` empty and the cell empty: Hubble writes the word. It can be typed over              | The cell stands for several rows that hold different values |
 | `inherited`      | The value in quieter text. With `{ from }` the pointer is told "Inherited from …". It can be edited                        | The value comes from somewhere else until it is set here    |
 | `disabledReason` | Disabled text, and the reason for the resting pointer. The cell is not edited, pasted over, filled or cleared              | The cell cannot be changed now. Say why, in words           |
+
+A cell with `disabledReason` is read-only to assistive technology (`aria-readonly`), with the
+reason as its description. Hubble's control in it is disabled; a button of your own in the cell
+still works and is heard as it is, so disable it yourself when what it does cannot happen now.
 
 A refused edit keeps what was typed: return the typed text as `value` with `invalid: '<reason>'`
 until the operator mends it. Enter, Enter on that cell sends it again
@@ -296,6 +341,160 @@ Set `kind` on the cell and leave a `data-hubble-cell-control` slot in it.
 - Use a switch only for on and off. A choice of more than five is a dropdown: give `choices`
   without `kind`.
 
+## Several choices in one cell
+
+For a cell that holds several of a list at once (the cameras a controller carries, the outputs
+a source feeds), set `kind: 'multi-choice'`, give `choices` as a list, and leave a
+`data-hubble-cell-control` slot in the cell. Hubble writes the chosen names in it, in the order
+of `choices`, cut with an ellipsis where the cell ends, or the empty cell's dash when none is
+chosen. A cell that is `mixed` with none chosen says "Mixed", and a value that is not a set
+(pasted words you refused) is shown as it is.
+
+```ts
+import { sheetChoicesValue, sheetChosenValues } from "@hubble/module-sdk/page-kit";
+
+getCell({ rowId, columnId }) {
+  if (columnId === "cameras")
+    return {
+      kind: "multi-choice",
+      value: sheetChoicesValue(plan.cameras(rowId)), // [] is ""
+      choices: cameras.map((camera) => ({
+        value: camera.id,
+        label: `${camera.number} · ${camera.name}`,
+        group: camera.studio ? "Studio" : "Field",
+        note: camera.elsewhere ? `on ${camera.elsewhere}` : undefined,
+        disabledReason: camera.locked ? `${camera.name} is sending` : undefined,
+      })),
+    };
+  // …
+},
+onEdit(batch) {
+  for (const edit of batch.edits) {
+    if (edit.columnId !== "cameras") continue;
+    const chosen = sheetChosenValues(edit.value);
+    if (chosen === undefined) plan.refuse(edit, "Not a list of cameras"); // pasted words
+    else plan.setCameras(edit.rowId, chosen); // show it at once, then save
+  }
+  draw();
+},
+```
+
+| What the operator does                                                    | What happens                                                                                                          |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Enter, F2, Alt+Down or Space on the cell, the cell's arrow, or `editCell` | Hubble's list opens, with a check circle on each choice, on the first one chosen                                      |
+| Typing on the cell, or in the open list                                   | The list goes to the first choice whose name starts with what is typed; a space in the middle of a name is part of it |
+| Up, Down, Home, End                                                       | Move in the list                                                                                                      |
+| A press on a choice, or Space on its own                                  | Picks it or takes it off. The list stays open for the next                                                            |
+| Enter, Escape, Tab, or a press elsewhere                                  | Closes the list. Nothing is taken back: each pick is already yours                                                    |
+
+- **Each pick reaches `onEdit` at once**, as its own `choice` batch whose `value` is the cell's
+  whole new set (`sheetChoicesValue`, in the order of `choices`). Show it and save it as any
+  other edit; on a grid with `history`, Undo takes back one pick. The list redraws from
+  `getCell`, so a pick you do not take leaves its circle as you draw it.
+- **Have `getCell` return the new set before `onEdit` returns.** The next pick is made from
+  what `getCell` says, so a page that shows a pick only after its save answers loses the first
+  of two quick picks. This is the immediate interface every edit needs anyway.
+- **`value` is `sheetChoicesValue(chosen)`**: empty for none, else a JSON array of the values.
+  Read it with `sheetChosenValues`, which answers `undefined` for anything else. Copy, paste,
+  fill and clear work on it as on any cell: a pasted cell from another multi-choice cell is a
+  set, pasted words are `undefined` (refuse them with `invalid`), and clear is the empty set.
+- **`onEditStart` and `onEditEnd`** say `by: 'multi-choice'`. The end's `text` is the cell's
+  value as the list closed, `reported` is whether any pick reached `onEdit`, and `how` is
+  `commit` when one did, `cancel` when none did, or `gone` if the row or column left the sheet
+  (then `text` is `was`; picks already reported are still yours).
+- `note` is quiet words at a choice's trailing edge; `disabledReason` keeps the choice in the
+  list, reachable, with the reason as its note, and a press or Space leaves it as it is.
+- `choices` must be a list: a search function is a single choice's.
+- No list, popup or `role="listbox"` of your own for it (`kit-sheet-own-choice-list`).
+
+### A list that closes after one pick
+
+For a cell that may hold several but usually holds one (the cameras on a device that carries
+one camera, such as a RIO), add `closeAfterPick: true` to the cell. The cell still holds
+several; only the list behaves like a choice cell's:
+
+```ts
+return {
+  kind: "multi-choice",
+  value: sheetChoicesValue(plan.cameras(rowId)),
+  choices,
+  closeAfterPick: device.kind === "RIO", // an RCP's list stays open
+};
+```
+
+| What the operator does                         | What happens                                                |
+| ---------------------------------------------- | ----------------------------------------------------------- |
+| A press or Space on a choice not picked        | Picks it, closes the list and puts focus back on the cell   |
+| Enter on a choice not picked                   | The same                                                    |
+| A press or Space on a picked choice            | Takes it off. The list stays open, so another can be picked |
+| Enter on a picked choice, Escape, Tab, outside | Closes the list. Nothing is taken off                       |
+
+A pick you do not take (after `onEdit`, `getCell` still answers without it) leaves the list
+open on it, drawn as you draw it. Each
+pick still reaches `onEdit` at once as its own `choice` batch, and `onEditEnd` reports the
+close as `commit`. Delete the page's own list and its "close on a pick for a RIO" code when
+you move onto this.
+
+Outside a sheet, several choices from a button are a [menu](page-kit-overlays.md#menu) whose
+items have `checked`: choosing one leaves the menu open for the next.
+
+## Pan and zoom
+
+Mount `mountSpreadsheetViewport` on every sheet, with a name for each sheet and a slot for
+Hubble's zoom control. That is all a page writes for zoom.
+
+```ts
+const view = await mountSpreadsheetViewport({
+  root: table,
+  viewport: scroller, // the element marked data-hubble-sheet-scroll
+  getFrozen: () => frozenCells,
+  // One name a sheet, a name per tab: Hubble keeps the zoom under the module, page and name.
+  sheet: "cameras",
+  // An empty element in the sheet's toolbar or footer: Hubble draws −, the percentage and + in it.
+  zoomControl: zoomSlot,
+  onZoom(ratio, laid) {
+    controls.refresh();
+    resize.refresh();
+  },
+});
+```
+
+- **One zoom a sheet.** A pinch and Control-scroll zoom it from 10% to 400% (narrower with `min`
+  and `max`), drawn as a picture until the fingers rest. Hubble's zoom control drives the same
+  zoom: − and + step through the stops a browser zooms by, the percentage puts it back to 100%,
+  and it shows the zoom as it changes. The buttons lay the sheet out at once, with no picture.
+- **Kept.** With `sheet`, Hubble keeps the zoom on this Mac 250ms after it last changed and opens
+  the sheet at it, laid out before it is first drawn when it can. Your frame has no storage, so
+  Hubble keeps it for you; it is never in a workspace export. Without `sheet` it is not kept.
+- **Read and set it** with `view.ratio()`, `view.zoomTo(ratio, { anchor })`, `view.zoomBy(step)`
+  and `view.reset()`. `zoomTo` lays the sheet out once and keeps what was under `anchor` (a point
+  of the viewport's box, from its top left; the middle when not given) where it was.
+- **`onZoom(ratio, laid)`** is called each time the grid is laid out at a new zoom: `ratio` is the
+  zoom shown, `laid` the zoom the grid is laid out at. While a pinch runs they differ by the
+  picture's scale; at rest both are the ratio it rests at. A sheet that places its own rows (a
+  virtualised one) works its row window out in laid-out pixels: `scrollTop / (rowHeight × laid)`.
+- **What moves with the cells.** The dropdown arrow, the fill pill and its targets sit in a layer
+  Hubble puts inside your scroller, so they move with their cell in every frame and a wheel or
+  pinch on them is the sheet's. Hubble makes the scroller a containing block
+  (`position: relative`) when it is not one. Leave the layer alone, and ignore events from inside
+  `.hubble-spreadsheet-cell-chrome` in any handler of your own on the scroller.
+- **Headings stay on their edge** through a pinch, a heading under a few pixels of room too, and a
+  lane wider than the view keeps its collapse box and name just right of the frozen columns.
+- **A pan stops at the sheet's end** (`overscroll-behavior: contain` on what is marked
+  `data-hubble-sheet-scroll`): write none of your own.
+- **A sheet you stretch to its box** (`min-width: 100%` or `width: 100%`) zooms as a picture of
+  itself: while it is zoomed, Hubble holds its width at 100% as its least width (an inline
+  `min-width` on the grid), so the columns keep their share and a pinch rests where it was. At
+  100% your own rule is back. Do not write a `min-width` on the grid from code while it is
+  zoomed.
+- **Large sheets.** On a sheet laid out as a fixed table (`table-layout: fixed`), a cell far out
+  of view is not drawn until it comes near the view, so a pinch rests sooner. A sheet that keeps
+  thousands of cells it does not show (every cell of a collapsed lane) still pays for them at
+  every zoom: draw only the cells of open lanes.
+
+Do not draw a zoom of your own: no zoom buttons, no zoom figure, no zoom saving and no made-up
+pinch (`new WheelEvent('wheel', { ctrlKey: true })`). Hubble owns Cmd +, Cmd − and Cmd 0 too.
+
 ## What not to write
 
 - No CSS for cells, headings, row numbers, the selection, the editor or cell states. Your
@@ -303,6 +502,8 @@ Set `kind` on the cell and leave a `data-hubble-cell-control` slot in it.
 - No text size, line height, row height or zoom of your own for the sheet, and no wrapper that
   scales it: give your size to `setTextSize` or the toolbar's `sheet`. No 38 or 12 in your code:
   read `controls.metrics()`.
+- No zoom buttons, zoom figure or zoom saving of your own, and no made-up pinch: pass `sheet` and
+  `zoomControl` to `mountSpreadsheetViewport`, and call `zoomTo`, `zoomBy` or `reset`.
 - No rule for `.hubble-spreadsheet-workbook-tools` or any other class of Hubble's.
 - No editor element of your own, and no key handling for typing, Enter, Tab or Escape in the
   grid.
@@ -311,24 +512,32 @@ Set `kind` on the cell and leave a `data-hubble-cell-control` slot in it.
   grid: use `onEditStart`, `onEditEnd`, `controls.editing()` and `controls.editCell()`.
 - No "Try saving again" that sends a refused value round the editor: Enter, Enter does it.
 - No dash typed into an empty cell, no "Mixed" typed into a cell, no spinner of your own.
+- No Not sent fill, dot or tag of your own on a cell, however narrow: return `notSent` from
+  `getCell`. Hubble fits the tag to a cell too narrow for all of it and draws it over the row's
+  tint, the selected row's too, which covers any fill of yours.
 - No `tabindex` on anything inside the grid.
 - No copy of Hubble's look for an older Hubble. The page requires [the page kit](page-kit.md).
 
 ## What `validate` checks for a sheet
 
-| Code                      | Level   | It means                                                                                 |
-| ------------------------- | ------- | ---------------------------------------------------------------------------------------- |
-| `kit-sheet-own-editor`    | error   | An editor of your own for a cell                                                         |
-| `kit-sheet-editor-class`  | error   | Your page finds Hubble's editors by class or attribute: use `onEditStart`, `editing()`   |
-| `kit-sheet-synthetic-key` | error   | A made-up F2 `keydown` sent to open a cell: call `controls.editCell(address)`            |
-| `kit-sheet-not-marked`    | warning | Sheet controls mounted on a grid with no `data-hubble-sheet`                             |
-| `kit-sheet-cell-look`     | error   | Your CSS draws a cell's look                                                             |
-| `kit-sheet-text-size`     | error   | Your CSS sets a font, line height, height, zoom or scale for the sheet, headings or rows |
-| `kit-sheet-scaled`        | error   | Your CSS or markup zooms an element (`zoom:`): Hubble draws the size and owns zoom       |
-| `kit-sheet-scaled-code`   | error   | Your code zooms an element (`.style.zoom =`, `setProperty('zoom', …)`)                   |
-| `kit-sheet-fixed-text`    | warning | Your page reads Hubble's 12px sheet text sizes: read `controls.metrics()`                |
-| `kit-sheet-tools-frame`   | warning | A rule for Hubble's `.hubble-spreadsheet-workbook-tools`                                 |
-| `kit-sheet-empty-dash`    | warning | A dash typed into an empty cell                                                          |
+| Code                        | Level   | It means                                                                                                                 |
+| --------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `kit-sheet-own-editor`      | error   | An editor of your own for a cell                                                                                         |
+| `kit-sheet-editor-class`    | error   | Your page finds Hubble's editors by class or attribute: use `onEditStart`, `editing()`                                   |
+| `kit-sheet-synthetic-key`   | error   | A made-up F2 `keydown` sent to open a cell: call `controls.editCell(address)`                                            |
+| `kit-sheet-not-marked`      | warning | Sheet controls mounted on a grid with no `data-hubble-sheet`                                                             |
+| `kit-sheet-cell-look`       | error   | Your CSS draws a cell's look                                                                                             |
+| `kit-sheet-text-size`       | error   | Your CSS sets a font, line height, height, zoom or scale for the sheet, headings or rows                                 |
+| `kit-sheet-scaled`          | error   | Your CSS or markup zooms an element (`zoom:`): Hubble draws the size and owns zoom                                       |
+| `kit-sheet-scaled-code`     | error   | Your code zooms an element (`.style.zoom =`, `setProperty('zoom', …)`)                                                   |
+| `kit-sheet-fixed-text`      | warning | Your page reads Hubble's 12px sheet text sizes: read `controls.metrics()`                                                |
+| `kit-sheet-tools-frame`     | warning | A rule for Hubble's `.hubble-spreadsheet-workbook-tools`                                                                 |
+| `kit-sheet-not-sent-fill`   | warning | Your CSS gives a cell the Not sent fill: return `notSent` and leave the cell's fill alone                                |
+| `kit-sheet-own-choice-list` | warning | Your page opens a list of its own (`role` or `aria-haspopup` `listbox`): use `choices`, `kind: 'multi-choice'` or a menu |
+| `kit-sheet-empty-dash`      | warning | A dash typed into an empty cell                                                                                          |
+| `kit-sheet-zoom-not-kept`   | warning | `mountSpreadsheetViewport` with no `sheet`: the sheet's zoom is not kept                                                 |
+| `kit-sheet-own-zoom`        | warning | Zoom buttons of your own ("Zoom in", "Zoom out"): pass `zoomControl` and delete them                                     |
+| `kit-sheet-synthetic-pinch` | error   | A made-up Control-wheel or gesture event: call the viewport's `zoomTo`, `zoomBy` or `reset`                              |
 
 To depart from Hubble's look on one of your own cells, such as a cell that pictures your
 device's data, put `data-hubble-own="<reason>"` on that cell

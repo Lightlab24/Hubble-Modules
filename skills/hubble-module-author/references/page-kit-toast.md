@@ -44,7 +44,8 @@ shows when one of its own edits fails.
   an action that only opens something, so the failure is still there to act on.
 - **With an action the card stays** until the operator presses an action or the close.
   **With none it fades after six seconds**, and a quiet line under the words runs out over that
-  time. The time waits while the pointer or focus is on the card.
+  time. The time waits while the pointer moves on the card or focus is in it; a card that moves
+  under a pointer at rest (beside a side panel the page opens) is not held.
 - **Several failures showing at once are one card**: a count ("3 problems"), the newest failure
   named under it, and **Show 3**, which opens the list inside the card. Each row is one
   failure's title with its message beside it. When every failure offers the same first action,
@@ -107,6 +108,13 @@ sits at the bottom. With neither, the column is 12px above the window's corner: 
 corner free of anything the operator must reach while a toast shows. You never place the
 column: a rule for it changes nothing.
 
+While a side panel (`mountSidePanel`, see [overlays](page-kit-overlays.md)) is open where the
+column sits, the column stands 12px to the left of the panel, so the panel's body and its footer,
+with the panel's main button at its right end ("Send all"), stay clear. A window too narrow to
+hold the column beside the panel keeps it at the right and lifts it 12px above the panel's
+footer instead. Hubble follows the panel as it opens, closes and as the window changes, in the
+frame of the change. Keep the panel's commands in its `footer`; you need write nothing else.
+
 ## States and the keyboard
 
 | State                | What the operator sees                                                           |
@@ -139,6 +147,9 @@ if (!sure) return; // Send nothing.
 
 - **`details`** lists what the action touches, one short line each. Six rows show and a longer
   list scrolls inside the dialog, where the keyboard can reach it.
+- **`size: "wide"`** makes it 760px, a dialog's wide size, for a list the operator reads before
+  pressing; the default is `"normal"` (380px). Any other size is refused, as `mountDialog`
+  refuses it. Neither is wider than the window less 24px each side.
 - The title says what will happen and `confirmLabel` repeats its verb. Always give one for a
   `danger` confirmation. Without it Hubble takes the word the title opens with.
 - Cancel has focus first, so Enter alone never confirms. Escape cancels. Tab stays inside the

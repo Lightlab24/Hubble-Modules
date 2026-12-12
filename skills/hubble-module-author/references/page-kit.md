@@ -62,6 +62,10 @@ Your stylesheet places pieces. It does not draw them.
 | `order`, `flex`, `flex-grow`, `flex-shrink`, `flex-basis`, `align-self`, `justify-self` | Colours, backgrounds, borders, corners, shadows                               |
 | `grid-area`, `grid-column`, `grid-row`, `width`, `min-width`, `max-width`, `visibility` | Font, size, weight, `opacity`, `outline`, `cursor`, `transition`, `animation` |
 
+One mark takes more of yours: on the box a sheet scrolls in (`data-hubble-sheet-scroll`) its
+`overflow` and heights are yours too, since you give each sheet one scroller
+([the box the sheet scrolls in](page-kit-sheet.md#the-box-the-sheet-scrolls-in)).
+
 Hubble's look wins over anything your stylesheet says about a kit piece: a heavier selector,
 `!important` and a `style` attribute all lose. A rule of yours that sets a look property on a
 kit mark does nothing, and `validate` fails on it, so delete it. A placement property on the
@@ -153,6 +157,9 @@ a whole region from its state while the operator is typing in it.
   end.
 - Hubble sets `tabindex` on the items. Do not set it yourself. Tab lands on the chosen tab, on
   the row in use (`aria-selected` or `aria-current`), or where the operator last was.
+- A list that keeps the keyboard on itself and names the row the keys are on with
+  `aria-activedescendant` is left alone: its rows are no Tab stops and its keys are its own.
+  Hubble's own multi-choice list in a sheet cell is one.
 - With `aria-orientation="vertical"` a row of tabs or a toolbar takes Up and Down.
 
 **Status is read out.** One polite live region says the new words of a `data-hubble-status`
@@ -256,4 +263,4 @@ functions are reached only from the served bundle (`/api/module-controls/control
 - Your own focus handling after a redraw, your own arrow-key handling in tabs, toolbars and
   lists, or your own live region for status.
 - `tabindex` on a tab, a toolbar item or a list row.
-- A check box, a dialog, a menu or a tooltip drawn by hand: each is a kit piece.
+- A check box, a radio, a dialog, a menu or a tooltip drawn by hand: each is a kit piece.

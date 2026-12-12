@@ -124,7 +124,7 @@ Labels and wording are in [names and wording](naming.md).
   <span data-hubble-strip-text>Workspace saved</span>
   <span data-hubble-strip-text data-tone="attention">2 changes not sent</span>
   <span data-hubble-spacer></span>
-  <span data-hubble-strip-text>Zoom 100%</span>
+  <span data-hubble-strip-text>12 devices</span>
 </footer>
 ```
 

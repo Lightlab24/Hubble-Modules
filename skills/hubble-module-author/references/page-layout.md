@@ -31,8 +31,9 @@ work area scrolls.
 4. **Work area.** The sheet, list or form. It is the only part that scrolls. It also
    shows the three states below.
 5. **Sheet tabs**, when the sheet has several sheets, from `mountSpreadsheetSheets`.
-6. **Footer.** What was saved, at the left. A quiet note, such as zoom or data use, at
-   the right.
+6. **Footer.** What was saved, at the left. A quiet note, such as data use, at the right.
+   A sheet's zoom is Hubble's control, in a slot you give in the toolbar or the footer
+   ([pan and zoom](page-kit-sheet.md#pan-and-zoom)), never a zoom figure of your own.
 
 Errors and results are toasts that float over the page. Nothing in this list grows,
 shrinks or moves when one appears.
