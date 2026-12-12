@@ -132,6 +132,7 @@ export const PAGE_KIT_MARKS_BY_GROUP = {
     "data-hubble-spreadsheet-row",
     "data-hubble-spreadsheet-selected",
     "data-hubble-spreadsheet-active",
+    "data-hubble-spreadsheet-range",
     "data-hubble-spreadsheet-fill-preview",
     "data-hubble-spreadsheet-caret",
     "data-hubble-spreadsheet-covered",

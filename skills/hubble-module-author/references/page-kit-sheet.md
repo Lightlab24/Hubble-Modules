@@ -87,17 +87,22 @@ made a row 39px. Pick the piece by what the words say:
 | A result in a tone ("Verified", "Invalid IP")                 | A tag straight in the cell: `<span data-hubble-tag data-tone="healthy">Verified</span>`                  |
 | A status the device reports, with its dot ("Online")          | `status: { tone, text }` from `getCell`, the cell left empty                                             |
 | Not sent, sending, a refused value, Mixed                     | The cell state from `getCell` (`notSent`, `sending`, `invalid`, `mixed`), never words                    |
-| A quiet note after the words or the control                   | `<span data-hubble-cell-note>follows Desk 2</span>` after them                                           |
+| A quiet note after the words or the control                   | `Model 6 <span data-hubble-cell-note>set on the device</span>`, a space after words                      |
 | The words and a note under them, such as where a copy is from | `<span data-hubble-cell-lines><span>Model 7</span><span data-hubble-cell-note>from Desk 2</span></span>` |
 
 - **A note** (`SHEET_ATTRIBUTES.cellNote`) is in the field-name grey, a pixel under the cell's
-  text, 6px after what comes before it, on the cell's line, and the cell's ellipsis cuts it. It
-  can follow a control slot and a button of yours in the cell:
-  `<span data-hubble-cell-control></span><span data-hubble-cell-note>Refreshing</span>`.
+  text, 6px after what comes before it (a space you write after words included), on the cell's
+  line, and the cell's ellipsis cuts it. It can follow a control slot and a button of yours in
+  the cell: `<span data-hubble-cell-control></span><span data-hubble-cell-note>Refreshing</span>`.
+  A screen reader hears it as words of their own: Hubble puts a space before them in the cell's
+  name where you wrote none, and a space you wrote is heard once. Write the space after words
+  anyway, so the cell's text reads right as plain text.
 - **Two lines** (`SHEET_ATTRIBUTES.cellLines`): Hubble centres the words and the note under them
   in the row while both fit with 3px clear above and below, as the Button Matrix draws two lines
-  in its row (to 13px text), and puts the note beside the words, on their line, at a larger
-  size. Each line is cut with an ellipsis at the cell's edge. It holds words, not a control.
+  in its row (to 13px text), and from 14px puts the note beside the words, on their line. Beside
+  each other they share the cell: two parts to the words and one to the note, and a short part
+  leaves the other the rest. Each part is cut with its own ellipsis at the cell's edge. It holds
+  words, not a control.
 - **A tag** put straight in a cell (a child of the cell, as its words) is centred in the row at
   every text size, 10px in. Its look is the tag's ([the page kit](page-kit.md)).
 - A note, two lines and a tag are what the cell shows, not its value: `getCell` still gives the
@@ -115,13 +120,8 @@ rest:
   `overflow-y`), `height`, `min-height` and `max-height` (and their `block-size` forms). A
   scroller in a flex column is typically `flex: 1 1 auto; min-height: 0; overflow: auto`. These are
   not overrides: Hubble's rules set none of them there, and `validate` lets them be. In a window
-  shorter than your page, where the page scrolls, keep room for the sheet's headings and first
-  rows with the SDK's `keepSpreadsheetRoom({ root, area, property, rows })`: it writes on `area`
-  the height from the grid's top to the end of its second row under the headings (`rows`), at
-  the zoom the grid is laid out at, as a px property your CSS gives as the area's least height
-  (`min-height: var(--work-area-room, …)`). Call its `zoom(laid)` from the viewport's `onZoom`.
-  A fixed least height fits one layout at 100%, not more heading rows, another orientation or a
-  zoom.
+  shorter than your page, keep room for the sheet's headings and first rows with the SDK's
+  `keepSpreadsheetRoom` ([below](#room-for-the-sheet-in-a-short-window)).
 - **Hubble's:** the sheet's colour behind the grid, its thin scrollbar, and where a pan stops
   (`overscroll-behavior`, contained in the ways the box scrolls in, so a pan stops at the
   sheet's end instead of moving the page around it, and a scroll the box cannot take goes on to
@@ -140,7 +140,9 @@ A cell of your own in a lane, one that is not a cell of the sheet (no `data-hubb
 cells around it and nothing else. Hubble draws the lane's plane on it and tints it with its row:
 under the pointer, in the selected row, and inside a range that runs across it, as the Button
 Matrix tints a whole row. Write no background for it: the plane is Hubble's and a tint of yours
-does nothing.
+does nothing. A heading of yours that names a row at its start, such as a setting's name in a
+sheet of settings (`data-hubble-column-heading` and `data-hubble-lane`, no address), is tinted
+with its row the same way, as the Button Matrix tints the column that names its rows.
 
 ### Lane headers and bands
 
@@ -826,6 +828,70 @@ const view = await mountSpreadsheetViewport({
 
 Do not draw a zoom of your own: no zoom buttons, no zoom figure, no zoom saving and no made-up
 pinch (`new WheelEvent('wheel', { ctrlKey: true })`). Hubble owns Cmd +, Cmd − and Cmd 0 too.
+
+## Room for the sheet in a short window
+
+HubDash's window goes down to 420 by 280px, and a page taller than its window scrolls its own
+content down: Hubble's pages keep their height and scroll, rather than squeeze. A sheet's box
+that takes the height its page leaves it (a flex child with `min-height: 0`) is then left a
+sliver, or nothing. Give the area that holds the box a least height instead: the room for the
+sheet's headings and its first rows, so the page scrolls to the rest and the sheet stays usable.
+Use it on a page whose sheet shares a column with toolbars, panels or other content; a sheet
+that is the whole page needs none.
+
+A fixed least height fits one layout at 100%: not more heading rows, a lane header, another
+orientation or a zoom. Let the SDK measure it with `keepSpreadsheetRoom`, from
+`@hubble/module-sdk/spreadsheet-controls`. It needs no Hubble feature.
+
+```ts
+import { keepSpreadsheetRoom } from "@hubble/module-sdk/spreadsheet-controls";
+
+// The area holding the box marked data-hubble-sheet-scroll; its CSS reads --work-area-room.
+const area = scroller.closest<HTMLElement>(".work-area");
+const room = area
+  ? keepSpreadsheetRoom({ root: table, area, property: "--work-area-room" })
+  : undefined;
+const view = await mountSpreadsheetViewport({
+  root: table,
+  viewport: scroller,
+  sheet: "cameras",
+  zoomControl: zoomSlot,
+  onZoom(ratio, laid) {
+    room?.zoom(laid);
+    controls.refresh();
+  },
+});
+// When the sheet goes: room?.dispose()
+```
+
+```css
+.work-area {
+  /* Before the first measure: two heading rows and two rows at 100%. */
+  min-height: var(
+    --work-area-room,
+    calc(4 * var(--hubble-sheet-row-height) + 2px)
+  );
+}
+```
+
+- **What you give it:** `root`, the grid marked `data-hubble-sheet`; `area`, the element whose
+  least height your CSS reads; `property`, the custom property it writes there (`--` and a name
+  of yours); and `rows`, how many rows under the headings to keep room for (2 when not given).
+- **What it writes:** on `area`, as `property` in px, the height the area needs to show the
+  grid's headings (its `<thead>`, whatever it holds) and its first `rows` rows, at the zoom the
+  grid is laid out at. Among the rows, a lane header or a band counts as one, a row whose every
+  cell is `aria-hidden` (a filler) is passed over, and a grid with fewer rows counts each missing
+  one as Hubble's row height. It writes nothing while the grid is not drawn, so the fallback in
+  your CSS holds until then.
+- **When it measures:** by itself, before the next frame, when the grid's rows or headings
+  change, a mark on the grid, a row or a cell changes (not the ones a grid changes as it is used,
+  such as the selection and a cell's state), or anything in `area` is hidden or shown; and on
+  `zoom(laid)`, which you call from the viewport's `onZoom` with the zoom the grid is laid out
+  at (a pinch's picture does not count). Call `refresh()` after a change it cannot see, such as
+  a stylesheet of yours that hides rows, and `dispose()` when the grid goes.
+- **Grids shown one at a time** can share one area: only the grid that is drawn writes it.
+- **Not for a virtualised grid** that stands spacer rows in for rows out of view: they would
+  count as rows. Keep a least height of your own there.
 
 ## What not to write
 
