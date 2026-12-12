@@ -117,6 +117,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const online=devices.filter(d=>d.online).length,live=$('live-summary');
     setText(live,online+' of '+devices.length+(devices.length===1?' device online':' devices online')+uncheckedCount(devices,' · '));
     setAttr(live,'data-tone',!devices.length?'off':online===devices.length?'healthy':'attention');
+    // The installed module's look (owner decision 15): grey words, and a still dot in the tone's colour. Hubble's status
+    // colours attention's words amber and breathes a healthy dot.
+    setAttr(live,'data-hubble-own',"The controllers' count keeps the installed module's look (owner decision 15): grey words, and a still dot in the state's colour");
     const waiting=inFlight?inFlight+' sending · '+Math.max(0,nl+nc-inFlight)+' not sent':nl+nc?(nl+nc)+((nl+nc)===1?' change':' changes')+' not sent':'All changes verified';
     setText($('pending-summary'),waiting);
     setAttr($('pending-summary'),'data-tone',nl+nc?'attention':null);

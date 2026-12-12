@@ -9,3 +9,8 @@ html,body{height:100%;margin:0;overflow:hidden}
 /* With no monitors the headings stay and the empty state takes the room under them. */
 #empty{position:absolute;inset:var(--hubble-sheet-row-height) 0 0}
 #failed{position:absolute;inset:auto 0 0}
+
+/* The header's connection status while healthy (declared in frontend.ts): Hubble's status as Hubble draws it, a 6px dot
+   before the words, with the dot still, as in the installed module (owner decision 15). */
+#fleet-status[data-hubble-own]{display:inline-flex;min-width:0;align-items:center;gap:var(--hubble-space-3);color:var(--hubble-text-secondary);font-size:var(--hubble-text-size-small);line-height:18px;white-space:nowrap}
+#fleet-status[data-hubble-own]::before{content:"";flex:none;width:var(--hubble-sheet-dot-size);height:var(--hubble-sheet-dot-size);border-radius:50%;background:var(--hubble-status-dot-healthy)}

@@ -19,6 +19,14 @@ const saveStatus = el('save-status'), pendingStatus = el('pending-status');
 const input = (id: string) => el<HTMLInputElement>(id);
 /** A tone Hubble draws: on a status, a footer line or a note. No tone is the quiet one. */
 const setTone = (node: HTMLElement, tone: string) => { if (tone) node.dataset.tone = tone; else delete node.dataset.tone; };
+/**
+ * A healthy connection dot is still, as the installed module draws it (owner decision 15): Hubble's healthy dot breathes. While
+ * the units are read again (data-busy) Hubble draws the status, breathing.
+ */
+const stillWhenHealthy = (node: HTMLElement) => {
+  if (node.dataset.tone === 'healthy' && !node.hasAttribute('data-busy')) { if (!node.hasAttribute('data-hubble-own')) node.setAttribute('data-hubble-own', 'The connection dot is still while a unit is live, as the installed module draws it (owner decision 15): Hubble breathes a healthy dot'); }
+  else node.removeAttribute('data-hubble-own');
+};
 // The page is drawn again on every update from the units. Writing text again, even the same text, replaces it,
 // which drops a highlight on it: so text is written only where it differs from what is drawn.
 const setText = (node: Element, value: string) => { if (node.textContent !== value) node.textContent = value; };
@@ -174,8 +182,9 @@ try {
     const states = [liveCount ? liveCount + ' live' : '', simulatedCount ? simulatedCount + ' simulated' : ''].filter(Boolean).join(' · ');
     setText(el('fleet-status'), plural(units.length, 'unit') + ' / ' + (states || 'offline'));
     setTone(el('fleet-status'), liveCount + simulatedCount === 0 ? 'off' : 'healthy');
-    // The dot breathes while the units are being read again.
+    // The dot breathes while the units are being read again, and is still otherwise.
     el('fleet-status').toggleAttribute('data-busy', working?.kind === 'refresh');
+    stillWhenHealthy(el('fleet-status'));
     const unitCount = input('unit-count'); if (document.activeElement !== unitCount) unitCount.value = String(units.length);
     const refresh = el<HTMLButtonElement>('refresh-units'), refreshingAll = working?.kind === 'refresh' && working.all, reachable = units.some(unit => hostOf(unit) || isSimulated(unit));
     setBusy(refresh, refreshingAll); refresh.disabled = !!working || !reachable;
@@ -538,7 +547,7 @@ try {
 } catch (error) {
   // Nothing on the page works without the workspace, so the page says what went wrong and offers to start again.
   el('loading').hidden = true; saveStatus.textContent = 'Workspace unavailable'; setTone(saveStatus, 'failure');
-  el('fleet-status').textContent = 'Workspace unavailable'; el('fleet-status').removeAttribute('data-busy'); setTone(el('fleet-status'), 'failure');
+  el('fleet-status').textContent = 'Workspace unavailable'; el('fleet-status').removeAttribute('data-busy'); setTone(el('fleet-status'), 'failure'); stillWhenHealthy(el('fleet-status'));
   for (const node of [el('toolbar'), el('sheet-tabs'), el('empty'), el('header-actions'), el('sheets')]) node.hidden = true;
   el('work-area').append((el('start-failed-state') as HTMLTemplateElement).content.cloneNode(true));
   el('start-failed-reason').textContent = error instanceof Error && error.message ? error.message : 'The workspace did not answer.';

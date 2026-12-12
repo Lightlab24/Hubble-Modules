@@ -84,3 +84,8 @@ body {
   -webkit-user-select: text;
   user-select: text;
 }
+
+/* The header's connection status while healthy (declared in frontend.ts): Hubble's status as Hubble draws it, a 6px dot
+   before the words, with the dot still, as in the installed module (owner decision 15). */
+#fleet-status[data-hubble-own]{display:inline-flex;min-width:0;align-items:center;gap:var(--hubble-space-3);color:var(--hubble-text-secondary);font-size:var(--hubble-text-size-small);line-height:18px;white-space:nowrap}
+#fleet-status[data-hubble-own]::before{content:"";flex:none;width:var(--hubble-sheet-dot-size);height:var(--hubble-sheet-dot-size);border-radius:50%;background:var(--hubble-status-dot-healthy)}

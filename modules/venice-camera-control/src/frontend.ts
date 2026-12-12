@@ -18,6 +18,14 @@ el('app-version').textContent = `v${modulePackage.version}`;
 // Every piece on this page is Hubble's page kit: the manifest requires it, so the page has no look of its own and no
 // copy of any piece for an older Hubble.
 const saveStatus=el('save-status'),pendingStatus=el('pending-status');
+/**
+ * A healthy connection dot is still, as the installed module draws it (owner decision 15): Hubble's healthy dot breathes. While
+ * the cameras are read again (data-busy) Hubble draws the status, breathing.
+ */
+const stillWhenHealthy=(node:HTMLElement)=>{
+  if(node.dataset.tone==='healthy'&&!node.hasAttribute('data-busy')){if(!node.hasAttribute('data-hubble-own'))node.setAttribute('data-hubble-own','The connection dot is still while a camera is ready, as the installed module draws it (owner decision 15): Hubble breathes a healthy dot');}
+  else node.removeAttribute('data-hubble-own');
+};
 const make=<K extends keyof HTMLElementTagNameMap>(tag:K,marks:Record<string,string>={},text?:string)=>{const node=document.createElement(tag);for(const [name,value]of Object.entries(marks))node.setAttribute(name,value);if(text!==undefined)node.textContent=text;return node;};
 const input=(id:string)=>el<HTMLInputElement>(id);
 // The page is drawn again on every update from the cameras. Writing text again, even the same text, replaces it,
@@ -155,8 +163,9 @@ try {
     // while none is, and the words count the cameras and the ready ones, or say offline.
     setText(el('fleet-status'),cameraTotal+' camera'+(cameraTotal===1?'':'s')+(ready?' / '+ready+' ready':' / offline'));
     setTone(el('fleet-status'),ready?'healthy':'off');
-    // The dot breathes while the cameras are being read.
+    // The dot breathes while the cameras are being read, and is still otherwise.
     el('fleet-status').toggleAttribute('data-busy',busy==='refresh');
+    stillWhenHealthy(el('fleet-status'));
     const cameraCount=input('camera-count');if(document.activeElement!==cameraCount)cameraCount.value=String(store.document.cameras.length);
     const refresh=el<HTMLButtonElement>('refresh-camera');
     setOff(refresh,busy==='refresh'?'Reading the cameras':busy==='send'?'Sending settings':store.document.cameras.some(r=>valueOf(r,'camera-host'))?'':'No camera has an address yet');
@@ -533,10 +542,10 @@ try {
   // Either way the page says plainly what happened, in the work area, with nothing left on it that does nothing.
   for(const id of ['page-tabs','camera-toolbar','preset-toolbar','preset-area','sheet-tabs','camera-sheets','empty','search-cameras','search-presets','header-actions'])el(id).hidden=true;
   el('camera-area').hidden=false;saveStatus.textContent='';el('pending-status').hidden=true;el('preset-status').hidden=true;
-  if(error instanceof PartGone){el('part-gone').hidden=false;el('fleet-status').textContent='Not in this version';el('fleet-status').removeAttribute('data-busy');setTone(el('fleet-status'),'off');}
+  if(error instanceof PartGone){el('part-gone').hidden=false;el('fleet-status').textContent='Not in this version';el('fleet-status').removeAttribute('data-busy');setTone(el('fleet-status'),'off');stillWhenHealthy(el('fleet-status'));}
   else {
     // The page never started: say why, and offer the one thing that can help. Loading the page again starts it afresh.
-    el('fleet-status').textContent='Workspace unavailable';el('fleet-status').removeAttribute('data-busy');setTone(el('fleet-status'),'failure');
+    el('fleet-status').textContent='Workspace unavailable';el('fleet-status').removeAttribute('data-busy');setTone(el('fleet-status'),'failure');stillWhenHealthy(el('fleet-status'));
     el('camera-area').append(el<HTMLTemplateElement>('start-failed-state').content.cloneNode(true));
     el('start-failed-reason').textContent=error instanceof Error&&error.message?error.message:'Camera Control could not start.';
     const retry=el<HTMLButtonElement>('start-retry');

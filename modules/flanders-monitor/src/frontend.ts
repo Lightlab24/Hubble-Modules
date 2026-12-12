@@ -46,6 +46,18 @@ function tone(element: HTMLElement, value: string, busy = false) {
   if (element.hasAttribute("data-busy") !== busy) element.toggleAttribute("data-busy", busy);
 }
 
+/**
+ * The header's connection status: a healthy dot is still, as the installed module draws it (owner decision 15), where
+ * Hubble's healthy dot breathes.
+ */
+function fleetTone(element: HTMLElement, value: string) {
+  tone(element, value);
+  if (value === "healthy") {
+    if (!element.hasAttribute("data-hubble-own"))
+      element.setAttribute("data-hubble-own", "The connection dot is still once there is a list, as the installed module draws it (owner decision 15): Hubble breathes a healthy dot");
+  } else element.removeAttribute("data-hubble-own");
+}
+
 try {
   // Hubble's page behaviour first: focus through a redraw, the toolbar's arrow keys, status read out.
   const page = await attachPage({ root: el("app") });
@@ -118,7 +130,7 @@ try {
     say(el("fleet-status"), [plural(count, "monitor"), held ? `${held} in use by another app` : ""].filter(Boolean).join(" · "));
     // The header keeps the look the installed module has (owner decision 15): green once there is a list, grey before.
     // A monitor in use or not reached is said in its Status cell, in that state's colour.
-    tone(el("fleet-status"), count ? "healthy" : "off");
+    fleetTone(el("fleet-status"), count ? "healthy" : "off");
     const saveStatus = el("save-status");
     say(
       saveStatus,
@@ -216,7 +228,7 @@ try {
   el("work-area").append(el<HTMLTemplateElement>("failed-state").content.cloneNode(true));
   el("failed-text").textContent = `${error instanceof Error ? error.message : String(error)} Nothing was changed.`;
   el("fleet-status").textContent = "Not connected";
-  tone(el("fleet-status"), "failure");
+  fleetTone(el("fleet-status"), "failure");
   el("save-status").textContent = "Not connected";
   el<HTMLButtonElement>("loading-retry").addEventListener("click", () => location.reload());
   // The one thing that can help: a keyboard or a screen reader starts there, not on the disabled toolbar.

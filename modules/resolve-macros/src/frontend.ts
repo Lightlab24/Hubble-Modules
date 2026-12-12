@@ -1530,12 +1530,14 @@ function contextPill() {
       : context.state === "checking"
         ? "Looking for Resolve"
         : "Resolve isn’t connected";
-  const tone = context.state === "online" ? "healthy" : context.state === "offline" ? "failure" : "";
-  if ((pill.dataset.tone ?? "") !== tone) {
-    if (tone) pill.dataset.tone = tone;
-    else delete pill.dataset.tone;
-  }
-  pill.toggleAttribute("data-busy", context.state === "checking");
+  const tone = context.state === "online" ? "healthy" : context.state === "offline" ? "failure" : "off";
+  if ((pill.dataset.tone ?? "") !== tone) pill.dataset.tone = tone;
+  // The installed module's look for where Resolve is (owner decision 15): grey words in every state, and a still dot,
+  // green when connected, red when not and grey while it looks. Hubble's status colours a failure's words red and
+  // breathes a healthy or searching dot.
+  if (!pill.hasAttribute("data-hubble-own"))
+    pill.setAttribute("data-hubble-own", "Where Resolve is keeps the installed module's look (owner decision 15): grey words, and a still dot in the state's colour");
+  pill.removeAttribute("data-busy");
   // Read again every few seconds: written only when it changed, so a highlight on it stays.
   if (pill.textContent !== text) pill.textContent = text;
   // Why Resolve isn't connected, or the whole line when the header is too narrow for it.
@@ -1891,7 +1893,6 @@ function shell() {
   }
   const status = mark(el("span", "hubble-copyable", "Looking for Resolve"), "status");
   status.id = "context";
-  status.setAttribute("data-busy", "");
   const logo = el("img");
   logo.src = "./logo.png";
   logo.alt = "";

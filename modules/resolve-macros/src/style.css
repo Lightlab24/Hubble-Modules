@@ -284,3 +284,30 @@ body {
   background: var(--hubble-text-strong);
   pointer-events: none;
 }
+
+/* Where Resolve is, in the header (declared in frontend.ts): Hubble's status as Hubble draws it, a 6px dot before the
+   words, with the installed module's look (owner decision 15): the words grey in every state and the dot still. */
+#context[data-hubble-own] {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--hubble-space-3);
+  color: var(--hubble-text-secondary);
+  font-size: var(--hubble-text-size-small);
+  line-height: 18px;
+  white-space: nowrap;
+}
+#context[data-hubble-own]::before {
+  content: "";
+  flex: none;
+  width: var(--hubble-sheet-dot-size);
+  height: var(--hubble-sheet-dot-size);
+  border-radius: 50%;
+  background: var(--hubble-status-dot-off);
+}
+#context[data-hubble-own][data-tone="healthy"]::before {
+  background: var(--hubble-status-dot-healthy);
+}
+#context[data-hubble-own][data-tone="failure"]::before {
+  background: var(--hubble-status-dot-failure);
+}
