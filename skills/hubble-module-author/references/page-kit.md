@@ -154,7 +154,8 @@ a whole region from its state while the operator is typing in it.
 - In a list with `role="list"`, which only shows its rows, the keys reach the rows that are a
   `button` or a link and no others. A list of words alone is no Tab stop.
 - In a toolbar, the arrow keys inside a text field move its caret until the caret is at an
-  end.
+  end. A number field (`type="number"`) is a spin button: Up and Down change it, and Left,
+  Right, Home and End go on along the toolbar.
 - In a toolbar, Hubble's segmented control (`mountSegmented`) is part of it: the arrows pass
   through its segments to what comes after, and Space or Enter chooses one.
 - Hubble sets `tabindex` on the items. Do not set it yourself. Tab lands on the chosen tab, on

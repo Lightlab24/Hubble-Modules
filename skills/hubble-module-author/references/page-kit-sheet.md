@@ -575,6 +575,9 @@ const view = await mountSpreadsheetViewport({
 - **Kept.** With `sheet`, Hubble keeps the zoom on this Mac 250ms after it last changed and opens
   the sheet at it, laid out before it is first drawn when it can. Your frame has no storage, so
   Hubble keeps it for you; it is never in a workspace export. Without `sheet` it is not kept.
+  Hubble asks HubDash for the kept zooms as its sheet runtime loads, and the SDK starts loading it
+  as soon as `@hubble/module-sdk/spreadsheet-controls` is evaluated on your page, so import it
+  from your page's first script, not from a later `import()`.
 - **One grid, one tab at a time.** When the grid shows another tab, call
   `view.showSheet("presets")` with that tab's name, in place of `dispose` and a new mount. Hubble
   keeps the tab before's zoom under its name and lays the grid out at the new tab's kept zoom
@@ -596,7 +599,9 @@ const view = await mountSpreadsheetViewport({
   lane wider than the view keeps its collapse box and name just right of the frozen columns.
 - **The zoom control goes in the toolbar.** It is a row control high (30px) and a footer strip
   is 28px, so it does not fit a footer. `validate` warns of a slot in a footer strip when the
-  slot carries `data-hubble-sheet-zoom` in markup it can read (`kit-sheet-zoom-in-footer`).
+  slot carries `data-hubble-sheet-zoom` in markup it can read (`kit-sheet-zoom-in-footer`). A
+  page of panes side by side, each its own sheet, puts each pane's control in that pane's own bar,
+  with one pane too, so the control stays with the sheet it zooms.
 - **A pan stops at the sheet's end** in the ways the box marked `data-hubble-sheet-scroll`
   scrolls in, and only those: the viewport writes them on the box (`data-hubble-sheet-scrolls`,
   `x`, `y`, both or neither) and reads them again as the sheet grows, shrinks or zooms, and
@@ -644,26 +649,26 @@ pinch (`new WheelEvent('wheel', { ctrlKey: true })`). Hubble owns Cmd +, Cmd −
 
 ## What `validate` checks for a sheet
 
-| Code                        | Level   | It means                                                                                                                    |
-| --------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `kit-sheet-own-editor`      | error   | An editor of your own for a cell                                                                                            |
-| `kit-sheet-editor-class`    | error   | Your page finds Hubble's editors by class or attribute: use `onEditStart`, `editing()`                                      |
-| `kit-sheet-synthetic-key`   | error   | A made-up F2 `keydown` sent to open a cell: call `controls.editCell(address)`                                               |
-| `kit-sheet-not-marked`      | error   | A `<table>` or `role="grid"` whose own tag has none of `data-hubble-sheet`, `data-hubble-table` or `data-hubble-own`        |
-| `kit-sheet-cell-look`       | error   | Your CSS draws a cell's look                                                                                                |
-| `kit-sheet-text-size`       | error   | Your CSS sets a font, line height, height, zoom or scale for the sheet, headings, lane headers or rows                      |
-| `kit-sheet-own-lane-header` | warning | Your CSS sizes a heading to the lane header (`height: var(--hubble-lane-header-height)`): mark it `data-hubble-lane-header` |
-| `kit-sheet-scaled`          | error   | Your CSS or markup zooms an element (`zoom:`): Hubble draws the size and owns zoom                                          |
-| `kit-sheet-scaled-code`     | error   | Your code zooms an element (`.style.zoom =`, `setProperty('zoom', …)`)                                                      |
-| `kit-sheet-fixed-text`      | warning | Your page reads Hubble's 12px sheet text sizes: read `controls.metrics()`                                                   |
-| `kit-sheet-tools-frame`     | warning | A rule for Hubble's `.hubble-spreadsheet-workbook-tools`                                                                    |
-| `kit-sheet-not-sent-fill`   | warning | Your CSS gives a cell the Not sent fill: return `notSent` and leave the cell's fill alone                                   |
-| `kit-sheet-own-choice-list` | warning | Your page opens a list of its own (`role` or `aria-haspopup` `listbox`): use `choices`, `kind: 'multi-choice'` or a menu    |
-| `kit-sheet-empty-dash`      | warning | A dash typed into an empty cell                                                                                             |
-| `kit-sheet-zoom-not-kept`   | warning | `mountSpreadsheetViewport` with no `sheet`: the sheet's zoom is not kept                                                    |
-| `kit-sheet-own-zoom`        | warning | Zoom buttons of your own ("Zoom in", "Zoom out"): pass `zoomControl` and delete them                                        |
-| `kit-sheet-zoom-in-footer`  | warning | A zoom slot marked `data-hubble-sheet-zoom` inside a footer strip: give it a place in the toolbar                           |
-| `kit-sheet-synthetic-pinch` | error   | A made-up Control-wheel or gesture event: call the viewport's `zoomTo`, `zoomBy` or `reset`                                 |
+| Code                        | Level   | It means                                                                                                                                                                                                                                                                                      |
+| --------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kit-sheet-own-editor`      | error   | An editor of your own for a cell                                                                                                                                                                                                                                                              |
+| `kit-sheet-editor-class`    | error   | Your page finds Hubble's editors by class or attribute: use `onEditStart`, `editing()`                                                                                                                                                                                                        |
+| `kit-sheet-synthetic-key`   | error   | A made-up F2 `keydown` sent to open a cell: call `controls.editCell(address)`                                                                                                                                                                                                                 |
+| `kit-sheet-not-marked`      | error   | A `<table>` or `role="grid"` whose own tag has none of `data-hubble-sheet`, `data-hubble-table` or `data-hubble-own`; or a table your code makes (`createElement('table')`) or a grid it names (`setAttribute('role', 'grid')`, `.role = 'grid'`) that is given none of them in the same file |
+| `kit-sheet-cell-look`       | error   | Your CSS draws a cell's look                                                                                                                                                                                                                                                                  |
+| `kit-sheet-text-size`       | error   | Your CSS sets a font, line height, height, zoom or scale for the sheet, headings, lane headers or rows                                                                                                                                                                                        |
+| `kit-sheet-own-lane-header` | warning | Your CSS sizes a heading to the lane header (`height: var(--hubble-lane-header-height)`): mark it `data-hubble-lane-header`                                                                                                                                                                   |
+| `kit-sheet-scaled`          | error   | Your CSS or markup zooms an element (`zoom:`): Hubble draws the size and owns zoom                                                                                                                                                                                                            |
+| `kit-sheet-scaled-code`     | error   | Your code zooms an element (`.style.zoom =`, `setProperty('zoom', …)`)                                                                                                                                                                                                                        |
+| `kit-sheet-fixed-text`      | warning | Your page reads Hubble's 12px sheet text sizes: read `controls.metrics()`                                                                                                                                                                                                                     |
+| `kit-sheet-tools-frame`     | warning | A rule for Hubble's `.hubble-spreadsheet-workbook-tools`                                                                                                                                                                                                                                      |
+| `kit-sheet-not-sent-fill`   | warning | Your CSS gives a cell the Not sent fill: return `notSent` and leave the cell's fill alone                                                                                                                                                                                                     |
+| `kit-sheet-own-choice-list` | warning | Your page opens a list of its own (`role` or `aria-haspopup` `listbox`): use `choices`, `kind: 'multi-choice'` or a menu                                                                                                                                                                      |
+| `kit-sheet-empty-dash`      | warning | A dash typed into an empty cell                                                                                                                                                                                                                                                               |
+| `kit-sheet-zoom-not-kept`   | warning | `mountSpreadsheetViewport` with no `sheet`: the sheet's zoom is not kept                                                                                                                                                                                                                      |
+| `kit-sheet-own-zoom`        | warning | Zoom buttons of your own ("Zoom in", "Zoom out"): pass `zoomControl` and delete them                                                                                                                                                                                                          |
+| `kit-sheet-zoom-in-footer`  | warning | A zoom slot marked `data-hubble-sheet-zoom` inside a footer strip: give it a place in the toolbar                                                                                                                                                                                             |
+| `kit-sheet-synthetic-pinch` | error   | A made-up Control-wheel or gesture event: call the viewport's `zoomTo`, `zoomBy` or `reset`                                                                                                                                                                                                   |
 
 To depart from Hubble's look on one of your own cells, such as a cell that pictures your
 device's data, put `data-hubble-own="<reason>"` on that cell
