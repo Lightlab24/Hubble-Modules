@@ -89,9 +89,9 @@
   function blankAddControl() {
     return '<select class="hc-blank-add" data-blank-add aria-label="Add a device that isn’t here yet"' + (deviceAddBusy ? ' disabled' : '') + '><option value="">Not here yet…</option>' + deviceKinds.map(kind => '<option value="' + esc(kind) + '">' + esc(kindSingular[kind] ?? kind) + '</option>').join('') + '</select>';
   }
-  // Devices that aren't here yet can be added with Prep mode on or off. They were only made in Prep mode from 0.5.1 until
-  // 0.6.7, when the user asked to tie a RIO to a camera without turning Prep mode on (Dec 4, 2026). Prep mode still clears
-  // the RCPs and Gateways added while it is on (ui-setup-mode.js).
+  // Devices that aren't here yet can always be added. They were only made in Prep mode from 0.5.1 until 0.6.7, when the
+  // user asked to tie a RIO to a camera without turning it on (Dec 4, 2026). Prep mode itself went in 0.9.0
+  // (ui-box-clear.js).
   function nextBlankNumber(kind) {
     let number = Math.max(0, ...devices.filter(d => kindOf(d) === kind).map(d => deviceNumber(d.number) ?? 0), ...blankDeviceList().filter(blank => blank.kind === kind).map(blank => blank.number)) + 1;
     while (blankNumberOwner(kind, number) && number < highestNumber) number++;
@@ -106,8 +106,24 @@
     blankKnown = true;
   }
   const commitDeviceCellBeforeBlank = commitDeviceCell;
+  // A box on Devices given the name or the number of a device that isn't here yet is that device (asked Dec 11, 2026:
+  // "when we have a camera and its assigned to RCP 1 and we name an RCP that name how do we add the camera to the RCP").
+  // Either can come first: the camera and its RCP 1 set up ahead and the box named later, or the box named RCP 1 and
+  // the camera given it as its Source.
+  function waitingDeviceFor(d, field, text) {
+    const kind = kindOf(d), waiting = blankDeviceList().filter(blank => blank.kind === kind);
+    if (!waiting.length || !text) return null;
+    if (field === 'row') return /^\d{1,3}$/.test(text) ? waiting.find(blank => blank.number === Number(text)) ?? null : null;
+    const same = value => String(value ?? '').trim().toLowerCase() === text.toLowerCase();
+    const number = numberFromName(defaults.devices[kind]?.name, text);
+    return waiting.find(blank => same(blank.name)) ?? (number === null ? null : waiting.find(blank => blank.number === number) ?? null);
+  }
   commitDeviceCell = function(id, field, raw) {
-    const blank = blankDevice(id);
+    const blank = blankDevice(id), here = blank ? null : device(id);
+    if (here && (field === 'name' || field === 'row')) {
+      const waiting = waitingDeviceFor(here, field, String(raw ?? '').trim());
+      if (waiting) { takeOverHere(waiting, here); return; }
+    }
     if (!blank) return commitDeviceCellBeforeBlank(id, field, raw);
     const text = String(raw ?? '').trim(), label = kindSingular[blank.kind] ?? blank.kind;
     if (field === 'base') {
@@ -204,6 +220,14 @@
     takeoverPending = { blank: blank.id, device: added.id };
     reviewTakeoverCameras(blank, added, held);
   }
+  // The box is on Devices already, so nothing is added and Cancel leaves it there.
+  function takeOverHere(blank, d) {
+    if (deviceBusy(d.id) || deviceAddBusy) { toast(d.name + ' is busy. Try again when its send is done.'); renderLans(); return; }
+    const held = cameras.filter(camera => camera.device === d.id && camera.elementKey && (camera.foreign || importedCamera(camera)));
+    if (!held.length) { finishTakeOver(blank, d); return; }
+    takeoverPending = { blank: blank.id, device: d.id, here: true };
+    reviewTakeoverCameras(blank, d, held);
+  }
   function reviewTakeoverCameras(blank, d, held) {
     const label = kindSingular[blank.kind] ?? blank.kind, count = held.length, noun = count === 1 ? 'camera' : 'cameras';
     const rows = held.slice().sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0)).map(camera => '<div><span class="hc-mono">' + esc(camera.number) + '</span><b>' + esc(camera.name || 'Camera') + '</b><span>' + esc(importedCamera(camera) ? 'A copy from another controller' : cameraModelName(camera)) + '</span><span class="hc-mono">' + esc(camera.ip || '') + '</span></div>').join('');
@@ -254,13 +278,14 @@
     // Cancel takes the controller back off the list. Nothing was sent to it, and the blank device still waits, no longer
     // expecting that box, so Refresh all doesn't ask again.
     if (answer === 'cancel' || !blank) {
-      if (answer === 'cancel') {
+      if (pending.here) renderLans();
+      else if (answer === 'cancel') {
         if (blank?.expect && [d.base, d.address, d.alias].includes(blank.expect)) { delete blank.expect; blankKnown = true; }
         removeManagedDevice(d.id);
       }
       return;
     }
-    if (answer === 'clear') { void Promise.resolve(clearDeviceCameras(d.id)).finally(() => { if (blankDeviceList().includes(blank) && device(d.id)) finishTakeOver(blank, d); }); return; }
+    if (answer === 'clear') { void Promise.resolve(clearDeviceCameras(d.id, pending.here ? 'outside' : 'all')).finally(() => { if (blankDeviceList().includes(blank) && device(d.id)) finishTakeOver(blank, d); }); return; }
     finishTakeOver(blank, d);
   }
   root.addEventListener('click', event => {
@@ -292,7 +317,7 @@
   // ----- Source type on Camera Configuration -----
   // A switch with three sides, in the order the user asked for (Dec 2, 2026): Master, RCP and RIO. Master puts the camera on the project's Master RCP. RIO or RCP
   // gives it one of its own, numbered after it: the one on Devices with that number if there is one, or else a
-  // device that isn't here yet is made for it, Prep mode on or off (outside Prep mode none was made until 0.6.7). A camera with no
+  // device that isn't here yet is made for it. A camera with no
   // Source yet has no side lit. It was a list until 0.5.0, and a switch between RIO and RCP alone in the first 0.5.0.
   const sourceTypeNames = { master: 'Master RCP', RIO: 'RIO', RCP: 'RCP', Gateway: 'Gateway' };
   const sourceTypeLabel = type => type ? sourceTypeNames[type] ?? type : '';

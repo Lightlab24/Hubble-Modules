@@ -2246,7 +2246,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     return {value,label,group};
   }
   // A port on the camera's own RIO is Port 1 or Port 2, which can be picked before that RIO has ever answered, or
-  // before it is even here (Prep mode). Send turns it into the RIO's own connection (lens-connection.ts). A port on
+  // before it is even here. Send turns it into the RIO's own connection (lens-connection.ts). A port on
   // another device keeps that device's name, and sits under it in the list.
   function lensConnectionChoice(camera,label){
     const controller=device(camera?.device),target=lensConnectionTarget(controller?.serial,label);
@@ -2254,7 +2254,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const value=lensConnectionValue(controller?.serial,target.device,target.port);
     return value.includes(' : ')?choiceEntry(value,value,target.device):choiceEntry(value);
   }
-  // The RIO a camera's lens plugs into: the one it is on, or the one it waits for in Prep mode.
+  // The RIO a camera's lens plugs into: the one it is on, or the one it waits for that isn't here yet.
   function cameraRio(camera){
     const blank=cameraBlankDevice(camera);
     if(blank)return blank.kind==='RIO';
@@ -2354,7 +2354,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     // So a list we already have shows straight away and the controller only freshens it for next time.
     return (_query, signal) => {
       const known = field !== 'lensPort' || cameraChoiceCatalogs.has(context) || !!knownLensConnections(camera)?.length || !!ownLensPorts(camera).length;
-      // A camera with no controller yet (Prep mode) has no one to ask.
+      // A camera with no controller yet has no one to ask.
       if(!device(camera.device)) return cameraCellChoices(camera,field);
       if(device(camera.device)?.online === false) {
         if(!known) tell('Controller offline · its lens connections will list once it is reachable');
@@ -4850,7 +4850,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     // A change the device does not have yet is Not sent, and Waiting while the device itself is the reason.
     return rows.some(row => row.pending) ? (d.online === false ? 'Waiting' : 'Not sent') : d.online ? 'In sync' : '—';
   }
-  // Setup mode says how its clear is going here instead.
+  // A clear under way says how it is going here instead (ui-box-clear.js).
   function deviceSyncMarkup(d) {
     const text = deviceSyncText(d);
     if (text === 'Not sent') return '<span class="hc-status hc-pending-text">Not sent</span>';
@@ -5028,7 +5028,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     // A saved device shows here only once it answers, to be added. Until then it stays in Saved devices, which
     // says how its check went (Nov 21, 2026).
     const saved = savedSearchRows().filter(row => row.candidate), savedSerials = new Set(saved.map(row => savedKey(row.item.serial)));
-    const foundRows = saved.map(row => savedSearchRowMarkup(row, span)).join('') + found.filter(candidate => !savedSerials.has(savedKey(candidate.serial))).map(candidate => '<tr class="hc-device-found" data-device-found="' + esc(candidate.id) + '"><td><span class="hc-muted">+</span></td><td>' + esc(candidate.name || candidate.serial) + '</td><td></td><td><span class="hc-muted">' + esc(candidate.kind || '') + '</span></td><td><span class="hc-mono hc-muted">' + esc(candidate.serial) + '</span></td><td><span class="hc-found-tag">Found</span></td><td>' + pageLink(candidate.base || candidate.address, candidate.name || candidate.serial) + '</td><td colspan="' + span + '" data-device-keep="found"><button type="button" class="hc-primary hc-add-found" data-hubble-button="other" data-action="add-found-device" data-id="' + esc(candidate.id) + '" aria-label="Add ' + esc(candidate.name || candidate.serial) + '"' + (deviceAddBusy ? ' disabled' : '') + '>' + icon('plus') + 'Add</button>' + blankUseAs(candidate) + '</td></tr>').join('');
+    const foundRows = saved.map(row => savedSearchRowMarkup(row, span)).join('') + found.filter(candidate => !savedSerials.has(savedKey(candidate.serial))).map(candidate => '<tr class="hc-device-found" data-device-found="' + esc(candidate.id) + '"><td><span class="hc-muted">+</span></td><td>' + esc(candidate.name || candidate.serial) + '</td><td></td><td><span class="hc-muted">' + esc(candidate.kind || '') + '</span></td><td><span class="hc-mono hc-muted">' + esc(candidate.serial) + '</span></td><td><span class="hc-found-tag">Found</span></td><td>' + pageLink(candidate.base || candidate.address, candidate.name || candidate.serial) + '</td><td colspan="' + span + '" data-device-keep="found"><button type="button" class="hc-primary hc-add-found" data-hubble-button="other" data-action="add-found-device" data-id="' + esc(candidate.id) + '" aria-label="Add ' + esc(candidate.name || candidate.serial) + '"' + (deviceAddBusy ? ' disabled' : '') + '>' + icon('plus') + 'Add</button>' + addAndClearButton(candidate) + blankUseAs(candidate) + '</td></tr>').join('');
     const addRow = '<tr class="hc-device-add"><td><span class="hc-muted">+</span></td><td colspan="5" data-device-keep="add"><span class="hc-muted">New device</span>' + blankAddControl() + '</td><td><input class="hc-cell-input hc-mono" data-device-add placeholder="Type an IP" aria-label="IP address of a device to add" spellcheck="false" autocomplete="off"' + (deviceAddBusy ? ' disabled' : '') + '></td><td colspan="' + span + '"><span class="hc-muted" data-role="device-add-note">' + esc(deviceAddNote || 'Type or paste an IP and press Enter. Hubble finds the device and fills in the row. ' + 'Not here yet adds one to set up ahead.') + '</span></td></tr>';
     // As lanes, what was found on the network has a heading of its own, and a strip under the table counts what it holds.
     const foundHead = deviceLanesDrawn && foundRows ? '<tr class="hc-device-section" data-device-section="found"><td colspan="' + columns.length + '" data-hubble-lane-heading><div class="cv-lane-heading-line">' + deviceLaneSlot('heading:found') + '</div></td></tr>' : '';
@@ -5317,7 +5317,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // Everything chosen on one controller goes at once, over one connection. A camera that lives on another controller
   // stays there and only its copy here is removed. 'all' clears everything on it, and the cameras of yours that were only
   // waiting to be sent to it leave Camera Configuration too. 'outside' clears the cameras not set up by Hubble alone.
-  // 'prep' (Prep mode) empties the controller too, but your own cameras stay in Camera Configuration: one that was on it
+  // 'prep' (Clear RCPs and Gateways…, Prep mode until 0.9.0) empties the controller too, but your own cameras stay in Camera Configuration: one that was on it
   // is put back as a camera to send again, with its REMI, and one only waiting to be sent to it stays as it was.
   // Resolves to how many of the cameras it was to delete are still on the controller.
   function clearDeviceCameras(id, mode = 'all') {
@@ -5329,7 +5329,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       const unsent = own.filter(camera => !camera.elementKey && !camera.createState);
       // A camera that never reached the controller has nothing to delete there. Only All cameras takes it out of the project.
       if (mode === 'all') cameras = cameras.filter(camera => !unsent.includes(camera));
-      // Prep mode keeps your own cameras that were on the controller, to send again: what each had, and where its REMI went.
+      // That clear keeps your own cameras that were on the controller, to send again: what each had, and where its REMI went.
       const again = mode === 'prep' ? own.filter(camera => !camera.foreign && !unsent.includes(camera)).map(camera => ({ camera, row: cameraToAddAgain(camera), route: wantedRoute(camera) })) : [];
       for (const camera of own) { if (unsent.includes(camera) && mode !== 'all') continue; delete camera.routeDraft; delete camera.removeStaged; }
       await removeCameras(own.filter(camera => camera.elementKey));
@@ -5374,7 +5374,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       renderCameras();
       remember();
       const remaining = cameras.filter(camera => camera.device === id && clears(camera) && (mode === 'all' || camera.elementKey)).length;
-      // Prep mode says how its clear went itself.
+      // A 'prep' clear says how it went itself.
       if (mode === 'all') toast(remaining ? remaining + (remaining === 1 ? ' camera is' : ' cameras are') + ' still on ' + d.name + '. Check that it is reachable, then try again.' : 'All cameras cleared from ' + d.name);
       else if (mode === 'outside') toast(remaining ? remaining + (remaining === 1 ? ' camera' : ' cameras') + ' not set up by Hubble ' + (remaining === 1 ? 'is' : 'are') + ' still on ' + d.name + '. Check that it is reachable, then try again.' : (rows.length === 1 ? 'The camera' : 'The ' + rows.length + ' cameras') + ' not set up by Hubble ' + (rows.length === 1 ? 'is' : 'are') + ' cleared from ' + d.name + '. Yours stay.');
       void loadRemiJobs();
@@ -5494,20 +5494,17 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     void addDevicesByIp(text);
   });
 
-  // ── Prep mode (called Setup mode until 0.5.1) ──────────────────────────────────
-  // The mode for getting a show ready. It does two things. Devices that aren't here yet can only be added while it is
-  // on: from Source type on Camera Configuration, and from Not here yet on the New device row (ui-blank-devices.js).
-  // Outside it, picking RIO or RCP for a camera never makes a device (asked for Dec 2, 2026). And, as it always has:
-  // While it is on, every RCP and Gateway added to the list is cleared so it can be set up again: its LAN addresses
-  // deleted, its WAN left Static with no address, and its cameras deleted, as the band's ticks say. Gateways were
-  // left alone until Dec 3, 2026, when a Gateway added in Prep mode kept the 17 cameras of an earlier job. RIOs
-  // are left alone, since a RIO reaches its IP cameras through its LAN address, and so is every box's own
-  // base address, which the clear goes over. Ones already in the list are cleared from a review.
+  // ── Clearing an RCP or a Gateway (Prep mode until 0.9.0) ───────────────────────
+  // A box from another job is cleared so it can be set up again: its LAN addresses deleted, its WAN left Static with
+  // no address, and its cameras deleted, as the review's ticks say. RIOs are left alone, since a RIO reaches its IP
+  // cameras through its LAN address, and so is every box's own base address, which the clear goes over.
   // Your own cameras never leave the project: one that was on the box waits under Not sent to be sent again, and
   // one only waiting to be sent to it stays as it was. A clear once took those out of the project (Dec 3, 2026).
-  // It starts off each time the page opens and is never saved, so a workspace opened or imported later
-  // can't clear anything by itself (asked for Nov 21, 2026).
-  let setupMode = false;
+  // Until 0.9.0 this was a mode, Prep mode (Setup mode before 0.5.1): while it was on, every RCP and Gateway added was
+  // cleared by itself. It was hidden state that deleted things, so it was dropped (asked Dec 11, 2026). A clear is now
+  // asked for one box at a time: Add and clear… beside a found RCP or Gateway adds it and opens the review for it,
+  // and Clear RCPs and Gateways… on the Devices toolbar opens it for the ones already here. Nothing is cleared
+  // without that review, and nothing about it is saved.
   const setupChoices = { lans: true, wan: true, cameras: true };
   // Each RCP cleared or being cleared while this page is open: { phase: 'cameras' | 'network' | 'cleared' | 'failed', error }.
   const setupClears = new Map();
@@ -5515,38 +5512,39 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   let networkClears = {};
   const isRcp = d => d?.kind === 'RCP' || /^CY-RCP-/i.test(String(d?.serial ?? ''));
   const isGateway = d => d?.kind === 'Gateway' || /^CY-(GATEWAY|GWY)-/i.test(String(d?.serial ?? ''));
-  const clearsInPrep = d => isRcp(d) || isGateway(d);
-  // What Prep mode deletes from a box: everything on it. Your own cameras that were there wait to be sent again.
+  const clearsBox = d => isRcp(d) || isGateway(d);
+  // What a clear deletes from a box: everything on it. Your own cameras that were there wait to be sent again.
   const onTheBox = camera => !!(camera.elementKey || camera.createState);
   const setupClearRunning = id => ['cameras', 'network'].includes(setupClears.get(id)?.phase);
   const anySetupChoice = () => setupChoices.lans || setupChoices.wan || setupChoices.cameras;
   const insideFactoryNetwork = value => plainAddress(value).startsWith('10.192.');
+  const boxClearLive = () => !!moduleBridge && !moduleBridge.preview;
+  // Set by Add and clear… for the one add it starts.
+  let clearOnAdd = false;
+  // The review that is open: { ids, done }.
+  let setupReview = null;
 
-  function initializeSetupMode() {
-    root.querySelector('.hc-send-control')?.insertAdjacentHTML('beforebegin', '<div class="hc-send-control hc-setup-mode-control"><span class="hc-muted">Prep mode</span><div class="hc-segment" role="group" aria-label="Prep mode">' +
-      '<button data-action="setup-mode" data-mode="off" aria-pressed="true">Off</button><button data-action="setup-mode" data-mode="on" aria-pressed="false">On</button></div></div>');
-    const choice = (key, label) => '<label class="hc-setup-choice"><input type="checkbox" data-setup-choice="' + key + '" checked>' + esc(label) + '</label>';
-    root.querySelector('#hc-devices')?.insertAdjacentHTML('afterbegin', '<div class="hc-setup-band" data-role="setup-band" role="region" aria-label="Prep mode" hidden>' +
-      '<strong>Prep mode</strong><span data-role="setup-band-text">Every RCP and Gateway you add is cleared as soon as Hubble reaches it:</span>' +
-      choice('lans', 'Delete its LAN addresses') + choice('wan', 'WAN to Static, no address') + choice('cameras', 'Delete every camera') +
-      '<span class="hc-setup-note">RIOs, and each box’s 10.192 address, are never touched. Your own cameras stay in Camera Configuration.</span><span class="hc-right"></span>' +
-      '<button class="hc-button" data-action="review-setup-clear">Clear the RCPs and Gateways already here</button></div>');
-    syncSetupMode();
+  function initializeBoxClear() {
+    root.querySelector('[data-role="device-sheet-group"] > .hc-controller-tools')?.insertAdjacentHTML('beforeend',
+      '<button class="hc-danger" data-action="review-setup-clear" title="Clear RCPs and Gateways already on Devices of what an earlier job left, after a review">' + icon('eraser') + 'Clear RCPs and Gateways…</button>');
+    syncBoxClear();
   }
-  function syncSetupMode() {
-    for (const button of root.querySelectorAll('[data-action="setup-mode"]')) button.setAttribute('aria-pressed', String((button.dataset.mode === 'on') === setupMode));
-    const band = $('setup-band');
-    if (!band) return;
-    band.hidden = !setupMode;
-    $('setup-band-text').textContent = anySetupChoice() ? 'Every RCP and Gateway you add is cleared as soon as Hubble reaches it:' : 'Nothing is ticked, so RCPs and Gateways you add are left as they are:';
-    action('review-setup-clear').disabled = !anySetupChoice();
+  function syncBoxClear() {
+    const button = action('review-setup-clear');
+    if (button) button.disabled = !devices.some(clearsBox);
+  }
+  // Beside Add on a found RCP or Gateway: add it, then review what it would lose.
+  function addAndClearButton(candidate) {
+    if (!clearsBox(candidate) || !boxClearLive()) return '';
+    const name = candidate.name || candidate.serial;
+    return '<button type="button" class="hc-button hc-add-clear" data-action="add-and-clear-device" data-id="' + esc(candidate.id) + '" aria-label="' + esc('Clear ' + name + ' as it is added') + '" title="Add it, then choose what to clear from an earlier job"' + (deviceAddBusy ? ' disabled' : '') + '>Add and clear…</button>';
   }
 
   // A clear runs the camera part the way Clear all does, then the network part in the worker.
   async function clearForSetup(id, choices = { ...setupChoices }) {
     const d = device(id);
-    if (!d || !clearsInPrep(d) || setupClearRunning(id)) return;
-    if (!moduleBridge || moduleBridge.preview) { toast('Prep mode clears RCPs and Gateways only when Hubble is connected to them'); return; }
+    if (!d || !clearsBox(d) || setupClearRunning(id)) return;
+    if (!boxClearLive()) { toast('RCPs and Gateways are cleared only when Hubble is connected to them'); return; }
     if (!choices.lans && !choices.wan && !choices.cameras) return;
     const step = phase => { setupClears.set(id, { phase }); renderLans(); };
     // Each tick is its own job. Cameras that couldn't be deleted used to stop the addresses from being
@@ -5576,7 +5574,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       if (problems.length) throw new Error(problems.join('; '));
       setupClears.set(id, { phase: 'cleared' });
       const waiting = cameras.filter(camera => camera.device === id && !camera.foreign && !importedCamera(camera) && !onTheBox(camera));
-      toast((device(id)?.name || d.name) + ' cleared for setup' + (deleted ? ' · ' + deleted + (deleted === 1 ? ' camera' : ' cameras') + ' deleted' : '') + (waiting.length ? ' · ' + cameraNumbersLabel(waiting) + (waiting.length === 1 ? ' waits' : ' wait') + ' under Not sent' : ''));
+      toast((device(id)?.name || d.name) + ' cleared' + (deleted ? ' · ' + deleted + (deleted === 1 ? ' camera' : ' cameras') + ' deleted' : '') + (waiting.length ? ' · ' + cameraNumbersLabel(waiting) + (waiting.length === 1 ? ' waits' : ' wait') + ' under Not sent' : ''));
     } catch (error) {
       const reason = error?.message || 'it could not be cleared';
       setupClears.set(id, { phase: 'failed', error: reason });
@@ -5586,25 +5584,23 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       routeTreeMemo = null;
       renderLans();
       renderCameras();
-      syncSetupMode();
       remember();
     }
   }
 
-  // RCPs and Gateways added while Prep mode is on are cleared once they are in the list. Nothing else is added meanwhile:
-  // the search for the rest of a rig used to bring the other RCPs in by itself right after the first was added,
-  // and those were never cleared, though to whoever was adding them they had been added in Setup mode (Nov 23, 2026).
-  // It looks again after the next Refresh all or add once Setup mode is off.
-  const findRigBeforeSetup = findRig;
-  findRig = async function() { if (!setupMode) return findRigBeforeSetup(); };
-  const addBeforeSetup = addLiveResults;
+  // Add and clear…: the box is added as any other, then its review opens before Defaults names it and gives it its
+  // LAN IP (ui-defaults.js wraps this), so the clear never takes off an address Hubble has just staged. Keep it as it
+  // is leaves the box added and untouched.
+  const addBeforeBoxClear = addLiveResults;
   addLiveResults = async function() {
-    const before = new Set(devices.map(d => d.id));
-    await addBeforeSetup();
-    syncSetupMode();
-    if (!setupMode || !anySetupChoice()) return;
-    const added = devices.filter(d => !before.has(d.id) && clearsInPrep(d)).map(d => d.id);
-    await Promise.all(added.map(id => clearForSetup(id)));
+    const before = new Set(devices.map(d => d.id)), wanted = clearOnAdd;
+    clearOnAdd = false;
+    await addBeforeBoxClear();
+    if (!wanted) return;
+    const added = devices.filter(d => !before.has(d.id) && clearsBox(d)).map(d => d.id);
+    if (!added.length) return;
+    const picked = await askSetupClear(added, true);
+    if (picked) await Promise.all(picked.ids.map(id => clearForSetup(id, picked.choices)));
   };
 
   // The review for RCPs already in the list: each one, and what it will lose.
@@ -5631,15 +5627,17 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (d.online === false) lines.push('<span class="hc-error-text">' + esc(d.name) + ' reads Offline, so it will probably be skipped.</span>');
     return lines;
   }
-  function reviewSetupClear() {
-    const boxes = orderedDevices().filter(clearsInPrep), cleared = boxes.filter(d => setupClears.get(d.id)?.phase === 'cleared'), listed = boxes.filter(d => !cleared.includes(d));
-    const others = devices.filter(d => !clearsInPrep(d));
+  // Resolves to { ids, choices } when confirmed and to null otherwise. `adding` is the review of boxes just added.
+  function askSetupClear(only, adding = false) {
+    if (setupReview) settleSetupReview(null);
+    const boxes = orderedDevices().filter(d => clearsBox(d) && (!only || only.includes(d.id))), cleared = adding ? [] : boxes.filter(d => setupClears.get(d.id)?.phase === 'cleared'), listed = boxes.filter(d => !cleared.includes(d));
+    const others = adding ? [] : devices.filter(d => !clearsBox(d));
     const names = list => list.length === 1 ? list[0].name : list.slice(0, -1).map(d => d.name).join(', ') + ' and ' + list.at(-1).name;
     const items = listed.map(d => {
       const busy = deviceBusy(d.id);
       return '<div class="hc-change-item hc-setup-review-item"><input type="checkbox" data-setup-review="' + esc(d.id) + '" aria-label="' + esc('Clear ' + d.name) + '"' + (busy ? ' disabled' : ' checked') + '>' +
         '<div class="hc-setup-review-lines"><div><strong>' + esc(d.name) + '</strong> <span class="hc-mono hc-muted">' + esc(d.serial + ' · ' + d.base) + '</span></div>' +
-        setupReviewLines(d).map(line => '<small>' + line + '</small>').join('') + (busy ? '<small class="hc-muted">Busy with a send, so it is left out.</small>' : '') + '</div></div>';
+        '<div class="hc-setup-review-lines" data-setup-lines="' + esc(d.id) + '">' + setupReviewLines(d).map(line => '<small>' + line + '</small>').join('') + '</div>' + (busy ? '<small class="hc-muted">Busy with a send, so it is left out.</small>' : '') + '</div></div>';
     });
     const notes = [];
     if (cleared.length) notes.push(esc(names(cleared)) + (cleared.length === 1 ? ' is' : ' are') + ' already cleared.');
@@ -5647,13 +5645,31 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (notes.length) items.push('<div class="hc-change-item"><small>' + notes.join(' ') + '</small></div>');
     if (listed.length) items.push('<div class="hc-change-item"><small>A box that doesn’t answer on its 10.192 address is skipped, and nothing on it changes. What is deleted from a box can’t be undone from Hubble.</small></div>');
     else items.unshift('<div class="hc-change-item"><strong>There are no RCPs or Gateways left to clear</strong></div>');
-    $('modal-layer').innerHTML = '<section class="hc-modal hc-setup-review" role="dialog" aria-modal="true" aria-label="Clear the RCPs and Gateways already here"><div class="hc-modal-head"><div><h3>Clear the RCPs and Gateways already here?</h3><p>Each one is cleared over its 10.192 address, which stays.</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
-      '<div class="hc-modal-body">' + items.join('') + '</div><div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Cancel</button>' +
+    const choice = (key, label) => '<label class="hc-setup-choice"><input type="checkbox" data-setup-choice="' + key + '"' + (setupChoices[key] ? ' checked' : '') + '>' + esc(label) + '</label>';
+    const one = adding && listed.length === 1 ? esc(listed[0].name) : '';
+    const title = one ? 'Clear ' + one + '?' : adding ? 'Clear the boxes just added?' : 'Clear RCPs and Gateways?';
+    const lead = adding ? (one ? one + ' is' : 'They are') + ' on Devices now. Clearing takes off what an earlier job left, over ' + (one ? 'its' : 'each one’s') + ' 10.192 address, which stays.' : 'Each one is cleared over its 10.192 address, which stays.';
+    $('modal-layer').innerHTML = '<section class="hc-modal hc-setup-review" role="dialog" aria-modal="true" aria-label="' + title + '"><div class="hc-modal-head"><div><h3>' + title + '</h3><p>' + lead + '</p></div><button data-action="cancel-setup-clear" aria-label="Close">' + icon('x') + '</button></div>' +
+      '<div class="hc-modal-body">' + (listed.length ? '<div class="hc-change-item hc-setup-choices" role="group" aria-label="What to clear"><strong>What to clear</strong>' + choice('lans', 'Delete its LAN addresses') + choice('wan', 'WAN to Static, no address') + choice('cameras', 'Delete every camera') + '</div>' : '') +
+      items.join('') + '</div><div class="hc-modal-foot"><button class="hc-button" data-action="cancel-setup-clear">' + (adding ? 'Keep ' + (listed.length === 1 ? 'it as it is' : 'them as they are') : 'Cancel') + '</button>' +
       (listed.length ? '<button class="hc-danger hc-danger-solid" data-action="confirm-setup-clear"></button>' : '') + '</div></section>';
     $('modal-layer').hidden = false;
     icons();
     syncSetupReview();
-    $('modal-layer').querySelector('.hc-modal-foot [data-action="close-modal"]').focus();
+    $('modal-layer').querySelector('.hc-modal-foot [data-action="cancel-setup-clear"]').focus();
+    return new Promise(done => { setupReview = { done }; });
+  }
+  function settleSetupReview(result) {
+    const review = setupReview;
+    if (!review) return;
+    setupReview = null;
+    $('modal-layer').hidden = true;
+    review.done(result);
+  }
+  // Clear RCPs and Gateways… on the Devices toolbar: the ones already here.
+  async function reviewSetupClear() {
+    const picked = await askSetupClear();
+    if (picked) await Promise.all(picked.ids.map(id => clearForSetup(id, picked.choices)));
   }
   function syncSetupReview() {
     const confirm = $('modal-layer').querySelector('[data-action="confirm-setup-clear"]');
@@ -5662,12 +5678,16 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const gateways = ids.filter(id => isGateway(device(id))).length, rcps = ids.length - gateways;
     const parts = [...(rcps ? [rcps + (rcps === 1 ? ' RCP' : ' RCPs')] : []), ...(gateways ? [gateways + (gateways === 1 ? ' Gateway' : ' Gateways')] : [])];
     confirm.textContent = parts.length ? 'Clear ' + parts.join(' and ') : 'Clear';
-    confirm.disabled = !ids.length;
+    confirm.disabled = !ids.length || !anySetupChoice();
+  }
+  // A tick under What to clear changes what each box is said to lose.
+  function syncSetupChoices() {
+    for (const lines of $('modal-layer').querySelectorAll('[data-setup-lines]')) { const d = device(lines.dataset.setupLines); if (d) lines.innerHTML = setupReviewLines(d).map(line => '<small>' + line + '</small>').join(''); }
+    syncSetupReview();
   }
   function confirmSetupClear() {
     const ids = [...$('modal-layer').querySelectorAll('[data-setup-review]:checked')].map(box => box.dataset.setupReview);
-    $('modal-layer').hidden = true;
-    void Promise.all(ids.map(id => clearForSetup(id)));
+    settleSetupReview(ids.length && anySetupChoice() ? { ids, choices: { ...setupChoices } } : null);
   }
 
   // The Sync column says where a clear is, and that it is done until something else is sent.
@@ -5682,7 +5702,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       return progress?.total ? mark('running', 'Clearing ' + Math.min(progress.done + 1, progress.total) + '/' + progress.total, 'Clearing its addresses: ' + progress.done + ' of ' + progress.total + ' done') : mark('running', 'Clearing…', 'Clearing its addresses');
     }
     if (clear.phase === 'failed') return mark('failed', 'Not cleared', clear.error || 'It could not be cleared');
-    return deviceSyncText(d) === 'In sync' ? mark('done', 'Cleared', 'Cleared for setup') : syncMarkupBeforeSetup(d);
+    return deviceSyncText(d) === 'In sync' ? mark('done', 'Cleared', 'Cleared of what an earlier job left') : syncMarkupBeforeSetup(d);
   };
   const busyBeforeSetup = deviceBusy;
   deviceBusy = function(id) { return busyBeforeSetup(id) || setupClearRunning(id); };
@@ -5693,30 +5713,33 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   };
   // A device taken out of the list forgets how its clear went.
   const removeBeforeSetup = removeManagedDevice;
-  removeManagedDevice = function(id) { removeBeforeSetup(id); if (!device(id)) setupClears.delete(id); syncSetupMode(); };
+  removeManagedDevice = function(id) { removeBeforeSetup(id); if (!device(id)) setupClears.delete(id); syncBoxClear(); };
   const initializeBeforeSetup = initializeDeviceWorkflow;
-  initializeDeviceWorkflow = function() { initializeBeforeSetup(); initializeSetupMode(); };
+  initializeDeviceWorkflow = function() { initializeBeforeSetup(); initializeBoxClear(); };
+  const paintBeforeBoxClear = paintDeviceSheet;
+  paintDeviceSheet = function() { paintBeforeBoxClear(); syncBoxClear(); };
 
   root.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button) return;
     const data = button.dataset;
-    if (data.action === 'setup-mode') {
-      const on = data.mode === 'on';
-      if (on === setupMode) return;
-      setupMode = on;
-      syncSetupMode();
-      // Not here yet on the New device row, and what Source type does, follow the mode.
-      renderLans();
-      renderCameras();
-      toast(on ? 'Prep mode on · RCPs and Gateways you add are cleared' : 'Prep mode off');
+    if (data.action === 'add-and-clear-device') {
+      if (deviceAddBusy) return;
+      clearOnAdd = true;
+      deviceAddBusy = true;
+      renderDeviceSheet();
+      void addFoundDevice(data.id).catch(error => toast(error.message)).finally(() => { clearOnAdd = false; deviceAddBusy = false; renderLans(); });
     }
-    else if (data.action === 'review-setup-clear') reviewSetupClear();
+    else if (data.action === 'review-setup-clear') void reviewSetupClear();
     else if (data.action === 'confirm-setup-clear') confirmSetupClear();
+    else if (data.action === 'cancel-setup-clear') settleSetupReview(null);
   });
+  root.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && setupReview && !$('modal-layer').hidden) { event.preventDefault(); event.stopPropagation(); settleSetupReview(null); }
+  }, true);
   root.addEventListener('change', event => {
     const element = event.target;
-    if (element.dataset?.setupChoice) { setupChoices[element.dataset.setupChoice] = element.checked; syncSetupMode(); }
+    if (element.dataset?.setupChoice) { setupChoices[element.dataset.setupChoice] = element.checked; syncSetupChoices(); }
     else if (element.dataset?.setupReview) syncSetupReview();
   });
 
@@ -6369,7 +6392,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const name = candidate?.name || item.serial, address = candidate ? candidate.base || candidate.address : item.address || item.base;
     const status = state === 'found' ? '<span class="hc-found-tag">Found</span>' : '<span class="hc-muted">' + (state === 'checking' ? 'Checking…' : state === 'missing' ? 'Not found' : 'Not checked') + '</span>';
     // Use as… too, as beside any found device: a saved box can go on a camera, or take another's place (0.6.16).
-    const last = state === 'found' && candidate ? '<button type="button" class="hc-primary hc-add-found" data-hubble-button="other" data-action="add-found-device" data-id="' + esc(candidate.id) + '" aria-label="Add ' + esc(name) + '"' + (deviceAddBusy ? ' disabled' : '') + '>' + icon('plus') + 'Add</button>' + blankUseAs(candidate)
+    const last = state === 'found' && candidate ? '<button type="button" class="hc-primary hc-add-found" data-hubble-button="other" data-action="add-found-device" data-id="' + esc(candidate.id) + '" aria-label="Add ' + esc(name) + '"' + (deviceAddBusy ? ' disabled' : '') + '>' + icon('plus') + 'Add</button>' + addAndClearButton(candidate) + blankUseAs(candidate)
       : state === 'missing' ? '<span class="hc-muted">Didn’t answer · stays on the saved list</span>' : '';
     return '<tr class="hc-device-found hc-device-saved" data-device-found="' + esc(candidate?.id ?? item.serial) + '" data-device-saved="' + esc(item.serial) + '" data-saved-state="' + state + '"><td><span class="hc-muted" title="Saved device">' + icon('bookmark') + '</span></td><td>' + (candidate ? esc(name) : '<span class="hc-muted">Saved device</span>') + '</td><td></td><td><span class="hc-muted">' + esc(item.kind) + '</span></td><td><span class="hc-mono hc-muted">' + esc(item.serial) + '</span></td><td>' + status + '</td><td><span class="hc-mono hc-muted">' + esc(address) + '</span></td><td colspan="' + span + '">' + last + '</td></tr>';
   }
@@ -6577,8 +6600,12 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (row && plainAddress(row.planned) === address) return;
     commitDeviceCell(d.id, 'lan1', address + '/' + (kindDefaults(d)?.mask || maskOf(row?.current, '16')));
   }
-  function renumberDevice(d, number, keepName = false) {
-    const previous = deviceNumber(d.number), nameFollows = !keepName && deviceNameFollows(d, previous), lanFollows = deviceLanFollows(d, previous);
+  // A box added to Devices keeps the name it came with, its serial, until it is named (asked Dec 11, 2026: "add RCPs on
+  // here without auto assigning them a name"). Its first naming is where Defaults come in: a number typed in #, or a
+  // name that fits the pattern, gives it the name and the LAN IP that number makes.
+  const deviceUnnamed = d => String(d.name ?? '').trim() === String(d.serial ?? '').trim();
+  function renumberDevice(d, number, keepName = false, first = !keepName && deviceUnnamed(d)) {
+    const previous = deviceNumber(d.number), nameFollows = !keepName && (first || deviceNameFollows(d, previous)), lanFollows = first || deviceLanFollows(d, previous);
     d.number = number;
     if (nameFollows) d.name = deviceDefaultName(d) || d.name;
     if (lanFollows) stageDefaultLan(d);
@@ -6597,24 +6624,26 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (field === 'row') {
       const value = String(raw).trim(), number = /^\d{1,3}$/.test(value) ? Number(value) : NaN;
       if (!Number.isInteger(number) || number < 1) { toast('Enter a number from 1 to ' + highestNumber); renderLans(); return; }
-      if (number === deviceNumber(d.number)) { renderLans(); return; }
+      // Its own number typed on a box that has no name yet names it.
+      if (number === deviceNumber(d.number) && !deviceUnnamed(d)) { renderLans(); return; }
       const other = numberTaken(d, number);
       if (other) { toast(label + ' ' + number + ' is already ' + other.name); renderLans(); return; }
       renumberDevice(d, number);
       return;
     }
-    const before = d.name;
+    const before = d.name, first = deviceUnnamed(d);
     commitDeviceCellBeforeDefaults(id, field, raw);
     if (d.name === before) return;
     const number = numberFromName(kindDefaults(d)?.name, d.name);
-    if (number === null || number === deviceNumber(d.number)) return;
+    if (number === null) return;
+    if (number === deviceNumber(d.number)) { if (first) { stageDefaultLan(d); renderLans(); remember(); } return; }
     const other = numberTaken(d, number);
     if (other) { toast(label + ' ' + number + ' is already ' + other.name + ', so ' + d.name + ' stays ' + label + ' ' + d.number); return; }
-    renumberDevice(d, number, true);
+    renumberDevice(d, number, true, first);
   };
-  // A device added by hand takes the next number of its kind, the name it makes and its LAN IP. One the rig
-  // search finds was set up already, so it keeps its own, and so does the Simulated rig, which stands in for
-  // a rig already set up (its tour counts its cameras as yours too). This runs after Setup mode has cleared an RCP.
+  // A device added by hand takes the next number of its kind, so the sheet can list it, and nothing else: it keeps the
+  // name it came with and its addresses until it is named (until 0.9.0 it took Defaults' name and LAN IP as it was
+  // added). This runs after Add and clear… has cleared a box (ui-box-clear.js).
   const addBeforeDefaults = addLiveResults;
   addLiveResults = async function() {
     const before = new Set(devices.map(d => d.id));
@@ -6622,11 +6651,6 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const added = devices.filter(d => !before.has(d.id));
     if (!added.length) return;
     ensureDeviceNumbers();
-    if (!moduleBridge?.simulated) for (const d of added) {
-      const name = deviceDefaultName(d);
-      if (name && d.name === d.serial) d.name = name;
-      stageDefaultLan(d);
-    }
     orderByNumber();
     syncFilter();
     renderLans();
@@ -7299,9 +7323,9 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   function blankAddControl() {
     return '<select class="hc-blank-add" data-blank-add aria-label="Add a device that isn’t here yet"' + (deviceAddBusy ? ' disabled' : '') + '><option value="">Not here yet…</option>' + deviceKinds.map(kind => '<option value="' + esc(kind) + '">' + esc(kindSingular[kind] ?? kind) + '</option>').join('') + '</select>';
   }
-  // Devices that aren't here yet can be added with Prep mode on or off. They were only made in Prep mode from 0.5.1 until
-  // 0.6.7, when the user asked to tie a RIO to a camera without turning Prep mode on (Dec 4, 2026). Prep mode still clears
-  // the RCPs and Gateways added while it is on (ui-setup-mode.js).
+  // Devices that aren't here yet can always be added. They were only made in Prep mode from 0.5.1 until 0.6.7, when the
+  // user asked to tie a RIO to a camera without turning it on (Dec 4, 2026). Prep mode itself went in 0.9.0
+  // (ui-box-clear.js).
   function nextBlankNumber(kind) {
     let number = Math.max(0, ...devices.filter(d => kindOf(d) === kind).map(d => deviceNumber(d.number) ?? 0), ...blankDeviceList().filter(blank => blank.kind === kind).map(blank => blank.number)) + 1;
     while (blankNumberOwner(kind, number) && number < highestNumber) number++;
@@ -7316,8 +7340,24 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     blankKnown = true;
   }
   const commitDeviceCellBeforeBlank = commitDeviceCell;
+  // A box on Devices given the name or the number of a device that isn't here yet is that device (asked Dec 11, 2026:
+  // "when we have a camera and its assigned to RCP 1 and we name an RCP that name how do we add the camera to the RCP").
+  // Either can come first: the camera and its RCP 1 set up ahead and the box named later, or the box named RCP 1 and
+  // the camera given it as its Source.
+  function waitingDeviceFor(d, field, text) {
+    const kind = kindOf(d), waiting = blankDeviceList().filter(blank => blank.kind === kind);
+    if (!waiting.length || !text) return null;
+    if (field === 'row') return /^\d{1,3}$/.test(text) ? waiting.find(blank => blank.number === Number(text)) ?? null : null;
+    const same = value => String(value ?? '').trim().toLowerCase() === text.toLowerCase();
+    const number = numberFromName(defaults.devices[kind]?.name, text);
+    return waiting.find(blank => same(blank.name)) ?? (number === null ? null : waiting.find(blank => blank.number === number) ?? null);
+  }
   commitDeviceCell = function(id, field, raw) {
-    const blank = blankDevice(id);
+    const blank = blankDevice(id), here = blank ? null : device(id);
+    if (here && (field === 'name' || field === 'row')) {
+      const waiting = waitingDeviceFor(here, field, String(raw ?? '').trim());
+      if (waiting) { takeOverHere(waiting, here); return; }
+    }
     if (!blank) return commitDeviceCellBeforeBlank(id, field, raw);
     const text = String(raw ?? '').trim(), label = kindSingular[blank.kind] ?? blank.kind;
     if (field === 'base') {
@@ -7414,6 +7454,14 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     takeoverPending = { blank: blank.id, device: added.id };
     reviewTakeoverCameras(blank, added, held);
   }
+  // The box is on Devices already, so nothing is added and Cancel leaves it there.
+  function takeOverHere(blank, d) {
+    if (deviceBusy(d.id) || deviceAddBusy) { toast(d.name + ' is busy. Try again when its send is done.'); renderLans(); return; }
+    const held = cameras.filter(camera => camera.device === d.id && camera.elementKey && (camera.foreign || importedCamera(camera)));
+    if (!held.length) { finishTakeOver(blank, d); return; }
+    takeoverPending = { blank: blank.id, device: d.id, here: true };
+    reviewTakeoverCameras(blank, d, held);
+  }
   function reviewTakeoverCameras(blank, d, held) {
     const label = kindSingular[blank.kind] ?? blank.kind, count = held.length, noun = count === 1 ? 'camera' : 'cameras';
     const rows = held.slice().sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0)).map(camera => '<div><span class="hc-mono">' + esc(camera.number) + '</span><b>' + esc(camera.name || 'Camera') + '</b><span>' + esc(importedCamera(camera) ? 'A copy from another controller' : cameraModelName(camera)) + '</span><span class="hc-mono">' + esc(camera.ip || '') + '</span></div>').join('');
@@ -7464,13 +7512,14 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     // Cancel takes the controller back off the list. Nothing was sent to it, and the blank device still waits, no longer
     // expecting that box, so Refresh all doesn't ask again.
     if (answer === 'cancel' || !blank) {
-      if (answer === 'cancel') {
+      if (pending.here) renderLans();
+      else if (answer === 'cancel') {
         if (blank?.expect && [d.base, d.address, d.alias].includes(blank.expect)) { delete blank.expect; blankKnown = true; }
         removeManagedDevice(d.id);
       }
       return;
     }
-    if (answer === 'clear') { void Promise.resolve(clearDeviceCameras(d.id)).finally(() => { if (blankDeviceList().includes(blank) && device(d.id)) finishTakeOver(blank, d); }); return; }
+    if (answer === 'clear') { void Promise.resolve(clearDeviceCameras(d.id, pending.here ? 'outside' : 'all')).finally(() => { if (blankDeviceList().includes(blank) && device(d.id)) finishTakeOver(blank, d); }); return; }
     finishTakeOver(blank, d);
   }
   root.addEventListener('click', event => {
@@ -7502,7 +7551,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // ----- Source type on Camera Configuration -----
   // A switch with three sides, in the order the user asked for (Dec 2, 2026): Master, RCP and RIO. Master puts the camera on the project's Master RCP. RIO or RCP
   // gives it one of its own, numbered after it: the one on Devices with that number if there is one, or else a
-  // device that isn't here yet is made for it, Prep mode on or off (outside Prep mode none was made until 0.6.7). A camera with no
+  // device that isn't here yet is made for it. A camera with no
   // Source yet has no side lit. It was a list until 0.5.0, and a switch between RIO and RCP alone in the first 0.5.0.
   const sourceTypeNames = { master: 'Master RCP', RIO: 'RIO', RCP: 'RCP', Gateway: 'Gateway' };
   const sourceTypeLabel = type => type ? sourceTypeNames[type] ?? type : '';
@@ -7733,7 +7782,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   }
 
   // ── A device that isn't here yet, for the camera it serves (0.5.4) ─────────────────────────────────────────────────
-  // Asked for Dec 3, 2026: in Prep mode, adding a RIO or RCP gave no way to say which camera it was for, and no way to
+  // Asked for Dec 3, 2026: in Prep mode (a mode until 0.9.0), adding a RIO or RCP gave no way to say which camera it was for, and no way to
   // give it the IP of a box that wasn't answering yet. Approved from a mock-up the same day ("Yes, build it").
   // - Not here yet on the New device row opens a dialog: the camera, the number (the camera's), the name and LAN IP from
   //   Defaults, and, if known, the box (a saved one, or its 10.192 IP). A number another device of that kind already has
@@ -8893,7 +8942,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (!added) { renderLans(); return; }
     if (kindOf(added) !== kindOf(from) || !device(from.id)) { toast(added.name + ' was added as ' + (kindSingular[kindOf(added)] ?? kindOf(added)) + '. ' + from.name + ' is as it was.'); renderLans(); return; }
     // What was set up on the box before goes first, so the project's cameras don't land beside it.
-    const cleared = await clearBoxCameras(added);
+    const cleared = await clearBoxCameras(added, projectCamerasOn(from));
     if (!device(added.id) || !device(from.id)) { renderLans(); renderCameras(); return; }
     const camera = cameras.find(row => row.id === pending.camera) ?? null, spare = spareName(from);
     const nameAfter = !!useAsName(from, camera);
@@ -8934,11 +8983,46 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // A box picked for a camera may have cameras set up on it before, from another job. They are cleared from it first
   // (asked Dec 7, 2026: "it was adding in a second camera instead of just replacing the rio on the camera"): one with the
   // same number made the controller refuse the camera ("That camera number is already used on this controller").
-  function CLEARS_BOX(box) { return 'Any cameras already set up on ' + box + ' are cleared from it first, so it carries only the project’s.'; }
-  async function clearBoxCameras(d) {
-    const held = cameras.filter(camera => camera.device === d.id && camera.foreign && camera.elementKey && !camera.deleting).length;
-    if (held) { try { await clearDeviceCameras(d.id, 'outside'); } catch (error) { toast(error.message || 'The cameras on ' + d.serial + ' could not be cleared'); } }
-    return held;
+  // Until 0.9.0 they went without a question. Now Hubble asks once the box is added and it can see them (asked Dec 11,
+  // 2026: "If there's a camera on there we should ask if it wants to clear that first"). A found box says nothing of its
+  // cameras until it is added, so the question can't come before.
+  function CLEARS_BOX(box) { return 'If ' + box + ' has cameras on it from another job, Hubble asks whether to clear them before the project’s go on.'; }
+  let heldAsk = null;
+  function settleHeldAsk(answer) {
+    const ask = heldAsk;
+    if (!ask) return;
+    heldAsk = null;
+    $('modal-layer').hidden = true;
+    ask.done(answer);
+  }
+  function askHeldCameras(d, held, goingOn) {
+    if (heldAsk) settleHeldAsk('keep');
+    const count = held.length, box = esc(d.serial), them = count === 1 ? 'it' : 'them';
+    const rows = held.slice().sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0)).map(camera => '<div><span class="hc-mono">' + esc(camera.number) + '</span><b>' + esc(camera.name || 'Camera') + '</b><span>' + esc(String(camera.modelLabel || camera.model || '')) + '</span><span class="hc-mono">' + esc(camera.ip || '') + '</span></div>').join('');
+    const clash = goingOn.filter(camera => held.some(other => String(other.number) === String(camera.number)));
+    const note = '<b>Clear ' + them + '</b> deletes ' + (count === 1 ? 'this camera' : 'these ' + count + ' cameras') + ' from ' + box + ', so it carries only the project’s.<br><b>Keep ' + them + '</b> leaves ' + them + ' on ' + box + ', listed under Not set up by Hubble on Camera Configuration.' +
+      (clash.length ? '<br><span class="hc-error-text">' + esc(cameraNumbersLabel(clash)) + ' of the project ' + (clash.length === 1 ? 'has' : 'have') + ' a number already used on ' + box + ', and a controller refuses a number twice. Kept, ' + (clash.length === 1 ? 'it' : 'they') + ' can’t be sent there.</span>' : '');
+    $('modal-layer').innerHTML = '<section class="hc-modal hc-takeover-review hc-held-ask" role="dialog" aria-modal="true" aria-label="' + esc('Cameras already on ' + d.serial) + '"><div class="hc-modal-head"><div><h3>' + box + ' already has ' + count + (count === 1 ? ' camera' : ' cameras') + ' on it</h3><p>From another job. Clear ' + them + ' before the project’s ' + (goingOn.length === 1 ? 'camera goes' : 'cameras go') + ' on?</p></div></div>' +
+      '<div class="hc-modal-body"><div class="hc-takeover-cameras">' + rows + '</div><p class="hc-takeover-note">' + note + '</p></div>' +
+      '<div class="hc-modal-foot"><button class="hc-button" data-action="keep-held-cameras">Keep ' + them + '</button><button class="hc-danger hc-danger-solid" data-action="clear-held-cameras">Clear ' + them + '</button></div></section>';
+    $('modal-layer').hidden = false;
+    icons();
+    $('modal-layer').querySelector('[data-action="' + (clash.length ? 'clear' : 'keep') + '-held-cameras"]').focus();
+    return new Promise(done => { heldAsk = { done }; });
+  }
+  root.addEventListener('click', event => {
+    const button = event.target.closest?.('[data-action="keep-held-cameras"], [data-action="clear-held-cameras"]');
+    if (button) settleHeldAsk(button.dataset.action === 'clear-held-cameras' ? 'clear' : 'keep');
+  });
+  root.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && heldAsk && !$('modal-layer').hidden) { event.preventDefault(); event.stopPropagation(); settleHeldAsk('keep'); }
+  }, true);
+  // Resolves to how many were cleared. `goingOn` are the project's cameras about to go on the box.
+  async function clearBoxCameras(d, goingOn = []) {
+    const held = cameras.filter(camera => camera.device === d.id && camera.foreign && camera.elementKey && !camera.deleting);
+    if (!held.length || await askHeldCameras(d, held, goingOn) !== 'clear' || !device(d.id)) return 0;
+    try { await clearDeviceCameras(d.id, 'outside'); } catch (error) { toast(error.message || 'The cameras on ' + d.serial + ' could not be cleared'); }
+    return held.length;
   }
   function reviewUseForCamera(candidate, camera) {
     useForCameraPending = { candidate: candidate.id, camera: camera.id };
@@ -8980,7 +9064,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     finally { deviceAddBusy = false; }
     const added = devices.find(d => !before.has(d.id));
     if (!added) { renderLans(); return; }
-    const cleared = await clearBoxCameras(added), now = camera();
+    const cleared = await clearBoxCameras(added, camera() ? [camera()] : []), now = camera();
     if (!now || !device(added.id)) { renderLans(); renderCameras(); return; }
     // The box a camera was on, added back, brings the camera back by itself.
     if (wantedRoute(now).source !== added.id) editCameraRoutes([{ rowId: now.id, columnId: 'source', value: added.id }], new Map(cameras.map(row => [row.id, row])), true);
@@ -9010,9 +9094,12 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // ----- Found devices and Discover in a camera's Source list (asked Dec 6, 2026) -----
   // "i want to be able to discover a new device directly from the source select button too so it discovers then i see
   // the serial/ip and I can add it from that menu". The list ends with what Discover found that isn't on Devices, by
-  // kind, serial and address, and Discover itself, which searches the network chosen on Devices. A list can't fill in
-  // while it is open, so Discover closes it and what it finds is there the next time it opens. Picking a found box asks
-  // first: for a camera on a RIO, a found RIO takes that RIO's place (as Use as… does); otherwise the camera goes on it.
+  // kind, serial and address, and Discover itself, which searches the network chosen on Devices. Hubble's list can't
+  // fill in while it is open, so Discover closes it, and when the search is done a list of what it found opens on that
+  // camera's Source by itself (asked Dec 11, 2026: "discovering from the camera page drop down closes the drop down,
+  // discover should discover the new thing then you add the RCP there once its discovered"). Picking a found box asks
+  // first: for a camera on a RIO, a found RIO takes that RIO's place (as Use as… does); otherwise the camera goes on it,
+  // and the box is named after the camera from Defaults.
   const FOUND_SOURCE = 'found:', DISCOVER_SOURCE = 'discover:';
   const foundKindRank = kind => ['RIO', 'RCP', 'Gateway'].indexOf(kind);
   function discoverRange() { return $('scan-range').value === 'custom' ? $('custom-range').value.trim() : $('scan-range').value; }
@@ -9023,13 +9110,50 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       label: (kindSingular[candidate.kind] ?? candidate.kind) + ' · ' + candidate.serial + (candidate.base || candidate.address ? ' · ' + (candidate.base || candidate.address) : '') })),
       { value: DISCOVER_SOURCE, group, label: (found.length ? 'Discover again' : 'Discover') + (range ? ' · ' + range : ' · choose a network on Devices') }];
   }
-  function discoverFromSource() {
+  // The camera whose Source asked for the search that is running, and the search that was last heard of before it:
+  // one that is already done says nothing about this one.
+  let sourceDiscover = null, lastScanId = null;
+  function discoverFromSource(camera = null) {
     const range = discoverRange();
     if (!range) { root.querySelector('[data-tab="devices"]')?.click(); $('scan-range').focus(); toast('Choose a network to discover on, then press Discover'); return; }
-    if (action('scan').disabled) { toast('Discover is already looking on ' + range); return; }
+    const running = action('scan').disabled;
+    sourceDiscover = camera ? { camera: camera.id, after: running ? null : lastScanId } : null;
+    if (running) { toast('Discover is already looking on ' + range + (camera ? ' · what it finds opens here when it is done' : '')); return; }
     void startLiveScan();
-    toast('Discovering on ' + range + ' · what it finds is listed in Source and on Devices');
+    toast('Discovering on ' + range + (camera ? ' · what it finds opens here when it is done' : ' · what it finds is listed in Source and on Devices'));
   }
+  // What the search found, as a list on the camera's Source cell.
+  function openFoundForCamera(camera) {
+    const cell = [...root.querySelectorAll('table[data-camera-device] td[data-camera="' + CSS.escape(camera.id) + '"][data-column="source"]')].find(item => item.getClientRects().length);
+    const button = cell?.querySelector('button, [data-field]') ?? cell;
+    const found = foundSourceChoices().filter(choice => choice.value !== DISCOVER_SOURCE);
+    if (!found.length) { toast('Discover found no device that isn’t on Devices already'); return; }
+    if (!button) { toast('Discover found ' + found.length + (found.length === 1 ? ' device' : ' devices') + ' · pick one in Camera ' + camera.number + '’s Source'); return; }
+    const word = 'Camera ' + camera.number;
+    // The list's keys (arrows, Enter, Escape) are its button's, so the cell takes the keyboard.
+    button.focus?.({ preventScroll: true });
+    openPickList(button, [{ group: 'Found · for ' + word }, ...found.map(choice => ({ value: choice.value, label: choice.label })), { separator: true }, { value: DISCOVER_SOURCE, label: 'Discover again' }], item => {
+      closePickList();
+      const now = cameras.find(row => row.id === camera.id);
+      if (!now) return;
+      if (item.value === DISCOVER_SOURCE) discoverFromSource(now);
+      else useFoundFromSource(now, item.value.slice(FOUND_SOURCE.length));
+    }, { minWidth: 320, active: 0 });
+  }
+  const liveStateBeforeSourceDiscover = applyLiveState;
+  applyLiveState = function(values) {
+    const result = liveStateBeforeSourceDiscover(values), scan = values?.discovery;
+    if (scan?.id) lastScanId = scan.id;
+    if (sourceDiscover && scan) {
+      if (scan.state !== 'scanning' && scan.id !== sourceDiscover.after) {
+        const camera = cameras.find(row => row.id === sourceDiscover.camera);
+        sourceDiscover = null;
+        // The found rows are drawn first, so the list holds what the sheet does.
+        if (camera) setTimeout(() => openFoundForCamera(camera), 0);
+      }
+    }
+    return result;
+  };
   function useFoundFromSource(camera, candidateId) {
     if (!camera) return;
     const locked = assignmentDisplay(camera, 'source', cameraSetupSheet).locked;
@@ -9046,7 +9170,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     if (!picks.length) return applyCameraGridEditsBeforeFound(edits, cameraById);
     // Each cell goes back to what it held; what was picked happens once, for one camera.
     for (const edit of picks) { const camera = cameraById.get(edit.rowId); if (camera) paintRoute(camera); }
-    if (picks.some(edit => edit.value === DISCOVER_SOURCE)) discoverFromSource();
+    const asked = picks.find(edit => edit.value === DISCOVER_SOURCE);
+    if (asked) discoverFromSource(cameraById.get(asked.rowId) ?? null);
     const found = picks.filter(edit => edit.value !== DISCOVER_SOURCE);
     if (found.length > 1) toast('Pick a found device for one camera at a time');
     else if (found.length) useFoundFromSource(cameraById.get(found[0].rowId), found[0].value.slice(FOUND_SOURCE.length));
@@ -9664,7 +9789,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       todo: 'Pick your network, press Discover, then Add them to Devices.' },
     // Setting up ahead of the equipment: a device that isn't here yet is a row like any other.
     { step: 'find', tab: 'devices', at: () => dropdownFor(root.querySelector('[data-blank-add]')), title: 'Not here yet',
-      what: 'Setting up before the equipment arrives? Add an RCP, RIO or Gateway that isn’t here yet from Not here yet, for the camera it serves. Prep mode doesn’t need to be on. It gets its number, name and LAN IP now, and cameras and keys can use it. Type its box’s IP on that row whenever you know it: it takes the row over once it answers there. Or press Discover and pick Use as beside Add.',
+      what: 'Setting up before the equipment arrives? Add an RCP, RIO or Gateway that isn’t here yet from Not here yet, for the camera it serves. It gets its number, name and LAN IP now, and cameras and keys can use it. Type its box’s IP on that row whenever you know it: it takes the row over once it answers there. Or press Discover and pick Use as beside Add.',
       todo: 'Optional. Add the devices you are waiting for.' },
     { step: 'name', tab: 'devices', at: () => sheetLine(deviceHead('name')), title: 'Name', what: 'The name your crew uses. Keys, lists and the REMI Matrix all show it.', todo: 'Click a name and type over it.' },
     { step: 'name', tab: 'devices', at: () => sheetLine(deviceHead('status'), deviceHead('base')), title: 'Status and Base IP', what: 'Online or Offline, read from the controller. Click an IP to open the controller’s own page in Safari. Refresh all, top right, reads every controller again.' },
@@ -11766,7 +11891,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // Dec 3, 2026, the user: "style everything as in the guide". The header holds the module's icon, its
   // name and line, the page-wide settings, a status and Setup tour. Each tab has one toolbar strip (add
   // and count, then the commands that reach the controllers, then how the sheet looks) and its work area
-  // below, edge to edge. Prep mode is Hubble's switch, every two- or three-way choice Hubble's segmented
+  // below, edge to edge. every two- or three-way choice Hubble's segmented
   // control, the camera count Hubble's stepper, every list a plain select (which opens Hubble's list),
   // every tick Hubble's checkmark, and messages Hubble's toast. Each Hubble control here drives the
   // page's own one underneath, which stays out of sight, so what a choice does is unchanged. On a Hubble
@@ -11790,23 +11915,6 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     group.classList.add('cv-mirrored');
     group.closest('.hc-send-control')?.querySelector(':scope > .hc-muted')?.classList.add('cv-mirrored');
     new MutationObserver(() => mounted.refresh()).observe(group, { attributes: true, subtree: true, attributeFilter: ['aria-pressed', 'disabled'] });
-    guideMirrors.push(mounted);
-  }
-  /** Hubble's On/Off switch for Prep mode, driving the page's Off / On buttons. */
-  async function mirrorPrepMode() {
-    const group = root.querySelector('.hc-setup-mode-control .hc-segment');
-    if (!group || group.dataset.guideMirror) return;
-    group.dataset.guideMirror = 'pending';
-    const on = () => group.querySelector('[data-mode="on"]')?.getAttribute('aria-pressed') === 'true';
-    const slot = document.createElement('span');
-    slot.className = 'cv-control-slot cv-mirror';
-    group.before(slot);
-    const mounted = await mountHubbleControl('switch', { root: slot, label: 'Prep mode', layout: 'inline', getState: () => ({ checked: on() }),
-      onCheckedChange: checked => { group.querySelector('[data-mode="' + (checked ? 'on' : 'off') + '"]')?.click(); if (checked) root.querySelector('[data-role="setup-band"]')?.classList.remove('cv-band-closed'); queueMicrotask(() => mounted?.refresh()); } });
-    if (!mounted) { slot.remove(); delete group.dataset.guideMirror; return; }
-    group.classList.add('cv-mirrored');
-    group.closest('.hc-send-control')?.querySelector(':scope > .hc-muted')?.classList.add('cv-mirrored');
-    new MutationObserver(() => mounted.refresh()).observe(group, { attributes: true, subtree: true, attributeFilter: ['aria-pressed'] });
     guideMirrors.push(mounted);
   }
   /** Hubble's On/Off switch for Auto add, driving the page's own tick (DESIGN.md: on or off is a switch). */
@@ -11856,6 +11964,19 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     return strip;
   }
   const hideAll = (...elements) => { for (const element of elements) element?.classList.add('cv-guide-hidden'); };
+  /** What deletes stands alone at its strip's far right, after a divider (DESIGN.md). */
+  function standAlone(strip, selector) {
+    const spacer = strip?.querySelector(':scope > .hc-right');
+    for (const destructive of strip?.querySelectorAll(selector) ?? []) {
+      if (destructive.closest('.cv-destructive-end')) continue;
+      const end = document.createElement('span');
+      end.className = 'cv-group cv-destructive-end';
+      end.innerHTML = '<span class="cv-divider" aria-hidden="true"></span>';
+      end.append(destructive);
+      strip.append(end);
+      if (!spacer) end.classList.add('cv-end');
+    }
+  }
   function arrangeToolbars() {
     // Devices: the scan row is the strip; the title row's buttons and the row of view options join it.
     const devices = root.querySelector('#hc-devices');
@@ -11864,6 +11985,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       const strip = devices.querySelector('[data-role="device-sheet-group"] > .hc-controller-tools');
       makeStrip(strip, { from: title ? [...title.querySelectorAll(':scope > button')] : [], end: secondary ? [...secondary.children] : [] });
       hideAll(title, secondary, devices.querySelector(':scope > .hc-panel-foot'));
+      standAlone(strip, '[data-action="review-setup-clear"]');
     }
     // Camera Configuration and REMI Matrix: their sheet's tool row is the strip, and the title row's buttons join it.
     for (const [panelId, group] of [['hc-setup', 'setup-group'], ['hc-assignment', 'assignment-group']]) {
@@ -11875,16 +11997,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       hideAll(title, panel.querySelector(':scope > .hc-mode-note'), panel.querySelector(':scope > .hc-panel-foot'));
       // What deletes (Clear workspace, Delete camera) stands alone at the far right, after a divider, away from Send all
       // (DESIGN.md: a destructive button on a toolbar stands alone at the far right).
+      standAlone(strip, '[data-action="clear-workspace"], [data-action="delete-controller"]');
       const spacer = strip?.querySelector(':scope > .hc-right');
-      for (const destructive of strip?.querySelectorAll('[data-action="clear-workspace"], [data-action="delete-controller"]') ?? []) {
-        if (destructive.closest('.cv-destructive-end')) continue;
-        const end = document.createElement('span');
-        end.className = 'cv-group cv-destructive-end';
-        end.innerHTML = '<span class="cv-divider" aria-hidden="true"></span>';
-        end.append(destructive);
-        strip.append(end);
-        if (!spacer) end.classList.add('cv-end');
-      }
       // Numbers used twice comes and goes, so it leads the group held to the right edge: appearing moves nothing, and
       // its list opens over the middle of the sheet, not over the names.
       const conflicts = strip?.querySelector('.hc-conflict-chip');
@@ -11935,15 +12049,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     // Simulated marks the page beside its name, so the header's one line keeps room for everything else.
     const pill = header.querySelector('.cv-simulated-pill');
     if (pill && title) title.querySelector('h1')?.after(pill);
-    // Prep mode's choices float under its switch, from a button beside it, so turning it on moves nothing.
-    const prep = header.querySelector('.hc-setup-mode-control');
-    if (prep && !prep.querySelector('[data-action="prep-options"]')) {
-      prep.insertAdjacentHTML('beforeend', '<button type="button" class="cv-quiet cv-prep-options" data-action="prep-options" aria-label="Prep mode choices" title="Prep mode choices">' + icon('chevron-down') + '</button>');
-      icons();
-    }
-    void mirrorPrepMode();
     void mirrorAutoAdd();
-    void mirrorSegment(header.querySelector('.hc-send-control:not(.hc-setup-mode-control):not(.hc-master-control):not(.hc-project-control) .hc-segment'), 'Send mode');
+    void mirrorSegment(header.querySelector('.hc-send-control:not(.hc-master-control):not(.hc-project-control) .hc-segment'), 'Send mode');
   }
   // What a status line says: how many of the controllers answer, as the guide's header status does.
   const syncSummaryBeforeGuide = syncSummary;
@@ -11957,8 +12064,6 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
       const tone = !devices.length ? 'off' : online === devices.length ? 'healthy' : 'attention', status = live.closest('.hc-live');
       if (status && status.dataset.tone !== tone) status.dataset.tone = tone;
     }
-    const band = $('setup-band'), options = action('prep-options');
-    if (options) options.disabled = !band || band.hidden;
     return result;
   };
   // Messages are Hubble's fading toast. The page's own line still holds the words, out of sight.
@@ -11967,7 +12072,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     toastBeforeGuide(message);
     if (!hubbleControlsAvailable()) return;
     $('toast')?.classList.add('cv-visually-hidden');
-    // A refusal or a failure is red; news, such as Prep mode turning on, isn't.
+    // A refusal or a failure is red; news, such as a box that was cleared, isn't.
     const failed = /couldn’t|could not|can’t|cannot|^not |^no |^there is no|^nothing was|failed|refused|error|invalid|is offline|unavailable|didn’t|wasn’t/i.test(String(message));
     void hubbleToast({ kind: failed ? 'failure' : 'info', title: String(message) }).catch(() => $('toast')?.classList.remove('cv-visually-hidden'));
   };
@@ -11979,7 +12084,7 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   // deletes in red, and the rest quiet. The page's earlier button rules apply only under .own-buttons, which
   // frontend.ts sets on a Hubble that doesn't draw them, so the page looks there as it did. A segment, the zoom box, a
   // count's stepper and the numbers-used-twice chip are controls of their own and stay as they are.
-  const hubbleButtonKinds = { 'send-all-pending-quick': 'main', 'send-all-pending': 'main', 'fw-install': 'main', 'capture-start': 'main', 'refresh-all': 'other', 'new-project': 'other', 'clear-workspace': 'danger', 'delete-controller': 'danger', 'capture-delete': 'danger' };
+  const hubbleButtonKinds = { 'send-all-pending-quick': 'main', 'send-all-pending': 'main', 'fw-install': 'main', 'capture-start': 'main', 'refresh-all': 'other', 'new-project': 'other', 'clear-workspace': 'danger', 'review-setup-clear': 'danger', 'delete-controller': 'danger', 'capture-delete': 'danger' };
   // The page's dialogs, Defaults' and Projects' forms, a kind of device's Defaults link on Devices and the rows of Not set
   // up by Hubble are dressed too (DESIGN.md: every button is a pill). In a dialog the confirming button is the main
   // action, or red when it deletes, and Cancel is quiet. Buttons drawn later (a dialog opening, a sheet drawn again) are
@@ -12008,10 +12113,6 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     dressButtons();
     new MutationObserver(dressSoon).observe(root, { childList: true, subtree: true });
     new MutationObserver(placeRefreshAll).observe(root.querySelector('.hc-tabs'), { attributes: true, subtree: true, attributeFilter: ['aria-selected'] });
-    root.addEventListener('click', event => {
-      if (event.target.closest('[data-action="prep-options"]')) root.querySelector('[data-role="setup-band"]')?.classList.toggle('cv-band-closed');
-      else if (!event.target.closest('[data-role="setup-band"], [data-action="setup-mode"], .cv-mirror')) root.querySelector('[data-role="setup-band"]:not([hidden])')?.classList.add('cv-band-closed');
-    });
   }
   const initializeFirmwareBeforeGuide = initializeFirmwareTab;
   initializeFirmwareTab = function() { initializeFirmwareBeforeGuide(); initializeGuideLayout(); };

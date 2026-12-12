@@ -137,7 +137,7 @@ test('a camera’s Source lists the devices Discover found and Discover; a found
   await expect(deviceRow(f, SPARE)).toBeVisible();
 });
 
-test('Discover in a camera’s Source searches the network chosen on Devices, and lists what it finds next time', async ({ page, request }) => {
+test('Discover in a camera’s Source searches the network chosen on Devices, and lists what it finds', async ({ page, request }) => {
   const f = await open(page, request);
   await removeStageRio(f);
   // With no network chosen, it takes you to Devices to choose one.
@@ -152,8 +152,12 @@ test('Discover in a camera’s Source searches the network chosen on Devices, an
   await list.getByRole('option', { name: 'Discover · 10.192.0.0/16' }).click();
   await expect(toast(f)).toContainText('Discovering on 10.192.0.0/16');
   await expect(f.locator('[data-role="scan-label"]')).toContainText('Discovery complete', { timeout: 20000 });
-  // The cell still reads what it did, and the next look at the list has the box the search found.
+  // The cell still reads what it did. What was found opens on the camera by itself (0.9.0, naming.spec.ts), and
+  // Hubble's own list has it the next time it is opened too.
   await expect(cell(named(f, 'Wide'), 'source')).toContainText('Unassigned');
+  await expect(f.locator('.hc-pick-menu')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(f.locator('.hc-pick-menu')).toHaveCount(0);
   list = await openSource(f, 'Wide');
   await expect(list.getByRole('option', { name: 'RIO · ' + RIO + ' · 10.192.1.10' })).toBeVisible();
   await expect(list.getByRole('option', { name: 'Discover again · 10.192.0.0/16' })).toBeVisible();
@@ -163,20 +167,28 @@ test('Discover in a camera’s Source searches the network chosen on Devices, an
 // wanted it to auto rename it Rio C3 but it was making it unassigned". A box found on the network often still has a
 // camera set up on it from another job, with the same number, which made the controller refuse the project's camera.
 const OLD_CAMERA = { Number: '1', Name: 'Old job', Model: 'Sony - Venice-IP', IP: '10.20.20.99', Port: '80', Login: '', Password: '', Enabled: '1', LensModel: '', LensParams: '', Interface: { device: 'SN', port: '*' } };
+// Once the box is added Hubble can see what it holds, and asks before clearing it (0.9.0; it cleared without asking).
+async function clearHeld(f: FrameLocator) {
+  const ask = f.locator('.hc-held-ask');
+  await expect(ask).toBeVisible({ timeout: 15000 });
+  await expect(ask.locator('h3')).toHaveText(SPARE + ' already has 1 camera on it');
+  await ask.getByRole('button', { name: 'Clear it' }).click();
+}
 async function giveSpareOldCamera(request: APIRequestContext) {
   await request.post('/__simulate', { data: { addCamera: { device: 3, key: 'old-job', row: OLD_CAMERA } } });
   expect(await camerasOn(request, SPARE)).toEqual(['Old job']);
 }
 
-test('a found RIO picked for a camera is cleared of the cameras it had, so the camera goes on it alone', async ({ page, request }) => {
+test('a found RIO picked for a camera asks about the cameras it had, and cleared, the camera goes on it alone', async ({ page, request }) => {
   const f = await open(page, request);
   await giveSpareOldCamera(request);
   await removeStageRio(f);
   await findSpare(f);
   await found(f, SPARE).locator('select[data-use-as]').selectOption({ label: '1 · Wide · last on Stage RIO' });
-  await expect(dialog(f)).toContainText('Any cameras already set up on ' + SPARE + ' are cleared from it first, so it carries only the project’s.');
+  await expect(dialog(f)).toContainText('If ' + SPARE + ' has cameras on it from another job, Hubble asks whether to clear them before the project’s go on.');
   await expect(dialog(f)).toContainText(SPARE + ' is added to Devices as RIO 1, number 1, the camera’s number');
   await dialog(f).getByRole('button', { name: 'Use for Camera 1' }).click();
+  await clearHeld(f);
   await expect(toast(f)).toContainText(SPARE + ' is RIO 1 · Camera 1 goes on it when you send it · 1 camera it had before was cleared from it');
   await expect.poll(() => camerasOn(request, SPARE)).toEqual([]);
   await expect(deviceRow(f, SPARE).locator('[data-device-cell="' + SPARE + ':name"]')).toHaveValue('RIO 1');
@@ -200,8 +212,9 @@ test('a found RIO replacing a spare that carries a camera is named after the cam
   await found(f, SPARE).locator('select[data-use-as]').selectOption({ label: '1 · Wide · on Unassigned RIO 1 · ' + RIO });
   await expect(dialog(f)).toContainText('Use ' + SPARE + ' in place of Unassigned RIO 1?');
   await expect(dialog(f)).toContainText(SPARE + ' is added to Devices as RIO 1, number 1, the camera’s number');
-  await expect(dialog(f)).toContainText('Any cameras already set up on ' + SPARE + ' are cleared from it first');
+  await expect(dialog(f)).toContainText('If ' + SPARE + ' has cameras on it from another job, Hubble asks whether to clear them');
   await dialog(f).getByRole('button', { name: 'Use in place of Unassigned RIO 1' }).click();
+  await clearHeld(f);
   await expect(toast(f)).toContainText(SPARE + ' is now RIO 1 · ' + RIO + ' is Unassigned RIO 2 · 1 camera it had before was cleared from it');
   await expect(deviceRow(f, SPARE).locator('[data-device-cell="' + SPARE + ':name"]')).toHaveValue('RIO 1');
   await expect(deviceRow(f, SPARE).locator('[data-device-column="row"] input')).toHaveValue('1');
@@ -229,6 +242,7 @@ test('a camera’s Source picking a found RIO in place of its RIO named from Def
   await expect(dialog(f)).toContainText('Use ' + SPARE + ' in place of Cam 5?');
   await expect(dialog(f)).toContainText(SPARE + ' is added to Devices as Cam 1, number 1, the camera’s number');
   await dialog(f).getByRole('button', { name: 'Use in place of Cam 5' }).click();
+  await clearHeld(f);
   await expect(toast(f)).toContainText(SPARE + ' is now Cam 1 · ' + RIO + ' is Unassigned RIO 1 · 1 camera it had before was cleared from it');
   await f.locator('[data-tab="devices"]').click();
   await expect(deviceRow(f, SPARE).locator('[data-device-cell="' + SPARE + ':name"]')).toHaveValue('Cam 1');

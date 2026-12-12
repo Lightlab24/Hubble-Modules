@@ -38,6 +38,8 @@
 #cyanview-design .cv-end { margin-left: auto; }
 /* What deletes stands alone at the strip's far right, after a divider (DESIGN.md, Buttons). */
 #cyanview-design .cv-strip > .cv-destructive-end { order: 99; }
+/* Devices' strip is full at most widths, so its destructive button wraps: it stays at the right edge of its own line. */
+#cyanview-design #hc-devices .cv-strip > .cv-destructive-end { margin-left: auto; }
 #cyanview-design .cv-divider { flex: none; width: 1px; height: 20px; margin: 0 3px; background: var(--hubble-line-strong, #3b3b3b); }
 #cyanview-design .cv-count-label { color: var(--hubble-text-secondary, #b2b2b2); font-size: var(--hubble-control-text-size, 11px); white-space: nowrap; }
 #cyanview-design .cv-count { min-width: 26px; padding: 2px 7px; border-radius: var(--hubble-radius-control, 7px); background: var(--hubble-raised, #222); color: var(--hubble-text-secondary, #b2b2b2); font-size: var(--hubble-control-text-size, 11px); text-align: center; font-variant-numeric: tabular-nums; }
@@ -186,8 +188,7 @@
 #cyanview-design.cv-guide-page .hc-module-title p { margin: 3px 0 0; font-size: var(--hubble-text-size-small, 12px); color: var(--hubble-text-secondary, #b2b2b2); }
 #cyanview-design.cv-guide-page .hc-project-control { order: 1; }
 #cyanview-design.cv-guide-page .hc-master-control { order: 2; }
-#cyanview-design.cv-guide-page .hc-setup-mode-control { order: 3; margin-left: auto; position: relative; }
-#cyanview-design.cv-guide-page .hc-module-header > .hc-send-control:not(.hc-setup-mode-control):not(.hc-master-control):not(.hc-project-control) { order: 4; }
+#cyanview-design.cv-guide-page .hc-module-header > .hc-send-control:not(.hc-master-control):not(.hc-project-control) { order: 4; margin-left: auto; }
 
 #cyanview-design.cv-guide-page .hc-live { order: 6; flex: none; display: inline-flex; align-items: center; gap: 7px; padding-left: 14px; border-left: 1px solid var(--hubble-line-strong, #3b3b3b); font-size: 0; color: transparent; white-space: nowrap; }
 #cyanview-design.cv-guide-page .hc-live .hc-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--hubble-status-dot-healthy, #55c7aa); }
@@ -207,20 +208,11 @@
   #cyanview-design.cv-guide-page .hc-module-header .hc-project-control select { min-width: 0; max-width: 150px; min-height: 0; height: 22px; padding: 0 6px; border-color: transparent; background: transparent; font-size: var(--hubble-text-size-small, 12px); }
   #cyanview-design.cv-guide-page .hc-module-header .hc-project-control select:hover { border-color: var(--hubble-line, #292929); background: var(--hubble-hover, #222); }
   #cyanview-design.cv-guide-page .hc-module-header .hc-master-control select { min-width: 120px; }
-  #cyanview-design.cv-guide-page .hc-module-header > .hc-send-control:not(.hc-setup-mode-control, .hc-master-control, .hc-project-control) .cv-mirror .hubble-control-label { display: none; }
+  #cyanview-design.cv-guide-page .hc-module-header > .hc-send-control:not(.hc-master-control, .hc-project-control) .cv-mirror .hubble-control-label { display: none; }
 }
 #cyanview-design.cv-guide-page .hc-send-control { display: inline-flex; align-items: center; gap: 8px; color: var(--hubble-text-secondary, #b2b2b2); font-size: var(--hubble-control-text-size, 11px); white-space: nowrap; }
 #cyanview-design.cv-guide-page .hc-module-header select { min-height: var(--hubble-control-height-row, 30px); min-width: 140px; }
 #cyanview-design.cv-guide-page .hc-module-header :is(.hc-button, .cv-setup-tour-toggle):where(.own-buttons *, :not([data-hubble-button])) { min-height: var(--hubble-control-height-row, 30px); }
-#cyanview-design.cv-guide-page .cv-prep-options:where(.own-buttons *, :not([data-hubble-button])) { min-height: var(--hubble-control-height, 26px); padding: 0 5px; }
-/* Prep mode's choices: a panel floating under its switch while Prep mode is on, until closed. */
-#cyanview-design.cv-guide-page .hc-setup-band { position: fixed; top: 64px; right: 200px; z-index: 1300; display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 420px; box-sizing: border-box; padding: 14px 16px; border: 1px solid var(--hubble-line-strong, #2e2f30); border-radius: var(--hubble-radius-surface, 8px); background: var(--hubble-raised, #191a1b); box-shadow: var(--hubble-shadow-floating, 0 8px 24px rgb(0 0 0 / 32%)); color: var(--hubble-text, #dedede); font-size: var(--hubble-text-size-small, 12px); line-height: 1.5; }
-#cyanview-design.cv-guide-page .hc-setup-band.cv-band-closed, #cyanview-design.cv-guide-page .hc-setup-band[hidden] { display: none; }
-#cyanview-design.cv-guide-page .hc-setup-band strong { color: var(--hubble-text-strong, #f4f4f4); font-size: var(--hubble-text-size, 13px); }
-#cyanview-design.cv-guide-page .hc-setup-band .hc-setup-note { color: var(--hubble-text-secondary, #b2b2b2); }
-#cyanview-design.cv-guide-page .hc-setup-band .hc-right { display: none; }
-#cyanview-design.cv-guide-page .hc-setup-band .hc-setup-choice { display: flex; align-items: center; gap: 9px; }
-#cyanview-design.cv-guide-page .hc-setup-band button { align-self: flex-end; }
 /* Tabs: text, 18 px apart, a 2 px line under the open one. */
 #cyanview-design.cv-guide-page .hc-tabs { gap: 18px; padding: 0 20px; background: var(--hubble-bar, #151515); border-bottom: 1px solid var(--hubble-line, #292929); }
 #cyanview-design.cv-guide-page .hc-tab { padding: 9px 0 11px; color: var(--hubble-text-secondary, #b2b2b2); font-size: var(--hubble-text-size, 13px); border-bottom: 2px solid transparent; border-radius: 0; }

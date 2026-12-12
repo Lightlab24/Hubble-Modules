@@ -1,8 +1,7 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
-import { press } from './guide-controls.js';
 
 // Nov 23, 2026: a LAN IP change left RCPs with two LAN1 addresses and the sheet listed one of them; a third
-// address had no column at all; nothing could take an address off a device; and RCPs brought in while Setup mode
+// address had no column at all; nothing could take an address off a device; and RCPs brought in while Setup mode (a mode until 0.9.0)
 // was on kept their addresses. Every address is typed with real key presses, as it is on a shoot.
 const ui = (page: Page) => page.frameLocator('iframe');
 const sheet = (f: FrameLocator) => f.locator('[data-role="device-sheet"]');
@@ -230,12 +229,11 @@ test('a blank entry is listed apart from the WAN and can be removed', async ({ p
   await expect(column(f, MASTER, 'wan')).toHaveText('Static');
 });
 
-test('Setup mode clears an RCP’s addresses even when one of its cameras can’t be deleted', async ({ page, request }) => {
+test('a clear takes an RCP’s addresses off even when one of its cameras can’t be deleted', async ({ page, request }) => {
   const f = await open(page, request, { direct: true }, async () => {
     await request.post('/__simulate', { data: { editIp: { device: 1, rows: { leftover: blank, wan: { ...realWan, IP: '10.30.1.5', mask: '16', Gateway: '10.30.0.1' } } } } });
   });
   await request.post('/__simulate', { data: { refuseCameraDeletes: { device: 1 } } });
-  await press(f.locator('[data-action="setup-mode"][data-mode="on"]'));
   await f.locator('[data-action="review-setup-clear"]').click();
   const dialog = f.locator('.hc-setup-review');
   await expect(dialog.locator('.hc-setup-review-item').filter({ hasText: 'Master RCP' })).toContainText('LAN: deletes 10.20.101.201/16 and 1 blank entry');
@@ -252,7 +250,7 @@ test('Setup mode clears an RCP’s addresses even when one of its cameras can’
   await expect(column(f, MASTER, 'wan')).toHaveText('Static');
 });
 
-test('while Setup mode is on nothing joins the list by itself, and each RCP added is cleared', async ({ page, request }) => {
+test('nothing joins the list by itself, an RCP added is left as it is, and Add and clear… clears the one it adds', async ({ page, request }) => {
   await request.post('/__reset', { data: { sample: false, remi: true, extra: true } });
   // Only the RIO and one RCP are in the list. The other three RCPs are on the network, where each controller lists them.
   const saved = await rpc(request, 'read-plan'), keep = [RIO, DOWNSTREAM];
@@ -262,38 +260,35 @@ test('while Setup mode is on nothing joins the list by itself, and each RCP adde
   const f = ui(page);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await expect(rows(f)).toHaveCount(2);
-  await press(f.locator('[data-action="setup-mode"][data-mode="on"]'));
-  await expect(f.locator('[data-role="setup-band"]')).toContainText('Your own cameras stay in Camera Configuration');
 
+  // Typed in, an RCP is added as it is: nothing on it is cleared (until 0.9.0 Prep mode cleared it by itself).
   const add = sheet(f).locator('[data-device-add]');
   await add.click();
   await add.pressSequentially('10.20.101.201');
   await add.press('Enter');
-  await expect(column(f, MASTER, 'sync')).toHaveText('Cleared', { timeout: 15000 });
-  expect(addresses((await fleet(request))[1]!)).toEqual(['10.192.1.20']);
-  // The search for the rest of the rig used to add the other RCPs here, uncleared.
-  await page.waitForTimeout(2500);
+  await expect(row(f, MASTER)).toHaveCount(1, { timeout: 15000 });
+  await expect(column(f, MASTER, 'sync')).not.toHaveText('Cleared');
+  expect(addresses((await fleet(request))[1]!)).toContain('10.20.101.201');
+  // The others it lists are found, not added (0.6.12).
+  const found = (serial: string) => sheet(f).locator('tr[data-device-found]', { hasText: serial });
+  await expect(found(TRUCK)).toHaveCount(1, { timeout: 15000 });
   await expect(rows(f)).toHaveCount(3);
-  await expect(row(f, TRUCK)).toHaveCount(0);
-  expect(addresses((await fleet(request))[3]!)).toEqual(['10.192.1.40', '10.20.101.203']);
 
-  // Each one added by hand is cleared like the first.
-  await add.click();
-  await add.pressSequentially('10.20.101.203');
-  await add.press('Enter');
+  // Add and clear… adds the one beside it and asks what to clear. Confirmed, that box alone is cleared.
+  await found(TRUCK).locator('[data-action="add-and-clear-device"]').click();
+  const dialog = f.locator('.hc-setup-review');
+  await expect(dialog).toBeVisible({ timeout: 15000 });
+  await expect(dialog.locator('[data-setup-review]')).toHaveCount(1);
+  await expect(dialog.locator('[data-action="confirm-setup-clear"]')).toHaveText('Clear 1 RCP');
+  await dialog.locator('[data-action="confirm-setup-clear"]').click();
   await expect(column(f, TRUCK, 'sync')).toHaveText('Cleared', { timeout: 15000 });
   expect(addresses((await fleet(request))[3]!)).toEqual(['10.192.1.40']);
-  await page.waitForTimeout(1500);
-  await expect(row(f, CART)).toHaveCount(0);
+  expect(addresses((await fleet(request))[1]!)).toContain('10.20.101.201');
 
-  // With Setup mode off, a read finds the last one again and lists it under the devices, to add (0.6.12). Added, it is
-  // as it was.
-  await press(f.locator('[data-action="setup-mode"][data-mode="off"]'));
+  // Plain Add leaves the last one as it was.
   await f.locator('[data-action="refresh-all"]').click();
-  const found = sheet(f).locator('tr[data-device-found]', { hasText: CART });
-  await expect(found).toHaveCount(1, { timeout: 15000 });
-  await expect(row(f, CART)).toHaveCount(0);
-  await found.getByRole('button', { name: /^Add / }).click();
+  await expect(found(CART)).toHaveCount(1, { timeout: 15000 });
+  await found(CART).locator('[data-action="add-found-device"]').click();
   await expect(row(f, CART)).toHaveCount(1, { timeout: 15000 });
   expect(addresses((await fleet(request))[4]!)).toEqual(['10.192.1.50', '10.20.101.204']);
 });

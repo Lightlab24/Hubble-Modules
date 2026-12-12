@@ -84,7 +84,7 @@
     // A change the device does not have yet is Not sent, and Waiting while the device itself is the reason.
     return rows.some(row => row.pending) ? (d.online === false ? 'Waiting' : 'Not sent') : d.online ? 'In sync' : '—';
   }
-  // Setup mode says how its clear is going here instead.
+  // A clear under way says how it is going here instead (ui-box-clear.js).
   function deviceSyncMarkup(d) {
     const text = deviceSyncText(d);
     if (text === 'Not sent') return '<span class="hc-status hc-pending-text">Not sent</span>';
@@ -262,7 +262,7 @@
     // A saved device shows here only once it answers, to be added. Until then it stays in Saved devices, which
     // says how its check went (Nov 21, 2026).
     const saved = savedSearchRows().filter(row => row.candidate), savedSerials = new Set(saved.map(row => savedKey(row.item.serial)));
-    const foundRows = saved.map(row => savedSearchRowMarkup(row, span)).join('') + found.filter(candidate => !savedSerials.has(savedKey(candidate.serial))).map(candidate => '<tr class="hc-device-found" data-device-found="' + esc(candidate.id) + '"><td><span class="hc-muted">+</span></td><td>' + esc(candidate.name || candidate.serial) + '</td><td></td><td><span class="hc-muted">' + esc(candidate.kind || '') + '</span></td><td><span class="hc-mono hc-muted">' + esc(candidate.serial) + '</span></td><td><span class="hc-found-tag">Found</span></td><td>' + pageLink(candidate.base || candidate.address, candidate.name || candidate.serial) + '</td><td colspan="' + span + '" data-device-keep="found"><button type="button" class="hc-primary hc-add-found" data-hubble-button="other" data-action="add-found-device" data-id="' + esc(candidate.id) + '" aria-label="Add ' + esc(candidate.name || candidate.serial) + '"' + (deviceAddBusy ? ' disabled' : '') + '>' + icon('plus') + 'Add</button>' + blankUseAs(candidate) + '</td></tr>').join('');
+    const foundRows = saved.map(row => savedSearchRowMarkup(row, span)).join('') + found.filter(candidate => !savedSerials.has(savedKey(candidate.serial))).map(candidate => '<tr class="hc-device-found" data-device-found="' + esc(candidate.id) + '"><td><span class="hc-muted">+</span></td><td>' + esc(candidate.name || candidate.serial) + '</td><td></td><td><span class="hc-muted">' + esc(candidate.kind || '') + '</span></td><td><span class="hc-mono hc-muted">' + esc(candidate.serial) + '</span></td><td><span class="hc-found-tag">Found</span></td><td>' + pageLink(candidate.base || candidate.address, candidate.name || candidate.serial) + '</td><td colspan="' + span + '" data-device-keep="found"><button type="button" class="hc-primary hc-add-found" data-hubble-button="other" data-action="add-found-device" data-id="' + esc(candidate.id) + '" aria-label="Add ' + esc(candidate.name || candidate.serial) + '"' + (deviceAddBusy ? ' disabled' : '') + '>' + icon('plus') + 'Add</button>' + addAndClearButton(candidate) + blankUseAs(candidate) + '</td></tr>').join('');
     const addRow = '<tr class="hc-device-add"><td><span class="hc-muted">+</span></td><td colspan="5" data-device-keep="add"><span class="hc-muted">New device</span>' + blankAddControl() + '</td><td><input class="hc-cell-input hc-mono" data-device-add placeholder="Type an IP" aria-label="IP address of a device to add" spellcheck="false" autocomplete="off"' + (deviceAddBusy ? ' disabled' : '') + '></td><td colspan="' + span + '"><span class="hc-muted" data-role="device-add-note">' + esc(deviceAddNote || 'Type or paste an IP and press Enter. Hubble finds the device and fills in the row. ' + 'Not here yet adds one to set up ahead.') + '</span></td></tr>';
     // As lanes, what was found on the network has a heading of its own, and a strip under the table counts what it holds.
     const foundHead = deviceLanesDrawn && foundRows ? '<tr class="hc-device-section" data-device-section="found"><td colspan="' + columns.length + '" data-hubble-lane-heading><div class="cv-lane-heading-line">' + deviceLaneSlot('heading:found') + '</div></td></tr>' : '';
@@ -551,7 +551,7 @@
   // Everything chosen on one controller goes at once, over one connection. A camera that lives on another controller
   // stays there and only its copy here is removed. 'all' clears everything on it, and the cameras of yours that were only
   // waiting to be sent to it leave Camera Configuration too. 'outside' clears the cameras not set up by Hubble alone.
-  // 'prep' (Prep mode) empties the controller too, but your own cameras stay in Camera Configuration: one that was on it
+  // 'prep' (Clear RCPs and Gateways…, Prep mode until 0.9.0) empties the controller too, but your own cameras stay in Camera Configuration: one that was on it
   // is put back as a camera to send again, with its REMI, and one only waiting to be sent to it stays as it was.
   // Resolves to how many of the cameras it was to delete are still on the controller.
   function clearDeviceCameras(id, mode = 'all') {
@@ -563,7 +563,7 @@
       const unsent = own.filter(camera => !camera.elementKey && !camera.createState);
       // A camera that never reached the controller has nothing to delete there. Only All cameras takes it out of the project.
       if (mode === 'all') cameras = cameras.filter(camera => !unsent.includes(camera));
-      // Prep mode keeps your own cameras that were on the controller, to send again: what each had, and where its REMI went.
+      // That clear keeps your own cameras that were on the controller, to send again: what each had, and where its REMI went.
       const again = mode === 'prep' ? own.filter(camera => !camera.foreign && !unsent.includes(camera)).map(camera => ({ camera, row: cameraToAddAgain(camera), route: wantedRoute(camera) })) : [];
       for (const camera of own) { if (unsent.includes(camera) && mode !== 'all') continue; delete camera.routeDraft; delete camera.removeStaged; }
       await removeCameras(own.filter(camera => camera.elementKey));
@@ -608,7 +608,7 @@
       renderCameras();
       remember();
       const remaining = cameras.filter(camera => camera.device === id && clears(camera) && (mode === 'all' || camera.elementKey)).length;
-      // Prep mode says how its clear went itself.
+      // A 'prep' clear says how it went itself.
       if (mode === 'all') toast(remaining ? remaining + (remaining === 1 ? ' camera is' : ' cameras are') + ' still on ' + d.name + '. Check that it is reachable, then try again.' : 'All cameras cleared from ' + d.name);
       else if (mode === 'outside') toast(remaining ? remaining + (remaining === 1 ? ' camera' : ' cameras') + ' not set up by Hubble ' + (remaining === 1 ? 'is' : 'are') + ' still on ' + d.name + '. Check that it is reachable, then try again.' : (rows.length === 1 ? 'The camera' : 'The ' + rows.length + ' cameras') + ' not set up by Hubble ' + (rows.length === 1 ? 'is' : 'are') + ' cleared from ' + d.name + '. Yours stay.');
       void loadRemiJobs();

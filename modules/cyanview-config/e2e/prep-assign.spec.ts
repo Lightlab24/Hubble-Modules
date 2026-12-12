@@ -1,7 +1,7 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
 import { choose, chosen, press } from './guide-controls.js';
 
-// A device that isn't here yet, for the camera it serves (0.5.4). In Prep mode, Not here yet asks which camera the RIO or
+// A device that isn't here yet, for the camera it serves (0.5.4). Not here yet asks which camera the RIO or
 // RCP is for and takes its number, name and LAN IP from Defaults; the Cameras column on Devices picks cameras for a
 // device afterwards; a box's IP typed before it answers is kept and taken over once it does. All with real clicks and
 // keys on the preview's simulated controllers.
@@ -23,8 +23,6 @@ async function open(page: Page, request: APIRequestContext, data: Record<string,
   const f = ui(page);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await expect.poll(async () => (await (await request.get('/__inspect')).json()).planSavePending).toBe(0);
-  await press(f.locator('[data-action="setup-mode"][data-mode="on"]'));
-  await expect(f.locator('[data-action="setup-mode"][data-mode="on"]')).toHaveAttribute('aria-pressed', 'true');
   return f;
 }
 async function showSetup(f: FrameLocator) {

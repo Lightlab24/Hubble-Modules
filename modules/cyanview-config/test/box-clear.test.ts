@@ -56,7 +56,7 @@ test('a LAN address inside 10.192 can be replaced like any other, while the base
   } finally { await f.instance.dispose(); await fake.close(); }
 });
 
-test('Setup mode deletes every LAN address and leaves the WAN Static with nothing set, all over the base address', async () => {
+test('A clear deletes every LAN address and leaves the WAN Static with nothing set, all over the base address', async () => {
   const fake = rcp(); await fake.start(); const f = fixture();
   try {
     const plan = planFor(fake);
@@ -96,8 +96,8 @@ test('Setup mode deletes every LAN address and leaves the WAN Static with nothin
   } finally { await f.instance.dispose(); await fake.close(); }
 });
 
-// A Gateway added in Prep mode was left as it was until Dec 3, 2026, with the cameras and addresses of an earlier job.
-test('Prep mode clears a Gateway’s LAN addresses and WAN the same way, over its base address', async () => {
+// A Gateway added in Prep mode (a mode until 0.9.0) was left as it was until Dec 3, 2026, with the cameras and addresses of an earlier job.
+test('A clear takes a Gateway’s LAN addresses and WAN the same way, over its base address', async () => {
   const fake = rcp(); fake.config.Product = { Serial: 'CY-GATEWAY-1-10', Name: 'GATEWAY', MaxCam: 'unlimited' }; await fake.start(); const f = fixture();
   try {
     const plan = planFor(fake); await f.repository.write(null, plan, f.signal);
@@ -126,13 +126,13 @@ test('a WAN on DHCP is only switched off, and each part of a clear can be left o
   } finally { await f.instance.dispose(); await fake.close(); }
 });
 
-test('Setup mode changes nothing on a RIO, or on an RCP whose base address doesn’t answer', async () => {
+test('A clear changes nothing on a RIO, or on an RCP whose base address doesn’t answer', async () => {
   const rio = new FakeController(); rio.addWan(); await rio.start();
   const quiet = rcp(); quiet.config.IP.protected.IP = '10.192.9.9'; await quiet.start();
   const f = fixture();
   try {
     const rioPlan = planFor(rio); await f.repository.write(null, rioPlan, f.signal);
-    await assert.rejects(() => new ConfigurationOperations(f.repository, rio.client).clearNetwork({ device: rioPlan.devices[0]!.id }, f.signal), /RCPs and Gateways only/);
+    await assert.rejects(() => new ConfigurationOperations(f.repository, rio.client).clearNetwork({ device: rioPlan.devices[0]!.id }, f.signal), /Only RCPs and Gateways are cleared/);
     assert.equal(rio.actions.length, 0);
 
     // CY-RCP-1-10's own address is 10.192.1.10, which this one doesn't answer on.

@@ -2,7 +2,7 @@
   // Dec 3, 2026, the user: "style everything as in the guide". The header holds the module's icon, its
   // name and line, the page-wide settings, a status and Setup tour. Each tab has one toolbar strip (add
   // and count, then the commands that reach the controllers, then how the sheet looks) and its work area
-  // below, edge to edge. Prep mode is Hubble's switch, every two- or three-way choice Hubble's segmented
+  // below, edge to edge. every two- or three-way choice Hubble's segmented
   // control, the camera count Hubble's stepper, every list a plain select (which opens Hubble's list),
   // every tick Hubble's checkmark, and messages Hubble's toast. Each Hubble control here drives the
   // page's own one underneath, which stays out of sight, so what a choice does is unchanged. On a Hubble
@@ -26,23 +26,6 @@
     group.classList.add('cv-mirrored');
     group.closest('.hc-send-control')?.querySelector(':scope > .hc-muted')?.classList.add('cv-mirrored');
     new MutationObserver(() => mounted.refresh()).observe(group, { attributes: true, subtree: true, attributeFilter: ['aria-pressed', 'disabled'] });
-    guideMirrors.push(mounted);
-  }
-  /** Hubble's On/Off switch for Prep mode, driving the page's Off / On buttons. */
-  async function mirrorPrepMode() {
-    const group = root.querySelector('.hc-setup-mode-control .hc-segment');
-    if (!group || group.dataset.guideMirror) return;
-    group.dataset.guideMirror = 'pending';
-    const on = () => group.querySelector('[data-mode="on"]')?.getAttribute('aria-pressed') === 'true';
-    const slot = document.createElement('span');
-    slot.className = 'cv-control-slot cv-mirror';
-    group.before(slot);
-    const mounted = await mountHubbleControl('switch', { root: slot, label: 'Prep mode', layout: 'inline', getState: () => ({ checked: on() }),
-      onCheckedChange: checked => { group.querySelector('[data-mode="' + (checked ? 'on' : 'off') + '"]')?.click(); if (checked) root.querySelector('[data-role="setup-band"]')?.classList.remove('cv-band-closed'); queueMicrotask(() => mounted?.refresh()); } });
-    if (!mounted) { slot.remove(); delete group.dataset.guideMirror; return; }
-    group.classList.add('cv-mirrored');
-    group.closest('.hc-send-control')?.querySelector(':scope > .hc-muted')?.classList.add('cv-mirrored');
-    new MutationObserver(() => mounted.refresh()).observe(group, { attributes: true, subtree: true, attributeFilter: ['aria-pressed'] });
     guideMirrors.push(mounted);
   }
   /** Hubble's On/Off switch for Auto add, driving the page's own tick (DESIGN.md: on or off is a switch). */
@@ -92,6 +75,19 @@
     return strip;
   }
   const hideAll = (...elements) => { for (const element of elements) element?.classList.add('cv-guide-hidden'); };
+  /** What deletes stands alone at its strip's far right, after a divider (DESIGN.md). */
+  function standAlone(strip, selector) {
+    const spacer = strip?.querySelector(':scope > .hc-right');
+    for (const destructive of strip?.querySelectorAll(selector) ?? []) {
+      if (destructive.closest('.cv-destructive-end')) continue;
+      const end = document.createElement('span');
+      end.className = 'cv-group cv-destructive-end';
+      end.innerHTML = '<span class="cv-divider" aria-hidden="true"></span>';
+      end.append(destructive);
+      strip.append(end);
+      if (!spacer) end.classList.add('cv-end');
+    }
+  }
   function arrangeToolbars() {
     // Devices: the scan row is the strip; the title row's buttons and the row of view options join it.
     const devices = root.querySelector('#hc-devices');
@@ -100,6 +96,7 @@
       const strip = devices.querySelector('[data-role="device-sheet-group"] > .hc-controller-tools');
       makeStrip(strip, { from: title ? [...title.querySelectorAll(':scope > button')] : [], end: secondary ? [...secondary.children] : [] });
       hideAll(title, secondary, devices.querySelector(':scope > .hc-panel-foot'));
+      standAlone(strip, '[data-action="review-setup-clear"]');
     }
     // Camera Configuration and REMI Matrix: their sheet's tool row is the strip, and the title row's buttons join it.
     for (const [panelId, group] of [['hc-setup', 'setup-group'], ['hc-assignment', 'assignment-group']]) {
@@ -111,16 +108,8 @@
       hideAll(title, panel.querySelector(':scope > .hc-mode-note'), panel.querySelector(':scope > .hc-panel-foot'));
       // What deletes (Clear workspace, Delete camera) stands alone at the far right, after a divider, away from Send all
       // (DESIGN.md: a destructive button on a toolbar stands alone at the far right).
+      standAlone(strip, '[data-action="clear-workspace"], [data-action="delete-controller"]');
       const spacer = strip?.querySelector(':scope > .hc-right');
-      for (const destructive of strip?.querySelectorAll('[data-action="clear-workspace"], [data-action="delete-controller"]') ?? []) {
-        if (destructive.closest('.cv-destructive-end')) continue;
-        const end = document.createElement('span');
-        end.className = 'cv-group cv-destructive-end';
-        end.innerHTML = '<span class="cv-divider" aria-hidden="true"></span>';
-        end.append(destructive);
-        strip.append(end);
-        if (!spacer) end.classList.add('cv-end');
-      }
       // Numbers used twice comes and goes, so it leads the group held to the right edge: appearing moves nothing, and
       // its list opens over the middle of the sheet, not over the names.
       const conflicts = strip?.querySelector('.hc-conflict-chip');
@@ -171,15 +160,8 @@
     // Simulated marks the page beside its name, so the header's one line keeps room for everything else.
     const pill = header.querySelector('.cv-simulated-pill');
     if (pill && title) title.querySelector('h1')?.after(pill);
-    // Prep mode's choices float under its switch, from a button beside it, so turning it on moves nothing.
-    const prep = header.querySelector('.hc-setup-mode-control');
-    if (prep && !prep.querySelector('[data-action="prep-options"]')) {
-      prep.insertAdjacentHTML('beforeend', '<button type="button" class="cv-quiet cv-prep-options" data-action="prep-options" aria-label="Prep mode choices" title="Prep mode choices">' + icon('chevron-down') + '</button>');
-      icons();
-    }
-    void mirrorPrepMode();
     void mirrorAutoAdd();
-    void mirrorSegment(header.querySelector('.hc-send-control:not(.hc-setup-mode-control):not(.hc-master-control):not(.hc-project-control) .hc-segment'), 'Send mode');
+    void mirrorSegment(header.querySelector('.hc-send-control:not(.hc-master-control):not(.hc-project-control) .hc-segment'), 'Send mode');
   }
   // What a status line says: how many of the controllers answer, as the guide's header status does.
   const syncSummaryBeforeGuide = syncSummary;
@@ -193,8 +175,6 @@
       const tone = !devices.length ? 'off' : online === devices.length ? 'healthy' : 'attention', status = live.closest('.hc-live');
       if (status && status.dataset.tone !== tone) status.dataset.tone = tone;
     }
-    const band = $('setup-band'), options = action('prep-options');
-    if (options) options.disabled = !band || band.hidden;
     return result;
   };
   // Messages are Hubble's fading toast. The page's own line still holds the words, out of sight.
@@ -203,7 +183,7 @@
     toastBeforeGuide(message);
     if (!hubbleControlsAvailable()) return;
     $('toast')?.classList.add('cv-visually-hidden');
-    // A refusal or a failure is red; news, such as Prep mode turning on, isn't.
+    // A refusal or a failure is red; news, such as a box that was cleared, isn't.
     const failed = /couldn’t|could not|can’t|cannot|^not |^no |^there is no|^nothing was|failed|refused|error|invalid|is offline|unavailable|didn’t|wasn’t/i.test(String(message));
     void hubbleToast({ kind: failed ? 'failure' : 'info', title: String(message) }).catch(() => $('toast')?.classList.remove('cv-visually-hidden'));
   };
@@ -215,7 +195,7 @@
   // deletes in red, and the rest quiet. The page's earlier button rules apply only under .own-buttons, which
   // frontend.ts sets on a Hubble that doesn't draw them, so the page looks there as it did. A segment, the zoom box, a
   // count's stepper and the numbers-used-twice chip are controls of their own and stay as they are.
-  const hubbleButtonKinds = { 'send-all-pending-quick': 'main', 'send-all-pending': 'main', 'fw-install': 'main', 'capture-start': 'main', 'refresh-all': 'other', 'new-project': 'other', 'clear-workspace': 'danger', 'delete-controller': 'danger', 'capture-delete': 'danger' };
+  const hubbleButtonKinds = { 'send-all-pending-quick': 'main', 'send-all-pending': 'main', 'fw-install': 'main', 'capture-start': 'main', 'refresh-all': 'other', 'new-project': 'other', 'clear-workspace': 'danger', 'review-setup-clear': 'danger', 'delete-controller': 'danger', 'capture-delete': 'danger' };
   // The page's dialogs, Defaults' and Projects' forms, a kind of device's Defaults link on Devices and the rows of Not set
   // up by Hubble are dressed too (DESIGN.md: every button is a pill). In a dialog the confirming button is the main
   // action, or red when it deletes, and Cancel is quiet. Buttons drawn later (a dialog opening, a sheet drawn again) are
@@ -244,10 +224,6 @@
     dressButtons();
     new MutationObserver(dressSoon).observe(root, { childList: true, subtree: true });
     new MutationObserver(placeRefreshAll).observe(root.querySelector('.hc-tabs'), { attributes: true, subtree: true, attributeFilter: ['aria-selected'] });
-    root.addEventListener('click', event => {
-      if (event.target.closest('[data-action="prep-options"]')) root.querySelector('[data-role="setup-band"]')?.classList.toggle('cv-band-closed');
-      else if (!event.target.closest('[data-role="setup-band"], [data-action="setup-mode"], .cv-mirror')) root.querySelector('[data-role="setup-band"]:not([hidden])')?.classList.add('cv-band-closed');
-    });
   }
   const initializeFirmwareBeforeGuide = initializeFirmwareTab;
   initializeFirmwareTab = function() { initializeFirmwareBeforeGuide(); initializeGuideLayout(); };

@@ -94,7 +94,7 @@ test('RCPs and RIOs are numbered separately with gaps, and a new number brings t
   await expect.poll(() => order(f)).toEqual([LEAF, MASTER, RIO]);
 });
 
-test('a device added by hand takes the next number of its kind, the name it makes and its LAN IP in Pending sends', async ({ page, request }) => {
+test('a device added by hand takes the next number of its kind and keeps its serial, and its number typed in # brings the name and LAN IP', async ({ page, request }) => {
   const f = await open(page, request);
   await showDefaults(f);
   await type(box(f, 'LAN IP for RCPs'), '10.20.102.2%number%');
@@ -107,6 +107,11 @@ test('a device added by hand takes the next number of its kind, the name it make
   await expect(rows(f)).toHaveCount(3);
   // The next RCP after 7 is 8.
   await expect(cell(f, LEAF, 'row')).toHaveValue('8');
+  // It is not named as it is added (0.9.0), and nothing waits to be sent.
+  await expect(cell(f, LEAF, 'name')).toHaveValue(LEAF);
+  await expect(row(f, LEAF).locator('[data-device-column="lan1"]')).not.toHaveClass(/hc-changed/);
+  // Its own number typed in # is its first naming.
+  await type(cell(f, LEAF, 'row'), '8');
   await expect(cell(f, LEAF, 'name')).toHaveValue('RCP 8');
   await expect(cell(f, LEAF, 'lan1')).toHaveValue('10.20.102.208/16');
   await expect(row(f, LEAF).locator('[data-device-column="lan1"]')).toHaveClass(/hc-changed/);

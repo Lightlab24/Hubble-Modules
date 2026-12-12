@@ -237,7 +237,7 @@ if (window.parent !== window) {
     async cameraRefresh(device: string, key: string) { return tracked(client.call('camera-refresh', payload({ device, key }))); },
     /** A controller's own web page, opened in the browser on the computer Hubble runs on. */
     async openDevicePage(address: string) { return client.call('open-device-page', payload({ address })); },
-    /** Setup mode: an RCP's LAN addresses deleted and its WAN left Static with nothing set. Saves already queued go first. */
+    /** Clearing a box: an RCP's LAN addresses deleted and its WAN left Static with nothing set. Saves already queued go first. */
     async clearNetwork(device: string, lans: boolean, wan: boolean) {
       await tail.catch(() => undefined);
       return readBounded(await tracked(client.call('clear-network', payload({ device, lans, wan }))) as Record<string, any>);

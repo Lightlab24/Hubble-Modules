@@ -112,8 +112,12 @@
     if (row && plainAddress(row.planned) === address) return;
     commitDeviceCell(d.id, 'lan1', address + '/' + (kindDefaults(d)?.mask || maskOf(row?.current, '16')));
   }
-  function renumberDevice(d, number, keepName = false) {
-    const previous = deviceNumber(d.number), nameFollows = !keepName && deviceNameFollows(d, previous), lanFollows = deviceLanFollows(d, previous);
+  // A box added to Devices keeps the name it came with, its serial, until it is named (asked Dec 11, 2026: "add RCPs on
+  // here without auto assigning them a name"). Its first naming is where Defaults come in: a number typed in #, or a
+  // name that fits the pattern, gives it the name and the LAN IP that number makes.
+  const deviceUnnamed = d => String(d.name ?? '').trim() === String(d.serial ?? '').trim();
+  function renumberDevice(d, number, keepName = false, first = !keepName && deviceUnnamed(d)) {
+    const previous = deviceNumber(d.number), nameFollows = !keepName && (first || deviceNameFollows(d, previous)), lanFollows = first || deviceLanFollows(d, previous);
     d.number = number;
     if (nameFollows) d.name = deviceDefaultName(d) || d.name;
     if (lanFollows) stageDefaultLan(d);
@@ -132,24 +136,26 @@
     if (field === 'row') {
       const value = String(raw).trim(), number = /^\d{1,3}$/.test(value) ? Number(value) : NaN;
       if (!Number.isInteger(number) || number < 1) { toast('Enter a number from 1 to ' + highestNumber); renderLans(); return; }
-      if (number === deviceNumber(d.number)) { renderLans(); return; }
+      // Its own number typed on a box that has no name yet names it.
+      if (number === deviceNumber(d.number) && !deviceUnnamed(d)) { renderLans(); return; }
       const other = numberTaken(d, number);
       if (other) { toast(label + ' ' + number + ' is already ' + other.name); renderLans(); return; }
       renumberDevice(d, number);
       return;
     }
-    const before = d.name;
+    const before = d.name, first = deviceUnnamed(d);
     commitDeviceCellBeforeDefaults(id, field, raw);
     if (d.name === before) return;
     const number = numberFromName(kindDefaults(d)?.name, d.name);
-    if (number === null || number === deviceNumber(d.number)) return;
+    if (number === null) return;
+    if (number === deviceNumber(d.number)) { if (first) { stageDefaultLan(d); renderLans(); remember(); } return; }
     const other = numberTaken(d, number);
     if (other) { toast(label + ' ' + number + ' is already ' + other.name + ', so ' + d.name + ' stays ' + label + ' ' + d.number); return; }
-    renumberDevice(d, number, true);
+    renumberDevice(d, number, true, first);
   };
-  // A device added by hand takes the next number of its kind, the name it makes and its LAN IP. One the rig
-  // search finds was set up already, so it keeps its own, and so does the Simulated rig, which stands in for
-  // a rig already set up (its tour counts its cameras as yours too). This runs after Setup mode has cleared an RCP.
+  // A device added by hand takes the next number of its kind, so the sheet can list it, and nothing else: it keeps the
+  // name it came with and its addresses until it is named (until 0.9.0 it took Defaults' name and LAN IP as it was
+  // added). This runs after Add and clear… has cleared a box (ui-box-clear.js).
   const addBeforeDefaults = addLiveResults;
   addLiveResults = async function() {
     const before = new Set(devices.map(d => d.id));
@@ -157,11 +163,6 @@
     const added = devices.filter(d => !before.has(d.id));
     if (!added.length) return;
     ensureDeviceNumbers();
-    if (!moduleBridge?.simulated) for (const d of added) {
-      const name = deviceDefaultName(d);
-      if (name && d.name === d.serial) d.name = name;
-      stageDefaultLan(d);
-    }
     orderByNumber();
     syncFilter();
     renderLans();

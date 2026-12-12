@@ -22,20 +22,12 @@ const camerasOn = async (request: APIRequestContext, serial: string) => Object.v
 const savedPlan = async (request: APIRequestContext) => (await (await request.post('/__rpc', { data: { commandId: 'read-plan' } })).json()).result?.plan;
 
 async function open(page: Page, request: APIRequestContext, data: Record<string, unknown> = {}) {
-  const { prep, ...reset } = data;
-  void prep;
-  await request.post('/__reset', { data: { sample: false, defaults: true, ...reset } });
+  await request.post('/__reset', { data: { sample: false, defaults: true, ...data } });
   await page.goto('/');
   const f = ui(page);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await expect.poll(async () => (await (await request.get('/__inspect')).json()).planSavePending).toBe(0);
-  // Devices that aren't here yet are only made in Prep mode, which starts off each time the page opens.
-  if (data.prep !== false) await prepMode(f, true);
   return f;
-}
-async function prepMode(f: FrameLocator, on: boolean) {
-  await press(f.locator('[data-action="setup-mode"][data-mode="' + (on ? 'on' : 'off') + '"]'));
-  await expect(f.locator('[data-action="setup-mode"][data-mode="on"]')).toHaveAttribute('aria-pressed', String(on));
 }
 async function showSetup(f: FrameLocator) {
   await f.locator('[data-tab="setup"]').click();
@@ -603,18 +595,18 @@ test('the Source type switch’s cell is still a list to the keyboard, and empty
   }
 });
 
-test('with Prep mode off, RIO or RCP adds a device that isn’t here yet, and Not here yet asks which camera it is for', async ({ page, request }) => {
-  // Asked for Dec 4, 2026: tying a RIO to a camera shouldn't need Prep mode on. Until 0.6.7 it did.
-  const f = await open(page, request, { prep: false });
-  await expect(f.getByRole('switch', { name: 'Prep mode' })).toHaveAttribute('aria-checked', 'false');
-  await expect(f.locator('[data-action="setup-mode"][data-mode="off"]')).toHaveAttribute('aria-pressed', 'true');
+test('RIO or RCP adds a device that isn’t here yet, and Not here yet asks which camera it is for, with no mode to turn on', async ({ page, request }) => {
+  // Asked for Dec 4, 2026: tying a RIO to a camera shouldn't need Prep mode on. Until 0.6.7 it did, and 0.9.0 took the mode away.
+  const f = await open(page, request);
+  await expect(f.getByRole('switch', { name: 'Prep mode' })).toHaveCount(0);
+  await expect(f.locator('[data-action="setup-mode"]')).toHaveCount(0);
   await showSetup(f);
   const camera = await addCamera(f);
   await sourceType(camera).getByRole('button', { name: 'RIO', exact: true }).click();
   await expect(litType(camera)).toHaveText('RIO');
   await showDevices(f);
   await expect(blankRows(f)).toHaveCount(1);
-  // The list on the New device row works with Prep mode off, and the row no longer points to Prep mode.
+  // The list on the New device row works, and the row doesn't point to Prep mode.
   const add = f.getByRole('combobox', { name: 'Add a device that isn’t here yet', exact: true });
   await expect(add).toBeEnabled();
   await expect(f.locator('[data-role="device-add-note"]')).toContainText('Not here yet adds one to set up ahead.');
@@ -624,8 +616,7 @@ test('with Prep mode off, RIO or RCP adds a device that isn’t here yet, and No
   await expect(f.getByRole('dialog', { name: 'Add an RCP that isn’t here yet' }).getByRole('combobox', { name: 'For camera', exact: true })).toBeVisible();
   await f.getByRole('dialog', { name: 'Add an RCP that isn’t here yet' }).getByRole('button', { name: 'Cancel' }).click();
   expect((await savedPlan(request)).blankDevices ?? []).toHaveLength(1);
-  // Prep mode's own job, clearing RCPs and Gateways as they are added, still needs it on: nothing was cleared here.
-  await expect(f.locator('[data-role="setup-band"]')).toBeHidden();
+  await expect(f.locator('[data-role="setup-band"]')).toHaveCount(0);
 });
 
 test('a Source type is copied and pasted onto other cameras', async ({ page, request }) => {

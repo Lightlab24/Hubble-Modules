@@ -1,5 +1,5 @@
   // ── A device that isn't here yet, for the camera it serves (0.5.4) ─────────────────────────────────────────────────
-  // Asked for Dec 3, 2026: in Prep mode, adding a RIO or RCP gave no way to say which camera it was for, and no way to
+  // Asked for Dec 3, 2026: in Prep mode (a mode until 0.9.0), adding a RIO or RCP gave no way to say which camera it was for, and no way to
   // give it the IP of a box that wasn't answering yet. Approved from a mock-up the same day ("Yes, build it").
   // - Not here yet on the New device row opens a dialog: the camera, the number (the camera's), the name and LAN IP from
   //   Defaults, and, if known, the box (a saved one, or its 10.192 IP). A number another device of that kind already has

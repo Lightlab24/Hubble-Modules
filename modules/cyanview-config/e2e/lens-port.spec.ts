@@ -48,8 +48,7 @@ test('a camera on a RIO that isn’t here yet offers Port 1 and Port 2, and the 
   await page.goto('/');
   const f = ui(page);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
-  // Prep mode: the camera gets a RIO of its own that isn't here yet.
-  await press(f.locator('[data-action="setup-mode"][data-mode="on"]'));
+  // The camera gets a RIO of its own that isn't here yet.
   await f.locator('[data-tab="setup"]').click();
   const grid = setup(f).locator('table[role="grid"]'), rows = setup(f).locator('tbody tr[data-id]');
   await expect(grid).toBeVisible();
