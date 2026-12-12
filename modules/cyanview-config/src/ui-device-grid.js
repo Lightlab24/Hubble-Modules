@@ -103,8 +103,7 @@
     const d = device(address.rowId), id = address.columnId, state = {};
     if (!deviceGridDrawn || !d) return state;
     const offline = d.online === false;
-    // Offline is Hubble's failure, red (owner decision 15); grey is only for a device not checked yet.
-    if (id === 'status') return { status: { tone: d.online ? 'healthy' : offline ? 'failure' : 'off', text: connectionText(d.online) } };
+    if (id === 'status') return { status: { tone: d.online ? 'healthy' : 'off', text: connectionText(d.online) } };
     if (deviceReportedColumns.has(id)) {
       state.readOnly = true;
       // What an offline device last said about itself. Its type and serial are the plan's own and stay as they are.

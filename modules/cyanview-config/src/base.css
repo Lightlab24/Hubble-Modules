@@ -70,6 +70,7 @@
 #cyanview-design .hc-device-type { font-size: 11px; border: 1px solid var(--hubble-line-strong); border-radius: 3px; padding: 0 3px; color: var(--hubble-text-secondary); }
 #cyanview-design .hc-status { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; white-space: nowrap; }
 #cyanview-design .hc-online { color: var(--hubble-healthy); }
+#cyanview-design .hc-offline { color: var(--hubble-text-disabled); }
 #cyanview-design .hc-pending-text { color: var(--hubble-warning); }
 #cyanview-design .hc-empty td { height: var(--hc-row); }
 #cyanview-design .hc-caption { color: var(--hubble-text-secondary); font-size: 11px; }

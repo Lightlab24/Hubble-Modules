@@ -62,9 +62,8 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
   const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   // Null means nothing has answered yet, which isn't the same as Offline.
   const connectionText=online=>online==null?'Not checked':online?'Online':'Offline';
-  // A dot and words, drawn by Hubble: green and breathing when it answers, red (Hubble's failure) when it is offline, grey
-  // when unknown. Offline is red on every module but Ping (owner decision 15).
-  const status=online=>'<span class="hc-status '+(online==null?'hc-unchecked':online?'hc-online':'hc-offline')+'" data-hubble-status'+(online==null?' data-hubble-tip="Nothing has reported this yet."':' data-tone="'+(online?'healthy':'failure')+'"')+'>'+connectionText(online)+'</span>';
+  // A dot and words, drawn by Hubble: green and breathing when it answers, amber when it doesn't, grey when unknown.
+  const status=online=>'<span class="hc-status '+(online==null?'hc-unchecked':online?'hc-online':'hc-offline')+'" data-hubble-status'+(online==null?' data-hubble-tip="Nothing has reported this yet."':' data-tone="'+(online?'healthy':'attention')+'"')+'>'+connectionText(online)+'</span>';
   const resultWords=result=>result==='Pending'?'Not sent':result==='Queued'?'Sends next':result==='Offline · unsent'?'Waiting':result;
   // What became of a change, as Hubble's tag: Not sent while it waits, a tick's green once the device has it, red when it can't go.
   const resultTone=result=>result==='Verified'?'healthy':['Sending','Verifying','Queued','Pending'].includes(result)?'not-sent':['Invalid IP','Incomplete','Offline · unsent'].includes(result)?'failure':'';
@@ -113,11 +112,10 @@ import { stopReasonText as captureStopReasonText } from './support-capture/proto
     const nl=pendingLans().length,nc=pendingCameras().length,inFlight=[...lans,...cameras].filter(i=>i.jobs>0).length;
     setTabCount(root.querySelector('#hc-tab-devices'),devices.length);
     // What the header's status says: how many of the controllers answer. The dot is green only when every one does;
-    // none at all is off, not healthy. One that reads Offline makes it red, as offline is everywhere; one not checked
-    // yet, with none offline, is amber.
-    const online=devices.filter(d=>d.online).length,offline=devices.some(d=>d.online===false),live=$('live-summary');
+    // none at all is off, not healthy.
+    const online=devices.filter(d=>d.online).length,live=$('live-summary');
     setText(live,online+' of '+devices.length+(devices.length===1?' device online':' devices online')+uncheckedCount(devices,' · '));
-    setAttr(live,'data-tone',!devices.length?'off':online===devices.length?'healthy':offline?'failure':'attention');
+    setAttr(live,'data-tone',!devices.length?'off':online===devices.length?'healthy':'attention');
     const waiting=inFlight?inFlight+' sending · '+Math.max(0,nl+nc-inFlight)+' not sent':nl+nc?(nl+nc)+((nl+nc)===1?' change':' changes')+' not sent':'All changes verified';
     setText($('pending-summary'),waiting);
     setAttr($('pending-summary'),'data-tone',nl+nc?'attention':null);

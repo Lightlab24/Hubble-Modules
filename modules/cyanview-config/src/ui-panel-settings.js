@@ -224,7 +224,7 @@
     if (!d) return null;
     if (status) {
       const text = status.text(d);
-      return status.status ? { value: text, status: { tone: text === 'Online' ? 'healthy' : text === 'Offline' ? 'failure' : 'off', text } } : { value: text, readOnly: true, ...panelCellState(d, null) };
+      return status.status ? { value: text, status: { tone: text === 'Online' ? 'healthy' : 'off', text } } : { value: text, readOnly: true, ...panelCellState(d, null) };
     }
     const def = PANEL_SETTING_BY_ID.get(setting), cell = def && panelValue(def, id), state = panelCellState(d, cell?.draft ?? null);
     if (def && cell && cell.value === null && panelUnknownEditable(def, cell.topics)) {
