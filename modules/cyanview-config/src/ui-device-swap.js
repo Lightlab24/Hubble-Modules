@@ -447,7 +447,7 @@
     const shown = assignmentDisplay(camera, field, sheetId), box = device(shown.opens ?? shown.value);
     if (!box?.serial || shown.none) return markup;
     // Drawn beside the name (workbook-controls.css), so the cell still reads, copies and sorts as the device's name.
-    const at = markup.startsWith('<button ') ? 8 : markup.startsWith('<span class="hc-route-text') ? 6 : -1;
+    const at = markup.startsWith('<span class="cv-cell-value') || markup.startsWith('<span class="hc-route-text') ? 6 : -1;
     return at < 0 ? markup : markup.slice(0, at) + 'data-serial="' + esc(shortSerial(box.serial)) + '" ' + markup.slice(at);
   };
 

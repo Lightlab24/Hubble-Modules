@@ -1,5 +1,6 @@
 import { test, expect, type Page, type APIRequestContext, type Locator } from '@playwright/test';
 import { pickChoice } from './guide-controls.js';
+import { cellEditor, editCell } from './sheet-cells.js';
 const frame = (page: Page) => page.frameLocator('iframe');
 const inspect = async (request: APIRequestContext) => (await request.get('/__inspect')).json();
 async function read(request: APIRequestContext) { return (await (await request.post('/__rpc', { data: { commandId: 'read-plan' } })).json()).result; }
@@ -28,11 +29,9 @@ async function paint(page: Page, popup: Locator, release = true) {
   await expect(popup.locator('[data-visibility-kind="field"][data-visibility-preview="true"]')).toHaveCount(3);
   if (release) await page.mouse.up();
 }
-async function edit(group: Locator, row: string, value: string) {
-  const cell = group.locator(`[data-hubble-row="${row}"][data-hubble-column="name"]`);
-  await cell.dblclick(); await cell.locator('input').fill(value); await cell.locator('input').press('Enter');
-}
-const textSize = (group: Locator) => group.getByRole('grid').evaluate(table => (table as HTMLElement).style.getPropertyValue('--hc-camera-text-size'));
+const edit = (group: Locator, row: string, value: string) => editCell(group.locator(`[data-hubble-row="${row}"][data-hubble-column="name"]`), value, 'Enter');
+// The sheet's text size as the page hands it to Hubble, which draws the sheet at it (the page kit's sheet text size).
+const textSize = (group: Locator) => group.getByRole('grid').evaluate(table => (table as HTMLElement).style.getPropertyValue('--hubble-sheet-text-size'));
 const layout = async (request: APIRequestContext) => (await saved(request))?.uiState?.privateContent?.cameraLayouts?.rcp1;
 // Hubble's Columns menu has two ticks per column since 2.3.1 beta 3: shown, and shown when collapsed.
 // A drag across the first ticks shows or hides those columns; it saves them as this RCP's hidden columns.
@@ -89,27 +88,27 @@ test('shared Columns paints one save and history step, cancels, searches and kee
 });
 
 test('⌘+ and ⌘− size the text with an editor open and a save held, independently of sheet zoom', async ({ page, request }) => {
-  const { group, sheet } = await open(page, request);
-  const input = group.locator('[data-hubble-row="cam2"][data-hubble-column="name"] input');
+  const { f, group, sheet } = await open(page, request);
+  const cell = group.locator('[data-hubble-row="cam2"][data-hubble-column="name"]'), input = cellEditor(f), value = cell.locator('[data-field]');
   const nameWidth = await group.locator('th[data-field-header="name"]').evaluate(element => (element as HTMLElement).offsetWidth);
   const size = () => textSize(group);
   await request.post('/__simulate', { data: { holdPlanWrites: true } });
   await edit(group, 'cam1', 'First held edit');
   await expect.poll(async () => (await inspect(request)).planSavePending).toBe(1);
-  await input.locator('..').dblclick(); await input.fill('Typing during a save');
+  await cell.dblclick(); await page.keyboard.press('ControlOrMeta+A'); await page.keyboard.type('Typing during a save');
   await page.keyboard.press('Meta+Equal');
   await expect.poll(size).toBe('14px'); await expect(input).toBeFocused();
   expect(await input.evaluate(element => getComputedStyle(element).fontSize)).toBe('14px');
   expect(await group.locator('th[data-field-header="name"]').evaluate(element => (element as HTMLElement).offsetWidth)).toBe(nameWidth);
-  const cellBox = (await input.locator('..').boundingBox())!, inputBox = (await input.boundingBox())!;
+  const cellBox = (await cell.boundingBox())!, inputBox = (await input.boundingBox())!;
   for (const edge of ['x', 'y', 'width', 'height'] as const) expect(Math.abs(cellBox[edge] - inputBox[edge])).toBeLessThanOrEqual(1);
   await request.post('/__simulate', { data: { releasePlanWrites: true } });
   await expect(input).toBeFocused(); await expect(input).toHaveValue('Typing during a save'); await input.press('Enter');
   await expect.poll(async () => (await saved(request))?.cameras?.find((row: any) => row.id === 'cam2')?.name).toBe('Typing during a save');
   // Text size isn't an edit, so Undo takes back the camera edit and leaves the size.
-  await sheet.focus(); await sheet.press('Meta+z'); await expect(input).toHaveValue('Venice 2 — wide');
+  await sheet.focus(); await sheet.press('Meta+z'); await expect(value).toHaveText('Venice 2 — wide');
   await expect.poll(size).toBe('14px');
-  await sheet.press('Meta+Shift+z'); await expect(input).toHaveValue('Typing during a save');
+  await sheet.press('Meta+Shift+z'); await expect(value).toHaveText('Typing during a save');
   await group.getByRole('button', { name: 'Expand Iris', exact: true }).click();
   await sheet.focus();
   for (let i = 0; i < 10; i++) await page.keyboard.press('Meta+Equal');

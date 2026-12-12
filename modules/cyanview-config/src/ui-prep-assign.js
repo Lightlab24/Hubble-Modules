@@ -114,7 +114,7 @@
     const blank = cameraBlankDevice(camera), note = blank ? 'not here yet' : moving ? 'moving to ' + moving.name : '';
     const tip = blank ? blank.name + ' isn’t here yet' : moving ? 'Stays on ' + controllerName(camera.device) + ' until ' + moving.name + ' is found, then moves to it' : '';
     // Drawn beside the name (workbook-controls.css), so the cell still reads, copies and sorts as the device's name.
-    return note && markup.startsWith('<button ') ? '<button data-later="' + esc(note) + '" data-hubble-tip="' + esc(tip) + '" ' + markup.slice(8) : markup;
+    return note && markup.startsWith('<span class="cv-cell-value') ? '<span data-later="' + esc(note) + '" data-hubble-tip="' + esc(tip) + '" ' + markup.slice(6) : markup;
   };
 
   // ----- The dialog for Not here yet -----

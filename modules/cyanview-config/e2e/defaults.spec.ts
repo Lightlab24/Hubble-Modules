@@ -1,6 +1,6 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
 import { choose, oneMoreCamera } from './guide-controls.js';
-import { cellEditor, typeInCell } from './sheet-cells.js';
+import { cameraRow, cellEditor, typeInCell } from './sheet-cells.js';
 import { addModel, deviceDefault, expectDefault, modelCell, pickModel, typeDefault } from './defaults-cells.js';
 
 // Defaults (0.1.105, asked for Nov 21, 2026): RCPs, RIOs and Gateways numbered separately with gaps,
@@ -14,7 +14,7 @@ const cell = (f: FrameLocator, id: string, field: string) => sheet(f).locator('t
 const tab = (f: FrameLocator) => f.locator('#hc-defaults');
 const box = (f: FrameLocator, name: string) => tab(f).getByRole('textbox', { name, exact: true });
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
-const named = (scope: Locator, name: string) => scope.locator('tbody tr[data-id]:has(input[data-field="name"][value="' + name + '"])');
+const named = (scope: Locator, name: string) => cameraRow(scope, name);
 const cameraCell = (r: Locator, column: string) => r.locator('[data-column="' + column + '"]');
 const gridOf = (r: Locator) => r.locator('xpath=ancestor::table[1]');
 const RIO = 'CY-RIO-1-10', MASTER = 'CY-RCP-1-20', LEAF = 'CY-RCP-1-30';
@@ -196,14 +196,14 @@ test('a camera gets its type and number in its name, its address and its login; 
   await cameraCell(list.last(), 'model').click({ position: { x: 6, y: 6 } });
   await gridOf(list.last()).press('Enter');
   await f.getByRole('dialog').getByRole('option', { name: 'Venice-IP', exact: true }).click();
-  await expect(cameraCell(list.last(), 'name').locator('input')).toHaveValue(/^V2 /);
-  const first = await cameraCell(list.last(), 'name').locator('input').inputValue();
-  const number = await cameraCell(list.last(), 'number').locator('input').inputValue();
+  await expect(cameraCell(list.last(), 'name').locator('[data-field]')).toHaveText(/^V2 /);
+  const first = await cameraCell(list.last(), 'name').locator('[data-field]').innerText();
+  const number = await cameraCell(list.last(), 'number').locator('[data-field]').innerText();
   expect(first).toBe('V2 ' + number);
   const added = named(setup(f), first);
-  await expect(cameraCell(added, 'ip').locator('input')).toHaveValue('10.20.100.1' + number.padStart(2, '0'));
-  await expect(cameraCell(added, 'login').locator('input')).toHaveValue('operator');
-  await expect(cameraCell(added, 'password').locator('input')).toHaveValue('venice1');
+  await expect(cameraCell(added, 'ip').locator('[data-field]')).toHaveText('10.20.100.1' + number.padStart(2, '0'));
+  await expect(cameraCell(added, 'login').locator('[data-field]')).toHaveText('operator');
+  await expect(cameraCell(added, 'password').locator('[data-field]')).toHaveText('venice1');
   // Choosing the RIO as its Source gives it the RIO's number, and its name and address follow.
   await cameraCell(added, 'source').click();
   await gridOf(added).press('Enter');
@@ -211,15 +211,15 @@ test('a camera gets its type and number in its name, its address and its login; 
   await expect(named(setup(f), 'V2 14')).toHaveCount(1);
   // Found by its id from here, since its name is about to be typed over.
   const onRio = setup(f).locator('tbody tr[data-id="' + await named(setup(f), 'V2 14').getAttribute('data-id') + '"]');
-  await expect(cameraCell(onRio, 'number').locator('input')).toHaveValue('14');
-  await expect(cameraCell(onRio, 'ip').locator('input')).toHaveValue('10.20.100.114');
+  await expect(cameraCell(onRio, 'number').locator('[data-field]')).toHaveText('14');
+  await expect(cameraCell(onRio, 'ip').locator('[data-field]')).toHaveText('10.20.100.114');
   // A name typed by hand stays when the number changes; the address still follows.
   await cameraCell(onRio, 'name').click();
   await gridOf(onRio).press('Enter');
   await f.locator('input:focus').fill('Jib');
   await f.locator('input:focus').press('Enter');
   const jib = onRio;
-  await expect(cameraCell(jib, 'name').locator('input')).toHaveValue('Jib');
+  await expect(cameraCell(jib, 'name').locator('[data-field]')).toHaveText('Jib');
   await cameraCell(jib, 'number').click();
   await gridOf(jib).press('Enter');
   await f.locator('input:focus').fill('15');
@@ -231,8 +231,8 @@ test('a camera gets its type and number in its name, its address and its login; 
   await expect(renumber).toContainText('One that is here gets its new address as a change that waits under Not sent.');
   await renumber.getByRole('button', { name: 'Leave it', exact: true }).click();
   await expect(renumber).toBeHidden();
-  await expect(cameraCell(jib, 'ip').locator('input')).toHaveValue('10.20.100.115');
-  await expect(cameraCell(jib, 'name').locator('input')).toHaveValue('Jib');
+  await expect(cameraCell(jib, 'ip').locator('[data-field]')).toHaveText('10.20.100.115');
+  await expect(cameraCell(jib, 'name').locator('[data-field]')).toHaveText('Jib');
 
   // Sent, it reaches the RIO with all of that.
   const panel = f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
@@ -269,16 +269,16 @@ test('a camera with no address can be added and sent, and None in a model’s Ca
   await cameraCell(added, 'model').click({ position: { x: 6, y: 6 } });
   await gridOf(added).press('Enter');
   await f.getByRole('dialog').getByRole('option', { name: 'Venice-IP', exact: true }).click();
-  const name = await cameraCell(added, 'name').locator('input').inputValue();
+  const name = await cameraCell(added, 'name').locator('[data-field]').innerText();
   // No address, and it waits to be sent rather than for more typing.
-  await expect(cameraCell(added, 'ip').locator('input')).toHaveValue('');
-  await expect(cameraCell(added, 'login').locator('input')).toHaveValue('');
+  await expect(cameraCell(added, 'ip').locator('[data-field]')).toHaveText('');
+  await expect(cameraCell(added, 'login').locator('[data-field]')).toHaveText('');
   await expect(cameraCell(added, 'sync')).not.toHaveText('Incomplete');
   await cameraCell(added, 'source').click();
   await gridOf(added).press('Enter');
   await f.getByRole('dialog').getByRole('option', { name: 'Stage RIO', exact: true }).click();
-  const sentName = await cameraCell(added, 'name').locator('input').inputValue();
-  await expect(cameraCell(added, 'ip').locator('input')).toHaveValue('');
+  const sentName = await cameraCell(added, 'name').locator('[data-field]').innerText();
+  await expect(cameraCell(added, 'ip').locator('[data-field]')).toHaveText('');
 
   const panel = f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
   if (await panel.isHidden()) await f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
@@ -320,12 +320,12 @@ test('a USB camera model has a Defaults row that names its cameras, with no addr
   await oneMoreCamera(setup(f));
   await expect(list).toHaveCount(before + 1);
   const added = setup(f).locator('tbody tr[data-id="' + await list.last().getAttribute('data-id') + '"]');
-  const number = await cameraCell(added, 'number').locator('input').inputValue();
+  const number = await cameraCell(added, 'number').locator('[data-field]').innerText();
   // Its model becomes the USB one, and the name follows with the row's type.
   await cameraCell(added, 'model').click();
   await gridOf(added).press('Enter');
   const dialog = f.getByRole('dialog', { name: 'Select Camera model' });
   await dialog.getByRole('option', { name: 'Alpha-USB', exact: true }).click();
-  await expect(cameraCell(added, 'name').locator('input')).toHaveValue('FX3 ' + number);
+  await expect(cameraCell(added, 'name').locator('[data-field]')).toHaveText('FX3 ' + number);
   await expect(cameraCell(added, 'sync')).not.toHaveText('Incomplete');
 });

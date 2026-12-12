@@ -1,41 +1,24 @@
 #cyanview-design .hc-camera-selection { position: relative; }
 
-#cyanview-design .hc-grid[data-camera-device] { min-width: 0; color: #dedede; font: 13px system-ui, sans-serif; }
-#cyanview-design .hc-scroll:has(> [data-camera-device]) { scrollbar-color: #555 var(--hubble-sheet); }
-#cyanview-design .hc-grid[data-camera-device]:focus-visible { outline: none; }
-#cyanview-design .hc-grid[data-camera-device] :is(td,th) { border-color: var(--hubble-line-strong); }
-#cyanview-design .hc-controller .hc-grid[data-camera-device] thead th { background: var(--hubble-sheet-header); text-align: left; font-weight: 600; }
-#cyanview-design .hc-grid[data-camera-device] .hc-camera-bands th { height: 24px; padding-left: 8px; color: var(--hubble-text-secondary); font-size: 11px; }
-#cyanview-design .hc-grid[data-camera-device] th.hc-camera-group-header { padding: 0 4px; }
-#cyanview-design .hc-controller .hc-grid[data-camera-device] tbody td { height: var(--hc-camera-row-height, calc(var(--hc-row) - 7px)); font-size: 13px; }
-#cyanview-design .hc-grid[data-camera-device] td[aria-readonly="true"] { color: #999; }
-#cyanview-design .hc-grid[data-camera-device] td[data-column] { position: relative; }
-#cyanview-design .hc-grid[data-camera-device] td.hc-camera-frozen { position: sticky; }
-#cyanview-design .hc-grid[data-camera-device] td.hc-camera-row-gutter { cursor: context-menu; }
-#cyanview-design .hc-grid[data-camera-device] button.hc-choice-cell { display: block; width: 100%; padding: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; border: 0; border-radius: 0; background: transparent; }
-#cyanview-design .hc-grid[data-camera-device] button.hc-choice-cell:focus-visible { outline: none; }
-#cyanview-design .hc-grid[data-camera-device] :is(input[data-field], .hc-choice-cell) { pointer-events: none; text-overflow: ellipsis; }
-#cyanview-design .hc-grid[data-camera-device] input.hc-cell-editing { pointer-events: auto; }
-#cyanview-design .hc-grid[data-camera-device] td:has(input.hc-cell-editing) { outline: 1px solid var(--hubble-selection); outline-offset: -1px; }
-#cyanview-design .hc-controller .hc-grid[data-camera-device] tbody td.hc-changed:where(:not([data-cv-states] *)) { background-color: var(--hubble-not-sent-fill); }
-#cyanview-design .hc-grid[data-camera-device] td.hc-changed::after { pointer-events: none; }
+/* Camera Configuration, the REMI Matrix and each controller's sheet are Hubble's sheets (data-hubble-sheet on the table,
+   the page kit's sheet): Hubble draws every cell, its text at the page's size, its states and Not sent, the selection,
+   the editor, the lists and the switches in Source type, Camera Enabled and Priority. What is left here is where
+   things sit in a cell, the bands over the headings, and the heading row Iris, Zoom and Focus share. */
+#cyanview-design .hc-grid[data-camera-device] { min-width: 0; isolation: isolate; }
+#cyanview-design .hc-grid[data-camera-device] td[data-column]:not([data-hubble-frozen]) { position: relative; }
+#cyanview-design .hc-grid[data-camera-device] .hc-camera-bands th { height: 24px; padding-left: 8px; }
+#cyanview-design .hc-grid[data-camera-device] th.hc-camera-group-header { height: var(--hubble-sheet-row-height); padding: 0 4px; }
+#cyanview-design .hc-grid[data-camera-device] tr.hc-remove-staged .cv-cell-value { text-decoration: line-through; }
+/* Camera Enabled: Hubble's switch, then Refresh and a note, on one line. */
+#cyanview-design .hc-grid[data-camera-device] .hc-camera-enabled { display: inline-flex; align-items: center; gap: 4px; height: 100%; white-space: nowrap; vertical-align: top; }
+#cyanview-design .hc-grid[data-camera-device] .hc-camera-enabled .hc-caption { margin: 0 0 0 2px; }
+/* Source and Master RCP: the name, cut short, leaving room for the link and Hubble's list arrow beside it. */
+#cyanview-design .hc-grid[data-camera-device] td:has(> .hc-controller-open) > :is(.hc-choice-cell, .hc-route-text) { display: block; box-sizing: border-box; padding-right: 46px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 #cyanview-design .hc-camera-selection > :is([data-camera-columns], [data-camera-text-size]) { flex: 0 0 auto; }
 #cyanview-design .hc-control-single { display: inline-flex; align-items: center; gap: 5px; margin-left: 7px; font-size: 11px; white-space: nowrap; cursor: pointer; }
 #cyanview-design .hc-camera-status { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--hubble-text-secondary); }
 #cyanview-design [data-camera-zoom] { min-width: 35px; }
-#cyanview-design .hc-grid[data-camera-device] { --hc-camera-heading-height: max(30px, calc(var(--hc-camera-text-size, 13px) * 1.35 + 8px)); font-size: var(--hc-camera-text-size, 13px); border-collapse: separate; border-spacing: 0; isolation: isolate; }
-#cyanview-design .hc-controller .hc-grid[data-camera-device] :is(td, th, .hc-cell-input, .hc-choice-cell, .hc-status, .hc-camera-status, .hc-mono, .hc-axis-toggle) { font-size: var(--hc-camera-text-size, 13px); line-height: 1.35; }
-#cyanview-design .hc-grid[data-camera-device] thead th { height: var(--hc-camera-heading-height); overflow: hidden; z-index: 12; }
-#cyanview-design .hc-grid[data-camera-device] thead tr:nth-child(2) th { top: 24px; }
-#cyanview-design .hc-grid[data-camera-device] thead tr:nth-child(3) th { top: calc(24px + var(--hc-camera-heading-height)); }
-#cyanview-design .hc-grid[data-camera-device] .hc-camera-bands th { height: 24px; font-size: 11px; top: 0; z-index: 22; }
-#cyanview-design .hc-controller .hc-grid[data-camera-device] tbody td { height: max(var(--hc-camera-row-height, 36px), calc(var(--hc-camera-text-size, 13px) * 1.35 + 12px)); }
-#cyanview-design .hc-controller .hc-grid[data-camera-device] :is(td, th).hc-camera-frozen { z-index: 8; }
-#cyanview-design .hc-controller .hc-grid[data-camera-device] thead th.hc-camera-frozen { z-index: 24; }
-#cyanview-design .hc-grid[data-camera-device] td:has(> input.hc-cell-editing) { padding: 0; outline: none; }
-#cyanview-design .hc-grid[data-camera-device] input.hc-cell-editing { box-sizing: border-box; position: absolute; inset: 0; display: block; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 3px 6px; border: 1px solid var(--hubble-selection); border-radius: 0; outline: none; background: var(--hubble-sheet); color: inherit; font: inherit; }
-#cyanview-design .hc-grid[data-camera-device] .hc-empty-axis { background: var(--hubble-sheet); }
 
 #cyanview-design .hc-camera-selection > .hc-camera-view { flex: 0 0 auto; }
 #cyanview-design .hc-grid[data-camera-device] th[data-camera-header] { padding: 0 8px; }
@@ -49,13 +32,16 @@
 #cyanview-design .hc-route-master { display: inline-block; padding: 1px 8px; border-radius: 4px; background: #1d2c4d; color: #a9c3ff; font-size: 11px; font-weight: 500; line-height: 17px; }
 #cyanview-design td[data-column^="remi:"] { text-align: center; }
 #cyanview-design .hc-grid[data-camera-device] :is(td, th).hc-row-remove { padding: 0; text-align: right; white-space: nowrap; }
-#cyanview-design .hc-grid[data-camera-device] tr.hc-remove-staged td:not(.hc-row-remove) { color: var(--hubble-text-disabled); text-decoration: line-through; }
-#cyanview-design .hc-grid[data-camera-device] tr.hc-remove-staged :is(input, .hc-choice-cell) { text-decoration: line-through; }
 #cyanview-design .hc-controller .hc-grid[data-camera-device] thead th[data-field-header^="remi:"] { text-align: center; }
 #cyanview-design .hc-grid[data-camera-device] td[data-column^="remi:"] [data-hubble-boolean] { display: grid; place-items: center; }
 
 #cyanview-design .hc-assignment-body { position: relative; display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
 #cyanview-design .hc-assignment-body > .hc-controller-list { flex: 1 1 auto; min-width: 0; }
+/* Camera Configuration and the REMI Matrix show one sheet that fills the work area (cv-sheet-work, guide-layout.css): the
+   list stretches to the area's height, and Not set up by Hubble stays under the sheet at its own height, up to 40% of
+   the area, scrolling inside itself past that. */
+#cyanview-design .hc-assignment-body.cv-sheet-work { align-items: stretch; }
+#cyanview-design .cv-sheet-work .hc-controller-list > .hc-outside { flex: 0 1 auto; max-height: 40%; min-height: 0; overflow: auto; }
 /* Not sent's list, in Hubble's side panel. */
 #cyanview-design .hc-pending-sends { display: grid; font-size: 12px; }
 /* A camera number a controller has twice: a mark in the row's gutter, a chip beside Pending sends and a list
@@ -128,12 +114,6 @@
 #cyanview-design .hc-grid[data-device-sheet] tr.hc-device-found td { background: color-mix(in srgb, var(--hubble-lane-selected-row) 60%, transparent); }
 
 /* Camera Enabled: Cyanview's own Enabled as an On/Off switch, a refresh beside it, and what is happening. */
-#cyanview-design .hc-grid[data-camera-device] .hc-camera-enabled { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; vertical-align: middle; }
-#cyanview-design .hc-grid[data-camera-device] .hc-camera-enabled .hc-segment { padding: 1px; }
-#cyanview-design .hc-grid[data-camera-device] .hc-camera-enabled .hc-segment button { padding: 2px 8px; min-height: 0; }
-#cyanview-design .hc-grid[data-camera-device] .hc-camera-enabled .hc-segment button:disabled { cursor: default; }
-#cyanview-design .hc-grid[data-camera-device] .hc-camera-enabled .hc-segment.hc-locked { opacity: .45; }
-#cyanview-design .hc-grid[data-camera-device] .hc-camera-enabled .hc-caption { margin: 0 0 0 2px; }
 
 
 /* A button in a cell that has the keyboard draws its own ring. The cell's ring around it would be a second one. */
@@ -252,11 +232,8 @@
 #cyanview-design .hc-grid[data-camera-device] .hc-controller-open { pointer-events: auto; }
 #cyanview-design .hc-grid[data-camera-device] .hc-controller-open .hc-icon { width: 13px; height: 13px; }
 #cyanview-design .hc-grid[data-camera-device] td > .hc-controller-open { position: absolute; top: 50%; right: 4px; translate: 0 -50%; }
-#cyanview-design .hc-grid[data-camera-device] td:has(> .hc-controller-open) > :is(.hc-choice-cell, .hc-route-text) { box-sizing: border-box; padding-right: 26px; }
 /* The selected cell of a list column shows the sheet's own arrow at its right end, so the link moves beside it. */
 #cyanview-design .hc-grid[data-camera-device] td[data-hubble-spreadsheet-active='true']:has(> .hc-choice-cell) > .hc-controller-open { right: 24px; }
-#cyanview-design .hc-grid[data-camera-device] td[data-hubble-spreadsheet-active='true']:has(> .hc-controller-open) > .hc-choice-cell { padding-right: 46px; }
-#cyanview-design .hc-grid[data-camera-device] td:has(> .hc-controller-open) > .hc-route-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #cyanview-design .hc-grid[data-camera-device] th > .hc-controller-open { margin-left: 3px; vertical-align: middle; }
 #cyanview-design .hc-grid[data-camera-device] th > .hc-controller-heading { vertical-align: middle; }
 
@@ -290,11 +267,6 @@
 #cyanview-design .hc-grid[data-camera-device] th > .hc-controller-heading.hc-not-here { color: var(--hubble-text-secondary); font-style: italic; }
 
 /* Source type: a switch between RIO and RCP in the cell, in the look of Camera Enabled's. */
-#cyanview-design .hc-grid[data-camera-device] td[data-column="sourceType"] { padding: 0 6px; }
-#cyanview-design .hc-grid[data-camera-device] .hc-source-type-switch { padding: 1px; vertical-align: middle; }
-#cyanview-design .hc-grid[data-camera-device] .hc-source-type-switch button { padding: 2px 8px; min-height: 0; }
-#cyanview-design .hc-grid[data-camera-device] .hc-source-type-switch button:disabled { cursor: default; }
-#cyanview-design .hc-grid[data-camera-device] .hc-source-type-switch.hc-locked { opacity: .45; }
 
 /* Projects (0.5.0): the picker in the header, ahead of the Master RCP, and the Projects tab. */
 #cyanview-design .hc-module-header:has(.hc-project-control) .hc-module-title { margin-right: 10px; }
@@ -335,7 +307,6 @@
 #cyanview-design .hc-blank-add-note { margin-top: 14px; line-height: 1.6; min-height: 37px; }
 #cyanview-design .hc-box-combo { position: relative; }
 #cyanview-design .hc-box-combo-open { position: absolute; right: 4px; top: 50%; translate: 0 -50%; }
-#cyanview-design .hc-grid[data-camera-device] button.hc-choice-cell[data-later]::after { content: attr(data-later); margin-left: 6px; color: var(--hubble-text-secondary); font-size: 11px; white-space: nowrap; }
 
 /* Zoom out and in on a sheet: − 100% + at the end of its toolbar (ui-sheet-zoom.js). */
 #cyanview-design .hc-sheet-zoom { flex: 0 0 auto; }
@@ -343,5 +314,6 @@
 #cyanview-design .hc-sheet-zoom .hc-icon { width: 13px; height: 13px; }
 
 /* The box a camera's Source is, beside the device's name: Rio C6 (54-19) (ui-device-swap.js). */
-#cyanview-design .hc-grid[data-camera-device] :is(button.hc-choice-cell, .hc-route-text)[data-serial]::after { content: " (" attr(data-serial) ")"; color: var(--hubble-text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
-#cyanview-design .hc-grid[data-camera-device] button.hc-choice-cell[data-serial][data-later]::after { content: " (" attr(data-serial) ")  " attr(data-later); }
+#cyanview-design .hc-grid[data-camera-device] .hc-choice-cell[data-later]::after { content: attr(data-later); margin-left: 6px; color: var(--hubble-text-secondary); font-size: 11px; white-space: nowrap; }
+#cyanview-design .hc-grid[data-camera-device] :is(.hc-choice-cell, .hc-route-text)[data-serial]::after { content: " (" attr(data-serial) ")"; color: var(--hubble-text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#cyanview-design .hc-grid[data-camera-device] .hc-choice-cell[data-serial][data-later]::after { content: " (" attr(data-serial) ")  " attr(data-later); }

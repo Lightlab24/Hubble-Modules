@@ -76,7 +76,7 @@
   // ----- Following the saved plan -----
   let savedPlanRevision, followTimer = null, followReading = false;
   function typingInPage() {
-    if (root.querySelector('input.hc-cell-editing') || deviceGrid?.editing?.()) return true;
+    if (root.querySelector('input.hc-cell-editing') || deviceGrid?.editing?.() || cameraSheetEditing()) return true;
     const active = document.activeElement;
     return !!active && root.contains(active) && (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT' && !['checkbox', 'radio', 'button'].includes(active.type)) && active.value !== active.defaultValue;
   }

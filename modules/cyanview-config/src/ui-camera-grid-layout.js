@@ -97,20 +97,27 @@
     if (within(saved.textSize, 9, 24)) layout.textSize = saved.textSize;
     return layout;
   }
+  // The headings stay at the top of the sheet's scroller as the rows go under them (data-hubble-pinned): the bands
+  // at its very top, the field names under them, and the names of Iris, Zoom and Focus's settings under those.
+  const cameraBandHeight = '24px';
+  const pinnedAt = top => ' data-hubble-pinned style="--hubble-sheet-pinned-top:' + top + '"';
   function cameraGridHeader(columns, deviceId) {
     const hasGroups = columns.some(column => column.group), top = [], fields = [];
+    const second = cameraBandHeight, third = 'calc(' + cameraBandHeight + ' + var(--hubble-sheet-row-height))';
     for (const [index, column] of columns.entries()) {
       const id = column.id;
       const quiet = column.placeholder || column.tool;
-      const attributes = quiet ? ' aria-hidden="true"' : ' data-field-header="' + id + '"' + cameraSortAria(column, deviceId);
-      // Priority's heading carries All camera and All post for the sheet (ui-camera-priority.js).
+      // A field's name is the column's heading; the row gutter's place is the corner where the gutters meet the headings.
+      const attributes = quiet ? ' aria-hidden="true"' + (column.tool ? '' : ' data-hubble-corner') : ' data-field-header="' + id + '"' + (id === 'row' ? ' data-hubble-corner' : ' data-hubble-column-heading data-hubble-column="' + esc(id) + '"') + cameraSortAria(column, deviceId);
+      // Priority's heading carries All Camera and All Post for the sheet (ui-camera-priority.js).
       const heading = quiet ? '' : cameraSortHeading(column, deviceId) + (id === 'priority' ? cameraPriorityHeader(deviceId) : '');
       if (column.group) {
-        if (columns[index - 1]?.group !== column.group) top.push('<th class="hc-camera-group-header" scope="colgroup" colspan="' + columns.filter(field => field.group === column.group).length + '"><div data-axis-header="' + column.group + '"></div></th>');
-        fields.push('<th scope="col"' + attributes + '>' + heading + '</th>');
+        if (columns[index - 1]?.group !== column.group) top.push('<th class="hc-camera-group-header" scope="colgroup" colspan="' + columns.filter(field => field.group === column.group).length + '"' + pinnedAt(second) + '><div data-axis-header="' + column.group + '"></div></th>');
+        fields.push('<th scope="col"' + attributes + ' data-hubble-pinned style="--hubble-sheet-pinned-top:' + third + '">' + heading + '</th>');
       } else {
-        const frozen = column.frozen === undefined ? '' : ' class="hc-camera-frozen' + (column.tool ? ' hc-row-remove' : '') + '" style="left:' + column.frozen + 'px"';
-        top.push('<th scope="col" rowspan="' + (hasGroups ? 2 : 1) + '"' + frozen + attributes + '>' + heading + '</th>');
+        const frozen = column.frozen === undefined ? '' : ' class="hc-camera-frozen' + (column.tool ? ' hc-row-remove' : '') + '" data-hubble-frozen' + (column.edge ? '="edge"' : '');
+        const place = ' data-hubble-pinned style="--hubble-sheet-pinned-top:' + second + (column.frozen === undefined ? '' : ';left:' + column.frozen + 'px;--hubble-frozen-left:' + column.frozen + 'px') + '"';
+        top.push('<th scope="col" rowspan="' + (hasGroups ? 2 : 1) + '"' + frozen + attributes + place + '>' + heading + '</th>');
       }
     }
     return '<colgroup>' + columns.map(column => '<col' + (column.placeholder || column.tool ? '' : ' data-hubble-column="' + column.id + '" data-label="' + esc(column.label) + '"') + ' style="width:' + column.width + 'px">').join('') + '</colgroup><thead>' + cameraColumnBands(columns, deviceId) + '<tr>' + top.join('') + '</tr>' + (fields.length ? '<tr>' + fields.join('') + '</tr>' : '') + '</thead>';
@@ -204,9 +211,11 @@
       const kind=kindOf(column),last=bands.at(-1);
       if(last?.kind===kind)last.count++;else bands.push({kind,count:1,left:column.frozen});
     }
-    return '<tr class="hc-camera-bands">'+bands.map(band=>
-      '<th colspan="'+band.count+'" scope="colgroup" class="hc-camera-band hc-camera-band-'+band.kind+(all&&band.left!==undefined?' hc-camera-frozen" style="left:'+band.left+'px':'')+'">'+labels[band.kind]+'</th>'
-    ).join('')+'</tr>';
+    // The bands stay at the very top of the scroller; on the REMI Matrix the Camera band stays at the left too.
+    return '<tr class="hc-camera-bands">'+bands.map(band=>{
+      const frozen=all&&band.left!==undefined;
+      return '<th colspan="'+band.count+'" scope="colgroup" class="hc-camera-band hc-camera-band-'+band.kind+(frozen?' hc-camera-frozen':'')+'" data-hubble-pinned'+(frozen?' data-hubble-frozen style="left:'+band.left+'px;--hubble-frozen-left:'+band.left+'px"':'')+'>'+labels[band.kind]+'</th>';
+    }).join('')+'</tr>';
   }
 
   // The sheet's view controls sit at the end of its toolbar. The selected cell's address and value
@@ -238,7 +247,7 @@
     location.textContent='Camera '+(row?.number||'—')+' · '+label;
     if(axisSetup&&cell.classList.contains('hc-axis-inactive'))value.textContent='Unavailable for this camera';
     else if(cell.querySelector('[role="checkbox"]'))value.textContent=cell.querySelector('[role="checkbox"]').getAttribute('aria-checked')==='true'?'On':'Off';
-    else value.textContent=input?.disabled?'':choice?input.textContent:input?.value??cell.textContent.trim();
+    else value.textContent=input?.hasAttribute('data-cv-off')?'':input?input.textContent.trim():cell.textContent.trim();
     setTip(value,value.textContent);
-    search.hidden=!choice||input.disabled;
+    search.hidden=!choice||input.hasAttribute('data-cv-off');
   }

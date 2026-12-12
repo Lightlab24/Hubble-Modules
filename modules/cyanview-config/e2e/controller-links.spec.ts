@@ -1,5 +1,6 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
 import { pickChoice } from './guide-controls.js';
+import { cameraRow } from './sheet-cells.js';
 
 // Wherever a camera names a RIO or RCP, on Camera Configuration and the REMI Matrix, a small link beside the name
 // opens that controller's own web page, as its Base IP does on Devices. These click the real links; the preview
@@ -7,7 +8,7 @@ import { pickChoice } from './guide-controls.js';
 const ui = (page: Page) => page.frameLocator('iframe');
 const matrix = (f: FrameLocator) => f.locator('[data-controller="__all-cameras__"]');
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
-const named = (scope: Locator, name: string) => scope.locator('tbody tr[data-id]:has(input[data-field="name"][value="' + name + '"])');
+const named = (scope: Locator, name: string) => cameraRow(scope, name);
 const cell = (r: Locator, column: string) => r.locator('[data-column="' + column + '"]');
 const link = (scope: Locator) => scope.locator('button.hc-controller-open');
 const RIO = '10.192.1.10', MASTER = 'CY-RCP-1-20', MASTER_IP = '10.192.1.20';

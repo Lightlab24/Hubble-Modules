@@ -51,3 +51,25 @@ export const cellDisabled = (cell: Locator) => cell.evaluate(element => element.
 
 /** The names a multi-choice cell shows, in order. */
 export const cellChoices = async (cell: Locator) => (await cell.innerText()).trim().split(', ').filter(Boolean);
+
+/** The cell (td) a value of a sheet sits in, or the cell itself. */
+export const cellOf = (value: Locator) => value.locator('xpath=ancestor-or-self::td[1]');
+
+/**
+ * Types `text` in place of what a cell holds, as a person does with F2 and select-all, and presses `key` after it; with no
+ * key Hubble's editor stays open on it, as a box kept the keyboard. `value` is the cell or a value inside it.
+ */
+export async function editCell(value: Locator, text: string, key: string | null = null) {
+  const cell = cellOf(value);
+  await cell.click();
+  const page = cell.page();
+  await page.keyboard.press('F2');
+  await page.keyboard.press('ControlOrMeta+A');
+  if (text) await page.keyboard.type(text);
+  else await page.keyboard.press('Backspace');
+  if (key) await page.keyboard.press(key);
+}
+
+/** A camera sheet's row by what its camera's `field` cell reads: exactly, or starting with `text` when `prefix`. */
+export const cameraRow = (scope: Locator, text: string, field = 'name', prefix = false) =>
+  scope.locator('xpath=.//tbody/tr[@data-id][.//*[@data-field="' + field + '"][' + (prefix ? 'starts-with(normalize-space(.),"' + text + '")' : 'normalize-space(.)="' + text + '"') + ']]');

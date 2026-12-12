@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { pickChoice } from './guide-controls.js';
+import { editCell } from './sheet-cells.js';
 
 // A managed fleet where only Stage RIO has a camera, and nothing has been ticked or refreshed.
 async function openFleet(page: Page, request: APIRequestContext) {
@@ -33,14 +34,14 @@ test('Camera Control Enabled is immediate through held saves and retains configu
   await request.post('/__simulate',{data:{holdControlWrites:true}});
   await flags.nth(0).check(); await expect(flags.nth(0)).toBeChecked();
   await flags.nth(1).check(); await expect(flags.nth(1)).toBeChecked();
-  const name=rows.first().locator('input[data-field="name"]');
-  await name.fill('Unrelated camera edit'); await name.press('Enter');
+  const name=rows.first().locator('[data-field="name"]');
+  await editCell(name, 'Unrelated camera edit', 'Enter');
   await expect(flags.nth(0)).toBeChecked(); await expect(flags.nth(1)).toBeChecked();
   const held=await (await request.get('/__inspect')).json();
   expect(held.records.some(([id]:[string])=>id==='sample-camera-control')).toBe(false);
   await request.post('/__simulate',{data:{failControlWrite:true,releaseControlWrites:true}});
   await expect(flags.nth(0)).not.toBeChecked(); await expect(flags.nth(1)).not.toBeChecked();
-  await expect(name).toHaveValue('Unrelated camera edit');
+  await expect(name).toHaveText('Unrelated camera edit');
   await flags.nth(0).check();
   await expect.poll(async()=>{
     const inspected=await(await request.get('/__inspect')).json();
@@ -92,7 +93,7 @@ test('Enable all and Single switch show at once through held saves, take further
   // Third edit: with Single switch on, a tick moves rather than adds.
   await flags.nth(2).check();
   expect(await ticks()).toEqual([false,false,true,false]);await expect(count).toHaveText('1 enabled');
-  const name=rows.first().locator('input[data-field="name"]');await name.fill('Unrelated camera edit');await name.press('Enter');
+  const name=rows.first().locator('[data-field="name"]');await editCell(name, 'Unrelated camera edit', 'Enter');
   // Worker state arriving meanwhile must not reset any of it.
   await page.waitForTimeout(500);
   expect(await ticks()).toEqual([false,false,true,false]);await expect(single).toBeChecked();
@@ -101,7 +102,7 @@ test('Enable all and Single switch show at once through held saves, take further
   await expect(ui.locator('[data-hubble-toasts]')).toContainText(/Simulated storage failure|Selection cancelled/);
   await expect.poll(ticks).toEqual([false,false,false,false]);
   await expect(single).not.toBeChecked();await expect(all).toHaveText('Enable all');await expect(count).toHaveText('0 enabled');
-  await expect(name).toHaveValue('Unrelated camera edit');
+  await expect(name).toHaveText('Unrelated camera edit');
   // Controls still work after the failure, and survive a reload.
   await all.click();expect(await ticks()).toEqual([true,true,true,true]);
   await single.check();expect(await ticks()).toEqual([true,false,false,false]);
@@ -241,10 +242,10 @@ test('a camera deleted and added back on the controller appears with no Refresh 
   expect((await inspect(request)).opened[0]).toBe(before[0]+1);
   // Noticing a change isn't Refresh all, so nothing waiting to send is thrown away.
   const name=row.locator('[data-field="name"]');
-  await name.fill('Staged');await name.press('Enter');
+  await editCell(name, 'Staged', 'Enter');
   await simulate({mqtt:{topic:'unit/more/camhead/status/persist/number',value:'11'}});
   await expect.poll(async()=>(await inspect(request)).opened[0]).toBe(before[0]+2);
-  await expect(rio.locator('tr[data-id] [data-field="name"]').first()).toHaveValue('Staged');
+  await expect(rio.locator('tr[data-id] [data-field="name"]').first()).toHaveText('Staged');
   await expect(rcp).toBeVisible();
 });
 
@@ -256,7 +257,7 @@ test('Refresh all picks up outside changes in a one-off read, and leaves RCP and
   await simulate({cameraName:'Changed outside'});
   await refresh.click();await expect(refresh).toBeEnabled();
   await expect(toast.filter({ hasText: 'Settings refreshed' }).last()).toHaveText('Settings refreshed');
-  await expect(row.locator('[data-field="name"]')).toHaveValue('Changed outside');
+  await expect(row.locator('[data-field="name"]')).toHaveText('Changed outside');
   await expect.poll(async()=>(await inspect(request)).openSockets,'Nothing stays open').toEqual([0,0,0]);
   // With the broker gone, a successful read can't make the controller look ready for commands.
   await simulate({closeBroker:true});

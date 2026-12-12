@@ -10,7 +10,7 @@ const ui = (page: Page) => page.frameLocator('iframe');
 const tab = (f: FrameLocator) => f.locator('#hc-defaults');
 const box = (f: FrameLocator, name: string) => tab(f).getByRole('textbox', { name, exact: true });
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
-const names = (f: FrameLocator) => setup(f).locator('tbody tr[data-id] input[data-field="name"]');
+const names = (f: FrameLocator) => setup(f).locator('tbody tr[data-id] [data-field="name"]');
 const review = (f: FrameLocator) => f.locator('[role="dialog"]:has(.hc-rename-review)');
 const reviewRow = (f: FrameLocator, text: string) => review(f).locator('.hc-rename-list > label', { hasText: text });
 const done = (f: FrameLocator) => tab(f).locator('[data-role="camera-renames-done"]');
@@ -46,7 +46,7 @@ async function open(page: Page, request: APIRequestContext) {
     await setup(f).locator('table[role="grid"]').press('Enter');
     await f.getByRole('dialog').getByRole('option', { name: 'Venice-IP', exact: true }).click();
   }
-  await expect.poll(() => names(f).evaluateAll(list => list.map(input => (input as HTMLInputElement).value))).toEqual(['Wide', 'Venice-IP 2', 'Venice-IP 3']);
+  await expect.poll(() => names(f).evaluateAll(list => list.map(name => (name as HTMLElement).innerText.trim()))).toEqual(['Wide', 'Venice-IP 2', 'Venice-IP 3']);
   await f.locator('[data-tab="defaults"]').click();
   await expect(tab(f)).toBeVisible();
   await addModel(f, 'Venice-IP');
@@ -110,7 +110,7 @@ test('the review lists each camera the pattern renames, an unticked one keeps it
   // Renamed as typed names are: on the sheet at once, saved, and Wide's waits in Pending sends while its RIO
   // still has the old name.
   await f.locator('[data-tab="setup"]').click();
-  await expect.poll(() => names(f).evaluateAll(list => list.map(input => (input as HTMLInputElement).value))).toEqual(['V2 1', 'V2 2', 'Venice-IP 3']);
+  await expect.poll(() => names(f).evaluateAll(list => list.map(name => (name as HTMLElement).innerText.trim()))).toEqual(['V2 1', 'V2 2', 'Venice-IP 3']);
   await settled(request);
   expect(await savedNames(request)).toEqual(['V2 1', 'V2 2', 'Venice-IP 3']);
   expect((await heldNames(request))[0]).toEqual(['Wide']);
@@ -136,7 +136,7 @@ test('Undo takes back names not sent yet, so nothing is left in Pending sends', 
   await settled(request);
   expect(await savedNames(request)).toEqual(['Venice-IP 2', 'Venice-IP 3', 'Wide']);
   await f.locator('[data-tab="setup"]').click();
-  await expect.poll(() => names(f).evaluateAll(list => list.map(input => (input as HTMLInputElement).value))).toEqual(['Wide', 'Venice-IP 2', 'Venice-IP 3']);
+  await expect.poll(() => names(f).evaluateAll(list => list.map(name => (name as HTMLElement).innerText.trim()))).toEqual(['Wide', 'Venice-IP 2', 'Venice-IP 3']);
   const panel = await pendingSends(f);
   await expect(panel).toContainText('Nothing is waiting to send');
   expect((await fleet(request))[0]!.actions.filter(action => JSON.stringify(action).includes('V2'))).toHaveLength(0);

@@ -1,5 +1,6 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
 import { oneMoreCamera, pickChoice } from './guide-controls.js';
+import { editCell } from './sheet-cells.js';
 
 const ui = (page: Page) => page.frameLocator('iframe');
 const use = (row: Locator, axis: string) => row.locator(`[data-lens-axis="${axis}"] [role="checkbox"]`);
@@ -10,10 +11,7 @@ async function lensParams(request: APIRequestContext) {
   const { config } = await (await request.get('/__inspect')).json();
   return Object.values(config.Camera as Record<string, { LensParams?: string }>).map(camera => camera.LensParams ?? '');
 }
-async function type(row: Locator, name: string, value: string) {
-  await field(row, name).fill(value);
-  await field(row, name).press('Enter');
-}
+const type = (row: Locator, name: string, value: string) => editCell(field(row, name), value, 'Enter');
 async function choose(frame: FrameLocator, row: Locator, column: string, label: string) {
   await cell(row, column).click();
   await frame.getByRole('grid').press('Enter');
@@ -62,8 +60,8 @@ test('ticking Use Iris fills nothing in and uses the host checkbox', async ({ pa
   await iris.click();
   await expect(iris).toBeChecked();
   for (const name of ['irisMotor', 'irisMin', 'irisMax']) {
-    await expect(field(row, name)).toBeEnabled();
-    await expect(field(row, name)).toHaveValue('');
+    await expect(field(row, name)).not.toHaveAttribute('data-cv-off');
+    await expect(field(row, name)).toHaveText('');
     await expect(cell(row, name)).not.toHaveClass(/hc-changed/);
   }
   await expect(cell(row, 'irisSummary')).toHaveText('');
@@ -86,7 +84,7 @@ test('an axis waits until it is whole, then Delete and Send take it back off the
   await cell(row, 'irisMotor').click();
   await cell(row, 'irisMax').click({ modifiers: ['Shift'] });
   await sheet.press('Delete');
-  for (const name of ['irisMotor', 'irisMin', 'irisMax']) await expect(field(row, name)).toHaveValue('');
+  for (const name of ['irisMotor', 'irisMin', 'irisMax']) await expect(field(row, name)).toHaveText('');
   await expect(cell(row, 'irisMotor')).toHaveClass(/hc-changed/);
   expect(await lensParams(request)).toEqual(['7:I:2.8:22']);
   await send.click();
@@ -111,12 +109,12 @@ test('deleting one motor setting clears it from the controller too', async ({ pa
   // Without a motor there is no entry left, and the sheet says so.
   await cell(row, 'irisMotor').click();
   await sheet.press('Delete');
-  await expect(field(row, 'irisMin')).toHaveValue('2.8');
+  await expect(field(row, 'irisMin')).toHaveText('2.8');
   await send.click();
   await expect(cell(row, 'sync')).toHaveText('Verified');
   expect(await lensParams(request)).toEqual(['']);
-  await expect(field(row, 'irisMin')).toHaveValue('');
-  await expect(field(row, 'irisMax')).toHaveValue('');
+  await expect(field(row, 'irisMin')).toHaveText('');
+  await expect(field(row, 'irisMax')).toHaveText('');
 
   // A Tilta iris can lose its limits and keep the motor.
   await fill();
@@ -125,8 +123,8 @@ test('deleting one motor setting clears it from the controller too', async ({ pa
   await send.click();
   await expect(cell(row, 'sync')).toHaveText('Verified');
   expect(await lensParams(request)).toEqual(['7:I']);
-  await expect(field(row, 'irisMotor')).toHaveValue('7');
-  await expect(field(row, 'irisMax')).toHaveValue('');
+  await expect(field(row, 'irisMotor')).toHaveText('7');
+  await expect(field(row, 'irisMax')).toHaveText('');
 });
 
 test('a Tilta iris is reversed from its Direction cell, which swaps Open and Closed', async ({ page, request }) => {
@@ -146,16 +144,16 @@ test('a Tilta iris is reversed from its Direction cell, which swaps Open and Clo
 
   // Picking the direction it already has changes nothing.
   await choose(f, row, 'irisDirection', 'Normal');
-  await expect(field(row, 'irisMin')).toHaveValue('2.8');
+  await expect(field(row, 'irisMin')).toHaveText('2.8');
   await expect(cell(row, 'irisMin')).not.toHaveClass(/hc-changed/);
 
   await choose(f, row, 'irisDirection', 'Swapped');
-  await expect(field(row, 'irisMin')).toHaveValue('22');
-  await expect(field(row, 'irisMax')).toHaveValue('2.8');
+  await expect(field(row, 'irisMin')).toHaveText('22');
+  await expect(field(row, 'irisMax')).toHaveText('2.8');
   await expect(field(row, 'irisDirection')).toHaveText('Swapped');
   await expect(cell(row, 'irisMin')).toHaveClass(/hc-changed/);
   await expect(cell(row, 'irisMax')).toHaveClass(/hc-changed/);
-  await expect(field(row, 'irisMotor')).toHaveValue('7');
+  await expect(field(row, 'irisMotor')).toHaveText('7');
   expect(await lensParams(request)).toEqual(['7:I:2.8:22']);
   await send.click();
   await expect(cell(row, 'sync')).toHaveText('Verified');
@@ -164,11 +162,11 @@ test('a Tilta iris is reversed from its Direction cell, which swaps Open and Clo
 
   // Undo puts the numbers back, and the cell follows them.
   await choose(f, row, 'irisDirection', 'Normal');
-  await expect(field(row, 'irisMin')).toHaveValue('2.8');
+  await expect(field(row, 'irisMin')).toHaveText('2.8');
   await expect(field(row, 'irisDirection')).toHaveText('Normal');
   await sheet.press('ControlOrMeta+z');
-  await expect(field(row, 'irisMin')).toHaveValue('22');
-  await expect(field(row, 'irisMax')).toHaveValue('2.8');
+  await expect(field(row, 'irisMin')).toHaveText('22');
+  await expect(field(row, 'irisMax')).toHaveText('2.8');
   await expect(field(row, 'irisDirection')).toHaveText('Swapped');
 
   // Typing the numbers the other way round is the same thing, and sends.
@@ -232,7 +230,7 @@ test('Delete turns Use off, and across the settings it clears them too', async (
 
   await sheet.press(' ');
   await expect(use(row, 'iris')).toBeChecked();
-  await expect(field(row, 'irisMotor')).toHaveValue('7');
+  await expect(field(row, 'irisMotor')).toHaveText('7');
   await send.click();
   await expect(cell(row, 'sync')).toHaveText('Verified');
 
@@ -256,13 +254,13 @@ test('Delete on Lens model and Lens connection clears them, and undo restores ev
   await cell(row, 'lens').click();
   await sheet.press('Delete');
   await expect(field(row, 'lens')).toHaveText('None');
-  await expect(cell(row, 'irisSummary')).toHaveText('—');
+  await expect(cell(row, 'irisSummary').locator('[data-hubble-cell-empty]')).toHaveCount(1);
   await expect(use(row, 'iris')).toHaveCount(0);
 
   await sheet.press('ControlOrMeta+z');
   await expect(field(row, 'lens')).toHaveText('Tilta - Nucleus-M');
   await expect(use(row, 'iris')).toBeChecked();
-  await expect(field(row, 'irisMotor')).toHaveValue('7');
+  await expect(field(row, 'irisMotor')).toHaveText('7');
 
   await sheet.press('ControlOrMeta+Shift+z');
   await expect(field(row, 'lens')).toHaveText('None');
@@ -271,7 +269,7 @@ test('Delete on Lens model and Lens connection clears them, and undo restores ev
   await choose(f, row, 'lens', 'Tilta - Nucleus-M');
   await expect(use(row, 'iris')).not.toBeChecked();
   await use(row, 'iris').click();
-  await expect(field(row, 'irisMotor')).toHaveValue('');
+  await expect(field(row, 'irisMotor')).toHaveText('');
 });
 
 test('values an earlier version made up are gone on load, and ones in use stay', async ({ page, request }) => {
@@ -292,10 +290,10 @@ test('values an earlier version made up are gone on load, and ones in use stay',
   await f.getByRole('button', { name: 'Expand Zoom', exact: true }).click();
   await use(row, 'iris').click();
   await expect(use(row, 'iris')).toBeChecked();
-  await expect(field(row, 'irisMotor')).toHaveValue('');
-  await expect(field(row, 'irisMax')).toHaveValue('');
+  await expect(field(row, 'irisMotor')).toHaveText('');
+  await expect(field(row, 'irisMax')).toHaveText('');
   await expect(use(row, 'zoom')).toBeChecked();
-  await expect(field(row, 'zoomMotor')).toHaveValue('5');
+  await expect(field(row, 'zoomMotor')).toHaveText('5');
 });
 
 test('Delete turns Camera Control Enabled off', async ({ page, request }) => {

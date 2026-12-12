@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
-import { typeInCell } from './sheet-cells.js';
+import { cameraRow, typeInCell } from './sheet-cells.js';
 
 // The project's cameras are its own, not the boxes' (asked Dec 4, 2026): a device removed from Devices leaves its cameras
 // in Camera Configuration, and a box that stops working can be swapped for another, which takes its name, number, LAN IP
@@ -10,7 +10,7 @@ const ui = (page: Page) => page.frameLocator('iframe');
 const RIO = 'CY-RIO-1-10', SPARE = 'CY-RIO-1-60', FIRST = 'CY-RCP-1-20';
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
 const setupRows = (f: FrameLocator) => setup(f).locator('tbody tr[data-id]');
-const named = (f: FrameLocator, name: string) => setup(f).locator('tbody tr[data-id]:has(input[data-field="name"][value="' + name + '"])');
+const named = (f: FrameLocator, name: string) => cameraRow(setup(f), name);
 const cell = (r: Locator, column: string) => r.locator('[data-column="' + column + '"]');
 const deviceRow = (f: FrameLocator, id: string) => f.locator('[data-role="device-sheet"] tr[data-device-row="' + id + '"]');
 const deviceRows = (f: FrameLocator) => f.locator('[data-role="device-sheet"] tr[data-device-row]');
@@ -205,7 +205,7 @@ test('removing a device keeps its cameras in Camera Configuration, and lists its
   await showSetup(f);
   await expect(setupRows(f)).toHaveCount(1);
   const wide = named(f, 'Wide');
-  await expect(cell(wide, 'ip').locator('input')).toHaveValue('10.20.20.1');
+  await expect(cell(wide, 'ip').locator('[data-field]')).toHaveText('10.20.20.1');
   // Its Source says it has none now, and which device it was on.
   await expect(cell(wide, 'source')).toHaveText('Unassigned · was Stage RIO (1-10)');
   // Its REMI copies on the RCPs come from a RIO that isn't in the project, so they wait apart, to clear.

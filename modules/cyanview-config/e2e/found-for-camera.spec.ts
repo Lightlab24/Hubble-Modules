@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
+import { cameraRow } from './sheet-cells.js';
 
 // A found box for one camera (asked Dec 6, 2026): "if a rio isn't assigned i should be able to do use as or even replace
 // a cameras rio from that page", and "discover a new device directly from the source select button too so it discovers
@@ -8,7 +9,7 @@ import { test, expect, type Page, type APIRequestContext, type FrameLocator, typ
 const ui = (page: Page) => page.frameLocator('iframe');
 const RIO = 'CY-RIO-1-10', SPARE = 'CY-RIO-1-60';
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
-const named = (f: FrameLocator, name: string) => setup(f).locator('tbody tr[data-id]:has(input[data-field="name"][value="' + name + '"])');
+const named = (f: FrameLocator, name: string) => cameraRow(setup(f), name);
 const cell = (r: Locator, column: string) => r.locator('[data-column="' + column + '"]');
 const sheet = (f: FrameLocator) => f.locator('[data-role="device-sheet"]');
 const deviceRow = (f: FrameLocator, id: string) => sheet(f).locator('tr[data-device-row="' + id + '"]');
