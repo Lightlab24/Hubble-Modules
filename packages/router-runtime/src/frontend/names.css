@@ -1,7 +1,12 @@
 /* Names (NamesView.tsx): a router with levels has a third pane, its Levels sheet, narrower than
    the router's two. The workspace's grid, rows and narrow-window rules are in router.css. */
 .router-names-workspace[data-levels] {
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(220px, 0.62fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(220px, 0.56fr);
+}
+/* Three panes share the width: each search box gives up room before its toolbar wraps. */
+.router-names-workspace[data-levels] .router-sheet-pane .router-search-field {
+  width: 200px;
+  flex-basis: 200px;
 }
 .router-names-workspace > .router-action-bar {
   grid-column: 1 / -1;
