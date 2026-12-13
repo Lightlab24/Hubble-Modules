@@ -3,13 +3,26 @@ import {
   type RouteCrosspointsResult,
 } from "../page-contract.js";
 import type { RouterDraftMapping, StagedRouteChange } from "./router-state.js";
+import type { DestinationsLayout } from "../destinations-layout.js";
+import { levelNames } from "./level-names-client.js";
 
-/** What the sheet shows for a cell whose route has been requested but not observed. */
-export type RouteCellPhase = "staged" | "queued" | "sending" | "confirming";
+/**
+ * What the sheet shows for a cell whose route has been requested but not observed. "failed" is
+ * a Take that did not reach the router: the cell keeps the source that was asked for, in
+ * Hubble's failure look, until it is tried again or removed.
+ */
+export type RouteCellPhase =
+  | "staged"
+  | "queued"
+  | "sending"
+  | "confirming"
+  | "failed";
 
 export interface RouteCellOverlay {
   readonly source: number;
   readonly phase: RouteCellPhase;
+  /** Why a failed route failed, for the cell's pointer text. */
+  readonly reason?: string;
 }
 
 export interface RoutesSheetColumn {
@@ -42,6 +55,15 @@ export interface RouteSendOutcome {
 
 export const ALL_LEVELS_COLUMN_ID = "all";
 
+/**
+ * A level's name in a heading: Hubble's own name for it, saved in the workspace from the Names
+ * tab, and until it is named today's L1, L2. Draw with `useLevelNames()` so a heading follows a
+ * rename.
+ */
+export function levelName(level: number): string {
+  return levelNames.view().names.get(level)?.name || `L${String(level)}`;
+}
+
 export function routeCellKey(destination: number, level: number): string {
   return `${String(destination)}:${String(level)}`;
 }
@@ -53,17 +75,97 @@ export function routeCellKey(destination: number, level: number): string {
 export function routesSheetColumns(
   levelCount: number,
   showsLevels: boolean,
+  nameLevel: (level: number) => string = levelName,
 ): readonly RoutesSheetColumn[] {
   const count = Math.max(1, Math.floor(levelCount));
   const levels = Array.from({ length: count }, (_, index) => index + 1);
   const perLevel = levels.map((level) => ({
     id: `level:${String(level)}`,
-    label: showsLevels ? `L${String(level)}` : "Source",
+    label: showsLevels ? nameLevel(level) : "Source",
     levels: [level],
   }));
   return count > 1
     ? [{ id: ALL_LEVELS_COLUMN_ID, label: "All", levels }, ...perLevel]
     : perLevel;
+}
+
+/** The one level a level column routes, or null for All and for a one-level router's Source. */
+export function columnLevel(column: RoutesSheetColumn): number | null {
+  return column.id !== ALL_LEVELS_COLUMN_ID && column.levels.length === 1
+    ? (column.levels[0] ?? null)
+    : null;
+}
+
+/** Whether the Sources lane has anything to fold: All and at least one level column. */
+export function sourcesFold(columns: readonly RoutesSheetColumn[]): boolean {
+  return columns.some(({ id }) => id === ALL_LEVELS_COLUMN_ID);
+}
+
+/**
+ * The Sources lane's columns on screen. Open, all of them. Folded, All and the levels kept in the
+ * Columns menu, in the router's order; a kept level the router no longer has is left out.
+ */
+export function visibleSourceColumns(
+  columns: readonly RoutesSheetColumn[],
+  layout: DestinationsLayout,
+): readonly RoutesSheetColumn[] {
+  if (!layout.sourcesFolded || !sourcesFold(columns)) return columns;
+  return columns.filter((column) => {
+    const level = columnLevel(column);
+    return level === null || layout.keptLevels.includes(level);
+  });
+}
+
+/**
+ * The kit's ids for the columns a folded lane keeps (All and the kept levels), and back: the kit
+ * reports its own "Shown when collapsed" choice as ids.
+ */
+export function keptColumnIds(
+  columns: readonly RoutesSheetColumn[],
+  layout: DestinationsLayout,
+): readonly string[] {
+  return columns
+    .filter((column) => {
+      const level = columnLevel(column);
+      return level === null || layout.keptLevels.includes(level);
+    })
+    .map(({ id }) => id);
+}
+export function keptLevelsFromColumnIds(
+  columns: readonly RoutesSheetColumn[],
+  ids: readonly string[],
+): readonly number[] {
+  return columns.flatMap((column) => {
+    const level = columnLevel(column);
+    return level !== null && ids.includes(column.id) ? [level] : [];
+  });
+}
+
+/**
+ * One pick from a cell's source list, made while several cells are selected, is a pick for every
+ * selected cell that can take a route: each gets the same source on its own column's levels.
+ * The picked cell is always in it. Anything else (a paste, a fill, Delete) is left as it came.
+ */
+export function pickForSelection(
+  batch: RouteEditBatch,
+  selected: readonly { readonly rowId: string; readonly columnId: string }[],
+): RouteEditBatch {
+  const [edit] = batch.edits;
+  if (batch.source !== "choice" || batch.edits.length !== 1 || edit === undefined)
+    return batch;
+  const cells = new Map<string, { rowId: string; columnId: string }>();
+  cells.set(`${edit.rowId}\u0000${edit.columnId}`, edit);
+  for (const cell of selected)
+    cells.set(`${cell.rowId}\u0000${cell.columnId}`, cell);
+  if (cells.size === 1) return batch;
+  return {
+    source: batch.source,
+    edits: [...cells.values()].map(({ rowId, columnId }) => ({
+      rowId,
+      columnId,
+      value: edit.value,
+    })),
+  };
 }
 
 /**
@@ -118,15 +220,50 @@ export function draftRouteOverlays(
         ? "staged"
         : draft.status === "submitting" || draft.status === "pending"
           ? "sending"
-          : null;
+          : draft.status === "failed" || draft.status === "unconfirmed"
+            ? "failed"
+            : null;
     if (phase === null) continue;
+    const reason =
+      phase === "failed" ? failedDraftReason(draft) : undefined;
     for (const level of draft.levels)
       overlays.set(routeCellKey(draft.destination, level), {
         source: draft.source,
         phase,
+        ...(reason === undefined ? {} : { reason }),
       });
   }
   return overlays;
+}
+
+/** A failed or unconfirmed Take's reason, in the words the failed row and the cell share. */
+export function failedDraftReason(draft: RouterDraftMapping): string {
+  if (draft.status === "unconfirmed") return "Not confirmed: the router did not confirm it";
+  const reported = [
+    ...new Set(
+      draft.dispatchDiagnostics.length > 0
+        ? draft.dispatchDiagnostics
+        : draft.targets.flatMap(({ dispatchOutcome }) =>
+            dispatchOutcome === null ? [] : [dispatchOutcome],
+          ),
+    ),
+  ].filter((outcome) => !/^(accepted|ok|sent|success)/iu.test(outcome));
+  return reported.length === 0
+    ? "Failed"
+    : `Failed: ${reported.map((outcome) => outcome.split("_").join(" ")).join(", ")}`;
+}
+
+/** The first reason a cell's levels give for a failed route. */
+export function failedCellReason(
+  column: RoutesSheetColumn,
+  overlay: (level: number) => RouteCellOverlay | undefined,
+): string {
+  for (const level of column.levels) {
+    const found = overlay(level);
+    if (found?.phase === "failed" && found.reason !== undefined)
+      return found.reason;
+  }
+  return "Failed";
 }
 
 export interface RouteEditBatch {
@@ -138,7 +275,7 @@ export interface RouteEditBatch {
   }[];
 }
 
-/** Routes the sheet can't show as a cell change, so they stay listed below it. */
+/** Routes the sheet can't show as a cell change alone, so each has a row over the last line. */
 export function draftsNeedingAttention(
   drafts: readonly RouterDraftMapping[],
 ): readonly RouterDraftMapping[] {
@@ -206,20 +343,35 @@ export function routePickFromEdit(
   columns: readonly RoutesSheetColumn[],
 ): RoutePick | null {
   if (batch.source !== "choice" || batch.edits.length !== 1) return null;
-  const edit = batch.edits[0];
-  if (edit === undefined) return null;
-  const column = columns.find(({ id }) => id === edit.columnId);
-  const destination = Number(edit.rowId);
-  const source = Number(edit.value);
-  if (
-    column === undefined ||
-    !Number.isInteger(destination) ||
-    !Number.isInteger(source) ||
-    destination < 1 ||
-    source < 1
-  )
-    return null;
-  return { destination, source, levels: column.levels };
+  return routePicksFromEdit(batch, columns)?.[0] ?? null;
+}
+
+/**
+ * The routes one pick sends with Automatic Take on: the picked cell, and every other selected
+ * cell the pick was made for (pickForSelection). Null when it isn't a pick or a cell can't be a
+ * route, so none of it is sent.
+ */
+export function routePicksFromEdit(
+  batch: RouteEditBatch,
+  columns: readonly RoutesSheetColumn[],
+): readonly RoutePick[] | null {
+  if (batch.source !== "choice" || batch.edits.length === 0) return null;
+  const picks: RoutePick[] = [];
+  for (const edit of batch.edits) {
+    const column = columns.find(({ id }) => id === edit.columnId);
+    const destination = Number(edit.rowId);
+    const source = Number(edit.value);
+    if (
+      column === undefined ||
+      !Number.isInteger(destination) ||
+      !Number.isInteger(source) ||
+      destination < 1 ||
+      source < 1
+    )
+      return null;
+    picks.push({ destination, source, levels: column.levels });
+  }
+  return picks;
 }
 
 export function sourceChoices(

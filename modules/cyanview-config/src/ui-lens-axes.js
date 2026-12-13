@@ -22,9 +22,9 @@
   // Open and Closed can change from a typed value, a paste, undo or a read, so the cell follows the row.
   function paintIrisSwap(camera){
     root.querySelectorAll('table[data-camera-device] [data-row="'+CSS.escape(camera.id)+'"][data-field="irisDirection"]').forEach(control=>{
-      const cell=control.closest('td'),swap=irisSwapCell(camera,'irisDirection');
+      const swap=irisSwapCell(camera,'irisDirection');
       const markup=cameraChoiceCell(camera,'irisDirection',!swap&&!lensFieldUsed(camera,'irisDirection'));
-      if(cell.innerHTML!==markup)cell.innerHTML=markup;
+      if(control.outerHTML!==markup)control.outerHTML=markup;
     });
   }
   function lensAxisAvailable(camera){
@@ -34,7 +34,7 @@
     return lensAxisAvailable(camera)&&camera.enabledLensAxes?.includes(axis);
   }
   function lensAxisControl(camera,axis,summary){
-    if(!lensAxisAvailable(camera))return '<span title="Unavailable for this camera">—</span>';
+    if(!lensAxisAvailable(camera))return '<span data-hubble-cell-empty data-hubble-tip="Unavailable for this camera"></span>';
     const text=summary?(lensAxisEnabled(camera,axis)?axisSummary(camera,axis):'Off'):'';
     return '<div class="hc-axis-toggle"><span data-hubble-boolean data-lens-axis="'+axis+'"></span>'+(text?'<span>'+esc(text)+'</span>':'')+'</div>';
   }

@@ -11,12 +11,22 @@ Resolve is a Hubble workspace module for building named, ordered DaVinci Resolve
 5. In the Button Matrix, add a **Resolve** action column and choose the macro in a button's row. A binding stores the macro's permanent ID, so it follows renames.
 6. Press the button, or **Run** on the page.
 
-The module requires Hubble 2.0.22 or newer with shared module controls and Resolve Studio 21.1 or later at its standard macOS location.
+The module requires Hubble 2.4.0-beta.14 or newer, with the page kit (`module-page-kit-v1`), and Resolve Studio 21.1 or later at its standard macOS location.
+
+Hubble draws every general piece of the page: the header and its status, the view tabs, buttons and
+their busy spinner, fields, the search box, the macro and album lists, the stills table, tags,
+check circles, menus, the Details popover, toasts and the empty, loading and failed states. The
+page's stylesheet places them. The page draws only the handle and the line used to drag a step,
+which Hubble has no piece for. A pan on the macro list, the stills or the editor stops at its end
+instead of carrying on into HubDash round the page.
+
+`RESOLVE_RENDERER_ASSETS=<Hubble's renderer assets> RESOLVE_PREVIEW_PORT=<free port> node tools/preview.mjs`
+opens the built page outside Hubble on a made-up project. It contacts neither Resolve nor the helper.
 
 ## The page
 
 - **Macros** on the left: search, add, and a dot showing how each macro's last run went. **⋯** beside the name has Rename, Duplicate and Remove.
-- **Steps** open in place, and any number can be open at once; each macro remembers which of its steps were open. **⋯** has Expand all steps and Collapse all steps. Drag a step by its grip (or press ⌥↑ / ⌥↓ on its row) to reorder; the row has Duplicate and Remove. A step that is missing something says what, in amber, and the macro won't run until it is filled in.
+- **Steps** open in place, and any number can be open at once; each macro remembers which of its steps were open. **⋯** has Expand all steps and Collapse all steps. Drag a step by its grip (or press ⌥↑ / ⌥↓ on its row) to reorder; the row has Duplicate and Remove, and a removed step can be put back with **Undo** (or ⌘Z) while Hubble's message shows. A step that is missing something says what, in amber, and the macro won't run until it is filled in.
 - The bottom line is the last run. A run that stops marks the step it stopped at with the reason. **Details** lists what was done; a paused run has **Continue** and **Cancel run** there and in the bottom line.
 - **Stills** lists the project's Gallery and PowerGrade albums and their stills.
 

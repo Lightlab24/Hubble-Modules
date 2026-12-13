@@ -1,4 +1,6 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
+import { choose, pickChoice } from './guide-controls.js';
+import { cellOf, typeInCell } from './sheet-cells.js';
 
 // Work that isn't sent yet must not be lost or misdescribed (found by walking the page, Dec 12, 2026). Each test is one
 // thing the owner could do by hand that either threw typed work away, doubled a camera, or said something that wasn't so.
@@ -12,11 +14,18 @@ const cell = (r: Locator, column: string) => r.locator('[data-column="' + column
 const deviceRow = (f: FrameLocator, id: string) => f.locator('[data-role="device-sheet"] tr[data-device-row="' + id + '"]');
 const found = (f: FrameLocator) => f.locator('[data-role="device-sheet"] tr[data-device-found]');
 const blankRows = (f: FrameLocator) => f.locator('tr[data-device-blank]');
-const toast = (f: FrameLocator) => f.locator('[data-role="toast"]');
-const dialog = (f: FrameLocator) => f.locator('[data-role="modal-layer"] [role="dialog"]');
+const toast = (f: FrameLocator) => f.locator('[data-hubble-toasts]');
+// Hubble's dialog around what the page asks.
+const dialog = (f: FrameLocator) => f.locator('[role="dialog"]:has(.hc-modal)');
+// A camera's value in one of its cells, as text.
+const value = (r: Locator, field: string) => r.locator('[data-field="' + field + '"]');
+// A Devices cell of Hubble's sheet.
+const deviceCell = (f: FrameLocator, id: string, field: string) => f.locator('[data-role="device-sheet"] td[data-hubble-row="' + id + '"][data-hubble-column="' + field + '"]');
 const outside = (f: FrameLocator) => f.locator('[data-role="outside"]');
-const panel = (f: FrameLocator) => f.locator('[data-role="pending-sends"]');
-const notSent = (f: FrameLocator) => f.locator('.hc-panel:not([hidden]) [data-pending-sends-count]').first();
+const panel = (f: FrameLocator) => f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
+// The count on the open tab's Not sent button.
+const notSent = (f: FrameLocator) => f.locator('.hc-panel:not([hidden]) [data-action="toggle-pending-sends"]').first();
+const waiting = (f: FrameLocator, count: number) => expect(notSent(f)).toHaveAttribute('data-hubble-count', String(count));
 type Device = { config: { Product: { Serial: string }; Camera: Record<string, Record<string, any>> }; actions: unknown[] };
 const fleet = async (request: APIRequestContext) => (await (await request.get('/__inspect')).json()).fleet as Device[];
 const camerasOn = async (request: APIRequestContext, serial: string) => Object.values((await fleet(request)).find(device => device.config.Product.Serial === serial)!.config.Camera).map(camera => camera.Name).sort();
@@ -33,19 +42,18 @@ async function open(page: Page, request: APIRequestContext) {
   return f;
 }
 async function pick(f: FrameLocator, r: Locator, column: string, label: RegExp) {
+  // Source type is Hubble's switch in the cell: Master, RCP and RIO.
+  if (column === 'sourceType') { await cell(r, column).getByRole('radio').filter({ hasText: label }).first().click(); return; }
   await cell(r, column).click({ position: { x: 6, y: 6 } });
   await r.locator('xpath=ancestor::table[1]').press('Enter');
   await f.getByRole('dialog').getByRole('option').filter({ hasText: label }).first().click();
 }
-async function type(r: Locator, field: string, text: string) {
-  const box = r.locator('input[data-field="' + field + '"]');
-  await box.fill(text);
-  await box.press('Enter');
-}
+const type = (r: Locator, field: string, text: string) => typeInCell(cellOf(value(r, field)), text);
+const stepCameras = (f: FrameLocator, direction: 'Increase' | 'Decrease') => f.locator('[data-control="camera-count"][data-control-id="__camera-setup__"]').getByRole('button', { name: direction + ' Cameras', exact: true }).click();
 // A camera made with Cameras +, named, and given a Source, model and address as asked. Nothing is sent.
 async function addCamera(f: FrameLocator, name: string, source: RegExp | null, model: RegExp | null = /Venice-IP/, ip = '') {
   const before = await setupRows(f).count();
-  await f.getByRole('button', { name: 'Increase Cameras' }).click();
+  await stepCameras(f, 'Increase');
   await expect(setupRows(f)).toHaveCount(before + 1);
   const r = setupRows(f).nth(before);
   await type(r, 'name', name);
@@ -55,25 +63,25 @@ async function addCamera(f: FrameLocator, name: string, source: RegExp | null, m
   return r;
 }
 async function openPanel(f: FrameLocator) {
-  if (await panel(f).isHidden()) await f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  if (await panel(f).isHidden()) await notSent(f).click();
   await expect(panel(f)).toBeVisible();
 }
 async function sendAll(f: FrameLocator) { await openPanel(f); await panel(f).locator('[data-action="send-all-pending"]').click(); }
 const refreshAll = (f: FrameLocator) => f.locator('.hc-panel:not([hidden]) [data-action="refresh-all"]').click();
 async function undo(f: FrameLocator, page: Page) { await setup(f).locator('table[role="grid"]').first().focus(); await page.keyboard.press('Meta+z'); }
-const autoSend = (f: FrameLocator) => f.getByRole('radio', { name: 'Auto send' }).first().click();
-const chooseMaster = (f: FrameLocator, label: string) => f.getByRole('combobox', { name: 'Master RCP', exact: true }).selectOption({ label });
+const autoSend = (f: FrameLocator) => pickChoice(f, 'Send mode', 'Auto send');
+const chooseMaster = (f: FrameLocator, label: string) => choose(f, 'Master RCP', label);
 
 test('Cancel on a camera that was never sent keeps the camera and what was typed, with no Source', async ({ page, request }) => {
   const f = await open(page, request);
   const two = await addCamera(f, 'Two', /Downstream RCP/, /Venice-IP/, '10.20.20.2');
   await openPanel(f);
-  await expect(notSent(f)).toHaveText('1');
+  await waiting(f, 1);
   await panel(f).locator('[data-pending-cancel-line="new"]').click();
-  await expect(notSent(f)).toHaveText('0');
+  await waiting(f, 0);
   await expect(setupRows(f)).toHaveCount(2);
-  await expect(two.locator('input[data-field="name"]')).toHaveValue('Two');
-  await expect(two.locator('input[data-field="ip"]')).toHaveValue('10.20.20.2');
+  await expect(value(two, 'name')).toHaveText('Two');
+  await expect(value(two, 'ip')).toHaveText('10.20.20.2');
   await expect(cell(two, 'model')).toContainText('Venice-IP');
   await expect(cell(two, 'source')).toContainText('Choose source');
   expect(await writes(request)).toBe(0);
@@ -85,13 +93,13 @@ test('Cancel all keeps cameras that were never sent, and takes back the edits to
   await addCamera(f, 'Three', /Stage RIO/);
   await type(setupRows(f).first(), 'name', 'Wide X');
   await openPanel(f);
-  await expect(notSent(f)).toHaveText('3');
+  await waiting(f, 3);
   await panel(f).locator('[data-action="cancel-all-pending"]').click();
-  await expect(notSent(f)).toHaveText('0');
+  await waiting(f, 0);
   await expect(setupRows(f)).toHaveCount(3);
-  await expect(setupRows(f).nth(0).locator('input[data-field="name"]')).toHaveValue('Wide');
-  await expect(setupRows(f).nth(1).locator('input[data-field="name"]')).toHaveValue('Two');
-  await expect(setupRows(f).nth(2).locator('input[data-field="name"]')).toHaveValue('Three');
+  await expect(value(setupRows(f).nth(0), 'name')).toHaveText('Wide');
+  await expect(value(setupRows(f).nth(1), 'name')).toHaveText('Two');
+  await expect(value(setupRows(f).nth(2), 'name')).toHaveText('Three');
   await expect(cell(setupRows(f).nth(1), 'source')).toContainText('Choose source');
   await expect(cell(setupRows(f).nth(2), 'source')).toContainText('Choose source');
 });
@@ -99,19 +107,19 @@ test('Cancel all keeps cameras that were never sent, and takes back the edits to
 test('Cameras − on a camera that was never sent says so, and ⌘Z or Cameras + brings it back as it was', async ({ page, request }) => {
   const f = await open(page, request);
   await addCamera(f, 'Two', null, /Venice-IP/, '10.20.20.2');
-  await f.getByRole('button', { name: 'Decrease Cameras' }).click();
+  await stepCameras(f, 'Decrease');
   await expect(setupRows(f)).toHaveCount(1);
   await expect(toast(f)).toContainText('Camera 2 removed · ⌘Z puts it back');
   await undo(f, page);
   await expect(setupRows(f)).toHaveCount(2);
-  await expect(setupRows(f).nth(1).locator('input[data-field="name"]')).toHaveValue('Two');
-  await expect(setupRows(f).nth(1).locator('input[data-field="ip"]')).toHaveValue('10.20.20.2');
+  await expect(value(setupRows(f).nth(1), 'name')).toHaveText('Two');
+  await expect(value(setupRows(f).nth(1), 'ip')).toHaveText('10.20.20.2');
   // And the count box itself: down, then up again.
-  await f.getByRole('button', { name: 'Decrease Cameras' }).click();
+  await stepCameras(f, 'Decrease');
   await expect(setupRows(f)).toHaveCount(1);
-  await f.getByRole('button', { name: 'Increase Cameras' }).click();
+  await stepCameras(f, 'Increase');
   await expect(setupRows(f)).toHaveCount(2);
-  await expect(setupRows(f).nth(1).locator('input[data-field="name"]')).toHaveValue('Two');
+  await expect(value(setupRows(f).nth(1), 'name')).toHaveText('Two');
   await expect(cell(setupRows(f).nth(1), 'model')).toContainText('Venice-IP');
 });
 
@@ -119,20 +127,20 @@ test('Refresh all asks before it drops changes that aren’t sent, and Cancel ke
   const f = await open(page, request);
   const two = await addCamera(f, 'Two', /Downstream RCP/, /Venice-IP/, '10.20.20.2');
   await type(setupRows(f).first(), 'name', 'Wide X');
-  await expect(notSent(f)).toHaveText('2');
+  await waiting(f, 2);
   await refreshAll(f);
   await expect(dialog(f)).toContainText('Refresh all and drop 2 changes that aren’t sent?');
   await expect(dialog(f)).toContainText('Camera 2 was never sent: it keeps what you typed and loses its Source');
   await dialog(f).getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog(f)).toBeHidden();
-  await expect(notSent(f)).toHaveText('2');
-  await expect(setupRows(f).first().locator('input[data-field="name"]')).toHaveValue('Wide X');
+  await waiting(f, 2);
+  await expect(value(setupRows(f).first(), 'name')).toHaveText('Wide X');
   await expect(cell(two, 'source')).toContainText('Downstream RCP');
   // Going ahead reads the controllers again and starts from what they say.
   await refreshAll(f);
   await dialog(f).getByRole('button', { name: 'Refresh and drop them' }).click();
-  await expect(setupRows(f).first().locator('input[data-field="name"]')).toHaveValue('Wide');
-  await expect(notSent(f)).toHaveText('0');
+  await expect(value(setupRows(f).first(), 'name')).toHaveText('Wide');
+  await waiting(f, 0);
   await expect(setupRows(f)).toHaveCount(2);
 });
 
@@ -150,13 +158,13 @@ test('after a box takes an offline one’s place, Cancel on the old box’s dele
   await refreshAll(f);
   await expect(found(f).filter({ hasText: SPARE })).toHaveCount(1);
   await found(f).filter({ hasText: SPARE }).locator('select[data-use-as]').selectOption({ index: 1 });
-  await f.locator('.hc-reassign-review').getByRole('button', { name: 'Use in place of Stage RIO' }).click();
+  await f.locator('[role="dialog"]:has(.hc-reassign-review)').getByRole('button', { name: 'Use in place of Stage RIO' }).click();
   await sendAll(f);
   await expect.poll(() => camerasOn(request, SPARE)).toEqual(['Wide']);
   await expect(panel(f)).toContainText('Deleted from Unassigned RIO 1');
   await expect(panel(f)).toContainText('It moved to Stage RIO. Cancel leaves this one on Unassigned RIO 1, outside the project.');
   await panel(f).locator('[data-pending-cancel-line="delete"]').click();
-  await expect(notSent(f)).toHaveText('0');
+  await waiting(f, 0);
   await f.locator('[data-tab="setup"]').click();
   await expect(setupRows(f)).toHaveCount(1);
   await expect(cell(setupRows(f).first(), 'source')).toContainText('Stage RIO');
@@ -174,7 +182,7 @@ test('in Auto send, the questions about moving a camera say it waits under Not s
   await expect(dialog(f)).not.toContainText('sent now');
   await expect(dialog(f)).toContainText('waits under Not sent until you press Send, also in Auto send');
   await dialog(f).getByRole('button', { name: 'Take it off the RIO' }).click();
-  await expect(notSent(f)).toHaveText('1');
+  await waiting(f, 1);
   expect(await camerasOn(request, RIO)).toEqual(['Wide']);
 });
 
@@ -202,11 +210,11 @@ test('Send all counts only what it can send, and a camera with no model says wha
   const f = await open(page, request);
   await addCamera(f, 'Two', /Downstream RCP/, null);
   await openPanel(f);
-  await expect(panel(f).locator('[data-action="send-all-pending"]')).toHaveText('Send all');
+  await expect(panel(f).locator('[data-action="send-all-pending"]')).not.toHaveAttribute('data-hubble-count', /.+/);
   await expect(panel(f).locator('[data-action="send-all-pending"]')).toBeDisabled();
   await expect(panel(f)).toContainText('Choose its camera model first');
   await addCamera(f, 'Three', /Stage RIO/, /Venice-IP/, '10.20.20.3');
-  await expect(panel(f).locator('[data-action="send-all-pending"]')).toHaveText('Send all (1)');
+  await expect(panel(f).locator('[data-action="send-all-pending"]')).toHaveAttribute('data-hubble-count', '1');
   await panel(f).locator('[data-action="send-all-pending"]').click();
   await expect.poll(() => camerasOn(request, RIO)).toEqual(['Three', 'Wide']);
   await expect(panel(f)).toContainText('Choose its camera model first');
@@ -226,8 +234,8 @@ test('a camera Hubble didn’t set up that shares a number is called that, not t
   await request.post('/__simulate', { data: { addCamera: { device: 0, key: 'tele', row: { Number: '1', Name: 'Other', Model: 'Sony - Venice-IP', IP: '10.20.20.9', Port: '80', Enabled: '1' } } } });
   await refreshAll(f);
   await expect(outside(f).locator('tbody tr')).toHaveCount(1);
-  await f.locator('[data-action="toggle-number-conflicts"]:visible').first().click();
-  const list = f.locator('[aria-label="Numbers used twice"]');
+  await f.locator('#hc-setup .hc-conflict-chip').click();
+  const list = f.locator('.hc-conflict-list');
   await expect(list).toContainText('not set up by Hubble');
   await expect(list.locator('text=its own camera')).toHaveCount(1);
 });
@@ -236,17 +244,15 @@ test('a device that isn’t here yet says when its name or LAN IP is one another
   const f = await open(page, request);
   await f.locator('[data-tab="devices"]').click();
   await refreshAll(f);
-  await expect(deviceRow(f, MASTER).locator('input[data-device-cell="' + MASTER + ':lan1"]')).toHaveValue('10.20.101.201/16');
+  await expect(deviceCell(f, MASTER, 'lan1')).toHaveText('10.20.101.201/16');
   await f.locator('[data-tab="setup"]').click();
   const two = await addCamera(f, 'Two', null, /Venice-IP/);
   await pick(f, two, 'sourceType', /^RIO/);
   await f.locator('[data-tab="devices"]').click();
-  const blank = blankRows(f).first(), box = (field: string) => blank.locator('[data-device-cell$=":' + field + '"]');
-  await box('name').fill('Stage RIO');
-  await box('name').press('Enter');
+  const blank = blankRows(f).first(), box = (field: string) => blank.locator('td[data-hubble-column="' + field + '"]');
+  await typeInCell(box('name'), 'Stage RIO');
   await expect(toast(f)).toContainText('Stage RIO is also the name of CY-RIO-1-10');
-  await box('lan1').fill('10.20.101.201/16');
-  await box('lan1').press('Enter');
+  await typeInCell(box('lan1'), '10.20.101.201/16');
   await expect(toast(f)).toContainText('10.20.101.201 is already set on Master RCP');
 });
 

@@ -291,7 +291,7 @@ describe('DitBrowseActionExecutor', () => {
     await expect(executor.execute(action(), context())).resolves.toEqual({
       outcome: 'failure',
       errorCode: 'dit_browse_protocol_error',
-      errorMessage: 'DIT Browse command failed unexpectedly',
+      errorMessage: 'DIT Browse sent an answer Hubble could not read. Update DIT Browse or Hubble.',
     })
   })
 

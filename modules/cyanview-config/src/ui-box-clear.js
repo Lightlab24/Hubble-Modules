@@ -29,8 +29,8 @@
   let setupReview = null;
 
   function initializeBoxClear() {
-    root.querySelector('[data-role="device-sheet-group"] > .hc-controller-tools')?.insertAdjacentHTML('beforeend',
-      '<button class="hc-danger" data-action="review-setup-clear" title="Clear RCPs and Gateways already on Devices of what an earlier job left, after a review">' + icon('eraser') + 'Clear RCPs and Gateways…</button>');
+    $('devices-strip').querySelector('[data-role="devices-view-tools"]').insertAdjacentHTML('beforebegin',
+      '<div data-hubble-group><button type="button" data-hubble-button="quiet" data-hubble-key="review-setup-clear" data-action="review-setup-clear" data-hubble-tip="Clear RCPs and Gateways already on Devices of what an earlier job left, after a review">' + icon('eraser') + 'Clear RCPs and Gateways…</button></div>');
     syncBoxClear();
   }
   function syncBoxClear() {
@@ -41,7 +41,7 @@
   function addAndClearButton(candidate) {
     if (!clearsBox(candidate) || !boxClearLive()) return '';
     const name = candidate.name || candidate.serial;
-    return '<button type="button" class="hc-button hc-add-clear" data-action="add-and-clear-device" data-id="' + esc(candidate.id) + '" aria-label="' + esc('Clear ' + name + ' as it is added') + '" title="Add it, then choose what to clear from an earlier job"' + (deviceAddBusy ? ' disabled' : '') + '>Add and clear…</button>';
+    return '<button type="button" class="hc-button hc-add-clear" data-hubble-button="quiet" data-action="add-and-clear-device" data-id="' + esc(candidate.id) + '" aria-label="' + esc('Clear ' + name + ' as it is added') + '" data-hubble-tip="Add it, then choose what to clear from an earlier job"' + (deviceAddBusy ? ' disabled' : '') + '>Add and clear…</button>';
   }
 
   // A clear runs the camera part the way Clear all does, then the network part in the worker.
@@ -139,7 +139,7 @@
     const names = list => list.length === 1 ? list[0].name : list.slice(0, -1).map(d => d.name).join(', ') + ' and ' + list.at(-1).name;
     const items = listed.map(d => {
       const busy = deviceBusy(d.id);
-      return '<div class="hc-change-item hc-setup-review-item"><input type="checkbox" data-setup-review="' + esc(d.id) + '" aria-label="' + esc('Clear ' + d.name) + '"' + (busy ? ' disabled' : ' checked') + '>' +
+      return '<div class="hc-change-item hc-setup-review-item"><input type="checkbox" data-hubble-check data-setup-review="' + esc(d.id) + '" aria-label="' + esc('Clear ' + d.name) + '"' + (busy ? ' disabled' : ' checked') + '>' +
         '<div class="hc-setup-review-lines"><div><strong>' + esc(d.name) + '</strong> <span class="hc-mono hc-muted">' + esc(d.serial + ' · ' + d.base) + '</span></div>' +
         '<div class="hc-setup-review-lines" data-setup-lines="' + esc(d.id) + '">' + setupReviewLines(d).map(line => '<small>' + line + '</small>').join('') + '</div>' + (busy ? '<small class="hc-muted">Busy with a send, so it is left out.</small>' : '') + '</div></div>';
     });
@@ -149,25 +149,24 @@
     if (notes.length) items.push('<div class="hc-change-item"><small>' + notes.join(' ') + '</small></div>');
     if (listed.length) items.push('<div class="hc-change-item"><small>A box that doesn’t answer on its 10.192 address is skipped, and nothing on it changes. What is deleted from a box can’t be undone from Hubble.</small></div>');
     else items.unshift('<div class="hc-change-item"><strong>There are no RCPs or Gateways left to clear</strong></div>');
-    const choice = (key, label) => '<label class="hc-setup-choice"><input type="checkbox" data-setup-choice="' + key + '"' + (setupChoices[key] ? ' checked' : '') + '>' + esc(label) + '</label>';
+    const choice = (key, label) => '<label class="hc-setup-choice"><input type="checkbox" data-hubble-check data-hubble-key="clear-choice:' + key + '" data-setup-choice="' + key + '"' + (setupChoices[key] ? ' checked' : '') + '> ' + esc(label) + '</label>';
     const one = adding && listed.length === 1 ? esc(listed[0].name) : '';
     const title = one ? 'Clear ' + one + '?' : adding ? 'Clear the boxes just added?' : 'Clear RCPs and Gateways?';
     const lead = adding ? (one ? one + ' is' : 'They are') + ' on Devices now. Clearing takes off what an earlier job left, over ' + (one ? 'its' : 'each one’s') + ' 10.192 address, which stays.' : 'Each one is cleared over its 10.192 address, which stays.';
-    $('modal-layer').innerHTML = '<section class="hc-modal hc-setup-review" role="dialog" aria-modal="true" aria-label="' + title + '"><div class="hc-modal-head"><div><h3>' + title + '</h3><p>' + lead + '</p></div><button data-action="cancel-setup-clear" aria-label="Close">' + icon('x') + '</button></div>' +
+    modalLayer.innerHTML = '<section class="hc-modal hc-setup-review" aria-label="' + title + '"><div class="hc-modal-head"><div><h3>' + title + '</h3><p>' + lead + '</p></div><button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="close-modal" data-action="cancel-setup-clear" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body">' + (listed.length ? '<div class="hc-change-item hc-setup-choices" role="group" aria-label="What to clear"><strong>What to clear</strong>' + choice('lans', 'Delete its LAN addresses') + choice('wan', 'WAN to Static, no address') + choice('cameras', 'Delete every camera') + '</div>' : '') +
-      items.join('') + '</div><div class="hc-modal-foot"><button class="hc-button" data-action="cancel-setup-clear">' + (adding ? 'Keep ' + (listed.length === 1 ? 'it as it is' : 'them as they are') : 'Cancel') + '</button>' +
-      (listed.length ? '<button class="hc-danger hc-danger-solid" data-action="confirm-setup-clear"></button>' : '') + '</div></section>';
-    $('modal-layer').hidden = false;
+      items.join('') + '</div><div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="cancel-setup-clear">' + (adding ? 'Keep ' + (listed.length === 1 ? 'it as it is' : 'them as they are') : 'Cancel') + '</button>' +
+      (listed.length ? '<button class="hc-danger hc-danger-solid" data-hubble-button="danger" data-action="confirm-setup-clear"></button>' : '') + '</div></section>';
+    openPageDialog();
     icons();
     syncSetupReview();
-    $('modal-layer').querySelector('.hc-modal-foot [data-action="cancel-setup-clear"]').focus();
     return new Promise(done => { setupReview = { done }; });
   }
   function settleSetupReview(result) {
     const review = setupReview;
     if (!review) return;
     setupReview = null;
-    $('modal-layer').hidden = true;
+    closePageDialog();
     review.done(result);
   }
   // Clear RCPs and Gateways… on the Devices toolbar: the ones already here.
@@ -176,9 +175,9 @@
     if (picked) await Promise.all(picked.ids.map(id => clearForSetup(id, picked.choices)));
   }
   function syncSetupReview() {
-    const confirm = $('modal-layer').querySelector('[data-action="confirm-setup-clear"]');
+    const confirm = modalLayer.querySelector('[data-action="confirm-setup-clear"]');
     if (!confirm) return;
-    const ids = [...$('modal-layer').querySelectorAll('[data-setup-review]:checked')].map(box => box.dataset.setupReview);
+    const ids = [...modalLayer.querySelectorAll('[data-setup-review]:checked')].map(box => box.dataset.setupReview);
     const gateways = ids.filter(id => isGateway(device(id))).length, rcps = ids.length - gateways;
     const parts = [...(rcps ? [rcps + (rcps === 1 ? ' RCP' : ' RCPs')] : []), ...(gateways ? [gateways + (gateways === 1 ? ' Gateway' : ' Gateways')] : [])];
     confirm.textContent = parts.length ? 'Clear ' + parts.join(' and ') : 'Clear';
@@ -186,11 +185,11 @@
   }
   // A tick under What to clear changes what each box is said to lose.
   function syncSetupChoices() {
-    for (const lines of $('modal-layer').querySelectorAll('[data-setup-lines]')) { const d = device(lines.dataset.setupLines); if (d) lines.innerHTML = setupReviewLines(d).map(line => '<small>' + line + '</small>').join(''); }
+    for (const lines of modalLayer.querySelectorAll('[data-setup-lines]')) { const d = device(lines.dataset.setupLines); if (d) lines.innerHTML = setupReviewLines(d).map(line => '<small>' + line + '</small>').join(''); }
     syncSetupReview();
   }
   function confirmSetupClear() {
-    const ids = [...$('modal-layer').querySelectorAll('[data-setup-review]:checked')].map(box => box.dataset.setupReview);
+    const ids = [...modalLayer.querySelectorAll('[data-setup-review]:checked')].map(box => box.dataset.setupReview);
     settleSetupReview(ids.length && anySetupChoice() ? { ids, choices: { ...setupChoices } } : null);
   }
 
@@ -199,7 +198,9 @@
   deviceSyncMarkup = function(d) {
     const clear = setupClears.get(d.id);
     if (!clear) return syncMarkupBeforeSetup(d);
-    const mark = (kind, text, title) => '<span class="hc-status hc-setup-' + kind + '" title="' + esc(title) + '">' + esc(text) + '</span>';
+    // Hubble's status: a dot and the words, breathing while the clear runs.
+    const tones = { running: 'attention', failed: 'failure', done: 'healthy' };
+    const mark = (kind, text, title) => '<span class="hc-status" data-hubble-status data-tone="' + tones[kind] + '"' + (kind === 'running' ? ' data-busy' : '') + ' data-hubble-tip="' + esc(title) + '">' + esc(text) + '</span>';
     if (clear.phase === 'cameras') return mark('running', 'Clearing…', 'Deleting its cameras');
     if (clear.phase === 'network') {
       const progress = networkClears[d.id];
@@ -239,7 +240,7 @@
     else if (data.action === 'cancel-setup-clear') settleSetupReview(null);
   });
   root.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && setupReview && !$('modal-layer').hidden) { event.preventDefault(); event.stopPropagation(); settleSetupReview(null); }
+    if (event.key === 'Escape' && setupReview && !modalLayer.hidden) { event.preventDefault(); event.stopPropagation(); settleSetupReview(null); }
   }, true);
   root.addEventListener('change', event => {
     const element = event.target;

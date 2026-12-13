@@ -41,8 +41,8 @@ export default defineModuleManifest({
   actions: [
     {
       id: "matrix",
-      label: "Workspace action",
-      description: "Runs the DIT Browse action declared by this Matrix row.",
+      label: "DIT Browse action",
+      description: "Does what this row's Action says in DIT Browse.",
       completion: "state-confirmed",
       timeoutMs: 12000,
       fields: [],
@@ -50,8 +50,8 @@ export default defineModuleManifest({
     },
     {
       id: "dit-browse.focus-camera",
-      label: "Focus Camera",
-      description: "Focus Camera and confirm the resulting DIT Browse state.",
+      label: "Focus camera",
+      description: "Shows one camera full size in DIT Browse.",
       completion: "state-confirmed",
       timeoutMs: 12000,
       fields: [
@@ -69,9 +69,8 @@ export default defineModuleManifest({
     },
     {
       id: "dit-browse.switch-workspace",
-      label: "Switch Workspace",
-      description:
-        "Switch Workspace and confirm the resulting DIT Browse state.",
+      label: "Switch workspace",
+      description: "Shows the grid of one workspace.",
       completion: "state-confirmed",
       timeoutMs: 12000,
       fields: [
@@ -89,8 +88,8 @@ export default defineModuleManifest({
     },
     {
       id: "dit-browse.show-grid",
-      label: "Show Grid",
-      description: "Show Grid and confirm the resulting DIT Browse state.",
+      label: "Show grid",
+      description: "Goes back to the grid.",
       completion: "state-confirmed",
       timeoutMs: 12000,
       fields: [],
@@ -98,9 +97,8 @@ export default defineModuleManifest({
     },
     {
       id: "dit-browse.cycle-workspaces",
-      label: "Cycle Workspaces",
-      description:
-        "Cycle Workspaces and confirm the resulting DIT Browse state.",
+      label: "Cycle workspaces",
+      description: "Shows the next workspace.",
       completion: "state-confirmed",
       timeoutMs: 12000,
       fields: [],
@@ -108,8 +106,9 @@ export default defineModuleManifest({
     },
     {
       id: "dit-browse.set-grid-lock",
-      label: "Set Grid Lock",
-      description: "Set Grid Lock and confirm the resulting DIT Browse state.",
+      label: "Set grid lock",
+      description:
+        "Locks or unlocks the grid, so a camera cannot be made full size.",
       completion: "state-confirmed",
       timeoutMs: 12000,
       fields: [
@@ -122,7 +121,7 @@ export default defineModuleManifest({
         },
         {
           id: "drivesTally",
-          label: "Drive tally",
+          label: "Light the key",
           type: "boolean",
           required: true,
           default: false,
@@ -132,15 +131,14 @@ export default defineModuleManifest({
     },
     {
       id: "dit-browse.toggle-grid-lock",
-      label: "Toggle Grid Lock",
-      description:
-        "Toggle Grid Lock and confirm the resulting DIT Browse state.",
+      label: "Toggle grid lock",
+      description: "Changes the grid lock to the other state.",
       completion: "state-confirmed",
       timeoutMs: 12000,
       fields: [
         {
           id: "drivesTally",
-          label: "Drive tally",
+          label: "Light the key",
           type: "boolean",
           required: true,
           default: false,
@@ -152,14 +150,15 @@ export default defineModuleManifest({
   feedback: [
     {
       id: "matrix",
-      label: "Workspace state",
-      description: "Observed camera, workspace, or grid-lock state.",
+      label: "DIT Browse state",
+      description:
+        "Lights when DIT Browse shows this row's camera or workspace, or the grid is locked.",
       fields: [],
     },
     {
       id: "grid-locked",
-      label: "Grid Locked",
-      description: "Reported DIT Browse expansion state.",
+      label: "Grid locked",
+      description: "Lights while the DIT Browse grid is locked.",
       fields: [],
     },
   ],

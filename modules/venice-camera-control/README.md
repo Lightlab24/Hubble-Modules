@@ -5,8 +5,8 @@ cameras: one row per camera, 265 settings in 11 expandable groups (lens controls
 excluded), built on Hubble's shared spreadsheet controls. Camera names, addresses, logins,
 staged values and the layout of every tab are saved in the scoped `camera-plan` document.
 
-Requires Hubble 2.0.18 or later with the spreadsheet, custom page, document and alert host
-features listed in `src/manifest.ts`. From 0.2.0 that includes module windows
+Requires Hubble 2.4.0-beta.14 or later with the spreadsheet, custom page, control, document and
+alert host features listed in `src/manifest.ts`. From 0.2.0 that includes module windows
 (`module-page-windows-v1`): Camera Control is live in every HubDash window at once, and every
 window shows the same tab and layout, which are saved with the plan. Cameras and Presets also
 open alone, each in a window of its own, from HubDash's sidebar (Open in its own window ›).
@@ -51,15 +51,33 @@ for a camera that is offline says "Waiting for CAM 3", and one in line behind an
 From 0.4.1 the page follows the rest of Hubble's design rules:
 
 - Removing cameras, from the camera count or a row's menu, happens at once and Hubble's toast
-  offers **Undo** (`module-page-toast-undo-v1`). A Hubble whose toast has no Undo still asks
-  first, and its button is the quiet red one. Clear all columns on an older Hubble works the
-  same way.
+  offers **Undo** (`module-page-toast-undo-v1`).
 - Send mode, Cameras in rows or columns, Live and the three alert choices are Hubble's own
-  segmented controls and switches (`module-controls-v1`); an older Hubble keeps the page's.
+  segmented controls and switches (`module-controls-v1`).
 - Colours come from Hubble's names with the old values as fallbacks, so the page follows a
   change to Hubble's look. What is left as a plain colour has no name in Hubble: the camera's
   REC red, the tints for a chosen preset and a refused value, and shadows.
 - The page command that stops a send is called Stop sending camera settings.
+
+After 0.4.1 the page has no copies of its own for an older Hubble. The manifest requires the
+features its look comes from (buttons, controls, lanes, cell states, search, the Columns menu's
+sections and Clear all, the Undo toast), and the page:
+
+- is drawn once: the header's and toolbar's Hubble controls are in place before the toolbars
+  show, and a section's collapse box is a lane's box from its first draw, in rows, in columns
+  and on Presets;
+- marks only the pressed button busy (**Sending**, **Refreshing**, **Capturing**), at the
+  width it had, and gives every disabled button its reason as a tooltip;
+- says a failed send in words wherever a count shows ("1 failed · 2 not sent"), and draws the
+  cell's value in the failure colour beside Not sent;
+- says failures and results in Hubble's toast, and has no floating notice of its own;
+- shows "Camera Control could not reach the workspace" with **Try again** when it cannot
+  start, and **Try again** when Presets cannot load;
+- offers **Undo** after removing a preset, as after removing a camera;
+- moves the keyboard into Alerts and Not sent when they open, back to their button when they
+  close, and closes them on Escape;
+- writes a cell only when what it shows changes, redraws once per frame for news from the
+  cameras, and redraws once for a committed edit.
 
 ## Build and test
 
@@ -107,7 +125,26 @@ Each tab along the bottom is a saved view: which settings it shows, their sizes 
 and whether cameras are rows or columns. Camera values are the same on every tab. Columns
 can hide whole sections, paint a range of fields on or off in one drag, and clear every
 optional column; right-clicking a column or setting row hides it. The toolbar's text size
-control changes table text from 9 to 24.
+is Hubble's tool for the sheet: Hubble draws the cells and headings at the size, from 9 to 24,
+with rows 38px at every size as in the Button Matrix, and a plan with no size of its own is at
+Hubble's (12). Cameras and Presets each keep their own. Beside it is Hubble's **zoom control**:
+− and + step the sheet's zoom, the percentage puts it back to 100%, and a pinch or Control-scroll
+over the sheet zooms about the pointer. Hubble keeps the zoom of each camera tab and of Presets on
+this Mac, as it keeps a Button Matrix sheet's, and opens each at it again; it is not part of the
+plan and never goes into an export. It replaces the zoom figure the footer showed, which was never
+saved. A pan stops at the sheet's edge. **Edit cell** in a row's menu opens the
+cell as F2 does. A value the workspace refused stays in its cell with the reason: Enter and
+Enter again sends it again, as **Try saving again** in the cell's menu does.
+
+Version 2 of `camera-plan` and `camera-presets` (this package) gives the text size to Hubble,
+which draws the cells at it, and at Hubble's own 12px when a sheet has none. Version 1, the module
+before the page kit, drew a saved size `s` as `s` pixel text, and 13px when none was saved.
+Choosing this package moves both documents once (`module-document-migrations-v1`,
+`migrateDocument` in `src/index.ts`), every tab open or not, so they draw as they did: a saved size
+stays, kept from 9 to 24, and a sheet with none takes 13. Saved column widths, camera widths,
+setting-name widths, row heights and setting heights mean the same in both versions and stay as
+they are, inside the sizes a layout accepts. A row saved under Hubble's 38px row draws at 38px.
+Documents exported from version 1 are moved the same way when they are imported.
 
 The search in the header (⌘F) has three choices, on Cameras and on Presets, and keeps the
 words when you switch. **Columns**, where it starts, shows only the settings whose names have

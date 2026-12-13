@@ -1,23 +1,28 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator } from '@playwright/test';
-import { choose, press } from './guide-controls.js';
+import { choose, pickChoice } from './guide-controls.js';
+import { cellChoices, cellDisabled, cellEditor, chooseInCell, clearCell, typeInCell } from './sheet-cells.js';
 
 const ui = (page: Page) => page.frameLocator('iframe');
 const sheet = (f: FrameLocator) => f.locator('[data-role="device-sheet"]');
 const rows = (f: FrameLocator) => sheet(f).locator('tr[data-device-row]');
 const row = (f: FrameLocator, id: string) => sheet(f).locator('tr[data-device-row="' + id + '"]');
-const cell = (f: FrameLocator, id: string, field: string) => sheet(f).locator('[data-device-cell="' + id + ':' + field + '"]');
-// The cell itself. A click selects it, as in every grid; its box takes the mouse only while it is typed in.
+// A cell of Hubble's sheet: it holds its value as text, and Hubble's editor opens over it to type in.
+const cell = (f: FrameLocator, id: string, field: string) => sheet(f).locator('td[data-hubble-row="' + id + '"][data-hubble-column="' + field + '"]');
+// The cell itself, by its column. A click selects it, as in every grid.
 const pick = (f: FrameLocator, id: string, field: string) => row(f, id).locator('td[data-device-column="' + field + '"]');
-// Where the keyboard is: the box being typed in, or else the grid's cell in use.
+// Where the keyboard is: the cell Hubble's editor is open on, or else the grid's cell in use.
 const keyboardAt = (f: FrameLocator) => f.locator('body').evaluate(() => {
-  const active = document.activeElement as HTMLElement | null;
-  if (active?.dataset?.deviceCell) return active.dataset.deviceCell;
-  const cell = active?.matches('[data-role="device-sheet"]') ? active.querySelector<HTMLElement>('td[data-hubble-spreadsheet-active="true"]') : null;
+  const active = document.activeElement as HTMLElement | null, grid = document.querySelector('[data-role="device-sheet"]');
+  if (active !== grid && !active?.classList.contains('hubble-spreadsheet-cell-editor')) return active?.tagName;
+  const cell = grid?.querySelector<HTMLElement>('td[data-hubble-spreadsheet-active="true"]');
   return cell ? cell.dataset.hubbleRow + ':' + cell.dataset.hubbleColumn : active?.tagName;
 });
+// The names in a device's Cameras cell, which Hubble's list of check circles picks.
+const camerasOn = (f: FrameLocator, id: string) => cellChoices(cell(f, id, 'cameras'));
+const clearAll = (f: FrameLocator, id: string) => cell(f, id, 'clearCameras').getByRole('button', { name: 'Clear all', exact: true });
 // A group's fold: the page's own button, or the box in the lane header Hubble draws (0.8.0), which has the same name and state.
 const group = (f: FrameLocator, name: string) => sheet(f).locator('[data-action="toggle-device-group"][data-group="' + name + '"], th[data-device-group-header="' + name + '"] button:is([aria-label^="Expand "], [aria-label^="Collapse "])');
-const panel = (f: FrameLocator) => f.locator('[data-role="pending-sends"]');
+const panel = (f: FrameLocator) => f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
 const RIO = 'CY-RIO-1-10', MASTER = 'CY-RCP-1-20', LEAF = 'CY-RCP-1-30';
 type Device = { config: { Camera: Record<string, Record<string, any>>; IP: Record<string, Record<string, any>> }; actions: Record<string, any>[] };
 const fleet = async (request: APIRequestContext) => (await (await request.get('/__inspect')).json()).fleet as Device[];
@@ -33,7 +38,7 @@ async function open(page: Page, request: APIRequestContext, data: Record<string,
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await expect(rows(f).first()).toBeVisible();
   await f.locator('[data-action="refresh-all"]').click();
-  await expect(cell(f, RIO, 'lan1')).toHaveValue('10.20.101.200/16');
+  await expect(cell(f, RIO, 'lan1')).toHaveText('10.20.101.200/16');
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   return f;
 }
@@ -49,7 +54,7 @@ async function makeOurs(page: Page, request: APIRequestContext, device: string, 
   await expect(rows(ui(page)).first()).toBeVisible();
 }
 async function showPending(f: FrameLocator) {
-  if (await panel(f).isHidden()) await f.locator('#hc-devices .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  if (await panel(f).isHidden()) await f.locator('#hc-devices [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await expect(panel(f)).toBeVisible();
 }
 
@@ -61,7 +66,7 @@ test('Devices is one sheet with a row per controller, and its groups and sort ar
   await expect(row(f, RIO).locator('[data-device-column="base"]')).toHaveText('10.192.1.10');
   await expect(row(f, RIO).locator('[data-device-column="connected"]')).toHaveText('Base');
   // The Cameras column names the one camera a device carries, or counts them (0.5.4).
-  await expect(row(f, RIO).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('1 · Wide');
+  expect(await camerasOn(f, RIO)).toEqual(['1 · Wide']);
   // The sheet is the only view: no Sheet/Details switch, no per-device cards and no finder card.
   await expect(f.locator('[data-device-view]')).toHaveCount(0);
   await expect(f.locator('[data-network-controller]')).toHaveCount(0);
@@ -75,14 +80,16 @@ test('Devices is one sheet with a row per controller, and its groups and sort ar
   expect(await head()).toContain('LAN IP 2');
   expect(await head()).not.toContain('Gateway');
   await group(f, 'wan').click();
+  await expect(group(f, 'wan')).toHaveAttribute('aria-expanded', 'true');
   for (const label of ['Mode', 'WAN IP', 'Gateway', 'DNS 1', 'DNS 2']) expect(await head()).toContain(label);
   await group(f, 'lan').click();
+  await expect(group(f, 'lan')).toHaveAttribute('aria-expanded', 'false');
   expect(await head()).not.toContain('LAN IP 2');
 
   // Sorting reorders the devices, a second click reverses it, and the REMI Matrix follows. RCPs and RIOs
   // keep their own sections (0.1.105), so each section is sorted on its own, and they start in number order.
   expect(await order(f)).toEqual([MASTER, LEAF, RIO]);
-  await expect(sheet(f).locator('[data-device-sort="row"]')).toContainText('↑');
+  await expect(sheet(f).locator('[data-device-sort="row"]')).toHaveAttribute('data-hubble-sort', 'ascending');
   await sheet(f).locator('[data-device-sort="name"]').click();
   expect(await order(f)).toEqual([LEAF, MASTER, RIO]);
   await sheet(f).locator('[data-device-sort="base"]').click();
@@ -102,14 +109,11 @@ test('Devices is one sheet with a row per controller, and its groups and sort ar
 test('a device is renamed in its Name cell, with the save held', async ({ page, request }) => {
   const f = await open(page, request);
   await request.post('/__simulate', { data: { holdPlanWrites: true } });
-  const name = cell(f, MASTER, 'name');
-  await name.fill('Truck A');
-  await name.press('Enter');
-  await expect(cell(f, MASTER, 'name')).toHaveValue('Truck A');
+  await typeInCell(cell(f, MASTER, 'name'), 'Truck A');
+  await expect(cell(f, MASTER, 'name')).toHaveText('Truck A');
   // A second edit lands while the first save is still held.
-  await cell(f, LEAF, 'name').fill('Truck B');
-  await cell(f, LEAF, 'name').press('Enter');
-  await expect(cell(f, LEAF, 'name')).toHaveValue('Truck B');
+  await typeInCell(cell(f, LEAF, 'name'), 'Truck B');
+  await expect(cell(f, LEAF, 'name')).toHaveText('Truck B');
   await request.post('/__simulate', { data: { releasePlanWrites: true } });
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   const plan = (await rpcOf(request)('read-plan')).plan;
@@ -120,11 +124,10 @@ test('a device is renamed in its Name cell, with the save held', async ({ page, 
 test('an address typed into LAN IP 2 waits in Pending sends, can be cancelled, and Send adds it', async ({ page, request }) => {
   const f = await open(page, request);
   await group(f, 'lan').click();
-  const second = cell(f, MASTER, 'lan2');
-  await second.fill('10.20.101.212');
-  await second.press('Enter');
+  await typeInCell(cell(f, MASTER, 'lan2'), '10.20.101.212');
   // The mask comes from the address it sits beside.
-  await expect(cell(f, MASTER, 'lan2')).toHaveValue('10.20.101.212/16');
+  await expect(cell(f, MASTER, 'lan2')).toHaveText('10.20.101.212/16');
+  await expect(cell(f, MASTER, 'lan2')).toHaveAttribute('data-hubble-cell-not-sent', /.+/);
   await expect(row(f, MASTER).locator('[data-device-column="lan2"]')).toHaveClass(/hc-changed/);
   await expect(row(f, MASTER).locator('[data-device-column="sync"]')).toHaveText('Not sent');
   await showPending(f);
@@ -133,44 +136,59 @@ test('an address typed into LAN IP 2 waits in Pending sends, can be cancelled, a
   await expect(line).toContainText('Blank → 10.20.101.212/16');
   expect((await fleet(request)).map(device => device.actions.length)).toEqual([0, 0, 0]);
 
-  // Collapsed, the group still says something is waiting.
+  // Collapsed, the group still says something is waiting: More counts the address folded away, under Not sent.
   await group(f, 'lan').click();
-  await expect(row(f, MASTER).locator('[data-device-column="lan1"] .hc-device-more')).toHaveText('+1 more');
-  await expect(row(f, MASTER).locator('[data-device-column="lan1"] .hc-device-more')).toHaveAttribute('data-pending', 'true');
-  await group(f, 'lan').click();
+  await expect(cell(f, MASTER, 'lanMore').getByRole('button')).toHaveText('+1 more');
+  await expect(cell(f, MASTER, 'lanMore')).toHaveAttribute('data-hubble-cell-not-sent', /.+/);
+  await expect(cell(f, LEAF, 'lanMore').getByRole('button')).toHaveCount(0);
+  // More opens the folded addresses, from the keyboard as from a press.
+  await cell(f, MASTER, 'lanMore').click();
+  await page.keyboard.press('Enter');
+  await expect(group(f, 'lan')).toHaveAttribute('aria-expanded', 'true');
 
   await line.getByRole('button').click();
-  await expect(cell(f, MASTER, 'lan2')).toHaveValue('');
+  await expect(cell(f, MASTER, 'lan2')).toHaveText('');
   await expect(panel(f)).toContainText('Nothing is waiting to send');
 
-  // A bad address is refused, and Auto send doesn't send an address by itself.
-  await cell(f, MASTER, 'lan2').fill('10.20.999.1');
-  await cell(f, MASTER, 'lan2').press('Enter');
-  await expect(f.locator('[data-role="toast"]')).toContainText('Enter an address such as');
-  await expect(cell(f, MASTER, 'lan2')).toHaveValue('');
-  await press(f.locator('[data-action="send-mode"][data-mode="Auto send"]'));
-  await cell(f, MASTER, 'lan2').fill('10.20.101.212/16');
-  await cell(f, MASTER, 'lan2').press('Enter');
+  // A bad address is refused: it stays in its cell as typed, outlined with the reason, and nothing waits to send.
+  await typeInCell(cell(f, MASTER, 'lan2'), '10.20.999.1');
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('Enter an address such as');
+  await expect(cell(f, MASTER, 'lan2')).toHaveText('10.20.999.1');
+  await expect(cell(f, MASTER, 'lan2')).toHaveAttribute('data-hubble-cell-invalid', 'true');
+  await expect(cell(f, MASTER, 'lan2')).toHaveAttribute('title', /Enter an address such as/);
+  await expect(panel(f)).toContainText('Nothing is waiting to send');
+  // Enter, Enter asks again, and it is refused again until it is mended: the page says so once more.
+  await cell(f, MASTER, 'lan2').click();
+  await page.keyboard.press('Enter');
+  await expect(cellEditor(f)).toHaveValue('10.20.999.1');
+  await f.locator('body').evaluate(() => { const w = window as any; w.__toastChanges = 0; new MutationObserver(list => { w.__toastChanges += list.length; }).observe(document.querySelector('[data-hubble-toasts]') ?? document.body, { subtree: true, childList: true, characterData: true }); });
+  await page.keyboard.press('Enter');
+  await expect.poll(() => f.locator('body').evaluate(() => (window as any).__toastChanges)).toBeGreaterThan(0);
+  await expect(cell(f, MASTER, 'lan2')).toHaveText('10.20.999.1');
+  await expect(cell(f, MASTER, 'lan2')).toHaveAttribute('data-hubble-cell-invalid', 'true');
+  // Auto send doesn't send an address by itself.
+  await pickChoice(f, 'Send mode', 'Auto send');
+  await typeInCell(cell(f, MASTER, 'lan2'), '10.20.101.212/16');
+  await expect(cell(f, MASTER, 'lan2')).not.toHaveAttribute('data-hubble-cell-invalid', 'true');
   await expect(line).toBeVisible();
   expect((await fleet(request))[1]!.actions).toHaveLength(0);
 
   await panel(f).locator('[data-pending-lan-send]').click();
   await expect(panel(f)).toContainText('Nothing is waiting to send');
-  await expect(cell(f, MASTER, 'lan2')).toHaveValue('10.20.101.212/16');
+  await expect(cell(f, MASTER, 'lan2')).toHaveText('10.20.101.212/16');
   await expect(row(f, MASTER).locator('[data-device-column="lan2"]')).not.toHaveClass(/hc-changed/);
   const after = await fleet(request);
   expect(Object.values(after[1]!.config.IP).map(item => item.IP)).toContain('10.20.101.212');
   expect(after[0]!.actions).toHaveLength(0);
 
   // Refresh all throws away an address still waiting.
-  await cell(f, LEAF, 'lan2').fill('10.20.101.213');
-  await cell(f, LEAF, 'lan2').press('Enter');
+  await typeInCell(cell(f, LEAF, 'lan2'), '10.20.101.213');
   await expect(line).toBeVisible();
   await f.locator('[data-action="refresh-all"]').click();
   // Changes that aren’t sent are asked about first (Dec 12, 2026).
   await f.getByRole('dialog', { name: 'Refresh all' }).getByRole('button', { name: /^Refresh and drop/ }).click();
   await expect(panel(f)).toContainText('Nothing is waiting to send');
-  await expect(cell(f, LEAF, 'lan2')).toHaveValue('');
+  await expect(cell(f, LEAF, 'lan2')).toHaveText('');
 });
 
 // The RIO's WAN starts on DHCP, and the commands are the ones a real RIO WAN's own page sent on Nov 17, 2026.
@@ -178,19 +196,18 @@ test('a WAN goes Static with an address and gateway through Pending sends, and b
   const f = await open(page, request, { wan: true });
   await group(f, 'wan').click();
   const mode = cell(f, RIO, 'wanMode'), address = cell(f, RIO, 'wanIp'), gateway = cell(f, RIO, 'gateway');
-  await expect(mode).toHaveValue('DHCP');
-  await expect(address).toBeDisabled();
-  await expect(gateway).toBeDisabled();
+  await expect(mode).toHaveText('DHCP');
+  expect(await cellDisabled(address)).toBe(true);
+  expect(await cellDisabled(gateway)).toBe(true);
+  await expect(address).toHaveAttribute('title', 'WAN Mode is DHCP');
 
-  await mode.selectOption('Static');
-  await expect(address).toBeEnabled();
+  await chooseInCell(f, mode, 'Static');
+  await expect.poll(() => cellDisabled(address)).toBe(false);
   await expect(row(f, RIO).locator('[data-device-column="wanMode"]')).toHaveClass(/hc-changed/);
-  await address.fill('10.20.101.102');
-  await address.press('Enter');
+  await typeInCell(address, '10.20.101.102');
   // The mask comes from the LAN address beside it.
-  await expect(address).toHaveValue('10.20.101.102/16');
-  await gateway.fill('10.20.100.1');
-  await gateway.press('Enter');
+  await expect(address).toHaveText('10.20.101.102/16');
+  await typeInCell(gateway, '10.20.100.1');
   await showPending(f);
   const line = panel(f).locator('[data-pending-lan-line]');
   await expect(line).toContainText('WAN');
@@ -207,28 +224,28 @@ test('a WAN goes Static with an address and gateway through Pending sends, and b
     { update: { key: 'wan', changes: { mask: '16' } } },
     { update: { key: 'wan', changes: { gateway: '10.20.100.1' } } },
   ]);
-  await expect(mode).toHaveValue('Static');
+  await expect(mode).toHaveText('Static');
   await expect(row(f, RIO).locator('[data-device-column="wanMode"]')).not.toHaveClass(/hc-changed/);
   await expect(row(f, RIO).locator('[data-device-column="wanIp"]')).not.toHaveClass(/hc-changed/);
 
   // DHCP blanks the address and gateway at once. Picking Static again before sending drops the change.
-  await mode.selectOption('DHCP');
-  await expect(address).toHaveValue('');
-  await expect(gateway).toHaveValue('');
-  await expect(gateway).toBeDisabled();
+  await chooseInCell(f, mode, 'DHCP');
+  await expect(address).toHaveText('');
+  await expect(gateway).toHaveText('');
+  expect(await cellDisabled(gateway)).toBe(true);
   await expect(line).toContainText('10.20.101.102/16 → DHCP · gateway blank');
-  await mode.selectOption('Static');
+  await chooseInCell(f, mode, 'Static');
   await expect(panel(f)).toContainText('Nothing is waiting to send');
-  await expect(address).toHaveValue('10.20.101.102/16');
-  await expect(gateway).toHaveValue('10.20.100.1');
+  await expect(address).toHaveText('10.20.101.102/16');
+  await expect(gateway).toHaveText('10.20.100.1');
 
-  await mode.selectOption('DHCP');
+  await chooseInCell(f, mode, 'DHCP');
   await panel(f).locator('[data-pending-lan-send]').click();
   await expect(panel(f)).toContainText('Nothing is waiting to send');
   rio = (await fleet(request))[0]!;
   expect(rio.config.IP.wan).toMatchObject({ DHCP: true, IP: '', mask: '', Gateway: '' });
   expect(rio.actions.slice(4)).toEqual([{ update: { changes: { dhcp: 'yes', dns: '', dns2: '', gateway: '', ip: '', mask: '' }, key: 'wan' } }]);
-  await expect(mode).toHaveValue('DHCP');
+  await expect(mode).toHaveText('DHCP');
   await group(f, 'wan').click();
   await expect(row(f, RIO).locator('[data-device-column="wan"]')).toHaveText('DHCP');
 });
@@ -240,35 +257,36 @@ test('Tab, a click and Enter keep the keyboard in the sheet, and Enter moves dow
   await group(f, 'wan').click();
   await group(f, 'lan').click();
   const focusedCell = () => keyboardAt(f);
-  await cell(f, RIO, 'wanMode').selectOption('Static');
+  await chooseInCell(f, cell(f, RIO, 'wanMode'), 'Static');
   await pick(f, RIO, 'wanIp').click();
   await page.keyboard.type('10.20.101.102');
   await page.keyboard.press('Tab');
   await expect.poll(focusedCell).toBe(RIO + ':gateway');
   await page.keyboard.type('10.20.100.1');
-  await expect(cell(f, RIO, 'gateway')).toHaveValue('10.20.100.1');
-  await expect(cell(f, RIO, 'wanIp')).toHaveValue('10.20.101.102/16');
-  // A click on another cell keeps it.
+  await expect(cellEditor(f)).toHaveValue('10.20.100.1');
+  await expect(cell(f, RIO, 'wanIp')).toHaveText('10.20.101.102/16');
+  // A click on another cell keeps what was typed, and the keyboard.
   await pick(f, RIO, 'dns1').click();
   await expect.poll(focusedCell).toBe(RIO + ':dns1');
   await page.keyboard.type('10.20.100.2');
-  await expect(cell(f, RIO, 'gateway')).toHaveValue('10.20.100.1');
+  await expect(cell(f, RIO, 'gateway')).toHaveText('10.20.100.1');
   await expect(row(f, RIO).locator('[data-device-column="gateway"]')).toHaveClass(/hc-changed/);
-  // Enter moves down the column.
+  // Enter commits and moves down the column.
   await pick(f, MASTER, 'lan2').click();
+  await expect(cell(f, RIO, 'dns1')).toHaveText('10.20.100.2');
   await page.keyboard.type('10.20.101.212');
   await page.keyboard.press('Enter');
   await expect.poll(focusedCell).toBe(LEAF + ':lan2');
-  await expect(cell(f, MASTER, 'lan2')).toHaveValue('10.20.101.212/16');
+  await expect(cell(f, MASTER, 'lan2')).toHaveText('10.20.101.212/16');
   await page.keyboard.type('10.20.101.213');
   await page.keyboard.press('Enter');
   // Enter goes on past the RIOs' section heading to the RIO, the last row, which keeps its cell.
   await expect.poll(focusedCell).toBe(RIO + ':lan2');
-  await expect(cell(f, LEAF, 'lan2')).toHaveValue('10.20.101.213/16');
+  await expect(cell(f, LEAF, 'lan2')).toHaveText('10.20.101.213/16');
   await page.keyboard.type('10.20.101.214');
   await page.keyboard.press('Enter');
   await expect.poll(focusedCell).toBe(RIO + ':lan2');
-  await expect(cell(f, RIO, 'lan2')).toHaveValue('10.20.101.214/16');
+  await expect(cell(f, RIO, 'lan2')).toHaveText('10.20.101.214/16');
   expect((await fleet(request)).map(device => device.actions.length)).toEqual([0, 0, 0]);
 });
 
@@ -287,34 +305,35 @@ test('a change reported by a controller leaves the cell being typed in alone', a
   const f = await open(page, request, { wan: true, live: true });
   await expect.poll(async () => (await (await request.get('/__inspect')).json()).openSockets).toEqual([1, 1, 1]);
   await group(f, 'wan').click();
-  await cell(f, RIO, 'wanMode').selectOption('Static');
-  await expect(cell(f, RIO, 'wanIp')).toBeEnabled();
-  const toast = f.locator('[data-role="toast"]');
+  await chooseInCell(f, cell(f, RIO, 'wanMode'), 'Static');
+  await expect.poll(() => cellDisabled(cell(f, RIO, 'wanIp'))).toBe(false);
+  // No message interrupts the typing. (Opening with live controllers says Settings refreshed, which Hubble's toast
+  // keeps for its six seconds.)
+  const toast = f.locator('[data-hubble-toast]').filter({ hasNotText: 'Settings refreshed' });
   for (const [index, [field, start, rest, committed]] of ([['wanIp', '10.20.', '101.102', '10.20.101.102/16'], ['name', 'Cam 1', ' Rio', 'Cam 1 Rio'], ['gateway', '10.20.', '100.1', '10.20.100.1'], ['lan1', '10.20.10', '1.210', '10.20.101.210/16']] as const).entries()) {
     await pick(f, RIO, field).click();
-    await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.type(start);
-    // The same box stays in the page, so the caret and the text are exactly where they were.
-    await cell(f, RIO, field).evaluate(element => { (window as any).__typingIn = element; });
+    // Hubble's editor lies over the sheet and is never redrawn with it, so the caret and the text stay exactly where
+    // they were.
+    await cellEditor(f).evaluate(element => { (window as any).__typingIn = element; });
     await controllerReportsAChange(request, 'Reported ' + index);
     expect(await focusedCell(f)).toBe(RIO + ':' + field);
-    expect(await cell(f, RIO, field).evaluate(element => element === (window as any).__typingIn)).toBe(true);
-    await expect(cell(f, RIO, field)).toHaveValue(start);
-    expect(await cell(f, RIO, field).evaluate(element => (element as HTMLInputElement).selectionStart)).toBe(start.length);
-    await expect(toast).toBeHidden();
+    expect(await cellEditor(f).evaluate(element => element === (window as any).__typingIn)).toBe(true);
+    await expect(cellEditor(f)).toHaveValue(start);
+    expect(await cellEditor(f).evaluate(element => (element as HTMLInputElement).selectionStart)).toBe(start.length);
+    await expect(toast).toHaveCount(0);
     // Nothing was committed from the half-typed text.
     const half = (await rpcOf(request)('read-plan')).plan;
     expect(half.devices.find((device: { id: string }) => device.id === RIO).name).not.toBe('Cam 1');
     await page.keyboard.type(rest);
     await page.keyboard.press('Tab');
-    await expect(cell(f, RIO, field)).toHaveValue(committed);
+    await expect(cell(f, RIO, field)).toHaveText(committed);
   }
   // Tab from the name goes on to the next cell, Type, and stays there: the remove button is not a cell.
   await pick(f, MASTER, 'name').click();
-  await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type('Truck A');
   await page.keyboard.press('Tab');
-  await expect(cell(f, MASTER, 'name')).toHaveValue('Truck A');
+  await expect(cell(f, MASTER, 'name')).toHaveText('Truck A');
   await expect.poll(() => focusedCell(f)).toBe(MASTER + ':type');
   // A cell nobody is typing in follows what its controller reports.
   await pick(f, LEAF, 'name').click();
@@ -324,83 +343,100 @@ test('a change reported by a controller leaves the cell being typed in alone', a
   expect((await fleet(request)).map(device => device.actions.length)).toEqual([0, 0, 0]);
 });
 
-// Every report from the worker draws the sheet again around the box in use, which stays in the page. The redraw used
-// to take the box's mark as the one being typed in (0.8.4). After it Enter went into the next device's name with its
-// text selected, so the next key typed over that name; Tab went to the remove button; Escape left the keyboard in the
-// box; and a click in the text selected the cell instead of placing the caret.
-async function drawnAgain(f: FrameLocator, typedIn: string) {
+// Every report from a controller draws the sheet again under the cell being typed in. On the page's own boxes (0.8.3)
+// the redraw took the box's mark as the one being typed in: Enter then went into the next device's name with its text
+// selected, so the next key typed over it; Tab went to the remove button; Escape left the keyboard in the box; and a
+// click in the text selected the cell (fixed for 0.8.4 on claude/cyanview-fixes). Here Hubble's editor lies over the
+// sheet, so the redraw leaves it as it is, and Enter, Tab, Escape and the mouse stay its own.
+async function drawnAgain(f: FrameLocator, request: APIRequestContext, typedIn: string, report: string) {
   const other = typedIn === LEAF ? MASTER : LEAF;
   await row(f, other).evaluate(element => element.setAttribute('data-e2e-drawn', 'before'));
+  await controllerReportsAChange(request, report);
   await expect(row(f, other)).not.toHaveAttribute('data-e2e-drawn', 'before');
 }
 
 test('a cell being typed in stays in use while the sheet is drawn again', async ({ page, request }) => {
-  const f = await open(page, request);
+  const f = await open(page, request, { live: true });
+  await expect.poll(async () => (await (await request.get('/__inspect')).json()).openSockets).toEqual([1, 1, 1]);
+  let reports = 0;
   const typeInto = async (id: string, text: string) => {
     await pick(f, id, 'name').click();
     await page.keyboard.type(text);
-    await drawnAgain(f, id);
-    await expect(cell(f, id, 'name')).toBeFocused();
-    await expect(cell(f, id, 'name')).toHaveClass(/hc-cell-editing/);
-    await expect(cell(f, id, 'name')).toHaveValue(text);
+    await cellEditor(f).evaluate(element => { (window as any).__typingIn = element; });
+    await drawnAgain(f, request, id, 'Drawn again ' + reports++);
+    await expect(cellEditor(f)).toBeFocused();
+    expect(await cellEditor(f).evaluate(element => element === (window as any).__typingIn)).toBe(true);
+    await expect(cellEditor(f)).toHaveValue(text);
+    expect(await focusedCell(f)).toBe(id + ':name');
   };
-  // Enter goes in and moves down. The grid has the keyboard there, not the next device's box.
+  // Enter puts the name in and moves down. The grid has the keyboard there, and the next device's name is left alone.
   await typeInto(MASTER, 'Truck A');
   await page.keyboard.press('Enter');
-  await expect.poll(() => keyboardAt(f)).toBe(LEAF + ':name');
-  await expect(cell(f, LEAF, 'name')).not.toBeFocused();
-  await expect(cell(f, MASTER, 'name')).toHaveValue('Truck A');
-  await expect(cell(f, LEAF, 'name')).toHaveValue('Downstream RCP');
-  // Tab goes in and moves to the next cell, Type: the remove button is not a cell.
+  await expect.poll(() => focusedCell(f)).toBe(LEAF + ':name');
+  await expect(cellEditor(f)).toBeHidden();
+  await expect(cell(f, MASTER, 'name')).toHaveText('Truck A');
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => focusedCell(f)).toBe(LEAF + ':type');
+  await expect(cell(f, LEAF, 'name')).toHaveText('Downstream RCP');
+  // Tab puts it in and moves to the next cell, Type: the remove button is not a cell.
   await typeInto(MASTER, 'Truck B');
   await page.keyboard.press('Tab');
-  await expect.poll(() => keyboardAt(f)).toBe(MASTER + ':type');
-  await expect(cell(f, MASTER, 'name')).toHaveValue('Truck B');
+  await expect.poll(() => focusedCell(f)).toBe(MASTER + ':type');
+  await expect(cellEditor(f)).toBeHidden();
+  await expect(cell(f, MASTER, 'name')).toHaveText('Truck B');
   // Escape puts the name back, and the grid has the keyboard again.
   await typeInto(LEAF, 'Not this');
   await page.keyboard.press('Escape');
-  await expect(cell(f, LEAF, 'name')).toHaveValue('Downstream RCP');
-  await expect(cell(f, LEAF, 'name')).not.toBeFocused();
-  await expect.poll(() => keyboardAt(f)).toBe(LEAF + ':name');
-  // A click in the text places the caret there: the box still takes the mouse.
+  await expect(cellEditor(f)).toBeHidden();
+  await expect(cell(f, LEAF, 'name')).toHaveText('Downstream RCP');
+  await expect.poll(() => focusedCell(f)).toBe(LEAF + ':name');
+  // A click in the text puts the caret there: the editor still takes the mouse.
   await typeInto(RIO, 'tage');
-  await expect(cell(f, RIO, 'name')).toHaveCSS('pointer-events', 'auto');
-  await cell(f, RIO, 'name').click({ position: { x: 1, y: 8 } });
+  await expect(cellEditor(f)).toHaveCSS('pointer-events', 'auto');
+  await cellEditor(f).click({ position: { x: 1, y: 8 } });
   await page.keyboard.type('S');
-  await expect(cell(f, RIO, 'name')).toHaveValue('Stage');
-  await expect(cell(f, RIO, 'name')).toBeFocused();
+  await expect(cellEditor(f)).toHaveValue('Stage');
+  await expect(cellEditor(f)).toBeFocused();
   await page.keyboard.press('Enter');
+  await expect(cell(f, RIO, 'name')).toHaveText('Stage');
   await expect.poll(async () => (await rpcOf(request)('read-plan')).plan.devices.map((device: { name: string }) => device.name)).toEqual(['Stage', 'Truck B', 'Downstream RCP']);
   expect((await fleet(request)).map(device => device.actions.length)).toEqual([0, 0, 0]);
 });
 
-// Hubble's grid holds the pointer from the first press, so the browser reports a double-click on the grid and not
-// on the cell. The sheet read the cell from that report and found none, so a double-click never edited (0.8.4).
-test('a double-click on a cell puts the keyboard in its box, after its text', async ({ page, request }) => {
+// The grid holds the pointer from the first press, so the browser reports a double-click on the grid and not on the
+// cell. The page's own boxes read the cell from that report and found none, so a double-click never edited (0.8.3,
+// fixed for 0.8.4 on claude/cyanview-fixes). Hubble's sheet finds the cell under the pointer and opens its editor on it.
+test('a double-click on a cell opens Hubble’s editor on it, after its text', async ({ page, request }) => {
   const f = await open(page, request);
-  const caret = (id: string, field: string) => cell(f, id, field).evaluate(element => [(element as HTMLInputElement).selectionStart, (element as HTMLInputElement).selectionEnd]);
+  const caret = () => cellEditor(f).evaluate(element => [(element as HTMLInputElement).selectionStart, (element as HTMLInputElement).selectionEnd]);
   await pick(f, MASTER, 'name').dblclick();
-  await expect(cell(f, MASTER, 'name')).toBeFocused();
-  await expect(cell(f, MASTER, 'name')).toHaveClass(/hc-cell-editing/);
-  expect(await caret(MASTER, 'name')).toEqual([10, 10]);
+  await expect(cellEditor(f)).toBeFocused();
+  expect(await focusedCell(f)).toBe(MASTER + ':name');
+  await expect(cellEditor(f)).toHaveValue('Master RCP');
+  expect(await caret()).toEqual([10, 10]);
   await page.keyboard.type(' 2');
-  await expect(cell(f, MASTER, 'name')).toHaveValue('Master RCP 2');
-  // A double-click in a box already being typed in is the box's own: it picks a word, and the text stays.
-  await pick(f, MASTER, 'name').dblclick();
-  await expect(cell(f, MASTER, 'name')).toBeFocused();
-  await expect(cell(f, MASTER, 'name')).toHaveValue('Master RCP 2');
+  await expect(cellEditor(f)).toHaveValue('Master RCP 2');
+  // A double-click in the editor is the editor's own: it picks a word, and the text stays.
+  await cellEditor(f).dblclick();
+  await expect(cellEditor(f)).toBeFocused();
+  await expect(cellEditor(f)).toHaveValue('Master RCP 2');
   await page.keyboard.press('Enter');
-  await expect.poll(() => keyboardAt(f)).toBe(LEAF + ':name');
-  await expect(cell(f, LEAF, 'name')).not.toBeFocused();
+  await expect.poll(() => focusedCell(f)).toBe(LEAF + ':name');
+  await expect(cellEditor(f)).toBeHidden();
+  await expect(cell(f, MASTER, 'name')).toHaveText('Master RCP 2');
   // An address cell is edited the same way.
   await pick(f, RIO, 'lan1').dblclick();
-  await expect(cell(f, RIO, 'lan1')).toBeFocused();
-  expect(await caret(RIO, 'lan1')).toEqual(['10.20.101.200/16'.length, '10.20.101.200/16'.length]);
+  await expect(cellEditor(f)).toBeFocused();
+  expect(await focusedCell(f)).toBe(RIO + ':lan1');
+  await expect(cellEditor(f)).toHaveValue('10.20.101.200/16');
+  expect(await caret()).toEqual(['10.20.101.200/16'.length, '10.20.101.200/16'.length]);
   await page.keyboard.press('Escape');
-  await expect(cell(f, RIO, 'lan1')).toHaveValue('10.20.101.200/16');
-  // What a device reports has no box: a double-click there selects the cell and no more.
+  await expect(cellEditor(f)).toBeHidden();
+  await expect(cell(f, RIO, 'lan1')).toHaveText('10.20.101.200/16');
+  // What a device reports can't be typed in: a double-click there selects the cell and no more.
   await pick(f, RIO, 'serial').dblclick();
-  await expect.poll(() => keyboardAt(f)).toBe(RIO + ':serial');
+  await expect.poll(() => focusedCell(f)).toBe(RIO + ':serial');
+  await expect(cellEditor(f)).toBeHidden();
   await expect.poll(async () => (await rpcOf(request)('read-plan')).plan.devices.map((device: { name: string }) => device.name)).toEqual(['Stage RIO', 'Master RCP 2', 'Downstream RCP']);
   expect((await fleet(request)).map(device => device.actions.length)).toEqual([0, 0, 0]);
 });
@@ -408,40 +444,40 @@ test('a double-click on a cell puts the keyboard in its box, after its text', as
 test('typing goes on in the next cell while a save is held, and after it lands', async ({ page, request }) => {
   const f = await open(page, request, { wan: true });
   await group(f, 'wan').click();
-  await cell(f, RIO, 'wanMode').selectOption('Static');
-  await expect(cell(f, RIO, 'wanIp')).toBeEnabled();
+  await chooseInCell(f, cell(f, RIO, 'wanMode'), 'Static');
+  await expect.poll(() => cellDisabled(cell(f, RIO, 'wanIp'))).toBe(false);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await request.post('/__simulate', { data: { holdPlanWrites: true } });
   await pick(f, RIO, 'name').click();
-  await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type('Cam 1 Rio');
   await pick(f, RIO, 'wanIp').click();
   await page.keyboard.type('10.20.1');
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Saving');
   expect(await focusedCell(f)).toBe(RIO + ':wanIp');
-  await expect(cell(f, RIO, 'wanIp')).toHaveValue('10.20.1');
+  await expect(cellEditor(f)).toHaveValue('10.20.1');
   await request.post('/__simulate', { data: { releasePlanWrites: true } });
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   expect(await focusedCell(f)).toBe(RIO + ':wanIp');
   await page.keyboard.type('01.102');
-  await expect(cell(f, RIO, 'wanIp')).toHaveValue('10.20.101.102');
+  await expect(cellEditor(f)).toHaveValue('10.20.101.102');
   await page.keyboard.press('Enter');
-  await expect(cell(f, RIO, 'wanIp')).toHaveValue('10.20.101.102/16');
-  await expect(cell(f, RIO, 'name')).toHaveValue('Cam 1 Rio');
+  await expect(cell(f, RIO, 'wanIp')).toHaveText('10.20.101.102/16');
+  await expect(cell(f, RIO, 'name')).toHaveText('Cam 1 Rio');
   // Escape puts back what a cell held.
   await pick(f, RIO, 'gateway').click();
   await page.keyboard.type('10.99');
   await page.keyboard.press('Escape');
-  await expect(cell(f, RIO, 'gateway')).toHaveValue('');
+  await expect(cellEditor(f)).toBeHidden();
+  await expect(cell(f, RIO, 'gateway')).toHaveText('');
   await page.keyboard.press('Tab');
   await expect(row(f, RIO).locator('[data-device-column="gateway"]')).not.toHaveClass(/hc-changed/);
-  await expect(f.locator('[data-role="toast"]')).toBeHidden();
+  await expect(f.locator('[data-hubble-toast]').filter({ hasNotText: 'Settings refreshed' })).toHaveCount(0);
 });
 
 test('a cell typed in while its device is sending keeps the keyboard, and its text goes in after the send', async ({ page, request }) => {
   const f = await open(page, request, { wan: true });
   await group(f, 'wan').click();
-  await cell(f, RIO, 'wanMode').selectOption('Static');
+  await chooseInCell(f, cell(f, RIO, 'wanMode'), 'Static');
   await pick(f, RIO, 'wanIp').click();
   await page.keyboard.type('10.20.101.102');
   await page.keyboard.press('Tab');
@@ -453,23 +489,24 @@ test('a cell typed in while its device is sending keeps the keyboard, and its te
   // A send reaches this device while the cell is in use, as one queued behind other devices does.
   // Starting it from the page leaves the keyboard where it is.
   await panel(f).locator('[data-pending-lan-send]').evaluate(button => (button as HTMLElement).click());
-  // The rest of the row waits for the send. The cell in use doesn't.
-  await expect(cell(f, RIO, 'dns2')).toBeDisabled();
-  await expect(cell(f, RIO, 'gateway')).toBeEnabled();
+  // The rest of the row waits for the send, and says why. The cell in use doesn't.
+  await expect.poll(() => cellDisabled(cell(f, RIO, 'dns2'))).toBe(true);
+  await expect(cell(f, RIO, 'dns2')).toHaveAttribute('title', 'A send to Stage RIO is running');
+  expect(await cellDisabled(cell(f, RIO, 'gateway'))).toBe(false);
   expect(await focusedCell(f)).toBe(RIO + ':gateway');
   await page.keyboard.type('100.1');
-  await expect(cell(f, RIO, 'gateway')).toHaveValue('10.20.100.1');
+  await expect(cellEditor(f)).toHaveValue('10.20.100.1');
   await page.keyboard.press('Enter');
   // Committed mid-send, it shows and waits for the send to finish.
-  await expect(cell(f, RIO, 'gateway')).toHaveValue('10.20.100.1');
+  await expect(cell(f, RIO, 'gateway')).toHaveText('10.20.100.1');
   await expect(row(f, RIO).locator('[data-device-column="gateway"]')).toHaveClass(/hc-changed/);
   expect(await focusedCell(f)).toBe(RIO + ':gateway');
   await request.post('/__simulate', { data: { holdAction: '', releaseReplies: true } });
   await expect.poll(async () => (await fleet(request))[0]!.config.IP.wan).toMatchObject({ DHCP: false, IP: '10.20.101.102' });
   // Then it is an edit like any other, waiting in Pending sends.
   await expect(panel(f).locator('[data-pending-lan-line]')).toContainText('gateway 10.20.100.1');
-  await expect(cell(f, RIO, 'gateway')).toHaveValue('10.20.100.1');
-  await expect(cell(f, RIO, 'dns2')).toBeEnabled();
+  await expect(cell(f, RIO, 'gateway')).toHaveText('10.20.100.1');
+  await expect.poll(() => cellDisabled(cell(f, RIO, 'dns2'))).toBe(false);
   expect((await fleet(request))[0]!.config.IP.wan.Gateway ?? '').not.toBe('10.20.100.1');
   await panel(f).locator('[data-pending-lan-send]').click();
   await expect.poll(async () => (await fleet(request))[0]!.config.IP.wan).toMatchObject({ Gateway: '10.20.100.1' });
@@ -478,8 +515,8 @@ test('a cell typed in while its device is sending keeps the keyboard, and its te
 test('a WAN on Static can be sent with no address', async ({ page, request }) => {
   const f = await open(page, request, { wan: true });
   await group(f, 'wan').click();
-  await cell(f, RIO, 'wanMode').selectOption('Static');
-  await expect(cell(f, RIO, 'wanIp')).toHaveValue('');
+  await chooseInCell(f, cell(f, RIO, 'wanMode'), 'Static');
+  await expect(cell(f, RIO, 'wanIp')).toHaveText('');
   await showPending(f);
   const line = panel(f).locator('[data-pending-lan-line]');
   await expect(line).toContainText('DHCP → Blank');
@@ -488,7 +525,7 @@ test('a WAN on Static can be sent with no address', async ({ page, request }) =>
   const rio = (await fleet(request))[0]!;
   expect(rio.config.IP.wan).toMatchObject({ DHCP: false, IP: '' });
   expect(rio.actions).toEqual([{ update: { changes: { dhcp: 'no' }, key: 'wan' } }]);
-  await expect(cell(f, RIO, 'wanMode')).toHaveValue('Static');
+  await expect(cell(f, RIO, 'wanMode')).toHaveText('Static');
   await expect(row(f, RIO).locator('[data-device-column="wanMode"]')).not.toHaveClass(/hc-changed/);
 });
 
@@ -508,7 +545,7 @@ test('a device is added by typing its IP in the last row', async ({ page, reques
   await sheet(f).locator('[data-device-add]').press('Enter');
   await expect(rows(f)).toHaveCount(3);
   await expect(row(f, LEAF).locator('[data-device-column="base"]')).toHaveText('10.192.1.30');
-  await expect(cell(f, LEAF, 'lan1')).toHaveValue('10.20.101.202/16');
+  await expect(cell(f, LEAF, 'lan1')).toHaveText('10.20.101.202/16');
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   expect((await rpcOf(request)('read-plan')).plan.devices.map((device: { id: string }) => device.id)).toContain(LEAF);
   // Several pasted at once are each looked up.
@@ -529,16 +566,16 @@ test('Clear all cameras asks first, then All cameras deletes every camera on tha
   const reply = await request.post('/__rpc', { data: { commandId: 'remi-send', value: { receiver: LEAF, items: [{ id: 'direct', kind: 'camera', source: MASTER, key: 'direct', enable: true }] } } });
   expect((await reply.json()).result.results[0].verified).toBe(true);
   await f.locator('[data-action="refresh-all"]').click();
-  await expect(row(f, LEAF).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('1 camera');
+  await expect.poll(() => camerasOn(f, LEAF)).toHaveLength(1);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await makeOurs(page, request, LEAF, 'Jib');
-  const clear = row(f, LEAF).getByRole('button', { name: 'Clear all cameras on Downstream RCP' });
+  const clear = clearAll(f, LEAF);
 
   // A controller that only holds a copy loses the copy, and the camera stays where it lives.
   await expect(clear).toHaveText('Clear all');
   const before = (await fleet(request)).map(device => device.actions.length);
   await clear.click();
-  const dialog = f.getByRole('dialog', { name: 'Clear cameras on Downstream RCP' });
+  const dialog = f.getByRole('dialog', { name: 'Clear cameras on Downstream RCP?' });
   // Nothing on it was put there outside Hubble, so All cameras is the one that can be chosen.
   await expect(dialog.getByRole('radio', { name: /^Only cameras not set up by Hubble/ })).toBeDisabled();
   await expect(dialog.getByRole('radio', { name: /^All cameras, yours too/ })).toBeChecked();
@@ -548,8 +585,8 @@ test('Clear all cameras asks first, then All cameras deletes every camera on tha
   expect((await fleet(request)).map(device => device.actions.length)).toEqual(before);
   await clear.click();
   await dialog.getByRole('button', { name: 'Clear 1 camera', exact: true }).click();
-  await expect(f.locator('[data-role="toast"]')).toContainText('All cameras cleared from Downstream RCP');
-  await expect(row(f, LEAF).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('Choose camera');
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('All cameras cleared from Downstream RCP');
+  await expect.poll(() => camerasOn(f, LEAF)).toEqual([]);
   let after = await fleet(request);
   expect(names(after[2]!)).toEqual([]);
   expect(names(after[1]!)).toEqual(['Jib']);
@@ -558,17 +595,17 @@ test('Clear all cameras asks first, then All cameras deletes every camera on tha
   const again = await request.post('/__rpc', { data: { commandId: 'remi-send', value: { receiver: LEAF, items: [{ id: 'direct', kind: 'camera', source: MASTER, key: 'direct', enable: true }] } } });
   expect((await again.json()).result.results[0].verified).toBe(true);
   await f.locator('[data-action="refresh-all"]').click();
-  await expect(row(f, LEAF).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('1 camera');
-  await row(f, MASTER).getByRole('button', { name: 'Clear all cameras on Master RCP' }).click();
-  const master = f.getByRole('dialog', { name: 'Clear cameras on Master RCP' });
+  await expect.poll(() => camerasOn(f, LEAF)).toHaveLength(1);
+  await clearAll(f, MASTER).click();
+  const master = f.getByRole('dialog', { name: 'Clear cameras on Master RCP?' });
   await expect(master).toContainText('With All cameras, Camera 7 also comes off the other RCPs it is on.');
   await master.getByRole('button', { name: 'Clear 1 camera', exact: true }).click();
-  await expect(f.locator('[data-role="toast"]')).toContainText('All cameras cleared from Master RCP');
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('All cameras cleared from Master RCP');
   after = await fleet(request);
   expect(names(after[1]!)).toEqual([]);
   expect(names(after[2]!)).toEqual([]);
   expect(names(after[0]!)).toEqual(['Wide']);
-  await expect(row(f, MASTER).locator('[data-action="clear-device-cameras"]')).toHaveCount(0);
+  await expect(clearAll(f, MASTER)).toHaveCount(0);
   expect((await rpcOf(request)('read-plan')).plan.cameras.map((camera: { name: string }) => camera.name)).toEqual(['Wide']);
 });
 
@@ -580,7 +617,7 @@ test('Clear all cameras also clears a copy whose camera can’t be reached, and 
   // An imported camera that no REMI connection on the controller points at any more.
   await request.post('/__simulate', { data: { addCamera: { device: 1, key: 'stray', row: { Number: '9', Name: 'Stray', Model: 'Cyan - Imported' } } } });
   await f.locator('[data-action="refresh-all"]').click();
-  await expect(row(f, MASTER).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('2 cameras');
+  await expect.poll(() => camerasOn(f, MASTER)).toHaveLength(2);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   // The RIO the first copy comes from drops off the network.
   const { revision, plan } = await rpc('read-plan');
@@ -588,10 +625,10 @@ test('Clear all cameras also clears a copy whose camera can’t be reached, and 
   await rpc('save-plan', { revision, plan });
   await page.reload();
   await expect(rows(f).first()).toBeVisible();
-  await row(f, MASTER).getByRole('button', { name: 'Clear all cameras on Master RCP' }).click();
+  await clearAll(f, MASTER).click();
   await f.getByRole('dialog').getByRole('radio', { name: /^All cameras, yours too/ }).check();
   await f.getByRole('dialog').getByRole('button', { name: 'Clear 2 cameras', exact: true }).click();
-  await expect(f.locator('[data-role="toast"]')).toContainText('All cameras cleared from Master RCP', { timeout: 15000 });
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('All cameras cleared from Master RCP', { timeout: 15000 });
   const after = await fleet(request);
   expect(names(after[1]!)).toEqual([]);
   // The camera itself is untouched on its own controller.
@@ -607,7 +644,7 @@ test('Clear asks which cameras go: only the ones not set up by Hubble, or all of
   expect((await rpc('remi-send', { receiver: MASTER, items: [{ id: 'wide', kind: 'camera', source: RIO, key: 'wide', enable: true }] })).results[0].verified).toBe(true);
   for (const number of ['11', '12']) await request.post('/__simulate', { data: { addCamera: { device: 1, key: 'old' + number, row: { Number: number, Name: 'Old ' + number, Model: 'Sony - Venice-IP', IP: '10.20.20.' + number, Port: '80', Enabled: '1' } } } });
   await f.locator('[data-action="refresh-all"]').click();
-  await expect(row(f, MASTER).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('4 cameras');
+  await expect.poll(() => camerasOn(f, MASTER)).toHaveLength(4);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await makeOurs(page, request, MASTER, 'Wide');
   // And a camera of yours that is only waiting to be sent to Master RCP.
@@ -617,15 +654,17 @@ test('Clear asks which cameras go: only the ones not set up by Hubble, or all of
   plan.cameras.push({ ...settings, id: 'new-camera-planned', number: '5', name: 'Planned', ip: '10.20.20.5', isNew: true, pending: true, result: 'Pending', dirty: ['number', 'name', 'model', 'ip'], revision: 0 });
   expect((await rpc('save-plan', { revision, plan })).revision).toBeTruthy();
   await page.reload();
-  await expect(row(f, MASTER).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('5 cameras');
+  await expect.poll(() => camerasOn(f, MASTER)).toHaveLength(5);
 
-  await row(f, MASTER).getByRole('button', { name: 'Clear all cameras on Master RCP' }).click();
-  const dialog = f.getByRole('dialog', { name: 'Clear cameras on Master RCP' }), list = dialog.locator('.hc-device-clear-list > div');
+  await clearAll(f, MASTER).click();
+  const dialog = f.getByRole('dialog', { name: 'Clear cameras on Master RCP?' }), list = dialog.locator('.hc-device-clear-list > div');
   await expect(dialog.getByRole('radio', { name: /^Only cameras not set up by Hubble/ })).toBeChecked();
   await expect(list).toHaveText([/2 not set up by Hubble · on Master RCP\s*Deleted from Master RCP/, /Camera 1’s copy · from Stage RIO\s*Stays/, /Cameras 5 and 7 · yours\s*Stays/]);
-  const confirm = dialog.locator('[data-clear-device-confirm]');
+  const confirm = dialog.locator('[data-hubble-dialog-actions] button').last();
   await expect(confirm).toHaveText('Clear 2 cameras');
   // Choosing the other moves nothing in the dialog: only the words change.
+  // Hubble's dialog arrives over 110ms; what must not move is measured once it has landed.
+  await dialog.evaluate(() => Promise.all(document.getAnimations().filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity).map(animation => animation.finished.catch(() => undefined))));
   const box = await dialog.boundingBox();
   await dialog.getByRole('radio', { name: /^All cameras, yours too/ }).check();
   await expect(confirm).toHaveText('Clear 5 cameras');
@@ -633,19 +672,19 @@ test('Clear asks which cameras go: only the ones not set up by Hubble, or all of
   expect(await dialog.boundingBox()).toEqual(box);
   await dialog.getByRole('radio', { name: /^Only cameras not set up by Hubble/ }).check();
   await confirm.click();
-  await expect(f.locator('[data-role="toast"]')).toContainText('The 2 cameras not set up by Hubble are cleared from Master RCP. Yours stay.', { timeout: 15000 });
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('The 2 cameras not set up by Hubble are cleared from Master RCP. Yours stay.', { timeout: 15000 });
   let after = await fleet(request);
   expect(names(after[1]!).sort()).toEqual(['Jib', 'Wide']);
-  await expect(row(f, MASTER).locator('[data-device-column="cameras"] [data-camera-pick]')).toHaveText('3 cameras');
+  await expect.poll(() => camerasOn(f, MASTER)).toHaveLength(3);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   expect((await rpc('read-plan')).plan.cameras.map((camera: { name: string }) => camera.name).sort()).toEqual(['Jib', 'Planned', 'Wide', 'Wide']);
 
   // All cameras, yours too: everything on it goes, and the camera that was only waiting leaves the project.
-  await row(f, MASTER).getByRole('button', { name: 'Clear all cameras on Master RCP' }).click();
+  await clearAll(f, MASTER).click();
   await expect(dialog.getByRole('radio', { name: /^Only cameras not set up by Hubble/ })).toBeDisabled();
   await expect(confirm).toHaveText('Clear 3 cameras');
   await confirm.click();
-  await expect(f.locator('[data-role="toast"]')).toContainText('All cameras cleared from Master RCP', { timeout: 15000 });
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('All cameras cleared from Master RCP', { timeout: 15000 });
   after = await fleet(request);
   expect(names(after[1]!)).toEqual([]);
   expect(names(after[0]!)).toEqual(['Wide']);
@@ -684,7 +723,7 @@ test('a controller’s address opens its own web page: the Base IP is the link, 
   const f = await open(page, request);
   const base = row(f, MASTER).locator('[data-device-column="base"] button');
   await expect(base).toHaveText('10.192.1.20');
-  await expect(base).toHaveAttribute('title', 'Open 10.192.1.20 in Safari');
+  await expect(base).toHaveAttribute('data-hubble-tip', 'Open 10.192.1.20 in Safari');
   await base.click();
   await expect.poll(() => openedPages(request)).toEqual(['10.192.1.20']);
   // The click also picks the row, as any click in it does.
@@ -699,7 +738,7 @@ test('a controller’s address opens its own web page: the Base IP is the link, 
   // The cell in use shows it even once the pointer has gone.
   await page.mouse.move(0, 0);
   await expect(opener).toBeVisible();
-  await expect(opener).toHaveAttribute('title', 'Open 10.20.101.200 in Safari');
+  await expect(opener).toHaveAttribute('data-hubble-tip', 'Open 10.20.101.200 in Safari');
   await opener.click();
   await expect.poll(() => openedPages(request)).toEqual(['10.192.1.20', '10.20.101.200']);
   // Opening it leaves the keyboard on that cell, and Tab never stops on the button.
@@ -718,7 +757,7 @@ test('a controller’s address opens its own web page: the Base IP is the link, 
 
 test('an address that is typed but not sent yet opens the one the device still has, and a browser that won’t open says so', async ({ page, request }) => {
   const f = await open(page, request);
-  await cell(f, RIO, 'lan1').fill('10.20.101.250/16');
+  await typeInCell(cell(f, RIO, 'lan1'), '10.20.101.250/16', null);
   await pick(f, RIO, 'name').click();
   await expect(row(f, RIO).locator('[data-device-column="lan1"]')).toHaveClass(/hc-changed/);
   await row(f, RIO).locator('[data-device-column="lan1"]').hover();
@@ -727,9 +766,9 @@ test('an address that is typed but not sent yet opens the one the device still h
 
   await request.post('/__simulate', { data: { openPageError: 'The browser could not be opened' } });
   await row(f, MASTER).locator('[data-device-column="base"] button').click();
-  await expect(f.locator('[data-role="toast"]')).toHaveText('The browser could not be opened');
+  await expect(f.locator('[data-hubble-toast-title]').filter({ hasText: 'The browser could not be opened' }).last()).toHaveText('The browser could not be opened');
   expect(await openedPages(request)).toEqual(['10.20.101.200']);
   // The sheet is as it was: the typed address still waits, and the link is still there.
-  await expect(cell(f, RIO, 'lan1')).toHaveValue('10.20.101.250/16');
+  await expect(cell(f, RIO, 'lan1')).toHaveText('10.20.101.250/16');
   await expect(row(f, MASTER).locator('[data-device-column="base"] button')).toHaveText('10.192.1.20');
 });

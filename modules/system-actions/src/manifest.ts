@@ -4,13 +4,13 @@ import { KEYBOARD_KEYS } from "./schema/keyboard.js";
 
 const application = {
   id: "applicationBundleId",
-  label: "Application bundle ID",
+  label: "Application",
   type: "choice" as const,
   choices: [],
   choiceProvider: "applications",
   required: true,
   default: "",
-  description: "The application to control, for example com.apple.finder.",
+  description: "The app to control.",
 };
 export default defineModuleManifest({
   formatVersion: 1,
@@ -44,8 +44,8 @@ export default defineModuleManifest({
   actions: [
     {
       id: "matrix",
-      label: "System Actions Matrix",
-      description: "Module-owned native action choices and fields.",
+      label: "System action",
+      description: "Does what this row's Action says on the service Mac.",
       completion: "response",
       timeoutMs: 120000,
       fields: [],
@@ -54,19 +54,19 @@ export default defineModuleManifest({
     {
       id: "keyboard.send-shortcut",
       label: "Send keyboard shortcut",
-      description: "Send a shortcut through the native automation bridge.",
+      description: "Sends a keyboard shortcut to an app on the service Mac.",
       completion: "response",
       timeoutMs: 120000,
       fields: [
         {
           id: "target",
-          label: "Target",
+          label: "Send to",
           type: "choice",
           required: true,
           default: "global",
           choices: [
             { id: "global", label: "Active application" },
-            { id: "application", label: "Selected application" },
+            { id: "application", label: "Chosen application" },
           ],
         },
         {
@@ -97,22 +97,22 @@ export default defineModuleManifest({
           required: false,
           default: "",
           description:
-            "Combine command, control, option and shift with +, for example command+shift.",
+            "Recorded with the shortcut. To type them: command, control, option and shift joined with +, for example command+shift.",
         },
       ],
     },
     {
       id: "system.activate-application",
-      label: "Activate application",
-      description: "Bring a running application to the foreground.",
+      label: "Bring app to front",
+      description: "Brings a running app to the front.",
       completion: "response",
       timeoutMs: 120000,
       fields: [application],
     },
     {
       id: "system.open-application",
-      label: "Open application",
-      description: "Open an application through the native automation bridge.",
+      label: "Open app",
+      description: "Opens the app if it is not running.",
       completion: "response",
       timeoutMs: 120000,
       fields: [{ ...application, choiceProvider: "installed-applications" }],
@@ -120,7 +120,7 @@ export default defineModuleManifest({
     {
       id: "system.select-menu-item",
       label: "Select menu command",
-      description: "Choose a command in the application menu.",
+      description: "Chooses a command in the app's menus.",
       completion: "response",
       timeoutMs: 120000,
       fields: [
@@ -131,8 +131,7 @@ export default defineModuleManifest({
           type: "text",
           required: true,
           default: "",
-          description:
-            "Separate menu levels with >, for example File > Open. Saved menu selections remain supported.",
+          description: "Separate menu levels with >, for example File > Open.",
         },
       ],
     },
@@ -140,9 +139,9 @@ export default defineModuleManifest({
   feedback: [
     {
       id: "matrix",
-      label: "System Action Status",
+      label: "System action names",
       description:
-        "Native actions have response evidence, not continuous selected state.",
+        "Shows the names of this row's app, shortcut and menu command. It cannot show what the app is doing now.",
       fields: [],
     },
   ],

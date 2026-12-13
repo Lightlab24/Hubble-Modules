@@ -159,6 +159,20 @@ export class MultiLevelRouterConnectionManager implements RouterConnectionManage
     await entry.client.recallSalvo(salvo, signal)
   }
 
+  /** Stores a salvo in the router's own salvo memory (Quartz only; see quartz-salvos.ts). */
+  async storeSalvo(
+    connectionId: string,
+    salvo: number,
+    crosspoints: readonly { readonly destination: number; readonly level: number; readonly source: number }[],
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const entry = this.requireEntry(connectionId)
+    if (signal?.aborted) throw new Error('Storing the salvo was cancelled')
+    if (entry.client.storeSalvo === undefined)
+      throw new Error("This router can't store Hubble's salvos")
+    await entry.client.storeSalvo(salvo, crosspoints, signal)
+  }
+
   async setDestinationLock(
     connectionId: string,
     destination: number,

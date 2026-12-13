@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 // Playwright comes from the folder it is run in, as this module doesn't carry it.
 const { chromium } = createRequire(`${process.cwd()}/`)("@playwright/test");
 const shots = process.argv[2] || "/tmp";
-const base = "http://127.0.0.1:43191";
+const base = `http://127.0.0.1:${process.env.PING_PREVIEW_PORT || 43191}`;
 const results = [];
 const check = (name, ok, detail = "") => {
   results.push({ name, ok });
@@ -78,7 +78,7 @@ async function drag(fromY, toY) {
   await page.mouse.up();
   await page.waitForTimeout(400);
 }
-const box = frame.locator("#scale .hubble-stepper-input");
+const box = frame.locator("#scale [role=spinbutton]");
 async function typeScale(text) {
   await box.click(); await box.press("Meta+a"); await box.type(text); await box.press("Enter");
 }
@@ -205,9 +205,16 @@ await frame.locator("section.timeline").screenshot({ path: `${shots}/ping-0.1.7-
 await frame.locator("#colors").click(); await page.waitForTimeout(200);
 await frame.locator(".follow-alert").click(); await page.waitForTimeout(400);
 check("Follow alert limit drops the times", (await view()).bands === undefined && /Answered/u.test(await frame.locator("#legend-chips").textContent()));
-await page.keyboard.press("Escape");
+check("Focus stays in the panel as Follow alert limit hides itself", await frame.locator("#colors-panel").evaluate((panel) => panel.contains(document.activeElement)));
+await page.keyboard.press("Escape"); await page.waitForTimeout(200);
+check("Escape still closes the panel", await frame.locator("#colors-panel").isHidden());
 
-// 8. Back to now appears without moving anything on the right.
+// 8. Back to now appears without moving anything on the right. Hubble's failure card from the
+// refused save above sits over the newest bars until it fades (6 s with no action, held while the
+// pointer is on it), so the pointer waits away from it first.
+await page.mouse.move(chart.x + 40, chart.y - 40);
+await frame.locator("[data-hubble-toast]").first().waitFor({ state: "detached", timeout: 15000 }).catch(() => undefined);
+check("The failure card has faded off the timeline", (await frame.locator("[data-hubble-toast]").count()) === 0);
 await page.mouse.move(bars.x, bars.y); await page.mouse.wheel(0, -300); await page.waitForTimeout(400);
 check("Back to now appears and nothing on the right moves", (await frame.locator("#tl-live").isVisible()) && (await spots()) === start);
 await frame.locator("#tl-live").click(); await page.waitForTimeout(300);

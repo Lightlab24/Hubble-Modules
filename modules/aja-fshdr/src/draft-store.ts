@@ -1,6 +1,7 @@
 import { applyMutation, clone, inverse, showSheet, type FsDocument, type Mutation, type CellEdit } from './model.js';
 export interface SaveReceipt { document:FsDocument; revision:string|null }
-export interface InvalidDraft { edit:CellEdit; message:string }
+/** `refused`: the workspace refused the save, so the same value may be tried again; without it the value itself is not valid. */
+export interface InvalidDraft { edit:CellEdit; message:string; refused?:true }
 /** `quiet`: a change the page makes by itself, such as a name a unit reports. If it is refused the operator isn't told. */
 interface Pending { id:number; operation:Mutation; undoEntry?:Mutation; quiet?:boolean }
 export class DraftStore {
@@ -62,7 +63,7 @@ export class DraftStore {
   /** A value the unit wouldn't take, caught before it is staged. The typed draft stays in the cell, marked, until it is corrected or discarded. */
   refuse(edit:CellEdit,message:string){this.invalid.set(edit.rowId+'/'+edit.columnId,{edit,message});this.error=message;this.emit();}
   discard(rowId:string,columnId:string){this.invalid.delete(rowId+'/'+columnId);this.error='';this.emit();}
-  private reject(item:Pending,error:unknown){if(item.quiet)return;const message=error instanceof Error?error.message:String(error);this.error=message;if(item.undoEntry)this.undo=this.undo.filter(entry=>entry!==item.undoEntry);if(item.operation.kind==='edit')for(const edit of item.operation.edits){if(!edit.value)continue;const key=edit.rowId+'/'+edit.columnId;if(this.lastEdit.get(key)===item.id)this.invalid.set(key,{edit,message});}}
+  private reject(item:Pending,error:unknown){if(item.quiet)return;const message=error instanceof Error?error.message:String(error);this.error=message;if(item.undoEntry)this.undo=this.undo.filter(entry=>entry!==item.undoEntry);if(item.operation.kind==='edit')for(const edit of item.operation.edits){if(!edit.value)continue;const key=edit.rowId+'/'+edit.columnId;if(this.lastEdit.get(key)===item.id)this.invalid.set(key,{edit,message,refused:true});}}
   private async drain(){
     if(this.running)return;this.running=true;let refused=false;
     try {

@@ -18,7 +18,11 @@ export interface RouteSendQueueOptions {
   /** How long an acknowledged route may wait to be observed. */
   confirmTimeoutMs(): number;
   onChange(): void;
-  onFailure(message: string): void;
+  /**
+   * A route that did not happen, and the routes it was: each with only the levels that failed.
+   * The page shows them where they were picked, with Try again; it raises no toast for them.
+   */
+  onFailure(message: string, failed: readonly RoutePick[]): void;
   clock?: RouteSendClock;
 }
 
@@ -74,6 +78,16 @@ export class RouteSendQueue {
       : { source: confirming.source, phase: "confirming" };
   }
 
+  /** Every route the queue holds or waits to see confirmed, as `overlay` reads each. */
+  overlays(): ReadonlyMap<string, RouteCellOverlay> {
+    const overlays = new Map<string, RouteCellOverlay>();
+    for (const [key, confirming] of this.#confirming)
+      overlays.set(key, { source: confirming.source, phase: "confirming" });
+    for (const [key, desired] of this.#desired)
+      overlays.set(key, { source: desired.source, phase: desired.phase });
+    return overlays;
+  }
+
   enqueue(pick: RoutePick): void {
     this.#waiting = this.#waiting
       .map((waiting) =>
@@ -115,7 +129,11 @@ export class RouteSendQueue {
 
   /** Drop everything unsent. A queued route must never fire after a reconnect. */
   cancel(message: string | null): void {
-    const unsent = this.#waiting.length > 0 || this.#active !== null;
+    const dropped = [
+      ...(this.#active === null ? [] : [this.#active]),
+      ...this.#waiting,
+    ];
+    const unsent = dropped.length > 0;
     this.#waiting = [];
     this.#active = null;
     const hadRoutes = this.#desired.size > 0 || this.#confirming.size > 0;
@@ -123,7 +141,7 @@ export class RouteSendQueue {
     this.#confirming.clear();
     this.#schedule();
     if (hadRoutes) this.#options.onChange();
-    if (unsent && message !== null) this.#options.onFailure(message);
+    if (unsent && message !== null) this.#options.onFailure(message, dropped);
   }
 
   dispose(): void {
@@ -189,7 +207,13 @@ export class RouteSendQueue {
     }
     this.#schedule();
     this.#options.onChange();
-    if (outcome.message !== null) this.#options.onFailure(outcome.message);
+    if (outcome.message !== null)
+      this.#options.onFailure(
+        outcome.message,
+        outcome.failedLevels.length === 0
+          ? []
+          : [{ ...pick, levels: outcome.failedLevels }],
+      );
     this.#pump();
   }
 
@@ -215,16 +239,29 @@ export class RouteSendQueue {
   #expire(): void {
     const now = this.#clock.now();
     const destinations = new Set<number>();
+    const unconfirmed = new Map<string, { source: number; destination: number; levels: number[] }>();
     for (const [key, route] of this.#confirming) {
       if (route.deadline > now) continue;
       this.#confirming.delete(key);
       destinations.add(route.destination);
+      const pickKey = `${String(route.destination)}:${String(route.source)}`;
+      const pick = unconfirmed.get(pickKey) ?? {
+        source: route.source,
+        destination: route.destination,
+        levels: [],
+      };
+      pick.levels.push(route.level);
+      unconfirmed.set(pickKey, pick);
     }
     this.#schedule();
     if (destinations.size === 0) return;
     this.#options.onChange();
     this.#options.onFailure(
       `The router accepted the route for destination ${[...destinations].join(", ")} but hasn't confirmed it.`,
+      [...unconfirmed.values()].map((pick) => ({
+        ...pick,
+        levels: pick.levels.sort((left, right) => left - right),
+      })),
     );
     this.#pump();
   }

@@ -27,6 +27,9 @@ export default defineConfig({
       TSL_PREVIEW_PORT: String(port),
       TSL_PREVIEW_LISTEN_PORT: String(Number(process.env.TSL_UI_LISTEN_PORT || 45728)),
       TSL_PREVIEW_CAMERAS: "4",
+      // The specs' devices send to 10.20.x addresses that must not be this computer's; 192.0.2.10 is
+      // reserved for documentation, so it is no one's real address.
+      TSL_PREVIEW_ADDRESSES: process.env.TSL_PREVIEW_ADDRESSES ?? "192.0.2.10",
     },
   },
 });

@@ -85,10 +85,10 @@
   // Listed apart from the cameras Hubble set up, with Move and Clear on each. Move makes it one of yours and
   // sends nothing. Clear marks it like a delete, and it goes from Not sent like every other delete.
   root.querySelector('[data-role="setup-group"]').insertAdjacentHTML('afterend',
-    '<div class="hc-outside" data-role="outside" hidden><div class="hc-outside-title"><div class="hc-toolbar-title"><h3>Not set up by Hubble</h3><span data-role="outside-summary"></span></div></div>' +
-    '<section class="hc-controller" data-role="outside-group"><div class="hc-controller-tools"><span class="hc-outside-note">Cyanview has these, but they aren’t cameras of this project: Hubble didn’t set them up, or they are copies of a camera on a controller that isn’t here. Move one into your cameras to manage it here, or clear it from its controller.</span><span class="hc-right"></span>' +
-    '<button type="button" class="hc-button" data-action="outside-move-all">' + icon('plus') + 'Move all to my cameras</button><button type="button" class="hc-danger" data-action="outside-clear-all">' + icon('trash-2') + 'Clear all</button></div>' +
-    '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid hc-outside-grid" aria-label="Not set up by Hubble"></table></div></div></section></div>');
+    '<div class="hc-outside" data-role="outside" hidden><div class="hc-outside-tools" data-hubble-strip="actions"><span data-hubble-strip-title>Not set up by Hubble</span><span data-hubble-strip-text data-role="outside-summary"></span><span data-hubble-spacer></span>' +
+    '<div data-hubble-group><button type="button" data-hubble-button="quiet" data-hubble-key="outside-move-all" data-action="outside-move-all">' + icon('plus') + 'Move all to my cameras</button><button type="button" data-hubble-button="danger" data-hubble-key="outside-clear-all" data-action="outside-clear-all">' + icon('trash-2') + 'Clear all</button></div></div>' +
+    '<section class="hc-controller" data-role="outside-group"><p class="hc-outside-note">Cyanview has these, but they aren’t cameras of this project: Hubble didn’t set them up, or they are copies of a camera on a controller that isn’t here. Move one into your cameras to manage it here, or clear it from its controller.</p>' +
+    '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-outside-grid" data-hubble-table aria-label="Not set up by Hubble"></table></div></div></section></div>');
   const outsideDraft = item => remiPanels.get(item.camera.device)?.drafts.get('remove:' + item.camera.elementKey);
   // Whether Clear has marked it: a camera to delete, a copy whose circle is off, or a copy with no known source to remove.
   function outsideCleared(item) {
@@ -132,13 +132,16 @@
     const enabled = camera.cameraEnabled === true ? 'On' : camera.cameraEnabled === false ? 'Off' : '';
     // A copy of a camera that isn't in the project has nothing to be moved in as: its camera is on a controller that isn't here.
     const moveTip = item.orphan ? 'Its camera isn’t in this project. Add ' + (from ? remiDeviceName(from) : 'the controller it comes from') + ' on Devices to manage it here.' : 'Move to my cameras. Nothing is sent.';
-    const tools = '<button type="button" class="hc-button" data-outside-move="' + id + '" aria-label="Move ' + label + ' to my cameras" title="' + esc(moveTip) + '"' + (busy || cleared || item.orphan ? ' disabled' : '') + '>Move</button>' +
-      '<button type="button" class="' + (cleared ? 'hc-button' : 'hc-danger') + '" data-outside-clear="' + id + '" aria-label="' + (cleared ? 'Keep ' : 'Clear ') + label + '" title="' + (cleared ? 'Keep it on ' + esc(controllerName(camera.device)) : 'Delete it from ' + esc(controllerName(camera.device)) + ' when you send it') + '"' + (busy ? ' disabled' : '') + '>' + (cleared ? 'Keep' : 'Clear') + '</button>';
-    return '<tr data-outside-row="' + id + '"' + (cleared ? ' class="hc-remove-staged"' : '') + '><td class="hc-num">' + esc(camera.number) + '</td><td>' + esc(camera.name) + '</td><td class="hc-outside-tools">' + tools + '</td>' +
-      '<td>' + esc(importedCamera(camera) ? remiModelName(camera) : camera.model) + '</td><td class="hc-mono">' + esc(address ?? '') + '</td><td class="hc-mono">' + esc(copy ? '' : camera.port ?? '') + '</td><td>' + esc(copy ? '' : camera.login ?? '') + '</td>' +
-      '<td>' + esc(source) + '</td><td>' + status(camera.online) + '</td><td>' + esc(enabled) + '</td></tr>';
+    const tools = '<button data-hubble-button="quiet" data-hubble-key="button:' + id + '" type="button" class="hc-button" data-outside-move="' + id + '" aria-label="Move ' + label + ' to my cameras" data-hubble-tip="' + esc(moveTip) + '"' + (busy || cleared || item.orphan ? ' disabled' : '') + '>Move</button>' +
+      '<button data-hubble-button="quiet" data-hubble-key="button:' + id + '" type="button" class="' + (cleared ? 'hc-button' : 'hc-danger') + '" data-outside-clear="' + id + '" aria-label="' + (cleared ? 'Keep ' : 'Clear ') + label + '" data-hubble-tip="' + (cleared ? 'Keep it on ' + esc(controllerName(camera.device)) : 'Delete it from ' + esc(controllerName(camera.device)) + ' when you send it') + '"' + (busy ? ' disabled' : '') + '>' + (cleared ? 'Keep' : 'Clear') + '</button>';
+    // Hubble's table draws the rows (data-hubble-table). A camera Clear has marked keeps its words, struck through, in
+    // the words' own span: the cell's look is Hubble's.
+    const words = text => '<span class="hc-outside-words">' + esc(text) + '</span>';
+    return '<tr data-outside-row="' + id + '"' + (cleared ? ' class="hc-remove-staged"' : '') + '><td data-hubble-table-cell="number">' + words(camera.number) + '</td><td>' + words(camera.name) + '</td><td>' + tools + '</td>' +
+      '<td>' + words(importedCamera(camera) ? remiModelName(camera) : camera.model) + '</td><td>' + words(address ?? '') + '</td><td data-hubble-table-cell="number">' + words(copy ? '' : camera.port ?? '') + '</td><td>' + words(copy ? '' : camera.login ?? '') + '</td>' +
+      '<td>' + words(source) + '</td><td>' + status(camera.online) + '</td><td>' + words(enabled) + '</td></tr>';
   }
-  const outsideColumns = [['#', 42], ['Camera name', 160], ['', 132], ['Camera model', 120], ['Camera IP / interface', 150], ['Port', 60], ['Username', 110], ['Source', 200], ['Control', 110], ['Camera Enabled', 120]];
+  const outsideColumns = [['#', 42, 'number'], ['Camera name', 160], ['', 132], ['Camera model', 120], ['Camera IP / interface', 150], ['Port', 60, 'number'], ['Username', 110], ['Source', 200], ['Control', 110], ['Camera Enabled', 120]];
   let paintedOutside = '';
   function paintOutside() {
     const host = root.querySelector('[data-role="outside"]');
@@ -150,7 +153,7 @@
     host.querySelector('[data-action="outside-move-all"]').disabled = !items.some(item => !outsideBusy(item) && !outsideCleared(item) && !item.orphan);
     const clearAll = host.querySelector('[data-action="outside-clear-all"]');
     clearAll.disabled = !items.some(item => !outsideBusy(item) && !outsideCleared(item));
-    const markup = '<colgroup>' + outsideColumns.map(([, width]) => '<col style="width:' + width + 'px">').join('') + '</colgroup><thead><tr>' + outsideColumns.map(([label]) => '<th>' + esc(label) + '</th>').join('') + '</tr></thead><tbody>' + items.map(outsideRow).join('') + '</tbody>';
+    const markup = '<colgroup>' + outsideColumns.map(([, width]) => '<col style="width:' + width + 'px">').join('') + '</colgroup><thead><tr>' + outsideColumns.map(([label, , kind]) => '<th scope="col"' + (kind ? ' data-hubble-table-cell="' + kind + '"' : '') + '>' + esc(label) + '</th>').join('') + '</tr></thead><tbody>' + items.map(outsideRow).join('') + '</tbody>';
     // Painting it again only when it changed keeps a pressed button under the pointer.
     if (markup === paintedOutside) return;
     paintedOutside = markup;

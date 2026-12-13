@@ -54,7 +54,7 @@
     reassignPending = plan;
     const { camera, from, to } = plan, label = kindSingular[kindOf(to)] ?? kindOf(to), word = 'camera ' + esc(camera.number), title = esc(camera.name || 'The camera');
     const auto = ui.sendMode === 'Auto send';
-    const choice = (value, checked, heading, text) => '<label class="hc-project-choice"><input type="radio" name="hc-reassign" value="' + value + '"' + (checked ? ' checked' : '') + '><span><b>' + heading + '</b><span>' + text + '</span></span></label>';
+    const choice = (value, checked, heading, text) => '<label class="hc-project-choice" data-hubble-choice><input data-hubble-radio type="radio" name="hc-reassign" value="' + value + '"' + (checked ? ' checked' : '') + '><span><span data-hubble-choice-title>' + heading + '</span><span data-hubble-choice-text>' + text + '</span></span></label>';
     let head, sub, body, confirm;
     if (from) {
       const fromName = esc(from.name), toName = esc(to.name), offline = from.online === false, number = deviceNumber(from.number), lan = plainAddress(lanOf(from));
@@ -69,7 +69,7 @@
         ...(projectCamerasOn(to).length && !plan.place ? [toName + ' keeps its name and the cameras it has.'] : []),
         auto ? 'Send mode is Auto send, so this is sent when you confirm.' : 'It waits under Not sent until you press Send.',
       ];
-      body = (plan.place ? '<div class="hc-device-clear-what" role="radiogroup" aria-label="What changes">' + '<div class="hc-project-choices">' +
+      body = (plan.place ? '<div class="hc-device-clear-what"><div class="hc-project-choices" data-hubble-choices role="radiogroup" aria-label="What changes">' +
         choice('place', offline || plan.moving.length === 1, 'Give ' + toName + ' ' + fromName + '’s place', placeText) +
         choice('camera', !(offline || plan.moving.length === 1), 'Move only camera ' + esc(camera.number), 'Both keep their names, numbers and LAN IPs.') + '</div></div>' : '') +
         lines.map(line => '<p class="hc-master-review-line">' + line + '</p>').join('');
@@ -78,18 +78,18 @@
       const name = plan.name, toName = esc(to.name);
       head = 'Put ' + word + ' on ' + toName + '?';
       sub = title + ' has no Source yet.';
-      body = '<div class="hc-device-clear-what" role="radiogroup" aria-label="What to call it"><div class="hc-project-choices">' +
+      body = '<div class="hc-device-clear-what"><div class="hc-project-choices" data-hubble-choices role="radiogroup" aria-label="What to call it">' +
         choice('name', true, 'Name ' + toName + ' after camera ' + esc(camera.number), esc(to.name) + ' becomes ' + esc(name.name) + ', number ' + esc(camera.number) + (name.lan ? ', LAN IP ' + esc(plainAddress(name.lan)) : '') + ', from Defaults.') +
         choice('keep', false, 'Keep its name', toName + ' stays ' + label + ' ' + esc(deviceNumber(to.number) ?? '') + '.') + '</div></div>' +
         '<p class="hc-master-review-line">' + (auto ? 'Send mode is Auto send, so the camera is sent when you confirm.' : 'The camera waits under Not sent until you press Send.') + '</p>';
       confirm = 'Put camera ' + esc(camera.number) + ' there';
     }
-    $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review hc-reassign-review" role="dialog" aria-modal="true" aria-label="' + esc(head.replace(/<[^>]+>/g, '')) + '"><div class="hc-modal-head"><div><h3>' + head + '</h3><p>' + sub + '</p></div><button data-action="cancel-reassign" aria-label="Close">' + icon('x') + '</button></div>' +
+    modalLayer.innerHTML = '<section class="hc-modal hc-master-review hc-reassign-review" aria-label="' + esc(head.replace(/<[^>]+>/g, '')) + '"><div class="hc-modal-head"><div><h3>' + head + '</h3><p>' + sub + '</p></div><button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="cancel-reassign" data-action="cancel-reassign" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body">' + body + '</div>' +
-      '<div class="hc-modal-foot"><button class="hc-button" data-action="cancel-reassign">Cancel</button><button class="hc-primary" data-action="confirm-reassign">' + confirm + '</button></div></section>';
-    $('modal-layer').hidden = false;
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="cancel-reassign">Cancel</button><button class="hc-primary" data-hubble-button="main" data-action="confirm-reassign">' + confirm + '</button></div></section>';
+    openPageDialog();
     icons();
-    $('modal-layer').querySelector('[data-action="confirm-reassign"]').focus();
+    modalLayer.querySelector('[data-action="confirm-reassign"]').focus();
   }
 
   // The new box takes the old one's place: name, number and LAN IP, the project's cameras on it, its REMI copies, and the
@@ -144,8 +144,8 @@
   function settleReassign(confirmed) {
     const plan = reassignPending;
     reassignPending = null;
-    const choice = $('modal-layer').querySelector('input[name="hc-reassign"]:checked')?.value;
-    $('modal-layer').hidden = true;
+    const choice = modalLayer.querySelector('input[name="hc-reassign"]:checked')?.value;
+    closePageDialog();
     if (!plan) return;
     const { camera, from, to } = plan;
     // Nothing changed, so the cell goes back to what it held.
@@ -168,7 +168,7 @@
     if (button) settleReassign(button.dataset.action === 'confirm-reassign');
   });
   root.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && reassignPending && !$('modal-layer').hidden) { event.preventDefault(); event.stopPropagation(); settleReassign(false); }
+    if (event.key === 'Escape' && reassignPending && pageDialogOpen()) { event.preventDefault(); event.stopPropagation(); settleReassign(false); }
   }, true);
 
   // A Source chosen for one camera on Camera Configuration. Pasting or filling Source across rows goes as before.
@@ -185,7 +185,7 @@
   const assignCameraToBeforeSwap = assignCameraTo;
   assignCameraTo = function(camera, target) {
     const plan = device(target.id) ? reassignment(camera, target.id) : null;
-    if (plan) { closePickList(); reviewReassign(plan); return false; }
+    if (plan) { reviewReassign(plan); return false; }
     return assignCameraToBeforeSwap(camera, target);
   };
 
@@ -215,7 +215,7 @@
       // A RIO carrying none of the project's cameras, or a device of another kind, is listed by itself.
       group('In place of', here.filter(d => !rio || !projectCamerasOn(d).length).map(d => option('replace:' + d.id, box(d) + count(projectCamerasOn(d).length))));
     if (!markup) return '';
-    return '<select class="hc-use-as" data-use-as="' + esc(candidate.id) + '" aria-label="' + esc('Use ' + (candidate.name || candidate.serial) + ' as') + '"' + (deviceAddBusy ? ' disabled' : '') + '><option value="">Use as…</option>' + markup + '</select>';
+    return '<select class="hc-use-as" data-hubble-field data-hubble-key="use-as:' + esc(candidate.id) + '" data-use-as="' + esc(candidate.id) + '" aria-label="' + esc('Use ' + (candidate.name || candidate.serial) + ' as') + '"' + (deviceAddBusy ? ' disabled' : '') + '><option value="">Use as…</option>' + markup + '</select>';
   };
   let useAsPending = null;
   // A box picked for one camera that is on a RIO (Replace a camera's RIO, or the camera's Source) is named after that
@@ -242,17 +242,17 @@
       CLEARS_BOX(box),
       ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so this is sent when you confirm.' : 'It waits under Not sent until you press Send.',
     ];
-    $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review hc-reassign-review" role="dialog" aria-modal="true" aria-label="Use ' + box + ' in place of ' + fromName + '"><div class="hc-modal-head"><div><h3>Use ' + box + ' in place of ' + fromName + '?</h3><p>' + fromName + ' is ' + esc(boxWord(from)) + (from.online === false ? ', which is offline' : '') + '.</p></div><button data-action="cancel-use-as" aria-label="Close">' + icon('x') + '</button></div>' +
+    modalLayer.innerHTML = '<section class="hc-modal hc-master-review hc-reassign-review" aria-label="Use ' + box + ' in place of ' + fromName + '"><div class="hc-modal-head"><div><h3>Use ' + box + ' in place of ' + fromName + '?</h3><p>' + fromName + ' is ' + esc(boxWord(from)) + (from.online === false ? ', which is offline' : '') + '.</p></div><button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="cancel-use-as" data-action="cancel-use-as" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body">' + lines.map(line => '<p class="hc-master-review-line">' + line + '</p>').join('') + '</div>' +
-      '<div class="hc-modal-foot"><button class="hc-button" data-action="cancel-use-as">Cancel</button><button class="hc-primary" data-action="confirm-use-as">Use in place of ' + fromName + '</button></div></section>';
-    $('modal-layer').hidden = false;
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="cancel-use-as">Cancel</button><button class="hc-primary" data-hubble-button="main" data-action="confirm-use-as">Use in place of ' + fromName + '</button></div></section>';
+    openPageDialog();
     icons();
-    $('modal-layer').querySelector('[data-action="confirm-use-as"]').focus();
+    modalLayer.querySelector('[data-action="confirm-use-as"]').focus();
   }
   async function settleUseAs(confirmed) {
     const pending = useAsPending;
     useAsPending = null;
-    $('modal-layer').hidden = true;
+    closePageDialog();
     renderLans();
     if (!confirmed || !pending || deviceAddBusy) return;
     const from = device(pending.from);
@@ -317,7 +317,7 @@
     const ask = heldAsk;
     if (!ask) return;
     heldAsk = null;
-    $('modal-layer').hidden = true;
+    closePageDialog();
     ask.done(answer);
   }
   function askHeldCameras(d, held, goingOn) {
@@ -327,20 +327,20 @@
     const clash = goingOn.filter(camera => held.some(other => String(other.number) === String(camera.number)));
     const note = '<b>Clear ' + them + '</b> deletes ' + (count === 1 ? 'this camera' : 'these ' + count + ' cameras') + ' from ' + box + ', so it carries only the project’s.<br><b>Keep ' + them + '</b> leaves ' + them + ' on ' + box + ', listed under Not set up by Hubble on Camera Configuration.' +
       (clash.length ? '<br><span class="hc-error-text">' + esc(cameraNumbersLabel(clash)) + ' of the project ' + (clash.length === 1 ? 'has' : 'have') + ' a number already used on ' + box + ', and a controller refuses a number twice. Kept, ' + (clash.length === 1 ? 'it' : 'they') + ' can’t be sent there.</span>' : '');
-    $('modal-layer').innerHTML = '<section class="hc-modal hc-takeover-review hc-held-ask" role="dialog" aria-modal="true" aria-label="' + esc('Cameras already on ' + d.serial) + '"><div class="hc-modal-head"><div><h3>' + box + ' already has ' + count + (count === 1 ? ' camera' : ' cameras') + ' on it</h3><p>From another job. Clear ' + them + ' before the project’s ' + (goingOn.length === 1 ? 'camera goes' : 'cameras go') + ' on?</p></div></div>' +
+    modalLayer.innerHTML = '<section class="hc-modal hc-takeover-review hc-held-ask" aria-label="' + esc('Cameras already on ' + d.serial) + '"><div class="hc-modal-head"><div><h3>' + box + ' already has ' + count + (count === 1 ? ' camera' : ' cameras') + ' on it</h3><p>From another job. Clear ' + them + ' before the project’s ' + (goingOn.length === 1 ? 'camera goes' : 'cameras go') + ' on?</p></div></div>' +
       '<div class="hc-modal-body"><div class="hc-takeover-cameras">' + rows + '</div><p class="hc-takeover-note">' + note + '</p></div>' +
-      '<div class="hc-modal-foot"><button class="hc-button" data-action="keep-held-cameras">Keep ' + them + '</button><button class="hc-danger hc-danger-solid" data-action="clear-held-cameras">Clear ' + them + '</button></div></section>';
-    $('modal-layer').hidden = false;
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="cancel-held-cameras">Keep ' + them + '</button><button class="hc-danger hc-danger-solid" data-hubble-button="danger" data-action="clear-held-cameras">Clear ' + them + '</button></div></section>';
+    // Keep is the dialog's own cancel, so Escape keeps them (ui-hubble-controls.js openPageDialog).
+    openPageDialog();
     icons();
-    $('modal-layer').querySelector('[data-action="' + (clash.length ? 'clear' : 'keep') + '-held-cameras"]').focus();
     return new Promise(done => { heldAsk = { done }; });
   }
   root.addEventListener('click', event => {
-    const button = event.target.closest?.('[data-action="keep-held-cameras"], [data-action="clear-held-cameras"]');
+    const button = event.target.closest?.('[data-action="cancel-held-cameras"], [data-action="clear-held-cameras"]');
     if (button) settleHeldAsk(button.dataset.action === 'clear-held-cameras' ? 'clear' : 'keep');
   });
   root.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && heldAsk && !$('modal-layer').hidden) { event.preventDefault(); event.stopPropagation(); settleHeldAsk('keep'); }
+    if (event.key === 'Escape' && heldAsk && !modalLayer.hidden) { event.preventDefault(); event.stopPropagation(); settleHeldAsk('keep'); }
   }, true);
   // Resolves to how many were cleared. `goingOn` are the project's cameras about to go on the box.
   async function clearBoxCameras(d, goingOn = []) {
@@ -362,17 +362,17 @@
       ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so this is sent when you confirm.' : 'It waits under Not sent until you press Send.',
     ];
     const sub = from ? title + ' is on ' + esc(from.name) + '.' : word + ' has no ' + label + '.' + was;
-    $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review hc-reassign-review hc-use-for-camera" role="dialog" aria-modal="true" aria-label="' + esc('Use ' + candidate.serial + ' for camera ' + camera.number) + '"><div class="hc-modal-head"><div><h3>Use ' + box + ' for ' + word + ' ' + title + '?</h3><p>' + sub + '</p></div></div>' +
+    modalLayer.innerHTML = '<section class="hc-modal hc-master-review hc-reassign-review hc-use-for-camera" aria-label="' + esc('Use ' + candidate.serial + ' for camera ' + camera.number) + '"><div class="hc-modal-head"><div><h3>Use ' + box + ' for ' + word + ' ' + title + '?</h3><p>' + sub + '</p></div></div>' +
       '<div class="hc-modal-body">' + lines.map(line => '<p class="hc-master-review-line">' + line + '</p>').join('') + '</div>' +
-      '<div class="hc-modal-foot"><button class="hc-button" data-action="cancel-use-for-camera">Cancel</button><button class="hc-primary" data-action="confirm-use-for-camera">Use for ' + word + '</button></div></section>';
-    $('modal-layer').hidden = false;
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="cancel-use-for-camera">Cancel</button><button class="hc-primary" data-hubble-button="main" data-action="confirm-use-for-camera">Use for ' + word + '</button></div></section>';
+    openPageDialog();
     icons();
-    $('modal-layer').querySelector('[data-action="confirm-use-for-camera"]').focus();
+    modalLayer.querySelector('[data-action="confirm-use-for-camera"]').focus();
   }
   async function settleUseForCamera(confirmed) {
     const pending = useForCameraPending;
     useForCameraPending = null;
-    $('modal-layer').hidden = true;
+    closePageDialog();
     renderLans();
     if (!pending) return;
     const camera = () => cameras.find(row => row.id === pending.camera);
@@ -413,7 +413,7 @@
     if (button) void settleUseForCamera(button.dataset.action === 'confirm-use-for-camera');
   });
   root.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && useForCameraPending && !$('modal-layer').hidden) { event.preventDefault(); event.stopPropagation(); void settleUseForCamera(false); }
+    if (event.key === 'Escape' && useForCameraPending && pageDialogOpen()) { event.preventDefault(); event.stopPropagation(); void settleUseForCamera(false); }
   }, true);
 
   // ----- Found devices and Discover in a camera's Source list (asked Dec 6, 2026) -----
@@ -447,23 +447,37 @@
     void startLiveScan();
     toast('Discovering on ' + range + (camera ? ' · what it finds opens here when it is done' : ' · what it finds is listed in Source and on Devices'));
   }
-  // What the search found, as a list on the camera's Source cell.
+  // What the search found, as Hubble's menu on the camera's Source cell. The menu belongs to a button of its own that
+  // is never seen: the cell is the sheet's, so a press on it selects it and Hubble's own list opens from it.
+  let foundMenu = null;
+  const foundMenuAnchor = document.createElement('button');
+  Object.assign(foundMenuAnchor, { type: 'button', className: 'hc-visually-hidden', tabIndex: -1 });
+  foundMenuAnchor.setAttribute('aria-label', 'Found devices');
+  foundMenuAnchor.dataset.role = 'found-for-camera';
+  root.append(foundMenuAnchor);
+  function closeFoundForCamera() { foundMenu?.dispose(); foundMenu = null; }
   function openFoundForCamera(camera) {
     const cell = [...root.querySelectorAll('table[data-camera-device] td[data-camera="' + CSS.escape(camera.id) + '"][data-column="source"]')].find(item => item.getClientRects().length);
-    const button = cell?.querySelector('button, [data-field]') ?? cell;
     const found = foundSourceChoices().filter(choice => choice.value !== DISCOVER_SOURCE);
     if (!found.length) { toast('Discover found no device that isn’t on Devices already'); return; }
-    if (!button) { toast('Discover found ' + found.length + (found.length === 1 ? ' device' : ' devices') + ' · pick one in Camera ' + camera.number + '’s Source'); return; }
-    const word = 'Camera ' + camera.number;
-    // The list's keys (arrows, Enter, Escape) are its button's, so the cell takes the keyboard.
-    button.focus?.({ preventScroll: true });
-    openPickList(button, [{ group: 'Found · for ' + word }, ...found.map(choice => ({ value: choice.value, label: choice.label })), { separator: true }, { value: DISCOVER_SOURCE, label: 'Discover again' }], item => {
-      closePickList();
+    if (!cell) { toast('Discover found ' + found.length + (found.length === 1 ? ' device' : ' devices') + ' · pick one in Camera ' + camera.number + '’s Source'); return; }
+    const group = 'Found · for Camera ' + camera.number, table = cell.closest('table');
+    const pick = value => () => {
+      closeFoundForCamera();
       const now = cameras.find(row => row.id === camera.id);
       if (!now) return;
-      if (item.value === DISCOVER_SOURCE) discoverFromSource(now);
-      else useFoundFromSource(now, item.value.slice(FOUND_SOURCE.length));
-    }, { minWidth: 320, active: 0 });
+      if (value === DISCOVER_SOURCE) discoverFromSource(now);
+      else useFoundFromSource(now, value.slice(FOUND_SOURCE.length));
+    };
+    closeFoundForCamera();
+    foundMenu = mountMenu({ anchor: foundMenuAnchor, label: group, groupLabels: { [group]: group },
+      items: [...found.map(choice => ({ id: choice.value, label: choice.label, group, onSelect: pick(choice.value) })), { id: DISCOVER_SOURCE, label: 'Discover again', group: 'again', onSelect: pick(DISCOVER_SOURCE) }],
+      onError: error => toast(error.message) });
+    foundMenu.element.classList.add('hc-pick-menu');
+    // Closed with Escape, the keyboard goes back to the sheet the camera is on, not to the button nobody sees.
+    foundMenuAnchor.onfocus = () => { if (!foundMenu?.isOpen()) table?.focus({ preventScroll: true }); };
+    const box = cell.getBoundingClientRect();
+    foundMenu.open({ x: box.left, y: box.bottom });
   }
   const liveStateBeforeSourceDiscover = applyLiveState;
   applyLiveState = function(values) {
@@ -523,7 +537,7 @@
     const shown = assignmentDisplay(camera, field, sheetId), box = device(shown.opens ?? shown.value);
     if (!box?.serial || shown.none) return markup;
     // Drawn beside the name (workbook-controls.css), so the cell still reads, copies and sorts as the device's name.
-    const at = markup.startsWith('<button ') ? 8 : markup.startsWith('<span class="hc-route-text') ? 6 : -1;
+    const at = markup.startsWith('<span class="cv-cell-value') || markup.startsWith('<span class="hc-route-text') ? 6 : -1;
     return at < 0 ? markup : markup.slice(0, at) + 'data-serial="' + esc(shortSerial(box.serial)) + '" ' + markup.slice(at);
   };
 

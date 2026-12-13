@@ -44,18 +44,38 @@ export class GroupEditQueue {
       switch (input.operation) {
         case "add":
           if (!page.groups.some((item) => item.id === input.id))
-            page.groups.push({ id: input.id, name: input.name });
+            page.groups.splice(
+              Math.min(input.index ?? page.groups.length, page.groups.length),
+              0,
+              {
+                id: input.id,
+                name: input.name,
+                automaticTake: input.automaticTake ?? page.automaticTake,
+              },
+            );
           break;
         case "rename":
           page.groups = page.groups.map((item) =>
             item.id === input.id ? { ...item, name: input.name } : item,
           );
           break;
-        case "delete":
+        case "delete": {
+          const removed = page.groups.find((item) => item.id === input.id);
           page.groups = page.groups.filter((item) => item.id !== input.id);
+          // As the module does: the last group's keys keep its Automatic Take.
+          if (removed && page.groups.length === 0)
+            page.automaticTake = removed.automaticTake;
           break;
+        }
         case "automatic-take":
           page.automaticTake = input.enabled;
+          break;
+        case "group-automatic-take":
+          page.groups = page.groups.map((item) =>
+            item.id === input.id
+              ? { ...item, automaticTake: input.enabled }
+              : item,
+          );
           break;
       }
     }

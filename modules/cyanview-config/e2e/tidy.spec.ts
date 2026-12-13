@@ -1,22 +1,22 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
-import { chosen, press } from './guide-controls.js';
+import { chosen, pickChoice } from './guide-controls.js';
+import { cameraRow } from './sheet-cells.js';
 
 // The tidied page: a camera count instead of Add camera, no sheet tabs, Hubble's own lists instead
 // of system menus, Add and Add all for found devices, Clear all on each controller, a small Pending
-// sends that never opens by itself, and ⌘+ / ⌘− for the sheets' text size.
+// sends that never opens by itself, and Hubble's zoom control on every sheet (⌘+, ⌘− and ⌘0 are HubDash's window zoom).
 const ui = (page: Page) => page.frameLocator('iframe');
 const RIO = 'CY-RIO-1-10', MASTER = 'CY-RCP-1-20', LEAF = 'CY-RCP-1-30';
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
 const setupRows = (f: FrameLocator) => setup(f).locator('tbody tr[data-id]');
-// A sheet's camera count in its toolbar strip is Hubble's stepper, placed just before the page's own count, which it
-// drives. A controller's own sheet on the REMI Matrix keeps the page's count.
-const count = (f: FrameLocator, id = '__camera-setup__') => f.locator('.cv-mirror:has(+ [data-camera-count="' + id + '"]), [data-camera-count="' + id + '"]:not(.cv-mirrored)');
-const more = (f: FrameLocator, id = '__camera-setup__') => count(f, id).getByRole('button', { name: /^(Increase Cameras|One camera more)$/ });
-const pendingButton = (f: FrameLocator) => f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="toggle-pending-sends"]');
+// A sheet's camera count in its toolbar strip is Hubble's stepper, mounted where the page names it.
+const count = (f: FrameLocator, id = '__camera-setup__') => f.locator('[data-control="camera-count"][data-control-id="' + id + '"]');
+const more = (f: FrameLocator, id = '__camera-setup__') => count(f, id).getByRole('button', { name: 'Increase Cameras', exact: true });
+const pendingButton = (f: FrameLocator) => f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]');
 const quickSend = (f: FrameLocator) => f.locator('.hc-panel:not([hidden]) .hc-toolbar [data-action="send-all-pending-quick"]');
 const deviceRow = (f: FrameLocator, id: string) => f.locator('[data-role="device-sheet"] tr[data-device-row="' + id + '"]');
 const fleet = async (request: APIRequestContext) => (await (await request.get('/__inspect')).json()).fleet as { config: { Camera: Record<string, { Name: string }> }; actions: unknown[] }[];
-const names = (rows: Locator) => rows.locator('input[data-field="name"]').evaluateAll(list => list.map(input => (input as HTMLInputElement).value));
+const names = (rows: Locator) => rows.locator('[data-field="name"]').evaluateAll(list => list.map(input => (input as HTMLElement).innerText.trim()));
 
 async function open(page: Page, request: APIRequestContext, data: Record<string, unknown> = {}) {
   await request.post('/__reset', { data: { sample: false, remi: true, ...data } });
@@ -47,23 +47,23 @@ test('the camera count adds rows at the end and takes them off the end, and noth
   await count(f).locator('input').press('Enter');
   await expect(setupRows(f)).toHaveCount(2);
   await expect(setup(f).locator('tbody tr.hc-remove-staged')).toHaveCount(1);
-  await expect(setup(f).locator('tbody tr.hc-remove-staged input[data-field="name"]')).toHaveValue('Jib');
+  await expect(setup(f).locator('tbody tr.hc-remove-staged [data-field="name"]')).toHaveText('Jib');
   await expect(count(f).locator('input')).toHaveValue('1');
   // Pending sends says so in its button and stays shut.
-  await expect(pendingButton(f)).toHaveText(/^1\s*Not sent$/);
+  await expect(pendingButton(f)).toHaveAttribute('data-hubble-count', '1');
   await expect(quickSend(f)).toHaveText('Send all');
   await expect(quickSend(f)).toHaveAttribute('aria-label', 'Send 1 change');
-  await expect(f.locator('[data-role="pending-sends"]')).toBeHidden();
+  await expect(f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])')).toBeHidden();
   // Raising it again brings the marked camera back before making a new one.
   await more(f).click();
   await expect(setup(f).locator('tbody tr.hc-remove-staged')).toHaveCount(0);
   await expect(setupRows(f)).toHaveCount(2);
-  await expect(pendingButton(f)).toHaveText(/^0\s*Not sent$/);
+  await expect(pendingButton(f)).toHaveAttribute('data-hubble-count', '0');
   // Send all stays in its place, greyed out, when nothing waits.
   await expect(quickSend(f)).toBeDisabled();
   // A camera cleared with its own eye stays cleared; raising the count makes a new row instead, numbered on
   // from the cameras still in the workspace.
-  await setup(f).locator('tbody tr[data-id]:has(input[data-field="name"][value="Jib"]) [data-action="clear-workspace-row"]').click();
+  await cameraRow(setup(f), 'Jib').locator('[data-action="clear-workspace-row"]').click();
   await expect(count(f).locator('input')).toHaveValue('1');
   await more(f).click();
   expect(await names(setupRows(f))).toEqual(['Wide', 'Camera 2']);
@@ -73,23 +73,23 @@ test('the camera count adds rows at the end and takes them off the end, and noth
 test('the camera count on a controller adds rows there, and Clear all cameras asks first', async ({ page, request }) => {
   const f = await open(page, request, { direct: true });
   await f.locator('[data-tab="assignment"]').click();
-  await press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]'));
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller');
   const card = f.locator('[data-controller="' + MASTER + '"]');
   if (!await count(f, MASTER).isVisible()) await card.locator('[data-action="toggle-controller"]').click();
   await expect(count(f, MASTER).locator('input')).toHaveValue('1');
   await more(f, MASTER).click();
   await expect(card.locator('tbody tr[data-id]')).toHaveCount(2);
-  await expect(card.locator('tbody tr[data-id]').nth(1).locator('input[data-field="number"]')).toHaveValue('8');
+  await expect(card.locator('tbody tr[data-id]').nth(1).locator('[data-field="number"]')).toHaveText('8');
   // No sheet tabs and no footer under a controller's sheet.
   await expect(card.locator('.hc-sheet-tabs, [data-camera-sheets], .hc-controller-bottom')).toHaveCount(0);
   await expect(card.getByRole('tab')).toHaveCount(0);
   await card.getByRole('button', { name: 'Clear all cameras' }).click();
   // The same question as Clear all on the Devices row: nothing here was set up outside Hubble, so All cameras.
-  const dialog = f.getByRole('dialog', { name: 'Clear cameras on Master RCP' });
+  const dialog = f.getByRole('dialog', { name: 'Clear cameras on Master RCP?' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('radio', { name: /^All cameras, yours too/ })).toBeChecked();
   await expect(dialog.locator('.hc-device-clear-list')).toContainText('Cameras 7 and 8 · yours');
-  await expect(dialog.locator('[data-clear-device-confirm]')).toHaveText('Clear 2 cameras');
+  await expect(dialog.locator('[data-hubble-dialog-actions] button').last()).toHaveText('Clear 2 cameras');
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   // The REMI panel opens from its own button now that there's no Add camera menu.
@@ -159,23 +159,24 @@ test('the remove button sits beside the name on Devices, as on the camera sheets
   expect(cells).toEqual(['row', 'name', 'remove']);
 });
 
-test('⌘+ and ⌘− change the text size on every sheet, ⌘0 puts it back, and it is kept', async ({ page, request }) => {
+// ⌘+, ⌘− and ⌘0 zoom HubDash's whole window and never reach the page (owner decision 10), so the page has no key of its
+// own for them: a press changes no sheet's text and saves nothing. Each sheet zooms with Hubble's control instead.
+test('⌘+, ⌘− and ⌘0 are not the page’s: every sheet keeps its text size, and each has Hubble’s zoom control', async ({ page, request }) => {
   const f = await open(page, request);
   await showSetup(f);
-  await setup(f).locator('.hc-controller-tools').click({ position: { x: 600, y: 10 } });
-  await page.keyboard.press('Meta+Equal');
-  await page.keyboard.press('Meta+Equal');
-  const size = (id: string) => f.locator('table[data-camera-device="' + id + '"]').evaluate(table => (table as HTMLElement).style.getPropertyValue('--hc-camera-text-size'));
-  await expect.poll(() => size('__camera-setup__')).toBe('15px');
-  await expect(f.locator('[data-role="toast"]')).toContainText('Text size 15');
+  await f.locator('#hc-setup [data-hubble-strip="toolbar"]').first().click({ position: { x: 600, y: 10 } });
+  const saves = (await (await request.get('/__inspect')).json()).planSaves;
+  for (const key of ['Meta+Equal', 'Meta+Equal', 'Meta+Minus', 'Meta+Digit0']) await page.keyboard.press(key);
+  // The size Hubble draws a sheet's cells at, from the size the page keeps (followSheetTextSize).
+  const size = (id: string) => f.locator('table[data-camera-device="' + id + '"] td[data-hubble-row][data-hubble-column]').first().evaluate(cell => getComputedStyle(cell).fontSize);
+  await expect.poll(() => size('__camera-setup__')).toBe('13px');
+  await expect(f.getByText(/^Text size/)).toHaveCount(0);
+  expect((await (await request.get('/__inspect')).json()).planSaves).toBe(saves);
+  const zoom = f.locator('#hc-setup [data-sheet-zoom]');
+  await expect(zoom).toHaveAttribute('role', 'group');
+  await expect(zoom).toHaveAttribute('aria-label', 'Zoom');
+  await expect(zoom.getByRole('button')).toHaveCount(3);
   await f.locator('[data-tab="assignment"]').click();
-  await expect.poll(() => size('__all-cameras__')).toBe('15px');
-  await page.keyboard.press('Meta+Minus');
-  await expect.poll(() => size('__all-cameras__')).toBe('14px');
-  await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
-  await page.reload();
-  await f.locator('[data-tab="assignment"]').click();
-  await expect.poll(() => size('__all-cameras__')).toBe('14px');
-  await page.keyboard.press('Meta+Digit0');
   await expect.poll(() => size('__all-cameras__')).toBe('13px');
+  await expect(f.locator('#hc-assignment [data-sheet-zoom] [data-hubble-sheet-zoom-reset]')).toHaveText('100%');
 });

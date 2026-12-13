@@ -194,7 +194,7 @@ await cell(1, "Camera 1", "host").click();
 await page.waitForTimeout(1500);
 const scale = await f.evaluate(() => {
   const stat = (label) => Number([...document.querySelectorAll("#tl-stats > span")].find((item) => item.textContent.startsWith(label))?.lastElementChild.textContent.replace(/[^\d.]/gu, ""));
-  return { auto: document.getElementById("scale").dataset.auto, top: Number(document.querySelector("#scale .hubble-stepper-input")?.value), average: stat("Average"), worst: stat("Worst") };
+  return { auto: document.getElementById("scale").dataset.auto, top: Number(document.querySelector("#scale [role=spinbutton]")?.value), average: stat("Average"), worst: stat("Worst") };
 });
 check(
   "Auto sets the top at the round number over four times the average answer, under the spikes",

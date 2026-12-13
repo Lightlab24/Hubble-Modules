@@ -103,7 +103,14 @@ async function fixture(
   ) =>
     h.instance.call!(
       "page.capture",
-      { sectionId: "captureControls", commandId, fields, cursor },
+      {
+        sectionId: ["copy", "export", "clear", "restore"].includes(commandId)
+          ? "transcriptControls"
+          : "captureControls",
+        commandId,
+        fields,
+        cursor,
+      },
       h.execution(),
     );
   t.onTestFinished(async () => {
@@ -293,7 +300,7 @@ test("clears the current transcript and counters, preserves older captures and s
     restored.instance.call!(
       "page.capture",
       {
-        sectionId: "captureControls",
+        sectionId: "transcriptControls",
         commandId: "clear",
         fields: {},
       },
@@ -334,7 +341,7 @@ test("clears the current transcript and counters, preserves older captures and s
       restarted.instance.call!(
         "page.capture",
         {
-          sectionId: "captureControls",
+          sectionId: "transcriptControls",
           commandId: "export",
           fields: {},
         },
@@ -355,6 +362,53 @@ test("clears the current transcript and counters, preserves older captures and s
     () =>
       ModuleStateSchema.parse(restarted.states.at(-1)).values.messages === 2,
   );
+});
+
+test("restores a cleared transcript, in the file too, until a new capture starts", async (t) => {
+  const f = await fixture(t);
+  assert.equal(f.state().values.canRestore, false);
+  await f.call("start", { host: "127.0.0.1", port: f.port });
+  await waitFor(() => f.state().values.messages === 2);
+  await f.call("stop");
+  const before = f.state().values;
+  const transcript = (await f.call("export")) as { text: string };
+  const file = path.join(f.directory, (await readdir(f.directory))[0]);
+  await f.call("clear");
+  assert.equal(f.state().values.canRestore, true);
+  assert.equal(f.state().values.messages, 0);
+  // A second Clear on the empty page keeps what the first one removed.
+  await f.call("clear");
+  assert.equal(f.state().values.canRestore, true);
+  await f.call("restore");
+  const after = f.state().values;
+  for (const key of [
+    "status",
+    "endpoint",
+    "messages",
+    "topics",
+    "retained",
+    "size",
+    "startedAt",
+    "lastMessageAt",
+    "canExport",
+    "canClear",
+  ])
+    assert.deepEqual(after[key], before[key], key);
+  assert.deepEqual(after.messagesView, before.messagesView);
+  assert.equal(after.canRestore, false);
+  assert.equal(
+    ((await f.call("export")) as { text: string }).text,
+    transcript.text,
+  );
+  assert.equal(await readFile(file, "utf8"), transcript.text);
+  await assert.rejects(() => f.call("restore"), /no cleared transcript/);
+  // Starting a new capture gives the cleared one up.
+  await f.call("clear");
+  await f.call("start", { host: "127.0.0.1", port: f.port });
+  assert.equal(f.state().values.canRestore, false);
+  await f.call("stop");
+  assert.equal(f.state().values.canRestore, false);
+  await assert.rejects(() => f.call("restore"), /no cleared transcript/);
 });
 
 test("preserves the transcript and offers retry when clearing its local file fails", async (t) => {
@@ -396,7 +450,9 @@ test("declares a package-owned log and clear control using existing host feature
   );
   const view = page.sections.find((section) => section.id === "messagesView");
   assert.equal(view?.type, "custom");
-  const controls = page.sections.find((section) => section.type === "controls");
+  const controls = page.sections.find(
+    (section) => section.id === "transcriptControls",
+  );
   assert(controls?.type === "controls");
   assert(
     controls.commands.some(

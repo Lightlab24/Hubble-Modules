@@ -16,6 +16,8 @@ import {
   simulatedLatency,
   type SimulatedRouterOptions,
 } from './simulated-router.js'
+import { joinedLines, type RouterNameChange, type RouterNameEntry } from './router-names.js'
+import type { SingleLevelNamesClient } from './single-level-names.js'
 import type {
   SingleLevelRouterConnectionDefinition,
   SingleLevelRouterManagedClient,
@@ -29,12 +31,17 @@ const EMPTY = Object.freeze([]) as readonly never[]
  * and keeps its routes while the module runs, as a router keeps them between
  * client connections.
  */
-export class SimulatedSingleLevelRouterClient implements SingleLevelRouterManagedClient {
+export class SimulatedSingleLevelRouterClient
+  implements SingleLevelRouterManagedClient, SingleLevelNamesClient
+{
   readonly #listeners = new Set<(event: VideohubClientEvent) => void>()
   readonly #queue = new SimulatedCommandQueue()
   readonly #routes = new Map<number, number>()
-  readonly #sources: readonly VideohubRouterLabel[]
-  readonly #destinations: readonly VideohubRouterLabel[]
+  /** Each port's name as the router keeps it: a KUMO's two lines, or a Videohub's label and ''. */
+  readonly #lines: Record<'source' | 'destination', [string, string][]>
+  readonly #kumo: boolean
+  #sources: readonly VideohubRouterLabel[]
+  #destinations: readonly VideohubRouterLabel[]
   readonly #locks: readonly VideohubOutputLock[]
   readonly #modelName: string
   readonly #protocolVersion: string | null
@@ -55,6 +62,7 @@ export class SimulatedSingleLevelRouterClient implements SingleLevelRouterManage
     options: SimulatedRouterOptions = {},
   ) {
     const kumo = definition.type === 'aja-kumo'
+    this.#kumo = kumo
     const fallback = kumo ? SIMULATED_KUMO_SIZE : SIMULATED_VIDEOHUB_SIZE
     this.sourceCount = definition.sourceLimit ?? fallback
     this.destinationCount = definition.destinationLimit ?? fallback
@@ -68,8 +76,12 @@ export class SimulatedSingleLevelRouterClient implements SingleLevelRouterManage
     this.#latencyMs = options.latencyMs ?? SIMULATED_ROUTER_LATENCY_MS
     // A new Videohub names its ports Input/Output; a new KUMO Source/Dest.
     const [input, output] = kumo ? ['Source', 'Dest'] : ['Input', 'Output']
-    this.#sources = labels(input, this.sourceCount)
-    this.#destinations = labels(output, this.destinationCount)
+    this.#lines = {
+      source: lines(input, this.sourceCount),
+      destination: lines(output, this.destinationCount),
+    }
+    this.#sources = this.#labels('source')
+    this.#destinations = this.#labels('destination')
     this.#locks = Object.freeze(
       Array.from({ length: this.destinationCount }, (_, index) =>
         Object.freeze({ destination: index + 1, state: 'unlocked' as const }),
@@ -131,6 +143,68 @@ export class SimulatedSingleLevelRouterClient implements SingleLevelRouterManage
         }),
       })
     })
+  }
+
+  /** The names as the router keeps them, for the Names tab. */
+  nameEntries(): {
+    readonly sources: readonly RouterNameEntry[]
+    readonly destinations: readonly RouterNameEntry[]
+  } | null {
+    if (this.#phase !== 'connected') return null
+    return { sources: this.#entries('source'), destinations: this.#entries('destination') }
+  }
+
+  /**
+   * Renames one port at a time, as the real router's protocol does, then publishes the new names
+   * to keys and lists. A KUMO takes Line 1 and Line 2; a Videohub its label.
+   */
+  writeNames(changes: readonly RouterNameChange[], signal?: AbortSignal): Promise<void> {
+    return this.#command(() => {
+      for (const change of changes) {
+        const list = this.#lines[change.kind]
+        const row = list[change.address - 1]
+        if (row === undefined)
+          throw new Error(`${this.#label} has no ${change.kind} ${String(change.address)}`)
+        if (this.#kumo) {
+          if (change.line1 !== undefined) row[0] = change.line1.trim()
+          if (change.line2 !== undefined) row[1] = change.line2.trim()
+        } else if (change.name !== undefined) row[0] = change.name
+      }
+      this.#sources = this.#labels('source')
+      this.#destinations = this.#labels('destination')
+      this.#catalogRevision += 1
+      this.#invalidate()
+      const snapshot = this.snapshot()
+      this.#emit({
+        type: 'names',
+        names: Object.freeze({
+          revision: snapshot.catalogRevision,
+          sources: snapshot.sources,
+          destinations: snapshot.destinations,
+          degraded: false,
+          stale: false,
+        }),
+      })
+    }, signal)
+  }
+
+  #entries(kind: 'source' | 'destination'): RouterNameEntry[] {
+    return this.#lines[kind].map(([line1, line2], index) =>
+      this.#kumo
+        ? { address: index + 1, name: joinedLines(line1, line2), description: '', line1, line2 }
+        : { address: index + 1, name: line1, description: '' },
+    )
+  }
+
+  #labels(kind: 'source' | 'destination'): readonly VideohubRouterLabel[] {
+    return Object.freeze(
+      this.#lines[kind].map(([line1, line2], index) =>
+        Object.freeze({
+          address: index + 1,
+          name: this.#kumo ? joinedLines(line1, line2) : line1,
+        }),
+      ),
+    )
   }
 
   refreshRoutes(): Promise<void> {
@@ -272,10 +346,7 @@ export function createSimulatedSingleLevelClient(
     : new SimulatedSingleLevelRouterClient(definition, options)
 }
 
-function labels(prefix: string, count: number): readonly VideohubRouterLabel[] {
-  return Object.freeze(
-    Array.from({ length: count }, (_, index) =>
-      Object.freeze({ address: index + 1, name: `${prefix} ${String(index + 1)}` }),
-    ),
-  )
+/** A new router's names: `Source 1` on a KUMO's first line, a Videohub's `Input 1`. */
+function lines(prefix: string, count: number): [string, string][] {
+  return Array.from({ length: count }, (_, index) => [`${prefix} ${String(index + 1)}`, ''])
 }

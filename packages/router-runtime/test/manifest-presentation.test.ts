@@ -41,20 +41,32 @@ it.each([
     );
     expect(
       moduleCompatibility(manifest, {
-        version: "2.0.18",
+        version: "2.4.0-beta.14",
         apiVersions: [1],
         features,
       }),
     ).toBeNull();
+    // The pages are built from Hubble's page kit, with no copy for a Hubble without it: an
+    // older Hubble is refused, even one that reports every feature.
+    expect(
+      moduleCompatibility(manifest, {
+        version: "2.4.0-beta.13",
+        apiVersions: [1],
+        features,
+      }),
+    ).toBe("Requires Hubble 2.4.0-beta.14 or later");
     for (const feature of [
+      "module-page-kit-v1",
       "module-matrix-field-presentation-v1",
       "module-matrix-quiet-incomplete-v1",
       "module-spreadsheet-controls-v1",
+      // Each sheet's pan and zoom, and Hubble's zoom control in its toolbar.
+      "module-spreadsheet-workbook-tools-v1",
       "module-matrix-collapsed-fields-v1",
     ])
       expect(
         moduleCompatibility(manifest, {
-          version: "2.0.18",
+          version: "2.4.0-beta.14",
           apiVersions: [1],
           features: features.filter((item) => item !== feature),
         }),
@@ -64,23 +76,36 @@ it.each([
       "full-page",
     );
     expect(features).toContain("module-custom-pages-full-page-v1");
-    // The sidebar's Open in its own window › offers Patch, Spreadsheet and (Ross) Salvos.
+    // The sidebar's Open in its own window › offers Matrix, Destinations, Salvos and (Ross) Names.
     const routerSection = manifest.pages?.find((page) => page.id === "routing")
       ?.sections[0];
     expect(routerSection).toMatchObject({
       type: "custom",
       windows: true,
       parts: [
-        { view: "patch", title: "Patch" },
-        { view: "routes", title: "Spreadsheet" },
-        ...(type === "ross-ultrix-ogp"
-          ? [
-              { view: "salvos", title: "Salvos" },
-              { view: "names", title: "Names" },
-            ]
-          : []),
+        { view: "patch", title: "Matrix" },
+        { view: "routes", title: "Destinations" },
+        { view: "salvos", title: "Salvos" },
+        // Every router has Names: renaming, or a Quartz's names to read.
+        { view: "names", title: "Names" },
       ],
     });
+    // Hubble passes a page only the commands its manifest declares.
+    const commands = (routerSection as { commands: { id: string }[] }).commands.map(
+      ({ id }) => id,
+    );
+    expect(commands).toEqual(
+      expect.arrayContaining(["set-tab", "names", "rename-names", "level-names", "edit-level-names"]),
+    );
+    // Level names are saved with the workspace for a router that has levels.
+    expect(manifest.documents?.some(({ id }) => id === "router-level-names")).toBe(
+      type === "ross-ultrix-ogp" || type === "evertz-quartz",
+    );
+    // Every router keeps Hubble's salvos in the workspace, and its page reads, edits and recalls them.
+    expect(manifest.documents?.map(({ id }) => id)).toContain("router-salvos");
+    expect(commands).toEqual(
+      expect.arrayContaining(["salvos", "edit-salvos", "recall-salvo"]),
+    );
     // The connection settings screen shows the same saved Automatic Take as the Router page.
     expect(features).toContain("module-settings-pages-v1");
     expect(manifest.capabilities).toContain("service.page.routing-settings");
@@ -96,7 +121,7 @@ it.each([
     ]);
     expect(
       moduleCompatibility(manifest, {
-        version: "2.0.18",
+        version: "2.4.0-beta.14",
         apiVersions: [1],
         features: features.filter(
           (item) => item !== "module-settings-pages-v1",
@@ -136,10 +161,10 @@ it.each([
     expect(routing?.icon).toBe(icon);
     expect(features.includes("module-page-icons-v1")).toBe(!!icon);
     if (icon)
-      // Hubble 2.1.0 and older lack the feature, so they keep the previous release.
+      // A Hubble without the feature keeps the previous release.
       expect(
         moduleCompatibility(manifest, {
-          version: "2.1.0",
+          version: "2.4.0-beta.14",
           apiVersions: [1],
           features: features.filter((item) => item !== "module-page-icons-v1"),
         }),

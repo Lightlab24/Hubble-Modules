@@ -8,8 +8,16 @@ export const MAX_ROUTING_GROUPS = 64;
 export interface ButtonMatrixSettingsRow {
   readonly contextId: string;
   readonly name: string;
+  /** The keys' Automatic Take while this context has no groups, and a new group's. */
   readonly automaticTake: boolean;
-  readonly groups: readonly { readonly id: string; readonly name: string }[];
+  readonly groups: readonly ButtonMatrixGroup[];
+}
+
+export interface ButtonMatrixGroup {
+  readonly id: string;
+  readonly name: string;
+  /** This group's SRC keys route at once (true) or wait for its Take key (false). */
+  readonly automaticTake: boolean;
 }
 
 /** The first "Group N" name no group in this context already uses. */
@@ -35,7 +43,9 @@ export class ButtonMatrixSettingsModel {
 
   constructor(
     private readonly bridge: PageBridge,
-    private readonly changed: (rows: readonly ButtonMatrixSettingsRow[]) => void,
+    private readonly changed: (
+      rows: readonly ButtonMatrixSettingsRow[],
+    ) => void,
     private readonly failed: (message: string) => void,
     private readonly createId: () => string,
   ) {}
@@ -110,6 +120,14 @@ export class ButtonMatrixSettingsModel {
       .catch(() => {});
   }
 
+  /** One group's own Automatic Take. Shown at once; a refused save puts it back. */
+  setGroupAutomaticTake(contextId: string, id: string, enabled: boolean): void {
+    void this.queues
+      .get(contextId)
+      ?.edit({ operation: "group-automatic-take", contextId, id, enabled })
+      .catch(() => {});
+  }
+
   addGroup(contextId: string): void {
     const queue = this.queues.get(contextId);
     const groups = this.pages.get(contextId)?.groups ?? [];
@@ -128,6 +146,32 @@ export class ButtonMatrixSettingsModel {
     const queue = this.queues.get(contextId);
     if (!queue) return Promise.reject(new Error("Routing context changed"));
     return queue.edit({ operation: "rename", contextId, id, name });
+  }
+
+  /** Undo of deleteGroup: the same group, with its identity, name and Automatic Take, where it was. */
+  restoreGroup(
+    contextId: string,
+    group: ButtonMatrixGroup,
+    index: number,
+  ): void {
+    const queue = this.queues.get(contextId);
+    const groups = this.pages.get(contextId)?.groups ?? [];
+    if (
+      !queue ||
+      groups.some(({ id }) => id === group.id) ||
+      groups.length >= MAX_ROUTING_GROUPS
+    )
+      return;
+    void queue
+      .edit({
+        operation: "add",
+        contextId,
+        id: group.id,
+        name: group.name,
+        index,
+        automaticTake: group.automaticTake,
+      })
+      .catch(() => {});
   }
 
   deleteGroup(contextId: string, id: string): void {

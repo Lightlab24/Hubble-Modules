@@ -3,22 +3,22 @@ import { ModuleMatrixSchema, type ModuleValues } from "@hubble/module-sdk";
 export const systemCommands = [
   {
     value: "send-shortcut",
-    label: "Keyboard Shortcut",
+    label: "Send keyboard shortcut",
     id: "keyboard.send-shortcut",
   },
   {
     value: "activate-application",
-    label: "Bring App to Front",
+    label: "Bring app to front",
     id: "system.activate-application",
   },
   {
     value: "open-application",
-    label: "Open App",
+    label: "Open app",
     id: "system.open-application",
   },
   {
     value: "select-menu-item",
-    label: "Menu Command",
+    label: "Select menu command",
     id: "system.select-menu-item",
   },
 ] as const;
@@ -64,8 +64,8 @@ export const matrix = ModuleMatrixSchema.parse({
       width: 200,
       enabledWhen: shortcutOnly,
       choices: [
-        { value: "global", label: "Global (active application)" },
-        { value: "application", label: "Specific application" },
+        { value: "global", label: "Active application" },
+        { value: "application", label: "Chosen application" },
       ],
     },
     {
@@ -76,7 +76,8 @@ export const matrix = ModuleMatrixSchema.parse({
       default: "",
       width: 270,
       choiceProvider: "applications",
-      emptyMessage: "No applications found. Enter a bundle ID.",
+      emptyMessage:
+        "No applications match your search. You can also type a bundle ID.",
       rules: [
         {
           when: [
@@ -113,7 +114,7 @@ export const matrix = ModuleMatrixSchema.parse({
     {
       fill: "copy",
       id: "menuPath",
-      label: "Menu command",
+      label: "Menu Command",
       type: "text",
       default: "",
       required: true,
@@ -121,7 +122,8 @@ export const matrix = ModuleMatrixSchema.parse({
       enabledWhen: [{ field: "actionType", values: ["select-menu-item"] }],
       choiceProvider: "menu-commands",
       choiceFields: ["menuPath"],
-      emptyMessage: "Choose a running application, then select a menu command.",
+      // No application chosen is said by the provider; this is only for no match.
+      emptyMessage: "No menu commands match your search.",
     },
   ],
 });
@@ -131,12 +133,15 @@ export function matrixAction(fields: ModuleValues): {
 } {
   const raw = fields.values;
   if (!raw || typeof raw !== "object" || Array.isArray(raw))
-    throw new Error("System action fields are unavailable");
+    throw new Error("Choose an action for this row.");
   const values = raw as ModuleValues;
   const command = systemCommands.find(
     (item) => item.value === values.actionType,
   );
-  if (!command) throw new Error("Choose a system action");
+  if (!command)
+    throw new Error(
+      "This row's action is not one System Actions can run. Choose the action again.",
+    );
   return {
     id: command.id,
     fields: {

@@ -73,7 +73,6 @@ it("puts the number first when asked, saves that with the page's preferences, an
   expect(await ross.call("set-key-text", { numbers: true })).toEqual({ numbers: true });
   await vi.waitFor(() => expect(text(ross, "destination")).toBe("6 Destination 6"));
   expect(routerViewPreferences(ross.store.value("router-view"))).toMatchObject({
-    zoom: 100,
     keyTextNumbers: true,
   });
   // Changed behind the module's back: an import, or Undo.

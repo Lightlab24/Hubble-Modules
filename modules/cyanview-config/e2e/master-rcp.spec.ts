@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator } from '@playwright/test';
+import { typeInCell } from './sheet-cells.js';
 import { chosen } from './guide-controls.js';
 
 // The project's Master RCP is picked in the header, on every tab, and saved with the plan. Keys whose Cyanview
@@ -36,7 +37,7 @@ test('nothing is the master until one is picked, and the list offers RCPs and Ga
   await expect(mark(f, SECOND)).toHaveText('Master');
   await expect(f.locator('[data-master-mark]')).toHaveCount(1);
   // The mark is not part of the name: the cell still holds only the name.
-  await expect(deviceRow(f, SECOND).locator('input.hc-device-name')).toHaveValue('Downstream RCP');
+  await expect(deviceRow(f, SECOND).locator('.hc-device-name')).toHaveText('Downstream RCP');
   await expect.poll(() => savedMaster(request)).toEqual({ id: SECOND, autoAdd: false });
   // It is in the header of every tab.
   for (const tab of ['setup', 'assignment', 'firmware', 'defaults']) {
@@ -55,8 +56,7 @@ test('the master is kept across a reload, follows a rename, and the keyboard pic
   await expect(shown(f)).toHaveText('Downstream RCP');
   await expect(mark(f, SECOND)).toBeVisible();
   // Renaming the controller on Devices renames it in the picker, and it is still the master.
-  const name = deviceRow(f, SECOND).locator('input.hc-device-name');
-  await name.fill('Truck RCP'); await name.press('Enter');
+  await typeInCell(deviceRow(f, SECOND).locator('td[data-hubble-column="name"]'), 'Truck RCP');
   await expect(shown(f)).toHaveText('Truck RCP');
   await expect.poll(() => savedMaster(request)).toEqual({ id: SECOND, autoAdd: false });
   // Arrow keys and Enter in the list.
@@ -107,11 +107,10 @@ test('the pick shows before its save lands, a second pick is taken while the fir
   // A save that fails says why, as any change on this page does. The pick stays on screen and goes with the next save.
   await request.post('/__simulate', { data: { failPlanWrite: true } });
   await pick(f, 'Downstream RCP');
-  await expect(f.locator('[data-role="toast"]')).toContainText('Simulated storage failure');
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('Simulated storage failure');
   await expect(shown(f)).toHaveText('Downstream RCP');
   expect(await savedMaster(request)).toEqual({ id: FIRST, autoAdd: false });
-  const name = deviceRow(f, FIRST).locator('input.hc-device-name');
-  await name.fill('Stage RCP'); await name.press('Enter');
+  await typeInCell(deviceRow(f, FIRST).locator('td[data-hubble-column="name"]'), 'Stage RCP');
   await expect.poll(() => savedMaster(request)).toEqual({ id: SECOND, autoAdd: false });
 });
 

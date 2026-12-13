@@ -63,7 +63,39 @@ export function validateValue(columnId:string,value:string):string|undefined {
   return undefined;
 }
 export function defaultDocument():CameraDocument {
-  return {version:1,cameras:[{id:'venice-tested-body',values:{'camera-name':'VENICE 2 test','camera-host':'192.0.2.109'}}],view:{expanded:{},collapsed:Object.fromEntries(groups.map(g=>[g.id,[]])),order:groups.map(g=>g.id),fields:{},hidden:[],hiddenGroups:[],textSize:13,widths:{},rowHeights:{}}};
+  return {version:1,cameras:[{id:'venice-tested-body',values:{'camera-name':'VENICE 2 test','camera-host':'192.0.2.109'}}],view:{expanded:{},collapsed:Object.fromEntries(groups.map(g=>[g.id,[]])),order:groups.map(g=>g.id),fields:{},hidden:[],hiddenGroups:[],widths:{},rowHeights:{}}};
+}
+/**
+ * The schema version of the camera plan and of the presets, as the manifest declares them. Version 1 (the installed module,
+ * before the page kit) drew a sheet's saved text size s as s pixel text, and 13 when none was saved; it drew saved widths and
+ * heights at their own pixels. Version 2 gives the size to Hubble, which draws the cells at it in whole pixels, and at
+ * Hubble's own 12 when there is none. Widths and heights mean the same in both.
+ */
+export const DOCUMENT_VERSION=2;
+/** The text size version 1 drew when a sheet had none saved. */
+export const VERSION_1_TEXT_SIZE=13;
+/**
+ * One sheet's layout from version 1 to 2, so it draws as it did: a saved size stays that size, kept from 9 to 24, and a sheet
+ * with none saved takes 13, the size version 1 drew for it. Saved widths and heights stay as they are, kept inside the sizes
+ * a layout accepts (validateView). Widths and heights the operator never set stay Hubble's and the setting's own.
+ */
+export function migrateView(view:View):View{
+  const keep=(value:number,least:number,most:number)=>Math.min(most,Math.max(least,Math.round(value)));
+  const each=(sizes:Record<string,number>|undefined,least:number,most:number)=>Object.fromEntries(Object.entries(sizes??{}).map(([id,size])=>[id,keep(size,least,most)]));
+  const saved=typeof view.textSize==='number'&&Number.isFinite(view.textSize)?view.textSize:VERSION_1_TEXT_SIZE;
+  return {
+    ...view,textSize:keep(saved,9,24),
+    widths:each(view.widths,72,800),rowHeights:each(view.rowHeights,28,200),
+    ...(view.cameraWidths?{cameraWidths:each(view.cameraWidths,72,800)}:{}),
+    ...(view.settingHeights?{settingHeights:each(view.settingHeights,28,200)}:{}),
+    ...(view.settingLabelWidth!==undefined?{settingLabelWidth:keep(view.settingLabelWidth,120,800)}:{}),
+  };
+}
+/** The camera plan from version 1 to 2: every tab's layout, open or not. */
+export function migrateCameraPlan(value:unknown):CameraDocument{
+  const doc=value as CameraDocument;
+  if(!doc||typeof doc!=='object'||!doc.view)throw Error('The camera plan can’t be read.');
+  return validateDocument({...doc,view:migrateView(doc.view),...(doc.sheets?{sheets:doc.sheets.map(sheet=>sheet.view?{...sheet,view:migrateView(sheet.view)}:sheet)}:{})});
 }
 export const isLoginField=(id:string):boolean=>(loginFields as readonly string[]).includes(id);
 export const loginVisible=(view:View,id:string):boolean=>!view.hiddenLogin?.includes('login')&&!view.hiddenLogin?.includes(id);

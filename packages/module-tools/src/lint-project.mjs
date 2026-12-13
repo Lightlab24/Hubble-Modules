@@ -1,4 +1,5 @@
 // Warnings: things that build and load, but should change. They never fail a command.
+// The page kit's checks, which can, are in lint-page-kit.mjs.
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -58,6 +59,11 @@ const handDrawn = [
   {
     code: "page-native-dialog",
     pattern: /\b(?:window\.)?alert\s*\(|\bwindow\.(?:confirm|prompt)\s*\(/u,
+    // A file that declares its own `alert` calls that one, so only window.alert is the browser's.
+    shadowed: {
+      declared: /\b(?:function|const|let|var)\s+alert\b/u,
+      pattern: /\bwindow\.(?:alert|confirm|prompt)\s*\(/u,
+    },
     message:
       "calls a browser dialog, which a module page cannot open. Use showToast or confirm from @hubble/module-sdk/controls.",
   },
@@ -123,7 +129,8 @@ export async function pageWarnings(root, pkg) {
     }
     const lines = text.split("\n");
     for (const rule of handDrawn) {
-      const line = lines.findIndex((item) => rule.pattern.test(item));
+      const pattern = rule.shadowed?.declared.test(text) ? rule.shadowed.pattern : rule.pattern;
+      const line = lines.findIndex((item) => pattern.test(item));
       if (line >= 0)
         warnings.push({
           code: rule.code,

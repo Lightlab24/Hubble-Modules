@@ -494,6 +494,20 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "restart: 'keep-open' keeps a page open while its module restarts, with onRestart.",
   ),
   feature(
+    "module-frontend-connection-settings-v1",
+    "2.4.0-beta.14",
+    "pages",
+    "custom-pages.md",
+    "A custom page reads the settings it saves with readSettings, keeps them in Module Connections too with settingsInConnections, and opens Module Connections with openConnections.",
+  ),
+  feature(
+    "module-frontend-locked-v1",
+    "2.4.0-beta.14",
+    "pages",
+    "custom-pages.md",
+    "A page stays open while Hubble is not taking changes and hears of it with onLock.",
+  ),
+  feature(
     "module-page-windows-v1",
     "2.4.0-beta.1",
     "pages",
@@ -542,6 +556,20 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "design.md",
     "That stylesheet draws a button by attribute: data-hubble-button is main, other, quiet or danger.",
   ),
+  feature(
+    "module-theme-motion-v1",
+    "2.4.0-beta.14",
+    "pages",
+    "theme.md",
+    "That stylesheet names how a control moves and Hubble's toast: --hubble-control-transition, --hubble-control-duration and the --hubble-toast-* names.",
+  ),
+  feature(
+    "module-page-kit-v1",
+    "2.4.0-beta.14",
+    "pages",
+    "page-kit.md",
+    "The page kit: Hubble draws every general piece of a module page from marks and mounts, its look wins over the page's own CSS, and attachPage keeps focus through a redraw.",
+  ),
 
   // Controls in a page
   feature(
@@ -564,6 +592,13 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "controls",
     "controls.md",
     "layout: 'inline' puts a switch or segmented choice on one line in a toolbar.",
+  ),
+  feature(
+    "module-controls-disabled-reason-v1",
+    "2.4.0-beta.14",
+    "controls",
+    "controls.md",
+    "disabledReason says why a control or slider is disabled, as its tooltip and to a screen reader.",
   ),
   feature(
     "module-color-picker-v2",

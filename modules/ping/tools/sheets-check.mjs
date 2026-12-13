@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 // Playwright comes from the folder it is run in, as this module doesn't carry it.
 const { chromium } = createRequire(`${process.cwd()}/`)("@playwright/test");
 const shots = process.argv[2] || "/tmp";
-const base = "http://127.0.0.1:43191";
+const base = `http://127.0.0.1:${process.env.PING_PREVIEW_PORT || 43191}`;
 const results = [];
 const check = (name, ok, detail = "") => {
   results.push({ name, ok });
@@ -75,8 +75,8 @@ await box.fill("0"); await box.press("Enter"); await page.waitForTimeout(400);
 // 2. Move Camera A and B there by selecting their rows.
 await tab("Devices").click(); await page.waitForTimeout(300);
 check("Switching sheets shows that sheet's devices", (await gridNames()).length === 6 && (await timelineTop()) === top);
-await frame.locator('th.row-number[aria-label="Camera A"]').click();
-await frame.locator('th.row-number[aria-label="Camera B"]').click({ modifiers: ["Shift"] });
+await frame.locator('th[data-hubble-row-number][aria-label="Camera A"]').click();
+await frame.locator('th[data-hubble-row-number][aria-label="Camera B"]').click({ modifiers: ["Shift"] });
 await page.waitForTimeout(200);
 const mover = frame.getByRole("combobox", { name: "Move selected rows to sheet" });
 check("Selecting rows offers Move selected rows… on the tabs line, without moving the timeline", (await mover.isVisible()) && (await timelineTop()) === top);
@@ -100,7 +100,7 @@ check("A failed save takes the new sheet back off and says so", JSON.stringify(n
 // 5. RIO for real, with RIO 1 on it.
 await newSheet("RIO");
 await tab("Devices").click(); await page.waitForTimeout(300);
-await frame.locator('th.row-number[aria-label="RIO 1"]').click(); await page.waitForTimeout(200);
+await frame.locator('th[data-hubble-row-number][aria-label="RIO 1"]').click(); await page.waitForTimeout(200);
 await mover.selectOption({ label: "RIO" }); await page.waitForTimeout(400);
 d = await doc();
 check("RIO holds RIO 1", JSON.stringify(onSheet(d, "RIO")) === '["RIO 1"]' && JSON.stringify(onSheet(d, "Devices")) === '["Core switch","Router","Spare"]');

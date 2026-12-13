@@ -14,6 +14,8 @@ export type QuartzMessage =
   | Readonly<{ type: 'routes'; update: boolean; crosspoints: readonly QuartzCrosspoint[] }>
   | Readonly<{ type: 'lock'; destination: number; owner: number }>
   | Readonly<{ type: 'name'; kind: 'S' | 'D' | 'L'; address: string | null; name: string }>
+  /** AN65 section 3.11.1: the current salvo, as `.QC{n}` answers (`.QC0` when none or refused). */
+  | Readonly<{ type: 'salvo-selected'; salvo: number }>
 
 export function quartzAddress(value: number, maximum = 65_536): number {
   if (!Number.isSafeInteger(value) || value < 1 || value > maximum) {
@@ -43,6 +45,8 @@ export function parseQuartzMessage(frame: string): QuartzMessage | null {
   if (frame === '.A') return { type: 'ack' }
   if (frame === '.E') return { type: 'error' }
   if (frame === '.P') return { type: 'reset' }
+  const selected = /^\.QC([0-9]{1,3})$/u.exec(frame)
+  if (selected !== null) return { type: 'salvo-selected', salvo: Number(selected[1]) }
   const lock = /^\.BA([0-9]+),([0-9]+)$/u.exec(frame)
   if (lock !== null) {
     const destination = Number(lock[1])

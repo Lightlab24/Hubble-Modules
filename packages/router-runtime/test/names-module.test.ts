@@ -162,12 +162,21 @@ it("refuses the whole request when a name changed on the router meanwhile, and k
     { kind: "source", address: 5, field: "name", value: "CRANE" },
   ]);
   await first.page.send();
-  expect(first.failures).toEqual(["Not renamed: Source 5 is now called JIB on the router"]);
+  // No toast: the last line and each cell say the router's reason, and keep what was typed.
+  expect(first.failures).toEqual([]);
+  expect(first.page.view().sendFailure).toEqual({
+    reason: "Source 5 is now called JIB on the router",
+    keys: new Set([stagedKey("source", 4, "name"), stagedKey("source", 5, "name")]),
+  });
   // Neither rename went, and both typed values are still there to send again.
   await vi.waitFor(() => expect(first.page.view().sources[4]!.name).toBe("JIB"));
   expect(first.page.view().sources[3]!.name).toBe("Source 4");
   expect(first.page.view().changedCount).toBe(2);
+  // Typing one again takes its failure away; the other still shows it.
+  first.page.stage([{ kind: "source", address: 4, field: "name", value: "CAM 4" }]);
+  expect([...first.page.view().sendFailure!.keys]).toEqual([stagedKey("source", 5, "name")]);
   await first.page.send();
+  expect(first.page.view().sendFailure).toBeNull();
   expect(first.page.view().sources[4]!.name).toBe("CRANE");
   expect(first.page.view().changedCount).toBe(0);
 });
@@ -196,8 +205,16 @@ it("refuses an empty name and a rename the module wasn't asked for properly", as
   const { page, failures } = openNames(ross);
   await page.load();
   page.stage([{ kind: "source", address: 1, field: "name", value: "   " }]);
-  expect(failures).toEqual(["A name can't be empty"]);
+  // The cell keeps what was typed and says why; nothing is counted or sent, and no toast.
+  expect(failures).toEqual([]);
+  expect(page.view().refused.get(stagedKey("source", 1, "name"))).toEqual({
+    value: "   ",
+    reason: "A name can't be empty",
+  });
   expect(page.view().changedCount).toBe(0);
+  page.stage([{ kind: "source", address: 1, field: "name", value: "CAM 1" }]);
+  expect(page.view().refused.size).toBe(0);
+  page.clear();
   // A description may be cleared.
   await ross.call("rename-names", [
     { kind: "source", address: 1, expectedName: "Source 1", description: "Long lens" },
@@ -230,7 +247,7 @@ it("builds one change per row from what was typed", () => {
     { kind: "destination", address: 1, field: "name", value: "X" },
     { kind: "source", address: 9, field: "name", value: "gone" },
   ]);
-  expect(refused).toBeNull();
+  expect(refused.size).toBe(0);
   expect(nameChanges(lists, staged)).toEqual([
     { kind: "source", address: 2, expectedName: "B", name: "B2", description: "new" },
   ]);

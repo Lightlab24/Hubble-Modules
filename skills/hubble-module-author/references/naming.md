@@ -84,7 +84,9 @@ Rows where several can be on at once are tick boxes, with the tick at the left.
 A button keeps its label and its width while it works. Do not swap `Save changes` for
 `Saving…`: the shorter label makes the button narrower and moves its neighbours. Mark it
 busy, give assistive technology the working text, and show progress in a place that is
-already there, such as a line along the button's bottom edge or the page's status line.
+already there. On a page that uses [the page kit](page-kit.md), busy on a button is Hubble's
+spinner and a verb (`aria-busy="true"` with `data-busy-verb="Sending"`), at a width Hubble
+holds; the line along a bottom edge is for a region that is not a button.
 
 Buttons, menu items and dialog titles take a capital on the first word only: `Save
 changes`, `Add action column`. Names of things keep theirs: `Button Matrix`, `Status Log`.

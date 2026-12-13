@@ -10,6 +10,7 @@ import {
 } from "@hubble/module-sdk/package";
 import { buildProject } from "./build-project.mjs";
 import { manifestWarnings, pageWarnings } from "./lint-project.mjs";
+import { failOnPageKitErrors, pageKitFindings } from "./lint-page-kit.mjs";
 import { exists, projectMetadata, readModuleProject } from "./projects.mjs";
 import { testProject } from "./test-project.mjs";
 
@@ -54,9 +55,13 @@ export async function prepareSubmission({ directory, open = false }) {
   const tested = await testProject(directory);
   const { manifest, files } = await readModuleProject(directory);
   const { root, pkg } = await projectMetadata(directory);
+  // An error from the page kit's checks stops the submission before a file is written.
+  const kit = await pageKitFindings(root, pkg, manifest);
+  failOnPageKitErrors(kit, manifest.id);
   const warnings = [
     ...manifestWarnings(manifest),
     ...(await pageWarnings(root, pkg)),
+    ...kit,
   ];
   const archive = createModulePackage(manifest, files);
   const { digest } = inspectModulePackage(archive);

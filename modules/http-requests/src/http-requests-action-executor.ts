@@ -17,19 +17,49 @@ import {
 
 type StableHttpRequestsFailureCode = Exclude<HttpRequestsClientErrorCode, 'aborted'>
 
-const SAFE_FAILURE_MESSAGES = Object.freeze({
-  generic_http_invalid_target: 'HTTP request target is invalid',
-  generic_http_target_blocked:
-    "HTTP request target is not permitted by Hubble's network safety policy",
-  generic_http_dns_failed: 'HTTP request target could not be resolved',
-  generic_http_timeout: 'HTTP request did not respond before the request timeout',
-  generic_http_tls_failed: 'HTTP request could not establish a trusted TLS connection',
-  generic_http_redirect_blocked: 'HTTP request exceeded the allowed redirect chain',
-  generic_http_rejected: 'HTTP request endpoint rejected the request',
-  generic_http_capacity_exceeded: 'HTTP request capacity has been reached',
-  generic_http_unavailable: 'HTTP request endpoint is unavailable',
-  generic_http_protocol_error: 'HTTP request endpoint returned an invalid response',
-} satisfies Readonly<Record<StableHttpRequestsFailureCode, string>>)
+/**
+ * What the operator reads as a failed press. Each says what happened and, where there is
+ * something to do, what: the status the endpoint answered with, or the cell or setting to
+ * change. Nothing from the request itself (address, headers, body) is repeated.
+ */
+export function failureMessage(
+  error: Pick<HttpRequestsClientError, 'code' | 'detail'>,
+  requestTimeoutMs: number,
+): string {
+  switch (error.code as StableHttpRequestsFailureCode) {
+    case 'generic_http_invalid_target':
+      return error.detail.cell === 'headers'
+        ? 'Headers must be a JSON object, such as {"Authorization": "Bearer abc"}. Check the Headers cell.'
+        : error.detail.cell === 'content-type'
+          ? 'Content type is not one HTTP Requests can send. Choose one from the Content Type list.'
+          : error.detail.cell === 'proxy'
+            ? "Proxy address must start with http:// or https://. Check this connection's settings."
+            : "The request address is not valid. Check the Request Target cell and this connection's Base URL."
+    case 'generic_http_target_blocked':
+      return 'This address is not allowed.'
+    case 'generic_http_dns_failed':
+      return 'The address name was not found. Check the spelling, or use an IP address.'
+    case 'generic_http_timeout':
+      return `No answer within ${requestTimeoutMs} ms. Check the address, or raise Request timeout.`
+    case 'generic_http_tls_failed':
+      return "The endpoint's certificate is not trusted. For a trusted device with its own certificate, turn off Verify TLS certificate in this connection's settings."
+    case 'generic_http_redirect_blocked':
+      return 'The endpoint redirected too many times. Use the address it redirects to.'
+    case 'generic_http_rejected':
+      return error.detail.statusCode === undefined
+        ? 'The endpoint refused the request.'
+        : `The endpoint answered ${error.detail.statusCode}.`
+    case 'generic_http_capacity_exceeded':
+      return 'Too many requests are still waiting. Try again in a moment.'
+    case 'generic_http_unavailable':
+      return 'The endpoint did not answer. Check that it is on and the address is right.'
+    case 'generic_http_protocol_error':
+      return 'The endpoint sent an answer that is not valid HTTP. For an old device, turn on Allow legacy HTTP headers.'
+  }
+}
+
+/** A sent request's result, with the status the endpoint answered where there was one. */
+export type HttpRequestsActionResult = AdapterActionResult & { readonly statusCode?: number }
 
 export class HttpRequestsActionExecutor implements TypedActionExecutor<GenericHttpActionDefinition> {
   readonly #connections: ReadonlyMap<string, GenericHttpConnectionDefinition>
@@ -55,23 +85,31 @@ export class HttpRequestsActionExecutor implements TypedActionExecutor<GenericHt
   async execute(
     action: GenericHttpActionDefinition,
     context: ActionExecutionContext,
-  ): Promise<AdapterActionResult> {
+  ): Promise<HttpRequestsActionResult> {
     if (context.signal.aborted) throw new ActionAbortedError()
 
     const connection = this.#connections.get(action.connectionId)
     if (connection === undefined) {
-      return failure('generic_http_unconfigured', 'HTTP Requests connection is unavailable')
+      return failure(
+        'generic_http_unconfigured',
+        'This HTTP Requests connection is off or missing. Check Module Connections.',
+      )
     }
 
     try {
-      await this.client.request(requestInput(action, connection, context.signal))
-      return { outcome: 'success' }
+      const response = await this.client.request(
+        requestInput(action, connection, context.signal),
+      )
+      return response ? { outcome: 'success', statusCode: response.statusCode } : { outcome: 'success' }
     } catch (error: unknown) {
       if (error instanceof HttpRequestsClientError) {
         if (error.code === 'aborted') throw new ActionAbortedError()
-        return failure(error.code, SAFE_FAILURE_MESSAGES[error.code])
+        return failure(error.code, failureMessage(error, connection.requestTimeoutMs))
       }
-      return failure('generic_http_protocol_error', 'HTTP request failed unexpectedly')
+      return failure(
+        'generic_http_protocol_error',
+        'The request could not be sent. Press again; if it repeats, restart Hubble.',
+      )
     }
   }
 }

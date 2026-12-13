@@ -1,37 +1,22 @@
 import type { FrameLocator, Locator } from '@playwright/test';
 
-// Since 0.6.0 the page draws its two- and three-way choices and the camera counts with Hubble's
-// own controls (module-controls-v1), each driving the page's own one, which stays out of sight. A spec
-// names the page's button, as before, and `press` clicks the Hubble control a person would click for it:
-// the segment with the same words, or Increase / Decrease
-// Cameras. Where no Hubble control stands in for the button, it clicks the button itself.
-export async function press(button: Locator) {
-  const target = await button.evaluate(async element => {
-    // A Hubble control mounts a moment after the page draws: wait for it rather than click what it covers.
-    for (let tries = 0; element.closest('[data-guide-mirror="pending"]') && tries < 40; tries += 1) await new Promise(resolve => setTimeout(resolve, 50));
-    const tag = (node: Element | null | undefined) => {
-      if (!node) return null;
-      const id = 'press-' + Math.random().toString(36).slice(2);
-      node.setAttribute('data-e2e-press', id);
-      return id;
-    };
-    const own = element as HTMLElement;
-    const segment = own.closest('.hc-segment.cv-mirrored');
-    if (segment) {
-      const slot = segment.previousElementSibling;
-      const words = own.textContent?.trim();
-      return tag([...slot?.querySelectorAll('[role="radio"]') ?? []].find(radio => radio.textContent?.trim() === words || radio.getAttribute('aria-label') === words));
-    }
-    const count = own.closest('[data-camera-count].cv-mirrored');
-    if (count && own.dataset.countStep) {
-      const up = Number(own.dataset.countStep) > 0;
-      return tag(count.previousElementSibling?.querySelector('[aria-label^="' + (up ? 'Increase' : 'Decrease') + '"]'));
-    }
-    return null;
-  });
-  if (target === 'unchanged') return;
-  if (!target) return button.click();
-  await button.locator('xpath=ancestor-or-self::html//*[@data-e2e-press="' + target + '"]').click();
+// The page's two- and three-way choices, Auto add and the camera counts are Hubble's own controls
+// (the page kit), mounted where the page names them, with no hidden control of the page's own under them. A spec
+// presses them as a person would: by the control's name and the words of the choice.
+
+/** One choice of a Hubble segmented control: `group` is the control's name, `label` the choice's words. */
+export const segmentChoice = (scope: FrameLocator | Locator, group: string, label: string) =>
+  scope.getByRole('radiogroup', { name: group, exact: true }).getByRole('radio', { name: label, exact: true }).first();
+
+/** Picks a choice of a Hubble segmented control. */
+export async function pickChoice(scope: FrameLocator | Locator, group: string, label: string) {
+  await segmentChoice(scope, group, label).click();
+}
+
+/** Adds one camera with the Cameras stepper of a sheet (`sheet` is its [data-controller] element). */
+export async function oneMoreCamera(sheet: Locator) {
+  const id = await sheet.getAttribute('data-controller');
+  await sheet.locator('xpath=ancestor-or-self::html//*[@data-control="camera-count" and @data-control-id="' + id + '"]').getByRole('button', { name: 'Increase Cameras', exact: true }).click();
 }
 
 /** Picks an option in one of the page's lists: a plain select, which opens Hubble's list. */

@@ -3,6 +3,52 @@ import type {
   ModuleTableRow,
   ModuleTableViewState,
 } from "./index.js";
+import type {
+  SheetCellControlKind,
+  SheetCellEditControls,
+  SheetSelectionControls,
+  SheetCellMultiChoiceKind,
+  SheetCellMultiChoiceOptions,
+  SheetCellStates,
+  SheetChoiceDetails,
+  SheetControlsOptions,
+  SheetTextSizeControls,
+  SheetToolbarOptions,
+} from "./page-kit-contracts/k5-sheet.contract.js";
+import { SHEET_ATTRIBUTES as SHEET_MARKS } from "./page-kit-contracts/k5-sheet.contract.js";
+
+/**
+ * The marks of a sheet Hubble draws (module-page-kit-v1), what the kit adds to a cell, the
+ * sheet's text size, and Hubble's cell editors. The page kit's contract file
+ * (page-kit-contracts/k5-sheet.contract.ts) is Hubble's, copied as it is by
+ * scripts/sync-page-kit.mjs; the interfaces below extend it, so they never fall behind it.
+ */
+export {
+  SHEET_ATTRIBUTES,
+  SHEET_PROPERTIES,
+  sheetChoicesValue,
+  sheetChosenValues,
+} from "./page-kit-contracts/k5-sheet.contract.js";
+export type {
+  SheetCellAddress,
+  SheetCellControlKind,
+  SheetCellEditControls,
+  SheetCellEditing,
+  SheetCellEditor,
+  SheetCellMultiChoiceKind,
+  SheetCellMultiChoiceOptions,
+  SheetCellStates,
+  SheetChoiceDetails,
+  SheetControlsOptions,
+  SheetEditCellOptions,
+  SheetEditEnd,
+  SheetEditStart,
+  SheetSelection,
+  SheetSelectionControls,
+  SheetTextSizeControls,
+  SheetTextSizeMetrics,
+  SheetToolbarOptions,
+} from "./page-kit-contracts/k5-sheet.contract.js";
 /** Host-rendered interaction controls for a package-owned layout. API feature v1. */
 export const MODULE_SPREADSHEET_CONTROLS_FEATURE =
   "module-spreadsheet-controls-v1";
@@ -46,17 +92,29 @@ export interface SpreadsheetAddress {
   readonly rowId: string;
   readonly columnId: string;
 }
-export interface SpreadsheetChoice {
+export interface SpreadsheetChoice extends SheetChoiceDetails {
   /** Stable stored and clipboard value. Labels may change or be duplicated. */
   readonly value: string;
   readonly label: string;
   readonly group?: string;
 }
-export interface SpreadsheetCell {
+export interface SpreadsheetCell
+  extends SheetCellStates,
+    SheetCellMultiChoiceOptions {
   readonly value: string;
   readonly readOnly?: boolean;
-  /** Checkbox cells use TRUE/FALSE on the wire. */
-  readonly kind?: "boolean" | "color";
+  /**
+   * Checkbox cells use TRUE/FALSE on the wire. `segmented`, `switch` and `button` are
+   * controls Hubble draws in the cell's `data-hubble-cell-control` slot (the page kit,
+   * module-page-kit-v1); a segmented cell's `choices` is a list. `multi-choice` is several of
+   * a list of `choices` at once: Hubble draws their names in that slot and picks them in its list,
+   * which closes after a pick when the cell has `closeAfterPick`.
+   */
+  readonly kind?:
+    | "boolean"
+    | "color"
+    | SheetCellControlKind
+    | SheetCellMultiChoiceKind;
   readonly formula?: string;
   readonly acceptsFormula?: boolean;
   readonly choices?:
@@ -74,7 +132,13 @@ export interface SpreadsheetCell {
   readonly stale?: boolean | { readonly reason: string };
   /** Something to look at, with the reason. */
   readonly attention?: string;
-  /** Not valid, with the reason. The typed value stays visible. */
+  /**
+   * Not valid, with the reason. The typed value stays visible. Use it for a value the workspace
+   * or the device refused too: on such a cell Enter or Tab in Hubble's editor (module-page-kit-v1)
+   * reports the text to onEdit even when it is unchanged, so Enter, Enter sends a refused value
+   * again. It does so only when the editor opened on that refused value and the cell still shows
+   * it; a press elsewhere reports only a change.
+   */
   readonly invalid?: string;
   /**
    * A dot and a word, for a status the device reports. The cell is read-only whatever
@@ -114,6 +178,12 @@ export interface SpreadsheetColumnGroup {
   readonly subLabel?: string;
   /** The header dot. `text` is required unless the tone is healthy: a dot never speaks alone. */
   readonly status?: SpreadsheetLaneStatus;
+  /**
+   * The lane's identity colour, drawn as the page kit's swatch (a 3px bar) right before the name,
+   * as a pane's or a column's heading draws one. A CSS colour of the page's own; one the browser
+   * cannot read draws no bar. It is a mark only: the lane is heard by its name.
+   */
+  readonly swatch?: string;
   /** The strip under the lane: what the page counts in it, and what needs attention. */
   readonly footer?: { readonly text?: string; readonly warning?: string };
   /**
@@ -131,6 +201,8 @@ export interface SpreadsheetLaneHeading {
   readonly label: string;
   readonly subLabel?: string;
   readonly status?: SpreadsheetLaneStatus;
+  /** The lane's identity colour before the name, as a column group's `swatch`. */
+  readonly swatch?: string;
 }
 export interface SpreadsheetLaneHeadingOptions {
   /** An empty slot in a cell that carries `data-hubble-lane-heading`. */
@@ -200,8 +272,12 @@ export interface SpreadsheetEdit extends SpreadsheetAddress {
   readonly formula?: string;
 }
 export interface SpreadsheetEditBatch {
-  /** `undo` and `redo` reach only a grid mounted with `history`. */
+  /**
+   * `undo` and `redo` reach only a grid mounted with `history`, and `text` (typed in Hubble's
+   * cell editor) only one mounted with `cellEditor`.
+   */
   readonly source:
+    | "text"
     | "choice"
     | "paste"
     | "fill"
@@ -254,7 +330,7 @@ export interface SpreadsheetHistory {
   forget(batchOrToken: object): void;
   clear(): void;
 }
-export interface SpreadsheetControlsOptions {
+export interface SpreadsheetControlsOptions extends SheetControlsOptions {
   readonly root: HTMLElement;
   /** Scroll viewport for chrome clipping. */
   readonly viewport?: HTMLElement;
@@ -296,18 +372,53 @@ export interface SpreadsheetControlsOptions {
     cells: readonly SpreadsheetAddress[],
     direction: "undo" | "redo",
   ): void;
-  onSelection?(address: SpreadsheetAddress | undefined): void;
+  /**
+   * The selection changed: called with the active cell, or undefined when nothing is selected,
+   * and with the end of the active cell's range (`end`, the active cell itself when the range is
+   * that one cell): the cell Shift and an arrow move, and the one Hubble shows after a key. It is
+   * called when a press, a key or Escape sets the selection, also when the active cell stays where
+   * it was (Shift and an arrow, a Shift-press extending the range, an arrow that cannot move), and
+   * once when a drag of the selection or of the fill pill ends with another range than it began
+   * with, that call with `dragged: true`; not while a drag grows it. Read `selection()` for every
+   * selected cell.
+   *
+   * Hubble shows the cell a key moved to only when it is drawn. A page that draws only the rows
+   * near the view scrolls there itself: to `end` when a drag ended, to the active cell when it is
+   * another cell than last time, and to `end` when the active cell stays. Scrolled to the active
+   * cell on a Shift-press, the cell pressed moves out from under the pointer; scrolled to nothing
+   * after Shift and an arrow, the range grows where the operator cannot see it. `end` on a press
+   * is the cell under the pointer. A fill moves the active cell to the filled range's top-left
+   * corner, which can be far from where the pill was let go: after a fill down or right, `end` is
+   * that cell.
+   */
+  onSelection?(
+    address: SpreadsheetAddress | undefined,
+    range?: { readonly end: SpreadsheetAddress; readonly dragged?: boolean },
+  ): void;
   onReferencePick?(address: SpreadsheetAddress): boolean;
   /** Visible rows and columns in display order; IDs must be unique and stable. */
   getRows(): readonly string[];
   getColumns(): readonly SpreadsheetColumn[];
-  /** Return null when the cell is unavailable. */
+  /**
+   * Return null when the cell is unavailable. Nothing in it can be changed: with `cellStates`,
+   * Hubble marks it read-only (`data-hubble-cell-read-only`), so it has the read-only look and
+   * stays on the plane in a hovered row. Write the words that say why in the cell yourself.
+   */
   getCell(address: SpreadsheetAddress): SpreadsheetCell | null;
   /** Called synchronously once per gesture. The module owns draft, validation and saves. */
   onEdit(batch: SpreadsheetEditBatch): void;
   onError?(error: Error): void;
 }
-export interface SpreadsheetControls {
+/**
+ * `setTextSize` and `metrics` (SheetTextSizeControls) and `editCell`, `insertText` and
+ * `editing` (SheetCellEditControls) come with module-page-kit-v1: an older Hubble, without the
+ * kit, does not supply them. `selection()` (SheetSelectionControls) is the kit's too: a page
+ * on an older Hubble checks it is a function before calling it.
+ */
+export interface SpreadsheetControls
+  extends SheetTextSizeControls,
+    SheetCellEditControls,
+    SheetSelectionControls {
   refresh(): void;
   select(
     anchor: SpreadsheetAddress,
@@ -417,17 +528,59 @@ export async function mountSpreadsheetColumnGroup(
   return runtime.mountColumnGroup(options);
 }
 
+function isCustomPage() {
+  return (
+    window.parent !== window &&
+    /^\/api\/module-pages\/[A-Za-z0-9_-]{43}\/ui\//u.test(location.pathname)
+  );
+}
+
 function requireCustomPage() {
-  if (
-    window.parent === window ||
-    !/^\/api\/module-pages\/[A-Za-z0-9_-]{43}\/ui\//u.test(location.pathname)
-  ) {
+  if (!isCustomPage()) {
     throw new Error("Spreadsheet controls require a Hubble custom page");
   }
 }
 
+/**
+ * Hubble's sheet runtime once it has loaded. A second `import()` of it is a task away even when it
+ * is loaded, and the browser may draw a frame in between: a sheet mounted in the commit that draws
+ * it would be drawn once before its zoom is mounted. Kept, the call settles within the same task.
+ */
+let loadedRuntime: Awaited<ReturnType<typeof importRuntime>> | undefined;
+let loadingRuntime: ReturnType<typeof importRuntime> | undefined;
+
 async function loadRuntime() {
   requireCustomPage();
+  if (loadedRuntime) return loadedRuntime;
+  loadingRuntime ??= importRuntime().then(
+    (runtime) => {
+      loadedRuntime = runtime;
+      return runtime;
+    },
+    (cause: unknown) => {
+      loadingRuntime = undefined;
+      throw cause;
+    },
+  );
+  return loadingRuntime;
+}
+
+/**
+ * Starts loading Hubble's sheet runtime now. Call it once from the first script of a page that
+ * draws a sheet, before its first sheet call. Loading the runtime is what asks HubDash for each
+ * sheet's kept zoom, and that answer has to arrive before a sheet is first drawn for the sheet to
+ * be drawn at its kept zoom from its first frame: a page that waited for its first sheet call drew
+ * its sheet at 100% for a frame or two, then at the kept zoom. A page with no sheet does not call
+ * it, so it does not fetch and run the runtime (about 3 MB) for nothing. A load that fails here is
+ * tried again by the first call that needs it, which reports the failure. Outside a Hubble custom
+ * page it does nothing.
+ */
+export function prepareSpreadsheetRuntime(): void {
+  if (typeof window === "undefined" || typeof location === "undefined" || !isCustomPage()) return;
+  loadRuntime().catch(() => undefined);
+}
+
+async function importRuntime() {
   const url = new URL("/api/module-controls/spreadsheet-v1.js", location.href)
     .href;
   let runtime: {
@@ -453,7 +606,7 @@ async function loadRuntime() {
     ) => SpreadsheetResizeControls;
     mountViewport?: (
       options: SpreadsheetViewportOptions,
-    ) => SpreadsheetResizeControls;
+    ) => SpreadsheetViewportControls;
     createTransfer?: (root: HTMLElement) => SpreadsheetWorkbookTransfer;
     mountResize?: (
       input: SpreadsheetResizeOptions,
@@ -618,7 +771,8 @@ export interface SpreadsheetWorkbookTools {
   ): ModuleTableRow[];
 }
 
-export interface SpreadsheetToolbarOptions {
+/** `sheet` (SheetToolbarOptions) comes with module-page-kit-v1. */
+export interface SpreadsheetToolbarOptions extends SheetToolbarOptions {
   readonly root: HTMLElement;
   /** Supply both getSource and onSource to show the formula bar. */
   getSource?():
@@ -635,7 +789,11 @@ export interface SpreadsheetToolbarOptions {
   onHistory?(direction: "undo" | "redo"): void;
   onSource?(value: string): boolean | void;
   onFocusGrid?(): void;
-  /** Standalone Matrix text-size controls. Requires module-spreadsheet-text-size-v1. */
+  /**
+   * Standalone Matrix text-size controls; no freeze control is mounted. Requires
+   * module-spreadsheet-text-size-v1. With `sheet`, Hubble draws the sheet at `get()` at mount
+   * and at every refresh(), and draws a press's size before it calls `onChange`.
+   */
   readonly textSize?: { get(): number; onChange(value: number): void };
   readonly layout?: {
     get(): { textSize: number; frozenColumns: number };
@@ -685,6 +843,309 @@ export function spreadsheetColumnsOnScreen(
         ? [item.id]
         : [],
   );
+}
+
+/** What `keepSpreadsheetRoom` is given. */
+export interface SpreadsheetRoomOptions {
+  /** The grid: a `<table>` marked `data-hubble-sheet`. */
+  readonly root: HTMLTableElement;
+  /**
+   * The element whose least height the page's CSS reads from `property`: the sheet's work area,
+   * holding only the box the sheet scrolls in (the value is the box's least height; anything else
+   * the area holds is the page's to add in its CSS). Grids shown one at a time may share one:
+   * only the grid drawn writes it.
+   */
+  readonly area: HTMLElement;
+  /** The custom property written on `area`, such as `--work-area-room`, in px. */
+  readonly property: `--${string}`;
+  /** How many rows under the headings to keep room for. 2 when not given. */
+  readonly rows?: number;
+}
+export interface SpreadsheetRoom {
+  /** The zoom the grid is laid out at: call it from the viewport's `onZoom` with its `laid`. */
+  zoom(laid: number): void;
+  /**
+   * Measures again. Changes to the grid's rows, headings and marks, what is hidden or shown in
+   * `area` (in the box above the grid too), the window's size and the box's size and scrollbars
+   * are heard by themselves; call it after a change they do not show, such as an element added
+   * to or taken from `area` outside the grid, or a stylesheet that hides rows or moves the grid
+   * in its box.
+   */
+  refresh(): void;
+  dispose(): void;
+}
+
+/**
+ * Room for a sheet's headings and its first rows in a window shorter than the page. A page that
+ * scrolls its own content down there gives its sheet's area a least height (DESIGN.md, "A window
+ * smaller than its page"); a fixed height fits one layout at 100%, not more heading rows, another
+ * orientation or a zoom. This writes on `area`, as `property`, the least height of the box the
+ * grid scrolls in (marked `data-hubble-sheet-scroll`) that shows the grid's headings and its
+ * `rows`th row under them whole: from the top of what the box scrolls (inside its edge, so its
+ * padding and the grid's own margin count) to the end of that row, at the zoom the grid is laid
+ * out at, with the box's edges and a scrollbar along its bottom that takes room (a Mac with a
+ * mouse: 11px) added. It is the box's height, not the area's: the area holds only the box, or the
+ * page adds what else it holds in its CSS (`calc(var(--work-area-room) + 30px)` for a 30px strip
+ * above the box). The page's CSS gives it as the area's least height:
+ *
+ *     .work-area { min-height: var(--work-area-room, calc(4 * var(--hubble-sheet-row-height) + 2px)); }
+ *
+ * A row whose every cell is `aria-hidden` (a filler) is passed over, its height kept; a lane
+ * header or a band is a row; a row the grid does not have counts as Hubble's row height. It is
+ * written in the task that changes it, so the frame drawn next has it: after the grid's rows or
+ * headings change or anything in `area` is hidden or shown, in the box above the grid too, but
+ * not Hubble's own chrome over the grid (a mutation observer, which runs before the frame is
+ * drawn); when the window is resized (its `resize`, before the frame's resize observers run),
+ * which can bring a scrollbar along the box's bottom or take one away; and on `zoom(laid)`, in
+ * the task Hubble lays the zoom out in. The grid's part is measured in its own lengths, which its
+ * zoom does not change, so a pinch's picture does not count. Any other change to the box's size
+ * is heard by a resize observer of the box's border box that only reads; the room is written in
+ * the next frame, before it is drawn, since Hubble's viewport observes the same box and a write
+ * there would raise a ResizeObserver loop. (Its content box would also hear a scrollbar come and
+ * go while Hubble's own observers run, and be left undelivered, which is a loop error too.) Once
+ * a scrollbar along the box's bottom is counted, its room is kept until the box's width, the
+ * grid's width or the zoom changes: a box that grows by it and no longer needs it would otherwise
+ * shrink, need it again, and never settle. With no such box the room is measured from the grid's
+ * top. For a grid that draws its rows from the top: a virtualised grid's spacer rows would count
+ * as rows.
+ */
+export function keepSpreadsheetRoom(
+  options: SpreadsheetRoomOptions,
+): SpreadsheetRoom {
+  const { root, area, property } = options;
+  const wanted = Math.max(1, Math.floor(options.rows ?? 2));
+  const box = spreadsheetRoomBox(root, area);
+  /** The grid's part at 100%, its own top margin included, or undefined while it is not drawn. */
+  let grid: number | undefined;
+  /** The box's part, which the grid's zoom does not change: what it holds above the grid (its padding). */
+  let above = 0;
+  /** The box's edges and a scrollbar along its bottom that takes room, and the widths they were read at. */
+  let edges = 0;
+  let edgesAt = "";
+  let laid = 1;
+  let gone = false;
+  /** The frame a change of the box's size or scrollbars is measured in. */
+  let soon: number | undefined;
+  const write = () => {
+    if (gone || grid === undefined) return;
+    const value = `${String(Math.round((above + edges + grid * laid) * 100) / 100)}px`;
+    if (area.style.getPropertyValue(property) !== value)
+      area.style.setProperty(property, value);
+  };
+  /** The widths that decide whether a scrollbar runs along the box's bottom. */
+  const widths = () =>
+    box === undefined
+      ? ""
+      : `${String(box.offsetWidth)} ${String(root.offsetWidth)} ${String(laid)}`;
+  const readEdges = () => {
+    if (box === undefined) return;
+    const at = widths();
+    const now = Math.max(0, box.offsetHeight - box.clientHeight);
+    edges = at === edgesAt ? Math.max(edges, now) : now;
+    edgesAt = at;
+  };
+  const measure = () => {
+    if (gone) return;
+    const rows = spreadsheetRoomHeight(root, wanted);
+    if (rows === undefined) {
+      grid = undefined;
+      return;
+    }
+    const margin = spreadsheetOwnLength(root, "marginTop");
+    grid = rows + margin;
+    above = box === undefined ? 0 : spreadsheetAboveGrid(root, box, margin);
+    readEdges();
+    write();
+  };
+  const observer =
+    typeof MutationObserver === "function"
+      ? new MutationObserver((records) => {
+          if (records.some((record) => changesRows(root, record)))
+            measure();
+        })
+      : undefined;
+  observer?.observe(area, { subtree: true, childList: true, attributes: true });
+  // Only reads: a write here changes the box Hubble's viewport observes, in the same frame. Its
+  // border box: a scrollbar does not change it, a width that brings one does.
+  const resized =
+    box !== undefined &&
+    typeof ResizeObserver === "function" &&
+    typeof requestAnimationFrame === "function"
+      ? new ResizeObserver(() => {
+          if (gone || grid === undefined || soon !== undefined) return;
+          if (
+            widths() === edgesAt &&
+            box.offsetHeight - box.clientHeight <= edges
+          )
+            return;
+          soon = requestAnimationFrame(() => {
+            soon = undefined;
+            measure();
+          });
+        })
+      : undefined;
+  if (box !== undefined) resized?.observe(box, { box: "border-box" });
+  // The window's own resize comes in the frame before its animation callbacks and resize
+  // observers run, so a room measured there is in the first frame drawn at the new size, and no
+  // observer of the box has yet seen it change, so no loop. Heard only by the resize observer, it
+  // was written a frame late: one painted frame showed VENICE's box 11px short, its new
+  // scrollbar over the second row (December 12, 2026).
+  const view = area.ownerDocument?.defaultView;
+  const resizedWindow = () => {
+    if (soon !== undefined && typeof cancelAnimationFrame === "function")
+      cancelAnimationFrame(soon);
+    soon = undefined;
+    measure();
+  };
+  view?.addEventListener("resize", resizedWindow);
+  measure();
+  return {
+    zoom(next) {
+      if (!(next > 0) || next === laid) return;
+      laid = next;
+      // Hubble has just laid the box out at this zoom, so whether a scrollbar runs along its
+      // bottom now is read with no layout of its own.
+      if (grid !== undefined) readEdges();
+      write();
+    },
+    refresh: measure,
+    dispose() {
+      gone = true;
+      observer?.disconnect();
+      resized?.disconnect();
+      view?.removeEventListener("resize", resizedWindow);
+      if (soon !== undefined && typeof cancelAnimationFrame === "function")
+        cancelAnimationFrame(soon);
+      soon = undefined;
+    },
+  };
+}
+
+/** The box the grid scrolls in, inside `area`, or undefined. */
+function spreadsheetRoomBox(
+  root: HTMLTableElement,
+  area: HTMLElement,
+): HTMLElement | undefined {
+  const box =
+    typeof root.closest === "function"
+      ? root.closest<HTMLElement>(`[${SHEET_MARKS.scroll}]`)
+      : null;
+  return box !== null && box !== root && area.contains(box) ? box : undefined;
+}
+
+/** One of the grid's own lengths from its style, in px at 100% (0 where it has none). */
+function spreadsheetOwnLength(
+  root: HTMLTableElement,
+  name: "marginTop",
+): number {
+  if (typeof getComputedStyle !== "function") return 0;
+  const length = Number.parseFloat(getComputedStyle(root)[name]);
+  return Number.isFinite(length) ? length : 0;
+}
+
+/**
+ * What the box holds above the grid, from the top of what it scrolls (inside its edge) to the top
+ * of the grid's margin, which the grid's zoom does not change: the box's padding, and anything
+ * the page puts above the grid in it. Read in the box's layout, with a pinch's picture (a
+ * transform on the box) taken off and its scroll put back to the top. The picture's scale is
+ * read from the transform: the box's drawn height over its offsetHeight, a whole number, is off
+ * by up to half a pixel in its height, and a room measured with it changed with the scroll.
+ */
+function spreadsheetAboveGrid(
+  root: HTMLTableElement,
+  box: HTMLElement,
+  margin: number,
+): number {
+  const outer = box.getBoundingClientRect();
+  const inner = root.getBoundingClientRect();
+  const styled = typeof getComputedStyle === "function";
+  const picture = styled ? spreadsheetPictureScale(getComputedStyle(box).transform) : 1;
+  const zoom = styled ? Number.parseFloat(getComputedStyle(root).zoom) : Number.NaN;
+  const top = (inner.top - outer.top) / picture - box.clientTop + box.scrollTop;
+  return Math.max(0, top - margin * (zoom > 0 ? zoom : 1));
+}
+
+/** The up and down scale of a transform as getComputedStyle gives it (`none`, `matrix()` or `matrix3d()`). */
+function spreadsheetPictureScale(transform: string | undefined): number {
+  const values = /^matrix(3d)?\(([^)]*)\)$/u.exec(transform ?? "");
+  if (values === null) return 1;
+  const scale = Number.parseFloat(values[2]?.split(",")[values[1] ? 5 : 3] ?? "");
+  return Number.isFinite(scale) && scale > 0 ? scale : 1;
+}
+
+/** Marks that a grid changes as it is used and that never change a row's height. */
+const ROOM_QUIET_ATTRIBUTE =
+  /^(?:aria-|data-hubble-spreadsheet-|data-hubble-cell-|data-hubble-tip|tabindex$|id$|title$)/u;
+
+/** The layer Hubble draws its chrome over the grid in, inside the grid's box (runtime.tsx). */
+const HUBBLE_SHEET_CHROME = ".hubble-spreadsheet-chrome";
+
+/**
+ * A change that can move the grid's headings or rows: anything hidden or shown in the area, in
+ * the box above the grid too (a notice of the page's); rows or cells added or taken away; what is
+ * in a heading cell (`th`: a lane header's own content comes a frame or two after its row); a
+ * mark on the grid, a row or a cell, apart from those a grid changes as it is used (selection,
+ * cell states, tips). What a data cell (`td`) holds does not count, its marks and content alike
+ * (a slider being dragged, a value arriving): a row keeps its height whatever its cells say. Nor
+ * does Hubble's chrome over the grid in its box (its layer, with the fill handle and a cell's list
+ * button), which it shows and hides as its box is resized, in a resize observer: measured there, a
+ * room that changed would be written while the box's observers run. Only that layer is passed
+ * over: passing over all the box held outside the grid left a notice of the page's above the grid
+ * unheard, so the room stayed as it was until `refresh()` (December 12, 2026).
+ */
+function changesRows(root: HTMLTableElement, record: MutationRecord): boolean {
+  const target = record.target;
+  const element =
+    target.nodeType === 1 ? (target as Element) : target.parentElement;
+  if (
+    typeof element?.closest === "function" &&
+    element.closest(HUBBLE_SHEET_CHROME) !== null
+  )
+    return false;
+  if (record.type === "attributes" && record.attributeName === "hidden")
+    return true;
+  if (target !== root && !root.contains(target)) return false;
+  if (element === null) return false;
+  const cell = element.closest("td, th");
+  if (cell !== null && cell !== element && cell.nodeName === "TD") return false;
+  if (record.type === "attributes")
+    return !ROOM_QUIET_ATTRIBUTE.test(record.attributeName ?? "");
+  if (/^(?:TABLE|THEAD|TBODY|TFOOT|TR)$/u.test(element.nodeName)) return true;
+  return cell !== null && cell.nodeName === "TH";
+}
+
+/**
+ * From the grid's top to the end of its `wanted`th row under the headings, at 100% (offsetTop and
+ * offsetHeight are the grid's own lengths under its zoom); undefined when it is not drawn.
+ */
+function spreadsheetRoomHeight(
+  root: HTMLTableElement,
+  wanted: number,
+): number | undefined {
+  if (!root.isConnected || root.offsetHeight === 0) return undefined;
+  const head = root.tHead;
+  let end =
+    head && head.offsetHeight > 0 ? head.offsetTop + head.offsetHeight : 0;
+  let count = 0;
+  for (const body of Array.from(root.tBodies))
+    for (const row of Array.from(body.rows)) {
+      if (row.offsetHeight === 0) continue;
+      if (
+        Array.from(row.cells).every(
+          (cell) => cell.getAttribute("aria-hidden") === "true",
+        )
+      )
+        continue;
+      end = row.offsetTop + row.offsetHeight;
+      if (++count === wanted) return end;
+    }
+  const row =
+    typeof getComputedStyle === "function"
+      ? Number.parseFloat(
+          getComputedStyle(root).getPropertyValue("--hubble-sheet-row-height"),
+        )
+      : Number.NaN;
+  return end + (wanted - count) * (row > 0 ? row : 38);
 }
 
 /**
@@ -873,8 +1334,67 @@ export interface SpreadsheetSheetsOptions {
 export interface SpreadsheetViewportOptions {
   readonly root: HTMLElement;
   readonly viewport: HTMLElement;
-  getFrozen?(): readonly { element: HTMLElement; left: number }[];
-  onZoom?(ratio: number): void;
+  /** `edge` marks the last frozen column, which casts the shadow on a sheet drawn by marks. */
+  getFrozen?(): readonly {
+    element: HTMLElement;
+    left: number;
+    edge?: boolean;
+  }[];
+  /**
+   * The grid was laid out at a new zoom: `ratio` is the zoom shown and `laid` the zoom the grid
+   * is laid out at. While a pinch runs the grid is drawn as a picture between layouts, so the two
+   * differ until it rests, when this is called with both at the ratio it rests at. A sheet that
+   * places its own rows (a virtualised one) works them out from `laid`.
+   */
+  onZoom?(ratio: number, laid: number): void;
+  /**
+   * The sheet's name on its page, such as `cameras`: Hubble keeps its zoom on this Mac under the
+   * module, page and this name, 250ms after it last changed, and opens the sheet at it again.
+   * One sheet, one name; a sheet per tab has a name per tab (`showSheet` when one grid shows
+   * each tab in turn). Without it the zoom is not kept.
+   * Up to 120 characters.
+   */
+  readonly sheet?: string;
+  /** The smallest and largest zoom, inside 0.1 to 4 (the defaults), for pinch and buttons alike. */
+  readonly min?: number;
+  readonly max?: number;
+  /**
+   * An empty element where Hubble draws its zoom control: −, the percentage (which puts the
+   * sheet back to 100%) and +. It drives the same zoom as a pinch and shows it as it changes.
+   * Give it a place in the sheet's toolbar, not its footer: the control is a row control high
+   * (30px) and a footer strip is 28px. Hubble marks it `data-hubble-sheet-zoom` and owns what is
+   * in it until `dispose`.
+   */
+  readonly zoomControl?: HTMLElement;
+}
+export interface SpreadsheetViewportControls {
+  /** Reads `getFrozen` again, after the page has drawn its frozen cells anew. */
+  refresh(): void;
+  /** The zoom shown: what a pinch, the zoom control or `zoomTo` last set. */
+  ratio(): number;
+  /**
+   * Lays the sheet out at `ratio` (kept inside `min` and `max`) at once, with no picture, and
+   * keeps it. What was under `anchor` (a point of the viewport's box, from its top left corner;
+   * the middle when not given) stays there. Returns the zoom set.
+   */
+  zoomTo(
+    ratio: number,
+    options?: { readonly anchor?: { readonly x: number; readonly y: number } },
+  ): number;
+  /** Zooms `step` stops in (positive) or out (negative), as − and + do. Returns the zoom set. */
+  zoomBy(step: number): number;
+  /** Back to 100%. Returns 1. */
+  reset(): number;
+  /**
+   * The grid now shows another sheet, such as the tab just opened in it: Hubble keeps the zoom
+   * under `sheet` from here on and lays the grid out at the zoom kept for it (100% when none
+   * is), in the same task when Hubble has it already, so no frame shows the sheet before's zoom
+   * or 100%. The zoom of the sheet before is kept under its own name. Call it in place of
+   * `dispose` and a new mount when one grid shows one tab at a time.
+   */
+  showSheet(sheet: string): void;
+  /** Puts the sheet back at 100% and takes the control away. False when already disposed. */
+  dispose(): boolean;
 }
 export interface SpreadsheetWorkbookTransfer {
   copy(text: string): void;
@@ -951,7 +1471,7 @@ export async function mountSpreadsheetSheets(
 }
 export async function mountSpreadsheetViewport(
   options: SpreadsheetViewportOptions,
-) {
+): Promise<SpreadsheetViewportControls> {
   return requireWorkbookTools((await loadRuntime()).mountViewport)(options);
 }
 export async function createSpreadsheetWorkbookTransfer(root: HTMLElement) {

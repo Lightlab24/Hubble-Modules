@@ -9,7 +9,7 @@
   let defaults = initialDefaults();
   // One row per camera model: { model, type, ip, login, password }, saved as the plan's cameraLogins.
   let cameraTypes = [];
-  let defaultsPanel = null, lastDevicePattern = '';
+  let defaultsPanel = null;
   // The cameras listed by Rename cameras to this pattern, and the last rename, which Undo takes back.
   let cameraRenames = [], cameraRenamesDone = null;
   // Cameras whose number was typed. Choosing a RIO as their Source leaves that number alone.
@@ -135,11 +135,11 @@
     const kind = kindOf(d), label = kindSingular[kind] ?? kind;
     if (field === 'row') {
       const value = String(raw).trim(), number = /^\d{1,3}$/.test(value) ? Number(value) : NaN;
-      if (!Number.isInteger(number) || number < 1) { toast('Enter a number from 1 to ' + highestNumber); renderLans(); return; }
+      if (!Number.isInteger(number) || number < 1) { refuseDeviceCell(id, field, raw, 'Enter a number from 1 to ' + highestNumber); return; }
       // Its own number typed on a box that has no name yet names it.
       if (number === deviceNumber(d.number) && !deviceUnnamed(d)) { renderLans(); return; }
       const other = numberTaken(d, number);
-      if (other) { toast(label + ' ' + number + ' is already ' + other.name); renderLans(); return; }
+      if (other) { refuseDeviceCell(id, field, raw, label + ' ' + number + ' is already ' + other.name); return; }
       renumberDevice(d, number);
       return;
     }
@@ -265,27 +265,17 @@
 
   // ----- The Defaults tab -----
   const code = value => '<code class="hc-defaults-code">' + esc(value) + '</code>';
-  const chip = (token, target = '') => '<button type="button" class="hc-defaults-chip" data-action="insert-wildcard" data-insert="' + esc(token) + '"' + (target ? ' data-target="' + esc(target) + '"' : '') + ' aria-label="Insert ' + esc(token) + '">+ ' + esc(token) + '</button>';
+  const chip = (token, target = '') => '<button data-hubble-button="quiet" data-hubble-key="insert-wildcard:' + esc(token) + '" type="button" class="hc-defaults-chip" data-action="insert-wildcard" data-insert="' + esc(token) + '"' + (target ? ' data-target="' + esc(target) + '"' : '') + ' aria-label="Insert ' + esc(token) + '">+ ' + esc(token) + '</button>';
+  // A box on its own, outside the tables, is Hubble's field. The tables' cells are Hubble's sheet (ui-defaults-grid.js).
   function defaultsInput(key, value, label, { placeholder = '', mono = true, pattern = false, problem = '', width = '', disabled = false } = {}) {
-    return '<input class="hc-cell-input' + (mono ? ' hc-mono' : '') + (problem ? ' hc-defaults-invalid' : '') + '" data-defaults-field="' + esc(key) + '"' + (pattern ? ' data-pattern' : '') + ' value="' + esc(value) + '" placeholder="' + esc(placeholder) + '" aria-label="' + esc(label) + '"' +
-      (problem ? ' aria-invalid="true" title="' + esc(problem) + '"' : '') + (width ? ' style="width:' + width + '"' : '') + (disabled ? ' disabled' : '') + ' maxlength="160" spellcheck="false" autocomplete="off">';
+    return '<input class="' + (mono ? 'hc-mono' : '') + (problem ? ' hc-defaults-invalid' : '') + '" data-hubble-field data-hubble-key="defaults:' + esc(key) + '" data-defaults-field="' + esc(key) + '"' + (pattern ? ' data-pattern' : '') + ' value="' + esc(value) + '" placeholder="' + esc(placeholder) + '" aria-label="' + esc(label) + '"' +
+      (problem ? ' aria-invalid="true" data-hubble-tip="' + esc(problem) + '"' : '') + (width ? ' style="width:' + width + '"' : '') + (disabled ? ' disabled' : '') + ' maxlength="160" spellcheck="false" autocomplete="off">';
   }
-  function typeModelOptions(current) {
+  // A model row's Camera model is a choice of Hubble's sheet: every model, less those another row already has.
+  function typeModelChoices(current) {
     const taken = new Set(cameraTypes.map(item => item.model).filter(model => model && model !== current));
-    const groups = new Map();
-    for (const option of everyModelChoice()) {
-      if (taken.has(option.value)) continue;
-      const group = option.group ?? '';
-      if (!groups.has(group)) groups.set(group, []);
-      groups.get(group).push(option);
-    }
-    if (current && ![...groups.values()].flat().some(option => option.value === current)) groups.set('', [{ value: current, label: current }, ...(groups.get('') ?? [])]);
-    let markup = '<option value=""' + (current ? '' : ' selected') + '>Choose a model…</option>';
-    for (const [group, options] of groups) {
-      const items = options.map(option => '<option value="' + esc(option.value) + '"' + (option.value === current ? ' selected' : '') + '>' + esc(option.label) + '</option>').join('');
-      markup += group ? '<optgroup label="' + esc(group) + '">' + items + '</optgroup>' : items;
-    }
-    return markup;
+    const list = everyModelChoice().filter(option => !taken.has(option.value)).map(option => ({ value: option.value, label: option.label, ...(option.group ? { group: option.group } : {}) }));
+    return current && !list.some(option => option.value === current) ? [{ value: current, label: current }, ...list] : list;
   }
   // What is wrong with each pattern, said under its table. The line keeps its height so nothing moves.
   function defaultsProblems() {
@@ -307,59 +297,46 @@
   const problemLine = (list, role) => '<p class="hc-defaults-problem" data-role="' + role + '" aria-live="polite">' + list.map(item => '<span class="' + (item.warning ? 'hc-defaults-warning' : 'hc-error-text') + '">' + esc(item.text) + '</span>').join('') + '</p>';
   function defaultsMarkup() {
     const problems = defaultsProblems();
-    const deviceRows = deviceKinds.map(kind => {
-      const row = defaults.devices[kind], key = field => 'device:' + kind + ':' + field;
-      return '<tr data-defaults-kind="' + kind + '"><th scope="row">' + kindPlural[kind] + '</th>' +
-        '<td>' + defaultsInput(key('name'), row.name, 'Name for ' + kindPlural[kind], { placeholder: 'Keeps its serial', pattern: true }) + '</td>' +
-        '<td>' + defaultsInput(key('lan'), row.lan, 'LAN IP for ' + kindPlural[kind], { placeholder: 'No default', pattern: true, problem: problemFor(problems.devices, key('lan')) }) + '</td>' +
-        '<td>' + defaultsInput(key('mask'), row.mask, 'Mask for ' + kindPlural[kind], { placeholder: '16' }) + '</td></tr>';
-    }).join('');
+    // Each table is a sheet Hubble draws (ui-defaults-grid.js): a cell holds its value as text, or the words for what an
+    // empty one means in quieter text, and Hubble's editor opens over it to type in.
+    const deviceRows = deviceKinds.map(kind => '<tr data-defaults-kind="' + kind + '">' + ['type', 'name', 'lan', 'mask'].map(column => defaultsCellMarkup('devices', kind, column)).join('') + '</tr>').join('');
     const typeRows = cameraTypes.map((row, index) => {
-      const key = field => 'type:' + index + ':' + field, named = row.model || 'row ' + (index + 1);
-      // A camera on USB has no address or login, so its row only gives it a type for its name.
-      const usb = usbCamera(row.model);
-      return '<tr data-defaults-type="' + index + '">' +
-        '<td><select class="hc-cell-input" data-defaults-field="' + key('model') + '" aria-label="Camera model ' + (index + 1) + '">' + typeModelOptions(row.model) + '</select></td>' +
-        '<td>' + defaultsInput(key('type'), row.type, '%type% for ' + named, { placeholder: row.model || '' }) + '</td>' +
-        '<td>' + defaultsInput(key('ip'), row.ip, 'Camera IP for ' + named, usb ? { disabled: true } : { placeholder: defaults.camera.ip || 'No default', pattern: true, problem: problemFor(problems.cameras, key('ip')) }) + '</td>' +
-        '<td>' + defaultsInput(key('login'), row.login, 'Username for ' + named, usb ? { disabled: true, mono: false } : { placeholder: defaults.camera.login, mono: false }) + '</td>' +
-        '<td>' + defaultsInput(key('password'), row.password, 'Password for ' + named, { mono: false, disabled: usb }) + '</td>' +
-        '<td class="hc-defaults-remove"><button type="button" class="hc-row-remove-button" data-action="remove-camera-type" data-index="' + index + '" aria-label="Remove the row for ' + esc(named) + '" title="Remove this row. Cameras already set up keep their names, addresses and logins.">' + icon('trash-2') + '</button></td></tr>';
+      const named = row.model || 'row ' + (index + 1), id = cameraTypeId(row);
+      return '<tr data-defaults-type="' + index + '">' + ['model', 'type', 'ip', 'login', 'password'].map(column => defaultsCellMarkup('types', id, column)).join('') +
+        '<td class="hc-defaults-remove"><button data-hubble-button="quiet" data-icon-only="true" data-hubble-key="remove-camera-type:' + index + '" type="button" class="hc-row-remove-button" data-action="remove-camera-type" data-index="' + index + '" aria-label="Remove the row for ' + esc(named) + '" data-hubble-tip="Remove this row. Cameras already set up keep their names, addresses and logins.">' + icon('trash-2') + '</button></td></tr>';
     }).join('');
     const field = (key, value, label, under, options = {}, after = '') => '<label class="hc-defaults-field"><span>' + esc(label) + '</span>' + defaultsInput(key, value, label, options) + '<span class="hc-defaults-under">' + under + '</span>' + after + '</label>';
-    const renameButton = '<span class="hc-defaults-under"><button type="button" class="hc-defaults-chip hc-defaults-rename" data-action="review-camera-renames">Rename cameras to this pattern…</button></span>';
-    return '<div class="hc-toolbar"><div class="hc-toolbar-title"><h3>Defaults</h3><span>Names and addresses for new devices and cameras</span></div></div>' +
-      '<div class="hc-defaults">' +
+    const renameButton = '<span class="hc-defaults-under"><button data-hubble-button="quiet" data-hubble-key="review-camera-renames" type="button" class="hc-defaults-chip hc-defaults-rename" data-action="review-camera-renames">Rename cameras to this pattern…</button></span>';
+    return '<div class="hc-defaults cv-work">' +
       '<p class="hc-defaults-intro">Type a wildcard between % signs, or click a <b>+</b> button to put one where the cursor is. ' + code('%number%') + ' is the device or camera number, and ' + code('%type%') + ' is the camera type. ' +
       'In an address, ' + code('%number%') + ' and the digits next to it always make three digits: ' + code('10.20.101.1%number%') + ' gives RIO 5 the address 10.20.101.105 and RIO 21 the address 10.20.101.121, and ' + code('10.20.101.%number%') + ' gives RIO 21 10.20.101.21. ' +
       'A name or address that came from here follows its device or camera to a new number. One you typed yourself is never replaced.</p>' +
       '<section class="hc-defaults-section" aria-labelledby="hc-defaults-devices"><div class="hc-defaults-heading"><h4 id="hc-defaults-devices">Devices</h4><span>RCPs, RIOs and Gateways are numbered separately, so RCP 1 and RIO 1 can both exist.</span></div>' +
-      '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid hc-defaults-table" data-defaults-table="devices"><colgroup><col style="width:120px"><col><col><col style="width:90px"></colgroup><thead><tr><th scope="col">Type</th><th scope="col">Name</th><th scope="col">LAN IP</th><th scope="col">Mask</th></tr></thead><tbody>' + deviceRows + '</tbody></table></div></div>' +
-      '<div class="hc-defaults-chips"><span>Insert into the box you’re in:</span>' + chip('%number%') + '</div>' + problemLine(problems.devices, 'defaults-device-problems') + '</section>' +
+      '<div class="hc-sheet"><div class="hc-scroll" data-hubble-sheet-scroll><table class="hc-grid hc-defaults-table" data-hubble-sheet data-defaults-table="devices" aria-label="Device defaults"><colgroup><col style="width:120px"><col><col><col style="width:90px"></colgroup><thead><tr>' + defaultsHeadings('devices') + '</tr></thead><tbody>' + deviceRows + '</tbody></table></div></div>' +
+      '<div class="hc-defaults-chips"><span>Insert into the box you’re in:</span>' + chip('%number%') + sheetZoomSlot('defaults-devices') + '</div>' + problemLine(problems.devices, 'defaults-device-problems') + '</section>' +
       '<section class="hc-defaults-section" aria-labelledby="hc-defaults-cameras"><div class="hc-defaults-heading"><h4 id="hc-defaults-cameras">Cameras</h4><span>A model without a row below uses its own model name for %type%. Type None in a model’s Camera IP or Username when its cameras have none.</span></div>' +
       '<div class="hc-defaults-fields">' +
       field('camera:name', defaults.camera.name, 'Camera name', chip('%number%', 'camera:name') + chip('%type%', 'camera:name'), { placeholder: 'Empty: Camera 1, 2, 3…', pattern: true }, renameButton) +
       field('camera:ip', defaults.camera.ip, 'Camera IP', chip('%number%', 'camera:ip'), { placeholder: 'No default', pattern: true, problem: problemFor(problems.cameras, 'camera:ip') }) +
       field('camera:login', defaults.camera.login, 'Username', 'Used when a model’s row has none', { mono: false }) +
-      '<label class="hc-defaults-check"><input type="checkbox" data-defaults-field="camera:rioNumber"' + (defaults.camera.rioNumber ? ' checked' : '') + '>A camera added to a RIO takes the RIO’s number</label>' +
-      '<label class="hc-defaults-field"><span>Priority</span><select class="hc-cell-input" data-defaults-field="camera:priority" aria-label="Priority for a new camera">' +
+      '<label class="hc-defaults-check"><input type="checkbox" data-hubble-check data-defaults-field="camera:rioNumber"' + (defaults.camera.rioNumber ? ' checked' : '') + '>A camera added to a RIO takes the RIO’s number</label>' +
+      '<label class="hc-defaults-field"><span>Priority</span><select data-hubble-field data-hubble-key="defaults:camera:priority" data-defaults-field="camera:priority" aria-label="Priority for a new camera">' +
       [['post', 'Post · the post processor has priority'], ['camera', 'Camera · the camera has priority'], ['keep', 'Leave as the camera has it']].map(([value, label]) => '<option value="' + value + '"' + (defaults.camera.priority === value ? ' selected' : '') + '>' + label + '</option>').join('') +
       '</select><span class="hc-defaults-under">Set on each camera Hubble adds, once it reports in. Change the cameras you have in Camera Configuration’s Priority column.</span></label></div>' +
       cameraRenamesDoneLine() +
-      '<div class="hc-sheet"><div class="hc-scroll"><table class="hc-grid hc-defaults-table" data-defaults-table="types"><colgroup><col style="width:220px"><col style="width:150px"><col><col style="width:160px"><col style="width:160px"><col style="width:44px"></colgroup><thead><tr><th scope="col">Camera model</th><th scope="col">%type%</th><th scope="col">Camera IP</th><th scope="col">Username</th><th scope="col">Password</th><th scope="col"><span class="hc-visually-hidden">Remove</span></th></tr></thead><tbody>' +
+      '<div class="hc-sheet"><div class="hc-scroll" data-hubble-sheet-scroll><table class="hc-grid hc-defaults-table" data-hubble-sheet data-defaults-table="types" aria-label="Camera models"><colgroup><col style="width:220px"><col style="width:150px"><col><col style="width:160px"><col style="width:160px"><col style="width:44px"></colgroup><thead><tr>' + defaultsHeadings('types', true) + '<th scope="col" data-hubble-column-heading="end"><span class="hc-visually-hidden">Remove</span></th></tr></thead><tbody>' +
       (typeRows || '<tr><td colspan="6" class="hc-muted hc-defaults-empty">No camera models yet. Add one to give it a type, an address or a login.</td></tr>') + '</tbody></table></div></div>' +
-      '<div class="hc-defaults-actions"><button type="button" class="hc-button" data-action="add-camera-type"' + (cameraTypes.length >= 128 ? ' disabled' : '') + '>' + icon('plus') + 'Add a camera model</button><span class="hc-muted">Usernames and passwords show as typed.</span></div>' +
-      problemLine(problems.cameras, 'defaults-camera-problems') + '</section></div>' +
-      '<div class="hc-panel-foot"><span>Saved and exported with the workspace</span><span class="hc-caption">Changing a default leaves the devices and cameras you already have as they are. Rename cameras to this pattern puts the cameras you have on it.</span></div>';
+      '<div class="hc-defaults-actions"><button data-hubble-button="quiet" data-hubble-key="add-camera-type" type="button" class="hc-button" data-action="add-camera-type"' + (cameraTypes.length >= 128 ? ' disabled' : '') + '>' + icon('plus') + 'Add a camera model</button><span class="hc-muted">Usernames and passwords show as typed.</span>' + sheetZoomSlot('defaults-camera-models') + '</div>' +
+      problemLine(problems.cameras, 'defaults-camera-problems') + '</section>' +
+      '<p class="hc-defaults-intro">Saved and exported with the workspace. Changing a default leaves the devices and cameras you already have as they are. Rename cameras to this pattern puts the cameras you have on it.</p></div>';
   }
   function renderDefaults() {
     if (!defaultsPanel) return;
     // A list's button stands for the select under it.
-    const focused = document.activeElement, source = focused?.matches?.('.hc-dropdown') ? focused.previousElementSibling : focused;
+    const focused = document.activeElement, source = focused;
     const key = defaultsPanel.contains(focused) ? source?.dataset?.defaultsField || (focused.dataset.action ? 'action:' + focused.dataset.action : '') : '';
     const caret = key && focused.tagName === 'INPUT' && focused.setSelectionRange ? [focused.selectionStart, focused.selectionEnd] : null;
     defaultsPanel.innerHTML = defaultsMarkup();
-    upgradeSelects(defaultsPanel);
     icons();
     if (!key) return;
     const element = key.startsWith('action:') ? defaultsPanel.querySelector('[data-action="' + key.slice(7) + '"]') : defaultsPanel.querySelector('[data-defaults-field="' + CSS.escape(key) + '"]');
@@ -367,7 +344,7 @@
     target?.focus?.({ preventScroll: true });
     if (caret) try { element.setSelectionRange(caret[0], caret[1]); } catch { /* Not a text box. */ }
   }
-  const defaultsDropdown = select => select?.nextElementSibling?.matches?.('.hc-dropdown') ? select.nextElementSibling : select;
+  const defaultsDropdown = select => select;
   // Only the problem lines and markings change while typing, so the box in use is never redrawn.
   function paintDefaultsProblems() {
     if (!defaultsPanel) return;
@@ -379,43 +356,53 @@
     for (const input of defaultsPanel.querySelectorAll('[data-pattern]')) {
       const problem = problemFor([...problems.devices, ...problems.cameras], input.dataset.defaultsField);
       input.classList.toggle('hc-defaults-invalid', !!problem);
-      if (problem) { input.setAttribute('aria-invalid', 'true'); input.title = problem; } else { input.removeAttribute('aria-invalid'); input.removeAttribute('title'); }
+      setAttr(input, 'aria-invalid', problem ? 'true' : null); setTip(input, problem);
     }
+    paintDefaultsCells();
   }
   function commitDefaultsField(element) {
     const key = element.dataset.defaultsField;
     if (!key) return;
-    const [scope, first, second] = key.split(':'), value = element.type === 'checkbox' ? element.checked : defaultsText(element.value).trim();
+    const kept = commitDefaultsValue(key, element.type === 'checkbox' ? element.checked : element.value);
+    // A box shows what was kept: the mask it had, or None for an address or login typed as nothing.
+    if (kept !== undefined && element.type !== 'checkbox' && element.value !== String(kept)) element.value = kept;
+  }
+  // Takes one value of Defaults, by its key, from a box or a cell of the tables. Returns what is kept, or undefined
+  // when nothing is.
+  function commitDefaultsValue(key, raw) {
+    const [scope, first, second] = key.split(':'), value = typeof raw === 'boolean' ? raw : defaultsText(raw).trim();
+    let kept = value;
     if (scope === 'device') {
       const row = defaults.devices[first];
-      if (!row || !(second in row)) return;
-      if (second === 'mask' && value !== '' && (!/^\d{1,2}$/.test(value) || Number(value) > 32)) { toast('A mask is a number from 0 to 32, such as 16'); element.value = row.mask; return; }
-      if (row[second] === value) return;
+      if (!row || !(second in row)) return undefined;
+      if (second === 'mask' && value !== '' && (!/^\d{1,2}$/.test(value) || Number(value) > 32)) { toast('A mask is a number from 0 to 32, such as 16'); return row.mask; }
+      if (row[second] === value) return value;
       row[second] = value;
       renderLans();
     } else if (scope === 'camera') {
-      if (!(first in defaults.camera) || defaults.camera[first] === value) return;
+      if (!(first in defaults.camera) || defaults.camera[first] === value) return value;
       defaults.camera[first] = value;
-      // The model rows show the camera IP and username as their placeholders.
-      if (first === 'ip' || first === 'login') for (const input of defaultsPanel.querySelectorAll('[data-defaults-field$=":' + first + '"]')) if (input.dataset.defaultsField.startsWith('type:') && !input.disabled) input.placeholder = first === 'ip' ? value || 'No default' : value;
+      // The model rows show the camera IP and username as what an empty cell of theirs means.
+      if (first === 'ip' || first === 'login') paintDefaultsCells();
     } else if (scope === 'type') {
       const row = cameraTypes[Number(first)];
-      if (!row || !(second in row)) return;
-      const next = (second === 'ip' || second === 'login') && noCameraIp(value) ? 'None' : value;
-      if (next !== value) element.value = next;
-      if (row[second] === next) return;
-      row[second] = next;
-      // What was typed for another model doesn't stay behind boxes that are now off.
-      if (second === 'model' && usbCamera(next)) row.ip = row.login = row.password = '';
+      if (!row || !(second in row)) return undefined;
+      kept = (second === 'ip' || second === 'login') && noCameraIp(value) ? 'None' : value;
+      if (row[second] === kept) return kept;
+      row[second] = kept;
+      // What was typed for another model doesn't stay behind cells that are now off.
+      if (second === 'model' && usbCamera(kept)) row.ip = row.login = row.password = '';
       if (second === 'model') renderDefaults();
-    } else return;
+    } else return undefined;
     paintDefaultsProblems();
     remember();
+    return kept;
   }
-  // A wildcard goes in where the cursor is, in the box last used in that part of the page.
+  // A wildcard goes in where the cursor is, in the box it is beside. The one under the device table goes in where the
+  // caret is in the Name or LAN IP cell being typed in, or else after what the one last used holds (ui-defaults-grid.js).
   function insertWildcard(button) {
-    const target = button.dataset.target || lastDevicePattern || 'device:RCP:name';
-    const input = defaultsPanel.querySelector('[data-defaults-field="' + CSS.escape(target) + '"]');
+    if (!button.dataset.target) { insertDevicePattern(button.dataset.insert); return; }
+    const input = defaultsPanel.querySelector('[data-defaults-field="' + CSS.escape(button.dataset.target) + '"]');
     if (!input) return;
     const start = input.selectionStart ?? input.value.length, end = input.selectionEnd ?? start, token = button.dataset.insert;
     input.value = input.value.slice(0, start) + token + input.value.slice(end);
@@ -427,11 +414,10 @@
   function initializeDefaultsTab() {
     const nav = root.querySelector('.hc-tabs'), main = root.querySelector('.hc-main');
     if (!nav || !main || defaultsPanel) return;
-    const tab = document.createElement('button');
-    tab.className = 'hc-tab'; tab.setAttribute('role', 'tab'); tab.id = 'hc-tab-defaults'; tab.setAttribute('aria-controls', 'hc-defaults'); tab.setAttribute('aria-selected', 'false'); tab.dataset.tab = 'defaults'; tab.textContent = 'Defaults';
+    const tab = pageTab('defaults', 'Defaults', 'hc-defaults');
     nav.appendChild(tab);
     const panel = document.createElement('section');
-    panel.id = 'hc-defaults'; panel.className = 'hc-panel'; panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', 'hc-tab-defaults'); panel.hidden = true;
+    panel.id = 'hc-defaults'; panel.className = 'hc-panel cv-tab'; panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', 'hc-tab-defaults'); panel.hidden = true;
     main.insertBefore(panel, main.querySelector('.hc-global-foot'));
     defaultsPanel = panel;
     // The same switching as the Firmware tab: the page's own tabs don't know this one.
@@ -448,9 +434,11 @@
     tab.addEventListener('click', () => show(true));
     nav.addEventListener('click', event => { const other = event.target.closest('[data-tab]'); if (other && other !== tab) show(false); });
     new MutationObserver(() => { if (!panel.hidden && nav.querySelector('[data-tab]:not([data-tab="defaults"])[aria-selected="true"]')) show(false); }).observe(nav, { attributes: true, subtree: true, attributeFilter: ['aria-selected'] });
-    panel.addEventListener('focusin', event => { const key = event.target.dataset?.defaultsField; if (key?.startsWith('device:') && event.target.hasAttribute('data-pattern')) lastDevicePattern = key; });
-    // A + button never takes the keyboard from the box it writes into.
-    panel.addEventListener('mousedown', event => { if (event.target.closest('[data-action="insert-wildcard"]')) event.preventDefault(); });
+    // A + button never takes the keyboard from the box it writes into: beside a box, from that box; under the device
+    // table, from Hubble's editor, which would close and keep what was typed (ui-defaults-grid.js).
+    panel.addEventListener('mousedown', event => {
+      if (event.button === 0 && event.target.closest('[data-action="insert-wildcard"]')) event.preventDefault();
+    });
     panel.addEventListener('change', event => { if (event.target.dataset?.defaultsField) commitDefaultsField(event.target); });
     panel.addEventListener('keydown', event => { if (event.key === 'Enter' && event.target.tagName === 'INPUT' && event.target.dataset?.defaultsField) { event.preventDefault(); commitDefaultsField(event.target); } });
     panel.addEventListener('click', event => {
@@ -461,8 +449,6 @@
         if (cameraTypes.length >= 128) return;
         cameraTypes.push({ model: '', type: '', ip: '', login: '', password: '' });
         renderDefaults();
-        const select = defaultsPanel.querySelector('[data-defaults-field="type:' + (cameraTypes.length - 1) + ':model"]');
-        defaultsDropdown(select)?.focus({ preventScroll: true });
         remember();
       } else if (button.dataset.action === 'remove-camera-type') {
         cameraTypes.splice(Number(button.dataset.index), 1);
@@ -503,7 +489,7 @@
   function reviewCameraRenames() {
     const { list, left } = cameraRenameCandidates(), pattern = defaults.camera.name, auto = ui.sendMode === 'Auto send';
     cameraRenames = list;
-    const lines = list.map((item, index) => '<label><input type="checkbox" data-camera-rename="' + index + '" checked aria-label="' + esc('Rename ' + (item.from || 'camera ' + item.number) + ' on ' + cameraRenameWhere(item.camera) + ' to ' + item.to) + '">' +
+    const lines = list.map((item, index) => '<label><input type="checkbox" data-hubble-check data-camera-rename="' + index + '" checked aria-label="' + esc('Rename ' + (item.from || 'camera ' + item.number) + ' on ' + cameraRenameWhere(item.camera) + ' to ' + item.to) + '">' +
       '<span class="hc-rename-where">' + esc(cameraRenameWhere(item.camera)) + ' · ' + item.number + '</span>' +
       '<span class="hc-diff hc-rename-names"><span class="hc-before">' + esc(item.from || 'No name') + '</span>' + icon('arrow-right') + '<span class="hc-after">' + esc(item.to) + '</span></span></label>').join('');
     const notes = [];
@@ -514,17 +500,17 @@
     if (left.remi) notes.push((left.remi === 1 ? 'A REMI copy isn’t listed: it takes' : left.remi + ' REMI copies aren’t listed: each takes') + ' its name from the camera it copies.');
     if (left.outside) notes.push((left.outside === 1 ? 'A camera' : left.outside + ' cameras') + ' not set up by Hubble ' + (left.outside === 1 ? 'isn’t' : 'aren’t') + ' listed until moved in on Camera Configuration.');
     const title = 'Rename cameras to ' + (pattern || 'Camera %number%') + '?';
-    $('modal-layer').innerHTML = '<section class="hc-modal hc-takeover-review hc-rename-review" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><div class="hc-modal-head"><div><h3>' + esc(title) + '</h3><p>' +
-      (list.length ? renameCount(list.length) + ' would get a new name. Untick any to leave as ' + (list.length === 1 ? 'it is.' : 'they are.') : 'Every camera already has the name this pattern gives it.') + '</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
-      '<div class="hc-modal-body">' + (list.length ? '<label class="hc-rename-all"><input type="checkbox" data-camera-rename-all checked>All ' + list.length + '</label><div class="hc-rename-list">' + lines + '</div>' : '') +
+    modalLayer.innerHTML = '<section class="hc-modal hc-takeover-review hc-rename-review" aria-label="' + esc(title) + '"><div class="hc-modal-head"><div><h3>' + esc(title) + '</h3><p>' +
+      (list.length ? renameCount(list.length) + ' would get a new name. Untick any to leave as ' + (list.length === 1 ? 'it is.' : 'they are.') : 'Every camera already has the name this pattern gives it.') + '</p></div><button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="close-modal" data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
+      '<div class="hc-modal-body">' + (list.length ? '<label class="hc-rename-all"><input type="checkbox" data-hubble-check data-camera-rename-all checked>All ' + list.length + '</label><div class="hc-rename-list">' + lines + '</div>' : '') +
       notes.map(note => '<p class="hc-takeover-note">' + note + '</p>').join('') + '</div>' +
-      '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">' + (list.length ? 'Cancel' : 'Close') + '</button>' + (list.length ? '<button class="hc-primary" data-action="confirm-camera-renames">Rename ' + renameCount(list.length) + '</button>' : '') + '</div></section>';
-    $('modal-layer').hidden = false;
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">' + (list.length ? 'Cancel' : 'Close') + '</button>' + (list.length ? '<button class="hc-primary" data-hubble-button="main" data-action="confirm-camera-renames">Rename ' + renameCount(list.length) + '</button>' : '') + '</div></section>';
+    openPageDialog();
     icons();
-    ($('modal-layer').querySelector('[data-action="confirm-camera-renames"]') ?? $('modal-layer').querySelector('.hc-modal-foot [data-action="close-modal"]'))?.focus();
+    (modalLayer.querySelector('[data-action="confirm-camera-renames"]') ?? modalLayer.querySelector('.hc-modal-foot [data-action="close-modal"]'))?.focus();
   }
   function syncCameraRenameTicks() {
-    const layer = $('modal-layer'), ticked = cameraRenames.filter(item => item.ticked).length, all = layer.querySelector('[data-camera-rename-all]');
+    const layer = modalLayer, ticked = cameraRenames.filter(item => item.ticked).length, all = layer.querySelector('[data-camera-rename-all]');
     if (all) { all.checked = ticked === cameraRenames.length; all.indeterminate = ticked > 0 && ticked < cameraRenames.length; }
     const button = layer.querySelector('[data-action="confirm-camera-renames"]');
     if (button) { button.disabled = !ticked; button.textContent = 'Rename ' + renameCount(ticked); }
@@ -534,7 +520,7 @@
     if (!box?.closest?.('.hc-rename-review')) return;
     if (box.hasAttribute('data-camera-rename-all')) {
       for (const item of cameraRenames) item.ticked = box.checked;
-      for (const input of $('modal-layer').querySelectorAll('[data-camera-rename]')) input.checked = box.checked;
+      for (const input of modalLayer.querySelectorAll('[data-camera-rename]')) input.checked = box.checked;
     } else if (box.dataset.cameraRename !== undefined) {
       const item = cameraRenames[Number(box.dataset.cameraRename)];
       if (item) item.ticked = box.checked;
@@ -545,7 +531,7 @@
     // A camera renamed or deleted while the review was open keeps what it has now.
     const chosen = cameraRenames.filter(item => item.ticked && cameras.includes(item.camera) && !item.camera.deleting && String(item.camera.name ?? '') === item.from);
     cameraRenames = [];
-    $('modal-layer').hidden = true;
+    closePageDialog();
     if (!chosen.length) return;
     const auto = ui.sendMode === 'Auto send';
     const entries = chosen.map(({ camera, from, to }) => ({ camera, from, to, wasPending: camera.dirty.has('name'), result: camera.result }));
@@ -561,7 +547,7 @@
     const done = cameraRenamesDone;
     if (!done) return '';
     return '<p class="hc-defaults-renamed" data-role="camera-renames-done" role="status">' + esc(renameCount(done.entries.length) + ' renamed. ' + (done.auto ? 'Auto send sends the new names, and any it can’t send wait under Not sent.' : 'The new names wait under Not sent.')) +
-      ' <button type="button" class="hc-defaults-chip hc-defaults-rename" data-action="undo-camera-renames">Undo</button></p>';
+      ' <button data-hubble-button="quiet" data-hubble-key="undo-camera-renames" type="button" class="hc-defaults-chip hc-defaults-rename" data-action="undo-camera-renames">Undo</button></p>';
   }
   function undoCameraRenames() {
     const done = cameraRenamesDone;

@@ -85,7 +85,7 @@ describe('HttpRequestsActionExecutor', () => {
       await expect(executor.execute(GET_ACTION, executionContext())).resolves.toEqual({
         outcome: 'failure',
         errorCode: 'generic_http_unconfigured',
-        errorMessage: 'HTTP Requests connection is unavailable',
+        errorMessage: 'This HTTP Requests connection is off or missing. Check Module Connections.',
       })
       expect(request).not.toHaveBeenCalled()
     },
@@ -115,22 +115,67 @@ describe('HttpRequestsActionExecutor', () => {
   })
 
   it.each([
-    ['generic_http_invalid_target', 'HTTP request target is invalid'],
     [
-      'generic_http_target_blocked',
-      "HTTP request target is not permitted by Hubble's network safety policy",
+      'generic_http_invalid_target',
+      {},
+      "The request address is not valid. Check the Request Target cell and this connection's Base URL.",
     ],
-    ['generic_http_dns_failed', 'HTTP request target could not be resolved'],
-    ['generic_http_timeout', 'HTTP request did not respond before the request timeout'],
-    ['generic_http_tls_failed', 'HTTP request could not establish a trusted TLS connection'],
-    ['generic_http_redirect_blocked', 'HTTP request exceeded the allowed redirect chain'],
-    ['generic_http_rejected', 'HTTP request endpoint rejected the request'],
-    ['generic_http_capacity_exceeded', 'HTTP request capacity has been reached'],
-    ['generic_http_unavailable', 'HTTP request endpoint is unavailable'],
-    ['generic_http_protocol_error', 'HTTP request endpoint returned an invalid response'],
-  ] as const)('maps %s to an operator-safe failure', async (code, errorMessage) => {
+    [
+      'generic_http_invalid_target',
+      { cell: 'headers' },
+      'Headers must be a JSON object, such as {"Authorization": "Bearer abc"}. Check the Headers cell.',
+    ],
+    [
+      'generic_http_invalid_target',
+      { cell: 'content-type' },
+      'Content type is not one HTTP Requests can send. Choose one from the Content Type list.',
+    ],
+    [
+      'generic_http_invalid_target',
+      { cell: 'proxy' },
+      "Proxy address must start with http:// or https://. Check this connection's settings.",
+    ],
+    ['generic_http_target_blocked', {}, 'This address is not allowed.'],
+    [
+      'generic_http_dns_failed',
+      {},
+      'The address name was not found. Check the spelling, or use an IP address.',
+    ],
+    [
+      'generic_http_timeout',
+      {},
+      'No answer within 5000 ms. Check the address, or raise Request timeout.',
+    ],
+    [
+      'generic_http_tls_failed',
+      {},
+      "The endpoint's certificate is not trusted. For a trusted device with its own certificate, turn off Verify TLS certificate in this connection's settings.",
+    ],
+    [
+      'generic_http_redirect_blocked',
+      {},
+      'The endpoint redirected too many times. Use the address it redirects to.',
+    ],
+    ['generic_http_rejected', {}, 'The endpoint refused the request.'],
+    ['generic_http_rejected', { statusCode: 404 }, 'The endpoint answered 404.'],
+    [
+      'generic_http_capacity_exceeded',
+      {},
+      'Too many requests are still waiting. Try again in a moment.',
+    ],
+    [
+      'generic_http_unavailable',
+      {},
+      'The endpoint did not answer. Check that it is on and the address is right.',
+    ],
+    [
+      'generic_http_protocol_error',
+      {},
+      'The endpoint sent an answer that is not valid HTTP. For an old device, turn on Allow legacy HTTP headers.',
+    ],
+  ] as const)('says what to do for %s %o', async (code, detail, errorMessage) => {
     const client: Pick<HttpRequestsClientContract, 'request'> = {
-      request: () => Promise.reject(new HttpRequestsClientError(code)),
+      request: () => Promise.reject(new HttpRequestsClientError(code, detail)),
     }
     const executor = new HttpRequestsActionExecutor(CONNECTIONS, client)
 
@@ -157,7 +202,7 @@ describe('HttpRequestsActionExecutor', () => {
     expect(result).toEqual({
       outcome: 'failure',
       errorCode: 'generic_http_protocol_error',
-      errorMessage: 'HTTP request failed unexpectedly',
+      errorMessage: 'The request could not be sent. Press again; if it repeats, restart Hubble.',
     })
     expect(JSON.stringify(result)).not.toContain('token=private')
     expect(JSON.stringify(result)).not.toContain('operator:private')

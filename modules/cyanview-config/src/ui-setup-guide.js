@@ -18,17 +18,21 @@
   };
   const setupTourToggle = document.createElement('button');
   setupTourToggle.type = 'button';
-  setupTourToggle.className = 'hc-button cv-setup-tour-toggle';
+  setupTourToggle.className = 'cv-setup-tour-toggle';
+  setupTourToggle.setAttribute('data-hubble-button', 'quiet');
+  setupTourToggle.setAttribute('data-hubble-key', 'setup-tour');
   setupTourToggle.setAttribute('aria-pressed', 'false');
-  setupTourToggle.title = 'Walk through setting up Cyanview, one part of the page at a time';
+  setupTourToggle.setAttribute('data-hubble-tip', 'Walk through setting up Cyanview, one part of the page at a time');
   setupTourToggle.innerHTML = setupTourSvg.route + 'Setup tour';
-  root.querySelector('.hc-module-header').append(setupTourToggle);
+  $('header-actions').append(setupTourToggle);
   // A simulated rig says so in the header, beside Live, wherever the page is.
   const simulatedPill = document.createElement('span');
   simulatedPill.className = 'cv-simulated-pill';
-  simulatedPill.innerHTML = '<span aria-hidden="true"></span>Simulated';
+  simulatedPill.setAttribute('data-hubble-tag', '');
+  simulatedPill.setAttribute('data-tone', 'simulated');
+  simulatedPill.textContent = 'Simulated';
   simulatedPill.hidden = true;
-  root.querySelector('.hc-live').before(simulatedPill);
+  $('live-summary').parentElement.before(simulatedPill);
 
   const setupGuideNamed = d => { const name = String(d.name ?? '').trim(); return !!name && name.toLowerCase() !== String(d.serial ?? '').trim().toLowerCase(); };
   function setupGuideFacts() {
@@ -58,7 +62,7 @@
   const openPanel = () => root.querySelector('.hc-panel:not([hidden])');
   const tabButton = id => root.querySelector('.hc-tabs [data-tab="' + id + '"]');
   const inPanel = selector => openPanel()?.querySelector(selector) ?? null;
-  const dropdownFor = select => select?.nextElementSibling?.matches('.hc-dropdown') ? select.nextElementSibling : select;
+  const dropdownFor = select => select;
   const deviceHead = id => root.querySelector('[data-role="device-sheet"] th[data-device-header="' + id + '"]');
   const deviceGroupHead = id => root.querySelector('[data-role="device-sheet"] th[data-device-group-header="' + id + '"]');
   const fieldHead = (sheet, field) => root.querySelector('[data-controller="' + sheet + '"] th[data-field-header="' + field + '"]');
@@ -183,15 +187,15 @@
   const setupTour = document.createElement('div');
   setupTour.className = 'cv-tour';
   setupTour.hidden = true;
-  setupTour.innerHTML = '<div class="cv-tour-dim" aria-hidden="true"></div><div class="cv-tour-stage" aria-hidden="true" hidden></div><div class="cv-tour-spot" aria-hidden="true"></div>' +
+  setupTour.innerHTML = '<div class="cv-tour-dim" aria-hidden="true"></div><div class="cv-tour-stage" aria-hidden="true" inert hidden></div><div class="cv-tour-spot" aria-hidden="true" data-hubble-own="The tour ringing the part a stop is about: no kit piece points at a place on the page"></div>' +
     '<svg class="cv-tour-lines" aria-hidden="true"><defs><marker id="cv-tour-tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>' +
-    '<g class="cv-tour-lead"><path marker-end="url(#cv-tour-tip)"/></g></svg><div class="cv-tour-tag" aria-hidden="true"></div>' +
-    '<section class="cv-tour-panel" role="dialog" aria-modal="false" aria-labelledby="cv-tour-title" aria-describedby="cv-tour-what">' +
-    '<div class="cv-tour-progress" aria-hidden="true"><span></span></div>' +
+    '<g class="cv-tour-lead" data-hubble-own="The tour’s arrow from its card to the part a stop is about"><path marker-end="url(#cv-tour-tip)"/></g></svg><div class="cv-tour-tag" aria-hidden="true" data-hubble-own="The tour’s label beside the ringed part, in the ring’s colour"></div>' +
+    '<section class="cv-tour-panel" data-hubble-own="The setup tour’s card, which points at the page and leaves it usable: the kit has no tour card" aria-labelledby="cv-tour-title" aria-describedby="cv-tour-what">' +
+    '<progress class="cv-tour-progress" data-hubble-progress aria-label="Setup tour progress" max="1" value="0"></progress>' +
     '<div class="cv-tour-step"><b class="cv-tour-marker"></b><span class="cv-tour-step-title"></span><span class="cv-tour-count"></span></div>' +
     '<h3 id="cv-tour-title"></h3><p id="cv-tour-what" class="cv-tour-what"></p><dl class="cv-tour-defs"></dl><p class="cv-tour-status"></p>' +
-    '<footer><p class="cv-tour-todo"><strong>What to do:</strong> <span></span></p><span class="cv-tour-buttons"><button type="button" class="cv-tour-exit" data-tour="exit">Exit tour</button>' +
-    '<button type="button" class="cv-tour-back" data-tour="back">Back</button><button type="button" class="cv-tour-next" data-tour="next">Next</button></span></footer>' +
+    '<footer><p class="cv-tour-todo"><strong>What to do:</strong> <span></span></p><span class="cv-tour-buttons"><button data-hubble-button="quiet" data-hubble-key="exit" type="button" class="cv-tour-exit" data-tour="exit">Exit tour</button>' +
+    '<button data-hubble-button="quiet" data-hubble-key="back" type="button" class="cv-tour-back" data-tour="back">Back</button><button data-hubble-button="main" data-hubble-key="next" type="button" class="cv-tour-next" data-tour="next">Next</button></span></footer>' +
     '</section>';
   document.body.append(setupTour);
   const tourDim = setupTour.querySelector('.cv-tour-dim'), tourSpot = setupTour.querySelector('.cv-tour-spot'), tourLines = setupTour.querySelector('.cv-tour-lines');
@@ -208,20 +212,42 @@
     const numbers = matrixRows().map(row => Number(row.number)).filter(Number.isFinite).sort((a, b) => a - b);
     return { rcp: String(rcp?.name || 'RCP 1'), rio: String(rio?.name || 'RIO 1'), cam1: String(numbers[0] ?? 1), cam2: String(numbers[1] ?? 2) };
   }
-  const stageCheck = '<span class="cv-stage-check">' + setupTourSvg.check + '</span>';
-  const stageList = '<div class="cv-stage-list" data-stage="list"><span class="cv-stage-search">Type to search</span><b>RCP set active camera</b><span class="cv-stage-on">Select camera</span><b>Cyanview</b>' +
+  // The example is drawn from Hubble's pieces, so it follows Hubble as the Button Matrix does: a read-only sheet Hubble
+  // draws (data-hubble-sheet), with its row numbers, headings and the Cyanview action columns as a lane, Hubble's check
+  // circle in the Enabled cells, and Hubble's strip and buttons above it. The stage is inert: nothing in it is pressed.
+  const stageCheck = '<input type="checkbox" data-hubble-check checked tabindex="-1">';
+  const stageList = '<div class="cv-stage-list" data-stage="list" data-hubble-own="A picture of the Button Matrix’s Action list held open for the tour, with this module’s actions: no kit piece draws a list that stays open as an example">' +
+    '<span class="cv-stage-search">Type to search</span><b>RCP set active camera</b><span class="cv-stage-on">Select camera</span><b>Cyanview</b>' +
     ['Record camera (Toggle)', 'Enable / Disable Camera', 'Enable / Disable All Cameras', 'Single switch', 'Start Recording', 'Stop Recording'].map(item => '<span>' + item + '</span>').join('') + '<em>Clear</em></div>';
   function paintTourStage(stop) {
     tourStage.hidden = !stop.stage;
     if (!stop.stage) return;
-    const { group, list } = stop.stage, rows = stop.stage.rows(stageNames());
-    const head = '<tr class="cv-stage-groups"><th></th><th colspan="3">BUTTON DEFINITION</th>' + (group ? '<th colspan="4" data-stage="group"><span class="cv-stage-collapse">−</span>Cyanview — Cyanview</th>' : '') + '<th class="cv-stage-fill"></th></tr>' +
-      '<tr><th></th><th>Button ID</th><th>Button Text</th><th>Enabled</th>' + (group ? '<th class="cv-stage-first">Enabled</th><th data-stage="action">Action</th><th data-stage="controller">Cyanview Controller</th><th data-stage="camera">Camera</th>' : '') + '<th class="cv-stage-fill"></th></tr>';
-    const body = rows.map((row, index) => '<tr><td class="cv-stage-row">' + (index + 1) + '</td><td>' + (index + 1) + '</td><td class="cv-stage-text">' + esc(row[0]) + '</td><td>' + stageCheck + '</td>' +
-      (group ? '<td class="cv-stage-first">' + stageCheck + '</td><td class="cv-stage-action">' + esc(row[1] ?? '') + (list && index === 0 ? stageList : '') + '</td><td>' + esc(row[2] ?? '') + '</td><td>' + esc(row[3] ?? '') + '</td>' : '') + '<td class="cv-stage-fill"></td></tr>').join('');
-    tourStage.innerHTML = '<div class="cv-stage-head"><b>Button Matrix</b><span>In HubDash · an example</span></div>' +
-      '<div class="cv-stage-toolbar"><span data-stage="add-button">+ Button</span><span data-stage="add-action">+ Action</span></div>' +
-      '<table class="cv-stage-grid"><colgroup>' + [34, 84, 118, 76, ...(group ? [76, 230, 190, 90] : [])].map(width => '<col style="width:' + width + 'px">').join('') + '<col></colgroup><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
+    const { group, list } = stop.stage, rows = stop.stage.rows(stageNames()), last = rows.length - 1;
+    // The lane's own marks on a cell of its column `at` (0 to 3) and row `row` (-2 and -1 are the two heading rows).
+    const lane = (at, row) => ' data-hubble-lane="' + [row === -2 ? 'top' : '', row === last ? 'bottom' : '', at === 0 ? 'start' : '', at === 3 ? 'end' : ''].filter(Boolean).join(' ') + '"';
+    const heading = (text, attributes = '') => '<th scope="col" data-hubble-column-heading' + attributes + '>' + text + '</th>';
+    const head = '<tr class="cv-stage-groups"><th data-hubble-corner></th><th scope="colgroup" colspan="3" data-hubble-lane-header>Button definition</th>' +
+      (group ? '<th scope="colgroup" colspan="4" data-hubble-lane-header data-hubble-lane="top start end" data-stage="group">Cyanview — Cyanview</th>' : '') + '<th class="cv-stage-fill"></th></tr>' +
+      '<tr><th data-hubble-corner></th>' + heading('Button ID') + heading('Button Text') + heading('Enabled') +
+      (group ? heading('Enabled', lane(0, -1)) + heading('Action', lane(1, -1) + ' data-stage="action"') + heading('Cyanview Controller', lane(2, -1) + ' data-stage="controller"') + heading('Camera', lane(3, -1) + ' data-stage="camera"') : '') +
+      '<th class="cv-stage-fill"></th></tr>';
+    const cell = (index, column, content, attributes = '') => '<td data-hubble-row="example-' + index + '" data-hubble-column="' + column + '"' + attributes + '>' + content + '</td>';
+    const body = rows.map((row, index) => '<tr><td class="cv-stage-row" data-hubble-row-number>' + (index + 1) + '</td>' +
+      cell(index, 'id', String(index + 1)) + cell(index, 'text', esc(row[0]), ' class="cv-stage-text"') + cell(index, 'enabled', stageCheck) +
+      (group ? cell(index, 'cyanview-enabled', stageCheck, lane(0, index)) + cell(index, 'action', esc(row[1] ?? ''), ' class="cv-stage-action"' + lane(1, index)) +
+        cell(index, 'controller', esc(row[2] ?? ''), lane(2, index)) + cell(index, 'camera', esc(row[3] ?? ''), lane(3, index)) : '') +
+      '<td class="cv-stage-fill"></td></tr>').join('');
+    tourStage.innerHTML = '<div class="cv-stage-head" data-hubble-strip="toolbar"><span data-hubble-strip-title>Button Matrix</span><span data-hubble-strip-text>In HubDash · an example</span></div>' +
+      '<div class="cv-stage-toolbar" data-hubble-strip="toolbar"><button type="button" data-hubble-button="quiet" data-stage="add-button" tabindex="-1">+ Button</button><button type="button" data-hubble-button="quiet" data-stage="add-action" tabindex="-1">+ Action</button></div>' +
+      '<table class="cv-stage-grid" data-hubble-sheet data-hubble-lanes aria-label="An example Button Matrix"><colgroup>' + [34, 84, 118, 76, ...(group ? [76, 230, 190, 90] : [])].map(width => '<col style="width:' + width + 'px">').join('') + '<col></colgroup><thead>' + head + '</thead><tbody>' + body + '</tbody></table>' +
+      (list ? stageList : '');
+    // The open list hangs under the first row's Action cell. It is placed on the stage, since Hubble's cell clips what it holds.
+    const listed = list && stagePart('list'), under = listed && tourStage.querySelector('tbody td.cv-stage-action');
+    if (listed && under) {
+      const box = tourStage.getBoundingClientRect(), at = under.getBoundingClientRect();
+      listed.style.left = Math.round(at.left - box.left - tourStage.clientLeft) + 'px';
+      listed.style.top = Math.round(at.bottom - box.top - tourStage.clientTop + 4) + 'px';
+    }
   }
   // Scroll positions the tour changed, put back when it ends.
   const setupTourScrolled = new Map();
@@ -271,7 +297,7 @@
     const index = steps.findIndex(step => step.id === stop.step), done = steps[index]?.status === 'done';
     const first = setupTourStops.findIndex(item => item.step === stop.step) === setupTourAt, last = setupTourAt === setupTourStops.length - 1;
     const status = first ? setupTourStatus(stop.step, facts, done) : '';
-    tourPart('.cv-tour-progress span').style.width = (setupTourAt + 1) / setupTourStops.length * 100 + '%';
+    Object.assign(tourPart('.cv-tour-progress'), { max: setupTourStops.length, value: setupTourAt + 1 });
     tourPanel.dataset.done = String(done);
     tourPart('.cv-tour-marker').innerHTML = done ? setupTourSvg.check : String(index + 1);
     tourPart('.cv-tour-marker').setAttribute('aria-label', done ? 'Done' : 'Step ' + (index + 1));

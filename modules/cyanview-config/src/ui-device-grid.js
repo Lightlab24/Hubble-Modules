@@ -4,23 +4,21 @@
   // Button Matrix, and Delete, paste and the fill handles work on a selection. Hubble keeps undo and
   // redo for it (module-spreadsheet-history-v1): Command+Z and Shift+Command+Z step back and forward
   // through cell edits and removed devices. An address change still waits under Not sent, or goes
-  // at once in Auto send, whether it was typed or undone. On a Hubble without grid undo the sheet
-  // works the same, without undo.
+  // at once in Auto send, whether it was typed or undone.
   let deviceGrid = null, deviceGridReady = null, replayingDeviceStep = false;
-  // Hubble draws each cell's state where it can (module-spreadsheet-cell-states-v1): what a device reports is read-only,
-  // Status is a dot and a word, a change the device does not have yet carries Not sent (Waiting while the device is
-  // offline), an offline device's last known values are dimmed, and a value that was refused is outlined. On a Hubble
-  // that cannot, the sheet draws its own marks as before. `var`, because the sheet is drawn before this file is reached.
-  var deviceStatesDrawn = false;
-  const deviceReportedColumns = new Set(['type', 'serial', 'status', 'base', 'connected', 'cameras', 'sync']);
+  // Hubble draws each cell's state (module-spreadsheet-cell-states-v1): what a device reports is read-only, Status is a
+  // dot and a word, a change the device does not have yet carries Not sent (Waiting while the device is offline), an
+  // offline device's last known values are dimmed, and a value that was refused is outlined. It draws the sheet as lanes
+  // too. `deviceGridDrawn` is true once Hubble's grid is mounted on the sheet. `var`, because the sheet is drawn before
+  // this file is reached.
+  var deviceGridDrawn = false;
   const deviceSendingResults = ['Pending', 'In sync', 'Verified', 'Sending', 'Verifying', 'Queued', 'Offline · unsent'];
   // ── Lanes ──
-  // Hubble draws the sheet as lanes where it can (module-spreadsheet-lanes-v1): one table of joined groups (Device, LAN
+  // Hubble draws the sheet as lanes (module-spreadsheet-lanes-v1): one table of joined groups (Device, LAN
   // IP settings, WAN settings, State) with a divider between them, a header over each that Hubble draws with its
   // collapse box, a heading over each kind of device, and a strip under the table that counts the devices and what is
   // not sent. The sheet is drawn again from markup on every change, so each header, footer and heading is mounted once
   // in an element of its own and moved into its place in the new markup (ui-device-sheet.js leaves a slot for it).
-  var deviceLanesDrawn = false;
   const deviceLaneParts = new Map();
   /** Changes on this sheet that their devices do not have yet: address rows, by LAN or WAN. */
   const deviceNotSent = wan => lans.filter(row => row.pending && !row.readOnly && (row.type === 'WAN') === wan && device(row.device));
@@ -69,7 +67,7 @@
   /** After a draw: every cell says where it is in the lane, and the headers, footers and headings go into their slots. */
   function placeDeviceLanes() {
     const host = deviceGridHost(), table = host?.querySelector('table[data-device-sheet]');
-    if (!deviceLanesDrawn || !table) return;
+    if (!deviceGridDrawn || !table) return;
     const columns = deviceSheetColumns(), dividers = new Set();
     for (const [index, column] of columns.entries()) if (index && deviceLaneOf(column) !== deviceLaneOf(columns[index - 1])) dividers.add(index);
     const lastRow = table.tFoot?.rows[0] ?? table.tBodies[0]?.rows[table.tBodies[0].rows.length - 1];
@@ -102,19 +100,15 @@
   /** The state of one cell, for Hubble to draw. */
   function deviceCellState(td, address) {
     const d = device(address.rowId), id = address.columnId, state = {};
-    if (!deviceStatesDrawn || !d) return state;
+    if (!deviceGridDrawn || !d) return state;
     const offline = d.online === false;
     if (id === 'status') return { status: { tone: d.online ? 'healthy' : 'off', text: connectionText(d.online) } };
-    if (deviceReportedColumns.has(id)) {
-      state.readOnly = true;
-      // What an offline device last said about itself. Its type and serial are the plan's own and stay as they are.
-      if (offline && ['base', 'connected', 'cameras'].includes(id)) state.stale = { reason: d.name + ' is offline' };
-      return state;
-    }
+    // What an offline device last said about itself. Its type and serial are the plan's own and stay as they are.
+    if (offline && ['base', 'connected', 'cameras'].includes(id)) state.stale = { reason: d.name + ' is offline' };
     if (td.classList.contains('hc-changed')) {
       state.notSent = offline ? { waitingFor: d.name } : true;
       const net = deviceNetwork(d), row = lanIndex(id) >= 0 ? net.lan[lanIndex(id)] : net.wan;
-      // A value Hubble would not send, or one whose send failed.
+      // A value Hubble would not send, or one whose send failed. Enter, Enter on a refused one asks again.
       if (row?.pending && row.result && !deviceSendingResults.includes(row.result)) {
         if (row.result === 'Error') state.attention = 'The last send to ' + d.name + ' failed. Refresh all, then send again.';
         else state.invalid = row.result;
@@ -122,131 +116,138 @@
     }
     return state;
   }
-  // Grid edits for a device that is mid-send are held, as typed ones are. Hubble's undo already holds
-  // them, so they are not recorded again when they go in.
-  const gridHeldDeviceEdits = new Set();
+  // ── What each cell holds, as Hubble's sheet asks for it ──
+  // A cell holds its value as text (ui-device-sheet.js draws it), and this says what it is: text Hubble's editor types
+  // over, a list (WAN Mode), the cameras a device carries (several of a list, ui-prep-assign.js), a button of Hubble's,
+  // or read-only. A device mid-send takes no new typing until the send is done, except in the cell already being typed
+  // in: what is typed there waits for the send (heldDeviceEdits).
+  const deviceBusyReason = d => deviceBusy(d.id) ? 'A send to ' + d.name + ' is running' : undefined;
+  const dhcpReason = 'WAN Mode is DHCP';
+  const deviceText = (value, more = {}) => ({ value: String(value ?? ''), ...more });
+  const deviceReadOnly = value => ({ value: String(value ?? ''), readOnly: true });
+  function deviceCellModel(d, column) {
+    const net = deviceNetwork(d), held = field => heldDeviceEdits.get(d.id + ':' + field), busy = deviceBusyReason(d);
+    const off = reason => reason ? { disabledReason: reason } : {};
+    if (lanIndex(column) >= 0) {
+      const row = net.lan[lanIndex(column)];
+      if (row?.blank) return lanRemoving(row) ? deviceReadOnly('') : { kind: 'button', value: 'Remove blank entry', ...off(busy) };
+      return deviceText(held(column) ?? (lanRemoving(row) ? '' : row?.planned), off(busy));
+    }
+    switch (column) {
+      case 'row': return deviceText(held('row') ?? deviceNumber(d.number) ?? '');
+      case 'name': return deviceText(d.name);
+      case 'type': return deviceReadOnly(d.kind);
+      case 'serial': return deviceReadOnly(d.serial);
+      case 'status': return deviceReadOnly(connectionText(d.online));
+      case 'base': return deviceReadOnly(d.base);
+      case 'wan': return deviceReadOnly(net.wan ? net.wan.dhcp ? 'DHCP' : net.wan.planned || 'Static' : '');
+      case 'wanMode': return net.wan ? { value: held('wanMode') ?? (net.wan.dhcp ? 'DHCP' : 'Static'), choices: [{ value: 'DHCP', label: 'DHCP' }, { value: 'Static', label: 'Static' }], ...off(busy) } : deviceReadOnly('');
+      case 'wanIp': return !net.wan ? deviceReadOnly('') : net.wan.dhcp ? deviceText('', off(dhcpReason)) : deviceText(held('wanIp') ?? net.wan.planned, off(busy));
+      case 'gateway': case 'dns1': case 'dns2': return net.wan ? deviceText(held(column) ?? net.wan[column], off(net.wan.dhcp ? dhcpReason : busy)) : deviceReadOnly('');
+      case 'lanMore': return net.lan.length > 1 ? { kind: 'button', value: '+' + (net.lan.length - 1) + ' more' } : deviceReadOnly('');
+      case 'connected': return deviceReadOnly(deviceConnectedOn(d));
+      case 'cameras': return deviceCamerasCell(d);
+      case 'clearCameras': return deviceCameraCount(d) ? { kind: 'button', value: 'Clear all', ...off(busy ?? (sendsRunning > 0 ? 'Wait for the sends to finish' : undefined)) } : deviceReadOnly('');
+      // A device with nothing to say holds Hubble's empty dash (deviceSyncMarkup), so its value is empty, not the dash.
+      case 'sync': { const text = deviceSyncText(d); return deviceReadOnly(text === '—' ? '' : text); }
+      default: return null;
+    }
+  }
+  // A value the page would not take (an address that isn't one, a number another device has) stays in its cell as it was
+  // typed, outlined, with the reason, until it is mended: Enter, Enter on it asks again (the page kit's refused value).
+  // It stands over what the cell held when it was refused: once that changes another way (a name that renumbers the
+  // device, a controller's report), the refusal is about a value no longer there, and the cell shows what it holds.
+  const deviceRefused = new Map();
+  const deviceModelValue = (id, field) => { const blank = blankDevice(id), d = blank ? null : device(id); return (blank ? blankDeviceCellModel(blank, field) : d ? deviceCellModel(d, field) : null)?.value; };
+  function refuseDeviceCell(id, field, raw, message) {
+    deviceRefused.set(id + ':' + field, { text: String(raw ?? ''), reason: message, over: deviceModelValue(id, field) });
+    toast(message);
+    renderLans();
+  }
+  // The cell being typed in, from Hubble's editor (onEditStart and onEditEnd).
+  let deviceTyping = null;
   const deviceGridHost = () => $('device-sheet');
   const deviceGridColumns = () => deviceSheetColumns().filter(column => column.id !== 'remove')
-    .map(column => ({ id: column.id, label: column.label || column.id, fill: column.id === 'name' || column.id === 'row' || lanIndex(column.id) >= 0 || column.id === 'wanIp' ? 'series' : 'copy' }));
+    .map(column => ({ id: column.id, label: deviceColumnName(column), fill: column.id === 'name' || column.id === 'row' || lanIndex(column.id) >= 0 || column.id === 'wanIp' ? 'series' : 'copy' }));
   const deviceGridRows = () => [...(deviceGridHost()?.querySelectorAll('tr[data-device-row]') ?? [])].map(row => row.dataset.deviceRow);
   function deviceGridElement({ rowId, columnId }) {
     return deviceGridHost()?.querySelector('td[data-hubble-row="' + CSS.escape(rowId) + '"][data-hubble-column="' + CSS.escape(columnId) + '"]') ?? null;
   }
-  // What a cell holds, from the cell as last drawn: text still being typed isn't in it yet, and an
-  // edit held back for a send is.
   function deviceGridCell(address) {
-    const td = deviceGridElement(address);
-    if (!td || !device(address.rowId)) return null;
-    const box = td.querySelector('[data-device-cell]');
-    // WAN Mode keeps Cyanview's own list, which F2 or a click opens; paste and fill still set it.
-    if (box?.tagName === 'SELECT') {
-      const drawn = [...box.options].find(option => option.defaultSelected) ?? box.options[box.selectedIndex];
-      return { value: drawn?.value ?? box.value, readOnly: box.disabled, ...deviceCellState(td, address) };
-    }
-    if (box) return { value: box.defaultValue, readOnly: box.disabled, ...deviceCellState(td, address) };
-    // A blank entry holds no address.
-    return { value: lanIndex(address.columnId) >= 0 ? '' : td.innerText.trim(), readOnly: true, ...deviceCellState(td, address) };
+    const { rowId, columnId } = address, td = deviceGridElement(address), blank = blankDevice(rowId), d = blank ? null : device(rowId);
+    if (!td || (!blank && !d)) return null;
+    const model = blank ? blankDeviceCellModel(blank, columnId) : deviceCellModel(d, columnId);
+    if (!model) return null;
+    const cell = { ...model, ...(d ? deviceCellState(td, address) : {}) };
+    // The cell being typed in is never greyed out under the keyboard; what is typed in it during a send waits for it.
+    if (cell.disabledReason && deviceTyping?.rowId === rowId && deviceTyping.columnId === columnId) delete cell.disabledReason;
+    const refused = deviceRefused.get(rowId + ':' + columnId);
+    if (refused && refused.over !== model.value) deviceRefused.delete(rowId + ':' + columnId);
+    else if (refused) Object.assign(cell, { value: refused.text, invalid: refused.reason });
+    return cell;
   }
   function commitDeviceGridEdits(batch) {
+    newestRemovedDevice = '';
+    let refused = 0;
     for (const edit of batch.edits) {
       const key = edit.rowId + ':' + edit.columnId;
+      // A value typed or pasted over a refused one is the operator's next try.
+      deviceRefused.delete(key);
+      if (edit.columnId === 'cameras') { if (!pickDeviceCameras(edit.rowId, edit.value)) refused++; continue; }
       commitDeviceCell(edit.rowId, edit.columnId, edit.value);
-      if (heldDeviceEdits.has(key)) gridHeldDeviceEdits.add(key);
+      if (deviceRefused.has(key)) refused++;
     }
+    // A step that changed nothing is not one Undo should bring back.
+    if (refused === batch.edits.length) deviceGrid?.history?.forget(batch);
+  }
+  // Hubble's buttons in a cell: a blank address entry's Remove, More (the LAN addresses folded away) and Clear all.
+  function pressDeviceCell({ rowId, columnId }) {
+    const d = device(rowId);
+    if (!d) return;
+    if (columnId === 'lanMore') { if (!deviceSheet.lanOpen) { deviceSheet.lanOpen = true; renderDeviceSheet(); remember(); } return; }
+    if (columnId === 'clearCameras') { reviewDeviceClear(d.id); return; }
+    const row = lanIndex(columnId) >= 0 ? deviceNetwork(d).lan[lanIndex(columnId)] : null;
+    if (row?.blank && !lanRemoving(row) && !deviceBusy(d.id)) { stageLanRemoval(row); renderLans(); remember(); }
   }
   async function mountDeviceGrid() {
     const host = deviceGridHost();
     if (!host || deviceGrid) return;
-    deviceStatesDrawn = await spreadsheetCellStatesSupported().catch(() => false);
-    // The sheet's own marks stand aside (workbook-controls.css), and the cells are drawn again without them.
-    deviceLanesDrawn = await spreadsheetLanesSupported().catch(() => false);
-    if (deviceStatesDrawn) host.dataset.cvStates = 'hubble';
-    if (deviceLanesDrawn) host.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, '');
-    if (deviceStatesDrawn || deviceLanesDrawn) renderDeviceSheet();
+    deviceGridDrawn = true;
+    host.dataset.cvStates = 'hubble';
+    // Hubble's sheet (the page kit): it draws the cells, their states, its editor and its controls, as lanes. The
+    // controls' root is the host, so the host is marked; the table carries the mark on its own tag too
+    // (ui-device-sheet.js), as the validator asks of every table (kit-sheet-not-marked).
+    host.setAttribute('data-hubble-sheet', '');
+    host.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, '');
+    renderDeviceSheet();
     const options = {
-      root: host, viewport: host, extendedEditing: true, ...(deviceStatesDrawn ? { cellStates: true } : {}),
+      root: host, viewport: host.querySelector('[data-hubble-sheet-scroll]') ?? host, extendedEditing: true, cellStates: true, cellEditor: true,
       getRows: deviceGridRows, getColumns: deviceGridColumns, getCell: deviceGridCell,
       onEdit: commitDeviceGridEdits,
+      onCellAction: pressDeviceCell,
+      onEditStart({ address }) { deviceTyping = { ...address }; },
+      // Whatever waited while the cell was typed in (a send that started under it) is drawn now.
+      onEditEnd(end) {
+        deviceTyping = null;
+        // A box that has no name yet is named by its own number typed in # (0.9.0). Hubble's editor reports only a
+        // change, so the same number kept with Enter or Tab is taken here.
+        if (end?.how === 'commit' && end.by === 'text' && end.address?.columnId === 'row' && String(end.text).trim() === String(end.was).trim()) {
+          const d = device(end.address.rowId);
+          if (d && deviceUnnamed(d) && !deviceBusy(d.id)) commitDeviceCell(d.id, 'row', end.text);
+        }
+        deviceGrid?.refresh();
+      },
       onSelection(address) { if (address && address.rowId !== selectedDeviceId) { selectedDeviceId = address.rowId; paintDeviceSheet(); } },
       onError: error => toast(error.message),
     };
     try {
-      deviceGrid = await mountSpreadsheetControls({ ...options, history: true }).catch(error => {
-        if (error instanceof Error && error.message.includes(MODULE_SPREADSHEET_HISTORY_FEATURE)) return mountSpreadsheetControls(options);
-        throw error;
-      });
+      deviceGrid = await mountSpreadsheetControls({ ...options, history: true });
     } catch (error) { toast(error.message); return; }
+    // Hubble draws the sheet's text at the size the page keeps (ui-text-size.js).
+    followSheetTextSize(deviceGrid);
     deviceGrid.refresh();
   }
 
-  // A box comes alive only to be typed in. Until then the cell around it is what a click selects.
-  const editingBox = element => element?.matches?.('[data-role="device-sheet"] input[data-device-cell].hc-cell-editing') ? element : null;
-  function startDeviceEdit(td, replacement, { caretAtEnd = false } = {}) {
-    const list = td?.querySelector('select[data-device-cell]:enabled + .hc-dropdown');
-    // The list's keys go to its button, so the keyboard moves there first, as a click would move it.
-    if (list) { if (replacement !== undefined) return false; list.focus({ preventScroll: true }); list.click(); return true; }
-    const box = td?.querySelector('input[data-device-cell]');
-    if (!box || box.disabled) return false;
-    box.classList.add('hc-cell-editing');
-    box.focus({ preventScroll: true });
-    if (replacement === undefined) { if (caretAtEnd) box.setSelectionRange(box.value.length, box.value.length); else box.select(); }
-    else {
-      box.value = replacement;
-      typedDeviceCell = box.dataset.deviceCell;
-      box.setSelectionRange(replacement.length, replacement.length);
-    }
-    return true;
-  }
-  // Leaving the box commits what was typed (the sheet's own focusout), then the grid has the keyboard again.
-  function finishDeviceEdit(box, { cancel = false, columns = 0, rows = 0 } = {}) {
-    if (cancel) { if (typedDeviceCell === box.dataset.deviceCell) typedDeviceCell = ''; box.value = box.defaultValue; }
-    box.classList.remove('hc-cell-editing');
-    deviceGridHost()?.focus({ preventScroll: true });
-    if (columns || rows) deviceGrid?.move?.(columns, rows);
-  }
-  root.addEventListener('keydown', event => {
-    const host = deviceGridHost();
-    if (!deviceGrid || !host || event.isComposing || !host.contains(event.target)) return;
-    const box = editingBox(event.target);
-    if (box) {
-      if (!['Enter', 'Tab', 'Escape'].includes(event.key)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      finishDeviceEdit(box, { cancel: event.key === 'Escape', columns: event.key === 'Tab' ? (event.shiftKey ? -1 : 1) : 0, rows: event.key === 'Enter' ? (event.shiftKey ? -1 : 1) : 0 });
-      return;
-    }
-    if (event.target !== host || event.metaKey || event.ctrlKey || event.altKey) return;
-    const td = host.querySelector('td[data-hubble-spreadsheet-active="true"]');
-    if (!td) return;
-    // Enter moves down, as in the Button Matrix. Typing or F2 edits; a list cell opens its list (Hubble's).
-    if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); deviceGrid.move?.(0, event.shiftKey ? -1 : 1); return; }
-    const replacement = event.key.length === 1 ? event.key : undefined;
-    if ((replacement !== undefined || event.key === 'F2') && startDeviceEdit(td, replacement)) { event.preventDefault(); event.stopPropagation(); }
-  }, { capture: true });
-  // Hubble's grid holds the pointer from the first press, so a double-click is reported on the grid and not on the
-  // cell: the cell is the one under the pointer. Its box takes the keyboard with the caret after its text, as Hubble's
-  // own cell editor does.
-  root.addEventListener('dblclick', event => {
-    const td = document.elementFromPoint(event.clientX, event.clientY)?.closest?.('[data-role="device-sheet"] td[data-hubble-row]');
-    if (deviceGrid && td && !editingBox(document.activeElement)) startDeviceEdit(td, undefined, { caretAtEnd: true });
-  });
-  // A box reached some other way (Tab from the page, a check) is in use as if typed into.
-  root.addEventListener('focusin', event => {
-    const box = event.target;
-    if (!deviceGrid || !box.matches?.('[data-role="device-sheet"] input[data-device-cell]')) return;
-    box.classList.add('hc-cell-editing');
-    const td = box.closest('td[data-hubble-row]');
-    if (td) deviceGrid.select({ rowId: td.dataset.hubbleRow, columnId: td.dataset.hubbleColumn }, undefined, { focus: false });
-  });
-  root.addEventListener('focusout', event => { editingBox(event.target)?.classList.remove('hc-cell-editing'); });
-
-  // What is typed joins the grid's undo when it goes in, so Undo puts back what the cell held.
-  const runDeviceCommitBeforeGrid = runDeviceCommit;
-  runDeviceCommit = function(key, value) {
-    const id = key.slice(0, key.lastIndexOf(':')), field = key.slice(key.lastIndexOf(':') + 1);
-    if (!gridHeldDeviceEdits.delete(key) && !deviceBusy(id)) deviceGrid?.history?.record([{ rowId: id, columnId: field, value: String(value) }]);
-    return runDeviceCommitBeforeGrid(key, value);
-  };
   // Removing a device only takes it off this list, so Undo can put it back, as Undo removal does.
   function restoreRemovedDevice(id) {
     const index = removedDevices.map(entry => entry.device.id).lastIndexOf(id);
@@ -254,29 +255,60 @@
     removedDevices.push(...removedDevices.splice(index, 1));
     undoDeviceRemoval();
   }
+  // The toast's Undo for a removal. While the removal is still the grid's newest step it is undone as that step, so
+  // Shift+Command+Z can take the device away again; after another edit it puts the device back directly.
+  let newestRemovedDevice = '';
+  function undoRemovedDevice(id) {
+    if (newestRemovedDevice === id && deviceGrid?.history?.state().undo) deviceGrid.history.undo();
+    else restoreRemovedDevice(id);
+  }
   const removeManagedDeviceBeforeGrid = removeManagedDevice;
   removeManagedDevice = function(id) {
     const listed = !!device(id);
     const result = removeManagedDeviceBeforeGrid(id);
-    if (listed && !device(id) && !replayingDeviceStep) {
+    if (listed && !device(id) && deviceGrid?.history) {
       const replay = run => () => { replayingDeviceStep = true; try { run(); } finally { replayingDeviceStep = false; } };
-      deviceGrid?.history?.recordChange({ undo: replay(() => restoreRemovedDevice(id)), redo: replay(() => removeManagedDevice(id)) });
+      if (!replayingDeviceStep) deviceGrid.history.recordChange({ undo: replay(() => { newestRemovedDevice = ''; restoreRemovedDevice(id); }), redo: replay(() => removeManagedDevice(id)) });
+      // Removed just now or by Redo, the removal is the grid's newest step either way.
+      newestRemovedDevice = id;
     }
     return result;
   };
   // A redraw draws new cells: the grid paints the selection onto them.
   const renderDeviceSheetBeforeGrid = renderDeviceSheet;
   let drawingDeviceSheet = false;
+  // A button that has the keyboard when the sheet is drawn again keeps it: a sort heading, a lane's collapse box (Hubble's
+  // own element, which is moved into the new markup), a kind's Defaults link, or a row's button. When that row has left
+  // the list (its trash was pressed) the same button of the row now in its place takes the keyboard, and the grid does
+  // when no row is left. A cell's box and the cell around a list are kept by the draw itself (deviceSheetKept).
+  function deviceSheetButtonFocus(host) {
+    const active = document.activeElement;
+    if (!host || !active || active === host || !host.contains(active) || active.matches('input, select, textarea')) return null;
+    if (active.closest('.cv-lane-slot')) return () => active;
+    if (active.dataset.deviceSort) return () => host.querySelector('[data-device-sort="' + CSS.escape(active.dataset.deviceSort) + '"]');
+    const section = active.closest('tr[data-device-section]');
+    if (section) return () => host.querySelector('tr[data-device-section="' + CSS.escape(section.dataset.deviceSection) + '"] .hc-device-section-link');
+    const row = active.closest('tr[data-device-row]'), column = active.closest('td[data-device-column]')?.dataset.deviceColumn;
+    if (!row || !column) return null;
+    const id = row.dataset.deviceRow, index = [...host.querySelectorAll('tr[data-device-row]')].indexOf(row), action = active.dataset.action;
+    return () => {
+      const rows = [...host.querySelectorAll('tr[data-device-row]')];
+      const cell = (rows.find(item => item.dataset.deviceRow === id) ?? rows[Math.min(index, rows.length - 1)])?.querySelector('td[data-device-column="' + CSS.escape(column) + '"]');
+      return (action ? cell?.querySelector('button[data-action="' + CSS.escape(action) + '"]:not(:disabled)') : null) ?? cell?.querySelector('button:not(:disabled)') ?? null;
+    };
+  }
   renderDeviceSheet = function(...args) {
+    const host = deviceGridHost(), focused = deviceSheetButtonFocus(host);
     drawingDeviceSheet = true;
-    // The box in use stays in the page through a redraw and takes on what the new drawing gives its cell, the class
-    // too. That took its mark as the one being typed in, so Enter, Tab, Escape and the mouse stopped being the box's.
-    const typing = editingBox(document.activeElement);
     let drawn;
     try { drawn = renderDeviceSheetBeforeGrid(...args); } finally { drawingDeviceSheet = false; }
-    if (typing && typing === document.activeElement) typing.classList.add('hc-cell-editing');
     placeDeviceLanes();
     deviceGrid?.refresh();
+    // Only when the draw took the keyboard away: an action that moved it on purpose (a dialog opening) keeps it.
+    if (focused && (!document.activeElement || document.activeElement === document.body)) {
+      const target = focused();
+      (target?.isConnected && !target.disabled ? target : host).focus({ preventScroll: true });
+    }
     return drawn;
   };
   // Status and counts are painted in place between draws. What Hubble draws from them follows: a cell's dot, the dimmed
@@ -284,7 +316,7 @@
   const paintDeviceSheetBeforeGrid = paintDeviceSheet;
   paintDeviceSheet = function(...args) {
     const painted = paintDeviceSheetBeforeGrid(...args);
-    if (!drawingDeviceSheet && (deviceStatesDrawn || deviceLanesDrawn)) { for (const part of deviceLaneParts.values()) part.controls?.refresh(); deviceGrid?.refresh(); }
+    if (!drawingDeviceSheet && deviceGridDrawn) { for (const part of deviceLaneParts.values()) part.controls?.refresh(); deviceGrid?.refresh(); }
     return painted;
   };
   const initializeDeviceWorkflowBeforeGrid = initializeDeviceWorkflow;

@@ -16,11 +16,15 @@
   function savedMaster() { return masterKnown ? { id: masterRcp.id, autoAdd: masterRcp.autoAdd } : undefined; }
   const masterControl = document.createElement('div');
   masterControl.className = 'hc-send-control hc-master-control';
-  masterControl.innerHTML = '<span class="hc-muted">Master RCP</span><select data-role="master-rcp" aria-label="Master RCP"></select>' +
-    '<label class="hc-setup-choice hc-master-auto" data-tip="A camera on a RIO or its own RCP is sent on to the master, and a camera with no controller gets the master as its Source."><input type="checkbox" data-role="master-auto" aria-label="Auto add cameras to master"><span>Auto add<span class="hc-master-auto-rest"> cameras to master</span></span></label>';
+  masterControl.setAttribute('data-hubble-group', '');
+  masterControl.innerHTML = '<span data-hubble-label>Master RCP</span><select data-hubble-field data-hubble-key="master-rcp" data-role="master-rcp" aria-label="Master RCP"></select>' +
+    '<span class="cv-control-slot cv-auto-add" data-slot="auto-add" data-hubble-tip="A camera on a RIO or its own RCP is sent on to the master, and a camera with no controller gets the master as its Source."></span>';
   root.querySelector('.hc-module-title').after(masterControl);
-  const masterSelect = masterControl.querySelector('select'), masterAuto = masterControl.querySelector('[data-role="master-auto"]');
+  const masterSelect = masterControl.querySelector('select');
   function masterAutoAdds() { return !!masterRcp && masterRcp.autoAdd === true; }
+  // Auto add is Hubble's switch: on or off, at once.
+  let masterAutoSwitch = null;
+  void hubbleSwitch({ root: masterControl.querySelector('[data-slot="auto-add"]'), label: 'Auto add', layout: 'inline', getState: () => ({ checked: masterAutoAdds() }), onCheckedChange: setMasterAuto }).then(mounted => { masterAutoSwitch = mounted; });
   let masterOptions = '';
   function paintMaster() {
     const kinds = [['RCP', 'RCPs'], ['Gateway', 'Gateways']], candidates = masterCandidates();
@@ -34,8 +38,7 @@
     if (markup !== masterOptions) { masterSelect.innerHTML = markup; masterOptions = markup; }
     const value = masterController()?.id ?? masterBlank()?.id ?? '';
     if (masterSelect.value !== value) masterSelect.value = value;
-    paintDropdown(masterSelect);
-    if (masterAuto.checked !== masterAutoAdds()) masterAuto.checked = masterAutoAdds();
+    masterAutoSwitch?.refresh();
     // It sits right after the title, ahead of the modes, whichever was added to the header first.
     // The Project picker, when there is one, comes first (ui-projects.js).
     const title = root.querySelector('.hc-project-control') ?? root.querySelector('.hc-module-title');
@@ -86,12 +89,12 @@
       moving.sent.length ? plural(moving.sent.length, 'camera that is sent on to the master is', 'cameras that are sent on to the master are') + ' sent on to ' + esc(to) + ' instead.' : '',
       'Keys set to Master RCP go to ' + esc(to) + ' at once. ' + (ui.sendMode === 'Auto send' ? 'The camera changes wait under Not sent until you press Send, also in Auto send: a move between controllers is never sent on its own.' : 'The camera changes wait under Not sent until you press Send.'),
     ].filter(Boolean);
-    $('modal-layer').innerHTML = '<section class="hc-modal hc-master-review" role="dialog" aria-modal="true" aria-label="Change the Master RCP"><div class="hc-modal-head"><div><h3>Make ' + esc(to) + ' the Master RCP?</h3><p>' + esc(old) + ' is the master now.</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
+    modalLayer.innerHTML = '<section class="hc-modal hc-master-review" aria-label="Change the Master RCP"><div class="hc-modal-head"><div><h3>Make ' + esc(to) + ' the Master RCP?</h3><p>' + esc(old) + ' is the master now.</p></div><button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="close-modal" data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body">' + lines.map(line => '<p class="hc-master-review-line">' + line + '</p>').join('') + '</div>' +
-      '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Cancel</button><button class="hc-primary" data-action="confirm-master-change" data-master="' + esc(next) + '">Change master</button></div></section>';
-    $('modal-layer').hidden = false;
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Cancel</button><button class="hc-primary" data-hubble-button="main" data-action="confirm-master-change" data-master="' + esc(next) + '">Change master</button></div></section>';
+    openPageDialog();
     icons();
-    $('modal-layer').querySelector('[data-action="confirm-master-change"]').focus();
+    modalLayer.querySelector('[data-action="confirm-master-change"]').focus();
   }
   masterSelect.addEventListener('change', () => {
     const from = masterController()?.id ?? masterBlank()?.id ?? '', next = masterSelect.value;
@@ -104,20 +107,20 @@
     // One that isn't here yet takes nothing now: the cameras that follow the master move to it when it arrives.
     if (blankDevice(next) && workingCameras().some(camera => camera.followMaster === true && camera.device !== '')) toast(blankDevice(next).name + ' isn’t here yet. Cameras on the master move to it when it arrives.');
   });
-  masterAuto.addEventListener('change', () => {
-    masterRcp = { ...masterRcp, autoAdd: masterAuto.checked };
+  function setMasterAuto(on) {
+    masterRcp = { ...masterRcp, autoAdd: on };
     masterKnown = true;
-    if (masterAuto.checked) for (const camera of workingCameras()) presetAutoMaster(camera);
+    if (on) for (const camera of workingCameras()) presetAutoMaster(camera);
     renderCameras();
     remember();
-    const edits = masterAuto.checked ? autoAddEdits() : [];
+    const edits = on ? autoAddEdits() : [];
     if (edits.length) editCameraRoutes(edits, new Map(cameras.map(camera => [camera.id, camera])), true);
-  });
+  }
   root.addEventListener('click', event => {
     const button = event.target.closest('button[data-action="confirm-master-change"]');
     if (!button) return;
     const from = masterController()?.id ?? '', next = button.dataset.master;
-    $('modal-layer').hidden = true;
+    closePageDialog();
     if (device(next) && next !== from) setMaster(next, masterMoves(next));
   });
   // The list follows the Devices list: a renamed, added or removed controller shows at once.

@@ -100,6 +100,47 @@ it('sends a settings request and settles on the host reply', async () => {
   channel.port2.close()
 })
 
+it("keeps a page's settings in Module Connections only with the host feature", () => {
+  const withFeature = [...FEATURES, 'module-frontend-connection-settings-v1']
+  const parsed = ModuleManifestSchema.parse(
+    manifest({ settings: ['port'], settingsInConnections: true }, withFeature),
+  ).pages?.[0]?.sections[0]
+  expect(parsed?.type === 'custom' && parsed.settingsInConnections).toBe(true)
+  expect(() =>
+    ModuleManifestSchema.parse(manifest({ settings: ['port'], settingsInConnections: true })),
+  ).toThrow('module-frontend-connection-settings-v1')
+  // Nothing to keep without settings listed.
+  expect(() =>
+    ModuleManifestSchema.parse(manifest({ settingsInConnections: true }, withFeature)),
+  ).toThrow()
+})
+
+it('reads the declared settings and asks for Module Connections', async () => {
+  const channel = new MessageChannel()
+  const client = createModuleFrontendClient(frontendPort(channel.port1))
+  const requests: unknown[] = []
+  channel.port2.on('message', (value: { id: string }) => {
+    requests.push(ModuleFrontendRequestSchema.parse(value))
+    channel.port2.postMessage(
+      requests.length === 1
+        ? { type: 'result', id: value.id, value: { port: 9821, protocol: '5.0' } }
+        : requests.length === 2
+          ? { type: 'result', id: value.id, value: null }
+          : { type: 'error', id: value.id, message: 'Module Connections is not available here' },
+    )
+  })
+  await expect(client.readSettings()).resolves.toEqual({ port: 9821, protocol: '5.0' })
+  await expect(client.openConnections()).resolves.toBeUndefined()
+  await expect(client.openConnections()).rejects.toThrow('Module Connections is not available here')
+  expect(requests).toEqual([
+    { id: 'request-1', operation: 'settings-read' },
+    { id: 'request-2', operation: 'open-connections' },
+    { id: 'request-3', operation: 'open-connections' },
+  ])
+  client.dispose()
+  channel.port2.close()
+})
+
 function frontendPort(port: MessagePort): ModuleFrontendPort {
   const listeners = new Map<(event: { data: unknown }) => void, (value: unknown) => void>()
   return {

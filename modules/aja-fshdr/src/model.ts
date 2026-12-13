@@ -84,7 +84,7 @@ export function validateValue(scope: Scope, columnId: string, value: string): st
 
 const everyGroup = (scope: Scope, value: (group: Group) => unknown) => Object.fromEntries(groupsOf(scope).map(g => [g.id, value(g)]));
 export function defaultView(scope: Scope, shown: string[]): View {
-  return { expanded: {}, collapsed: everyGroup(scope, g => [...g.collapsed]) as Record<string, string[]>, order: groupsOf(scope).map(g => g.id), fields: {}, hidden: [], hiddenGroups: groupsOf(scope).map(g => g.id).filter(id => !shown.includes(id)), textSize: 13, widths: {}, rowHeights: {} };
+  return { expanded: {}, collapsed: everyGroup(scope, g => [...g.collapsed]) as Record<string, string[]>, order: groupsOf(scope).map(g => g.id), fields: {}, hidden: [], hiddenGroups: groupsOf(scope).map(g => g.id).filter(id => !shown.includes(id)), widths: {}, rowHeights: {} };
 }
 export const scopeOf = (kind: SheetKind): Scope => kind === 'setup' ? 'unit' : 'channel';
 const channelDefault = () => defaultView('channel', ['hdr', 'input', 'format']);
@@ -215,6 +215,40 @@ function validateSheets(doc: FsDocument): void {
 }
 export const autoSendOn = (doc?: { autoSend?: boolean }): boolean => doc?.autoSend === true;
 export const masterSelection = (doc?: { master?: string[] }): string[] => doc?.master ?? [];
+
+/**
+ * The plan's schema version, as the manifest declares it. Version 1 (the installed module, before the page kit) drew a tab's
+ * saved text size s as s pixel text, and 13 when none was saved; it drew saved widths and heights at their own pixels.
+ * Version 2 gives the size to Hubble, which draws the cells at it in whole pixels, and at Hubble's own 12 when there is none.
+ * Widths and heights mean the same in both.
+ */
+export const PLAN_VERSION = 2;
+/** The text size version 1 drew when a tab had none saved. */
+export const VERSION_1_TEXT_SIZE = 13;
+/**
+ * One tab's layout from version 1 to 2, so it draws as it did: a saved size stays that size, kept from 9 to 24, and a tab with
+ * none saved takes 13, the size version 1 drew for it. Saved widths and heights stay as they are, kept inside the sizes a
+ * layout accepts (validateView). Widths and heights the operator never set stay Hubble's and the setting's own.
+ */
+export function migrateView(view: View): View {
+  const keep = (value: number, least: number, most: number) => Math.min(most, Math.max(least, Math.round(value)));
+  const each = (sizes: Record<string, number> | undefined, least: number, most: number) => Object.fromEntries(Object.entries(sizes ?? {}).map(([id, size]) => [id, keep(size, least, most)]));
+  const saved = typeof view.textSize === 'number' && Number.isFinite(view.textSize) ? view.textSize : VERSION_1_TEXT_SIZE;
+  return {
+    ...view, textSize: keep(saved, 9, 24),
+    widths: each(view.widths, 44, 800), rowHeights: each(view.rowHeights, 28, 200),
+    ...(view.cameraWidths ? { cameraWidths: each(view.cameraWidths, 72, 800) } : {}),
+    ...(view.settingHeights ? { settingHeights: each(view.settingHeights, 28, 200) } : {}),
+    ...(view.settingLabelWidth !== undefined ? { settingLabelWidth: keep(view.settingLabelWidth, 120, 800) } : {}),
+  };
+}
+/** The pure document migration Hubble runs when this package is chosen over an older one: every tab's layout, open or not. */
+export function migratePlan(input: { id: string; fromVersion: number; toVersion: number; value: unknown }): FsDocument {
+  if (input.id !== 'fshdr-plan' || input.fromVersion !== 1 || input.toVersion !== PLAN_VERSION) throw Error('The FS-HDR plan can’t be moved from version ' + input.fromVersion + ' to ' + input.toVersion + '.');
+  const doc = input.value as FsDocument;
+  if (!doc || typeof doc !== 'object' || !doc.view || !Array.isArray(doc.sheets)) throw Error('The FS-HDR plan can’t be read.');
+  return validateDocument({ ...doc, view: migrateView(doc.view), sheets: doc.sheets.map(sheet => sheet.view ? { ...sheet, view: migrateView(sheet.view) } : sheet) });
+}
 
 export function validateDocument(value: unknown): FsDocument {
   const doc = value as FsDocument;

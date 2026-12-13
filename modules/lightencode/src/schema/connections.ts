@@ -64,7 +64,9 @@ const LightEncodeConnectionObjectSchema = z.strictObject({
   name: ConnectionNameSchema,
   enabled: z.boolean(),
   host: LightEncodeHostSchema,
-  port: z.literal(LIGHTENCODE_COMPANION_PORT),
+  // Light Encode has one fixed port, so it is not a setting. A connection saved with it
+  // still parses, and one saved without it gets it here.
+  port: z.literal(LIGHTENCODE_COMPANION_PORT).default(LIGHTENCODE_COMPANION_PORT),
   requestTimeoutMs: z
     .int()
     .min(LIGHTENCODE_REQUEST_TIMEOUT_MS_MIN)

@@ -123,6 +123,17 @@ export default withRouterInterface(
         fields: [],
         legacy: true,
       },
+      {
+        id: "evertz-quartz.recall-hubble-salvo",
+        label: "recall salvo",
+        group: "Recall Salvo",
+        description:
+          "Recalls a salvo saved on the Router page's Salvos tab, at once or on the group's Take.",
+        completion: "submitted",
+        timeoutMs: 120000,
+        fields: [],
+        legacy: true,
+      },
     ],
     feedback: [],
   }),

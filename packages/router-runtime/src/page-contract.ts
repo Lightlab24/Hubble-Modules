@@ -28,20 +28,23 @@ export const MAX_ROUTER_SEARCH_LENGTH = 128;
  * part's window shows only that view of the page, with no tabs to switch it.
  */
 export const ROUTER_PAGE_PARTS = [
-  { view: "patch", title: "Patch" },
-  // Saved windows keep the "routes" name; the sheet is called Spreadsheet now.
-  { view: "routes", title: "Spreadsheet" },
+  // Saved windows keep the older names: "patch" is the Matrix view and "routes" (once the
+  // Spreadsheet) is Destinations.
+  { view: "patch", title: "Matrix" },
+  { view: "routes", title: "Destinations" },
   { view: "salvos", title: "Salvos" },
   { view: "names", title: "Names" },
 ] as const;
 export type RouterPagePart = (typeof ROUTER_PAGE_PARTS)[number]["view"];
-/** The parts one router offers: Salvos and Names are Ross only. */
+/**
+ * The parts one router offers: every router has them all. Salvos keeps Hubble's salvos (and
+ * recalls the router's own where it has any); Names renames on KUMO and Videohub, shows a
+ * Quartz's names to read, and names Ross's and Quartz's levels.
+ */
 export function routerPageParts(
-  ross: boolean,
+  _ross: boolean,
 ): readonly (typeof ROUTER_PAGE_PARTS)[number][] {
-  return ROUTER_PAGE_PARTS.filter(
-    (part) => ross || (part.view !== "salvos" && part.view !== "names"),
-  );
+  return ROUTER_PAGE_PARTS;
 }
 /**
  * What one window of the Router page shows: the whole page (null), one of its parts, or `gone`

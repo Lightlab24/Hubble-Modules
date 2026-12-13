@@ -74,6 +74,13 @@ Add only what the operator needs, in this order. Each step down is more code to 
 | How that page is laid out, and what Hubble supplies for it     | [the module page layout](references/page-layout.md)                                                                  |
 | Colours, sizes and dropdowns by name                           | [Hubble's look](references/theme.md)                                                                                 |
 | Buttons, lanes, cell states and wording on a page              | [the design of a module page](references/design.md)                                                                  |
+| Hubble's pieces on a page, what is yours to write, attachPage  | [the page kit](references/page-kit.md)                                                                               |
+| Header, tabs, toolbar, footer, status, tag, spinner, states    | [the page kit: strips](references/page-kit-strips.md)                                                                |
+| Fields, search, check boxes, radios, button states, busy, sort | [the page kit: fields and buttons](references/page-kit-controls.md)                                                  |
+| Dialogs, side panels, popovers, menus and tooltips             | [the page kit: dialogs, panels, popovers, menus and tooltips](references/page-kit-overlays.md)                       |
+| Lists, tables, progress bars, identity swatches, page zoom     | [the page kit: lists, tables, progress and zoom](references/page-kit-lists.md)                                       |
+| Failure toasts, Undo, and asking before a destructive command  | [toasts and confirmations](references/page-kit-toast.md)                                                             |
+| A grid of your own drawn as a sheet: editor, states, text size | [the page kit: a sheet](references/page-kit-sheet.md)                                                                |
 | Switches, steppers, timecode, buttons, lamps, meters, pickers  | [controls](references/controls.md)                                                                                   |
 | Sliders                                                        | [sliders](references/sliders.md)                                                                                     |
 | The Button Matrix's grid controls inside your page             | [spreadsheet controls](references/spreadsheet-controls.md), [spreadsheet styling](references/spreadsheet-styling.md) |
@@ -137,7 +144,9 @@ For a frontend of the module's own, read [custom pages](references/custom-pages.
   as `settings: [...]`, calls `saveSettings` and requires `module-frontend-settings-v1`
   (Hubble 2.3.1). A saved setting restarts the module, and Hubble reloads the page for
   each restart unless the section declares `restart: 'keep-open'`
-  (`module-frontend-restart-v1`) and listens with `onRestart`.
+  (`module-frontend-restart-v1`) and listens with `onRestart`. A page that is a second
+  way in keeps the settings in Module Connections with `settingsInConnections: true`,
+  reads them with `readSettings` and requires `module-frontend-connection-settings-v1`.
 - HubDash can show a module's page in a window of its own, so the same page can be on
   screen twice, and every copy is live and usable. Declare `windows: true` on the custom
   section, and require `module-page-windows-v1`, once every copy follows what the others

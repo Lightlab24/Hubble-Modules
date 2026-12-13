@@ -26,6 +26,7 @@ import {
   matrix,
   liveGradeMatrixAction,
   liveGradeMatrixFeedback,
+  liveGradeUnavailableReason,
 } from "./matrix.js";
 
 export function createLiveGradeModule(
@@ -90,8 +91,7 @@ export function createLiveGradeModule(
         }),
         {
           kind: "response",
-          summary:
-            "The exact LiveGrade slot menu command completed without a reported focus change",
+          summary: "LiveGrade took the slot command",
         },
         { connection: ConnectionDefinitionSchema, actions: actionSchemas },
       ).createInstance(context);
@@ -100,7 +100,9 @@ export function createLiveGradeModule(
         discoverChoices(query, observation) {
           observation.signal.throwIfAborted();
           if (query.provider !== "slots")
-            throw new Error("Unknown LiveGrade choice provider");
+            throw new Error(
+              "This list is not one LiveGrade provides. Update Hubble or the LiveGrade module.",
+            );
           const snapshot = manager.snapshots()[0];
           const fallback = liveGradeActionApplication("select-slot", {
             generation: context.settings.generation === 6 ? 6 : 7,
@@ -113,6 +115,13 @@ export function createLiveGradeModule(
           const catalog = snapshot?.applications?.find(
             (item) => item.application === application,
           );
+          // Closed, no Accessibility access and no menu are not "nothing matches": each
+          // is said in its own words, where the list would be.
+          const unavailable = liveGradeUnavailableReason(
+            application,
+            catalog?.phase,
+          );
+          if (unavailable !== null) throw new Error(unavailable);
           const choices =
             catalog?.phase === "ready"
               ? rankLiveGradeSlotSuggestions(catalog.slots, query.search).map(
@@ -144,7 +153,9 @@ export function createLiveGradeModule(
             offset > choices.length ||
             (query.cursor !== null && query.catalogRevision !== revision)
           )
-            throw new Error("Refresh LiveGrade slot choices");
+            throw new Error(
+              "The slot list changed. Close and open the list again.",
+            );
           return {
             revision,
             choices: choices.slice(offset, offset + query.limit),

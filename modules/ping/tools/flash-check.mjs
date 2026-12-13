@@ -1,10 +1,11 @@
 // Watches the timeline frame by frame across each Show last switch, against a running `pnpm preview`.
 // Prints how much of its width has bars over time, and whether any earlier picture came back (a flash).
-// Run it from a folder that has @playwright/test, with CHROME set to a Chrome for Testing binary.
-import { chromium } from '@playwright/test';
+// PLAYWRIGHT=<path to @playwright/test/index.mjs>, or run it from a folder that has @playwright/test;
+// CHROME=<Chrome for Testing> is optional.
+const { chromium } = await import(process.env.PLAYWRIGHT ?? '@playwright/test');
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 const page = await browser.newPage({ viewport: { width: 1320, height: 820 } });
-await page.goto('http://127.0.0.1:43191/');
+await page.goto(`http://127.0.0.1:${process.env.PING_PREVIEW_PORT || 43191}/`);
 const frame = page.frameLocator('iframe');
 await frame.locator('#device-grid tbody tr').first().waitFor({ timeout: 15000 });
 await frame.locator('#device-grid tbody tr:nth-child(1) td[data-column-id="name"]').click();

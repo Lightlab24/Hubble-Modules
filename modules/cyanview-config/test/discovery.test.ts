@@ -11,8 +11,9 @@ import { windowParts, windowPartOfTab } from '../src/window-parts.js';
 import { fixture } from './helpers.js';
 
 test('full-page contract preserves the studio frontend identity and bridge commands',()=>{
-  assert.equal(manifest.host.minimumVersion,'2.0.18');
-  for(const feature of ['module-pages-v1','module-custom-pages-v1','module-custom-pages-full-page-v1','module-workspace-instances-v1','module-documents-v1','host-service-registry-v1'])assert.ok(manifest.host.requiredFeatures.includes(feature));
+  // The page requires Hubble's page kit, which came in 2.4.0-beta.14.
+  assert.equal(manifest.host.minimumVersion,'2.4.0-beta.14');
+  for(const feature of ['module-page-kit-v1','module-pages-v1','module-custom-pages-v1','module-custom-pages-full-page-v1','module-workspace-instances-v1','module-documents-v1','host-service-registry-v1'])assert.ok(manifest.host.requiredFeatures.includes(feature));
   assert.ok(manifest.capabilities.includes('service.page.studio'));
   assert.equal(manifest.pages.length,1);const page=manifest.pages[0]!;assert.equal(page.id,'studio');assert.equal(page.layout,'full-page');assert.equal(page.sections.length,1);
   const section=page.sections[0]!;assert.equal(section.id,'frontend');assert.equal(section.entry,'ui/index.html');

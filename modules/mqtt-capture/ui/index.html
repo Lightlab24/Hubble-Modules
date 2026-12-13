@@ -4,13 +4,48 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>MQTT messages</title>
+    <link rel="stylesheet" href="/api/module-controls/theme-v1.css" />
     <link rel="stylesheet" href="app.css" />
   </head>
   <body>
-    <p id="empty" role="status">
-      No messages yet. Start a capture to see incoming traffic.
-    </p>
-    <ol id="messages" aria-label="Latest MQTT messages"></ol>
+    <main id="page" data-hubble-region>
+      <div id="content" class="hubble-copyable" data-hubble-region-content>
+        <table data-hubble-table aria-label="Latest MQTT messages">
+          <thead>
+            <tr>
+              <th scope="col" class="time">Time</th>
+              <th scope="col" class="delivery">Delivery</th>
+              <th scope="col" class="topic">Topic</th>
+              <th scope="col">Payload</th>
+            </tr>
+          </thead>
+          <tbody id="messages"></tbody>
+        </table>
+      </div>
+      <div id="loading" data-hubble-state="loading" role="status">
+        <span data-hubble-spinner></span>Connecting to Hubble
+      </div>
+      <!-- The failed state is in the region only while there is a failure: Hubble dims the
+           list under any failed state the region holds, even a hidden one. -->
+      <template id="problem-state">
+        <div id="problem" data-hubble-state="failed" role="alert">
+          <div data-hubble-notice data-tone="failure">
+            <strong id="problem-title" data-hubble-notice-title></strong>
+            <p id="problem-text" data-hubble-notice-body></p>
+            <div data-hubble-notice-actions>
+              <button
+                id="retry"
+                type="button"
+                data-hubble-button="other"
+                data-hubble-key="retry"
+              >
+                Try again
+              </button>
+            </div>
+          </div>
+        </div>
+      </template>
+    </main>
     <script type="module" src="app.js"></script>
   </body>
 </html>

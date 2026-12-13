@@ -1,12 +1,13 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
+import { cameraRow, editCell } from './sheet-cells.js';
 
 const ui = (page: Page) => page.frameLocator('iframe');
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
-const named = (f: FrameLocator, name: string) => setup(f).locator('tbody tr[data-id]:has(input[data-field="name"][value="' + name + '"])');
+const named = (f: FrameLocator, name: string) => cameraRow(setup(f), name);
 const cell = (r: Locator, column: string) => r.locator('[data-column="' + column + '"]');
 const mark = (r: Locator) => r.locator('td.hc-camera-row-gutter .hc-conflict-mark');
 const chip = (f: FrameLocator) => f.locator('#hc-setup .hc-conflict-chip');
-const list = (f: FrameLocator) => f.locator('#hc-number-conflicts');
+const list = (f: FrameLocator) => f.locator('.hc-conflict-list');
 const RIO = 'CY-RIO-1-10', MASTER = 'CY-RCP-1-20';
 const rpcOf = (request: APIRequestContext) => async (commandId: string, value?: unknown) =>
   (await (await request.post('/__rpc', { data: { commandId, ...(value === undefined ? {} : { value }) } })).json()).result;
@@ -32,13 +33,10 @@ async function open(page: Page, request: APIRequestContext, copy: boolean) {
 /** Where the things a warning must never push are: the title, the first heading, Pending sends and the two cameras' rows. */
 const places = (f: FrameLocator) => f.locator('#hc-setup').evaluate(panel => {
   const box = (element: Element | null) => { const r = element?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height].map(Math.round).join(',') : 'none'; };
-  return [box(panel.querySelector('.hc-toolbar-title h3')), box(panel.querySelector('.hc-sort-heading')), box(panel.querySelector('.hc-toolbar [data-action="toggle-pending-sends"]')),
-    ...['Wide', 'Jib'].flatMap(name => { const row = panel.querySelector('tbody tr[data-id]:has(input[data-field="name"][value="' + name + '"])'); return [box(row), box(row?.querySelector('input[data-field="number"]') ?? null)]; })].join(' | ');
+  return [box(panel.querySelector('.hc-toolbar-title h3')), box(panel.querySelector('.hc-sort-heading')), box(panel.querySelector('[data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]')),
+    ...['Wide', 'Jib'].flatMap(name => { const row = [...panel.querySelectorAll('tbody tr[data-id]')].find(tr => (tr.querySelector('[data-field="name"]') as HTMLElement | null)?.innerText.trim() === name) ?? null; return [box(row), box(row?.querySelector('[data-field="number"]') ?? null)]; })].join(' | ');
 });
-async function typeNumber(r: Locator, value: string) {
-  await cell(r, 'number').locator('input').fill(value);
-  await cell(r, 'number').locator('input').press('Enter');
-}
+const typeNumber = (r: Locator, value: string) => editCell(cell(r, 'number'), value, 'Enter');
 
 test('a number a controller has twice is marked on its rows, counted on a chip and listed, and nothing moves', async ({ page, request }) => {
   const f = await open(page, request, true);
@@ -46,11 +44,11 @@ test('a number a controller has twice is marked on its rows, counted on a chip a
   await expect(chip(f)).toHaveText('1 number used twice');
   const tip = 'Master RCP has two cameras numbered 7: Jib, its own, and Wide, copied from Stage RIO. Keys for camera 7 on Master RCP use Jib.';
   // The copy is folded into Wide's row, so that row carries the mark for it.
-  for (const name of ['Jib', 'Wide']) await expect(mark(named(f, name))).toHaveAttribute('data-tip', tip);
+  for (const name of ['Jib', 'Wide']) await expect(mark(named(f, name))).toHaveAttribute('data-hubble-tip', tip);
   await expect(setup(f).locator('.hc-conflict-mark')).toHaveCount(2);
   await mark(named(f, 'Jib')).hover();
-  await expect(f.locator('#hc-quick-tip')).toBeVisible();
-  await expect(f.locator('#hc-quick-tip')).toHaveText(tip);
+  await expect(f.locator('[data-hubble-tip-bubble]')).toBeVisible();
+  await expect(f.locator('[data-hubble-tip-bubble]')).toHaveText(tip);
   await page.mouse.move(5, 5);
 
   const before = await places(f);
@@ -61,8 +59,8 @@ test('a number a controller has twice is marked on its rows, counted on a chip a
   await expect(list(f).locator('li')).toHaveText(['Jibits own camera', 'Widecopied from Stage RIO']);
   await expect(list(f)).toContainText('Keys for camera 7 on Master RCP use Jib. Renumber or remove one to clear this.');
   expect(await places(f)).toBe(before);
-  // It floats under the chip, with their right edges together.
-  const chipBox = (await chip(f).boundingBox())!, listBox = (await list(f).boundingBox())!;
+  // It floats under the chip, with their right edges together: the list is in Hubble's popover, which floats.
+  const chipBox = (await chip(f).boundingBox())!, listBox = (await f.locator('[data-hubble-popover]').filter({ has: list(f) }).boundingBox())!;
   expect(Math.abs(chipBox.x + chipBox.width - (listBox.x + listBox.width))).toBeLessThanOrEqual(1);
   expect(listBox.y).toBeGreaterThan(chipBox.y + chipBox.height);
 
@@ -73,13 +71,14 @@ test('a number a controller has twice is marked on its rows, counted on a chip a
   await cell(named(f, 'Wide'), 'name').click();
   await expect(list(f)).toBeHidden();
   await chip(f).click();
-  await f.locator('#hc-setup .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  await f.locator('#hc-setup [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await expect(list(f)).toBeHidden();
-  await expect(f.locator('[data-role="pending-sends"]')).toBeVisible();
+  await expect(f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])')).toBeVisible();
   await chip(f).click();
-  await expect(f.locator('[data-role="pending-sends"]')).toBeHidden();
+  await expect(f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])')).toBeHidden();
   await expect(list(f)).toBeVisible();
-  await list(f).getByRole('button', { name: 'Close numbers used twice' }).click();
+  // Hubble's popover has no close button of its own: its button pressed again closes it.
+  await chip(f).click();
   await expect(list(f)).toBeHidden();
 
   // No other tab carries the marks.
@@ -106,7 +105,7 @@ test('typing a number another camera on the same controller has brings the warni
   await typeNumber(added, '7');
   await expect(chip(f)).toHaveText('1 number used twice');
   await expect(setup(f).locator('.hc-conflict-mark')).toHaveCount(2);
-  await expect(mark(named(f, 'Jib'))).toHaveAttribute('data-tip', /Master RCP has two cameras numbered 7: .*Keys for camera 7 on Master RCP act on .* and .* together\./);
+  await expect(mark(named(f, 'Jib'))).toHaveAttribute('data-hubble-tip', /Master RCP has two cameras numbered 7: .*Keys for camera 7 on Master RCP act on .* and .* together\./);
   // The chip coming and going leaves the title, the headings, Pending sends and the rows where they were.
   expect(await places(f)).toBe(before);
   await typeNumber(added, '9');

@@ -3,6 +3,12 @@
  * Hubble owns presentation and interaction. The module owns validation, command
  * queues and device readback. There is no rotary knob.
  */
+import { loadControlsRuntime } from "./controls-runtime.js";
+import type {
+  ConfirmOptions,
+  ToastHandle,
+  ToastOptions,
+} from "./page-kit-contracts/k6-toast.contract.js";
 import type { ModuleTimecodeFrameRate } from "./timecode.js";
 
 export const MODULE_CONTROLS_FEATURE = "module-controls-v1";
@@ -10,6 +16,9 @@ export const MODULE_CONTROLS_FEATURE = "module-controls-v1";
 export const MODULE_CONTROLS_INLINE_FEATURE = "module-controls-inline-v1";
 /** A toast that offers Undo for five seconds, and takes ⌘Z while it shows. */
 export const MODULE_PAGE_TOAST_UNDO_FEATURE = "module-page-toast-undo-v1";
+/** `disabledReason` on a control: why it cannot be used, as its tooltip and to a screen reader. */
+export const MODULE_CONTROLS_DISABLED_REASON_FEATURE =
+  "module-controls-disabled-reason-v1";
 
 /**
  * How a control sits beside its label. `stacked` is the form layout. `inline` puts the
@@ -29,6 +38,12 @@ export interface ControlFeedback<T> {
   readonly error?: string | null | undefined;
   /** Use only for real access, availability, dependency or firmware restrictions. */
   readonly disabled?: boolean | undefined;
+  /**
+   * Why the control cannot be used, in a few words ("Camera offline"). Shown as the
+   * control's tooltip and read to a screen reader while `disabled` is true. Requires
+   * module-controls-disabled-reason-v1.
+   */
+  readonly disabledReason?: string | undefined;
 }
 
 interface MountBase<S> {
@@ -104,6 +119,11 @@ export interface ButtonState {
   readonly pending?: boolean | undefined;
   readonly error?: string | null | undefined;
   readonly disabled?: boolean | undefined;
+  /**
+   * Why the button cannot be used, in a few words. Its tooltip while `disabled` is true.
+   * Requires module-controls-disabled-reason-v1.
+   */
+  readonly disabledReason?: string | undefined;
   /** A second line under the label, such as "hold". */
   readonly detail?: string | undefined;
   readonly tone?: ButtonTone | undefined;
@@ -208,30 +228,14 @@ export interface ColorPickerOptions extends MountBase<ColorPickerState> {
   onValueChange(value: string): void;
 }
 
-export interface ToastOptions {
-  readonly kind?: "success" | "failure" | undefined;
-  readonly title: string;
-  readonly message?: string | undefined;
-  /**
-   * Puts back what the page just did. The toast shows Undo and stays five seconds; while it
-   * shows, ⌘Z anywhere on the page outside typed text runs it too, once, ahead of a grid's
-   * own undo. Requires module-page-toast-undo-v1: check toastUndoSupported() first, because
-   * an older Hubble shows the toast without the button.
-   */
-  readonly undo?: (() => void) | undefined;
-}
-export interface ToastHandle {
-  /** Takes the toast away now. Its Undo no longer runs. */
-  dismiss(): void;
-}
-export interface ConfirmOptions {
-  readonly title: string;
-  readonly message?: string | undefined;
-  readonly confirmLabel?: string | undefined;
-  readonly cancelLabel?: string | undefined;
-  /** Shows the confirm button in the destructive style. */
-  readonly danger?: boolean | undefined;
-}
+// Toasts and confirmations: the page kit's own contract. `kind: "neutral"`, a failure's
+// `actions` and a confirmation's `details` need module-page-kit-v1; an older Hubble ignores them.
+export type {
+  ConfirmOptions,
+  ToastAction,
+  ToastHandle,
+  ToastOptions,
+} from "./page-kit-contracts/k6-toast.contract.js";
 
 type Runtime = {
   mountSwitch(options: SwitchOptions): MountedControl;
@@ -248,37 +252,11 @@ type Runtime = {
   confirm(options: ConfirmOptions): Promise<boolean>;
   toastUndoSupported?: boolean;
 };
-let runtime: Promise<Runtime> | undefined;
-
 /** Loads the host's control runtime once. Rejects outside a custom page or on an older host. */
 function loadRuntime(): Promise<Runtime> {
-  if (
-    window.parent === window ||
-    !/^\/api\/module-pages\/[A-Za-z0-9_-]{43}\/ui\//u.test(location.pathname)
-  )
-    return Promise.reject(
-      new Error("Hubble controls require a Hubble custom page"),
-    );
-  runtime ??= (async () => {
-    const url = new URL("/api/module-controls/controls-v1.js", location.href)
-      .href;
-    let loaded: Partial<Runtime>;
-    try {
-      loaded = (await import(/* @vite-ignore */ url)) as Partial<Runtime>;
-    } catch (cause) {
-      throw new Error(`Host does not supply ${MODULE_CONTROLS_FEATURE}`, {
-        cause,
-      });
-    }
-    if (typeof loaded.mountSwitch !== "function")
-      throw new Error(`Host does not supply ${MODULE_CONTROLS_FEATURE}`);
-    return loaded as Runtime;
-  })();
-  // A failed load can be retried, for example after the host is updated.
-  runtime.catch(() => {
-    runtime = undefined;
-  });
-  return runtime;
+  return loadControlsRuntime(
+    MODULE_CONTROLS_FEATURE,
+  ) as unknown as Promise<Runtime>;
 }
 
 /** The module page's On/Off switch. One onCheckedChange per flip. */

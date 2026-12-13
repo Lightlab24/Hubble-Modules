@@ -1,72 +1,12 @@
-@import "./ui-tokens.css";
+/* The router pages place Hubble's pieces and say what is in them. How each piece looks, its
+   states and its motion are Hubble's (the page kit, module-page-kit-v1): this stylesheet holds
+   placement, and the few things that picture a router's own data. It reads Hubble's names and
+   never copies a value. */
 :root {
-  /* Match the shared workbook palette used by canvas-rendered matrices. */
-  --base-lift: var(--ui-base);
-  --base-lift-raised: #262626;
-  --window: var(--ui-window);
-  --chrome: var(--ui-chrome);
-  --surface: var(--ui-surface);
-  --surface-hover: var(--ui-hover);
-  --surface-selected: var(--ui-selected);
-  --surface-0: var(--ui-window);
-  --surface-1: var(--ui-chrome);
-  --surface-2: var(--ui-chrome);
-  --surface-3: var(--ui-surface);
-  --surface-4: var(--ui-hover);
-  --line-soft: var(--ui-line-soft);
-  --line: var(--ui-line);
-  --line-strong: var(--ui-line-strong);
-  --text-strong: var(--ui-text-strong);
-  --quiet: var(--ui-text-secondary);
-  --canvas: var(--ui-window);
-  --panel: var(--ui-chrome);
-  --raised: var(--ui-surface);
-  --active: var(--ui-selected);
-  --rule: var(--ui-line);
-  --text: var(--ui-text);
-  --secondary: var(--ui-text-secondary);
-  --secondary-aa: var(--ui-text-secondary);
-  --muted: var(--ui-text-secondary);
-  --selection: var(--ui-focus);
-  --selection-ink: #111;
-  --healthy: #10a37f;
-  --warning: #d8c85b;
-  --failure: #e88c86;
-  --control: var(--ui-control);
-  --control-hover: var(--ui-hover);
-  --control-pressed: var(--ui-selected);
-  --control-border: transparent;
-  --control-primary: #e5e5e5;
-  --control-primary-hover: #fff;
-  --control-primary-ink: #111;
-  --focus-ring: var(--ui-focus);
-  --menu-surface: var(--ui-surface);
-  --menu-surface-raised: var(--ui-hover);
-  --menu-surface-hover: var(--ui-selected);
-  --menu-surface-selected: var(--ui-selected);
-  --menu-border: var(--ui-line-strong);
-  --menu-text: var(--ui-text-strong);
-  --menu-muted: var(--ui-text-secondary);
-  /* Workbook chrome is portaled to the document body so it can track the
-     canvas precisely. App popovers and dialogs must live above that entire
-     interaction plane instead of being sliced by merged action headers. */
-  --layer-workbook-header: 1197;
-  --layer-workbook-controls: 1198;
-  --layer-workbook-resize-guide: 1200;
-  --layer-workbook-drop-guide: 1201;
-  --layer-workbook-drag-preview: 1202;
-  --layer-popover: 1300;
-  --layer-popover-submenu: 1301;
-  --layer-tooltip: 1350;
-  --layer-modal-overlay: 1400;
-  --layer-modal-content: 1401;
-  color: var(--text);
-  background: var(--canvas);
-  color-scheme: dark;
-  font-family: var(--font-ui);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
+  color: var(--hubble-text);
+  background: var(--hubble-sheet);
+  font-family: var(--hubble-font);
+  font-size: var(--hubble-text-size-small);
 }
 
 * {
@@ -79,89 +19,22 @@ body,
   margin: 0;
   overflow: hidden;
 }
-button,
-input,
-select {
-  font: inherit;
-  color: inherit;
-}
-button {
-  cursor: pointer;
-  padding: 5px 10px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-}
-button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-input,
-select {
-  background: var(--chrome);
-  border: 1px solid var(--line-strong);
-  padding: 5px 8px;
-  border-radius: 4px;
-}
-button:focus-visible,
-input:focus-visible,
-select:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
 h2,
 h3,
 p {
   margin: 0;
 }
 .router-page {
+  position: relative;
   display: grid;
   height: 100%;
-  grid-template-rows: auto minmax(0, 1fr);
-  position: relative;
+  grid-template-rows: minmax(0, 1fr);
 }
-/* The router keeps the row that fills the page in a part's window too, where the Button Matrix
-   groups above it are left out. */
-.router-page > .router-view {
-  grid-row: 2;
-}
-.router-groups {
-  padding: 10px;
-  border-bottom: 1px solid var(--line);
-  max-height: 320px;
-  overflow: auto;
-  font-size: 13px;
-}
-.router-groups summary {
-  cursor: pointer;
-}
-.router-groups[open] summary {
-  margin-bottom: 8px;
-}
-.router-group-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 6px;
-}
-.router-group-row button {
-  white-space: nowrap;
-}
-.router-group-row input {
-  min-width: 200px;
-  flex: 0 1 280px;
-}
-.router-failure {
-  position: absolute;
-  z-index: 20;
-  top: 8px;
-  right: 10px;
-  max-width: 500px;
-  padding: 12px;
-  border-radius: 6px;
-  color: var(--text);
-  background: #512820;
-  box-shadow: 0 4px 16px #0008;
+/* A whole-page state fills the page. */
+.router-page-state {
+  display: grid;
+  height: 100%;
+  align-content: center;
 }
 html[data-view="settings"],
 html[data-view="settings"] body {
@@ -171,133 +44,81 @@ html[data-view="settings"] body {
   position: relative;
   height: 100%;
   overflow: auto;
-  font-size: 12px;
 }
 .button-matrix-settings {
   display: grid;
   align-content: start;
-  gap: 10px;
+  gap: var(--hubble-space-5);
 }
 .button-matrix-context {
   display: grid;
-  gap: 6px;
+  gap: var(--hubble-space-3);
 }
 .button-matrix-context h3 {
-  margin: 4px 0 0;
-  color: var(--text-strong);
-  font-size: 12px;
+  margin: var(--hubble-space-2) 0 0;
+  color: var(--hubble-text-strong);
+  font-size: var(--hubble-text-size-small);
   font-weight: 600;
 }
-.button-matrix-row,
-.button-matrix-groups {
-  padding: 10px 11px;
-  border: 1px solid var(--line-strong);
-  border-radius: 4px;
-  background: var(--chrome);
+.button-matrix-setting {
+  display: grid;
+  justify-items: start;
+  gap: var(--hubble-space-2);
 }
-.button-matrix-row,
+.button-matrix-groups {
+  display: grid;
+  gap: var(--hubble-space-4);
+}
 .button-matrix-groups-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
+  gap: var(--hubble-space-6);
 }
-.button-matrix-groups {
+.button-matrix-groups-heading > div {
   display: grid;
-  justify-items: start;
-  gap: 8px;
+  gap: var(--hubble-space-1);
 }
-.button-matrix-groups-heading {
-  justify-self: stretch;
+.button-matrix-groups-heading strong {
+  color: var(--hubble-text);
+  font-weight: 600;
+}
+.button-matrix-groups-heading > div > span,
+.button-matrix-note {
+  color: var(--hubble-text-secondary);
+  line-height: 1.45;
+}
+.button-matrix-add-group {
+  justify-self: start;
 }
 .button-matrix-groups ol {
+  display: grid;
+  gap: var(--hubble-space-3);
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.button-matrix-row > div,
-.button-matrix-groups-heading > div {
-  display: grid;
-  gap: 3px;
+.router-group-row {
+  display: flex;
+  align-items: center;
+  gap: var(--hubble-space-4);
 }
-.button-matrix-row strong,
-.button-matrix-groups strong {
-  color: var(--text);
-  font-weight: 600;
+.router-group-row input {
+  flex: 0 1 280px;
+  min-width: 160px;
 }
-.button-matrix-row > div > span,
-.button-matrix-groups-heading > div > span,
-.button-matrix-count,
-.button-matrix-note {
-  color: var(--secondary);
-  line-height: 1.45;
-}
-.button-matrix-count {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.button-matrix-failure {
-  position: absolute;
-  z-index: 1;
-  top: 4px;
-  right: 72px;
-  max-width: 70%;
-  padding: 6px 10px;
-  border-radius: 6px;
-  color: var(--text);
-  background: #512820;
-  box-shadow: 0 4px 16px #0008;
-}
-.setting-switch {
-  display: grid;
-  min-width: 42px;
+/* A mounted Hubble control sits in line with what is beside it. */
+.setting-switch,
+.router-kit-control {
+  display: inline-flex;
   flex: 0 0 auto;
-  justify-items: center;
-  gap: 4px;
-  padding: 2px;
-  border: 0;
-  color: var(--secondary);
-  background: transparent;
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
+  align-items: center;
 }
-.setting-switch:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-.setting-switch-track {
-  position: relative;
-  width: 30px;
-  height: 16px;
-  border: 1px solid var(--line-strong);
-  border-radius: 4px;
-  background: var(--surface-selected);
-  transition:
-    border-color 100ms ease,
-    background-color 100ms ease;
-}
-.setting-switch-track > span {
+.router-visually-hidden {
   position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: #a4a7ad;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 45%);
-  transition:
-    background-color 100ms ease,
-    transform 100ms ease;
-}
-.setting-switch[aria-checked="true"] {
-  color: #8fcdbb;
-}
-.setting-switch[aria-checked="true"] .setting-switch-track {
-  border-color: #397f6c;
-  background: #24594c;
-}
-.setting-switch[aria-checked="true"] .setting-switch-track > span {
-  background: #e8fff7;
-  transform: translateX(14px);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

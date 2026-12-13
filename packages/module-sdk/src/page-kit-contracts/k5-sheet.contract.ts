@@ -1,0 +1,536 @@
+/**
+ * The page kit's sheet (K5): what a module marks, and what its cells and its mounted sheet
+ * controls may say. Nothing here imports from the app, so the public SDK copies the file as it is.
+ *
+ * A module marks its own grid and Hubble draws it. The grid's behaviour is still
+ * `mountSpreadsheetControls`; these are the fields and options the kit adds to it.
+ */
+
+/** The marks of a sheet. The page puts them on its own elements; Hubble's stylesheet draws them. */
+export const SHEET_ATTRIBUTES = {
+  /** On the grid: the element that holds the cells, and the `root` of the sheet controls. */
+  sheet: 'data-hubble-sheet',
+  /**
+   * On the grid, beside `sheet`: `short` asks for 30px rows in place of Hubble's 38px, for a
+   * dense sheet of many rows that are read more than typed in (a long list of destinations). The
+   * cells, the row numbers, the corner and the column headings' row are all 30px at every text
+   * size, and `metrics().rowHeight` says 30 on that sheet, so a virtualised sheet places its rows
+   * by it and a row resize takes it as its least. A lane's header (`laneHeader`) stays 38px.
+   * Zoom multiplies it as it multiplies every row. Without the mark the rows are 38px.
+   */
+  rows: 'data-hubble-sheet-rows',
+  /**
+   * On the grid, beside `sheet`: `tint` draws a cell that is `notSent` as the Not sent tag's own
+   * words and fill on the whole cell (the Not sent yellow on its tint) with no tag, for a sheet
+   * where the operator stages many changes at once and a tag in each would cover the values (a
+   * page of staged connections). The state, its "Waiting" for a device, its description and what the
+   * cell is heard as are the same as the tag's; it wins over the row's tints as the tag does, and
+   * a Mixed cell that is not sent says Mixed in the yellow. Without the mark a cell draws the tag.
+   */
+  notSent: 'data-hubble-sheet-not-sent',
+  /** On the element the grid scrolls in, when that is not the grid itself. */
+  scroll: 'data-hubble-sheet-scroll',
+  /**
+   * Hubble writes this on the `viewport` a page gives `mountSpreadsheetViewport`: the ways it
+   * scrolls in now, `x`, `y`, `x y` or nothing, read again as the sheet grows, shrinks or zooms.
+   * A pan stops at the sheet's end in those ways only, so the page around a sheet that scrolls
+   * only sideways still scrolls down over it. The page writes and styles none of it.
+   */
+  scrolls: 'data-hubble-sheet-scrolls',
+  /** On the cell that holds a row's number. */
+  rowNumber: 'data-hubble-row-number',
+  /** On the empty cell where the row numbers meet the column headings. */
+  corner: 'data-hubble-corner',
+  /**
+   * On a cell that stays put when the sheet scrolls sideways. `--hubble-frozen-left` is how far
+   * from the left it stays. The value `edge` is the last frozen column, which casts the shadow.
+   * Hubble keeps the active cell clear of the frozen cells before it in its row: the keys scroll
+   * it out from under them, and its arrow, the fill pill and its outline are drawn only past them.
+   */
+  frozen: 'data-hubble-frozen',
+  /**
+   * On a cell that stays put when the sheet scrolls down. `--hubble-sheet-pinned-top` is where.
+   * Hubble keeps the active cell clear of these as it does of the frozen cells.
+   */
+  pinned: 'data-hubble-pinned',
+  /**
+   * On the cell that names a column. Its words say where it is in a table that has no lanes:
+   * `start` and `end` for the first and last heading. `data-hubble-column` beside it is the
+   * column's ID, which is how the keyboard reaches a sort heading inside it.
+   */
+  columnHeading: 'data-hubble-column-heading',
+  /**
+   * On a heading cell drawn as the Button Matrix draws a lane's header: the cell above a lane's
+   * column headings, or above a group of columns that are one thing (a band such as "Lens"
+   * over its fields), or a heading row inside a lane. Hubble draws it a lane header high (38px)
+   * at every text size, on the lane's plane when it carries `data-hubble-lane` and on the
+   * heading band when it does not, with words in it in the lane header's name: 12px, weight
+   * 600, the strong text, 8px in from each side. A cell that holds Hubble's own lane header (a
+   * column group's slot, or a lane heading's) has no room of its own: the header brings its
+   * own. Its words say where it is in a table that has no lanes, as a column heading's do:
+   * `start` and `end` for the first and last cell of the top row. Where it stays as the sheet
+   * scrolls is the page's (`data-hubble-pinned`); the column headings pinned under it stand at
+   * `--hubble-sheet-pinned-top: var(--hubble-lane-header-height)`.
+   */
+  laneHeader: 'data-hubble-lane-header',
+  /** On an empty element inside a cell that holds no value: Hubble draws the dash and names it. */
+  cellEmpty: 'data-hubble-cell-empty',
+  /** On an empty element inside a cell whose `kind` is a control: Hubble draws the control in it. */
+  cellControl: 'data-hubble-cell-control',
+  /**
+   * On an element at the start of a cell's words that holds a number leading them, such as a
+   * source's or a destination's number before its name (`<span data-hubble-cell-number>12</span>
+   * Camera 2`). Hubble draws it in the field-name grey with figures of one width, at the cell's
+   * own text size, as it draws a list's number and an empty cell's dash, in every state of the
+   * cell. The number is part of what the cell shows, not of its value: `getCell` still says the
+   * value the cell copies and edits.
+   */
+  cellNumber: 'data-hubble-cell-number',
+  /**
+   * On an element after a cell's words, or after the control Hubble draws in it, that holds a
+   * quiet note about it, such as what the control follows or what a job on the row is doing
+   * (`Model 6 <span data-hubble-cell-note>set on the device</span>`, or
+   * `<span data-hubble-cell-control></span><span data-hubble-cell-note>follows Desk 2</span>`).
+   * Write a space between words and the note, as words are written, so the cell's text reads
+   * right as plain text too. Hubble draws the note in the field-name grey, a pixel under the
+   * cell's text, 6px after what comes before it (a space you wrote included), on the cell's line
+   * and cut by the cell's ellipsis, and the row stays 38px. In a cell that holds a control, the
+   * control and a button after it (`<span data-hubble-cell-control></span><button
+   * data-hubble-button="quiet" data-icon-only="true" …>…</button><span
+   * data-hubble-cell-note>follows Desk 2</span>`, all straight in the cell) stand at their own
+   * width and the cell draws no ellipsis, so a narrow column cuts them at its edge and nothing is
+   * drawn over them; the note alone shrinks, from 6px after them to the cell's room, cut with an
+   * ellipsis of its own, and is not drawn where there is no room. A screen reader hears it as
+   * words of their own either way: Hubble puts a space before them in the cell's name where you
+   * wrote none, and a space you wrote is heard once. Inside a `cellLines` holder it is the second
+   * line. The note is part of what the cell shows, not of its value: `getCell` still says the
+   * value the cell copies and edits. A note that says a state Hubble draws (Not sent, sending, a
+   * refused value, a status, "Mixed") is that state instead.
+   */
+  cellNote: 'data-hubble-cell-note',
+  /**
+   * On an element in a cell that holds its words on two lines: the words in its first element,
+   * and a `cellNote` after them, such as a copy's model and where it comes from
+   * (`<span data-hubble-cell-lines><span>Model 7</span><span data-hubble-cell-note>from Desk
+   * 2</span></span>`). Hubble draws the two lines centred in the row, the words in the cell's
+   * colour and size and the note under them as a note is drawn, each cut with an ellipsis at the
+   * cell's edge, while both fit in the 38px row with 3px clear above and below, as the Button
+   * Matrix draws a cell's words on two lines (to 13px text). From 14px, where they do not fit,
+   * the note stands beside the words on their line and baseline, 6px on: the two share the
+   * cell's room, two parts to the words and one to the note, each no wider than its whole words,
+   * and each is cut with its own ellipsis at the cell's edge. It holds words only, not a
+   * control. As with a note, `getCell` still says the value.
+   */
+  cellLines: 'data-hubble-cell-lines',
+  /**
+   * On the heading and every cell of a crosspoint column: one of many 28px columns that cross the
+   * rows, such as many sources across a list of destinations. The heading holds a `crosspointName`
+   * and a `crosspointNumber`; Hubble stands the name on end over the number, the heading as tall
+   * as its longest name (up to 96px of it), and keeps the name 9px or more on screen when the
+   * sheet is zoomed out. A cell holds one `crosspointMark` or nothing, centred. The value
+   * `pointed` on a column's heading and cells tints the column, as a row is tinted under the
+   * pointer. The page pins the heading with `pinned`, as any heading, and gives the column's
+   * track `var(--hubble-sheet-crosspoint-width)`. On a grid mounted with `cellStates`, Hubble
+   * writes `data-hubble-cell-disabled` on the heading at each `refresh()` while no crosspoint
+   * drawn in its column can be pressed, so the heading of the column under the pointer stays
+   * with the other headings over a column that does not lift; the page writes nothing for it.
+   */
+  crosspoint: 'data-hubble-crosspoint',
+  /** In a crosspoint column's heading: the column's name, which Hubble stands on end. */
+  crosspointName: 'data-hubble-crosspoint-name',
+  /** In a crosspoint column's heading, after the name: the column's number, under it. */
+  crosspointNumber: 'data-hubble-crosspoint-number',
+  /**
+   * In a crosspoint cell: the mark Hubble draws, by its value. `on` (a dot), `some` (a dot half
+   * filled), `staged` (the Not sent yellow, ringed), `leaving` (an empty ring), `failed` (the
+   * failure red, ringed). Write the state in words inside it ("Staged"): Hubble keeps them out of
+   * sight and assistive technology hears them.
+   */
+  crosspointMark: 'data-hubble-crosspoint-mark',
+  /**
+   * Hubble writes this on the empty element a page passes as `zoomControl` to
+   * `mountSpreadsheetViewport`, and draws its zoom control in it: −
+   * (`data-hubble-sheet-zoom-step="out"`), the percentage, which puts the sheet back to 100%
+   * (`data-hubble-sheet-zoom-reset`), and + (`data-hubble-sheet-zoom-step="in"`). The page writes
+   * none of these marks and styles none of them: the control is Hubble's, as the pinch is.
+   */
+  zoom: 'data-hubble-sheet-zoom',
+  zoomStep: 'data-hubble-sheet-zoom-step',
+  zoomReset: 'data-hubble-sheet-zoom-reset',
+} as const
+
+/** A cell, by the stable IDs of its row and its column. */
+export interface SheetCellAddress {
+  readonly rowId: string
+  readonly columnId: string
+}
+
+/**
+ * A control Hubble draws inside a cell, in the cell's `data-hubble-cell-control` slot:
+ *
+ * - `segmented`: one of the cell's `choices` (a list, two to five of them). `value` is the chosen
+ *   one's value. A press changes it; from the keyboard, Enter on the cell and then Left and Right.
+ * - `switch`: on or off. `value` is `TRUE` or `FALSE`. A press or Space changes it.
+ * - `button`: `value` is its words. A press, Enter or Space calls `onCellAction`.
+ */
+export type SheetCellControlKind = 'segmented' | 'switch' | 'button'
+
+/**
+ * A cell whose value is several of its `choices` at once, such as the cameras a controller
+ * carries. Hubble draws the chosen choices' names, in the order of `choices`, in the cell's
+ * `data-hubble-cell-control` slot (the dash of an empty cell when none is chosen, "Mixed" when
+ * the cell is `mixed`, and a value that is not a set, such as refused pasted words, as itself),
+ * and picks them in its own choice list, where each choice has a check circle:
+ *
+ * - The list opens as a choice cell's does: Enter, F2, Alt+Down, Space, typing (which goes to the
+ *   first choice whose name starts with what is typed, from the key that opened the list on), the
+ *   cell's arrow, or `editCell`.
+ * - A press on a choice, or Space on the one the arrows are on, picks it or takes it off, and the
+ *   list stays open for the next. A space typed while a name is being typed is part of the name.
+ *   Up, Down, Home and End move in the list. A cell with `closeAfterPick` closes it after a pick
+ *   instead (`SheetCellMultiChoiceOptions`).
+ * - Each pick reaches `onEdit` at once, as its own `choice` batch with the cell's whole new set as
+ *   its `value` (`sheetChoicesValue`): the page shows it and saves it, as for any edit, and Undo
+ *   takes back one pick. A choice with `disabledReason` is not picked. The next pick is made from
+ *   what `getCell` returns, so `onEdit` must have the cell return the new set before it returns,
+ *   as the immediate interface asks of every edit: a page that shows a pick only after its save
+ *   answers loses the first of two quick picks.
+ * - Enter or Escape closes the list, and so does Tab or a press elsewhere. Neither takes back a
+ *   pick: each is already the page's.
+ *
+ * `choices` is a list, not a function. `value` is `sheetChoicesValue(chosen)`; read it with
+ * `sheetChosenValues`. Copy, paste, fill and clear work on that value as on any other cell: a
+ * paste may bring text that is not one, which `sheetChosenValues` answers with `undefined`.
+ */
+export type SheetCellMultiChoiceKind = 'multi-choice'
+
+/** What a multi-choice cell may say besides its `kind`, `value` and `choices`. */
+export interface SheetCellMultiChoiceOptions {
+  /**
+   * The list closes after a pick, as a choice cell's list does, and focus goes back to the
+   * cell: for a cell that may hold several but usually holds one, such as the cameras on a
+   * device that carries one. Enter picks the choice the arrows are on, unless it is already
+   * picked, and closes the list. Taking a choice off leaves the list open, so one can be
+   * swapped for another in one visit. A pick the page does not take leaves it open too. The
+   * cell can still hold several. Default: the list stays open after every pick.
+   */
+  readonly closeAfterPick?: boolean
+}
+
+/** What a choice of a multi-choice cell may say besides its value, label and group. */
+export interface SheetChoiceDetails {
+  /** Quiet words at the choice's trailing edge in the list, such as where it is now. */
+  readonly note?: string
+  /** Why the choice cannot be picked or taken off now. It stays in the list with the reason. */
+  readonly disabledReason?: string
+}
+
+/**
+ * A multi-choice cell's `value` for these chosen values: empty for none, else a JSON array of
+ * them. Hubble writes each pick so, in the order of the cell's `choices`, with any value that is
+ * no longer among them kept after the rest.
+ */
+export function sheetChoicesValue(values: readonly string[]): string {
+  const unique = [...new Set(values)]
+  return unique.length ? JSON.stringify(unique) : ''
+}
+
+/**
+ * The chosen values a multi-choice cell's `value` holds: none for an empty value, or the values
+ * of `sheetChoicesValue`. Anything else, such as pasted words, is `undefined`: refuse it, or
+ * read it as the page reads its own text.
+ */
+export function sheetChosenValues(value: string): string[] | undefined {
+  if (value.trim() === '') return []
+  try {
+    const read: unknown = JSON.parse(value)
+    return Array.isArray(read) && read.every((each) => typeof each === 'string')
+      ? [...new Set(read)]
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** What a cell may say besides the states it already had. Drawn on a grid mounted with `cellStates`. */
+export interface SheetCellStates {
+  /**
+   * The value is on its way to the device. The cell keeps its value at full strength and shows a
+   * spinner at its trailing edge, in place of the Not sent tag.
+   */
+  readonly sending?: boolean
+  /** The rows this cell stands for hold different values. Leave `value` empty: Hubble writes "Mixed". */
+  readonly mixed?: boolean
+  /** The value comes from somewhere else until it is set here. Quieter text; still editable. */
+  readonly inherited?: boolean | { readonly from: string }
+  /**
+   * Why the cell cannot be changed now, in words the resting pointer is told. The cell is not
+   * edited, pasted over, filled or cleared, and a control in it is disabled.
+   */
+  readonly disabledReason?: string
+}
+
+/**
+ * The one value of a sheet that is the page's: the size of its text. Hubble draws the cells'
+ * text and the column headings' text from it, in rows Hubble keeps, as the Button Matrix's text
+ * size does, and the page writes no `font-size`, `line-height` or row height of its own.
+ */
+export const SHEET_PROPERTIES = {
+  /**
+   * On the sheet: its text size, a length from 9px to 24px (12px when unset), in whole pixels.
+   * Hubble writes it, from `setTextSize`, the `textSize` the controls are mounted with and the
+   * toolbar's `sheet`; the page never writes, registers or eases it itself (the validator's
+   * `kit-sets-hubble-name` and `kit-registers-hubble-name`). Hubble registers it as a length, in
+   * the theme and from script, so a value that is not one is never drawn.
+   */
+  textSize: '--hubble-sheet-text-size',
+} as const
+
+/**
+ * A sheet's sizes at one text size, in CSS pixels before any zoom. Read them from Hubble on the
+ * page that draws the sheet, never copy the numbers: they are Hubble's and may change.
+ */
+export interface SheetTextSizeMetrics {
+  /** The size of a cell's text: the size asked for, rounded and kept in range. */
+  readonly textSize: number
+  /** Hubble's own size, which a sheet is drawn at when the page sets none. Start a new view here. */
+  readonly baseTextSize: number
+  /** The smallest and largest sizes, the ends of the toolbar's − and + buttons. */
+  readonly minTextSize: number
+  readonly maxTextSize: number
+  /** A column heading's text, a pixel under a cell's, as the Button Matrix draws field names. */
+  readonly fieldNameSize: number
+  /**
+   * A row's height, and the column headings' row: what a row with no height of its own is drawn
+   * at, and the shortest a row resize may make one. A virtualised sheet places its rows with it.
+   * 38 on a sheet of Hubble's own rows, 30 on one marked `data-hubble-sheet-rows="short"`.
+   */
+  readonly rowHeight: number
+}
+
+/** What the kit adds to the sheet controls `mountSpreadsheetControls` returns. */
+export interface SheetTextSizeControls {
+  /**
+   * Draws the sheet at this text size, in the same frame: the cells, the headings, the rows and
+   * an open editor. Returns the size drawn. The size is the page's own saved setting;
+   * call this again with the saved size after an undo or a refused save.
+   */
+  setTextSize(size: number): number
+  /** The sheet's sizes now, or at `size` when one is given (to lay out rows before setting it). */
+  metrics(size?: number): SheetTextSizeMetrics
+}
+
+/**
+ * Which of Hubble's editors a cell is open in. `text`: the editor of a text cell, typed in.
+ * `choices`: the choice list of a cell that has `choices`. `color`: the colour editor of a cell
+ * whose `kind` is `color`. `multi-choice`: the list of a `multi-choice` cell, with a check circle
+ * on each choice.
+ */
+export type SheetCellEditor = 'text' | 'choices' | 'color' | 'multi-choice'
+
+/** A cell open in one of Hubble's editors (`editing()`), and which one. */
+export interface SheetCellEditing extends SheetCellAddress {
+  readonly by: SheetCellEditor
+}
+
+/** One of Hubble's editors opened on a cell (`onEditStart`). */
+export interface SheetEditStart {
+  /** The cell being edited. */
+  readonly address: SheetCellAddress
+  /** Which editor opened: typing began in the text editor, or the choice list or colour editor. */
+  readonly by: SheetCellEditor
+  /**
+   * What the cell held when the editor opened: its `formula`, or its `value`, as `getCell` gave
+   * it. On a cell that shows a refused value, that value. Read the page's own saved value here
+   * too when a typed value is checked against what was saved when the typing began.
+   */
+  readonly was: string
+  /**
+   * What the editor opened with: `was`, the key that began typing over it, or the `text` that
+   * `editCell` gave it. A choice list, a multi-choice list or a colour editor opens with `was`:
+   * a key typed into the list only finds a choice in it.
+   */
+  readonly text: string
+}
+
+/** What `editCell` opens a cell's editor with, besides the cell. */
+export interface SheetEditCellOptions {
+  /**
+   * The text the editor opens with, in place of what the cell holds, as a key typed on the cell
+   * types over it on the Button Matrix: give it the key typed on a control of the page's own in
+   * the cell, such as a digit on a slider's thumb, from that key's `keydown`, and prevent the
+   * key's default so it is not typed twice. `onEditStart` says it as its `text`, and Escape
+   * puts back what the cell held. On a cell with a choice list it finds a choice, as a key typed
+   * on the cell does; a colour editor opens as it would without it.
+   */
+  readonly text?: string
+  /**
+   * Where the caret stands in the editor's text, in characters from its start, kept within it:
+   * 0 is before the first. Default: after the last, as after a typed key or F2.
+   */
+  readonly caret?: number
+}
+
+/** One of Hubble's editors closed (`onEditEnd`). */
+export interface SheetEditEnd {
+  readonly address: SheetCellAddress
+  /** Which editor closed, as in `SheetEditStart`. */
+  readonly by: SheetCellEditor
+  /** What the cell held when the editor opened, as in `SheetEditStart`. */
+  readonly was: string
+  /**
+   * The text in the editor as it closed, kept or not. For a choice list or a colour editor, the
+   * value chosen, or `was` when none was. For a multi-choice list, the cell's value as it closed
+   * (what `getCell` returned then), or `was` when its row or column has left the sheet.
+   */
+  readonly text: string
+  /**
+   * How it closed. `commit`: the text editor's Enter, Tab, a press elsewhere or `editCell` on
+   * another cell, and the text was kept; or a choice or colour was chosen. `cancel`: Escape, and
+   * the text was dropped; or a choice list or colour editor closed with nothing chosen (Escape, a
+   * press elsewhere, its cell scrolled out of view). `gone`: the cell's row or column left the
+   * sheet while it was open, and what was in the editor was not kept. A multi-choice list reports
+   * each pick as it is made, so it closes as `commit` when at least one pick reached `onEdit`
+   * while it was open and `cancel` when none did, or `gone` if its row or column left the sheet;
+   * picks already reported stay with the page whichever way it closed.
+   */
+  readonly how: 'commit' | 'cancel' | 'gone'
+  /**
+   * Whether `onEdit` was called with it, just before this: a `text` batch from the text editor,
+   * a `choice` or `color` batch from the others (only when the value chosen differs). For a
+   * multi-choice list, whether any pick reached `onEdit` while it was open.
+   */
+  readonly reported: boolean
+}
+
+/** What the kit adds to the sheet controls for Hubble's editors. */
+/**
+ * What is selected on a sheet now (`controls.selection()`), worked out from the rows and columns
+ * the page gives (`getRows`, `getColumns`), not from the cells it drew: a virtualised sheet's
+ * cells out of view count too.
+ */
+export interface SheetSelection {
+  /** The active cell, where the keyboard is. Undefined when nothing is selected. */
+  readonly active: SheetCellAddress | undefined
+  /** Every row with a selected cell, once each, in the sheet's order. */
+  readonly rows: readonly string[]
+  /**
+   * Every selected cell once, row by row in the sheet's order and in the columns' order in a
+   * row: the active cell's range and each range added with Command (or Control) held.
+   */
+  readonly cells: readonly SheetCellAddress[]
+}
+
+/** What the kit adds to the sheet controls for reading the selection. */
+export interface SheetSelectionControls {
+  /**
+   * The cells selected now. Read it when the operator acts on the selection, such as a pick in
+   * one cell that the page applies to every selected row. `onSelection` is called with the active
+   * cell and the end of its range when a press, a key or Escape sets the selection, also when the
+   * active cell stays where it was (Shift and an arrow, a Shift-press), and once when a drag ends
+   * with another range, not while it grows, that call with `dragged: true`. A page that scrolls
+   * cells into view itself scrolls to the range's end when a drag ended (a fill moves the active
+   * cell to the filled range's top-left corner), to the active cell when it is another cell than
+   * last time, and to the range's end when the active cell stays.
+   */
+  selection(): SheetSelection
+}
+
+export interface SheetCellEditControls {
+  /**
+   * Opens a cell as F2 does: it selects the cell, shows it, and opens its choice list or colour
+   * editor when it has one, else Hubble's editor on its text, with the keyboard in it. For a row
+   * menu's "Edit cell": the list opens even while the menu that called this is still closing over
+   * the cell. Typing in another cell is kept first, as a press on another cell keeps it.
+   *
+   * Returns false when the cell cannot be opened: it is read-only, a control, not on the sheet,
+   * or a text cell on a grid mounted without `cellEditor`. It also returns false, and leaves the
+   * selection where it was, for a cell the page has not drawn: a virtualised sheet draws only the
+   * rows near the view, so bring the row into them and draw it, then call this.
+   *
+   * With `text`, the text editor opens with it, as a key typed over the cell, and `caret` says
+   * where the caret stands (see `SheetEditCellOptions`). On a cell already open in the text
+   * editor, the editor's text becomes `text` and its caret moves to `caret`, and the typing goes
+   * on: it is not a second `onEditStart`.
+   */
+  editCell(address: SheetCellAddress, options?: SheetEditCellOptions): boolean
+  /**
+   * Puts `text` in the open text editor where its caret is, over the part of its text that is
+   * selected, and leaves the caret after it with the keyboard in the editor, as if it had been
+   * typed: for a page's button that puts a token in what is being typed, such as a wildcard.
+   * The editor's own Undo (Cmd+Z while typing) takes it out again, and only it: what was typed
+   * just before stays. The cell still changes only when the typing is kept (Enter, Tab or a
+   * press elsewhere), as one `text` edit.
+   *
+   * A press on the page's button takes the keyboard, and the editor closes when it loses the
+   * keyboard, keeping what was typed. Prevent the default of the button's `mousedown` so the
+   * press leaves the keyboard where it is, then call this from its `click`.
+   *
+   * Returns false, and changes nothing, when no text editor is open: no cell is being typed in,
+   * or a cell's choice list, multi-choice list or colour editor is open. Then open the cell on
+   * what it holds and put the token in: `if (controls.editCell(address))
+   * controls.insertText(token)`. The editor's Undo then takes the token out and leaves the
+   * cell's text, which an editor opened with `{ text }` holding the token could not.
+   */
+  insertText(text: string): boolean
+  /**
+   * The cell one of Hubble's editors is open on, and which editor, or undefined. A page that
+   * holds its rows still while a cell is edited asks this, and redraws at `onEditEnd`.
+   */
+  editing(): SheetCellEditing | undefined
+}
+
+/** What the kit adds to the options of `mountSpreadsheetToolbar`. */
+export interface SheetToolbarOptions {
+  /**
+   * The sheet (`data-hubble-sheet`) the toolbar's text size is for, or the sheets when one size
+   * is for several (a sheet per tab). Hubble draws them at the size `textSize.get()` (or
+   * `layout.get().textSize`) returns, at mount and at every `refresh()`, and at a press of − or +
+   * draws the new size before it calls `onChange`. The sheet has the size when the mount or the
+   * `refresh()` returns, so `metrics()` read next gives the row it is drawn with.
+   */
+  readonly sheet?: HTMLElement | readonly HTMLElement[]
+}
+
+/** What the kit adds to the options of `mountSpreadsheetControls`. */
+export interface SheetControlsOptions {
+  /**
+   * Hubble makes and owns the editor of a text cell: the cell's own box and text with the
+   * selection ring. Typing, Enter, F2, a double press or `editCell` opens it; Enter and Tab
+   * commit, Escape cancels, a press elsewhere commits. The typed text reaches `onEdit` with
+   * source `text` when it differs from what the cell held. On a cell that showed a refused value
+   * (`invalid`) when the editor opened, Enter or Tab sends that value again unchanged, so Enter,
+   * Enter asks again; not when the cell still shows another value, or no refusal, by then (a
+   * value another window set while the editor was open is never sent over). The page writes no
+   * editor and reads none of its elements: it is told through `onEditStart` and `onEditEnd`.
+   */
+  readonly cellEditor?: boolean
+  /**
+   * One of Hubble's editors opened on a cell. The text editor has the keyboard already; a choice
+   * list or a colour editor is told as it opens, before it is drawn.
+   */
+  onEditStart?(start: SheetEditStart): void
+  /** That editor closed, after `onEdit` when what it chose was reported. */
+  onEditEnd?(end: SheetEditEnd): void
+  /**
+   * A `button` cell or a crosspoint cell (`crosspoint`) was pressed: by the pointer, or with
+   * Enter or Space while it is the active cell. Such a press passes the address alone. A
+   * Shift-press on a crosspoint (Shift alone, the primary button, down and up on the same
+   * crosspoint, while the sheet has an active cell on it) first makes the selection the range
+   * from the active cell to that crosspoint, the active cell staying where it was, as Shift does
+   * on any cell, and then passes `{ range: true }` after the address, with `selection()` already
+   * holding the range. With no active cell on the sheet (none yet, or its row or column taken
+   * off), a Shift-press is a plain press: it selects the crosspoint and passes the address alone.
+   * A press dragged off the crosspoint onto another cell calls nothing, even brought back to it
+   * before it is let go, and nor does one cancelled or one on a cell with `disabledReason`; the
+   * other cells of a range are the page's to check. Shift with the arrow
+   * keys only extends the selection, and Shift with Space or Enter presses nothing.
+   *
+   * A page that reads only the address is called on a Shift-press too, where before the range
+   * press it was not, and takes it for a plain press on that crosspoint: it tells the two apart by
+   * the second argument, or returns on `press?.range`.
+   */
+  onCellAction?(address: SheetCellAddress, press?: { readonly range: boolean }): void
+  /** The text size to draw the sheet at from the start: the page's saved size. See `setTextSize`. */
+  readonly textSize?: number
+}

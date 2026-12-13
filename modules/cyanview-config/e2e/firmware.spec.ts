@@ -93,7 +93,7 @@ test('an RCP file lists the devices as soon as it is chosen, sends in parts seve
   expect(pages.find(item => item.address === '10.192.1.20')!.uploads).toEqual([]);
   await install.click();
   await f.getByRole('button', { name: 'Install', exact: true }).last().click();
-  await expect(row('Master RCP').locator('td').nth(6).locator('.hc-status')).toHaveText('Installed 26.11.1rc4, back online', { timeout: 15000 });
+  await expect(row('Master RCP').locator('td').nth(6).locator('[data-hubble-status]')).toHaveText('Installed 26.11.1rc4, back online', { timeout: 15000 });
   // This RCP's panel reported no settings, so the row says none were put back rather than claim they were.
   await expect(row('Master RCP').locator('[data-role="fw-panel"]')).toHaveText('Its panel settings couldn’t be read, so they aren’t put back');
   await expect(panel.locator('[data-role="fw-summary"]')).toHaveText('Updates finished');
@@ -175,7 +175,7 @@ test('a Gateway file goes only to the Gateway, and the question says its REMI ca
   await f.getByRole('button', { name: 'Install', exact: true }).last().click();
   // Its install progress, as its own page reports it, then the restart while its page is gone.
   await expect(row('Gateway 1').locator('td').nth(5)).toHaveText('Installing', { timeout: 10000 });
-  await expect(row('Gateway 1').getByRole('progressbar', { name: 'Install progress for Gateway 1' })).toHaveAttribute('aria-valuenow', /^(10|50)$/, { timeout: 10000 });
+  await expect(row('Gateway 1').getByRole('progressbar', { name: 'Install progress for Gateway 1' })).toHaveAttribute('value', /^(10|50)$/, { timeout: 10000 });
   await expect(row('Gateway 1').locator('td').nth(5)).toHaveText('Restarting', { timeout: 10000 });
   await expect(row('Gateway 1').locator('td').nth(4)).toHaveText('26.7.1rc2 · rootfs1');
   await expect(row('Gateway 1').locator('td').nth(6)).toHaveText('Installed 26.11.1rc4, back online', { timeout: 15000 });
@@ -235,7 +235,7 @@ test('an RCP keeps its panel settings across its install: saved before the file 
   // While its update page is down, the RCP restarts with its settings started afresh, as RCP 1 did.
   await expect(row('Master RCP').locator('td').nth(5)).toHaveText('Restarting', { timeout: 15000 });
   await restart({ panelSettings: { 'rcp/lcd_brightness': '100', 'rcp/btn_pass_brightness': '42', 'rcp/oled_brightness': '29', 'ij/js_shaft_capa': 'iris', 'ij/js_shaft_mode': 'relative' }, panelVersion: '26.11.1rc3', osVersion: 'CyanOS 26.11.1rc4', activeCamera: 'a' });
-  await expect(row('Master RCP').locator('td').nth(6).locator('.hc-status')).toHaveText('Installed 26.11.1rc4, back online', { timeout: 30000 });
+  await expect(row('Master RCP').locator('td').nth(6).locator('[data-hubble-status]')).toHaveText('Installed 26.11.1rc4, back online', { timeout: 30000 });
   await expect(row('Master RCP').locator('[data-role="fw-panel"]')).toHaveText('18 panel settings kept');
 
   // Panel settings reads as it did before the install, under the new panel software.

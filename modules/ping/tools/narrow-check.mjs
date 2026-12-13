@@ -4,7 +4,7 @@
 //   PLAYWRIGHT=<path to @playwright/test/index.mjs> CHROME=<Chrome for Testing> PREVIEW_ORIGIN=http://127.0.0.1:43291 node tools/narrow-check.mjs
 // At each width: nothing in the header, the toolbars, the timeline's head and the row under it runs
 // past the window; a toolbar divider shows only between two groups on one line; nothing moves when
-// hover text changes or Back to now appears; and Colors opens just above its button, inside the window.
+// hover text changes or Back to now appears; and Colors opens next to its button, inside the window.
 // SHOTS=<folder> keeps a picture at each width.
 const { chromium } = await import(process.env.PLAYWRIGHT ?? "@playwright/test");
 const origin = process.env.PREVIEW_ORIGIN ?? "http://127.0.0.1:43291";
@@ -65,10 +65,11 @@ try {
     await frame.locator("#tl-live").click();
 
     await frame.locator("#colors").click();
-    const panel = await frame.locator("#colors-panel").boundingBox();
+    // Hubble's popover holds the Colors rows and places itself: beside its button, never over it.
+    const panel = await frame.locator('[role="dialog"]:has(#colors-panel)').boundingBox();
     const button = await frame.locator("#colors").boundingBox();
-    const gap = Math.round(button.y - (panel.y + panel.height));
-    check(`${width} px: Colors opens 9 px above its button, inside the window`, gap === 9 && panel.x >= 0 && panel.x + panel.width <= width && panel.y >= 0, `${gap} px`);
+    const gap = Math.round(Math.max(button.y - (panel.y + panel.height), panel.y - (button.y + button.height)));
+    check(`${width} px: Colors opens next to its button, inside the window`, gap >= 0 && gap <= 12 && panel.x >= 0 && panel.x + panel.width <= width && panel.y >= 0, `${gap} px`);
     await page.keyboard.press("Escape");
 
     if (shots) await page.screenshot({ path: `${shots}/ping-${width}.png` });

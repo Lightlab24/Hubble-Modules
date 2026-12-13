@@ -6,20 +6,17 @@ import { test, expect, type APIRequestContext, type FrameLocator, type Page } fr
 // gives it, against the real backend in tools/preview.ts with its pretend router. Nothing here
 // reaches a real switcher or router.
 //
-// The shared controls and stylesheet come from TSL_RENDERER_ASSETS. With a Hubble that draws
-// lanes the first check runs; with an earlier one, the check that the page keeps its own look.
+// The shared controls and stylesheet come from TSL_RENDERER_ASSETS. The module requires a Hubble
+// that draws lanes, cell states and buttons, and has no look of its own for an earlier one.
 
 const listenPort = Number(process.env.TSL_UI_LISTEN_PORT || 45728);
-/** Whether the shared grid controls served here draw lanes. */
-const drawsLanes = async (request: APIRequestContext) =>
-  (await (await request.get("/api/module-controls/spreadsheet-v1.js")).text()).includes("lanesSupported");
 
 async function open(page: Page, request: APIRequestContext): Promise<FrameLocator> {
   expect((await request.post("/__reset", { data: {} })).ok()).toBe(true);
   await page.goto("/");
   const f = page.frameLocator("iframe");
   await expect(f.locator("#loading")).toBeHidden({ timeout: 15_000 });
-  await f.locator("#tabs").getByRole("radio", { name: "Routing" }).click();
+  await f.locator("#tabs").getByRole("tab", { name: "Routing" }).click();
   await expect(f.locator("#routing-grid")).toBeVisible();
   return f;
 }
@@ -45,8 +42,7 @@ async function tallySender() {
   };
 }
 
-test("where Hubble draws them, the sheet is one lane of four groups with cell states and pill buttons", async ({ page, request }) => {
-  test.skip(!(await drawsLanes(request)), "This Hubble draws no lanes");
+test("the sheet is one lane of four groups with cell states and pill buttons", async ({ page, request }) => {
   const f = await open(page, request);
   const grid = f.locator("#routing-grid");
 
@@ -61,7 +57,8 @@ test("where Hubble draws them, the sheet is one lane of four groups with cell st
   // The strip under the first group counts the cameras, and the ones switched off.
   const strip = grid.locator("tfoot .lane-foot").first();
   await expect(strip).toHaveText("4 cameras");
-  await cell(f, "camera-4", "enabled").click();
+  // A press beside the circle picks the cell; a press on the circle would turn it.
+  await cell(f, "camera-4", "enabled").click({ position: { x: 4, y: 4 } });
   await page.keyboard.press("Space");
   await expect(strip).toHaveText(/4 cameras\s*1 disabled/u);
 
@@ -96,33 +93,5 @@ test("where Hubble draws them, the sheet is one lane of four groups with cell st
   await expect(add).toHaveCSS("border-top-left-radius", "13px");
   await add.click();
   await expect(strip).toHaveText(/5 cameras\s*1 disabled/u);
-  await expect(f.locator("html")).not.toHaveClass(/own-buttons|own-states/u);
-  tally.close();
-});
-
-test("on a Hubble that draws none of it the sheet, its states and the buttons are the page's own", async ({ page, request }) => {
-  test.skip(await drawsLanes(request), "This Hubble draws lanes");
-  const f = await open(page, request);
-  const grid = f.locator("#routing-grid");
-
-  await expect(f.locator("html")).toHaveClass(/own-buttons/u);
-  await expect(f.locator("html")).toHaveClass(/own-states/u);
-  await expect(grid).not.toHaveAttribute("data-hubble-lanes");
-  await expect(grid.locator("thead tr")).toHaveCount(1);
-  await expect(grid.locator("thead th")).toHaveCount(13);
-  await expect(grid.locator("tfoot")).toHaveCount(0);
-  await expect(grid.locator("[data-hubble-lane]")).toHaveCount(0);
-  // The camera on air has the red row, and a refused value is dropped with the reason in a toast.
-  const tally = await tallySender();
-  tally.send({ 1: 0, 2: 2, 3: 0, 4: 0 });
-  await expect(grid.locator('tr[data-air="true"]')).toHaveCount(1);
-  await expect(cell(f, "camera-2", "program")).toHaveText("ON AIR");
-  await expect(cell(f, "camera-2", "program").locator(".on-air")).toHaveCount(0);
-  await expect(cell(f, "camera-2", "program")).toHaveCSS("background-color", "rgb(96, 42, 42)");
-  await cell(f, "camera-2", "address").click();
-  await page.keyboard.type("abc");
-  await page.keyboard.press("Enter");
-  await expect(f.locator('.hubble-toast[data-kind="failure"]').last()).toContainText("Address is a whole number");
-  await expect(cell(f, "camera-2", "address")).toHaveText("2");
   tally.close();
 });

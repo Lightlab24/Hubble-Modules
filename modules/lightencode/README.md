@@ -1,6 +1,6 @@
 # Light Encode
 
-Official module `hubble-lightencode`, version **1.0.0**, using stable Hubble module API **1**.
+Official module `hubble-lightencode`, using stable Hubble module API **1**.
 Light Encode TCP/NDJSON sessions and state confirmation.
 
 ## Source ownership

@@ -1215,6 +1215,16 @@ export const ModuleManifestSchema = z
                     "A page that saves settings requires module-frontend-settings-v1",
                 });
               if (
+                section.settingsInConnections &&
+                !features.includes("module-frontend-connection-settings-v1")
+              )
+                ctx.addIssue({
+                  code: "custom",
+                  path: [...path, "settingsInConnections"],
+                  message:
+                    "A page that leaves its settings in Module Connections requires module-frontend-connection-settings-v1",
+                });
+              if (
                 declared.length !== section.settings.length ||
                 moduleFieldsContainSecrets(declared)
               )
@@ -1786,6 +1796,12 @@ export interface ModuleContext {
   publishState(state: ModuleState): void;
   /**
    * Versioned service observations for host-owned views. Never a device command.
+   * Channel `host.alert.v1` with `{ key, title, body, severity: 'critical' | 'info' }` asks
+   * Hubble to tell the operator outside its window. Send it on a change, not on every pass.
+   * Hubble raises no alerts of its own, so the module decides when to alert and owns the
+   * operator's on/off choices. With `host-alert-choices-v1`, add `notification` and
+   * `dockBounce` booleans to say how; left out, each is on. A critical bounce repeats until
+   * HubDash is clicked.
    * Channel `host.prompt.v1` (MODULE_PROMPT_CHANNEL) with a ModulePrompt asks the operator for
    * values: Hubble brings HubDash to the front with a dialog and, on Send, runs the prompt's
    * `answer` action with the values under `prompt`. Requires module-prompt-v1.

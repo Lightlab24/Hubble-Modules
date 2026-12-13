@@ -1,18 +1,21 @@
 import { ModuleFrontendValueSchema, type connectModuleFrontend } from '@hubble/module-sdk/frontend';
-import { mountSpreadsheetToolbar,createSpreadsheetContextMenu,type SpreadsheetMenuItem } from '@hubble/module-sdk/spreadsheet-controls';
+import { mountMenu,type MenuItem } from '@hubble/module-sdk/page-kit';
+import { mountSpreadsheetToolbar } from '@hubble/module-sdk/spreadsheet-controls';
 import { clone,groups,type Field } from './model.js';
 import { applyPresetMutation,basePreset,capturedOffers,capturedValues,inversePreset,isBase,knownValues,newRole,nameRowId,offeredChange,planSend,presetById,presetFields,resolvedValues,uniqueName,type PlannedSend,type PresetDocument,type PresetMutation,type SendChoice } from './presets-model.js';
 import { Drafts,followSaved,type Receipt } from './draft-store.js';
 import { createPresetGrid,type Chosen } from './presets-grid.js';
 import type { CameraSummary,Observations,PresetSends } from './backend.js';
-import './presets.css';
+import { setBusy,setCount,setTip,setTone,submitWithUndo,type Report } from './notices.js';
 
 type Client=Awaited<ReturnType<typeof connectModuleFrontend>>;
 type Snapshot=Receipt<PresetDocument>&{cameras:CameraSummary[];observations:Observations;sequence?:number;presetSends?:PresetSends};
 type Live={observations?:Observations;sequence?:number;presetSends?:PresetSends;cameras?:CameraSummary[];presetsRevision?:string|null};
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const plural=(n:number,word:string)=>n+' '+word+(n===1?'':'s');
-export interface PresetsViewOptions { client:Client; report:(message:string,kind?:'error'|'info')=>void; onChange:()=>void }
+// Text is written only where it differs: writing the same words again replaces the node, which drops a highlight on it.
+const setText=(node:Element,value:string)=>{if(node.textContent!==value)node.textContent=value;};
+export interface PresetsViewOptions { client:Client; report:Report; onChange:()=>void }
 /**
  * The Presets tab of Camera Control: camera roles kept in their own saved document.
  * It shares the page's connection and the worker's camera state, and only follows the worker while it is the open tab.
@@ -35,11 +38,6 @@ export async function mountPresetsView({client,report,onChange}:PresetsViewOptio
     adopt(reply);return reply;
   },applyPresetMutation,inversePreset);
   const doc=()=>store.document;
-  const textControls=await mountSpreadsheetToolbar({root:el('preset-text-size'),textSize:{
-    get:()=>doc().view.textSize??13,
-    onChange(textSize){store.submit({kind:'view',view:{...clone(doc().view),textSize},expected:clone(doc().view)});}
-  }});
-  const menu=await createSpreadsheetContextMenu({root:el('preset-grid'),onError:error=>report(error.message)});
   // The Send box. A role is the usual choice; Base works too.
   const chosenPreset=()=>presetById(doc(),doc().send?.presetId)??doc().presets[1]??basePreset(doc());
   const chosenCamera=()=>cameras.find(c=>c.id===doc().send?.cameraId)??cameras.find(c=>c.host);
@@ -64,28 +62,37 @@ export async function mountPresetsView({client,report,onChange}:PresetsViewOptio
   function setSend(next:SendChoice){const expected=clone(doc().send??{});const merged={...expected,...next};if(JSON.stringify(merged)!==JSON.stringify(expected))store.submit({kind:'send',send:merged,expected},false);}
   const grid=await createPresetGrid({
     table:el<HTMLTableElement>('preset-grid'),viewport:el('preset-viewport'),columnEditor:el('preset-column-editor'),search:el('search-presets'),store,chosen,choices,
-    onSelect:()=>{},onZoom:ratio=>{if(shown)el('zoom-status').textContent=Math.round(ratio*100)+'%';},onError:report,
+    onSelect:()=>{},zoomControl:el('preset-zoom'),shown:()=>shown,onError:report,
     onChoosePreset:presetId=>setSend({presetId}),
     onDuplicate(presetId){const source=presetById(doc(),presetId);if(!source)return;const id=crypto.randomUUID();
       store.submit({kind:'add',preset:{id,name:uniqueName(doc(),source.name+' copy'),values:clone(source.values)},index:doc().presets.indexOf(source)+1});},
-    onRemove(presetId){const preset=presetById(doc(),presetId);if(preset&&!isBase(preset))store.submit({kind:'remove',preset:clone(preset),index:doc().presets.indexOf(preset)});},
+    // Removed at once, with Undo in Hubble's toast, as removing a camera is.
+    onRemove(presetId){const preset=presetById(doc(),presetId);if(preset&&!isBase(preset))submitWithUndo(store,{kind:'remove',preset:clone(preset),index:doc().presets.indexOf(preset)},'Removed '+preset.name);},
     onRefreshCamera:()=>{const camera=chosenCamera();if(camera)void readCamera(camera,'pressed');}
   });
-  let busy='';
+  // Hubble's text size tool, for the presets sheet: Hubble draws a press at once, then the size is saved with the presets.
+  // Presets with no size of their own are at Hubble's.
+  const textControls=await mountSpreadsheetToolbar({root:el('preset-text-size'),sheet:el<HTMLTableElement>('preset-grid'),textSize:{
+    get:()=>doc().view.textSize??grid.metrics().baseTextSize,
+    onChange(textSize){store.submit({kind:'view',view:{...clone(doc().view),textSize},expected:clone(doc().view)});}
+  }});
+  // What is running, in words for the footer, and which button was pressed for it: only that one reads as busy.
+  let busy='',busyFrom:''|'capture'|'send'='';
   function update(){
     onChange();
     if(!shown)return;
     textControls.refresh();
     const preset=chosenPreset(),camera=chosenCamera(),obs=observationOf(camera),job=chosen().job,planned=plan();
-    el('pick-preset-name').textContent=preset.name;
-    el('pick-camera-name').textContent=camera?.name??'Choose camera';el('pick-camera-host').textContent=camera?.host??'';
+    // The two choices in the Send box are Hubble's picker buttons: each shows what is chosen.
+    setText(el('pick-preset'),preset.name);
+    setText(el('pick-camera'),camera?[camera.name,camera.host].filter(Boolean).join(' · '):'Choose camera');
     const send=el<HTMLButtonElement>('preset-send'),stop=el<HTMLButtonElement>('preset-stop'),count=planned?.send.length??0,rolling=obs?.recording==='recording';
     stop.hidden=!job?.running;
     send.disabled=!!busy||!!job?.running||!camera||obs?.state!=='online'||rolling||count===0||store.pending.length>0;
-    // While a send runs the button keeps its look and says the verb.
-    if(job?.running)send.setAttribute('aria-busy','true');else send.removeAttribute('aria-busy');
-    el('preset-send-label').textContent=job?.running?'Sending '+job.settled+' of '+job.total+'…':count?'Send '+plural(count,'change'):'Send';
-    send.title=!camera?'Choose a camera in the Send box':obs?.state!=='online'?camera.name+' isn’t online':rolling?camera.name+' is rolling':count?'Write '+plural(count,'setting')+' from '+preset.name+' to '+camera.name+', each confirmed by the camera':camera.name+' already matches '+preset.name;
+    // While a send runs the button keeps its look and its words: Hubble draws its spinner and the verb. How far the
+    // send has got is in the footer.
+    setBusy(send,!!job?.running||busyFrom==='send');setCount(send,job?.running?Math.max(0,job.total-job.settled):count);
+    setTip(send,job?.running||busyFrom==='send'?'Sending '+preset.name+' to '+(camera?.name??'the camera'):busyFrom==='capture'?busy:store.pending.length?'Saving the presets':!camera?'Choose a camera in the Send box':obs?.state!=='online'?camera.name+' isn’t online':rolling?camera.name+' is rolling':count?'Write '+plural(count,'setting')+' from '+preset.name+' to '+camera.name+', each confirmed by the camera':camera.name+' already matches '+preset.name);
     // One line at the bottom says where the send stands, so nothing in the sheet moves.
     let status='',kind='';
     if(job?.running){status='Sending '+job.name+' to '+camera!.name+': '+job.settled+' of '+job.total+(job.failed.length?' · '+job.failed.length+' failed':'');kind='active';}
@@ -97,17 +104,21 @@ export async function mountPresetsView({client,report,onChange}:PresetsViewOptio
     else if(rolling)status=camera.name+' is rolling. Send when it stops.';
     else if(planned){status=count?preset.name+' → '+camera.name+': '+plural(count,'setting')+' differ'+(planned.skipped.length?' · '+planned.skipped.length+' can’t be sent':''):camera.name+' matches '+preset.name+(planned.skipped.length?' · '+planned.skipped.length+' can’t be sent':'');kind=count?'pending':'done';}
     // Written only when they change: writing the same words again drops a highlight on them.
-    const line=el('preset-status');if(line.textContent!==status)line.textContent=status;line.dataset.kind=kind;
-    const save=el('save-status'),saveText=store.error||(store.pending.length?'Saving…':store.invalid.size?'Correct the highlighted cell':busy||'Workspace saved');
+    // The line keeps a mark of what it stands for (data-kind), for a check; its tone is what Hubble draws.
+    const line=el('preset-status');if(line.textContent!==status)line.textContent=status;line.dataset.kind=kind;setTone(line,kind==='failed'?'failure':kind==='pending'?'attention':'');
+    const save=el('save-status'),saveText=store.error||(store.pending.length?'Saving':store.invalid.size?'Correct the highlighted cell':busy||'Workspace saved');
     if(save.textContent!==saveText)save.textContent=saveText;
-    save.dataset.error=String(!!store.error||store.invalid.size>0);
-    el<HTMLButtonElement>('preset-capture').disabled=!!busy||!cameras.some(c=>c.host);
+    setTone(save,store.error||store.invalid.size>0?'failure':'');
+    const capture=el<HTMLButtonElement>('preset-capture'),captureOff=busy||(!cameras.length?'Add cameras on the Cameras tab first':cameras.some(c=>c.host)?'':'No camera has an address yet');
+    capture.disabled=!!captureOff;setTip(capture,busyFrom==='send'?'Sending a preset':busyFrom==='capture'?'':captureOff||'Read every setting from a camera into Base or a new preset');
+    setBusy(capture,busyFrom==='capture');
     // A camera that comes back, or a newly chosen one, is read in full so the comparison covers everything the preset holds.
     if(camera&&obs?.state==='online'&&fullyRead.get(camera.id)!==camera.host&&!reading.has(camera.id))void readCamera(camera,'quiet');
   }
   let lastError='';
-  store.subscribe(()=>{if(store.error!==lastError){lastError=store.error;if(lastError&&shown)report(lastError);}grid.refresh();update();});
-  const refresh=()=>{if(shown)grid.refresh();update();};
+  store.subscribe(()=>{if(store.error!==lastError){lastError=store.error;if(lastError&&shown)report(lastError,'error','Presets could not be saved');}grid.refresh();update();});
+  // After news from a camera: the sheet is redrawn once in the next frame however often this is asked.
+  const refresh=()=>{if(shown)grid.refreshSoon();update();};
 
   // Reading a camera asks for everything a preset can hold, so the comparison and a capture see the whole camera.
   async function readCamera(camera:CameraSummary,reason:'pressed'|'quiet'):Promise<boolean>{
@@ -124,7 +135,7 @@ export async function mountPresetsView({client,report,onChange}:PresetsViewOptio
   }
   async function capture(camera:CameraSummary,into:'base'|'new'){
     if(busy)return;
-    busy='Reading '+camera.name+'…';update();
+    busy='Reading '+camera.name;busyFrom='capture';update();
     try {
       if(!await readCamera(camera,'pressed'))return;
       const obs=observationOf(camera);if(obs?.state!=='online'){report(camera.name+' couldn’t be read.');return;}
@@ -134,41 +145,38 @@ export async function mountPresetsView({client,report,onChange}:PresetsViewOptio
       const offers=capturedOffers(obs.choices,values),lists=Object.keys(offers).length,change=offeredChange(doc(),offers);
       if(into==='base'){const base=basePreset(doc());store.submit({kind:'values',presetId:base.id,values,expected:clone(base.values),...change});}
       else{const id=crypto.randomUUID();store.submit({kind:'add',preset:{id,name:uniqueName(doc(),camera.name),values},index:doc().presets.length,...change});grid.select({rowId:nameRowId,columnId:id});}
-      report('Captured '+plural(count,'setting')+' from '+camera.name+(into==='base'?' into Base':' as a new preset')+(lists?', with the values it allows for '+plural(lists,'setting'):'')+(dropped.length?'. '+plural(dropped.length,'setting')+' had values a preset can’t hold yet.':'.'),'info');
-    } finally {busy='';refresh();}
+      report('Captured '+plural(count,'setting')+(into==='base'?' into Base':' as a new preset')+(lists?', with the values it allows for '+plural(lists,'setting'):'')+(dropped.length?'. '+plural(dropped.length,'setting')+' had values a preset can’t hold yet.':'.'),'info','Captured from '+camera.name);
+    } finally {busy='';busyFrom='';refresh();}
   }
   async function sendPreset(){
     const preset=chosenPreset(),camera=chosenCamera();if(!camera||busy)return;
-    busy='Checking '+camera.name+'…';update();
+    busy='Checking '+camera.name;busyFrom='send';update();
     try {
       // The worker sends what is saved, so every edit lands first.
       await store.whenSaved();
       adopt(await client.call('send-preset',{presetId:preset.id,rowId:camera.id,host:camera.host}) as unknown as Live);
       fullyRead.set(camera.id,camera.host);
     } catch(error){report(error instanceof Error?error.message:'The preset couldn’t be sent.');}
-    finally{busy='';refresh();}
+    finally{busy='';busyFrom='';refresh();}
   }
-  // Toolbar pickers use Hubble's own menu.
-  function openMenu(button:HTMLElement,label:string,items:SpreadsheetMenuItem[]){
-    const box=button.getBoundingClientRect();button.setAttribute('aria-expanded','true');
-    menu.open({x:box.left,y:box.bottom+4,label,items});
-    const reset=()=>button.setAttribute('aria-expanded','false');setTimeout(()=>document.addEventListener('pointerdown',reset,{once:true,capture:true}),0);
-    document.addEventListener('keydown',event=>{if(event.key==='Escape')reset();},{once:true});
-  }
+  // The toolbar's three menus are Hubble's: it opens each from its button, and reads the list again every time.
   const cameraState=(camera:CameraSummary)=>{const obs=observationOf(camera);return !camera.host?'No address':!camera.login?'No login':obs?.state==='online'?(obs.recording==='recording'?'Rolling':'Ready'):obs?.state==='error'?'Read failed':obs?'Offline':'Not read';};
-  const openCapture=(button:HTMLElement)=>{
-    if(!cameras.length){report('Add cameras on the Cameras tab first.');return;}
-    openMenu(button,'Capture every setting from',cameras.map(camera=>({id:camera.id,label:camera.name+' · '+cameraState(camera),disabled:!camera.host||!camera.login,items:[
-      {id:'base',label:'Into Base (replaces '+plural(Object.keys(basePreset(doc()).values).length,'setting')+')',run:()=>void capture(camera,'base')},
-      {id:'new',label:'As a new preset',icon:'add' as const,run:()=>void capture(camera,'new')}
-    ]})));
-  };
-  el('preset-capture').addEventListener('click',()=>openCapture(el('preset-capture')));
-  el('pick-preset').addEventListener('click',()=>openMenu(el('pick-preset'),'Send which preset',doc().presets.map(preset=>({id:preset.id,label:preset.name+(preset.id===chosenPreset().id?'  ✓':''),run:()=>setSend({presetId:preset.id})}))));
-  el('pick-camera').addEventListener('click',()=>{
-    if(!cameras.length){report('Add cameras on the Cameras tab first.');return;}
-    openMenu(el('pick-camera'),'Send to which camera',cameras.map(camera=>({id:camera.id,label:camera.name+(camera.host?' · '+camera.host:'')+' · '+cameraState(camera)+(camera.id===chosenCamera()?.id?'  ✓':''),disabled:!camera.host,run:()=>{setSend({cameraId:camera.id});void readCamera(camera,'pressed');}})));
-  });
+  const noCameras=():MenuItem[]=>[{id:'none',label:'No cameras yet',disabledReason:'Add cameras on the Cameras tab first'}];
+  const menus=[
+    // Capture: two lines for each camera, the two places its settings can go, with a line between one camera and the next.
+    mountMenu({anchor:el('preset-capture'),label:'Capture every setting from',
+      items:()=>!cameras.length?noCameras():cameras.flatMap(camera=>{
+        const off=!camera.host?camera.name+' has no address':!camera.login?camera.name+' needs a Username and Password':undefined;
+        return [
+          {id:camera.id+':base',group:camera.id,label:camera.name+' into Base',note:'Replaces '+plural(Object.keys(basePreset(doc()).values).length,'setting'),...(off?{disabledReason:off}:{}),onSelect:()=>void capture(camera,'base')},
+          {id:camera.id+':new',group:camera.id,label:camera.name+' as a new preset',note:cameraState(camera),...(off?{disabledReason:off}:{}),onSelect:()=>void capture(camera,'new')},
+        ];
+      }),onError:error=>report(error.message)}),
+    mountMenu({anchor:el('pick-preset'),label:'Send which preset',
+      items:()=>doc().presets.map(preset=>({id:preset.id,label:preset.name,...(preset.id===chosenPreset().id?{note:'Chosen'}:{}),onSelect:()=>setSend({presetId:preset.id})})),onError:error=>report(error.message)}),
+    mountMenu({anchor:el('pick-camera'),label:'Send to which camera',
+      items:()=>!cameras.length?noCameras():cameras.map(camera=>({id:camera.id,label:camera.name,note:[camera.host,cameraState(camera),...(camera.id===chosenCamera()?.id?['Chosen']:[])].filter(Boolean).join(' · '),...(camera.host?{}:{disabledReason:'No address'}),onSelect:()=>{setSend({cameraId:camera.id});void readCamera(camera,'pressed');}})),onError:error=>report(error.message)}),
+  ];
   el('preset-send').addEventListener('click',()=>void sendPreset());
   el('preset-stop').addEventListener('click',()=>{const camera=chosenCamera();if(camera)void client.call('cancel-preset',{rowId:camera.id}).then(reply=>{adopt(reply as unknown as Live);refresh();}).catch(error=>report(error instanceof Error?error.message:String(error)));});
   el('new-preset').addEventListener('click',()=>{
@@ -202,9 +210,11 @@ export async function mountPresetsView({client,report,onChange}:PresetsViewOptio
       void follow(++following);
       grid.refresh();update();
       const camera=chosenCamera();if(camera)void readCamera(camera,'quiet');
-      if(!grid.active)grid.select({rowId:nameRowId,columnId:chosenPreset().id});
+      // The first time the presets are shown the sheet starts on the chosen preset's name, and the keyboard stays where
+      // it is: on the tabs, when Presets was opened from them, so Left goes back to Cameras as it does on later visits.
+      if(!grid.active)grid.select({rowId:nameRowId,columnId:chosenPreset().id},{focus:false});
     },
     hide(){shown=false;following++;},
-    dispose(){disposed=true;following++;followPresets.dispose();stopState();grid.dispose();textControls.dispose();menu.dispose();}
+    dispose(){disposed=true;following++;followPresets.dispose();stopState();grid.dispose();textControls.dispose();for(const menu of menus)menu.dispose();}
   };
 }

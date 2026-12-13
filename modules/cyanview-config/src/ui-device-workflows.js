@@ -10,7 +10,8 @@
   }
   /** Draws markup into host around kept. Returns what kept would have been replaced with, or null when everything was replaced. */
   function redrawAround(host,markup,kept,findTwin){
-    const next=document.createElement('div');next.innerHTML=markup;
+    // Parsed as the host's own kind of element, so a table's sections survive.
+    const next=document.createElement(host.tagName);next.innerHTML=markup;
     const twin=kept&&host.contains(kept)?findTwin(next):null;
     const path=(top,leaf)=>{const nodes=[];for(let node=leaf;node&&node!==top;node=node.parentElement)nodes.unshift(node);return nodes;};
     const from=twin?path(host,kept):[],to=twin?path(next,twin):[];
@@ -33,13 +34,9 @@
   // The Devices tab is the device sheet. The old finder panel stays out of sight: the sheet's toolbar
   // takes its scan controls, and found devices list as rows in the sheet.
   function initializeDeviceWorkflow(){
-    root.querySelector('[data-tab="discovery"]')?.remove();
-    const panel=root.querySelector('#hc-devices');
-    const toolbar=action('review-lan').closest('.hc-toolbar');action('review-lan').hidden=true;action('add-ip').remove();
-    toolbar.insertAdjacentHTML('beforeend','<button class="hc-button" data-action="undo-remove-device" hidden>Undo removal</button>');
-    root.querySelector('#hc-cameras > .hc-toolbar').insertAdjacentHTML('beforeend','<button class="hc-button" data-action="undo-remove-device" hidden>Undo removal</button>');
-    panel.querySelector('.hc-toolbar-secondary').hidden=true;
-    panel.querySelector('.hc-panel-foot .hc-caption').textContent='Factory management addresses are protected';
+    const undo=where=>'<button type="button" data-hubble-button="quiet" data-hubble-key="undo-removal:'+where+'" data-action="undo-remove-device" hidden>Undo removal</button>';
+    $('scan-bar').insertAdjacentHTML('afterend','<div data-hubble-group data-strip="commands">'+undo('devices')+'</div>');
+    root.querySelector('#hc-cameras [data-strip="start"]').insertAdjacentHTML('beforeend',undo('cameras'));
   }
   function syncDeviceControls(){
     root.querySelectorAll('[data-action="undo-remove-device"]').forEach(button=>button.hidden=!removedDevices.length);
@@ -90,7 +87,7 @@
     devices.splice(index,1);lans=lans.filter(row=>row.device!==id);cameras=[...cameras.filter(row=>row.device!==id),...kept.map(entry=>entry.row)];deviceOrder=deviceOrder.filter(value=>value!==id);openControllers.delete(id);
     routeTreeMemo=null;
     syncFilter();renderLans();renderCameras();renderResults();syncSummary();remember();
-    toast(d.name+' removed from managed list'+(kept.length?' · '+(kept.length===1?'Camera '+kept[0].row.number+' stays':cameraCountText(kept.length)+' stay')+' in Camera Configuration with no Source':'')+(wasMaster?' · Master RCP is Not set until it is back or you choose another':''));
+    toast(d.name+' removed from managed list'+(kept.length?' · '+(kept.length===1?'Camera '+kept[0].row.number+' stays':cameraCountText(kept.length)+' stay')+' in Camera Configuration with no Source':'')+(wasMaster?' · Master RCP is Not set until it is back or you choose another':''),{undo:()=>undoRemovedDevice(id)});
   }
   function undoDeviceRemoval(){
     const entry=removedDevices.pop();if(!entry)return;if(device(entry.device.id)){syncSummary();toast('This device is already managed');return;}

@@ -9,8 +9,10 @@ export default defineModuleManifest({
   // One Ping module per workspace; its page lists every device.
   instanceScope: "workspace",
   host: {
-    minimumVersion: "2.3.0",
+    minimumVersion: "2.4.0-beta.14",
     requiredFeatures: [
+      // Every general piece of the page is Hubble's: one feature for the whole page kit.
+      "module-page-kit-v1",
       "module-workspace-instances-v1",
       "module-pages-v1",
       "module-page-icons-v1",
@@ -24,6 +26,12 @@ export default defineModuleManifest({
       "module-spreadsheet-text-size-v1",
       "module-spreadsheet-workbook-tools-v1",
       "module-spreadsheet-column-editor-v1",
+      // Hubble draws the Devices lane and each cell's state. The page has no look of its own to fall back on.
+      "module-buttons-v1",
+      "module-spreadsheet-lanes-v1",
+      "module-spreadsheet-cell-states-v1",
+      // Removing a device shows Undo in Hubble's toast.
+      "module-page-toast-undo-v1",
       "module-documents-v1",
       "host-service-registry-v1",
       "module-fields-v2",
