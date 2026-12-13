@@ -33,7 +33,7 @@ export const hostOf = (unit: Unit): string => unit.values['unit-host'] ?? '';
 /** What the worker last saw of this unit, unless its address or Simulated tick has been changed since. */
 export const unitObservation = (observed: Observed, unit: Unit): UnitObservation | undefined => { const seen = observed.units[unit.id]; return seen?.host === hostOf(unit) && !!seen.simulated === isSimulated(unit) ? seen : undefined; };
 export const isLive = (observed: Observed, unit: Unit): boolean => unitObservation(observed, unit)?.state === 'live';
-/** Whether the page has a send waiting for a unit's setting that the worker has not taken up yet. */
+/** Whether a send of a unit's setting is under way that `observed` does not say yet: the worker's own count of the sends it has taken (backend.ts, keptByWorker). */
 export type NameSending = (unitId: string, fieldId: string) => boolean;
 /**
  * Whether Hubble is sending one of a unit's names to it now: its System Name for `unit-name`, or an input label (decision 39).
@@ -57,7 +57,8 @@ export function reportedName(observed: Observed, unit: Unit, fieldId: string): s
 /**
  * The name to keep beside a name being cleared now (decision 39): the unit's own as it reports it, or nothing when it is not
  * live or a name is on its way to it, whose arrival would otherwise read as a rename. With nothing kept, the first name the
- * unit reports from then on is kept (reportedEdits).
+ * unit reports from then on is kept (reportedEdits). A page asks with what it has heard; the worker puts in what it knows
+ * when the save reaches it (backend.ts, keptByWorker), so a window that has not heard of a send keeps no stale name.
  */
 export const clearedName = (observed: Observed, unit: Unit, fieldId: string, sending?: NameSending): string => nameOnItsWay(observed, unit, fieldId, sending) ? '' : reportedName(observed, unit, fieldId);
 /**

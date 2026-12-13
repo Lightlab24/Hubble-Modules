@@ -8,7 +8,7 @@ import {
 import { mountSlider, type SliderControls, type SliderState } from '@hubble/module-sdk/slider-controls';
 import { CONTROL_ATTRIBUTES } from '@hubble/module-sdk/page-kit';
 import { activeKind, activeSheetId, blankLabel, blankName, clearedFrom, clone, fieldById, groupById, groupsOf, isBlank, isFlipped, isSimulated, labelFieldIds, masterRowId, masterSelection, modeLabel, modes, nameField, plannedMode, scopeOf, valueOf, viewChange, visibleFields, withNoColumns, withSectionVisibility, withShownWhenCollapsed, type CellEdit, type Field, type SheetKind, type View } from './model.js';
-import { choicesOf, clearedName, displayValue, hostOf, isLive, labelFieldOf, labelTitle, masterRows, normalize, rowObservation, rowsFor, shownLabel, shownName, stagedFields, unitObservation, unitTitle, waitingLabel, type NameSending, type Row } from './rows.js';
+import { choicesOf, clearedName, displayValue, hostOf, isLive, labelFieldOf, labelTitle, masterRows, normalize, rowObservation, rowsFor, shownLabel, shownName, stagedFields, unitObservation, unitTitle, waitingLabel, type Row } from './rows.js';
 import { DraftStore } from './draft-store.js';
 import type { Observed } from './backend.js';
 import type { Limits } from './device.js';
@@ -23,8 +23,6 @@ export interface GridOptions {
   zoomControl: HTMLElement;
   onRefresh: (unitId: string) => void; onRemove: (unitId: string) => void; onError: (message: string) => void;
   onEdited?: (edits: CellEdit[]) => void;
-  /** A send of this setting the page has asked for and the worker has not taken up yet (decision 39: clearedName). */
-  sendingName?: NameSending;
   /** Slider values while a drag or a held − / + is still going. `final` is the release, which is also staged as usual. */
   onLive?: (writes: LiveWrite[], final: boolean) => boolean;
 }
@@ -495,7 +493,7 @@ export async function createGrid(options: GridOptions) {
     const keepCleared = (row: Row, fieldId: string, typed: string) => {
       const unit = row.unit!, now = valueOf(store.shown, row.id, clearedFrom(fieldId));
       const blank = fieldId === 'unit-name' ? blankName(unit) : blankLabel(unit, fieldId);
-      add(row.id, clearedFrom(fieldId), typed ? '' : blank ? now : clearedName(observed(), unit, fieldId, options.sendingName));
+      add(row.id, clearedFrom(fieldId), typed ? '' : blank ? now : clearedName(observed(), unit, fieldId));
     };
     const stage = (row: Row, field: Field, typed: string, from?: string) => {
       const checked = normalize(seen(row), field, typed);

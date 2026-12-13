@@ -1010,3 +1010,54 @@ test('Undo goes back past a blank Ch 1 whose kept name a new operating mode has 
     assert.deepEqual(unit.writes, []);
   } finally { await h.stop(); await unit.close(); }
 });
+test('a window that has not heard of a send keeps no stale name: the worker keeps the unit’s own name beside a blank, or nothing while it is sending one, so the name Hubble sent is not followed', async () => {
+  // Two windows of the page on one worker. Window A sends a name typed over a blank; window B clears it on a view of the unit
+  // from before it heard of the send (the worker says it is sending only in its next state, and HubDash brings that state to
+  // each window in its own time), so B asks to keep the unit's old name. The worker, which serves every window, decides.
+  const unit = await fakeUnit({ name: 'Truck A' }), h = host(planFor(unit));
+  try {
+    await h.backend.start!();
+    await until(() => h.observed().units.u1?.state === 'live' && h.observed().rows.u1?.values.ChannelName2 === 'Video 2', 'the unit is live');
+    await h.save(edit('u1', 'unit-name', 'Truck A', 'FS-HDR 1'));
+    unit.writeDelay = 400;
+    const settled = () => { const seen = h.observed(); return !seen.rows.u1?.sending.length && !seen.rows.u1?.queued.length; };
+    for (const [round, sent] of [['B clears while the unit is writing the name', 'Bench N'], ['B clears after the name landed, before it has heard', 'Bench P']] as const) {
+      // Window A: the name cleared and a name typed over it, staged to send, as the page stages it (ui-grid.ts).
+      const a = await pageStore(h), before = a.document.units[0]!.values['unit-name']!;
+      if (before) { assert.ok(a.submit(clearing(a.document, h.observed(), 'unit-name')), a.error); await a.whenSaved(); }
+      assert.ok(a.submit({ kind: 'edit', edits: [{ rowId: 'u1', columnId: 'unit-name', value: sent, expected: '' }, { rowId: 'u1', columnId: 'SystemName', value: sent, expected: '' }, { rowId: 'u1', columnId: 'cleared:unit-name', value: '', expected: valueOf(a.document, 'u1', 'cleared:unit-name') }] }), a.error);
+      await a.whenSaved();
+      // Window B reads the plan and has a view of the unit from before the send.
+      const seenByB = clone(h.observed()), writes = unit.writes.length;
+      const b = new DraftStore(await h.call('snapshot') as unknown as SaveReceipt, async operation => await h.save(operation) as unknown as SaveReceipt, (unitNow, fieldId) => rows.clearedName(seenByB, unitNow, fieldId));
+      assert.equal(b.document.units[0]!.values['unit-name'], sent);
+      // Window A: Send all.
+      const landing = h.call('send', { rowId: 'u1', fieldIds: ['SystemName'] });
+      await until(() => unit.writes.length === writes + 1, 'the unit is writing the name');
+      if (round !== 'B clears while the unit is writing the name') { await landing; await until(() => h.observed().units.u1?.name === sent && settled(), 'the name landed'); }
+      // Window B: Delete on the name, as the page makes it: the name and its System Name to send emptied, and beside the blank
+      // the unit's own name as B sees it, which is the name before the send.
+      const proposed = rows.clearedName(seenByB, b.document.units[0]!, 'unit-name');
+      assert.notEqual(proposed, sent, round + ': B does not know of the send');
+      assert.ok(b.submit({ kind: 'edit', edits: [{ rowId: 'u1', columnId: 'unit-name', value: '', expected: sent }, { rowId: 'u1', columnId: 'SystemName', value: '', expected: sent }, { rowId: 'u1', columnId: 'cleared:unit-name', value: proposed, expected: '' }] }), b.error);
+      await b.whenSaved();
+      assert.equal(b.error, '', round);
+      if (round === 'B clears while the unit is writing the name') assert.equal(h.plan().units[0]!.cleared?.['unit-name'], undefined, round + ': nothing is kept while the name is on its way');
+      else assert.equal(h.plan().units[0]!.cleared?.['unit-name'], sent, round + ': the worker keeps the name the unit has now');
+      await landing; await until(() => h.observed().units.u1?.name === sent && settled(), round + ': the name landed');
+      // Both windows now hear the unit: the blank stays, beside the name Hubble sent, which is no rename.
+      for (const store of [a, b]) for (let i = 0; i < 4; i++) { takeReported(store, () => reportedEdits(store.document, h.observed())); await store.whenSaved(); await delay(30); }
+      assert.equal(h.plan().units[0]!.values['unit-name'], '', round + ': the blank stays');
+      assert.equal(h.plan().units[0]!.cleared?.['unit-name'], sent, round);
+      assert.equal(b.document.units[0]!.values['unit-name'], '', round); assert.equal(shownName(h.observed(), b.document.units[0]!), '', round);
+      assert.equal(b.error, '', round);
+    }
+    assert.deepEqual(unit.writes, [{ id: 'eParamID_SystemName', value: 'Bench N' }, { id: 'eParamID_SystemName', value: 'Bench P' }]);
+    // A rename on the unit's panel after that is still followed.
+    unit.change('eParamID_SystemName', 'Truck D');
+    await until(() => h.observed().units.u1?.name === 'Truck D', 'the rename is heard');
+    const after = await pageStore(h);
+    takeReported(after, () => reportedEdits(after.document, h.observed())); await after.whenSaved();
+    assert.equal(h.plan().units[0]!.values['unit-name'], 'Truck D'); assert.equal(h.plan().units[0]!.cleared, undefined);
+  } finally { await h.stop(); await unit.close(); }
+});
