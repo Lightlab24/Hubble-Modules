@@ -350,7 +350,30 @@ try {
     assert.equal(pending.cleared, undefined); assert.equal(pending.followFirst, undefined); assert.equal('SystemName' in pending.values, false);
     await shot('names-waiting');
     check(`a name cleared while its unit is not live shows nothing and waits for it, as a staged setting does (${waited.ms} ms, ${waited.frames} frame(s) from the key)`);
-    // Decision 45: the Simulated tick puts another unit on the row, whose name shows once it reports it. Cmd+Z takes it away.
+    // The row has no unit yet (no address, the tick off), so the first one it reaches is the unit that clear waits for (review
+    // of 2a958cd, finding 1): the Simulated tick puts one there, and the clear takes effect when it reports. The blank stays,
+    // beside the name it reports, and the Waiting tag goes. Cmd+Z takes the unit away again, and the clear waits as before.
+    await cell('sim-1', 'unit-simulated').click();
+    await expect.poll(async () => (await unitOf('sim-1')).values['unit-simulated']).toBe('TRUE');
+    assert.equal((await unitOf('sim-1')).followFirst, undefined, 'not another unit: the row had none');
+    await expect.poll(async () => (await liveUnits())['sim-1']?.state, { timeout: 15000 }).toBe('live');
+    const firstName = (await liveUnits())['sim-1'].name;
+    await expect.poll(async () => (await unitOf('sim-1')).cleared?.['unit-name'], { timeout: 15000 }).toBe(firstName);
+    await expect(cell('sim-1', 'unit-name')).toHaveText(''); await expect(cell('sim-1', 'unit-name')).not.toHaveAttribute('data-hubble-cell-not-sent', /.+/);
+    assert.equal((await unitOf('sim-1')).values['unit-name'], '');
+    await page.keyboard.press('Meta+z');
+    await expect.poll(async () => (await unitOf('sim-1')).values['unit-simulated']).not.toBe('TRUE');
+    await expect(cell('sim-1', 'unit-name')).toHaveAttribute('data-hubble-cell-not-sent', 'Waiting');
+    const waitingAgain = await unitOf('sim-1');
+    assert.equal(waitingAgain.values['unit-name'], ''); assert.equal(waitingAgain.cleared, undefined); assert.equal(waitingAgain.followFirst, undefined);
+    check(`a name cleared on a row with no unit yet takes effect on the first unit put there: the Simulated tick keeps its name ("${firstName}") beside the blank, which stays, and Cmd+Z leaves the clear waiting again`);
+    // So does a first address typed into Host / IP: the clear waits for the unit there, which does not answer here. A unit put
+    // on the row after that is another unit (decision 45): the Simulated tick then shows the simulated unit's name once it
+    // reports it, and Cmd+Z takes it away, the clear waiting for the unit at the address again.
+    await cell('sim-1', 'unit-host').dblclick(); await f.locator('input:focus').fill('127.0.0.1:9'); await f.locator('input:focus').press('Enter');
+    await expect.poll(async () => (await unitOf('sim-1')).values['unit-host']).toBe('127.0.0.1:9');
+    assert.equal((await unitOf('sim-1')).followFirst, undefined);
+    await expect(cell('sim-1', 'unit-name')).toHaveAttribute('data-hubble-cell-not-sent', 'Waiting'); await expect(cell('sim-1', 'unit-name')).toHaveText('');
     await cell('sim-1', 'unit-simulated').click();
     await expect.poll(async () => (await unitOf('sim-1')).values['unit-simulated']).toBe('TRUE');
     await expect.poll(async () => (await liveUnits())['sim-1']?.state, { timeout: 15000 }).toBe('live');
@@ -358,13 +381,16 @@ try {
     await expect(cell('sim-1', 'unit-name')).toHaveText(simulatedName, { timeout: 15000 });
     await expect.poll(async () => (await unitOf('sim-1')).values['unit-name']).toBe(simulatedName);
     assert.equal((await unitOf('sim-1')).followFirst, undefined);
-    await cell('sim-1', 'unit-simulated').click(); await expect.poll(async () => (await unitOf('sim-1')).values['unit-simulated']).toBe('FALSE');
-    await page.keyboard.press('Meta+z'); await expect.poll(async () => (await unitOf('sim-1')).values['unit-simulated']).toBe('TRUE');
     await page.keyboard.press('Meta+z');
     await expect.poll(async () => (await unitOf('sim-1')).values['unit-simulated']).not.toBe('TRUE');
     await expect(cell('sim-1', 'unit-name')).toHaveText(''); await expect(cell('sim-1', 'unit-name')).toHaveAttribute('data-hubble-cell-not-sent', 'Waiting');
-    assert.equal((await unitOf('sim-1')).values['unit-name'], '');
-    check(`the Simulated tick on a blank name shows the simulated unit's name ("${simulatedName}") once it reports it, and Cmd+Z brings the blank back, waiting again`);
+    assert.equal((await unitOf('sim-1')).values['unit-name'], ''); assert.equal((await unitOf('sim-1')).cleared, undefined);
+    // The address taken away too: no unit again, and the clear still waits.
+    await page.keyboard.press('Meta+z');
+    await expect.poll(async () => (await unitOf('sim-1')).values['unit-host']).toBe('');
+    await expect(cell('sim-1', 'unit-name')).toHaveAttribute('data-hubble-cell-not-sent', 'Waiting');
+    assert.equal((await unitOf('sim-1')).followFirst, undefined);
+    check(`a first address keeps the clear waiting for its unit, and the Simulated tick after it, another unit, shows the simulated unit's name ("${simulatedName}") once it reports it; Cmd+Z twice brings the blank back, waiting again`);
     // Undo of the tick brings back a blank with the name kept beside it: sim-2's, cleared while it was live (the Mode check).
     const before = await unitOf('sim-2'), blanks = ['unit-name', 'ChannelName1', 'ChannelName2', 'ChannelName3', 'ChannelName4'].filter(id => before.values[id] === '');
     assert.equal(before.cleared?.['unit-name'], 'Simulated 2'); assert.ok(blanks.includes('ChannelName1'));

@@ -1260,6 +1260,55 @@ test('a rename by another route, the unit’s web page or another Hubble Mac wri
     assert.equal(h.logs.filter(entry => /fshdr-send/.test(JSON.stringify(entry))).length, 0, 'Hubble sent nothing');
   } finally { await h.stop(); await unit.close(); }
 });
+/** The edits the page makes when a name of the unit `unitId` is cleared (ui-grid.ts), as `clearing` does for the first unit. */
+function clearingOf(doc: FsDocument, observed: Observed, unitId: string, fieldId: string): Mutation {
+  const unit = doc.units.find(item => item.id === unitId)!, name = rows.clearedName(observed, unit, fieldId);
+  return { kind: 'edit', edits: [
+    fieldId === 'unit-name' ? { rowId: unitId, columnId: fieldId, value: '', expected: unit.values[fieldId] ?? '' } : { rowId: unitId, columnId: fieldId, value: '', expected: unit.values[fieldId] ?? '', blank: true },
+    ...(name ? [{ rowId: unitId, columnId: 'cleared:' + fieldId, value: name, expected: '' }] : []),
+  ] };
+}
+test('a name cleared on a row with no unit yet, with no address or one an earlier row has, waits for the first unit the row reaches: its name is kept and the blank stays, and Undo and Redo of the address keep it so', async () => {
+  // Review of decisions 43 and 45: the Waiting tag on such a row promised a clear that the first address then threw away, as if
+  // the unit it reached were another one.
+  const a = await fakeUnit({ name: 'Truck A' }), b = await fakeUnit({ name: 'Bench Two' }), c = await fakeUnit({ name: 'Desk C' });
+  b.change('eParamID_Vid2_ChannelName', 'CAM B');
+  const plan = planFor(a); plan.units.push(newUnit('u2', 'FS-HDR 2', ''), newUnit('u3', 'FS-HDR 3', a.host));
+  const h = host(plan);
+  try {
+    await h.backend.start!(); await liveAs(h, 'Truck A', 'Video 2');
+    await until(() => h.observed().units.u2?.state === 'unset' && h.observed().units.u3?.state === 'duplicate', 'u2 has no address and u3 one an earlier row has');
+    const store = await pageStore(h), of = (id: string) => store.document.units.find(unit => unit.id === id)!, saved = (id: string) => h.plan().units.find(unit => unit.id === id)!;
+    // Delete on u2's name and Ch 2, and on u3's name: each waits for its unit.
+    for (const [id, fieldId] of [['u2', 'unit-name'], ['u2', 'ChannelName2'], ['u3', 'unit-name']] as const) assert.ok(store.submit(clearingOf(store.document, h.observed(), id, fieldId)), store.error);
+    await store.whenSaved();
+    assert.deepEqual([rows.clearPending(h.observed(), of('u2'), 'unit-name'), rows.clearPending(h.observed(), of('u2'), 'ChannelName2'), rows.clearPending(h.observed(), of('u3'), 'unit-name')], [true, true, true]);
+    // u2's first address typed into Host / IP, as the page saves it: the unit it reaches is the one its clears wait for.
+    assert.ok(store.submit({ kind: 'edit', edits: model.anotherUnitEdits(store.document, [{ rowId: 'u2', columnId: 'unit-host', value: b.host, expected: '' }]) }), store.error); await store.whenSaved();
+    assert.equal(saved('u2').followFirst, undefined, 'the row had no unit, so this is not another one');
+    await until(() => h.observed().units.u2?.state === 'live' && h.observed().units.u2.name === 'Bench Two', 'u2 is live');
+    await followUntil(h, store, () => !!of('u2').cleared?.['unit-name'] && !!of('u2').cleared?.ChannelName2, 'the names it reports are kept');
+    assert.deepEqual(saved('u2'), { id: 'u2', values: { 'unit-name': '', 'unit-host': b.host, 'unit-allow': 'TRUE', ChannelName2: '' }, cleared: { 'unit-name': 'Bench Two', ChannelName2: 'CAM B' } });
+    assert.equal(shownName(h.observed(), saved('u2')), ''); assert.equal(shownLabel(h.observed(), saved('u2'), 2), '');
+    assert.equal(rows.clearPending(h.observed(), of('u2'), 'unit-name'), false);
+    // Cmd+Z: no address again, and the clears wait as they did. Cmd+Shift+Z: the unit again, and the blanks stay.
+    store.history(false); await store.whenSaved();
+    assert.deepEqual(saved('u2'), { id: 'u2', values: { 'unit-name': '', 'unit-host': '', 'unit-allow': 'TRUE', ChannelName2: '' } });
+    await until(() => h.observed().units.u2?.state === 'unset', 'no address again');
+    assert.equal(rows.clearPending(h.observed(), of('u2'), 'unit-name'), true); assert.equal(rows.clearPending(h.observed(), of('u2'), 'ChannelName2'), true);
+    store.history(true); await store.whenSaved();
+    await until(() => h.observed().units.u2?.state === 'live', 'u2 is live again');
+    await followUntil(h, store, () => !!of('u2').cleared?.['unit-name'] && !!of('u2').cleared?.ChannelName2, 'its names are kept again');
+    assert.deepEqual(saved('u2').cleared, { 'unit-name': 'Bench Two', ChannelName2: 'CAM B' }); assert.equal(saved('u2').values['unit-name'], ''); assert.equal(saved('u2').followFirst, undefined);
+    // u3's address corrected to a unit of its own: that is the first unit it reaches too.
+    assert.ok(store.submit({ kind: 'edit', edits: model.anotherUnitEdits(store.document, [{ rowId: 'u3', columnId: 'unit-host', value: c.host, expected: a.host }]) }), store.error); await store.whenSaved();
+    assert.equal(saved('u3').followFirst, undefined);
+    await until(() => h.observed().units.u3?.state === 'live' && h.observed().units.u3.name === 'Desk C', 'u3 is live');
+    await followUntil(h, store, () => of('u3').cleared?.['unit-name'] === 'Desk C', 'its name is kept');
+    assert.equal(saved('u3').values['unit-name'], ''); assert.equal(shownName(h.observed(), saved('u3')), '');
+    assert.equal(store.error, ''); assert.equal(store.invalid.size, 0); assert.deepEqual([...a.writes, ...b.writes, ...c.writes], []);
+  } finally { await h.stop(); await a.close(); await b.close(); await c.close(); }
+});
 // The page's edits for Delete on a name typed and not sent (ui-grid.ts submit and keepCleared): the window asks to keep the
 // unit's name as it has heard it, which may be older than what the worker knows.
 const deletingTyped = (doc: FsDocument, heard: Observed): Mutation => {

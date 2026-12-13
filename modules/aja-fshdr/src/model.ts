@@ -109,11 +109,24 @@ export const followFrom = (fieldId: string): string => FOLLOW + fieldId;
 export const followField = (id: string): string | undefined => blankable(FOLLOW, id);
 /** The name a kept name or a `followFirst` mark belongs to (`unit-name` or an input label); otherwise undefined. */
 export const blankNoteField = (id: string): string | undefined => clearedField(id) ?? followField(id);
+/** A unit's address as the worker connects to it (backend.ts), or null when it has none it can use. */
+export const unitAddress = (host: string): string | null => { try { return host && validHost(host) ? new URL('http://' + host).origin : null; } catch { return null; } };
 /**
- * Decision 45: whether the unit at a row is another one after an edit: a new address on a real unit, or the Simulated tick
- * turned on or off. A simulated unit's address is only kept for later and reaches no unit, so a new one there is not.
+ * Whether a row of `doc` reaches a unit of its own: a simulated one, or a real one at an address no earlier row has. A row with
+ * no address, or with one an earlier row has, reaches none (the worker's `unset` and `duplicate`, backend.ts).
  */
-export const anotherUnit = (was: Unit, now: Unit): boolean => isSimulated(was) !== isSimulated(now) || (!isSimulated(now) && (was.values['unit-host'] ?? '') !== (now.values['unit-host'] ?? ''));
+export function reachesUnit(doc: FsDocument, unit: Unit): boolean {
+  if (isSimulated(unit)) return true;
+  const address = unitAddress(unit.values['unit-host'] ?? ''), at = doc.units.findIndex(item => item.id === unit.id);
+  return !!address && !doc.units.slice(0, at < 0 ? doc.units.length : at).some(other => !isSimulated(other) && unitAddress(other.values['unit-host'] ?? '') === address);
+}
+/**
+ * Decision 45: whether the unit at a row of `doc` is another one after an edit: a new address on a real unit, or the Simulated
+ * tick turned on or off. A simulated unit's address is only kept for later and reaches no unit, so a new one there is not.
+ * Nor is the first unit a row reaches, from no address or one an earlier row has (reachesUnit): a name cleared there waits
+ * for that unit (decision 43, rows.ts clearPending), and takes effect when it reports.
+ */
+export const anotherUnit = (doc: FsDocument, was: Unit, now: Unit): boolean => reachesUnit(doc, was) && (isSimulated(was) !== isSimulated(now) || (!isSimulated(now) && (was.values['unit-host'] ?? '') !== (now.values['unit-host'] ?? '')));
 /**
  * Decision 45: the edits a batch takes with it when it puts another unit on a row (anotherUnit). Each name of the row that
  * is blank once the batch is made gives way to the first name the new unit reports: the name kept beside it goes, in place
@@ -122,8 +135,17 @@ export const anotherUnit = (was: Unit, now: Unit): boolean => isSimulated(was) !
  * too if the new unit's name has filled it since (draft-store.ts, rekept).
  */
 export function anotherUnitEdits(doc: FsDocument, edits: readonly CellEdit[]): CellEdit[] {
-  const out = [...edits];
-  for (const unit of movedUnits(doc, edits)) {
+  const out = [...edits], moved = movedUnits(doc, edits);
+  // A row given its first unit (anotherUnit) keeps its blanks as they are, waiting for that unit. They are named all the same,
+  // so the batch's Undo, which takes the unit away again (another unit to it), puts them back as they were and marks none.
+  for (const unit of readdressedUnits(doc, edits)) {
+    if (moved.includes(unit)) continue;
+    for (const fieldId of blankableFields) {
+      if (!isBlankField(unit, fieldId)) continue;
+      for (const columnId of [clearedFrom(fieldId), followFrom(fieldId)]) if (!out.some(item => item.rowId === unit.id && (item.columnId === columnId || item.columnId === fieldId))) out.push({ rowId: unit.id, columnId, value: valueOf(doc, unit.id, columnId), expected: valueOf(doc, unit.id, columnId) });
+    }
+  }
+  for (const unit of moved) {
     for (const fieldId of blankableFields) {
       const edit = edits.find(item => item.rowId === unit.id && item.columnId === fieldId);
       if (!(edit ? (fieldId === 'unit-name' ? edit.value === '' : edit.blank === true) : isBlankField(unit, fieldId))) continue;
@@ -135,12 +157,18 @@ export function anotherUnitEdits(doc: FsDocument, edits: readonly CellEdit[]): C
   }
   return out;
 }
+/** A unit of `doc` with its address and Simulated tick as `edits` leave them. */
+const readdressed = (unit: Unit, edits: readonly CellEdit[]): Unit => {
+  const after = (columnId: string) => edits.find(edit => edit.rowId === unit.id && edit.columnId === columnId)?.value ?? unit.values[columnId] ?? '';
+  return { ...unit, values: { ...unit.values, 'unit-host': after('unit-host'), 'unit-simulated': after('unit-simulated') } };
+};
+/** The units of `doc` whose address or Simulated tick `edits` change. */
+export function readdressedUnits(doc: FsDocument, edits: readonly CellEdit[]): Unit[] {
+  return doc.units.filter(unit => { const now = readdressed(unit, edits); return (now.values['unit-host'] ?? '') !== (unit.values['unit-host'] ?? '') || isSimulated(now) !== isSimulated(unit); });
+}
 /** The units of `doc` that `edits` put another unit on (anotherUnit), by a new address or the Simulated tick. */
 export function movedUnits(doc: FsDocument, edits: readonly CellEdit[]): Unit[] {
-  return doc.units.filter(unit => {
-    const after = (columnId: string) => edits.find(edit => edit.rowId === unit.id && edit.columnId === columnId)?.value ?? unit.values[columnId] ?? '';
-    return edits.some(edit => edit.rowId === unit.id) && anotherUnit(unit, { ...unit, values: { ...unit.values, 'unit-host': after('unit-host'), 'unit-simulated': after('unit-simulated') } });
-  });
+  return doc.units.filter(unit => edits.some(edit => edit.rowId === unit.id) && anotherUnit(doc, unit, readdressed(unit, edits)));
 }
 /** Whether a unit's name (`unit-name`) or one of its input labels is blank. */
 export const isBlankField = (unit: Unit, fieldId: string): boolean => fieldId === 'unit-name' ? blankName(unit) : blankLabel(unit, fieldId);
@@ -440,7 +468,8 @@ export function applyMutation(before: FsDocument, operation: Mutation): FsDocume
     }
     // A name kept beside a blank, and a blank's `followFirst` mark, go when the name is no longer blank (decisions 39 and 45).
     // A kept name is the name of the unit at the row, so a new address on a real unit, or a switch between a simulated unit
-    // and a real one, is another unit (anotherUnit), whose own name is not a rename of it: each blank of the row gives way
+    // and a real one, is another unit (anotherUnit), unless the row reached none before (no address, or one an earlier row
+    // has), whose names its blanks wait for (decision 43). Another unit's own name is not a rename: each blank of the row gives way
     // to the first name the new unit reports (decision 45), so its kept name goes and it is marked to follow. The page names
     // both in the edit that puts the other unit there (anotherUnitEdits), so its Undo puts them back; a blank an edit names
     // either of is left as the edit has it. A new operating mode, from the unit or chosen in Setup, makes Ch 1's label another
@@ -448,7 +477,7 @@ export function applyMutation(before: FsDocument, operation: Mutation): FsDocume
     // go too, and the FS-HDR name's stays; a label marked to follow stays marked.
     for (const unitId of new Set(operation.edits.map(edit => parseRowId(edit.rowId).unitId))) {
       const unit = next.units.find(u => u.id === unitId)!, was = before.units.find(u => u.id === unitId)!;
-      const remoded = plannedMode(unit) !== plannedMode(was), moved = anotherUnit(was, unit);
+      const remoded = plannedMode(unit) !== plannedMode(was), moved = anotherUnit(before, was, unit);
       const named = new Set(operation.edits.filter(edit => edit.rowId === unitId).map(edit => blankNoteField(edit.columnId)));
       for (const fieldId of blankableFields) {
         const blank = isBlankField(unit, fieldId), follow = moved && blank && !named.has(fieldId);
