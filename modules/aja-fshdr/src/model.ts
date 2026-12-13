@@ -338,7 +338,23 @@ export function validateDocument(value: unknown): FsDocument {
   if (doc.adopted !== undefined && typeof doc.adopted !== 'boolean') throw Error('Invalid plan.');
   if (doc.master !== undefined && (!Array.isArray(doc.master) || doc.master.length > maxUnits * 4 || doc.master.some(id => typeof id !== 'string'))) throw Error('Invalid Master selection.');
   if (JSON.stringify(doc).length > 220000) throw Error('This FS-HDR plan exceeds the workspace document limit.');
-  return doc;
+  return withoutStrayKept(doc);
+}
+/**
+ * A kept name is only ever beside its blank (decision 39), and applyMutation keeps it so. The plan's version did not change
+ * with it, so a 2.6.0 without decision 39 (Hubble-Modules 3be0104) opens the plan, keeps the field through its own edits and
+ * never looks after it: a name typed over a blank there leaves the name kept at the clear beside a name that is not blank.
+ * Such a kept name is dropped when the plan is read, so it never travels on in an export or comes back with a later blank.
+ * The plan it was read from is not changed.
+ */
+function withoutStrayKept(doc: FsDocument): FsDocument {
+  const stray = (unit: Unit) => !!unit.cleared && Object.keys(unit.cleared).some(fieldId => !isBlankField(unit, fieldId));
+  if (!doc.units.some(stray)) return doc;
+  return { ...doc, units: doc.units.map(unit => {
+    if (!stray(unit)) return unit;
+    const { cleared, ...rest } = unit, kept = Object.fromEntries(Object.entries(cleared!).filter(([fieldId]) => isBlankField(unit, fieldId)));
+    return Object.keys(kept).length ? { ...rest, cleared: kept } : rest;
+  }) };
 }
 export function applyMutation(before: FsDocument, operation: Mutation): FsDocument {
   const next = clone(before);

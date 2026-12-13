@@ -165,3 +165,34 @@ test('names kept beside blanks export, import and export again unchanged, a plan
   // A channel row has no kept names.
   assert.throws(() => applyMutation(doc, { kind: 'edit', edits: [{ rowId: 'unit-1#1', columnId: 'cleared:ChannelName1', value: 'x', expected: '' }] }), /not editable/);
 });
+test('a kept name beside a name that is not blank, as an earlier version of the module leaves one when it types over a blank, is dropped when the plan is read and does not travel in an export', () => {
+  // Decision 39's kept names live beside a unit's values. The plan's version did not change, so a 2.6.0 without decision 39
+  // (Hubble-Modules 3be0104) opens the plan, keeps the field through its own edits, and never looks after it: typing a name
+  // over a blank there leaves the name kept at the clear beside a name that is no longer blank.
+  let doc = defaultDocument();
+  doc.units = [newUnit('unit-1', 'Stage', '10.0.0.21')];
+  doc = applyMutation(doc, { kind: 'edit', edits: [
+    { rowId: 'unit-1', columnId: 'unit-name', value: '', expected: 'Stage' }, { rowId: 'unit-1', columnId: 'cleared:unit-name', value: 'Stage', expected: '' },
+    { rowId: 'unit-1', columnId: 'ChannelName2', value: '', expected: '', blank: true }, { rowId: 'unit-1', columnId: 'cleared:ChannelName2', value: 'Video 2', expected: '' },
+    { rowId: 'unit-1', columnId: 'ChannelName3', value: '', expected: '', blank: true }, { rowId: 'unit-1', columnId: 'cleared:ChannelName3', value: 'Video 3', expected: '' },
+  ] });
+  // What the earlier version saves after "Bench" is typed over the blank name and "CAM 3" over Ch 3: only the values change.
+  const earlier = clone(doc);
+  earlier.units[0]!.values['unit-name'] = 'Bench'; earlier.units[0]!.values.SystemName = 'Bench'; earlier.units[0]!.values.ChannelName3 = 'CAM 3';
+  const stored = JSON.parse(JSON.stringify(ModuleDocumentValueSchema.parse(earlier))) as FsDocument, untouched = JSON.stringify(stored);
+  const read = validateDocument(stored);
+  // The kept names beside "Bench" and "CAM 3" go; the one beside the blank Ch 2 stays. What was read is not changed.
+  assert.deepEqual(read.units[0], { id: 'unit-1', values: { 'unit-name': 'Bench', 'unit-host': '10.0.0.21', 'unit-allow': 'TRUE', SystemName: 'Bench', ChannelName2: '', ChannelName3: 'CAM 3' }, cleared: { ChannelName2: 'Video 2' } });
+  assert.equal(JSON.stringify(stored), untouched);
+  // Exported, imported and exported again without them.
+  const exported = JSON.stringify(ModuleDocumentValueSchema.parse(read));
+  assert.deepEqual(validateDocument(JSON.parse(exported)), read);
+  assert.equal(JSON.stringify(ModuleDocumentValueSchema.parse(validateDocument(JSON.parse(exported)))), exported);
+  // With no blank left, the field goes altogether; a plan with every kept name beside its blank is read as it is.
+  const none = clone(earlier); none.units[0]!.values.ChannelName2 = 'CAM 2';
+  assert.equal('cleared' in validateDocument(none).units[0]!, false);
+  assert.equal(validateDocument(clone(doc)).units[0]!.cleared?.['unit-name'], 'Stage');
+  // A plan moved from version 1 is read the same way.
+  const v1 = clone(earlier); v1.view = { ...v1.view, textSize: 13 };
+  assert.deepEqual(migrate(v1).units, read.units);
+});

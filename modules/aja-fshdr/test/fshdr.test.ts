@@ -1061,3 +1061,18 @@ test('a window that has not heard of a send keeps no stale name: the worker keep
     assert.equal(h.plan().units[0]!.values['unit-name'], 'Truck D'); assert.equal(h.plan().units[0]!.cleared, undefined);
   } finally { await h.stop(); await unit.close(); }
 });
+test('the worker reads a plan without a kept name an earlier version left beside a name that is not blank, and its next save takes it out of the workspace', async () => {
+  const plan = defaultDocument(), unit = newUnit('u1', 'Bench', '');
+  unit.values.ChannelName2 = '';
+  // As a 2.6.0 without decision 39 leaves it: "Bench" typed over a blank name, the name kept at the clear still beside it.
+  plan.units = [{ ...unit, cleared: { 'unit-name': 'Truck A', ChannelName2: 'Video 2' } }];
+  const h = host(plan);
+  try {
+    await h.backend.start!();
+    const snapshot = await h.call('snapshot');
+    assert.deepEqual(snapshot.document.units[0]!.cleared, { ChannelName2: 'Video 2' }, 'the page is given the plan without it');
+    await h.save(edit('u1', 'unit-allow', 'FALSE', 'TRUE'));
+    assert.deepEqual(h.plan().units[0]!.cleared, { ChannelName2: 'Video 2' }, 'the saved plan no longer has it');
+    assert.equal(h.plan().units[0]!.values['unit-name'], 'Bench');
+  } finally { await h.stop(); }
+});
