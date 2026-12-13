@@ -4,7 +4,8 @@ import { once } from 'node:events';
 // A small stand-in for an FS-HDR: the same REST calls, a handful of settings, and no video.
 const enumOf = (...texts: string[]) => texts.map((text, value) => ({ value, text }));
 const transforms = [{ value: 0, text: 'Colorfront Engine-Live' }, { value: 1, text: 'BBC HLG LUT' }, { value: 3, text: 'Dynamic LUT' }, { value: 4, text: 'Off' }, { value: 8, text: 'Colorfront Engine-TV' }];
-export interface FakeUnit { host: string; values: Record<string, string>; writes: { id: string; value: string }[]; ignoreWrites: boolean; change(id: string, value: string): void; close(): Promise<void> }
+/** `writeDelay`: how long the unit takes to answer a write, in milliseconds, as a slow unit or network would. */
+export interface FakeUnit { host: string; values: Record<string, string>; writes: { id: string; value: string }[]; ignoreWrites: boolean; writeDelay: number; change(id: string, value: string): void; close(): Promise<void> }
 export async function fakeUnit(options: { name?: string; mode?: '1' | '2' } = {}): Promise<FakeUnit> {
   const mode = options.mode ?? '1', channels = mode === '1' ? [1, 2, 3, 4] : [0];
   const descriptors: Record<string, unknown>[] = [
@@ -39,7 +40,7 @@ export async function fakeUnit(options: { name?: string; mode?: '1' | '2' } = {}
   }
   const strings = new Set(descriptors.filter(d => d.param_type === 'string').map(d => d.param_id as string));
   const queue: Record<string, string>[] = [], waiting = new Set<() => void>();
-  const fake = { host: '', values, writes: [] as { id: string; value: string }[], ignoreWrites: false,
+  const fake = { host: '', values, writes: [] as { id: string; value: string }[], ignoreWrites: false, writeDelay: 0,
     change(id: string, value: string) { values[id] = value; queue.push({ param_id: id, param_type: strings.has(id) ? '12' : '4', int_value: strings.has(id) ? '0' : value, str_value: value }); for (const wake of [...waiting]) wake(); },
     async close() { for (const wake of [...waiting]) wake(); server.closeAllConnections(); server.close(); await once(server, 'close'); } };
   const server = http.createServer(async (request, response) => {
@@ -54,7 +55,7 @@ export async function fakeUnit(options: { name?: string; mode?: '1' | '2' } = {}
       return json(queue.splice(0));
     }
     if (action === 'get') return id in values ? json({ name: id, value: values[id] }) : json({}, 404);
-    if (action === 'set') { const value = url.searchParams.get('value') ?? ''; fake.writes.push({ id, value }); if (!fake.ignoreWrites) fake.change(id, value); return json({ name: id, value }); }
+    if (action === 'set') { const value = url.searchParams.get('value') ?? ''; fake.writes.push({ id, value }); if (fake.writeDelay) await new Promise(resolve => setTimeout(resolve, fake.writeDelay)); if (!fake.ignoreWrites) fake.change(id, value); return json({ name: id, value }); }
     return json({}, 400);
   });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');

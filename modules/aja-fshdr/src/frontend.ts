@@ -3,7 +3,7 @@ import { mountSpreadsheetSheets, mountSpreadsheetToolbar, prepareSpreadsheetRunt
 import { confirm, mountSegmented, showToast, type ToastHandle } from '@hubble/module-sdk/controls';
 import { attachPage, mountSidePanel, promptForm } from '@hubble/module-sdk/page-kit';
 import { activeKind, activeSheet, activeSheetId, addSheet, autoSendOn, blankName, clone, fieldById, groupsOf, isBlank, isFlipped, isSimulated, masterSelection, moveSheet, nameField, newUnit, numberedName, parseRowId, removeSheet, renameSheet, scopeOf, setOrientation, setUnitCount, sheetList, unitHasData, validHost, valueOf, viewChange, viewSheets, worksheetSheets, type CellEdit, type Field, type Mutation, type Orientation, type SheetKind, type Unit, type View } from './model.js';
-import { displayValue, fromWire, hostOf, isLive, isSimulatedLive, masterRows, pendingFields, reportedEdits, rowObservation, rowReady, rowTitle, rowsFor, sendsAfter, shownName, stagedRowIds, unitObservation, unitTitle, waitingLabel } from './rows.js';
+import { clearedName, displayValue, fromWire, hostOf, isLive, isSimulatedLive, masterRows, pendingFields, reportedEdits, rowObservation, rowReady, rowTitle, rowsFor, sendsAfter, shownName, stagedRowIds, unitObservation, unitTitle, waitingLabel } from './rows.js';
 import { DraftStore, followSaved, takeReported, type SaveReceipt } from './draft-store.js';
 import { createGrid, type LiveWrite } from './ui-grid.js';
 import type { Observed, WireObserved } from './backend.js';
@@ -78,10 +78,11 @@ try {
   const attached = await attachPage({ root: el('app') });
   const initial = await client.call('snapshot') as unknown as Snapshot;
   adopt(initial);
+  // A blank that Undo or Redo puts back keeps the unit's own name as it is then, as a clear does (decision 39).
   const store = new DraftStore(initial, async (operation: Mutation) => {
     const reply = await client.call('save', ModuleFrontendValueSchema.parse({ operation })) as unknown as Snapshot;
     adopt(reply); return reply;
-  });
+  }, (unit, fieldId) => clearedName(observed, unit, fieldId, nameSending));
   // A window HubDash opened for one tab shows that tab alone, whichever tab the page has open elsewhere, and never changes
   // which tab that is: no tab strip, and its layout changes stay on its own tab (see showSheet).
   const part = client.view;

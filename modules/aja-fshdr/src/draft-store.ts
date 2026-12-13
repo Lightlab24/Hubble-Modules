@@ -1,4 +1,4 @@
-import { applyMutation, clearedField, clone, inverse, nameField, showSheet, type FsDocument, type Mutation, type CellEdit } from './model.js';
+import { applyMutation, blankableFields, clearedField, clearedFrom, clone, inverse, nameField, parseRowId, showSheet, valueOf, type FsDocument, type Mutation, type CellEdit, type Unit } from './model.js';
 export interface SaveReceipt { document:FsDocument; revision:string|null }
 /** The cell an edit is to: a name kept beside a blank (decision 39) is its name's cell. */
 const cellOf = (edit: CellEdit): string => edit.rowId + '/' + (clearedField(edit.columnId) ?? edit.columnId);
@@ -16,7 +16,11 @@ export class DraftStore {
   sheet:string|null=null;
   private shownFrom?:FsDocument; private shownDocument?:FsDocument;
   private next=0; private running=false; private listeners=new Set<()=>void>(); private lastEdit=new Map<string,number>(); private saved:(()=>void)[]=[]; private refusals=new Set<()=>void>();
-  constructor(initial:SaveReceipt,private save:(operation:Mutation)=>Promise<SaveReceipt>){this.document=clone(initial.document);this.base=clone(initial.document);this.revision=initial.revision;}
+  /**
+   * `keptName`: the name to keep beside a blank that Undo or Redo puts back (decision 39), the unit's own as it is then, as
+   * when a name is cleared (rows.ts, clearedName). Without it the name kept before goes back as it was.
+   */
+  constructor(initial:SaveReceipt,private save:(operation:Mutation)=>Promise<SaveReceipt>,private keptName?:(unit:Unit,fieldId:string)=>string){this.document=clone(initial.document);this.base=clone(initial.document);this.revision=initial.revision;}
   /** The plan as this copy draws it: in a tab's own window, with that tab open (see showSheet). */
   get shown():FsDocument{
     if(this.sheet===null)return this.document;
@@ -64,7 +68,23 @@ export class DraftStore {
     if(receipt.revision===this.revision){if(this.behind){this.behind=false;this.emit();}return;}
     this.base=clone(receipt.document);this.document=clone(receipt.document);this.revision=receipt.revision;this.behind=false;this.emit();
   }
-  history(forward:boolean){const from=forward?this.redo:this.undo,to=forward?this.undo:this.redo;const op=from.pop();if(!op)return;const reverse=inverse(this.document,op);if(this.submit(op,false))to.push(reverse);else from.push(op);}
+  history(forward:boolean){const from=forward?this.redo:this.undo,to=forward?this.undo:this.redo;const popped=from.pop();if(!popped)return;const op=this.rekept(popped);const reverse=inverse(this.document,op);if(this.submit(op,false))to.push(reverse);else from.push(op);}
+  /**
+   * Decision 39: a blank that Undo or Redo puts back is a name cleared now, so beside it goes the unit's own name as it is now,
+   * not the one kept when it was first cleared. The unit may have taken a name from this page since, by Send or Auto send, and
+   * a name Hubble sent is not a rename on its panel: kept as it was, it would make the blank give way to it at once.
+   */
+  private rekept(operation:Mutation):Mutation{
+    if(operation.kind!=='edit'||!this.keptName)return operation;
+    let edits=operation.edits;
+    for(const edit of operation.edits){
+      const {unitId,channel}=parseRowId(edit.rowId),unit=this.document.units.find(item=>item.id===unitId);
+      if(channel!==null||!unit||!(blankableFields as readonly string[]).includes(edit.columnId)||(edit.columnId==='unit-name'?edit.value!=='':edit.blank!==true))continue;
+      const key=clearedFrom(edit.columnId),value=this.keptName(unit,edit.columnId),expected=valueOf(this.document,edit.rowId,key);
+      edits=[...edits.filter(item=>!(item.rowId===edit.rowId&&item.columnId===key)),...(value||expected?[{rowId:edit.rowId,columnId:key,value,expected}]:[])];
+    }
+    return edits===operation.edits?operation:{...operation,edits};
+  }
   /** A value the unit wouldn't take, caught before it is staged. The typed draft stays in the cell, marked, until it is corrected or discarded. */
   refuse(edit:CellEdit,message:string){this.invalid.set(edit.rowId+'/'+edit.columnId,{edit,message});this.error=message;this.emit();}
   discard(rowId:string,columnId:string){this.invalid.delete(rowId+'/'+columnId);this.error='';this.emit();}

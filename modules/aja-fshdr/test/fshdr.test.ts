@@ -10,7 +10,7 @@ import { activeSheetId, addSheet, applyMutation, channelRowId, clone, defaultDoc
 import { fromWire, labelTitle, masterRows, normalize, pendingFields, reportedEdits, rowTitle, rowsFor, shownLabel, shownName, unitTitle } from '../src/rows.js';
 // Decision 39's helpers, read off the module itself so the tests that use them fail one by one on a plan without them.
 import * as rows from '../src/rows.js';
-import { DraftStore, takeReported } from '../src/draft-store.js';
+import { DraftStore, takeReported, type SaveReceipt } from '../src/draft-store.js';
 import { fakeUnit, type FakeUnit } from './fake-unit.js';
 
 const until = async (check: () => boolean, message = 'condition') => { for (let i = 0; i < 400 && !check(); i++) await delay(10); assert.ok(check(), message); };
@@ -757,7 +757,9 @@ test('a name Hubble is sending to the unit is not a rename there: nothing follow
 test('clearing a name and its Undo bring back the name and the name kept beside it together, and a blank that gave way to the unit’s new name leaves no Undo back to it', async () => {
   const start = applyMutation(defaultDocument(), { kind: 'units', add: [newUnit('a', 'Truck A', '10.0.0.1')], remove: [] });
   let saved = start, revision = 1;
-  const store = new DraftStore({ document: start, revision: '1' }, async operation => { saved = applyMutation(saved, operation); return { document: saved, revision: String(++revision) }; });
+  // The unit as it reports itself, and the page's rule for what a blank put back by Undo or Redo keeps (frontend.ts).
+  let observed: Observed = { units: { a: { state: 'live', host: '10.0.0.1', error: null, mode: 'HD/SD 4 Ch', channels: [1, 2, 3, 4], remote: true, name: 'Truck A', modeValue: '1' } }, rows: { a: { values: { ChannelName2: 'Video 2' }, locked: {}, choices: {}, limits: {}, errors: {}, sending: [], queued: [] } }, choiceSets: [] };
+  const store = new DraftStore({ document: start, revision: '1' }, async operation => { saved = applyMutation(saved, operation); return { document: saved, revision: String(++revision) }; }, (unit, fieldId) => rows.clearedName(observed, unit, fieldId));
   const blankUnit = { id: 'a', values: { 'unit-name': '', 'unit-host': '10.0.0.1', 'unit-allow': 'TRUE', ChannelName2: '' }, cleared: { 'unit-name': 'Truck A', ChannelName2: 'Video 2' } };
   assert.ok(store.submit({ kind: 'edit', edits: [
     { rowId: 'a', columnId: 'unit-name', value: '', expected: 'Truck A' }, { rowId: 'a', columnId: 'cleared:unit-name', value: 'Truck A', expected: '' },
@@ -773,7 +775,7 @@ test('clearing a name and its Undo bring back the name and the name kept beside 
   // Typing a name takes its kept name with it.
   assert.deepEqual(applyMutation(store.document, edit('a', 'unit-name', 'Desk', '')).units[0]!.cleared, { ChannelName2: 'Video 2' });
   // The unit is renamed at its panel: the blanks give way, and Undo no longer goes back to them or to the name before.
-  const observed: Observed = { units: { a: { state: 'live', host: '10.0.0.1', error: null, mode: 'HD/SD 4 Ch', channels: [1, 2, 3, 4], remote: true, name: 'Truck B' } }, rows: { a: { values: { ChannelName2: 'CAM 2' }, locked: {}, choices: {}, limits: {}, errors: {}, sending: [], queued: [] } }, choiceSets: [] };
+  observed = { units: { a: { state: 'live', host: '10.0.0.1', error: null, mode: 'HD/SD 4 Ch', channels: [1, 2, 3, 4], remote: true, name: 'Truck B', modeValue: '1' } }, rows: { a: { values: { ChannelName2: 'CAM 2' }, locked: {}, choices: {}, limits: {}, errors: {}, sending: [], queued: [] } }, choiceSets: [] };
   takeReported(store, () => reportedEdits(store.document, observed)); await store.whenSaved();
   assert.deepEqual(store.document.units[0], { id: 'a', values: { 'unit-name': 'Truck B', 'unit-host': '10.0.0.1', 'unit-allow': 'TRUE' } });
   assert.equal(shownLabel(observed, store.document.units[0]!, 2), 'CAM 2');
@@ -800,4 +802,64 @@ test('a label typed over a blank and confirmed sent leaves nothing of itself in 
   assert.equal(store.document.units[0]!.values['unit-allow'], 'TRUE', 'the first Undo turns Allow sends back on');
   assert.equal(valueOf(store.document, 'a', 'ChannelName2'), '', 'the sent label is not staged again');
   assert.equal(store.error, '');
+});
+test('a name typed over a blank, sent and then undone stays blank: the name Hubble sent is not a rename, and Undo and Redo still work', async () => {
+  const unit = await fakeUnit({ name: 'Truck A' }), h = host(planFor(unit));
+  try {
+    await h.backend.start!();
+    await until(() => h.observed().units.u1?.state === 'live' && h.observed().rows.u1?.values.ChannelName2 === 'Video 2', 'the unit is live');
+    await h.save(edit('u1', 'unit-name', 'Truck A', 'FS-HDR 1'));
+    // A copy of the page, wired as frontend.ts wires it: its edits save through the worker, and a blank that Undo or Redo puts
+    // back keeps the unit's own name as it is then, as a clear does (clearedName, with the sends the page has on their way).
+    const onItsWay = new Set<string>();
+    const store = new DraftStore(await h.call('snapshot') as unknown as SaveReceipt, async operation => await h.save(operation) as unknown as SaveReceipt,
+      (unitNow, fieldId) => rows.clearedName(h.observed(), unitNow, fieldId, (_unitId, id) => onItsWay.has(id)));
+    const adopt = async () => { takeReported(store, () => reportedEdits(store.document, h.observed(), (_unitId, id) => onItsWay.has(id))); await store.whenSaved(); };
+    const name = () => store.document.units[0]!.values['unit-name'], kept = () => store.document.units[0]!.cleared?.['unit-name'];
+    const typed = (value: string, before: string) => store.submit({ kind: 'edit', edits: [{ rowId: 'u1', columnId: 'unit-name', value, expected: '' }, { rowId: 'u1', columnId: 'SystemName', value, expected: '' }, { rowId: 'u1', columnId: 'cleared:unit-name', value: '', expected: before }] });
+    // Delete on the name: blank, with the unit's own name kept beside it.
+    assert.ok(store.submit(clearing(store.document, h.observed(), 'unit-name')), store.error); await store.whenSaved();
+    assert.equal(name(), ''); assert.equal(kept(), 'Truck A');
+    // "Bench C" typed over the blank, as the page stages it (ui-grid.ts): the name, its System Name to send, the kept name gone.
+    assert.ok(typed('Bench C', 'Truck A'), store.error); await store.whenSaved();
+    // Send all: the worker writes it and reads it back, and the page drops the staged System Name (frontend.ts, dropConfirmed).
+    const sent = await h.call('send', { rowId: 'u1', fieldIds: ['SystemName'] });
+    assert.deepEqual(sent.outcomes?.map(outcome => outcome.status), ['verified']);
+    store.confirm([{ rowId: 'u1', columnId: 'SystemName', value: '', expected: 'Bench C' }]); await store.whenSaved();
+    await until(() => h.observed().units.u1?.name === 'Bench C', 'the unit reports the name Hubble sent');
+    await adopt();
+    assert.equal(name(), 'Bench C');
+    // Undo: the blank comes back, beside the name the unit has now, which Hubble sent, so it is not taken for a rename.
+    store.history(false); await store.whenSaved();
+    assert.equal(name(), '');
+    for (let round = 0; round < 3; round++) { await adopt(); await delay(50); }
+    assert.equal(name(), '', 'the blank stays'); assert.equal(kept(), 'Bench C');
+    assert.equal(shownName(h.observed(), store.document.units[0]!), '');
+    assert.equal(store.redo.length, 1, 'Redo is still there');
+    // Redo brings the name back with nothing to send, as the unit has it, and Undo the blank again.
+    store.history(true); await store.whenSaved();
+    assert.equal(name(), 'Bench C'); assert.equal(valueOf(store.document, 'u1', 'SystemName'), '');
+    store.history(false); await store.whenSaved(); await adopt();
+    assert.equal(name(), ''); assert.equal(kept(), 'Bench C');
+    // Undone while the name is on its way, the unit writing it: nothing is kept then, and the name it lands with is kept, so
+    // the blank stays.
+    assert.ok(typed('Bench E', 'Bench C'), store.error); await store.whenSaved();
+    unit.writeDelay = 300; onItsWay.add('SystemName');
+    const landing = h.call('send', { rowId: 'u1', fieldIds: ['SystemName'] });
+    await until(() => unit.writes.length === 2, 'the unit is writing the name');
+    store.history(false); await store.whenSaved();
+    assert.equal(name(), ''); assert.equal(kept(), undefined, 'nothing is kept while a name is on its way');
+    assert.deepEqual((await landing).outcomes?.map(outcome => outcome.status), ['verified']);
+    onItsWay.delete('SystemName');
+    await until(() => h.observed().units.u1?.name === 'Bench E', 'the unit reports the name that landed');
+    for (let round = 0; round < 3; round++) { await adopt(); await delay(50); }
+    assert.equal(name(), '', 'the blank stays'); assert.equal(kept(), 'Bench E');
+    // A rename on the unit's panel after that is followed.
+    unit.change('eParamID_SystemName', 'Truck D');
+    await until(() => h.observed().units.u1?.name === 'Truck D', 'the rename is heard');
+    await adopt();
+    assert.equal(name(), 'Truck D'); assert.equal(kept(), undefined);
+    assert.deepEqual(unit.writes, [{ id: 'eParamID_SystemName', value: 'Bench C' }, { id: 'eParamID_SystemName', value: 'Bench E' }]);
+    assert.equal(store.error, '');
+  } finally { await h.stop(); await unit.close(); }
 });
