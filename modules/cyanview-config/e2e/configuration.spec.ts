@@ -518,21 +518,22 @@ test('each sheet opens once at the zoom an earlier version kept for it, and that
   const zoom = (owner: string) => f.locator('#hc-setup [data-sheet-zoom="' + owner + '"]');
   await expect(zoom('devices')).toContainText('100%');
   await expect(zoom('__camera-setup__')).toContainText('100%');
-  // As 0.9.0 left the place: a zoom for Devices, for Camera Configuration and for the REMI Matrix's own sheet.
+  // As 0.9.0 left the place: a zoom for Devices, for Camera Configuration, for the REMI Matrix's own sheet and for
+  // one controller's sheet under By controller, which this opening never shows.
   const place = (await rpc(request)('page-view')).view ?? {};
-  await rpc(request)('page-view', { ...place, remiView: { ...(place.remiView ?? {}), devices: { ...(place.remiView?.devices ?? {}), zoom: 1.5, cameraZoom: { '__camera-setup__': 0.8, '__all-cameras__': 1.2 } } } });
+  await rpc(request)('page-view', { ...place, remiView: { ...(place.remiView ?? {}), devices: { ...(place.remiView?.devices ?? {}), zoom: 1.5, cameraZoom: { '__camera-setup__': 0.8, '__all-cameras__': 1.2, [MASTER]: 1.5 } } } });
   await page.reload();
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await expect(zoom('devices')).toContainText('150%');
   await expect(zoom('__camera-setup__')).toContainText('80%');
-  // Hubble has kept both, under each sheet's own name.
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('hubble.module-sheet-zoom.v1') || '{}'))).toEqual({ devices: 1.5, 'camera-configuration': 0.8 });
+  // Hubble has kept each under its sheet's own name (seedSpreadsheetZoom), the sheet that is not on the page too.
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('hubble.module-sheet-zoom.v1') || '{}'))).toEqual({ devices: 1.5, 'camera-configuration': 0.8, ['controller:' + MASTER]: 1.5 });
   // The place is then saved again without them, the REMI Matrix's too: that sheet is gone.
   await expect.poll(async () => { const kept = (await rpc(request)('page-view')).view?.remiView?.devices ?? {}; return ['zoom' in kept, 'cameraZoom' in kept]; }, { timeout: 10000 }).toEqual([false, false]);
   // Hubble keeps each sheet's zoom from here on: back at 100%, a reload does not bring the old zoom again.
   await zoom('devices').getByRole('button', { name: /100%|150%/ }).click();
   await expect(zoom('devices')).toContainText('100%');
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('hubble.module-sheet-zoom.v1') || '{}'))).toEqual({ 'camera-configuration': 0.8 });
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('hubble.module-sheet-zoom.v1') || '{}'))).toEqual({ 'camera-configuration': 0.8, ['controller:' + MASTER]: 1.5 });
   await page.reload();
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await expect(zoom('devices')).toContainText('100%');

@@ -417,7 +417,7 @@
     const tab = pageTab('defaults', 'Defaults', 'hc-defaults');
     nav.appendChild(tab);
     const panel = document.createElement('section');
-    panel.id = 'hc-defaults'; panel.className = 'hc-panel cv-tab'; panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', 'hc-tab-defaults'); panel.hidden = true;
+    panel.id = 'hc-defaults'; panel.className = 'hc-panel cv-tab'; panel.setAttribute('data-hubble-region', ''); panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', 'hc-tab-defaults'); panel.hidden = true;
     main.insertBefore(panel, main.querySelector('.hc-global-foot'));
     defaultsPanel = panel;
     // The same switching as the Firmware tab: the page's own tabs don't know this one.

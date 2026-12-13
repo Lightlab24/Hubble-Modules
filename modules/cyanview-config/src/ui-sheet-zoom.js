@@ -8,9 +8,8 @@
   // the page.
   // Until 0.9.0 the page drew a − 100% + of its own, drove the viewport with made-up pinches, and kept each sheet's
   // zoom in its saved place (remiView.devices.zoom for Devices and .cameraZoom by sheet, on the computer Hubble runs
-  // on). Each sheet opens once at the zoom kept there for it, which Hubble keeps from then on, and that value is
-  // taken out of the saved place as it is used, so it is used once (owner decision 35, Dec 13, 2026; seedSheetZooms
-  // below). The REMI Matrix's own sheet is gone, so what was kept for it is dropped.
+  // on). Those zooms are handed to Hubble once, which keeps them from then on, and are then taken out of the
+  // saved place (owner decision 35, Dec 13, 2026; seedSheetZooms below).
 
   /** The empty place in a sheet's toolbar where Hubble draws the zoom control. `owner` names the sheet on the page. */
   function sheetZoomSlot(owner) { return '<span class="cv-sheet-zoom" data-sheet-zoom="' + esc(owner) + '"></span>'; }
@@ -28,41 +27,30 @@
   }
 
   // ----- The zoom an earlier version kept is given to Hubble once -----
-  // Called when a sheet's viewport is mounted and when the saved place is put back, whichever comes last: a sheet that
-  // is on the page and still has a zoom waiting in the saved place opens at it (zoomTo, which Hubble keeps). Hubble
-  // keeps a zoom a moment after it is set, so the value stays in the saved place for a little longer and is taken out
-  // then: a page closed in between opens at it again, which changes nothing. The place is then saved without it.
-  const seededZooms = new Set();
-  let seededZoomTimer = null;
-  const keptZoomOf = owner => owner === 'devices' ? deviceSheet.zoom : deviceSheet.cameraZoom?.[owner];
-  function forgetSeededZooms() {
-    seededZoomTimer = null;
-    let taken = false;
-    for (const owner of seededZooms) {
-      if (keptZoomOf(owner) === undefined) continue;
-      if (owner === 'devices') delete deviceSheet.zoom;
-      else { delete deviceSheet.cameraZoom[owner]; if (!Object.keys(deviceSheet.cameraZoom).length) delete deviceSheet.cameraZoom; }
-      taken = true;
-    }
-    if (taken) remember();
-  }
+  // The saved place arrives after the first sheets are on the page, so the zooms it still holds are handed to Hubble
+  // then (seedSpreadsheetZoom): Hubble keeps each for its sheet when that sheet has no zoom of its own on this Mac,
+  // shown now or not, and lays a sheet on screen out at it. Hubble takes one zoom for a list of sheets, so sheets
+  // kept at the same zoom go in one call. Once every call has answered true the values leave the saved place, which is
+  // saved without them; on false (HubDash did not answer in time) they stay for the next opening. The REMI Matrix's own
+  // sheet is gone, so what was kept for it is named to no sheet and leaves with the rest. A second Mac that opens the
+  // workspace after that opens at 100%: the kept zoom is this Mac's.
+  let seedingZooms = false;
   function seedSheetZooms() {
-    const seed = (owner, view) => {
-      const kept = view && !seededZooms.has(owner) ? keptZoomOf(owner) : undefined;
-      if (kept === undefined) return;
-      seededZooms.add(owner);
-      if (typeof kept === 'number' && Number.isFinite(kept) && Math.abs(kept - view.ratio()) > 0.005) view.zoomTo(kept);
-    };
-    seed('devices', deviceViewport?.view);
-    for (const [table, sheet] of cameraSheets) if (table.isConnected) seed(table.dataset.cameraDevice, sheet.zoomView);
-    // The REMI Matrix's own sheet is gone: what was kept for it goes with the rest.
-    if (keptZoomOf(allCamerasSheet) !== undefined) seededZooms.add(allCamerasSheet);
-    if ([...seededZooms].some(owner => keptZoomOf(owner) !== undefined) && !seededZoomTimer) seededZoomTimer = setTimeout(forgetSeededZooms, 1500);
+    if (seedingZooms || (deviceSheet.zoom === undefined && deviceSheet.cameraZoom === undefined)) return;
+    const byZoom = new Map();
+    const give = (owner, ratio) => { if (owner !== allCamerasSheet && typeof ratio === 'number' && Number.isFinite(ratio)) byZoom.set(ratio, [...(byZoom.get(ratio) ?? []), sheetZoomName(owner)]); };
+    give('devices', deviceSheet.zoom);
+    for (const [owner, ratio] of Object.entries(deviceSheet.cameraZoom ?? {})) give(owner, ratio);
+    seedingZooms = true;
+    Promise.all([...byZoom].map(([ratio, sheets]) => seedSpreadsheetZoom({ sheets, ratio }))).then(kept => {
+      seedingZooms = false;
+      if (!kept.every(Boolean)) return;
+      delete deviceSheet.zoom; delete deviceSheet.cameraZoom;
+      remember();
+    }, () => { seedingZooms = false; });
   }
-  // The saved place arrives after the first sheets are on the page. What it holds then is what was saved, so a zoom
-  // still in it was not taken out yet and its sheet may open at it again.
   const restoreRemiViewBeforeZoomSeed = restoreRemiView;
-  restoreRemiView = function(data) { restoreRemiViewBeforeZoomSeed(data); seededZooms.clear(); queueMicrotask(seedSheetZooms); };
+  restoreRemiView = function(data) { restoreRemiViewBeforeZoomSeed(data); seedSheetZooms(); };
 
   // ----- Devices -----
   // The Devices sheet's table and scroller stay across draws (ui-device-sheet.js), so its viewport is mounted once. Its
@@ -85,7 +73,6 @@
     }).then(view => {
       if (deviceViewport !== sheet) { view.dispose(); return; }
       sheet.view = view;
-      seedSheetZooms();
     }, error => toast(error.message));
   }
   const renderDeviceSheetBeforeZoom = renderDeviceSheet;

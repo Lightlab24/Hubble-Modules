@@ -1,4 +1,4 @@
-import { createSpreadsheetContextMenu, prepareSpreadsheetRuntime, mountSpreadsheetControls, mountSpreadsheetColumnGroup, mountSpreadsheetReorder, mountSpreadsheetResize, mountSpreadsheetColumnEditor, mountSpreadsheetViewport, mountSpreadsheetToolbar, spreadsheetLaneCell, mountSpreadsheetLaneHeading, SPREADSHEET_LANE_ATTRIBUTES } from '@hubble/module-sdk/spreadsheet-controls';
+import { createSpreadsheetContextMenu, prepareSpreadsheetRuntime, mountSpreadsheetControls, mountSpreadsheetColumnGroup, mountSpreadsheetReorder, mountSpreadsheetResize, mountSpreadsheetColumnEditor, mountSpreadsheetViewport, seedSpreadsheetZoom, mountSpreadsheetToolbar, spreadsheetLaneCell, mountSpreadsheetLaneHeading, SPREADSHEET_LANE_ATTRIBUTES } from '@hubble/module-sdk/spreadsheet-controls';
 import { columnSectionItems, sectionItemId, withSectionVisibility, withShownWhenCollapsed } from './column-sections-model.js';
 import { cameraChoiceKey } from './choice-context.js';
 import { cyanviewCameraModels } from './camera-models.js';
@@ -909,7 +909,7 @@ prepareSpreadsheetRuntime();
       +'<span class="cv-file-name" data-hubble-strip-text data-role="fw-file-name">No file chosen</span></div>'
       +'<div data-hubble-group data-strip="commands"><button type="button" data-hubble-button="main" data-hubble-key="fw-install" data-busy-verb="Installing" data-action="fw-install" disabled>Install</button></div>'
       +'<span data-hubble-spacer></span><span data-hubble-strip-text data-role="fw-summary">Choose a file to start</span></div>'
-      +'<div class="cv-work"><div data-role="fw-messages"></div>'
+      +'<div class="cv-work" data-hubble-region><div data-role="fw-messages"></div>'
       +'<table data-hubble-table class="hc-results-table" aria-label="Devices for firmware update"><thead><tr><th scope="col"><span class="hc-visually-hidden">Install on</span></th><th scope="col">Device</th><th scope="col">Type</th><th scope="col">Address</th><th scope="col">Running now</th><th scope="col">Status</th><th scope="col">Result</th></tr></thead><tbody data-role="fw-rows"></tbody></table></div>';
     main.insertBefore(panel,main.querySelector('.hc-global-foot'));
     const input=panel.querySelector('[data-role="fw-input"]');
@@ -2020,7 +2020,7 @@ prepareSpreadsheetRuntime();
       (data?.refreshes.length||state.retry?'<div class="hc-remi-row"><span class="hc-pending-text">REMI refresh pending</span>'+
         remiButton('retry','Retry REMI refresh',state.busy)+'</div>':'')+
       // Hubble's table draws the rows (data-hubble-table); the state's tone is on its words, since the cell's look is Hubble's.
-      (rows.length?'<div class="hc-remi-catalog"><table data-hubble-table aria-label="Remote cameras">'+
+      (rows.length?'<div class="hc-remi-catalog" data-hubble-region><table data-hubble-table aria-label="Remote cameras">'+
         '<colgroup><col style="width:36px"><col style="width:44px"><col><col style="width:120px"><col style="width:84px"></colgroup>'+
         '<thead><tr><th scope="col"></th><th scope="col" data-hubble-table-cell="number">#</th><th scope="col">Camera name</th><th scope="col">On receiver</th><th scope="col"></th></tr></thead><tbody>'+
         rows.map(row => {
@@ -3015,9 +3015,6 @@ prepareSpreadsheetRuntime();
     ]);
     if (listeners.signal.aborted) { presentation.forEach(control => control.dispose()); return; }
     sheet.presentation = presentation;
-    // The sheet's viewport, which takes the zoom an earlier version kept for this sheet, once (ui-sheet-zoom.js).
-    sheet.zoomView = presentation.find(control => typeof control?.zoomTo === 'function') ?? null;
-    seedSheetZooms();
 
     let menuReady;
     function openCameraMenu(camera, cell, x, y) {
@@ -3277,6 +3274,8 @@ prepareSpreadsheetRuntime();
     // The sheets of each controller are another view of the matrix, beside the same list.
     const controllers = $('controllers'), body = document.createElement('div');
     body.className = 'hc-assignment-body cv-work';
+    // This work area scrolls the list of sheets: a region, so Hubble says where a pan on it stops (frame.css).
+    body.setAttribute('data-hubble-region', '');
     body.dataset.pendingHost = 'cameras';
     controllers.before(body);
     body.append(controllers);
@@ -3288,7 +3287,7 @@ prepareSpreadsheetRuntime();
       onValueChange: value => { remiByController = value === 'controllers'; setTab(remiByController ? 'cameras' : 'assignment'); } }).then(mounted => remiViewControls.push(mounted));
     pendingAside.className = 'hc-pending-sends';
     pendingAside.dataset.role = 'pending-sends';
-    pendingAside.innerHTML = '<p data-role="pending-sends-summary"></p><div class="hc-pending-list" data-role="pending-sends-list"></div>';
+    pendingAside.innerHTML = '<p data-role="pending-sends-summary"></p><div class="hc-pending-list" data-hubble-region data-role="pending-sends-list"></div>';
     pendingFoot.className = 'hc-pending-actions';
     pendingFoot.innerHTML = '<button type="button" data-hubble-button="quiet" data-hubble-key="cancel-all-pending" data-action="cancel-all-pending">Cancel all</button><button type="button" data-hubble-button="main" data-hubble-key="send-all-pending" data-busy-verb="Sending" data-action="send-all-pending">Send all</button>';
   })();
@@ -4513,8 +4512,8 @@ prepareSpreadsheetRuntime();
     Object.assign(deviceSheet, { lanOpen: sheet.lanOpen === true, wanOpen: sheet.wanOpen === true,
       sort: deviceSortable.has(sheet.sort?.field) && ['asc', 'desc'].includes(sheet.sort.direction) ? { field: sheet.sort.field, direction: sheet.sort.direction } : null });
     // A sheet's zoom is Hubble's, kept on this Mac (ui-sheet-zoom.js). The zoom an earlier version kept here
-    // (sheet.zoom, sheet.cameraZoom) is held until its sheet is on the page, which opens once at it: the value is then
-    // taken out, and the place is saved without it (seedSheetZooms).
+    // (sheet.zoom, sheet.cameraZoom) is held until Hubble has kept it for its sheet: the value is then taken out, and
+    // the place is saved without it (seedSheetZooms).
     delete deviceSheet.zoom; delete deviceSheet.cameraZoom;
     if (typeof sheet.zoom === 'number' && Number.isFinite(sheet.zoom)) deviceSheet.zoom = sheet.zoom;
     const zooms = sheet.cameraZoom && typeof sheet.cameraZoom === 'object' && !Array.isArray(sheet.cameraZoom) ? Object.entries(sheet.cameraZoom).filter(([id, ratio]) => id.length <= 160 && typeof ratio === 'number' && Number.isFinite(ratio)).slice(0, 160) : [];
@@ -7066,7 +7065,7 @@ prepareSpreadsheetRuntime();
     const tab = pageTab('defaults', 'Defaults', 'hc-defaults');
     nav.appendChild(tab);
     const panel = document.createElement('section');
-    panel.id = 'hc-defaults'; panel.className = 'hc-panel cv-tab'; panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', 'hc-tab-defaults'); panel.hidden = true;
+    panel.id = 'hc-defaults'; panel.className = 'hc-panel cv-tab'; panel.setAttribute('data-hubble-region', ''); panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', 'hc-tab-defaults'); panel.hidden = true;
     main.insertBefore(panel, main.querySelector('.hc-global-foot'));
     defaultsPanel = panel;
     // The same switching as the Firmware tab: the page's own tabs don't know this one.
@@ -9392,9 +9391,8 @@ prepareSpreadsheetRuntime();
   // the page.
   // Until 0.9.0 the page drew a − 100% + of its own, drove the viewport with made-up pinches, and kept each sheet's
   // zoom in its saved place (remiView.devices.zoom for Devices and .cameraZoom by sheet, on the computer Hubble runs
-  // on). Each sheet opens once at the zoom kept there for it, which Hubble keeps from then on, and that value is
-  // taken out of the saved place as it is used, so it is used once (owner decision 35, Dec 13, 2026; seedSheetZooms
-  // below). The REMI Matrix's own sheet is gone, so what was kept for it is dropped.
+  // on). Those zooms are handed to Hubble once, which keeps them from then on, and are then taken out of the
+  // saved place (owner decision 35, Dec 13, 2026; seedSheetZooms below).
 
   /** The empty place in a sheet's toolbar where Hubble draws the zoom control. `owner` names the sheet on the page. */
   function sheetZoomSlot(owner) { return '<span class="cv-sheet-zoom" data-sheet-zoom="' + esc(owner) + '"></span>'; }
@@ -9412,41 +9410,30 @@ prepareSpreadsheetRuntime();
   }
 
   // ----- The zoom an earlier version kept is given to Hubble once -----
-  // Called when a sheet's viewport is mounted and when the saved place is put back, whichever comes last: a sheet that
-  // is on the page and still has a zoom waiting in the saved place opens at it (zoomTo, which Hubble keeps). Hubble
-  // keeps a zoom a moment after it is set, so the value stays in the saved place for a little longer and is taken out
-  // then: a page closed in between opens at it again, which changes nothing. The place is then saved without it.
-  const seededZooms = new Set();
-  let seededZoomTimer = null;
-  const keptZoomOf = owner => owner === 'devices' ? deviceSheet.zoom : deviceSheet.cameraZoom?.[owner];
-  function forgetSeededZooms() {
-    seededZoomTimer = null;
-    let taken = false;
-    for (const owner of seededZooms) {
-      if (keptZoomOf(owner) === undefined) continue;
-      if (owner === 'devices') delete deviceSheet.zoom;
-      else { delete deviceSheet.cameraZoom[owner]; if (!Object.keys(deviceSheet.cameraZoom).length) delete deviceSheet.cameraZoom; }
-      taken = true;
-    }
-    if (taken) remember();
-  }
+  // The saved place arrives after the first sheets are on the page, so the zooms it still holds are handed to Hubble
+  // then (seedSpreadsheetZoom): Hubble keeps each for its sheet when that sheet has no zoom of its own on this Mac,
+  // shown now or not, and lays a sheet on screen out at it. Hubble takes one zoom for a list of sheets, so sheets
+  // kept at the same zoom go in one call. Once every call has answered true the values leave the saved place, which is
+  // saved without them; on false (HubDash did not answer in time) they stay for the next opening. The REMI Matrix's own
+  // sheet is gone, so what was kept for it is named to no sheet and leaves with the rest. A second Mac that opens the
+  // workspace after that opens at 100%: the kept zoom is this Mac's.
+  let seedingZooms = false;
   function seedSheetZooms() {
-    const seed = (owner, view) => {
-      const kept = view && !seededZooms.has(owner) ? keptZoomOf(owner) : undefined;
-      if (kept === undefined) return;
-      seededZooms.add(owner);
-      if (typeof kept === 'number' && Number.isFinite(kept) && Math.abs(kept - view.ratio()) > 0.005) view.zoomTo(kept);
-    };
-    seed('devices', deviceViewport?.view);
-    for (const [table, sheet] of cameraSheets) if (table.isConnected) seed(table.dataset.cameraDevice, sheet.zoomView);
-    // The REMI Matrix's own sheet is gone: what was kept for it goes with the rest.
-    if (keptZoomOf(allCamerasSheet) !== undefined) seededZooms.add(allCamerasSheet);
-    if ([...seededZooms].some(owner => keptZoomOf(owner) !== undefined) && !seededZoomTimer) seededZoomTimer = setTimeout(forgetSeededZooms, 1500);
+    if (seedingZooms || (deviceSheet.zoom === undefined && deviceSheet.cameraZoom === undefined)) return;
+    const byZoom = new Map();
+    const give = (owner, ratio) => { if (owner !== allCamerasSheet && typeof ratio === 'number' && Number.isFinite(ratio)) byZoom.set(ratio, [...(byZoom.get(ratio) ?? []), sheetZoomName(owner)]); };
+    give('devices', deviceSheet.zoom);
+    for (const [owner, ratio] of Object.entries(deviceSheet.cameraZoom ?? {})) give(owner, ratio);
+    seedingZooms = true;
+    Promise.all([...byZoom].map(([ratio, sheets]) => seedSpreadsheetZoom({ sheets, ratio }))).then(kept => {
+      seedingZooms = false;
+      if (!kept.every(Boolean)) return;
+      delete deviceSheet.zoom; delete deviceSheet.cameraZoom;
+      remember();
+    }, () => { seedingZooms = false; });
   }
-  // The saved place arrives after the first sheets are on the page. What it holds then is what was saved, so a zoom
-  // still in it was not taken out yet and its sheet may open at it again.
   const restoreRemiViewBeforeZoomSeed = restoreRemiView;
-  restoreRemiView = function(data) { restoreRemiViewBeforeZoomSeed(data); seededZooms.clear(); queueMicrotask(seedSheetZooms); };
+  restoreRemiView = function(data) { restoreRemiViewBeforeZoomSeed(data); seedSheetZooms(); };
 
   // ----- Devices -----
   // The Devices sheet's table and scroller stay across draws (ui-device-sheet.js), so its viewport is mounted once. Its
@@ -9469,7 +9456,6 @@ prepareSpreadsheetRuntime();
     }).then(view => {
       if (deviceViewport !== sheet) { view.dispose(); return; }
       sheet.view = view;
-      seedSheetZooms();
     }, error => toast(error.message));
   }
   const renderDeviceSheetBeforeZoom = renderDeviceSheet;
@@ -10903,7 +10889,7 @@ prepareSpreadsheetRuntime();
     panel.innerHTML = '<div class="cv-strip hc-toolbar" data-hubble-strip="toolbar" role="toolbar" aria-label="Projects tools"><div data-hubble-group data-strip="start"><button type="button" data-hubble-button="other" data-hubble-key="new-project" data-action="new-project">' + icon('plus') + 'New project</button>' +
       '<button type="button" data-hubble-button="quiet" data-hubble-key="undo-project" data-action="undo-project" hidden>' + icon('undo-2') + '<span>Undo</span></button></div>' +
       '<span data-hubble-spacer></span><span data-hubble-strip-text data-role="projects-summary"></span></div>' +
-      '<div class="hc-defaults cv-work"><p class="hc-defaults-intro hc-projects-intro">A project is one whole Cyanview setup: its <b>Configuration</b> (devices, cameras and REMI), <b>Defaults</b> and <b>Master RCP</b>. Everything you change is saved into the open project as you change it. Opening another project swaps this page to that setup and sends nothing: whatever its controllers hold differently waits under Not sent until you press Send.</p>' +
+      '<div class="hc-defaults cv-work" data-hubble-region><p class="hc-defaults-intro hc-projects-intro">A project is one whole Cyanview setup: its <b>Configuration</b> (devices, cameras and REMI), <b>Defaults</b> and <b>Master RCP</b>. Everything you change is saved into the open project as you change it. Opening another project swaps this page to that setup and sends nothing: whatever its controllers hold differently waits under Not sent until you press Send.</p>' +
       '<div class="hc-projects-scroll"><table class="hc-projects-table" data-hubble-table aria-label="Projects"><colgroup><col style="width:104px"><col><col style="width:110px"><col style="width:110px"><col style="width:220px"><col style="width:200px"><col style="width:118px"></colgroup>' +
       '<thead><tr><th scope="col"><span class="hc-visually-hidden">Open</span></th><th scope="col">Name</th><th scope="col" data-hubble-table-cell="number">Devices</th><th scope="col" data-hubble-table-cell="number">Cameras</th><th scope="col">Master RCP</th><th scope="col">Last changed</th><th scope="col"><span class="hc-visually-hidden">Duplicate, clear or delete</span></th></tr></thead><tbody></tbody></table></div>' +
       '<p class="hc-defaults-intro">Type over a name to rename a project. Clearing or deleting a project asks first and can be undone. Saved devices and your Button Matrix keys are shared by every project.</p></div>';
@@ -11976,7 +11962,7 @@ prepareSpreadsheetRuntime();
       '<div data-hubble-group><button type="button" data-hubble-button="main" data-hubble-key="capture-start" data-busy-verb="Starting" data-action="capture-start" disabled>' + icon('circle') + 'Start capture</button><button type="button" data-hubble-button="quiet" data-hubble-key="capture-stop" data-busy-verb="Stopping" data-action="capture-stop" disabled>' + icon('square') + 'Stop capture</button></div><span data-hubble-divider></span>' +
       '<div data-hubble-group><button type="button" data-hubble-button="quiet" data-hubble-key="capture-download" data-busy-verb="Downloading" data-action="capture-download" disabled>' + icon('download') + 'Download to this Mac</button><button type="button" data-hubble-button="quiet" data-hubble-key="capture-reveal" data-action="capture-reveal" disabled>' + icon('folder') + 'Show in Finder</button></div>' +
       '<span data-hubble-spacer></span><div data-hubble-group><button type="button" data-hubble-button="danger" data-hubble-key="capture-delete" data-busy-verb="Deleting" data-action="capture-delete" disabled>' + icon('trash-2') + 'Delete capture</button></div></div>' +
-      '<div class="cv-work cv-padded"><div class="cv-capture-sheet"><table class="cv-capture-grid" data-hubble-table aria-label="Units"><colgroup><col style="width:200px"><col style="width:100px"><col style="width:180px"><col style="width:160px"><col></colgroup>' +
+      '<div class="cv-work cv-padded" data-hubble-region><div class="cv-capture-sheet"><table class="cv-capture-grid" data-hubble-table aria-label="Units"><colgroup><col style="width:200px"><col style="width:100px"><col style="width:180px"><col style="width:160px"><col></colgroup>' +
       '<thead><tr><th scope="col">Unit</th><th scope="col">Type</th><th scope="col">Address</th><th scope="col">Status</th><th scope="col">Capture</th></tr></thead><tbody data-role="capture-units"></tbody></table></div>' +
       '<section class="cv-capture-form" aria-labelledby="hc-capture-heading"><h2 id="hc-capture-heading" data-role="capture-heading">Choose a unit</h2>' +
       '<div class="cv-capture-fields">' +

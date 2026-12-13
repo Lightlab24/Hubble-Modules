@@ -59,7 +59,7 @@
       (data?.refreshes.length||state.retry?'<div class="hc-remi-row"><span class="hc-pending-text">REMI refresh pending</span>'+
         remiButton('retry','Retry REMI refresh',state.busy)+'</div>':'')+
       // Hubble's table draws the rows (data-hubble-table); the state's tone is on its words, since the cell's look is Hubble's.
-      (rows.length?'<div class="hc-remi-catalog"><table data-hubble-table aria-label="Remote cameras">'+
+      (rows.length?'<div class="hc-remi-catalog" data-hubble-region><table data-hubble-table aria-label="Remote cameras">'+
         '<colgroup><col style="width:36px"><col style="width:44px"><col><col style="width:120px"><col style="width:84px"></colgroup>'+
         '<thead><tr><th scope="col"></th><th scope="col" data-hubble-table-cell="number">#</th><th scope="col">Camera name</th><th scope="col">On receiver</th><th scope="col"></th></tr></thead><tbody>'+
         rows.map(row => {

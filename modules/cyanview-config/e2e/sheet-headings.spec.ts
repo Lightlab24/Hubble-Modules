@@ -122,6 +122,15 @@ test('a sheet that scrolls only sideways in a list or a form stops a pan sideway
   await expect(wide).toHaveAttribute('data-hubble-sheet-scrolls', 'x');
   expect(await wide.evaluate(element => [getComputedStyle(element).overscrollBehaviorX, getComputedStyle(element).overscrollBehaviorY])).toEqual(['contain', 'auto']);
   expect(await scrollDownOver(page, wide, f.locator('#hc-cameras > .cv-work'))).toBeGreaterThan(0);
+  // Where a pan stops is Hubble's to say (owner decision 36): the list of sheets is a region of the page, held only
+  // the way it scrolls, and a tab that does not scroll holds nothing. Until Dec 13, 2026 the page held every tab both
+  // ways with a rule of its own.
+  const list = f.locator('#hc-cameras > .cv-work');
+  await expect(list).toHaveAttribute('data-hubble-region', '');
+  await expect.poll(() => list.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
+  await expect(list).toHaveAttribute('data-hubble-scrolls', 'y');
+  expect(await list.evaluate(element => [getComputedStyle(element).overscrollBehaviorX, getComputedStyle(element).overscrollBehaviorY])).toEqual(['auto', 'contain']);
+  expect(await f.locator('#hc-cameras').evaluate(element => [getComputedStyle(element).overscrollBehaviorX, getComputedStyle(element).overscrollBehaviorY])).toEqual(['auto', 'auto']);
 
   // Defaults: a form with two tables, each in a box marked as its scroller; the tab stops a pan at its own end.
   await f.locator('[data-tab="defaults"]').click();
@@ -130,7 +139,8 @@ test('a sheet that scrolls only sideways in a list or a form stops a pan sideway
   for (const box of await tables.all()) await expect(box).toHaveAttribute('data-hubble-sheet-scroll', '');
   const defaults = f.locator('#hc-defaults');
   await expect(defaults).not.toHaveAttribute('data-hubble-sheet-scroll');
-  expect(await defaults.evaluate(element => getComputedStyle(element).overscrollBehaviorY)).toBe('contain');
+  await expect(defaults).toHaveAttribute('data-hubble-scrolls', 'y');
+  expect(await defaults.evaluate(element => [getComputedStyle(element).overscrollBehaviorX, getComputedStyle(element).overscrollBehaviorY])).toEqual(['auto', 'contain']);
   expect(await scrollDownOver(page, tables.first(), defaults)).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
@@ -166,10 +176,7 @@ test("the page's own rows in a sheet are Hubble's row and text, and a setting's 
   // A device's own row, which Hubble draws, is the same.
   await expect.poll(() => drawn(sheet.locator('tr[data-device-row]').first())).toEqual(hubble);
   await expect.poll(() => drawn(sheet.locator('tr.hc-device-add'))).toEqual(hubble);
-  // Read until it has a height: the sheet is refreshed at each report from the controllers, and the footer measured 0
-  // once in a whole run, read as that happened (Dec 13, 2026).
-  let footer = 0;
-  await expect.poll(async () => (footer = await height(sheet.locator('tfoot tr').first()))).toBeGreaterThan(0);
+  const footer = await height(sheet.locator('tfoot tr').first());
 
   // Cameras in columns: each setting's name is a field name, drawn as the column headings are with cameras in rows.
   await f.locator('[data-tab="setup"]').click();

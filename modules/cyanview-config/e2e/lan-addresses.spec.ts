@@ -11,18 +11,7 @@ const row = (f: FrameLocator, id: string) => sheet(f).locator('tr[data-device-ro
 const column = (f: FrameLocator, id: string, name: string) => row(f, id).locator('[data-device-column="' + name + '"]');
 // A cell of Hubble's sheet, which holds its value as text; Hubble's editor opens over it to type in.
 const cell = (f: FrameLocator, id: string, field: string) => sheet(f).locator('td[data-hubble-row="' + id + '"][data-hubble-column="' + field + '"]');
-// A cell that holds words and reads as none is read again. Hubble's sheet lets the browser skip a cell that is out of
-// sight (content-visibility: auto), and the Devices sheet is refreshed at each report from the controllers. The cell
-// itself is not changed by that (no write to it was seen at rest), but in the frame of a refresh it read as no words
-// though it held them: 8 frames in about 165 on Dec 13, 2026, the same on the build before the Configuration page's
-// speed fixes, which failed this file 4 times in 40 under load.
-const text = async (cell: Locator) => {
-  for (let tries = 0; ; tries += 1) {
-    const read = await cell.evaluate((element: HTMLElement) => ({ seen: element.innerText.trim(), held: (element.textContent ?? '').trim() }));
-    if (read.seen || !read.held || tries === 20) return read.seen;
-    await new Promise(resolve => setTimeout(resolve, 25));
-  }
-};
+const text = async (cell: Locator) => (await cell.innerText()).trim();
 // A group's fold: the page's own button, or the box in the lane header Hubble draws (0.8.0).
 const group = (f: FrameLocator, name: string) => sheet(f).locator('thead [data-action="toggle-device-group"][data-group="' + name + '"], thead th[data-device-group-header="' + name + '"] button:is([aria-label^="Expand "], [aria-label^="Collapse "])');
 const panel = (f: FrameLocator) => f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');

@@ -365,9 +365,6 @@
     ]);
     if (listeners.signal.aborted) { presentation.forEach(control => control.dispose()); return; }
     sheet.presentation = presentation;
-    // The sheet's viewport, which takes the zoom an earlier version kept for this sheet, once (ui-sheet-zoom.js).
-    sheet.zoomView = presentation.find(control => typeof control?.zoomTo === 'function') ?? null;
-    seedSheetZooms();
 
     let menuReady;
     function openCameraMenu(camera, cell, x, y) {
