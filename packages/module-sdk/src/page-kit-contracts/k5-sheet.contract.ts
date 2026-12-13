@@ -422,8 +422,10 @@ export interface SheetSelection {
 export interface SheetSelectionControls {
   /**
    * The cells selected now. Read it when the operator acts on the selection, such as a pick in
-   * one cell that the page applies to every selected row; `onSelection` says when the active cell
-   * moves.
+   * one cell that the page applies to every selected row. `onSelection` is called on every change
+   * of the selection with the active cell, also when the active cell stays where it was (Shift and
+   * an arrow, a Shift-press), so a page that scrolls the active cell into view does so only when
+   * it is another cell than last time.
    */
   selection(): SheetSelection
 }
@@ -506,14 +508,20 @@ export interface SheetControlsOptions {
   onEditEnd?(end: SheetEditEnd): void
   /**
    * A `button` cell or a crosspoint cell (`crosspoint`) was pressed: by the pointer, or with
-   * Enter or Space while it is the active cell. Such a press passes the address alone, so a page
-   * that takes one argument is told as before. A Shift-press on a crosspoint (Shift alone, the
-   * primary button, down and up on the same crosspoint, while the sheet has an active cell) first
-   * makes the selection the range from the active cell to that crosspoint, the active cell
-   * staying where it was, as Shift does on any cell, and then passes `{ range: true }` after the
-   * address, with `selection()` already holding the range. A press dragged off the crosspoint
-   * or cancelled calls nothing, nor does one on a cell with `disabledReason`. Shift with the
-   * arrow keys only extends the selection, and Shift with Space or Enter presses nothing.
+   * Enter or Space while it is the active cell. Such a press passes the address alone. A
+   * Shift-press on a crosspoint (Shift alone, the primary button, down and up on the same
+   * crosspoint, while the sheet has an active cell on it) first makes the selection the range
+   * from the active cell to that crosspoint, the active cell staying where it was, as Shift does
+   * on any cell, and then passes `{ range: true }` after the address, with `selection()` already
+   * holding the range. With no active cell on the sheet (none yet, or its row or column taken
+   * off), a Shift-press is a plain press: it selects the crosspoint and passes the address alone.
+   * A press dragged off the crosspoint or cancelled calls nothing, nor does one on a cell with
+   * `disabledReason`; the other cells of a range are the page's to check. Shift with the arrow
+   * keys only extends the selection, and Shift with Space or Enter presses nothing.
+   *
+   * A page that reads only the address is called on a Shift-press too, where before the range
+   * press it was not, and takes it for a plain press on that crosspoint: it tells the two apart by
+   * the second argument, or returns on `press?.range`.
    */
   onCellAction?(address: SheetCellAddress, press?: { readonly range: boolean }): void
   /** The text size to draw the sheet at from the start: the page's saved size. See `setTextSize`. */
