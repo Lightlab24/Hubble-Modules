@@ -459,7 +459,15 @@ const controls = await mountSpreadsheetControls({
 | `status`     | A 6 px dot in the tone's colour before the word. The cell is read-only whatever `readOnly` says                                                                                                                                                          |
 
 - **Call `controls.refresh()` after every draw.** Hubble reads each cell on screen then and
-  writes only what changed. It does not watch your data.
+  writes only what changed. It does not watch your data. `refresh()` writes the cells' states
+  and the selection's marks at once and reads no layout: what Hubble draws over the cells (the
+  arrow, the fill pill, the editor) is placed in the coming frame, once for every grid on the
+  page, before it is drawn. A page that redraws on every report from its devices may call it each
+  time, once after the report's drawing: each call still asks you for every cell on screen
+  (`getCell`), so not once a cell. Draw only what changed: a cell written again on every report, even with the same markup,
+  is restyled and laid out again each time. Compare with what you last wrote, not with the cell's
+  `innerHTML`, which the browser writes its own way (`<span data-hubble-cell-empty></span>` reads
+  back as `<span data-hubble-cell-empty=""></span>`, so the two never match).
 - **The reason is the cell's `title`.** Hubble writes it when the cell has no `title` of its own,
   and takes it away with the state. A `title` the page sets always wins. It is also the cell's
   description, so the keyboard's cell is heard with it. `notSent`, with `{ waitingFor }` too, and

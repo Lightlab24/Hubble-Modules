@@ -104,6 +104,8 @@ made a row 39px. Pick the piece by what the words say:
   from 6px after them to the cell's room, with an ellipsis of its own, and is not drawn where
   there is no room. Hubble puts the button 4px after the control in the middle of the row at
   every text size: write no margin or alignment for it, and no box of your own around the three.
+  Hubble marks the cell when you call `refresh()`, as it draws the control in the slot, so call
+  it after you draw the cell, as always.
 - **Two lines** (`SHEET_ATTRIBUTES.cellLines`): Hubble centres the words and the note under them
   in the row while both fit with 3px clear above and below, as the Button Matrix draws two lines
   in its row (to 13px text), each cut with its own ellipsis at the cell's edge. From 14px, where
@@ -161,7 +163,8 @@ selected row whole, and under the pointer, as the Matrix lifts the cells of a ho
 can be edited. Write no background for it: the plane is Hubble's and a tint of yours does
 nothing. Hubble does not look at what the cell holds, so one that holds a control, such as the
 remove button, lifts with its row, and so does any other cell of yours unless you say nothing in
-it can be changed. Say so and it stays on the plane under the pointer, as a read-only cell of the
+it can be changed. Hubble marks such a cell in a row of the sheet when you call `refresh()`, and
+a lane's header, footer or heading row, which holds no cell of the sheet, takes no tint. Say so and it stays on the plane under the pointer, as a read-only cell of the
 sheet does: mark it `data-hubble-cell-read-only="true"` (or `data-hubble-cell-disabled="true"`),
 or give it `aria-readonly="true"`, or `role="rowheader"` when it names its row, such as a
 destination's name. An empty placeholder you hide from assistive technology

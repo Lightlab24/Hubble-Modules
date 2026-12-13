@@ -382,8 +382,10 @@ export interface SheetTextSizeMetrics {
 export interface SheetTextSizeControls {
   /**
    * Draws the sheet at this text size, in the same frame: the cells, the headings, the rows and
-   * an open editor. Returns the size drawn. The size is the page's own saved setting;
-   * call this again with the saved size after an undo or a refused save.
+   * an open editor. It writes one value on the sheet and reads no layout; the selection's chrome
+   * and the editor are placed at the new size before the frame is drawn. Returns the size drawn.
+   * The size is the page's own saved setting; call this again with the saved size after an undo
+   * or a refused save.
    */
   setTextSize(size: number): number
   /** The sheet's sizes now, or at `size` when one is given (to lay out rows before setting it). */
