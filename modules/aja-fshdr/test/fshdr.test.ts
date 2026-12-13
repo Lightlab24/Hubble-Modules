@@ -6,8 +6,8 @@ import manifest from '../src/manifest.js';
 import { createBackend, toWire, withinLimit, type Observed, type WireObserved } from '../src/backend.js';
 import { packNumbers, unpackNumbers } from '../src/wire.js';
 import { PREREQUISITE, parameterId, readCatalog } from '../src/device.js';
-import { addSheet, applyMutation, channelRowId, defaultDocument, fieldById, fields, groups, inverse, moveSheet, newUnit, removeSheet, renameSheet, setUnitCount, sheetList, validateDocument, valueOf, visibleFields, watchedFieldIds, withColumnVisibility, withSectionVisibility, withShownWhenCollapsed, type FsDocument, type Mutation } from '../src/model.js';
-import { fromWire, masterRows, normalize, pendingFields, rowsFor, shownLabel, shownName } from '../src/rows.js';
+import { activeSheetId, addSheet, applyMutation, channelRowId, defaultDocument, fieldById, fields, groups, inverse, moveSheet, newUnit, removeSheet, renameSheet, setUnitCount, sheetList, takesViewName, validateDocument, valueOf, viewSheets, visibleFields, watchedFieldIds, withColumnVisibility, withSectionVisibility, withShownWhenCollapsed, worksheetSheets, type FsDocument, type Mutation } from '../src/model.js';
+import { fromWire, labelTitle, masterRows, normalize, pendingFields, reportedEdits, rowTitle, rowsFor, shownLabel, shownName, unitTitle } from '../src/rows.js';
 import { DraftStore } from '../src/draft-store.js';
 import { fakeUnit, type FakeUnit } from './fake-unit.js';
 
@@ -88,6 +88,23 @@ test('Setup and Master are fixed tabs, and settings sheets can be added, renamed
   doc = applyMutation(doc, renameSheet(doc, 'framing', 'Crop')!);
   doc = applyMutation(doc, removeSheet(doc, 'framing')!);
   assert.deepEqual(doc.sheets.map(sheet => sheet.id), ['setup', 'master', 'hdr']);
+});
+test('Setup and Master are the page’s views and the settings sheets its worksheet tabs, and a plan saved with any of them open opens on it', () => {
+  // Owner decision 28 (5B): Setup and Master are pills in the tab row, the settings sheets worksheet tabs under the sheet.
+  let doc = defaultDocument();
+  assert.deepEqual(viewSheets(doc).map(sheet => sheet.id), ['setup', 'master']);
+  assert.deepEqual(worksheetSheets(doc).map(sheet => sheet.id), ['hdr']);
+  doc = applyMutation(doc, addSheet(doc, 'framing', 'Framing'));
+  assert.deepEqual(worksheetSheets(doc).map(sheet => sheet.id), ['hdr', 'framing']);
+  // The plan keeps one open tab, as it always has: a workspace saved with Setup, Master or a settings sheet open opens on it.
+  for (const open of ['setup', 'master', 'hdr', 'framing']) {
+    const saved = validateDocument(JSON.parse(JSON.stringify(applyMutation(doc, { kind: 'select-sheet', sheetId: open }))));
+    assert.equal(activeSheetId(saved), open);
+    assert.equal(viewSheets(saved).some(sheet => sheet.id === open), open === 'setup' || open === 'master', open);
+  }
+  // The worksheet bar can't see Setup and Master any more, so the page keeps their names off a settings sheet.
+  assert.ok(takesViewName(doc, ' master ')); assert.ok(takesViewName(doc, 'SETUP')); assert.ok(!takesViewName(doc, 'Levels'));
+  assert.throws(() => applyMutation(doc, addSheet(doc, 'x', 'Master')), /its own name/);
 });
 test('ticking a setting in a section that is off brings the section back with only that setting', () => {
   const doc = defaultDocument(), view = sheetList(doc).find(sheet => sheet.id === 'hdr')!.view;
@@ -537,4 +554,75 @@ test('a slider being dragged sends straight to the unit, without staging or logg
     const refused = await live([{ rowId: 'u1#1', fieldId: 'Vid#CustomSize', value: '102.0' }]);
     assert.match(refused.outcomes[0]!.message!, /Allow sends is off/); assert.equal(unit.values.eParamID_Vid1CustomSize, '1015');
   } finally { await h.stop(); await unit.close(); }
+});
+test('an FS-HDR’s name and a channel’s name cleared in Hubble stay blank: saved, shown blank, never filled from the unit and never sent', async () => {
+  // Owner decision 28. The unit can't hold a blank name (System Name 1 to 20 characters, Channel Name 1 to 9), so it keeps its own.
+  const unit = await fakeUnit({ name: 'Truck A' }), h = host(planFor(unit));
+  let again: ReturnType<typeof host> | undefined;
+  const blankLabel = (rowId: string, columnId: string, expected = ''): Mutation => ({ kind: 'edit', edits: [{ rowId, columnId, value: '', expected, blank: true }] });
+  try {
+    await h.backend.start!();
+    await until(() => h.observed().units.u1?.state === 'live', 'the unit is live');
+    // The page took the unit's name into the plan, as it does for every live unit.
+    await h.save(edit('u1', 'unit-name', 'Truck A', 'FS-HDR 1'));
+    const before = h.plan();
+    // Delete on the FS-HDR name empties the plan's own name and stages nothing; Delete on Ch 2 holds it blank.
+    await h.save(edit('u1', 'unit-name', '', 'Truck A'));
+    await h.save(blankLabel('u1', 'ChannelName2'));
+    let doc = h.plan(), seen = h.observed();
+    const [kept] = doc.units;
+    assert.equal(kept!.values['unit-name'], ''); assert.equal(kept!.values.ChannelName2, ''); assert.equal('SystemName' in kept!.values, false);
+    assert.equal(shownName(seen, kept!), '', 'shown blank, though the unit says Truck A');
+    assert.equal(shownLabel(seen, kept!, 2), '', 'shown blank, though the unit says Video 2');
+    assert.equal(shownLabel(seen, kept!, 3), 'Video 3', 'a label nobody cleared still shows the unit’s');
+    assert.deepEqual(reportedEdits(doc, seen), [], 'the unit’s own name never fills it again');
+    assert.deepEqual(pendingFields(doc, seen, 'u1'), [], 'nothing waits to be sent');
+    // Where a name has to be said, the unit's place in Setup and the channel's input stand in, and are not saved.
+    assert.equal(unitTitle(doc, seen, kept!), 'FS-HDR 1'); assert.equal(labelTitle(seen, kept!, 2), 'Video 2');
+    assert.equal(rowTitle(doc, seen, 'u1#2'), 'FS-HDR 1 · Video 2');
+    // Undo of the blank label gives back the unit's label; Redo, the undo of that, gives the blank again.
+    const undo = inverse(before, blankLabel('u1', 'ChannelName2')), back = applyMutation(doc, undo);
+    assert.equal('ChannelName2' in back.units[0]!.values, false); assert.equal(shownLabel(seen, back.units[0]!, 2), 'Video 2');
+    assert.equal(applyMutation(back, inverse(doc, undo)).units[0]!.values.ChannelName2, '');
+    // An empty value without `blank` is only nothing staged, as before; `blank` is for an input label alone.
+    assert.equal('ChannelName3' in applyMutation(doc, edit('u1', 'ChannelName3', '')).units[0]!.values, false);
+    assert.throws(() => applyMutation(doc, { kind: 'edit', edits: [{ rowId: 'u1#1', columnId: 'Vid#ColorHDRTransform', value: '', expected: '', blank: true }] }), /input label/);
+    // Refresh all reads the unit again, and a worker started afresh on the saved plan reads it from scratch: still blank.
+    await h.call('refresh', {});
+    await until(() => h.observed().units.u1?.state === 'live', 'live again after the refresh');
+    doc = h.plan(); seen = h.observed();
+    assert.equal(shownName(seen, doc.units[0]!), ''); assert.equal(shownLabel(seen, doc.units[0]!, 2), ''); assert.deepEqual(reportedEdits(doc, seen), []);
+    await h.stop();
+    again = host(h.plan());
+    await again.backend.start!();
+    await until(() => again!.observed().units.u1?.state === 'live', 'live after a restart');
+    doc = again.plan(); seen = again.observed();
+    assert.equal(shownName(seen, doc.units[0]!), ''); assert.equal(shownLabel(seen, doc.units[0]!, 2), ''); assert.deepEqual(reportedEdits(doc, seen), []);
+    // The unit kept its own names, and nothing was written to it.
+    assert.equal(unit.values.eParamID_SystemName, 'Truck A'); assert.equal(unit.values.eParamID_Vid2_ChannelName, 'Video 2'); assert.deepEqual(unit.writes, []);
+  } finally { await h.stop(); await again?.stop(); await unit.close(); }
+});
+test('a unit whose name is blank is called by its place in Setup where it has to be named: the Button Matrix lane, its rows and the target menu', async () => {
+  const a = await fakeUnit(), b = await fakeUnit(), plan = planFor(a, b);
+  for (const unit of plan.units) unit.values['unit-name'] = '';
+  const h = host(plan, { hostFeatures: ['module-matrix-summary-v1', 'module-matrix-cell-states-v1'] });
+  type Said = { fields: { actionId: string }; appearance?: { lane?: unknown; cells?: Record<string, unknown> } };
+  const last = (actionId: string) => (h.feedback as unknown as Said[]).filter(item => item.fields?.actionId === actionId).at(-1)!;
+  const column = '4d5c4a0e-7c1c-4f0c-9d5e-0f5a2f8f7a11';
+  try {
+    await h.backend.start!();
+    await until(() => ['u1', 'u2'].every(id => h.observed().units[id]?.state === 'live'));
+    const choices = await h.backend.discoverChoices!({ provider: 'fshdr-targets', search: '', limit: 10 } as never, { signal: new AbortController().signal } as never) as { choices: { id: string; label: string }[] };
+    assert.deepEqual(choices.choices.map(choice => choice.label), ['All configured units', 'FS-HDR 1 · ' + a.host, 'FS-HDR 2 · ' + b.host]);
+    h.backend.subscribeFeedback!([
+      { id: 'hdr-transform-matches', fields: { actionId: 'column-' + column, actionColumnId: column, values: { 'module.targets': '', 'module.processor': '1', 'module.transform': '3', enabled: false } } },
+      { id: 'hdr-transform-matches', fields: { actionId: 'to-b', actionColumnId: column, values: { 'module.targets': 'http://' + b.host, 'module.processor': '2', 'module.transform': '3' } } },
+    ] as never, { signal: new AbortController().signal } as never);
+    await b.close();
+    await until(() => h.observed().units.u2?.state === 'offline', 'the second unit goes offline');
+    await until(() => last('column-' + column).appearance?.lane !== null, 'the lane says so');
+    assert.deepEqual(last('column-' + column).appearance, { lane: { attention: '1 unit offline', warning: 'FS-HDR 2 offline' } });
+    assert.deepEqual((last('to-b').appearance!.cells!['module.transform'] as { stale: unknown }).stale, { reason: 'FS-HDR 2 is offline' });
+    assert.deepEqual(h.plan().units.map(unit => unit.values['unit-name']), ['', ''], 'the names stay blank in the plan');
+  } finally { await h.stop(); await a.close(); await b.close().catch(() => undefined); }
 });

@@ -1,0 +1,218 @@
+// Owner decision 28, through real clicks and keys on the real page: Setup and Master are view pills in the tab row under the
+// header and the settings sheets are worksheet tabs under the sheet; an FS-HDR's name and a channel's name can be cleared to
+// blank and stay blank. Runs against tools/preview.ts with two simulated units; nothing reaches a real unit.
+//   PREVIEW_SIMULATED=2 PREVIEW_STATE_MS=300 node --import tsx tools/preview.ts
+//   PLAYWRIGHT=<path to @playwright/test/index.mjs> node tools/qa-views.mjs
+// ONLY=views or ONLY=names runs one half. CLASSIC=1 shows scrollbars as a Mac with a mouse does. SHOTS=<folder> keeps pictures.
+import assert from 'node:assert/strict';
+const { chromium, expect } = await import(process.env.PLAYWRIGHT ?? '@playwright/test');
+const origin = process.env.PREVIEW_ORIGIN ?? 'http://127.0.0.1:43971', shots = process.env.SHOTS, only = process.env.ONLY;
+const browser = await chromium.launch({ executablePath: process.env.CHROME, headless: true, ...(process.env.CLASSIC === '1' ? { ignoreDefaultArgs: ['--hide-scrollbars'] } : {}) });
+const page = await (await browser.newContext({ viewport: { width: 1280, height: 640 }, deviceScaleFactor: 2 })).newPage();
+const errors = [], missing = []; page.on('pageerror', error => errors.push(error.message)); page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+page.on('response', response => { if (response.status() >= 400) missing.push(response.status() + ' ' + new URL(response.url()).pathname); });
+const state = async () => (await fetch(origin + '/fixture/state')).json();
+const unitOf = async id => (await state()).document.units.find(unit => unit.id === id);
+/** What the worker last published about each unit, the name it reports included. */
+const liveUnits = async () => (await state()).published.values.units;
+const check = text => console.log('ok - ' + text);
+const f = page.frameLocator('iframe');
+const frame = async () => (await page.$('iframe')).contentFrame();
+const views = f.getByRole('tablist', { name: 'FS-HDR views' }), worksheets = f.getByRole('tablist', { name: 'Worksheets' });
+const pill = name => views.getByRole('tab', { name: new RegExp('^' + name) });
+const sheetTab = name => worksheets.getByRole('tab', { name: new RegExp('^' + name) });
+const cell = (row, column) => f.locator(`.sheet-scroll:not([hidden]) td[data-hubble-row="${row}"][data-hubble-column="${column}"]`);
+const failureToast = f.locator('[data-hubble-toast=card][data-tone=failure]');
+const shot = async name => { if (shots) await page.screenshot({ path: shots + '/' + name + '.png' }); };
+const loaded = async () => { await expect(f.locator('#fleet-status')).toHaveText('2 units / 2 simulated', { timeout: 20000 }); await expect(f.locator('#save-status')).toHaveText('Workspace saved'); };
+/**
+ * From a real input to the first frame that shows its result: a loop reads the page once per frame, in a task posted from
+ * each requestAnimationFrame (after the paint), from before the input. `done` is a test of the page run in each frame.
+ */
+async function framesTo(event, done, act) {
+  const target = await frame();
+  await target.evaluate(([event, done]) => {
+    const test = new Function('return (' + done + ')()');
+    const seen = window.__seen = { input: 0, shown: 0, frames: 0 };
+    addEventListener(event, e => { if (!seen.input) seen.input = e.timeStamp; }, { capture: true, once: true });
+    const step = () => requestAnimationFrame(() => setTimeout(() => {
+      if (seen.input) seen.frames++;
+      if (seen.input && !seen.shown && test()) { seen.shown = performance.now(); return; }
+      if (performance.now() - (seen.input || performance.now()) < 2000) step();
+    }));
+    step();
+  }, [event, done.toString()]);
+  await act();
+  await page.waitForTimeout(400);
+  const seen = await target.evaluate(() => window.__seen);
+  assert.ok(seen.input && seen.shown, 'the result showed within 2 s of the ' + event);
+  return { ms: Math.round(seen.shown - seen.input), frames: seen.frames };
+}
+try {
+  await page.goto(origin);
+  await loaded();
+
+  if (only !== 'names') {
+    // The tab row under the header holds Setup and Master as one pill group; the plan opens on Setup.
+    await expect(views.getByRole('tab')).toHaveCount(2);
+    await expect(pill('Setup')).toHaveAttribute('aria-selected', 'true'); await expect(pill('Master')).toHaveAttribute('aria-selected', 'false');
+    await expect(pill('Setup')).toHaveAttribute('aria-label', 'Setup, 2'); await expect(pill('Master')).toHaveAttribute('aria-label', 'Master, 8');
+    const rows = await (await frame()).evaluate(() => ['[data-hubble-page-header]', '#view-tabs', '#toolbar'].map(selector => Math.round(document.querySelector(selector).getBoundingClientRect().top)));
+    assert.ok(rows[0] < rows[1] && rows[1] < rows[2], 'the pills sit between the header and the toolbar: ' + rows);
+    check('Setup and Master are pills in the tab row under the header, with Setup open and their counts');
+    // The bar under the sheet keeps + and the settings sheets, none chosen while Setup is open.
+    await expect(worksheets.getByRole('tab')).toHaveCount(1);
+    await expect(sheetTab('HDR')).toHaveAttribute('aria-selected', 'false');
+    await expect(worksheets.getByRole('tab', { name: /^(Setup|Master)/ })).toHaveCount(0);
+    await expect(f.getByRole('button', { name: 'Add sheet' })).toBeVisible();
+    check('the worksheet bar holds + and HDR only, with no worksheet chosen while Setup is open');
+    await shot('views-setup');
+
+    // A press on Master opens Master, lit in the frame after the press.
+    const toMaster = await framesTo('click', () => document.querySelector('[data-hubble-key="view-master"]')?.getAttribute('aria-selected') === 'true' && !document.getElementById('viewport-master').hidden && getComputedStyle(document.querySelector('[data-hubble-key="view-master"]')).backgroundColor !== getComputedStyle(document.querySelector('[data-hubble-key="view-setup"]')).backgroundColor, () => pill('Master').click());
+    await expect(pill('Master')).toHaveAttribute('aria-selected', 'true'); await expect(pill('Setup')).toHaveAttribute('aria-selected', 'false');
+    await expect(f.locator('#viewport-master')).toBeVisible(); await expect(f.locator('#master-summary')).toBeVisible();
+    await expect.poll(async () => (await state()).document.activeSheetId).toBe('master');
+    check(`a press on Master opens the Master sheet and lights its pill (${toMaster.ms} ms, ${toMaster.frames} frame(s) from the click), and the plan saves it`);
+
+    // A press on HDR opens it: HDR is chosen in the bar and neither pill is.
+    await sheetTab('HDR').click();
+    await expect(sheetTab('HDR')).toHaveAttribute('aria-selected', 'true');
+    await expect(pill('Setup')).toHaveAttribute('aria-selected', 'false'); await expect(pill('Master')).toHaveAttribute('aria-selected', 'false');
+    await expect(f.locator('#viewport-channels')).toBeVisible();
+    const lit = await (await frame()).evaluate(() => [...document.querySelectorAll('#view-tabs [role=tab]')].map(tab => getComputedStyle(tab).backgroundColor));
+    assert.equal(lit[0], lit[1], 'no pill is lit while a settings sheet is open');
+    check('with HDR open no pill is chosen or lit');
+    await shot('views-hdr');
+
+    // The keys: Hubble makes the pills one Tab stop; Left and Right move and open, as a click would.
+    await pill('Setup').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(pill('Master')).toHaveAttribute('aria-selected', 'true'); await expect(pill('Master')).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(pill('Setup')).toHaveAttribute('aria-selected', 'true'); await expect(f.locator('#viewport-setup')).toBeVisible();
+    await expect(pill('Setup')).toHaveAttribute('tabindex', '0'); await expect(pill('Master')).toHaveAttribute('tabindex', '-1');
+    check('Right and Left move between the pills and open them, and the open one is the Tab stop');
+
+    // The open view is saved with the plan, so the page opens on it again.
+    await pill('Master').click();
+    await expect.poll(async () => (await state()).document.activeSheetId).toBe('master');
+    await page.reload(); await loaded();
+    await expect(pill('Master')).toHaveAttribute('aria-selected', 'true'); await expect(f.locator('#viewport-master')).toBeVisible();
+    check('the page opens again on the view the plan has open');
+
+    // + still adds a settings sheet, which opens in the bar; Setup's and Master's names are kept off it.
+    const addSheet = async name => { await f.getByRole('button', { name: 'Add sheet' }).click(); const field = f.getByRole('textbox', { name: 'Sheet name' }); await field.fill(name); await field.press('Enter'); };
+    await addSheet('setup');
+    await expect(failureToast).toContainText('Setup and Master are this page’s views');
+    await expect(worksheets.getByRole('tab')).toHaveCount(1);
+    await addSheet('Levels');
+    await expect(sheetTab('Levels')).toHaveAttribute('aria-selected', 'true');
+    await expect(pill('Master')).toHaveAttribute('aria-selected', 'false');
+    await expect.poll(async () => (await state()).document.sheets.map(sheet => sheet.name).join()).toBe('Setup,Master,HDR,Levels');
+    check('+ adds a settings sheet that opens in the bar, and Setup and Master stay names of the views');
+    // Rename, move and remove, from the tab's own menu.
+    await f.getByRole('button', { name: 'Levels options' }).click(); await f.getByRole('menuitem', { name: 'Rename sheet…' }).click();
+    await f.getByRole('textbox', { name: 'Sheet name' }).fill('Master'); await f.getByRole('textbox', { name: 'Sheet name' }).press('Enter');
+    await expect(failureToast).toContainText('Setup and Master are this page’s views');
+    await f.getByRole('button', { name: 'Levels options' }).click(); await f.getByRole('menuitem', { name: 'Rename sheet…' }).click();
+    await f.getByRole('textbox', { name: 'Sheet name' }).fill('Crop'); await f.getByRole('textbox', { name: 'Sheet name' }).press('Enter');
+    await expect(sheetTab('Crop')).toBeVisible();
+    await f.getByRole('button', { name: 'HDR options' }).click(); await f.getByRole('menuitem', { name: 'Move sheet to end' }).click();
+    await expect.poll(async () => (await state()).document.sheets.map(sheet => sheet.name).join()).toBe('Setup,Master,Crop,HDR');
+    await expect(worksheets.getByRole('tab')).toHaveText([/^Crop/, /^HDR/]);
+    await f.getByRole('button', { name: 'Crop options' }).click(); await f.getByRole('menuitem', { name: 'Remove sheet' }).click();
+    await expect.poll(async () => (await state()).document.sheets.map(sheet => sheet.name).join()).toBe('Setup,Master,HDR');
+    await expect(sheetTab('HDR')).toHaveAttribute('aria-selected', 'true');
+    // With one settings sheet left, Hubble's bar keeps it: its Remove is off ("Keep at least one sheet").
+    await f.getByRole('button', { name: 'HDR options' }).click();
+    await expect(f.getByRole('menuitem', { name: 'Remove sheet' })).toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Escape');
+    check('a settings sheet renames, moves to the end and is removed from its tab’s menu; the last one stays');
+    await pill('Setup').click(); await expect(f.locator('#viewport-setup')).toBeVisible();
+  }
+
+  if (only !== 'views') {
+    if (only === 'names') await f.getByRole('tab', { name: /^Setup/ }).first().click();
+    await expect(f.locator('#viewport-setup')).toBeVisible();
+    // Delete on an FS-HDR name: blank at once, in the frame after the key.
+    await cell('sim-1', 'unit-name').click();
+    const cleared = await framesTo('keydown', () => document.querySelector('.sheet-scroll:not([hidden]) td[data-hubble-row="sim-1"][data-hubble-column="unit-name"]')?.textContent.trim() === '', () => page.keyboard.press('Delete'));
+    await expect(cell('sim-1', 'unit-name')).toHaveText('');
+    await expect.poll(async () => (await unitOf('sim-1')).values['unit-name']).toBe('');
+    assert.equal('SystemName' in (await unitOf('sim-1')).values, false, 'nothing is staged for the unit');
+    check(`Delete on an FS-HDR name leaves it blank (${cleared.ms} ms, ${cleared.frames} frame(s) from the key), and saves it blank`);
+    // An emptied edit, committed with Enter, on a channel's name.
+    await cell('sim-2', 'ChannelName1').dblclick();
+    const editor = f.locator('input:focus'); await expect(editor).toHaveValue('Video 1');
+    await editor.fill(''); await editor.press('Enter');
+    await expect(cell('sim-2', 'ChannelName1')).toHaveText('');
+    await expect.poll(async () => (await unitOf('sim-2')).values.ChannelName1).toBe('');
+    // Backspace on another.
+    await cell('sim-2', 'ChannelName2').click(); await page.keyboard.press('Backspace');
+    await expect(cell('sim-2', 'ChannelName2')).toHaveText('');
+    await expect.poll(async () => (await unitOf('sim-2')).values.ChannelName2).toBe('');
+    check('an emptied edit with Enter and Backspace leave a channel’s name blank, saved blank');
+    // Nothing waits to send: the unit can't hold a blank name, and keeps its own.
+    await expect(f.locator('#pending-status')).toHaveText('Nothing waiting to send'); await expect(f.locator('#send-all-bar')).toBeDisabled();
+    check('a blank name is not sent: nothing waits in Not sent');
+    await shot('names-blank');
+
+    // Undo takes the blank away and the channel shows the unit's name again; Redo makes it blank again.
+    await cell('sim-2', 'ChannelName2').click(); await page.keyboard.press('Meta+z');
+    await expect(cell('sim-2', 'ChannelName2')).toHaveText('Video 2');
+    await expect.poll(async () => 'ChannelName2' in (await unitOf('sim-2')).values).toBe(false);
+    await page.keyboard.press('Meta+Shift+z');
+    await expect(cell('sim-2', 'ChannelName2')).toHaveText('');
+    await expect.poll(async () => (await unitOf('sim-2')).values.ChannelName2).toBe('');
+    check('Undo brings the unit’s own name back to the cell, and Redo clears it again');
+
+    // Neither the unit's own names, the state that keeps arriving, Refresh all nor a reload fills them again.
+    await page.waitForTimeout(1500);
+    await expect(cell('sim-1', 'unit-name')).toHaveText(''); await expect(cell('sim-2', 'ChannelName1')).toHaveText('');
+    await f.locator('#refresh-units').click();
+    await expect(f.locator('#refresh-units')).not.toHaveAttribute('aria-busy', 'true', { timeout: 15000 });
+    await expect(f.locator('#fleet-status')).toHaveText('2 units / 2 simulated', { timeout: 15000 });
+    await page.waitForTimeout(800);
+    await expect(cell('sim-1', 'unit-name')).toHaveText(''); await expect(cell('sim-2', 'ChannelName1')).toHaveText('');
+    await page.reload(); await loaded();
+    await expect(cell('sim-1', 'unit-name')).toHaveText(''); await expect(cell('sim-2', 'ChannelName1')).toHaveText(''); await expect(cell('sim-2', 'ChannelName2')).toHaveText('');
+    const kept = await unitOf('sim-1'), live = await liveUnits();
+    assert.equal(kept.values['unit-name'], ''); assert.equal(live['sim-1'].name, 'Simulated 1', 'the simulated unit keeps its own name');
+    check('the blanks stay through the state that keeps arriving, Refresh all and a reload; the unit keeps its own name');
+
+    // On HDR the name and channel cells are blank; the line over the unit's rows names it by its place in Setup.
+    await f.getByRole('tab', { name: /^HDR/ }).click();
+    await expect(cell('sim-1#1', 'row-unit')).toHaveText(''); await expect(cell('sim-2#1', 'row-label')).toHaveText(''); await expect(cell('sim-2#3', 'row-label')).toHaveText('Video 3');
+    await expect(f.locator('.sheet-scroll:not([hidden]) .unit-heading-row').first()).toContainText('FS-HDR 1');
+    check('on HDR the blank names stay blank, and the line over the unit says FS-HDR 1');
+    await shot('names-hdr');
+
+    // Typing a name again stages it, and Send all writes it to the unit, which confirms it.
+    await f.getByRole('tab', { name: /^Setup/ }).first().click();
+    await cell('sim-1', 'unit-name').dblclick();
+    await f.locator('input:focus').fill('CAM A'); await f.locator('input:focus').press('Enter');
+    await expect(cell('sim-1', 'unit-name')).toHaveText('CAM A');
+    await expect(f.locator('#send-all-bar')).toHaveAttribute('data-hubble-count', '1');
+    await f.locator('#send-all-bar').click();
+    await expect(f.locator('#pending-status')).toHaveText('Nothing waiting to send', { timeout: 15000 });
+    await expect.poll(async () => (await liveUnits())['sim-1'].name).toBe('CAM A');
+    await expect(cell('sim-1', 'unit-name')).toHaveText('CAM A');
+    check('a name typed again is staged and sent, and the unit takes it');
+    // Cleared again and then made a real unit: the name the simulated unit took is not staged for the real one.
+    await cell('sim-1', 'unit-name').click(); await page.keyboard.press('Delete');
+    await expect(cell('sim-1', 'unit-name')).toHaveText('');
+    // A press on the tick turns it off.
+    await cell('sim-1', 'unit-simulated').click();
+    await expect.poll(async () => (await unitOf('sim-1')).values['unit-simulated']).toBe('FALSE');
+    await expect(cell('sim-1', 'unit-name')).toHaveText('');
+    const real = await unitOf('sim-1');
+    assert.equal(real.values['unit-name'], ''); assert.equal('SystemName' in real.values, false, 'the simulated unit’s name is not staged for the real one');
+    check('a blank name stays blank when the unit stops being simulated');
+  }
+
+  await expect(failureToast).toHaveCount(0, { timeout: 8000 });
+  assert.deepEqual(missing, [], 'every file the page asks for loads');
+  assert.deepEqual(errors, []);
+  check('no page errors');
+} finally { await browser.close(); }

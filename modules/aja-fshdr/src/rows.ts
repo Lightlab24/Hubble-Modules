@@ -1,4 +1,4 @@
-import { channelRowId, fieldById, isSimulated, masterRowId, masterSelection, nameField, parseRowId, plannedChannels, rowValues, unitName, type CellEdit, type Field, type FsDocument, type SheetKind, type Unit } from './model.js';
+import { blankLabel, blankName, channelRowId, fieldById, isSimulated, masterRowId, masterSelection, nameField, numberedName, parseRowId, plannedChannels, rowValues, type CellEdit, type Field, type FsDocument, type SheetKind, type Unit } from './model.js';
 import type { Observed, RowObservation, UnitObservation, WireObserved } from './backend.js';
 import type { Choice } from './device.js';
 import { unpackNumbers } from './wire.js';
@@ -35,14 +35,15 @@ export const unitObservation = (observed: Observed, unit: Unit): UnitObservation
 export const isLive = (observed: Observed, unit: Unit): boolean => unitObservation(observed, unit)?.state === 'live';
 /**
  * The plan keeps the last name and mode each unit reported, so the row still has them when the unit is offline, and presets
- * for it go on the channels it really has. These edits bring the plan up to what the live units report now.
+ * for it go on the channels it really has. These edits bring the plan up to what the live units report now. A name cleared
+ * in Hubble stays blank: the unit's own name never fills it again (owner decision 28).
  */
 export function reportedEdits(doc: FsDocument, observed: Observed): CellEdit[] {
   return doc.units.flatMap(unit => {
     const seen = isLive(observed, unit) ? unitObservation(observed, unit)! : undefined, name = seen?.name ?? '', kept = unit.values['unit-name'] ?? '';
     const mode = seen && !seen.simulated ? seen.modeValue ?? '' : '', keptMode = unit.values['unit-mode'] ?? '';
     return [
-      ...(name && name !== kept && !unit.values[nameField.id] ? [{ rowId: unit.id, columnId: 'unit-name', value: name, expected: kept }] : []),
+      ...(name && name !== kept && !unit.values[nameField.id] && !blankName(unit) ? [{ rowId: unit.id, columnId: 'unit-name', value: name, expected: kept }] : []),
       ...(/^[12]$/.test(mode) && mode !== (keptMode || '1') ? [{ rowId: unit.id, columnId: 'unit-mode', value: mode, expected: keptMode }] : []),
     ];
   });
@@ -60,12 +61,20 @@ export function waitingLabel(observed: Observed, unit: Unit): string {
   const state = unitObservation(observed, unit)?.state ?? (isSimulated(unit) || hostOf(unit) ? 'connecting' : 'unset');
   return ({ unset: 'Not connected', duplicate: 'Duplicate address', disabled: 'Switched off', connecting: 'Connecting', offline: 'Offline', live: isSimulated(unit) ? 'Simulated' : 'Live' } as const)[state];
 }
-export const sendsAfter = (observed: Observed, unit: Unit): string => 'Sends after ' + (shownName(observed, unit) || unitName(unit)) + ' connects';
-/** The name to show: one waiting to be sent, else the unit's own, else the one kept in the plan for when it is offline. */
-export const shownName = (observed: Observed, unit: Unit): string => unit.values[nameField.id] || (isLive(observed, unit) && unitObservation(observed, unit)!.name) || unit.values['unit-name'] || '';
+export const sendsAfter = (doc: FsDocument, observed: Observed, unit: Unit): string => 'Sends after ' + unitTitle(doc, observed, unit) + ' connects';
+/**
+ * The name to show: one waiting to be sent, else the unit's own, else the one kept in the plan for when it is offline. A name
+ * cleared in Hubble is blank, whatever the unit calls itself (owner decision 28).
+ */
+export const shownName = (observed: Observed, unit: Unit): string => unit.values[nameField.id] || (blankName(unit) ? '' : (isLive(observed, unit) && unitObservation(observed, unit)!.name) || unit.values['unit-name'] || '');
+/** What to call a unit where it has to be named: its name, or with its name blank, its place in Setup ("FS-HDR 2"). */
+export const unitTitle = (doc: FsDocument, observed: Observed, unit: Unit): string => shownName(observed, unit) || numberedName(doc.units, unit);
 /** The 4K/UHD channel uses the first input label. */
 export const labelFieldOf = (channel: number): string => 'ChannelName' + (channel === 0 ? 1 : channel);
-export const shownLabel = (observed: Observed, unit: Unit, channel: number): string => unit.values[labelFieldOf(channel)] || rowObservation(observed, unit, unit.id)?.values[labelFieldOf(channel)] || '';
+/** A channel's name: one staged, else the unit's own. One cleared in Hubble is blank (owner decision 28). */
+export const shownLabel = (observed: Observed, unit: Unit, channel: number): string => unit.values[labelFieldOf(channel)] || (blankLabel(unit, labelFieldOf(channel)) ? '' : rowObservation(observed, unit, unit.id)?.values[labelFieldOf(channel)] || '');
+/** What to call a channel where it has to be named: its name, or with its name blank, its input ("Video 2", or 4K/UHD). */
+export const labelTitle = (observed: Observed, unit: Unit, channel: number): string => shownLabel(observed, unit, channel) || (channel === 0 ? '4K/UHD' : 'Video ' + channel);
 export function rowsFor(doc: FsDocument, observed: Observed, kind: SheetKind): Row[] {
   if (kind === 'setup') return doc.units.map(unit => ({ id: unit.id, unit, channel: null, kind: 'unit' as const }));
   const rows = doc.units.flatMap((unit): Row[] => {
@@ -88,8 +97,8 @@ export const stagedRowIds = (doc: FsDocument): string[] => doc.units.flatMap(uni
 export function rowTitle(doc: FsDocument, observed: Observed, rowId: string): string {
   const { unitId, channel } = parseRowId(rowId), unit = doc.units.find(item => item.id === unitId);
   if (!unit) return 'FS-HDR';
-  const name = shownName(observed, unit) || 'FS-HDR';
-  return channel === null ? name : name + ' · ' + (shownLabel(observed, unit, channel) || (channel === 0 ? '4K/UHD' : 'Video ' + channel));
+  const name = unitTitle(doc, observed, unit);
+  return channel === null ? name : name + ' · ' + labelTitle(observed, unit, channel);
 }
 export const choicesOf = (observed: Observed, seen: RowObservation | undefined, fieldId: string): Choice[] => { const index = seen?.choices[fieldId]; return index === undefined ? [] : observed.choiceSets[index] ?? []; };
 /** A value as the sheet shows it: the choice's name, or a number with its unit. */

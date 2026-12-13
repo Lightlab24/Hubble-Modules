@@ -7,8 +7,8 @@ import {
 } from '@hubble/module-sdk/spreadsheet-controls';
 import { mountSlider, type SliderControls, type SliderState } from '@hubble/module-sdk/slider-controls';
 import { CONTROL_ATTRIBUTES } from '@hubble/module-sdk/page-kit';
-import { activeKind, activeSheetId, clone, fieldById, groupById, groupsOf, isFlipped, isSimulated, masterRowId, masterSelection, modeLabel, modes, nameField, plannedMode, scopeOf, valueOf, viewChange, visibleFields, withNoColumns, withSectionVisibility, withShownWhenCollapsed, type CellEdit, type Field, type SheetKind, type View } from './model.js';
-import { choicesOf, displayValue, hostOf, isLive, labelFieldOf, masterRows, normalize, rowObservation, rowsFor, shownLabel, shownName, stagedFields, unitObservation, waitingLabel, type Row } from './rows.js';
+import { activeKind, activeSheetId, blankLabel, blankName, clone, fieldById, groupById, groupsOf, isBlank, isFlipped, isSimulated, labelFieldIds, masterRowId, masterSelection, modeLabel, modes, nameField, plannedMode, scopeOf, valueOf, viewChange, visibleFields, withNoColumns, withSectionVisibility, withShownWhenCollapsed, type CellEdit, type Field, type SheetKind, type View } from './model.js';
+import { choicesOf, displayValue, hostOf, isLive, labelFieldOf, labelTitle, masterRows, normalize, rowObservation, rowsFor, shownLabel, shownName, stagedFields, unitObservation, unitTitle, waitingLabel, type Row } from './rows.js';
 import { DraftStore } from './draft-store.js';
 import type { Observed } from './backend.js';
 import type { Limits } from './device.js';
@@ -123,7 +123,10 @@ export async function createGrid(options: GridOptions) {
   const seen = (row: Row) => rowObservation(observed(), row.unit, row.id);
   const live = (row: Row) => !!row.unit && row.kind !== 'placeholder' && isLive(observed(), row.unit);
   const staged = (row: Row, fieldId: string) => valueOf(store.shown, row.id, fieldId);
-  const shown = (row: Row, fieldId: string) => staged(row, fieldId) || seen(row)?.values[fieldId] || '';
+  // An input label cleared here stays blank, whatever the unit calls that channel (owner decision 28).
+  const shown = (row: Row, fieldId: string) => staged(row, fieldId) || (isBlank(store.shown, row.id, fieldId) ? '' : seen(row)?.values[fieldId] || '');
+  /** What to call a row's unit where it has to be named: with its name blank, its place in Setup. */
+  const unitCalled = (unit: NonNullable<Row['unit']>) => unitTitle(store.shown, observed(), unit);
   /** The rows on screen: every row, or while Rows is searching, the Master row and the channels with a match. */
   const shownRows = () => searchRows ? rows.filter(row => row.kind === 'master' || searchRows!.has(row.id)) : rows;
   /** Each channel's number, which it keeps while Rows hides others. */
@@ -205,7 +208,7 @@ export async function createGrid(options: GridOptions) {
     const definition = id === 'unit-name' ? nameField : fieldById.get(id);
     if (row.kind === 'master') return definition && id !== 'unit-name' && editedRows().some(target => waitingValue(target, definition.id)) ? { ...cell, notSent: true } : cell;
     const unit = row.unit; if (!unit) return cell;
-    const state = unitState(unit), name = shownName(observed(), unit) || 'FS-HDR';
+    const state = unitState(unit), name = unitCalled(unit);
     if (id === 'row-signal' || id === 'connection-status') {
       if (!cell.value) return cell;
       const simulated = state === 'live' && !!unitObservation(observed(), unit)?.simulated;
@@ -394,7 +397,7 @@ export async function createGrid(options: GridOptions) {
       if (row.kind === 'master' || !row.unit) continue;
       for (const field of stagedFields(store.shown, row.id)) {
         if (field.scope !== scope || !waitingValue(row, field.id)) continue;
-        count++; if (!live(row)) { held++; names.add(shownName(observed(), row.unit) || 'FS-HDR'); }
+        count++; if (!live(row)) { held++; names.add(unitCalled(row.unit)); }
       }
     }
     return { text: count ? plural(count, 'change') + ' not sent' : 'Nothing waiting to send', ...(held ? { warning: held + ' waiting for ' + (names.size === 1 ? [...names][0] : names.size + ' units') } : {}) };
@@ -403,7 +406,7 @@ export async function createGrid(options: GridOptions) {
   function unitHeading(unit: NonNullable<Row['unit']>): SpreadsheetLaneHeading {
     const state = unitState(unit), about = unitObservation(observed(), unit), mode = about?.mode || modeLabel(plannedMode(unit));
     const words = state === 'live' ? (about?.simulated ? 'Simulated' : 'Live') + (mode ? ' · ' + mode : '') : state === 'offline' ? 'Offline · changes send when it connects' : state === 'connecting' ? 'Connecting' + (mode ? ' · ' + mode : '') : waitingLabel(observed(), unit);
-    return { label: shownName(observed(), unit) || 'FS-HDR', subLabel: hostOf(unit) || 'no address', status: { tone: state === 'live' ? 'healthy' : state === 'connecting' || state === 'duplicate' ? 'attention' : 'off', text: words } };
+    return { label: unitCalled(unit), subLabel: hostOf(unit) || 'no address', status: { tone: state === 'live' ? 'healthy' : state === 'connecting' || state === 'duplicate' ? 'attention' : 'off', text: words } };
   }
   function headingRow(unit: NonNullable<Row['unit']>, span: number) {
     let made = unitHeadings.get(unit.id);
@@ -467,14 +470,19 @@ export async function createGrid(options: GridOptions) {
   function submit(edits: readonly SpreadsheetEdit[], expected?: string, keepSame = false): boolean {
     const changes: CellEdit[] = [], claimed = new Set<string>();
     let selection: Set<string> | undefined, refused = false;
-    const add = (rowId: string, columnId: string, value: string, from?: string) => {
+    // `blank` keeps an emptied input label blank (owner decision 28). A blank label and one with nothing staged both read as
+    // empty, so going from one to the other is a change too.
+    const add = (rowId: string, columnId: string, value: string, from?: string, blank = false) => {
       const key = rowId + '/' + columnId, before = from ?? valueOf(store.shown, rowId, columnId);
-      if (claimed.has(key) || value === before) return;
-      claimed.add(key); changes.push({ rowId, columnId, value, expected: before });
+      if (claimed.has(key) || (value === before && blank === isBlank(store.shown, rowId, columnId))) return;
+      claimed.add(key); changes.push({ rowId, columnId, value, expected: before, ...(blank ? { blank } : {}) });
     };
     const stage = (row: Row, field: Field, typed: string, from?: string) => {
       const checked = normalize(seen(row), field, typed);
       if ('error' in checked) { refused = true; store.refuse({ rowId: row.id, columnId: field.id, value: typed, expected: from ?? staged(row, field.id) }, checked.error); return; }
+      // An input label emptied here, by Delete or an emptied edit, stays blank, and nothing goes to the unit, which can't
+      // hold a blank one: it keeps its own (owner decision 28).
+      if (!checked.value && row.kind === 'unit' && (labelFieldIds as readonly string[]).includes(field.id)) { add(row.id, field.id, '', from, true); return; }
       // Putting back what the unit already has is not a change to send.
       add(row.id, field.id, !keepSame && checked.value === seen(row)?.values[field.id] ? '' : checked.value, from);
     };
@@ -492,7 +500,8 @@ export async function createGrid(options: GridOptions) {
         const on = edit.value === 'TRUE', unit = row.unit;
         add(row.id, 'unit-simulated', on ? 'TRUE' : 'FALSE');
         // Turning a simulated unit back into a real one keeps what was set on it, as presets for the real unit.
-        if (!on && isSimulated(unit)) for (const [rowId, values] of Object.entries(unitObservation(observed(), unit)?.changes ?? {})) for (const [fieldId, value] of Object.entries(values)) if (!valueOf(store.shown, rowId, fieldId)) add(rowId, fieldId, value);
+        // A name cleared in Hubble stays blank, so the name the simulated unit had isn't staged for the real one.
+        if (!on && isSimulated(unit)) for (const [rowId, values] of Object.entries(unitObservation(observed(), unit)?.changes ?? {})) for (const [fieldId, value] of Object.entries(values)) if (!valueOf(store.shown, rowId, fieldId) && !(rowId === unit.id && (fieldId === nameField.id ? blankName(unit) : blankLabel(unit, fieldId)))) add(rowId, fieldId, value);
       } else if (edit.columnId === 'unit-mode' && row.unit) {
         const mode = modeValue(edit.value);
         if (!mode) { refused = true; store.refuse({ rowId: row.id, columnId: 'unit-mode', value: edit.value, expected: row.unit.values['unit-mode'] ?? '' }, 'Choose HD/SD 4 Ch or 4K/UHD 1 Ch.'); continue; }
@@ -516,7 +525,8 @@ export async function createGrid(options: GridOptions) {
     const open = active && settingLabel(active.columnId);
     return shownRows().map(row => ({ id: row.id, label: row.id === active?.rowId && open ? open : rowName(row), fill: 'copy' as const }));
   }
-  const rowName = (row: Row) => row.kind === 'master' ? 'Master' : row.channel === null || kind === 'setup' ? shownName(observed(), row.unit!) || 'FS-HDR' : shownName(observed(), row.unit!) + ' · ' + (shownLabel(observed(), row.unit!, row.channel) || 'Video ' + row.channel);
+  // A channel's heading names it, so a blank name gives way to the unit's place and the channel's input.
+  const rowName = (row: Row) => row.kind === 'master' ? 'Master' : row.channel === null || kind === 'setup' ? unitCalled(row.unit!) : unitCalled(row.unit!) + ' · ' + labelTitle(observed(), row.unit!, row.channel);
   const columnsNow = (): SpreadsheetColumn[] => [...meta.map(m => ({ id: m.id, label: m.label, fill: m.fill })), ...shownFields().map(f => ({ id: f.id, label: f.label, fill: 'copy' as const }))];
   controls = await mountSpreadsheetControls({
     // The grids carry data-hubble-sheet (ui/index.html). Hubble owns the editor of a text cell, and draws the sheet at the tab's
