@@ -76,13 +76,21 @@
     });
     root.querySelectorAll('[data-control-count]').forEach(count=>{
       const markup=cameraControlCountMarkup(count.dataset.controlCount,enabled);
-      if(count.innerHTML!==markup)count.innerHTML=markup;
+      if(paintedMarkup(count)!==markup){count.innerHTML=markup;count.paintedMarkup=markup;}
     });
+    let painted=false;
     root.querySelectorAll('td[data-column="recording"],td[data-column="cameraStatus"]').forEach(cell=>{
       const id=cell.dataset.camera,markup=cell.dataset.column==='recording'?cameraRecordingCell(id):cameraStatusCell(id);
-      if(cell.innerHTML!==markup)cell.innerHTML=markup;
+      if(paintedMarkup(cell)!==markup){cell.innerHTML=markup;cell.paintedMarkup=markup;painted=true;}
     });
+    // Hubble reads these cells' words from the cell, so it is told once, after a report that changed one.
+    if(painted)refreshCameraStates();
   }
+  // What was last written into a cell the page paints in place, or what the cell holds when nothing has been yet. A
+  // cell is compared with that and not with its own markup: the browser writes an empty mark back as
+  // data-hubble-cell-empty="", which never matched, so every Recording status and Status cell of every camera was
+  // written again at each report from the controllers (5,184 times in 3 s on 288 cameras, Dec 13, 2026).
+  const paintedMarkup=cell=>cell.paintedMarkup??cell.innerHTML;
   function applyCameraControlState(state){
     if(!state||typeof state.sequence!=='number')return;
     // A restarted worker counts from zero again, so only compare within one worker.

@@ -17,7 +17,6 @@ const words = (cell: Locator) => cell.evaluate(element => {
   return null;
 });
 const look = (element: Locator) => element.evaluate(item => { const style = getComputedStyle(item); return { size: style.fontSize, weight: style.fontWeight, color: style.color }; });
-const box = (element: Locator) => element.evaluate(item => { const r = item.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, height: r.height }; });
 const rowHeight = (cell: Locator) => cell.evaluate(element => Math.round(element.closest('tr')!.getBoundingClientRect().height * 10) / 10);
 // A read-only cell's own words: the sheet's size (13px here), weight 400, Hubble's read-only grey.
 const ownWords = { holder: 'cell', size: '13px', weight: '400', color: 'rgb(181, 181, 181)' };
@@ -315,10 +314,17 @@ test('a REMI copy’s model and where it comes from are Hubble’s two lines in 
   // A copy's model can't be changed here, so Hubble draws its words in the quieter colour of a read-only cell.
   await expect.poll(() => look(lines.locator('> [data-remi-model]'))).toEqual({ size: '13px', weight: '400', color: 'rgb(181, 181, 181)' });
   await expect.poll(() => look(source)).toEqual(note);
-  const first = await box(lines.locator('> [data-remi-model]')), second = await box(source), cell = await box(model);
-  expect(second.top).toBeGreaterThanOrEqual(first.bottom - 1);
-  expect(Math.abs((first.top - cell.top) - (cell.bottom - second.bottom))).toBeLessThan(1.5);
-  expect(await rowHeight(model)).toBe(38);
+  // The three boxes are read at once, and until they hold. Read one after another, a redraw of the sheet could fall
+  // between them, and a box inside a cell not drawn since then is all zeros: 5 failures in 60 under load on
+  // Dec 13, 2026 (1 in 60 once a report that changes nothing stopped redrawing the cameras).
+  const placed = () => model.evaluate(cell => {
+    const rect = (element: Element) => { const r = element.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; };
+    const words = cell.querySelector(':scope > [data-hubble-cell-lines]')!;
+    const first = rect(words.querySelector(':scope > [data-remi-model]')!), second = rect(words.querySelector(':scope > [data-hubble-cell-note][data-remi-model-source]')!), own = rect(cell);
+    return { under: second.top >= first.bottom - 1, centred: Math.abs((first.top - own.top) - (own.bottom - second.bottom)) < 1.5 };
+  });
+  await expect.poll(placed).toEqual({ under: true, centred: true });
+  await expect.poll(() => rowHeight(model)).toBe(38);
 
   expect(errors).toEqual([]);
 });
@@ -332,8 +338,11 @@ test('saved at 24px, a REMI copy’s model cell stays in the 38px row with where
   await reopenMaster(page, f, master);
   await expect.poll(() => master.getByRole('grid').evaluate(table => (table as HTMLElement).style.getPropertyValue('--hubble-sheet-text-size'))).toBe('24px');
   await expect.poll(() => rowHeight(model)).toBe(38);
-  const wide = [await box(model.locator('[data-remi-model]')), await box(model.locator('[data-remi-model-source]'))];
-  expect(Math.abs(wide[0].top - wide[1].top)).toBeLessThan(3);
-  expect(wide[1].left).toBeGreaterThan(wide[0].right);
+  // Both boxes at once and until they hold, as above.
+  const beside = () => model.evaluate(cell => {
+    const a = cell.querySelector('[data-remi-model]')!.getBoundingClientRect(), b = cell.querySelector('[data-remi-model-source]')!.getBoundingClientRect();
+    return { level: Math.abs(a.top - b.top) < 3, after: b.left > a.right };
+  });
+  await expect.poll(beside).toEqual({ level: true, after: true });
   expect(errors).toEqual([]);
 });

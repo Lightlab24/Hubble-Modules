@@ -1013,13 +1013,21 @@ prepareSpreadsheetRuntime();
     });
     root.querySelectorAll('[data-control-count]').forEach(count=>{
       const markup=cameraControlCountMarkup(count.dataset.controlCount,enabled);
-      if(count.innerHTML!==markup)count.innerHTML=markup;
+      if(paintedMarkup(count)!==markup){count.innerHTML=markup;count.paintedMarkup=markup;}
     });
+    let painted=false;
     root.querySelectorAll('td[data-column="recording"],td[data-column="cameraStatus"]').forEach(cell=>{
       const id=cell.dataset.camera,markup=cell.dataset.column==='recording'?cameraRecordingCell(id):cameraStatusCell(id);
-      if(cell.innerHTML!==markup)cell.innerHTML=markup;
+      if(paintedMarkup(cell)!==markup){cell.innerHTML=markup;cell.paintedMarkup=markup;painted=true;}
     });
+    // Hubble reads these cells' words from the cell, so it is told once, after a report that changed one.
+    if(painted)refreshCameraStates();
   }
+  // What was last written into a cell the page paints in place, or what the cell holds when nothing has been yet. A
+  // cell is compared with that and not with its own markup: the browser writes an empty mark back as
+  // data-hubble-cell-empty="", which never matched, so every Recording status and Status cell of every camera was
+  // written again at each report from the controllers (5,184 times in 3 s on 288 cameras, Dec 13, 2026).
+  const paintedMarkup=cell=>cell.paintedMarkup??cell.innerHTML;
   function applyCameraControlState(state){
     if(!state||typeof state.sequence!=='number')return;
     // A restarted worker counts from zero again, so only compare within one worker.
@@ -1808,10 +1816,12 @@ prepareSpreadsheetRuntime();
     for(const camera of cameras){camera.online=cameraConnection(camera,device(camera.device));rows.set(camera.id,camera);}
     // A camera send that waited for its controller goes once that controller's settings socket is open (ui-send-workflows.js).
     sendWhenConnected();
+    let painted=false;
     root.querySelectorAll('td[data-column="control"]').forEach(cell=>{
       const camera=rows.get(cell.dataset.camera);if(!camera)return;
-      const markup=status(camera.online);if(cell.innerHTML!==markup)cell.innerHTML=markup;
+      const markup=status(camera.online);if(paintedMarkup(cell)!==markup){cell.innerHTML=markup;cell.paintedMarkup=markup;painted=true;}
     });
+    if(painted)refreshCameraStates();
   }
   async function initializeBackend(){
     action('scan').insertAdjacentHTML('beforebegin','<select data-hubble-field data-hubble-key="discovery-method" data-role="discovery-method" aria-label="Discovery method"><option value="ping">Fast IP discovery</option><option value="broadcast">Broadcast discovery</option></select>');ui.discoveryMethod='ping';ui.discoveryVersion=2;
@@ -4723,15 +4733,24 @@ prepareSpreadsheetRuntime();
     if (busy) return { ...cell, disabledReason: job ? job.text : camera.deleting ? 'This camera is being deleted' : 'Camera Enabled is being changed' };
     return cell;
   }
+  // What Hubble's switch shows for each camera, as last told to Hubble. The switch's side and its lock come from the
+  // camera and not from the cell, so a report can change them without a cell being written.
+  const cameraEnabledShown = new Map();
   function paintCameraEnabled(rows = cameras) {
-    let painted = false;
+    let painted = false, changed = false;
     for (const camera of rows) for (const cell of root.querySelectorAll('td[data-column="cameraEnabled"][data-camera="' + CSS.escape(camera.id) + '"]')) {
       // Compared with what was last written: Hubble draws its switch into the slot, so the cell itself always differs.
       const markup = cameraEnabledCell(camera);
       if ((cell.paintedEnabled ?? cell.dataset.paintedEnabled) !== markup) { cell.innerHTML = markup; cell.paintedEnabled = markup; painted = true; }
     }
+    for (const camera of rows) {
+      const shown = JSON.stringify(cameraEnabledSheetCell(camera));
+      if (cameraEnabledShown.get(camera.id) !== shown) { cameraEnabledShown.set(camera.id, shown); changed = true; }
+    }
     if (painted) icons();
-    refreshCameraStates();
+    // Hubble reads every cell of every camera sheet again when told to (12,096 cells on 288 cameras), so it is told
+    // only after a paint that changed a cell or a switch, not at each report from the controllers (Dec 13, 2026).
+    if (painted || changed) refreshCameraStates();
   }
   function applyCameraEnabledJobs(jobs) {
     if (!Array.isArray(jobs)) return;
@@ -4819,15 +4838,30 @@ prepareSpreadsheetRuntime();
   }, value => {
     void sendCameraPriority(cameraPriorityRows(sheetId).filter(camera => cameraPriorityShown(camera) !== value), value === 'camera');
   });
+  // What Hubble's switch shows for each camera, as last told to Hubble: Camera and Post are the same cell, so a
+  // report that moves the switch writes nothing.
+  const cameraPriorityShownTold = new Map();
+  let priorityHeadersTold = '';
   function paintCameraPriority() {
+    let changed = false;
+    for (const camera of cameras) {
+      const shown = JSON.stringify(cameraPrioritySheetCell(camera));
+      if (cameraPriorityShownTold.get(camera.id) !== shown) { cameraPriorityShownTold.set(camera.id, shown); changed = true; }
+    }
     for (const cell of root.querySelectorAll('td[data-column="priority"][data-camera]')) {
       const camera = cameras.find(row => row.id === cell.dataset.camera);
       const markup = camera ? cameraPriorityCell(camera) : '';
       // Compared with what was last painted: Hubble draws its switch into the slot, so the cell itself always differs.
-      if ((cell.paintedPriority ?? '') !== markup) { cell.innerHTML = markup; cell.paintedPriority = markup; }
+      if ((cell.paintedPriority ?? '') !== markup) { cell.innerHTML = markup; cell.paintedPriority = markup; changed = true; }
     }
-    for (const entry of placedControls.values()) if (entry.slot.dataset.control === 'priority-all') entry.control?.refresh();
-    refreshCameraStates();
+    // The headings' All switch follows the cameras' switches and whether a change is on its way.
+    const headers = cameraPriorityBusy + ' ' + [...placedControls.values()].filter(entry => entry.slot.dataset.control === 'priority-all').length;
+    if (changed || headers !== priorityHeadersTold) {
+      priorityHeadersTold = headers;
+      for (const entry of placedControls.values()) if (entry.slot.dataset.control === 'priority-all') entry.control?.refresh();
+    }
+    // Told only after a change (see paintCameraEnabled).
+    if (changed) refreshCameraStates();
   }
   const paintCameraControlBeforePriority = paintCameraControl;
   paintCameraControl = function() { paintCameraControlBeforePriority(); paintCameraPriority(); };

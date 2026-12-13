@@ -44,15 +44,30 @@
   }, value => {
     void sendCameraPriority(cameraPriorityRows(sheetId).filter(camera => cameraPriorityShown(camera) !== value), value === 'camera');
   });
+  // What Hubble's switch shows for each camera, as last told to Hubble: Camera and Post are the same cell, so a
+  // report that moves the switch writes nothing.
+  const cameraPriorityShownTold = new Map();
+  let priorityHeadersTold = '';
   function paintCameraPriority() {
+    let changed = false;
+    for (const camera of cameras) {
+      const shown = JSON.stringify(cameraPrioritySheetCell(camera));
+      if (cameraPriorityShownTold.get(camera.id) !== shown) { cameraPriorityShownTold.set(camera.id, shown); changed = true; }
+    }
     for (const cell of root.querySelectorAll('td[data-column="priority"][data-camera]')) {
       const camera = cameras.find(row => row.id === cell.dataset.camera);
       const markup = camera ? cameraPriorityCell(camera) : '';
       // Compared with what was last painted: Hubble draws its switch into the slot, so the cell itself always differs.
-      if ((cell.paintedPriority ?? '') !== markup) { cell.innerHTML = markup; cell.paintedPriority = markup; }
+      if ((cell.paintedPriority ?? '') !== markup) { cell.innerHTML = markup; cell.paintedPriority = markup; changed = true; }
     }
-    for (const entry of placedControls.values()) if (entry.slot.dataset.control === 'priority-all') entry.control?.refresh();
-    refreshCameraStates();
+    // The headings' All switch follows the cameras' switches and whether a change is on its way.
+    const headers = cameraPriorityBusy + ' ' + [...placedControls.values()].filter(entry => entry.slot.dataset.control === 'priority-all').length;
+    if (changed || headers !== priorityHeadersTold) {
+      priorityHeadersTold = headers;
+      for (const entry of placedControls.values()) if (entry.slot.dataset.control === 'priority-all') entry.control?.refresh();
+    }
+    // Told only after a change (see paintCameraEnabled).
+    if (changed) refreshCameraStates();
   }
   const paintCameraControlBeforePriority = paintCameraControl;
   paintCameraControl = function() { paintCameraControlBeforePriority(); paintCameraPriority(); };

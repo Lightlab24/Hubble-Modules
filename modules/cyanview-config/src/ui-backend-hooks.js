@@ -99,10 +99,12 @@
     for(const camera of cameras){camera.online=cameraConnection(camera,device(camera.device));rows.set(camera.id,camera);}
     // A camera send that waited for its controller goes once that controller's settings socket is open (ui-send-workflows.js).
     sendWhenConnected();
+    let painted=false;
     root.querySelectorAll('td[data-column="control"]').forEach(cell=>{
       const camera=rows.get(cell.dataset.camera);if(!camera)return;
-      const markup=status(camera.online);if(cell.innerHTML!==markup)cell.innerHTML=markup;
+      const markup=status(camera.online);if(paintedMarkup(cell)!==markup){cell.innerHTML=markup;cell.paintedMarkup=markup;painted=true;}
     });
+    if(painted)refreshCameraStates();
   }
   async function initializeBackend(){
     action('scan').insertAdjacentHTML('beforebegin','<select data-hubble-field data-hubble-key="discovery-method" data-role="discovery-method" aria-label="Discovery method"><option value="ping">Fast IP discovery</option><option value="broadcast">Broadcast discovery</option></select>');ui.discoveryMethod='ping';ui.discoveryVersion=2;
