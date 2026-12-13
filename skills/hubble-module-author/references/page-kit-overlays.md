@@ -375,10 +375,13 @@ mountMenu({
 - A group's heading shows only while the group has an item drawn. With no match, the menu says
   "No matches for '…'", quietly, with the `alwaysShown` items under it.
 - The menu keeps the width it opened at while it narrows, and the field stays at the top while
-  a long menu scrolls.
+  a long menu scrolls. A menu that did not fit whole under its button keeps its height too, so
+  the field never moves while it is typed in.
 
 What the operator gets: the keyboard is in the field when the menu opens, by a press or a key.
-Typing goes to the field, also with the keyboard on a row. Down goes to the first row and Up
+Typing goes to the field, also with the keyboard on a row (the resting pointer puts it there):
+characters, Option ones too, Backspace and Delete, and a space while something is typed. Enter on
+a row chooses it, and so does Space with nothing typed. Down goes to the first row and Up
 from it back to the field. Enter in the field chooses the first match that can be chosen, while
 something is typed, and that row is lit. Escape with text clears it; Escape in the empty field
 closes the menu with focus back on the button.

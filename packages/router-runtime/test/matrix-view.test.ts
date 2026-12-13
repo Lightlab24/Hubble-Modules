@@ -5,7 +5,10 @@ import { describe, expect, it } from "vitest";
 import type { SpreadsheetControls } from "@hubble/module-sdk/spreadsheet-controls";
 
 import { LevelsPanel } from "../src/frontend/LevelsPanel.js";
-import { pressedDestinations } from "../src/frontend/matrix-kit.js";
+import {
+  matrixSelectionFollower,
+  pressedDestinations,
+} from "../src/frontend/matrix-kit.js";
 import {
   crosspointReadout,
   levelsSummary,
@@ -533,5 +536,55 @@ describe("pressedDestinations (the kit adapter)", () => {
     expect(
       pressedDestinations(controls([3, 4], [8, 9]), 4, 9, { range: true }),
     ).toEqual([3, 4]);
+  });
+});
+
+describe("matrixSelectionFollower (the Matrix's onSelection)", () => {
+  const follower = () => {
+    const revealed: string[] = [];
+    const active: unknown[] = [];
+    const pointed: unknown[] = [];
+    const onSelection = matrixSelectionFollower({
+      setActive: (next) => active.push(next),
+      setPointed: (next) => pointed.push(next),
+      reveal: (destination, source) =>
+        revealed.push(`${String(destination)}/${String(source)}`),
+    });
+    return { onSelection, revealed, active, pointed };
+  };
+
+  it("scrolls to the active crosspoint when it moves, and not when Hubble tells the same one again", () => {
+    const { onSelection, revealed, active } = follower();
+    onSelection({ rowId: "d1", columnId: "s1" });
+    expect(revealed).toEqual(["1/1"]);
+    // A Shift-press 30 rows below, with d1/s1 scrolled out of view: Hubble tells the same active
+    // crosspoint at pointer down, as it does for Shift and an arrow. The view stays, so the
+    // crosspoint pressed stays under the pointer.
+    onSelection({ rowId: "d1", columnId: "s1" });
+    onSelection({ rowId: "d1", columnId: "s1" });
+    expect(revealed).toEqual(["1/1"]);
+    // The readout follows it each time.
+    expect(active).toEqual([
+      { destination: 1, source: 1 },
+      { destination: 1, source: 1 },
+      { destination: 1, source: 1 },
+    ]);
+    // The keyboard moves it: the view follows.
+    onSelection({ rowId: "d31", columnId: "s1" });
+    onSelection({ rowId: "d31", columnId: "s2" });
+    expect(revealed).toEqual(["1/1", "31/1", "31/2"]);
+  });
+
+  it("follows nothing selected, and scrolls to a crosspoint selected again after it", () => {
+    const { onSelection, revealed, active } = follower();
+    onSelection({ rowId: "d4", columnId: "s3" });
+    onSelection(undefined);
+    expect(active.at(-1)).toBeNull();
+    onSelection({ rowId: "d4", columnId: "s3" });
+    expect(revealed).toEqual(["4/3", "4/3"]);
+    // A cell that is no crosspoint (a destination's name) is nothing to scroll to.
+    onSelection({ rowId: "d4", columnId: "name" });
+    expect(active.at(-1)).toBeNull();
+    expect(revealed).toEqual(["4/3", "4/3"]);
   });
 });

@@ -294,7 +294,11 @@ export interface MenuOptions {
   readonly closeAfterPick?: boolean | undefined
   /**
    * A search field as the menu's first row (see `MenuSearch`). Typing goes to the field, also
-   * with the keyboard on a row, and the menu keeps its width while it narrows. Down moves to
+   * with the keyboard on a row (where the resting pointer puts it): a character, an Option one
+   * too, Backspace and Delete, and Space while something is typed (with nothing typed, Space on a
+   * row chooses it); Enter on a row chooses that row. The menu keeps its width while it narrows,
+   * and, where it would move its top (over its button, or pushed up from the window's foot), its
+   * height, so the field stays where it opened. Down moves to
    * the first row and Up from it returns to the field; Enter in the field chooses the first
    * match that can be chosen while something is typed (that row is lit meanwhile); Escape with
    * text clears it, and Escape in the empty field closes the menu with focus back on its

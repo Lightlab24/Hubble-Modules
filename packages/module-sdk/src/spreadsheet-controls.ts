@@ -372,6 +372,13 @@ export interface SpreadsheetControlsOptions extends SheetControlsOptions {
     cells: readonly SpreadsheetAddress[],
     direction: "undo" | "redo",
   ): void;
+  /**
+   * The selection changed: called with the active cell, or undefined when nothing is selected.
+   * It is called on every change of the selection, also when the active cell stays where it was
+   * (Shift and an arrow, a Shift-press extending the range), so compare with the last cell before
+   * scrolling it into view: scrolled there on a Shift-press, the cell pressed moves out from under
+   * the pointer.
+   */
   onSelection?(address: SpreadsheetAddress | undefined): void;
   onReferencePick?(address: SpreadsheetAddress): boolean;
   /** Visible rows and columns in display order; IDs must be unique and stable. */

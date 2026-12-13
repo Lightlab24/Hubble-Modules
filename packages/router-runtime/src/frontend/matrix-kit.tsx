@@ -6,7 +6,10 @@ import {
   type MountedSidePanel,
 } from "@hubble/module-sdk/page-kit";
 
-import type { SpreadsheetControls } from "@hubble/module-sdk/spreadsheet-controls";
+import type {
+  SpreadsheetAddress,
+  SpreadsheetControls,
+} from "@hubble/module-sdk/spreadsheet-controls";
 
 import {
   matrixAddressOf,
@@ -232,4 +235,36 @@ export function pressedDestinations(
     const address = matrixAddressOf(rowId, column);
     return address === null ? [] : [address.destination];
   });
+}
+
+/**
+ * The Matrix's `onSelection`: the readout follows the active crosspoint Hubble reports, and the
+ * view scrolls to it when it is another crosspoint than the one before. Hubble reports it on
+ * every change of the selection, also when it stays where it was (Shift and an arrow, a
+ * Shift-press growing the range from it): scrolled to then, a Shift-press below an active
+ * crosspoint out of view pulled the crosspoint pressed out from under the pointer, which came up
+ * on another cell and pressed nothing.
+ */
+export function matrixSelectionFollower(page: {
+  readonly setActive: (active: { destination: number; source: number } | null) => void;
+  readonly setPointed: (pointed: null) => void;
+  readonly reveal: (destination: number, source: number) => void;
+}): (address?: SpreadsheetAddress) => void {
+  let last: { readonly destination: number; readonly source: number } | null = null;
+  return (address) => {
+    const next =
+      address === undefined
+        ? null
+        : matrixAddressOf(address.rowId, address.columnId);
+    const moved =
+      next !== null &&
+      (last === null ||
+        last.destination !== next.destination ||
+        last.source !== next.source);
+    last = next;
+    page.setActive(next);
+    // The keyboard moved: the readout follows it until the pointer moves again.
+    page.setPointed(null);
+    if (moved) page.reveal(next.destination, next.source);
+  };
 }

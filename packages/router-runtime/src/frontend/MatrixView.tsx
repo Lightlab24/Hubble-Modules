@@ -66,7 +66,6 @@ import {
 import {
   mountSpreadsheetControls,
   mountSpreadsheetViewport,
-  type SpreadsheetAddress,
   type SpreadsheetCell,
   type SpreadsheetControls,
   type SpreadsheetViewportControls,
@@ -82,6 +81,7 @@ import {
   FoldChevron,
   MATRIX_CROSSPOINT_WIDTH,
   MATRIX_SHEET_MARKS,
+  matrixSelectionFollower,
   pressedDestinations,
   type MatrixCrosspointPress,
   useDockedPanel,
@@ -591,16 +591,12 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
             : { stale: { reason: current.stale } }),
         };
       },
-      onSelection: (address?: SpreadsheetAddress) => {
-        const next =
-          address === undefined
-            ? null
-            : matrixAddressOf(address.rowId, address.columnId);
-        setActive(next);
-        // The keyboard moved: the readout follows it until the pointer moves again.
-        setPointed(null);
-        if (next !== null) revealRef.current(next.destination, next.source);
-      },
+      // Scrolls only to another active crosspoint: Hubble tells every change of the selection.
+      onSelection: matrixSelectionFollower({
+        setActive,
+        setPointed,
+        reveal: (destination, source) => revealRef.current(destination, source),
+      }),
       // Nothing is typed into a crosspoint: a press is its only change. Hubble calls this for a
       // pointer press released on the same crosspoint, or Enter or Space on the active one; a
       // press dragged into a range is a selection and presses nothing. A Shift-press selects the
