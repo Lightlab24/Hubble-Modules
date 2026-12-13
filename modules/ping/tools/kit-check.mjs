@@ -8,7 +8,8 @@
 // refused value sent again by Enter, Enter; a device that does not answer in Ping's No answer
 // purple (Status cell, header, the lane's name and strip), measured for contrast on what it sits
 // on, and amber only for slow; no grid lines; the focus ring; nothing easing between a press and
-// what it sets; and every animation the page has stopping under reduced motion.
+// what it sets; the healthy header dot still with motion on; and every animation the page has
+// stopping under reduced motion.
 const { chromium } = await import(process.env.PLAYWRIGHT ?? "@playwright/test");
 const origin = process.env.PREVIEW_ORIGIN ?? "http://127.0.0.1:43291";
 const shots = process.env.SHOTS;
@@ -317,10 +318,11 @@ try {
     const before = getComputedStyle(fleet, "::before");
     const button = getComputedStyle(document.getElementById("colors"));
     const root = getComputedStyle(document.documentElement);
-    return { header: fleet.textContent, dot: `${before.animationName} ${before.animationDuration}`, control: `${button.transitionDuration}`, lane: root.getPropertyValue("--hubble-motion-lane").trim(), menu: root.getPropertyValue("--hubble-motion-menu").trim() };
+    return { header: fleet.textContent, dot: `${before.animationName} ${before.animationDuration}`, running: fleet.getAnimations({ subtree: true }).map((animation) => animation.animationName), control: `${button.transitionDuration}`, lane: root.getPropertyValue("--hubble-motion-lane").trim(), menu: root.getPropertyValue("--hubble-motion-menu").trim() };
   });
   const menuMotion = await menuOpens(page, frame);
-  check("With motion: the healthy dot breathes 1.8 s, controls 120 ms, the menu enters in 110 ms", motion.header === "2 of 2 online" && /breathe 1\.8s/u.test(motion.dot) && motion.control.split(", ").includes("0.12s") && menuMotion.some((item) => /^\S+ 0\.11s/u.test(item)), JSON.stringify({ motion, menuMotion }));
+  // A healthy status is still: all is well, so nothing moves (owner decision 31). Hubble breathes a dot only while busy.
+  check("With motion: the healthy dot is still, controls 120 ms, the menu enters in 110 ms", motion.header === "2 of 2 online" && /^none\b/u.test(motion.dot) && motion.running.length === 0 && motion.control.split(", ").includes("0.12s") && menuMotion.some((item) => /^\S+ 0\.11s/u.test(item)), JSON.stringify({ motion, menuMotion }));
   check("No errors in the page", errors.length === 0, errors.slice(0, 3).join(" | "));
   await context.close();
 
