@@ -6,7 +6,7 @@ import { cameraRow } from './sheet-cells.js';
 // opens that controller's own web page, as its Base IP does on Devices. These click the real links; the preview
 // records the address it was asked to open and opens nothing.
 const ui = (page: Page) => page.frameLocator('iframe');
-const matrix = (f: FrameLocator) => f.locator('[data-controller="__all-cameras__"]');
+const matrix = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
 const named = (scope: Locator, name: string) => cameraRow(scope, name);
 const cell = (r: Locator, column: string) => r.locator('[data-column="' + column + '"]');
@@ -22,12 +22,12 @@ async function open(page: Page, request: APIRequestContext) {
   return f;
 }
 async function showMatrix(f: FrameLocator) {
-  await f.locator('[data-tab="assignment"]').click();
-  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'Matrix');
+  await f.locator('[data-tab="setup"]').click();
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'All cameras');
   await expect(matrix(f).locator('[role="checkbox"]').first()).toBeVisible();
 }
 
-test('on the REMI Matrix a camera’s Source, its Master RCP and every controller heading open that controller’s page', async ({ page, request }) => {
+test('in the REMI lane a camera’s Device, its Master RCP and every controller heading open that controller’s page', async ({ page, request }) => {
   const f = await open(page, request);
   await showMatrix(f);
   const wide = named(matrix(f), 'Wide');
@@ -61,7 +61,7 @@ test('on the REMI Matrix a camera’s Source, its Master RCP and every controlle
   await expect.poll(() => openedPages(request)).toEqual([RIO, MASTER_IP, MASTER_IP]);
 });
 
-test('on Camera Configuration a camera’s Source opens its controller’s page, and the cell still takes a new Source', async ({ page, request }) => {
+test('on Configuration a camera’s Device opens its controller’s page, and the cell still takes a new Device', async ({ page, request }) => {
   const f = await open(page, request);
   await f.locator('[data-tab="setup"]').click();
   await expect(setup(f).locator('table[role="grid"]')).toBeVisible();

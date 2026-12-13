@@ -67,6 +67,7 @@
   function paintCameraView() { placeControls(); }
   const cameraHeading = camera => '<strong>' + esc(camera.number) + '</strong><span>' + esc(camera.name) + '</span>';
   function cameraColumnSection(field) {
+    if (field.lane && !field.group) return { id: field.lane, label: setupLaneLabels[field.lane] ?? '' };
     if (field.group) return { id: field.group, label: axisName(field.group), axis: field.group };
     if (isAssignmentField(field.id)) return { id: 'route', label: 'REMI' };
     if (field.id === 'sync') return { id: 'sync', label: 'Sync' };

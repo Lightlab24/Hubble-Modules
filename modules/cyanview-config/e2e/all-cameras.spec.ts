@@ -3,7 +3,7 @@ import { oneMoreCamera, pickChoice, segmentChoice } from './guide-controls.js';
 import { editCell } from './sheet-cells.js';
 
 const ui = (page: Page) => page.frameLocator('iframe');
-const matrix = (f: FrameLocator) => f.locator('[data-controller="__all-cameras__"]');
+const matrix = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
 const config = (f: FrameLocator, id: string) => f.locator('[data-controller="' + id + '"]');
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
 // A camera's row by its name, as its Camera name cell reads.
@@ -40,15 +40,15 @@ async function open(page: Page, request: APIRequestContext, data: Record<string,
   return f;
 }
 async function showMatrix(f: FrameLocator) {
-  await f.locator('[data-tab="assignment"]').click();
-  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'Matrix');
+  await f.locator('[data-tab="setup"]').click();
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'All cameras');
   await expect(matrix(f).locator('[role="checkbox"]').first()).toBeVisible();
 }
 // The matrix's Delete still marks a camera for Pending sends. A row's bin clears it from its controller at once.
 async function stageDelete(f: FrameLocator, name: string) {
   await showMatrix(f);
   await cell(row(f, name), 'name').click();
-  await f.locator('[data-action="delete-controller"][data-id="__all-cameras__"]').click();
+  await f.locator('[data-action="delete-controller"][data-id="__camera-setup__"]').click();
   await expect(row(f, name)).toHaveClass(/hc-remove-staged/);
 }
 async function showSetup(f: FrameLocator) {
@@ -57,15 +57,19 @@ async function showSetup(f: FrameLocator) {
 }
 // The sheets of each controller, as a view of the REMI Matrix tab.
 async function showConfig(f: FrameLocator) {
-  await f.locator('[data-tab="assignment"]').click();
+  await f.locator('[data-tab="setup"]').click();
   await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller');
   const expand = f.getByRole('button', { name: 'Expand all device spreadsheets', exact: true });
   if (await expand.isVisible()) await expand.click();
 }
+// A device in a list says what it already carries after its name ("Stage RIO · 1 camera", "Master RCP · master"), so a
+// choice is found by its name alone or by its name before that. ("Master RCP · Master RCP" is another entry: the project's
+// master, whichever device that is.)
+const optionNamed = (f: FrameLocator, label: string) => f.getByRole('dialog').getByRole('option', { name: new RegExp('^' + label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '( · master)?( · \\d+ cameras?)?$') }).first();
 async function choose(f: FrameLocator, r: Locator, column: string, label: string) {
   await cell(r, column).click();
   await gridOf(r).press('Enter');
-  await f.getByRole('dialog').getByRole('option', { name: label, exact: true }).click();
+  await optionNamed(f, label).click();
 }
 async function setMaster(f: FrameLocator, name: string, label: string) {
   await showMatrix(f);
@@ -124,39 +128,44 @@ async function writePlan(request: APIRequestContext, revision: string | null, pl
   throw new Error('The test could not write the plan');
 }
 
-test('Camera Configuration is one list of every camera with its settings and Source', async ({ page, request }) => {
+test('Configuration is one list of every camera with its settings, its controller and REMI', async ({ page, request }) => {
   const f = await open(page, request, { direct: true });
   await showSetup(f);
-  await expect(f.locator('[data-tab="setup"]')).toContainText('Camera Configuration');
+  await expect(f.locator('[data-tab="setup"]')).toContainText('Configuration');
+  // Devices and the REMI Matrix are parts of this page now: their tabs are gone from the row.
+  await expect(f.locator('.hc-tabs [role="tab"]:visible')).toHaveText(['Configuration', 'Panel settings', 'Firmware', 'Support capture', 'Defaults', 'Projects']);
   await expect(setup(f).locator('tbody tr[data-id]')).toHaveCount(2);
   const headings = await setup(f).locator('thead').allInnerTexts().then(text => text.join(' '));
-  for (const label of ['Camera name', 'Camera model', 'Username', 'Password', 'Source', 'Lens model']) expect(headings).toContain(label);
-  expect(headings).not.toContain('Master RCP');
+  for (const label of ['Camera name', 'Camera model', 'Username', 'Password', 'Controller', 'Type', 'Device', 'REMI', 'Master RCP', 'Recording status', 'Lens model', 'Sync']) expect(headings).toContain(label);
+  // Camera Control Enabled is off this page.
+  expect(headings).not.toContain('Control Enabled');
   await expect(cell(named(setup(f), 'Wide'), 'source')).toHaveText('Stage RIO');
   await expect(cell(named(setup(f), 'Jib'), 'source')).toHaveText('Master RCP');
   await expect(cell(named(setup(f), 'Jib'), 'ip').locator('[data-field]')).toHaveText('10.20.20.7');
-  await expect(named(setup(f), 'Jib').locator('[data-action="clear-workspace-row"]')).toBeVisible();
-  await expect(named(setup(f), 'Jib').locator('[data-action="clear-rcp-row"]')).toBeVisible();
+  await expect(named(setup(f), 'Jib').locator('[data-action="delete-camera-row"]')).toBeVisible();
   // The sheets of each controller are no longer a tab of their own.
   await expect(f.locator('[data-tab="cameras"]')).toHaveCount(0);
   const jib = named(setup(f), 'Jib');
   await cell(jib, 'source').click();
   await gridOf(jib).press('Enter');
-  for (const name of ['Stage RIO', 'Master RCP', 'Downstream RCP']) await expect(f.getByRole('dialog').getByRole('option', { name, exact: true })).toBeVisible();
+  for (const name of ['Stage RIO', 'Master RCP', 'Downstream RCP']) await expect(optionNamed(f, name)).toBeVisible();
+  // A device that already carries a camera says so.
+  await expect(optionNamed(f, 'Stage RIO')).toHaveText('Stage RIO · 1 camera');
   // A camera already on a controller can move, but it can't go back to being nowhere.
-  await expect(f.getByRole('dialog').getByRole('option', { name: 'Not assigned', exact: true })).toHaveCount(0);
+  await expect(f.getByRole('dialog').getByRole('option', { name: 'Not set', exact: true })).toHaveCount(0);
 });
 
-test('a new camera needs no controller, and choosing its Source then Send creates it there', async ({ page, request }) => {
+test('a new camera needs no controller, and choosing its Device then Send creates it there', async ({ page, request }) => {
   const f = await open(page, request);
   await showSetup(f);
   const before = (await fleet(request)).map(device => device.actions.length);
   const newName = await addCamera(f, setup(f));
   const added = named(setup(f), newName);
-  await expect(cell(added, 'source')).toHaveText('Choose source');
-  await expect(cell(added, 'sync')).toHaveText('Not assigned');
-  // Camera Configuration counts every camera, the REMI Matrix only those with a Source: one is not assigned.
-  await expect.poll(async () => (await f.locator('#hc-tab-cameras, #hc-tab-assignment').evaluateAll(tabs => tabs.map(tab => Number(tab.getAttribute('data-hubble-count'))))).reduce((a, b) => a - b)).toBe(1);
+  await expect(cell(added, 'source')).toHaveText('Not set');
+  await expect(cell(added, 'sync')).toHaveText('No controller');
+  // The Cameras line counts every camera and says how many have no controller yet.
+  await expect(f.locator('[data-role="cameras-part-name"]')).toHaveAttribute('data-hubble-count', '2');
+  await expect(f.locator('[data-role="cameras-part-summary"]')).toHaveText('1 needs a controller');
   await editCell(cell(added, 'ip').locator('[data-field]'), '10.20.20.42', 'Enter');
   await showPending(f);
   await settle(f);
@@ -164,10 +173,8 @@ test('a new camera needs no controller, and choosing its Source then Send create
   await page.reload();
   await showSetup(f);
   await expect(cell(named(setup(f), newName), 'ip').locator('[data-field]')).toHaveText('10.20.20.42');
-  await expect(cell(named(setup(f), newName), 'sync')).toHaveText('Not assigned');
-  // It isn't on anything yet, so the matrix doesn't list it and the worker never sees it.
-  await showMatrix(f);
-  await expect(row(f, newName)).toHaveCount(0);
+  await expect(cell(named(setup(f), newName), 'sync')).toHaveText('No controller');
+  // It isn't on anything yet, so the worker never sees it.
   expect((await rpcOf(request)('read-plan')).plan.cameras.map((camera: { name: string }) => camera.name)).toEqual(['Wide']);
   expect((await fleet(request)).map(device => device.actions.length)).toEqual(before);
 
@@ -182,14 +189,14 @@ test('a new camera needs no controller, and choosing its Source then Send create
   await expect(cell(row(f, newName), 'source')).toHaveText('Downstream RCP');
 });
 
-test('a new camera with no Source yet can be any camera Cyanview supports', async ({ page, request }) => {
+test('a new camera with no controller yet can be any camera Cyanview supports', async ({ page, request }) => {
   const f = await open(page, request);
   await showSetup(f);
   const rows = setup(f).locator('tbody tr[data-id]'), before = await rows.count();
   await oneMoreCamera(setup(f));
   await expect(rows).toHaveCount(before + 1);
   const added = named(setup(f), await cell(rows.last(), 'name').locator('[data-field]').innerText());
-  await expect(cell(added, 'source')).toHaveText('Choose source');
+  await expect(cell(added, 'source')).toHaveText('Not set');
   await cell(added, 'model').click();
   await gridOf(added).press('Enter');
   const dialog = f.getByRole('dialog', { name: 'Select Camera model' });
@@ -244,21 +251,23 @@ test('a new camera with lens None has no lens change to send, even one saved by 
   expect(JSON.stringify((await fleet(request))[2]!.actions)).not.toContain('lens-');
 });
 
-test('REMI Matrix can switch to the sheets of each controller and remembers which', async ({ page, request }) => {
+test('Configuration can switch to the sheets of each controller, its tab comes back to all cameras, and a reload keeps the view', async ({ page, request }) => {
   const f = await open(page, request, { direct: true });
   await expect(matrix(f)).toBeVisible();
   await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller');
   await expect(config(f, MASTER)).toBeVisible();
   await expect(matrix(f)).toHaveCount(0);
-  await expect(f.locator('[data-tab="assignment"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(f.locator('[data-tab="setup"]')).toHaveAttribute('aria-selected', 'true');
+  // The tab shows all the cameras over the devices again.
   await showSetup(f);
   await expect(config(f, MASTER)).toBeHidden();
-  await f.locator('[data-tab="assignment"]').click();
+  await expect(f.locator('[data-role="device-sheet"]')).toBeVisible();
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller');
   await expect(config(f, MASTER)).toBeVisible();
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await page.reload();
   await expect(segmentChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller')).toHaveAttribute('aria-checked', 'true');
-  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'Matrix');
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'All cameras');
   await expect(matrix(f).locator('tbody tr[data-id]')).toHaveCount(2);
 });
 
@@ -272,27 +281,26 @@ test('a page saved on the old Camera Configuration opens on the new one', async 
   await page.reload();
   await expect(f.locator('[data-tab="setup"]')).toHaveAttribute('aria-selected', 'true');
   await expect(setup(f).locator('tbody tr[data-id]')).toHaveCount(1);
-  await f.locator('[data-tab="assignment"]').click();
+  await f.locator('[data-tab="setup"]').click();
   await expect(matrix(f).locator('tbody tr[data-id]')).toHaveCount(1);
 });
 
-test('the matrix lists every camera once with its source, master and a circle per RCP', async ({ page, request }) => {
+test('the REMI lane lists every camera once with its device, master and a circle per RCP', async ({ page, request }) => {
   const f = await open(page, request, { direct: true });
   await expect(matrix(f).locator('tbody tr[data-id]')).toHaveCount(2);
-  await expect(f.locator('[data-tab="assignment"]')).toContainText('REMI Matrix');
   const headings = () => matrix(f).locator('thead').allInnerTexts().then(text => text.join(' '));
-  for (const label of ['Camera name', 'Source', 'Master RCP', 'REMI to', 'Downstream RCP']) expect(await headings()).toContain(label);
-  for (const label of ['Username', 'Lens model']) expect(await headings()).not.toContain(label);
+  for (const label of ['Camera name', 'Device', 'Master RCP', 'REMI', 'Downstream RCP']) expect(await headings()).toContain(label);
   // A RIO is somewhere a camera starts, not somewhere it goes.
   await expect(cell(row(f, 'Wide'), on(RIO))).toHaveCount(0);
   await expect(cell(row(f, 'Wide'), 'source')).toHaveText('Stage RIO');
   await expect(cell(row(f, 'Wide'), 'remiMaster')).toHaveText('None');
   await expect(cell(row(f, 'Jib'), on(MASTER))).toHaveText('Source');
   expect(await circle(row(f, 'Wide'), MASTER).evaluate(element => getComputedStyle(element).borderTopLeftRadius)).toBe('50%');
-  // The Source is read here and set on Camera Configuration.
+  // The Device is chosen on the same sheet.
   await cell(row(f, 'Jib'), 'source').click();
-  await f.getByRole('grid').press('Enter');
-  await expect(f.getByRole('dialog').getByRole('option')).toHaveCount(0);
+  await gridOf(row(f, 'Jib')).press('Enter');
+  await expect(f.getByRole('dialog').getByRole('option', { name: 'Downstream RCP', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
   // Its own controller isn't offered as its master.
   await cell(row(f, 'Jib'), 'remiMaster').click();
   await f.getByRole('grid').press('Enter');
@@ -413,19 +421,22 @@ test('the bin clears a camera from its controller with its copies after a check,
 
 // Nov 20, 2026 the user had hide taken out. Nov 21 they asked for it back as Clear from workspace: an eye on every
 // row beside the bin, and a camera it clears is listed under Not set up by Hubble when a read finds it again.
-test('every camera row has the eye and the bin, and right-click offers both', async ({ page, request }) => {
+test('every camera row has one bin, right-click offers the same, and it asks where to delete the camera', async ({ page, request }) => {
   const f = await open(page, request, { direct: true });
   await showSetup(f);
   const jib = named(setup(f), 'Jib');
-  await expect(jib.locator('td.hc-row-remove button')).toHaveCount(2);
-  await expect(jib.locator('[data-action="clear-workspace-row"]')).toHaveAttribute('aria-label', 'Clear camera 7 from the workspace');
-  await expect(jib.locator('[data-action="clear-rcp-row"]')).toHaveAttribute('aria-label', 'Clear camera 7 from Master RCP');
-  await expect(f.getByText('Clear from view')).toHaveCount(0);
+  await expect(jib.locator('td.hc-row-remove button')).toHaveCount(1);
+  await expect(jib.locator('[data-action="delete-camera-row"]')).toHaveAttribute('aria-label', 'Delete camera 7');
   await cell(jib, 'name').click({ button: 'right' });
-  await expect(f.getByRole('menuitem', { name: 'Clear from workspace' })).toBeVisible();
-  await expect(f.getByRole('menuitem', { name: 'Clear from RCP' })).toBeVisible();
-  await f.getByRole('menuitem', { name: 'Clear from workspace' }).click();
+  await expect(f.getByRole('menuitem', { name: 'Clear from workspace' })).toHaveCount(0);
+  await f.getByRole('menuitem', { name: 'Delete camera…' }).click();
+  // From Hubble only is chosen to begin with, and nothing is sent.
+  const ask = f.getByRole('dialog', { name: 'Delete camera 7 · Jib?' });
+  await expect(ask.getByRole('radio', { name: /^Delete from Hubble only/ })).toBeChecked();
+  await expect(ask).toContainText('It stays on Master RCP, and is listed under Not set up by Hubble.');
+  await ask.getByRole('button', { name: 'Delete from Hubble', exact: true }).click();
   await expect(jib).toHaveCount(0);
+  expect((await fleet(request)).map(names)).toEqual([['Wide'], ['Jib'], []]);
   await showPending(f);
   await expect(panel(f)).toContainText('Nothing is waiting to send');
 });
@@ -455,7 +466,7 @@ test('Refresh all clears everything waiting to be sent and shows what the contro
   await expect(named(setup(f), 'Wide')).toHaveCount(1);
   await expect(cell(named(setup(f), 'Wide'), 'name')).not.toHaveClass(/hc-changed/);
   // What was typed for a camera that never reached a controller isn't thrown away.
-  await expect(cell(named(setup(f), newName), 'sync')).toHaveText('Not assigned');
+  await expect(cell(named(setup(f), newName), 'sync')).toHaveText('No controller');
   await showMatrix(f);
   await expect(circle(row(f, 'Jib'), LEAF)).not.toBeChecked();
   await expect(cell(row(f, 'Wide'), 'remiMaster')).toHaveText('None');
@@ -543,7 +554,7 @@ test('a large delete goes out over one socket per controller', async ({ page, re
   const listed = numbered(matrix(f));
   for (let index = 0; index < 8; index++) {
     await cell(listed.nth(index), 'name').click();
-    await f.locator('[data-action="delete-controller"][data-id="__all-cameras__"]').click();
+    await f.locator('[data-action="delete-controller"][data-id="__camera-setup__"]').click();
   }
   await expect(line(f, 'delete')).toHaveCount(8);
   const inspect = async () => (await (await request.get('/__inspect')).json()) as { opened: number[] };
@@ -606,7 +617,7 @@ test('each change can be cancelled, and each camera sent on its own', async ({ p
   await settle(f);
 });
 
-test('changing a Source moves a camera between controllers and carries its settings', async ({ page, request }) => {
+test('changing a Device moves a camera between controllers and carries its settings', async ({ page, request }) => {
   const f = await open(page, request, { direct: true });
   await setMaster(f, 'Jib', 'Downstream RCP');
   await sendAll(f);
@@ -662,7 +673,9 @@ test('a move carries every setting: login, lens, lens axis, connection and camer
   const moved = Object.values(after[2]!.config.Camera).find(camera => camera.Name === newName)!;
   expect([moved.IP, moved.Port, moved.Login, moved.Password, moved.LensModel, moved.LensParams]).toEqual(['10.20.20.42', '8080', 'operator', 'fixture-pass', 'Tilta - Nucleus-M', '7:I:1.6:22']);
   expect(moved.LensInterface.port).toBe('2');
-  await expect(named(setup(f), newName).locator('[data-field="controlEnabled"] [role="checkbox"]')).toBeChecked();
+  // Camera Control Enabled is off Configuration: its tick is on the controller's own sheet.
+  await showConfig(f);
+  await expect(named(config(f, LEAF), newName).locator('[data-field="controlEnabled"] [role="checkbox"]')).toBeChecked();
 });
 
 test('click, keyboard, drag and paste all work on the circles', async ({ page, request }) => {
@@ -753,7 +766,7 @@ test('Auto send sends a circle at once, and a master, move or delete waits to be
   expect(names(after[2]!)).toEqual(['Jib']);
 });
 
-test('a setting edited on Camera Configuration is listed with its old value, after a reload too', async ({ page, request }) => {
+test('a setting edited on Configuration is listed with its old value, after a reload too', async ({ page, request }) => {
   const f = await open(page, request);
   await showConfig(f);
   const newName = await addCamera(f, config(f, MASTER));
@@ -794,7 +807,7 @@ test('an edit saved before this version can be cancelled, and the controller say
   await settle(f);
 });
 
-test('a camera added on Camera Configuration is listed as new, and its bin takes it away', async ({ page, request }) => {
+test('a camera added on a controller’s own sheet is listed as new, and its bin takes it away', async ({ page, request }) => {
   const f = await open(page, request);
   await showConfig(f);
   const sheet = config(f, MASTER);
@@ -808,15 +821,17 @@ test('a camera added on Camera Configuration is listed as new, and its bin takes
   expect((await fleet(request)).map(names)).toEqual([['Wide'], [], []]);
 });
 
-test('a move that cannot be created stays in the list and leaves the camera where it was', async ({ page, request }) => {
+test('a move to a controller that already has that camera number says so, is not sent, and leaves the camera where it was', async ({ page, request }) => {
   const f = await open(page, request, { direct: true });
   await showConfig(f);
   const jib = named(config(f, MASTER), 'Jib');
   // Stage RIO already has a camera 1, so it will refuse this one.
   await editCell(cell(jib, 'number').locator('[data-field]'), '1', 'Enter');
   await setSource(f, 'Jib', 'Stage RIO');
-  await sendAll(f);
-  await expect(panel(f).locator('.hc-pending-status[data-kind="failed"]')).toContainText('It is still on Master RCP');
+  // Until Dec 12, 2026 the move was sent and Stage RIO refused it. Now the line says why before anything goes.
+  await showPending(f);
+  await expect(panel(f).locator('.hc-pending-status[data-kind="failed"]')).toContainText('Number 1 is taken on Stage RIO');
+  await expect(panel(f).locator('[data-action="send-all-pending"]')).toBeDisabled();
   await expect(line(f, 'source')).toBeVisible();
   const after = await fleet(request);
   expect(names(after[1]!)).toEqual(['Jib']);
@@ -894,14 +909,14 @@ test('its layout and the open list come back after a reload', async ({ page, req
   const f = await open(page, request);
   await matrix(f).locator('[data-sort-field="source"]').click();
   await expect(matrix(f).locator('[data-sort-header="source"]')).toHaveAttribute('aria-sort', 'ascending');
-  await pickChoice(f.locator('#hc-assignment'), 'Layout', 'Cameras in columns');
+  await pickChoice(f.locator('#hc-setup'), 'Layout', 'Cameras in columns');
   await expect(matrix(f).locator('tr[data-setting="source"]')).toBeVisible();
   await showPending(f);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await page.reload();
   await expect(matrix(f).locator('tr[data-setting="source"]')).toBeVisible();
   await expect(panel(f)).toBeVisible();
-  await pickChoice(f.locator('#hc-assignment'), 'Layout', 'Cameras in rows');
+  await pickChoice(f.locator('#hc-setup'), 'Layout', 'Cameras in rows');
   await expect(matrix(f).locator('[data-sort-header="source"]')).toHaveAttribute('aria-sort', 'ascending');
   await showConfig(f);
   await expect(config(f, RIO).locator('[data-field-header="source"]')).toHaveCount(0);
@@ -1024,7 +1039,7 @@ test('a camera deleted while its RIO is off loses its copies now, and Cancel put
   await settle(f);
   await request.post('/__simulate', { data: { power: { device: 0, on: false } } });
   await cell(row(f, 'Wide'), 'name').click();
-  await f.locator('[data-action="delete-controller"][data-id="__all-cameras__"]').click();
+  await f.locator('[data-action="delete-controller"][data-id="__camera-setup__"]').click();
   await showPending(f);
   await expect(line(f, 'delete').locator('.hc-pending-status')).toContainText('Stage RIO is offline. Its REMI copies come off now', { timeout: 20000 });
   await sendAll(f);

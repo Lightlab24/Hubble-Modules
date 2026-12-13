@@ -215,6 +215,7 @@
       const strip = selectionStripOf(table);
       paintCameraSelectionSummary(strip, address && cells.get(cameraCellKey(address)));
       syncCameraDeleteButton(table.closest('[data-controller]'));
+      if (deviceId === cameraSetupSheet) markCameraDevice(address && cells.get(cameraCellKey(address))?.dataset.camera);
     }
 
     // Across cameras the host fills per column, but here it's the setting that decides.
@@ -364,6 +365,9 @@
     ]);
     if (listeners.signal.aborted) { presentation.forEach(control => control.dispose()); return; }
     sheet.presentation = presentation;
+    // The sheet's viewport, which takes the zoom an earlier version kept for this sheet, once (ui-sheet-zoom.js).
+    sheet.zoomView = presentation.find(control => typeof control?.zoomTo === 'function') ?? null;
+    seedSheetZooms();
 
     let menuReady;
     function openCameraMenu(camera, cell, x, y) {
@@ -385,7 +389,7 @@
         if (!menu || !table.isConnected || table.closest('[hidden]')) return;
         menu.open({
           x, y, label: 'Camera ' + camera.number + ' · ' + camera.name,
-          items: cameraMenuItems(camera, cameraById),
+          items: cameraMenuItems(camera, cameraById, deviceId),
         });
       });
     }

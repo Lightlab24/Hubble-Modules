@@ -66,7 +66,7 @@ test('there is no Prep mode: RCPs already here are cleared from a review, and no
   await expect(master).toContainText(/LAN: deletes (?=[^W]*10\.20\.101\.201\/16)(?=[^W]*10\.20\.101\.240\/16)(?=[^W]*192\.168\.10\.40\/24)/);
   await expect(master).toContainText('WAN: 10.192.77.5/16 (inside the factory network) → Static, no address');
   // Jib is the project's own camera, so it comes off Master RCP and waits to be sent again.
-  await expect(master).toContainText('Cameras: deletes your Camera 7. Your Camera 7 stays in Camera Configuration and waits under Not sent.');
+  await expect(master).toContainText('Cameras: deletes your Camera 7. Your Camera 7 stays in the project and waits under Not sent.');
   await expect(dialog).toContainText('RIOs aren’t cleared, so Stage RIO isn’t listed.');
   await expect(confirm(f)).toHaveText('Clear 4 RCPs');
   for (const id of [DOWNSTREAM, TRUCK, CART]) await dialog.locator('[data-setup-review="' + id + '"]').uncheck();
@@ -227,7 +227,7 @@ test('a Gateway already here is cleared from the review, and your cameras on it 
   await expect(f.getByRole('dialog', { name: 'Clear RCPs and Gateways?' })).toBeVisible();
   const gateway = dialog.locator('.hc-setup-review-item').filter({ hasText: 'Gateway 1' });
   await expect(gateway).toContainText('LAN: deletes 10.20.101.200/16');
-  await expect(gateway).toContainText('Cameras: deletes 1 not set up by Hubble and your Camera 1. Your Cameras 1 and 5 stay in Camera Configuration and wait under Not sent.');
+  await expect(gateway).toContainText('Cameras: deletes 1 not set up by Hubble and your Camera 1. Your Cameras 1 and 5 stay in the project and wait under Not sent.');
   for (const id of [MASTER, DOWNSTREAM]) await dialog.locator('[data-setup-review="' + id + '"]').uncheck();
   await expect(confirm(f)).toHaveText('Clear 1 Gateway');
   await confirm(f).click();

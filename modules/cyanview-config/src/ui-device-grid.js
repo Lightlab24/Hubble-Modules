@@ -37,7 +37,7 @@
     const group = { id, label: id === 'device' ? 'Device' : 'State', columns, expanded: true, collapsedColumnIds: columns.map(column => column.id) };
     if (id !== 'device') return group;
     const waiting = blankDeviceList().length, offline = devices.filter(d => d.online === false).length;
-    return { ...group, footer: { text: plural(devices.length, 'managed device') + (waiting ? ' · ' + waiting + ' not here yet' : ''), ...(offline ? { warning: offline + ' offline' } : {}) } };
+    return { ...group, footer: { text: plural(devices.length, 'managed device') + (waiting ? ' · ' + waiting + ' planned' : ''), ...(offline ? { warning: offline + ' offline' } : {}) } };
   }
   /** The line over the rows of one kind of device, or over what was found on the network. */
   function deviceLaneHeading(kind) {
@@ -147,7 +147,7 @@
       case 'lanMore': return net.lan.length > 1 ? { kind: 'button', value: '+' + (net.lan.length - 1) + ' more' } : deviceReadOnly('');
       case 'connected': return deviceReadOnly(deviceConnectedOn(d));
       case 'cameras': return deviceCamerasCell(d);
-      case 'clearCameras': return deviceCameraCount(d) ? { kind: 'button', value: 'Clear all', ...off(busy ?? (sendsRunning > 0 ? 'Wait for the sends to finish' : undefined)) } : deviceReadOnly('');
+      case 'clearCameras': return deviceCamerasOnIt(d) ? { kind: 'button', value: 'Clear all', ...off(busy ?? (sendsRunning > 0 ? 'Wait for the sends to finish' : undefined)) } : deviceReadOnly('');
       // A device with nothing to say holds Hubble's empty dash (deviceSyncMarkup), so its value is empty, not the dash.
       case 'sync': { const text = deviceSyncText(d); return deviceReadOnly(text === '—' ? '' : text); }
       default: return null;

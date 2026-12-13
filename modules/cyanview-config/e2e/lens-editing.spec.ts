@@ -34,8 +34,8 @@ async function sentCamera(page: Page, request: APIRequestContext) {
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await f.locator('[data-device-add]').fill('10.192.1.10');
   await f.locator('[data-device-add]').press('Enter');
-  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '1');
-  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
+  await expect(f.locator('[data-role="devices-part-name"]')).toHaveAttribute('data-hubble-count', '1');
+  await f.locator('[data-tab="setup"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   await f.getByRole('button', { name: 'Expand all device spreadsheets', exact: true }).click();
   const group = f.locator('[data-controller]'), row = group.locator('tr[data-id]').first();
   await addCamera(f, group, 'Alpha-USB');
@@ -289,7 +289,7 @@ test('values an earlier version made up are gone on load, and ones in use stay',
 
   await page.reload();
   const f = ui(page);
-  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
+  await f.locator('[data-tab="setup"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   await f.getByRole('button', { name: 'Expand Zoom', exact: true }).click();
   await use(row, 'iris').click();
   await expect(use(row, 'iris')).toBeChecked();
@@ -349,8 +349,8 @@ test('a lens picked but not sent yet lists its connections, and one Send sets bo
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await f.locator('[data-device-add]').fill('10.192.1.10');
   await f.locator('[data-device-add]').press('Enter');
-  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '1');
-  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
+  await expect(f.locator('[data-role="devices-part-name"]')).toHaveAttribute('data-hubble-count', '1');
+  await f.locator('[data-tab="setup"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   await f.getByRole('button', { name: 'Expand all device spreadsheets', exact: true }).click();
   const group = f.locator('[data-controller]'), row = group.locator('tr[data-id]').first();
   // A camera with no lens is on the controller, and nothing has listed its lens connections yet.

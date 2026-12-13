@@ -38,7 +38,7 @@ async function open(page: Page, request: APIRequestContext) {
   return f;
 }
 async function showDevices(f: FrameLocator) {
-  await f.locator('[data-tab="devices"]').click();
+  await f.locator('[data-tab="setup"]').click();
   await expect(deviceRow(f, RIO)).toBeVisible();
 }
 async function showSetup(f: FrameLocator) {
@@ -125,7 +125,7 @@ test('a RIO that turns up takes the place of one that stopped working, with Use 
   await expect(setupRows(f)).toHaveCount(1);
 });
 
-test('choosing a spare RIO as a camera’s Source asks, and the spare takes the old RIO’s place', async ({ page, request }) => {
+test('choosing a spare RIO as a camera’s Device asks, and the spare takes the old RIO’s place', async ({ page, request }) => {
   const f = await open(page, request);
   await showDevices(f);
   await giveStageLan(f, request);
@@ -163,27 +163,35 @@ test('choosing a spare RIO as a camera’s Source asks, and the spare takes the 
   for (const copy of copies) expect(JSON.stringify(copy)).not.toContain(RIO.toLowerCase());
 });
 
-test('picking the camera in a spare RIO’s Cameras list asks the same, and Move only camera keeps both names', async ({ page, request }) => {
+test('a spare RIO’s Cameras cell picks nothing: the camera is given the spare in its own row, which asks the same, and Move only camera keeps both names', async ({ page, request }) => {
   const f = await open(page, request);
   await showDevices(f);
   await findSpare(f);
   await found(f).filter({ hasText: SPARE }).getByRole('button', { name: 'Add ' + SPARE }).click();
   const spareName = (await deviceName(f, SPARE).innerText()).trim();
-  // Its Cameras cell is Hubble's multi-choice cell: Enter opens its list of check circles.
+  // Its Cameras cell only says what the device carries, read-only: Enter on it opens no list of check circles.
+  await expect(deviceCell(f, SPARE, 'cameras')).toHaveAttribute('data-hubble-cell-read-only', 'true');
+  await expect(deviceCell(f, SPARE, 'cameras')).toHaveAttribute('data-hubble-tip', 'A camera is given its device in its own row, under Controller.');
   await deviceCell(f, SPARE, 'cameras').click();
   await page.keyboard.press('Enter');
-  await f.locator('.hubble-multi-choice-editor [role="option"]', { hasText: 'Wide' }).click();
+  await expect(f.locator('.hubble-multi-choice-editor')).toHaveCount(0);
+  await expect(deviceCell(f, SPARE, 'cameras')).toHaveText('');
+  // The camera is given the spare as its Device in its own row, which asks as any move to a spare RIO does.
+  await choose(f, named(f, 'Wide'), 'source', spareName);
   await expect(dialog(f)).toContainText('Move camera 1 to ' + spareName + '?');
   await dialog(f).getByRole('radio', { name: /Move only camera 1/ }).check();
   await dialog(f).getByRole('button', { name: 'Move camera 1' }).click();
   await expect(deviceName(f, RIO)).toHaveText('Stage RIO');
   await expect(deviceName(f, SPARE)).toHaveText(spareName);
+  // The spare's Cameras cell says it carries Wide now, and Stage RIO's that it carries none.
+  await expect(deviceCell(f, SPARE, 'cameras')).toHaveText('1 · Wide');
+  await expect(deviceCell(f, RIO, 'cameras')).toHaveText('');
   await sendAll(f);
   await expect.poll(() => camerasOn(request, SPARE)).toEqual(['Wide']);
   await expect.poll(() => camerasOn(request, RIO)).toEqual([]);
 });
 
-test('removing a device keeps its cameras in Camera Configuration, and lists its copies apart', async ({ page, request }) => {
+test('removing a device keeps its cameras in the project, and lists its copies apart', async ({ page, request }) => {
   // Wide is REMI'd on to Master RCP first, so there is a copy of it there.
   await request.post('/__reset', { data: { sample: false, remi: true, spareRio: true } });
   const rpc = async (commandId: string, value: unknown = null) => (await (await request.post('/__rpc', { data: { commandId, value } })).json()).result;
@@ -201,13 +209,13 @@ test('removing a device keeps its cameras in Camera Configuration, and lists its
   await showDevices(f);
   const written = async () => (await fleet(request)).map(device => device.config.Camera), before = await written();
   await deviceRow(f, RIO).locator('[data-action="remove-device"]').click();
-  await expect(toast(f).filter({ hasText: 'Stage RIO removed from managed list · Camera 1 stays in Camera Configuration with no Source' }).last()).toContainText('Stage RIO removed from managed list · Camera 1 stays in Camera Configuration with no Source');
+  await expect(toast(f).filter({ hasText: 'Stage RIO removed from managed list · Camera 1 stays in the project with no controller' }).last()).toContainText('Stage RIO removed from managed list · Camera 1 stays in the project with no controller');
   await showSetup(f);
   await expect(setupRows(f)).toHaveCount(1);
   const wide = named(f, 'Wide');
   await expect(cell(wide, 'ip').locator('[data-field]')).toHaveText('10.20.20.1');
-  // Its Source says it has none now, and which device it was on.
-  await expect(cell(wide, 'source')).toHaveText('Unassigned · was Stage RIO (1-10)');
+  // Its Device says it has none now, and which device it was on.
+  await expect(cell(wide, 'source')).toHaveText('Not set · was Stage RIO (1-10)');
   // Its REMI copies on the RCPs come from a RIO that isn't in the project, so they wait apart, to clear.
   await expect(outsideRows(f)).toHaveCount(1);
   await expect(outsideRows(f).first()).toContainText('Copy on Master RCP · from ' + RIO);
@@ -257,7 +265,7 @@ test('Undo removal puts the device back with its camera where it was', async ({ 
 test('each sheet zooms out and in from Hubble’s control in its toolbar, and keeps its zoom when the page opens again', async ({ page, request }) => {
   const f = await open(page, request);
   await showDevices(f);
-  const devicesZoom = f.locator('#hc-devices [data-sheet-zoom="devices"]'), table = f.locator('[data-role="device-sheet"] table[data-device-sheet]');
+  const devicesZoom = f.locator('#hc-setup [data-sheet-zoom="devices"]'), table = f.locator('[data-role="device-sheet"] table[data-device-sheet]');
   const figure = (zoom: Locator) => zoom.locator('[data-hubble-sheet-zoom-reset]');
   await expect(devicesZoom).toHaveAttribute('data-hubble-sheet-zoom', '');
   const width = async () => (await table.boundingBox())!.width, wide = await width();

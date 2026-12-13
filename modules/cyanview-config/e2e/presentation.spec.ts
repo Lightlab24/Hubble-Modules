@@ -9,7 +9,7 @@ async function open(page: Page, request: APIRequestContext) {
   await request.post('/__reset', { data: { sample: true } });
   await page.goto('/'); const f = frame(page);
   await expect(f.locator('#cyanview-design')).toBeVisible();
-  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
+  await f.locator('[data-tab="setup"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   const group = f.locator('[data-controller="rcp1"]');
   await expect(group.getByRole('button', { name: 'Choose visible columns' })).toBeVisible();
   await expect.poll(async () => (await inspect(request)).planSavePending).toBe(0);

@@ -128,7 +128,7 @@
 #cyanview-design .hc-setup-choice { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
 #cyanview-design .hc-setup-inside { color: var(--hubble-warning); }
 #cyanview-design .hc-setup-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
-#cyanview-design .hc-device-found .hc-add-clear { margin-left: 6px; }
+#cyanview-design .hc-device-found .hc-add-clear, #cyanview-design .hc-device-found .hc-not-ours { margin-left: 6px; }
 #cyanview-design .hc-setup-review .hc-modal-body { max-height: min(560px, 70vh); }
 #cyanview-design .hc-setup-review-item { display: flex; gap: 12px; align-items: flex-start; }
 #cyanview-design .hc-setup-review-item > input { flex: none; margin-top: 2px; }

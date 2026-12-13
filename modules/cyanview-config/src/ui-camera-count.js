@@ -43,7 +43,14 @@
       else paintCameraCounts();
     } else {
       // From the end, so the cameras at the top keep their place.
-      const rows = [...own].filter(camera => !camera.jobs).sort((a, b) => (Number(b.number) || 0) - (Number(a.number) || 0)).slice(0, own.length - target);
+      let rows = [...own].filter(camera => !camera.jobs).sort((a, b) => (Number(b.number) || 0) - (Number(a.number) || 0)).slice(0, own.length - target);
+      // On Configuration the count takes away only cameras that were never sent. It stops at one that is on a device:
+      // deleting that one asks where, from its row (Dec 12, 2026). Until then it was marked for delete with no question.
+      if (sheetId === cameraSetupSheet) {
+        const stop = rows.findIndex(camera => camera.elementKey || camera.createState);
+        if (stop >= 0) { const held = rows[stop]; rows = rows.slice(0, stop); toast('Camera ' + held.number + ' is on ' + controllerName(held.device) + '. Delete it with the bin on its row, which asks where.'); }
+        if (!rows.length) { paintCameraCounts(); return; }
+      }
       for (const camera of rows) countMarked.add(camera);
       // A row nothing was typed into has nothing to bring back: the count makes a new one, numbered on from the highest.
       const filledIn = camera => camera.model !== 'Choose model…' || !!String(camera.ip ?? '').trim() || camera.device !== '' || !!camera.blankDevice;

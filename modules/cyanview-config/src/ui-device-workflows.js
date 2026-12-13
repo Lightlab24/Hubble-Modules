@@ -87,7 +87,7 @@
     devices.splice(index,1);lans=lans.filter(row=>row.device!==id);cameras=[...cameras.filter(row=>row.device!==id),...kept.map(entry=>entry.row)];deviceOrder=deviceOrder.filter(value=>value!==id);openControllers.delete(id);
     routeTreeMemo=null;
     syncFilter();renderLans();renderCameras();renderResults();syncSummary();remember();
-    toast(d.name+' removed from managed list'+(kept.length?' · '+(kept.length===1?'Camera '+kept[0].row.number+' stays':cameraCountText(kept.length)+' stay')+' in Camera Configuration with no Source':'')+(wasMaster?' · Master RCP is Not set until it is back or you choose another':''),{undo:()=>undoRemovedDevice(id)});
+    toast(d.name+' removed from managed list'+(kept.length?' · '+(kept.length===1?'Camera '+kept[0].row.number+' stays':cameraCountText(kept.length)+' stay')+' in the project with no controller':'')+(wasMaster?' · Master RCP is Not set until it is back or you choose another':''),{undo:()=>undoRemovedDevice(id)});
   }
   function undoDeviceRemoval(){
     const entry=removedDevices.pop();if(!entry)return;if(device(entry.device.id)){syncSummary();toast('This device is already managed');return;}

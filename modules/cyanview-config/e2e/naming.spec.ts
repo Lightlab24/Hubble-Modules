@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
-import { choose, oneMoreCamera } from './guide-controls.js';
+import { choose, oneMoreCamera, pickType } from './guide-controls.js';
 import { cameraRow, typeInCell } from './sheet-cells.js';
 
 // Naming a box (asked Dec 11, 2026): "i want to be able to add RCPs on here with out auto assignign them a name when it
@@ -32,7 +32,7 @@ async function open(page: Page, request: APIRequestContext) {
   const f = ui(page);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await expect.poll(async () => (await (await request.get('/__inspect')).json()).planSavePending).toBe(0);
-  await f.locator('[data-tab="devices"]').click();
+  await f.locator('[data-tab="setup"]').click();
   await expect(deviceRow(f, RIO)).toBeVisible();
   return f;
 }
@@ -69,15 +69,15 @@ test('a box added from Found keeps its serial as its name, and its number typed 
 
 test('a box given the name of a device that isn’t here yet takes it over, with the camera that was waiting on it', async ({ page, request }) => {
   const f = await open(page, request);
-  // The camera first: a new camera whose Source type is RIO gets a RIO of its own that isn't here yet.
+  // The camera first: a new camera whose Type is RIO gets a RIO of its own that isn't here yet.
   await showSetup(f);
   const rows = setup(f).locator('tbody tr[data-id]'), before = await rows.count();
   await oneMoreCamera(setup(f));
   await expect(rows).toHaveCount(before + 1);
   const camera = setup(f).locator('tbody tr[data-id="' + await rows.last().getAttribute('data-id') + '"]');
   const cameraId = await camera.getAttribute('data-id');
-  await cell(camera, 'sourceType').getByRole('radio', { name: 'RIO', exact: true }).click();
-  await f.locator('[data-tab="devices"]').click();
+  await pickType(f, camera, 'RIO');
+  await f.locator('[data-tab="setup"]').click();
   await expect(blankRows(f)).toHaveCount(1);
   const waitingName = (await blankRows(f).locator('td[data-hubble-column="name"]').innerText()).trim();
 
@@ -95,7 +95,7 @@ test('a box given the name of a device that isn’t here yet takes it over, with
   expect(plan.cameras.find((row: { id: string }) => row.id === cameraId)).toMatchObject({ device: SPARE });
 });
 
-test('Discover in a camera’s Source opens what it found on that camera, and the box picked is named after the camera', async ({ page, request }) => {
+test('Discover in a camera’s Device opens what it found on that camera, and the box picked is named after the camera', async ({ page, request }) => {
   const f = await open(page, request);
   // As on the show: the camera's RIO is taken off Devices, so the camera has none.
   await deviceRow(f, RIO).locator('[data-action="remove-device"]').click();
@@ -105,7 +105,7 @@ test('Discover in a camera’s Source opens what it found on that camera, and th
   const wide = named(f, 'Wide');
   await cell(wide, 'source').click({ position: { x: 6, y: 6 } });
   await wide.locator('xpath=ancestor::table[1]').press('Enter');
-  const list = f.getByRole('dialog', { name: 'Select Source' });
+  const list = f.getByRole('dialog', { name: 'Select Device' });
   await expect(list).toBeVisible();
   await list.getByRole('option', { name: 'Discover · 10.192.0.0/16' }).click();
   await expect(toast(f)).toContainText('Discovering on 10.192.0.0/16 · what it finds opens here when it is done');
@@ -125,7 +125,7 @@ test('Discover in a camera’s Source opens what it found on that camera, and th
   await review.getByRole('button', { name: 'Use for Camera 1' }).click();
   await expect(review).toBeHidden();
   await expect(cell(wide, 'source')).not.toContainText('Unassigned', { timeout: 15000 });
-  await f.locator('[data-tab="devices"]').click();
+  await f.locator('[data-tab="setup"]').click();
   await expect(deviceRow(f, RIO)).toHaveCount(1);
   await expect(deviceCell(f, RIO, 'row')).toHaveText('1');
 });

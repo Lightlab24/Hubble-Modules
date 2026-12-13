@@ -75,7 +75,7 @@ test('the review lists each camera the pattern renames, an unticked one keeps it
   await expect(review(f).locator('.hc-rename-list > label')).toHaveCount(3);
   await expect(reviewRow(f, 'Stage RIO · 1')).toContainText('Wide');
   await expect(reviewRow(f, 'Stage RIO · 1').locator('.hc-after')).toHaveText('V2 1');
-  await expect(reviewRow(f, '· 2').locator('.hc-rename-where')).toHaveText('No Source yet · 2');
+  await expect(reviewRow(f, '· 2').locator('.hc-rename-where')).toHaveText('No controller yet · 2');
   await expect(reviewRow(f, '· 2').locator('.hc-after')).toHaveText('V2 2');
   await expect(reviewRow(f, '· 3').locator('.hc-after')).toHaveText('V2 3');
   await expect(review(f)).toContainText('The new names wait under Not sent until you press Send.');
@@ -146,7 +146,7 @@ test('in Auto send the names go to the controller at once, a REMI copy follows i
   const f = await open(page, request);
   // Wide is REMI'd to the Master RCP, which then holds a copy of it named after it.
   await pickChoice(f, 'Send mode', 'Auto send');
-  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
+  await f.locator('[data-tab="setup"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   const masterSheet = f.locator('[data-controller="' + MASTER + '"]');
   if (!await masterSheet.locator('[data-control="camera-count"]').locator('xpath=..').isVisible()) await masterSheet.locator('[data-action="toggle-controller"]').click();
   await masterSheet.locator('[data-action="open-remi-panel"]').click();

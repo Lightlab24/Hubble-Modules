@@ -9,12 +9,12 @@ async function openPending(frame: FrameLocator) {
   await expect(list).toBeVisible();
   return list;
 }
-test('adding and renaming a RIO camera updates a chain in Camera Configuration', async ({ page, request }) => {
+test('adding and renaming a RIO camera updates a chain in Configuration', async ({ page, request }) => {
   await request.post('/__reset', { data: { sample:false, remi:true } });
   await page.goto('/');
   const ui = page.frameLocator('iframe');
   await expect(ui.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
-  await ui.locator('[data-tab="assignment"]').click().then(() => pickChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
+  await ui.locator('[data-tab="setup"]').click().then(() => pickChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   const sheet = (id:string) => ui.locator('[data-controller="'+id+'"]');
   const expectImported = async (id:string, source:string) => {
     await expect(sheet(id).locator('[data-remi-model]')).toHaveText('Venice-IP');
@@ -46,11 +46,11 @@ test('adding and renaming a RIO camera updates a chain in Camera Configuration',
   }).toBe(1);
   expect((await(await request.get('/__inspect')).json()).fleet[1].actions).toHaveLength(beforeControl);
 
-  await ui.locator('[data-tab="devices"]').click();
+  await ui.locator('[data-tab="setup"]').click();
   const deviceName = ui.locator('[data-role="device-sheet"] td[data-hubble-row="CY-RIO-1-10"][data-hubble-column="name"]');
   await typeInCell(deviceName, 'Stage Left');
   await expect(deviceName.locator('.hc-device-name')).toHaveText('Stage Left');
-  await ui.locator('[data-tab="assignment"]').click().then(() => pickChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
+  await ui.locator('[data-tab="setup"]').click().then(() => pickChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   await expect(chosen(master.getByRole('combobox', { name: 'REMI source', exact: true }))).toHaveText('Stage Left · RIO');
   await expectImported('CY-RCP-1-20','Stage Left');
 

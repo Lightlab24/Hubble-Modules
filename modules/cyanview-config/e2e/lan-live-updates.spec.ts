@@ -25,7 +25,7 @@ async function open(page: Page, request: APIRequestContext) {
   return f;
 }
 async function sendAll(f: FrameLocator) {
-  if (await panel(f).isHidden()) await f.locator('#hc-devices [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
+  if (await panel(f).isHidden()) await f.locator('#hc-setup [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await panel(f).locator('[data-action="send-all-pending"]').click();
 }
 

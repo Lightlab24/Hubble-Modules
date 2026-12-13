@@ -43,7 +43,7 @@ async function open(page: Page, request: APIRequestContext, data: Record<string,
   return f;
 }
 async function showPending(f: FrameLocator) {
-  if (await panel(f).isHidden()) await f.locator('#hc-devices [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
+  if (await panel(f).isHidden()) await f.locator('#hc-setup [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await expect(panel(f)).toBeVisible();
 }
 async function sendAll(f: FrameLocator) {

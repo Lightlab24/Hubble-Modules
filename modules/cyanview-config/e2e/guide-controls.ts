@@ -29,3 +29,21 @@ export const listOptions = (scope: FrameLocator | Locator, label: string) => sco
 
 /** The option a list shows as chosen. */
 export const chosen = (select: Locator) => select.locator('option:checked');
+
+// Configuration's Controller lane: Type and Device are drop-downs in their cells, opened as any choice cell is.
+/** Hubble's list while it is open on a camera's Type cell. */
+export const typeList = (scope: FrameLocator) => scope.getByRole('dialog', { name: 'Select Type' });
+/** Hubble's list while it is open on a camera's Device cell. */
+export const deviceList = (scope: FrameLocator) => scope.getByRole('dialog', { name: 'Select Device' });
+/** Picks a camera's Type: RIO, RCP, Master or Not set. `row` is the camera's row on Configuration. */
+export async function pickType(scope: FrameLocator, row: Locator, type: 'RIO' | 'RCP' | 'Master' | 'Not set') {
+  await row.locator('[data-column="sourceType"]').click({ position: { x: 4, y: 6 } });
+  await row.page().keyboard.press('Enter');
+  await typeList(scope).getByRole('option', { name: type, exact: true }).click();
+}
+/** Picks a camera's Device by its words in the list. */
+export async function pickDevice(scope: FrameLocator, row: Locator, label: string | RegExp) {
+  await row.locator('[data-column="source"]').click({ position: { x: 4, y: 6 } });
+  await row.page().keyboard.press('Enter');
+  await deviceList(scope).getByRole('option', { name: label, ...(typeof label === 'string' ? { exact: true } : {}) }).first().click();
+}

@@ -10,7 +10,7 @@ async function openWithCopy(page: Page, request: APIRequestContext) {
   await page.goto('/');
   const ui = page.frameLocator('iframe');
   await expect(ui.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
-  await ui.locator('[data-tab="assignment"]').click().then(() => pickChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
+  await ui.locator('[data-tab="setup"]').click().then(() => pickChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   const sheet = (id: string) => ui.locator('[data-controller="' + id + '"]');
   const master = sheet('CY-RCP-1-20');
   if (!await master.locator('[data-control="camera-count"]').locator('xpath=..').isVisible()) await master.locator('[data-action="toggle-controller"]').click();

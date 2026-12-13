@@ -87,7 +87,7 @@ test('a camera’s status words are the cell’s own, in a span that says them w
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   const { f } = await simulated(page, request);
   await f.locator('[data-action="add-all-found"]').click();
-  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '3');
+  await expect(f.locator('[data-role="devices-part-name"]')).toHaveAttribute('data-hubble-count', '3');
   await f.locator('[data-tab="setup"]').click();
   const status = f.locator('table[data-camera-device] td[data-column="cameraStatus"]').filter({ hasText: /\S/ }).first();
   await expect(status).toBeVisible();
@@ -142,11 +142,11 @@ async function saveTextSize(request: APIRequestContext, size: number) {
   plan.uiState.privateContent.cameraLayouts = { ...plan.uiState.privateContent.cameraLayouts, 'CY-RCP-1-20': { ...plan.uiState.privateContent.cameraLayouts?.['CY-RCP-1-20'], textSize: size } };
   await request.post('/__rpc', { data: { commandId: 'save-plan', value: { revision: previous.revision, plan } } });
 }
-// Opens Master RCP's sheet again after a reload.
+// Opens Master RCP's sheet again after a reload. The Configuration tab opens on All cameras, so By controller is picked again.
 async function reopenMaster(page: Page, f: FrameLocator, master: Locator) {
   await page.reload();
   await expect(f.locator('[data-role="saved-label"]')).toBeVisible();
-  await f.locator('[data-tab="assignment"]').click();
+  await f.locator('[data-tab="setup"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   if (!await master.locator('[data-control="camera-count"]').locator('xpath=..').isVisible()) await master.locator('[data-action="toggle-controller"]').click();
   await expect(master.locator('[data-remi-model]')).toHaveText('Venice-IP');
 }
@@ -157,7 +157,7 @@ async function openWithCopy(page: Page, request: APIRequestContext) {
   await page.goto('/');
   const f = ui(page);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
-  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
+  await f.locator('[data-tab="setup"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   const sheet = (id: string) => f.locator('[data-controller="' + id + '"]');
   const master = sheet('CY-RCP-1-20');
   if (!await master.locator('[data-control="camera-count"]').locator('xpath=..').isVisible()) await master.locator('[data-action="toggle-controller"]').click();
@@ -311,7 +311,8 @@ test('a REMI copy’s model and where it comes from are Hubble’s two lines in 
   await expect(lines.locator('> [data-remi-model]')).toHaveText('Venice-IP');
   const source = lines.locator('> [data-hubble-cell-note][data-remi-model-source]');
   await expect(source).toHaveText('Stage RIO');
-  await expect.poll(() => look(lines.locator('> [data-remi-model]'))).toEqual({ size: '13px', weight: '400', color: 'rgb(228, 228, 228)' });
+  // A copy's model can't be changed here, so Hubble draws its words in the quieter colour of a read-only cell.
+  await expect.poll(() => look(lines.locator('> [data-remi-model]'))).toEqual({ size: '13px', weight: '400', color: 'rgb(181, 181, 181)' });
   await expect.poll(() => look(source)).toEqual(note);
   const first = await box(lines.locator('> [data-remi-model]')), second = await box(source), cell = await box(model);
   expect(second.top).toBeGreaterThanOrEqual(first.bottom - 1);

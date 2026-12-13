@@ -3,15 +3,27 @@ import { oneMoreCamera, pickChoice } from './guide-controls.js';
 import { cameraRow } from './sheet-cells.js';
 
 // Nov 21, 2026: "i can't just delete cameras, they have to be staged ... i need to be able to work on cameras
-// when RCPs aren't connected". Every camera row has an eye, which clears it from the workspace only, and a bin,
-// which clears it from its controller at once. Clear workspace clears every camera from the workspace.
+// when RCPs aren't connected". On Configuration every camera row has one bin. A camera never sent just goes. A camera
+// on a device is asked about: Delete from Hubble only, which sends nothing (what the eye did), or Delete from the
+// devices too, which deletes it there at once (what the old bin did). Clear workspace deletes every camera from Hubble.
 const ui = (page: Page) => page.frameLocator('iframe');
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
-const matrix = (f: FrameLocator) => f.locator('[data-controller="__all-cameras__"]');
+const matrix = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
 const named = (scope: Locator, name: string) => cameraRow(scope, name);
 const cell = (r: Locator, column: string) => r.locator('[data-column="' + column + '"]');
-const eye = (r: Locator) => r.locator('[data-action="clear-workspace-row"]');
-const bin = (r: Locator) => r.locator('[data-action="clear-rcp-row"]');
+const bin = (r: Locator) => r.locator('[data-action="delete-camera-row"]');
+// The bin's question about a camera that is on a device, and its two answers.
+const deleteDialog = (f: FrameLocator, number: string) => f.getByRole('dialog', { name: new RegExp('^Delete camera ' + number + '\\b') });
+const hubbleOnly = (dialog: Locator) => dialog.getByRole('radio', { name: /^Delete from Hubble only/ });
+const devicesToo = (dialog: Locator) => dialog.getByRole('radio', { name: /^Delete from the devices too/ });
+// Delete from Hubble only, the answer already chosen: the camera leaves Hubble and nothing is sent.
+async function deleteFromHubble(f: FrameLocator, r: Locator, number: string) {
+  await bin(r).click();
+  const dialog = deleteDialog(f, number);
+  await expect(hubbleOnly(dialog)).toBeChecked();
+  await dialog.getByRole('button', { name: 'Delete from Hubble', exact: true }).click();
+  await expect(dialog).toBeHidden();
+}
 const outside = (f: FrameLocator) => f.locator('[data-role="outside"]');
 const outsideRows = (f: FrameLocator) => outside(f).locator('tbody tr');
 const panel = (f: FrameLocator) => f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
@@ -47,23 +59,31 @@ async function sendAll(f: FrameLocator) {
 }
 // Wide, on the RIO, gets a REMI copy on Master RCP.
 async function copyWideToMaster(f: FrameLocator) {
-  await f.locator('[data-tab="assignment"]').click();
-  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'Matrix');
+  await f.locator('[data-tab="setup"]').click();
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'All cameras');
   await named(matrix(f), 'Wide').locator('[data-column="remi:' + MASTER + '"] [role="checkbox"]').click();
   await sendAll(f);
   await showSetup(f);
 }
 
-test('the eye clears a camera from the workspace with its controller off, sends nothing, and ⌘Z puts it back', async ({ page, request }) => {
+test('Delete from Hubble only deletes a camera from Hubble with its controller off, sends nothing, and ⌘Z puts it back', async ({ page, request }) => {
   const f = await open(page, request);
   await expect(named(setup(f), 'Jib')).toHaveCount(1);
-  await expect(eye(named(setup(f), 'Jib'))).toHaveAttribute('data-hubble-tip', /Nothing on Master RCP changes/);
-  await expect(bin(named(setup(f), 'Jib'))).toHaveAttribute('data-hubble-tip', 'Clear camera 7 from Master RCP. It is deleted there, with its REMI copies.');
+  // The row has one bin, and no eye or old bin beside it.
+  await expect(bin(named(setup(f), 'Jib'))).toHaveAccessibleName('Delete camera 7');
+  await expect(bin(named(setup(f), 'Jib'))).toHaveAttribute('data-hubble-tip', 'Delete camera 7. It asks whether to delete it from Master RCP too.');
+  await expect(named(setup(f), 'Jib').locator('[data-action="clear-workspace-row"], [data-action="clear-rcp-row"]')).toHaveCount(0);
   await request.post('/__simulate', { data: { power: { device: 1, on: false } } });
   const before = await written(request);
-  await eye(named(setup(f), 'Jib')).click();
+  // The bin asks where, with Hubble only already chosen, and says nothing on Master RCP changes.
+  await bin(named(setup(f), 'Jib')).click();
+  const dialog = deleteDialog(f, '7');
+  await expect(dialog.locator('h3')).toHaveText('Delete camera 7 · Jib?');
+  await expect(hubbleOnly(dialog)).toBeChecked();
+  await expect(dialog).toContainText('It stays on Master RCP, and is listed under Not set up by Hubble. Nothing is sent, and ⌘Z puts it back.');
+  await dialog.getByRole('button', { name: 'Delete from Hubble', exact: true }).click();
   await expect(named(setup(f), 'Jib')).toHaveCount(0);
-  await expect(toast(f).filter({ hasText: 'Camera 7 cleared from the workspace. Nothing on Master RCP changed · ⌘Z puts it back' }).last()).toHaveText('Camera 7 cleared from the workspace. Nothing on Master RCP changed · ⌘Z puts it back');
+  await expect(toast(f).filter({ hasText: 'Camera 7 deleted from Hubble. Nothing on Master RCP changed · ⌘Z puts it back' }).last()).toHaveText('Camera 7 deleted from Hubble. Nothing on Master RCP changed · ⌘Z puts it back');
   // Nothing is staged or sent.
   await showPending(f);
   await expect(panel(f)).toContainText('Nothing is waiting to send');
@@ -74,8 +94,8 @@ test('the eye clears a camera from the workspace with its controller off, sends 
   await expect(named(setup(f), 'Jib')).toHaveCount(0);
   await expect(named(setup(f), 'Wide')).toHaveCount(1);
 
-  // ⌘Z works from the sheet it was cleared on, while the page is open.
-  await eye(named(setup(f), 'Wide')).click();
+  // ⌘Z works from the sheet it was deleted on, while the page is open.
+  await deleteFromHubble(f, named(setup(f), 'Wide'), '1');
   await expect(named(setup(f), 'Wide')).toHaveCount(0);
   await expect(f.locator('[data-action="clear-workspace"]')).toBeDisabled();
   await setup(f).locator('table[role="grid"]').focus();
@@ -88,7 +108,7 @@ test('the eye clears a camera from the workspace with its controller off, sends 
   expect(await written(request)).toEqual(before);
 });
 
-test('Clear workspace empties Camera Configuration at once, and Refresh all lists what the controllers still have apart', async ({ page, request }) => {
+test('Clear workspace empties Configuration’s cameras at once, and Refresh all lists what the controllers still have apart', async ({ page, request }) => {
   const f = await open(page, request);
   await copyWideToMaster(f);
   const before = await written(request);
@@ -96,9 +116,9 @@ test('Clear workspace empties Camera Configuration at once, and Refresh all list
   await expect(clear).toBeEnabled();
   await clear.click();
   await expect(setup(f).locator('tbody tr[data-id]')).toHaveCount(0);
-  await expect(toast(f).filter({ hasText: '2 cameras cleared from the workspace. Nothing on the RCPs changed · ⌘Z puts them back' }).last()).toHaveText('2 cameras cleared from the workspace. Nothing on the RCPs changed · ⌘Z puts them back');
+  await expect(toast(f).filter({ hasText: '2 cameras deleted from Hubble. Nothing on the devices changed · ⌘Z puts them back' }).last()).toHaveText('2 cameras deleted from Hubble. Nothing on the devices changed · ⌘Z puts them back');
   await expect(clear).toBeDisabled();
-  await expect(f.locator('[data-tab="setup"]')).toHaveAttribute('data-hubble-count', '0');
+  await expect(f.locator('[data-role="cameras-part-name"]')).toHaveAttribute('data-hubble-count', '0');
   expect(await written(request)).toEqual(before);
   await expect(outside(f)).toBeHidden();
 
@@ -117,7 +137,7 @@ test('Clear workspace empties Camera Configuration at once, and Refresh all list
 // remembering, or it would come back as if it were never cleared.
 test('a send to the controller a cleared camera is on does not take it back into the workspace', async ({ page, request }) => {
   const f = await open(page, request);
-  await eye(named(setup(f), 'Jib')).click();
+  await deleteFromHubble(f, named(setup(f), 'Jib'), '7');
   await expect(named(setup(f), 'Jib')).toHaveCount(0);
   await expect.poll(async () => (await (await request.get('/__inspect')).json()).planSavePending).toBe(0);
   // A reload keeps it remembered.
@@ -130,17 +150,20 @@ test('a send to the controller a cleared camera is on does not take it back into
   await expect(outsideRows(f).first()).toContainText('Jib');
 });
 
-test('the bin clears a camera from its controller at once, copies first, in Manual send mode', async ({ page, request }) => {
+test('Delete from the devices too deletes a camera from its controller at once, with its copies, in Manual send mode', async ({ page, request }) => {
   const f = await open(page, request);
   await copyWideToMaster(f);
   expect(names((await fleet(request))[1]!).sort()).toEqual(['Jib', 'Wide']);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Manual');
   await bin(named(setup(f), 'Wide')).click();
-  const dialog = f.getByRole('dialog');
-  await expect(dialog.locator('h3')).toHaveText('Clear camera 1 from Stage RIO?');
-  await expect(dialog).toContainText('Its REMI copy on Master RCP comes off first.');
-  await expect(dialog).toContainText('Nothing waits under Not sent.');
-  await dialog.getByRole('button', { name: 'Clear from Stage RIO' }).click();
+  const dialog = deleteDialog(f, '1');
+  await expect(dialog.locator('h3')).toHaveText('Delete camera 1 · Wide?');
+  await expect(dialog).toContainText('It is on Stage RIO, with its REMI copy on Master RCP.');
+  // The button says what it will do: Hubble only until the devices are chosen too.
+  await expect(dialog.getByRole('button', { name: 'Delete from Hubble', exact: true })).toBeVisible();
+  await devicesToo(dialog).check();
+  await expect(dialog).toContainText('It is deleted from Stage RIO, with its REMI copy on Master RCP as soon as you press Delete. Nothing waits under Not sent');
+  await dialog.getByRole('button', { name: 'Delete from the devices', exact: true }).click();
   await expect(named(setup(f), 'Wide')).toHaveCount(0);
   await expect(toast(f).filter({ hasText: 'Camera 1 cleared from Stage RIO' }).last()).toHaveText('Camera 1 cleared from Stage RIO');
   const devices = await fleet(request);
@@ -151,16 +174,16 @@ test('the bin clears a camera from its controller at once, copies first, in Manu
   await expect(outside(f)).toBeHidden();
 });
 
-// Since 0.6.12 removing the RIO keeps its camera, with no Source, and a copy that leads back to no camera of the project's
+// Since 0.6.12 removing the RIO keeps its camera, with no Device, and a copy that leads back to no camera of the project's
 // is listed under Not set up by Hubble, where Clear stages taking it off and Send does (asked Dec 4, 2026).
 test('a REMI copy whose camera is no longer in the workspace is listed apart, and Clear then Send takes it off its controller', async ({ page, request }) => {
   const f = await open(page, request);
   await copyWideToMaster(f);
-  await f.locator('[data-tab="devices"]').click();
+  await f.locator('[data-tab="setup"]').click();
   await f.getByRole('button', { name: 'Remove Stage RIO from this list' }).click();
   await showSetup(f);
   await expect(named(setup(f), 'Wide')).toHaveCount(1);
-  await expect(cell(named(setup(f), 'Wide'), 'source')).toHaveText('Unassigned · was Stage RIO (1-10)');
+  await expect(cell(named(setup(f), 'Wide'), 'source')).toHaveText('Not set · was Stage RIO (1-10)');
   const copy = outsideRows(f).filter({ hasText: 'Copy on Master RCP' });
   await expect(copy).toHaveCount(1);
   await expect(copy.getByRole('button', { name: /^Move/ })).toBeDisabled();
@@ -171,20 +194,25 @@ test('a REMI copy whose camera is no longer in the workspace is listed apart, an
   expect(names((await fleet(request))[0]!)).toEqual(['Wide']);
 });
 
-test('with its controller off the bin says so and clears nothing, and the eye still works', async ({ page, request }) => {
+test('with its controller off the bin says so and deletes nothing there, and Delete from Hubble only still works', async ({ page, request }) => {
   const f = await open(page, request);
   await request.post('/__simulate', { data: { power: { device: 1, on: false } } });
+  const dialog = deleteDialog(f, '7');
+  // Asked again until the page has seen that Master RCP is off: then the devices can't be chosen.
   await expect.poll(async () => {
     await bin(named(setup(f), 'Jib')).click();
-    const blocked = await f.locator('[data-role="clear-rcp-blocked"]').count();
-    if (!blocked) await f.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeVisible();
+    const blocked = await devicesToo(dialog).isDisabled();
+    if (!blocked) await dialog.getByRole('button', { name: 'Cancel' }).click();
     return blocked;
-  }, { timeout: 25000, intervals: [1000] }).toBe(1);
-  const dialog = f.getByRole('dialog');
-  await expect(dialog.locator('[data-role="clear-rcp-blocked"]')).toHaveText('Master RCP reads Offline, so it can’t be cleared from there now. The eye clears it from the workspace without it.');
-  await expect(dialog.getByRole('button', { name: 'Clear from Master RCP' })).toBeDisabled();
+  }, { timeout: 25000, intervals: [1000] }).toBe(true);
+  await expect(dialog).toContainText('Master RCP reads Offline, so it can’t be deleted from there now.');
+  await expect(devicesToo(dialog)).toBeDisabled();
+  await expect(hubbleOnly(dialog)).toBeChecked();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await eye(named(setup(f), 'Jib')).click();
+  await expect(named(setup(f), 'Jib')).toHaveCount(1);
+  expect(names((await fleet(request))[1]!)).toEqual(['Jib']);
+  await deleteFromHubble(f, named(setup(f), 'Jib'), '7');
   await expect(named(setup(f), 'Jib')).toHaveCount(0);
   expect(names((await fleet(request))[1]!)).toEqual(['Jib']);
 });
@@ -192,12 +220,12 @@ test('with its controller off the bin says so and clears nothing, and the eye st
 // Nov 21, 2026: "i just added a RIO and the camera not configured by myself showed up in my workspace".
 test('a controller added by hand brings what is on it in under Not set up by Hubble, not as your cameras', async ({ page, request }) => {
   const f = await open(page, request);
-  // Jib is cleared from the workspace, so it isn't one of the project's cameras (removing Master RCP would keep it, and
+  // Jib is deleted from Hubble only, so it isn't one of the project's cameras (removing Master RCP would keep it, and
   // adding the box back would bring it back as yours, device-swap.spec.ts).
-  await eye(named(setup(f), 'Jib')).click();
+  await deleteFromHubble(f, named(setup(f), 'Jib'), '7');
   await expect(named(setup(f), 'Jib')).toHaveCount(0);
   // Master RCP, which has Jib on it, goes out of Devices and is added back by typing its address.
-  await f.locator('[data-tab="devices"]').click();
+  await f.locator('[data-tab="setup"]').click();
   await f.getByRole('button', { name: 'Remove Master RCP from this list' }).click();
   await expect(f.locator('[data-role="device-sheet"] tr[data-device-row]')).toHaveCount(2);
   const before = await written(request);
@@ -216,38 +244,36 @@ test('a controller added by hand brings what is on it in under Not set up by Hub
 });
 
 // Nov 21, 2026: the browser's own hover text "takes way too long to show up for both trash and hide".
-test('the eye, the bin and Clear workspace show their hover text at once, and it moves nothing', async ({ page, request }) => {
+test('the bin and Clear workspace show their hover text at once, and it moves nothing', async ({ page, request }) => {
   const f = await open(page, request);
   const jib = named(setup(f), 'Jib'), tip = f.locator('[data-hubble-tip-bubble]');
-  await expect(eye(jib)).not.toHaveAttribute('title', /./);
+  await expect(bin(jib)).not.toHaveAttribute('title', /./);
   const before = await cell(jib, 'model').boundingBox();
   const started = Date.now();
-  await eye(jib).hover();
+  await bin(jib).hover();
   await expect(tip).toBeVisible({ timeout: 1000 });
   expect(Date.now() - started).toBeLessThan(800);
-  await expect(tip).toContainText('Clear camera 7 from the workspace. Nothing on Master RCP changes');
+  await expect(tip).toHaveText('Delete camera 7. It asks whether to delete it from Master RCP too.');
   expect(await cell(jib, 'model').boundingBox()).toEqual(before);
-  await bin(jib).hover();
-  await expect(tip).toHaveText('Clear camera 7 from Master RCP. It is deleted there, with its REMI copies.');
   await f.locator('[data-action="clear-workspace"]').hover();
   await expect(tip).toContainText('Clear every camera from this workspace.');
   await f.locator('[data-tab="setup"]').hover();
   await expect(tip).toBeHidden();
 });
 
-// Where a row's frozen cells are drawn (#, Camera name, then the eye and the bin), the first cell after them, and what
-// the page finds at the middle of the eye and the bin and at the left edge of that first cell.
+// Where a row's frozen cells are drawn (#, Camera name, then the bin), the first cell after them, and what
+// the page finds at the middle of the bin and at the left edge of that first cell.
 async function frozenStrip(r: Locator) {
   return r.evaluate(tr => {
     const cells = [...(tr as HTMLTableRowElement).cells], frozen = cells.filter(td => td.classList.contains('hc-camera-frozen'));
     const next = cells.find(td => !td.classList.contains('hc-camera-frozen'))!, nextBox = next.getBoundingClientRect();
     const hit = (x: number, y: number) => document.elementFromPoint(x, y);
     const middle = (element: Element) => { const box = element.getBoundingClientRect(); return hit(box.left + box.width / 2, box.top + box.height / 2); };
-    const eye = tr.querySelector('[data-action="clear-workspace-row"]')!, bin = tr.querySelector('[data-clear-row]:not([data-action="clear-workspace-row"])')!;
+    const bin = tr.querySelector('[data-action="delete-camera-row"]')!;
     return {
-      frozen: frozen.map(td => { const box = td.getBoundingClientRect(); return { column: td.dataset.column ?? 'eye and bin', position: getComputedStyle(td).position, left: Math.round(box.left), right: Math.round(box.right) }; }),
+      frozen: frozen.map(td => { const box = td.getBoundingClientRect(); return { column: td.dataset.column ?? 'bin', position: getComputedStyle(td).position, left: Math.round(box.left), right: Math.round(box.right) }; }),
       next: { column: next.dataset.column, left: Math.round(nextBox.left) },
-      eyeHit: eye.contains(middle(eye)), binHit: bin.contains(middle(bin)),
+      binHit: bin.contains(middle(bin)),
       nextEdgeHit: next.contains(hit(nextBox.left + 4, nextBox.top + nextBox.height / 2)),
     };
   });
@@ -256,8 +282,8 @@ async function frozenStrip(r: Locator) {
 // Dec 11, 2026, on 0.8.2: "big issue with cyanview the trash icon is going over EVERYTHING else". A cell too narrow for
 // Hubble's Not sent tag (# always, Camera name once narrower than 130 px) was given position: relative by the page's own
 // narrow Not sent fill (gone since Hubble fits the tag to the cell), which took a frozen cell out of sticky: # and the name slid right by their own left and scrolled away with the sheet, and the eye
-// and the bin were left over the camera's model, between a clipped model and the rest of it.
-test('a camera whose changes are not sent keeps #, its name, the eye and the bin frozen side by side', async ({ page, request }) => {
+// and the bin (one bin now) were left over the camera's model, between a clipped model and the rest of it.
+test('a camera whose changes are not sent keeps #, its name and the bin frozen side by side', async ({ page, request }) => {
   const f = await open(page, request);
   const sheet = setup(f), tip = f.locator('[data-hubble-tip-bubble]');
   // Camera name narrowed with Hubble's handle, below the width the Not sent tag needs.
@@ -275,9 +301,9 @@ test('a camera whose changes are not sent keeps #, its name, the eye and the bin
   for (const column of ['number', 'name']) await expect(cell(added, column)).toHaveAttribute('data-hubble-cell-not-sent', /Not sent|Waiting/);
 
   const expectStrip = async (strip: Awaited<ReturnType<typeof frozenStrip>>) => {
-    expect(strip.frozen.map(cell => [cell.column, cell.position])).toEqual([['row', 'sticky'], ['number', 'sticky'], ['name', 'sticky'], ['eye and bin', 'sticky']]);
+    expect(strip.frozen.map(cell => [cell.column, cell.position])).toEqual([['row', 'sticky'], ['number', 'sticky'], ['name', 'sticky'], ['bin', 'sticky']]);
     for (const [index, cell] of strip.frozen.entries()) if (index) expect(Math.abs(cell.left - strip.frozen[index - 1]!.right), cell.column + ' starts where the cell before it ends').toBeLessThanOrEqual(1);
-    expect(strip.eyeHit && strip.binHit, 'nothing covers the eye or the bin').toBe(true);
+    expect(strip.binHit, 'nothing covers the bin').toBe(true);
   };
   const before = await frozenStrip(added);
   await expectStrip(before);
@@ -296,17 +322,18 @@ test('a camera whose changes are not sent keeps #, its name, the eye and the bin
   expect(shift).toBeLessThan(scrollLeft / 2);
   expect(scrolled.frozen.map(cell => [cell.column, cell.left + shift, cell.right + shift])).toEqual(before.frozen.map(cell => [cell.column, cell.left, cell.right]));
 
-  // The eye and the bin still answer: their hover text, the eye clears the camera, and ⌘Z puts it back as it was.
-  await eye(added).hover();
-  await expect(tip).toContainText('from the workspace');
-  await eye(added).click();
+  // The bin still answers: its hover text, and a camera never sent just goes, with no question, and ⌘Z puts it back as it was.
+  await bin(added).hover();
+  await expect(tip).toContainText('Delete camera');
+  await bin(added).click();
+  await expect(f.getByRole('dialog')).toHaveCount(0);
   await expect(added).toHaveCount(0);
   await expect(toast(f).filter({ hasText: '⌘Z puts it back' }).last()).toBeVisible();
   await sheet.locator('table[role="grid"]').focus();
   await page.keyboard.press('Meta+z');
   await expect(added).toHaveCount(1);
   await expectStrip(await frozenStrip(added));
-  // Jib, renamed and not sent, keeps its bin, which asks before it clears anything from Master RCP.
+  // Jib, renamed and not sent, keeps its bin, which asks before it deletes anything from Hubble or from Master RCP.
   const renamed = sheet.locator('tbody tr[data-id="' + await named(sheet, 'Jib').getAttribute('data-id') + '"]');
   await cell(renamed, 'name').dblclick();
   await page.keyboard.press('Meta+a');
@@ -316,8 +343,9 @@ test('a camera whose changes are not sent keeps #, its name, the eye and the bin
   await expect(cell(renamed, 'name')).toHaveAttribute('data-hubble-cell-not-sent', /Not sent|Waiting/);
   await expectStrip(await frozenStrip(renamed));
   await bin(renamed).click();
-  const dialog = f.getByRole('dialog');
-  await expect(dialog.locator('h3')).toHaveText('Clear camera 7 from Master RCP?');
+  const dialog = deleteDialog(f, '7');
+  await expect(dialog.locator('h3')).toHaveText('Delete camera 7 · Jib wide?');
+  await expect(dialog).toContainText('It is on Master RCP.');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
   await expect(renamed).toHaveCount(1);

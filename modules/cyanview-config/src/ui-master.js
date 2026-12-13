@@ -33,7 +33,7 @@
       return list.length ? '<optgroup label="' + label + '">' + list.map(d => '<option value="' + esc(d.id) + '">' + esc(d.name || d.serial) + '</option>').join('') + '</optgroup>' : '';
     }).join('') + (() => {
       const waiting = blankDeviceList().filter(blank => ['RCP', 'Gateway'].includes(blank.kind)).sort((a, b) => kindRank(a.kind) - kindRank(b.kind) || a.number - b.number);
-      return waiting.length ? '<optgroup label="Not here yet">' + waiting.map(blank => '<option value="' + esc(blank.id) + '">' + esc(blank.name) + '</option>').join('') + '</optgroup>' : '';
+      return waiting.length ? '<optgroup label="Planned">' + waiting.map(blank => '<option value="' + esc(blank.id) + '">' + esc(blank.name) + '</option>').join('') + '</optgroup>' : '';
     })();
     if (markup !== masterOptions) { masterSelect.innerHTML = markup; masterOptions = markup; }
     const value = masterController()?.id ?? masterBlank()?.id ?? '';
@@ -85,7 +85,7 @@
   function reviewMasterChange(from, next, moving) {
     const to = device(next)?.name ?? next, old = device(from)?.name ?? from, plural = (count, one, many) => count + ' ' + (count === 1 ? one : many);
     const lines = [
-      moving.followers.length ? plural(moving.followers.length, 'camera whose Source is Master RCP moves', 'cameras whose Source is Master RCP move') + ' from ' + esc(old) + ' to ' + esc(to) + '.' : '',
+      moving.followers.length ? plural(moving.followers.length, 'camera whose Type is Master moves', 'cameras whose Type is Master move') + ' from ' + esc(old) + ' to ' + esc(to) + '.' : '',
       moving.sent.length ? plural(moving.sent.length, 'camera that is sent on to the master is', 'cameras that are sent on to the master are') + ' sent on to ' + esc(to) + ' instead.' : '',
       'Keys set to Master RCP go to ' + esc(to) + ' at once. ' + (ui.sendMode === 'Auto send' ? 'The camera changes wait under Not sent until you press Send, also in Auto send: a move between controllers is never sent on its own.' : 'The camera changes wait under Not sent until you press Send.'),
     ].filter(Boolean);
@@ -104,8 +104,11 @@
     const leaving = [...moving.followers, ...moving.sent].filter(camera => camera.device !== '');
     if (device(from) && device(next) && leaving.length) { masterSelect.value = from; reviewMasterChange(from, next, moving); return; }
     setMaster(next, moving);
+    // A first master moves nothing between devices, but the cameras whose Type is Master now have somewhere to go: it
+    // says how many, and that they wait to be sent (Dec 12, 2026).
+    if (device(next) && !device(from) && moving.followers.length) toast(moving.followers.length + (moving.followers.length === 1 ? ' camera goes' : ' cameras go') + ' on ' + device(next).name + ' · ' + (moving.followers.length === 1 ? 'it waits' : 'they wait') + ' under Not sent');
     // One that isn't here yet takes nothing now: the cameras that follow the master move to it when it arrives.
-    if (blankDevice(next) && workingCameras().some(camera => camera.followMaster === true && camera.device !== '')) toast(blankDevice(next).name + ' isn’t here yet. Cameras on the master move to it when it arrives.');
+    if (blankDevice(next) && workingCameras().some(camera => camera.followMaster === true && camera.device !== '')) toast(blankDevice(next).name + ' is planned. Cameras on the master move to it when its box arrives.');
   });
   function setMasterAuto(on) {
     masterRcp = { ...masterRcp, autoAdd: on };

@@ -43,8 +43,10 @@
    gap before it, the row tints, the selection, each lane's header, footer and the headings across, and each header cell
    and section heading as the Button Matrix's lane header (data-hubble-lane-header). What is left is the page's: no frame
    around the sheet, no padding in a footer cell, and the settings' names, which are not cells of the grid, take their
-   row's tint from Hubble's names. */
-#cyanview-design .cv-panel-sheet:has([data-hubble-lanes]) .hc-sheet { border: 0; border-radius: 0; background: transparent; }
+   row's tint from Hubble's names. The page writes cv-panel-laned on the panel with the lanes mark: a :has() on the panel
+   looked through every element of the sheet, and Chromium then restyled the whole panel (532 elements) for each arrow key
+   that moved the selected row (December 12, 2026). */
+#cyanview-design .cv-panel-sheet.cv-panel-laned .hc-sheet { border: 0; border-radius: 0; background: transparent; }
 #cyanview-design [data-hubble-lanes] .cv-panel-grid { margin: 12px; }
 #cyanview-design .hc-controller [data-hubble-lanes] .cv-panel-grid tfoot td.cv-lane-foot { padding: 0; }
 #cyanview-design .hc-controller [data-hubble-lanes] .cv-panel-grid tfoot td.cv-lane-foot { height: var(--hubble-lane-footer-height); }
@@ -136,3 +138,17 @@
 #cyanview-design [data-role="live-summary"][data-hubble-own]::before { content: ""; flex: none; width: var(--hubble-sheet-dot-size); height: var(--hubble-sheet-dot-size); border-radius: 50%; background: var(--hubble-status-dot-off); }
 #cyanview-design [data-role="live-summary"][data-hubble-own][data-tone="healthy"]::before { background: var(--hubble-status-dot-healthy); }
 #cyanview-design [data-role="live-summary"][data-hubble-own][data-tone="attention"]::before { background: var(--hubble-status-dot-attention); }
+
+/* Configuration (ui-configuration.js): the cameras' sheet, the cameras Hubble did not set up and the devices' sheet share
+   the work area, one under the other, each under its own line. The cameras take what their rows need and give way first;
+   the devices take what theirs need, up to under half the work area. Each sheet scrolls in its own box, so the Devices
+   line is still there when the cameras fill the window. A folded part is its line alone. */
+#cyanview-design .cv-sheet-work .cv-config-parts { display: flex; flex-direction: column; }
+#cyanview-design .cv-sheet-work .cv-config-parts > [data-role="setup-group"] { flex: 0 1 auto; min-height: 132px; }
+#cyanview-design .cv-sheet-work .cv-config-parts > .hc-outside { max-height: 30%; }
+#cyanview-design .cv-sheet-work .cv-config-parts > [data-role="device-sheet-group"] { flex: 0 0 auto; max-height: 46%; min-height: 0; }
+#cyanview-design .cv-config-parts > [data-part-folded] { flex: 0 0 auto; min-height: 0; }
+#cyanview-design .cv-config-parts > [data-part-folded] > :not(.cv-part-head) { display: none; }
+#cyanview-design .cv-part-head { flex: none; }
+/* The part's name is a heading in the strip's title: the heading's own margins and size are the browser's, not the strip's. */
+#cyanview-design .cv-part-head > .cv-part-name { margin: 0; font: inherit; }

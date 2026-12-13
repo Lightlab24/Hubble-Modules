@@ -117,7 +117,7 @@ test('Camera logins fill a new camera and a model change, in plain text, and the
   const again = named(setup(f), name);
   await cell(again, 'source').click();
   await gridOf(again).press('Enter');
-  await f.getByRole('dialog').getByRole('option', { name: 'Stage RIO', exact: true }).click();
+  await f.getByRole('dialog').getByRole('option', { name: /^Stage RIO/ }).click();
   await cell(again, 'ip').click();
   await gridOf(again).press('Enter');
   await f.locator('input:focus').fill('10.20.20.9');
@@ -137,7 +137,7 @@ test('every added device is saved by serial with no name, and Discover lists sav
     const read = await call('read-plan');
     await call('save-plan', { revision: read.revision, plan: { ...read.plan, savedDevices: [{ serial: 'CY-RIO-1-99', name: 'Spare RIO', kind: 'RIO', base: '10.192.1.99', address: '' }] } });
   });
-  await f.locator('[data-tab="devices"]').click();
+  await f.locator('[data-tab="setup"]').click();
   const open_ = f.getByRole('button', { name: /^Saved devices/ });
   await expect(open_).toHaveAttribute('data-hubble-count', '4');
   await open_.click();
@@ -194,7 +194,7 @@ test('every added device is saved by serial with no name, and Discover lists sav
 
 test('Saved devices says Checking the moment Discover is pressed, and the sheet lists one once it answers', async ({ page, request }) => {
   const f = await open(page, request, { reachAll: true });
-  await f.locator('[data-tab="devices"]').click();
+  await f.locator('[data-tab="setup"]').click();
   await deviceRow(f, LEAF).getByRole('button', { name: /Remove/ }).click();
   await settled(request);
   // The search's reply is held, so what shows comes from the page alone.

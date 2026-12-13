@@ -41,16 +41,15 @@ async function open(page: Page, request: APIRequestContext) {
   await expect(setup(f).locator('table[role="grid"]')).toBeVisible();
   return f;
 }
+// Every choice is a drop-down in its cell, Type (RIO, RCP, Master, Not set) included: Enter opens Hubble's list.
 async function pick(f: FrameLocator, r: Locator, column: string, label: RegExp) {
-  // Source type is Hubble's switch in the cell: Master, RCP and RIO.
-  if (column === 'sourceType') { await cell(r, column).getByRole('radio').filter({ hasText: label }).first().click(); return; }
   await cell(r, column).click({ position: { x: 6, y: 6 } });
   await r.locator('xpath=ancestor::table[1]').press('Enter');
   await f.getByRole('dialog').getByRole('option').filter({ hasText: label }).first().click();
 }
 const type = (r: Locator, field: string, text: string) => typeInCell(cellOf(value(r, field)), text);
 const stepCameras = (f: FrameLocator, direction: 'Increase' | 'Decrease') => f.locator('[data-control="camera-count"][data-control-id="__camera-setup__"]').getByRole('button', { name: direction + ' Cameras', exact: true }).click();
-// A camera made with Cameras +, named, and given a Source, model and address as asked. Nothing is sent.
+// A camera made with Cameras +, named, and given a Device, model and address as asked. Nothing is sent.
 async function addCamera(f: FrameLocator, name: string, source: RegExp | null, model: RegExp | null = /Venice-IP/, ip = '') {
   const before = await setupRows(f).count();
   await stepCameras(f, 'Increase');
@@ -72,7 +71,7 @@ async function undo(f: FrameLocator, page: Page) { await setup(f).locator('table
 const autoSend = (f: FrameLocator) => pickChoice(f, 'Send mode', 'Auto send');
 const chooseMaster = (f: FrameLocator, label: string) => choose(f, 'Master RCP', label);
 
-test('Cancel on a camera that was never sent keeps the camera and what was typed, with no Source', async ({ page, request }) => {
+test('Cancel on a camera that was never sent keeps the camera and what was typed, with no Device', async ({ page, request }) => {
   const f = await open(page, request);
   const two = await addCamera(f, 'Two', /Downstream RCP/, /Venice-IP/, '10.20.20.2');
   await openPanel(f);
@@ -83,7 +82,7 @@ test('Cancel on a camera that was never sent keeps the camera and what was typed
   await expect(value(two, 'name')).toHaveText('Two');
   await expect(value(two, 'ip')).toHaveText('10.20.20.2');
   await expect(cell(two, 'model')).toContainText('Venice-IP');
-  await expect(cell(two, 'source')).toContainText('Choose source');
+  await expect(cell(two, 'source')).toContainText('Not set');
   expect(await writes(request)).toBe(0);
 });
 
@@ -100,8 +99,8 @@ test('Cancel all keeps cameras that were never sent, and takes back the edits to
   await expect(value(setupRows(f).nth(0), 'name')).toHaveText('Wide');
   await expect(value(setupRows(f).nth(1), 'name')).toHaveText('Two');
   await expect(value(setupRows(f).nth(2), 'name')).toHaveText('Three');
-  await expect(cell(setupRows(f).nth(1), 'source')).toContainText('Choose source');
-  await expect(cell(setupRows(f).nth(2), 'source')).toContainText('Choose source');
+  await expect(cell(setupRows(f).nth(1), 'source')).toContainText('Not set');
+  await expect(cell(setupRows(f).nth(2), 'source')).toContainText('Not set');
 });
 
 test('Cameras − on a camera that was never sent says so, and ⌘Z or Cameras + brings it back as it was', async ({ page, request }) => {
@@ -130,7 +129,7 @@ test('Refresh all asks before it drops changes that aren’t sent, and Cancel ke
   await waiting(f, 2);
   await refreshAll(f);
   await expect(dialog(f)).toContainText('Refresh all and drop 2 changes that aren’t sent?');
-  await expect(dialog(f)).toContainText('Camera 2 was never sent: it keeps what you typed and loses its Source');
+  await expect(dialog(f)).toContainText('Camera 2 was never sent: it keeps what you typed and loses its Device');
   await dialog(f).getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog(f)).toBeHidden();
   await waiting(f, 2);
@@ -153,7 +152,7 @@ test('Refresh all with nothing waiting asks nothing', async ({ page, request }) 
 
 test('after a box takes an offline one’s place, Cancel on the old box’s delete doesn’t double the camera', async ({ page, request }) => {
   const f = await open(page, request);
-  await f.locator('[data-tab="devices"]').click();
+  await f.locator('[data-tab="setup"]').click();
   await request.post('/__simulate', { data: { power: { device: 0, on: false } } });
   await refreshAll(f);
   await expect(found(f).filter({ hasText: SPARE })).toHaveCount(1);
@@ -199,7 +198,7 @@ test('in Auto send, changing the Master RCP says the camera changes wait under N
   await expect(dialog(f)).toContainText('wait under Not sent until you press Send, also in Auto send');
 });
 
-test('with no Master RCP chosen, Source type Master says to pick one and asks nothing it would refuse', async ({ page, request }) => {
+test('with no Master RCP chosen, Type Master says to pick one and asks nothing it would refuse', async ({ page, request }) => {
   const f = await open(page, request);
   await pick(f, setupRows(f).first(), 'sourceType', /^Master/);
   await expect(toast(f)).toContainText('Pick a Master RCP first');
@@ -242,13 +241,13 @@ test('a camera Hubble didn’t set up that shares a number is called that, not t
 
 test('a device that isn’t here yet says when its name or LAN IP is one another device has', async ({ page, request }) => {
   const f = await open(page, request);
-  await f.locator('[data-tab="devices"]').click();
+  await f.locator('[data-tab="setup"]').click();
   await refreshAll(f);
   await expect(deviceCell(f, MASTER, 'lan1')).toHaveText('10.20.101.201/16');
   await f.locator('[data-tab="setup"]').click();
   const two = await addCamera(f, 'Two', null, /Venice-IP/);
   await pick(f, two, 'sourceType', /^RIO/);
-  await f.locator('[data-tab="devices"]').click();
+  await f.locator('[data-tab="setup"]').click();
   const blank = blankRows(f).first(), box = (field: string) => blank.locator('td[data-hubble-column="' + field + '"]');
   await typeInCell(box('name'), 'Stage RIO');
   await expect(toast(f)).toContainText('Stage RIO is also the name of CY-RIO-1-10');
@@ -259,7 +258,7 @@ test('a device that isn’t here yet says when its name or LAN IP is one another
 test('removing the device that is the Master RCP says the Master RCP is now not set', async ({ page, request }) => {
   const f = await open(page, request);
   await chooseMaster(f, 'Master RCP');
-  await f.locator('[data-tab="devices"]').click();
+  await f.locator('[data-tab="setup"]').click();
   await deviceRow(f, MASTER).locator('[data-action="remove-device"]').click();
   await expect(toast(f)).toContainText('Master RCP removed from managed list · Master RCP is Not set until it is back or you choose another');
 });

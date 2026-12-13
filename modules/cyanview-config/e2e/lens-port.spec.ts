@@ -1,6 +1,6 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
 import { typeInCell } from './sheet-cells.js';
-import { oneMoreCamera, pickChoice } from './guide-controls.js';
+import { oneMoreCamera, pickChoice, pickType } from './guide-controls.js';
 
 // Lens connection is Port 1 or Port 2 on the camera's own RIO, chosen before that RIO is here or answering, and the
 // RIO's own connection for that port is found when it is (Nov 19, 2026: "just set one or two on the port, and then
@@ -57,7 +57,7 @@ test('a camera on a RIO that isn’t here yet offers Port 1 and Port 2, and the 
   await oneMoreCamera(setup(f));
   await expect(rows).toHaveCount(1);
   const id = await rows.first().getAttribute('data-id'), camera = setup(f).locator('tbody tr[data-id="' + id + '"]');
-  await cell(camera, 'sourceType').getByRole('radio', { name: 'RIO', exact: true }).click();
+  await pickType(f, camera, 'RIO');
   await expect(cell(camera, 'source')).toHaveText('Cam 1');
   await pick(f, camera, 'lens', grid, 'B4 Generic');
   await expect(cell(camera, 'lens')).toContainText('B4 Generic');
@@ -78,7 +78,7 @@ test('a camera on a RIO that isn’t here yet offers Port 1 and Port 2, and the 
   expect(await rioCameras(request)).toEqual([]);
 
   // The real RIO arrives and takes the blank one over. The camera keeps Port 2, and Send finds the RIO's own port 2.
-  await f.locator('[data-tab="devices"]').click();
+  await f.locator('[data-tab="setup"]').click();
   await typeInCell(deviceCell(blankRows(f).first(), 'base'), RIO_IP);
   await expect(toast(f).filter({ hasText: RIO + ' is now Cam 1.' }).last()).toContainText(RIO + ' is now Cam 1.');
   await f.locator('[data-tab="setup"]').click();
@@ -99,8 +99,8 @@ async function rioCamera(page: Page, request: APIRequestContext) {
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await f.locator('[data-device-add]').fill(RIO_IP);
   await f.locator('[data-device-add]').press('Enter');
-  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '1');
-  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
+  await expect(f.locator('[data-role="devices-part-name"]')).toHaveAttribute('data-hubble-count', '1');
+  await f.locator('[data-tab="setup"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   await f.getByRole('button', { name: 'Expand all device spreadsheets', exact: true }).click();
   const group = f.locator('[data-controller="' + RIO + '"]'), row = group.locator('tbody tr[data-id]').first(), grid = group.getByRole('grid');
   const rows = group.locator('tbody tr[data-id]');
@@ -163,7 +163,7 @@ test('an Auto send to a RIO that is off waits, still waits after a reload, and g
 
 test('a Lens connection saved by an earlier version as the RIO’s own name reads Port 1', async ({ page, request }) => {
   const { f, group, row } = await rioCamera(page, request);
-  await f.locator('[data-tab="assignment"]').click();
+  await f.locator('[data-tab="setup"]').click();
   // A camera row as 0.6.1 saved it, before this version: RIO-1-10 : 1 on RIO-1-10 itself.
   const plan = JSON.parse(await savedText(request)), revision = (await (await request.post('/__rpc', { data: { commandId: 'read-plan' } })).json()).result.revision;
   plan.cameras[0].lensPort = RIO.replace(/^CY-/, '') + ' : 1';
@@ -174,6 +174,9 @@ test('a Lens connection saved by an earlier version as the RIO’s own name read
   expect(written.error).toBeUndefined();
   await page.reload();
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
+  // The Configuration tab came back to All cameras, and the reload reopened that view: the RIO's own sheet is under
+  // By controller.
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller');
   await expandSheets(f);
   await expect(cell(row, 'connection')).toHaveText('Port 1');
   await group.locator('[data-action="send-controller"]').click();
@@ -195,7 +198,8 @@ test('two open copies of the page both see the RIO connect, and the change that 
   await second.goto('/');
   const g = ui(second);
   await expect(g.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
-  await g.locator('[data-tab="assignment"]').click();
+  await g.locator('[data-tab="setup"]').click();
+  await pickChoice(g.locator('.hc-panel:not([hidden])'), 'View', 'By controller');
   await expandSheets(g);
   const other = g.locator('[data-controller="' + RIO + '"] tbody tr[data-id]').first();
   await expect(cell(other, 'sync')).toHaveText('Waiting');
@@ -222,7 +226,7 @@ test('with no settings socket held, a Send the RIO can’t take waits and goes w
   await f.locator('[data-device-add]').fill(RIO_IP);
   await f.locator('[data-device-add]').press('Enter');
   await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '1');
-  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
+  await f.locator('[data-tab="setup"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   await expandSheets(f);
   const group = f.locator('[data-controller="' + RIO + '"]'), row = group.locator('tbody tr[data-id]').first(), grid = group.getByRole('grid');
   await oneMoreCamera(group);

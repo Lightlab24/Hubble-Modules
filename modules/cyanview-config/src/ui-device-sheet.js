@@ -92,6 +92,9 @@
     return resultMark(text);
   }
   const deviceCameraCount = d => cameras.filter(camera => camera.device === d.id).length;
+  // What is on the device itself. A camera of the project that only waits to be sent to it is not: Clear has nothing
+  // of it to delete, and no longer takes it out of the project.
+  const deviceCamerasOnIt = d => cameras.filter(camera => camera.device === d.id && (camera.elementKey || camera.createState)).length;
   function deviceSortValue(d, field) {
     const net = deviceNetwork(d);
     return String({
@@ -201,10 +204,10 @@
       // Folded away, the one LAN column's neighbour counts the device's other addresses, and opens them.
       case 'lanMore': return net.lan.length > 1 ? control(net.lan.slice(1).some(row => row.pending), tip(deviceMoreList(d))) : cell('');
       case 'connected': return cell(deviceConnectedMarkup(d), false, ' data-device-connected="' + id + '"');
-      // The cameras a device carries, which Hubble's list of check circles picks (ui-prep-assign.js).
-      case 'cameras': return control(false, ' data-device-cameras="' + id + '"');
+      // The cameras a device carries, read-only: a camera is given its device in its own row (ui-prep-assign.js).
+      case 'cameras': return cell(sheetText(deviceCamerasText(d)), false, ' data-device-cameras="' + id + '"' + tip(camerasCellReason));
       // Clearing a controller's cameras starts from its own row, after a confirmation.
-      case 'clearCameras': return deviceCameraCount(d) ? control(false, tip('Clears cameras on ' + d.name + ', after you choose which')) : cell('');
+      case 'clearCameras': return deviceCamerasOnIt(d) ? control(false, tip('Clears cameras on ' + d.name + ', after you choose which')) : cell('');
       case 'sync': return cell(deviceSyncMarkup(d), false, ' data-device-sync="' + id + '"');
       default:
         if (lanIndex(column.id) >= 0) return lanCell(lanIndex(column.id));
@@ -218,7 +221,10 @@
   // The Status cell: the page's dot and word, or the word alone where Hubble draws the dot before it.
   const deviceStatusMarkup = d => esc(connectionText(d.online));
   const deviceConnectedMarkup = d => esc(deviceConnectedOn(d));
-  const foundDevices = () => results.filter(candidate => !devices.some(d => d.serial === candidate.serial));
+  // Discover lists every Cyanview box it can reach, another production's too. One said to be Not ours is left out of
+  // what was found, for this project, until its address is typed in the New device row (Dec 12, 2026). Add all only
+  // adds: it never clears a box or takes its cameras.
+  const foundDevices = () => results.filter(candidate => !devices.some(d => d.serial === candidate.serial) && !notOursControllers.has(candidate.serial));
   // What a redraw leaves in place: the New device box, or the cell around a list or button that is in use. A cell's
   // own value is typed in Hubble's editor, which lies over the sheet and is never redrawn (ui-device-grid.js).
   function deviceSheetFocus() {
@@ -260,11 +266,13 @@
     // A saved device shows here only once it answers, to be added. Until then it stays in Saved devices, which
     // says how its check went (Nov 21, 2026).
     const saved = savedSearchRows().filter(row => row.candidate), savedSerials = new Set(saved.map(row => savedKey(row.item.serial)));
-    const foundRows = saved.map(row => savedSearchRowMarkup(row, span)).join('') + found.filter(candidate => !savedSerials.has(savedKey(candidate.serial))).map(candidate => '<tr class="hc-device-found" data-device-found="' + esc(candidate.id) + '"><td' + deviceFrozen({ id: 'row' }) + '><span class="hc-muted">+</span></td><td' + deviceFrozen({ id: 'name' }) + '>' + esc(candidate.name || candidate.serial) + '</td><td' + deviceFrozen({ id: 'remove' }) + '></td><td><span class="hc-muted">' + esc(candidate.kind || '') + '</span></td><td><span class="hc-mono hc-muted">' + esc(candidate.serial) + '</span></td><td><span data-hubble-tag data-tone="healthy">Found</span></td><td>' + pageLink(candidate.base || candidate.address, candidate.name || candidate.serial) + '</td><td colspan="' + span + '" data-device-keep="found"><button type="button" class="hc-primary hc-add-found" data-hubble-button="other" data-action="add-found-device" data-id="' + esc(candidate.id) + '" aria-label="Add ' + esc(candidate.name || candidate.serial) + '"' + (deviceAddBusy ? ' disabled' : '') + '>' + icon('plus') + 'Add</button>' + addAndClearButton(candidate) + blankUseAs(candidate) + '</td></tr>').join('');
+    const foundRows = saved.map(row => savedSearchRowMarkup(row, span)).join('') + found.filter(candidate => !savedSerials.has(savedKey(candidate.serial))).map(candidate => '<tr class="hc-device-found" data-device-found="' + esc(candidate.id) + '"><td' + deviceFrozen({ id: 'row' }) + '><span class="hc-muted">+</span></td><td' + deviceFrozen({ id: 'name' }) + '>' + esc(candidate.name || candidate.serial) + '</td><td' + deviceFrozen({ id: 'remove' }) + '></td><td><span class="hc-muted">' + esc(candidate.kind || '') + '</span></td><td><span class="hc-mono hc-muted">' + esc(candidate.serial) + '</span></td><td><span data-hubble-tag data-tone="healthy">Found</span></td><td>' + pageLink(candidate.base || candidate.address, candidate.name || candidate.serial) + '</td><td colspan="' + span + '" data-device-keep="found"><button type="button" class="hc-primary hc-add-found" data-hubble-button="other" data-action="add-found-device" data-id="' + esc(candidate.id) + '" aria-label="Add ' + esc(candidate.name || candidate.serial) + '"' + (deviceAddBusy ? ' disabled' : '') + '>' + icon('plus') + 'Add</button>' + addAndClearButton(candidate) +
+      // Not ours stands before Use as…, whose list takes the rest of the cell.
+      '<button type="button" class="hc-button hc-not-ours" data-hubble-button="quiet" data-action="hide-found-device" data-id="' + esc(candidate.id) + '" aria-label="' + esc((candidate.name || candidate.serial) + ' is not ours') + '" data-hubble-tip="Not one of this project’s. It is left out of what Discover finds here; type its IP in New device to add it after all."' + (deviceAddBusy ? ' disabled' : '') + '>Not ours</button>' + blankUseAs(candidate) + '</td></tr>').join('');
     // The New device row: what it says, Not here yet (Hubble's select) and the address to add (Hubble's field). Its first
     // cells stay with the frozen columns.
     const addRow = '<tr class="hc-device-add"><td' + deviceFrozen({ id: 'row' }) + '><span class="hc-muted">+</span></td><td colspan="3" data-device-keep="add" data-hubble-frozen="edge" style="--hubble-frozen-left:' + deviceFrozen({ id: 'name' }).match(/left:(\d+)px/)[1] + 'px"><span class="hc-muted">New device</span>' + blankAddControl() + '</td><td colspan="2"></td>' +
-      '<td><input data-hubble-field data-hubble-key="device-add" data-device-add placeholder="Type an IP" aria-label="IP address of a device to add" spellcheck="false" autocomplete="off"' + (deviceAddBusy ? ' disabled' : '') + '></td><td colspan="' + span + '"><span class="hc-muted" data-role="device-add-note">' + esc(deviceAddNote || 'Type or paste an IP and press Enter. Hubble finds the device and fills in the row. ' + 'Not here yet adds one to set up ahead.') + '</span></td></tr>';
+      '<td><input data-hubble-field data-hubble-key="device-add" data-device-add placeholder="Type an IP" aria-label="IP address of a device to add" spellcheck="false" autocomplete="off"' + (deviceAddBusy ? ' disabled' : '') + '></td><td colspan="' + span + '"><span class="hc-muted" data-role="device-add-note">' + esc(deviceAddNote || 'Type or paste an IP and press Enter. Hubble finds the device and fills in the row. ' + 'Plan a device adds one to set up ahead.') + '</span></td></tr>';
     // As lanes, what was found on the network has a heading of its own, and a strip under the table counts what it holds.
     const foundHead = foundRows ? '<tr class="hc-device-section" data-device-section="found"><td colspan="' + columns.length + '" data-hubble-lane-heading><div class="cv-lane-heading-line">' + deviceLaneSlot('heading:found') + '</div></td></tr>' : '';
     const foot = '<tfoot><tr class="cv-lane-foots">' + deviceLanes(columns).map(lane => '<td class="cv-lane-foot" colspan="' + lane.columns.length + '">' + deviceLaneSlot('footer:' + lane.id) + '</td>').join('') + '</tr></tfoot>';
@@ -525,8 +533,8 @@
     if (d.online === false) notes.push('<span class="hc-error-text">' + name + ' reads Offline, so this will probably fail and change nothing.</span>');
     modalLayer.innerHTML = '<section class="hc-modal hc-device-clear" aria-label="Clear cameras on ' + name + '" data-copy-source="' + (one ? esc(controllerName(one.device)) : '') + '" data-copy-number="' + (one ? esc(one.number) : '') + '"><div class="hc-modal-head"><div><h3>Clear cameras on ' + name + '?</h3><p>' + esc(d.serial + ' · ' + (d.address || d.base)) + (master ? ' · Master RCP' : '') + '</p></div><button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="close-modal" data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body"><div class="hc-device-clear-what"><span id="hc-device-clear-what">What to clear</span><div class="hc-project-choices" data-hubble-choices role="radiogroup" aria-labelledby="hc-device-clear-what">' +
-      choice('outside', 'Only cameras not set up by Hubble', outside.length ? outside.length + (outside.length === 1 ? ' camera' : ' cameras') + ' on ' + name + ' that ' + (outside.length === 1 ? 'isn’t' : 'aren’t') + ' in Camera Configuration. Your cameras stay.' : 'There are none on ' + name + '.', !outside.length) +
-      choice('all', 'All cameras, yours too', 'Everything on ' + name + ', and your cameras on it come out of Camera Configuration as well.', !rows.length) +
+      choice('outside', 'Only cameras not set up by Hubble', outside.length ? outside.length + (outside.length === 1 ? ' camera' : ' cameras') + ' on ' + name + ' that ' + (outside.length === 1 ? 'isn’t' : 'aren’t') + ' in this project. Your cameras stay.' : 'There are none on ' + name + '.', !outside.length) +
+      choice('all', 'All cameras, yours too', 'Everything on ' + name + ' is deleted from it. Your cameras stay in the project and wait under Not sent to be sent again.', rows.length === unsent.length) +
       '</div></div>' + (list.length ? '<div class="hc-device-clear-list">' + list.join('') + '</div>' : '') + notes.map(note => '<p class="hc-device-clear-note">' + note + '</p>').join('') + '</div>' +
       '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Cancel</button><button class="hc-danger hc-danger-solid" data-hubble-button="danger" data-clear-device-confirm="' + esc(id) + '"></button></div></section>';
     openPageDialog();
@@ -538,20 +546,24 @@
   function syncDeviceClear() {
     const layer = modalLayer, dialog = layer.querySelector('.hc-device-clear');
     if (!dialog) return;
-    const d = device(deviceClearId), { rows, outside, sent } = deviceClearGroups(deviceClearId), all = layer.querySelector('input[name="hc-device-clear"]:checked')?.value === 'all';
+    const d = device(deviceClearId), { rows, outside, sent, unsent } = deviceClearGroups(deviceClearId), all = layer.querySelector('input[name="hc-device-clear"]:checked')?.value === 'all';
     const fates = {
       outside: 'Deleted from ' + (d?.name ?? 'it'),
       copies: !all ? 'Stays' : dialog.dataset.copyNumber ? 'Copy removed · Camera ' + dialog.dataset.copyNumber + ' stays on ' + dialog.dataset.copySource : 'Copies removed · the cameras stay where they are',
-      own: !all ? 'Stays' : sent.length ? 'Deleted, and removed from Camera Configuration' : 'Removed from Camera Configuration',
+      own: !all ? 'Stays' : sent.length ? 'Deleted from ' + (d?.name ?? 'it') + ' · stays in the project, not sent' : 'Stays in the project',
     };
     for (const cell of layer.querySelectorAll('[data-clear-fate]')) { const fate = cell.dataset.clearFate; cell.textContent = fates[fate]; cell.className = fate === 'outside' || all ? 'hc-device-clear-go' : 'hc-device-clear-stay'; }
-    const count = all ? rows.length : outside.length, confirm = layer.querySelector('[data-clear-device-confirm]');
+    // The button counts what is deleted from the device. A camera only waiting to be sent to it is not on it.
+    const count = all ? rows.length - unsent.length : outside.length, confirm = layer.querySelector('[data-clear-device-confirm]');
     confirm.textContent = 'Clear ' + count + (count === 1 ? ' camera' : ' cameras');
     confirm.disabled = !count;
   }
   // Everything chosen on one controller goes at once, over one connection. A camera that lives on another controller
-  // stays there and only its copy here is removed. 'all' clears everything on it, and the cameras of yours that were only
-  // waiting to be sent to it leave Camera Configuration too. 'outside' clears the cameras not set up by Hubble alone.
+  // stays there and only its copy here is removed. 'all' clears everything on it. 'outside' clears the cameras not set
+  // up by Hubble alone. No device action takes a camera out of the project (owner, Dec 11, 2026: "deleting a controller
+  // device does NOT delete the camera ever"): until Configuration, All cameras took yours out of the project as well.
+  // Now one of yours that was on the device is put back as a camera to send again, with its REMI, and one only waiting
+  // to be sent to it stays as it was, as Clear RCPs and Gateways… ('prep') always did.
   // 'prep' (Clear RCPs and Gateways…, Prep mode until 0.9.0) empties the controller too, but your own cameras stay in Camera Configuration: one that was on it
   // is put back as a camera to send again, with its REMI, and one only waiting to be sent to it stays as it was.
   // Resolves to how many of the cameras it was to delete are still on the controller.
@@ -562,11 +574,9 @@
     return enqueueSend(async () => {
       const rows = cameras.filter(camera => camera.device === id && !movesInFlight.has(camera) && clears(camera)), own = rows.filter(camera => !importedCamera(camera));
       const unsent = own.filter(camera => !camera.elementKey && !camera.createState);
-      // A camera that never reached the controller has nothing to delete there. Only All cameras takes it out of the project.
-      if (mode === 'all') cameras = cameras.filter(camera => !unsent.includes(camera));
       // That clear keeps your own cameras that were on the controller, to send again: what each had, and where its REMI went.
-      const again = mode === 'prep' ? own.filter(camera => !camera.foreign && !unsent.includes(camera)).map(camera => ({ camera, row: cameraToAddAgain(camera), route: wantedRoute(camera) })) : [];
-      for (const camera of own) { if (unsent.includes(camera) && mode !== 'all') continue; delete camera.routeDraft; delete camera.removeStaged; }
+      const again = mode !== 'outside' ? own.filter(camera => !camera.foreign && !unsent.includes(camera)).map(camera => ({ camera, row: cameraToAddAgain(camera), route: wantedRoute(camera) })) : [];
+      for (const camera of own) { if (unsent.includes(camera)) continue; delete camera.routeDraft; delete camera.removeStaged; }
       await removeCameras(own.filter(camera => camera.elementKey));
       if (moduleBridge && !moduleBridge.preview) {
         routeTreeMemo = null;
@@ -608,9 +618,9 @@
       renderLans();
       renderCameras();
       remember();
-      const remaining = cameras.filter(camera => camera.device === id && clears(camera) && (mode === 'all' || camera.elementKey)).length;
+      const remaining = cameras.filter(camera => camera.device === id && clears(camera) && camera.elementKey).length;
       // A 'prep' clear says how it went itself.
-      if (mode === 'all') toast(remaining ? remaining + (remaining === 1 ? ' camera is' : ' cameras are') + ' still on ' + d.name + '. Check that it is reachable, then try again.' : 'All cameras cleared from ' + d.name);
+      if (mode === 'all') toast(remaining ? remaining + (remaining === 1 ? ' camera is' : ' cameras are') + ' still on ' + d.name + '. Check that it is reachable, then try again.' : 'All cameras cleared from ' + d.name + (again.length ? ' · ' + cameraNumbersLabel(again.map(item => item.row)) + (again.length === 1 ? ' waits' : ' wait') + ' under Not sent' : ''));
       else if (mode === 'outside') toast(remaining ? remaining + (remaining === 1 ? ' camera' : ' cameras') + ' not set up by Hubble ' + (remaining === 1 ? 'is' : 'are') + ' still on ' + d.name + '. Check that it is reachable, then try again.' : (rows.length === 1 ? 'The camera' : 'The ' + rows.length + ' cameras') + ' not set up by Hubble ' + (rows.length === 1 ? 'is' : 'are') + ' cleared from ' + d.name + '. Yours stay.');
       void loadRemiJobs();
       return remaining;
@@ -650,6 +660,14 @@
     if (data.deviceSort) sortDevices(data.deviceSort);
     else if (data.action === 'toggle-device-group') { deviceSheet[data.group + 'Open'] = !deviceSheet[data.group + 'Open']; renderDeviceSheet(); root.querySelector('[data-action="toggle-device-group"][data-group="' + data.group + '"]')?.focus({ preventScroll: true }); remember(); }
     else if (data.action === 'add-all-found') void addAllFound();
+    else if (data.action === 'hide-found-device') {
+      const candidate = results.find(item => item.id === data.id);
+      if (!candidate?.serial) return;
+      notOursControllers.add(candidate.serial);
+      renderLans();
+      remember();
+      toast(candidate.serial + ' is left out of what is found in this project', { undo: () => { notOursControllers.delete(candidate.serial); renderLans(); remember(); } });
+    }
     else if (data.action === 'add-found-device') { deviceAddBusy = true; renderDeviceSheet(); void addFoundDevice(data.id).catch(error => toast(error.message)).finally(() => { deviceAddBusy = false; renderLans(); }); }
     else if (data.action === 'clear-device-cameras' && device(data.id)) reviewDeviceClear(data.id);
     else if (data.action === 'open-device-page') void openDevicePage(data.address);

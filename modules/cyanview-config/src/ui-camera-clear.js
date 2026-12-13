@@ -53,8 +53,8 @@
     remember();
     const where = [...new Set(shown.map(camera => camera.device))];
     toast(shown.length === 1
-      ? 'Camera ' + shown[0].number + ' cleared from the workspace. Nothing on ' + (where[0] && device(where[0]) ? controllerName(where[0]) : 'the RCPs') + ' changed · ⌘Z puts it back'
-      : shown.length + ' cameras cleared from the workspace. Nothing on the RCPs changed · ⌘Z puts them back',
+      ? 'Camera ' + shown[0].number + ' deleted from Hubble. Nothing on ' + (where[0] && device(where[0]) ? controllerName(where[0]) : 'the devices') + ' changed · ⌘Z puts it back'
+      : shown.length + ' cameras deleted from Hubble. Nothing on the devices changed · ⌘Z puts them back',
       // The toast's Undo is this sheet's own undo, for as long as clearing is still its latest step.
       { undo() { if (cameraHistory(sheetId).undo.at(-1) === step) cameraHistoryStep(sheetId, 'undo'); } });
   }
@@ -98,6 +98,8 @@
     for (const camera of cameras) {
       if (camera.device !== id || !camera.elementKey || !clearedFromWorkspace.has(clearedId(camera))) continue;
       camera.foreign = true;
+      // It is listed again because it was deleted from Hubble only, and its row says so (ui-rig.js).
+      camera.removedHere = true;
       clearedFromWorkspace.delete(clearedId(camera));
     }
     for (const value of [...clearedFromWorkspace]) if (value.startsWith(id + '\n') && !listed.has(value)) clearedFromWorkspace.delete(value);
@@ -197,6 +199,47 @@
     });
   }
 
+  // ── Deleting a camera asks where (asked Dec 11, 2026: "deleting a camera should ask if we want to delete from the
+  // device also") ──
+  // A camera of the project has one bin on its row. A camera that never reached a device just leaves Hubble, and ⌘Z
+  // puts it back. One that is on a device is asked about: from Hubble only, which is chosen to begin with, sends
+  // nothing and can be undone; from the devices too deletes it there, with its REMI copies, at once. A REMI copy's own
+  // row (By controller) keeps its eye and its bin.
+  function reviewDeleteCamera(camera) {
+    if (!camera || clearBusy(camera)) return;
+    if (removalStaged(camera)) { reviewCameraDeletion(camera); return; }
+    if (importedCamera(camera)) { reviewClearFromRcp(camera); return; }
+    if (camera.isNew && !camera.elementKey && !camera.createState) { clearFromWorkspace([camera], virtualSheet(tab) ?? camera.device); return; }
+    const plan = rcpClearPlan(camera), where = controllerName(camera.device), copies = [...new Set(plan.copies)], number = esc(camera.number);
+    const everywhere = esc(where) + (copies.length ? ', with its REMI ' + (copies.length === 1 ? 'copy' : 'copies') + ' on ' + esc(copies.length === 1 ? copies[0] : copies.slice(0, -1).join(', ') + ' and ' + copies.at(-1)) : '');
+    const blocked = plan.offline.length ? esc(plan.offline.map(controllerName).join(' and ')) + (plan.offline.length === 1 ? ' reads' : ' read') + ' Offline, so it can’t be deleted from there now.'
+      : plan.unread.length ? 'Refresh all first. Hubble hasn’t read where this camera sits on ' + esc(where) + '.' : !moduleBridge || moduleBridge.preview ? 'Hubble is not connected to the devices.' : '';
+    const choice = (value, checked, heading, text, off) => '<label class="hc-project-choice" data-hubble-choice><input data-hubble-radio type="radio" name="hc-delete-camera" value="' + value + '"' + (checked ? ' checked' : '') + (off ? ' disabled' : '') + '><span><span data-hubble-choice-title>' + heading + '</span><span data-hubble-choice-text>' + text + '</span></span></label>';
+    modalLayer.innerHTML = '<section class="hc-modal hc-master-review hc-delete-camera" aria-label="Delete camera ' + number + '"><div class="hc-modal-head"><div><h3>Delete camera ' + number + (camera.name ? ' · ' + esc(camera.name) : '') + '?</h3><p>It is on ' + everywhere + '.</p></div><button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="close-modal" data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
+      '<div class="hc-modal-body"><div class="hc-device-clear-what"><div class="hc-project-choices" data-hubble-choices role="radiogroup" aria-label="Where to delete it">' +
+      choice('hubble', true, 'Delete from Hubble only', 'It stays on ' + everywhere + ', and is listed under Not set up by Hubble. Nothing is sent, and ⌘Z puts it back.') +
+      choice('devices', false, 'Delete from the devices too', blocked || 'It is deleted from ' + everywhere + ' as soon as you press Delete. Nothing waits under Not sent, and it can’t be undone from Hubble.', !!blocked) + '</div></div></div>' +
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Cancel</button><button class="hc-primary" data-hubble-button="main" data-action="confirm-delete-camera" data-camera="' + esc(camera.id) + '">Delete from Hubble</button></div></section>';
+    openPageDialog();
+    icons();
+  }
+  // The dialog's button says what it will do, and is the danger button only when it deletes on the devices.
+  root.addEventListener('change', event => {
+    if (event.target?.name !== 'hc-delete-camera') return;
+    const button = modalLayer.querySelector('[data-action="confirm-delete-camera"]'), devicesToo = event.target.value === 'devices';
+    if (!button) return;
+    button.className = devicesToo ? 'hc-danger hc-danger-solid' : 'hc-primary';
+    button.setAttribute('data-hubble-button', devicesToo ? 'danger' : 'main');
+    button.textContent = devicesToo ? 'Delete from the devices' : 'Delete from Hubble';
+  });
+  function confirmDeleteCamera(camera) {
+    const devicesToo = modalLayer.querySelector('input[name="hc-delete-camera"]:checked')?.value === 'devices';
+    closePageDialog();
+    if (!camera || !cameras.includes(camera)) return;
+    if (devicesToo) void clearFromRcp(camera);
+    else clearFromWorkspace([camera], virtualSheet(tab) ?? camera.device);
+  }
+
   // The toolbar's Clear workspace is only there when there is something to clear.
   function paintClearWorkspace() {
     const button = root.querySelector('[data-action="clear-workspace"]');
@@ -214,6 +257,8 @@
       clearFromWorkspace([row(data.clearRow)], sheet);
     }
     else if (data.action === 'clear-rcp-row' && row(data.clearRow)) reviewClearFromRcp(row(data.clearRow));
+    else if (data.action === 'delete-camera-row' && row(data.clearRow)) reviewDeleteCamera(row(data.clearRow));
+    else if (data.action === 'confirm-delete-camera') confirmDeleteCamera(row(data.camera));
     else if (data.clearRcpConfirm) { closePageDialog(); void clearFromRcp(row(data.clearRcpConfirm)); }
     else if (data.action === 'clear-workspace') clearFromWorkspace(assignmentRows(), cameraSetupSheet);
   });

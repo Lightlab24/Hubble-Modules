@@ -22,7 +22,7 @@ async function simulatedRig(page: Page, request: APIRequestContext) {
   await f.getByRole('button', { name: 'Discover', exact: true }).click();
   await expect(f.locator('[data-role="device-sheet"] tr[data-device-found]')).toHaveCount(3);
   await f.locator('[data-action="add-all-found"]').click();
-  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '3');
+  await expect(f.locator('[data-role="devices-part-name"]')).toHaveAttribute('data-hubble-count', '3');
   return panelTab(page);
 }
 

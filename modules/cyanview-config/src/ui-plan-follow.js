@@ -10,7 +10,7 @@
   //   and no cell being typed in.
   // - A save made on an older plan than the saved one puts this copy's own changes onto it (plan-merge.ts).
   const pageViewKeys = ['tab', 'openControllers', 'cameraSortByDevice', 'deviceFilter', 'scanRange'];
-  const remiViewKeys = ['panelOpen', 'byController', 'devices'];
+  const remiViewKeys = ['panelOpen', 'byController', 'devices', 'parts'];
   // What remember() would save, taken without saving anything.
   function uiStateSnapshot() {
     capturingUiState = true;

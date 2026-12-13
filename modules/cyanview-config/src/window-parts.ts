@@ -5,9 +5,7 @@
  * Firmware is always listed: every worker can take a firmware file.
  */
 export const windowParts = [
-  { view: 'devices', title: 'Devices' },
-  { view: 'setup', title: 'Camera Configuration' },
-  { view: 'assignment', title: 'REMI Matrix' },
+  { view: 'setup', title: 'Configuration' },
   { view: 'panel', title: 'Panel settings' },
   { view: 'firmware', title: 'Firmware' },
   { view: 'capture', title: 'Support capture' },
@@ -17,11 +15,12 @@ export const windowParts = [
 
 export type WindowPartView = typeof windowParts[number]['view'];
 
-/** The page's tabs each part shows: Devices took over Network Discovery, and REMI Matrix shows its two views. */
+/**
+ * The page's tabs each part shows. Configuration took over Devices (and Network Discovery before it), Camera
+ * Configuration and the REMI Matrix, with the sheets of each controller as its second view.
+ */
 export const windowPartTabs: Readonly<Record<WindowPartView, readonly string[]>> = {
-  devices: ['devices', 'discovery'],
-  setup: ['setup'],
-  assignment: ['assignment', 'cameras'],
+  setup: ['setup', 'devices', 'discovery', 'assignment', 'cameras'],
   panel: ['panel'],
   firmware: ['firmware'],
   capture: ['capture'],

@@ -30,6 +30,9 @@ const projectRow = (f: FrameLocator, name: string) => f.locator('#hc-projects tr
 // Hubble's toasts stack, a failure card above the pill, so a message is found by its words.
 const toast = (f: FrameLocator) => f.locator('[data-hubble-toast-title]');
 const RIO = 'CY-RIO-1-10';
+// How many devices the open project has: the summary on Configuration's Devices line (the Devices tab and its count are gone).
+// How many devices the Devices part holds: Hubble's count on its name.
+const devicesSummary = (f: FrameLocator) => f.locator('[data-role="devices-part-name"]');
 type Device = { config: { Product: { Serial: string }; Camera: Record<string, Record<string, any>> }; actions: unknown[] };
 const fleet = async (request: APIRequestContext) => (await (await request.get('/__inspect')).json()).fleet as Device[];
 const camerasOn = async (request: APIRequestContext, serial: string) => Object.values((await fleet(request)).find(device => device.config.Product.Serial === serial)!.config.Camera).map(camera => camera.Name).sort();
@@ -71,7 +74,8 @@ async function sendAll(f: FrameLocator) {
 test('the setup that was there is Project 1, and the picker is in the header of every tab', async ({ page, request }) => {
   const f = await open(page, request);
   await expect(shown(f)).toHaveText('Project 1');
-  for (const tab of ['setup', 'assignment', 'firmware', 'defaults', 'projects', 'devices']) {
+  // Devices, Camera Configuration and REMI Matrix are the one Configuration tab now.
+  for (const tab of ['setup', 'panel', 'firmware', 'capture', 'defaults', 'projects']) {
     await f.locator('[data-tab="' + tab + '"]').click();
     await expect(picker(f)).toBeVisible();
     await expect(shown(f)).toHaveText('Project 1');
@@ -120,7 +124,7 @@ test('a new empty project opens with nothing in it and sends nothing, and the fi
   await newProject(f, 'Arena Show', 'Nothing');
   await expect(toast(f).filter({ hasText: 'Arena Show is open. Nothing was sent to any controller.' }).last()).toHaveText('Arena Show is open. Nothing was sent to any controller.');
   await expect(deviceRows(f)).toHaveCount(0);
-  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '0');
+  await expect(devicesSummary(f)).toHaveAttribute('data-hubble-count', '0');
   await showSetup(f);
   await expect(cameraRows(f)).toHaveCount(0);
   await settled(request);
@@ -130,7 +134,7 @@ test('a new empty project opens with nothing in it and sends nothing, and the fi
   await expect(shown(f)).toHaveText('Project 1');
   await expect(cameraRows(f)).toHaveCount(1);
   await expect(nameOf(cameraRows(f).first())).toHaveText('Wide');
-  await f.locator('[data-tab="devices"]').click();
+  await f.locator('[data-tab="setup"]').click();
   await expect(deviceRows(f)).toHaveCount(3);
   await expect(f.locator('tr[data-device-row="' + RIO + '"] .hc-device-name')).toHaveText('Stage RIO');
   // Nothing was written to a controller by any of it, and nothing waits to be sent: the controllers hold what the project says.
@@ -261,11 +265,11 @@ test('Delete asks first, opens the next project when the open one goes, and Undo
   await dialog.getByRole('button', { name: 'Delete project' }).click();
   await expect(shown(f)).toHaveText('Project 1');
   await expect(projectRows(f)).toHaveCount(1);
-  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '3');
+  await expect(devicesSummary(f)).toHaveAttribute('data-hubble-count', '3');
   await undo.click();
   await expect(shown(f)).toHaveText('Arena Show');
   await expect(projectRows(f)).toHaveCount(2);
-  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '0');
+  await expect(devicesSummary(f)).toHaveAttribute('data-hubble-count', '0');
   expect(await sent(request)).toBe(before);
 });
 
@@ -280,12 +284,12 @@ test('Clear asks first, empties the open project and keeps its name, and Undo pu
   await dialog.getByRole('button', { name: 'Clear project' }).click();
   await expect(toast(f).filter({ hasText: 'Project 1 was cleared. Nothing was sent.' }).last()).toHaveText('Project 1 was cleared. Nothing was sent.');
   await expect(shown(f)).toHaveText('Project 1');
-  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '0');
+  await expect(devicesSummary(f)).toHaveAttribute('data-hubble-count', '0');
   await expect(projectRows(f).first().locator('td').nth(2)).toHaveText('0');
   const undo = f.locator('#hc-projects [data-action="undo-project"]');
   await expect(undo).toHaveText('Undo clear');
   await undo.click();
-  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '3');
+  await expect(devicesSummary(f)).toHaveAttribute('data-hubble-count', '3');
   await expect(projectRows(f).first().locator('td').nth(3)).toHaveText('1');
   await showSetup(f);
   await expect(nameOf(cameraRows(f).first())).toHaveText('Wide');
@@ -306,7 +310,7 @@ test('a second window follows when a project is opened in the first, and its edi
   await expect(shown(g)).toHaveText('Arena Show');
   await expect(cameraRows(g)).toHaveCount(0);
   await expect(g.locator('[data-tab="setup"]')).toHaveAttribute('aria-selected', 'true');
-  await expect(g.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '0');
+  await expect(devicesSummary(g)).toHaveAttribute('data-hubble-count', '0');
   // A camera added there is saved into Arena Show, not into the project that window opened on.
   await oneMoreCamera(setup(g));
   await expect(cameraRows(g)).toHaveCount(1);
@@ -322,15 +326,15 @@ test('a second window follows when a project is opened in the first, and its edi
   await other.close();
 });
 
-const matrix = (f: FrameLocator) => f.locator('[data-controller="__all-cameras__"]');
+const matrix = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
 const matrixRow = (f: FrameLocator, name: string) => cameraRow(matrix(f), name);
 const circle = (r: Locator, id: string) => cell(r, 'remi:' + id).locator('[role="checkbox"]');
 const MASTER = 'CY-RCP-1-20';
 const cameraCount = async (request: APIRequestContext, serial: string) => (await camerasOn(request, serial)).length;
 const addressesOn = async (request: APIRequestContext, serial: string) => Object.values(((await fleet(request)).find(device => device.config.Product.Serial === serial)!.config as unknown as { IP: Record<string, { IP: string }> }).IP).map(row => row.IP);
 async function showMatrix(f: FrameLocator) {
-  await f.locator('[data-tab="assignment"]').click();
-  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'Matrix');
+  await f.locator('[data-tab="setup"]').click();
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'All cameras');
   await expect(matrix(f).locator('table[role="grid"]')).toBeVisible();
 }
 
@@ -376,7 +380,7 @@ test('a LAN address the project has and the controller no longer holds is a pend
   await expect(lan(f)).toHaveText('10.20.101.200/16');
   await settled(request);
   await newProject(f, 'Arena Show', 'A copy of');
-  await f.locator('[data-tab="devices"]').click();
+  await f.locator('[data-tab="setup"]').click();
   await expect(lan(f)).toHaveText('10.20.101.200/16');
   await typeInCell(lan(f), '10.20.60.9');
   await sendAll(f);

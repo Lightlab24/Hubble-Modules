@@ -341,6 +341,8 @@
     const table = panelSection.querySelector('table.cv-panel-grid'), rcps = panelRcps();
     // Only the sheet with RCPs in columns is drawn as lanes; Hubble reads the mark from the sheet when it paints.
     panelSection.querySelector('.cv-panel-host').toggleAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, panelLaned());
+    // The panel's own look for lanes reads this class, not a :has() on the panel (guide-layout.css).
+    panelSection.querySelector('.cv-panel-sheet').classList.toggle('cv-panel-laned', panelLaned());
     const markup = panelTableMarkup();
     if (table.dataset.markup !== markup) {
       // A slider just set is moved into its redrawn cell, which would drop the keyboard: it keeps it, for the arrows and typing.

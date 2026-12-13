@@ -11,7 +11,7 @@ async function openFleet(page: Page, request: APIRequestContext) {
   await page.goto('/');
   const ui = page.frameLocator('iframe');
   await expect(ui.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
-  await ui.locator('[data-tab="assignment"]').click().then(() => pickChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
+  await ui.locator('[data-tab="setup"]').click().then(() => pickChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   const rio = ui.locator('[data-controller="CY-RIO-1-10"]');
   if (!await rio.locator('[data-field="name"]').isVisible()) await rio.locator('[data-action="toggle-controller"]').click();
   await expect(rio.locator('[data-field="name"]')).toHaveText('Wide');
