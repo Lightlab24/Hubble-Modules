@@ -612,8 +612,9 @@ cell.setAttribute(
   `disabledReason`, a cell `getCell` returns null for, on a grid mounted with `cellStates`) stays
   on the lane's plane, as the Button Matrix lifts only the cells of a hovered row that can be
   edited, and so does a cell of your own that is a heading (`data-hubble-column-heading`), heads
-  its row (`role="rowheader"`) or is marked `data-hubble-cell-read-only`,
-  `data-hubble-cell-disabled` or `aria-readonly="true"`; one that holds a control lifts. The
+  its row (`role="rowheader"`), is marked `data-hubble-cell-read-only`,
+  `data-hubble-cell-disabled` or `aria-readonly="true"`, or is an empty placeholder hidden with
+  `aria-hidden="true"`; any other cell of your own lifts, as one that holds a control should. The
   selected row's tint and a range's still cover them. A row with no cell of the sheet in it
   (headers, headings, footers) takes none.
 - **Selection.** In a lane the selected cell has the blue outline, and the three fill

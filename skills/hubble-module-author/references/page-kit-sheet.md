@@ -145,13 +145,16 @@ A cell of your own in a lane, one that is not a cell of the sheet (no `data-hubb
 `data-hubble-column`), such as a remove button beside a name, takes `data-hubble-lane` like the
 cells around it and nothing else. Hubble draws the lane's plane on it and tints it with its row:
 in the selected row and inside a range that runs across it, as the Button Matrix tints its
-selected row whole, and under the pointer when it holds a control, as the Matrix lifts only the
-cells of a hovered row that can be edited. Write no background for it: the plane is Hubble's and
-a tint of yours does nothing. If the cell holds nothing that can be changed, say so and it stays
-on the plane under the pointer, as a read-only cell of the sheet does: mark it
-`data-hubble-cell-read-only="true"` (or `data-hubble-cell-disabled="true"`), or give it
-`aria-readonly="true"`, or `role="rowheader"` when it names its row, such as a destination's
-name. A heading of yours that names a row at its start, such as a setting's name in a sheet of
+selected row whole, and under the pointer, as the Matrix lifts the cells of a hovered row that
+can be edited. Write no background for it: the plane is Hubble's and a tint of yours does
+nothing. Hubble does not look at what the cell holds, so one that holds a control, such as the
+remove button, lifts with its row, and so does any other cell of yours unless you say nothing in
+it can be changed. Say so and it stays on the plane under the pointer, as a read-only cell of the
+sheet does: mark it `data-hubble-cell-read-only="true"` (or `data-hubble-cell-disabled="true"`),
+or give it `aria-readonly="true"`, or `role="rowheader"` when it names its row, such as a
+destination's name. An empty placeholder you hide from assistive technology
+(`aria-hidden="true"`), such as one cell standing for a folded group of settings, stays on the
+plane too. A heading of yours that names a row at its start, such as a setting's name in a sheet of
 settings (`data-hubble-column-heading` and `data-hubble-lane`, no address), takes the selected
 row's tint and a range's, and stays on the lane's plane under the pointer: the Button Matrix
 lifts only the cells of a hovered row that can be edited, and a heading never can. A row's
