@@ -357,7 +357,7 @@
       // Hubble's zoom (ui-sheet-zoom.js): its control in the place the sheet's toolbar keeps for it, and the zoom kept
       // under the sheet's name. The column handles measure in the sheet's own pixels at its zoom (sheet.scale).
       mountSpreadsheetViewport({
-        root: table, viewport: sheet.viewport, sheet: sheetZoomName(deviceId), zoomControl: sheet.strip.querySelector('[data-sheet-zoom]') ?? undefined,
+        root: table, viewport: sheet.viewport, sheet: sheetZoomName(deviceId), zoomControl: sheet.strip.querySelector('[data-sheet-zoom]') ?? table.closest('.hc-panel')?.querySelector('[data-sheet-zoom="' + CSS.escape(deviceId) + '"]') ?? undefined,
         getFrozen: () => frozenCellsOf(table),
         onZoom(ratio) { sheet.scale = ratio; controls.refresh(); sheet.layout?.refresh(); },
       }),

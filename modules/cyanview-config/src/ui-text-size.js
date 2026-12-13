@@ -15,6 +15,12 @@
   function pageTextSize() { return cameraLayout(cameraSetupSheet).textSize ?? 13; }
   /** The empty place in a tab's toolbar where Hubble draws the text-size control, showing `sheetId`'s size. */
   function textSizeSlot(sheetId = cameraSetupSheet) { return '<span class="cv-text-size" data-text-size="' + esc(sheetId) + '"></span>'; }
+  /**
+   * The text size and the zoom of the sheet that fills a tab (`zoomOwner`, ui-sheet-zoom.js), side by side in a group of
+   * their own in the tab's toolbar, as FS-HDR's zoom is, so a narrow toolbar wraps them whole and the groups beside them
+   * keep their room. The control shows `sizeOf`'s size.
+   */
+  function sheetSizeGroup(zoomOwner, sizeOf = zoomOwner) { return '<div data-hubble-group data-strip="size">' + textSizeSlot(sizeOf) + sheetZoomSlot(zoomOwner) + '</div>'; }
   // Draws every sheet at its size, the sheets on screen at once and the rest after the frame, so the frame that shows the
   // new size never waits on a large workspace. A sheet on a tab that is not open, or under the fold of REMI's By
   // controller, is drawn a few at a time once the frame is out, long before a hand can open its tab or scroll to it. A

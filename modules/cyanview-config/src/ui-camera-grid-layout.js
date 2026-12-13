@@ -226,14 +226,15 @@
   }
 
   // The sheet's view controls sit at the end of its toolbar. The selected cell's address and value
-  // are still kept up to date for screen readers, out of sight. A sheet that fills its tab, in the tab's own toolbar,
-  // has the page's text size left of its zoom (ui-text-size.js); a controller's sheet, under its header, has its zoom.
+  // are still kept up to date for screen readers, out of sight. A controller's sheet, under its header, has its zoom here;
+  // a sheet that fills its tab has the page's text size and its zoom in a group of their own before these
+  // (sheetSizeGroup, ui-text-size.js), so a narrow toolbar wraps between them and Layout and Columns.
   function cameraSelectionStrip(deviceId){
     return '<div class="hc-camera-selection" data-hubble-group data-camera-selection="'+esc(deviceId)+'">'+
       '<span class="hc-camera-location hc-visually-hidden" data-camera-location>Select a cell</span>'+
       '<span class="hc-camera-value hc-visually-hidden" data-camera-value></span>'+
       '<span data-camera-search-hint hidden></span>'+
-      (deviceId===cameraSetupSheet||deviceId===allCamerasSheet?textSizeSlot(deviceId):'')+sheetZoomSlot(deviceId)+
+      (deviceId===cameraSetupSheet||deviceId===allCamerasSheet?'':sheetZoomSlot(deviceId))+
       cameraViewControl(deviceId)+'<div data-camera-columns data-hubble-tip="Choose which settings this sheet shows"></div>'+
       '</div>';
   }

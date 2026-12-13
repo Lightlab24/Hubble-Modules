@@ -30,10 +30,10 @@
 
   // ----- Devices -----
   // The Devices sheet's table and scroller stay across draws (ui-device-sheet.js), so its viewport is mounted once. Its
-  // zoom ends the strip's view tools, where the page's own − 100% + was, with the page's text size left of it
-  // (ui-text-size.js). The places are made now, before the sheet is first drawn, so the viewport finds its place when
-  // it mounts.
-  root.querySelector('#hc-devices [data-role="devices-view-tools"]')?.insertAdjacentHTML('beforeend', '<span data-hubble-divider></span>' + textSizeSlot() + sheetZoomSlot('devices'));
+  // zoom ends the strip, after its view tools, where the page's own − 100% + was, with the page's text size left of it in
+  // a group of their own (sheetSizeGroup, ui-text-size.js). The places are made now, before the sheet is first drawn, so
+  // the viewport finds its place when it mounts.
+  root.querySelector('#hc-devices [data-role="devices-view-tools"]')?.insertAdjacentHTML('afterend', sheetSizeGroup('devices', cameraSetupSheet));
   const deviceTable = () => root.querySelector('[data-role="device-sheet"] table[data-device-sheet]');
   let deviceViewport = null;
   function mountDeviceViewport() {

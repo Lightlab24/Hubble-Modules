@@ -1405,14 +1405,15 @@ prepareSpreadsheetRuntime();
   }
 
   // The sheet's view controls sit at the end of its toolbar. The selected cell's address and value
-  // are still kept up to date for screen readers, out of sight. A sheet that fills its tab, in the tab's own toolbar,
-  // has the page's text size left of its zoom (ui-text-size.js); a controller's sheet, under its header, has its zoom.
+  // are still kept up to date for screen readers, out of sight. A controller's sheet, under its header, has its zoom here;
+  // a sheet that fills its tab has the page's text size and its zoom in a group of their own before these
+  // (sheetSizeGroup, ui-text-size.js), so a narrow toolbar wraps between them and Layout and Columns.
   function cameraSelectionStrip(deviceId){
     return '<div class="hc-camera-selection" data-hubble-group data-camera-selection="'+esc(deviceId)+'">'+
       '<span class="hc-camera-location hc-visually-hidden" data-camera-location>Select a cell</span>'+
       '<span class="hc-camera-value hc-visually-hidden" data-camera-value></span>'+
       '<span data-camera-search-hint hidden></span>'+
-      (deviceId===cameraSetupSheet||deviceId===allCamerasSheet?textSizeSlot(deviceId):'')+sheetZoomSlot(deviceId)+
+      (deviceId===cameraSetupSheet||deviceId===allCamerasSheet?'':sheetZoomSlot(deviceId))+
       cameraViewControl(deviceId)+'<div data-camera-columns data-hubble-tip="Choose which settings this sheet shows"></div>'+
       '</div>';
   }
@@ -2893,7 +2894,7 @@ prepareSpreadsheetRuntime();
       // Hubble's zoom (ui-sheet-zoom.js): its control in the place the sheet's toolbar keeps for it, and the zoom kept
       // under the sheet's name. The column handles measure in the sheet's own pixels at its zoom (sheet.scale).
       mountSpreadsheetViewport({
-        root: table, viewport: sheet.viewport, sheet: sheetZoomName(deviceId), zoomControl: sheet.strip.querySelector('[data-sheet-zoom]') ?? undefined,
+        root: table, viewport: sheet.viewport, sheet: sheetZoomName(deviceId), zoomControl: sheet.strip.querySelector('[data-sheet-zoom]') ?? table.closest('.hc-panel')?.querySelector('[data-sheet-zoom="' + CSS.escape(deviceId) + '"]') ?? undefined,
         getFrozen: () => frozenCellsOf(table),
         onZoom(ratio) { sheet.scale = ratio; controls.refresh(); sheet.layout?.refresh(); },
       }),
@@ -4189,6 +4190,7 @@ prepareSpreadsheetRuntime();
     const setup = sheetId === cameraSetupSheet, host = $(virtualHosts[sheetId] + '-sheet'), left = host.querySelector('.hc-scroll')?.scrollLeft || 0, rows = sheetCameras(sheetId);
     const tools = host.closest('.hc-panel').querySelector('[data-strip="view"]');
     if (!tools.querySelector('[data-camera-selection]')) tools.insertAdjacentHTML('afterbegin', cameraSelectionStrip(sheetId));
+    if (!tools.parentElement.querySelector(':scope > [data-strip="size"]')) tools.insertAdjacentHTML('beforebegin', sheetSizeGroup(sheetId));
     // The sheet's table stays and only its rows and headings are drawn again, so the keyboard Hubble's sheet has (the
     // active cell, a switch whose arrows it holds) is never taken away by the redraw.
     const kept = host.querySelector(':scope > .hc-sheet > .hc-scroll > table[data-camera-device="' + sheetId + '"]');
@@ -6019,6 +6021,12 @@ prepareSpreadsheetRuntime();
   function pageTextSize() { return cameraLayout(cameraSetupSheet).textSize ?? 13; }
   /** The empty place in a tab's toolbar where Hubble draws the text-size control, showing `sheetId`'s size. */
   function textSizeSlot(sheetId = cameraSetupSheet) { return '<span class="cv-text-size" data-text-size="' + esc(sheetId) + '"></span>'; }
+  /**
+   * The text size and the zoom of the sheet that fills a tab (`zoomOwner`, ui-sheet-zoom.js), side by side in a group of
+   * their own in the tab's toolbar, as FS-HDR's zoom is, so a narrow toolbar wraps them whole and the groups beside them
+   * keep their room. The control shows `sizeOf`'s size.
+   */
+  function sheetSizeGroup(zoomOwner, sizeOf = zoomOwner) { return '<div data-hubble-group data-strip="size">' + textSizeSlot(sizeOf) + sheetZoomSlot(zoomOwner) + '</div>'; }
   // Draws every sheet at its size, the sheets on screen at once and the rest after the frame, so the frame that shows the
   // new size never waits on a large workspace. A sheet on a tab that is not open, or under the fold of REMI's By
   // controller, is drawn a few at a time once the frame is out, long before a hand can open its tab or scroll to it. A
@@ -8776,10 +8784,10 @@ prepareSpreadsheetRuntime();
 
   // ----- Devices -----
   // The Devices sheet's table and scroller stay across draws (ui-device-sheet.js), so its viewport is mounted once. Its
-  // zoom ends the strip's view tools, where the page's own − 100% + was, with the page's text size left of it
-  // (ui-text-size.js). The places are made now, before the sheet is first drawn, so the viewport finds its place when
-  // it mounts.
-  root.querySelector('#hc-devices [data-role="devices-view-tools"]')?.insertAdjacentHTML('beforeend', '<span data-hubble-divider></span>' + textSizeSlot() + sheetZoomSlot('devices'));
+  // zoom ends the strip, after its view tools, where the page's own − 100% + was, with the page's text size left of it in
+  // a group of their own (sheetSizeGroup, ui-text-size.js). The places are made now, before the sheet is first drawn, so
+  // the viewport finds its place when it mounts.
+  root.querySelector('#hc-devices [data-role="devices-view-tools"]')?.insertAdjacentHTML('afterend', sheetSizeGroup('devices', cameraSetupSheet));
   const deviceTable = () => root.querySelector('[data-role="device-sheet"] table[data-device-sheet]');
   let deviceViewport = null;
   function mountDeviceViewport() {
@@ -10856,7 +10864,7 @@ prepareSpreadsheetRuntime();
     panelSection.innerHTML = '<div class="cv-strip hc-toolbar" data-hubble-strip="toolbar" role="toolbar" aria-label="Panel settings tools">' +
       '<div data-hubble-group data-strip="start"><button type="button" data-hubble-button="quiet" data-hubble-key="panel-copy" data-action="panel-copy" disabled>' + icon('copy') + 'Copy to other RCPs</button><button type="button" data-hubble-button="quiet" data-hubble-key="panel-presets" data-hubble-count="0" data-action="panel-presets">' + icon('bookmark') + 'Presets</button></div>' +
       '<div data-hubble-group data-strip="commands">' + pendingSendsToggle('panel') + '</div><span data-hubble-spacer></span>' +
-      '<div data-hubble-group data-strip="view">' + textSizeSlot() + sheetZoomSlot('panel-settings') + '<span data-hubble-divider></span><span class="cv-control-slot" data-slot="panel-diffs"></span><span data-hubble-divider></span><span class="cv-control-slot" data-slot="panel-layout"></span></div></div>' +
+      sheetSizeGroup('panel-settings', cameraSetupSheet) + '<div data-hubble-group data-strip="view"><span class="cv-control-slot" data-slot="panel-diffs"></span><span data-hubble-divider></span><span class="cv-control-slot" data-slot="panel-layout"></span></div></div>' +
       '<div class="cv-work cv-sheet-work" data-pending-host="panel"><div class="hc-controller cv-panel-sheet cv-sheet-fill"><div class="hc-sheet cv-sheet-fill"><div class="hc-scroll cv-panel-host" data-hubble-sheet data-hubble-sheet-scroll tabindex="0"><table class="hc-grid cv-grid cv-panel-grid" role="grid" data-hubble-sheet data-camera-device="__panel-settings__" data-cv-sheet aria-label="Panel settings"></table></div></div></div>' +
       '<div data-hubble-state="empty" data-role="panel-empty" hidden><h2 data-hubble-state-title>No RCPs yet</h2><p data-hubble-state-body>Each RCP on Devices shows here, with its panel settings as its panel reports them.</p></div></div>';
     main.insertBefore(panelSection, main.querySelector('.hc-global-foot'));

@@ -2,11 +2,11 @@ import { test, expect, type Page, type APIRequestContext, type FrameLocator, typ
 import { pickChoice } from './guide-controls.js';
 
 // The page's text size (owner decision 24): Hubble's text-size control, − 13 +, in the toolbar of each tab that shows a
-// sheet, left of the sheet's zoom. One size for the page, as ⌘+ and ⌘− set it before HubDash took those keys: a press
-// draws the sheet on screen at once, before anything is saved, the other sheets right after it, and saves it in each
-// camera sheet's layout (cameraLayouts' textSize), where the page always kept it, with no step to undo. Devices, Panel
-// settings and Defaults draw Camera Configuration's. A layout saved with a size of its own still draws it. Every press
-// here is a real click; ⌘ plays no part but for ⌘Z and ⌘⇧Z.
+// sheet, left of the sheet's zoom, the two in a group of their own. One size for the page, as ⌘+ and ⌘− set it before
+// HubDash took those keys: a press draws the sheet on screen at once, before anything is saved, the other sheets right
+// after it, and saves it in each camera sheet's layout (cameraLayouts' textSize), where the page always kept it, with no
+// step to undo. Devices, Panel settings and Defaults draw Camera Configuration's. A layout saved with a size of its own
+// still draws it. Every press here is a real click; ⌘ plays no part but for ⌘Z and ⌘⇧Z.
 const ui = (page: Page) => page.frameLocator('iframe');
 const inspect = async (request: APIRequestContext) => (await request.get('/__inspect')).json();
 const read = async (request: APIRequestContext) => (await (await request.post('/__rpc', { data: { commandId: 'read-plan' } })).json()).result;
@@ -256,6 +256,47 @@ test('a press draws the sheet on screen in its own task and the sheets out of si
   await tab(f, 'panel');
   expect(await handed(panelSheet(f))).toBe('14px');
   expect(errors).toEqual([]);
+});
+
+// The open tab's toolbar: each control that overlaps another, or runs past the toolbar's edge.
+const toolbarClashes = (f: FrameLocator) => strip(f).evaluate(toolbar => {
+  const box = toolbar.getBoundingClientRect(), clashes: string[] = [];
+  const controls = [...toolbar.querySelectorAll('button, select, input, output, [role="radiogroup"]')].filter(element => element.getClientRects().length && element.getBoundingClientRect().width > 0);
+  const leaves = controls.filter(element => !controls.some(other => other !== element && element.contains(other)));
+  const name = (element: Element) => element.getAttribute('aria-label') || element.textContent!.trim().slice(0, 24);
+  leaves.forEach((element, i) => {
+    const a = element.getBoundingClientRect();
+    if (a.right > box.right + 0.5 || a.left < box.left - 0.5) clashes.push(name(element) + ' past the edge');
+    for (const other of leaves.slice(i + 1)) {
+      const b = other.getBoundingClientRect();
+      if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) clashes.push(name(element) + ' over ' + name(other));
+    }
+  });
+  return clashes;
+});
+// Headless Chromium hides scrollbars unless told not to; a Mac set to show them always draws classic ones.
+for (const scrollbars of ['hidden', 'classic'] as const) test('with ' + scrollbars + ' scrollbars the text size and the zoom are a group of their own, so a narrow toolbar wraps them whole and no control overlaps another', async ({ page: own, request, playwright, baseURL }) => {
+  const browser = scrollbars === 'classic' ? await playwright.chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] }) : null;
+  const page = browser ? await (await browser.newContext({ baseURL, viewport: { width: 1600, height: 1100 }, colorScheme: 'dark' })).newPage() : own;
+  try {
+    const f = await open(page, request);
+    for (const [name, view] of [['devices', null], ['setup', null], ['assignment', 'Matrix'], ['assignment', 'By controller'], ['panel', null]] as const) {
+      await page.setViewportSize({ width: 1600, height: 1100 });
+      await tab(f, name);
+      if (view) await pickChoice(panel(f), 'View', view);
+      // Beside the zoom, the two alone in their group, as FS-HDR's zoom is.
+      if (view !== 'By controller') {
+        const group = control(f).locator('xpath=..');
+        await expect(group).toHaveAttribute('data-hubble-group', '');
+        await expect(group.locator(':scope > *')).toHaveCount(2);
+        await expect(group.locator(':scope > [data-sheet-zoom]')).toHaveCount(1);
+      }
+      for (const width of [720, 680, 640, 600]) {
+        await page.setViewportSize({ width, height: 1100 });
+        await expect.poll(() => toolbarClashes(f), { message: name + (view ? ' ' + view : '') + ' at ' + width + 'px' }).toEqual([]);
+      }
+    }
+  } finally { await browser?.close(); }
 });
 
 test('a save that fails puts the size back on every sheet and control', async ({ page, request }) => {
