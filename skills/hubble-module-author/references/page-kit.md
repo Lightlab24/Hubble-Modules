@@ -185,9 +185,11 @@ once yours ends. Each kit list and region (`data-hubble-list`, `data-hubble-regi
 `data-hubble-region-content`), the side panel's body and a dialog's veil holds a pan only in the
 ways it scrolls in now, as a sheet does: Hubble reads those ways as the box grows, shrinks or
 changes and writes them on it (`data-hubble-scrolls`). Give a box that scrolls one of those marks
-where it is one, and write no `overscroll-behavior` for your page's root or for any of them:
-Hubble's wins. A box of your own that is no kit piece and sits inside another that scrolls is
-still yours to hold.
+where it is one. A box of your own that scrolls, such as a list in a form that scrolls, is a
+region of the page: mark it `data-hubble-region` and Hubble holds it the same way. Write no
+`overscroll-behavior` for your page's root, for any of them or for a box of your own: Hubble's
+wins over the first two, and on a box of your own `contain` holds a pan both ways, even where the
+box has nothing to scroll, so it holds still the form round it.
 
 **Every other page behaviour** the kit has (tooltips, search fields, sort headings) starts
 with the same call.
@@ -287,8 +289,8 @@ functions are reached only from the served bundle (`/api/module-controls/control
 - Your own focus handling after a redraw, your own arrow-key handling in tabs, toolbars and
   lists, or your own live region for status.
 - `tabindex` on a tab, a toolbar item or a list row.
-- `overscroll-behavior` on your page's root, a kit list or region, or a sheet's box: Hubble holds
-  each pan where it stops.
+- `overscroll-behavior` on your page's root, a kit list or region, a sheet's box or a box of your
+  own that scrolls: Hubble holds each pan where it stops. Mark a box of your own a region.
 - A rule or a lookup by one of Hubble's own classes (`.hubble-…`). Only `hubble-copyable` is
   yours to use; ask for a mark or an SDK call when you need to reach something of Hubble's.
 - A check box, a radio, a dialog, a menu or a tooltip drawn by hand: each is a kit piece.

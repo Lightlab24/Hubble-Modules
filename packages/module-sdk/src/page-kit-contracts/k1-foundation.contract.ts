@@ -31,7 +31,11 @@ export const TABS_FOLD_QUERY = '(max-width: 480px)'
  * `data-hubble-region-content`), Hubble's side panel body and a dialog's veil hold a pan in the
  * ways they scroll in now and in no other, as a sheet's box does: Hubble writes those ways on
  * each as `data-hubble-scrolls` (`x`, `y`, `x y` or nothing) and reads them again as it grows,
- * shrinks or changes. A page writes no `overscroll-behavior` for its root or for any of them.
+ * shrinks or changes. A box of the page's own that scrolls, such as a list in a form that
+ * scrolls, is a region: the page marks it `data-hubble-region` and it is held the same way. A page
+ * writes no `overscroll-behavior` for its root, for any of these or for a box of its own: `contain`
+ * holds a pan both ways, even where the box has nothing to scroll, and so holds still what is
+ * round it.
  */
 export type PageLayout = 'full-page' | 'sections'
 
