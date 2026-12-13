@@ -830,174 +830,170 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
       </div>
 
       <div ref={bodyRef} className="router-matrix-body">
-        {/* The docked panel's region lays its other children out as plain boxes (Hubble's look
-            wins on them), so the sheet's frame sits one level in. */}
-        <div className="router-matrix-work">
+        <div
+          ref={frameRef}
+          className="router-matrix-frame"
+          data-hubble-region
+        >
           <div
-            ref={frameRef}
-            className="router-matrix-frame"
-            data-hubble-region
+            ref={viewportRef}
+            className="router-matrix-viewport"
+            data-hubble-sheet-scroll
+            data-hubble-region-content
+            onScroll={readScroll}
+            onPointerMove={(event) => {
+              const next = cellAt(event.target);
+              setPointed((current) =>
+                current?.destination === next?.destination &&
+                current?.source === next?.source
+                  ? current
+                  : next,
+              );
+            }}
+            onPointerLeave={() => {
+              setPointed(null);
+            }}
           >
-            <div
-              ref={viewportRef}
-              className="router-matrix-viewport"
-              data-hubble-sheet-scroll
-              data-hubble-region-content
-              onScroll={readScroll}
-              onPointerMove={(event) => {
-                const next = cellAt(event.target);
-                setPointed((current) =>
-                  current?.destination === next?.destination &&
-                  current?.source === next?.source
-                    ? current
-                    : next,
-                );
-              }}
-              onPointerLeave={() => {
-                setPointed(null);
+            <table
+              ref={gridRef}
+              className="router-matrix-sheet"
+              data-hubble-sheet
+              {...MATRIX_SHEET_MARKS}
+              role="grid"
+              aria-label={
+                subject === "salvo" ? "Salvo crosspoints" : "Crosspoints"
+              }
+              aria-rowcount={rows.length + 1}
+              aria-colcount={columns.length + 2}
+              data-editable={editable}
+              style={{
+                width:
+                  GUTTER_WIDTH +
+                  nameWidth +
+                  columns.length * MATRIX_CROSSPOINT_WIDTH,
               }}
             >
-              <table
-                ref={gridRef}
-                className="router-matrix-sheet"
-                data-hubble-sheet
-                {...MATRIX_SHEET_MARKS}
-                role="grid"
-                aria-label={
-                  subject === "salvo" ? "Salvo crosspoints" : "Crosspoints"
-                }
-                aria-rowcount={rows.length + 1}
-                aria-colcount={columns.length + 2}
-                data-editable={editable}
-                style={{
-                  width:
-                    GUTTER_WIDTH +
-                    nameWidth +
-                    columns.length * MATRIX_CROSSPOINT_WIDTH,
-                }}
-              >
-                <colgroup>
-                  <col style={{ width: GUTTER_WIDTH }} />
-                  <col style={{ width: nameWidth }} />
-                  {columnWindow.start > 0 ? (
-                    <col
-                      style={{
-                        width: columnWindow.start * MATRIX_CROSSPOINT_WIDTH,
-                      }}
-                    />
-                  ) : null}
-                  {shownColumns.map(({ address }) => (
-                    <col
-                      key={address}
-                      style={{ width: MATRIX_CROSSPOINT_WIDTH }}
-                    />
+              <colgroup>
+                <col style={{ width: GUTTER_WIDTH }} />
+                <col style={{ width: nameWidth }} />
+                {columnWindow.start > 0 ? (
+                  <col
+                    style={{
+                      width: columnWindow.start * MATRIX_CROSSPOINT_WIDTH,
+                    }}
+                  />
+                ) : null}
+                {shownColumns.map(({ address }) => (
+                  <col
+                    key={address}
+                    style={{ width: MATRIX_CROSSPOINT_WIDTH }}
+                  />
+                ))}
+                {columnWindow.end < columns.length ? (
+                  <col
+                    style={{
+                      width:
+                        (columns.length - columnWindow.end) *
+                        MATRIX_CROSSPOINT_WIDTH,
+                    }}
+                  />
+                ) : null}
+              </colgroup>
+              <thead ref={headRef}>
+                <tr role="row" aria-rowindex={1}>
+                  <th
+                    role="columnheader"
+                    className="router-matrix-gutter"
+                    data-hubble-corner
+                    data-hubble-pinned
+                    data-hubble-frozen
+                    aria-label="Number"
+                  />
+                  <th
+                    role="columnheader"
+                    className="router-matrix-name router-matrix-name-heading"
+                    data-hubble-column-heading="start"
+                    data-hubble-pinned
+                    data-hubble-frozen="edge"
+                  >
+                    <span data-hubble-swatch />
+                    <span className="router-matrix-name-heading-words">
+                      Destination
+                    </span>
+                  </th>
+                  {columnWindow.start > 0 ? <SpacerCell heading /> : null}
+                  {shownColumns.map((source, offset) => (
+                    <th
+                      key={source.address}
+                      role="columnheader"
+                      aria-colindex={columnWindow.start + offset + 3}
+                      aria-label={`${String(source.address)} ${endpointName(source)}`}
+                      className="router-matrix-source-heading"
+                      data-hubble-column-heading={
+                        source.address === lastColumn ? "end" : ""
+                      }
+                      data-hubble-column={matrixColumnId(source.address)}
+                      data-hubble-crosspoint=""
+                      data-hubble-pinned
+                      data-hubble-tip={endpointName(source)}
+                    >
+                      {source.address === armedSource ? <ArmedTint /> : null}
+                      <CrosspointHeading
+                        name={endpointName(source)}
+                        number={source.address}
+                        compact={compact}
+                      />
+                    </th>
                   ))}
                   {columnWindow.end < columns.length ? (
-                    <col
-                      style={{
-                        width:
-                          (columns.length - columnWindow.end) *
-                          MATRIX_CROSSPOINT_WIDTH,
-                      }}
-                    />
+                    <SpacerCell heading />
                   ) : null}
-                </colgroup>
-                <thead ref={headRef}>
-                  <tr role="row" aria-rowindex={1}>
-                    <th
-                      role="columnheader"
-                      className="router-matrix-gutter"
-                      data-hubble-corner
-                      data-hubble-pinned
-                      data-hubble-frozen
-                      aria-label="Number"
-                    />
-                    <th
-                      role="columnheader"
-                      className="router-matrix-name router-matrix-name-heading"
-                      data-hubble-column-heading="start"
-                      data-hubble-pinned
-                      data-hubble-frozen="edge"
-                    >
-                      <span data-hubble-swatch />
-                      <span className="router-matrix-name-heading-words">
-                        Destination
-                      </span>
-                    </th>
-                    {columnWindow.start > 0 ? <SpacerCell heading /> : null}
-                    {shownColumns.map((source, offset) => (
-                      <th
-                        key={source.address}
-                        role="columnheader"
-                        aria-colindex={columnWindow.start + offset + 3}
-                        aria-label={`${String(source.address)} ${endpointName(source)}`}
-                        className="router-matrix-source-heading"
-                        data-hubble-column-heading={
-                          source.address === lastColumn ? "end" : ""
-                        }
-                        data-hubble-column={matrixColumnId(source.address)}
-                        data-hubble-crosspoint=""
-                        data-hubble-pinned
-                        data-hubble-tip={endpointName(source)}
-                      >
-                        {source.address === armedSource ? <ArmedTint /> : null}
-                        <CrosspointHeading
-                          name={endpointName(source)}
-                          number={source.address}
-                          compact={compact}
-                        />
-                      </th>
-                    ))}
-                    {columnWindow.end < columns.length ? (
-                      <SpacerCell heading />
-                    ) : null}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rowWindow.start > 0 ? (
-                    <SpacerRow height={rowWindow.start * rowHeight} />
-                  ) : null}
-                  {shownRows.map((destination, offset) => (
-                    <MatrixRow
-                      key={destination.address}
-                      destination={destination}
-                      rowIndex={rowWindow.start + offset + 2}
-                      columns={shownColumns}
-                      columnStart={columnWindow.start}
-                      leading={columnWindow.start > 0}
-                      trailing={columnWindow.end < columns.length}
-                      armedSource={armedSource}
-                      markOf={markOf}
-                      markWords={followsTicked ? MARK_WORDS : SHOWN_MARK_WORDS}
-                    />
-                  ))}
-                  {rowWindow.end < rows.length ? (
-                    <SpacerRow
-                      height={(rows.length - rowWindow.end) * rowHeight}
-                    />
-                  ) : null}
-                </tbody>
-              </table>
-            </div>
-            {rows.length === 0 || columns.length === 0 ? (
-              <MatrixEmpty
-                noun={rows.length === 0 ? "destinations" : "sources"}
-                search={
-                  rows.length === 0 ? destinationSearch : sourceSearchValue
-                }
-                fedOnly={rows.length === 0 && fedBy !== null}
-                searched={
-                  rows.length === 0 ? searched : sourceSearchValue !== null
-                }
-                onClear={() => {
-                  if (rows.length === 0) {
-                    setDestinationTyped("");
-                    setFedOnly(false);
-                  } else setSourceTyped("");
-                }}
-              />
-            ) : null}
+                </tr>
+              </thead>
+              <tbody>
+                {rowWindow.start > 0 ? (
+                  <SpacerRow height={rowWindow.start * rowHeight} />
+                ) : null}
+                {shownRows.map((destination, offset) => (
+                  <MatrixRow
+                    key={destination.address}
+                    destination={destination}
+                    rowIndex={rowWindow.start + offset + 2}
+                    columns={shownColumns}
+                    columnStart={columnWindow.start}
+                    leading={columnWindow.start > 0}
+                    trailing={columnWindow.end < columns.length}
+                    armedSource={armedSource}
+                    markOf={markOf}
+                    markWords={followsTicked ? MARK_WORDS : SHOWN_MARK_WORDS}
+                  />
+                ))}
+                {rowWindow.end < rows.length ? (
+                  <SpacerRow
+                    height={(rows.length - rowWindow.end) * rowHeight}
+                  />
+                ) : null}
+              </tbody>
+            </table>
           </div>
+          {rows.length === 0 || columns.length === 0 ? (
+            <MatrixEmpty
+              noun={rows.length === 0 ? "destinations" : "sources"}
+              search={
+                rows.length === 0 ? destinationSearch : sourceSearchValue
+              }
+              fedOnly={rows.length === 0 && fedBy !== null}
+              searched={
+                rows.length === 0 ? searched : sourceSearchValue !== null
+              }
+              onClear={() => {
+                if (rows.length === 0) {
+                  setDestinationTyped("");
+                  setFedOnly(false);
+                } else setSourceTyped("");
+              }}
+            />
+          ) : null}
         </div>
         {levelsPanel}
       </div>
