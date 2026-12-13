@@ -166,7 +166,12 @@
   }
   // The cell being typed in, from Hubble's editor (onEditStart and onEditEnd).
   let deviceTyping = null;
-  const deviceGridHost = () => $('device-sheet');
+  // The sheet's own element, found once and kept while it is on the page. Hubble asks for every cell of the sheet each
+  // time it is read, and each cell asked the whole page for this element: on Configuration the devices come after the
+  // cameras, so that search went past every camera cell first (374 ms of a text-size press on 288 cameras, measured
+  // Dec 13, 2026).
+  let deviceGridHostKept = null;
+  const deviceGridHost = () => deviceGridHostKept?.isConnected ? deviceGridHostKept : (deviceGridHostKept = $('device-sheet'));
   const deviceGridColumns = () => deviceSheetColumns().filter(column => column.id !== 'remove')
     .map(column => ({ id: column.id, label: deviceColumnName(column), fill: column.id === 'name' || column.id === 'row' || lanIndex(column.id) >= 0 || column.id === 'wanIp' ? 'series' : 'copy' }));
   const deviceGridRows = () => [...(deviceGridHost()?.querySelectorAll('tr[data-device-row]') ?? [])].map(row => row.dataset.deviceRow);

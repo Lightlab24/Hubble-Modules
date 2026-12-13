@@ -3528,11 +3528,22 @@ prepareSpreadsheetRuntime();
   // list of single choices has no note beside a choice. A camera whose Type is not set sees them in the sheet's own order.
   // A camera on a device can't be Not set again, or go to a planned one.
   // Found devices and Discover come last (ui-device-swap.js, 0.6.16).
+  // How many of the project's cameras each device carries, or will. Hubble's sheet asks every Device cell for its
+  // choices each time it reads the sheet, so this is counted once for a reading and kept with the routes it was
+  // counted from (routeTree's memo, which a redraw starts again). Counted for each cell, it was every camera's route
+  // for every device for every camera: on 24 controllers and 288 cameras a text-size press spent most of its time
+  // there (measured Dec 13, 2026).
+  function deviceLoads() {
+    const memo = routeTree();
+    if (!memo.loads) { memo.loads = new Map(); for (const row of assignmentRows()) { const source = wantedRoute(row).source; if (source) memo.loads.set(source, (memo.loads.get(source) ?? 0) + 1); } }
+    return memo.loads;
+  }
   function sourceChoices(camera) {
     const type = controllerListKind.get(camera.id) ?? cameraSourceType(camera), sent = !!(camera.elementKey || camera.createState);
     const kinds = type === 'RIO' ? ['RIO'] : type === 'RCP' || type === 'Gateway' ? ['RCP', 'Gateway'] : null, fits = kind => !kinds || kinds.includes(kind);
     const first = list => kinds ? [...list.filter(item => fits(item.kind)), ...list.filter(item => !fits(item.kind))] : list;
-    const master = masterController()?.id, carries = d => { const count = assignmentRows().filter(row => wantedRoute(row).source === d.id && row !== camera).length; return [d.id === master ? 'master' : '', count ? cameraCountText(count) : ''].filter(Boolean).join(' · '); };
+    const master = masterController()?.id, loads = deviceLoads(), own = assignmentRows().includes(camera) ? wantedRoute(camera).source : '';
+    const carries = d => { const count = (loads.get(d.id) ?? 0) - (own === d.id ? 1 : 0); return [d.id === master ? 'master' : '', count > 0 ? cameraCountText(count) : ''].filter(Boolean).join(' · '); };
     return [{ value: MASTER_SOURCE, label: masterSourceLabel(masterName()) }, ...(sent ? [] : [{ value: 'None', label: 'Not set' }]),
       ...first(orderedDevices().map(d => { const choice = controllerChoice(d), note = carries(d); return { kind: kindOf(d), choice: note ? { ...choice, label: choice.label + ' · ' + note } : choice }; })).map(item => item.choice),
       ...(sent ? [] : first(blankDeviceList().map(blank => ({ kind: blank.kind, choice: { value: blank.id, label: blank.name, group: 'Planned' } }))).map(item => item.choice)),
@@ -8578,7 +8589,12 @@ prepareSpreadsheetRuntime();
   }
   // The cell being typed in, from Hubble's editor (onEditStart and onEditEnd).
   let deviceTyping = null;
-  const deviceGridHost = () => $('device-sheet');
+  // The sheet's own element, found once and kept while it is on the page. Hubble asks for every cell of the sheet each
+  // time it is read, and each cell asked the whole page for this element: on Configuration the devices come after the
+  // cameras, so that search went past every camera cell first (374 ms of a text-size press on 288 cameras, measured
+  // Dec 13, 2026).
+  let deviceGridHostKept = null;
+  const deviceGridHost = () => deviceGridHostKept?.isConnected ? deviceGridHostKept : (deviceGridHostKept = $('device-sheet'));
   const deviceGridColumns = () => deviceSheetColumns().filter(column => column.id !== 'remove')
     .map(column => ({ id: column.id, label: deviceColumnName(column), fill: column.id === 'name' || column.id === 'row' || lanIndex(column.id) >= 0 || column.id === 'wanIp' ? 'series' : 'copy' }));
   const deviceGridRows = () => [...(deviceGridHost()?.querySelectorAll('tr[data-device-row]') ?? [])].map(row => row.dataset.deviceRow);
