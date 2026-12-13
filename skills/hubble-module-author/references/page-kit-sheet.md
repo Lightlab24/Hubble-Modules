@@ -345,9 +345,26 @@ are crosspoint columns. Mark the heading and every cell of each one `data-hubble
   them out of sight, and the cell is heard by them. A cell with nothing to say holds no mark.
 - **A press** on a crosspoint, or Enter or Space on it while it is the active cell, calls
   `onCellAction({ rowId, columnId })`, as a button cell does: stage it there, or take it back.
-  A press dragged off the crosspoint into a range calls nothing. A cell with `disabledReason`
-  takes no press; a read-only cell does (that only keeps the editor off it), so return
-  `readOnly: true` for a crosspoint.
+  It passes the address alone, nothing after it. A press dragged off the crosspoint into a
+  range calls nothing. A cell with `disabledReason` takes no press; a read-only cell does (that
+  only keeps the editor off it), so return `readOnly: true` for a crosspoint.
+- **A Shift-press** on a crosspoint (Shift alone, while a cell is active) first selects the range
+  from the active cell to it, as Shift does on any cell, the active cell staying where it was.
+  When the pointer comes up on the same crosspoint, Hubble calls
+  `onCellAction({ rowId, columnId }, { range: true })`, and `controls.selection()` already holds
+  the range: stage the pressed crosspoint's source on every selected row, say. Dragged off or
+  cancelled, or on a cell with `disabledReason`, it calls nothing. Shift and the arrow keys only
+  select, and Shift with Space or Enter presses nothing, so a range is pressed from the keyboard
+  with Space or Enter on the selection, read through `selection()`.
+
+```ts
+onCellAction(address, press) {
+  const rows = press?.range ? controls.selection().rows : [address.rowId];
+  stage(rows, address.columnId);
+  draw();
+},
+```
+
 - **The column under the pointer**: set `data-hubble-crosspoint="pointed"` on its heading and
   cells and Hubble tints it as a hovered row and lights the heading's words. Change the
   attribute on the cells you have; do not draw the grid again for it.
@@ -646,6 +663,19 @@ still works and is heard as it is, so disable it yourself when what it does cann
 A refused edit keeps what was typed: return the typed text as `value` with `invalid: '<reason>'`
 until the operator mends it. Enter, Enter on that cell sends it again
 ([typing in a cell](#typing-in-a-cell)).
+
+### Hints in a sheet
+
+A hint in a sheet shows only under the resting pointer, never where the keyboard is. A cell's
+reason (`invalid`, `attention`, `disabledReason`, `sending`, `notSent`, `stale`, `inherited`)
+is its `title` for the resting pointer and its description, so the cell the keyboard is on is
+heard with it; nothing is drawn under the active cell. A `data-hubble-tip` you put on anything
+in the grid (a cell, a sort heading, a button in a cell) shows Hubble's hint under the resting
+pointer only; what takes the keyboard there, such as a sort heading, is described by the hint's
+words while it has it. The keyboard walks a sheet cell by cell, and a hint drawn under the active
+cell covered the cell below after every pick. Outside the sheet, a hint still shows on keyboard
+focus ([tooltips](page-kit-overlays.md#tooltip)). A `data-hubble-tip` on a cell is not heard
+from the keyboard: say what matters in the cell's words or its state.
 
 ## Controls inside a cell
 

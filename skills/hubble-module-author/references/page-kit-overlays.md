@@ -189,7 +189,9 @@ const levels = mountSidePanel({
 - Hubble lays `root` out as a row while the panel is mounted, folded or not: the panel at the
   right, the region's height, and the content (the region's other children, usually the box the
   sheet scrolls in) takes the room it leaves. Write no `display` for `root`; give the content
-  only its own placement.
+  only its own placement. The content stays yours: a sheet's frame with `position: relative`
+  and its scroller at `inset: 0` can stand straight in `root`, and so can the box the sheet
+  scrolls in, with Hubble's pinch on it. No wrapper round it is needed.
 - Its heading's button folds it ("Fold Levels to change", a chevron), and the content takes the
   room back in the same frame. `opener` unfolds and folds it. Unfolding leaves the keyboard where
   it was; folding with the keyboard in the panel puts it on the opener. Escape and a press
@@ -320,6 +322,67 @@ and End move; typing the start of a name goes to it; Enter or Space chooses; Esc
 the keyboard on nothing), the button again, a press outside or Tab closes it; focus returns to
 the button.
 
+### A menu of many items: `search`
+
+A menu the operator picks one of many from (a router's saved salvos: up to 256 of Hubble's and
+32 of its own) gets Hubble's search field as its first row. Write no field of your own beside the
+button and no filtering of your own: give the menu every item and `search`.
+
+```ts
+mountMenu({
+  anchor: salvoButton,
+  label: "Salvo",
+  groupLabels: { hubble: "In Hubble", router: "On the router" },
+  search: { label: "Search salvos" },
+  items: () => [
+    ...salvos.map((salvo) => ({
+      id: salvo.id,
+      label: salvo.name,
+      group: "hubble",
+    })),
+    ...routerSalvos.map((salvo) => ({
+      id: `r${salvo.number}`,
+      label: salvo.name,
+      group: "router",
+      note: String(salvo.number),
+      searchText: String(salvo.number), // found by its number too
+    })),
+    {
+      id: "new",
+      label: "New salvo",
+      group: "actions",
+      alwaysShown: true,
+      onSelect: addSalvo,
+    },
+    {
+      id: "rename",
+      label: "Rename",
+      group: "actions",
+      alwaysShown: true,
+      onSelect: rename,
+    },
+  ],
+});
+```
+
+- `search: { label, placeholder?, match? }`. `label` names the field for assistive technology;
+  `placeholder` is the field's quiet words (default: the label).
+- What is typed narrows the menu to the items whose `label` or `searchText` holds it,
+  NFKC-normalised in any case, with spaces round it not counted. `match(item, text)` replaces
+  that test, for a page whose own list matches another way.
+- `alwaysShown: true` keeps an item whatever is typed: a command such as New salvo or Rename.
+  Such items stand at the menu's end, in their order, typed in or not.
+- A group's heading shows only while the group has an item drawn. With no match, the menu says
+  "No matches for '…'", quietly, with the `alwaysShown` items under it.
+- The menu keeps the width it opened at while it narrows, and the field stays at the top while
+  a long menu scrolls.
+
+What the operator gets: the keyboard is in the field when the menu opens, by a press or a key.
+Typing goes to the field, also with the keyboard on a row. Down goes to the first row and Up
+from it back to the field. Enter in the field chooses the first match that can be chosen, while
+something is typed, and that row is lit. Escape with text clears it; Escape in the empty field
+closes the menu with focus back on the button.
+
 ## Columns menu
 
 A sheet's toolbar button that chooses which columns a folded column group keeps:
@@ -371,11 +434,13 @@ mountColumnsMenu({
 </button>
 ```
 
-The words show after the pointer rests on the element, and at once when it takes keyboard
-focus. Use it for what a control does when its label cannot say it, and for why a control is
-disabled. Do not use the `title` attribute: the system's hint waits a second and is not
-Hubble's. Do not put anything in a tooltip the operator must read to work; it is not shown on
-touch.
+The words show after the pointer rests on the element, and at once when it takes keyboard focus.
+Inside a sheet (`data-hubble-sheet`) they show only under the resting pointer; an element there that
+takes the keyboard is described by them instead
+([hints in a sheet](page-kit-sheet.md#hints-in-a-sheet)). Use it for what a control does when its
+label cannot say it, and for why a control is disabled. Do not use the `title` attribute: the
+system's hint waits a second and is not Hubble's. Do not put anything in a tooltip the operator
+must read to work; it is not shown on touch.
 
 ## The button that opens something
 
