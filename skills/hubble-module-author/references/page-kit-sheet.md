@@ -295,8 +295,8 @@ draw a held change without a tag:
 - A cell that is `notSent` (from `getCell`, as always) draws its words in the Not sent yellow on
   the yellow's tint, the tag's own colours, over the whole cell, with no tag and no room kept for
   one.
-- Everything else is the same as the tag's: "Waiting" for a device, the reason for the resting
-  pointer, the cell's description, and what it is heard as (its words, then "Not sent").
+- Everything else is the same as the tag's: "Waiting" for a device, no bubble from the pointer or
+  the keyboard, the cell's description, and what it is heard as (its words, then "Not sent").
 - It wins over the row's tints as the tag does, so a staged cell in the selected row still says
   it. A Mixed cell that is not sent (`mixed` and `notSent`) says Mixed in the yellow: on a
   router, a pick in one level stages that level and All says Mixed.
@@ -977,7 +977,7 @@ pick still reaches `onEdit` at once as its own `choice` batch, and `onEditEnd` r
 close as `commit`. Delete the page's own list and its "close on a pick for a RIO" code when
 you move onto this.
 
-Outside a sheet, several choices from a button are a [menu](page-kit-overlays.md#menu) whose
+Outside a sheet, several choices from a button are a [menu](page-kit-overlays.md#action-menu) whose
 items have `checked`: choosing one leaves the menu open for the next.
 
 ## Pan and zoom

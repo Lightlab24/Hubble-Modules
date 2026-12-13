@@ -448,15 +448,15 @@ const controls = await mountSpreadsheetControls({
 });
 ```
 
-| Field        | What Hubble draws                                                                                                                                                                                                                                        |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `readOnly`   | Read-only text colour, no caret and no fill pill. Selected, a thin grey outline in place of the blue one                                                                                                                                                 |
-| `identifies` | A read-only cell that names its row (a device, a setting) keeps bright text                                                                                                                                                                              |
-| `notSent`    | The value with a **Not sent** tag, fitted to a narrow cell. With `{ waitingFor }` the tag says **Waiting** and the pointer is told who. On a sheet marked `data-hubble-sheet-not-sent="tint"`, the words in the Not sent yellow on its tint, with no tag |
-| `stale`      | The value, and anything the page drew in the cell, at 60%. `{ reason }` is what the pointer is told                                                                                                                                                      |
-| `attention`  | The warning colour on the cell's left edge. The text is the reason                                                                                                                                                                                       |
-| `invalid`    | The failure colour around the cell. The typed value stays; the text is the reason                                                                                                                                                                        |
-| `status`     | A 6 px dot in the tone's colour before the word. The cell is read-only whatever `readOnly` says                                                                                                                                                          |
+| Field        | What Hubble draws                                                                                                                                                                                                                                                                                                         |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `readOnly`   | Read-only text colour, no caret and no fill pill. Selected, a thin grey outline in place of the blue one                                                                                                                                                                                                                  |
+| `identifies` | A read-only cell that names its row (a device, a setting) keeps bright text                                                                                                                                                                                                                                               |
+| `notSent`    | The value with a **Not sent** tag, fitted to a narrow cell. With `{ waitingFor }` the tag says **Waiting** and the cell's description names who, for a screen reader; the pointer gets no bubble for it. On a sheet marked `data-hubble-sheet-not-sent="tint"`, the words in the Not sent yellow on its tint, with no tag |
+| `stale`      | The value, and anything the page drew in the cell, at 60%. `{ reason }` is what the pointer is told                                                                                                                                                                                                                       |
+| `attention`  | The warning colour on the cell's left edge. The text is the reason                                                                                                                                                                                                                                                        |
+| `invalid`    | The failure colour around the cell. The typed value stays; the text is the reason                                                                                                                                                                                                                                         |
+| `status`     | A 6 px dot in the tone's colour before the word. The cell is read-only whatever `readOnly` says                                                                                                                                                                                                                           |
 
 - **Call `controls.refresh()` after every draw.** Hubble reads each cell on screen then and
   writes only what changed. It does not watch your data. `refresh()` writes the cells' states
@@ -791,7 +791,8 @@ on for the last one and "Keep at least one sheet" is not shown, for a page whose
 optional beside views of its own (1 when left out). Give `reservedNames` (such as the names of
 those views) and the sheet name dialog refuses each, in any case, under the field with the name
 kept as typed, as it refuses a name another sheet has; a sheet that already has one may keep it.
-Refuse nothing yourself after the dialog closes.
+Refuse nothing yourself after the dialog closes. When a sheet is removed from its own menu, Hubble puts the
+keyboard on the tab now shown, or on Add sheet when no sheet is left; move it nowhere yourself.
 
 The grid mounts without a toolbar. To compose individual sections with Kit
 1.8.0-dev.15, require `module-spreadsheet-toolbar-sections-v1` in addition to
