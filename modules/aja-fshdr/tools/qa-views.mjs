@@ -360,7 +360,7 @@ try {
     await expect(f.locator('#pending-status')).toHaveText('1 waiting for FS-HDR 1'); await expect(f.locator('#pending-count')).toHaveText('1');
     await f.locator('#pending-toggle').click();
     const clearItem = f.locator('#pending-list [data-row-id="sim-1"][data-setting-id="unit-name"]');
-    await expect(clearItem).toContainText('FS-HDR name: no value → blank'); await expect(clearItem).toContainText('Stays blank when FS-HDR 1 connects');
+    await expect(clearItem).toContainText('FS-HDR name: no value → blank'); await expect(clearItem).toContainText('Waits for FS-HDR 1');
     await expect(f.locator('#pending-summary')).toHaveText('1 blank name waits for FS-HDR 1 to connect, and stays blank then. ');
     await f.locator('#cancel-all').click();
     await expect(cell('sim-1', 'unit-name')).toHaveText('FS-HDR 1'); await expect(cell('sim-1', 'unit-name')).not.toHaveAttribute('data-hubble-cell-not-sent', /.+/);

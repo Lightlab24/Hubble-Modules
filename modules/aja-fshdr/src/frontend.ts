@@ -338,7 +338,8 @@ try {
       for (const fieldId of cleared) {
         const key = rowId + '/' + fieldId, item = pendingItem(rowId, fieldId), label = (fieldId === 'unit-name' ? nameField : fieldById.get(fieldId))?.label ?? fieldId;
         items.add(key); nodes.push(item.root);
-        const change = label + ': no value → blank', words = 'Stays blank when ' + unitTitle(doc(), observed, unit) + ' connects';
+        // Its words are no longer than a staged setting's ("Sends after FS-HDR 1 connects"), so the row is no wider than theirs.
+        const change = label + ': no value → blank', words = 'Waits for ' + unitTitle(doc(), observed, unit);
         setText(item.setting, change); setText(item.status, words); item.status.hidden = false;
         setTitle(item.root, change + '. ' + words); setTone(item.status, '');
         item.cancel.disabled = false; setTitle(item.cancel, ''); item.cancel.setAttribute('aria-label', 'Discard ' + label + ' for ' + name);
