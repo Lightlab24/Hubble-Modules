@@ -132,7 +132,7 @@ const page = await attachPage({ root: document.querySelector("main") });
 // When the page is taken down: page.dispose()
 ```
 
-Calling it twice on one element throws. It does four things, so no module writes them again.
+Calling it twice on one element throws. It does five things, so no module writes them again.
 
 **Focus survives a redraw.** When the element that has the focus leaves the page, Hubble
 focuses the new element with the same `data-hubble-key`, before the next paint. In a text
@@ -175,6 +175,19 @@ a whole region from its state while the operator is typing in it.
 **Status is read out.** One polite live region says the new words of a `data-hubble-status`
 and of a footer strip when they change. Write no `aria-live` region of your own for them.
 Words drawn again unchanged are not said again.
+
+**Where a pan stops is Hubble's.** HubDash tells the page where it sits, and Hubble writes it on
+the document's root element (`data-hubble-page-layout`). A full-page page (`layout: "full-page"`)
+fills HubDash's content area with nothing round it that scrolls, so its root holds every pan: a
+pan past the end of anything on it goes nowhere. A page of sections sits in a HubDash page that
+scrolls, so its root hands on a pan it cannot take, and the operator's scroll moves HubDash's page
+once yours ends. Each kit list and region (`data-hubble-list`, `data-hubble-region`,
+`data-hubble-region-content`), the side panel's body and a dialog's veil holds a pan only in the
+ways it scrolls in now, as a sheet does: Hubble reads those ways as the box grows, shrinks or
+changes and writes them on it (`data-hubble-scrolls`). Give a box that scrolls one of those marks
+where it is one, and write no `overscroll-behavior` for your page's root or for any of them:
+Hubble's wins. A box of your own that is no kit piece and sits inside another that scrolls is
+still yours to hold.
 
 **Every other page behaviour** the kit has (tooltips, search fields, sort headings) starts
 with the same call.
@@ -273,4 +286,6 @@ functions are reached only from the served bundle (`/api/module-controls/control
 - Your own focus handling after a redraw, your own arrow-key handling in tabs, toolbars and
   lists, or your own live region for status.
 - `tabindex` on a tab, a toolbar item or a list row.
+- `overscroll-behavior` on your page's root, a kit list or region, or a sheet's box: Hubble holds
+  each pan where it stops.
 - A check box, a radio, a dialog, a menu or a tooltip drawn by hand: each is a kit piece.

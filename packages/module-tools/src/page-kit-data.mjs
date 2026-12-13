@@ -43,6 +43,8 @@ export const PAGE_KIT_MARKS = [
   "data-hubble-key",
   "data-hubble-own",
   "data-hubble-live",
+  "data-hubble-page-layout",
+  "data-hubble-scrolls",
   // k2-strips
   "data-hubble-page-header",
   "data-hubble-page-header-icon",
@@ -220,6 +222,7 @@ export const PAGE_KIT_MARKS = [
 /** Marks only Hubble writes, on elements it creates. */
 export const PAGE_KIT_DRAWN_MARKS = [
   "data-hubble-live",
+  "data-hubble-page-layout",
   "data-hubble-field-clear",
   "data-hubble-field-face",
   "data-hubble-busy-name",

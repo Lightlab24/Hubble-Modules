@@ -208,6 +208,15 @@ window.addEventListener('message', event => {
   port.start();
   frame.contentWindow.postMessage({ type: 'hubble.module.frontend.connect.v1', id: event.data.id, window: { view: ${JSON.stringify(view)}, canOpen: false }, features: ${JSON.stringify(features)} }, '*', [channel.port2]);
 });
+// HubDash tells the page where it sits (hubble.module.page-layout.v1), and Hubble's page kit holds
+// a pan at the root of a full-page page and hands one on from a page of sections: the Router page
+// fills the window, and its Button Matrix settings are a section in a page that scrolls. ?layout=
+// says otherwise.
+const pageLayout = new URLSearchParams(location.search).get('layout') || ${JSON.stringify(entry === "settings.html" ? "sections" : "full-page")};
+window.addEventListener('message', event => {
+  if (event.source !== document.querySelector('iframe').contentWindow || event.data?.type !== 'hubble.module.page-layout.v1') return;
+  event.ports[0]?.postMessage({ layout: pageLayout }); event.ports[0]?.close();
+});
 // HubDash keeps each sheet's zoom for the page, which has no storage of its own in its frame
 // (hubble.module.spreadsheet.zoom.v1): this keeps it in the preview's storage the same way, so a
 // reload opens each sheet at the zoom it was left at. 100% keeps nothing.

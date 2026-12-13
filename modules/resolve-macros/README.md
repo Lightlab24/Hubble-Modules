@@ -18,10 +18,12 @@ their busy spinner, fields, the search box, the macro and album lists, the still
 check circles, menus, the Details popover, toasts and the empty, loading and failed states. The
 page's stylesheet places them. The page draws only the handle and the line used to drag a step,
 which Hubble has no piece for. A pan on the macro list, the stills or the editor stops at its end
-instead of carrying on into HubDash round the page.
+instead of carrying on into HubDash round the page: Hubble holds every pan at the root of a page
+that fills the window, and the lists hold one in the way they scroll.
 
 `RESOLVE_RENDERER_ASSETS=<Hubble's renderer assets> RESOLVE_PREVIEW_PORT=<free port> node tools/preview.mjs`
 opens the built page outside Hubble on a made-up project. It contacts neither Resolve nor the helper.
+It tells the page it fills the window, as HubDash does; add `?layout=sections` to see it as a section.
 
 ## The page
 

@@ -17,6 +17,31 @@ export const MODULE_PAGE_KIT_FEATURE = 'module-page-kit-v1'
  */
 export const TABS_FOLD_QUERY = '(max-width: 480px)'
 
+/**
+ * Where a module's page sits in HubDash, which decides whether a pan past its end goes on to
+ * what is round its frame. `full-page`: the page fills HubDash's content area, which never
+ * scrolls round it, so the page's root holds every pan. `sections`: the page is one of a page's
+ * sections, in a HubDash page that scrolls, so its root hands on a pan it cannot take and the
+ * operator's scroll moves HubDash's page once the module's own content ends. `attachPage` asks
+ * HubDash and writes the answer on the document's root element as `data-hubble-page-layout`; a
+ * page never writes it. A page that hears no answer (a preview that does not stand in for
+ * HubDash here) gets neither, and its root does what the browser does.
+ *
+ * Every kit list and region (`data-hubble-list`, `data-hubble-region`,
+ * `data-hubble-region-content`), Hubble's side panel body and a dialog's veil hold a pan in the
+ * ways they scroll in now and in no other, as a sheet's box does: Hubble writes those ways on
+ * each as `data-hubble-scrolls` (`x`, `y`, `x y` or nothing) and reads them again as it grows,
+ * shrinks or changes. A page writes no `overscroll-behavior` for its root or for any of them.
+ */
+export type PageLayout = 'full-page' | 'sections'
+
+/**
+ * The question `attachPage` asks HubDash about where the page sits: `{ type, read: true }` posted
+ * to the parent with one port, answered on the port with `{ layout }` (`PageLayout`). Modules
+ * neither send nor answer it; a preview that stands in for HubDash answers it as HubDash does.
+ */
+export const PAGE_LAYOUT_MESSAGE = 'hubble.module.page-layout.v1'
+
 export interface AttachPageOptions {
   /** The element the page draws in. Everything Hubble watches is inside it. */
   readonly root: HTMLElement

@@ -6,6 +6,8 @@ export const PAGE_KIT_MARKS_BY_GROUP = {
     "data-hubble-key",
     "data-hubble-own",
     "data-hubble-live",
+    "data-hubble-page-layout",
+    "data-hubble-scrolls",
   ],
   "k2-strips": [
     "data-hubble-page-header",
@@ -199,6 +201,7 @@ export const PAGE_KIT_SHARED_MARKS = [
  */
 export const PAGE_KIT_DRAWN_MARKS = [
   "data-hubble-live",
+  "data-hubble-page-layout",
   "data-hubble-field-clear",
   "data-hubble-field-face",
   "data-hubble-busy-name",

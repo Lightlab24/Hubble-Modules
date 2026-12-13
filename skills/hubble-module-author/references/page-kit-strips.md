@@ -359,7 +359,9 @@ every state.
 </div>
 ```
 
-Size the region yourself, as a grid or a flex column, so a state can fill it.
+Size the region yourself, as a grid or a flex column, so a state can fill it. Where the region or
+its content box scrolls, Hubble holds a pan at its end in the ways it scrolls in now and hands any
+other way on; write no `overscroll-behavior` for either ([where a pan stops](page-kit.md#attachpage)).
 
 **Loading.** Draw the lanes and row shapes first, then lay the state over them. It removes
 nothing, and nothing jumps when the values arrive.
