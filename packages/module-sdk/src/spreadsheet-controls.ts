@@ -1568,18 +1568,20 @@ function askStartZooms(): void {
 askStartZooms();
 
 /**
- * Hides a named sheet's box until Hubble's runtime has laid the sheet out at its zoom, when the
- * runtime has not loaded yet and HubDash has said the sheet opens at a zoom other than 100% (kept,
- * or the page's seed with none kept). Written before the sheet is first drawn, in the call the page
- * makes as it draws it; the runtime takes it off in the frame the grid is laid out at the zoom, or
- * as it hears the sheet opens at 100% after all, and this file takes it off if the runtime cannot
- * mount. A sheet at 100% is never hidden, and nothing is hidden once the runtime has loaded: it
- * lays a kept zoom out before the next frame. Before, a router's Matrix kept at 150% was drawn at
- * 100% for about 170ms while the runtime loaded, then at 150% (Hubble's review of round 10a).
+ * Hides a named sheet's box until Hubble's runtime has laid the sheet out at its zoom, when HubDash
+ * has said the sheet opens at a zoom other than 100% (kept, or the page's seed with none kept).
+ * Written before the sheet is first drawn, in the call the page makes as it draws it; the runtime
+ * takes it off in the frame the grid is laid out at the zoom, or as it hears the sheet opens at 100%
+ * after all, and this file takes it off if the runtime cannot mount. A sheet at 100% is never
+ * hidden. A runtime that knows the zoom already lays it out before the next frame is drawn, so the
+ * box is hidden in no frame then; one that has loaded but not yet heard HubDash's answer keeps it
+ * hidden until it has (a router's seeded sheet, drawn just after the runtime loaded). Before, a
+ * router's Matrix kept at 150% was drawn at 100% for about 170ms while the runtime loaded, then at
+ * 150% (Hubble's review of round 10a).
  */
 function markOpening(options: SpreadsheetViewportOptions): boolean {
   const sheet = options.sheet;
-  if (loadedRuntime || startZooms === undefined || typeof sheet !== "string") return false;
+  if (startZooms === undefined || typeof sheet !== "string") return false;
   const kept = startZooms[sheet];
   const ratio =
     kept ?? (startSeed?.sheets.includes(sheet) === true ? startSeed.ratio : undefined);
