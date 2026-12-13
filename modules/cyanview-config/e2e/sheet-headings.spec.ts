@@ -166,8 +166,8 @@ test("the page's own rows in a sheet are Hubble's row and text, and a setting's 
   // A device's own row, which Hubble draws, is the same.
   await expect.poll(() => drawn(sheet.locator('tr[data-device-row]').first())).toEqual(hubble);
   await expect.poll(() => drawn(sheet.locator('tr.hc-device-add'))).toEqual(hubble);
-  // Read until it has a height: the sheet is drawn again at each report from the controllers, and a footer made since
-  // the last frame measured 0 once in a whole run (Dec 13, 2026).
+  // Read until it has a height: the sheet is refreshed at each report from the controllers, and the footer measured 0
+  // once in a whole run, read as that happened (Dec 13, 2026).
   let footer = 0;
   await expect.poll(async () => (footer = await height(sheet.locator('tfoot tr').first()))).toBeGreaterThan(0);
 

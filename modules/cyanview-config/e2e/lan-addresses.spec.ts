@@ -12,9 +12,10 @@ const column = (f: FrameLocator, id: string, name: string) => row(f, id).locator
 // A cell of Hubble's sheet, which holds its value as text; Hubble's editor opens over it to type in.
 const cell = (f: FrameLocator, id: string, field: string) => sheet(f).locator('td[data-hubble-row="' + id + '"][data-hubble-column="' + field + '"]');
 // A cell that holds words and reads as none is read again. Hubble's sheet lets the browser skip a cell that is out of
-// sight (content-visibility: auto), the Devices sheet's cells are made again at each report from the controllers, and
-// a cell made since the last frame reads as no words until that frame is drawn: 8 frames in about 165 on Dec 13, 2026,
-// the same on the build before the Configuration page's speed fixes, which failed this file 4 times in 40 under load.
+// sight (content-visibility: auto), and the Devices sheet is refreshed at each report from the controllers. The cell
+// itself is not changed by that (no write to it was seen at rest), but in the frame of a refresh it read as no words
+// though it held them: 8 frames in about 165 on Dec 13, 2026, the same on the build before the Configuration page's
+// speed fixes, which failed this file 4 times in 40 under load.
 const text = async (cell: Locator) => {
   for (let tries = 0; ; tries += 1) {
     const read = await cell.evaluate((element: HTMLElement) => ({ seen: element.innerText.trim(), held: (element.textContent ?? '').trim() }));
