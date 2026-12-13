@@ -1,4 +1,4 @@
-import { createSpreadsheetContextMenu, prepareSpreadsheetRuntime, mountSpreadsheetControls, mountSpreadsheetColumnGroup, mountSpreadsheetReorder, mountSpreadsheetResize, mountSpreadsheetColumnEditor, mountSpreadsheetViewport, spreadsheetLaneCell, mountSpreadsheetLaneHeading, SPREADSHEET_LANE_ATTRIBUTES } from '@hubble/module-sdk/spreadsheet-controls';
+import { createSpreadsheetContextMenu, prepareSpreadsheetRuntime, mountSpreadsheetControls, mountSpreadsheetColumnGroup, mountSpreadsheetReorder, mountSpreadsheetResize, mountSpreadsheetColumnEditor, mountSpreadsheetViewport, mountSpreadsheetToolbar, spreadsheetLaneCell, mountSpreadsheetLaneHeading, SPREADSHEET_LANE_ATTRIBUTES } from '@hubble/module-sdk/spreadsheet-controls';
 import { columnSectionItems, sectionItemId, withSectionVisibility, withShownWhenCollapsed } from './column-sections-model.js';
 import { cameraChoiceKey } from './choice-context.js';
 import { cyanviewCameraModels } from './camera-models.js';
@@ -1257,9 +1257,10 @@ prepareSpreadsheetRuntime();
   const cameraAxes = ['iris', 'zoom', 'focus'];
   // The Columns dropdown is Hubble's column sections (module-spreadsheet-column-sections-v1): each setting has its own
   // Show tick, and Iris, Zoom and Focus their When collapsed ticks.
+  // A sheet with no layout yet, a controller found since the workspace opened, starts at the page's text size.
   function cameraLayout(id) {
     if (!cameraLayouts.has(id)) cameraLayouts.set(id, {
-      version: 2, columns: {}, rows: {}, groups: {}, hiddenGroups: [], textSize: 13,
+      version: 2, columns: {}, rows: {}, groups: {}, hiddenGroups: [], textSize: id === cameraSetupSheet ? 13 : pageTextSize(),
       // Configuration's layout always says its lanes' order, so one saved before lanes could move is told by having none.
       ...(id === cameraSetupSheet ? { laneOrder: [...movableSetupLanes] } : {}),
     });
@@ -1314,7 +1315,12 @@ prepareSpreadsheetRuntime();
   }
   function restoreCameraLayouts(data) {
     cameraLayouts.clear();
-    for (const d of sheetOwners()) cameraLayouts.set(d.id, cleanCameraLayout(d.id, data.cameraLayouts?.[d.id]));
+    // A sheet the workspace has no layout for starts at the page's text size, Camera Configuration's (ui-text-size.js).
+    const page = cleanCameraLayout(cameraSetupSheet, data.cameraLayouts?.[cameraSetupSheet]).textSize;
+    for (const d of sheetOwners()) {
+      const saved = data.cameraLayouts?.[d.id];
+      cameraLayouts.set(d.id, saved ? cleanCameraLayout(d.id, saved) : { ...cleanCameraLayout(d.id), textSize: page });
+    }
   }
   function cleanCameraLayout(id, saved = {}) {
     const layout = { version: 2, columns: {}, rows: {}, groups: {}, hiddenGroups: [], textSize: 13 };
@@ -1492,13 +1498,15 @@ prepareSpreadsheetRuntime();
   }
 
   // The sheet's view controls sit at the end of its toolbar. The selected cell's address and value
-  // are still kept up to date for screen readers, out of sight.
+  // are still kept up to date for screen readers, out of sight. A controller's sheet, under its header, has its zoom here;
+  // a sheet that fills its tab has the page's text size and its zoom in a group of their own before these
+  // (sheetSizeGroup, ui-text-size.js), so a narrow toolbar wraps between them and Layout and Columns.
   function cameraSelectionStrip(deviceId){
     return '<div class="hc-camera-selection" data-hubble-group data-camera-selection="'+esc(deviceId)+'">'+
       '<span class="hc-camera-location hc-visually-hidden" data-camera-location>Select a cell</span>'+
       '<span class="hc-camera-value hc-visually-hidden" data-camera-value></span>'+
       '<span data-camera-search-hint hidden></span>'+
-      sheetZoomSlot(deviceId)+
+      (deviceId===cameraSetupSheet||deviceId===allCamerasSheet?'':sheetZoomSlot(deviceId))+
       cameraViewControl(deviceId)+'<div data-camera-columns data-hubble-tip="Choose which settings this sheet shows"></div>'+
       '</div>';
   }
@@ -2514,13 +2522,21 @@ prepareSpreadsheetRuntime();
     const history = cameraHistory(id);
     history.undo.push(entry); history.undo = history.undo.slice(-200); history.redo = [];
   }
-  function changeCameraPresentation(id, change, redraw = true, record = true) {
+  // A change to a sheet's presentation, kept in the ledger so a save that fails puts it back; nothing is drawn or saved.
+  // Returns what changeCameraPresentation records, or nothing when the change changed nothing.
+  function stageCameraPresentation(id, change) {
     const before = cameraPresentation(id), activeBefore = cameraSheetState(id).activeSheetId;
     change();
     const after = cameraPresentation(id);
     if (JSON.stringify(before) === JSON.stringify(after)) return;
     // Which tab was open only matters if the change that opened another one fails.
     const epoch = presentationLedger.change('camera:' + id, { ...before, activeSheetId: activeBefore }, after);
+    return { before, after, epoch, activeBefore };
+  }
+  function changeCameraPresentation(id, change, redraw = true, record = true) {
+    const staged = stageCameraPresentation(id, change);
+    if (!staged) return;
+    const { before, after, epoch, activeBefore } = staged;
     if (record) recordCameraHistory(id, { kind: 'layout', before, after, epoch, activeBefore, activeAfter: cameraSheetState(id).activeSheetId });
     if (redraw) renderCameras();
     else for (const [table, sheet] of cameraSheets) if (table.dataset.cameraDevice === id) sheet.refresh?.();
@@ -2575,6 +2591,13 @@ prepareSpreadsheetRuntime();
     }
     for (const [id, patches] of byDevice) recordCameraHistory(id, { kind: 'cells', patches });
   }
+  // The text size is the page's, set for every sheet at once and never a step to undo (ui-text-size.js), so a layout step
+  // is compared and put back with each of the sheet's layouts at the size it has now: a press after the step leaves it to
+  // undo and redo, and the undo leaves the size where the press put it.
+  function atTextSizeNow(id, presentation) {
+    const now = new Map(cameraPresentation(id).sheets.map(sheet => [sheet.id, sheet.layout?.textSize]));
+    return { ...presentation, sheets: presentation.sheets.map(sheet => sheet.layout && now.has(sheet.id) ? { ...sheet, layout: { ...sheet.layout, textSize: now.get(sheet.id) } } : sheet) };
+  }
   function cameraHistoryStep(id, direction) {
     const history = cameraHistory(id), forward = direction === 'redo';
     const from = history[forward ? 'redo' : 'undo'], to = history[forward ? 'undo' : 'redo'];
@@ -2582,8 +2605,9 @@ prepareSpreadsheetRuntime();
     if (!entry) return;
     const source = forward ? 'before' : 'after', target = forward ? 'after' : 'before';
     if (entry.kind === 'layout') {
-      if (JSON.stringify(cameraPresentation(id)) !== JSON.stringify(entry[source])) { toast('The sheet layout has changed; this history entry is no longer available'); return; }
-      entry.epoch = changeCameraPresentation(id, () => applyCameraPresentation(id, entry[target], forward ? entry.activeAfter : entry.activeBefore), true, false);
+      if (JSON.stringify(cameraPresentation(id)) !== JSON.stringify(atTextSizeNow(id, entry[source]))) { toast('The sheet layout has changed; this history entry is no longer available'); return; }
+      const next = atTextSizeNow(id, entry[target]);
+      entry.epoch = changeCameraPresentation(id, () => applyCameraPresentation(id, next, forward ? entry.activeAfter : entry.activeBefore), true, false);
     } else {
       for (const patch of entry.patches) {
         const row = cameras.find(row => row.id === patch[source].id);
@@ -2936,7 +2960,7 @@ prepareSpreadsheetRuntime();
     }
     const controls = sheet.controls;
     if (!table.isConnected || listeners.signal.aborted) { controls.dispose(); return; }
-    followSheetTextSize(controls, () => cameraLayout(deviceId).textSize ?? 13);
+    followSheetTextSize(controls, table, () => cameraLayout(deviceId).textSize ?? 13);
     listeners.signal.addEventListener('abort', () => forgetSheetTextSize(controls), { once: true });
     const activeCellObserver = new MutationObserver(() => {
       const group = table.closest('[data-controller]');
@@ -2965,7 +2989,7 @@ prepareSpreadsheetRuntime();
       // Hubble's zoom (ui-sheet-zoom.js): its control in the place the sheet's toolbar keeps for it, and the zoom kept
       // under the sheet's name. The column handles measure in the sheet's own pixels at its zoom (sheet.scale).
       mountSpreadsheetViewport({
-        root: table, viewport: sheet.viewport, sheet: sheetZoomName(deviceId), zoomControl: sheet.strip.querySelector('[data-sheet-zoom]') ?? undefined,
+        root: table, viewport: sheet.viewport, sheet: sheetZoomName(deviceId), zoomControl: sheet.strip.querySelector('[data-sheet-zoom]') ?? table.closest('.hc-panel')?.querySelector('[data-sheet-zoom="' + CSS.escape(deviceId) + '"]') ?? undefined,
         getFrozen: () => frozenCellsOf(table),
         onZoom(ratio) { sheet.scale = ratio; controls.refresh(); sheet.layout?.refresh(); },
       }),
@@ -3237,7 +3261,8 @@ prepareSpreadsheetRuntime();
     body.dataset.pendingHost = 'cameras';
     controllers.before(body);
     body.append(controllers);
-    $('cameras-strip').outerHTML = tabStrip('Cameras by controller tools', remiViewSlot + '<button type="button" data-hubble-button="quiet" data-hubble-key="toggle-all-controllers" data-action="toggle-all-controllers" aria-label="Expand all device spreadsheets">' + icon('chevrons-up-down') + '<span data-role="expand-all-label">Expand all</span></button>');
+    // Each controller's sheet has its zoom under its header; the page's text size is the tab's (ui-text-size.js).
+    $('cameras-strip').outerHTML = tabStrip('Cameras by controller tools', remiViewSlot + '<button type="button" data-hubble-button="quiet" data-hubble-key="toggle-all-controllers" data-action="toggle-all-controllers" aria-label="Expand all device spreadsheets">' + icon('chevrons-up-down') + '<span data-role="expand-all-label">Expand all</span></button>', textSizeSlot());
     for (const [host, panelElement] of [['setup', setup], ['assignment', panel], ['cameras', cameraPanel]]) panelElement.querySelector('[data-strip="commands"]').innerHTML = pendingSendsToggle(host);
     for (const slot of root.querySelectorAll('[data-slot="remi-view"]')) void hubbleSegmented({ root: slot, label: 'View', layout: 'inline',
       getState: () => ({ value: remiByController ? 'controllers' : 'matrix', options: [{ value: 'matrix', label: 'All cameras' }, { value: 'controllers', label: 'By controller' }] }),
@@ -4388,6 +4413,7 @@ prepareSpreadsheetRuntime();
     const setup = sheetId === cameraSetupSheet, host = $(virtualHosts[sheetId] + '-sheet'), left = host.querySelector('.hc-scroll')?.scrollLeft || 0, rows = sheetCameras(sheetId);
     const tools = host.closest('.hc-panel').querySelector('[data-strip="view"]');
     if (!tools.querySelector('[data-camera-selection]')) tools.insertAdjacentHTML('afterbegin', cameraSelectionStrip(sheetId));
+    if (!tools.parentElement.querySelector(':scope > [data-strip="size"]')) tools.insertAdjacentHTML('beforebegin', sheetSizeGroup(sheetId));
     // The sheet's table stays and only its rows and headings are drawn again, so the keyboard Hubble's sheet has (the
     // active cell, a switch whose arrows it holds) is never taken away by the redraw.
     const kept = host.querySelector(':scope > .hc-sheet > .hc-scroll > table[data-camera-device="' + sheetId + '"]');
@@ -6320,26 +6346,108 @@ prepareSpreadsheetRuntime();
   });
 
 
-  // Each sheet's text size, as the saved layouts keep it (cameraLayouts' textSize, 13 when none was set). The page used
-  // to change it with ⌘+, ⌘− and ⌘0, but HubDash takes those keys before the page sees them: they zoom the whole window
-  // (owner decision 10), and a sheet's own zoom is Hubble's control in its toolbar (ui-sheet-zoom.js). So the page has
-  // no key of its own for the size; a saved size is still drawn.
+  // ── The page's text size (owner decision 24, Dec 13, 2026) ──────────────────────────────────────────────────────────
+  // One text size for the page's sheets, as ⌘+ and ⌘− set it until HubDash took those keys for its window zoom (owner
+  // decision 10): Hubble's text-size control (− 13 +) in the toolbar of each tab that shows a sheet, left of the sheet's
+  // zoom (Devices, Camera Configuration, the REMI Matrix in both its views, Panel settings). A press draws the sheet on
+  // screen at the new size at once, in the press's own frame, and saves it where the page always kept it, in the
+  // workspace with the other layout settings: each camera sheet's layout (cameraLayouts' textSize), all of them, as ⌘+
+  // did. Devices, Panel settings and Defaults draw Camera Configuration's, as they did. Nothing is saved anywhere new, and
+  // a press is not an edit to undo: the sheets' history leaves the size out (ui-sheet-history.js, atTextSizeNow).
+  // A layout saved with a size of its own (13 when none) still draws it, so a workspace opens as it was: a controller's
+  // sheet left at another size keeps it until the next press puts every sheet at one size again. The control on a tab
+  // shows the size of the sheet on it, so − and + go from what is seen; the By controller view, a sheet per controller,
+  // shows the page's. A sheet with no layout yet, a controller found since, starts at the page's size.
+
+  /** The page's text size: Camera Configuration's, which Devices, Panel settings and Defaults draw. */
+  function pageTextSize() { return cameraLayout(cameraSetupSheet).textSize ?? 13; }
+  /** The empty place in a tab's toolbar where Hubble draws the text-size control, showing `sheetId`'s size. */
+  function textSizeSlot(sheetId = cameraSetupSheet) { return '<span class="cv-text-size" data-text-size="' + esc(sheetId) + '"></span>'; }
+  /**
+   * The text size and the zoom of the sheet that fills a tab (`zoomOwner`, ui-sheet-zoom.js), side by side in a group of
+   * their own in the tab's toolbar, as FS-HDR's zoom is, so a narrow toolbar wraps them whole and the groups beside them
+   * keep their room. The control shows `sizeOf`'s size.
+   */
+  function sheetSizeGroup(zoomOwner, sizeOf = zoomOwner) { return '<div data-hubble-group data-strip="size">' + textSizeSlot(sizeOf) + sheetZoomSlot(zoomOwner) + '</div>'; }
+  // Draws every sheet at its size, the sheets on screen at once and the rest after the frame, so the frame that shows the
+  // new size never waits on a large workspace. A sheet on a tab that is not open, or under the fold of REMI's By
+  // controller, is drawn a few at a time once the frame is out, long before a hand can open its tab or scroll to it. A
+  // sheet that is off the page (a controller's while Camera Configuration or the Matrix is open) is left: its sheet is
+  // drawn again from its layout, size and all, when it is put back (refreshCameraSheets, sheet.refresh).
   function paintSheetTextSize() {
-    for (const [controls, size] of kitSheetTextSizes) controls.setTextSize?.(size());
+    const now = [];
+    for (const [controls, { sheet }] of kitSheetTextSizes) {
+      if (!sheet?.isConnected) pendingTextSizes.delete(controls);
+      else if (onScreen(sheet)) now.push(controls);
+      else pendingTextSizes.add(controls);
+    }
+    for (const controls of now) drawSheetTextSize(controls);
+    for (const tool of textSizeTools.values()) tool?.refresh();
+    if (pendingTextSizes.size && !textSizeDrainQueued) {
+      textSizeDrainQueued = true;
+      requestAnimationFrame(() => setTimeout(drainSheetTextSizes));
+    }
+  }
+  function onScreen(element) {
+    const box = element.getBoundingClientRect();
+    return box.width > 0 && box.height > 0 && box.bottom > 0 && box.right > 0 && box.top < innerHeight && box.left < innerWidth;
+  }
+  function drawSheetTextSize(controls) {
+    pendingTextSizes.delete(controls);
+    const followed = kitSheetTextSizes.get(controls);
+    if (followed?.sheet?.isConnected) controls.setTextSize?.(followed.size());
+  }
+  var pendingTextSizes = new Set(), textSizeDrainQueued = false;
+  function drainSheetTextSizes() {
+    const until = performance.now() + 8;
+    for (const controls of pendingTextSizes) {
+      if (performance.now() > until) { setTimeout(drainSheetTextSizes); return; }
+      drawSheetTextSize(controls);
+    }
+    textSizeDrainQueued = false;
+  }
+  function setPageTextSize(size) {
+    // Each layout takes the size in the ledger, so a save that fails puts it back, with no step in the sheets' history,
+    // no redraw of the sheets and no save of its own: the sheets are drawn and the workspace is saved once for the press.
+    let changed = false;
+    for (const { id } of sheetOwners()) if ((cameraLayout(id).textSize ?? 13) !== size && stageCameraPresentation(id, () => { cameraLayout(id).textSize = size; })) changed = true;
+    paintSheetTextSize();
+    if (changed) remember();
+  }
+  // Each place in a toolbar gets its control once; the places stay with their toolbars, which are drawn once.
+  var textSizeTools = new Map();
+  function mountTextSizeTools() {
+    for (const slot of root.querySelectorAll('[data-text-size]')) {
+      if (textSizeTools.has(slot)) continue;
+      const sheetId = slot.dataset.textSize;
+      textSizeTools.set(slot, null);
+      void mountSpreadsheetToolbar({ root: slot, textSize: { get: () => cameraLayout(sheetId).textSize ?? 13, onChange: setPageTextSize } }).then(tool => {
+        if (!slot.isConnected) { tool.dispose(); textSizeTools.delete(slot); return; }
+        textSizeTools.set(slot, tool);
+      }, error => { textSizeTools.delete(slot); toast(error.message); });
+    }
   }
   // Hubble draws a sheet's text, at the size the page keeps (the page kit's sheet text size): each sheet on Hubble's
   // sheet hands its controls here with where its size is kept, and gets that size now and at every change. The size is
   // the sheet's font size as the page kept it before (13 for a view that never changed it), so text stays the size it
   // was. `var`, because the sheets mount from parts that run before this one.
+  // `sheet` is the element the sheet's controls were mounted on, which says whether it is on screen.
   var kitSheetTextSizes = new Map();
-  function followSheetTextSize(controls, size = () => cameraLayout(cameraSetupSheet).textSize ?? 13) {
+  function followSheetTextSize(controls, sheet, size = pageTextSize) {
     if (!controls) return;
-    kitSheetTextSizes.set(controls, size);
+    kitSheetTextSizes.set(controls, { sheet, size });
     controls.setTextSize?.(size());
   }
-  function forgetSheetTextSize(controls) { kitSheetTextSizes.delete(controls); }
+  function forgetSheetTextSize(controls) { kitSheetTextSizes.delete(controls); pendingTextSizes.delete(controls); }
   const restoreBeforeTextSize = restore;
   restore = function(...args) { const restored = restoreBeforeTextSize(...args); paintSheetTextSize(); return restored; };
+  // A save that failed put the layouts back as they were saved, sizes too: the other sheets and the controls follow.
+  const rejectPresentationBeforeTextSize = rejectPresentation;
+  rejectPresentation = function(...args) { const rejected = rejectPresentationBeforeTextSize(...args); paintSheetTextSize(); return rejected; };
+  // The toolbars' places are there once the tabs are drawn; Camera Configuration's and the REMI Matrix's come with their
+  // sheet's view tools, the first time the sheet is drawn.
+  const renderCamerasBeforeTextSize = renderCameras;
+  renderCameras = function(...args) { const rendered = renderCamerasBeforeTextSize(...args); mountTextSizeTools(); return rendered; };
 
   // Saved devices, kept with the workspace's configuration so they go into its exports. They hold every
   // controller ever added. Discover checks the ones that aren't in the list before anything else and lists
@@ -8548,7 +8656,7 @@ prepareSpreadsheetRuntime();
       deviceGrid = await mountSpreadsheetControls({ ...options, history: true });
     } catch (error) { toast(error.message); return; }
     // Hubble draws the sheet's text at the size the page keeps (ui-text-size.js).
-    followSheetTextSize(deviceGrid);
+    followSheetTextSize(deviceGrid, host);
     deviceGrid.refresh();
   }
 
@@ -9247,9 +9355,10 @@ prepareSpreadsheetRuntime();
 
   // ----- Devices -----
   // The Devices sheet's table and scroller stay across draws (ui-device-sheet.js), so its viewport is mounted once. Its
-  // zoom ends the strip's view tools, where the page's own − 100% + was. The place is made now, before the sheet is
-  // first drawn, so the viewport finds it when it mounts.
-  root.querySelector('#hc-devices [data-role="devices-view-tools"]')?.insertAdjacentHTML('beforeend', '<span data-hubble-divider></span>' + sheetZoomSlot('devices'));
+  // zoom ends the strip, after its view tools, where the page's own − 100% + was, with the page's text size left of it in
+  // a group of their own (sheetSizeGroup, ui-text-size.js). The places are made now, before the sheet is first drawn, so
+  // the viewport finds its place when it mounts.
+  root.querySelector('#hc-devices [data-role="devices-view-tools"]')?.insertAdjacentHTML('afterend', sheetSizeGroup('devices', cameraSetupSheet));
   const deviceTable = () => root.querySelector('[data-role="device-sheet"] table[data-device-sheet]');
   let deviceViewport = null;
   function mountDeviceViewport() {
@@ -9426,7 +9535,7 @@ prepareSpreadsheetRuntime();
     };
     try {
       grid.controls = await mountSpreadsheetControls({ ...options, history: true });
-      followSheetTextSize(grid.controls);
+      followSheetTextSize(grid.controls, host);
     } catch (error) { toast(error.message); }
   }
   const typesGrid = () => defaultsGrids.find(grid => grid.spec.table === 'types')?.controls;
@@ -11294,7 +11403,7 @@ prepareSpreadsheetRuntime();
     };
     try {
       panelControls = await mountSpreadsheetControls({ ...options, history: true });
-      followSheetTextSize(panelControls);
+      followSheetTextSize(panelControls, host);
     } catch (error) { toast(error.message); }
     panelControls?.refresh();
     // The sheet zooms in its one scroller, as the other sheets do (ui-sheet-zoom.js): Hubble's control first in the tab's
@@ -11319,7 +11428,7 @@ prepareSpreadsheetRuntime();
     panelSection.innerHTML = '<div class="cv-strip hc-toolbar" data-hubble-strip="toolbar" role="toolbar" aria-label="Panel settings tools">' +
       '<div data-hubble-group data-strip="start"><button type="button" data-hubble-button="quiet" data-hubble-key="panel-copy" data-action="panel-copy" disabled>' + icon('copy') + 'Copy to other RCPs</button><button type="button" data-hubble-button="quiet" data-hubble-key="panel-presets" data-hubble-count="0" data-action="panel-presets">' + icon('bookmark') + 'Presets</button></div>' +
       '<div data-hubble-group data-strip="commands">' + pendingSendsToggle('panel') + '</div><span data-hubble-spacer></span>' +
-      '<div data-hubble-group data-strip="view">' + sheetZoomSlot('panel-settings') + '<span data-hubble-divider></span><span class="cv-control-slot" data-slot="panel-diffs"></span><span data-hubble-divider></span><span class="cv-control-slot" data-slot="panel-layout"></span></div></div>' +
+      sheetSizeGroup('panel-settings', cameraSetupSheet) + '<div data-hubble-group data-strip="view"><span class="cv-control-slot" data-slot="panel-diffs"></span><span data-hubble-divider></span><span class="cv-control-slot" data-slot="panel-layout"></span></div></div>' +
       '<div class="cv-work cv-sheet-work" data-pending-host="panel"><div class="hc-controller cv-panel-sheet cv-sheet-fill"><div class="hc-sheet cv-sheet-fill"><div class="hc-scroll cv-panel-host" data-hubble-sheet data-hubble-sheet-scroll tabindex="0"><table class="hc-grid cv-grid cv-panel-grid" role="grid" data-hubble-sheet data-camera-device="__panel-settings__" data-cv-sheet aria-label="Panel settings"></table></div></div></div>' +
       '<div data-hubble-state="empty" data-role="panel-empty" hidden><h2 data-hubble-state-title>No RCPs yet</h2><p data-hubble-state-body>Each RCP on Devices shows here, with its panel settings as its panel reports them.</p></div></div>';
     main.insertBefore(panelSection, main.querySelector('.hc-global-foot'));
@@ -11877,6 +11986,10 @@ prepareSpreadsheetRuntime();
     // One toolbar: the camera count, then finding devices on the network, then what reaches the devices.
     const found = $('found-summary')?.closest('[data-hubble-group]');
     strip.querySelector('[data-strip="start"]').after(...[$('scan-bar'), found].filter(Boolean));
+    // What deletes (Delete camera, Clear workspace) is a group of its own at the toolbar's end, so a narrow toolbar wraps
+    // it whole: inside the view tools the two ran over Columns and past the edge from 640px down.
+    const destructive = strip.querySelector('[data-strip="view"] > .cv-destructive-end');
+    if (destructive) strip.append(destructive);
     // The parts, each under its own line. The devices' own tools go on the Devices line.
     const camerasGroup = partGroup('cameras'), devicesGroup = partGroup('devices');
     camerasGroup.insertAdjacentHTML('afterbegin', partHead('cameras'));
@@ -11888,7 +12001,11 @@ prepareSpreadsheetRuntime();
     list.append(devicesGroup);
     const devicesHead = devicesGroup.querySelector('.cv-part-head'), undoRemoval = $('devices-strip').querySelector('[data-action="undo-remove-device"]');
     if (undoRemoval) { const group = document.createElement('div'); group.setAttribute('data-hubble-group', ''); group.append(undoRemoval); devicesHead.append(group); }
-    for (const tools of [$('devices-view-tools'), action('review-setup-clear')?.closest('[data-hubble-group]')]) if (tools) devicesHead.append(tools);
+    // The page has one text size, and its control is on the toolbar with the cameras' zoom (ui-text-size.js). The
+    // Devices sheet zooms on its own, so its zoom comes to its line, without a second text-size control.
+    const devicesSize = $('devices-strip').querySelector('[data-strip="size"]');
+    devicesSize?.querySelector('[data-text-size]')?.remove();
+    for (const tools of [$('devices-view-tools'), devicesSize, action('review-setup-clear')?.closest('[data-hubble-group]')]) if (tools) devicesHead.append(tools);
     icons();
     paintConfigurationParts();
   }

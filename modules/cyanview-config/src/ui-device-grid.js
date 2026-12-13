@@ -244,7 +244,7 @@
       deviceGrid = await mountSpreadsheetControls({ ...options, history: true });
     } catch (error) { toast(error.message); return; }
     // Hubble draws the sheet's text at the size the page keeps (ui-text-size.js).
-    followSheetTextSize(deviceGrid);
+    followSheetTextSize(deviceGrid, host);
     deviceGrid.refresh();
   }
 

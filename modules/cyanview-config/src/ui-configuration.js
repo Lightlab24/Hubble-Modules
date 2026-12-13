@@ -41,6 +41,10 @@
     // One toolbar: the camera count, then finding devices on the network, then what reaches the devices.
     const found = $('found-summary')?.closest('[data-hubble-group]');
     strip.querySelector('[data-strip="start"]').after(...[$('scan-bar'), found].filter(Boolean));
+    // What deletes (Delete camera, Clear workspace) is a group of its own at the toolbar's end, so a narrow toolbar wraps
+    // it whole: inside the view tools the two ran over Columns and past the edge from 640px down.
+    const destructive = strip.querySelector('[data-strip="view"] > .cv-destructive-end');
+    if (destructive) strip.append(destructive);
     // The parts, each under its own line. The devices' own tools go on the Devices line.
     const camerasGroup = partGroup('cameras'), devicesGroup = partGroup('devices');
     camerasGroup.insertAdjacentHTML('afterbegin', partHead('cameras'));
@@ -52,7 +56,11 @@
     list.append(devicesGroup);
     const devicesHead = devicesGroup.querySelector('.cv-part-head'), undoRemoval = $('devices-strip').querySelector('[data-action="undo-remove-device"]');
     if (undoRemoval) { const group = document.createElement('div'); group.setAttribute('data-hubble-group', ''); group.append(undoRemoval); devicesHead.append(group); }
-    for (const tools of [$('devices-view-tools'), action('review-setup-clear')?.closest('[data-hubble-group]')]) if (tools) devicesHead.append(tools);
+    // The page has one text size, and its control is on the toolbar with the cameras' zoom (ui-text-size.js). The
+    // Devices sheet zooms on its own, so its zoom comes to its line, without a second text-size control.
+    const devicesSize = $('devices-strip').querySelector('[data-strip="size"]');
+    devicesSize?.querySelector('[data-text-size]')?.remove();
+    for (const tools of [$('devices-view-tools'), devicesSize, action('review-setup-clear')?.closest('[data-hubble-group]')]) if (tools) devicesHead.append(tools);
     icons();
     paintConfigurationParts();
   }

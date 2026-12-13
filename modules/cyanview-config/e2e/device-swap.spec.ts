@@ -274,7 +274,8 @@ test('each sheet zooms out and in from Hubble’s control in its toolbar, and ke
   await expect(figure(devicesZoom)).toHaveText('75%');
   await expect.poll(width).toBeLessThan(wide * 0.8);
   await showSetup(f);
-  const cameraZoom = f.locator('[data-camera-selection="__camera-setup__"] [data-sheet-zoom]');
+  // Camera Configuration's zoom is in the tab's toolbar, beside the page's text size.
+  const cameraZoom = f.locator('#hc-setup [data-sheet-zoom="__camera-setup__"]');
   for (let step = 0; step < 3; step++) await cameraZoom.getByRole('button', { name: 'Zoom out', exact: true }).click();
   await expect(figure(cameraZoom)).toHaveText('67%');
   await expect.poll(() => setup(f).locator('table[role="grid"]').evaluate(element => (element as HTMLElement).style.zoom)).toBe('0.67');

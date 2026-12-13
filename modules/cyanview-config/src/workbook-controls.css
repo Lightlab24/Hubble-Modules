@@ -11,7 +11,7 @@
 /* Source and Master RCP: the name, cut short, leaving room for the link and Hubble's list arrow beside it. */
 #cyanview-design .hc-grid[data-camera-device] td:has(> .hc-controller-open) > :is(.hc-choice-cell, .hc-route-text) { display: block; box-sizing: border-box; padding-right: 46px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-#cyanview-design .hc-camera-selection > :is([data-camera-columns], [data-camera-text-size]) { flex: 0 0 auto; }
+#cyanview-design .hc-camera-selection > [data-camera-columns] { flex: 0 0 auto; }
 #cyanview-design .hc-control-single { display: inline-flex; align-items: center; gap: 5px; margin-left: 7px; font-size: 11px; white-space: nowrap; cursor: pointer; }
 
 #cyanview-design .hc-camera-selection > .hc-camera-view { flex: 0 0 auto; }
@@ -276,8 +276,9 @@
 #cyanview-design .hc-box-combo-open { position: absolute; right: 4px; top: 50%; translate: 0 -50%; }
 
 /* Where Hubble draws a sheet's zoom control (ui-sheet-zoom.js): its place in the toolbar, and under each Defaults table
-   at the end of the line beneath it. Hubble draws what is in it. */
-#cyanview-design .cv-sheet-zoom { flex: 0 0 auto; }
+   at the end of the line beneath it; and the page's text size, left of the zoom in a tab's toolbar (ui-text-size.js).
+   Hubble draws what is in them. */
+#cyanview-design :is(.cv-sheet-zoom, .cv-text-size) { flex: 0 0 auto; }
 #cyanview-design :is(.hc-defaults-chips, .hc-defaults-actions) > .cv-sheet-zoom { margin-left: auto; }
 
 /* The box a camera's Source is, beside the device's name: Rio C6 (54-19) (ui-device-swap.js). */

@@ -74,9 +74,10 @@
   const cameraAxes = ['iris', 'zoom', 'focus'];
   // The Columns dropdown is Hubble's column sections (module-spreadsheet-column-sections-v1): each setting has its own
   // Show tick, and Iris, Zoom and Focus their When collapsed ticks.
+  // A sheet with no layout yet, a controller found since the workspace opened, starts at the page's text size.
   function cameraLayout(id) {
     if (!cameraLayouts.has(id)) cameraLayouts.set(id, {
-      version: 2, columns: {}, rows: {}, groups: {}, hiddenGroups: [], textSize: 13,
+      version: 2, columns: {}, rows: {}, groups: {}, hiddenGroups: [], textSize: id === cameraSetupSheet ? 13 : pageTextSize(),
       // Configuration's layout always says its lanes' order, so one saved before lanes could move is told by having none.
       ...(id === cameraSetupSheet ? { laneOrder: [...movableSetupLanes] } : {}),
     });
@@ -131,7 +132,12 @@
   }
   function restoreCameraLayouts(data) {
     cameraLayouts.clear();
-    for (const d of sheetOwners()) cameraLayouts.set(d.id, cleanCameraLayout(d.id, data.cameraLayouts?.[d.id]));
+    // A sheet the workspace has no layout for starts at the page's text size, Camera Configuration's (ui-text-size.js).
+    const page = cleanCameraLayout(cameraSetupSheet, data.cameraLayouts?.[cameraSetupSheet]).textSize;
+    for (const d of sheetOwners()) {
+      const saved = data.cameraLayouts?.[d.id];
+      cameraLayouts.set(d.id, saved ? cleanCameraLayout(d.id, saved) : { ...cleanCameraLayout(d.id), textSize: page });
+    }
   }
   function cleanCameraLayout(id, saved = {}) {
     const layout = { version: 2, columns: {}, rows: {}, groups: {}, hiddenGroups: [], textSize: 13 };
@@ -309,13 +315,15 @@
   }
 
   // The sheet's view controls sit at the end of its toolbar. The selected cell's address and value
-  // are still kept up to date for screen readers, out of sight.
+  // are still kept up to date for screen readers, out of sight. A controller's sheet, under its header, has its zoom here;
+  // a sheet that fills its tab has the page's text size and its zoom in a group of their own before these
+  // (sheetSizeGroup, ui-text-size.js), so a narrow toolbar wraps between them and Layout and Columns.
   function cameraSelectionStrip(deviceId){
     return '<div class="hc-camera-selection" data-hubble-group data-camera-selection="'+esc(deviceId)+'">'+
       '<span class="hc-camera-location hc-visually-hidden" data-camera-location>Select a cell</span>'+
       '<span class="hc-camera-value hc-visually-hidden" data-camera-value></span>'+
       '<span data-camera-search-hint hidden></span>'+
-      sheetZoomSlot(deviceId)+
+      (deviceId===cameraSetupSheet||deviceId===allCamerasSheet?'':sheetZoomSlot(deviceId))+
       cameraViewControl(deviceId)+'<div data-camera-columns data-hubble-tip="Choose which settings this sheet shows"></div>'+
       '</div>';
   }

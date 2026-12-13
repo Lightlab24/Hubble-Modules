@@ -191,7 +191,8 @@ test('Camera Enabled’s note on a REMI copy is Hubble’s note in a cell, 6px a
   expect(Math.round(atPageSize.refresh[0] - atPageSize.slot[1])).toBe(4);
   expect(Math.round(atPageSize.noteLeft - atPageSize.refresh[1])).toBe(6);
   expect(atPageSize.refresh.slice(2)).toEqual([6, 32]);
-  expect(await rowHeight(enabled)).toBe(38);
+  // Polled: a report from the controller may redraw the row as it is read, and a row read as it is replaced has no height.
+  await expect.poll(() => rowHeight(enabled)).toBe(38);
   // Saved at 16 and 24px the note is too long for the column. Hubble cuts it with its own ellipsis inside the cell,
   // after the last whole letter that fits, and nothing is drawn in the cell's padding. In a box of the page's own the
   // note ran to the cell's edge, cut mid-letter ('follows Stag' at 24px).
