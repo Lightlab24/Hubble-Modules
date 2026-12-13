@@ -3,9 +3,10 @@ import { pickChoice } from './guide-controls.js';
 
 // The page's text size (owner decision 24): Hubble's text-size control, − 13 +, in the toolbar of each tab that shows a
 // sheet, left of the sheet's zoom. One size for the page, as ⌘+ and ⌘− set it before HubDash took those keys: a press
-// draws every sheet at once, before anything is saved, and saves it in each camera sheet's layout (cameraLayouts'
-// textSize), where the page always kept it. Devices, Panel settings and Defaults draw Camera Configuration's. A layout
-// saved with a size of its own still draws it. Every press here is a real click; ⌘ plays no part.
+// draws the sheet on screen at once, before anything is saved, the other sheets right after it, and saves it in each
+// camera sheet's layout (cameraLayouts' textSize), where the page always kept it, with no step to undo. Devices, Panel
+// settings and Defaults draw Camera Configuration's. A layout saved with a size of its own still draws it. Every press
+// here is a real click; ⌘ plays no part but for ⌘Z and ⌘⇧Z.
 const ui = (page: Page) => page.frameLocator('iframe');
 const inspect = async (request: APIRequestContext) => (await request.get('/__inspect')).json();
 const read = async (request: APIRequestContext) => (await (await request.post('/__rpc', { data: { commandId: 'read-plan' } })).json()).result;
@@ -50,7 +51,7 @@ async function savePlan(request: APIRequestContext, change: (data: Record<string
   return plan;
 }
 
-test('the text size is in the toolbar of each tab with a sheet, left of its zoom, and a press draws every sheet before it is saved', async ({ page, request }) => {
+test('the text size is in the toolbar of each tab with a sheet, left of its zoom, and a press draws the sheet before it is saved', async ({ page, request }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   const f = await open(page, request);
   // Devices, Camera Configuration, the REMI Matrix in both views and Panel settings each have it, at the page's 13, and on
@@ -75,9 +76,9 @@ test('the text size is in the toolbar of each tab with a sheet, left of its zoom
   await bigger(f).click();
   expect(await font(cell)).toBe('14px');
   await expect(shown(f)).toHaveText('14');
-  // The sheets on other tabs that are drawn now, the Devices sheet and Panel settings, take it at once too.
-  expect(await font(nameCell(devicesSheet(f)))).toBe('14px');
-  expect(await handed(panelSheet(f))).toBe('14px');
+  // The sheets on other tabs that are on the page, the Devices sheet and Panel settings, take it right after the frame.
+  await expect.poll(() => font(nameCell(devicesSheet(f)))).toBe('14px');
+  await expect.poll(() => handed(panelSheet(f))).toBe('14px');
   await expect.poll(async () => (await inspect(request)).planSavePending).toBeGreaterThan(0);
   expect(Object.values(await savedSizes(request)).every(size => size === 13)).toBe(true);
   // A second press while the first save is held is taken too.
@@ -217,6 +218,43 @@ test('a press leaves the sheets’ layout steps to undo and redo, and they keep 
   const saved = await read(request);
   expect(saved.plan.uiState.privateContent.cameraSheetsByDevice['__camera-setup__'].sheets[0].view).toBe('columns');
   expect(Object.values(await savedSizes(request)).every(size => size === 12)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('a press draws the sheet on screen in its own task and the sheets out of sight after it, with one save', async ({ page, request }) => {
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  const f = await open(page, request);
+  await tab(f, 'setup');
+  await expect.poll(async () => (await inspect(request)).planSavePending).toBe(0);
+  const saves = (await inspect(request)).planSaves;
+  // What each sheet is drawn at once the press's click is handled, before the page can draw a frame: the click reaches
+  // the window after Hubble's button has handled it.
+  await setupSheet(f).evaluate(table => {
+    const page = table.ownerDocument;
+    const size = (sheet: string) => { const table = page.querySelector(sheet); return table ? getComputedStyle(table).getPropertyValue('--hubble-sheet-text-size').trim() : 'none'; };
+    page.defaultView!.addEventListener('click', () => {
+      (page.defaultView as unknown as { atPress: Record<string, string> }).atPress = {
+        setup: size('#hc-setup table[data-camera-device="__camera-setup__"]'), devices: size('[data-role="device-sheet"] table'), panel: size('.cv-panel-host table'),
+      };
+    }, { once: true });
+  });
+  await bigger(f).click();
+  const atPress = await setupSheet(f).evaluate(table => (table.ownerDocument.defaultView as unknown as { atPress: Record<string, string> }).atPress);
+  expect(atPress).toEqual({ setup: '14px', devices: '13px', panel: '13px' });
+  // The sheets out of sight follow right after it, with no other press.
+  await expect.poll(() => font(nameCell(devicesSheet(f)))).toBe('14px');
+  await expect.poll(() => handed(panelSheet(f))).toBe('14px');
+  await expect.poll(() => savedSizes(request)).toEqual({ '__camera-setup__': 14, rcp1: 14, rcp2: 14, rio1: 14, rio2: 14, rio3: 14, '__all-cameras__': 14 });
+  expect((await inspect(request)).planSaves).toBe(saves + 1);
+  // Each tab opens with its sheet at the size.
+  await tab(f, 'devices');
+  expect(await font(nameCell(devicesSheet(f)))).toBe('14px');
+  await matrix(f);
+  expect(await handed(matrixSheet(f))).toBe('14px');
+  await byController(f);
+  expect(await font(nameCell(controllerSheet(f, 'rcp1')))).toBe('14px');
+  await tab(f, 'panel');
+  expect(await handed(panelSheet(f))).toBe('14px');
   expect(errors).toEqual([]);
 });
 

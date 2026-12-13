@@ -1,10 +1,11 @@
   // ── The page's text size (owner decision 24, Dec 13, 2026) ──────────────────────────────────────────────────────────
   // One text size for the page's sheets, as ⌘+ and ⌘− set it until HubDash took those keys for its window zoom (owner
   // decision 10): Hubble's text-size control (− 13 +) in the toolbar of each tab that shows a sheet, left of the sheet's
-  // zoom (Devices, Camera Configuration, the REMI Matrix in both its views, Panel settings). A press draws every sheet at
-  // the new size at once and saves it where the page always kept it, in the workspace with the other layout settings:
-  // each camera sheet's layout (cameraLayouts' textSize), all of them, as ⌘+ did. Devices, Panel settings and Defaults
-  // draw Camera Configuration's, as they did. Nothing is saved anywhere new, and a press is not an edit to undo.
+  // zoom (Devices, Camera Configuration, the REMI Matrix in both its views, Panel settings). A press draws the sheet on
+  // screen at the new size at once, in the press's own frame, and saves it where the page always kept it, in the
+  // workspace with the other layout settings: each camera sheet's layout (cameraLayouts' textSize), all of them, as ⌘+
+  // did. Devices, Panel settings and Defaults draw Camera Configuration's, as they did. Nothing is saved anywhere new, and
+  // a press is not an edit to undo: the sheets' history leaves the size out (ui-sheet-history.js, atTextSizeNow).
   // A layout saved with a size of its own (13 when none) still draws it, so a workspace opens as it was: a controller's
   // sheet left at another size keeps it until the next press puts every sheet at one size again. The control on a tab
   // shows the size of the sheet on it, so − and + go from what is seen; the By controller view, a sheet per controller,
@@ -14,14 +15,50 @@
   function pageTextSize() { return cameraLayout(cameraSetupSheet).textSize ?? 13; }
   /** The empty place in a tab's toolbar where Hubble draws the text-size control, showing `sheetId`'s size. */
   function textSizeSlot(sheetId = cameraSetupSheet) { return '<span class="cv-text-size" data-text-size="' + esc(sheetId) + '"></span>'; }
+  // Draws every sheet at its size, the sheets on screen at once and the rest after the frame, so the frame that shows the
+  // new size never waits on a large workspace. A sheet on a tab that is not open, or under the fold of REMI's By
+  // controller, is drawn a few at a time once the frame is out, long before a hand can open its tab or scroll to it. A
+  // sheet that is off the page (a controller's while Camera Configuration or the Matrix is open) is left: its sheet is
+  // drawn again from its layout, size and all, when it is put back (refreshCameraSheets, sheet.refresh).
   function paintSheetTextSize() {
-    for (const [controls, size] of kitSheetTextSizes) controls.setTextSize?.(size());
+    const now = [];
+    for (const [controls, { sheet }] of kitSheetTextSizes) {
+      if (!sheet?.isConnected) pendingTextSizes.delete(controls);
+      else if (onScreen(sheet)) now.push(controls);
+      else pendingTextSizes.add(controls);
+    }
+    for (const controls of now) drawSheetTextSize(controls);
     for (const tool of textSizeTools.values()) tool?.refresh();
+    if (pendingTextSizes.size && !textSizeDrainQueued) {
+      textSizeDrainQueued = true;
+      requestAnimationFrame(() => setTimeout(drainSheetTextSizes));
+    }
+  }
+  function onScreen(element) {
+    const box = element.getBoundingClientRect();
+    return box.width > 0 && box.height > 0 && box.bottom > 0 && box.right > 0 && box.top < innerHeight && box.left < innerWidth;
+  }
+  function drawSheetTextSize(controls) {
+    pendingTextSizes.delete(controls);
+    const followed = kitSheetTextSizes.get(controls);
+    if (followed?.sheet?.isConnected) controls.setTextSize?.(followed.size());
+  }
+  var pendingTextSizes = new Set(), textSizeDrainQueued = false;
+  function drainSheetTextSizes() {
+    const until = performance.now() + 8;
+    for (const controls of pendingTextSizes) {
+      if (performance.now() > until) { setTimeout(drainSheetTextSizes); return; }
+      drawSheetTextSize(controls);
+    }
+    textSizeDrainQueued = false;
   }
   function setPageTextSize(size) {
-    // Not an edit to undo, so it stays out of the sheets' undo history; a save that fails puts each layout back.
-    for (const { id } of sheetOwners()) if ((cameraLayout(id).textSize ?? 13) !== size) changeCameraPresentation(id, () => { cameraLayout(id).textSize = size; }, false, false);
+    // Each layout takes the size in the ledger, so a save that fails puts it back, with no step in the sheets' history,
+    // no redraw of the sheets and no save of its own: the sheets are drawn and the workspace is saved once for the press.
+    let changed = false;
+    for (const { id } of sheetOwners()) if ((cameraLayout(id).textSize ?? 13) !== size && stageCameraPresentation(id, () => { cameraLayout(id).textSize = size; })) changed = true;
     paintSheetTextSize();
+    if (changed) remember();
   }
   // Each place in a toolbar gets its control once; the places stay with their toolbars, which are drawn once.
   var textSizeTools = new Map();
@@ -40,13 +77,14 @@
   // sheet hands its controls here with where its size is kept, and gets that size now and at every change. The size is
   // the sheet's font size as the page kept it before (13 for a view that never changed it), so text stays the size it
   // was. `var`, because the sheets mount from parts that run before this one.
+  // `sheet` is the element the sheet's controls were mounted on, which says whether it is on screen.
   var kitSheetTextSizes = new Map();
-  function followSheetTextSize(controls, size = pageTextSize) {
+  function followSheetTextSize(controls, sheet, size = pageTextSize) {
     if (!controls) return;
-    kitSheetTextSizes.set(controls, size);
+    kitSheetTextSizes.set(controls, { sheet, size });
     controls.setTextSize?.(size());
   }
-  function forgetSheetTextSize(controls) { kitSheetTextSizes.delete(controls); }
+  function forgetSheetTextSize(controls) { kitSheetTextSizes.delete(controls); pendingTextSizes.delete(controls); }
   const restoreBeforeTextSize = restore;
   restore = function(...args) { const restored = restoreBeforeTextSize(...args); paintSheetTextSize(); return restored; };
   // A save that failed put the layouts back as they were saved, sizes too: the other sheets and the controls follow.

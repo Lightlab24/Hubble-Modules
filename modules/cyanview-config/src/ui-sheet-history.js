@@ -18,13 +18,21 @@
     const history = cameraHistory(id);
     history.undo.push(entry); history.undo = history.undo.slice(-200); history.redo = [];
   }
-  function changeCameraPresentation(id, change, redraw = true, record = true) {
+  // A change to a sheet's presentation, kept in the ledger so a save that fails puts it back; nothing is drawn or saved.
+  // Returns what changeCameraPresentation records, or nothing when the change changed nothing.
+  function stageCameraPresentation(id, change) {
     const before = cameraPresentation(id), activeBefore = cameraSheetState(id).activeSheetId;
     change();
     const after = cameraPresentation(id);
     if (JSON.stringify(before) === JSON.stringify(after)) return;
     // Which tab was open only matters if the change that opened another one fails.
     const epoch = presentationLedger.change('camera:' + id, { ...before, activeSheetId: activeBefore }, after);
+    return { before, after, epoch, activeBefore };
+  }
+  function changeCameraPresentation(id, change, redraw = true, record = true) {
+    const staged = stageCameraPresentation(id, change);
+    if (!staged) return;
+    const { before, after, epoch, activeBefore } = staged;
     if (record) recordCameraHistory(id, { kind: 'layout', before, after, epoch, activeBefore, activeAfter: cameraSheetState(id).activeSheetId });
     if (redraw) renderCameras();
     else for (const [table, sheet] of cameraSheets) if (table.dataset.cameraDevice === id) sheet.refresh?.();

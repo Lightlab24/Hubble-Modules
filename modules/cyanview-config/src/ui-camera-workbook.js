@@ -328,7 +328,7 @@
     }
     const controls = sheet.controls;
     if (!table.isConnected || listeners.signal.aborted) { controls.dispose(); return; }
-    followSheetTextSize(controls, () => cameraLayout(deviceId).textSize ?? 13);
+    followSheetTextSize(controls, table, () => cameraLayout(deviceId).textSize ?? 13);
     listeners.signal.addEventListener('abort', () => forgetSheetTextSize(controls), { once: true });
     const activeCellObserver = new MutationObserver(() => {
       const group = table.closest('[data-controller]');

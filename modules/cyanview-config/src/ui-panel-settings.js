@@ -525,7 +525,7 @@
     };
     try {
       panelControls = await mountSpreadsheetControls({ ...options, history: true });
-      followSheetTextSize(panelControls);
+      followSheetTextSize(panelControls, host);
     } catch (error) { toast(error.message); }
     panelControls?.refresh();
     // The sheet zooms in its one scroller, as the other sheets do (ui-sheet-zoom.js): Hubble's control first in the tab's
