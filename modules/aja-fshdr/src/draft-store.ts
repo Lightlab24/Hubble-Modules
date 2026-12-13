@@ -1,5 +1,7 @@
 import { applyMutation, clearedField, clone, inverse, nameField, showSheet, type FsDocument, type Mutation, type CellEdit } from './model.js';
 export interface SaveReceipt { document:FsDocument; revision:string|null }
+/** The cell an edit is to: a name kept beside a blank (decision 39) is its name's cell. */
+const cellOf = (edit: CellEdit): string => edit.rowId + '/' + (clearedField(edit.columnId) ?? edit.columnId);
 /** `refused`: the workspace refused the save, so the same value may be tried again; without it the value itself is not valid. */
 export interface InvalidDraft { edit:CellEdit; message:string; refused?:true }
 /** `quiet`: a change the page makes by itself, such as a name a unit reports. If it is refused the operator isn't told. */
@@ -43,13 +45,16 @@ export class DraftStore {
   }
   /** Resolves once every save made so far has been answered, whether or not it landed. */
   whenSaved():Promise<void>{return this.pending.length?new Promise(resolve=>this.saved.push(resolve)):Promise.resolve();}
-  /** The unit has these values now, so the staged copies are finished with and Undo can no longer restore them. */
+  /**
+   * The unit has these values now, so the staged copies are finished with and Undo can no longer restore them. A name kept
+   * beside a blank (decision 39, `cleared:` + the field) is part of its name's cell and goes with it.
+   */
   confirm(edits:CellEdit[]){
     if(!edits.length||!this.submit({kind:'edit',edits},false,true))return;
-    const done=new Set(edits.map(edit=>edit.rowId+'/'+edit.columnId));
+    const done=new Set(edits.map(cellOf));
     const without=(list:Mutation[])=>list.flatMap((operation):Mutation[]=>{
       if(operation.kind!=='edit')return [operation];
-      const rest=operation.edits.filter(edit=>!done.has(edit.rowId+'/'+edit.columnId));
+      const rest=operation.edits.filter(edit=>!done.has(cellOf(edit)));
       return rest.length?[{...operation,edits:rest}]:[];
     });
     this.undo=without(this.undo);this.redo=without(this.redo);
@@ -109,7 +114,7 @@ export function followSaved(store: DraftStore, read: () => Promise<SaveReceipt>)
  */
 export function takeReported(store: DraftStore, edits: () => CellEdit[]): void {
   if (store.pending.length || store.behind) return;
-  const found = edits(), cell = (edit: CellEdit) => edit.rowId + '/' + (clearedField(edit.columnId) ?? edit.columnId);
+  const found = edits(), cell = cellOf;
   const followed = new Set(found.filter(edit => clearedField(edit.columnId) && !edit.value).map(cell));
   // The FS-HDR name's staged System Name goes with it.
   for (const key of [...followed]) if (key.endsWith('/unit-name')) followed.add(key.slice(0, -'unit-name'.length) + nameField.id);

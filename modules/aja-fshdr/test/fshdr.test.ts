@@ -781,3 +781,23 @@ test('clearing a name and its Undo bring back the name and the name kept beside 
   store.history(false); await store.whenSaved();
   assert.deepEqual(store.document.units[0]!.values, { 'unit-name': 'Truck B', 'unit-host': '10.0.0.1', 'unit-allow': 'TRUE' }); assert.equal(store.error, '');
 });
+test('a label typed over a blank and confirmed sent leaves nothing of itself in Undo: the next Undo is the edit before it', async () => {
+  const start = applyMutation(defaultDocument(), { kind: 'units', add: [newUnit('a', 'Truck A', '10.0.0.1')], remove: [] });
+  let saved = start, revision = 1;
+  const store = new DraftStore({ document: start, revision: '1' }, async operation => { saved = applyMutation(saved, operation); return { document: saved, revision: String(++revision) }; });
+  // An earlier edit, which stays in Undo: Allow sends off.
+  assert.ok(store.submit(edit('a', 'unit-allow', 'FALSE', 'TRUE')), store.error);
+  // Ch 2's label cleared, with the unit's own name kept beside it, then "Wide" typed over the blank: the edits the page makes
+  // (ui-grid.ts, stage and keepCleared).
+  assert.ok(store.submit({ kind: 'edit', edits: [{ rowId: 'a', columnId: 'ChannelName2', value: '', expected: '', blank: true }, { rowId: 'a', columnId: 'cleared:ChannelName2', value: 'Video 2', expected: '' }] }), store.error);
+  assert.ok(store.submit({ kind: 'edit', edits: [{ rowId: 'a', columnId: 'ChannelName2', value: 'Wide', expected: '' }, { rowId: 'a', columnId: 'cleared:ChannelName2', value: '', expected: 'Video 2' }] }), store.error);
+  await store.whenSaved();
+  // Sent, and the unit confirms "Wide": the page drops the staged label (frontend.ts, dropConfirmed). The name kept beside the
+  // blank is part of that cell, so it goes from Undo and Redo with it.
+  store.confirm([{ rowId: 'a', columnId: 'ChannelName2', value: '', expected: 'Wide' }]); await store.whenSaved();
+  assert.deepEqual(store.undo.map(operation => operation.kind === 'edit' ? operation.edits.map(item => item.columnId) : [operation.kind]), [['unit-allow']], 'only the earlier edit is left to undo');
+  store.history(false); await store.whenSaved();
+  assert.equal(store.document.units[0]!.values['unit-allow'], 'TRUE', 'the first Undo turns Allow sends back on');
+  assert.equal(valueOf(store.document, 'a', 'ChannelName2'), '', 'the sent label is not staged again');
+  assert.equal(store.error, '');
+});
