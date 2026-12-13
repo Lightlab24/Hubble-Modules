@@ -6,8 +6,11 @@ const enumOf = (...texts: string[]) => texts.map((text, value) => ({ value, text
 const transforms = [{ value: 0, text: 'Colorfront Engine-Live' }, { value: 1, text: 'BBC HLG LUT' }, { value: 3, text: 'Dynamic LUT' }, { value: 4, text: 'Off' }, { value: 8, text: 'Colorfront Engine-TV' }];
 /** `writeDelay`: how long the unit takes to answer a write, in milliseconds, as a slow unit or network would. */
 export interface FakeUnit { host: string; values: Record<string, string>; writes: { id: string; value: string }[]; ignoreWrites: boolean; writeDelay: number; change(id: string, value: string): void; close(): Promise<void> }
-/** `switchable`: the unit has every channel's settings, so its operating mode can be switched while it runs, as on its panel. */
-export async function fakeUnit(options: { name?: string; mode?: '1' | '2'; switchable?: true } = {}): Promise<FakeUnit> {
+/**
+ * `switchable`: the unit has every channel's settings, so its operating mode can be switched while it runs, as on its panel.
+ * `port`: the port to answer on, so a unit that was closed can come back at the same address, as after a power cycle.
+ */
+export async function fakeUnit(options: { name?: string; mode?: '1' | '2'; switchable?: true; port?: number } = {}): Promise<FakeUnit> {
   const mode = options.mode ?? '1', channels = options.switchable ? [0, 1, 2, 3, 4] : mode === '1' ? [1, 2, 3, 4] : [0];
   const descriptors: Record<string, unknown>[] = [
     { param_id: 'eParamID_SystemName', param_name: 'System Name', param_type: 'string', min_length: 1, max_length: 20, class_names: ['network_config'] },
@@ -59,7 +62,7 @@ export async function fakeUnit(options: { name?: string; mode?: '1' | '2'; switc
     if (action === 'set') { const value = url.searchParams.get('value') ?? ''; fake.writes.push({ id, value }); if (fake.writeDelay) await new Promise(resolve => setTimeout(resolve, fake.writeDelay)); if (!fake.ignoreWrites) fake.change(id, value); return json({ name: id, value }); }
     return json({}, 400);
   });
-  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  server.listen(options.port ?? 0, '127.0.0.1'); await once(server, 'listening');
   fake.host = '127.0.0.1:' + (server.address() as { port: number }).port;
   return fake;
 }

@@ -1,7 +1,7 @@
-import { applyMutation, blankableFields, clearedField, clearedFrom, clone, inverse, nameField, parseRowId, showSheet, valueOf, type FsDocument, type Mutation, type CellEdit, type Unit } from './model.js';
+import { applyMutation, blankableFields, blankNoteField, clearedField, clearedFrom, clone, followFrom, inverse, isBlankField, movedUnits, nameField, parseRowId, showSheet, valueOf, type FsDocument, type Mutation, type CellEdit, type Unit } from './model.js';
 export interface SaveReceipt { document:FsDocument; revision:string|null }
-/** The cell an edit is to: a name kept beside a blank (decision 39) is its name's cell. */
-const cellOf = (edit: CellEdit): string => edit.rowId + '/' + (clearedField(edit.columnId) ?? edit.columnId);
+/** The cell an edit is to: a name kept beside a blank (decision 39), and a blank's mark to follow (decision 45), are its name's cell. */
+const cellOf = (edit: CellEdit): string => edit.rowId + '/' + (blankNoteField(edit.columnId) ?? edit.columnId);
 /** `refused`: the workspace refused the save, so the same value may be tried again; without it the value itself is not valid. */
 export interface InvalidDraft { edit:CellEdit; message:string; refused?:true }
 /** `quiet`: a change the page makes by itself, such as a name a unit reports. If it is refused the operator isn't told. */
@@ -17,10 +17,10 @@ export class DraftStore {
   private shownFrom?:FsDocument; private shownDocument?:FsDocument;
   private next=0; private running=false; private listeners=new Set<()=>void>(); private lastEdit=new Map<string,number>(); private saved:(()=>void)[]=[]; private refusals=new Set<()=>void>();
   /**
-   * `keptName`: the name to keep beside a blank that Undo or Redo puts back (decision 39), the unit's own as it is then, as
-   * when a name is cleared (rows.ts, clearedName). Without it the name kept before goes back as it was.
+   * `keptName`: the name to keep beside a blank that Undo or Redo puts back (decisions 39 and 44), given `asked`, the name the
+   * step kept (rows.ts, restoredName). Without it the name kept before goes back as it was.
    */
-  constructor(initial:SaveReceipt,private save:(operation:Mutation)=>Promise<SaveReceipt>,private keptName?:(unit:Unit,fieldId:string)=>string){this.document=clone(initial.document);this.base=clone(initial.document);this.revision=initial.revision;}
+  constructor(initial:SaveReceipt,private save:(operation:Mutation)=>Promise<SaveReceipt>,private keptName?:(unit:Unit,fieldId:string,asked:string)=>string){this.document=clone(initial.document);this.base=clone(initial.document);this.revision=initial.revision;}
   /** The plan as this copy draws it: in a tab's own window, with that tab open (see showSheet). */
   get shown():FsDocument{
     if(this.sheet===null)return this.document;
@@ -70,22 +70,39 @@ export class DraftStore {
   }
   history(forward:boolean){const from=forward?this.redo:this.undo,to=forward?this.undo:this.redo;const popped=from.pop();if(!popped)return;const op=this.rekept(popped);const reverse=inverse(this.document,op);if(this.submit(op,false))to.push(reverse);else from.push(op);}
   /**
-   * Decision 39: a blank that Undo or Redo puts back is a name cleared now, so beside it goes the unit's own name as it is now,
-   * not the one kept when it was first cleared. The unit may have taken a name from this page since, by Send or Auto send, and
-   * a name Hubble sent is not a rename on its panel: kept as it was, it would make the blank give way to it at once.
-   * A kept name is the unit's, not the operator's, and changes by itself after a step is made: the blank put back by an Undo
-   * of a sent name keeps the name the unit took, a new operating mode keeps the label the unit has in it, and a blank cleared
-   * while nothing was known keeps the first name the unit reports. So every kept name a step names is expected as it is now,
-   * or the step that undoes the clear, or the Redo that clears again, would be refused as another editor's change.
+   * Decision 39: a blank that Undo or Redo puts back keeps beside it the unit's own name as it is now, not the one kept when it
+   * was first cleared. The unit may have taken a name from this page since, by Send or Auto send, and a name Hubble sent is
+   * not a rename on its panel: kept as it was, it would make the blank give way to it at once. Decision 44: unless the name
+   * the step takes away was typed here and is still unsent, when the name the step kept goes back, so a rename made outside
+   * this page while it was unsent is followed (keptName, rows.ts restoredName).
+   * A kept name, and a blank's mark to follow a new unit's first name, are the unit's, not the operator's, and change by
+   * themselves after a step is made: the blank put back by an Undo of a sent name keeps the name the unit took, a new
+   * operating mode keeps the label the unit has in it, a blank cleared while nothing was known keeps the first name the unit
+   * reports, and a marked blank gives way to the new unit's name. So every one a step names is expected as it is now, or the
+   * step would be refused as another editor's change.
+   * Decision 45: a blank put back with its mark to take a new unit's first name keeps no name, and a step that puts another
+   * unit on a row (its Undo or Redo of a new address or the Simulated tick) keeps the names it kept: they are the other unit's. Its Undo puts back each blank the row had before the new address, which the
+   * step names by its kept name or mark: if the new unit's name has filled it since, the step empties it again.
    */
   private rekept(operation:Mutation):Mutation{
     if(operation.kind!=='edit')return operation;
-    let edits=operation.edits.map(edit=>clearedField(edit.columnId)===undefined?edit:{...edit,expected:valueOf(this.document,edit.rowId,edit.columnId)});
+    let edits=operation.edits.map(edit=>blankNoteField(edit.columnId)===undefined?edit:{...edit,expected:valueOf(this.document,edit.rowId,edit.columnId)});
+    const moved=new Set(movedUnits(this.document,operation.edits).map(unit=>unit.id));
     if(this.keptName)for(const edit of operation.edits){
       const {unitId,channel}=parseRowId(edit.rowId),unit=this.document.units.find(item=>item.id===unitId);
-      if(channel!==null||!unit||!(blankableFields as readonly string[]).includes(edit.columnId)||(edit.columnId==='unit-name'?edit.value!=='':edit.blank!==true))continue;
-      const key=clearedFrom(edit.columnId),value=this.keptName(unit,edit.columnId),expected=valueOf(this.document,edit.rowId,key);
+      if(channel!==null||!unit||moved.has(unitId)||!(blankableFields as readonly string[]).includes(edit.columnId)||(edit.columnId==='unit-name'?edit.value!=='':edit.blank!==true))continue;
+      // A blank put back marked to take a new unit's first name (decision 45) keeps nothing: that name is still to come.
+      if(operation.edits.some(item=>item.rowId===edit.rowId&&item.columnId===followFrom(edit.columnId)&&item.value))continue;
+      const key=clearedFrom(edit.columnId),asked=operation.edits.find(item=>item.rowId===edit.rowId&&item.columnId===key)?.value??'';
+      const value=this.keptName(unit,edit.columnId,asked),expected=valueOf(this.document,edit.rowId,key);
       edits=[...edits.filter(item=>!(item.rowId===edit.rowId&&item.columnId===key)),...(value||expected?[{rowId:edit.rowId,columnId:key,value,expected}]:[])];
+    }
+    for(const unit of this.document.units)if(moved.has(unit.id))for(const fieldId of blankableFields){
+      const named=(columnId:string)=>operation.edits.find(item=>item.rowId===unit.id&&item.columnId===columnId);
+      if(isBlankField(unit,fieldId)||named(fieldId)||!(named(followFrom(fieldId))||named(clearedFrom(fieldId))?.value))continue;
+      const now=(columnId:string)=>valueOf(this.document,unit.id,columnId);
+      if(fieldId==='unit-name')edits=[...edits,{rowId:unit.id,columnId:fieldId,value:'',expected:now(fieldId)},...(now(nameField.id)&&!named(nameField.id)?[{rowId:unit.id,columnId:nameField.id,value:'',expected:now(nameField.id)}]:[])];
+      else edits=[...edits,{rowId:unit.id,columnId:fieldId,value:'',expected:now(fieldId),blank:true}];
     }
     return {...operation,edits};
   }

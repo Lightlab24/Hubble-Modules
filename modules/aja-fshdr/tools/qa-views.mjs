@@ -1,6 +1,7 @@
-// Owner decisions 28, 38 and 39, through real clicks and keys on the real page: Setup and Master are view pills in the tab row under the
-// header and the settings sheets are worksheet tabs under the sheet; an FS-HDR's name and a channel's name can be cleared to
-// blank and stay blank. Runs against tools/preview.ts with two simulated units; nothing reaches a real unit.
+// Owner decisions 28, 38, 39, 43 and 45, through real clicks and keys on the real page: Setup and Master are view pills in the tab
+// row under the header and the settings sheets are worksheet tabs under the sheet; an FS-HDR's name and a channel's name can be
+// cleared to blank and stay blank, wait for a unit that is not live, and give way to the names of another unit put on the row.
+// Runs against tools/preview.ts with two simulated units; nothing reaches a real unit.
 //   PREVIEW_SIMULATED=2 PREVIEW_STATE_MS=300 node --import tsx tools/preview.ts
 //   PLAYWRIGHT=<path to @playwright/test/index.mjs> node tools/qa-views.mjs
 // ONLY=views or ONLY=names runs one half. CLASSIC=1 shows scrollbars as a Mac with a mouse does. SHOTS=<folder> keeps pictures.
@@ -325,7 +326,60 @@ try {
     await expect(cell('sim-1', 'unit-name')).toHaveText('');
     const real = await unitOf('sim-1');
     assert.equal(real.values['unit-name'], ''); assert.equal('SystemName' in real.values, false, 'the simulated unit’s name is not staged for the real one');
-    check('a blank name stays blank when the unit stops being simulated');
+    // Another unit is at the row now (decision 45): its blank gives way to the first name that unit reports, none yet here.
+    assert.equal(real.cleared, undefined); assert.deepEqual(real.followFirst, ['unit-name']);
+    await expect(cell('sim-1', 'unit-name')).not.toHaveAttribute('data-hubble-cell-not-sent', /.+/);
+    check('a blank name stays blank when the unit stops being simulated, marked to take the name of the unit there once it reports one');
+    // Decision 43: the row's unit is not live (no address), so a name cleared now waits for it, with the Waiting look a setting
+    // staged for it has, in the frame after the key, and keeps nothing until the unit reports.
+    // A name typed there takes the mark away, and Cmd+Z puts it back with the blank; Cmd+Shift+Z types the name again.
+    await cell('sim-1', 'unit-name').dblclick(); await f.locator('input:focus').fill('Desk'); await f.locator('input:focus').press('Enter');
+    await expect(cell('sim-1', 'unit-name')).toHaveAttribute('data-hubble-cell-not-sent', 'Waiting');
+    await expect.poll(async () => (await unitOf('sim-1')).followFirst).toBe(undefined);
+    await cell('sim-1', 'unit-name').click(); await page.keyboard.press('Meta+z');
+    await expect.poll(async () => (await unitOf('sim-1')).followFirst).toEqual(['unit-name']);
+    await expect(cell('sim-1', 'unit-name')).toHaveText(''); await expect(cell('sim-1', 'unit-name')).not.toHaveAttribute('data-hubble-cell-not-sent', /.+/);
+    await page.keyboard.press('Meta+Shift+z');
+    await expect.poll(async () => (await unitOf('sim-1')).values['unit-name']).toBe('Desk'); assert.equal((await unitOf('sim-1')).followFirst, undefined);
+    check('a name typed over that blank takes the mark away, Cmd+Z puts the blank back marked, and Cmd+Shift+Z the name');
+    const waited = await framesTo('keydown', () => { const td = document.querySelector('.sheet-scroll:not([hidden]) td[data-hubble-row="sim-1"][data-hubble-column="unit-name"]'); return td?.textContent.trim() === '' && td.getAttribute('data-hubble-cell-not-sent') === 'Waiting'; }, () => page.keyboard.press('Delete'));
+    await expect(cell('sim-1', 'unit-name')).toHaveAttribute('title', /Waiting for FS-HDR 1/);
+    await expect(cell('sim-1', 'unit-name').locator('[data-hubble-cell-empty]')).toHaveCount(0);
+    await expect.poll(async () => (await unitOf('sim-1')).values['unit-name']).toBe('');
+    const pending = await unitOf('sim-1');
+    assert.equal(pending.cleared, undefined); assert.equal(pending.followFirst, undefined); assert.equal('SystemName' in pending.values, false);
+    await shot('names-waiting');
+    check(`a name cleared while its unit is not live shows nothing and waits for it, as a staged setting does (${waited.ms} ms, ${waited.frames} frame(s) from the key)`);
+    // Decision 45: the Simulated tick puts another unit on the row, whose name shows once it reports it. Cmd+Z takes it away.
+    await cell('sim-1', 'unit-simulated').click();
+    await expect.poll(async () => (await unitOf('sim-1')).values['unit-simulated']).toBe('TRUE');
+    await expect.poll(async () => (await liveUnits())['sim-1']?.state, { timeout: 15000 }).toBe('live');
+    const simulatedName = (await liveUnits())['sim-1'].name;
+    await expect(cell('sim-1', 'unit-name')).toHaveText(simulatedName, { timeout: 15000 });
+    await expect.poll(async () => (await unitOf('sim-1')).values['unit-name']).toBe(simulatedName);
+    assert.equal((await unitOf('sim-1')).followFirst, undefined);
+    await cell('sim-1', 'unit-simulated').click(); await expect.poll(async () => (await unitOf('sim-1')).values['unit-simulated']).toBe('FALSE');
+    await page.keyboard.press('Meta+z'); await expect.poll(async () => (await unitOf('sim-1')).values['unit-simulated']).toBe('TRUE');
+    await page.keyboard.press('Meta+z');
+    await expect.poll(async () => (await unitOf('sim-1')).values['unit-simulated']).not.toBe('TRUE');
+    await expect(cell('sim-1', 'unit-name')).toHaveText(''); await expect(cell('sim-1', 'unit-name')).toHaveAttribute('data-hubble-cell-not-sent', 'Waiting');
+    assert.equal((await unitOf('sim-1')).values['unit-name'], '');
+    check(`the Simulated tick on a blank name shows the simulated unit's name ("${simulatedName}") once it reports it, and Cmd+Z brings the blank back, waiting again`);
+    // Undo of the tick brings back a blank with the name kept beside it: sim-2's, cleared while it was live (the Mode check).
+    const before = await unitOf('sim-2'), blanks = ['unit-name', 'ChannelName1', 'ChannelName2', 'ChannelName3', 'ChannelName4'].filter(id => before.values[id] === '');
+    assert.equal(before.cleared?.['unit-name'], 'Simulated 2'); assert.ok(blanks.includes('ChannelName1'));
+    await cell('sim-2', 'unit-simulated').click();
+    await expect.poll(async () => (await unitOf('sim-2')).values['unit-simulated']).toBe('FALSE');
+    assert.equal((await unitOf('sim-2')).cleared, undefined); assert.deepEqual((await unitOf('sim-2')).followFirst, blanks);
+    await page.keyboard.press('Meta+z');
+    await expect.poll(async () => (await unitOf('sim-2')).values['unit-simulated']).toBe('TRUE');
+    await expect.poll(async () => (await liveUnits())['sim-2']?.state, { timeout: 15000 }).toBe('live');
+    await page.waitForTimeout(1500);
+    await expect(cell('sim-2', 'unit-name')).toHaveText(''); await expect(cell('sim-2', 'ChannelName1')).toHaveText('');
+    assert.deepEqual((await unitOf('sim-2')).cleared, before.cleared); assert.equal((await unitOf('sim-2')).followFirst, undefined);
+    assert.equal((await liveUnits())['sim-2'].name, 'Simulated 2');
+    await expect(failureToast).toHaveCount(0); await expect(f.locator('#save-status')).toHaveText('Workspace saved');
+    check('Cmd+Z of the Simulated tick brings back the blank name and Ch 1 with the names kept beside them, and they stay blank');
   }
 
   if (only !== 'names') {

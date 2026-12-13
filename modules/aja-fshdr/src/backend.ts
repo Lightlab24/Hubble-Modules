@@ -5,8 +5,8 @@ import { ACTION, MATCHES, PROCESSOR, TARGET_CHOICES, TARGETS, TRANSFORM, createA
 import { catalog, plannedReading } from './catalog.js';
 import { simulatedTransport } from './simulated.js';
 import { packNumbers } from './wire.js';
-import { clearedName } from './rows.js';
-import { applyMutation, blankName, channelRowId, clearedField, clone, defaultDocument, fieldById, fields, isSimulated, maxUnits, modeLabel, newUnit, parseRowId, plannedChannels, plannedMode, same, unitName, validHost, validateDocument, valueOf, watchedFieldIds, windowParts, type FsDocument, type Mutation, type Unit } from './model.js';
+import { restoredName } from './rows.js';
+import { applyMutation, blankName, channelRowId, clearedField, clone, defaultDocument, fieldById, fields, isSimulated, maxUnits, modeLabel, movedUnits, newUnit, parseRowId, plannedChannels, plannedMode, same, unitName, validHost, validateDocument, valueOf, watchedFieldIds, windowParts, type FsDocument, type Mutation, type Unit } from './model.js';
 
 export const PLAN = 'fshdr-plan', LEGACY_SETUP = 'setup', SIMULATED = 'fshdr-sim';
 /**
@@ -329,15 +329,18 @@ export function createBackend(context: ModuleContext): ModuleInstance {
    * window, has the last word on it. A window asks to keep the unit's name as it last heard it, which can be older than what
    * the worker knows: it may not have heard yet that a name it or another window sent is on its way, or has landed. So the
    * worker puts in the name the unit reports now, or nothing while a send it has taken holds that name, and the name the send
-   * lands with is kept once it has (reportedEdits). Kept like that, a name Hubble sent is never taken for a rename.
+   * lands with is kept once it has (reportedEdits). Kept like that, a name Hubble sent is never taken for a rename. Decision
+   * 44: a blank put back over a name typed here and still unsent keeps the name the window asks for, the one its step kept,
+   * unless the unit reports the typed name (rows.ts, restoredName). Decision 45: a save that puts another unit on a row keeps
+   * what the window asks for there, since what the worker knows is of the unit the save takes away.
    */
   function keptByWorker(doc: FsDocument, operation: Mutation): Mutation {
     if (operation.kind !== 'edit' || !operation.edits.some(edit => edit.value && clearedField(edit.columnId) !== undefined)) return operation;
     observeNow();
-    const sending = (unitId: string, fieldId: string) => !!taken.get(unitId)?.has(fieldId);
+    const sending = (unitId: string, fieldId: string) => !!taken.get(unitId)?.has(fieldId), moved = new Set(movedUnits(doc, operation.edits).map(unit => unit.id));
     return { ...operation, edits: operation.edits.map(edit => {
       const fieldId = clearedField(edit.columnId), unit = doc.units.find(item => item.id === edit.rowId);
-      return edit.value && fieldId !== undefined && unit ? { ...edit, value: clearedName(observed, unit, fieldId, sending) } : edit;
+      return edit.value && fieldId !== undefined && unit && !moved.has(unit.id) ? { ...edit, value: restoredName(observed, unit, fieldId, edit.value, sending) } : edit;
     }) };
   }
   async function savePlan(operation: Mutation, signal: AbortSignal): Promise<FsDocument> {

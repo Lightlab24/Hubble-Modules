@@ -7,8 +7,8 @@ import {
 } from '@hubble/module-sdk/spreadsheet-controls';
 import { mountSlider, type SliderControls, type SliderState } from '@hubble/module-sdk/slider-controls';
 import { CONTROL_ATTRIBUTES } from '@hubble/module-sdk/page-kit';
-import { activeKind, activeSheetId, blankLabel, blankName, clearedFrom, clone, fieldById, groupById, groupsOf, isBlank, isFlipped, isSimulated, labelFieldIds, masterRowId, masterSelection, modeLabel, modes, nameField, plannedMode, scopeOf, valueOf, viewChange, visibleFields, withNoColumns, withSectionVisibility, withShownWhenCollapsed, type CellEdit, type Field, type SheetKind, type View } from './model.js';
-import { choicesOf, clearedName, displayValue, hostOf, isLive, labelFieldOf, labelTitle, masterRows, normalize, rowObservation, rowsFor, shownLabel, shownName, stagedFields, unitObservation, unitTitle, waitingLabel, type Row } from './rows.js';
+import { activeKind, activeSheetId, anotherUnitEdits, blankLabel, blankName, clearedFrom, clone, fieldById, followFrom, groupById, groupsOf, isBlank, isFlipped, isSimulated, labelFieldIds, masterRowId, masterSelection, modeLabel, modes, nameField, plannedMode, scopeOf, valueOf, viewChange, visibleFields, withNoColumns, withSectionVisibility, withShownWhenCollapsed, type CellEdit, type Field, type SheetKind, type View } from './model.js';
+import { choicesOf, clearedName, clearPending, displayValue, hostOf, isLive, labelFieldOf, labelTitle, masterRows, normalize, rowObservation, rowsFor, shownLabel, shownName, stagedFields, unitObservation, unitTitle, waitingLabel, type Row } from './rows.js';
 import { DraftStore } from './draft-store.js';
 import type { Observed } from './backend.js';
 import type { Limits } from './device.js';
@@ -229,7 +229,8 @@ export async function createGrid(options: GridOptions) {
     // A setting the unit has locked says why, in the unit's words.
     const locked = cell.readOnly && id !== 'unit-name' && (live(row) || seen(row)?.planned) ? seen(row)?.locked[definition.id] : undefined;
     if (locked) return { ...cell, disabledReason: locked };
-    const waiting = waitingValue(row, definition.id), failure = waiting ? seen(row)?.errors[definition.id] : undefined;
+    // A name cleared while its unit is not live waits for the unit as a staged setting does (decision 43, clearPending).
+    const waiting = waitingValue(row, definition.id) || (row.kind === 'unit' && clearPending(observed(), unit, id)), failure = waiting ? seen(row)?.errors[definition.id] : undefined;
     const away = state === 'offline' ? ' is offline' : state === 'connecting' ? ' is connecting' : state === 'disabled' ? ' is switched off' : '';
     return {
       ...cell,
@@ -489,11 +490,13 @@ export async function createGrid(options: GridOptions) {
       claimed.add(key); changes.push({ rowId, columnId, value, expected: before, ...(blank ? { blank } : {}) });
     };
     // Decision 39: a name cleared now keeps the unit's own name beside it, so a later rename at the unit can be told from it. A
-    // name already blank keeps what it has; typing a name takes it away (applyMutation drops it then too).
+    // name already blank keeps what it has; typing a name takes it away (applyMutation drops it then too), and a blank's mark to
+    // take a new unit's first name (decision 45) with it, both named so that Undo of the typed name puts them back.
     const keepCleared = (row: Row, fieldId: string, typed: string) => {
       const unit = row.unit!, now = valueOf(store.shown, row.id, clearedFrom(fieldId));
       const blank = fieldId === 'unit-name' ? blankName(unit) : blankLabel(unit, fieldId);
       add(row.id, clearedFrom(fieldId), typed ? '' : blank ? now : clearedName(observed(), unit, fieldId));
+      if (typed) add(row.id, followFrom(fieldId), '');
     };
     const stage = (row: Row, field: Field, typed: string, from?: string) => {
       const checked = normalize(seen(row), field, typed);
@@ -536,7 +539,8 @@ export async function createGrid(options: GridOptions) {
     }
     if (selection) { const before = masterSelection(store.shown), next = [...selection]; if (next.length !== before.length || next.some(id => !before.includes(id))) store.submit({ kind: 'master', selected: next, expected: before }, false); }
     if (!changes.length) return !refused;
-    const accepted = store.submit({ kind: 'edit', edits: changes });
+    // A new address or the Simulated tick puts another unit on a row: its blank names give way to that unit's (decision 45).
+    const accepted = store.submit({ kind: 'edit', edits: anotherUnitEdits(store.shown, changes) });
     if (accepted) options.onEdited?.(changes);
     return accepted && !refused;
   }

@@ -1,4 +1,4 @@
-import { blankableFields, blankLabel, blankName, channelRowId, clearedFrom, fieldById, isBlankField, isSimulated, masterRowId, masterSelection, nameField, numberedName, parseRowId, plannedChannels, plannedMode, rowValues, type CellEdit, type Field, type FsDocument, type SheetKind, type Unit } from './model.js';
+import { blankableFields, blankLabel, blankName, channelRowId, clearedFrom, fieldById, followFrom, isBlankField, isSimulated, masterRowId, masterSelection, nameField, numberedName, parseRowId, plannedChannels, plannedMode, rowValues, type CellEdit, type Field, type FsDocument, type SheetKind, type Unit } from './model.js';
 import type { Observed, RowObservation, UnitObservation, WireObserved } from './backend.js';
 import type { Choice } from './device.js';
 import { unpackNumbers } from './wire.js';
@@ -61,6 +61,32 @@ export function reportedName(observed: Observed, unit: Unit, fieldId: string): s
  * when the save reaches it (backend.ts, keptByWorker), so a window that has not heard of a send keeps no stale name.
  */
 export const clearedName = (observed: Observed, unit: Unit, fieldId: string, sending?: NameSending): string => nameOnItsWay(observed, unit, fieldId, sending) ? '' : reportedName(observed, unit, fieldId);
+/** The name typed here for `unit-name` (its staged System Name) or an input label, waiting to be sent; '' when there is none. */
+const typedName = (unit: Unit, fieldId: string): string => isBlankField(unit, fieldId) ? '' : unit.values[fieldId === 'unit-name' ? nameField.id : fieldId] ?? '';
+/**
+ * The name to keep beside a blank that a save puts back over a name typed here (owner decision 44: Undo or Redo back to the
+ * blank), or makes of one: `asked` is what the window asks to keep, for Undo the name the step kept, the unit's when it was
+ * cleared. While the typed name is still waiting to be sent, the unit has taken no name from Hubble since the blank was
+ * there, so any other name it reports is a rename made outside this page while the typed name was unsent: `asked` is kept,
+ * and the blank follows that rename ("sure"). Otherwise it is as for a name cleared now (clearedName): the unit's own, or
+ * nothing while a name is on its way, so a name Hubble sent, or the unit has as Hubble is sending it, is never followed.
+ * The worker uses it for every save, with what it knows (backend.ts, keptByWorker).
+ */
+export function restoredName(observed: Observed, unit: Unit, fieldId: string, asked: string, sending?: NameSending): string {
+  const typed = typedName(unit, fieldId);
+  if (!asked || !typed || nameOnItsWay(observed, unit, fieldId, sending)) return clearedName(observed, unit, fieldId, sending);
+  return reportedName(observed, unit, fieldId) === typed ? typed : asked;
+}
+/**
+ * Owner decision 43 ("It should just stay pending. The router, when it gets back online, that's when you can send it."): a
+ * name cleared while its unit is not live keeps nothing beside it, and takes effect when the unit is back: the first name it
+ * reports is kept (reportedEdits), so the blank stays, and a rename made while it was away is not followed. Until then the
+ * blank waits as any setting staged for a unit that is not live does: Hubble's Waiting state (ui-grid.ts, stated). A blank
+ * marked to follow a new unit's first name (decision 45) is not waiting: it is no clear of the unit's name.
+ */
+export function clearPending(observed: Observed, unit: Unit, fieldId: string): boolean {
+  return isBlankField(unit, fieldId) && !unit.cleared?.[fieldId] && !unit.followFirst?.includes(fieldId) && !isLive(observed, unit) && !!rowObservation(observed, unit, unit.id)?.planned;
+}
 /**
  * The plan keeps the last name and mode each unit reported, so the row still has them when the unit is offline, and presets
  * for it go on the channels it really has. These edits bring the plan up to what the live units report now. A name cleared
@@ -79,11 +105,17 @@ export function reportedEdits(doc: FsDocument, observed: Observed, sending?: Nam
     ];
   });
 }
-/** A blank name's edits from what its live unit reports (decision 39): keep the name, or give way to a new one. */
+/**
+ * A blank name's edits from what its live unit reports (decision 39): keep the name, or give way to a new one. A blank marked
+ * to follow (decision 45: another unit is at the row) gives way to the first name the unit reports: the name takes it, or an
+ * input label shows the unit's own again, and the mark goes. That is no rename, so it leaves Undo as it is (takeReported):
+ * Undo of the new address puts the blank back (draft-store.ts, rekept).
+ */
 function followedBlank(observed: Observed, unit: Unit, fieldId: string, sending?: NameSending): CellEdit[] {
   if (!isBlankField(unit, fieldId) || nameOnItsWay(observed, unit, fieldId, sending)) return [];
   const now = reportedName(observed, unit, fieldId), key = clearedFrom(fieldId), kept = unit.cleared?.[fieldId] ?? '';
   if (!now || now === kept) return [];
+  if (unit.followFirst?.includes(fieldId)) return [fieldId === 'unit-name' ? { rowId: unit.id, columnId: 'unit-name', value: now, expected: '' } : { rowId: unit.id, columnId: fieldId, value: '', expected: '' }, { rowId: unit.id, columnId: followFrom(fieldId), value: '', expected: 'TRUE' }];
   if (!kept) return [{ rowId: unit.id, columnId: key, value: now, expected: '' }];
   // Renamed outside this plan. The name takes the unit's; an input label goes back to showing the unit's own. The FS-HDR
   // name's staged System Name, empty while it is blank, is named too, so Undo cannot stage the name that was there before.
