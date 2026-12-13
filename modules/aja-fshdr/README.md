@@ -4,7 +4,7 @@ Module ID `aja-fshdr`, version 2.6.0. Controls AJA FS-HDR frame synchronizers an
 
 ## The page
 
-One **FS-HDR** page. **Setup** and **Master** are its two views, pills in the row under the header with how many units and channels each holds. The settings sheets are worksheet tabs along the bottom, with **+** to add one. While Setup or Master is open the bottom bar keeps every settings sheet, with none chosen, because it is the way to them; while a settings sheet is open neither pill is chosen. The plan keeps which one is open, so a workspace opens on it again, one saved before this layout too. A settings sheet can't be named Setup or Master, and the last settings sheet stays (Hubble's bar keeps at least one).
+One **FS-HDR** page. **Setup** and **Master** are its two views, pills in the row under the header with how many units and channels each holds. The settings sheets are worksheet tabs along the bottom, with **+** to add one. While Setup or Master is open the bottom bar keeps every settings sheet, with none chosen, because it is the way to them; while a settings sheet is open neither pill is chosen. The plan keeps which one is open, so a workspace opens on it again, one saved before this layout too. A settings sheet can't be named Setup or Master: Hubble's sheet name dialog says so under the name, in any case, and keeps what was typed. The settings sheets are optional beside the two views, so the last one can be removed too; the bar then holds only **+**.
 
 | View or sheet | What it is |
 | --- | --- |

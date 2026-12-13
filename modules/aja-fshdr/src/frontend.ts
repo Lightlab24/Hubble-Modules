@@ -2,7 +2,7 @@ import { connectModuleFrontend, ModuleFrontendValueSchema } from '@hubble/module
 import { mountSpreadsheetSheets, mountSpreadsheetToolbar, prepareSpreadsheetRuntime, type SpreadsheetAddress } from '@hubble/module-sdk/spreadsheet-controls';
 import { confirm, mountSegmented, showToast, type ToastHandle } from '@hubble/module-sdk/controls';
 import { attachPage, mountSidePanel, promptForm } from '@hubble/module-sdk/page-kit';
-import { activeKind, activeSheet, activeSheetId, addSheet, autoSendOn, blankName, clone, fieldById, groupsOf, isBlank, isFlipped, isSimulated, masterSelection, moveSheet, nameField, newUnit, numberedName, parseRowId, removeSheet, renameSheet, scopeOf, setOrientation, setUnitCount, sheetList, takesViewName, unitHasData, validHost, valueOf, viewChange, viewSheets, worksheetSheets, type CellEdit, type Field, type Mutation, type Orientation, type SheetKind, type Unit, type View } from './model.js';
+import { activeKind, activeSheet, activeSheetId, addSheet, autoSendOn, blankName, clone, fieldById, groupsOf, isBlank, isFlipped, isSimulated, masterSelection, moveSheet, nameField, newUnit, numberedName, parseRowId, removeSheet, renameSheet, scopeOf, setOrientation, setUnitCount, sheetList, unitHasData, validHost, valueOf, viewChange, viewSheets, worksheetSheets, type CellEdit, type Field, type Mutation, type Orientation, type SheetKind, type Unit, type View } from './model.js';
 import { displayValue, fromWire, hostOf, isLive, isSimulatedLive, masterRows, pendingFields, reportedEdits, rowObservation, rowReady, rowTitle, rowsFor, sendsAfter, shownName, stagedRowIds, unitObservation, unitTitle, waitingLabel } from './rows.js';
 import { DraftStore, followSaved, takeReported, type SaveReceipt } from './draft-store.js';
 import { createGrid, type LiveWrite } from './ui-grid.js';
@@ -97,15 +97,18 @@ try {
   const openSheet = (sheetId: string) => { if (part === null && sheetId !== activeSheetId(doc())) store.submit({ kind: 'select-sheet', sheetId }, false); };
   // Owner decision 28 (5B): the settings sheets are Hubble's worksheet tabs under the sheet; Setup and Master are pills in the
   // tab row under the header (viewTabs, below). While Setup or Master is open the bar keeps every settings sheet and +, with
-  // none chosen, as the owner was shown: the bar is the only way to a settings sheet, so it never goes away.
-  const viewName = 'Setup and Master are this page’s views. Give the sheet another name.';
+  // none chosen, as the owner was shown: the bar is the only way to a settings sheet, so it never goes away. The settings
+  // sheets are optional beside the views, so the last one can go (minSheets 0), and Hubble's sheet name dialog refuses the
+  // views' names inline, in any case, with the typed name kept (reservedNames).
   const sheetTabs = await mountSpreadsheetSheets({
     root: el('sheet-tabs'),
-    getState() { const list = worksheetSheets(doc()); return { sheets: list.map(({ id, name }) => ({ id, name })), activeSheetId: activeSheetId(doc()), counts: new Map(list.map(sheet => [sheet.id, countOf(sheet)])) }; },
+    getState() {
+      const list = worksheetSheets(doc());
+      return { sheets: list.map(({ id, name }) => ({ id, name })), activeSheetId: activeSheetId(doc()), counts: new Map(list.map(sheet => [sheet.id, countOf(sheet)])), minSheets: 0, reservedNames: viewSheets(doc()).map(sheet => sheet.name) };
+    },
     onSelect: openSheet,
-    // The bar checks a new name against the sheets it lists, which no longer include Setup and Master.
-    onCreate: name => { if (takesViewName(doc(), name)) report(viewName); else store.submit(addSheet(doc(), crypto.randomUUID(), name)); },
-    onRename: (sheetId, name) => { if (takesViewName(doc(), name)) report(viewName); else submitSheets(renameSheet(doc(), sheetId, name), 'Setup and Master keep their names.'); },
+    onCreate: name => store.submit(addSheet(doc(), crypto.randomUUID(), name)),
+    onRename: (sheetId, name) => submitSheets(renameSheet(doc(), sheetId, name), 'Setup and Master keep their names.'),
     onRemove: sheetId => submitSheets(removeSheet(doc(), sheetId), 'Setup and Master can’t be removed.'),
     onReorder: (sheetId, beforeId) => { const operation = moveSheet(doc(), sheetId, beforeId); if (operation) store.submit(operation); else sheetTabs.refresh(); },
   });

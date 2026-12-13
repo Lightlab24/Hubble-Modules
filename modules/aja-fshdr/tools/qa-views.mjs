@@ -23,6 +23,7 @@ const pill = name => views.getByRole('tab', { name: new RegExp('^' + name) });
 const sheetTab = name => worksheets.getByRole('tab', { name: new RegExp('^' + name) });
 const cell = (row, column) => f.locator(`.sheet-scroll:not([hidden]) td[data-hubble-row="${row}"][data-hubble-column="${column}"]`);
 const failureToast = f.locator('[data-hubble-toast=card][data-tone=failure]');
+const nameField = f.getByRole('textbox', { name: 'Sheet name' }), refused = f.getByRole('alert');
 const shot = async name => { if (shots) await page.screenshot({ path: shots + '/' + name + '.png' }); };
 const loaded = async () => { await expect(f.locator('#fleet-status')).toHaveText('2 units / 2 simulated', { timeout: 20000 }); await expect(f.locator('#save-status')).toHaveText('Workspace saved'); };
 /**
@@ -111,22 +112,26 @@ try {
     await expect(pill('Master')).toHaveAttribute('aria-selected', 'true'); await expect(f.locator('#viewport-master')).toBeVisible();
     check('the page opens again on the view the plan has open');
 
-    // + still adds a settings sheet, which opens in the bar; Setup's and Master's names are kept off it.
-    const addSheet = async name => { await f.getByRole('button', { name: 'Add sheet' }).click(); const field = f.getByRole('textbox', { name: 'Sheet name' }); await field.fill(name); await field.press('Enter'); };
-    await addSheet('setup');
-    await expect(failureToast).toContainText('Setup and Master are this page’s views');
-    await expect(worksheets.getByRole('tab')).toHaveCount(1);
-    await addSheet('Levels');
+    // + still adds a settings sheet, which opens in the bar. Setup's and Master's names are kept off it by Hubble's sheet name
+    // dialog (the page hands them over as reservedNames): refused under the field, in any case, with the typed name kept and
+    // the dialog open, and no toast.
+    await f.getByRole('button', { name: 'Add sheet' }).click(); await nameField.fill('setup'); await nameField.press('Enter');
+    await expect(refused).toHaveText('This name is reserved on this page.');
+    await expect(nameField).toHaveValue('setup'); await expect(f.getByRole('dialog', { name: 'New sheet' })).toBeVisible();
+    await expect(failureToast).toHaveCount(0);
+    assert.equal((await state()).document.sheets.map(sheet => sheet.name).join(), 'Setup,Master,HDR', 'nothing is added');
+    await nameField.fill('Levels'); await expect(refused).toHaveCount(0); await nameField.press('Enter');
     await expect(sheetTab('Levels')).toHaveAttribute('aria-selected', 'true');
     await expect(pill('Master')).toHaveAttribute('aria-selected', 'false');
     await expect.poll(async () => (await state()).document.sheets.map(sheet => sheet.name).join()).toBe('Setup,Master,HDR,Levels');
-    check('+ adds a settings sheet that opens in the bar, and Setup and Master stay names of the views');
+    check('+ adds a settings sheet that opens in the bar; Hubble’s dialog refuses Setup’s name in it with the name kept, and no toast');
     // Rename, move and remove, from the tab's own menu.
     await f.getByRole('button', { name: 'Levels options' }).click(); await f.getByRole('menuitem', { name: 'Rename sheet…' }).click();
-    await f.getByRole('textbox', { name: 'Sheet name' }).fill('Master'); await f.getByRole('textbox', { name: 'Sheet name' }).press('Enter');
-    await expect(failureToast).toContainText('Setup and Master are this page’s views');
-    await f.getByRole('button', { name: 'Levels options' }).click(); await f.getByRole('menuitem', { name: 'Rename sheet…' }).click();
-    await f.getByRole('textbox', { name: 'Sheet name' }).fill('Crop'); await f.getByRole('textbox', { name: 'Sheet name' }).press('Enter');
+    await nameField.fill(' MASTER '); await nameField.press('Enter');
+    await expect(refused).toHaveText('This name is reserved on this page.');
+    await expect(nameField).toHaveValue(' MASTER '); await expect(f.getByRole('dialog', { name: 'Rename sheet' })).toBeVisible();
+    await expect(failureToast).toHaveCount(0);
+    await nameField.fill('Crop'); await nameField.press('Enter');
     await expect(sheetTab('Crop')).toBeVisible();
     await f.getByRole('button', { name: 'HDR options' }).click(); await f.getByRole('menuitem', { name: 'Move sheet to end' }).click();
     await expect.poll(async () => (await state()).document.sheets.map(sheet => sheet.name).join()).toBe('Setup,Master,Crop,HDR');
@@ -134,11 +139,13 @@ try {
     await f.getByRole('button', { name: 'Crop options' }).click(); await f.getByRole('menuitem', { name: 'Remove sheet' }).click();
     await expect.poll(async () => (await state()).document.sheets.map(sheet => sheet.name).join()).toBe('Setup,Master,HDR');
     await expect(sheetTab('HDR')).toHaveAttribute('aria-selected', 'true');
-    // With one settings sheet left, Hubble's bar keeps it: its Remove is off ("Keep at least one sheet").
+    // The settings sheets are optional beside Setup and Master (minSheets 0): the last one's Remove is on, with no "Keep at
+    // least one sheet". It is removed at the end, once the names half has used HDR.
     await f.getByRole('button', { name: 'HDR options' }).click();
-    await expect(f.getByRole('menuitem', { name: 'Remove sheet' })).toHaveAttribute('aria-disabled', 'true');
+    await expect(f.getByRole('menuitem', { name: 'Remove sheet' })).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(f.getByText('Keep at least one sheet')).toHaveCount(0);
     await page.keyboard.press('Escape');
-    check('a settings sheet renames, moves to the end and is removed from its tab’s menu; the last one stays');
+    check('a settings sheet renames (Master refused in the dialog), moves to the end and is removed from its tab’s menu; the last one can go too');
     await pill('Setup').click(); await expect(f.locator('#viewport-setup')).toBeVisible();
   }
 
@@ -236,6 +243,21 @@ try {
     const real = await unitOf('sim-1');
     assert.equal(real.values['unit-name'], ''); assert.equal('SystemName' in real.values, false, 'the simulated unit’s name is not staged for the real one');
     check('a blank name stays blank when the unit stops being simulated');
+  }
+
+  if (only !== 'names') {
+    // The last settings sheet goes: the bar keeps only +, a view opens, and + brings a settings sheet back.
+    await f.getByRole('tab', { name: /^HDR/ }).click();
+    await f.getByRole('button', { name: 'HDR options' }).click(); await f.getByRole('menuitem', { name: 'Remove sheet' }).click();
+    await expect.poll(async () => (await state()).document.sheets.map(sheet => sheet.name).join()).toBe('Setup,Master');
+    await expect(worksheets.getByRole('tab')).toHaveCount(0);
+    await expect(f.getByRole('button', { name: 'Add sheet' })).toBeVisible();
+    await expect(pill('Master')).toHaveAttribute('aria-selected', 'true'); await expect(f.locator('#viewport-master')).toBeVisible();
+    await shot('views-no-sheets');
+    await f.getByRole('button', { name: 'Add sheet' }).click(); await nameField.fill('Levels'); await nameField.press('Enter');
+    await expect(sheetTab('Levels')).toHaveAttribute('aria-selected', 'true');
+    await expect.poll(async () => (await state()).document.sheets.map(sheet => sheet.name).join()).toBe('Setup,Master,Levels');
+    check('the last settings sheet is removed, Master opens with only + in the bar, and + adds one again');
   }
 
   await expect(failureToast).toHaveCount(0, { timeout: 8000 });
