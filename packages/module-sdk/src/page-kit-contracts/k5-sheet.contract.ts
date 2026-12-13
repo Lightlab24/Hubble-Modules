@@ -338,6 +338,18 @@ export interface SheetCellStates {
    * edited, pasted over, filled or cleared, and a control in it is disabled.
    */
   readonly disabledReason?: string
+  /**
+   * Left blank on purpose, such as a name the operator cleared: the cell shows nothing, not the
+   * quiet dash of an empty value (decision 38, Dec 13, 2026). Leave `value` empty and write no
+   * `data-hubble-cell-empty` in the cell. Hubble draws no dash in it: it writes
+   * `data-hubble-cell-blank` on the cell while its value is empty, and a dash left in it, by a
+   * page that draws every empty cell the same way, is neither drawn nor heard; in a multi-choice
+   * cell with nothing chosen it draws nothing in the slot. Everything else is as on any cell: it
+   * is edited, selected, read-only and told its reason as before, its row keeps its height, and
+   * its name is the page's, with no "Empty" in it. Words in the value are drawn as ever, and the
+   * mark goes with them. A cell left empty without it keeps the dash.
+   */
+  readonly blank?: true
 }
 
 /**

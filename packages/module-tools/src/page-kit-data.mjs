@@ -170,6 +170,7 @@ export const PAGE_KIT_MARKS = [
   "data-hubble-cell-inherited",
   "data-hubble-cell-disabled",
   "data-hubble-cell-dropdown",
+  "data-hubble-cell-blank",
   "data-hubble-spreadsheet-row",
   "data-hubble-spreadsheet-in-row",
   "data-hubble-spreadsheet-holds-control",

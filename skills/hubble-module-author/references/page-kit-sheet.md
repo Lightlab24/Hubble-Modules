@@ -85,6 +85,7 @@ made a row 39px. Pick the piece by what the words say:
 | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | A result or message with no tone ("In sync", "Ready")         | The words as the cell's own text. A read-only cell draws them in its grey, cut at its edge               |
 | Nothing to say                                                | `<span data-hubble-cell-empty></span>`                                                                   |
+| Nothing, on purpose: a value the operator cleared             | `blank: true` from `getCell`, the cell left empty                                                        |
 | A result in a tone ("Verified", "Invalid IP")                 | A tag straight in the cell: `<span data-hubble-tag data-tone="healthy">Verified</span>`                  |
 | A status the device reports, with its dot ("Online")          | `status: { tone, text }` from `getCell`, the cell left empty                                             |
 | Not sent, sending, a refused value, Mixed                     | The cell state from `getCell` (`notSent`, `sending`, `invalid`, `mixed`), never words                    |
@@ -830,6 +831,17 @@ mounted with `cellStates: true`.
 | `mixed`          | "Mixed" in quieter text. Leave `value` empty and the cell empty: Hubble writes the word. It can be typed over                  | The cell stands for several rows that hold different values |
 | `inherited`      | The value in quieter text. With `{ from }` the pointer is told "Inherited from …". It can be edited                            | The value comes from somewhere else until it is set here    |
 | `disabledReason` | Disabled text, and the reason for the pointer and the keys. The cell is not edited, pasted over, filled or cleared             | The cell cannot be changed now. Say why, in words           |
+| `blank: true`    | Nothing: not the dash of an empty cell, and nothing heard for one. Leave `value` empty and write no `data-hubble-cell-empty`   | The operator cleared the value on purpose, such as a name   |
+
+A `blank` cell is an empty value the operator chose, such as an FS-HDR's name cleared to blank
+(decision 38): an empty cell without it keeps the dash, which says there is no value yet. Hubble
+marks a blank cell `data-hubble-cell-blank` while its value is empty and draws no dash in it, so a
+dash you still write there is neither drawn nor heard; in a `multi-choice` cell with nothing chosen
+it draws nothing in the slot. The cell is edited, selected and read-only as any other, its states
+and reasons are drawn and told as ever, and its row keeps its height. In a two-line cell
+(`data-hubble-cell-lines`) the empty first line keeps a line's height, so the note stays on the
+second line, under where the words go. Words in the value are drawn as on any cell. It needs a Hubble with `blank` (decision 38); an older one draws the dash you
+write, and none where you write none.
 
 A cell with `disabledReason` is read-only to assistive technology (`aria-readonly`), with the
 reason as its description. Hubble's control in it is disabled; a button of your own in the cell
@@ -889,8 +901,8 @@ For a cell that holds several of a list at once (the cameras a controller carrie
 a source feeds), set `kind: 'multi-choice'`, give `choices` as a list, and leave a
 `data-hubble-cell-control` slot in the cell. Hubble writes the chosen names in it, in the order
 of `choices`, cut with an ellipsis where the cell ends, or the empty cell's dash when none is
-chosen. A cell that is `mixed` with none chosen says "Mixed", and a value that is not a set
-(pasted words you refused) is shown as it is.
+chosen (nothing, for a cell that is `blank`). A cell that is `mixed` with none chosen says
+"Mixed", and a value that is not a set (pasted words you refused) is shown as it is.
 
 ```ts
 import { sheetChoicesValue, sheetChosenValues } from "@hubble/module-sdk/page-kit";
