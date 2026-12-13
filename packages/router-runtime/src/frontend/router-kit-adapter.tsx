@@ -17,6 +17,7 @@ import {
   mountMenu,
   type ColumnsMenuColumn,
   type MenuItem,
+  type MenuSearch,
   type MountedMenu,
 } from "@hubble/module-sdk/page-kit";
 import {
@@ -248,7 +249,7 @@ export function KitMenuButton({
   keyName,
   iconOnly = false,
   disabled = false,
-  menuRef,
+  search,
 }: {
   readonly label: string;
   readonly items: () => readonly MenuItem[];
@@ -258,8 +259,8 @@ export function KitMenuButton({
   readonly keyName: string;
   readonly iconOnly?: boolean;
   readonly disabled?: boolean;
-  /** The mounted menu, for a page that opens it from elsewhere (a search field's Down key). */
-  readonly menuRef?: React.MutableRefObject<MountedMenu | null>;
+  /** Hubble's search field as the menu's first row, for a menu of many items. */
+  readonly search?: MenuSearch;
 }): React.JSX.Element {
   const anchor = useRef<HTMLButtonElement | null>(null);
   const latest = useRef(items);
@@ -269,6 +270,8 @@ export function KitMenuButton({
     if (menu.current?.isOpen() === true) menu.current.update();
   });
   const groups = JSON.stringify(groupLabels ?? {});
+  const searchLabel = search?.label;
+  const searchPlaceholder = search?.placeholder;
   useEffect(() => {
     const element = anchor.current;
     if (element === null) return;
@@ -278,15 +281,23 @@ export function KitMenuButton({
       align,
       items: () => latest.current(),
       groupLabels: JSON.parse(groups) as Record<string, string>,
+      ...(searchLabel === undefined
+        ? {}
+        : {
+            search: {
+              label: searchLabel,
+              ...(searchPlaceholder === undefined
+                ? {}
+                : { placeholder: searchPlaceholder }),
+            },
+          }),
     });
     menu.current = mounted;
-    if (menuRef !== undefined) menuRef.current = mounted;
     return () => {
       menu.current = null;
-      if (menuRef !== undefined) menuRef.current = null;
       mounted.dispose();
     };
-  }, [align, groups, label, menuRef]);
+  }, [align, groups, label, searchLabel, searchPlaceholder]);
   return (
     <button
       ref={anchor}

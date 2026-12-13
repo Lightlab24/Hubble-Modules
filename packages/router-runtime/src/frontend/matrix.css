@@ -59,12 +59,10 @@
   /* The sheet's frozen and pinned cells stack inside the view, never over the page's pinned
      strips (the last line, the failed row) when the page scrolls in a short window. */
   isolation: isolate;
-}
-.router-matrix-work {
-  display: flex;
-  min-width: 0;
-  min-height: var(--router-matrix-least);
-  flex: 1 1 auto;
+  /* The body is as tall as the view gives it, never as tall as what it holds: the docked Levels
+     panel's ticks, View routes and legend scroll inside the panel and never make the page taller,
+     so the page's header stays in view (December 12, 2026: the panel was 674px at every size). */
+  contain: size;
 }
 .router-matrix-frame {
   position: relative;
