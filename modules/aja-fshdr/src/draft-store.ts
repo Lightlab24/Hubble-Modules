@@ -73,17 +73,21 @@ export class DraftStore {
    * Decision 39: a blank that Undo or Redo puts back is a name cleared now, so beside it goes the unit's own name as it is now,
    * not the one kept when it was first cleared. The unit may have taken a name from this page since, by Send or Auto send, and
    * a name Hubble sent is not a rename on its panel: kept as it was, it would make the blank give way to it at once.
+   * A kept name is the unit's, not the operator's, and changes by itself after a step is made: the blank put back by an Undo
+   * of a sent name keeps the name the unit took, a new operating mode keeps the label the unit has in it, and a blank cleared
+   * while nothing was known keeps the first name the unit reports. So every kept name a step names is expected as it is now,
+   * or the step that undoes the clear, or the Redo that clears again, would be refused as another editor's change.
    */
   private rekept(operation:Mutation):Mutation{
-    if(operation.kind!=='edit'||!this.keptName)return operation;
-    let edits=operation.edits;
-    for(const edit of operation.edits){
+    if(operation.kind!=='edit')return operation;
+    let edits=operation.edits.map(edit=>clearedField(edit.columnId)===undefined?edit:{...edit,expected:valueOf(this.document,edit.rowId,edit.columnId)});
+    if(this.keptName)for(const edit of operation.edits){
       const {unitId,channel}=parseRowId(edit.rowId),unit=this.document.units.find(item=>item.id===unitId);
       if(channel!==null||!unit||!(blankableFields as readonly string[]).includes(edit.columnId)||(edit.columnId==='unit-name'?edit.value!=='':edit.blank!==true))continue;
       const key=clearedFrom(edit.columnId),value=this.keptName(unit,edit.columnId),expected=valueOf(this.document,edit.rowId,key);
       edits=[...edits.filter(item=>!(item.rowId===edit.rowId&&item.columnId===key)),...(value||expected?[{rowId:edit.rowId,columnId:key,value,expected}]:[])];
     }
-    return edits===operation.edits?operation:{...operation,edits};
+    return {...operation,edits};
   }
   /** A value the unit wouldn't take, caught before it is staged. The typed draft stays in the cell, marked, until it is corrected or discarded. */
   refuse(edit:CellEdit,message:string){this.invalid.set(edit.rowId+'/'+edit.columnId,{edit,message});this.error=message;this.emit();}

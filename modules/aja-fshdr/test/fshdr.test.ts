@@ -944,3 +944,69 @@ test('an operating mode switched on the unit is not a rename of Ch 1: a blank Ch
     assert.deepEqual(unit.writes, []); assert.equal(store.error, '');
   } finally { await h.stop(); await unit.close(); }
 });
+test('Undo goes back past a blank whose kept name has changed since it was cleared: a name typed over it and sent, by Send all or Auto send, then Undo twice, brings back the name before the clear', async () => {
+  // The kept name beside a blank changes by itself: Undo of a name Hubble sent keeps the name the unit took (decision 39), so
+  // the step that undoes the clear must not expect the name kept when it was made.
+  const unit = await fakeUnit({ name: 'Truck A' }), h = host(planFor(unit));
+  try {
+    await h.backend.start!();
+    await until(() => h.observed().units.u1?.state === 'live' && h.observed().rows.u1?.values.ChannelName2 === 'Video 2', 'the unit is live');
+    await h.save(edit('u1', 'unit-name', 'Truck A', 'FS-HDR 1'));
+    const store = await pageStore(h), name = () => store.document.units[0]!.values['unit-name'], kept = () => store.document.units[0]!.cleared?.['unit-name'];
+    const adopt = async () => { takeReported(store, () => reportedEdits(store.document, h.observed())); await store.whenSaved(); };
+    const typed = (value: string, before: string) => store.submit({ kind: 'edit', edits: [{ rowId: 'u1', columnId: 'unit-name', value, expected: '' }, { rowId: 'u1', columnId: 'SystemName', value, expected: '' }, { rowId: 'u1', columnId: 'cleared:unit-name', value: '', expected: before }] });
+    for (const [how, sent] of [['Send all', 'Bench C'], ['Auto send', 'Bench D']] as const) {
+      const before = name()!;
+      // Delete on the name: blank, with the unit's own name kept beside it.
+      assert.ok(store.submit(clearing(store.document, h.observed(), 'unit-name')), store.error); await store.whenSaved();
+      assert.equal(name(), '', how); assert.equal(kept(), before, how);
+      // A name typed over the blank, sent and confirmed (frontend.ts, dropConfirmed). Send all leaves time for the state to
+      // arrive before Undo; Auto send sends it as it is committed, and Undo can come at once.
+      assert.ok(typed(sent, before), store.error); await store.whenSaved();
+      assert.deepEqual((await h.call('send', { rowId: 'u1', fieldIds: ['SystemName'] })).outcomes?.map(outcome => outcome.status), ['verified'], how);
+      store.confirm([{ rowId: 'u1', columnId: 'SystemName', value: '', expected: sent }]); await store.whenSaved();
+      await until(() => h.observed().units.u1?.name === sent, 'the unit reports the name Hubble sent');
+      if (how === 'Send all') await adopt();
+      // The first Undo puts the blank back beside the name the unit took.
+      store.history(false); await store.whenSaved(); await adopt();
+      assert.equal(name(), '', how); assert.equal(kept(), sent, how); assert.equal(store.error, '', how);
+      // The second undoes the clear: the name before it comes back, with nothing refused and nothing kept.
+      store.history(false); await store.whenSaved();
+      assert.equal(store.error, '', how + ': the second Undo is not refused');
+      assert.equal(name(), before, how); assert.equal(kept(), undefined, how);
+      assert.equal(store.invalid.size, 0, how);
+      // The plan then keeps the unit's own name, as it does for any name with nothing staged.
+      await adopt();
+      assert.equal(name(), sent, how); assert.equal(store.error, '', how);
+      assert.equal(shownName(h.observed(), store.document.units[0]!), sent, how);
+    }
+    assert.deepEqual(unit.writes, [{ id: 'eParamID_SystemName', value: 'Bench C' }, { id: 'eParamID_SystemName', value: 'Bench D' }]);
+  } finally { await h.stop(); await unit.close(); }
+});
+test('Undo goes back past a blank Ch 1 whose kept name a new operating mode has changed: the label comes back, and Redo and Undo still work back in the first mode', async () => {
+  const unit = await fakeUnit({ name: 'Truck A', switchable: true }), h = host(planFor(unit));
+  try {
+    await h.backend.start!();
+    await until(() => h.observed().units.u1?.state === 'live' && h.observed().rows.u1?.values.ChannelName1 === 'Video 1', 'the unit is live');
+    const store = await pageStore(h), unitNow = () => store.document.units[0]!, kept = () => unitNow().cleared?.ChannelName1;
+    await followUntil(h, store, () => true, 'the plan takes the unit', 100);
+    assert.ok(store.submit(clearing(store.document, h.observed(), 'ChannelName1')), store.error); await store.whenSaved();
+    assert.equal(unitNow().values.ChannelName1, ''); assert.equal(kept(), 'Video 1');
+    // 4K/UHD on the unit's panel: Ch 1's label is then Vid0's Channel Name, which the blank keeps instead.
+    unit.change('eParamID_FS4Mode', '2');
+    await followUntil(h, store, () => kept() === 'UHD' && unitNow().values['unit-mode'] === '2', 'the blank keeps the label of the new mode');
+    store.history(false); await store.whenSaved();
+    assert.equal(store.error, '', 'Undo of the clear is not refused');
+    assert.equal('ChannelName1' in unitNow().values, false, 'Ch 1 is no longer blank'); assert.equal(kept(), undefined);
+    assert.equal(shownLabel(h.observed(), unitNow(), 0), 'UHD');
+    store.history(true); await store.whenSaved();
+    assert.equal(store.error, ''); assert.equal(unitNow().values.ChannelName1, ''); assert.equal(kept(), 'UHD');
+    // Back to HD/SD 4 Ch on the panel, and Undo again.
+    unit.change('eParamID_FS4Mode', '1');
+    await followUntil(h, store, () => kept() === 'Video 1' && unitNow().values['unit-mode'] === '1', 'the blank keeps the label of the first mode again');
+    store.history(false); await store.whenSaved();
+    assert.equal(store.error, ''); assert.equal('ChannelName1' in unitNow().values, false); assert.equal(kept(), undefined);
+    assert.equal(shownLabel(h.observed(), unitNow(), 1), 'Video 1');
+    assert.deepEqual(unit.writes, []);
+  } finally { await h.stop(); await unit.close(); }
+});
