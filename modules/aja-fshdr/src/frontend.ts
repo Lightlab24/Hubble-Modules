@@ -47,6 +47,9 @@ let active: SpreadsheetAddress | undefined, observed: Observed = { units: {}, ro
 let working: { kind: 'send' | 'refresh'; all: boolean; rows: ReadonlySet<string> } | undefined;
 // Per row: settings not yet handed to the worker, so Cancel can still take them back.
 const unsent = new Map<string, { id: string; value: string }[]>();
+// Per row: settings handed to the worker whose reply is not in yet. The worker's state says it is sending them only from its
+// next state, so until the reply this is how the page knows a name is on its way to the unit (decision 39, nameSending).
+const handed = new Map<string, Set<string>>();
 let lastSaveError = '';
 // Hubble delivers state on its own slow cycle, so an older copy can arrive after a newer reply.
 let newestState = 0, tooLarge = false;
@@ -241,7 +244,7 @@ try {
   }
   // The plan keeps the last name and mode each unit reported, and a name cleared here follows a new one from its unit
   // (decision 39), never one this page is sending it: a send the worker has not taken up yet counts too.
-  const nameSending = (unitId: string, fieldId: string) => !!unsent.get(unitId)?.some(entry => entry.id === fieldId);
+  const nameSending = (unitId: string, fieldId: string) => !!unsent.get(unitId)?.some(entry => entry.id === fieldId) || !!handed.get(unitId)?.has(fieldId);
   const adoptNames = () => takeReported(store, () => reportedEdits(doc(), observed, nameSending));
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, marks: Record<string, string> = {}, text?: string) => { const node = document.createElement(tag); for (const [name, value] of Object.entries(marks)) node.setAttribute(name, value); if (text !== undefined) node.textContent = text; return node; };
   // The two panels lie over the right edge of the work area. Hubble draws them, opens and closes them from their buttons,
@@ -497,10 +500,13 @@ try {
         // A save that failed or a newer edit means this is no longer the value to send.
         const batch = waiting.slice(0, 32).filter(entry => valueOf(doc(), rowId, entry.id) === entry.value && !store.invalid.has(rowId + '/' + entry.id));
         if (!batch.length) continue;
+        const onItsWay = handed.get(rowId) ?? new Set<string>();
+        handed.set(rowId, onItsWay); for (const entry of batch) onItsWay.add(entry.id);
         const reply = await inLane(() => client.call('send', { rowId, fieldIds: batch.map(entry => entry.id) })) as unknown as Reply & { outcomes?: { fieldId: string; status: string; message?: string }[]; confirmed?: Record<string, string> };
         // Replies to Send all arrive one after another, so the sheet draws once a frame rather than for each of them.
         openGrid().batch(() => {
           adopt(reply);
+          for (const entry of batch) onItsWay.delete(entry.id);
           for (const outcome of reply.outcomes ?? []) if (outcome.status === 'failed') messages.push(rowTitle(doc(), observed, rowId) + ', ' + (fieldById.get(outcome.fieldId)?.label ?? 'Setting') + ': ' + outcome.message);
           // Only a value the unit confirmed stops being staged. If the worker sent an older saved value, this one is sent next time round.
           dropConfirmed(rowId, batch.filter(entry => reply.confirmed?.[entry.id] === entry.value));
@@ -509,7 +515,7 @@ try {
         update();
       }
     } catch (error) { if (unitOf(rowId)) messages.push(failureOf(rowId, error)); }
-    finally { unsent.delete(rowId); }
+    finally { unsent.delete(rowId); handed.delete(rowId); }
     openGrid().refreshSoon(); update();
   }
   function queueSend(rowId: string, entries: { id: string; value: string }[], messages: string[]): Promise<void> {
