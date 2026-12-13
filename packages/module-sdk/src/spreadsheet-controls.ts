@@ -373,13 +373,24 @@ export interface SpreadsheetControlsOptions extends SheetControlsOptions {
     direction: "undo" | "redo",
   ): void;
   /**
-   * The selection changed: called with the active cell, or undefined when nothing is selected.
-   * It is called on every change of the selection, also when the active cell stays where it was
-   * (Shift and an arrow, a Shift-press extending the range), so compare with the last cell before
-   * scrolling it into view: scrolled there on a Shift-press, the cell pressed moves out from under
-   * the pointer.
+   * The selection changed: called with the active cell, or undefined when nothing is selected,
+   * and with the end of the active cell's range (`end`, the active cell itself when the range is
+   * that one cell): the cell Shift and an arrow move, and the one Hubble shows after a key. It is
+   * called when a press, a key or Escape sets the selection, also when the active cell stays where
+   * it was (Shift and an arrow, a Shift-press extending the range, an arrow that cannot move), and
+   * once when a drag of the selection or of the fill pill ends with another range than it began
+   * with; not while a drag grows it. Read `selection()` for every selected cell.
+   *
+   * Hubble shows the cell a key moved to only when it is drawn. A page that draws only the rows
+   * near the view scrolls there itself: to the active cell when it is another cell than last time,
+   * and to `end` when the active cell stays. Scrolled to the active cell on a Shift-press, the cell
+   * pressed moves out from under the pointer; scrolled to nothing after Shift and an arrow, the
+   * range grows where the operator cannot see it. `end` on a press is the cell under the pointer.
    */
-  onSelection?(address: SpreadsheetAddress | undefined): void;
+  onSelection?(
+    address: SpreadsheetAddress | undefined,
+    range?: { readonly end: SpreadsheetAddress },
+  ): void;
   onReferencePick?(address: SpreadsheetAddress): boolean;
   /** Visible rows and columns in display order; IDs must be unique and stable. */
   getRows(): readonly string[];

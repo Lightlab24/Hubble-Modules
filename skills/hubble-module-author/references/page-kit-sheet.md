@@ -145,13 +145,16 @@ A cell of your own in a lane, one that is not a cell of the sheet (no `data-hubb
 `data-hubble-column`), such as a remove button beside a name, takes `data-hubble-lane` like the
 cells around it and nothing else. Hubble draws the lane's plane on it and tints it with its row:
 in the selected row and inside a range that runs across it, as the Button Matrix tints its
-selected row whole, and under the pointer when it holds a control, as the Matrix lifts only the
-cells of a hovered row that can be edited. Write no background for it: the plane is Hubble's and
-a tint of yours does nothing. If the cell holds nothing that can be changed, say so and it stays
-on the plane under the pointer, as a read-only cell of the sheet does: mark it
-`data-hubble-cell-read-only="true"` (or `data-hubble-cell-disabled="true"`), or give it
-`aria-readonly="true"`, or `role="rowheader"` when it names its row, such as a destination's
-name. A heading of yours that names a row at its start, such as a setting's name in a sheet of
+selected row whole, and under the pointer, as the Matrix lifts the cells of a hovered row that
+can be edited. Write no background for it: the plane is Hubble's and a tint of yours does
+nothing. Hubble does not look at what the cell holds, so one that holds a control, such as the
+remove button, lifts with its row, and so does any other cell of yours unless you say nothing in
+it can be changed. Say so and it stays on the plane under the pointer, as a read-only cell of the
+sheet does: mark it `data-hubble-cell-read-only="true"` (or `data-hubble-cell-disabled="true"`),
+or give it `aria-readonly="true"`, or `role="rowheader"` when it names its row, such as a
+destination's name. An empty placeholder you hide from assistive technology
+(`aria-hidden="true"`), such as one cell standing for a folded group of settings, stays on the
+plane too. A heading of yours that names a row at its start, such as a setting's name in a sheet of
 settings (`data-hubble-column-heading` and `data-hubble-lane`, no address), takes the selected
 row's tint and a range's, and stays on the lane's plane under the pointer: the Button Matrix
 lifts only the cells of a hovered row that can be edited, and a heading never can. A row's
@@ -390,7 +393,8 @@ onCellAction(address, press) {
 - **A crosspoint lifts with its row under the pointer** though it is `readOnly`: a press still
   changes it. One with a `disabledReason` takes no press and stays on the sheet, in a hovered row
   and in the column under the pointer. The column's heading lifts with its column: while none of
-  its crosspoints can be pressed, it stays with the other headings and only its words light.
+  its crosspoints on the sheet can be pressed, it stays with the other headings and only its
+  words light. Hubble marks such a heading itself at each `refresh()`; write nothing for it.
 - Draw only the marks: no dot, ring, colour or size of your own in a crosspoint cell.
 
 ## Mount the controls
@@ -439,13 +443,33 @@ onEdit(batch) {
 | `rows`   | Every row with a selected cell, once each, in the sheet's order                           |
 | `cells`  | Every selected cell once, row by row, in the columns' order: each range Command added too |
 
-`onSelection` is called with the active cell on every change of the selection, also when the
-active cell stays where it was: Shift and an arrow, or a Shift-press, grow the range from it. To
-scroll the active cell into view on a virtualised sheet, keep the last one and scroll only when it
-is another cell: scrolled there on a Shift-press, the crosspoint pressed moves out from under the
-pointer, which then comes up on another cell and presses nothing. Read no
-`data-hubble-spreadsheet-*` mark off your cells for it: those are Hubble's, and only on the cells
-you drew.
+`onSelection(active, { end })` is called with the active cell and the end of its range when a
+press, a key or Escape sets the selection, also when the active cell stays where it was: Shift and
+an arrow, or a Shift-press, grow the range from it, and `end` is the cell the key moved to or the
+one pressed. A drag of the selection or of the fill pill is told once when it ends with another
+range, not while it grows, so read `controls.selection()` when you act rather than keeping a count
+from each call. Hubble shows the cell a key moved to only when you drew it. On a virtualised
+sheet, scroll there yourself: keep the last active cell, scroll to the active cell when it is
+another cell, and to `end` when it stays. Scrolled to the active cell on a Shift-press, the
+crosspoint pressed moves out from under the pointer, which then comes up on another cell and
+presses nothing; scrolled to nothing after Shift and an arrow, the range grows out of sight.
+
+```ts
+let last;
+const onSelection = (active, range) => {
+  const moved =
+    active !== undefined &&
+    (last === undefined ||
+      last.rowId !== active.rowId ||
+      last.columnId !== active.columnId);
+  last = active;
+  if (moved) scrollToCell(active);
+  else if (range) scrollToCell(range.end);
+};
+```
+
+Read no `data-hubble-spreadsheet-*` mark off your cells for it: those are Hubble's, and only on
+the cells you drew.
 
 ## Typing in a cell
 

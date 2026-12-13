@@ -380,8 +380,9 @@ mountMenu({
 
 What the operator gets: the keyboard is in the field when the menu opens, by a press or a key.
 Typing goes to the field, also with the keyboard on a row (the resting pointer puts it there):
-characters, Option ones too, Backspace and Delete, and a space while something is typed. Enter on
-a row chooses it, and so does Space with nothing typed. Down goes to the first row and Up
+characters, Option ones too, Backspace and Delete, and a space while something is typed on the
+row the resting pointer lit. Enter on a row chooses it, and so does Space on a row the arrow keys
+reached, or with nothing typed; on a tick box Space ticks it. Down goes to the first row and Up
 from it back to the field. Enter in the field chooses the first match that can be chosen, while
 something is typed, and that row is lit. Escape with text clears it; Escape in the empty field
 closes the menu with focus back on the button.

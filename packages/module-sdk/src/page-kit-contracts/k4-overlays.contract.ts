@@ -295,8 +295,9 @@ export interface MenuOptions {
   /**
    * A search field as the menu's first row (see `MenuSearch`). Typing goes to the field, also
    * with the keyboard on a row (where the resting pointer puts it): a character, an Option one
-   * too, Backspace and Delete, and Space while something is typed (with nothing typed, Space on a
-   * row chooses it); Enter on a row chooses that row. The menu keeps its width while it narrows,
+   * too, Backspace and Delete, and Space while something is typed on the row the resting pointer
+   * lit. Space on a row the arrow keys reached chooses it, or ticks a tick box, as Space on any
+   * row does with nothing typed; Enter on a row chooses that row. The menu keeps its width while it narrows,
    * and, where it would move its top (over its button, or pushed up from the window's foot), its
    * height, so the field stays where it opened. Down moves to
    * the first row and Up from it returns to the field; Enter in the field chooses the first

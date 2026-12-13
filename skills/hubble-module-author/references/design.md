@@ -93,10 +93,12 @@ must still show lanes) is drawn by the page from the names:
   needs attention in `--hubble-warning`.
 - **The lane that says which row this is** (Device, Camera, Setting) is frozen, so it stays put
   when the sheet scrolls sideways.
-- **Rows:** the row under the pointer is `--hubble-lane-hover` but for its read-only cells,
-  which stay on the lane as the Button Matrix's do; the selected row
-  `--hubble-lane-selected-row`, and the other cells of a selected range `--hubble-lane-range`,
-  read-only cells too. A range's tint runs across the gaps it spans.
+- **Rows:** under the pointer a row lifts (`--hubble-lane-hover`) only the cells that can be
+  changed, as the Button Matrix's does: read-only, status, disabled and unavailable cells stay on
+  the lane, and so do headings, row headers and empty placeholders of your own. A crosspoint,
+  `readOnly` only to keep the editor off it, lifts unless it is disabled, since a press changes
+  it. The selected row is `--hubble-lane-selected-row`, and the other cells of a selected range
+  `--hubble-lane-range`, read-only cells too. A range's tint runs across the gaps it spans.
 
 ## Buttons
 
