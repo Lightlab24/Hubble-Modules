@@ -278,7 +278,7 @@ A dot and words. Hubble draws the dot, so the page writes only the words and the
 
 | `data-tone` | Means                                     | Example words                |
 | ----------- | ----------------------------------------- | ---------------------------- |
-| `healthy`   | Connected and answering. The dot breathes | "Connected", "4 of 4 online" |
+| `healthy`   | Connected and answering. The dot is still | "Connected", "4 of 4 online" |
 | `attention` | Works, but something needs the operator   | "3 of 4 online"              |
 | `off`       | Switched off or not in use, on purpose    | "Off for this sheet"         |
 | `failure`   | Failed or stopped                         | "Stopped answering at 14:02" |
@@ -286,7 +286,9 @@ A dot and words. Hubble draws the dot, so the page writes only the words and the
 | none        | Not known yet                             | "Not checked yet"            |
 
 - Add `data-busy` while the module is still trying: the dot breathes in any tone. Take it off
-  when the trying ends.
+  when the trying ends. A healthy dot is still: all is well, so nothing moves. Do not set
+  `data-busy` to make a healthy or good state (open, installed, following) move, and do not
+  animate a dot of your own for one.
 - A status always has words. Only a healthy one may be empty, and then it has an `aria-label`.
   The validator fails a status with neither.
 - Say the thing that is wrong, with its name. On a lane or a row for one device write
@@ -397,8 +399,14 @@ The toolbar's "Add device" is on screen at the same time, so this one's accessib
 more. Two controls that look alike never share a name. After a search that finds nothing, say
 what was searched and offer the way back: "No devices match 'cam'", with a quiet "Clear search".
 
-**Failed.** Add it after the content. Hubble puts it under what is already drawn and dims that
-to the stale strength. Clear nothing: the last values stay readable.
+**Failed.** Add it after the content, straight in the region. Hubble puts it under what is
+already drawn and dims that to the stale strength. Clear nothing: the last values stay readable.
+If your content is placed over the whole region (a list that fills its pane and scrolls there),
+the state lies over it, on top, so its words are read and its buttons take a press; place it
+yourself with a plain rule if you want it elsewhere.
+While the state is in the region, Hubble writes `data-hubble-region-failed` on the region and dims
+the content from it; never write or style that mark yourself, and do not ask the region about its
+state with `:has()` (see below).
 
 ```html
 <div data-hubble-state="failed" role="alert">
@@ -452,6 +460,11 @@ Rules for all four:
 - Only one state at a time in a region.
 - A page that has not told Hubble it is ready is not the page's to draw: Hubble shows its own
   loading or failed state over the whole frame until then.
+- No `:has()` of your own on a region, its content, a sheet, the box it scrolls in, or anything
+  else that holds a sheet or a long list. Chromium marks every element a `:has()` looks through
+  and keeps the marks while the page is open; after that a change inside the sheet can restyle all
+  of it, on every press and every move of the pointer. Write a class or attribute on the element
+  where you change what it holds, and style that.
 
 ## Notice
 

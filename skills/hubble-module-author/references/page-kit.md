@@ -225,7 +225,7 @@ of its own:
 | `--hubble-motion-control` | A control changing colour                     |
 | `--hubble-motion-menu`    | A menu, popover or dialog arriving            |
 | `--hubble-motion-lane`    | A lane opening or closing                     |
-| `--hubble-motion-breathe` | One breath of a status dot                    |
+| `--hubble-motion-breathe` | One breath of a status dot still trying       |
 | `--hubble-motion-spin`    | One turn of a spinner                         |
 | `--hubble-motion-quick`   | A row or a collapse box answering the pointer |
 | `--hubble-motion-switch`  | A switch's track and knob                     |

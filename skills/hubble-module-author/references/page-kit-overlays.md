@@ -439,8 +439,9 @@ mountColumnsMenu({
 ```
 
 The words show after the pointer rests on the element, and at once when it takes keyboard focus.
-Inside a sheet (`data-hubble-sheet`) they show only under the resting pointer; an element there that
-takes the keyboard is described by them instead
+Inside a sheet (`data-hubble-sheet`) they show only under the resting pointer, and a cell's
+reason that a key brings up there puts them away; an element there that takes the keyboard is
+described by them instead
 ([hints in a sheet](page-kit-sheet.md#hints-in-a-sheet)). Use it for what a control does when its
 label cannot say it, and for why a control is disabled. Do not use the `title` attribute: the
 system's hint waits a second and is not Hubble's. Do not put anything in a tooltip the operator

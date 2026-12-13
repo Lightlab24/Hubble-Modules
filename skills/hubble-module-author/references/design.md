@@ -197,6 +197,11 @@ fields. On an older Hubble the page draws them itself, as below.
   corner of 8 px.
 - **A status in a cell** is a 6 px dot and a word. The word is the status; the dot's colour only
   repeats it.
+- **A cell's words and a note under them** (where a copy comes from, say) are two lines to 13px
+  text. From 14px the cell shows its words only and the note is in the cell's hint under the
+  resting pointer, after the cell's reason and your own hint, in one hint
+  ([two lines](page-kit-sheet.md#words-in-a-cell-besides-its-value)). Put what an operator must
+  see without pointing in the words, not the note.
 
 ## Status and wording
 
@@ -229,9 +234,11 @@ fields. On an older Hubble the page draws them itself, as below.
   pointer between a press and its result: a status that comes and goes takes no room. A
   pressed, held, chosen or lit fill is whole in the frame of the press; only the change under
   the pointer, and letting go, take the 120 ms.
-- A lane's header dot breathes at 1.8 s while its status tone is `healthy`. The `attention`
-  dot is still: on a module's lane amber says a unit needs attention, not that Hubble is still
-  trying. Hubble draws both; do not animate a dot of your own.
+- A healthy status is still: all is well, so nothing moves. A lane's header dot is still in
+  every tone, and on a module's lane amber says a unit needs attention, not that Hubble is still
+  trying. A status breathes at 1.8 s only while the page says it is still trying (`data-busy`),
+  in any tone. Hubble draws all of these; do not animate a dot of your own, and do not make a
+  healthy or good state (open, installed, following, online) breathe or pulse.
 - Everything stops under `prefers-reduced-motion`. Hubble stops what it draws; stop your own.
 
 ## Spacing

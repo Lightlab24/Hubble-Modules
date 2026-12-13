@@ -56,6 +56,7 @@ Put the marks on your own elements. A `<table>` or a grid of `<div>`s both work.
 | `data-hubble-column-heading`             | The cell that names a column. In a table without lanes, give the first one the value `start` and the last one `end`. Add `data-hubble-column` too |
 | `data-hubble-lane-header`                | A heading cell drawn as the Button Matrix's lane header: a lane's header cell, or a band over a group of columns (see below)                      |
 | `data-hubble-row-number`                 | The cell that holds a row's number                                                                                                                |
+| `data-hubble-row-selects`                | Your row's heading or number: the ID of the column whose cell a press on it selects ([a heading that selects](#a-rows-heading-that-selects))      |
 | `data-hubble-corner`                     | The empty cell where the numbers meet the headings                                                                                                |
 | `data-hubble-pinned`                     | A cell that stays put when the sheet scrolls down. Set `--hubble-sheet-pinned-top` on it when it does not stay at the very top                    |
 | `data-hubble-frozen`                     | A cell that stays put when the sheet scrolls sideways. Set `--hubble-frozen-left` on it. Give the last frozen column the value `edge`             |
@@ -105,10 +106,21 @@ made a row 39px. Pick the piece by what the words say:
   every text size: write no margin or alignment for it, and no box of your own around the three.
 - **Two lines** (`SHEET_ATTRIBUTES.cellLines`): Hubble centres the words and the note under them
   in the row while both fit with 3px clear above and below, as the Button Matrix draws two lines
-  in its row (to 13px text), and from 14px puts the note beside the words, on their line. Beside
-  each other they share the cell: two parts to the words and one to the note, and a short part
-  leaves the other the rest. Each part is cut with its own ellipsis at the cell's edge. It holds
-  words, not a control.
+  in its row (to 13px text), each cut with its own ellipsis at the cell's edge. From 14px, where
+  they do not fit (from 11px with [short rows](#short-rows)), the cell shows its words only, in
+  the middle of the row, and the note is said in Hubble's hint under the resting pointer. The
+  note stays in the cell, so a screen reader hears it in the cell's name at every size: never
+  hide it or take it out yourself. It holds words, not a control.
+- **A two-line cell's hint** is one for the whole cell, each part on a line of its own: the
+  reason Hubble gives the cell (`invalid`, `attention`, `disabledReason`, `stale`,
+  `inherited`) first, but not `notSent` or `sending`, which the cell's tag and spinner say, then
+  every `data-hubble-tip` of yours on the cell or in it, then the note while
+  it is not drawn. A part the same as an earlier one is said once, and the note is left out
+  where a hint of yours says it whole, with no letter or digit next to it, nor one just past a
+  hyphen or a point: so a hint of yours with the whole words and the note
+  (`data-hubble-tip="Venice-IP · Stage RIO"` on the holder) says the note once, and "Desk 2" is
+  still said beside "Follows Desk 21" or "Desk 2-B". The reason never stands for the note. Hubble gives such a cell no `title`; write none of your own, which the browser would
+  show as a second tip beside Hubble's.
 - **A tag** put straight in a cell (a child of the cell, as its words) is centred in the row at
   every text size, 10px in. Its look is the tag's ([the page kit](page-kit.md)).
 - A note, two lines and a tag are what the cell shows, not its value: `getCell` still gives the
@@ -343,7 +355,8 @@ are crosspoint columns. Mark the heading and every cell of each one `data-hubble
 
 - **The heading** is as tall as the longest name in its row, up to 96px of name, in the
   field-name grey at the field-name size. The other headings of that row (the destinations'
-  own) sit at its foot. Pin it with `data-hubble-pinned` as any heading.
+  own) sit at its foot: Hubble knows the row by the name or the number in a crosspoint heading,
+  so put them straight in the heading. Pin it with `data-hubble-pinned` as any heading.
 - **Zoomed out**, the name and the number are never under 9px on screen: Hubble grows their text
   against the sheet's zoom, up to what the column holds standing. At 50% a name is 9px on screen,
   not 5.5px.
@@ -396,7 +409,13 @@ onCellAction(address, press) {
   and in the column under the pointer. The column's heading lifts with its column: while none of
   its crosspoints on the sheet can be pressed, it stays with the other headings and only its
   words light. Hubble marks such a heading itself at each `refresh()`; write nothing for it.
-- Draw only the marks: no dot, ring, colour or size of your own in a crosspoint cell.
+- **Lines**: Hubble draws very faint lines between the grid's rows and between its columns
+  (`--hubble-sheet-crosspoint-line`), inside the crosspoint cells, at rest, under the pointer
+  and in the selected row, one CSS pixel wide at every zoom (two device pixels on a 2x display).
+  In a range the 1px outline Hubble draws round each selected cell covers them. The first row,
+  the first column after your frozen columns and the grid's end get none, so the grid has no
+  frame. Draw no borders or lines of your own there.
+- Draw only the marks: no dot, ring, colour, line or size of your own in a crosspoint cell.
 
 ## Mount the controls
 
@@ -474,6 +493,96 @@ const onSelection = (active, range) => {
 
 Read no `data-hubble-spreadsheet-*` mark off your cells for it: those are Hubble's, and only on
 the cells you drew.
+
+### A key on a row you have not drawn
+
+On a virtualised sheet, the active cell's row can be out of the rows you draw: a selection made
+and the sheet then scrolled away from it, or a Shift-press on a name far down after the first
+name scrolled away. Give `revealCell` among the options of `mountSpreadsheetControls`, and
+typing, F2, Enter or Alt+Down on that cell opens it as on a drawn cell: Hubble asks you for the
+cell, holds the key while your scroll draws its row, then shows the cell whole (clear of the
+pinned headings and the frozen columns) and opens it with the key. What is typed meanwhile
+follows the key.
+
+```js
+// rowHeight is controls.metrics().rowHeight, laid the zoom onZoom gave (1 before any).
+const revealCell = ({ rowId }) => {
+  const row = rowHeight * laid;
+  const top = getRows().indexOf(rowId) * row;
+  if (top < viewport.scrollTop) viewport.scrollTop = top;
+  else if (top + row > viewport.scrollTop + viewport.clientHeight)
+    viewport.scrollTop = top + row - viewport.clientHeight;
+};
+```
+
+- Scroll so that your scroll draws the row, now or in its next draw: Hubble opens the cell once
+  it is in the page, and shows it whole itself, so the scroll need not be exact. It sees a row
+  you add and a kept row whose `data-hubble-row` you rewrite in place (a list keyed by index, or
+  a reused set of rows) as it happens, and checks again at your `refresh()` after the draw.
+- Nothing opens, and the key is dropped, when the cell is not drawn within a second, or when the
+  operator presses, the selection moves or another key comes first. That key does nothing else,
+  since it was meant for the editor: a Backspace clears no cell.
+- A key that opens nothing on the cell as `getCell` says it (`readOnly`, a control) is not held,
+  and `revealCell` is not called. The arrow keys never call it: scroll to the cell they move to
+  from `onSelection`, as above.
+- Without `revealCell`, such a key is left to you, not prevented, as before; so it is when
+  `revealCell` throws, with the error sent to `onError`.
+
+### A row's heading that selects
+
+A row's own heading, such as a destination's name, can stand for one cell of its row, so a press
+on the name selects what a press on that cell would: give the heading and the row's number
+`data-hubble-row-selects` with the ID of that column.
+
+```html
+<tr>
+  <th
+    role="rowheader"
+    scope="row"
+    data-hubble-row-number
+    data-hubble-row-selects="all"
+  >
+    12
+  </th>
+  <td role="rowheader" data-hubble-row-selects="all">CAM 2 MON</td>
+  <td data-hubble-row="12" data-hubble-column="all">CAM 2</td>
+</tr>
+```
+
+- A press on it is a press on the row's cell in that column, for the selection only: plain, it
+  selects the cell; Shift runs the selection from the active cell to it; Command (Control off
+  macOS) adds it, on a grid with `extendedEditing`; a drag over such headings runs the selection
+  down them. Touch and pen press it as the mouse does. Hubble's own rules for Shift, Command and
+  the active cell are the ones a press on the cell follows, so do not write your own.
+- Nothing opens and nothing is pressed: no editor, not on a double press either, and no
+  `onCellAction`, also when the column is a crosspoint or a button cell. The keyboard is on the
+  sheet after it, so typing, F2 or Enter opens the cell, its choice list too, and `onSelection`
+  and `selection()` say it as for a press on the cell. A cell that cannot be changed is selected
+  all the same, as a press on it selects it.
+- Name a column that is always a column of the sheet, such as the first one a folded group keeps:
+  a press on a heading whose column or row is not on the sheet (`getColumns`, `getRows`) does
+  nothing, and a drag passes over it. The cell need not be drawn: Hubble reads the row from your
+  row's cells, and on a virtualised sheet you scroll to it from `onSelection`. The press scrolls
+  nothing, so on a sheet panned sideways it can select a cell under the frozen columns; the first
+  key shows it and opens it.
+- On a virtualised sheet, a key on an active cell whose row you have not drawn (a Shift-press on
+  a name far down, after the first name scrolled away) opens the cell once your scroll draws its
+  row: give `revealCell` (see "A key on a row you have not drawn" above).
+- A control of yours inside the heading keeps its own press and selects nothing: a native one
+  (`button`, a field, a link), or an element with a control's role (`role="button"`, `link`,
+  `checkbox` and the rest), a `tabindex`, a `label` or a `summary`. Give such a control its own
+  pointer: it would show the heading's. The rest of the heading is the sheet's, as a cell is:
+  Hubble holds the pointer from the press, so your own `click` and `dblclick` listeners on the
+  heading, and on anything in it that is not such a control, do not fire once it is marked. Do
+  not put the mark on a row's reorder handle: its press is the reorder's. The mark on a cell of
+  the sheet is not read.
+- Hubble draws the heading as a heading: it stays on its plane under the pointer and takes the
+  selected row's tint in the active cell's row. It shows the cell's pointer, and a heading in a
+  lane takes a range's tint while the cell it stands for is selected, so a selection made on the
+  names shows on them when the cells are panned out of view (Hubble writes
+  `data-hubble-spreadsheet-range` on it, as on a lane cell of yours that a range runs across:
+  read nothing off it). A screen reader hears it as before. Leave a heading that should not
+  select without the mark, as a router's Matrix does.
 
 ## Typing in a cell
 
@@ -601,7 +710,9 @@ Hubble draws the sheet at `get()` when the tool mounts and at every `textSize.re
 after an undo or a refused save, put the saved size back and call `refresh()`. The sheet has the
 size when the call returns: `controls.metrics()` read next gives its row, so place your rows
 after it. A press of − or + draws the new size in the same frame, before `onChange` is called.
-The tool sits in your toolbar strip as Hubble draws it: no rule of yours for its frame.
+The tool sits in your toolbar strip as Hubble draws it: no rule of yours for its frame. It is a
+row control high (30px), as the zoom control you put beside it, so the two are one height; give
+the slot no height or padding of its own.
 
 Without the tool, call `controls.setTextSize(size)` with your saved size. It returns the size it
 drew.
@@ -666,11 +777,14 @@ or both, and that is where a move onto the kit starts:
   events, kept for its window. Hubble's one zoom control replaces all of them (owner decision
   17, December 11, 2026): give `mountSpreadsheetViewport` a `sheet` name and an empty
   `zoomControl` element where your own control was ([Pan and zoom](#pan-and-zoom)), and delete
-  your buttons, your figure, your CSS `zoom`, your made-up events and the zoom you saved. Hubble
-  keeps each sheet's zoom on this Mac, as it keeps the Button Matrix's, and nothing of it is in
-  a workspace. A zoom your module saved is not read by Hubble: the sheet opens at 100% once, then
-  at the zoom the operator leaves it at. The validator refuses a CSS `zoom` (`kit-sheet-scaled`)
-  and warns of a made-up gesture, pointer, wheel or key event (`kit-synthetic-input`).
+  your buttons, your figure, your CSS `zoom` and your made-up events. Hubble keeps each sheet's
+  zoom on this Mac, as it keeps the Button Matrix's, and nothing of it is in a workspace. Hubble
+  does not read a zoom your module saved, so carry it over once (owner decision 35): hand it to
+  `seedSpreadsheetZoom` with every sheet name the page uses, and once that answers `true`, take
+  it out of your saved data ([A zoom you saved before](#pan-and-zoom)). Each sheet with no zoom
+  of its own then opens at it, in this opening or a later one. The validator refuses a CSS `zoom`
+  (`kit-sheet-scaled`) and warns of a made-up gesture, pointer, wheel or key event
+  (`kit-synthetic-input`).
 
 The text size is still yours to keep, in your own saved view; the zoom is Hubble's. The two
 multiply on screen, so a resize's `getScale` is the zoom alone.
@@ -707,12 +821,12 @@ Return these from `getCell`, beside the states in
 [cell states](spreadsheet-controls.md#cell-states-drawn-by-hubble). Hubble draws them on a grid
 mounted with `cellStates: true`.
 
-| Field            | What the operator sees                                                                                                     | Use it when                                                 |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `sending`        | The value at full strength with a spinner at the cell's right, in place of the Not sent tag. The pointer is told "Sending" | The value is on its way to the device                       |
-| `mixed`          | "Mixed" in quieter text. Leave `value` empty and the cell empty: Hubble writes the word. It can be typed over              | The cell stands for several rows that hold different values |
-| `inherited`      | The value in quieter text. With `{ from }` the pointer is told "Inherited from …". It can be edited                        | The value comes from somewhere else until it is set here    |
-| `disabledReason` | Disabled text, and the reason for the resting pointer. The cell is not edited, pasted over, filled or cleared              | The cell cannot be changed now. Say why, in words           |
+| Field            | What the operator sees                                                                                                         | Use it when                                                 |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| `sending`        | The value at full strength with a spinner at the cell's right, in place of the Not sent tag. A screen reader is told "Sending" | The value is on its way to the device                       |
+| `mixed`          | "Mixed" in quieter text. Leave `value` empty and the cell empty: Hubble writes the word. It can be typed over                  | The cell stands for several rows that hold different values |
+| `inherited`      | The value in quieter text. With `{ from }` the pointer is told "Inherited from …". It can be edited                            | The value comes from somewhere else until it is set here    |
+| `disabledReason` | Disabled text, and the reason for the pointer and the keys. The cell is not edited, pasted over, filled or cleared             | The cell cannot be changed now. Say why, in words           |
 
 A cell with `disabledReason` is read-only to assistive technology (`aria-readonly`), with the
 reason as its description. Hubble's control in it is disabled; a button of your own in the cell
@@ -724,17 +838,31 @@ until the operator mends it. Enter, Enter on that cell sends it again
 
 ### Hints in a sheet
 
-A hint in a sheet shows only under the resting pointer, never where the keyboard is. A cell's
-reason (`invalid`, `attention`, `disabledReason`, `sending`, `notSent`, `stale`, `inherited`)
-is its `title` for the resting pointer and its description, so the cell the keyboard is on is
-heard with it; nothing is drawn under the active cell. A `data-hubble-tip` you put on anything
-in the grid (a cell, a sort heading, a button in a cell) shows Hubble's hint under the resting
-pointer only, and it goes when the pointer leaves, also from what has the keyboard; what takes
-the keyboard there, such as a sort heading, is described by the hint's words while it has it.
-The keyboard walks a sheet cell by cell, and a hint drawn under the active
-cell covered the cell below after every pick. Outside the sheet, a hint still shows on keyboard
-focus ([tooltips](page-kit-overlays.md#tooltip)). A `data-hubble-tip` on a cell is not heard
-from the keyboard: say what matters in the cell's words or its state.
+A cell's reason (`invalid`, `attention`, `disabledReason`, `sending`, `notSent`, `stale`,
+`inherited`) is its description, so the cell the keyboard is on is heard with it, and its `title`
+for the resting pointer, except `sending` and a plain `notSent`, which the cell already shows: they
+get no `title`, so a pointer resting there gets no bubble for them, only your own hint. A cell that
+holds [two lines](#words-in-a-cell-besides-its-value) gets no `title`: Hubble's one hint for it says
+the same reason, then your own hints, then the note while it is not drawn. From the
+keyboard, the reason of a cell that is `invalid`, has `attention` or has a `disabledReason` also
+shows just under the active cell, in Hubble's hint, following the active cell as the keys move it; a
+press takes it away and the next key brings it back (Shift, Control, Alt or Command held alone is
+not one). It says the reason alone, never a two-line cell's note. `sending`, `notSent`, `stale`
+and `inherited` show nothing under the cell from the
+keyboard: the keyboard walks a sheet cell by cell, and a "Not sent" drawn under the active cell
+covered the cell below after every pick. Write nothing of your own for it.
+
+A `data-hubble-tip` you put on anything in the grid (a cell, a sort heading, a button in a cell)
+shows Hubble's hint under the resting pointer only, and it goes when the pointer leaves, also
+from what has the keyboard; what takes the keyboard there, such as a sort heading, is described
+by the hint's words while it has it. One hint shows at a time, the one asked for last: the
+keyboard's reason coming up puts away a hint the pointer brought up before the key (a key that
+brings no reason leaves it), and the pointer coming to rest on a hint, or onto an element with a
+`title`, puts the keyboard's reason away until the pointer leaves it or the next key. Outside the
+sheet, a
+hint still shows on keyboard focus ([tooltips](page-kit-overlays.md#tooltip)). A `data-hubble-tip`
+on a cell is not heard or shown from the keyboard: say what matters in the cell's words or its
+state.
 
 ## Controls inside a cell
 
@@ -873,6 +1001,8 @@ const view = await mountSpreadsheetViewport({
   and `max`), drawn as a picture until the fingers rest. Hubble's zoom control drives the same
   zoom: − and + step through the stops a browser zooms by, the percentage puts it back to 100%,
   and it shows the zoom as it changes. The buttons lay the sheet out at once, with no picture.
+  At 67% or less a row is too short for a list cell's arrow, which Hubble then does not draw;
+  typing, F2, Enter and Alt+Down still open the list.
 - **Kept.** With `sheet`, Hubble keeps the zoom on this Mac 250ms after it last changed and opens
   the sheet at it, laid out before it is first drawn when it can. Your frame has no storage, so
   Hubble keeps it for you; it is never in a workspace export. Without `sheet` it is not kept.
@@ -881,6 +1011,35 @@ const view = await mountSpreadsheetViewport({
   its first script, not from a later `import()` or its first sheet call: the load then starts as
   the page starts, and the sheet is drawn at its kept zoom from its first frame. A page with no
   sheet does not call it, and does not fetch and run the runtime.
+- **A zoom you saved before.** A page that saved a zoom of its own before Hubble kept one for
+  each sheet (one zoom for the whole page, or one for each sheet in its own settings) carries it
+  over once, from its first script, before any sheet mounts:
+
+  ```ts
+  const seed = oldZoomPercent / 100; // read from your saved data, as the old page read it
+  void seedSpreadsheetZoom({
+    // Every name the page keeps a zoom under, shown now or not: a tab, a part window, a dialog.
+    sheets: ["matrix", "routes", "salvo"],
+    ratio: seed,
+  }).then((seeded) => {
+    if (seeded) void bridge.call("forget-old-zoom"); // your own command: delete it, save once
+  });
+  ```
+
+  Hubble keeps the seed for each named sheet that has no zoom kept on this Mac and was not zoomed
+  in this page, as if the operator had left it there, so the sheet opens at it as at any kept
+  zoom: in this opening, a later one or another window of the page, laid out before it is first
+  drawn when it can. A sheet with a zoom of its own keeps it; 100%, or a zoom outside 10% to 400%,
+  keeps nothing. The promise is `true` once Hubble knows which sheets have a zoom kept and has
+  kept the seed for the rest: take the old zoom out of your saved data then, in your own command,
+  so no later opening seeds again and it does not stay in the workspace. It is `false` when
+  HubDash did not answer in time, having kept nothing: keep the old zoom for the next opening.
+  Map the old value as your old page read it (a value it showed as 100% seeds nothing), and say
+  how in your module. The kept zoom is this Mac's, so another Mac opening the workspace after the
+  old zoom is gone opens at 100%. Taking the field out changes your saved data: cover it with
+  your own tests, an older file that imports with it, seeds and exports without it, and a newer
+  one left unchanged and unsaved.
+
 - **One grid, one tab at a time.** When the grid shows another tab, call
   `view.showSheet("presets")` with that tab's name, in place of `dispose` and a new mount. Hubble
   keeps the tab before's zoom under its name and lays the grid out at the new tab's kept zoom

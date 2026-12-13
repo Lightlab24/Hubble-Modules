@@ -1324,6 +1324,20 @@ export interface SpreadsheetSheetsOptions {
     activeSheetId: string;
     counts: ReadonlyMap<string, number>;
     canMoveSelection?: boolean;
+    /**
+     * The fewest sheets the page keeps: Remove sheet is disabled while there are this many or
+     * fewer, and "Keep at least one sheet" says why when it is 1. 1 when left out. 0 lets the last
+     * sheet go, for a page whose sheets are optional beside views of its own, as a converter
+     * page's channel sheets are; it then shows no tab until a sheet is added.
+     */
+    minSheets?: 0 | 1;
+    /**
+     * Names a sheet may not take on this page, such as the names of the page's own views beside
+     * its sheets. The sheet name dialog refuses one in any case, with spaces round it or not,
+     * inline under the field with the name kept as typed, as it refuses a name another sheet
+     * has; a sheet that already has one may keep it when renamed.
+     */
+    reservedNames?: readonly string[];
   };
   onSelect(id: string): void;
   onCreate(name: string): void;

@@ -23,6 +23,7 @@ import type {
   SpreadsheetCell,
   SpreadsheetControls,
   SpreadsheetControlsOptions,
+  SpreadsheetSheetsOptions,
   SpreadsheetToolbarOptions,
 } from "../src/spreadsheet-controls.js";
 
@@ -168,4 +169,19 @@ it("types the editor and text-size options a page passes to the mount", () => {
     sheet: [] as HTMLElement[],
   };
   expect(toolbar.sheet).toEqual([]);
+});
+
+// SpreadsheetSheetsOptions is written by hand and extends no contract interface, so neither the
+// tests above nor the sync script's check see a field Hubble adds to it. The root typecheck does:
+// a field missing here is an excess property below.
+it("types the sheet bar's fewest sheets and reserved names, as Hubble's getState takes them", () => {
+  const state: ReturnType<SpreadsheetSheetsOptions["getState"]> = {
+    sheets: [{ id: "hdr", name: "HDR" }],
+    activeSheetId: "hdr",
+    counts: new Map(),
+    minSheets: 0,
+    reservedNames: ["Setup", "Master"],
+  };
+  expect(state.minSheets).toBe(0);
+  expect(state.reservedNames).toEqual(["Setup", "Master"]);
 });

@@ -70,6 +70,7 @@ export const PAGE_KIT_MARKS = [
   "data-hubble-spinner",
   "data-hubble-region",
   "data-hubble-region-content",
+  "data-hubble-region-failed",
   "data-hubble-state",
   "data-hubble-state-card",
   "data-hubble-state-title",
@@ -136,6 +137,7 @@ export const PAGE_KIT_MARKS = [
   "data-hubble-sheet-scroll",
   "data-hubble-sheet-scrolls",
   "data-hubble-row-number",
+  "data-hubble-row-selects",
   "data-hubble-corner",
   "data-hubble-frozen",
   "data-hubble-pinned",
@@ -173,6 +175,7 @@ export const PAGE_KIT_MARKS = [
   "data-hubble-spreadsheet-fill-preview",
   "data-hubble-spreadsheet-caret",
   "data-hubble-spreadsheet-covered",
+  "data-hubble-spreadsheet-beside-active",
   "data-hubble-sheet-zoom",
   "data-hubble-sheet-zoom-step",
   "data-hubble-sheet-zoom-reset",
@@ -192,6 +195,7 @@ export const PAGE_KIT_MARKS = [
   "data-hubble-toast-actions",
   "data-hubble-toast-action",
   "data-hubble-toast-close",
+  "data-hubble-toast-expand",
   "data-hubble-toast-glyph",
   "data-hubble-toast-more",
   "data-hubble-toast-list",
@@ -200,6 +204,8 @@ export const PAGE_KIT_MARKS = [
   "data-hubble-toast-row-note",
   "data-hubble-toast-timer",
   "data-hubble-toast-timer-line",
+  "data-hubble-toast-veil",
+  "data-hubble-toast-dialog",
   "data-hubble-toast-above",
   // k7-lists
   "data-hubble-list",
@@ -262,6 +268,7 @@ export const PAGE_KIT_DRAWN_MARKS = [
   "data-hubble-toast-actions",
   "data-hubble-toast-action",
   "data-hubble-toast-close",
+  "data-hubble-toast-expand",
   "data-hubble-toast-glyph",
   "data-hubble-toast-more",
   "data-hubble-toast-list",
@@ -270,6 +277,8 @@ export const PAGE_KIT_DRAWN_MARKS = [
   "data-hubble-toast-row-note",
   "data-hubble-toast-timer",
   "data-hubble-toast-timer-line",
+  "data-hubble-toast-veil",
+  "data-hubble-toast-dialog",
 ];
 
 /** Every function of `@hubble/module-sdk/page-kit`. */
@@ -394,6 +403,14 @@ export const PAGE_KIT_GROUP_CHECKS = [
     "files": "html|ts|tsx|js",
     "pattern": "<[^>]*\\bdata-hubble-spinner(?![\\w-])[^>]*>\\s*</[a-z0-9]+>\\s*</",
     "message": "a spinner needs words after it that say what is happening"
+  },
+  {
+    "group": "k2-strips",
+    "code": "kit-region-failed-mark",
+    "level": "error",
+    "files": "html|ts|tsx|js|jsx|css",
+    "pattern": "data-hubble-region-failed(?![\\w-])",
+    "message": "Hubble writes data-hubble-region-failed on a region while its failed state is in it, and stales the content from it: put data-hubble-state=\"failed\" straight in the region, and neither write nor style the mark"
   },
   {
     "group": "k3-controls",

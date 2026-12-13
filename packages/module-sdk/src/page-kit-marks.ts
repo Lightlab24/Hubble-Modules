@@ -34,6 +34,7 @@ export const PAGE_KIT_MARKS_BY_GROUP = {
     "data-hubble-spinner",
     "data-hubble-region",
     "data-hubble-region-content",
+    "data-hubble-region-failed",
     "data-hubble-state",
     "data-hubble-state-card",
     "data-hubble-state-title",
@@ -103,6 +104,7 @@ export const PAGE_KIT_MARKS_BY_GROUP = {
     "data-hubble-sheet-scroll",
     "data-hubble-sheet-scrolls",
     "data-hubble-row-number",
+    "data-hubble-row-selects",
     "data-hubble-corner",
     "data-hubble-frozen",
     "data-hubble-pinned",
@@ -140,6 +142,7 @@ export const PAGE_KIT_MARKS_BY_GROUP = {
     "data-hubble-spreadsheet-fill-preview",
     "data-hubble-spreadsheet-caret",
     "data-hubble-spreadsheet-covered",
+    "data-hubble-spreadsheet-beside-active",
     "data-hubble-sheet-zoom",
     "data-hubble-sheet-zoom-step",
     "data-hubble-sheet-zoom-reset",
@@ -160,6 +163,7 @@ export const PAGE_KIT_MARKS_BY_GROUP = {
     "data-hubble-toast-actions",
     "data-hubble-toast-action",
     "data-hubble-toast-close",
+    "data-hubble-toast-expand",
     "data-hubble-toast-glyph",
     "data-hubble-toast-more",
     "data-hubble-toast-list",
@@ -168,6 +172,8 @@ export const PAGE_KIT_MARKS_BY_GROUP = {
     "data-hubble-toast-row-note",
     "data-hubble-toast-timer",
     "data-hubble-toast-timer-line",
+    "data-hubble-toast-veil",
+    "data-hubble-toast-dialog",
     "data-hubble-toast-above",
   ],
   "k7-lists": [
@@ -241,6 +247,7 @@ export const PAGE_KIT_DRAWN_MARKS = [
   "data-hubble-toast-actions",
   "data-hubble-toast-action",
   "data-hubble-toast-close",
+  "data-hubble-toast-expand",
   "data-hubble-toast-glyph",
   "data-hubble-toast-more",
   "data-hubble-toast-list",
@@ -249,6 +256,8 @@ export const PAGE_KIT_DRAWN_MARKS = [
   "data-hubble-toast-row-note",
   "data-hubble-toast-timer",
   "data-hubble-toast-timer-line",
+  "data-hubble-toast-veil",
+  "data-hubble-toast-dialog",
 ] as const;
 
 /** Every mark Hubble draws on a module page: `data-hubble-<piece>` and its parts. */
