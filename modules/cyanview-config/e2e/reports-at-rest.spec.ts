@@ -5,24 +5,33 @@ import { pickChoice } from './guide-controls.js';
 // Status cell again (the comparison was with the cell's own markup, which the browser writes back differently), and
 // told Hubble's sheet to read every cell of every camera sheet again. On 24 controllers and 288 cameras that was
 // 5,184 cell writes and about 2.5 s of script in 3 s at rest. Reports arrive about three times a second here.
+// The Devices sheet was read again at each report too; it is told only after a report that changed what it draws.
 const watch = (frame: Frame) => frame.evaluate(() => {
   const w = window as any;
-  if (w.__rest) { w.__rest.writes = 0; w.__rest.reads = 0; return; }
-  w.__rest = { writes: 0, reads: 0 };
-  const inCell = (node: Node | null) => !!(node instanceof Element ? node : node?.parentElement)?.closest('td[data-camera]');
-  // A cell written: anything added to, taken from or retyped inside a camera's cell.
-  new MutationObserver(list => { for (const change of list) if (inCell(change.target)) w.__rest.writes += 1; })
-    .observe(document.body, { subtree: true, childList: true, characterData: true });
-  // A cell read: the page looks inside a camera's cell each time Hubble's sheet asks it what the cell holds.
+  const none = { writes: 0, reads: 0, deviceWrites: 0, deviceReads: 0 };
+  if (w.__rest) { Object.assign(w.__rest, none); return; }
+  w.__rest = { ...none };
+  const cellOf = (node: Node | null, cells: string) => !!(node instanceof Element ? node : node?.parentElement)?.closest(cells);
+  // A cell written: anything added to, taken from or retyped inside a camera's cell, or a cell of the Devices sheet.
+  new MutationObserver(list => {
+    for (const change of list) {
+      if (cellOf(change.target, 'td[data-camera]')) w.__rest.writes += 1;
+      if (cellOf(change.target, '[data-role="device-sheet"] td')) w.__rest.deviceWrites += 1;
+    }
+  }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  // A cell read: each time Hubble's sheet asks the page what a cell holds, the page looks inside a camera's cell, and
+  // finds a device's cell by Hubble's row and column on the Devices sheet.
   const query = Element.prototype.querySelector;
   Element.prototype.querySelector = function(this: Element, selector: string) {
     if (this.matches('td[data-camera]')) w.__rest.reads += 1;
+    else if (selector.includes('data-hubble-column') && this.matches('[data-role="device-sheet"]')) w.__rest.deviceReads += 1;
     return query.call(this, selector);
   } as typeof query;
 });
-const counted = (frame: Frame) => frame.evaluate(() => ({ ...(window as any).__rest }) as { writes: number; reads: number });
+type Counts = { writes: number; reads: number; deviceWrites: number; deviceReads: number };
+const counted = (frame: Frame) => frame.evaluate(() => ({ ...(window as any).__rest }) as Counts);
 
-test("with nothing changing, a report from the controllers writes no camera cell and has Hubble read none again", async ({ page, request }) => {
+test("with nothing changing, a report from the controllers writes no cell of a camera or a device and has Hubble read none again", async ({ page, request }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await request.post('/__reset', { data: { sample: false, remi: true } });
   await page.goto('/');
@@ -41,7 +50,7 @@ test("with nothing changing, a report from the controllers writes no camera cell
     await page.waitForTimeout(700);
     await watch(frame);
     await page.waitForTimeout(2000);
-    expect(await counted(frame), view + ' at rest').toEqual({ writes: 0, reads: 0 });
+    expect(await counted(frame), view + ' at rest').toEqual({ writes: 0, reads: 0, deviceWrites: 0, deviceReads: 0 });
   }
 
   // A report that does change something still reaches the sheet. Camera and Post are the same cell with Hubble's
@@ -63,5 +72,17 @@ test("with nothing changing, a report from the controllers writes no camera cell
   const after = await counted(frame);
   expect(after.writes).toBeGreaterThan(0);
   expect(after.reads).toBeGreaterThan(0);
+
+  // The Devices sheet the same: a RIO that loses power is written as Offline in its row, and Hubble reads the sheet.
+  await pickChoice(panel, 'View', 'All cameras');
+  const status = ui.locator('[data-role="device-sheet"] [data-device-status="CY-RIO-1-10"]');
+  await expect(status).toHaveText('Online');
+  await page.waitForTimeout(700);
+  await watch(frame);
+  await request.post('/__simulate', { data: { power: { device: 0, on: false } } });
+  await expect(status).toHaveText('Offline', { timeout: 15000 });
+  const off = await counted(frame);
+  expect(off.deviceWrites).toBeGreaterThan(0);
+  expect(off.deviceReads, 'Hubble reads the Devices sheet again after a report that changed a device').toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });

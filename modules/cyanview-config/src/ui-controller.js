@@ -1895,6 +1895,14 @@ prepareSpreadsheetRuntime();
     }
     lans=withoutDuplicateRows(lans);
   }
+  // Every report carries the last discovery's results, and each is merged: a planned box is taken over from them
+  // once nothing is in its way (ui-prep-assign.js). The Devices sheet is drawn again from them only when that would
+  // change it (deviceSheetIfChanged, ui-device-sheet.js): once anything had been discovered the whole sheet was drawn
+  // again about three times a second with nothing changing (Dec 13, 2026).
+  function mergeReportedDiscoveries(){
+    deviceSheetIfChanged=true;
+    try{mergeDiscoveries();}finally{deviceSheetIfChanged=false;}
+  }
   function applyLiveState(values){
     if(values.observations)liveObservations=values.observations;
     if(values.cameraControl)applyCameraControlState(values.cameraControl);
@@ -1905,14 +1913,14 @@ prepareSpreadsheetRuntime();
     syncConnections();
     syncSummary();
     for(const candidate of values.lookupResults||[])manualDiscoveries.set(candidate.serial,candidate);
-    if(values.lookupResults)mergeDiscoveries();
-    const scan=values.discovery;if(!scan)return;
+    const scan=values.discovery;
+    if(!scan){if(values.lookupResults)mergeReportedDiscoveries();return;}
     const quick=scan.method==='broadcast',percent=quick?(scan.state==='scanning'?40:100):scan.total?Math.round(100*scan.checked/scan.total):0;
     paintScanProgress(quick||scan.state!=='scanning'?null:percent);
     $('scan-addresses').textContent=quick?(scan.results||[]).length+' found':scan.checked.toLocaleString()+' / '+scan.total.toLocaleString();
     $('scan-label').textContent=(quick?(scan.state==='scanning'?'Live discovery · ':scan.state==='complete'?'Discovery complete · ':'Discovery stopped · '):(scan.state==='scanning'?'Pinging IP addresses · ':scan.state==='complete'?'Discovery complete · ':'Discovery stopped · '))+scan.range;
     setButtonBusy(action('scan'),scan.state==='scanning'&&!quick);action('scan').disabled=!$('scan-range').value;action('stop-scan').hidden=scan.state!=='scanning';
-    scanDiscoveries=scan.results||[];mergeDiscoveries();
+    scanDiscoveries=scan.results||[];mergeReportedDiscoveries();
     // A failure is said once, when it is first reported, as Hubble's failure card.
     if(scan.error&&scan.error!==scanErrorSaid)toast('Discovery failed on '+scan.range,{detail:scan.error});
     scanErrorSaid=scan.error||'';
@@ -5323,7 +5331,15 @@ prepareSpreadsheetRuntime();
     const found = held.closest('tr[data-device-found]')?.dataset.deviceFound;
     return { kept: held, find: next => next.querySelector(found ? 'tr[data-device-found="' + CSS.escape(found) + '"] td[data-device-keep]' : 'tr.hc-device-add td[data-device-keep]') };
   }
+  // While `deviceSheetIfChanged` is set, the sheet is drawn only if what it would draw differs from what was last
+  // drawn: a report from the controllers asks for the sheet with nothing changed about three times a second.
+  // `deviceSheetSkipped` tells the parts joined in after this one that nothing was drawn, so they don't have Hubble
+  // read the sheet again. What is painted in place since the last draw (status, counts) is kept right by
+  // paintDeviceSheet, which every report runs. `var`, because those parts come later.
+  var deviceSheetIfChanged = false, deviceSheetSkipped = false;
+  let deviceSheetDrawn = null;
   function renderDeviceSheet() {
+    deviceSheetSkipped = false;
     const host = $('device-sheet');
     if (!host) return;
     const scroller = host.querySelector('[data-hubble-sheet-scroll]'), left = scroller?.scrollLeft || 0, top = scroller?.scrollTop || 0;
@@ -5368,6 +5384,8 @@ prepareSpreadsheetRuntime();
     const width = columns.reduce((total, column) => total + column.width, 0) + 'px';
     if (table.style.width !== width) table.style.width = width;
     const markup = deviceSheetHeader(columns) + '<tbody>' + rows + foundHead + foundRows + addRow + '</tbody>' + foot;
+    if (deviceSheetIfChanged && markup === deviceSheetDrawn && table.tBodies.length) { deviceSheetSkipped = true; return; }
+    deviceSheetDrawn = markup;
     const keeping = deviceSheetKept(host), twin = redrawAround(table, markup, keeping?.kept, keeping?.find ?? (() => null));
     // Where the sheet is scrolled stays where it was.
     const scroll = host.querySelector('[data-hubble-sheet-scroll]');
@@ -5396,12 +5414,16 @@ prepareSpreadsheetRuntime();
     paintDeviceSheet();
   }
   // Status and counts change without anyone editing, so they are painted in place and typing isn't interrupted.
+  // `deviceSheetPainted` says whether the last paint wrote a cell: Hubble's sheet is told only then, or when what it
+  // draws from the devices changed (ui-device-grid.js). `var`, because that part is joined in after this one.
+  var deviceSheetPainted = false;
   function paintDeviceSheet() {
+    deviceSheetPainted = false;
     const host = $('device-sheet');
     if (!host) return;
     // Compared with what was last painted, not with the cell, because icons are drawn in after the
     // markup lands. Redrawing a cell under a click would swallow the click.
-    const set = (attribute, id, markup) => { const cell = host.querySelector('[' + attribute + '="' + CSS.escape(id) + '"]'); if (cell && (cell.dataset.painted ?? cell.innerHTML) !== markup) { cell.innerHTML = markup; cell.dataset.painted = markup; } };
+    const set = (attribute, id, markup) => { const cell = host.querySelector('[' + attribute + '="' + CSS.escape(id) + '"]'); if (cell && (cell.dataset.painted ?? cell.innerHTML) !== markup) { cell.innerHTML = markup; cell.dataset.painted = markup; deviceSheetPainted = true; } };
     for (const d of devices) {
       set('data-device-status', d.id, deviceStatusMarkup(d));
       set('data-device-connected', d.id, deviceConnectedMarkup(d));
@@ -8765,6 +8787,7 @@ prepareSpreadsheetRuntime();
     drawingDeviceSheet = true;
     let drawn;
     try { drawn = renderDeviceSheetBeforeGrid(...args); } finally { drawingDeviceSheet = false; }
+    if (deviceSheetSkipped) return drawn;
     placeDeviceLanes();
     deviceGrid?.refresh();
     // Only when the draw took the keyboard away: an action that moved it on purpose (a dialog opening) keeps it.
@@ -8776,10 +8799,31 @@ prepareSpreadsheetRuntime();
   };
   // Status and counts are painted in place between draws. What Hubble draws from them follows: a cell's dot, the dimmed
   // values of a device that went offline, and the lanes' counts.
+  // Hubble reads every cell of the sheet again when told to, so it is told only after a paint that wrote a cell or
+  // changed what it draws: until Dec 13, 2026 that was at each report from the controllers, about three a second,
+  // changed or not. What it draws is every cell's model (the same one deviceGridCell hands it, so a new column is
+  // covered without a line here) and what a cell's state is read from: whether the device answers, its name, how its
+  // sends went, the cell being typed in and the values refused. The lanes' counts come from the same devices.
+  let deviceGridTold = '';
+  function deviceGridShows() {
+    const columns = deviceGridColumns().map(column => column.id);
+    return JSON.stringify([
+      devices.map(d => { const net = deviceNetwork(d); return [d.id, d.online, d.name, columns.map(column => deviceCellModel(d, column)), [...net.lan, net.wan].map(row => row ? [row.pending, row.result] : 0)]; }),
+      blankDeviceList().map(blank => [blank.id, columns.map(column => blankDeviceCellModel(blank, column))]),
+      deviceTyping, [...deviceRefused],
+    ]);
+  }
   const paintDeviceSheetBeforeGrid = paintDeviceSheet;
   paintDeviceSheet = function(...args) {
     const painted = paintDeviceSheetBeforeGrid(...args);
-    if (!drawingDeviceSheet && deviceGridDrawn) { for (const part of deviceLaneParts.values()) part.controls?.refresh(); deviceGrid?.refresh(); }
+    if (!drawingDeviceSheet && deviceGridDrawn) {
+      const shows = deviceGridShows();
+      if (deviceSheetPainted || shows !== deviceGridTold) {
+        deviceGridTold = shows;
+        for (const part of deviceLaneParts.values()) part.controls?.refresh();
+        deviceGrid?.refresh();
+      }
+    }
     return painted;
   };
   const initializeDeviceWorkflowBeforeGrid = initializeDeviceWorkflow;
@@ -9431,6 +9475,7 @@ prepareSpreadsheetRuntime();
   const renderDeviceSheetBeforeZoom = renderDeviceSheet;
   renderDeviceSheet = function(...args) {
     const drawn = renderDeviceSheetBeforeZoom(...args);
+    if (deviceSheetSkipped) return drawn;
     mountDeviceViewport();
     // The frozen cells are drawn anew with the rows.
     deviceViewport?.view?.refresh();

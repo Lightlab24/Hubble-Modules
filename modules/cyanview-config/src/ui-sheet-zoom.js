@@ -91,6 +91,7 @@
   const renderDeviceSheetBeforeZoom = renderDeviceSheet;
   renderDeviceSheet = function(...args) {
     const drawn = renderDeviceSheetBeforeZoom(...args);
+    if (deviceSheetSkipped) return drawn;
     mountDeviceViewport();
     // The frozen cells are drawn anew with the rows.
     deviceViewport?.view?.refresh();

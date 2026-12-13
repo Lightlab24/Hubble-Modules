@@ -243,7 +243,15 @@
     const found = held.closest('tr[data-device-found]')?.dataset.deviceFound;
     return { kept: held, find: next => next.querySelector(found ? 'tr[data-device-found="' + CSS.escape(found) + '"] td[data-device-keep]' : 'tr.hc-device-add td[data-device-keep]') };
   }
+  // While `deviceSheetIfChanged` is set, the sheet is drawn only if what it would draw differs from what was last
+  // drawn: a report from the controllers asks for the sheet with nothing changed about three times a second.
+  // `deviceSheetSkipped` tells the parts joined in after this one that nothing was drawn, so they don't have Hubble
+  // read the sheet again. What is painted in place since the last draw (status, counts) is kept right by
+  // paintDeviceSheet, which every report runs. `var`, because those parts come later.
+  var deviceSheetIfChanged = false, deviceSheetSkipped = false;
+  let deviceSheetDrawn = null;
   function renderDeviceSheet() {
+    deviceSheetSkipped = false;
     const host = $('device-sheet');
     if (!host) return;
     const scroller = host.querySelector('[data-hubble-sheet-scroll]'), left = scroller?.scrollLeft || 0, top = scroller?.scrollTop || 0;
@@ -288,6 +296,8 @@
     const width = columns.reduce((total, column) => total + column.width, 0) + 'px';
     if (table.style.width !== width) table.style.width = width;
     const markup = deviceSheetHeader(columns) + '<tbody>' + rows + foundHead + foundRows + addRow + '</tbody>' + foot;
+    if (deviceSheetIfChanged && markup === deviceSheetDrawn && table.tBodies.length) { deviceSheetSkipped = true; return; }
+    deviceSheetDrawn = markup;
     const keeping = deviceSheetKept(host), twin = redrawAround(table, markup, keeping?.kept, keeping?.find ?? (() => null));
     // Where the sheet is scrolled stays where it was.
     const scroll = host.querySelector('[data-hubble-sheet-scroll]');
@@ -316,12 +326,16 @@
     paintDeviceSheet();
   }
   // Status and counts change without anyone editing, so they are painted in place and typing isn't interrupted.
+  // `deviceSheetPainted` says whether the last paint wrote a cell: Hubble's sheet is told only then, or when what it
+  // draws from the devices changed (ui-device-grid.js). `var`, because that part is joined in after this one.
+  var deviceSheetPainted = false;
   function paintDeviceSheet() {
+    deviceSheetPainted = false;
     const host = $('device-sheet');
     if (!host) return;
     // Compared with what was last painted, not with the cell, because icons are drawn in after the
     // markup lands. Redrawing a cell under a click would swallow the click.
-    const set = (attribute, id, markup) => { const cell = host.querySelector('[' + attribute + '="' + CSS.escape(id) + '"]'); if (cell && (cell.dataset.painted ?? cell.innerHTML) !== markup) { cell.innerHTML = markup; cell.dataset.painted = markup; } };
+    const set = (attribute, id, markup) => { const cell = host.querySelector('[' + attribute + '="' + CSS.escape(id) + '"]'); if (cell && (cell.dataset.painted ?? cell.innerHTML) !== markup) { cell.innerHTML = markup; cell.dataset.painted = markup; deviceSheetPainted = true; } };
     for (const d of devices) {
       set('data-device-status', d.id, deviceStatusMarkup(d));
       set('data-device-connected', d.id, deviceConnectedMarkup(d));

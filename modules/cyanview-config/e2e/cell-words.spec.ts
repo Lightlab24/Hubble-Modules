@@ -329,20 +329,22 @@ test('a REMI copy’s model and where it comes from are Hubble’s two lines in 
   expect(errors).toEqual([]);
 });
 
-test('saved at 24px, a REMI copy’s model cell stays in the 38px row with where it comes from beside the model', async ({ page, request }) => {
+// Dec 13, 2026 (owner decision 23): from 14px Hubble shows a two-line cell's words only and says its note in the
+// cell's hint. Until then the note stood beside the words at 24px.
+test('saved at 24px, a REMI copy’s model cell stays in the 38px row and shows the model, with where it comes from in its hint', async ({ page, request }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   const { f, master } = await openWithCopy(page, request);
   const model = master.locator('td[data-column="model"]').filter({ has: f.locator('[data-remi-model]') }).first();
-  // Saved at 24px, the source stands beside the model and the row stays 38px (the page's own two lines made it 44px).
   await saveTextSize(request, 24);
   await reopenMaster(page, f, master);
   await expect.poll(() => master.getByRole('grid').evaluate(table => (table as HTMLElement).style.getPropertyValue('--hubble-sheet-text-size'))).toBe('24px');
   await expect.poll(() => rowHeight(model)).toBe(38);
-  // Both boxes at once and until they hold, as above.
-  const beside = () => model.evaluate(cell => {
-    const a = cell.querySelector('[data-remi-model]')!.getBoundingClientRect(), b = cell.querySelector('[data-remi-model-source]')!.getBoundingClientRect();
-    return { level: Math.abs(a.top - b.top) < 3, after: b.left > a.right };
+  // The model's words are drawn, inside the row; where it comes from takes no room and is in the hint.
+  const shown = () => model.evaluate(cell => {
+    const own = cell.getBoundingClientRect(), words = cell.querySelector('[data-remi-model]')!.getBoundingClientRect(), note = cell.querySelector('[data-remi-model-source]')!.getBoundingClientRect();
+    return { words: words.height > 0 && words.top >= own.top - 1 && words.bottom <= own.bottom + 1, note: Math.round(note.height) };
   });
-  await expect.poll(beside).toEqual({ level: true, after: true });
+  await expect.poll(shown).toEqual({ words: true, note: 0 });
+  await expect(model.locator('> [data-hubble-cell-lines]')).toHaveAttribute('data-hubble-tip', 'Venice-IP · Stage RIO');
   expect(errors).toEqual([]);
 });

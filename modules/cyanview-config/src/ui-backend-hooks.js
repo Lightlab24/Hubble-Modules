@@ -178,6 +178,14 @@
     }
     lans=withoutDuplicateRows(lans);
   }
+  // Every report carries the last discovery's results, and each is merged: a planned box is taken over from them
+  // once nothing is in its way (ui-prep-assign.js). The Devices sheet is drawn again from them only when that would
+  // change it (deviceSheetIfChanged, ui-device-sheet.js): once anything had been discovered the whole sheet was drawn
+  // again about three times a second with nothing changing (Dec 13, 2026).
+  function mergeReportedDiscoveries(){
+    deviceSheetIfChanged=true;
+    try{mergeDiscoveries();}finally{deviceSheetIfChanged=false;}
+  }
   function applyLiveState(values){
     if(values.observations)liveObservations=values.observations;
     if(values.cameraControl)applyCameraControlState(values.cameraControl);
@@ -188,14 +196,14 @@
     syncConnections();
     syncSummary();
     for(const candidate of values.lookupResults||[])manualDiscoveries.set(candidate.serial,candidate);
-    if(values.lookupResults)mergeDiscoveries();
-    const scan=values.discovery;if(!scan)return;
+    const scan=values.discovery;
+    if(!scan){if(values.lookupResults)mergeReportedDiscoveries();return;}
     const quick=scan.method==='broadcast',percent=quick?(scan.state==='scanning'?40:100):scan.total?Math.round(100*scan.checked/scan.total):0;
     paintScanProgress(quick||scan.state!=='scanning'?null:percent);
     $('scan-addresses').textContent=quick?(scan.results||[]).length+' found':scan.checked.toLocaleString()+' / '+scan.total.toLocaleString();
     $('scan-label').textContent=(quick?(scan.state==='scanning'?'Live discovery · ':scan.state==='complete'?'Discovery complete · ':'Discovery stopped · '):(scan.state==='scanning'?'Pinging IP addresses · ':scan.state==='complete'?'Discovery complete · ':'Discovery stopped · '))+scan.range;
     setButtonBusy(action('scan'),scan.state==='scanning'&&!quick);action('scan').disabled=!$('scan-range').value;action('stop-scan').hidden=scan.state!=='scanning';
-    scanDiscoveries=scan.results||[];mergeDiscoveries();
+    scanDiscoveries=scan.results||[];mergeReportedDiscoveries();
     // A failure is said once, when it is first reported, as Hubble's failure card.
     if(scan.error&&scan.error!==scanErrorSaid)toast('Discovery failed on '+scan.range,{detail:scan.error});
     scanErrorSaid=scan.error||'';

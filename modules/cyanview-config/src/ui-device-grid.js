@@ -307,6 +307,7 @@
     drawingDeviceSheet = true;
     let drawn;
     try { drawn = renderDeviceSheetBeforeGrid(...args); } finally { drawingDeviceSheet = false; }
+    if (deviceSheetSkipped) return drawn;
     placeDeviceLanes();
     deviceGrid?.refresh();
     // Only when the draw took the keyboard away: an action that moved it on purpose (a dialog opening) keeps it.
@@ -318,10 +319,31 @@
   };
   // Status and counts are painted in place between draws. What Hubble draws from them follows: a cell's dot, the dimmed
   // values of a device that went offline, and the lanes' counts.
+  // Hubble reads every cell of the sheet again when told to, so it is told only after a paint that wrote a cell or
+  // changed what it draws: until Dec 13, 2026 that was at each report from the controllers, about three a second,
+  // changed or not. What it draws is every cell's model (the same one deviceGridCell hands it, so a new column is
+  // covered without a line here) and what a cell's state is read from: whether the device answers, its name, how its
+  // sends went, the cell being typed in and the values refused. The lanes' counts come from the same devices.
+  let deviceGridTold = '';
+  function deviceGridShows() {
+    const columns = deviceGridColumns().map(column => column.id);
+    return JSON.stringify([
+      devices.map(d => { const net = deviceNetwork(d); return [d.id, d.online, d.name, columns.map(column => deviceCellModel(d, column)), [...net.lan, net.wan].map(row => row ? [row.pending, row.result] : 0)]; }),
+      blankDeviceList().map(blank => [blank.id, columns.map(column => blankDeviceCellModel(blank, column))]),
+      deviceTyping, [...deviceRefused],
+    ]);
+  }
   const paintDeviceSheetBeforeGrid = paintDeviceSheet;
   paintDeviceSheet = function(...args) {
     const painted = paintDeviceSheetBeforeGrid(...args);
-    if (!drawingDeviceSheet && deviceGridDrawn) { for (const part of deviceLaneParts.values()) part.controls?.refresh(); deviceGrid?.refresh(); }
+    if (!drawingDeviceSheet && deviceGridDrawn) {
+      const shows = deviceGridShows();
+      if (deviceSheetPainted || shows !== deviceGridTold) {
+        deviceGridTold = shows;
+        for (const part of deviceLaneParts.values()) part.controls?.refresh();
+        deviceGrid?.refresh();
+      }
+    }
     return painted;
   };
   const initializeDeviceWorkflowBeforeGrid = initializeDeviceWorkflow;
