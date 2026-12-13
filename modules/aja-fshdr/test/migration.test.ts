@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ModuleDocumentValueSchema } from '@hubble/module-sdk';
 import module from '../src/index.js';
 import manifest from '../src/manifest.js';
-import { clone, defaultDocument, migratePlan, newUnit, PLAN_VERSION, validateDocument, type FsDocument, type View } from '../src/model.js';
+import { applyMutation, clone, defaultDocument, migratePlan, newUnit, PLAN_VERSION, validateDocument, type FsDocument, type View } from '../src/model.js';
 
 /** A plan as version 1 (the installed module, before the page kit) saved it: each tab's text size and sizes in pixels as drawn. */
 function saved(open: Partial<View>, master: Partial<View> = {}, hdr: Partial<View> = {}): FsDocument {
@@ -92,4 +92,26 @@ test('a new plan has no text size of its own, and a migrated plan exports, impor
   const imported = validateDocument(JSON.parse(exported));
   assert.deepEqual(imported, migrated);
   assert.equal(JSON.stringify(ModuleDocumentValueSchema.parse(imported)), exported);
+});
+test('blank names export, import and export again unchanged, and a plan moved from version 1 keeps them', () => {
+  // Owner decision 28: an FS-HDR's name cleared (the plan's own name empty) and an input label cleared (held with no words),
+  // each made through the page's own edits.
+  let doc = defaultDocument();
+  doc.units = [newUnit('unit-1', 'Stage', '10.0.0.21'), newUnit('unit-2', 'Truck', '')];
+  doc = applyMutation(doc, { kind: 'edit', edits: [
+    { rowId: 'unit-1', columnId: 'unit-name', value: '', expected: 'Stage' },
+    { rowId: 'unit-1', columnId: 'ChannelName2', value: '', expected: '', blank: true },
+    { rowId: 'unit-2', columnId: 'ChannelName1', value: 'CAM 1', expected: '' },
+  ] });
+  assert.deepEqual(doc.units[0]!.values, { 'unit-name': '', 'unit-host': '10.0.0.21', 'unit-allow': 'TRUE', ChannelName2: '' });
+  const exported = JSON.stringify(ModuleDocumentValueSchema.parse(doc));
+  const imported = validateDocument(JSON.parse(exported));
+  assert.deepEqual(imported, doc);
+  assert.equal(imported.units[0]!.values['unit-name'], ''); assert.equal(imported.units[0]!.values.ChannelName2, '');
+  assert.equal(JSON.stringify(ModuleDocumentValueSchema.parse(imported)), exported);
+  // A version 1 plan holding them (as an imported one may) is moved with them, and exports the same way.
+  const v1 = clone(doc); v1.view = { ...v1.view, textSize: 13 };
+  const moved = migrate(v1);
+  assert.deepEqual(moved.units, doc.units);
+  assert.deepEqual(validateDocument(JSON.parse(JSON.stringify(ModuleDocumentValueSchema.parse(moved)))), moved);
 });

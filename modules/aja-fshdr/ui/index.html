@@ -3,7 +3,7 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>FS-HDR</title><link rel="stylesheet" href="/api/module-controls/theme-v1.css"><link rel="stylesheet" href="./app.css"></head>
 <body>
 <!-- Every piece on this page is Hubble's page kit, drawn from its marks. app.css only places them. -->
-<div class="page" id="app">
+<div class="page" id="app" data-starting>
   <header data-hubble-page-header>
     <span data-hubble-page-header-icon><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2.5" y="7" width="19" height="10" rx="2"/><path d="M6 12h.01M9.5 12h.01M13 10.5h5M13 13.5h5"/></svg></span>
     <div data-hubble-page-header-words><h1 data-hubble-page-header-title>FS-HDR</h1><span data-hubble-page-header-version id="app-version"></span><span data-hubble-page-header-note>AJA FS-HDR</span></div>
@@ -12,6 +12,8 @@
     <span data-hubble-page-header-status><span data-hubble-status id="fleet-status" data-busy>Connecting to workspace</span></span>
     <span data-hubble-page-header-actions id="header-actions"><span id="send-mode" data-hubble-tip="Manual: edits wait in Not sent until you press Send all. Auto send: Enter, Tab or leaving a cell sends that edit to its FS-HDR."></span></span>
   </header>
+  <!-- Setup and Master, the page's views, as Hubble's view tabs (owner decision 28). The settings sheets are worksheet tabs under the sheet. frontend.ts puts the tabs in. -->
+  <nav data-hubble-tabs id="view-tabs" role="tablist" aria-label="FS-HDR views"></nav>
   <div data-hubble-strip="toolbar" id="toolbar" role="toolbar" aria-label="FS-HDR controls">
     <div data-hubble-group>
       <button type="button" id="send-all-bar" data-hubble-button="main" data-hubble-key="send-all-bar" data-busy-verb="Sending" disabled><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 12h13M12 6l6 6-6 6"/></svg>Send all</button>
@@ -46,8 +48,8 @@
   </div>
   <main class="work-area" id="work-area" data-hubble-region>
     <div class="sheets" id="sheets" data-hubble-region-content>
-      <div class="sheet-scroll" id="viewport-setup" data-hubble-sheet-scroll><table id="grid-setup" data-hubble-sheet role="grid" aria-label="FS-HDR setup"><colgroup></colgroup></table></div>
-      <div class="sheet-scroll" id="viewport-master" data-hubble-sheet-scroll hidden><table id="grid-master" data-hubble-sheet role="grid" aria-label="FS-HDR master control"><colgroup></colgroup></table></div>
+      <div class="sheet-scroll" id="viewport-setup" role="tabpanel" aria-labelledby="view-tab-setup" data-hubble-sheet-scroll><table id="grid-setup" data-hubble-sheet role="grid" aria-label="FS-HDR setup"><colgroup></colgroup></table></div>
+      <div class="sheet-scroll" id="viewport-master" role="tabpanel" aria-labelledby="view-tab-master" data-hubble-sheet-scroll hidden><table id="grid-master" data-hubble-sheet role="grid" aria-label="FS-HDR master control"><colgroup></colgroup></table></div>
       <div class="sheet-scroll" id="viewport-channels" data-hubble-sheet-scroll hidden><table id="grid-channels" data-hubble-sheet role="grid" aria-label="FS-HDR settings"><colgroup></colgroup></table></div>
     </div>
     <div id="loading" data-hubble-state="loading" role="status"><span data-hubble-spinner></span>Connecting to workspace</div>

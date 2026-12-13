@@ -53,6 +53,13 @@ body {
   min-width: 0;
 }
 
+/* The view tabs wait in their place until the plan says which one is open, so no pill is drawn unchosen first. The pill
+   track, which Hubble draws behind them, waits with them (as on VENICE's page). */
+.page[data-starting] [data-hubble-tabs] > *,
+.page[data-starting] [data-hubble-tabs]::before {
+  visibility: hidden;
+}
+
 /* Hubble's search field gives up width before anything beside it moves. */
 .header-search,
 .header-search > div {

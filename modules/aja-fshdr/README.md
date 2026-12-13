@@ -4,11 +4,11 @@ Module ID `aja-fshdr`, version 2.6.0. Controls AJA FS-HDR frame synchronizers an
 
 ## The page
 
-One **FS-HDR** page with tabs along the bottom.
+One **FS-HDR** page. **Setup** and **Master** are its two views, pills in the row under the header with how many units and channels each holds. The settings sheets are worksheet tabs along the bottom, with **+** to add one. While Setup or Master is open the bottom bar keeps every settings sheet, with none chosen, because it is the way to them; while a settings sheet is open neither pill is chosen. The plan keeps which one is open, so a workspace opens on it again, one saved before this layout too. A settings sheet can't be named Setup or Master, and the last settings sheet stays (Hubble's bar keeps at least one).
 
-| Tab | What it is |
+| View or sheet | What it is |
 | --- | --- |
-| **Setup** | One row per FS-HDR: its name, address, a Simulated tick, connection, operating mode, an Allow sends tick and four input labels. The Units box sets how many rows there are, and addresses fill down as a series. Unit-wide settings such as genlock source and output frame rate can be added from Columns. |
+| **Setup** | One row per FS-HDR: its name, address, a Simulated tick, connection, operating mode, an Allow sends tick and four input labels. The Units box sets how many rows there are, and addresses fill down as a series. Unit-wide settings such as genlock source and output frame rate can be added from Columns. An FS-HDR's name and an input label can be left blank (below). |
 | **Master** | Tick the channels you are editing. A change in the top Master row is staged on every ticked channel at once. A Master cell reads Mixed where the ticked channels differ. |
 | Settings sheets | One row per channel, named by FS-HDR and input label. Each sheet keeps its own columns, chosen from Columns. Add as many as you like; a new sheet starts as a copy of the one that is open. A sheet can be turned so channels run across the top. |
 
@@ -19,6 +19,8 @@ The search in the header has three choices, and keeps the words when you switch.
 The toolbar's **text size** is Hubble's tool for the open tab's sheet: Hubble draws the cells and headings at the size, from 9 to 24, with rows 38px at every size as in the Button Matrix, and a tab with no size of its own is at Hubble's (12). The size is saved with the tab's layout. Beside it is Hubble's **zoom control** for the open tab's sheet: − and + step the zoom, the percentage puts it back to 100%, and a pinch or Control-scroll over the sheet zooms about the pointer. Hubble keeps each tab's zoom on this Mac, as it keeps a Button Matrix sheet's, and opens the tab at it again; it is not part of the plan and never goes into an export. It replaces the zoom figure the footer showed, which was never saved. A pan stops at the sheet's edge. **Edit cell** in a row's menu opens the cell as F2 does. A value the workspace refused stays in its cell with the reason: Enter and Enter again sends it again, as **Try saving again** in the cell's menu does.
 
 A unit in HD/SD mode has four channels and a unit in 4K/UHD mode has one. The FS-HDR name is the unit's own System Name and the input labels are its Channel Names, so they show on the unit as well.
+
+**Blank names.** Delete or Backspace on an FS-HDR name or an input label, or an edit emptied and committed with Enter, leaves it blank, and it stays blank: saved blank, shown blank on Setup, in every sheet's Input label column (or row), and in the FS-HDR column with channels in rows, and never filled again from the unit, by a reload, Refresh all or a send. The unit itself can't have a blank name (it takes 1 to 20 characters for its System Name and 1 to 9 for a Channel Name), so a blank is not sent and the unit keeps its own; Setting details shows what the unit has. Where a unit or channel has to be named, a blank one goes by its place: the line over a unit's rows, the FS-HDR row with channels in columns (which has no such line), Not sent, messages, the Button Matrix lane and the FS-HDR Target menu say "FS-HDR 2", and a channel "Video 3" (or 4K/UHD); a screen reader hears a channel's row or column heading as "FS-HDR 2 · Video 3". These stand-ins are never saved. A blank name stays blank even when the unit is renamed somewhere else, such as on its front panel. Undo brings the unit's own name back; typing a name stages it to send as before.
 
 ## Staging and sending
 
@@ -60,7 +62,7 @@ From 2.6.0 the page is drawn to Hubble's design where Hubble can draw it, and as
 
 ## Saved data
 
-A search is never saved: it only changes what the page shows. Everything else is in one workspace document, `fshdr-plan`: the units, staged settings, tabs and their columns, the Master selection and the Auto send choice. It travels with workspace export and import. Units set up in 1.x are brought across once, the first time 2.0 starts with an empty plan, keeping whether each could be controlled. They are read straight away, and saved into the plan by the first page command or button press, because Hubble lets a module save its documents only during a command. Removing them later doesn't bring them back.
+A search is never saved: it only changes what the page shows. Everything else is in one workspace document, `fshdr-plan`: the units, staged settings, tabs and their columns, the Master selection and the Auto send choice. It travels with workspace export and import. A blank FS-HDR name is the plan's own name left empty, and a blank input label is that label held with no words; both travel with the plan, and its format is unchanged, so an earlier version reads them, though it shows the unit's own name there and takes the FS-HDR name back from the unit. Units set up in 1.x are brought across once, the first time 2.0 starts with an empty plan, keeping whether each could be controlled. They are read straight away, and saved into the plan by the first page command or button press, because Hubble lets a module save its documents only during a command. Removing them later doesn't bring them back.
 
 Version 2 of `fshdr-plan` (this package) gives each tab's text size to Hubble, which draws the cells at it, and at Hubble's own 12px when a tab has none. Version 1, the module before the page kit, drew a saved size `s` as `s` pixel text, and 13px when none was saved. Choosing this package moves a saved plan once (`module-document-migrations-v1`, `migratePlan` in `src/model.ts`), every tab open or not, so it draws as it did: a saved size stays, kept from 9 to 24, and a tab with none takes 13. Saved column widths, channel widths, setting-name widths, row heights and setting heights mean the same in both versions and stay as they are, inside the sizes a layout accepts. A row saved under Hubble's 38px row draws at 38px. A plan exported from version 1 is moved the same way when it is imported.
 
@@ -89,6 +91,8 @@ PLAYWRIGHT=<path to @playwright/test/index.mjs> CHROME=<path to a Chromium> node
 The first command starts four simulator processes, puts the first three in Setup and serves the page on port 43971; the fourth stands in for a unit that is connected later. It uses the shared controls from the installed Hubble. The second drives it with real clicks and typing and reads each result back from the simulators. [The simulator notes](../../docs/fs-hdr-simulator.md) say where the simulator lives. The preview is not the installed app.
 
 `tools/status-check.mjs` checks the header's connection status against a preview with `PREVIEW_SIMULATED=2`: Hubble draws it, with no exception of the page's own, and its green dot is still at rest and breathes only while Refresh all reads the units again (owner decision 31). Its header has the commands.
+
+`tools/qa-views.mjs` checks the Setup and Master pills, the settings sheets' worksheet tabs and blank names with real clicks and keys, on two simulated units and no simulator (`PREVIEW_SIMULATED=2`; its header has the commands).
 
 `tools/qa-live.mjs` checks Send all to 40 channels, sending while dragging and the − and + buttons, against ten simulators. Its header has the commands. The preview refuses a page's 33rd waiting request, as Hubble does.
 

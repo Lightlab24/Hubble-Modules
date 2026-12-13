@@ -31,7 +31,11 @@ export type FullSheet = Sheet & { view: View };
 /** `autoSend`: a committed edit goes to its unit as soon as it saves. `master`: the channel rows the Master tab edits together. */
 /** `adopted` is set once units from version 1 have been brought across, so removing them later doesn't bring them back. */
 export interface FsDocument { version: 1; units: Unit[]; view: View; sheets: Sheet[]; activeSheetId: string; autoSend?: boolean; master?: string[]; adopted?: boolean }
-export interface CellEdit { rowId: string; columnId: string; value: string; expected: string }
+/**
+ * `blank`: an input label emptied in Hubble, which the plan keeps with no words so it stays blank (owner decision 28; see
+ * blankLabel). Without it an empty value takes back what was staged, and the cell shows the unit's own label again.
+ */
+export interface CellEdit { rowId: string; columnId: string; value: string; expected: string; blank?: true }
 /** `inPlace`: a layout change made in a window that shows that tab alone. It changes the tab where it is, without opening it in the other windows. */
 export type Mutation = { kind: 'edit'; edits: CellEdit[] } | { kind: 'view'; view: View; expected: View; sheetId?: string; inPlace?: true } | { kind: 'select-sheet'; sheetId: string } | { kind: 'sheets'; sheets: FullSheet[]; expected: FullSheet[]; activeSheetId?: string } | { kind: 'units'; add: Unit[]; remove: Unit[] } | { kind: 'auto-send'; autoSend: boolean; expected: boolean } | { kind: 'master'; selected: string[]; expected: string[] };
 
@@ -51,7 +55,26 @@ export function rowValues(doc: FsDocument, rowId: string): Record<string, string
   return channel === null ? unit.values : unit.channels?.[String(channel)] ?? {};
 }
 export const valueOf = (doc: FsDocument, rowId: string, columnId: string): string => rowValues(doc, rowId)?.[columnId] ?? '';
-export const unitName = (unit: Unit): string => unit.values['SystemName'] || unit.values['unit-name'] || 'FS-HDR';
+/**
+ * Owner decision 28: an FS-HDR's name and its channels' names (the input labels, the unit's Channel Names) can be cleared to
+ * blank in Hubble, and stay blank. The unit itself can't hold a blank one: its System Name takes 1 to 20 characters and a
+ * Channel Name 1 to 9 (firmware 4.3.2.5). So a blank is kept in the plan and shown blank, nothing is sent, and the unit keeps
+ * its own name. The FS-HDR name is blank when the plan's own `unit-name` is empty: a unit is always made with a name, so only
+ * clearing it leaves it so. An input label is blank when the plan holds it with no words (an edit with `blank`).
+ */
+export const blankName = (unit: Unit): boolean => unit.values['unit-name'] === '';
+export const blankLabel = (unit: Unit, fieldId: string): boolean => (labelFieldIds as readonly string[]).includes(fieldId) && unit.values[fieldId] === '';
+/** Whether a cell holds a blank input label (see blankLabel). */
+export function isBlank(doc: FsDocument, rowId: string, columnId: string): boolean {
+  const { unitId, channel } = parseRowId(rowId), unit = doc.units.find(u => u.id === unitId);
+  return !!unit && channel === null && blankLabel(unit, columnId);
+}
+/** A unit's place in Setup, from 1, or 0 when it isn't in the list given. */
+export const unitNumber = (units: readonly Unit[], unit: Unit): number => units.findIndex(item => item.id === unit.id) + 1;
+/** What a unit whose name is blank is called where it has to be named, by its place in Setup: "FS-HDR 2". Never saved. */
+export const numberedName = (units: readonly Unit[], unit: Unit): string => { const number = unitNumber(units, unit); return number ? 'FS-HDR ' + number : 'FS-HDR'; };
+/** A unit's name in the worker's words: the one staged for it, else the one kept in the plan, else its place in Setup. */
+export const unitName = (unit: Unit, units: readonly Unit[] = []): string => unit.values['SystemName'] || unit.values['unit-name'] || numberedName(units, unit);
 export const isSimulated = (unit: Unit): boolean => unit.values['unit-simulated'] === 'TRUE';
 export const plannedMode = (unit: Unit): '1' | '2' => unit.values['unit-mode'] === '2' ? '2' : '1';
 /** The channels a unit has in the mode it is planned in: four in HD/SD, one (channel 0) in 4K/UHD. */
@@ -138,6 +161,15 @@ export function sheetList(doc: FsDocument): FullSheet[] {
 /** Only a settings tab can be turned on its side. Setup and Master always keep one row per unit or channel. */
 export const isFlipped = (doc: FsDocument): boolean => activeSheet(doc).kind === 'channels' && activeSheet(doc).orientation === 'columns';
 export const isFixed = (sheet: { kind: SheetKind }): boolean => sheet.kind !== 'channels';
+/**
+ * Owner decision 28 (5B): Setup and Master are the page's views, pills in the tab row under the header, and the settings
+ * sheets are Hubble's worksheet tabs under the sheet. The plan keeps one open tab, `activeSheetId`, as it always has: while
+ * Setup or Master is open no worksheet tab is chosen, and while a settings sheet is open no pill is.
+ */
+export const viewSheets = (doc: FsDocument): Sheet[] => doc.sheets.filter(isFixed);
+export const worksheetSheets = (doc: FsDocument): Sheet[] => doc.sheets.filter(sheet => !isFixed(sheet));
+/** Setup's or Master's name, which a settings sheet can't take. The worksheet bar no longer lists them, so it can't say so itself. */
+export const takesViewName = (doc: FsDocument, name: string): boolean => viewSheets(doc).some(sheet => sheet.name.trim().toLowerCase() === name.trim().toLowerCase());
 function putSheets(doc: FsDocument, sheets: FullSheet[], open: string): void {
   const active = sheets.find(sheet => sheet.id === open) ?? sheets.find(sheet => sheet.id === activeSheetId(doc)) ?? sheets[0]!;
   doc.view = clone(active.view); doc.activeSheetId = active.id;
@@ -285,8 +317,10 @@ export function applyMutation(before: FsDocument, operation: Mutation): FsDocume
       const current = valueOf(next, edit.rowId, edit.columnId);
       if (current !== edit.expected && current !== edit.value) throw Error('This cell changed in another editor. Your draft is retained.');
       const issue = validateValue(channel === null ? 'unit' : 'channel', edit.columnId, edit.value); if (issue) throw Error(issue);
+      const blank = edit.blank === true && channel === null && (labelFieldIds as readonly string[]).includes(edit.columnId);
+      if (edit.blank !== undefined && (!blank || edit.value)) throw Error('Only an input label can be kept blank.');
       const values = channel === null ? unit.values : ((unit.channels ??= {})[String(channel)] ??= {});
-      if (edit.value || (channel === null && (planFields as readonly string[]).includes(edit.columnId))) values[edit.columnId] = edit.value; else delete values[edit.columnId];
+      if (edit.value || blank || (channel === null && (planFields as readonly string[]).includes(edit.columnId))) values[edit.columnId] = edit.value; else delete values[edit.columnId];
       if (channel !== null && !Object.keys(values).length) { delete unit.channels![String(channel)]; if (!Object.keys(unit.channels!).length) delete unit.channels; }
     }
   } else if (operation.kind === 'view') {
@@ -419,7 +453,8 @@ export function withNoColumns(view: View, scope: Scope): View {
   return next;
 }
 export function inverse(before: FsDocument, operation: Mutation): Mutation {
-  if (operation.kind === 'edit') return { kind: 'edit', edits: operation.edits.map(e => ({ ...e, expected: e.value, value: valueOf(before, e.rowId, e.columnId) })) };
+  // A blank input label and one with nothing staged both read as empty: `blank` says which one Undo puts back.
+  if (operation.kind === 'edit') return { kind: 'edit', edits: operation.edits.map(({ blank: _blank, ...e }) => ({ ...e, expected: e.value, value: valueOf(before, e.rowId, e.columnId), ...(isBlank(before, e.rowId, e.columnId) ? { blank: true as const } : {}) })) };
   if (operation.kind === 'view') return { kind: 'view', sheetId: operation.sheetId ?? activeSheetId(before), view: clone(operation.expected), expected: clone(operation.view), ...(operation.inPlace ? { inPlace: true as const } : {}) };
   if (operation.kind === 'select-sheet') return { kind: 'select-sheet', sheetId: activeSheetId(before) };
   // A change from a tab's own window leaves the open tab alone, and so does undoing it.

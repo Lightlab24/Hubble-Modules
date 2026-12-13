@@ -2,8 +2,8 @@ import { connectModuleFrontend, ModuleFrontendValueSchema } from '@hubble/module
 import { mountSpreadsheetSheets, mountSpreadsheetToolbar, prepareSpreadsheetRuntime, type SpreadsheetAddress } from '@hubble/module-sdk/spreadsheet-controls';
 import { confirm, mountSegmented, showToast, type ToastHandle } from '@hubble/module-sdk/controls';
 import { attachPage, mountSidePanel, promptForm } from '@hubble/module-sdk/page-kit';
-import { activeKind, activeSheet, activeSheetId, addSheet, autoSendOn, clone, fieldById, groupsOf, isFlipped, isSimulated, masterSelection, moveSheet, nameField, newUnit, parseRowId, removeSheet, renameSheet, scopeOf, setOrientation, setUnitCount, sheetList, unitHasData, validHost, valueOf, viewChange, type CellEdit, type Field, type Mutation, type Orientation, type SheetKind, type Unit, type View } from './model.js';
-import { displayValue, fromWire, hostOf, isLive, isSimulatedLive, masterRows, pendingFields, reportedEdits, rowObservation, rowReady, rowTitle, rowsFor, sendsAfter, shownName, stagedRowIds, unitObservation, waitingLabel } from './rows.js';
+import { activeKind, activeSheet, activeSheetId, addSheet, autoSendOn, blankName, clone, fieldById, groupsOf, isBlank, isFlipped, isSimulated, masterSelection, moveSheet, nameField, newUnit, numberedName, parseRowId, removeSheet, renameSheet, scopeOf, setOrientation, setUnitCount, sheetList, takesViewName, unitHasData, validHost, valueOf, viewChange, viewSheets, worksheetSheets, type CellEdit, type Field, type Mutation, type Orientation, type SheetKind, type Unit, type View } from './model.js';
+import { displayValue, fromWire, hostOf, isLive, isSimulatedLive, masterRows, pendingFields, reportedEdits, rowObservation, rowReady, rowTitle, rowsFor, sendsAfter, shownName, stagedRowIds, unitObservation, unitTitle, waitingLabel } from './rows.js';
 import { DraftStore, followSaved, takeReported, type SaveReceipt } from './draft-store.js';
 import { createGrid, type LiveWrite } from './ui-grid.js';
 import type { Observed, WireObserved } from './backend.js';
@@ -92,15 +92,45 @@ try {
   // Hubble's text size tool, mounted once the sheets are (below): one size for the open tab, saved with its layout.
   let textControls: Awaited<ReturnType<typeof mountSpreadsheetToolbar>> | undefined;
   const submitSheets = (operation: Mutation | null, refusal: string) => { if (operation) store.submit(operation); else report(refusal); };
+  /** The rows a tab counts: units on Setup, channels on Master and the settings sheets. */
+  const countOf = (sheet: { kind: SheetKind }) => rowsFor(doc(), observed, sheet.kind).filter(row => row.kind !== 'master').length;
+  const openSheet = (sheetId: string) => { if (part === null && sheetId !== activeSheetId(doc())) store.submit({ kind: 'select-sheet', sheetId }, false); };
+  // Owner decision 28 (5B): the settings sheets are Hubble's worksheet tabs under the sheet; Setup and Master are pills in the
+  // tab row under the header (viewTabs, below). While Setup or Master is open the bar keeps every settings sheet and +, with
+  // none chosen, as the owner was shown: the bar is the only way to a settings sheet, so it never goes away.
+  const viewName = 'Setup and Master are this page’s views. Give the sheet another name.';
   const sheetTabs = await mountSpreadsheetSheets({
     root: el('sheet-tabs'),
-    getState() { const list = sheetList(doc()); return { sheets: list.map(({ id, name }) => ({ id, name })), activeSheetId: activeSheetId(doc()), counts: new Map(list.map(sheet => [sheet.id, rowsFor(doc(), observed, sheet.kind).filter(row => row.kind !== 'master').length])) }; },
-    onSelect(sheetId) { if (part === null && sheetId !== activeSheetId(doc())) store.submit({ kind: 'select-sheet', sheetId }, false); },
-    onCreate: name => store.submit(addSheet(doc(), crypto.randomUUID(), name)),
-    onRename: (sheetId, name) => submitSheets(renameSheet(doc(), sheetId, name), 'Setup and Master keep their names.'),
+    getState() { const list = worksheetSheets(doc()); return { sheets: list.map(({ id, name }) => ({ id, name })), activeSheetId: activeSheetId(doc()), counts: new Map(list.map(sheet => [sheet.id, countOf(sheet)])) }; },
+    onSelect: openSheet,
+    // The bar checks a new name against the sheets it lists, which no longer include Setup and Master.
+    onCreate: name => { if (takesViewName(doc(), name)) report(viewName); else store.submit(addSheet(doc(), crypto.randomUUID(), name)); },
+    onRename: (sheetId, name) => { if (takesViewName(doc(), name)) report(viewName); else submitSheets(renameSheet(doc(), sheetId, name), 'Setup and Master keep their names.'); },
     onRemove: sheetId => submitSheets(removeSheet(doc(), sheetId), 'Setup and Master can’t be removed.'),
     onReorder: (sheetId, beforeId) => { const operation = moveSheet(doc(), sheetId, beforeId); if (operation) store.submit(operation); else sheetTabs.refresh(); },
   });
+  // Setup and Master as Hubble's view tabs: one pill group in the row under the header. The plan says which is open; with a
+  // settings sheet open neither is chosen, and Hubble's arrow keys and Tab stop work over the pills all the same.
+  const viewRow = el('view-tabs'), viewTabs = new Map<string, HTMLButtonElement>();
+  for (const sheet of viewSheets(doc())) {
+    const tab = document.createElement('button');
+    // Each pill names its view's panel (ui/index.html: #viewport-setup and #viewport-master are tab panels labelled by it).
+    for (const [name, value] of [['type', 'button'], ['id', 'view-tab-' + sheet.kind], ['role', 'tab'], ['aria-selected', 'false'], ['tabindex', '-1'], ['data-hubble-key', 'view-' + sheet.kind], ['aria-controls', 'viewport-' + sheet.kind]]) tab.setAttribute(name!, value!);
+    tab.addEventListener('click', () => openSheet(sheet.id));
+    viewTabs.set(sheet.id, tab); viewRow.append(tab);
+  }
+  function drawViewTabs() {
+    const open = activeSheetId(doc()), chosen = viewTabs.has(open);
+    for (const sheet of viewSheets(doc())) {
+      const tab = viewTabs.get(sheet.id); if (!tab) continue;
+      const count = countOf(sheet), on = sheet.id === open;
+      setText(tab, sheet.name); setCount(tab, count);
+      const label = sheet.name + ', ' + count; if (tab.getAttribute('aria-label') !== label) tab.setAttribute('aria-label', label);
+      if (tab.getAttribute('aria-selected') !== String(on)) tab.setAttribute('aria-selected', String(on));
+      // The open view is the row's Tab stop. With a settings sheet open Hubble keeps the stop where it was.
+      if (chosen && tab.getAttribute('tabindex') !== (on ? '0' : '-1')) tab.setAttribute('tabindex', on ? '0' : '-1');
+    }
+  }
   // A standing choice, so Undo leaves it alone.
   function setAutoSend(on: boolean) { const expected = autoSendOn(doc()); if (on !== expected) store.submit({ kind: 'auto-send', autoSend: on, expected }, false); }
   function turnSheet(orientation: Orientation) {
@@ -138,7 +168,8 @@ try {
   const openGrid = () => grids.get(activeKind(doc()))!;
   const refreshGrid = () => grids.get(activeKind(doc()))?.refresh();
   let shownKind: SheetKind | 'gone' | undefined;
-  if (part !== null) el('sheet-tabs').hidden = true;
+  // A tab's own window shows its tab alone: no pills and no worksheet bar.
+  if (part !== null) { el('sheet-tabs').hidden = true; viewRow.hidden = true; }
   function showKind() {
     const kind = partGone() ? 'gone' : activeKind(doc());
     // With no FS-HDR in the plan the work area says so in place of the sheets, and with the tab gone it says that.
@@ -162,7 +193,7 @@ try {
   }
   function update() {
     showKind();
-    textControls?.refresh(); sheetTabs.refresh();
+    textControls?.refresh(); sheetTabs.refresh(); drawViewTabs();
     const kind = activeKind(doc());
     sendMode.refresh(); sheetLayout.refresh();
     if (store.error !== lastSaveError) { lastSaveError = store.error; if (lastSaveError) report(lastSaveError); }
@@ -227,11 +258,14 @@ try {
     const field = active && (active.columnId === 'unit-name' ? nameField : fieldById.get(active.columnId)), unit = active && unitOf(active.rowId);
     if (!active || !field || !unit) { say('Select a setting to see what the unit has and what is staged.'); return panel; }
     const seen = seenRow(active.rowId), limits = seen?.limits[field.id], staged = valueOf(doc(), active.rowId, field.id);
+    // A name cleared in Hubble stays blank here, and the unit keeps its own, which it can't make blank (owner decision 28). The
+    // range is the unit's, so it says so: beside a blank kept here, "Allowed 1 to 20 characters" read as Hubble's rule.
+    const blank = field === nameField ? blankName(unit) : isBlank(doc(), active.rowId, field.id);
     if (!seen) { say('This FS-HDR isn’t live.'); return panel; }
     const list = make('div', { 'data-hubble-list': '', role: 'list', 'aria-label': field.label });
     list.append(make('div', { 'data-hubble-list-heading': '' }, field.label));
     const range = limits?.min !== undefined && limits.max !== undefined ? limits.min + ' to ' + limits.max + (limits.units ? ' ' + limits.units : '') + (limits.step ? ', steps of ' + limits.step : '') : limits?.maxLength !== undefined ? (limits.minLength ?? 0) + ' to ' + limits.maxLength + ' characters' : '';
-    for (const [label, value] of [['Row', rowTitle(doc(), observed, active.rowId)], ['Unit has', seen.planned ? 'Not known until it connects' : displayValue(observed, seen, field, seen.values[field.id] ?? '') || 'Not reported'], ['Staged', staged ? displayValue(observed, seen, field, staged) : 'No change'], ...(range ? [['Allowed', range]] : [])]) {
+    for (const [label, value] of [['Row', rowTitle(doc(), observed, active.rowId)], ['Unit has', seen.planned ? 'Not known until it connects' : displayValue(observed, seen, field, seen.values[field.id] ?? '') || 'Not reported'], ['Staged', staged ? displayValue(observed, seen, field, staged) : blank ? 'Blank here, not sent' : 'No change'], ...(range ? [['Unit allows', range]] : [])]) {
       const row = make('div', { 'data-hubble-list-row': '', role: 'listitem' }), trail = make('span', { 'data-hubble-list-trail': '' }), note = make('span', { 'data-hubble-list-note': '' });
       // What the unit reported is text a person copies out.
       note.append(make('span', { class: 'copied' }, value!)); trail.append(note); row.append(make('span', { 'data-hubble-list-label': '' }, label!), trail); list.append(row);
@@ -244,7 +278,7 @@ try {
   const itemNodes = new Map<string, { root: HTMLElement; setting: HTMLElement; status: HTMLElement; cancel: HTMLButtonElement }>();
   const button = (label: string, kind: 'other' | 'quiet', key: string, run: () => void) => { const node = make('button', { type: 'button', 'data-hubble-button': kind, 'data-hubble-key': key }, label); node.addEventListener('click', run); return node; };
   /** The unit that changes wait for, by name when it is one unit. */
-  const waitingFor = (rowIds: string[]) => { const names = new Set(rowIds.filter(rowId => !rowLive(rowId) && pending(rowId).length).map(rowId => { const unit = unitOf(rowId); return (unit && shownName(observed, unit)) || 'an FS-HDR'; })); return names.size === 1 ? [...names][0]! : names.size + ' FS-HDRs'; };
+  const waitingFor = (rowIds: string[]) => { const names = new Set(rowIds.filter(rowId => !rowLive(rowId) && pending(rowId).length).map(rowId => { const unit = unitOf(rowId); return unit ? unitTitle(doc(), observed, unit) : 'an FS-HDR'; })); return names.size === 1 ? [...names][0]! : names.size + ' FS-HDRs'; };
   const addresses = (rowId: string) => pending(rowId).map(field => ({ rowId, fieldId: field.id }));
   // The list is Hubble's: a heading for each row that has changes, with its Send and Discard, and a row for each change.
   function pendingGroup(rowId: string) {
@@ -273,7 +307,7 @@ try {
       setText(group.name, name + ' · ' + (hostOf(unit) && !isSimulated(unit) ? hostOf(unit) + ' · ' : '') + where);
       const sendingRow = working?.kind === 'send' && !working.all && working.rows.has(rowId);
       setBusy(group.send, sendingRow); group.send.disabled = sendingRow || blocked || !online;
-      setTitle(group.send, sendingRow ? '' : !online ? (isLive(observed, unit) ? name + ' is not on this FS-HDR in its mode' : (shownName(observed, unit) || 'This FS-HDR') + ' is offline. This sends when it connects') : why);
+      setTitle(group.send, sendingRow ? '' : !online ? (isLive(observed, unit) ? name + ' is not on this FS-HDR in its mode' : unitTitle(doc(), observed, unit) + ' is offline. This sends when it connects') : why);
       group.send.setAttribute('aria-label', (sendingRow ? 'Sending all changes to ' : 'Send all changes to ') + name); group.cancel.setAttribute('aria-label', 'Discard all changes for ' + name);
       for (const field of waiting) {
         const key = rowId + '/' + field.id, item = pendingItem(rowId, field.id), sending = !!raw?.sending.includes(field.id);
@@ -281,7 +315,7 @@ try {
         const queued = !!unsent.get(rowId)?.some(entry => entry.id === field.id) || !!raw?.queued.includes(field.id), failure = raw?.errors[field.id], current = seen?.values[field.id];
         const change = field.label + ': ' + (current ? displayValue(observed, seen, field, current) : online ? '(empty)' : 'no value') + ' → ' + displayValue(observed, seen, field, valueOf(doc(), rowId, field.id));
         // A unit that is live but in the other mode doesn't have this channel. Anything else waits for its unit to connect.
-        const words = sending ? 'Sending' : queued ? 'Next to send' : failure ?? (online ? '' : isLive(observed, unit) ? 'Not on this FS-HDR in ' + (unitObservation(observed, unit)?.mode ?? 'its mode') : sendsAfter(observed, unit));
+        const words = sending ? 'Sending' : queued ? 'Next to send' : failure ?? (online ? '' : isLive(observed, unit) ? 'Not on this FS-HDR in ' + (unitObservation(observed, unit)?.mode ?? 'its mode') : sendsAfter(doc(), observed, unit));
         setText(item.setting, change); setText(item.status, words); item.status.hidden = !words;
         // The row is as wide as the panel: the pointer and the keyboard are told the whole of a long change or reason.
         setTitle(item.root, words ? change + '. ' + words : change);
@@ -518,7 +552,7 @@ try {
       const filled = operation.remove.filter(unitHasData);
       if (!filled.length) { store.submit(operation); return; }
       // Units that hold an address or settings go only after Hubble's own question. Anything but its confirm button keeps them.
-      const names = filled.map(unit => shownName(observed, unit) || hostOf(unit)).join(', '), many = operation.remove.length !== 1;
+      const names = filled.map(unit => shownName(observed, unit) || hostOf(unit) || numberedName(doc().units, unit)).join(', '), many = operation.remove.length !== 1;
       const sure = await confirm({ title: 'Remove ' + plural(operation.remove.length, 'FS-HDR') + '?', message: 'This takes the last ' + (many ? operation.remove.length + ' FS-HDRs' : 'FS-HDR') + ' out of the plan, with ' + (many ? 'their addresses' : 'its address') + ' and settings that are not sent. Filled in: ' + names + '. Undo brings ' + (many ? 'them' : 'it') + ' back.', confirmLabel: many ? 'Remove FS-HDRs' : 'Remove FS-HDR', danger: true });
       // The plan may have changed while the question was open; the count is worked out again from what it holds now.
       if (sure && doc().units.length === have) store.submit(operation); else countInput.value = String(doc().units.length);
@@ -535,6 +569,7 @@ try {
   el('master-none').addEventListener('click', () => selectMaster([]));
   for (const [id, expanded] of [['expand-all', true], ['collapse-all', false]] as const) el(id).addEventListener('click', () => { const view = clone(doc().view); view.expanded = Object.fromEntries(groupsOf(scopeOf(activeKind(doc()))).map(g => [g.id, expanded])); store.submit(layoutChange(view)); });
   el('loading').hidden = true; update(); refreshGrid();
+  delete el('app').dataset.starting;
   void followChanges();
   const first = rowsFor(doc(), observed, activeKind(doc())).find(row => row.kind !== 'master');
   if (first && !partGone()) openGrid().select({ rowId: first.id, columnId: activeKind(doc()) === 'setup' ? 'unit-name' : 'row-unit' });
@@ -543,7 +578,8 @@ try {
   // Nothing on the page works without the workspace, so the page says what went wrong and offers to start again.
   el('loading').hidden = true; saveStatus.textContent = 'Workspace unavailable'; setTone(saveStatus, 'failure');
   el('fleet-status').textContent = 'Workspace unavailable'; el('fleet-status').removeAttribute('data-busy'); setTone(el('fleet-status'), 'failure');
-  for (const node of [el('toolbar'), el('sheet-tabs'), el('empty'), el('header-actions'), el('sheets')]) node.hidden = true;
+  for (const node of [el('view-tabs'), el('toolbar'), el('sheet-tabs'), el('empty'), el('header-actions'), el('sheets')]) node.hidden = true;
+  delete el('app').dataset.starting;
   el('work-area').append((el('start-failed-state') as HTMLTemplateElement).content.cloneNode(true));
   el('start-failed-reason').textContent = error instanceof Error && error.message ? error.message : 'The workspace did not answer.';
   el('start-retry').addEventListener('click', () => location.reload());
