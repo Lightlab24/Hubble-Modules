@@ -286,7 +286,9 @@ export function KitMenuButton({
         : {
             search: {
               label: searchLabel,
-              ...(searchPlaceholder === undefined ? {} : { placeholder: searchPlaceholder }),
+              ...(searchPlaceholder === undefined
+                ? {}
+                : { placeholder: searchPlaceholder }),
             },
           }),
     });
