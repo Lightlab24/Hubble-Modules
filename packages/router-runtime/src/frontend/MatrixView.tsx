@@ -591,7 +591,7 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
             : { stale: { reason: current.stale } }),
         };
       },
-      // Scrolls only to another active crosspoint: Hubble tells every change of the selection.
+      // Scrolls to another active crosspoint, or to the range's end when the active one stays.
       onSelection: matrixSelectionFollower({
         setActive,
         setPointed,

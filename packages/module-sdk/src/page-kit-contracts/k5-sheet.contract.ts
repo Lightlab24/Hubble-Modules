@@ -130,7 +130,10 @@ export const SHEET_ATTRIBUTES = {
    * sheet is zoomed out. A cell holds one `crosspointMark` or nothing, centred. The value
    * `pointed` on a column's heading and cells tints the column, as a row is tinted under the
    * pointer. The page pins the heading with `pinned`, as any heading, and gives the column's
-   * track `var(--hubble-sheet-crosspoint-width)`.
+   * track `var(--hubble-sheet-crosspoint-width)`. On a grid mounted with `cellStates`, Hubble
+   * writes `data-hubble-cell-disabled` on the heading at each `refresh()` while no crosspoint
+   * drawn in its column can be pressed, so the heading of the column under the pointer stays
+   * with the other headings over a column that does not lift; the page writes nothing for it.
    */
   crosspoint: 'data-hubble-crosspoint',
   /** In a crosspoint column's heading: the column's name, which Hubble stands on end. */
@@ -422,10 +425,12 @@ export interface SheetSelection {
 export interface SheetSelectionControls {
   /**
    * The cells selected now. Read it when the operator acts on the selection, such as a pick in
-   * one cell that the page applies to every selected row. `onSelection` is called on every change
-   * of the selection with the active cell, also when the active cell stays where it was (Shift and
-   * an arrow, a Shift-press), so a page that scrolls the active cell into view does so only when
-   * it is another cell than last time.
+   * one cell that the page applies to every selected row. `onSelection` is called with the active
+   * cell and the end of its range when a press, a key or Escape sets the selection, also when the
+   * active cell stays where it was (Shift and an arrow, a Shift-press), and once when a drag ends
+   * with another range, not while it grows. A page that scrolls cells into view itself scrolls to
+   * the active cell only when it is another cell than last time, and to the range's end when the
+   * active cell stays.
    */
   selection(): SheetSelection
 }

@@ -575,6 +575,31 @@ describe("matrixSelectionFollower (the Matrix's onSelection)", () => {
     expect(revealed).toEqual(["1/1", "31/1", "31/2"]);
   });
 
+  it("scrolls to the end of the range when the active crosspoint stays: Shift and an arrow from one scrolled out of view, and an arrow that cannot move", () => {
+    const { onSelection, revealed } = follower();
+    onSelection({ rowId: "d1", columnId: "s1" }, { end: { rowId: "d1", columnId: "s1" } });
+    expect(revealed).toEqual(["1/1"]);
+    // The operator scrolls away, then presses Shift and Down: Hubble tells the same active
+    // crosspoint with the end the key moved to, which the Matrix may not have drawn. The view goes
+    // to it, so the range does not grow out of sight (review of round 9a).
+    onSelection({ rowId: "d1", columnId: "s1" }, { end: { rowId: "d2", columnId: "s1" } });
+    expect(revealed).toEqual(["1/1", "2/1"]);
+    onSelection({ rowId: "d1", columnId: "s1" }, { end: { rowId: "d2", columnId: "s2" } });
+    expect(revealed).toEqual(["1/1", "2/1", "2/2"]);
+    // Left on the first column cannot move: the active crosspoint, its own end, comes back into
+    // view.
+    onSelection({ rowId: "d1", columnId: "s1" }, { end: { rowId: "d1", columnId: "s1" } });
+    expect(revealed.at(-1)).toBe("1/1");
+    // A Shift-press far below: the end is the crosspoint under the pointer, already in view, so
+    // the view stays and the active crosspoint is not scrolled to.
+    const before = revealed.length;
+    onSelection({ rowId: "d1", columnId: "s1" }, { end: { rowId: "d39", columnId: "s38" } });
+    expect(revealed.slice(before)).toEqual(["39/38"]);
+    // An end that is no crosspoint is nothing to scroll to.
+    onSelection({ rowId: "d1", columnId: "s1" }, { end: { rowId: "d4", columnId: "name" } });
+    expect(revealed.slice(before)).toEqual(["39/38"]);
+  });
+
   it("follows nothing selected, and scrolls to a crosspoint selected again after it", () => {
     const { onSelection, revealed, active } = follower();
     onSelection({ rowId: "d4", columnId: "s3" });

@@ -547,7 +547,9 @@ const RoutesSheetRow = memo(
           {address}
         </th>
         {/* The Destinations lane's one cell: the page's own, not a cell of the sheet, so Hubble
-            draws the lane's plane on it and tints it with its row. */}
+            draws the lane's plane on it and tints it in the selected row and a range. It heads its
+            row (role="rowheader"), so under the pointer it stays on the plane: nothing in it can
+            be changed (decision 21). */}
         <td
           role="rowheader"
           className="router-sheet-name"
