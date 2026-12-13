@@ -88,6 +88,8 @@ PLAYWRIGHT=<path to @playwright/test/index.mjs> CHROME=<path to a Chromium> node
 
 The first command starts four simulator processes, puts the first three in Setup and serves the page on port 43971; the fourth stands in for a unit that is connected later. It uses the shared controls from the installed Hubble. The second drives it with real clicks and typing and reads each result back from the simulators. [The simulator notes](../../docs/fs-hdr-simulator.md) say where the simulator lives. The preview is not the installed app.
 
+`tools/status-check.mjs` checks the header's connection status against a preview with `PREVIEW_SIMULATED=2`: Hubble draws it, with no exception of the page's own, and its green dot is still at rest and breathes only while Refresh all reads the units again (owner decision 31). Its header has the commands.
+
 `tools/qa-live.mjs` checks Send all to 40 channels, sending while dragging and the − and + buttons, against ten simulators. Its header has the commands. The preview refuses a page's 33rd waiting request, as Hubble does.
 
 `src/fields.json` lists the settings a sheet can show, and `src/catalog.json` holds what the worker needs for presets and simulated units: those settings' descriptors, the settings they map onto or depend on, and the bench values. `scripts/build-fields.mjs` regenerates both from a firmware capture; the bundled list is from firmware 4.3.2.5. Playwright's own Chromium works for the browser checks; Google Chrome 157 drops some of Playwright's clicks into the sandboxed page.
