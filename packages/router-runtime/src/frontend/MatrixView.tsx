@@ -1143,7 +1143,8 @@ function SpacerRow({ height }: { readonly height: number }): React.JSX.Element {
   );
 }
 
-function MatrixEmpty({
+/** No rows or no columns: why, and Clear search after a search, in the lists' words. */
+export function MatrixEmpty({
   noun,
   search,
   fedOnly,
@@ -1159,7 +1160,7 @@ function MatrixEmpty({
   const title = !searched
     ? `No ${noun} on this router yet`
     : search !== null
-      ? `No ${noun} match “${search}”${fedOnly ? " and are fed by the lit source" : ""}`
+      ? `No ${noun} match '${search}'${fedOnly ? " and are fed by the lit source" : ""}`
       : `No ${noun} are fed by the lit source`;
   return (
     <div data-hubble-state="empty">

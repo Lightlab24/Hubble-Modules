@@ -72,8 +72,19 @@
 }
 .router-matrix-viewport {
   position: absolute;
+  /* The sheet's frozen and pinned cells stack inside the viewport, so the empty state can lie over
+     all of them. */
+  z-index: 0;
   inset: 0;
   overflow: auto;
+}
+/* A search that leaves no destinations or no sources: its empty state lies over the whole sheet,
+   as the Destinations view's fills its region, so its words are seen and Clear search takes a
+   press. In the frame's flow it lay under the viewport (review of round 9b). */
+.router-matrix-frame > [data-hubble-state="empty"] {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
 }
 .router-matrix-sheet {
   /* Its width is written on it: the columns' sum, so no cell widens its column. */

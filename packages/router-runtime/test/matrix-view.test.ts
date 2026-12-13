@@ -9,6 +9,8 @@ import {
   matrixSelectionFollower,
   pressedDestinations,
 } from "../src/frontend/matrix-kit.js";
+import { MatrixEmpty } from "../src/frontend/MatrixView.js";
+import { NamesNoMatch } from "../src/frontend/NamesView.js";
 import {
   crosspointReadout,
   levelsSummary,
@@ -611,5 +613,37 @@ describe("matrixSelectionFollower (the Matrix's onSelection)", () => {
     onSelection({ rowId: "d4", columnId: "name" });
     expect(active.at(-1)).toBeNull();
     expect(revealed).toEqual(["4/3", "4/3"]);
+  });
+});
+
+describe("a search that matches nothing", () => {
+  const words = (markup: string): string =>
+    markup.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
+  it("on the Matrix says so in the lists' words, with Clear search", () => {
+    const markup = renderToStaticMarkup(
+      createElement(MatrixEmpty, {
+        noun: "destinations",
+        search: "zzzz",
+        fedOnly: false,
+        searched: true,
+        onClear: () => undefined,
+      }),
+    );
+    expect(words(markup)).toBe("No destinations match 'zzzz' Clear search");
+    expect(markup).toContain('data-hubble-state="empty"');
+  });
+  it("on Names says so for the pane's own list, with Clear search", () => {
+    const markup = renderToStaticMarkup(
+      createElement(NamesNoMatch, {
+        label: "sources",
+        search: "zzzz",
+        clearKey: "clear-source-names-search",
+        onClear: () => undefined,
+      }),
+    );
+    expect(words(markup)).toBe("No sources match 'zzzz' Clear search");
+    expect(markup).toContain('data-hubble-state="empty"');
+    expect(markup).toContain('role="status"');
+    expect(markup).toContain('data-hubble-key="clear-source-names-search"');
   });
 });

@@ -349,12 +349,27 @@ function RouterNamesPane({
     [columns, entries, kind, query, view],
   );
   const short = kind === "source" ? "SRC" : "DST";
+  const typed = search.trim();
   return (
     <NamesPaneFrame
       paneClass={`router-${kind}-pane`}
       title={title}
       count={entries.length}
       label={`${title} names`}
+      // A search that matches nothing says so and offers Clear search, as Destinations and the
+      // salvo list do; before, the sheet stood empty under its headings (review of round 9b).
+      status={
+        rows.length === 0 && typed !== "" ? (
+          <NamesNoMatch
+            label={title.toLowerCase()}
+            search={typed}
+            clearKey={`clear-${kind}-names-search`}
+            onClear={() => {
+              setSearch("");
+            }}
+          />
+        ) : null
+      }
       toolbar={(zoom) => (
         <>
           <SearchField
@@ -463,6 +478,33 @@ function LevelsPane({
   );
 }
 
+/**
+ * A names search that matches nothing: the lists' words, and Clear search. Hubble draws it, over
+ * the pane's sheet (router.css places a region's empty state over its box).
+ */
+export function NamesNoMatch({
+  clearKey,
+  label,
+  onClear,
+  search,
+}: {
+  readonly label: string;
+  readonly search: string;
+  readonly clearKey: string;
+  readonly onClear: () => void;
+}): React.JSX.Element {
+  return (
+    <div data-hubble-state="empty" role="status">
+      <h3 data-hubble-state-title>{`No ${label} match '${search}'`}</h3>
+      <div data-hubble-state-actions>
+        <button type="button" data-hubble-link data-hubble-key={clearKey} onClick={onClear}>
+          Clear search
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** A pane: its toolbar with a title and count, a sheet, and Hubble's zoom at the toolbar's end. */
 function NamesPaneFrame({
   count,
@@ -470,6 +512,7 @@ function NamesPaneFrame({
   label,
   paneClass,
   sheet,
+  status,
   title,
   toolbar,
 }: {
@@ -479,6 +522,8 @@ function NamesPaneFrame({
   readonly label: string;
   readonly toolbar: (zoom: React.JSX.Element) => React.ReactNode;
   readonly sheet: (zoomSlot: RefObject<HTMLElement | null>) => React.JSX.Element;
+  /** What the region says over its sheet, such as a search that matches nothing. */
+  readonly status?: React.JSX.Element | null;
   readonly footer?: React.JSX.Element;
 }): React.JSX.Element {
   // Hubble draws this sheet's zoom control here, at the end of its toolbar.
@@ -499,6 +544,7 @@ function NamesPaneFrame({
       </div>
       <div className="router-list-frame" data-hubble-region>
         {sheet(zoomSlot)}
+        {status ?? null}
       </div>
       {footer ?? null}
     </section>

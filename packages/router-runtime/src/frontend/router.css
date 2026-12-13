@@ -202,8 +202,11 @@
   height: auto;
   flex: 1 1 auto;
 }
+/* A region's empty state lies over its whole box, the sheet's pinned headings too: under them, a
+   short window hid its words (review of round 9b: Destinations at 420x280). */
 .router-list-frame > [data-hubble-state="empty"] {
   position: absolute;
+  z-index: 1;
   inset: 0;
 }
 .router-virtual-list,
@@ -278,6 +281,8 @@
 }
 .router-sheet-viewport {
   position: absolute;
+  /* The sheet's frozen and pinned cells stack inside the viewport, under the region's state. */
+  z-index: 0;
   inset: 0;
   overflow: auto;
 }
