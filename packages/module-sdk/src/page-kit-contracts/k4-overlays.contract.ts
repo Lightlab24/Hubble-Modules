@@ -242,7 +242,37 @@ export interface MenuItem {
   readonly note?: string | undefined
   /** Why the item cannot be chosen now. It stays reachable and the reason is its note. */
   readonly disabledReason?: string | undefined
+  /**
+   * More words the menu's search finds the item by, beside its label: a router's own salvo by
+   * its number. Read only in a menu with a `search`.
+   */
+  readonly searchText?: string | undefined
+  /**
+   * In a menu with a `search`, shown whatever is typed, after the items that match: a command
+   * such as "New salvo" or "Rename". Such items stand at the menu's end, in their order, with
+   * nothing typed too, so they do not move when typing starts. Read only in a menu with a
+   * `search`.
+   */
+  readonly alwaysShown?: boolean | undefined
   readonly onSelect?: () => void
+}
+
+/**
+ * A search field as the menu's first row, for a menu of many items: Hubble's own search field,
+ * with its clear button. The keyboard is in it when the menu opens, and what is typed narrows
+ * the menu to the items that match, as the page's own list of the same items would.
+ */
+export interface MenuSearch {
+  /** The field's name for assistive technology: "Search salvos". */
+  readonly label: string
+  /** Quiet words in the empty field. Default: the label. */
+  readonly placeholder?: string | undefined
+  /**
+   * Whether an item matches what is typed, which is trimmed and never empty. Given, it replaces
+   * the default: the item's `label` or its `searchText` holds the text, both NFKC-normalised,
+   * in any case.
+   */
+  readonly match?: ((item: MenuItem, text: string) => boolean) | undefined
 }
 
 export interface MenuOptions {
@@ -262,6 +292,17 @@ export interface MenuOptions {
    * the menu open. Default: the menu stays open after either.
    */
   readonly closeAfterPick?: boolean | undefined
+  /**
+   * A search field as the menu's first row (see `MenuSearch`). Typing goes to the field, also
+   * with the keyboard on a row, and the menu keeps its width while it narrows. Down moves to
+   * the first row and Up from it returns to the field; Enter in the field chooses the first
+   * match that can be chosen while something is typed (that row is lit meanwhile); Escape with
+   * text clears it, and Escape in the empty field closes the menu with focus back on its
+   * button. A group's heading shows only while the group has a match. With no match, a quiet
+   * "No matches for '…'" stands where the matches would, with the `alwaysShown` items under
+   * it. Default: no search.
+   */
+  readonly search?: MenuSearch | undefined
   /** Runs after the item's own `onSelect`. */
   readonly onSelect?: (id: string) => void
   readonly onError?: (error: Error) => void

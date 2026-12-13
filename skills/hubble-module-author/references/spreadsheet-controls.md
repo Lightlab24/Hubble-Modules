@@ -456,7 +456,10 @@ const controls = await mountSpreadsheetControls({
 - **Call `controls.refresh()` after every draw.** Hubble reads each cell on screen then and
   writes only what changed. It does not watch your data.
 - **The reason is the cell's `title`.** Hubble writes it when the cell has no `title` of its
-  own, and takes it away with the state. A `title` the page sets always wins.
+  own, and takes it away with the state. A `title` the page sets always wins. It is also the
+  cell's description, so the keyboard's cell is heard with it. On a sheet you marked, a hint
+  shows only under the resting pointer, never under the cell the keyboard is on
+  ([hints in a sheet](page-kit-sheet.md#hints-in-a-sheet)).
 - **A status cell** may be left empty: Hubble then writes `status.text` after the dot. Write
   the word yourself when the cell holds more than the word.
 - **Paste, fill, clear, Undo and Redo pass over** read-only and status cells.
@@ -480,16 +483,16 @@ also draws these `getCell` fields. That page says when to use each one.
 
 These options and methods go with them:
 
-| Option or method       | What it does                                                                                                                                                                      |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cellEditor`           | Hubble makes and owns the editor of a text cell. What is typed reaches `onEdit` as one edit with `source: 'text'`                                                                 |
-| `onEditStart(start)`   | An editor opened: `{ address, by, was, text }`; `by` is `text`, `choices`, `multi-choice` or `color`, `was` what the cell held                                                    |
-| `onEditEnd(end)`       | It closed: `{ address, by, was, text, how, reported }`, `how` is `commit`, `cancel` or `gone`; after `onEdit` when `reported`                                                     |
-| `controls.editCell(a)` | Opens a cell as F2 does (its choice list or colour editor, else the text editor), for a row menu's "Edit cell". Returns whether it opened; false for a row the page has not drawn |
-| `controls.editing()`   | `{ rowId, columnId, by }` for the cell an editor is open on, or `undefined`                                                                                                       |
-| `controls.selection()` | `{ active, rows, cells }`: what is selected, from `getRows` and `getColumns`, drawn or not ([reading the selection](page-kit-sheet.md#reading-the-selection))                     |
-| `invalid` on a cell    | Also a refused value: when the editor opens on it, Enter or Tab reports it again unchanged while the cell still shows it refused, so Enter, Enter sends it again                  |
-| `onCellAction`         | Called with the cell's address when a `button` cell is pressed, by pointer or with Enter or Space, and when a crosspoint cell (`data-hubble-crosspoint`) is                       |
+| Option or method       | What it does                                                                                                                                                                                                                                                                                                               |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cellEditor`           | Hubble makes and owns the editor of a text cell. What is typed reaches `onEdit` as one edit with `source: 'text'`                                                                                                                                                                                                          |
+| `onEditStart(start)`   | An editor opened: `{ address, by, was, text }`; `by` is `text`, `choices`, `multi-choice` or `color`, `was` what the cell held                                                                                                                                                                                             |
+| `onEditEnd(end)`       | It closed: `{ address, by, was, text, how, reported }`, `how` is `commit`, `cancel` or `gone`; after `onEdit` when `reported`                                                                                                                                                                                              |
+| `controls.editCell(a)` | Opens a cell as F2 does (its choice list or colour editor, else the text editor), for a row menu's "Edit cell". Returns whether it opened; false for a row the page has not drawn                                                                                                                                          |
+| `controls.editing()`   | `{ rowId, columnId, by }` for the cell an editor is open on, or `undefined`                                                                                                                                                                                                                                                |
+| `controls.selection()` | `{ active, rows, cells }`: what is selected, from `getRows` and `getColumns`, drawn or not ([reading the selection](page-kit-sheet.md#reading-the-selection))                                                                                                                                                              |
+| `invalid` on a cell    | Also a refused value: when the editor opens on it, Enter or Tab reports it again unchanged while the cell still shows it refused, so Enter, Enter sends it again                                                                                                                                                           |
+| `onCellAction`         | Called with the cell's address when a `button` cell is pressed, by pointer or with Enter or Space, and when a crosspoint cell (`data-hubble-crosspoint`) is pressed. A Shift-press on a crosspoint also passes `{ range: true }`, after selecting the range ([a crosspoint column](page-kit-sheet.md#a-crosspoint-column)) |
 
 The editor's element and class are not a contract: see
 [typing in a cell](page-kit-sheet.md#typing-in-a-cell).

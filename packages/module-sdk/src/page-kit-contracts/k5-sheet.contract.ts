@@ -504,8 +504,18 @@ export interface SheetControlsOptions {
   onEditStart?(start: SheetEditStart): void
   /** That editor closed, after `onEdit` when what it chose was reported. */
   onEditEnd?(end: SheetEditEnd): void
-  /** A `button` cell was pressed. */
-  onCellAction?(address: SheetCellAddress): void
+  /**
+   * A `button` cell or a crosspoint cell (`crosspoint`) was pressed: by the pointer, or with
+   * Enter or Space while it is the active cell. Such a press passes the address alone, so a page
+   * that takes one argument is told as before. A Shift-press on a crosspoint (Shift alone, the
+   * primary button, down and up on the same crosspoint, while the sheet has an active cell) first
+   * makes the selection the range from the active cell to that crosspoint, the active cell
+   * staying where it was, as Shift does on any cell, and then passes `{ range: true }` after the
+   * address, with `selection()` already holding the range. A press dragged off the crosspoint
+   * or cancelled calls nothing, nor does one on a cell with `disabledReason`. Shift with the
+   * arrow keys only extends the selection, and Shift with Space or Enter presses nothing.
+   */
+  onCellAction?(address: SheetCellAddress, press?: { readonly range: boolean }): void
   /** The text size to draw the sheet at from the start: the page's saved size. See `setTextSize`. */
   readonly textSize?: number
 }

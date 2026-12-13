@@ -123,6 +123,8 @@ export const PAGE_KIT_MARKS = [
   "data-hubble-menu-item",
   "data-hubble-menu-check",
   "data-hubble-menu-note",
+  "data-hubble-menu-search",
+  "data-hubble-menu-empty",
   "data-hubble-tip",
   "data-hubble-tip-bubble",
   // k5-sheet
@@ -238,6 +240,8 @@ export const PAGE_KIT_DRAWN_MARKS = [
   "data-hubble-menu-item",
   "data-hubble-menu-check",
   "data-hubble-menu-note",
+  "data-hubble-menu-search",
+  "data-hubble-menu-empty",
   "data-hubble-sheet-zoom-step",
   "data-hubble-sheet-zoom-reset",
   "data-hubble-toasts",
