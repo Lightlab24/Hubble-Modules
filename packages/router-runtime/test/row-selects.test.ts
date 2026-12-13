@@ -131,7 +131,7 @@ function salvos(
       sources: [],
       live: () => undefined,
       liveRevision: 0,
-      locked: new Set(),
+      locked: new Set<number>(),
       failures: new Map(),
       compact: false,
       zoomSlot,
