@@ -11,8 +11,9 @@ body{color:var(--hubble-text);font:var(--hubble-text-size) var(--hubble-font)}
 .views{flex:1;min-height:0;display:flex}
 .view{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
 .scroll{flex:1;min-height:0;min-width:0;overflow:auto}
-/* A pan stops at the end of the Tally table and of Setup. Hubble stops it at the Routing sheet's end. */
-#tally-view>.scroll,#setup-view{overscroll-behavior:contain}
+/* Where a pan stops is Hubble's (owner decision 36): the page fills HubDash's content area, so Hubble
+   holds every pan at its root, the Tally table's box (a region's content) and Setup's device list (a
+   region) in the ways they scroll, and the Routing sheet at its end. TSL writes no overscroll-behavior. */
 /* A state that stands in place of the rows fills the view. */
 #tally-empty,#tally-none,#loading:not([data-hubble-state=loading]){flex:1}
 #find-clear{margin:0}
@@ -73,7 +74,10 @@ td.lamp{position:relative}
 /* Every TSL device: Hubble's table with one of Hubble's fields in each cell. Always six rows high
    under its heading (Hubble's row height for each, and the table's 2px of edge), so nothing under
    the list moves, and never so narrow that Name has no room. */
-.device-scroll{height:calc(var(--hubble-control-height-row) * 7 + 2px);overflow:auto;overscroll-behavior:contain}
+/* The list's box is a region of the Setup form (data-hubble-region), so Hubble holds a pan at its end
+   only in the ways it scrolls and hands one up or down on to the form (owner decision 36). Held both
+   ways by a rule of TSL's own, it held the form still even where it had nothing to scroll. */
+.device-scroll{height:calc(var(--hubble-control-height-row) * 7 + 2px);overflow:auto}
 #device-grid{table-layout:fixed;min-width:840px}
 #device-grid .c-slot{width:46px}
 #device-grid .c-tsl{width:72px}

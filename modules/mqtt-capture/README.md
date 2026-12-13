@@ -90,4 +90,6 @@ module selection and ordinary portable host layout state belong in workspace tra
 opens the built list outside Hubble and feeds it made-up messages (`POST /__simulate` with
 `{ "add": 5 }`). It contacts no broker and captures nothing. Hubble draws the table, its loading,
 empty and failed states and the button (`module-page-kit-v1`); the page sets column widths and
-the fixed-width face of a topic and a payload.
+the fixed-width face of a topic and a payload. The list is a section of a HubDash page that
+scrolls, so a pan past its end goes on to that page, as Hubble decides for a page of sections; the
+preview tells the page so, and `?layout=full-page` shows it as a page that fills the window.

@@ -231,6 +231,9 @@ together, and the level is remembered.
 - No hand-made progress bar from `div`s, and no `role="progressbar"` written by hand.
 - No `div`s laid out as a table. `data-hubble-table` goes on a `<table>` only.
 - No second copy of these pieces for an older Hubble. A page that uses the page kit requires it.
+- No `overscroll-behavior` for a list. A list that scrolls holds a pan at its end only in the
+  ways it scrolls in now, and hands any other way on; Hubble reads the ways as rows come and go
+  ([where a pan stops](page-kit.md#attachpage)).
 
 If a piece truly cannot serve, the page kit's declared exception applies: `data-hubble-own` with
 the reason, on that one element.

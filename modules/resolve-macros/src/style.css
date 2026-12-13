@@ -10,14 +10,9 @@ body {
 body {
   overflow: hidden;
 }
-/* A pan on the macro list, the stills or the editor stops at its end and does not carry on into
-   HubDash round the frame (it ran 600 px on), as a pan on a sheet stops at the sheet's end (owner
-   decision 17). */
-.m-list,
-.st-list,
-.main {
-  overscroll-behavior: contain;
-}
+/* Where a pan stops is Hubble's (owner decision 36): this page fills HubDash's content area
+   (layout "full-page"), so Hubble holds every pan at its root and none carries on round the frame,
+   and the macro and album lists hold one in the way they scroll. */
 #app {
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto auto;

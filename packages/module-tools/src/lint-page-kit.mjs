@@ -548,10 +548,11 @@ export async function pageKitFindings(root, pkg, manifest) {
             ...Array.from(rule.prelude.matchAll(HUBBLE_CLASS_ATTRIBUTE), (match) => match[0].replace(/\s+/gu, " ").replace(/\[ | \]/gu, (edge) => edge.trim())),
           ]),
         ];
+        // An error since owner decision 37 (December 13, 2026): no module needs one any more.
         if (named.length)
           add(
             "kit-hubble-class",
-            "warning",
+            "error",
             name,
             at(rule.offset),
             `selects ${named.join(", ")}, by a class of Hubble's own that no contract names. A rename or a restyle in Hubble changes or breaks this rule without notice: use a mark or a name Hubble publishes, or ask for one.`,
@@ -725,7 +726,7 @@ export async function pageKitFindings(root, pkg, manifest) {
         seen.add(used);
         add(
           "kit-hubble-class",
-          "warning",
+          "error",
           name,
           lineOf(code, match.index),
           `looks for .${used}, a class of Hubble's own that no contract names. A rename in Hubble breaks this without notice: use an SDK call or a mark, or ask for one.`,

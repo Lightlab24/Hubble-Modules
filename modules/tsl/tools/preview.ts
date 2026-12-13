@@ -336,6 +336,9 @@ window.addEventListener('message', event => {
   const view=new URLSearchParams(location.search).get('view');
   port.start();frame.contentWindow.postMessage({type:'hubble.module.frontend.connect.v1',id:event.data.id,window:{view,canOpen:false}},'*',[channel.port2]);
 });
+// Where the page sits, as HubDash says it (hubble.module.page-layout.v1): it fills the window. ?layout= says otherwise.
+const pageLayout=new URLSearchParams(location.search).get('layout')||'full-page';
+window.addEventListener('message',event=>{if(event.source!==document.querySelector('iframe').contentWindow||event.data?.type!=='hubble.module.page-layout.v1')return;event.ports[0]?.postMessage({layout:pageLayout});event.ports[0]?.close();});
 </script></html>`;
 const types: Record<string, string> = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml" };
 const server = createServer(async (request, response) => {

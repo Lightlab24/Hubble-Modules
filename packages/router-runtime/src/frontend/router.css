@@ -28,14 +28,12 @@
   grid-template-rows: max-content max-content minmax(min-content, 1fr);
   overflow-x: hidden;
   overflow-y: auto;
-  /* A pan past the page's own end stops there, as one past a list's end does (below): the Router
-     page fills the window (layout "full-page"), so nothing round it scrolls in HubDash. */
-  overscroll-behavior-y: contain;
+  /* Where a pan stops is Hubble's (owner decision 36): the Router page fills the window (layout
+     "full-page"), so Hubble holds every pan at the page's root, and a list holds one in the way
+     it scrolls. */
   /* What Tab or a control scrolled into view stops above: the pinned staging strip, as tall as it
      is drawn (pinned-strip.ts writes it). */
   scroll-padding-bottom: var(--router-strip-room, 0px);
-  /* Whether the page scrolls, for its lists' pans (below). */
-  container-type: scroll-state;
 }
 .router-view > .router-body {
   display: grid;
@@ -215,21 +213,6 @@
   flex: 1 1 auto;
   overflow-y: auto;
   align-content: start;
-}
-/* A pan past the end of a source, destination or staged list stops there and does not carry on
-   round the page's frame, as on the installed module, where it was contained (DESIGN.md: a pan
-   stops at the end). Hubble's look contains a sheet's box, not a list. Only the way they scroll:
-   down. In a window too short for the page, the page scrolls its own content, and there a list
-   hands the pan on to it. */
-.router-virtual-list,
-.router-staged-list {
-  overscroll-behavior-y: contain;
-}
-@container scroll-state(scrollable: y) {
-  .router-virtual-list,
-  .router-staged-list {
-    overscroll-behavior-y: auto;
-  }
 }
 /* What a row says about its routes: a quiet line and its tags, side by side. */
 .router-row-routes {

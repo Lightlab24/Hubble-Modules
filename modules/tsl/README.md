@@ -50,7 +50,9 @@ The Routing sheet pans and zooms as the Button Matrix does (owner decision 17): 
 Control-scroll zooms about the pointer, and Hubble's zoom control (−, the percentage, +) sits at
 the end of the toolbar on the Routing tab. The percentage puts the sheet back to 100%. Hubble keeps
 the zoom on this Mac and opens the sheet at it again; it is never saved with the workspace. A pan
-stops at the sheet's end, and at the end of the Tally list and of Setup.
+stops at the sheet's end, and at the end of the Tally list and of Setup. Hubble decides where a pan
+stops (owner decision 36): scrolling up or down over Setup's device list moves the Setup form when
+the list has nothing more to show that way, where before it did nothing.
 
 ## The page
 
