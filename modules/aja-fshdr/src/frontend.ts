@@ -3,7 +3,7 @@ import { mountSpreadsheetSheets, mountSpreadsheetToolbar, prepareSpreadsheetRunt
 import { confirm, mountSegmented, showToast, type ToastHandle } from '@hubble/module-sdk/controls';
 import { attachPage, mountSidePanel, promptForm } from '@hubble/module-sdk/page-kit';
 import { activeKind, activeSheet, activeSheetId, addSheet, autoSendOn, blankName, clone, fieldById, groupsOf, isBlank, isFlipped, isSimulated, masterSelection, moveSheet, nameField, newUnit, numberedName, parseRowId, removeSheet, renameSheet, scopeOf, setOrientation, setUnitCount, sheetList, unitHasData, validHost, valueOf, viewChange, viewSheets, worksheetSheets, type CellEdit, type Field, type Mutation, type Orientation, type SheetKind, type Unit, type View } from './model.js';
-import { displayValue, fromWire, restoredName, hostOf, isLive, isSimulatedLive, masterRows, pendingFields, reportedEdits, rowObservation, rowReady, rowTitle, rowsFor, sendsAfter, shownName, stagedRowIds, unitObservation, unitTitle, waitingLabel } from './rows.js';
+import { clearTakenBack, displayValue, fromWire, restoredName, hostOf, isLive, isSimulatedLive, masterRows, pendingFields, reportedEdits, rowObservation, rowReady, rowTitle, rowsFor, sendsAfter, shownName, stagedRowIds, unitObservation, unitTitle, waitingClears, waitingLabel } from './rows.js';
 import { DraftStore, followSaved, takeReported, type SaveReceipt } from './draft-store.js';
 import { createGrid, type LiveWrite } from './ui-grid.js';
 import type { Observed, WireObserved } from './backend.js';
@@ -159,6 +159,10 @@ try {
   const rowLive = (rowId: string) => rowReady(observed, doc(), rowId);
   const seenRow = (rowId: string) => rowObservation(observed, unitOf(rowId), rowId);
   const pending = (rowId: string) => pendingFields(doc(), observed, rowId);
+  // A unit's names cleared while it is not live wait for it (decision 43): changes not sent, counted and listed with the
+  // settings staged for it, though nothing is sent for them (rows.ts, waitingClears).
+  const clears = (rowId: string) => { const unit = parseRowId(rowId).channel === null ? unitOf(rowId) : undefined; return unit ? waitingClears(observed, unit) : []; };
+  const changes = (rowId: string) => pending(rowId).length + clears(rowId).length;
   // What Send all would write now: staged settings on units that are live. Offline ones wait.
   const readyToSend = () => stagedRowIds(doc()).reduce((n, rowId) => n + (rowLive(rowId) ? pending(rowId).length : 0), 0);
   const sendBlocked = () => !!working || store.pending.length > 0 || store.invalid.size > 0;
@@ -203,7 +207,7 @@ try {
     const kind = activeKind(doc());
     sendMode.refresh(); sheetLayout.refresh();
     if (store.error !== lastSaveError) { lastSaveError = store.error; if (lastSaveError) report(lastSaveError); }
-    const staged = stagedRowIds(doc()), all = staged.reduce((n, rowId) => n + pending(rowId).length, 0);
+    const staged = stagedRowIds(doc()), all = staged.reduce((n, rowId) => n + changes(rowId), 0);
     const inFlight = staged.reduce((n, rowId) => { const seen = observed.rows[rowId]; return n + new Set([...(unsent.get(rowId) ?? []).map(entry => entry.id), ...(seen?.queued ?? []), ...(seen?.sending ?? [])]).size; }, 0);
     const sendable = readyToSend(), sendBar = el<HTMLButtonElement>('send-all-bar'), sendingAll = working?.kind === 'send' && working.all, blocked = blockedReason();
     setBusy(sendBar, sendingAll); sendBar.disabled = sendingAll || sendBlocked() || sendable === 0; setCount(sendBar, sendable);
@@ -286,8 +290,8 @@ try {
   const itemNodes = new Map<string, { root: HTMLElement; setting: HTMLElement; status: HTMLElement; cancel: HTMLButtonElement }>();
   const button = (label: string, kind: 'other' | 'quiet', key: string, run: () => void) => { const node = make('button', { type: 'button', 'data-hubble-button': kind, 'data-hubble-key': key }, label); node.addEventListener('click', run); return node; };
   /** The unit that changes wait for, by name when it is one unit. */
-  const waitingFor = (rowIds: string[]) => { const names = new Set(rowIds.filter(rowId => !rowLive(rowId) && pending(rowId).length).map(rowId => { const unit = unitOf(rowId); return unit ? unitTitle(doc(), observed, unit) : 'an FS-HDR'; })); return names.size === 1 ? [...names][0]! : names.size + ' FS-HDRs'; };
-  const addresses = (rowId: string) => pending(rowId).map(field => ({ rowId, fieldId: field.id }));
+  const waitingFor = (rowIds: string[], count = changes) => { const names = new Set(rowIds.filter(rowId => !rowLive(rowId) && count(rowId) > 0).map(rowId => { const unit = unitOf(rowId); return unit ? unitTitle(doc(), observed, unit) : 'an FS-HDR'; })); return names.size === 1 ? [...names][0]! : names.size + ' FS-HDRs'; };
+  const addresses = (rowId: string) => [...pending(rowId).map(field => field.id), ...clears(rowId)].map(fieldId => ({ rowId, fieldId }));
   // The list is Hubble's: a heading for each row that has changes, with its Send and Discard, and a row for each change.
   function pendingGroup(rowId: string) {
     let node = groupNodes.get(rowId); if (node) return node;
@@ -305,11 +309,11 @@ try {
   function renderPending() {
     const list = pendingList, nodes: HTMLElement[] = [], groupsSeen = new Set<string>(), items = new Set<string>();
     const blocked = sendBlocked(), why = blockedReason();
-    let total = 0, ready = 0;
+    let total = 0, ready = 0, blanks = 0;
     for (const rowId of stagedRowIds(doc())) {
-      const waiting = pending(rowId); if (!waiting.length) continue;
+      const waiting = pending(rowId), cleared = clears(rowId); if (!waiting.length && !cleared.length) continue;
       const unit = unitOf(rowId)!, online = rowLive(rowId), seen = seenRow(rowId), raw = observed.rows[rowId], name = rowTitle(doc(), observed, rowId);
-      total += waiting.length; if (online) ready += waiting.length; groupsSeen.add(rowId);
+      total += waiting.length + cleared.length; blanks += cleared.length; if (online) ready += waiting.length; groupsSeen.add(rowId);
       const group = pendingGroup(rowId); nodes.push(group.root);
       const where = isLive(observed, unit) ? (unitObservation(observed, unit)?.simulated ? 'Simulated' : 'Live') : waitingLabel(observed, unit);
       setText(group.name, name + ' · ' + (hostOf(unit) && !isSimulated(unit) ? hostOf(unit) + ' · ' : '') + where);
@@ -330,6 +334,15 @@ try {
         setTone(item.status, !sending && !queued && failure ? 'failure' : '');
         item.cancel.disabled = sending; setTitle(item.cancel, sending ? 'Already being sent' : ''); item.cancel.setAttribute('aria-label', 'Discard ' + field.label + ' for ' + name);
       }
+      // A name cleared while its unit is not live: nothing is sent for it, and it stays blank when the unit connects.
+      for (const fieldId of cleared) {
+        const key = rowId + '/' + fieldId, item = pendingItem(rowId, fieldId), label = (fieldId === 'unit-name' ? nameField : fieldById.get(fieldId))?.label ?? fieldId;
+        items.add(key); nodes.push(item.root);
+        const change = label + ': no value → blank', words = 'Stays blank when ' + unitTitle(doc(), observed, unit) + ' connects';
+        setText(item.setting, change); setText(item.status, words); item.status.hidden = false;
+        setTitle(item.root, change + '. ' + words); setTone(item.status, '');
+        item.cancel.disabled = false; setTitle(item.cancel, ''); item.cancel.setAttribute('aria-label', 'Discard ' + label + ' for ' + name);
+      }
     }
     // A row that leaves the list (sent, discarded) may hold the keyboard focus. Focus then goes to the row that takes its place,
     // or to the Not sent button when the list is empty, never to the page.
@@ -339,12 +352,13 @@ try {
     for (const [key, node] of itemNodes) if (!items.has(key)) { node.root.remove(); itemNodes.delete(key); }
     nodes.forEach((node, index) => { if (list.children[index] !== node) list.insertBefore(node, list.children[index] ?? null); });
     if (lost) ([...nodes.slice(place), ...nodes.slice(0, place).reverse()].flatMap(node => [...node.querySelectorAll<HTMLButtonElement>('button')]).find(node => !node.disabled && node.getAttribute('aria-busy') !== 'true') ?? panelClose()).focus();
-    const presets = total - ready;
-    setText(pendingSummary, (!total ? 'Nothing is waiting to send.' : (presets ? (ready ? plural(ready, 'setting') + ' not sent. ' : '') + plural(presets, 'setting') + ' waiting for ' + waitingFor(stagedRowIds(doc())) + ' to connect, then ' + (presets === 1 ? 'it goes' : 'they go') + ' with Send. ' : plural(total, 'setting') + ' not sent. ')
+    const presets = total - ready - blanks, rowIds = stagedRowIds(doc());
+    setText(pendingSummary, (!total ? 'Nothing is waiting to send.' : (presets || blanks ? (ready ? plural(ready, 'setting') + ' not sent. ' : '') + (presets ? plural(presets, 'setting') + ' waiting for ' + waitingFor(rowIds, rowId => pending(rowId).length) + ' to connect, then ' + (presets === 1 ? 'it goes' : 'they go') + ' with Send. ' : '')
+      + (blanks ? plural(blanks, 'blank name') + ' ' + (blanks === 1 ? 'waits' : 'wait') + ' for ' + waitingFor(rowIds, rowId => clears(rowId).length) + ' to connect, and ' + (blanks === 1 ? 'stays' : 'stay') + ' blank then. ' : '') : plural(total, 'setting') + ' not sent. ')
       + (autoSendOn(doc()) ? 'New edits send as you commit them. These stay here until you press Send.' : ready && !presets ? 'Nothing goes to an FS-HDR until you press Send.' : '')));
     const sendingAll = working?.kind === 'send' && working.all;
     setBusy(sendAllPanel, sendingAll); setCount(sendAllPanel, ready); sendAllPanel.disabled = sendingAll || blocked || ready === 0;
-    setTitle(sendAllPanel, sendingAll ? '' : why || (ready ? '' : total ? 'These send when their FS-HDR connects' : 'Nothing is waiting to send'));
+    setTitle(sendAllPanel, sendingAll ? '' : why || (ready ? '' : total > blanks ? 'These send when their FS-HDR connects' : total ? 'A blank name is not sent' : 'Nothing is waiting to send'));
     discardAll.disabled = total === 0; setTitle(discardAll, total ? 'Clear every change that is not sent. Undo brings them back.' : 'Nothing to discard');
   }
   // When the list empties under the keyboard, focus goes to the button that opened the panel.
@@ -357,7 +371,12 @@ try {
       const ids = items.filter(item => item.rowId === rowId).map(item => item.fieldId), raw = observed.rows[rowId];
       if (unsent.has(rowId)) unsent.set(rowId, unsent.get(rowId)!.filter(entry => !ids.includes(entry.id)));
       if (rowWork.has(rowId)) void client.call('cancel-send', { rowId, fieldIds: ids }).catch(() => {});
-      for (const fieldId of ids) { const value = valueOf(doc(), rowId, fieldId); if (value && !raw?.sending.includes(fieldId)) edits.push({ rowId, columnId: fieldId, value: '', expected: value }); }
+      // A name waiting for its unit is taken back: the unit's own again (rows.ts, clearTakenBack).
+      const unit = unitOf(rowId), cleared = clears(rowId);
+      for (const fieldId of ids) {
+        if (unit && cleared.includes(fieldId)) { edits.push(...clearTakenBack(doc(), unit, fieldId)); continue; }
+        const value = valueOf(doc(), rowId, fieldId); if (value && !raw?.sending.includes(fieldId)) edits.push({ rowId, columnId: fieldId, value: '', expected: value });
+      }
     }
     if (!edits.length) { update(); return; }
     if (!store.submit({ kind: 'edit', edits })) return;

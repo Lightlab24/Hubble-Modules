@@ -1309,6 +1309,39 @@ test('a name cleared on a row with no unit yet, with no address or one an earlie
     assert.equal(store.error, ''); assert.equal(store.invalid.size, 0); assert.deepEqual([...a.writes, ...b.writes, ...c.writes], []);
   } finally { await h.stop(); await a.close(); await b.close(); await c.close(); }
 });
+test('names waiting for their unit are changes not sent: they are listed and counted with the settings staged for it, and Discard takes them back, so the names are the unit’s again', async () => {
+  // Review of decision 43: the cells showed Waiting as a staged setting does, but Not sent did not list them and Discard all
+  // left them waiting.
+  const first = await fakeUnit({ name: 'Truck A' }), port = Number(first.host.split(':')[1]), h = host(planFor(first));
+  let back: FakeUnit | undefined;
+  try {
+    await h.backend.start!(); await liveAs(h, 'Truck A', 'Video 2');
+    await h.save(edit('u1', 'unit-name', 'Truck A', 'FS-HDR 1'));
+    const store = await pageStore(h), unit = () => store.document.units[0]!, saved = () => h.plan().units[0]!;
+    await first.close();
+    await until(() => h.observed().units.u1?.state === 'offline', 'the unit is offline');
+    assert.ok(store.submit(clearing(store.document, h.observed(), 'unit-name')), store.error);
+    assert.ok(store.submit(clearing(store.document, h.observed(), 'ChannelName2')), store.error); await store.whenSaved();
+    assert.deepEqual(rows.waitingClears(h.observed(), unit()), ['unit-name', 'ChannelName2']);
+    // Discard all, as Not sent makes it: one step, which the toast's Undo takes back.
+    assert.ok(store.submit({ kind: 'edit', edits: rows.waitingClears(h.observed(), unit()).flatMap(fieldId => rows.clearTakenBack(store.document, unit(), fieldId)) }), store.error); await store.whenSaved();
+    assert.deepEqual(rows.waitingClears(h.observed(), unit()), []);
+    assert.equal(saved().values['unit-name'], 'FS-HDR 1'); assert.equal('ChannelName2' in saved().values, false); assert.equal(saved().cleared, undefined);
+    assert.equal(shownName(h.observed(), saved()), 'FS-HDR 1', 'called by its place until the unit says its name');
+    store.history(false); await store.whenSaved();
+    assert.equal(saved().values['unit-name'], ''); assert.equal(saved().values.ChannelName2, '');
+    assert.deepEqual(rows.waitingClears(h.observed(), unit()), ['unit-name', 'ChannelName2'], 'Undo puts them back, waiting');
+    store.history(true); await store.whenSaved();
+    assert.deepEqual(rows.waitingClears(h.observed(), unit()), []);
+    // Back with another name and Ch 2 name: the names are the unit's, as for any name with nothing staged.
+    back = await fakeUnit({ name: 'Renamed Z', port }); back.change('eParamID_Vid2_ChannelName', 'CAM Z');
+    await h.call('refresh', {});
+    await liveAs(h, 'Renamed Z', 'CAM Z');
+    await followUntil(h, store, () => unit().values['unit-name'] === 'Renamed Z', 'the plan takes the unit’s name');
+    assert.equal(shownName(h.observed(), saved()), 'Renamed Z'); assert.equal(shownLabel(h.observed(), saved(), 2), 'CAM Z');
+    assert.deepEqual(back.writes, []); assert.equal(store.error, '');
+  } finally { await h.stop(); await first.close().catch(() => {}); await back?.close(); }
+});
 // The page's edits for Delete on a name typed and not sent (ui-grid.ts submit and keepCleared): the window asks to keep the
 // unit's name as it has heard it, which may be older than what the worker knows.
 const deletingTyped = (doc: FsDocument, heard: Observed): Mutation => {

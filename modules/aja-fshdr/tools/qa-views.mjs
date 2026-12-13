@@ -350,6 +350,24 @@ try {
     assert.equal(pending.cleared, undefined); assert.equal(pending.followFirst, undefined); assert.equal('SystemName' in pending.values, false);
     await shot('names-waiting');
     check(`a name cleared while its unit is not live shows nothing and waits for it, as a staged setting does (${waited.ms} ms, ${waited.frames} frame(s) from the key)`);
+    // It is a change not sent, as a setting staged for its unit is (review of 2a958cd, finding 2): Not sent counts and lists it,
+    // and Discard all takes it back, so the name is the unit's own again, called by its place until the unit says its name.
+    // Cmd+Z puts the blank back, waiting.
+    await expect(f.locator('#pending-status')).toHaveText('1 waiting for FS-HDR 1'); await expect(f.locator('#pending-count')).toHaveText('1');
+    await f.locator('#pending-toggle').click();
+    const clearItem = f.locator('#pending-list [data-row-id="sim-1"][data-setting-id="unit-name"]');
+    await expect(clearItem).toContainText('FS-HDR name: no value → blank'); await expect(clearItem).toContainText('Stays blank when FS-HDR 1 connects');
+    await expect(f.locator('#pending-summary')).toHaveText('1 blank name waits for FS-HDR 1 to connect, and stays blank then. ');
+    await f.locator('#cancel-all').click();
+    await expect(cell('sim-1', 'unit-name')).toHaveText('FS-HDR 1'); await expect(cell('sim-1', 'unit-name')).not.toHaveAttribute('data-hubble-cell-not-sent', /.+/);
+    await expect(f.locator('#pending-status')).toHaveText('Nothing waiting to send'); await expect(f.locator('#pending-summary')).toHaveText('Nothing is waiting to send.');
+    await expect.poll(async () => (await unitOf('sim-1')).values['unit-name']).toBe('FS-HDR 1');
+    await f.locator('#pending-toggle').click();
+    await cell('sim-1', 'unit-name').click(); await page.keyboard.press('Meta+z');
+    await expect(cell('sim-1', 'unit-name')).toHaveText(''); await expect(cell('sim-1', 'unit-name')).toHaveAttribute('data-hubble-cell-not-sent', 'Waiting');
+    await expect.poll(async () => (await unitOf('sim-1')).values['unit-name']).toBe('');
+    await expect(f.locator('#pending-status')).toHaveText('1 waiting for FS-HDR 1');
+    check('Not sent counts and lists that name, Discard all takes it back to the unit’s own (FS-HDR 1 until it says its name), and Cmd+Z leaves it waiting again');
     // The row has no unit yet (no address, the tick off), so the first one it reaches is the unit that clear waits for (review
     // of 2a958cd, finding 1): the Simulated tick puts one there, and the clear takes effect when it reports. The blank stays,
     // beside the name it reports, and the Waiting tag goes. Cmd+Z takes the unit away again, and the clear waits as before.

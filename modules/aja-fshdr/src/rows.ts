@@ -82,11 +82,27 @@ export function restoredName(observed: Observed, unit: Unit, fieldId: string, as
  * Owner decision 43 ("It should just stay pending. The router, when it gets back online, that's when you can send it."): a
  * name cleared while its unit is not live keeps nothing beside it, and takes effect when the unit is back: the first name it
  * reports is kept (reportedEdits), so the blank stays, and a rename made while it was away is not followed. Until then the
- * blank waits as any setting staged for a unit that is not live does: Hubble's Waiting state (ui-grid.ts, stated). A blank
+ * blank waits as any setting staged for a unit that is not live does: Hubble's Waiting state (ui-grid.ts, stated), and a
+ * change Not sent counts and lists, which its Discard takes back (waitingClears, clearTakenBack; frontend.ts). A blank
  * marked to follow a new unit's first name (decision 45) is not waiting: it is no clear of the unit's name.
  */
 export function clearPending(observed: Observed, unit: Unit, fieldId: string): boolean {
   return isBlankField(unit, fieldId) && !unit.cleared?.[fieldId] && !unit.followFirst?.includes(fieldId) && !isLive(observed, unit) && !!rowObservation(observed, unit, unit.id)?.planned;
+}
+/**
+ * A unit's names that wait for it (clearPending). They are changes not sent, like the settings staged for it: Not sent lists
+ * and counts them with those, and its Discard takes them back (clearTakenBack). Nothing is sent for them, with Send or after.
+ */
+export const waitingClears = (observed: Observed, unit: Unit): string[] => blankableFields.filter(fieldId => clearPending(observed, unit, fieldId));
+/**
+ * The edits that take back a name waiting for its unit (Discard in Not sent): it is no longer blank, and is the unit's own
+ * again. An input label shows the unit's own once it reports it. The FS-HDR name, whose name before the clear the plan no
+ * longer has, is called by its place in Setup ("FS-HDR 2", as a row added in Setup is) until the unit reports its own,
+ * which takes its place as for any name with nothing staged (reportedEdits). Undo puts the blank back.
+ */
+export function clearTakenBack(doc: FsDocument, unit: Unit, fieldId: string): CellEdit[] {
+  if (!isBlankField(unit, fieldId)) return [];
+  return [fieldId === 'unit-name' ? { rowId: unit.id, columnId: fieldId, value: numberedName(doc.units, unit), expected: '' } : { rowId: unit.id, columnId: fieldId, value: '', expected: '' }];
 }
 /**
  * The plan keeps the last name and mode each unit reported, so the row still has them when the unit is offline, and presets
