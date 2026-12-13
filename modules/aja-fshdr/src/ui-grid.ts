@@ -27,12 +27,6 @@ export interface GridOptions {
   onLive?: (writes: LiveWrite[], final: boolean) => boolean;
 }
 export interface LiveWrite { rowId: string; fieldId: string; value: string }
-/**
- * A cell as the page hands it to Hubble. `blank` (decision 38) is Hubble's generic option for a cell left blank on purpose: a
- * name cleared here shows nothing, not the dash of an empty cell. It is FS-HDR's own copy of the field until the kit sync
- * brings it into the SDK's SpreadsheetCell (through the contract's SheetCellStates); then this type can go.
- */
-type Cell = SpreadsheetCell & { blank?: true };
 interface Meta { id: string; label: string; width: number; fill: 'series' | 'copy'; resizable: boolean }
 /** Hubble's slider in one cell. `drag` is where the thumb is while the pointer is down; `last` is kept for while the cell is being taken down. */
 interface SliderCell { address: SpreadsheetAddress; slot: HTMLElement; controls?: SliderControls; drag?: number; last: SliderState; gone?: boolean; steps?: HTMLButtonElement[]; sentLive?: boolean; range?: SliderRange }
@@ -154,14 +148,14 @@ export async function createGrid(options: GridOptions) {
     const from = row.kind === 'master' ? seen(editedRows().find(target => !fieldCell(target, definition).readOnly) ?? row) : seen(row);
     return displayValue(observed(), from, definition, field.value ?? '');
   }
-  function fieldCell(row: Row, field: Field): Cell {
+  function fieldCell(row: Row, field: Field): SpreadsheetCell {
     // A unit that isn't live takes presets: the cell shows what is staged, with the choices and ranges the unit will offer.
     // They wait in Pending sends until the unit connects and Send is pressed.
     const current = seen(row);
     if (!current || (!live(row) && !current.planned)) return { value: '', readOnly: true };
     if (current.locked[field.id]) return { value: live(row) ? current.values[field.id] ?? '' : staged(row, field.id), readOnly: true };
     // An input label cleared here shows nothing (decision 38).
-    const value = shown(row, field.id), base: Cell = value === '' && isBlank(store.shown, row.id, field.id) ? { value, blank: true } : { value }, choices = choicesOf(observed(), current, field.id);
+    const value = shown(row, field.id), base: SpreadsheetCell = value === '' && isBlank(store.shown, row.id, field.id) ? { value, blank: true } : { value }, choices = choicesOf(observed(), current, field.id);
     if (field.kind !== 'choice' || !choices.length) return base;
     const key = row.id + '/' + field.id, signature = String(current?.choices[field.id]);
     if (providerCache.get(key)?.signature !== signature) providerCache.set(key, { signature, provider: async (query, signal) => {
@@ -171,13 +165,13 @@ export async function createGrid(options: GridOptions) {
     return { ...base, choices: providerCache.get(key)!.provider };
   }
   /** The Master row shows what the ticked channels share. Where they differ it is blank and the cell reads Mixed. */
-  function masterCell(field: Field): Cell {
+  function masterCell(field: Field): SpreadsheetCell {
     const editable = editedRows().map(row => ({ row, cell: fieldCell(row, field) })).filter(item => !item.cell.readOnly);
     if (!editable.length) return { value: '', readOnly: true };
     const values = new Set(editable.map(item => item.cell.value)), first = editable[0]!.cell;
     return values.size === 1 ? first : { ...first, value: '', mixed: true };
   }
-  function cellValue(address: SpreadsheetAddress): Cell | null {
+  function cellValue(address: SpreadsheetAddress): SpreadsheetCell | null {
     const row = rowById.get(address.rowId); if (!row) return null;
     const field = fieldById.get(address.columnId), id = address.columnId;
     if (row.kind === 'master') {
@@ -188,7 +182,7 @@ export async function createGrid(options: GridOptions) {
     }
     const unit = row.unit!, about = unitObservation(observed(), unit);
     // A name cleared here shows nothing, not Hubble's dash (decision 38); so does a channel's, and the unit's beside it.
-    const blank = (value: string, cleared: boolean): Cell => value === '' && cleared ? { value, blank: true } : { value };
+    const blank = (value: string, cleared: boolean): SpreadsheetCell => value === '' && cleared ? { value, blank: true } : { value };
     if (id === 'unit-name') return blank(shownName(observed(), unit), blankName(unit));
     if (id === 'unit-host' || id === 'unit-allow') return id === 'unit-allow' ? { value: unit.values[id] === 'TRUE' ? 'TRUE' : 'FALSE', kind: 'boolean' } : { value: unit.values[id] ?? '' };
     if (id === 'unit-simulated') return { value: isSimulated(unit) ? 'TRUE' : 'FALSE', kind: 'boolean' };
