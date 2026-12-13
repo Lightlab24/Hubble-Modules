@@ -384,7 +384,11 @@ export interface SpreadsheetControlsOptions extends SheetControlsOptions {
   /** Visible rows and columns in display order; IDs must be unique and stable. */
   getRows(): readonly string[];
   getColumns(): readonly SpreadsheetColumn[];
-  /** Return null when the cell is unavailable. */
+  /**
+   * Return null when the cell is unavailable. Nothing in it can be changed: with `cellStates`,
+   * Hubble marks it read-only (`data-hubble-cell-read-only`), so it has the read-only look and
+   * stays on the plane in a hovered row. Write the words that say why in the cell yourself.
+   */
   getCell(address: SpreadsheetAddress): SpreadsheetCell | null;
   /** Called synchronously once per gesture. The module owns draft, validation and saves. */
   onEdit(batch: SpreadsheetEditBatch): void;
