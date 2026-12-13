@@ -167,6 +167,12 @@ try {
     await expect(f.locator('#pending-status')).toHaveText('Nothing waiting to send'); await expect(f.locator('#send-all-bar')).toBeDisabled();
     check('a blank name is not sent: nothing waits in Not sent');
     await shot('names-blank');
+    // Setting details: the blank is Hubble's own, and the length it gives is the unit's limit, not Hubble's.
+    await cell('sim-1', 'unit-name').click(); await f.locator('#details-toggle').click();
+    const detailRows = f.getByRole('list', { name: 'FS-HDR name' }).getByRole('listitem');
+    await expect(detailRows).toHaveText([/^Row\s*FS-HDR 1$/, /^Unit has\s*Simulated 1$/, /^Staged\s*Blank here, not sent$/, /^Unit allows\s*1 to 20 characters$/]);
+    await f.locator('#details-toggle').click(); await expect(f.getByRole('list', { name: 'FS-HDR name' })).toHaveCount(0);
+    check('Setting details says the name is blank here, not sent, and that 1 to 20 characters is what the unit allows');
 
     // Undo takes the blank away and the channel shows the unit's name again; Redo makes it blank again.
     await cell('sim-2', 'ChannelName2').click(); await page.keyboard.press('Meta+z');

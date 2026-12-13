@@ -266,13 +266,14 @@ try {
     const field = active && (active.columnId === 'unit-name' ? nameField : fieldById.get(active.columnId)), unit = active && unitOf(active.rowId);
     if (!active || !field || !unit) { say('Select a setting to see what the unit has and what is staged.'); return panel; }
     const seen = seenRow(active.rowId), limits = seen?.limits[field.id], staged = valueOf(doc(), active.rowId, field.id);
-    // A name cleared in Hubble stays blank here, and the unit keeps its own, which it can't make blank (owner decision 28).
+    // A name cleared in Hubble stays blank here, and the unit keeps its own, which it can't make blank (owner decision 28). The
+    // range is the unit's, so it says so: beside a blank kept here, "Allowed 1 to 20 characters" read as Hubble's rule.
     const blank = field === nameField ? blankName(unit) : isBlank(doc(), active.rowId, field.id);
     if (!seen) { say('This FS-HDR isn’t live.'); return panel; }
     const list = make('div', { 'data-hubble-list': '', role: 'list', 'aria-label': field.label });
     list.append(make('div', { 'data-hubble-list-heading': '' }, field.label));
     const range = limits?.min !== undefined && limits.max !== undefined ? limits.min + ' to ' + limits.max + (limits.units ? ' ' + limits.units : '') + (limits.step ? ', steps of ' + limits.step : '') : limits?.maxLength !== undefined ? (limits.minLength ?? 0) + ' to ' + limits.maxLength + ' characters' : '';
-    for (const [label, value] of [['Row', rowTitle(doc(), observed, active.rowId)], ['Unit has', seen.planned ? 'Not known until it connects' : displayValue(observed, seen, field, seen.values[field.id] ?? '') || 'Not reported'], ['Staged', staged ? displayValue(observed, seen, field, staged) : blank ? 'Blank here, not sent' : 'No change'], ...(range ? [['Allowed', range]] : [])]) {
+    for (const [label, value] of [['Row', rowTitle(doc(), observed, active.rowId)], ['Unit has', seen.planned ? 'Not known until it connects' : displayValue(observed, seen, field, seen.values[field.id] ?? '') || 'Not reported'], ['Staged', staged ? displayValue(observed, seen, field, staged) : blank ? 'Blank here, not sent' : 'No change'], ...(range ? [['Unit allows', range]] : [])]) {
       const row = make('div', { 'data-hubble-list-row': '', role: 'listitem' }), trail = make('span', { 'data-hubble-list-trail': '' }), note = make('span', { 'data-hubble-list-note': '' });
       // What the unit reported is text a person copies out.
       note.append(make('span', { class: 'copied' }, value!)); trail.append(note); row.append(make('span', { 'data-hubble-list-label': '' }, label!), trail); list.append(row);
