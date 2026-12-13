@@ -242,19 +242,25 @@ export function pressedDestinations(
 
 /**
  * The Matrix's `onSelection`: the readout follows the active crosspoint Hubble reports, and the
- * view scrolls to it when it is another crosspoint than the one before. Hubble reports it on
- * every change of the selection, also when it stays where it was (Shift and an arrow, a
- * Shift-press growing the range from it): scrolled to then, a Shift-press below an active
- * crosspoint out of view pulled the crosspoint pressed out from under the pointer, which came up
- * on another cell and pressed nothing.
+ * view scrolls to it when it is another crosspoint than the one before. Hubble reports it also
+ * when it stays where it was (Shift and an arrow, a Shift-press growing the range from it):
+ * scrolled to then, a Shift-press below an active crosspoint out of view pulled the crosspoint
+ * pressed out from under the pointer, which came up on another cell and pressed nothing. When it
+ * stays, the view scrolls to the end of the range Hubble passes with it (Hubble 0bd380ad): the
+ * crosspoint Shift and an arrow moved to, which the Matrix may not have drawn, so Hubble cannot
+ * show it, or the active crosspoint again after an arrow that cannot move. On a Shift-press the
+ * end is the crosspoint under the pointer, so the view stays.
  */
 export function matrixSelectionFollower(page: {
   readonly setActive: (active: { destination: number; source: number } | null) => void;
   readonly setPointed: (pointed: null) => void;
   readonly reveal: (destination: number, source: number) => void;
-}): (address?: SpreadsheetAddress) => void {
+}): (
+  address?: SpreadsheetAddress,
+  range?: { readonly end: SpreadsheetAddress },
+) => void {
   let last: { readonly destination: number; readonly source: number } | null = null;
-  return (address) => {
+  return (address, range) => {
     const next =
       address === undefined
         ? null
@@ -269,5 +275,9 @@ export function matrixSelectionFollower(page: {
     // The keyboard moved: the readout follows it until the pointer moves again.
     page.setPointed(null);
     if (moved) page.reveal(next.destination, next.source);
+    else if (next !== null && range !== undefined) {
+      const end = matrixAddressOf(range.end.rowId, range.end.columnId);
+      if (end !== null) page.reveal(end.destination, end.source);
+    }
   };
 }
