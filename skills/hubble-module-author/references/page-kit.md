@@ -182,8 +182,11 @@ fills HubDash's content area with nothing round it that scrolls, so its root hol
 pan past the end of anything on it goes nowhere. A page of sections sits in a HubDash page that
 scrolls, so its root hands on a pan it cannot take, and the operator's scroll moves HubDash's page
 once yours ends. While a kit modal is open (a dialog, a confirmation, a form, a failure list
-opened larger, or a modal of your own on `queueModal`) the root holds every pan on any page, so
-nothing behind the modal scrolls from a wheel on its veil or a key on one of its buttons. Each kit
+opened larger, or a modal of your own on `queueModal`) the root holds every pan on any page, and
+Hubble cancels a wheel or a scroll key that nothing under the modal takes, so nothing behind the
+modal scrolls, your page's own document included, from a wheel on its veil or a key on one of its
+buttons. A box under the modal that scrolls (a dialog's body, a list) still takes its own, and a
+key your own piece has already taken (`preventDefault`) is left alone. Each kit
 list and region (`data-hubble-list`, `data-hubble-region`,
 `data-hubble-region-content`), the side panel's body and a dialog's veil holds a pan only in the
 ways it scrolls in now, as a sheet does: Hubble reads those ways as the box grows, shrinks or

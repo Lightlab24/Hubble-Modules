@@ -179,9 +179,9 @@ export const SHEET_ATTRIBUTES = {
    *
    * Such a cell has one hint, wherever in it the pointer rests, which puts each part on a line
    * of its own: first the reason Hubble gives the cell (`invalid`, `attention`, `disabledReason`,
-   * `stale`, `inherited`, and `notSent` with `waitingFor`, which names the device; not `sending`
-   * or a plain `notSent`, which the cell's tag and spinner say, and which say nothing in a hint:
-   * the reason a one-line cell's `title` gives the pointer), then each `data-hubble-tip` of yours
+   * `stale`, `inherited`; not `sending`, nor `notSent` with or without `waitingFor`, which the
+   * cell's tag, spinner and description say, and which say nothing in a hint: the reason a
+   * one-line cell's `title` gives the pointer), then each `data-hubble-tip` of yours
    * on the cell
    * or in it, in the order they stand, then the note while it is not drawn. A part the same as an
    * earlier one is said once, and the note is left out where a hint of yours says it whole, with

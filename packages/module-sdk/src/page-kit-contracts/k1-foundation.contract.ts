@@ -27,6 +27,12 @@ export const TABS_FOLD_QUERY = '(max-width: 480px)'
  * page never writes it. A page that hears no answer (a preview that does not stand in for
  * HubDash here) gets neither, and its root does what the browser does.
  *
+ * While a kit modal is open (a dialog, a confirmation, a form, a failure list opened larger, or a
+ * page's own modal on `queueModal`), on any page and whatever the answer, Hubble writes
+ * `data-hubble-modal-open` on the document's root element and the root holds every pan, and a
+ * wheel or a scroll key that nothing under the modal takes is cancelled, so the page's own
+ * document does not scroll behind the modal either. A page never writes the mark.
+ *
  * Every kit list and region (`data-hubble-list`, `data-hubble-region`,
  * `data-hubble-region-content`), Hubble's side panel body and a dialog's veil hold a pan in the
  * ways they scroll in now and in no other, as a sheet's box does: Hubble writes those ways on

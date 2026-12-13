@@ -567,13 +567,15 @@ async function loadRuntime() {
 
 /**
  * Starts loading Hubble's sheet runtime now. Call it once from the first script of a page that
- * draws a sheet, before its first sheet call. Loading the runtime is what asks HubDash for each
- * sheet's kept zoom, and that answer has to arrive before a sheet is first drawn for the sheet to
- * be drawn at its kept zoom from its first frame: a page that waited for its first sheet call drew
- * its sheet at 100% for a frame or two, then at the kept zoom. A page with no sheet does not call
- * it, so it does not fetch and run the runtime (about 3 MB) for nothing. A load that fails here is
- * tried again by the first call that needs it, which reports the failure. Outside a Hubble custom
- * page it does nothing.
+ * draws a sheet, before its first sheet call. The runtime lays each sheet out at the zoom HubDash
+ * keeps for it, and asks HubDash for those zooms as it loads, so the earlier it loads, the sooner a
+ * sheet is laid out at its zoom: a page that waited for its first sheet call drew its sheet at 100%
+ * for a frame or two, then at the kept zoom. This file also asks HubDash as it loads, long before
+ * the runtime, which sheets open at another zoom; a sheet drawn before the runtime has laid it out
+ * at that zoom is hidden until it has (`markOpening`), so it is first seen at its zoom. A page with
+ * no sheet does not call it, so it does not fetch and run the runtime (about 3 MB) for nothing. A
+ * load that fails here is tried again by the first call that needs it, which reports the failure.
+ * Outside a Hubble custom page it does nothing.
  */
 export function prepareSpreadsheetRuntime(): void {
   if (typeof window === "undefined" || typeof location === "undefined" || !isCustomPage()) return;
