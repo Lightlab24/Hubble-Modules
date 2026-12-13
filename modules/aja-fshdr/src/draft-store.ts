@@ -1,4 +1,4 @@
-import { applyMutation, clone, inverse, showSheet, type FsDocument, type Mutation, type CellEdit } from './model.js';
+import { applyMutation, clearedField, clone, inverse, nameField, showSheet, type FsDocument, type Mutation, type CellEdit } from './model.js';
 export interface SaveReceipt { document:FsDocument; revision:string|null }
 /** `refused`: the workspace refused the save, so the same value may be tried again; without it the value itself is not valid. */
 export interface InvalidDraft { edit:CellEdit; message:string; refused?:true }
@@ -103,10 +103,17 @@ export function followSaved(store: DraftStore, read: () => Promise<SaveReceipt>)
 
 /**
  * Saves the name and mode live units report (see reportedEdits), quietly, and never from a plan this copy knows may be older
- * than one another window saved: that edit would only be refused, and taken again, until the copy had caught up.
+ * than one another window saved: that edit would only be refused, and taken again, until the copy had caught up. A blank name
+ * that gives way to a new name from its unit (decision 39: its kept name goes) is confirmed, as a value the unit has now is:
+ * Undo no longer goes back to the blank, or to the name it replaced, which the unit's own name has overtaken.
  */
 export function takeReported(store: DraftStore, edits: () => CellEdit[]): void {
   if (store.pending.length || store.behind) return;
-  const found = edits();
-  if (found.length) store.submit({ kind: 'edit', edits: found }, false, true);
+  const found = edits(), cell = (edit: CellEdit) => edit.rowId + '/' + (clearedField(edit.columnId) ?? edit.columnId);
+  const followed = new Set(found.filter(edit => clearedField(edit.columnId) && !edit.value).map(cell));
+  // The FS-HDR name's staged System Name goes with it.
+  for (const key of [...followed]) if (key.endsWith('/unit-name')) followed.add(key.slice(0, -'unit-name'.length) + nameField.id);
+  const rest = found.filter(edit => !followed.has(cell(edit)));
+  if (rest.length) store.submit({ kind: 'edit', edits: rest }, false, true);
+  store.confirm(found.filter(edit => followed.has(cell(edit))));
 }

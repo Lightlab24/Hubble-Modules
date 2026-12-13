@@ -1,14 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
-import type { ModuleContext, ModuleInstance } from '@hubble/module-sdk';
+import { ModuleDocumentValueSchema, type ModuleContext, type ModuleInstance } from '@hubble/module-sdk';
 import manifest from '../src/manifest.js';
 import { createBackend, toWire, withinLimit, type Observed, type WireObserved } from '../src/backend.js';
 import { packNumbers, unpackNumbers } from '../src/wire.js';
 import { PREREQUISITE, parameterId, readCatalog } from '../src/device.js';
-import { activeSheetId, addSheet, applyMutation, channelRowId, defaultDocument, fieldById, fields, groups, inverse, moveSheet, newUnit, removeSheet, renameSheet, setUnitCount, sheetList, takesViewName, validateDocument, valueOf, viewSheets, visibleFields, watchedFieldIds, withColumnVisibility, withSectionVisibility, withShownWhenCollapsed, worksheetSheets, type FsDocument, type Mutation } from '../src/model.js';
+import { activeSheetId, addSheet, applyMutation, channelRowId, clone, defaultDocument, fieldById, fields, groups, inverse, moveSheet, newUnit, removeSheet, renameSheet, setUnitCount, sheetList, takesViewName, validateDocument, valueOf, viewSheets, visibleFields, watchedFieldIds, withColumnVisibility, withSectionVisibility, withShownWhenCollapsed, worksheetSheets, type FsDocument, type Mutation } from '../src/model.js';
 import { fromWire, labelTitle, masterRows, normalize, pendingFields, reportedEdits, rowTitle, rowsFor, shownLabel, shownName, unitTitle } from '../src/rows.js';
-import { DraftStore } from '../src/draft-store.js';
+// Decision 39's helpers, read off the module itself so the tests that use them fail one by one on a plan without them.
+import * as rows from '../src/rows.js';
+import { DraftStore, takeReported } from '../src/draft-store.js';
 import { fakeUnit, type FakeUnit } from './fake-unit.js';
 
 const until = async (check: () => boolean, message = 'condition') => { for (let i = 0; i < 400 && !check(); i++) await delay(10); assert.ok(check(), message); };
@@ -33,6 +35,17 @@ function host(plan: FsDocument, options: { settings?: Record<string, unknown>; e
   const backend: ModuleInstance = { ...worker, call: (...input) => during(async () => worker.call!(...input)), execute: (...input) => during(async () => worker.execute!(...input)) } as ModuleInstance;
   const call = (commandId: string, value?: unknown) => backend.call!('page.fshdr', { sectionId: 'frontend', commandId, value } as never, { signal: lifetime.signal } as never) as unknown as Promise<WireObserved & { document: FsDocument; outcomes?: { fieldId: string; status: string; message?: string }[] }>;
   return { backend, call, states, feedback, logs, plan: () => stored.get('fshdr-plan')!.value as FsDocument, simulated: () => stored.get('fshdr-sim')!.value as { version: 1; units: Record<string, Record<string, string>> }, observed: () => fromWire(states.at(-1)!.values), save: (operation: Mutation) => call('save', { operation }), async stop() { lifetime.abort(); await backend.dispose?.(); } };
+}
+/**
+ * The edits the page makes when the first unit's name or one of its input labels is cleared (ui-grid.ts): the name blank, and
+ * the unit's own name as it reports it now kept beside it (decision 39), unless it is not known.
+ */
+function clearing(doc: FsDocument, observed: Observed, fieldId: string): Mutation {
+  const unit = doc.units[0]!, name = rows.clearedName(observed, unit, fieldId);
+  return { kind: 'edit', edits: [
+    fieldId === 'unit-name' ? { rowId: unit.id, columnId: fieldId, value: '', expected: unit.values[fieldId] ?? '' } : { rowId: unit.id, columnId: fieldId, value: '', expected: unit.values[fieldId] ?? '', blank: true },
+    ...(name ? [{ rowId: unit.id, columnId: 'cleared:' + fieldId, value: name, expected: '' }] : []),
+  ] };
 }
 const planFor = (...units: FakeUnit[]) => { const plan = defaultDocument(); plan.units = units.map((unit, index) => newUnit('u' + (index + 1), 'FS-HDR ' + (index + 1), unit.host)); return plan; };
 
@@ -555,7 +568,7 @@ test('a slider being dragged sends straight to the unit, without staging or logg
     assert.match(refused.outcomes[0]!.message!, /Allow sends is off/); assert.equal(unit.values.eParamID_Vid1CustomSize, '1015');
   } finally { await h.stop(); await unit.close(); }
 });
-test('an FS-HDR’s name and a channel’s name cleared in Hubble stay blank: saved, shown blank, never filled from the unit and never sent', async () => {
+test('an FS-HDR’s name and a channel’s name cleared in Hubble stay blank: saved, shown blank, not filled from the unit while it keeps its own name, and never sent', async () => {
   // Owner decision 28. The unit can't hold a blank name (System Name 1 to 20 characters, Channel Name 1 to 9), so it keeps its own.
   const unit = await fakeUnit({ name: 'Truck A' }), h = host(planFor(unit));
   let again: ReturnType<typeof host> | undefined;
@@ -566,9 +579,10 @@ test('an FS-HDR’s name and a channel’s name cleared in Hubble stay blank: sa
     // The page took the unit's name into the plan, as it does for every live unit.
     await h.save(edit('u1', 'unit-name', 'Truck A', 'FS-HDR 1'));
     const before = h.plan();
-    // Delete on the FS-HDR name empties the plan's own name and stages nothing; Delete on Ch 2 holds it blank.
-    await h.save(edit('u1', 'unit-name', '', 'Truck A'));
-    await h.save(blankLabel('u1', 'ChannelName2'));
+    // Delete on the FS-HDR name empties the plan's own name and stages nothing; Delete on Ch 2 holds it blank. Each keeps the
+    // unit's own name beside it (decision 39), so the unit's name doesn't fill it while the unit keeps it.
+    await h.save(clearing(h.plan(), h.observed(), 'unit-name'));
+    await h.save(clearing(h.plan(), h.observed(), 'ChannelName2'));
     let doc = h.plan(), seen = h.observed();
     const [kept] = doc.units;
     assert.equal(kept!.values['unit-name'], ''); assert.equal(kept!.values.ChannelName2, ''); assert.equal('SystemName' in kept!.values, false);
@@ -625,4 +639,145 @@ test('a unit whose name is blank is called by its place in Setup where it has to
     assert.deepEqual((last('to-b').appearance!.cells!['module.transform'] as { stale: unknown }).stale, { reason: 'FS-HDR 2 is offline' });
     assert.deepEqual(h.plan().units.map(unit => unit.values['unit-name']), ['', ''], 'the names stay blank in the plan');
   } finally { await h.stop(); await a.close(); await b.close().catch(() => undefined); }
+});
+test('a cleared FS-HDR name and a cleared channel name follow a rename at the unit: each shows the unit’s new name, and the name kept beside it goes', async () => {
+  // Owner decision 39: "a blank name should be updated if its renamed on its panel". The fake unit's own change stands in for
+  // its front panel: it is not a write from Hubble.
+  const unit = await fakeUnit({ name: 'Truck A' }), h = host(planFor(unit));
+  try {
+    await h.backend.start!();
+    await until(() => h.observed().units.u1?.state === 'live' && h.observed().rows.u1?.values.ChannelName2 === 'Video 2', 'the unit is live');
+    await h.save(edit('u1', 'unit-name', 'Truck A', 'FS-HDR 1'));
+    // Cleared as a plan saved before decision 39 holds them, with no name kept beside them (the page keeps one when it clears
+    // a name now: the next test). The names the unit reports now are kept, and the cells stay blank.
+    await h.save({ kind: 'edit', edits: [{ rowId: 'u1', columnId: 'unit-name', value: '', expected: 'Truck A' }, { rowId: 'u1', columnId: 'ChannelName2', value: '', expected: '', blank: true }] });
+    const keep = reportedEdits(h.plan(), h.observed());
+    assert.deepEqual(keep, [{ rowId: 'u1', columnId: 'cleared:unit-name', value: 'Truck A', expected: '' }, { rowId: 'u1', columnId: 'cleared:ChannelName2', value: 'Video 2', expected: '' }]);
+    await h.save({ kind: 'edit', edits: keep });
+    let doc = h.plan();
+    assert.deepEqual(doc.units[0]!.values, { 'unit-name': '', 'unit-host': unit.host, 'unit-allow': 'TRUE', ChannelName2: '' });
+    assert.deepEqual(doc.units[0]!.cleared, { 'unit-name': 'Truck A', ChannelName2: 'Video 2' });
+    assert.equal(shownName(h.observed(), doc.units[0]!), ''); assert.equal(shownLabel(h.observed(), doc.units[0]!, 2), '');
+    assert.deepEqual(reportedEdits(doc, h.observed()), [], 'the unit still has the names it had when they were cleared');
+    unit.change('eParamID_SystemName', 'Truck B'); unit.change('eParamID_Vid2_ChannelName', 'CAM 2');
+    await until(() => h.observed().units.u1?.name === 'Truck B' && h.observed().rows.u1?.values.ChannelName2 === 'CAM 2', 'the worker hears the renames');
+    const found = reportedEdits(doc, h.observed());
+    assert.deepEqual(found, [
+      { rowId: 'u1', columnId: 'unit-name', value: 'Truck B', expected: '' }, { rowId: 'u1', columnId: 'SystemName', value: '', expected: '' },
+      { rowId: 'u1', columnId: 'cleared:unit-name', value: '', expected: 'Truck A' },
+      { rowId: 'u1', columnId: 'ChannelName2', value: '', expected: '' }, { rowId: 'u1', columnId: 'cleared:ChannelName2', value: '', expected: 'Video 2' },
+    ]);
+    await h.save({ kind: 'edit', edits: found });
+    doc = h.plan();
+    const seen = h.observed(), [followed] = doc.units;
+    assert.deepEqual(followed!.values, { 'unit-name': 'Truck B', 'unit-host': unit.host, 'unit-allow': 'TRUE' }); assert.equal('cleared' in followed!, false);
+    assert.equal(shownName(seen, followed!), 'Truck B'); assert.equal(shownLabel(seen, followed!, 2), 'CAM 2');
+    assert.deepEqual(reportedEdits(doc, seen), [], 'nothing more to take');
+    // A label nobody cleared still just shows the unit's, and nothing went to the unit.
+    assert.equal(shownLabel(seen, followed!, 3), 'Video 3'); assert.deepEqual(unit.writes, []);
+  } finally { await h.stop(); await unit.close(); }
+});
+test('a cleared name stays blank while its unit keeps its own name, over a reconnect, a restart and an import, and one with nothing kept keeps the first name the unit reports', async () => {
+  const unit = await fakeUnit({ name: 'Truck A' }), h = host(planFor(unit));
+  let again: ReturnType<typeof host> | undefined, imported: ReturnType<typeof host> | undefined;
+  const live = (at: ReturnType<typeof host>) => until(() => at.observed().units.u1?.state === 'live' && at.observed().rows.u1?.values.ChannelName2 === 'Video 2', 'live');
+  const blank = (at: ReturnType<typeof host>, message: string) => {
+    const doc = at.plan(), seen = at.observed();
+    assert.deepEqual(reportedEdits(doc, seen), [], message);
+    assert.equal(shownName(seen, doc.units[0]!), '', message); assert.equal(shownLabel(seen, doc.units[0]!, 2), '', message);
+    assert.deepEqual(doc.units[0]!.cleared, { 'unit-name': 'Truck A', ChannelName2: 'Video 2' }, message);
+  };
+  try {
+    await h.backend.start!(); await live(h);
+    await h.save(edit('u1', 'unit-name', 'Truck A', 'FS-HDR 1'));
+    await h.save(clearing(h.plan(), h.observed(), 'unit-name'));
+    await h.save(clearing(h.plan(), h.observed(), 'ChannelName2'));
+    blank(h, 'blank once cleared');
+    await h.call('refresh', {}); await live(h);
+    blank(h, 'blank after the unit is read again');
+    await h.stop();
+    again = host(h.plan()); await again.backend.start!(); await live(again);
+    blank(again, 'blank after a restart');
+    await again.stop();
+    // Exported, and imported into another workspace.
+    const copy = validateDocument(JSON.parse(JSON.stringify(ModuleDocumentValueSchema.parse(again.plan()))));
+    imported = host(copy); await imported.backend.start!(); await live(imported);
+    blank(imported, 'blank after an import');
+    // A blank saved before decision 39, or cleared while its unit wasn't live, has nothing kept: the name the unit reports
+    // now is kept, and the cell stays blank. A rename after that is followed.
+    const old = clone(copy); delete old.units[0]!.cleared!['unit-name'];
+    const keep = reportedEdits(old, imported.observed());
+    assert.deepEqual(keep, [{ rowId: 'u1', columnId: 'cleared:unit-name', value: 'Truck A', expected: '' }]);
+    const kept = applyMutation(old, { kind: 'edit', edits: keep });
+    assert.equal(shownName(imported.observed(), kept.units[0]!), ''); assert.deepEqual(reportedEdits(kept, imported.observed()), []);
+    assert.equal(rows.clearedName(imported.observed(), { ...kept.units[0]!, values: { ...kept.units[0]!.values, 'unit-host': '' } }, 'unit-name'), '', 'a unit that isn’t live has no name to keep');
+    // The fake unit has one event queue: a wait the stopped workers left open takes an event until it times out (250 ms).
+    await delay(300);
+    unit.change('eParamID_SystemName', 'Truck C');
+    await until(() => imported!.observed().units.u1?.name === 'Truck C', 'the rename is heard');
+    assert.equal(applyMutation(kept, { kind: 'edit', edits: reportedEdits(kept, imported.observed()) }).units[0]!.values['unit-name'], 'Truck C');
+    assert.deepEqual(unit.writes, []);
+  } finally { await h.stop(); await again?.stop(); await imported?.stop(); await unit.close(); }
+});
+test('a name Hubble is sending to the unit is not a rename there: nothing follows or is kept while it is on its way, and the name it lands with is kept', async () => {
+  const unit = await fakeUnit({ name: 'Truck A' }), h = host(planFor(unit));
+  try {
+    await h.backend.start!();
+    await until(() => h.observed().units.u1?.state === 'live' && h.observed().rows.u1?.values.ChannelName2 === 'Video 2', 'the unit is live');
+    await h.save(edit('u1', 'unit-name', 'Truck A', 'FS-HDR 1'));
+    await h.save(clearing(h.plan(), h.observed(), 'unit-name'));
+    await h.save(clearing(h.plan(), h.observed(), 'ChannelName2'));
+    const doc = h.plan(), unitNow = doc.units[0]!;
+    // A name the page typed and sent just before it was cleared reaches the unit: the worker is writing it, has it queued, or
+    // the page has asked for it and the worker hasn't taken it up yet.
+    const landing = (how: 'sending' | 'queued' | 'page'): { seen: Observed; sending?: rows.NameSending } => {
+      const seen = clone(h.observed());
+      seen.units.u1!.name = 'Truck X'; seen.rows.u1!.values.ChannelName2 = 'CAM X';
+      if (how !== 'page') seen.rows.u1![how] = ['SystemName', 'ChannelName2'];
+      return { seen, ...(how === 'page' ? { sending: (unitId: string, fieldId: string) => unitId === 'u1' && ['SystemName', 'ChannelName2'].includes(fieldId) } : {}) };
+    };
+    for (const how of ['sending', 'queued', 'page'] as const) {
+      const { seen, sending } = landing(how);
+      assert.deepEqual(reportedEdits(doc, seen, sending), [], how + ': nothing follows while a name is on its way');
+      // A name cleared while one is on its way keeps nothing, so the name it lands with is not read as a rename.
+      assert.equal(rows.clearedName(seen, unitNow, 'unit-name', sending), '', how);
+      assert.equal(rows.clearedName(seen, unitNow, 'ChannelName2', sending), '', how);
+    }
+    // Cleared while on its way, so nothing kept: once it has landed the unit's name is kept, and the cells stay blank.
+    const none = clone(doc);
+    delete none.units[0]!.cleared;
+    const landed = landing('sending').seen; landed.rows.u1!.sending = [];
+    const keep = reportedEdits(none, landed);
+    assert.deepEqual(keep, [{ rowId: 'u1', columnId: 'cleared:unit-name', value: 'Truck X', expected: '' }, { rowId: 'u1', columnId: 'cleared:ChannelName2', value: 'CAM X', expected: '' }]);
+    const after = applyMutation(none, { kind: 'edit', edits: keep });
+    assert.equal(shownName(landed, after.units[0]!), ''); assert.equal(shownLabel(landed, after.units[0]!, 2), '');
+    assert.deepEqual(reportedEdits(after, landed), []);
+  } finally { await h.stop(); await unit.close(); }
+});
+test('clearing a name and its Undo bring back the name and the name kept beside it together, and a blank that gave way to the unit’s new name leaves no Undo back to it', async () => {
+  const start = applyMutation(defaultDocument(), { kind: 'units', add: [newUnit('a', 'Truck A', '10.0.0.1')], remove: [] });
+  let saved = start, revision = 1;
+  const store = new DraftStore({ document: start, revision: '1' }, async operation => { saved = applyMutation(saved, operation); return { document: saved, revision: String(++revision) }; });
+  const blankUnit = { id: 'a', values: { 'unit-name': '', 'unit-host': '10.0.0.1', 'unit-allow': 'TRUE', ChannelName2: '' }, cleared: { 'unit-name': 'Truck A', ChannelName2: 'Video 2' } };
+  assert.ok(store.submit({ kind: 'edit', edits: [
+    { rowId: 'a', columnId: 'unit-name', value: '', expected: 'Truck A' }, { rowId: 'a', columnId: 'cleared:unit-name', value: 'Truck A', expected: '' },
+    { rowId: 'a', columnId: 'ChannelName2', value: '', expected: '', blank: true }, { rowId: 'a', columnId: 'cleared:ChannelName2', value: 'Video 2', expected: '' },
+  ] }), store.error);
+  await store.whenSaved();
+  assert.deepEqual(store.document.units[0], blankUnit);
+  store.history(false); await store.whenSaved();
+  assert.deepEqual(store.document.units[0], { id: 'a', values: { 'unit-name': 'Truck A', 'unit-host': '10.0.0.1', 'unit-allow': 'TRUE' } }, 'Undo brings the name back, and nothing kept');
+  store.history(true); await store.whenSaved();
+  assert.deepEqual(store.document.units[0], blankUnit, 'Redo clears it again, with the same names kept');
+  assert.deepEqual(saved.units[0], blankUnit); assert.equal(store.error, '');
+  // Typing a name takes its kept name with it.
+  assert.deepEqual(applyMutation(store.document, edit('a', 'unit-name', 'Desk', '')).units[0]!.cleared, { ChannelName2: 'Video 2' });
+  // The unit is renamed at its panel: the blanks give way, and Undo no longer goes back to them or to the name before.
+  const observed: Observed = { units: { a: { state: 'live', host: '10.0.0.1', error: null, mode: 'HD/SD 4 Ch', channels: [1, 2, 3, 4], remote: true, name: 'Truck B' } }, rows: { a: { values: { ChannelName2: 'CAM 2' }, locked: {}, choices: {}, limits: {}, errors: {}, sending: [], queued: [] } }, choiceSets: [] };
+  takeReported(store, () => reportedEdits(store.document, observed)); await store.whenSaved();
+  assert.deepEqual(store.document.units[0], { id: 'a', values: { 'unit-name': 'Truck B', 'unit-host': '10.0.0.1', 'unit-allow': 'TRUE' } });
+  assert.equal(shownLabel(observed, store.document.units[0]!, 2), 'CAM 2');
+  assert.equal(store.undo.length, 0, 'no Undo back to the blank');
+  store.history(false); await store.whenSaved();
+  assert.deepEqual(store.document.units[0]!.values, { 'unit-name': 'Truck B', 'unit-host': '10.0.0.1', 'unit-allow': 'TRUE' }); assert.equal(store.error, '');
 });

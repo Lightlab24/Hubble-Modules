@@ -115,3 +115,53 @@ test('blank names export, import and export again unchanged, and a plan moved fr
   assert.deepEqual(moved.units, doc.units);
   assert.deepEqual(validateDocument(JSON.parse(JSON.stringify(ModuleDocumentValueSchema.parse(moved)))), moved);
 });
+test('names kept beside blanks export, import and export again unchanged, a plan from before them is read as it is, and a kept name goes with its blank', () => {
+  // Owner decision 39: beside each blank the plan keeps the unit's own name when it was cleared, so a rename at the unit can be
+  // followed later. unit-2's label was cleared before decision 39 (or while its unit was not live): nothing is kept.
+  let doc = defaultDocument();
+  doc.units = [newUnit('unit-1', 'Stage', '10.0.0.21'), newUnit('unit-2', 'Truck', '')];
+  doc = applyMutation(doc, { kind: 'edit', edits: [
+    { rowId: 'unit-1', columnId: 'unit-name', value: '', expected: 'Stage' },
+    { rowId: 'unit-1', columnId: 'cleared:unit-name', value: 'Stage', expected: '' },
+    { rowId: 'unit-1', columnId: 'ChannelName2', value: '', expected: '', blank: true },
+    { rowId: 'unit-1', columnId: 'cleared:ChannelName2', value: 'Video 2', expected: '' },
+    { rowId: 'unit-2', columnId: 'ChannelName1', value: '', expected: '', blank: true },
+  ] });
+  // Beside the unit's values, which an earlier version of the module checks key by key, so it still reads the plan.
+  assert.deepEqual(doc.units[0], { id: 'unit-1', values: { 'unit-name': '', 'unit-host': '10.0.0.21', 'unit-allow': 'TRUE', ChannelName2: '' }, cleared: { 'unit-name': 'Stage', ChannelName2: 'Video 2' } });
+  const exported = JSON.stringify(ModuleDocumentValueSchema.parse(doc));
+  const imported = validateDocument(JSON.parse(exported));
+  assert.deepEqual(imported, doc);
+  assert.deepEqual(imported.units[0]!.cleared, { 'unit-name': 'Stage', ChannelName2: 'Video 2' });
+  assert.equal(JSON.stringify(ModuleDocumentValueSchema.parse(imported)), exported);
+  // The plan's version stays 2: an older plan is read as it is, its blank with nothing kept.
+  assert.equal(PLAN_VERSION, 2);
+  assert.deepEqual(imported.units[1], { id: 'unit-2', values: { 'unit-name': 'Truck', 'unit-host': '', 'unit-allow': 'TRUE', ChannelName1: '' } });
+  // A plan moved from version 1 keeps them, and exports the same way.
+  const v1 = clone(doc); v1.view = { ...v1.view, textSize: 13 };
+  const moved = migrate(v1);
+  assert.deepEqual(moved.units, doc.units);
+  assert.deepEqual(validateDocument(JSON.parse(JSON.stringify(ModuleDocumentValueSchema.parse(moved)))), moved);
+  // Kept names are for a name that can be blank and nothing else; anything else is refused, as hand-edited data.
+  for (const id of ['unit-host', 'GenlockSource', 'Vid#ColorHDRTransform', '', 'SystemName']) {
+    const edited = clone(doc); edited.units[0]!.cleared![id] = 'x';
+    assert.throws(() => validateDocument(edited), /not editable/, id);
+  }
+  for (const [cleared, error] of [[{ 'unit-name': 'Stage\u0007' }, /control characters/], [{ 'unit-name': '' }, /kept name/], [['Stage'], /kept name/], [null, /kept name/]] as const) {
+    const edited = clone(doc); (edited.units[0] as { cleared?: unknown }).cleared = cleared;
+    assert.throws(() => validateDocument(edited), error, JSON.stringify(cleared));
+  }
+  // An edit to a kept name for anything else is refused too.
+  assert.throws(() => applyMutation(doc, { kind: 'edit', edits: [{ rowId: 'unit-1', columnId: 'cleared:unit-host', value: 'x', expected: '' }] }), /not editable/);
+  // A kept name goes with its blank: a name typed, a label typed, or the clear undone.
+  const typed = applyMutation(doc, { kind: 'edit', edits: [{ rowId: 'unit-1', columnId: 'unit-name', value: 'Stage 2', expected: '' }, { rowId: 'unit-1', columnId: 'ChannelName2', value: 'CAM 2', expected: '' }] });
+  assert.deepEqual(typed.units[0], { id: 'unit-1', values: { 'unit-name': 'Stage 2', 'unit-host': '10.0.0.21', 'unit-allow': 'TRUE', ChannelName2: 'CAM 2' } });
+  // Another unit at the row, by a new address or the Simulated tick, is not a rename: the kept names go and the blanks stay,
+  // and the first names that unit reports are kept (rows.ts).
+  for (const [columnId, value, expected] of [['unit-host', '10.0.0.22', '10.0.0.21'], ['unit-simulated', 'TRUE', '']] as const) {
+    const moved = applyMutation(doc, { kind: 'edit', edits: [{ rowId: 'unit-1', columnId, value, expected }] });
+    assert.deepEqual(moved.units[0], { id: 'unit-1', values: { 'unit-name': '', 'unit-host': '10.0.0.21', 'unit-allow': 'TRUE', ChannelName2: '', [columnId]: value } }, columnId);
+  }
+  // A channel row has no kept names.
+  assert.throws(() => applyMutation(doc, { kind: 'edit', edits: [{ rowId: 'unit-1#1', columnId: 'cleared:ChannelName1', value: 'x', expected: '' }] }), /not editable/);
+});

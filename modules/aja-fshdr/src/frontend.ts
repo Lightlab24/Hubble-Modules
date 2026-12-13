@@ -238,8 +238,10 @@ try {
     if (notSent.isOpen()) renderPending();
     adoptNames();
   }
-  // The plan keeps the last name and mode each unit reported.
-  const adoptNames = () => takeReported(store, () => reportedEdits(doc(), observed));
+  // The plan keeps the last name and mode each unit reported, and a name cleared here follows a new one from its unit
+  // (decision 39), never one this page is sending it: a send the worker has not taken up yet counts too.
+  const nameSending = (unitId: string, fieldId: string) => !!unsent.get(unitId)?.some(entry => entry.id === fieldId);
+  const adoptNames = () => takeReported(store, () => reportedEdits(doc(), observed, nameSending));
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, marks: Record<string, string> = {}, text?: string) => { const node = document.createElement(tag); for (const [name, value] of Object.entries(marks)) node.setAttribute(name, value); if (text !== undefined) node.textContent = text; return node; };
   // The two panels lie over the right edge of the work area. Hubble draws them, opens and closes them from their buttons,
   // and returns focus to the button. One shows at a time, since they share that edge.
@@ -388,6 +390,7 @@ try {
     zoomControl: el('zoom-' + kind),
     onRefresh: unitId => void refreshUnits([unitId]),
     onEdited: autoSend,
+    sendingName: nameSending,
     onLive: sendLive,
     onRemove: unitId => { const unit = doc().units.find(item => item.id === unitId); if (unit) store.submit({ kind: 'units', add: [], remove: [clone(unit)] }); },
     onError: report,

@@ -21,7 +21,12 @@ export const modeLabel = (mode: string): string => modes.find(item => item.value
 export const maxUnits = 40;
 export const masterRowId = 'master';
 
-export interface Unit { id: string; values: Record<string, string>; channels?: Record<string, Record<string, string>> }
+/**
+ * `cleared`: beside each name cleared to blank, the unit's own name when it was cleared, by `unit-name` or input label
+ * (decision 39, see blankableFields). It is beside `values`, not in it, so an earlier version of this module, which checks
+ * every key in `values`, still reads the plan.
+ */
+export interface Unit { id: string; values: Record<string, string>; channels?: Record<string, Record<string, string>>; cleared?: Record<string, string> }
 export interface View { expanded: Record<string, boolean>; collapsed: Record<string, string[]>; order: string[]; fields: Record<string, string[]>; hidden: string[]; hiddenGroups?: string[]; textSize?: number; widths: Record<string, number>; rowHeights: Record<string, number>; cameraWidths?: Record<string, number>; settingHeights?: Record<string, number>; settingLabelWidth?: number }
 export type Orientation = 'rows' | 'columns';
 export type SheetKind = 'setup' | 'master' | 'channels';
@@ -54,7 +59,12 @@ export function rowValues(doc: FsDocument, rowId: string): Record<string, string
   if (!unit) return undefined;
   return channel === null ? unit.values : unit.channels?.[String(channel)] ?? {};
 }
-export const valueOf = (doc: FsDocument, rowId: string, columnId: string): string => rowValues(doc, rowId)?.[columnId] ?? '';
+export function valueOf(doc: FsDocument, rowId: string, columnId: string): string {
+  const kept = clearedField(columnId);
+  if (kept === undefined) return rowValues(doc, rowId)?.[columnId] ?? '';
+  const { unitId, channel } = parseRowId(rowId);
+  return channel === null ? doc.units.find(u => u.id === unitId)?.cleared?.[kept] ?? '' : '';
+}
 /**
  * Owner decision 28: an FS-HDR's name and its channels' names (the input labels, the unit's Channel Names) can be cleared to
  * blank in Hubble, and stay blank. The unit itself can't hold a blank one: its System Name takes 1 to 20 characters and a
@@ -64,6 +74,28 @@ export const valueOf = (doc: FsDocument, rowId: string, columnId: string): strin
  */
 export const blankName = (unit: Unit): boolean => unit.values['unit-name'] === '';
 export const blankLabel = (unit: Unit, fieldId: string): boolean => (labelFieldIds as readonly string[]).includes(fieldId) && unit.values[fieldId] === '';
+/**
+ * Owner decision 39: a name cleared here follows the unit when it is renamed outside this plan, on its own front panel or by
+ * any other route ("a blank name should be updated if its renamed on its panel"). Beside each blank the plan keeps the unit's
+ * own name at the moment it was cleared, its System Name for the FS-HDR name and its Channel Name for an input label, in the
+ * unit's `cleared`, which an edit names as the cell `clearedFrom(fieldId)` of the unit's row. While the unit reports that name the blank stays, over reconnects, restarts and
+ * imports. A different one from the unit replaces the blank and the kept name goes (rows.ts, reportedEdits). A name Hubble is
+ * sending is not a rename: nothing follows while one is on its way. A blank with no kept name (one cleared while its unit was
+ * not live or while a name was on its way to it, or one saved before decision 39) keeps the first name the unit reports after
+ * that, and follows from there. The kept name is only ever beside a blank: applyMutation drops it when the name is no longer
+ * blank, so an edit that types a name, its Undo, and a name that gives way all take it with them; and when the row's address
+ * or its Simulated tick changes, since another unit's own name is not a rename.
+ */
+export const blankableFields = ['unit-name', ...labelFieldIds] as const;
+const CLEARED = 'cleared:';
+export const clearedFrom = (fieldId: string): string => CLEARED + fieldId;
+/** The field a kept name belongs to, for a `clearedFrom` ID; otherwise undefined. */
+export function clearedField(id: string): string | undefined {
+  const fieldId = id.startsWith(CLEARED) ? id.slice(CLEARED.length) : '';
+  return (blankableFields as readonly string[]).includes(fieldId) ? fieldId : undefined;
+}
+/** Whether a unit's name (`unit-name`) or one of its input labels is blank. */
+export const isBlankField = (unit: Unit, fieldId: string): boolean => fieldId === 'unit-name' ? blankName(unit) : blankLabel(unit, fieldId);
 /** Whether a cell holds a blank input label (see blankLabel). */
 export function isBlank(doc: FsDocument, rowId: string, columnId: string): boolean {
   const { unitId, channel } = parseRowId(rowId), unit = doc.units.find(u => u.id === unitId);
@@ -97,6 +129,8 @@ export function validateValue(scope: Scope, columnId: string, value: string): st
     if (columnId === 'unit-host') return !value || validHost(value) ? undefined : 'Enter a valid hostname or IPv4 address, with an optional port.';
     if (columnId === 'unit-allow' || columnId === 'unit-simulated') return ['TRUE', 'FALSE', ''].includes(value) ? undefined : 'Choose On or Off.';
     if (columnId === 'unit-mode') return ['1', '2', ''].includes(value) ? undefined : 'Choose HD/SD 4 Ch or 4K/UHD 1 Ch.';
+    // The unit's own name kept beside a blank (decision 39): any text the unit could report.
+    if (columnId.startsWith(CLEARED)) return clearedField(columnId) ? undefined : 'This field is not editable.';
   }
   const field = fieldById.get(columnId);
   if (!field || field.scope !== scope) return 'This field is not editable.';
@@ -290,6 +324,10 @@ export function validateDocument(value: unknown): FsDocument {
     if (!unit || typeof unit.id !== 'string' || !unit.id || unit.id.includes('#') || unit.id === masterRowId || ids.has(unit.id) || !unit.values || typeof unit.values !== 'object') throw Error('Invalid FS-HDR identity.');
     ids.add(unit.id);
     for (const [id, text] of Object.entries(unit.values)) { const issue = validateValue('unit', id, text); if (issue) throw Error(issue); }
+    if (unit.cleared !== undefined) {
+      if (!unit.cleared || typeof unit.cleared !== 'object' || Array.isArray(unit.cleared)) throw Error('Invalid kept name.');
+      for (const [fieldId, text] of Object.entries(unit.cleared)) { const issue = typeof text !== 'string' || !text ? 'Invalid kept name.' : validateValue('unit', clearedFrom(fieldId), text); if (issue) throw Error(issue); }
+    }
     for (const [channel, values] of Object.entries(unit.channels ?? {})) {
       if (!/^[0-4]$/.test(channel) || !values || typeof values !== 'object') throw Error('Invalid channel.');
       for (const [id, text] of Object.entries(values)) { const issue = validateValue('channel', id, text); if (issue) throw Error(issue); }
@@ -319,9 +357,21 @@ export function applyMutation(before: FsDocument, operation: Mutation): FsDocume
       const issue = validateValue(channel === null ? 'unit' : 'channel', edit.columnId, edit.value); if (issue) throw Error(issue);
       const blank = edit.blank === true && channel === null && (labelFieldIds as readonly string[]).includes(edit.columnId);
       if (edit.blank !== undefined && (!blank || edit.value)) throw Error('Only an input label can be kept blank.');
+      // A name kept beside a blank (decision 39) is in the unit's `cleared`, not its values.
+      const kept = channel === null ? clearedField(edit.columnId) : undefined;
+      if (kept !== undefined) { if (edit.value) (unit.cleared ??= {})[kept] = edit.value; else if (unit.cleared) delete unit.cleared[kept]; continue; }
       const values = channel === null ? unit.values : ((unit.channels ??= {})[String(channel)] ??= {});
       if (edit.value || blank || (channel === null && (planFields as readonly string[]).includes(edit.columnId))) values[edit.columnId] = edit.value; else delete values[edit.columnId];
       if (channel !== null && !Object.keys(values).length) { delete unit.channels![String(channel)]; if (!Object.keys(unit.channels!).length) delete unit.channels; }
+    }
+    // A name kept beside a blank goes when the name is no longer blank (decision 39). It is the name of the unit at the row's
+    // address, so a new address, or a switch between a simulated unit and a real one, is another unit, whose own name is not
+    // a rename: every name kept for the row goes, the blanks stay, and the first names the new unit reports are kept.
+    const moved = new Set(operation.edits.filter(edit => (edit.columnId === 'unit-host' || edit.columnId === 'unit-simulated') && edit.value !== edit.expected).map(edit => edit.rowId));
+    for (const unitId of new Set(operation.edits.map(edit => parseRowId(edit.rowId).unitId))) {
+      const unit = next.units.find(u => u.id === unitId)!;
+      for (const fieldId of blankableFields) if (unit.cleared && (moved.has(unitId) || !isBlankField(unit, fieldId))) delete unit.cleared[fieldId];
+      if (unit.cleared && !Object.keys(unit.cleared).length) delete unit.cleared;
     }
   } else if (operation.kind === 'view') {
     const sheetId = operation.sheetId ?? activeSheetId(next);

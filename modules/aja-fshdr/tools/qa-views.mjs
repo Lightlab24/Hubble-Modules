@@ -156,9 +156,14 @@ try {
     await cell('sim-1', 'unit-name').click();
     const cleared = await framesTo('keydown', () => document.querySelector('.sheet-scroll:not([hidden]) td[data-hubble-row="sim-1"][data-hubble-column="unit-name"]')?.textContent.trim() === '', () => page.keyboard.press('Delete'));
     await expect(cell('sim-1', 'unit-name')).toHaveText('');
+    // It shows nothing, not Hubble's dash for an empty cell, and is heard as nothing (decision 38).
+    await expect(cell('sim-1', 'unit-name').locator('[data-hubble-cell-empty]')).toHaveCount(0);
+    assert.doesNotMatch(await cell('sim-1', 'unit-name').ariaSnapshot(), /Empty/);
     await expect.poll(async () => (await unitOf('sim-1')).values['unit-name']).toBe('');
     assert.equal('SystemName' in (await unitOf('sim-1')).values, false, 'nothing is staged for the unit');
-    check(`Delete on an FS-HDR name leaves it blank (${cleared.ms} ms, ${cleared.frames} frame(s) from the key), and saves it blank`);
+    // The simulated unit's own name is kept beside the blank, so a rename outside the plan can be followed (decision 39).
+    await expect.poll(async () => (await unitOf('sim-1')).cleared?.['unit-name']).toBe('Simulated 1');
+    check(`Delete on an FS-HDR name leaves it blank (${cleared.ms} ms, ${cleared.frames} frame(s) from the key), showing nothing, and saves it blank with the unit's own name kept beside it`);
     // An emptied edit, committed with Enter, on a channel's name.
     await cell('sim-2', 'ChannelName1').dblclick();
     const editor = f.locator('input:focus'); await expect(editor).toHaveValue('Video 1');
@@ -169,7 +174,8 @@ try {
     await cell('sim-2', 'ChannelName2').click(); await page.keyboard.press('Backspace');
     await expect(cell('sim-2', 'ChannelName2')).toHaveText('');
     await expect.poll(async () => (await unitOf('sim-2')).values.ChannelName2).toBe('');
-    check('an emptied edit with Enter and Backspace leave a channel’s name blank, saved blank');
+    for (const label of ['ChannelName1', 'ChannelName2']) await expect(cell('sim-2', label).locator('[data-hubble-cell-empty]')).toHaveCount(0);
+    check('an emptied edit with Enter and Backspace leave a channel’s name blank, saved blank, and both show nothing');
     // Nothing waits to send: the unit can't hold a blank name, and keeps its own.
     await expect(f.locator('#pending-status')).toHaveText('Nothing waiting to send'); await expect(f.locator('#send-all-bar')).toBeDisabled();
     check('a blank name is not sent: nothing waits in Not sent');
