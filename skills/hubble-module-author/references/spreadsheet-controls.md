@@ -49,7 +49,8 @@ const controls = await mountSpreadsheetControls({
     { id: "name", label: "Name", fill: "series" },
   ],
   getCell(address) {
-    // Return null for an unavailable cell. value is the stored string.
+    // Return null for an unavailable cell: with cellStates, Hubble draws it read-only.
+    // value is the stored string.
     return draftCell(address);
   },
   onEdit(batch) {
@@ -462,6 +463,9 @@ const controls = await mountSpreadsheetControls({
   ([hints in a sheet](page-kit-sheet.md#hints-in-a-sheet)).
 - **A status cell** may be left empty: Hubble then writes `status.text` after the dot. Write
   the word yourself when the cell holds more than the word.
+- **A cell `getCell` returns null for is unavailable.** Nothing in it can be changed, so Hubble
+  draws it as a `readOnly` cell: the read-only text colour, and on the plane in a hovered row.
+  Write the words that say why in the cell yourself, such as "Unavailable for this camera".
 - **Paste, fill, clear, Undo and Redo pass over** read-only and status cells.
 - **On a sheet you marked, Hubble's look wins.** Mark the grid as
   [the page kit's sheet](page-kit-sheet.md) says and take out every rule of your own that
@@ -604,7 +608,14 @@ cell.setAttribute(
   It finds a row as a `tr` or an element with `role="row"`. Every lane cell of a row takes the
   row's tint, a cell of your own in the lane too (`data-hubble-lane` and no row or column, such
   as a button beside a name), and a range between two selected cells runs across it as across a
-  gap. A row with no cell of the sheet in it (headers, headings, footers) takes none.
+  gap. Under the pointer a read-only cell (a `readOnly` cell, a status, a cell with a
+  `disabledReason`, a cell `getCell` returns null for, on a grid mounted with `cellStates`) stays
+  on the lane's plane, as the Button Matrix lifts only the cells of a hovered row that can be
+  edited, and so does a cell of your own that is a heading (`data-hubble-column-heading`), heads
+  its row (`role="rowheader"`) or is marked `data-hubble-cell-read-only`,
+  `data-hubble-cell-disabled` or `aria-readonly="true"`; one that holds a control lifts. The
+  selected row's tint and a range's still cover them. A row with no cell of the sheet in it
+  (headers, headings, footers) takes none.
 - **Selection.** In a lane the selected cell has the blue outline, and the three fill
   handles are one pill on the selection's bottom edge: count down, copy, count up. The pill
   rests small, about 32 by 12 px, and grows to 50 by 18 px over 120 ms when the pointer comes

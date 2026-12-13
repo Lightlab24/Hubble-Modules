@@ -144,12 +144,17 @@ separate units; one table with headings everywhere else.
 A cell of your own in a lane, one that is not a cell of the sheet (no `data-hubble-row` and
 `data-hubble-column`), such as a remove button beside a name, takes `data-hubble-lane` like the
 cells around it and nothing else. Hubble draws the lane's plane on it and tints it with its row:
-under the pointer, in the selected row, and inside a range that runs across it, as the Button
-Matrix tints a whole row. Write no background for it: the plane is Hubble's and a tint of yours
-does nothing. A heading of yours that names a row at its start, such as a setting's name in a
-sheet of settings (`data-hubble-column-heading` and `data-hubble-lane`, no address), takes the
-selected row's tint and a range's, and stays on the lane's plane under the pointer: the Button
-Matrix lifts only the cells of a hovered row that can be edited, and a heading never can. A row's
+in the selected row and inside a range that runs across it, as the Button Matrix tints its
+selected row whole, and under the pointer when it holds a control, as the Matrix lifts only the
+cells of a hovered row that can be edited. Write no background for it: the plane is Hubble's and
+a tint of yours does nothing. If the cell holds nothing that can be changed, say so and it stays
+on the plane under the pointer, as a read-only cell of the sheet does: mark it
+`data-hubble-cell-read-only="true"` (or `data-hubble-cell-disabled="true"`), or give it
+`aria-readonly="true"`, or `role="rowheader"` when it names its row, such as a destination's
+name. A heading of yours that names a row at its start, such as a setting's name in a sheet of
+settings (`data-hubble-column-heading` and `data-hubble-lane`, no address), takes the selected
+row's tint and a range's, and stays on the lane's plane under the pointer: the Button Matrix
+lifts only the cells of a hovered row that can be edited, and a heading never can. A row's
 number and the corner stay the bare sheet whatever you mark them with, so a page that marks every
 cell of its table as one lane may give them the lane's mark too.
 
@@ -382,6 +387,10 @@ onCellAction(address, press) {
 - **The column under the pointer**: set `data-hubble-crosspoint="pointed"` on its heading and
   cells and Hubble tints it as a hovered row and lights the heading's words. Change the
   attribute on the cells you have; do not draw the grid again for it.
+- **A crosspoint lifts with its row under the pointer** though it is `readOnly`: a press still
+  changes it. One with a `disabledReason` takes no press and stays on the sheet, in a hovered row
+  and in the column under the pointer. The column's heading lifts with its column: while none of
+  its crosspoints can be pressed, it stays with the other headings and only its words light.
 - Draw only the marks: no dot, ring, colour or size of your own in a crosspoint cell.
 
 ## Mount the controls
@@ -642,8 +651,10 @@ multiply on screen, so a resize's `getScale` is the zoom alone.
 
 - **Rows** are 38px at every text size, with 12px text at Hubble's own size and your size's
   text otherwise (see above); field names are a pixel under the cells' text and row numbers are
-  11px, in the field-name grey. There are no grid lines. The row under the pointer lifts, the
-  selected row is tinted, and the active cell has the 2px selection outline.
+  11px, in the field-name grey. There are no grid lines. The row under the pointer lifts but
+  for the cells that cannot be changed (read-only, a status, a cell with a `disabledReason`, a
+  cell `getCell` returns null for), as on the Button Matrix; the selected row is tinted whole, and the active cell has the 2px
+  selection outline.
 - **Tab** into the grid lands on the first cell that can be edited. One more Tab, or one
   Shift+Tab, leaves it. Nothing inside the grid is a Tab stop.
 - **Typing** in a text cell opens Hubble's editor on the cell: the cell's own box and text with

@@ -93,9 +93,10 @@ must still show lanes) is drawn by the page from the names:
   needs attention in `--hubble-warning`.
 - **The lane that says which row this is** (Device, Camera, Setting) is frozen, so it stays put
   when the sheet scrolls sideways.
-- **Rows:** the row under the pointer is `--hubble-lane-hover`, the selected row
-  `--hubble-lane-selected-row`, and the other cells of a selected range `--hubble-lane-range`.
-  A range's tint runs across the gaps it spans.
+- **Rows:** the row under the pointer is `--hubble-lane-hover` but for its read-only cells,
+  which stay on the lane as the Button Matrix's do; the selected row
+  `--hubble-lane-selected-row`, and the other cells of a selected range `--hubble-lane-range`,
+  read-only cells too. A range's tint runs across the gaps it spans.
 
 ## Buttons
 
