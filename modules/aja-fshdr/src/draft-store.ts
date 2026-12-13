@@ -95,7 +95,8 @@ export class DraftStore {
       if(operation.edits.some(item=>item.rowId===edit.rowId&&item.columnId===followFrom(edit.columnId)&&item.value))continue;
       const key=clearedFrom(edit.columnId),asked=operation.edits.find(item=>item.rowId===edit.rowId&&item.columnId===key)?.value??'';
       const value=this.keptName(unit,edit.columnId,asked),expected=valueOf(this.document,edit.rowId,key);
-      edits=[...edits.filter(item=>!(item.rowId===edit.rowId&&item.columnId===key)),...(value||expected?[{rowId:edit.rowId,columnId:key,value,expected}]:[])];
+      // `restore`: the worker keeps the name asked over a name typed and unsent only for a blank put back (backend.ts, keptByWorker).
+      edits=[...edits.filter(item=>!(item.rowId===edit.rowId&&item.columnId===key)),...(value||expected?[{rowId:edit.rowId,columnId:key,value,expected,...(value?{restore:true as const}:{})}]:[])];
     }
     for(const unit of this.document.units)if(moved.has(unit.id))for(const fieldId of blankableFields){
       const named=(columnId:string)=>operation.edits.find(item=>item.rowId===unit.id&&item.columnId===columnId);

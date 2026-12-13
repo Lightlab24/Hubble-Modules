@@ -40,8 +40,11 @@ export interface FsDocument { version: 1; units: Unit[]; view: View; sheets: She
 /**
  * `blank`: an input label emptied in Hubble, which the plan keeps with no words so it stays blank (owner decision 28; see
  * blankLabel). Without it an empty value takes back what was staged, and the cell shows the unit's own label again.
+ * `restore`: on a name kept beside a blank, that Undo or Redo puts the blank back (draft-store.ts, rekept), so the worker
+ * keeps the name the step kept over a name typed and still unsent (decision 44, rows.ts restoredName). Without it a kept name
+ * is that of a name cleared now, which the worker decides from what it knows (backend.ts, keptByWorker). It is never saved.
  */
-export interface CellEdit { rowId: string; columnId: string; value: string; expected: string; blank?: true }
+export interface CellEdit { rowId: string; columnId: string; value: string; expected: string; blank?: true; restore?: true }
 /** `inPlace`: a layout change made in a window that shows that tab alone. It changes the tab where it is, without opening it in the other windows. */
 export type Mutation = { kind: 'edit'; edits: CellEdit[] } | { kind: 'view'; view: View; expected: View; sheetId?: string; inPlace?: true } | { kind: 'select-sheet'; sheetId: string } | { kind: 'sheets'; sheets: FullSheet[]; expected: FullSheet[]; activeSheetId?: string } | { kind: 'units'; add: Unit[]; remove: Unit[] } | { kind: 'auto-send'; autoSend: boolean; expected: boolean } | { kind: 'master'; selected: string[]; expected: string[] };
 
@@ -586,7 +589,7 @@ export function withNoColumns(view: View, scope: Scope): View {
 }
 export function inverse(before: FsDocument, operation: Mutation): Mutation {
   // A blank input label and one with nothing staged both read as empty: `blank` says which one Undo puts back.
-  if (operation.kind === 'edit') return { kind: 'edit', edits: operation.edits.map(({ blank: _blank, ...e }) => ({ ...e, expected: e.value, value: valueOf(before, e.rowId, e.columnId), ...(isBlank(before, e.rowId, e.columnId) ? { blank: true as const } : {}) })) };
+  if (operation.kind === 'edit') return { kind: 'edit', edits: operation.edits.map(({ blank: _blank, restore: _restore, ...e }) => ({ ...e, expected: e.value, value: valueOf(before, e.rowId, e.columnId), ...(isBlank(before, e.rowId, e.columnId) ? { blank: true as const } : {}) })) };
   if (operation.kind === 'view') return { kind: 'view', sheetId: operation.sheetId ?? activeSheetId(before), view: clone(operation.expected), expected: clone(operation.view), ...(operation.inPlace ? { inPlace: true as const } : {}) };
   if (operation.kind === 'select-sheet') return { kind: 'select-sheet', sheetId: activeSheetId(before) };
   // A change from a tab's own window leaves the open tab alone, and so does undoing it.

@@ -5,7 +5,7 @@ import { ACTION, MATCHES, PROCESSOR, TARGET_CHOICES, TARGETS, TRANSFORM, createA
 import { catalog, plannedReading } from './catalog.js';
 import { simulatedTransport } from './simulated.js';
 import { packNumbers } from './wire.js';
-import { restoredName } from './rows.js';
+import { clearedName, restoredName } from './rows.js';
 import { applyMutation, blankName, channelRowId, clearedField, clone, defaultDocument, fieldById, fields, isSimulated, maxUnits, modeLabel, movedUnits, newUnit, parseRowId, plannedChannels, plannedMode, same, unitName, validHost, validateDocument, valueOf, watchedFieldIds, windowParts, type FsDocument, type Mutation, type Unit } from './model.js';
 
 export const PLAN = 'fshdr-plan', LEGACY_SETUP = 'setup', SIMULATED = 'fshdr-sim';
@@ -329,18 +329,21 @@ export function createBackend(context: ModuleContext): ModuleInstance {
    * window, has the last word on it. A window asks to keep the unit's name as it last heard it, which can be older than what
    * the worker knows: it may not have heard yet that a name it or another window sent is on its way, or has landed. So the
    * worker puts in the name the unit reports now, or nothing while a send it has taken holds that name, and the name the send
-   * lands with is kept once it has (reportedEdits). Kept like that, a name Hubble sent is never taken for a rename. Decision
-   * 44: a blank put back over a name typed here and still unsent keeps the name the window asks for, the one its step kept,
-   * unless the unit reports the typed name (rows.ts, restoredName). Decision 45: a save that puts another unit on a row keeps
-   * what the window asks for there, since what the worker knows is of the unit the save takes away.
+   * lands with is kept once it has (reportedEdits). Kept like that, a name Hubble sent is never taken for a rename, and a
+   * name cleared now, by Delete on a name typed and unsent too, keeps the unit's name as the worker knows it, or nothing while
+   * the unit is not live (decision 43), whatever the window has heard. Decision 44: only a blank that Undo or Redo puts back
+   * over a name typed here and still unsent (`restore`, draft-store.ts rekept) keeps the name the window asks for, the one
+   * its step kept, unless the unit reports the typed name (rows.ts, restoredName). Decision 45: a save that puts another unit
+   * on a row keeps what the window asks for there, since what the worker knows is of the unit the save takes away.
    */
   function keptByWorker(doc: FsDocument, operation: Mutation): Mutation {
     if (operation.kind !== 'edit' || !operation.edits.some(edit => edit.value && clearedField(edit.columnId) !== undefined)) return operation;
     observeNow();
     const sending = (unitId: string, fieldId: string) => !!taken.get(unitId)?.has(fieldId), moved = new Set(movedUnits(doc, operation.edits).map(unit => unit.id));
-    return { ...operation, edits: operation.edits.map(edit => {
+    return { ...operation, edits: operation.edits.map(({ restore, ...edit }) => {
       const fieldId = clearedField(edit.columnId), unit = doc.units.find(item => item.id === edit.rowId);
-      return edit.value && fieldId !== undefined && unit && !moved.has(unit.id) ? { ...edit, value: restoredName(observed, unit, fieldId, edit.value, sending) } : edit;
+      if (!edit.value || fieldId === undefined || !unit || moved.has(unit.id)) return edit;
+      return { ...edit, value: restore ? restoredName(observed, unit, fieldId, edit.value, sending) : clearedName(observed, unit, fieldId, sending) };
     }) };
   }
   async function savePlan(operation: Mutation, signal: AbortSignal): Promise<FsDocument> {

@@ -1260,3 +1260,51 @@ test('a rename by another route, the unit’s web page or another Hubble Mac wri
     assert.equal(h.logs.filter(entry => /fshdr-send/.test(JSON.stringify(entry))).length, 0, 'Hubble sent nothing');
   } finally { await h.stop(); await unit.close(); }
 });
+// The page's edits for Delete on a name typed and not sent (ui-grid.ts submit and keepCleared): the window asks to keep the
+// unit's name as it has heard it, which may be older than what the worker knows.
+const deletingTyped = (doc: FsDocument, heard: Observed): Mutation => {
+  const unit = doc.units[0]!, typed = unit.values['unit-name']!, asked = rows.clearedName(heard, unit, 'unit-name');
+  return { kind: 'edit', edits: [{ rowId: 'u1', columnId: 'unit-name', value: '', expected: typed }, { rowId: 'u1', columnId: 'SystemName', value: '', expected: unit.values.SystemName ?? '' }, ...(asked ? [{ rowId: 'u1', columnId: 'cleared:unit-name', value: asked, expected: '' }] : [])] };
+};
+test('Delete on a name typed and not sent is a clear made now, whatever the window has heard: the worker keeps the name the unit has, so the blank stays after a rename the window had not heard of yet', async () => {
+  // Review of decision 44: only Undo or Redo back to the blank keeps the name the window asks for.
+  const unit = await fakeUnit({ name: 'Truck A' }), h = host(planFor(unit));
+  try {
+    await h.backend.start!(); await liveAs(h, 'Truck A', 'Video 2');
+    await h.save(edit('u1', 'unit-name', 'Truck A', 'FS-HDR 1'));
+    const store = await pageStore(h);
+    assert.ok(store.submit(clearing(store.document, h.observed(), 'unit-name')), store.error); await store.whenSaved();
+    assert.ok(store.submit(typedOver(store.document, 'unit-name', 'Bench C')), store.error); await store.whenSaved();
+    const heard = clone(h.observed());
+    unit.change('eParamID_SystemName', 'Truck B');
+    await until(() => h.observed().units.u1?.name === 'Truck B', 'the worker hears the rename');
+    assert.ok(store.submit(deletingTyped(store.document, heard)), store.error); await store.whenSaved();
+    assert.equal(h.plan().units[0]!.cleared?.['unit-name'], 'Truck B');
+    await followUntil(h, store, () => true, 'the state is taken');
+    assert.equal(h.plan().units[0]!.values['unit-name'], ''); assert.equal(h.plan().units[0]!.cleared?.['unit-name'], 'Truck B');
+    assert.equal(store.error, '');
+  } finally { await h.stop(); await unit.close(); }
+});
+test('Delete on a name typed and not sent while its unit is offline waits for the unit, from a window that still shows it live: a rename made while it was away is not followed', async () => {
+  // Review of decisions 43 and 44.
+  const first = await fakeUnit({ name: 'Truck A' }), port = Number(first.host.split(':')[1]), h = host(planFor(first));
+  let back: FakeUnit | undefined;
+  try {
+    await h.backend.start!(); await liveAs(h, 'Truck A', 'Video 2');
+    await h.save(edit('u1', 'unit-name', 'Truck A', 'FS-HDR 1'));
+    const store = await pageStore(h);
+    assert.ok(store.submit(clearing(store.document, h.observed(), 'unit-name')), store.error); await store.whenSaved();
+    assert.ok(store.submit(typedOver(store.document, 'unit-name', 'Bench C')), store.error); await store.whenSaved();
+    const heard = clone(h.observed());
+    await first.close();
+    await until(() => h.observed().units.u1?.state === 'offline', 'the unit is offline');
+    assert.ok(store.submit(deletingTyped(store.document, heard)), store.error); await store.whenSaved();
+    assert.equal(h.plan().units[0]!.cleared, undefined, 'nothing is kept while the unit is away');
+    back = await fakeUnit({ name: 'Renamed Z', port });
+    await h.call('refresh', {});
+    await until(() => h.observed().units.u1?.state === 'live' && h.observed().units.u1.name === 'Renamed Z', 'the unit is back');
+    await followUntil(h, store, () => store.document.units[0]!.cleared?.['unit-name'] === 'Renamed Z', 'the name it is back with is kept');
+    assert.equal(h.plan().units[0]!.values['unit-name'], '');
+    assert.deepEqual(back.writes, []); assert.equal(store.error, '');
+  } finally { await h.stop(); await first.close().catch(() => {}); await back?.close(); }
+});

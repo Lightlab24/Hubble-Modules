@@ -70,7 +70,8 @@ const typedName = (unit: Unit, fieldId: string): string => isBlankField(unit, fi
  * there, so any other name it reports is a rename made outside this page while the typed name was unsent: `asked` is kept,
  * and the blank follows that rename ("sure"). Otherwise it is as for a name cleared now (clearedName): the unit's own, or
  * nothing while a name is on its way, so a name Hubble sent, or the unit has as Hubble is sending it, is never followed.
- * The worker uses it for every save, with what it knows (backend.ts, keptByWorker).
+ * The worker uses it, with what it knows, only for a blank that Undo or Redo puts back (`restore`, backend.ts keptByWorker):
+ * any other save that keeps a name, Delete on a name typed and unsent among them, is a name cleared now (clearedName).
  */
 export function restoredName(observed: Observed, unit: Unit, fieldId: string, asked: string, sending?: NameSending): string {
   const typed = typedName(unit, fieldId);
