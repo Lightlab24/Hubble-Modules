@@ -239,6 +239,43 @@ try {
     await expect.poll(async () => (await liveUnits())['sim-1'].name).toBe('CAM A');
     await expect(cell('sim-1', 'unit-name')).toHaveText('CAM A');
     check('a name typed again is staged and sent, and the unit takes it');
+    // Undo after that send brings the blank back, and it stays: the unit's name is now the one Hubble sent it, which is no
+    // rename at the unit (decision 39). Redo brings the name back with nothing to send.
+    await cell('sim-1', 'unit-name').click(); await page.keyboard.press('Meta+z');
+    await expect(cell('sim-1', 'unit-name')).toHaveText('');
+    await page.waitForTimeout(1500);
+    await expect(cell('sim-1', 'unit-name')).toHaveText('');
+    await expect.poll(async () => (await unitOf('sim-1')).cleared?.['unit-name']).toBe('CAM A');
+    assert.equal((await unitOf('sim-1')).values['unit-name'], '');
+    await page.keyboard.press('Meta+Shift+z');
+    await expect(cell('sim-1', 'unit-name')).toHaveText('CAM A');
+    await expect(f.locator('#pending-status')).toHaveText('Nothing waiting to send');
+    check('Undo after a name typed over a blank is sent brings the blank back to stay beside the name the unit took, and Redo the name with nothing to send');
+    // A channel's name typed over a blank and sent leaves nothing of itself in Undo: the next Undo is the edit before it.
+    await cell('sim-2', 'unit-allow').click(); await expect.poll(async () => (await unitOf('sim-2')).values['unit-allow']).toBe('FALSE');
+    await page.keyboard.press('Space'); await expect.poll(async () => (await unitOf('sim-2')).values['unit-allow']).toBe('TRUE');
+    await cell('sim-2', 'ChannelName2').click(); await page.keyboard.type('Wide'); await page.keyboard.press('Enter');
+    await expect(cell('sim-2', 'ChannelName2')).toHaveText('Wide');
+    await f.locator('#send-all-bar').click();
+    await expect(f.locator('#pending-status')).toHaveText('Nothing waiting to send', { timeout: 15000 });
+    await cell('sim-2', 'ChannelName2').click(); await page.keyboard.press('Meta+z');
+    await expect.poll(async () => (await unitOf('sim-2')).values['unit-allow']).toBe('FALSE');
+    await expect(cell('sim-2', 'ChannelName2')).toHaveText('Wide');
+    await page.keyboard.press('Meta+Shift+z'); await expect.poll(async () => (await unitOf('sim-2')).values['unit-allow']).toBe('TRUE');
+    check('after a channel name typed over a blank is sent, the first Undo is the edit before it (Allow sends)');
+    // A Mode chosen in Setup builds the simulated unit again, in which Ch 1's name is another of its settings: its blank name
+    // and blank Ch 1 stay blank in 4K/UHD and back in HD/SD (decision 39: no rename).
+    await cell('sim-2', 'unit-name').click(); await page.keyboard.press('Delete');
+    await expect.poll(async () => (await unitOf('sim-2')).cleared?.['unit-name']).toBe('Simulated 2');
+    for (const [typed, mode] of [['4K', '2'], ['HD', '1']]) {
+      await cell('sim-2', 'unit-mode').click(); await page.keyboard.type(typed); await page.waitForTimeout(300); await page.keyboard.press('Enter');
+      await expect.poll(async () => (await liveUnits())['sim-2']?.modeValue, { timeout: 15000 }).toBe(mode);
+      await page.waitForTimeout(1500);
+      await expect(cell('sim-2', 'unit-name')).toHaveText(''); await expect(cell('sim-2', 'ChannelName1')).toHaveText('');
+      const unit = await unitOf('sim-2');
+      assert.equal(unit.values['unit-name'], ''); assert.equal(unit.values.ChannelName1, ''); assert.equal((await liveUnits())['sim-2'].name, 'Simulated 2');
+    }
+    check('a Mode chosen in Setup is no rename: a simulated unit’s blank name and blank Ch 1 stay blank in 4K/UHD and back in HD/SD');
     // Cleared again and then made a real unit: the name the simulated unit took is not staged for the real one.
     await cell('sim-1', 'unit-name').click(); await page.keyboard.press('Delete');
     await expect(cell('sim-1', 'unit-name')).toHaveText('');
