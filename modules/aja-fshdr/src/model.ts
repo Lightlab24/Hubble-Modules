@@ -366,11 +366,14 @@ export function applyMutation(before: FsDocument, operation: Mutation): FsDocume
     }
     // A name kept beside a blank goes when the name is no longer blank (decision 39). It is the name of the unit at the row's
     // address, so a new address, or a switch between a simulated unit and a real one, is another unit, whose own name is not
-    // a rename: every name kept for the row goes, the blanks stay, and the first names the new unit reports are kept.
+    // a rename: every name kept for the row goes, the blanks stay, and the first names the new unit reports are kept. A new
+    // operating mode, from the unit or chosen in Setup, makes Ch 1's label another of the unit's settings (Vid1's Channel
+    // Name in HD/SD 4 Ch, Vid0's in 4K/UHD 1 Ch), so the input labels kept for the row go too, and the FS-HDR name's stays.
     const moved = new Set(operation.edits.filter(edit => (edit.columnId === 'unit-host' || edit.columnId === 'unit-simulated') && edit.value !== edit.expected).map(edit => edit.rowId));
     for (const unitId of new Set(operation.edits.map(edit => parseRowId(edit.rowId).unitId))) {
-      const unit = next.units.find(u => u.id === unitId)!;
-      for (const fieldId of blankableFields) if (unit.cleared && (moved.has(unitId) || !isBlankField(unit, fieldId))) delete unit.cleared[fieldId];
+      const unit = next.units.find(u => u.id === unitId)!, was = before.units.find(u => u.id === unitId)!;
+      const remoded = plannedMode(unit) !== plannedMode(was);
+      for (const fieldId of blankableFields) if (unit.cleared && (moved.has(unitId) || (remoded && fieldId !== 'unit-name') || !isBlankField(unit, fieldId))) delete unit.cleared[fieldId];
       if (unit.cleared && !Object.keys(unit.cleared).length) delete unit.cleared;
     }
   } else if (operation.kind === 'view') {

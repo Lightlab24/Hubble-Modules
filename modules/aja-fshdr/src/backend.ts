@@ -5,7 +5,7 @@ import { ACTION, MATCHES, PROCESSOR, TARGET_CHOICES, TARGETS, TRANSFORM, createA
 import { catalog, plannedReading } from './catalog.js';
 import { simulatedTransport } from './simulated.js';
 import { packNumbers } from './wire.js';
-import { applyMutation, channelRowId, clone, defaultDocument, fieldById, fields, isSimulated, maxUnits, modeLabel, newUnit, parseRowId, plannedChannels, plannedMode, same, unitName, validHost, validateDocument, valueOf, watchedFieldIds, windowParts, type FsDocument, type Mutation, type Unit } from './model.js';
+import { applyMutation, blankName, channelRowId, clone, defaultDocument, fieldById, fields, isSimulated, maxUnits, modeLabel, newUnit, parseRowId, plannedChannels, plannedMode, same, unitName, validHost, validateDocument, valueOf, watchedFieldIds, windowParts, type FsDocument, type Mutation, type Unit } from './model.js';
 
 export const PLAN = 'fshdr-plan', LEGACY_SETUP = 'setup', SIMULATED = 'fshdr-sim';
 /**
@@ -277,7 +277,10 @@ export function createBackend(context: ModuleContext): ModuleInstance {
     for (const [unitId, address] of wanted) {
       if (devices.has(unitId)) continue;
       const unit = plan.units.find(item => item.id === unitId)!;
-      const transport = isSimulated(unit) ? simulatedTransport({ name: unit.values['unit-name'] ?? '', mode: plannedMode(unit), changes: simulated.units[unitId] ??= {}, onWrite: () => { simulatedDirty = true; } }) : undefined;
+      // A simulated unit whose name was cleared starts with the name kept beside the blank (decision 39), the one it had, so a
+      // restart or a new mode is not taken for a rename.
+      const name = blankName(unit) ? unit.cleared?.['unit-name'] ?? '' : unit.values['unit-name'] ?? '';
+      const transport = isSimulated(unit) ? simulatedTransport({ name, mode: plannedMode(unit), changes: simulated.units[unitId] ??= {}, onWrite: () => { simulatedDirty = true; } }) : undefined;
       const running: Running = { device: new Device(address, publishSoon, transport), address, controller: new AbortController() };
       devices.set(unitId, running);
       if (canConnect && started) running.task = running.device.run(AbortSignal.any([lifetime.signal, running.controller.signal]));

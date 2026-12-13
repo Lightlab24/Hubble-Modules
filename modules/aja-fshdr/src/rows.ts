@@ -1,4 +1,4 @@
-import { blankableFields, blankLabel, blankName, channelRowId, clearedFrom, fieldById, isBlankField, isSimulated, masterRowId, masterSelection, nameField, numberedName, parseRowId, plannedChannels, rowValues, type CellEdit, type Field, type FsDocument, type SheetKind, type Unit } from './model.js';
+import { blankableFields, blankLabel, blankName, channelRowId, clearedFrom, fieldById, isBlankField, isSimulated, masterRowId, masterSelection, nameField, numberedName, parseRowId, plannedChannels, plannedMode, rowValues, type CellEdit, type Field, type FsDocument, type SheetKind, type Unit } from './model.js';
 import type { Observed, RowObservation, UnitObservation, WireObserved } from './backend.js';
 import type { Choice } from './device.js';
 import { unpackNumbers } from './wire.js';
@@ -43,10 +43,16 @@ export function nameOnItsWay(observed: Observed, unit: Unit, fieldId: string, se
   const id = fieldId === 'unit-name' ? nameField.id : fieldId, row = observed.rows[unit.id];
   return !!row?.sending.includes(id) || !!row?.queued.includes(id) || !!sending?.(unit.id, id);
 }
-/** A live unit's own name for `unit-name` (its System Name) or one of its input labels, as it reports it now; '' otherwise. */
+/**
+ * A live unit's own name for `unit-name` (its System Name) or one of its input labels, as it reports it now; '' otherwise. An
+ * input label is '' too while the unit runs in another operating mode than the plan has for it, the moment a mode changes on
+ * the unit or in Setup: Ch 1's label is then another of its settings (see applyMutation), not a rename.
+ */
 export function reportedName(observed: Observed, unit: Unit, fieldId: string): string {
-  if (!isLive(observed, unit)) return '';
-  return fieldId === 'unit-name' ? unitObservation(observed, unit)!.name : rowObservation(observed, unit, unit.id)?.values[fieldId] ?? '';
+  const seen = isLive(observed, unit) ? unitObservation(observed, unit)! : undefined;
+  if (!seen) return '';
+  if (fieldId === 'unit-name') return seen.name;
+  return seen.modeValue !== undefined && seen.modeValue !== plannedMode(unit) ? '' : rowObservation(observed, unit, unit.id)?.values[fieldId] ?? '';
 }
 /**
  * The name to keep beside a name being cleared now (decision 39): the unit's own as it reports it, or nothing when it is not

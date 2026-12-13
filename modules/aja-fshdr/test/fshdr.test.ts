@@ -863,3 +863,84 @@ test('a name typed over a blank, sent and then undone stays blank: the name Hubb
     assert.equal(store.error, '');
   } finally { await h.stop(); await unit.close(); }
 });
+/** The page's draft store on the worker, taking what live units report from each state as frontend.ts does, until `done` and for `ms` after. */
+async function followUntil(h: ReturnType<typeof host>, store: DraftStore, done: () => boolean, message: string, ms = 600) {
+  const round = async () => { takeReported(store, () => reportedEdits(store.document, h.observed())); await store.whenSaved(); await delay(25); };
+  for (let i = 0; i < 200 && !done(); i++) await round();
+  assert.ok(done(), message);
+  for (const end = Date.now() + ms; Date.now() < end;) await round();
+}
+const pageStore = async (h: ReturnType<typeof host>) => new DraftStore(await h.call('snapshot') as unknown as SaveReceipt, async operation => await h.save(operation) as unknown as SaveReceipt, (unit, fieldId) => rows.clearedName(h.observed(), unit, fieldId));
+const simulatedPlan = () => { const plan = defaultDocument(), unit = newUnit('s1', 'Sim A', ''); unit.values['unit-simulated'] = 'TRUE'; plan.units = [unit]; return plan; };
+test('a simulated unit whose name is blank starts with the name kept beside it, so its blanks stay over a restart', async () => {
+  const h = host(simulatedPlan());
+  let again: ReturnType<typeof host> | undefined;
+  const live = (at: ReturnType<typeof host>) => until(() => at.observed().units.s1?.state === 'live' && !!at.observed().rows.s1?.values.ChannelName2, 'the simulated unit is live');
+  try {
+    await h.backend.start!(); await live(h);
+    assert.equal(h.observed().units.s1!.name, 'Sim A');
+    const label = h.observed().rows.s1!.values.ChannelName2!;
+    await h.save(clearing(h.plan(), h.observed(), 'unit-name'));
+    await h.save(clearing(h.plan(), h.observed(), 'ChannelName2'));
+    assert.deepEqual(h.plan().units[0]!.cleared, { 'unit-name': 'Sim A', ChannelName2: label });
+    await h.stop();
+    again = host(h.plan(), { simulated: h.simulated() }); await again.backend.start!(); await live(again);
+    assert.equal(again.observed().units.s1!.name, 'Sim A', 'the simulated unit starts with the name kept beside the blank');
+    assert.deepEqual(reportedEdits(again.plan(), again.observed()), [], 'nothing to follow: no rename');
+    assert.equal(shownName(again.observed(), again.plan().units[0]!), ''); assert.equal(shownLabel(again.observed(), again.plan().units[0]!, 2), '');
+  } finally { await h.stop(); await again?.stop(); }
+});
+test('a simulated unit whose Mode is changed in Setup keeps its blank name and blank Ch 1: the unit built again is not a rename', async () => {
+  const h = host(simulatedPlan());
+  try {
+    await h.backend.start!();
+    await until(() => h.observed().units.s1?.state === 'live' && !!h.observed().rows.s1?.values.ChannelName1, 'the simulated unit is live');
+    const store = await pageStore(h), unit = () => store.document.units[0]!, hd = h.observed().rows.s1!.values.ChannelName1!;
+    assert.ok(store.submit(clearing(store.document, h.observed(), 'unit-name')), store.error);
+    assert.ok(store.submit(clearing(store.document, h.observed(), 'ChannelName1')), store.error);
+    await store.whenSaved();
+    assert.deepEqual(unit().cleared, { 'unit-name': 'Sim A', ChannelName1: hd });
+    // Mode 4K/UHD 1 Ch, as the page stages it: the worker builds the simulated unit again in that mode, where Ch 1's label
+    // is another of the unit's settings.
+    assert.ok(store.submit(edit('s1', 'unit-mode', '2', valueOf(store.document, 's1', 'unit-mode'))), store.error);
+    const inMode = (mode: string) => () => { const seen = h.observed(); return seen.units.s1?.state === 'live' && seen.units.s1.modeValue === mode && !!seen.rows.s1?.values.ChannelName1; };
+    await followUntil(h, store, inMode('2'), 'the simulated unit runs in 4K/UHD');
+    const uhd = h.observed().rows.s1!.values.ChannelName1!;
+    assert.notEqual(uhd, hd);
+    assert.equal(unit().values['unit-name'], '', 'the name stays blank'); assert.equal(unit().values.ChannelName1, '', 'Ch 1 stays blank');
+    assert.equal(h.observed().units.s1!.name, 'Sim A');
+    assert.deepEqual(unit().cleared, { 'unit-name': 'Sim A', ChannelName1: uhd }, 'Ch 1 keeps the name it has in this mode');
+    assert.equal(shownName(h.observed(), unit()), ''); assert.equal(shownLabel(h.observed(), unit(), 0), '');
+    // And back to HD/SD 4 Ch.
+    assert.ok(store.submit(edit('s1', 'unit-mode', '1', '2')), store.error);
+    await followUntil(h, store, inMode('1'), 'the simulated unit runs in HD/SD');
+    assert.equal(unit().values['unit-name'], ''); assert.equal(unit().values.ChannelName1, '');
+    assert.deepEqual(unit().cleared, { 'unit-name': 'Sim A', ChannelName1: hd });
+    assert.equal(store.error, '');
+  } finally { await h.stop(); }
+});
+test('an operating mode switched on the unit is not a rename of Ch 1: a blank Ch 1 stays blank over the switch and back, and a rename after it is followed', async () => {
+  // In HD/SD 4 Ch the label is Vid1's Channel Name, in 4K/UHD 1 Ch Vid0's: the switch changes which name the unit reports.
+  const unit = await fakeUnit({ name: 'Truck A', switchable: true }), h = host(planFor(unit));
+  try {
+    await h.backend.start!();
+    await until(() => h.observed().units.u1?.state === 'live' && h.observed().rows.u1?.values.ChannelName1 === 'Video 1', 'the unit is live');
+    const store = await pageStore(h), label = () => store.document.units[0]!.values.ChannelName1, kept = () => store.document.units[0]!.cleared?.ChannelName1;
+    await followUntil(h, store, () => true, 'the plan takes the unit', 100);
+    assert.ok(store.submit(clearing(store.document, h.observed(), 'ChannelName1')), store.error); await store.whenSaved();
+    assert.equal(label(), ''); assert.equal(kept(), 'Video 1');
+    unit.change('eParamID_FS4Mode', '2');
+    await followUntil(h, store, () => h.observed().rows.u1?.values.ChannelName1 === 'UHD' && store.document.units[0]!.values['unit-mode'] === '2', 'the plan takes the unit’s new mode');
+    assert.equal(label(), '', 'Ch 1 stays blank'); assert.equal(kept(), 'UHD');
+    assert.equal(shownLabel(h.observed(), store.document.units[0]!, 0), '');
+    unit.change('eParamID_FS4Mode', '1');
+    await followUntil(h, store, () => h.observed().rows.u1?.values.ChannelName1 === 'Video 1' && store.document.units[0]!.values['unit-mode'] === '1', 'the plan takes the mode back');
+    assert.equal(label(), '', 'Ch 1 stays blank'); assert.equal(kept(), 'Video 1');
+    // Renamed on its panel: followed.
+    unit.change('eParamID_Vid1_ChannelName', 'CAM 1');
+    await followUntil(h, store, () => h.observed().rows.u1?.values.ChannelName1 === 'CAM 1', 'the rename is heard', 300);
+    assert.equal(label(), undefined, 'the blank gave way'); assert.equal(kept(), undefined);
+    assert.equal(shownLabel(h.observed(), store.document.units[0]!, 1), 'CAM 1');
+    assert.deepEqual(unit.writes, []); assert.equal(store.error, '');
+  } finally { await h.stop(); await unit.close(); }
+});
