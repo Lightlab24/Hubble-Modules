@@ -45,6 +45,7 @@ export const PAGE_KIT_MARKS = [
   "data-hubble-live",
   "data-hubble-page-layout",
   "data-hubble-scrolls",
+  "data-hubble-modal-open",
   // k2-strips
   "data-hubble-page-header",
   "data-hubble-page-header-icon",
@@ -136,6 +137,7 @@ export const PAGE_KIT_MARKS = [
   "data-hubble-sheet-not-sent",
   "data-hubble-sheet-scroll",
   "data-hubble-sheet-scrolls",
+  "data-hubble-sheet-opening",
   "data-hubble-row-number",
   "data-hubble-row-selects",
   "data-hubble-corner",
@@ -229,6 +231,7 @@ export const PAGE_KIT_MARKS = [
 export const PAGE_KIT_DRAWN_MARKS = [
   "data-hubble-live",
   "data-hubble-page-layout",
+  "data-hubble-modal-open",
   "data-hubble-field-clear",
   "data-hubble-field-face",
   "data-hubble-busy-name",

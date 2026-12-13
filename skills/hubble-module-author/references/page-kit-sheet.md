@@ -840,8 +840,9 @@ until the operator mends it. Enter, Enter on that cell sends it again
 
 A cell's reason (`invalid`, `attention`, `disabledReason`, `sending`, `notSent`, `stale`,
 `inherited`) is its description, so the cell the keyboard is on is heard with it, and its `title`
-for the resting pointer, except `sending` and a plain `notSent`, which the cell already shows: they
-get no `title`, so a pointer resting there gets no bubble for them, only your own hint. A cell that
+for the resting pointer, except `sending` and `notSent` (with `{ waitingFor }` too), which the cell
+already shows: they get no `title`, so a pointer resting there gets no bubble for them, only your
+own hint. A cell that
 holds [two lines](#words-in-a-cell-besides-its-value) gets no `title`: Hubble's one hint for it says
 the same reason, then your own hints, then the note while it is not drawn. From the
 keyboard, the reason of a cell that is `invalid`, has `attention` or has a `disabledReason` also
@@ -1009,8 +1010,12 @@ const view = await mountSpreadsheetViewport({
   Hubble asks HubDash for the kept zooms as its sheet runtime loads, so a page with a sheet
   calls `prepareSpreadsheetRuntime()` (from `@hubble/module-sdk/spreadsheet-controls`) once from
   its first script, not from a later `import()` or its first sheet call: the load then starts as
-  the page starts, and the sheet is drawn at its kept zoom from its first frame. A page with no
-  sheet does not call it, and does not fetch and run the runtime.
+  the page starts. A sheet you draw before the runtime has loaded, and mount in the same commit, is
+  not drawn at 100% first: when HubDash has said, as the page started, that it opens at another
+  zoom (kept, or seeded with none kept), the SDK hides its box (`data-hubble-sheet-opening`) until
+  Hubble has laid it out at that zoom, and it is first drawn at it. A sheet at 100% is never hidden.
+  Write and style none of it. A page with no sheet does not call `prepareSpreadsheetRuntime()`,
+  and does not fetch and run the runtime.
 - **A zoom you saved before.** A page that saved a zoom of its own before Hubble kept one for
   each sheet (one zoom for the whole page, or one for each sheet in its own settings) carries it
   over once, from its first script, before any sheet mounts:

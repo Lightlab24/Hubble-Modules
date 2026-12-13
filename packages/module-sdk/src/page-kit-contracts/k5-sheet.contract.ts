@@ -37,6 +37,17 @@ export const SHEET_ATTRIBUTES = {
    * only sideways still scrolls down over it. The page writes and styles none of it.
    */
   scrolls: 'data-hubble-sheet-scrolls',
+  /**
+   * On the `viewport` a page gives `mountSpreadsheetViewport` while its sheet waits to open at a
+   * zoom other than 100%: the SDK writes it as the page asks for the viewport, before the sheet is
+   * first drawn, when HubDash has already said the sheet opens at such a zoom (kept, or seeded with
+   * none kept); Hubble's runtime takes it off once the grid is laid out at that zoom, or once it
+   * hears the sheet opens at 100% after all. The theme hides the box meanwhile, so a sheet the
+   * page draws before Hubble's runtime has loaded is not drawn at 100% and then at its zoom (a
+   * router's Matrix kept at 150%: 100% for about 170ms, review of round 10a). A sheet at 100% is
+   * never marked. The page writes and styles none of it.
+   */
+  opening: 'data-hubble-sheet-opening',
   /** On the cell that holds a row's number. */
   rowNumber: 'data-hubble-row-number',
   /**

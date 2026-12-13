@@ -181,7 +181,10 @@ the document's root element (`data-hubble-page-layout`). A full-page page (`layo
 fills HubDash's content area with nothing round it that scrolls, so its root holds every pan: a
 pan past the end of anything on it goes nowhere. A page of sections sits in a HubDash page that
 scrolls, so its root hands on a pan it cannot take, and the operator's scroll moves HubDash's page
-once yours ends. Each kit list and region (`data-hubble-list`, `data-hubble-region`,
+once yours ends. While a kit modal is open (a dialog, a confirmation, a form, a failure list
+opened larger, or a modal of your own on `queueModal`) the root holds every pan on any page, so
+nothing behind the modal scrolls from a wheel on its veil or a key on one of its buttons. Each kit
+list and region (`data-hubble-list`, `data-hubble-region`,
 `data-hubble-region-content`), the side panel's body and a dialog's veil holds a pan only in the
 ways it scrolls in now, as a sheet does: Hubble reads those ways as the box grows, shrinks or
 changes and writes them on it (`data-hubble-scrolls`). Give a box that scrolls one of those marks

@@ -462,15 +462,15 @@ const controls = await mountSpreadsheetControls({
   writes only what changed. It does not watch your data.
 - **The reason is the cell's `title`.** Hubble writes it when the cell has no `title` of its own,
   and takes it away with the state. A `title` the page sets always wins. It is also the cell's
-  description, so the keyboard's cell is heard with it. A plain `notSent` and `sending` are the
-  description only, with no `title`: the cell already shows them, and the browser would show a title
-  as a second bubble beside your hint. `{ waitingFor }` keeps its `title`. On a sheet you marked,
+  description, so the keyboard's cell is heard with it. `notSent`, with `{ waitingFor }` too, and
+  `sending` are the description only, with no `title`: the cell already shows them, and the browser
+  would show a title as a second bubble beside your hint. On a sheet you marked,
   the reason of an `invalid`, `attention` or `disabledReason` cell also shows under the cell the
   keyboard is on, the reason alone; no other hint does
   ([hints in a sheet](page-kit-sheet.md#hints-in-a-sheet)). A cell that holds
   [two lines](page-kit-sheet.md#words-in-a-cell-besides-its-value) gets no `title`: its reason
-  is in Hubble's hint, before your own hint and its note, so the pointer sees one tip (a plain Not
-  sent and sending are not said there: its tag and its spinner say them; `{ waitingFor }` is).
+  is in Hubble's hint, before your own hint and its note, so the pointer sees one tip (Not sent
+  and sending are not said there: its tag and its spinner say them).
 - **A status cell** may be left empty: Hubble then writes `status.text` after the dot. Write
   the word yourself when the cell holds more than the word.
 - **A cell `getCell` returns null for is unavailable.** Nothing in it can be changed, so Hubble
