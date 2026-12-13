@@ -1506,7 +1506,88 @@ export async function mountSpreadsheetSheets(
 export async function mountSpreadsheetViewport(
   options: SpreadsheetViewportOptions,
 ): Promise<SpreadsheetViewportControls> {
-  return requireWorkbookTools((await loadRuntime()).mountViewport)(options);
+  const opening = markOpening(options);
+  try {
+    return requireWorkbookTools((await loadRuntime()).mountViewport)(options);
+  } catch (error) {
+    if (opening) options.viewport.removeAttribute(SHEET_OPENING);
+    throw error;
+  }
+}
+
+/** On a sheet's box while it waits to open at a zoom other than 100% (K5's `opening`). */
+const SHEET_OPENING = SHEET_MARKS.opening;
+/** HubDash's question and answer about the zoom it keeps for each of a page's sheets. */
+const SHEET_ZOOM_MESSAGE = "hubble.module.spreadsheet.zoom.v1";
+/**
+ * The zoom HubDash keeps for each of the page's sheets, as it said when the page started: asked
+ * once as this file loads in a Hubble custom page, long before Hubble's sheet runtime (about 3 MB)
+ * has loaded. Undefined until it answers. Hubble's runtime asks again for itself; this answer only
+ * says which sheets to hide until they open at their zoom (`markOpening`).
+ */
+let startZooms: Readonly<Record<string, number>> | undefined;
+/** The seed the page asked for (`seedSpreadsheetZoom`), for a sheet with no zoom kept. */
+let startSeed: SpreadsheetZoomSeed | undefined;
+
+function askStartZooms(): void {
+  if (
+    typeof window === "undefined" ||
+    typeof location === "undefined" ||
+    typeof MessageChannel === "undefined" ||
+    !isCustomPage()
+  )
+    return;
+  const channel = new MessageChannel();
+  const timer = setTimeout(() => channel.port1.close(), 400);
+  channel.port1.onmessage = ({ data }: MessageEvent<unknown>) => {
+    clearTimeout(timer);
+    channel.port1.close();
+    const zooms =
+      typeof data === "object" && data !== null && "zooms" in data
+        ? (data as { zooms: unknown }).zooms
+        : undefined;
+    if (typeof zooms !== "object" || zooms === null) return;
+    startZooms = Object.fromEntries(
+      Object.entries(zooms).filter(
+        (entry): entry is [string, number] =>
+          typeof entry[1] === "number" && Number.isFinite(entry[1]) && entry[1] > 0,
+      ),
+    );
+  };
+  try {
+    window.parent.postMessage(
+      { type: SHEET_ZOOM_MESSAGE, read: true },
+      new URL(location.href).origin,
+      [channel.port2],
+    );
+  } catch {
+    clearTimeout(timer);
+    channel.port1.close();
+  }
+}
+askStartZooms();
+
+/**
+ * Hides a named sheet's box until Hubble's runtime has laid the sheet out at its zoom, when the
+ * runtime has not loaded yet and HubDash has said the sheet opens at a zoom other than 100% (kept,
+ * or the page's seed with none kept). Written before the sheet is first drawn, in the call the page
+ * makes as it draws it; the runtime takes it off in the frame the grid is laid out at the zoom, or
+ * as it hears the sheet opens at 100% after all, and this file takes it off if the runtime cannot
+ * mount. A sheet at 100% is never hidden, and nothing is hidden once the runtime has loaded: it
+ * lays a kept zoom out before the next frame. Before, a router's Matrix kept at 150% was drawn at
+ * 100% for about 170ms while the runtime loaded, then at 150% (Hubble's review of round 10a).
+ */
+function markOpening(options: SpreadsheetViewportOptions): boolean {
+  const sheet = options.sheet;
+  if (loadedRuntime || startZooms === undefined || typeof sheet !== "string") return false;
+  const kept = startZooms[sheet];
+  const ratio =
+    kept ?? (startSeed?.sheets.includes(sheet) === true ? startSeed.ratio : undefined);
+  if (ratio === undefined || Math.abs(ratio - 1) < 1e-6) return false;
+  const box = options.viewport as HTMLElement | undefined;
+  if (typeof box?.setAttribute !== "function") return false;
+  box.setAttribute(SHEET_OPENING, "");
+  return true;
 }
 /**
  * Seeds the page's sheets' zoom once from a zoom the page saved itself before Hubble kept one per
@@ -1516,6 +1597,7 @@ export async function mountSpreadsheetViewport(
 export async function seedSpreadsheetZoom(
   seed: SpreadsheetZoomSeed,
 ): Promise<boolean> {
+  startSeed = seed;
   const { seedZoom } = await loadRuntime();
   if (typeof seedZoom !== "function")
     throw new Error("Host does not supply module-page-kit-v1");
