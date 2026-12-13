@@ -2488,6 +2488,13 @@ prepareSpreadsheetRuntime();
     }
     for (const [id, patches] of byDevice) recordCameraHistory(id, { kind: 'cells', patches });
   }
+  // The text size is the page's, set for every sheet at once and never a step to undo (ui-text-size.js), so a layout step
+  // is compared and put back with each of the sheet's layouts at the size it has now: a press after the step leaves it to
+  // undo and redo, and the undo leaves the size where the press put it.
+  function atTextSizeNow(id, presentation) {
+    const now = new Map(cameraPresentation(id).sheets.map(sheet => [sheet.id, sheet.layout?.textSize]));
+    return { ...presentation, sheets: presentation.sheets.map(sheet => sheet.layout && now.has(sheet.id) ? { ...sheet, layout: { ...sheet.layout, textSize: now.get(sheet.id) } } : sheet) };
+  }
   function cameraHistoryStep(id, direction) {
     const history = cameraHistory(id), forward = direction === 'redo';
     const from = history[forward ? 'redo' : 'undo'], to = history[forward ? 'undo' : 'redo'];
@@ -2495,8 +2502,9 @@ prepareSpreadsheetRuntime();
     if (!entry) return;
     const source = forward ? 'before' : 'after', target = forward ? 'after' : 'before';
     if (entry.kind === 'layout') {
-      if (JSON.stringify(cameraPresentation(id)) !== JSON.stringify(entry[source])) { toast('The sheet layout has changed; this history entry is no longer available'); return; }
-      entry.epoch = changeCameraPresentation(id, () => applyCameraPresentation(id, entry[target], forward ? entry.activeAfter : entry.activeBefore), true, false);
+      if (JSON.stringify(cameraPresentation(id)) !== JSON.stringify(atTextSizeNow(id, entry[source]))) { toast('The sheet layout has changed; this history entry is no longer available'); return; }
+      const next = atTextSizeNow(id, entry[target]);
+      entry.epoch = changeCameraPresentation(id, () => applyCameraPresentation(id, next, forward ? entry.activeAfter : entry.activeBefore), true, false);
     } else {
       for (const patch of entry.patches) {
         const row = cameras.find(row => row.id === patch[source].id);

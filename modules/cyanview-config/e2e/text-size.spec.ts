@@ -189,6 +189,37 @@ test('a controller added after the size was set opens at it', async ({ page, req
   await expect.poll(async () => (await layouts(request))[LEAF]?.textSize).toBe(17);
 });
 
+test('a press leaves the sheets’ layout steps to undo and redo, and they keep the size it set', async ({ page, request }) => {
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  const f = await open(page, request);
+  await tab(f, 'setup');
+  const layout = panel(f).getByRole('radiogroup', { name: 'Layout', exact: true });
+  const rows = layout.getByRole('radio', { name: 'Cameras in rows', exact: true }), columns = layout.getByRole('radio', { name: 'Cameras in columns', exact: true });
+  // A layout step, then a press: the step is still there to undo, and the undo leaves the size as the press set it.
+  await columns.click();
+  await expect(columns).toBeChecked();
+  await bigger(f).click();
+  await expect(shown(f)).toHaveText('14');
+  await setupSheet(f).locator('td[data-camera]').first().click();
+  await page.keyboard.press('Meta+z');
+  await expect(rows).toBeChecked();
+  await expect(shown(f)).toHaveText('14');
+  expect(await font(nameCell(setupSheet(f)))).toBe('14px');
+  // A press between the undo and the redo leaves the redo too.
+  await smaller(f).click(); await smaller(f).click();
+  await expect(shown(f)).toHaveText('12');
+  await nameCell(setupSheet(f)).click();
+  await page.keyboard.press('Meta+Shift+z');
+  await expect(columns).toBeChecked();
+  await expect(shown(f)).toHaveText('12');
+  await expect(f.getByText('this history entry is no longer available')).toHaveCount(0);
+  await expect.poll(async () => (await inspect(request)).planSavePending).toBe(0);
+  const saved = await read(request);
+  expect(saved.plan.uiState.privateContent.cameraSheetsByDevice['__camera-setup__'].sheets[0].view).toBe('columns');
+  expect(Object.values(await savedSizes(request)).every(size => size === 12)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test('a save that fails puts the size back on every sheet and control', async ({ page, request }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   const f = await open(page, request);
