@@ -379,17 +379,21 @@ export interface SpreadsheetControlsOptions extends SheetControlsOptions {
    * called when a press, a key or Escape sets the selection, also when the active cell stays where
    * it was (Shift and an arrow, a Shift-press extending the range, an arrow that cannot move), and
    * once when a drag of the selection or of the fill pill ends with another range than it began
-   * with; not while a drag grows it. Read `selection()` for every selected cell.
+   * with, that call with `dragged: true`; not while a drag grows it. Read `selection()` for every
+   * selected cell.
    *
    * Hubble shows the cell a key moved to only when it is drawn. A page that draws only the rows
-   * near the view scrolls there itself: to the active cell when it is another cell than last time,
-   * and to `end` when the active cell stays. Scrolled to the active cell on a Shift-press, the cell
-   * pressed moves out from under the pointer; scrolled to nothing after Shift and an arrow, the
-   * range grows where the operator cannot see it. `end` on a press is the cell under the pointer.
+   * near the view scrolls there itself: to `end` when a drag ended, to the active cell when it is
+   * another cell than last time, and to `end` when the active cell stays. Scrolled to the active
+   * cell on a Shift-press, the cell pressed moves out from under the pointer; scrolled to nothing
+   * after Shift and an arrow, the range grows where the operator cannot see it. `end` on a press
+   * is the cell under the pointer. A fill moves the active cell to the filled range's top-left
+   * corner, which can be far from where the pill was let go: after a fill down or right, `end` is
+   * that cell.
    */
   onSelection?(
     address: SpreadsheetAddress | undefined,
-    range?: { readonly end: SpreadsheetAddress },
+    range?: { readonly end: SpreadsheetAddress; readonly dragged?: boolean },
   ): void;
   onReferencePick?(address: SpreadsheetAddress): boolean;
   /** Visible rows and columns in display order; IDs must be unique and stable. */

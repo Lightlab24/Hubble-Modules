@@ -428,9 +428,10 @@ export interface SheetSelectionControls {
    * one cell that the page applies to every selected row. `onSelection` is called with the active
    * cell and the end of its range when a press, a key or Escape sets the selection, also when the
    * active cell stays where it was (Shift and an arrow, a Shift-press), and once when a drag ends
-   * with another range, not while it grows. A page that scrolls cells into view itself scrolls to
-   * the active cell only when it is another cell than last time, and to the range's end when the
-   * active cell stays.
+   * with another range, not while it grows, that call with `dragged: true`. A page that scrolls
+   * cells into view itself scrolls to the range's end when a drag ended (a fill moves the active
+   * cell to the filled range's top-left corner), to the active cell when it is another cell than
+   * last time, and to the range's end when the active cell stays.
    */
   selection(): SheetSelection
 }
@@ -520,8 +521,9 @@ export interface SheetControlsOptions {
    * on any cell, and then passes `{ range: true }` after the address, with `selection()` already
    * holding the range. With no active cell on the sheet (none yet, or its row or column taken
    * off), a Shift-press is a plain press: it selects the crosspoint and passes the address alone.
-   * A press dragged off the crosspoint or cancelled calls nothing, nor does one on a cell with
-   * `disabledReason`; the other cells of a range are the page's to check. Shift with the arrow
+   * A press dragged off the crosspoint onto another cell calls nothing, even brought back to it
+   * before it is let go, and nor does one cancelled or one on a cell with `disabledReason`; the
+   * other cells of a range are the page's to check. Shift with the arrow
    * keys only extends the selection, and Shift with Space or Enter presses nothing.
    *
    * A page that reads only the address is called on a Shift-press too, where before the range

@@ -354,8 +354,9 @@ are crosspoint columns. Mark the heading and every cell of each one `data-hubble
 - **A press** on a crosspoint, or Enter or Space on it while it is the active cell, calls
   `onCellAction({ rowId, columnId })`, as a button cell does: stage it there, or take it back.
   It passes the address alone, nothing after it. A press dragged off the crosspoint into a
-  range calls nothing. A cell with `disabledReason` takes no press; a read-only cell does (that
-  only keeps the editor off it), so return `readOnly: true` for a crosspoint.
+  range calls nothing, even brought back to it before it is let go. A cell with
+  `disabledReason` takes no press; a read-only cell does (that only keeps the editor off it), so
+  return `readOnly: true` for a crosspoint.
 - **A Shift-press** on a crosspoint (Shift alone, while a cell on the sheet is active) first
   selects the range from the active cell to it, as Shift does on any cell, the active cell
   staying where it was. When the pointer comes up on the same crosspoint, Hubble calls
@@ -447,12 +448,14 @@ onEdit(batch) {
 press, a key or Escape sets the selection, also when the active cell stays where it was: Shift and
 an arrow, or a Shift-press, grow the range from it, and `end` is the cell the key moved to or the
 one pressed. A drag of the selection or of the fill pill is told once when it ends with another
-range, not while it grows, so read `controls.selection()` when you act rather than keeping a count
-from each call. Hubble shows the cell a key moved to only when you drew it. On a virtualised
-sheet, scroll there yourself: keep the last active cell, scroll to the active cell when it is
-another cell, and to `end` when it stays. Scrolled to the active cell on a Shift-press, the
-crosspoint pressed moves out from under the pointer, which then comes up on another cell and
-presses nothing; scrolled to nothing after Shift and an arrow, the range grows out of sight.
+range, not while it grows, with `{ end, dragged: true }`, so read `controls.selection()` when you
+act rather than keeping a count from each call. Hubble shows the cell a key moved to only when you
+drew it. On a virtualised sheet, scroll there yourself: keep the last active cell, scroll to `end`
+when a drag ended, to the active cell when it is another cell, and to `end` when it stays.
+Scrolled to the active cell on a Shift-press, the crosspoint pressed moves out from under the
+pointer, which then comes up on another cell and presses nothing; scrolled to nothing after Shift
+and an arrow, the range grows out of sight. A fill moves the active cell to the filled range's
+top-left corner: scrolled there after a fill down, the view leaves the cell the pill was let go on.
 
 ```ts
 let last;
@@ -463,7 +466,8 @@ const onSelection = (active, range) => {
       last.rowId !== active.rowId ||
       last.columnId !== active.columnId);
   last = active;
-  if (moved) scrollToCell(active);
+  if (range?.dragged) scrollToCell(range.end);
+  else if (moved) scrollToCell(active);
   else if (range) scrollToCell(range.end);
 };
 ```
