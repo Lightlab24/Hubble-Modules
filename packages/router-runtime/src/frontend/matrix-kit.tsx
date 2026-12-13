@@ -25,8 +25,8 @@ import {
  * 2. Short rows: `data-hubble-sheet-rows="short"` on the grid (MATRIX_SHEET_MARKS), 30px.
  * 3. The Levels panel, docked at the right of the view's body and pushing the sheet
  *    (`useDockedPanel`, the kit's `mountSidePanel({ dock: true })`).
- * 4. The destinations one press is for, read from the kit's selection (`pressedDestinations`).
- *    The one place to switch when the kit reports a Shift-press on a crosspoint (see there).
+ * 4. The destinations one press is for, read from the kit's selection (`pressedDestinations`),
+ *    with the kit's Shift-press (`onCellAction(address, { range: true })`) among them.
  *
  * The legend under the levels pictures each mark outside the sheet, where the kit draws none, so
  * its small pictures stay the module's own (`MatrixMarkPicture`, data-hubble-own).
@@ -192,10 +192,9 @@ export function FoldChevron({
 }
 
 /**
- * How the kit pressed a crosspoint. Today's kit says nothing beyond the address, so the page
- * passes nothing. `range` is the kit ask in router-matrix-picks.md: a pointer press with Shift
- * held, released on the crosspoint it went down on, after Hubble extended the selection from the
- * active crosspoint to it.
+ * How the kit pressed a crosspoint: `range` is `onCellAction`'s `{ range: true }` (Hubble
+ * 5d041bfc), a pointer press with Shift held, released on the crosspoint it went down on, after
+ * Hubble extended the selection from the active crosspoint to it.
  */
 export interface MatrixCrosspointPress {
   readonly range?: boolean;
@@ -205,13 +204,11 @@ export interface MatrixCrosspointPress {
  * The destinations a press on `destination`/`source` stages that source on, in the sheet's order,
  * or null for that crosspoint alone.
  *
- * Today (no `range` from the kit): Enter or Space on a selection in one source column, with the
- * pressed crosspoint in it, is for every selected row. A selection over several columns is for
- * the pressed crosspoint alone, as before.
- *
- * To switch when the kit lands: forward onCellAction's second argument from MatrixView as `press`.
- * With `range`, every selected row is pressed in the pressed crosspoint's column, whatever columns
- * the selection spans (a Shift-press from a crosspoint in another column).
+ * Enter or Space on a selection in one source column, with the pressed crosspoint in it, is for
+ * every selected row; a selection over several columns is for the pressed crosspoint alone. A
+ * Shift-press (`range`, forwarded from onCellAction by MatrixView) is for every selected row in the
+ * pressed crosspoint's column, whatever columns the selection spans (a Shift-press from a
+ * crosspoint in another column).
  */
 export function pressedDestinations(
   controls: SpreadsheetControls | null,

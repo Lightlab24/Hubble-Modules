@@ -83,6 +83,7 @@ import {
   MATRIX_CROSSPOINT_WIDTH,
   MATRIX_SHEET_MARKS,
   pressedDestinations,
+  type MatrixCrosspointPress,
   useDockedPanel,
 } from "./matrix-kit.js";
 import {
@@ -219,7 +220,9 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
         ? ticked
         : levels
             .map(({ level }) => level)
-            .filter((level) => ticked.includes(level) || viewLevels.includes(level)),
+            .filter(
+              (level) => ticked.includes(level) || viewLevels.includes(level),
+            ),
     [followsTicked, levels, ticked, viewLevels],
   );
 
@@ -380,8 +383,7 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
 
   const rowSize = rowHeight * laid;
   // getBoundingClientRect is in drawn pixels: the heading and rows at the zoom laid out.
-  const compact =
-    room.sheet < (STANDING_HEADING_HEIGHT + 2 * rowHeight) * laid;
+  const compact = room.sheet < (STANDING_HEADING_HEIGHT + 2 * rowHeight) * laid;
   const columnSize = MATRIX_CROSSPOINT_WIDTH * laid;
   const rowWindow = matrixWindow({
     offset: scroll.top,
@@ -450,38 +452,42 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
   // A press that would replace a route staged from another source, waiting on the question.
   const [asking, setAsking] = useState<MatrixPress | null>(null);
 
-  const press = useCallback((destination: number, source: number) => {
-    const current = latest.current;
-    if (!current.editable) return;
-    // A selection in this source's column, with this crosspoint in it: one press for each row.
-    const rows = current.rangePress
-      ? pressedDestinations(controlsRef.current, destination, source)
-      : null;
-    const next =
-      rows === null
-        ? matrixPress({
-            destination,
-            source,
-            levels: current.ticked,
-            routes: current.routes,
-            staged: current.staged,
-            failed: current.failed,
-          })
-        : matrixRangePress({
-            destinations: rows,
-            pressed: destination,
-            source,
-            levels: current.ticked,
-            routes: current.routes,
-            staged: current.staged,
-            failed: current.failed,
-          });
-    if (current.subject === "routes" && next.replaces.length > 0) {
-      setAsking(next);
-      return;
-    }
-    current.onPress(next);
-  }, []);
+  const press = useCallback(
+    (destination: number, source: number, how?: MatrixCrosspointPress) => {
+      const current = latest.current;
+      if (!current.editable) return;
+      // A selection in this source's column with this crosspoint in it (Enter or Space), or a
+      // Shift-press (the kit's range press): one press for each selected row.
+      const rows = current.rangePress
+        ? pressedDestinations(controlsRef.current, destination, source, how)
+        : null;
+      const next =
+        rows === null
+          ? matrixPress({
+              destination,
+              source,
+              levels: current.ticked,
+              routes: current.routes,
+              staged: current.staged,
+              failed: current.failed,
+            })
+          : matrixRangePress({
+              destinations: rows,
+              pressed: destination,
+              source,
+              levels: current.ticked,
+              routes: current.routes,
+              staged: current.staged,
+              failed: current.failed,
+            });
+      if (current.subject === "routes" && next.replaces.length > 0) {
+        setAsking(next);
+        return;
+      }
+      current.onPress(next);
+    },
+    [],
+  );
 
   // "Replace the staged route?" in Hubble's dialog, in the Patch lists' words.
   const askingDestination =
@@ -496,7 +502,8 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
       ? null
       : {
           title: `Replace the staged route to ${
-            askingDestination?.label ?? `Destination ${String(asking.destination)}`
+            askingDestination?.label ??
+            `Destination ${String(asking.destination)}`
           }?`,
           message: replacedRouteWords({
             replaces: asking.replaces,
@@ -596,11 +603,17 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
       },
       // Nothing is typed into a crosspoint: a press is its only change. Hubble calls this for a
       // pointer press released on the same crosspoint, or Enter or Space on the active one; a
-      // press dragged into a range is a selection and presses nothing.
+      // press dragged into a range is a selection and presses nothing. A Shift-press selects the
+      // range from the active crosspoint to it and then comes here with { range: true }.
       onEdit: () => undefined,
-      onCellAction: ({ rowId, columnId }) => {
+      onCellAction: ({ rowId, columnId }, how) => {
         const address = matrixAddressOf(rowId, columnId);
-        if (address !== null) press(address.destination, address.source);
+        if (address !== null)
+          press(
+            address.destination,
+            address.source,
+            how?.range === true ? { range: true } : undefined,
+          );
       },
       onError: (error) => {
         latestError.current(error.message);
@@ -736,9 +749,7 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
       data-compact={compact ? "" : undefined}
       data-narrow={narrow ? "" : undefined}
       data-tight={tight ? "" : undefined}
-      style={
-        { "--router-matrix-zoom": String(laid) } as React.CSSProperties
-      }
+      style={{ "--router-matrix-zoom": String(laid) } as React.CSSProperties}
     >
       <div
         data-hubble-strip="toolbar"
@@ -785,7 +796,10 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
               data-hubble-strip-text
               aria-live="polite"
             >
-              {readout !== "" && automaticTake && editable && subject === "routes"
+              {readout !== "" &&
+              automaticTake &&
+              editable &&
+              subject === "routes"
                 ? `${readout} · a press routes at once`
                 : readout}
             </output>
@@ -853,7 +867,9 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
                 data-hubble-sheet
                 {...MATRIX_SHEET_MARKS}
                 role="grid"
-                aria-label={subject === "salvo" ? "Salvo crosspoints" : "Crosspoints"}
+                aria-label={
+                  subject === "salvo" ? "Salvo crosspoints" : "Crosspoints"
+                }
                 aria-rowcount={rows.length + 1}
                 aria-colcount={columns.length + 2}
                 data-editable={editable}
@@ -960,7 +976,9 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
                     />
                   ))}
                   {rowWindow.end < rows.length ? (
-                    <SpacerRow height={(rows.length - rowWindow.end) * rowHeight} />
+                    <SpacerRow
+                      height={(rows.length - rowWindow.end) * rowHeight}
+                    />
                   ) : null}
                 </tbody>
               </table>
@@ -972,7 +990,9 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
                   rows.length === 0 ? destinationSearch : sourceSearchValue
                 }
                 fedOnly={rows.length === 0 && fedBy !== null}
-                searched={rows.length === 0 ? searched : sourceSearchValue !== null}
+                searched={
+                  rows.length === 0 ? searched : sourceSearchValue !== null
+                }
                 onClear={() => {
                   if (rows.length === 0) {
                     setDestinationTyped("");
@@ -1109,7 +1129,11 @@ function SpacerCell({
   readonly heading?: boolean;
 }): React.JSX.Element {
   return heading ? (
-    <th aria-hidden="true" className="router-matrix-spacer" data-hubble-pinned />
+    <th
+      aria-hidden="true"
+      className="router-matrix-spacer"
+      data-hubble-pinned
+    />
   ) : (
     <td aria-hidden="true" className="router-matrix-spacer" />
   );
@@ -1117,7 +1141,11 @@ function SpacerCell({
 
 function SpacerRow({ height }: { readonly height: number }): React.JSX.Element {
   return (
-    <tr aria-hidden="true" className="router-matrix-spacer-row" style={{ height }}>
+    <tr
+      aria-hidden="true"
+      className="router-matrix-spacer-row"
+      style={{ height }}
+    >
       <td colSpan={999} />
     </tr>
   );
@@ -1152,7 +1180,9 @@ function MatrixEmpty({
             data-hubble-key={`clear-${noun}`}
             onClick={onClear}
           >
-            {fedOnly && search === null ? "Show every destination" : "Clear search"}
+            {fedOnly && search === null
+              ? "Show every destination"
+              : "Clear search"}
           </button>
         </div>
       ) : null}
