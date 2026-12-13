@@ -426,6 +426,7 @@ test("each group's checks are read from its manifest and find the mistake they n
     "kit-own-progress": ["ui/index.html", `<div role="progressbar"></div>`],
     "kit-table-not-table": ["ui/index.html", `<div data-hubble-table></div>`],
     "kit-progress-not-progress": ["ui/index.html", `<div data-hubble-progress></div>`],
+    "kit-region-failed-mark": ["src/frontend.css", `[data-hubble-region-failed] > .rows { opacity: 0.5; }`],
     "kit-registers-hubble-name": [
       "src/frontend.css",
       `@property --hubble-sheet-text-size { syntax: "<length>"; inherits: true; initial-value: 12px; }`,
