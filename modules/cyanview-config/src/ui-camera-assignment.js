@@ -67,7 +67,8 @@
     body.dataset.pendingHost = 'cameras';
     controllers.before(body);
     body.append(controllers);
-    $('cameras-strip').outerHTML = tabStrip('Cameras by controller tools', remiViewSlot + '<button type="button" data-hubble-button="quiet" data-hubble-key="toggle-all-controllers" data-action="toggle-all-controllers" aria-label="Expand all device spreadsheets">' + icon('chevrons-up-down') + '<span data-role="expand-all-label">Expand all</span></button>');
+    // Each controller's sheet has its zoom under its header; the page's text size is the tab's (ui-text-size.js).
+    $('cameras-strip').outerHTML = tabStrip('Cameras by controller tools', remiViewSlot + '<button type="button" data-hubble-button="quiet" data-hubble-key="toggle-all-controllers" data-action="toggle-all-controllers" aria-label="Expand all device spreadsheets">' + icon('chevrons-up-down') + '<span data-role="expand-all-label">Expand all</span></button>', textSizeSlot());
     for (const [host, panelElement] of [['setup', setup], ['assignment', panel], ['cameras', cameraPanel]]) panelElement.querySelector('[data-strip="commands"]').innerHTML = pendingSendsToggle(host);
     for (const slot of root.querySelectorAll('[data-slot="remi-view"]')) void hubbleSegmented({ root: slot, label: 'View', layout: 'inline',
       getState: () => ({ value: remiByController ? 'controllers' : 'matrix', options: [{ value: 'matrix', label: 'Matrix' }, { value: 'controllers', label: 'By controller' }] }),

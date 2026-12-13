@@ -1,0 +1,214 @@
+import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
+import { pickChoice } from './guide-controls.js';
+
+// The page's text size (owner decision 24): Hubble's text-size control, − 13 +, in the toolbar of each tab that shows a
+// sheet, left of the sheet's zoom. One size for the page, as ⌘+ and ⌘− set it before HubDash took those keys: a press
+// draws every sheet at once, before anything is saved, and saves it in each camera sheet's layout (cameraLayouts'
+// textSize), where the page always kept it. Devices, Panel settings and Defaults draw Camera Configuration's. A layout
+// saved with a size of its own still draws it. Every press here is a real click; ⌘ plays no part.
+const ui = (page: Page) => page.frameLocator('iframe');
+const inspect = async (request: APIRequestContext) => (await request.get('/__inspect')).json();
+const read = async (request: APIRequestContext) => (await (await request.post('/__rpc', { data: { commandId: 'read-plan' } })).json()).result;
+const layouts = async (request: APIRequestContext) => (await read(request)).plan?.uiState?.privateContent?.cameraLayouts ?? {};
+const savedSizes = async (request: APIRequestContext) => Object.fromEntries(Object.entries(await layouts(request)).map(([id, layout]) => [id, (layout as { textSize?: number }).textSize]));
+const panel = (f: FrameLocator) => f.locator('.hc-panel:not([hidden])');
+const strip = (f: FrameLocator) => panel(f).locator('[data-hubble-strip="toolbar"]').first();
+// Hubble's control, in the open tab's toolbar.
+const control = (f: FrameLocator) => strip(f).locator('[data-text-size]');
+const shown = (f: FrameLocator) => control(f).getByLabel('Workbook text size value');
+const bigger = (f: FrameLocator) => control(f).getByRole('button', { name: 'Increase text size' });
+const smaller = (f: FrameLocator) => control(f).getByRole('button', { name: 'Decrease text size' });
+// A sheet's text as Hubble draws it: a cell's font, and the size the page handed it.
+const font = (cell: Locator) => cell.evaluate(element => getComputedStyle(element).fontSize);
+const handed = (table: Locator) => table.evaluate(element => (element as HTMLElement).style.getPropertyValue('--hubble-sheet-text-size'));
+const setupSheet = (f: FrameLocator) => f.locator('#hc-setup table[data-camera-device="__camera-setup__"]');
+const matrixSheet = (f: FrameLocator) => f.locator('#hc-assignment table[data-camera-device="__all-cameras__"]');
+const controllerSheet = (f: FrameLocator, id: string) => f.locator('[data-controller="' + id + '"] table[data-camera-device="' + id + '"]');
+const devicesSheet = (f: FrameLocator) => f.locator('[data-role="device-sheet"]');
+const panelSheet = (f: FrameLocator) => f.locator('.cv-panel-host[data-hubble-sheet]');
+const nameCell = (table: Locator) => table.locator('td[data-hubble-column="name"]').first();
+const tab = (f: FrameLocator, name: string) => f.locator('[data-tab="' + name + '"]').click();
+const byController = (f: FrameLocator) => tab(f, 'assignment').then(() => pickChoice(panel(f), 'View', 'By controller'));
+const matrix = (f: FrameLocator) => tab(f, 'assignment').then(() => pickChoice(panel(f), 'View', 'Matrix'));
+
+async function open(page: Page, request: APIRequestContext) {
+  await request.post('/__reset', { data: { sample: true } });
+  await page.goto('/');
+  const f = ui(page);
+  await expect(f.locator('#cyanview-design')).toBeVisible();
+  // The sample is saved as a workspace once the REMI Matrix is first drawn.
+  await tab(f, 'assignment');
+  await expect.poll(async () => !!(await read(request)).plan).toBe(true);
+  await expect.poll(async () => (await inspect(request)).planSavePending).toBe(0);
+  await tab(f, 'devices');
+  return f;
+}
+async function savePlan(request: APIRequestContext, change: (data: Record<string, any>) => void) {
+  const previous = await read(request), plan = previous.plan;
+  change(plan.uiState.privateContent);
+  await request.post('/__rpc', { data: { commandId: 'save-plan', value: { revision: previous.revision, plan } } });
+  return plan;
+}
+
+test('the text size is in the toolbar of each tab with a sheet, left of its zoom, and a press draws every sheet before it is saved', async ({ page, request }) => {
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  const f = await open(page, request);
+  // Devices, Camera Configuration, the REMI Matrix in both views and Panel settings each have it, at the page's 13, and on
+  // a sheet that fills its tab it is just left of the zoom (− 13 + − 100% +).
+  for (const [name, view] of [['devices', null], ['setup', null], ['assignment', 'Matrix'], ['assignment', 'By controller'], ['panel', null]] as const) {
+    await tab(f, name);
+    if (view) await pickChoice(panel(f), 'View', view);
+    await expect(control(f)).toHaveCount(1);
+    await expect(shown(f)).toHaveText('13');
+    if (view !== 'By controller') {
+      await expect(control(f).locator('xpath=following-sibling::*[1]')).toHaveAttribute('data-sheet-zoom', /./);
+      const size = (await control(f).boundingBox())!, zoom = (await control(f).locator('xpath=following-sibling::*[1]').boundingBox())!;
+      expect(Math.abs((size.y + size.height / 2) - (zoom.y + zoom.height / 2))).toBeLessThanOrEqual(1);
+      expect(zoom.x).toBeGreaterThan(size.x + size.width);
+    }
+  }
+  // Camera Configuration: a press draws the sheet at once, with the save held back, and every other sheet with it.
+  await tab(f, 'setup');
+  const cell = nameCell(setupSheet(f));
+  expect(await font(cell)).toBe('13px');
+  await request.post('/__simulate', { data: { holdPlanWrites: true } });
+  await bigger(f).click();
+  expect(await font(cell)).toBe('14px');
+  await expect(shown(f)).toHaveText('14');
+  // The sheets on other tabs that are drawn now, the Devices sheet and Panel settings, take it at once too.
+  expect(await font(nameCell(devicesSheet(f)))).toBe('14px');
+  expect(await handed(panelSheet(f))).toBe('14px');
+  await expect.poll(async () => (await inspect(request)).planSavePending).toBeGreaterThan(0);
+  expect(Object.values(await savedSizes(request)).every(size => size === 13)).toBe(true);
+  // A second press while the first save is held is taken too.
+  await bigger(f).click();
+  expect(await font(cell)).toBe('15px');
+  await request.post('/__simulate', { data: { releasePlanWrites: true } });
+  await expect.poll(() => savedSizes(request)).toEqual({ '__camera-setup__': 15, rcp1: 15, rcp2: 15, rio1: 15, rio2: 15, rio3: 15, '__all-cameras__': 15 });
+  // Every other tab shows the size, and its sheet is drawn at it.
+  await tab(f, 'devices');
+  await expect(shown(f)).toHaveText('15');
+  expect(await font(nameCell(devicesSheet(f)))).toBe('15px');
+  await matrix(f);
+  await expect(shown(f)).toHaveText('15');
+  expect(await handed(matrixSheet(f))).toBe('15px');
+  await byController(f);
+  await expect(shown(f)).toHaveText('15');
+  expect(await font(nameCell(controllerSheet(f, 'rcp1')))).toBe('15px');
+  await tab(f, 'panel');
+  await expect(shown(f)).toHaveText('15');
+  expect(await handed(panelSheet(f))).toBe('15px');
+  // − from Panel settings puts every sheet down again.
+  await smaller(f).click(); await smaller(f).click(); await smaller(f).click();
+  await expect(shown(f)).toHaveText('12');
+  expect(await handed(panelSheet(f))).toBe('12px');
+  await expect.poll(() => savedSizes(request)).toEqual({ '__camera-setup__': 12, rcp1: 12, rcp2: 12, rio1: 12, rio2: 12, rio3: 12, '__all-cameras__': 12 });
+  // Saved with the workspace, so the page opens at it again.
+  await page.reload();
+  await expect(f.locator('#cyanview-design')).toBeVisible();
+  await tab(f, 'setup');
+  await expect(shown(f)).toHaveText('12');
+  await expect.poll(() => font(nameCell(setupSheet(f)))).toBe('12px');
+  await tab(f, 'devices');
+  await expect(shown(f)).toHaveText('12');
+  await expect.poll(() => font(nameCell(devicesSheet(f)))).toBe('12px');
+  expect((await inspect(request)).actions).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('a workspace saved with sizes of its own opens as it was, and a press puts every sheet at one size from the one on screen', async ({ page, request }) => {
+  const f = await open(page, request);
+  // As an earlier version left it: ⌘+ had put every sheet at 16, a controller found later is at 13, and one layout was
+  // saved before text sizes were kept.
+  await savePlan(request, data => {
+    for (const id of Object.keys(data.cameraLayouts)) data.cameraLayouts[id].textSize = 16;
+    data.cameraLayouts.rio1.textSize = 13;
+    delete data.cameraLayouts['__all-cameras__'].textSize;
+  });
+  await page.reload();
+  await expect(f.locator('#cyanview-design')).toBeVisible();
+  await tab(f, 'setup');
+  await expect(shown(f)).toHaveText('16');
+  await expect.poll(() => font(nameCell(setupSheet(f)))).toBe('16px');
+  await tab(f, 'devices');
+  await expect(shown(f)).toHaveText('16');
+  await expect.poll(() => font(nameCell(devicesSheet(f)))).toBe('16px');
+  await byController(f);
+  await expect(shown(f)).toHaveText('16');
+  for (const id of ['rcp1', 'rcp2', 'rio2', 'rio3']) expect(await handed(controllerSheet(f, id))).toBe('16px');
+  expect(await handed(controllerSheet(f, 'rio1'))).toBe('13px');
+  // The Matrix's layout has no size: 13, as it always drew, and its control shows what its sheet is drawn at.
+  await matrix(f);
+  await expect(shown(f)).toHaveText('13');
+  await expect.poll(() => handed(matrixSheet(f))).toBe('13px');
+  // Opening it changed no size. (Drawing Camera Configuration saves the layout with no size as 13, the size it draws, as
+  // the page did before the control.)
+  const opened = await savedSizes(request);
+  expect({ ...opened, '__all-cameras__': opened['__all-cameras__'] ?? 13 }).toEqual({ '__camera-setup__': 16, rcp1: 16, rcp2: 16, rio1: 13, rio2: 16, rio3: 16, '__all-cameras__': 13 });
+  // + goes up from the Matrix's 13, and every sheet takes the one size.
+  await bigger(f).click();
+  await expect(shown(f)).toHaveText('14');
+  expect(await handed(matrixSheet(f))).toBe('14px');
+  await expect.poll(() => savedSizes(request)).toEqual({ '__camera-setup__': 14, rcp1: 14, rcp2: 14, rio1: 14, rio2: 14, rio3: 14, '__all-cameras__': 14 });
+  await byController(f);
+  for (const id of ['rcp1', 'rio1']) expect(await handed(controllerSheet(f, id))).toBe('14px');
+  expect((await inspect(request)).actions).toEqual([]);
+});
+
+test('a controller with no layout yet opens at the page’s text size', async ({ page, request }) => {
+  const f = await open(page, request);
+  // Saved by a copy that never drew RIO 02's sheet: Camera Configuration's 16 is the page's.
+  await savePlan(request, data => {
+    for (const id of Object.keys(data.cameraLayouts)) data.cameraLayouts[id].textSize = 16;
+    delete data.cameraLayouts.rio2;
+  });
+  await page.reload();
+  await expect(f.locator('#cyanview-design')).toBeVisible();
+  await byController(f);
+  await expect.poll(() => handed(controllerSheet(f, 'rio2'))).toBe('16px');
+  expect(await handed(controllerSheet(f, 'rio1'))).toBe('16px');
+});
+
+test('a controller added after the size was set opens at it', async ({ page, request }) => {
+  await request.post('/__reset', { data: { sample: false, remi: true } });
+  await page.goto('/');
+  const f = ui(page), LEAF = 'CY-RCP-1-30';
+  await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
+  const leafRow = f.locator('[data-role="device-sheet"] tr[data-device-row="' + LEAF + '"]');
+  await leafRow.locator('[data-action="remove-device"]').click();
+  await expect(leafRow).toHaveCount(0);
+  await expect.poll(async () => Object.keys(await layouts(request))).not.toContain(LEAF);
+  await savePlan(request, data => { for (const id of Object.keys(data.cameraLayouts)) data.cameraLayouts[id].textSize = 17; });
+  await page.reload();
+  await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
+  await f.locator('[data-device-add]').fill('10.192.1.30');
+  await f.locator('[data-device-add]').press('Enter');
+  await expect(leafRow).toHaveCount(1);
+  await byController(f);
+  await expect.poll(() => handed(controllerSheet(f, LEAF))).toBe('17px');
+  await expect.poll(async () => (await layouts(request))[LEAF]?.textSize).toBe(17);
+});
+
+test('a save that fails puts the size back on every sheet and control', async ({ page, request }) => {
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  const f = await open(page, request);
+  await tab(f, 'devices');
+  const cell = nameCell(devicesSheet(f));
+  await request.post('/__simulate', { data: { holdPlanWrites: true } });
+  await bigger(f).click();
+  expect(await font(cell)).toBe('14px');
+  await expect(shown(f)).toHaveText('14');
+  await expect.poll(async () => (await inspect(request)).planSavePending).toBeGreaterThan(0);
+  await request.post('/__simulate', { data: { failPlanWrite: true, releasePlanWrites: true } });
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('Simulated storage failure');
+  await expect(shown(f)).toHaveText('13');
+  await expect.poll(() => font(cell)).toBe('13px');
+  await tab(f, 'setup');
+  await expect(shown(f)).toHaveText('13');
+  await expect.poll(() => font(nameCell(setupSheet(f)))).toBe('13px');
+  expect(Object.values(await savedSizes(request)).every(size => size === 13)).toBe(true);
+  // The control still works after it.
+  await bigger(f).click();
+  await expect.poll(() => savedSizes(request)).toEqual({ '__camera-setup__': 14, rcp1: 14, rcp2: 14, rio1: 14, rio2: 14, rio3: 14, '__all-cameras__': 14 });
+  expect(errors).toEqual([]);
+});
