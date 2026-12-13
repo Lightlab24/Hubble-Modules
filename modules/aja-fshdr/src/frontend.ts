@@ -122,7 +122,8 @@ try {
   const viewRow = el('view-tabs'), viewTabs = new Map<string, HTMLButtonElement>();
   for (const sheet of viewSheets(doc())) {
     const tab = document.createElement('button');
-    for (const [name, value] of [['type', 'button'], ['role', 'tab'], ['aria-selected', 'false'], ['tabindex', '-1'], ['data-hubble-key', 'view-' + sheet.kind], ['aria-controls', 'viewport-' + sheet.kind]]) tab.setAttribute(name!, value!);
+    // Each pill names its view's panel (ui/index.html: #viewport-setup and #viewport-master are tab panels labelled by it).
+    for (const [name, value] of [['type', 'button'], ['id', 'view-tab-' + sheet.kind], ['role', 'tab'], ['aria-selected', 'false'], ['tabindex', '-1'], ['data-hubble-key', 'view-' + sheet.kind], ['aria-controls', 'viewport-' + sheet.kind]]) tab.setAttribute(name!, value!);
     tab.addEventListener('click', () => openSheet(sheet.id));
     viewTabs.set(sheet.id, tab); viewRow.append(tab);
   }

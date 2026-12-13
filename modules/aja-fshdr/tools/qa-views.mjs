@@ -60,6 +60,15 @@ try {
     const rows = await (await frame()).evaluate(() => ['[data-hubble-page-header]', '#view-tabs', '#toolbar'].map(selector => Math.round(document.querySelector(selector).getBoundingClientRect().top)));
     assert.ok(rows[0] < rows[1] && rows[1] < rows[2], 'the pills sit between the header and the toolbar: ' + rows);
     check('Setup and Master are pills in the tab row under the header, with Setup open and their counts');
+    // Each pill controls its view's panel, which its pill names, as the skill's view tabs have it.
+    for (const name of ['Setup', 'Master']) {
+      const id = await pill(name).getAttribute('id'), panel = f.locator('#viewport-' + name.toLowerCase());
+      assert.ok(id, name + '’s pill has an id');
+      await expect(pill(name)).toHaveAttribute('aria-controls', 'viewport-' + name.toLowerCase());
+      await expect(panel).toHaveAttribute('role', 'tabpanel'); await expect(panel).toHaveAttribute('aria-labelledby', id);
+    }
+    await expect(f.getByRole('tabpanel', { name: /^Setup/ })).toBeVisible();
+    check('each pill controls its view’s tab panel, which the pill names');
     // The bar under the sheet keeps + and the settings sheets, none chosen while Setup is open.
     await expect(worksheets.getByRole('tab')).toHaveCount(1);
     await expect(sheetTab('HDR')).toHaveAttribute('aria-selected', 'false');
@@ -72,6 +81,7 @@ try {
     const toMaster = await framesTo('click', () => document.querySelector('[data-hubble-key="view-master"]')?.getAttribute('aria-selected') === 'true' && !document.getElementById('viewport-master').hidden && getComputedStyle(document.querySelector('[data-hubble-key="view-master"]')).backgroundColor !== getComputedStyle(document.querySelector('[data-hubble-key="view-setup"]')).backgroundColor, () => pill('Master').click());
     await expect(pill('Master')).toHaveAttribute('aria-selected', 'true'); await expect(pill('Setup')).toHaveAttribute('aria-selected', 'false');
     await expect(f.locator('#viewport-master')).toBeVisible(); await expect(f.locator('#master-summary')).toBeVisible();
+    await expect(f.getByRole('tabpanel', { name: /^Master/ })).toBeVisible();
     await expect.poll(async () => (await state()).document.activeSheetId).toBe('master');
     check(`a press on Master opens the Master sheet and lights its pill (${toMaster.ms} ms, ${toMaster.frames} frame(s) from the click), and the plan saves it`);
 
