@@ -343,7 +343,11 @@ try {
     await expect.poll(async () => (await unitOf('sim-1')).values['unit-name']).toBe('Desk'); assert.equal((await unitOf('sim-1')).followFirst, undefined);
     check('a name typed over that blank takes the mark away, Cmd+Z puts the blank back marked, and Cmd+Shift+Z the name');
     const waited = await framesTo('keydown', () => { const td = document.querySelector('.sheet-scroll:not([hidden]) td[data-hubble-row="sim-1"][data-hubble-column="unit-name"]'); return td?.textContent.trim() === '' && td.getAttribute('data-hubble-cell-not-sent') === 'Waiting'; }, () => page.keyboard.press('Delete'));
-    await expect(cell('sim-1', 'unit-name')).toHaveAttribute('title', /Waiting for FS-HDR 1/);
+    // A screen reader is told which unit it waits for, in the cell's description; the pointer gets no bubble or title, as for
+    // any cell Not sent (decision 26: Hubble from 30a9de6c gives none, an older one a title), so the title is not checked.
+    const describedAs = locator => locator.evaluate(td => td.getAttribute('aria-description') ?? (td.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean).map(id => td.ownerDocument.getElementById(id)?.textContent ?? '').join(' '));
+    await expect.poll(() => describedAs(cell('sim-1', 'unit-name'))).toContain('Not sent. Waiting for FS-HDR 1');
+    await expect(cell('sim-1', 'unit-name')).toHaveAttribute('data-hubble-cell-not-sent', 'Waiting');
     await expect(cell('sim-1', 'unit-name').locator('[data-hubble-cell-empty]')).toHaveCount(0);
     await expect.poll(async () => (await unitOf('sim-1')).values['unit-name']).toBe('');
     const pending = await unitOf('sim-1');
