@@ -24,6 +24,8 @@
 // save that turns the simulator off points the module at a closed port on 127.0.0.1, whatever
 // address was typed, so the router reconnects forever and nothing leaves this Mac. Open /?entry=settings-tab.html for the Settings tab alone, and add
 // &features=none for a Hubble without the feature. POST /__simulate also takes failSettings.
+// ROUTER_PREVIEW_VIEW='{"zoom":125}' opens the page from a "router-view" document an earlier
+// version saved, and GET /__document?id=router-view reads a document as it is saved.
 import { createServer, type Server } from "node:http";
 import { readFile, mkdtemp, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -73,7 +75,9 @@ const saved = new Map<string, { revision: string | null; value: unknown }>(
         },
       ],
     },
-    "router-view": {},
+    // ROUTER_PREVIEW_VIEW opens the page from a "router-view" an earlier version saved, such as
+    // '{"zoom":125}' for its Router zoom at 125% (owner decision 35).
+    "router-view": JSON.parse(process.env.ROUTER_PREVIEW_VIEW ?? "{}") as unknown,
     "router-salvos": { salvos: [] },
   }).map(([id, value]) => [id, { revision: null, value }]),
 );
@@ -415,6 +419,9 @@ const server = createServer(async (request, response) => {
     if (url.pathname === "/__generation") return send(generation);
     if (url.pathname === "/__state") return send(state);
     if (url.pathname === "/__logs") return send(logs.slice(-20));
+    // A saved document as an export would write it: GET /__document?id=router-view.
+    if (url.pathname === "/__document")
+      return send(saved.get(url.searchParams.get("id") ?? "")?.value ?? null);
     if (url.pathname.startsWith("/api/module-controls/")) {
       const name = path.basename(url.pathname);
       return file(await readFile(path.join(assets, ASSET.test(name) ? `module-${name}` : name)), name);

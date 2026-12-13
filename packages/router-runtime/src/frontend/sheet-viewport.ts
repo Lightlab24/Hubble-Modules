@@ -17,6 +17,27 @@ export type RouterSheetName =
   | "names-sources"
   | "names-destinations"
   | "names-levels";
+/** What the Matrix is called when Hubble keeps its zoom: on Routes, and in a salvo (MatrixView). */
+export type RouterMatrixSheetName = "matrix" | "salvo-matrix";
+
+/** Each name once, and no name the page does not use: the compiler holds the list to the two types. */
+const sheetNames = {
+  matrix: true,
+  routes: true,
+  "salvo-matrix": true,
+  salvo: true,
+  "names-sources": true,
+  "names-destinations": true,
+  "names-levels": true,
+} as const satisfies Record<RouterSheetName | RouterMatrixSheetName, true>;
+
+/**
+ * Every name the Router page keeps a sheet's zoom under, in every window of the page: the names
+ * an earlier version's Router zoom seeds (zoom-seed.ts).
+ */
+export const ROUTER_SHEET_NAMES = Object.freeze(
+  Object.keys(sheetNames) as (RouterSheetName | RouterMatrixSheetName)[],
+);
 
 /**
  * Loads Hubble's sheet runtime when the page starts, before any sheet is shown. Loaded, a sheet's
