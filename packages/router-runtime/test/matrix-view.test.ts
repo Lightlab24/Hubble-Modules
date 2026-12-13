@@ -7,6 +7,7 @@ import type { SpreadsheetControls } from "@hubble/module-sdk/spreadsheet-control
 import { LevelsPanel } from "../src/frontend/LevelsPanel.js";
 import {
   matrixSelectionFollower,
+  matrixTakesPress,
   pressedDestinations,
 } from "../src/frontend/matrix-kit.js";
 import { MatrixEmpty } from "../src/frontend/MatrixView.js";
@@ -613,6 +614,18 @@ describe("matrixSelectionFollower (the Matrix's onSelection)", () => {
     onSelection({ rowId: "d4", columnId: "name" });
     expect(active.at(-1)).toBeNull();
     expect(revealed).toEqual(["4/3", "4/3"]);
+  });
+});
+
+describe("a Shift-press on a Matrix without ranges (Salvos as Matrix)", () => {
+  // Review of round 9b: Salvos as Matrix pressed the one crosspoint while the range showed every
+  // row selected; without ranges a Shift-press only selects, as before Hubble's range press.
+  it("only selects there; a plain press, Enter and Space still press, and Routes take the range", () => {
+    expect(matrixTakesPress(false, { range: true })).toBe(false);
+    expect(matrixTakesPress(false)).toBe(true);
+    expect(matrixTakesPress(false, { range: false })).toBe(true);
+    expect(matrixTakesPress(true, { range: true })).toBe(true);
+    expect(matrixTakesPress(true)).toBe(true);
   });
 });
 

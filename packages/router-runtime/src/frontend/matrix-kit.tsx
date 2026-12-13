@@ -238,6 +238,19 @@ export function pressedDestinations(
 }
 
 /**
+ * Whether a crosspoint press reaches the page. A Shift-press (`range`) on a Matrix without ranges
+ * (Salvos as Matrix, `rangePress` off) only selects, as it did before Hubble told it as a range
+ * press: pressing the one crosspoint there added one route to the salvo where the operator saw
+ * every row of the range selected (review of round 9b). Ranges on Salvos are the owner's call.
+ */
+export function matrixTakesPress(
+  rangePress: boolean,
+  press?: MatrixCrosspointPress,
+): boolean {
+  return rangePress || press?.range !== true;
+}
+
+/**
  * The Matrix's `onSelection`: the readout follows the active crosspoint Hubble reports, and the
  * view scrolls to it when it is another crosspoint than the one before. Hubble reports it also
  * when it stays where it was (Shift and an arrow, a Shift-press growing the range from it):

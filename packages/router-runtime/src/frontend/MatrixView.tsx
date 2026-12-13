@@ -29,10 +29,12 @@
  * - `onPress`: a crosspoint was pressed (pointer, or Enter or Space on the active one). `press`
  *   says what it asks for and carries the changes for `changeStagedRoutes`, one per destination;
  *   with Automatic Take the page takes them at once. The page also arms `press.source`. With
- *   `rangePress` (on for routes), Enter or Space on a selection in one source column presses that
- *   source for every selected destination (`matrixRangePress`). For routes, a press that would
- *   replace a route staged from another source asks "Replace the staged route to …?" in Hubble's
- *   dialog first, and `onPress` hears of it only on Replace route.
+ *   `rangePress` (on for routes), Enter or Space on a selection in one source column, or a
+ *   Shift-press from the pointer (Hubble passes `{ range: true }` with the range it selected),
+ *   presses that source for every selected destination (`matrixRangePress`); without it a
+ *   Shift-press only selects. For routes, a press that would replace a route staged from another
+ *   source asks "Replace the staged route to …?" in Hubble's dialog first, and `onPress` hears of
+ *   it only on Replace route.
  * - `onError`: a kit piece could not load; show it as the page shows failures.
  * - `sourceSearch`, `fedOnly`: the toolbar's source search and Fed only (both on for routes).
  * - `toolbarStart`, `toolbarEnd`: groups of the page's own in the toolbar, such as a salvo's
@@ -82,6 +84,7 @@ import {
   MATRIX_CROSSPOINT_WIDTH,
   MATRIX_SHEET_MARKS,
   matrixSelectionFollower,
+  matrixTakesPress,
   pressedDestinations,
   type MatrixCrosspointPress,
   useDockedPanel,
@@ -149,7 +152,10 @@ export interface MatrixViewProps {
   readonly toolbarStart?: ReactNode;
   readonly toolbarEnd?: ReactNode;
   readonly sheetName?: string;
-  /** Enter or Space on a selection in one source column presses it for each row. */
+  /**
+   * Enter or Space on a selection in one source column, or a Shift-press, presses it for each
+   * row. Without it a Shift-press only selects.
+   */
   readonly rangePress?: boolean;
 }
 
@@ -456,6 +462,8 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
     (destination: number, source: number, how?: MatrixCrosspointPress) => {
       const current = latest.current;
       if (!current.editable) return;
+      // Without ranges, a Shift-press only selects.
+      if (!matrixTakesPress(current.rangePress, how)) return;
       // A selection in this source's column with this crosspoint in it (Enter or Space), or a
       // Shift-press (the kit's range press): one press for each selected row.
       const rows = current.rangePress
@@ -600,7 +608,8 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
       // Nothing is typed into a crosspoint: a press is its only change. Hubble calls this for a
       // pointer press released on the same crosspoint, or Enter or Space on the active one; a
       // press dragged into a range is a selection and presses nothing. A Shift-press selects the
-      // range from the active crosspoint to it and then comes here with { range: true }.
+      // range from the active crosspoint to it and then comes here with { range: true }; without
+      // rangePress (Salvos as Matrix) that presses nothing.
       onEdit: () => undefined,
       onCellAction: ({ rowId, columnId }, how) => {
         const address = matrixAddressOf(rowId, columnId);
