@@ -67,8 +67,9 @@ prepareSpreadsheetRuntime();
   const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   // Null means nothing has answered yet, which isn't the same as Offline.
   const connectionText=online=>online==null?'Not checked':online?'Online':'Offline';
-  // A dot and words, drawn by Hubble: green and breathing when it answers, grey when it doesn't, as installed (owner
-  // decision 15), and grey with no tone when nothing has answered yet.
+  // A dot and words, drawn by Hubble: green when it answers, grey when it doesn't, as installed (owner decision 15),
+  // and grey with no tone when nothing has answered yet. Hubble's dot is still when healthy, breathing only while busy
+  // (decision 31).
   const status=online=>'<span class="hc-status '+(online==null?'hc-unchecked':online?'hc-online':'hc-offline')+'" data-hubble-status'+(online==null?' data-hubble-tip="Nothing has reported this yet."':' data-tone="'+(online?'healthy':'off')+'"')+'>'+connectionText(online)+'</span>';
   const resultWords=result=>result==='Pending'?'Not sent':result==='Queued'?'Sends next':result==='Offline · unsent'?'Waiting':result;
   // What became of a change, as Hubble's tag: Not sent while it waits, a tick's green once the device has it, red when it can't go.
@@ -126,7 +127,7 @@ prepareSpreadsheetRuntime();
     setText(live,online+' of '+devices.length+(devices.length===1?' device online':' devices online')+uncheckedCount(devices,' · '));
     setAttr(live,'data-tone',!devices.length?'off':online===devices.length?'healthy':'attention');
     // The installed module's look (owner decision 15): grey words, and a still dot in the tone's colour. Hubble's status
-    // colours attention's words amber and breathes a healthy dot.
+    // colours attention's words amber; its dot is still when healthy, breathing only while busy (decision 31).
     setAttr(live,'data-hubble-own',"The controllers' count keeps the installed module's look (owner decision 15): grey words, and a still dot in the state's colour");
     const waiting=inFlight?inFlight+' sending · '+Math.max(0,nl+nc-inFlight)+' not sent':nl+nc?(nl+nc)+((nl+nc)===1?' change':' changes')+' not sent':'All changes verified';
     setText($('pending-summary'),waiting);
