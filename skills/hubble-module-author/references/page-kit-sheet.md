@@ -348,19 +348,33 @@ are crosspoint columns. Mark the heading and every cell of each one `data-hubble
   It passes the address alone, nothing after it. A press dragged off the crosspoint into a
   range calls nothing. A cell with `disabledReason` takes no press; a read-only cell does (that
   only keeps the editor off it), so return `readOnly: true` for a crosspoint.
-- **A Shift-press** on a crosspoint (Shift alone, while a cell is active) first selects the range
-  from the active cell to it, as Shift does on any cell, the active cell staying where it was.
-  When the pointer comes up on the same crosspoint, Hubble calls
+- **A Shift-press** on a crosspoint (Shift alone, while a cell on the sheet is active) first
+  selects the range from the active cell to it, as Shift does on any cell, the active cell
+  staying where it was. When the pointer comes up on the same crosspoint, Hubble calls
   `onCellAction({ rowId, columnId }, { range: true })`, and `controls.selection()` already holds
   the range: stage the pressed crosspoint's source on every selected row, say. Dragged off or
-  cancelled, or on a cell with `disabledReason`, it calls nothing. Shift and the arrow keys only
-  select, and Shift with Space or Enter presses nothing, so a range is pressed from the keyboard
-  with Space or Enter on the selection, read through `selection()`.
+  cancelled, or on a cell with `disabledReason`, it calls nothing. With no active cell on the
+  sheet (none yet, or you took its row off, as a search does), a Shift-press is a plain press on
+  the crosspoint. Shift and the arrow keys only select, and Shift with Space or Enter presses
+  nothing, so a range is pressed from the keyboard with Space or Enter on the selection: they
+  pass the address alone, so read `selection()` for them too.
+- **A page that reads only the address** is called on a Shift-press as well, and takes it for a
+  plain press on that crosspoint. Read the second argument, or return on `press?.range` to leave
+  a Shift-press a selection.
+- **Hubble refuses only the crosspoint pressed** when it has `disabledReason`. The other rows of
+  a range are yours: skip each whose crosspoint in that column you disabled.
 
 ```ts
 onCellAction(address, press) {
-  const rows = press?.range ? controls.selection().rows : [address.rowId];
-  stage(rows, address.columnId);
+  const { rows, cells } = controls.selection();
+  // A Shift-press, or Space or Enter on a selection in the pressed column: every selected row.
+  const range =
+    rows.includes(address.rowId) &&
+    (press?.range === true || cells.every((cell) => cell.columnId === address.columnId));
+  const pressed = (range ? rows : [address.rowId]).filter(
+    (rowId) => !getCell({ rowId, columnId: address.columnId })?.disabledReason,
+  );
+  stage(pressed, address.columnId);
   draw();
 },
 ```
@@ -416,8 +430,13 @@ onEdit(batch) {
 | `rows`   | Every row with a selected cell, once each, in the sheet's order                           |
 | `cells`  | Every selected cell once, row by row, in the columns' order: each range Command added too |
 
-`onSelection` tells you when the active cell moves. Read no `data-hubble-spreadsheet-*` mark off
-your cells for it: those are Hubble's, and only on the cells you drew.
+`onSelection` is called with the active cell on every change of the selection, also when the
+active cell stays where it was: Shift and an arrow, or a Shift-press, grow the range from it. To
+scroll the active cell into view on a virtualised sheet, keep the last one and scroll only when it
+is another cell: scrolled there on a Shift-press, the crosspoint pressed moves out from under the
+pointer, which then comes up on another cell and presses nothing. Read no
+`data-hubble-spreadsheet-*` mark off your cells for it: those are Hubble's, and only on the cells
+you drew.
 
 ## Typing in a cell
 
@@ -671,8 +690,9 @@ reason (`invalid`, `attention`, `disabledReason`, `sending`, `notSent`, `stale`,
 is its `title` for the resting pointer and its description, so the cell the keyboard is on is
 heard with it; nothing is drawn under the active cell. A `data-hubble-tip` you put on anything
 in the grid (a cell, a sort heading, a button in a cell) shows Hubble's hint under the resting
-pointer only; what takes the keyboard there, such as a sort heading, is described by the hint's
-words while it has it. The keyboard walks a sheet cell by cell, and a hint drawn under the active
+pointer only, and it goes when the pointer leaves, also from what has the keyboard; what takes
+the keyboard there, such as a sort heading, is described by the hint's words while it has it.
+The keyboard walks a sheet cell by cell, and a hint drawn under the active
 cell covered the cell below after every pick. Outside the sheet, a hint still shows on keyboard
 focus ([tooltips](page-kit-overlays.md#tooltip)). A `data-hubble-tip` on a cell is not heard
 from the keyboard: say what matters in the cell's words or its state.
