@@ -741,7 +741,7 @@ test("a failed state written hidden in a region is an error, and one put in when
   assert.ok(!codes(fine).includes("kit-failed-hidden"));
 });
 
-test("a class of Hubble's own named by a page is a warning, in CSS and in code, hubble-copyable aside", async () => {
+test("a class of Hubble's own named by a page is an error, in CSS and in code, hubble-copyable aside", async () => {
   const findings = await check({
     ...KIT_PAGE(""),
     "src/app.css": `#tools .hubble-spreadsheet-workbook-tools { border: 0 }
@@ -756,16 +756,21 @@ host.classList.contains("hubble-toasts");`,
   assert.deepEqual(
     named.map((item) => [item.level, item.file, item.line]),
     [
-      ["warning", "src/app.css", 1],
-      ["warning", "src/grid.ts", 1],
-      ["warning", "src/grid.ts", 4],
+      ["error", "src/app.css", 1],
+      ["error", "src/grid.ts", 1],
+      ["error", "src/grid.ts", 4],
     ],
   );
   assert.match(named[0].message, /\.hubble-spreadsheet-workbook-tools/u);
   assert.match(named[2].message, /\.hubble-toasts/u);
+  // So validate, pack and submit refuse the page (owner decision 37, December 13, 2026).
+  assert.equal(
+    pageKitErrors(findings).filter((item) => item.code === "kit-hubble-class").length,
+    3,
+  );
 });
 
-test("Hubble's classes picked by attribute are a warning too", async () => {
+test("Hubble's classes picked by attribute are an error too", async () => {
   const findings = await check({
     ...KIT_PAGE(""),
     "src/app.css": `.grid :where(button:not([class^="hubble-"], [data-hubble-button])) { font: inherit }
@@ -777,9 +782,9 @@ test("Hubble's classes picked by attribute are a warning too", async () => {
   assert.deepEqual(
     named.map((item) => [item.level, item.file, item.line]),
     [
-      ["warning", "src/app.css", 1],
-      ["warning", "src/app.css", 2],
-      ["warning", "src/app.css", 3],
+      ["error", "src/app.css", 1],
+      ["error", "src/app.css", 2],
+      ["error", "src/app.css", 3],
     ],
   );
   assert.match(named[0].message, /\[class\^="hubble-"\]/u);

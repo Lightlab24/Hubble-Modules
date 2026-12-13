@@ -268,6 +268,7 @@ ease what the pointer's arrival changes, never what the press does.
 | `kit-no-attach`             | warning | A page with kit marks that never calls `attachPage`                                |
 | `kit-sets-hubble-name`      | error   | Your CSS, markup or code sets a `--hubble-…` name other than the four above        |
 | `kit-registers-hubble-name` | error   | Your page registers (`@property`, `registerProperty`) or eases a `--hubble-…` name |
+| `kit-hubble-class`          | error   | Your CSS or code names a class of Hubble's own (`.hubble-…`, `[class^="hubble-"]`) |
 
 Each group adds its own checks, listed on its page. Among them: a status or a tag with no words
 (`kit-status-no-words`, `kit-tag-no-words`) and a busy button with no `data-busy-verb`
@@ -288,4 +289,6 @@ functions are reached only from the served bundle (`/api/module-controls/control
 - `tabindex` on a tab, a toolbar item or a list row.
 - `overscroll-behavior` on your page's root, a kit list or region, or a sheet's box: Hubble holds
   each pan where it stops.
+- A rule or a lookup by one of Hubble's own classes (`.hubble-…`). Only `hubble-copyable` is
+  yours to use; ask for a mark or an SDK call when you need to reach something of Hubble's.
 - A check box, a radio, a dialog, a menu or a tooltip drawn by hand: each is a kit piece.
