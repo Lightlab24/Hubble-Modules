@@ -48,9 +48,11 @@
  * and the tab rows are the page's, drawn under and over this view.
  *
  * Height: give it any height. It is never shorter than its toolbar plus one heading row and two
- * crosspoint rows (at Hubble's 38px row and 100%, 48 + 114 = 162px with the toolbar on one line);
- * where the frame has less, the view keeps that much and the page's scroller scrolls. The
- * headings are the numbers alone whenever the standing names would leave under two rows. Its own
+ * crosspoint rows: three of Hubble's 30px short rows at the sheet's zoom (90px at 100%, matrix.css
+ * `--router-matrix-least`), with the toolbar above, and with the Levels panel open never shorter
+ * than the panel's heading, All and two levels (139px); where the frame has less, the view keeps
+ * that much and the page's scroller scrolls. The headings are the numbers alone whenever the
+ * standing names would leave under two rows. Its own
  * scroll stays in the sheet's box, the Levels panel scrolls inside itself, and nothing inside the
  * view stacks over the page's pinned strips. Like the rest of the page, keep the page scroller's
  * `scroll-padding-bottom` at the pinned strips' height, so the active crosspoint stops above them.
@@ -754,6 +756,7 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
       data-compact={compact ? "" : undefined}
       data-narrow={narrow ? "" : undefined}
       data-tight={tight ? "" : undefined}
+      data-levels-open={multiLevel && levelsPanelOpen ? "" : undefined}
       style={{ "--router-matrix-zoom": String(laid) } as React.CSSProperties}
     >
       <div

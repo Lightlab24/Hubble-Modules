@@ -19,6 +19,16 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: max-content minmax(var(--router-matrix-least), 1fr);
 }
+/* With the Levels panel open, docked or over the sheet, the view also holds the panel's heading,
+   All and two levels whole (All's line and room under it are 5px, a level 28px), so a short window
+   scrolls the page a little rather than show one level at a time (review of round 9b: at 280px
+   tall the panel's body was 41 to 62px). The rest of the levels scroll inside the panel. */
+.router-matrix[data-levels-open] {
+  --router-matrix-least: max(
+    calc(3 * var(--hubble-sheet-row-height-short) * var(--router-matrix-zoom, 1)),
+    calc(var(--hubble-panel-header-height) + 2 * var(--hubble-space-3) + 5px + 3 * 28px)
+  );
+}
 /* What gives way when the toolbar is short of room, before anything wraps to a second line
    (owner, December 12, 2026: Salvos as Matrix on one line at 1366x800 with the salvo list and the
    Levels panel open). A search starts at 180px and grows to 260px; under 900px wide it is 150px.
