@@ -118,6 +118,7 @@ import {
 } from "./matrix-model.js";
 import type { RouteCellOverlay } from "./routes-sheet-model.js";
 import { SettingSwitch } from "./SettingSwitch.js";
+import { seedSheetZoom } from "./zoom-seed.js";
 import "./matrix.css";
 
 export type {
@@ -349,6 +350,7 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
     if (grid === null || viewport === null || control === null) return;
     let cancelled = false;
     let mounted: SpreadsheetViewportControls | null = null;
+    let stopSeed: (() => void) | undefined;
     void mountSpreadsheetViewport({
       root: grid,
       viewport,
@@ -362,8 +364,13 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
       },
     }).then(
       (controls) => {
-        if (cancelled) controls.dispose();
-        else mounted = controls;
+        if (cancelled) {
+          controls.dispose();
+          return;
+        }
+        mounted = controls;
+        // A sheet with no zoom of its own opens once at the Router zoom an earlier version saved.
+        stopSeed = seedSheetZoom(sheetName, controls);
       },
       (error: unknown) => {
         if (!cancelled)
@@ -374,6 +381,7 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
     );
     return () => {
       cancelled = true;
+      stopSeed?.();
       mounted?.dispose();
       setLaid(1);
     };

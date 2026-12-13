@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   moduleFieldDefault,
   type ModuleContext,
@@ -92,6 +92,8 @@ function documentStore(
   });
   return {
     value: (id: string) => saved.get(id)!.value,
+    /** Null until the document is first saved. */
+    revision: async (id: string) => saved.get(id)!.revision,
     async request(input: ModuleDocumentRequest, signal?: AbortSignal) {
       if (input.method === "list") throw new Error("Not used by routers");
       const document = saved.get(input.id);
@@ -141,6 +143,8 @@ type Router = Awaited<ReturnType<typeof startRouter>>;
 async function startRouter(
   options: {
     readonly routeAcknowledgementDelayMs?: number;
+    /** The "router-view" document as the workspace has it (by default an earlier version's). */
+    readonly routerView?: unknown;
     readonly simulated?: readonly [
       RouterType,
       () => RouterConnectionManagerContract,
@@ -177,8 +181,8 @@ async function startRouter(
   };
   const store = documentStore(scope, `hubble-${type}`, {
     "routing-groups": { contexts: [] },
-    // What an earlier version saved: its own Router zoom, at 125%. This version leaves it alone.
-    "router-view": { zoom: 125 },
+    // What an earlier version saved: its own Router zoom, at 125%, which seeds each sheet once.
+    "router-view": options.routerView ?? { zoom: 125 },
     // Hubble seeds the declared salvos document for every router.
     "router-salvos": { salvos: [] },
   });
@@ -634,16 +638,67 @@ it("saves the Destinations view's fold and kept levels and opens on the Settings
   });
 });
 
-it("leaves the Router zoom an earlier version saved unread and as it was: each sheet's zoom is Hubble's", async () => {
+it("keeps the Router zoom an earlier version saved for the page to seed its sheets, and has no Router zoom of its own", async () => {
   const router = await startRouter();
   const page = await openPage(router);
   const settings = (await page.bridge.call("settings")) as Record<string, unknown>;
   expect(settings).not.toHaveProperty("zoom");
+  expect(settings.zoomSeed).toBe(1.25);
   await expect(page.bridge.call("set-zoom", 100)).rejects.toThrow(
     "Unknown router page command",
   );
+  // Until the page has taken it, a save keeps it as it was.
   await page.bridge.call("set-view", "routes");
   expect(router.store.value("router-view")).toEqual({ zoom: 125, view: "routes" });
+});
+
+/*
+ * Owner decision 35. Every router's page is handed the Router zoom an earlier version saved, as
+ * each sheet's first zoom (router-zoom-seed.ts, frontend/zoom-seed.ts), and once the page has
+ * taken it the module takes it out of "router-view". An older file imports with the old zoom in
+ * that document: what the store holds here is what Hubble's import wrote and what its export
+ * reads, so after the page has seeded its sheets the file re-exports without it. A newer file is
+ * neither changed nor saved again.
+ */
+describe.each(routers)("an older saved Router zoom, on %s", (...router) => {
+  const older = {
+    zoom: 125,
+    view: "routes",
+    tab: "names",
+    keyTextNumbers: true,
+    destinations: { sourcesFolded: true, keptLevels: [2] },
+  };
+  const { zoom: _zoom, ...newer } = older;
+
+  it("seeds the page once and then leaves the document, keeping everything else", async () => {
+    const started = await startRouter({ simulated: router, routerView: older });
+    const page = await openPage(started);
+    expect(
+      ((await page.bridge.call("settings")) as Record<string, unknown>).zoomSeed,
+    ).toBe(1.25);
+    await page.bridge.call("zoom-seeded");
+    expect(started.store.value("router-view")).toEqual(newer);
+    // The next opening, in this window or another, seeds nothing, and asking again saves nothing.
+    const reopened = await openPage(started);
+    expect(
+      ((await reopened.bridge.call("settings")) as Record<string, unknown>).zoomSeed,
+    ).toBeNull();
+    const written = await started.store.revision("router-view");
+    await reopened.bridge.call("zoom-seeded");
+    expect(await started.store.revision("router-view")).toBe(written);
+    expect(started.store.value("router-view")).toEqual(newer);
+  });
+
+  it("leaves a newer document as it is", async () => {
+    const started = await startRouter({ simulated: router, routerView: newer });
+    const page = await openPage(started);
+    expect(
+      ((await page.bridge.call("settings")) as Record<string, unknown>).zoomSeed,
+    ).toBeNull();
+    await page.bridge.call("zoom-seeded");
+    expect(await started.store.revision("router-view")).toBeNull();
+    expect(started.store.value("router-view")).toEqual(newer);
+  });
 });
 
 it("routes and refreshes from two windows at the same moment all go through", async () => {

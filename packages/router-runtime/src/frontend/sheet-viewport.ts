@@ -9,6 +9,7 @@ import {
   useState,
   type RefObject,
 } from "react";
+import { seedSheetZoom } from "./zoom-seed.js";
 
 /** What each of the Router page's sheets is called when Hubble keeps its zoom. */
 export type RouterSheetName =
@@ -75,6 +76,7 @@ export function useSheetViewport({
     if (grid === null || scroller === null || control === null) return;
     let cancelled = false;
     let mounted: SpreadsheetViewportControls | null = null;
+    let stopSeed: (() => void) | undefined;
     // The sheet's region keeps its headings and two rows at the zoom they are laid out at
     // (router.css), so a sheet zoomed in is not cut to its headings and one row in a short window.
     // Written as Hubble lays the zoom out, not after React draws again, so the region has its height
@@ -98,6 +100,8 @@ export function useSheetViewport({
           return;
         }
         mounted = controls;
+        // A sheet with no zoom of its own opens once at the Router zoom an earlier version saved.
+        stopSeed = seedSheetZoom(name, controls);
       },
       (error: unknown) => {
         if (!cancelled)
@@ -108,6 +112,7 @@ export function useSheetViewport({
     );
     return () => {
       cancelled = true;
+      stopSeed?.();
       // Back to 100% with the control taken away; a zoom changed just now is kept all the same.
       mounted?.dispose();
       region?.style.removeProperty("--router-sheet-zoom");

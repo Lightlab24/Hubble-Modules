@@ -112,7 +112,8 @@ export function withRouterInterface(
         // The page's open view and tab, its Automatic Take, the key text's numbers, the
         // Destinations view's Sources lane (folded, and the levels kept when folded) and the
         // Matrix's Levels panel on Routes and Salvos (folded, and the levels ticked). A sheet's
-        // zoom is Hubble's, kept on this Mac; a `zoom` an earlier version saved is left unread.
+        // zoom is Hubble's, kept on this Mac; a `zoom` an earlier version saved seeds each sheet
+        // once and is then taken out (router-zoom-seed.ts).
         defaultValue: {},
       },
       {
@@ -193,6 +194,8 @@ export function withRouterInterface(
               "set-destinations-layout",
               "set-matrix-layout",
               "set-automatic-take",
+              // The page has taken the Router zoom an earlier version saved (router-zoom-seed.ts).
+              "zoom-seeded",
               "groups",
               "edit-group",
               "key-text",

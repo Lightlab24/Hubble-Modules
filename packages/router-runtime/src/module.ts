@@ -73,6 +73,7 @@ import {
   type RouterNamesService,
 } from "./router-names.js";
 import { LevelNameStore } from "./level-name-store.js";
+import { routerZoomSeed, withoutRouterZoom } from "./router-zoom-seed.js";
 import { LevelNameEditError, LevelNameEditsSchema } from "./level-names.js";
 
 const address = z.int().positive().max(65536);
@@ -750,27 +751,21 @@ export function routerModule(
           feedbackPublisher.subscribe(matrix);
         },
         async call(method, value, execution) {
-          const saveViewPreference = async (
-            change: Record<string, ModuleJsonValue>,
+          /** Saves "router-view" as `next` makes it from what is saved; null saves nothing. */
+          const updateView = async (
+            next: (
+              saved: ModuleJsonValue,
+            ) => Record<string, ModuleJsonValue> | null,
           ) => {
             for (let attempt = 0; attempt < 3; attempt++) {
               const current = await documents.read(
                 "router-view",
                 execution.signal,
               );
-              // Keep the other preferences; they all share this document.
-              const base =
-                typeof current.value === "object" &&
-                current.value !== null &&
-                !Array.isArray(current.value)
-                  ? current.value
-                  : {};
+              const value = next(current.value);
+              if (value === null) return;
               try {
-                await documents.write(
-                  current,
-                  { ...base, ...change },
-                  execution.signal,
-                );
+                await documents.write(current, value, execution.signal);
                 return;
               } catch (error) {
                 if (
@@ -781,6 +776,18 @@ export function routerModule(
               }
             }
           };
+          const saveViewPreference = (
+            change: Record<string, ModuleJsonValue>,
+          ) =>
+            updateView((saved) => ({
+              // Keep the other preferences; they all share this document.
+              ...(typeof saved === "object" &&
+              saved !== null &&
+              !Array.isArray(saved)
+                ? (saved as Record<string, ModuleJsonValue>)
+                : {}),
+              ...change,
+            }));
           const routingSettingsCall = async (
             commandId: string,
             input: ModuleJsonValue,
@@ -861,8 +868,17 @@ export function routerModule(
                   names: routerNames() !== null,
                   destinations: view.destinations,
                   matrix: matrixLayoutJson(view.matrix),
+                  // The Router zoom an earlier version saved, as each sheet's first zoom on this
+                  // Mac, until the page says it has taken it (router-zoom-seed.ts).
+                  zoomSeed: routerZoomSeed(saved.value),
                 });
               }
+              case "zoom-seeded":
+                // The page has taken the old Router zoom: it leaves the document, once.
+                await updateView((saved) =>
+                  withoutRouterZoom(saved) as Record<string, ModuleJsonValue> | null,
+                );
+                return null;
               case "names":
               case "rename-names": {
                 const names = routerNames();
@@ -1055,10 +1071,10 @@ const RouterPageTabSchema = z.enum(["routes", "salvos", "names", "settings"]);
 /**
  * Router page preferences; Automatic Take here is the page's own, not the Button Matrix's.
  *
- * The Router zoom an earlier version saved here (`zoom`, in percent) is no longer read or
- * written: each sheet's zoom is Hubble's now, kept on this Mac (owner decision 17), and a sheet
- * opens at 100% once. A saved `zoom` stays in the document as it was, since every save keeps
- * what it does not change.
+ * The Router zoom an earlier version saved here (`zoom`, in percent) is not one of them: each
+ * sheet's zoom is Hubble's now, kept on this Mac (owner decision 17). The page reads it once more
+ * through `routerZoomSeed`, as each sheet's first zoom, and `zoom-seeded` then takes it out of the
+ * document (owner decision 35, router-zoom-seed.ts). Until then every save keeps it as it was.
  */
 export function routerViewPreferences(value: unknown): {
   readonly automaticTake: boolean;

@@ -20,6 +20,7 @@ import { SettingsView, type SettingsViewBridge } from "./SettingsView.js";
 import { PreferenceSaveQueue } from "./preference-save-queue.js";
 import { openThroughRestart } from "./restart.js";
 import { prepareSheetViewports } from "./sheet-viewport.js";
+import { offerRouterZoomSeed } from "./zoom-seed.js";
 import { uuid } from "./uuid.js";
 import type { ConnectionView } from "./connection-view.js";
 import { routerPagePart } from "../page-contract.js";
@@ -310,6 +311,7 @@ async function start(moduleVersion: string) {
     names?: boolean;
     destinations?: unknown;
     matrix?: unknown;
+    zoomSeed?: number | null;
   };
   if (
     (part === "salvos" && settings.salvos !== true) ||
@@ -320,6 +322,12 @@ async function start(moduleVersion: string) {
     return;
   }
   prepareSheetViewports();
+  // The Router zoom an earlier version saved opens each sheet with no zoom of its own once; the
+  // first sheet shown takes it out of the workspace (zoom-seed.ts). Should that save fail, the old
+  // zoom stays for the next opening, which seeds only sheets still at 100%.
+  offerRouterZoomSeed(settings.zoomSeed, () => {
+    void bridge.call("zoom-seeded").catch(() => undefined);
+  });
   const root = createRoot(element);
   root.render(
     // The Matrix's Levels panels, Routes' and Salvos', as last left.
