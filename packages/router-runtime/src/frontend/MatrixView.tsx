@@ -118,7 +118,7 @@ import {
 } from "./matrix-model.js";
 import type { RouteCellOverlay } from "./routes-sheet-model.js";
 import { SettingSwitch } from "./SettingSwitch.js";
-import { seedSheetZoom } from "./zoom-seed.js";
+import type { RouterMatrixSheetName } from "./sheet-viewport.js";
 import "./matrix.css";
 
 export type {
@@ -154,7 +154,7 @@ export interface MatrixViewProps {
   readonly fedOnly?: boolean;
   readonly toolbarStart?: ReactNode;
   readonly toolbarEnd?: ReactNode;
-  readonly sheetName?: string;
+  readonly sheetName?: RouterMatrixSheetName;
   /**
    * Enter or Space on a selection in one source column, or a Shift-press, presses it for each
    * row. Without it a Shift-press only selects.
@@ -350,7 +350,6 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
     if (grid === null || viewport === null || control === null) return;
     let cancelled = false;
     let mounted: SpreadsheetViewportControls | null = null;
-    let stopSeed: (() => void) | undefined;
     void mountSpreadsheetViewport({
       root: grid,
       viewport,
@@ -364,13 +363,8 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
       },
     }).then(
       (controls) => {
-        if (cancelled) {
-          controls.dispose();
-          return;
-        }
-        mounted = controls;
-        // A sheet with no zoom of its own opens once at the Router zoom an earlier version saved.
-        stopSeed = seedSheetZoom(sheetName, controls);
+        if (cancelled) controls.dispose();
+        else mounted = controls;
       },
       (error: unknown) => {
         if (!cancelled)
@@ -381,7 +375,6 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
     );
     return () => {
       cancelled = true;
-      stopSeed?.();
       mounted?.dispose();
       setLaid(1);
     };

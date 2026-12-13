@@ -607,6 +607,7 @@ async function importRuntime() {
     mountViewport?: (
       options: SpreadsheetViewportOptions,
     ) => SpreadsheetViewportControls;
+    seedZoom?: (seed: SpreadsheetZoomSeed) => Promise<boolean>;
     createTransfer?: (root: HTMLElement) => SpreadsheetWorkbookTransfer;
     mountResize?: (
       input: SpreadsheetResizeOptions,
@@ -1367,6 +1368,25 @@ export interface SpreadsheetViewportOptions {
    */
   readonly zoomControl?: HTMLElement;
 }
+/**
+ * A zoom the page saved itself before Hubble kept one for each sheet, such as one zoom for the
+ * whole page, carried over once (owner decision 35). `seedSpreadsheetZoom` keeps `ratio` for
+ * each of `sheets` that has no zoom kept on this Mac and was not zoomed in this page, as if the
+ * operator had left it there: the sheet opens at it, in this opening or a later one, in any
+ * window of the page, as at any kept zoom, and a sheet on screen at 100% with nothing kept is laid
+ * out at it in the next frame. A sheet with a zoom of its own keeps it; 100%, or a zoom outside
+ * 10% to 400%, keeps nothing. Its promise is true once Hubble knows which sheets have a zoom kept
+ * and has kept the seed for the rest, so the page may delete its own copy; false when HubDash did
+ * not answer in time, having kept nothing, so the page keeps its copy for its next opening. Call
+ * it from the page's first script, before its sheets mount, with every sheet name the page uses,
+ * shown or not.
+ */
+export interface SpreadsheetZoomSeed {
+  /** Every sheet name the page keeps a zoom under (`SpreadsheetViewportOptions.sheet`). */
+  readonly sheets: readonly string[];
+  /** The zoom to keep, as a ratio: 1.25 for 125%. */
+  readonly ratio: number;
+}
 export interface SpreadsheetViewportControls {
   /** Reads `getFrozen` again, after the page has drawn its frozen cells anew. */
   refresh(): void;
@@ -1473,6 +1493,19 @@ export async function mountSpreadsheetViewport(
   options: SpreadsheetViewportOptions,
 ): Promise<SpreadsheetViewportControls> {
   return requireWorkbookTools((await loadRuntime()).mountViewport)(options);
+}
+/**
+ * Seeds the page's sheets' zoom once from a zoom the page saved itself before Hubble kept one per
+ * sheet (`SpreadsheetZoomSeed`, owner decision 35). Part of the page kit: a Hubble without
+ * `module-page-kit-v1` does not supply it.
+ */
+export async function seedSpreadsheetZoom(
+  seed: SpreadsheetZoomSeed,
+): Promise<boolean> {
+  const { seedZoom } = await loadRuntime();
+  if (typeof seedZoom !== "function")
+    throw new Error("Host does not supply module-page-kit-v1");
+  return seedZoom(seed);
 }
 export async function createSpreadsheetWorkbookTransfer(root: HTMLElement) {
   return requireWorkbookTools((await loadRuntime()).createTransfer)(root);

@@ -45,6 +45,15 @@ import {
   followRoutingRevision,
   type ButtonMatrixSettingsRow,
 } from "../src/frontend/button-matrix-settings.js";
+import { seedSpreadsheetZoom } from "@hubble/module-sdk/spreadsheet-controls";
+import { offerRouterZoomSeed } from "../src/frontend/zoom-seed.js";
+import { ROUTER_SHEET_NAMES } from "../src/frontend/sheet-viewport.js";
+
+// Hubble's seed is stood in for below, as Hubble keeps it (its own tests prove Hubble's half).
+vi.mock(import("@hubble/module-sdk/spreadsheet-controls"), async (actual) => ({
+  ...(await actual()),
+  seedSpreadsheetZoom: vi.fn(),
+}));
 
 /*
  * HubDash can show the Router page in several windows at once, each its own copy of the page
@@ -687,6 +696,56 @@ describe.each(routers)("an older saved Router zoom, on %s", (...router) => {
     await reopened.bridge.call("zoom-seeded");
     expect(await started.store.revision("router-view")).toBe(written);
     expect(started.store.value("router-view")).toEqual(newer);
+  });
+
+  it("seeds every sheet of the page through Hubble in the first opening, so a sheet first shown in a later opening opens at the old zoom too", async () => {
+    // This Mac's kept zooms for the page, as Hubble keeps them: the Matrix was zoomed to 150%
+    // before the update, and a seed is kept only for a sheet with none (100% keeps nothing).
+    const kept = new Map<string, number>([["matrix", 1.5]]);
+    vi.mocked(seedSpreadsheetZoom).mockImplementation(({ sheets, ratio }) => {
+      for (const name of sheets)
+        if (!kept.has(name) && ratio !== 1) kept.set(name, ratio);
+      return Promise.resolve(true);
+    });
+    const started = await startRouter({ simulated: router, routerView: older });
+    // The first opening shows only the Matrix, as the page's own first script would seed.
+    const first = await openPage(started);
+    const firstSettings = (await first.bridge.call("settings")) as Record<
+      string,
+      unknown
+    >;
+    let removal: Promise<unknown> = Promise.resolve();
+    await offerRouterZoomSeed(firstSettings.zoomSeed, () => {
+      removal = first.bridge.call("zoom-seeded");
+    });
+    await removal;
+    expect(vi.mocked(seedSpreadsheetZoom)).toHaveBeenCalledTimes(1);
+    expect(started.store.value("router-view")).toEqual(newer);
+    // Destinations, a salvo's sheets and the Names tab's were not shown, and have the old 125%.
+    expect(Object.fromEntries(kept)).toEqual({
+      matrix: 1.5,
+      routes: 1.25,
+      "salvo-matrix": 1.25,
+      salvo: 1.25,
+      "names-sources": 1.25,
+      "names-destinations": 1.25,
+      "names-levels": 1.25,
+    });
+    expect([...kept.keys()].sort()).toEqual([...ROUTER_SHEET_NAMES].sort());
+    // A fresh page, later or in a part's window: nothing to seed, and Destinations, shown now for
+    // the first time, opens at the zoom Hubble kept for it.
+    const later = await openPage(started);
+    const laterSettings = (await later.bridge.call("settings")) as Record<
+      string,
+      unknown
+    >;
+    expect(laterSettings.zoomSeed).toBeNull();
+    await offerRouterZoomSeed(laterSettings.zoomSeed, () => {
+      throw new Error("Nothing to take out");
+    });
+    expect(vi.mocked(seedSpreadsheetZoom)).toHaveBeenCalledTimes(1);
+    expect(kept.get("routes")).toBe(1.25);
+    vi.mocked(seedSpreadsheetZoom).mockReset();
   });
 
   it("leaves a newer document as it is", async () => {

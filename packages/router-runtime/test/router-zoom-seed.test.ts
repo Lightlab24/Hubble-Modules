@@ -1,21 +1,32 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { beforeEach, expect, it, vi } from "vitest";
+import { seedSpreadsheetZoom } from "@hubble/module-sdk/spreadsheet-controls";
 import {
   OLD_ROUTER_ZOOM_LEVELS,
   routerZoomSeed,
   withoutRouterZoom,
 } from "../src/router-zoom-seed.js";
-import {
-  forgetRouterZoomSeed,
-  KEPT_ZOOM_ANSWER_MS,
-  offerRouterZoomSeed,
-  seedSheetZoom,
-} from "../src/frontend/zoom-seed.js";
+import { offerRouterZoomSeed } from "../src/frontend/zoom-seed.js";
+import { ROUTER_SHEET_NAMES } from "../src/frontend/sheet-viewport.js";
+
+vi.mock(import("@hubble/module-sdk/spreadsheet-controls"), async (actual) => ({
+  ...(await actual()),
+  seedSpreadsheetZoom: vi.fn(),
+}));
+const seed = vi.mocked(seedSpreadsheetZoom);
+beforeEach(() => {
+  seed.mockReset();
+});
 
 /*
  * Owner decision 35: the Router zoom an earlier version saved in "router-view" (75 to 150%, the
- * whole page) seeds each sheet with no zoom of its own once, as the same percentage, and is then
- * taken out of the document. The module's half is in router-page-windows.test.ts, on all four
- * routers; the page's is measured in a Videohub preview opened from an older document.
+ * whole page) seeds every sheet of the page with no zoom of its own once, as the same percentage,
+ * and is then taken out of the document. Hubble keeps the seed (its seedSpreadsheetZoom, proven
+ * in Hubble's module-sheet-zoom-seed.test.ts and the K5 pan and zoom spec); the page hands it
+ * every sheet name and takes the old zoom out once Hubble has kept it. The module's half is in
+ * router-page-windows.test.ts, on all four routers, with a later opening of a sheet not shown in
+ * the first; the whole is measured in a Videohub preview opened from an older document on host
+ * assets built from Hubble with the seed.
  */
 
 it("reads the old Router zoom as the percentage each sheet opens at", () => {
@@ -60,200 +71,100 @@ it("takes the old Router zoom out of the document and keeps the rest", () => {
   expect(withoutRouterZoom([])).toBeNull();
 });
 
-/** Frames run when the test says, in the order they were asked for, as a browser runs them. */
-let frames: Map<number, FrameRequestCallback>;
-let nextFrame: number;
-const runFrame = () => {
-  const due = [...frames];
-  frames.clear();
-  for (const [, callback] of due) callback(0);
-};
+const source = (file: string) =>
+  readFileSync(new URL(`../src/frontend/${file}`, import.meta.url), "utf8");
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-  frames = new Map();
-  nextFrame = 1;
-  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-    frames.set(nextFrame, callback);
-    return nextFrame++;
-  });
-  vi.stubGlobal("cancelAnimationFrame", (id: number) => {
-    frames.delete(id);
-  });
-});
-afterEach(() => {
-  forgetRouterZoomSeed();
-  vi.unstubAllGlobals();
-  vi.useRealTimers();
-});
-
-/**
- * A sheet's viewport as Hubble mounts it, with `kept` the zoom HubDash keeps for it: laid out in
- * the frame after the mount when Hubble has HubDash's answer already, or in the frame after the
- * answer when it comes `answer` ms later.
- */
-function sheet(kept?: number, answer?: number) {
-  let ratio = 1;
-  const open = () =>
-    requestAnimationFrame(() => {
-      ratio = kept!;
-    });
-  if (kept !== undefined) {
-    if (answer === undefined) open();
-    else setTimeout(open, answer);
-  }
-  return {
-    ratio: () => ratio,
-    zoomTo: vi.fn((next: number) => {
-      ratio = next;
-      return next;
-    }),
-  };
-}
-
-/** Lets time pass, running each frame due, until `ms` have gone by. */
-const pass = (ms: number) => {
-  for (let gone = 0; gone < ms; gone += 16) {
-    vi.advanceTimersByTime(16);
-    runFrame();
-  }
-};
-
-it("opens the page's first sheet with no zoom of its own at the seed, once Hubble would have had HubDash's answer", () => {
-  const taken = vi.fn();
-  offerRouterZoomSeed(1.25, taken);
-  const matrix = sheet();
-  seedSheetZoom("matrix", matrix);
-  runFrame();
-  expect(matrix.zoomTo).not.toHaveBeenCalled();
-  pass(KEPT_ZOOM_ANSWER_MS - 32);
-  expect(matrix.zoomTo).not.toHaveBeenCalled();
-  expect(taken).not.toHaveBeenCalled();
-  pass(48);
-  expect(matrix.zoomTo).toHaveBeenCalledWith(1.25, { anchor: { x: 0, y: 0 } });
-  expect(matrix.ratio()).toBe(1.25);
-  expect(taken).toHaveBeenCalledTimes(1);
-});
-
-it("leaves a sheet at the zoom of its own that Hubble lays out after the sheet's first frame", () => {
-  // The Videohub preview: HubDash's answer came 15 to 25ms after the Matrix mounted.
-  const taken = vi.fn();
-  offerRouterZoomSeed(1.25, taken);
-  const matrix = sheet(1.5, 25);
-  seedSheetZoom("matrix", matrix);
-  runFrame();
-  expect(matrix.ratio()).toBe(1);
-  pass(KEPT_ZOOM_ANSWER_MS + 32);
-  expect(matrix.zoomTo).not.toHaveBeenCalled();
-  expect(matrix.ratio()).toBe(1.5);
-  expect(taken).toHaveBeenCalledTimes(1);
-});
-
-it("leaves a sheet with a zoom of its own laid out in its first frame at it, and the old zoom still leaves", () => {
-  const taken = vi.fn();
-  offerRouterZoomSeed(1.5, taken);
-  const routes = sheet(0.9);
-  seedSheetZoom("routes", routes);
-  runFrame();
-  expect(routes.zoomTo).not.toHaveBeenCalled();
-  expect(routes.ratio()).toBe(0.9);
-  expect(taken).toHaveBeenCalledTimes(1);
-});
-
-it("seeds every sheet the page shows while it is open, each once, the later ones in their first frame", () => {
-  const taken = vi.fn();
-  offerRouterZoomSeed(0.75, taken);
-  const matrix = sheet();
-  seedSheetZoom("matrix", matrix);
-  pass(KEPT_ZOOM_ANSWER_MS + 32);
-  expect(matrix.ratio()).toBe(0.75);
-  // The Names tab, opened later in the same page: Hubble has its answer by now.
-  const sources = sheet();
-  const destinations = sheet(1.1);
-  seedSheetZoom("names-sources", sources);
-  seedSheetZoom("names-destinations", destinations);
-  runFrame();
-  expect(sources.zoomTo).toHaveBeenCalledWith(0.75, { anchor: { x: 0, y: 0 } });
-  expect(destinations.zoomTo).not.toHaveBeenCalled();
-  expect(destinations.ratio()).toBe(1.1);
-  // The Matrix put back to 100% and shown again: it is not seeded twice.
-  const again = sheet();
-  seedSheetZoom("matrix", again);
-  pass(64);
-  expect(again.zoomTo).not.toHaveBeenCalled();
-  expect(taken).toHaveBeenCalledTimes(1);
-});
-
-it("leaves a sheet the operator zooms while Hubble's answer may still come", () => {
-  const taken = vi.fn();
-  offerRouterZoomSeed(1.25, taken);
-  const matrix = sheet();
-  seedSheetZoom("matrix", matrix);
-  runFrame();
-  matrix.zoomTo(0.9);
-  matrix.zoomTo.mockClear();
-  pass(KEPT_ZOOM_ANSWER_MS + 32);
-  expect(matrix.zoomTo).not.toHaveBeenCalled();
-  expect(matrix.ratio()).toBe(0.9);
-  expect(taken).toHaveBeenCalledTimes(1);
-});
-
-it("gives a sheet taken away before its chance that chance when it is shown again", () => {
-  const taken = vi.fn();
-  offerRouterZoomSeed(1.1, taken);
-  const salvo = sheet();
-  const stop = seedSheetZoom("salvo", salvo);
-  runFrame();
-  stop();
-  pass(KEPT_ZOOM_ANSWER_MS + 32);
-  expect(salvo.zoomTo).not.toHaveBeenCalled();
-  expect(taken).not.toHaveBeenCalled();
-  const shown = sheet();
-  seedSheetZoom("salvo", shown);
-  runFrame();
-  expect(shown.zoomTo).toHaveBeenCalledWith(1.1, { anchor: { x: 0, y: 0 } });
-  expect(taken).toHaveBeenCalledTimes(1);
-});
-
-it("zooms nothing for an old 100%, but still takes it out", () => {
-  const taken = vi.fn();
-  offerRouterZoomSeed(1, taken);
-  const matrix = sheet();
-  seedSheetZoom("matrix", matrix);
-  pass(KEPT_ZOOM_ANSWER_MS + 32);
-  expect(matrix.zoomTo).not.toHaveBeenCalled();
-  expect(taken).toHaveBeenCalledTimes(1);
-});
-
-it("does nothing for a newer document, which has no old zoom", () => {
-  const taken = vi.fn();
-  offerRouterZoomSeed(null, taken);
-  offerRouterZoomSeed(undefined, taken);
-  const matrix = sheet();
-  seedSheetZoom("matrix", matrix);
-  pass(KEPT_ZOOM_ANSWER_MS + 32);
-  expect(matrix.zoomTo).not.toHaveBeenCalled();
-  expect(taken).not.toHaveBeenCalled();
-});
-
-it("reads the page's own sources: every sheet the Router page mounts has its chance", async () => {
-  const { readFileSync } = await import("node:fs");
-  const read = (file: string) =>
-    readFileSync(new URL(`../src/frontend/${file}`, import.meta.url), "utf8");
-  // The Destinations, salvo and Names sheets mount through useSheetViewport, the two Matrices
-  // through MatrixView; both give the controls they are handed to seedSheetZoom.
-  expect(read("sheet-viewport.ts")).toMatch(/seedSheetZoom\(name, controls\)/);
-  expect(read("MatrixView.tsx")).toMatch(/seedSheetZoom\(sheetName, controls\)/);
-  expect(read("main.tsx")).toMatch(
-    /offerRouterZoomSeed\(settings\.zoomSeed,[\s\S]{0,80}bridge\.call\("zoom-seeded"\)/,
+it("names every sheet the Router page keeps a zoom under, each once", () => {
+  expect([...ROUTER_SHEET_NAMES].sort()).toEqual(
+    [
+      "matrix",
+      "names-destinations",
+      "names-levels",
+      "names-sources",
+      "routes",
+      "salvo",
+      "salvo-matrix",
+    ].sort(),
   );
-  // Every other sheet goes through one of the two.
+  // Each name the page's sheets are mounted under is one of them: useSheetViewport's `name`
+  // and MatrixView's `sheetName`, by default and as passed, a choice between two included.
+  const used = new Set<string>();
   for (const file of [
     "RoutesSheet.tsx",
     "SalvoSheet.tsx",
     "NamesView.tsx",
     "SalvosView.tsx",
     "RouterView.tsx",
+    "MatrixView.tsx",
   ])
-    expect(read(file)).not.toMatch(/mountSpreadsheetViewport\(/);
+    for (const [, given] of source(file).matchAll(
+      /\b(?:name|sheetName)(?:: | = |=)\{?((?:[^\n},(]*\? )?"[^\n},(]*)/gu,
+    ))
+      for (const [, name] of given!
+        .replaceAll(/===\s*"[^"]*"/gu, "")
+        .matchAll(/"([a-z-]+)"/gu))
+        used.add(name!);
+  expect([...used].sort()).toEqual([...ROUTER_SHEET_NAMES].sort());
+});
+
+it("hands Hubble every sheet name with the old zoom before any sheet mounts, and takes the old zoom out once Hubble has kept it", async () => {
+  let keep!: (seeded: boolean) => void;
+  seed.mockReturnValue(
+    new Promise<boolean>((resolve) => {
+      keep = resolve;
+    }),
+  );
+  const taken = vi.fn();
+  const offered = offerRouterZoomSeed(1.25, taken);
+  expect(seed).toHaveBeenCalledTimes(1);
+  expect(seed).toHaveBeenCalledWith({
+    sheets: ROUTER_SHEET_NAMES,
+    ratio: 1.25,
+  });
+  // Not before Hubble has kept it: a page closed meanwhile leaves the old zoom for the next.
+  await Promise.resolve();
+  expect(taken).not.toHaveBeenCalled();
+  keep(true);
+  await offered;
+  expect(taken).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the old zoom when Hubble could not tell which sheets have a zoom kept, or has no seed", async () => {
+  const taken = vi.fn();
+  seed.mockResolvedValue(false);
+  await offerRouterZoomSeed(1.5, taken);
+  seed.mockRejectedValue(new Error("Host does not supply module-page-kit-v1"));
+  await offerRouterZoomSeed(0.75, taken);
+  expect(seed).toHaveBeenCalledTimes(2);
+  expect(taken).not.toHaveBeenCalled();
+});
+
+it("takes an old 100% out through Hubble too, which keeps nothing for it, and does nothing for a newer document", async () => {
+  const taken = vi.fn();
+  seed.mockResolvedValue(true);
+  await offerRouterZoomSeed(1, taken);
+  expect(seed).toHaveBeenCalledWith({ sheets: ROUTER_SHEET_NAMES, ratio: 1 });
+  expect(taken).toHaveBeenCalledTimes(1);
+  seed.mockClear();
+  await offerRouterZoomSeed(null, taken);
+  await offerRouterZoomSeed(undefined, taken);
+  await offerRouterZoomSeed("125", taken);
+  expect(seed).not.toHaveBeenCalled();
+  expect(taken).toHaveBeenCalledTimes(1);
+});
+
+it("reads the page's own sources: the seed goes to Hubble from the page's first script, and no sheet zooms itself to it or waits on Hubble's timing", () => {
+  const main = source("main.tsx");
+  expect(main).toMatch(
+    /offerRouterZoomSeed\(settings\.zoomSeed,[\s\S]{0,80}bridge\.call\("zoom-seeded"\)/,
+  );
+  // Before the page is drawn, so before any sheet mounts.
+  expect(main.indexOf("offerRouterZoomSeed(settings.zoomSeed")).toBeLessThan(
+    main.lastIndexOf("root.render("),
+  );
+  expect(source("zoom-seed.ts")).not.toMatch(
+    /setTimeout|requestAnimationFrame|zoomTo/u,
+  );
+  for (const file of ["sheet-viewport.ts", "MatrixView.tsx"])
+    expect(source(file)).not.toMatch(/from "\.\/zoom-seed\.js"/u);
 });

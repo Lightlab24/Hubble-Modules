@@ -9,7 +9,6 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { seedSheetZoom } from "./zoom-seed.js";
 
 /** What each of the Router page's sheets is called when Hubble keeps its zoom. */
 export type RouterSheetName =
@@ -18,6 +17,27 @@ export type RouterSheetName =
   | "names-sources"
   | "names-destinations"
   | "names-levels";
+/** What the Matrix is called when Hubble keeps its zoom: on Routes, and in a salvo (MatrixView). */
+export type RouterMatrixSheetName = "matrix" | "salvo-matrix";
+
+/** Each name once, and no name the page does not use: the compiler holds the list to the two types. */
+const sheetNames = {
+  matrix: true,
+  routes: true,
+  "salvo-matrix": true,
+  salvo: true,
+  "names-sources": true,
+  "names-destinations": true,
+  "names-levels": true,
+} as const satisfies Record<RouterSheetName | RouterMatrixSheetName, true>;
+
+/**
+ * Every name the Router page keeps a sheet's zoom under, in every window of the page: the names
+ * an earlier version's Router zoom seeds (zoom-seed.ts).
+ */
+export const ROUTER_SHEET_NAMES = Object.freeze(
+  Object.keys(sheetNames) as (RouterSheetName | RouterMatrixSheetName)[],
+);
 
 /**
  * Loads Hubble's sheet runtime when the page starts, before any sheet is shown. Loaded, a sheet's
@@ -76,7 +96,6 @@ export function useSheetViewport({
     if (grid === null || scroller === null || control === null) return;
     let cancelled = false;
     let mounted: SpreadsheetViewportControls | null = null;
-    let stopSeed: (() => void) | undefined;
     // The sheet's region keeps its headings and two rows at the zoom they are laid out at
     // (router.css), so a sheet zoomed in is not cut to its headings and one row in a short window.
     // Written as Hubble lays the zoom out, not after React draws again, so the region has its height
@@ -100,8 +119,6 @@ export function useSheetViewport({
           return;
         }
         mounted = controls;
-        // A sheet with no zoom of its own opens once at the Router zoom an earlier version saved.
-        stopSeed = seedSheetZoom(name, controls);
       },
       (error: unknown) => {
         if (!cancelled)
@@ -112,7 +129,6 @@ export function useSheetViewport({
     );
     return () => {
       cancelled = true;
-      stopSeed?.();
       // Back to 100% with the control taken away; a zoom changed just now is kept all the same.
       mounted?.dispose();
       region?.style.removeProperty("--router-sheet-zoom");
