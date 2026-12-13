@@ -62,6 +62,12 @@ Parts of a row, all optional, in this order:
 
 `data-hubble-list-heading` is a small heading over a group of rows inside a list.
 
+The list is as wide as the room you give it, never wider: a heading or row whose words do not fit
+shortens them, the label with an ellipsis. A trail keeps its width, so keep a trail's words short
+enough for the narrowest place the list is shown, such as a 320px side panel. Words of your own in
+a heading shorten only if you let them (`min-width: 0`, `overflow: hidden`,
+`text-overflow: ellipsis`).
+
 A row may be a `div`, an `li`, a `button` or an `a`. A row that does something on a press is best a
 `button`, or an `a` when it goes somewhere: the keyboard then presses it with no code of yours.
 
@@ -231,6 +237,9 @@ together, and the level is remembered.
 - No hand-made progress bar from `div`s, and no `role="progressbar"` written by hand.
 - No `div`s laid out as a table. `data-hubble-table` goes on a `<table>` only.
 - No second copy of these pieces for an older Hubble. A page that uses the page kit requires it.
+- No `overscroll-behavior` for a list. A list that scrolls holds a pan at its end only in the
+  ways it scrolls in now, and hands any other way on; Hubble reads the ways as rows come and go
+  ([where a pan stops](page-kit.md#attachpage)).
 
 If a piece truly cannot serve, the page kit's declared exception applies: `data-hubble-own` with
 the reason, on that one element.

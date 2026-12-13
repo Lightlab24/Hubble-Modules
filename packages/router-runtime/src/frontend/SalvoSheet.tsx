@@ -641,12 +641,16 @@ const SalvoSheetRow = memo(function SalvoSheetRow({
   const nameFrozen = compact ? "edge" : "";
   return (
     <tr role="row" aria-rowindex={rowIndex}>
+      {/* The row number, and the name on All, stand for the row's first In salvo cell that is
+          drawn (data-hubble-row-selects): a press on either selects that cell, with Shift and
+          Command as on the cell (decision 22). In salvo the name is a cell of the sheet itself. */}
       <th
         role="rowheader"
         scope="row"
         className="router-sheet-gutter"
         data-hubble-row-number
         data-hubble-frozen
+        data-hubble-row-selects={columns[0]?.id}
       >
         {row.number}
       </th>
@@ -678,6 +682,7 @@ const SalvoSheetRow = memo(function SalvoSheetRow({
         <td
           role="rowheader"
           className="router-sheet-name"
+          data-hubble-row-selects={columns[0]?.id}
           {...{ [lane]: nameEnds }}
           data-hubble-frozen={nameFrozen}
           data-hubble-tip={withRecall(row.name, compact ? onRecallText : "")}

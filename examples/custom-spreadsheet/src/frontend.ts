@@ -247,6 +247,7 @@ const controls = await mountSpreadsheetControls({
   onHistory: history,
   onSelection(address) {
     activeCell = address;
+    root.toggleAttribute("data-patch-active", address !== undefined);
     toolbar?.refresh();
     sheets?.refresh();
   },
@@ -1550,6 +1551,7 @@ if (multipleSheets) {
   const selectSheet = (id: string) => {
     activeSheet = id;
     activeCell = undefined;
+    root.removeAttribute("data-patch-active");
     render();
   };
   sheets = await mountSpreadsheetSheets({

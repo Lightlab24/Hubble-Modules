@@ -47,9 +47,19 @@ shows when one of its own edits fails.
   time. The time waits while the pointer moves on the card or focus is in it; a card that moves
   under a pointer at rest (beside a side panel the page opens) is not held.
 - **Several failures showing at once are one card**: a count ("3 problems"), the newest failure
-  named under it, and **Show 3**, which opens the list inside the card. Each row is one
-  failure's title with its message beside it. When every failure offers the same first action,
-  the card offers it once for all of them ("Try all again"). The close takes all of them away.
+  named under it, and **Show 3**, which opens the list inside the card, six rows high at most.
+  Each row is one failure's title with its message beside it. When every failure offers the same
+  first action, the card offers it once for all of them ("Try all again"). The close takes all of
+  them away.
+- **The list opens larger** from the button beside the count ("Expand the list"): the whole list
+  over the page, as a dialog at its wide size, never larger than the window, with the count, the
+  close and "Try all again" kept in view while the rows scroll, and the newest failure named
+  beside the count. There each message shows whole, under its title when the two do not fit on
+  one line. In a short window, where the card
+  can show only a row or two, this is how the operator reads them all. Escape or "Shrink the
+  list" goes back. Failures you report or `dismiss()` while it is open join or leave it; with one
+  left it goes back to the card. A toast's Undo under it waits until the operator goes back. You
+  write nothing for it.
 - `undo` on a failure is its first action and expires after five seconds, as every Undo does.
 
 ### Writing a failure
@@ -126,6 +136,8 @@ frame of the change. Keep the panel's commands in its `footer`; you need write n
 | Reduced motion       | The toast is there at once and gone at once; the line is not drawn               |
 
 - The toasts are the last stop in the page's Tab order. Enter or Space presses a button.
+- The list opened larger takes the keyboard (the arrows and End scroll it) and keeps it until
+  the operator goes back; then the keyboard is on the button that opened it.
 - When a toast leaves while focus is inside it, focus goes back to where it came from: the
   field or cell the operator was in.
 - A failure is announced as an alert, a pill as a status. Each toast is announced once.
@@ -154,7 +166,9 @@ if (!sure) return; // Send nothing.
   `danger` confirmation. Without it Hubble takes the word the title opens with.
 - Cancel has focus first, so Enter alone never confirms. Escape cancels. Tab stays inside the
   dialog, and focus returns to what opened it.
-- One dialog shows at a time on a page, in the order they were asked for.
+- One dialog shows at a time on a page, in the order they were asked for. A failure list the
+  operator opened larger counts as one: a confirmation or a dialog you ask for while it is open
+  shows when the operator goes back, and ⌘Z runs no Undo while it is open.
 
 ## What not to write
 

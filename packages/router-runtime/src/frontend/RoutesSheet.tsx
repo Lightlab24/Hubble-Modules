@@ -543,16 +543,21 @@ const RoutesSheetRow = memo(
           className="router-sheet-gutter"
           data-hubble-row-number
           data-hubble-frozen
+          data-hubble-row-selects={columns[0]?.id}
         >
           {address}
         </th>
         {/* The Destinations lane's one cell: the page's own, not a cell of the sheet, so Hubble
             draws the lane's plane on it and tints it in the selected row and a range. It heads its
             row (role="rowheader"), so under the pointer it stays on the plane: nothing in it can
-            be changed (decision 21). */}
+            be changed (decision 21). It and the row number stand for the row's first source
+            cell that is drawn (data-hubble-row-selects): a press on either selects that cell,
+            with Shift and Command as on the cell, so one pick changes several destinations
+            (decision 22). */}
         <td
           role="rowheader"
           className="router-sheet-name"
+          data-hubble-row-selects={columns[0]?.id}
           {...{
             [SPREADSHEET_LANE_ATTRIBUTES.cell]: last ? "start end bottom" : "start end",
           }}

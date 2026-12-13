@@ -37,8 +37,63 @@ export const SHEET_ATTRIBUTES = {
    * only sideways still scrolls down over it. The page writes and styles none of it.
    */
   scrolls: 'data-hubble-sheet-scrolls',
+  /**
+   * On the `viewport` a page gives `mountSpreadsheetViewport` while its sheet waits to open at a
+   * zoom other than 100%: the SDK writes it as the page asks for the viewport, before the sheet is
+   * first drawn, when HubDash has already said the sheet opens at such a zoom (kept, or seeded with
+   * none kept); Hubble's runtime takes it off once the grid is laid out at that zoom, or once it
+   * hears the sheet opens at 100% after all. The theme hides the box meanwhile, so a sheet the
+   * page draws before Hubble's runtime has loaded is not drawn at 100% and then at its zoom (a
+   * router's Matrix kept at 150%: 100% for about 170ms, review of round 10a). A sheet at 100% is
+   * never marked. The page writes and styles none of it.
+   */
+  opening: 'data-hubble-sheet-opening',
   /** On the cell that holds a row's number. */
   rowNumber: 'data-hubble-row-number',
+  /**
+   * On a heading of the page's own at the start of a row of the sheet, not a cell of the sheet:
+   * the row's number (`rowNumber`) or the cell that names the row (`role="rowheader"`, such as a
+   * destination's name). Its value is the ID of a column of the sheet, and the heading then
+   * stands for its row's cell in that column. A press on it with the primary button (mouse, touch
+   * or pen) is a press on that cell for the selection only: plain, the cell becomes the active
+   * cell and the whole selection; with Shift, the selection runs from the active cell to it; with
+   * Command (Control off macOS) on a grid with `extendedEditing`, it is added to the selection;
+   * each as on the cell itself, with the same anchor and limits. A drag from it, or over such
+   * headings, runs the selection to the cells they stand for. No editor opens, a double press on
+   * it opens none, and `onCellAction` is not called, on a crosspoint or a button cell either. The
+   * keyboard is on the sheet after it, as after a press on the cell: typing, F2 or Enter opens the
+   * active cell, its choice list too, shown first when it is under the frozen columns or scrolled
+   * out of view. `selection()` and `onSelection` say it as they do for the cell, and the
+   * selection holds a read-only or disabled cell, as a press on it does. A second Command-press
+   * does not take a selected cell out, as on the cell.
+   *
+   * The row is read off the cells of the sheet in the heading's row (`<tr>` or `role="row"`), so
+   * the named column's cell need not be drawn: a virtualised sheet scrolls to it from
+   * `onSelection`. On a virtualised sheet scrolled away from the active cell, a key opens it as
+   * on a drawn cell once the page has drawn its row, which Hubble asks for with `revealCell`;
+   * without `revealCell`, Hubble leaves such a key to the page. A column or a row that is not on
+   * the sheet (`getColumns`, `getRows`) makes a press do nothing, as before, and a drag passes
+   * over the heading: name a column that is always there, such as the first one a folded group
+   * keeps.
+   *
+   * A press on a control of the page's own inside the heading is the control's, and selects
+   * nothing: a native one (a button, a field, a link), or an element with a control's role
+   * (`button`, `link`, `checkbox` and the rest), a `tabindex`, a `label` or a `summary`. The rest
+   * of the heading is the sheet's: Hubble holds the pointer from the press, as on a cell, so the
+   * page's own `click` and `dblclick` listeners on the heading, and on what it holds that is not
+   * such a control, do not fire once it is marked. The context-menu button and Control on macOS
+   * select nothing, as on a cell, and a row's reorder handle is the reorder's: do not mark one.
+   *
+   * Hubble draws the heading as before: on its plane under the pointer (decision 21) and with the
+   * selected row's tint in the active cell's row. Two things are new: it shows the cell's
+   * pointer, and a heading in a lane (`data-hubble-lane`) takes a range's tint while the cell it
+   * stands for is selected, so a selection made on the names shows on them with the cells panned
+   * out of view (Hubble writes `data-hubble-spreadsheet-range` on it, as on a lane cell of the
+   * page's own that a range runs across). A screen reader hears it as before, and the cell it
+   * selected as the active cell. A heading without the mark selects nothing (decision 22, Dec 12,
+   * 2026; its review, Dec 12, 2026).
+   */
+  rowSelects: 'data-hubble-row-selects',
   /** On the empty cell where the row numbers meet the column headings. */
   corner: 'data-hubble-corner',
   /**
@@ -103,9 +158,10 @@ export const SHEET_ATTRIBUTES = {
    * ellipsis of its own, and is not drawn where there is no room. A screen reader hears it as
    * words of their own either way: Hubble puts a space before them in the cell's name where you
    * wrote none, and a space you wrote is heard once. Inside a `cellLines` holder it is the second
-   * line. The note is part of what the cell shows, not of its value: `getCell` still says the
-   * value the cell copies and edits. A note that says a state Hubble draws (Not sent, sending, a
-   * refused value, a status, "Mixed") is that state instead.
+   * line, or said in the cell's hint where two lines do not fit. The note is part of what the
+   * cell shows, not of its value: `getCell` still says the value the cell copies and edits. A
+   * note that says a state Hubble draws (Not sent, sending, a refused value, a status, "Mixed")
+   * is that state instead.
    */
   cellNote: 'data-hubble-cell-note',
   /**
@@ -115,11 +171,25 @@ export const SHEET_ATTRIBUTES = {
    * 2</span></span>`). Hubble draws the two lines centred in the row, the words in the cell's
    * colour and size and the note under them as a note is drawn, each cut with an ellipsis at the
    * cell's edge, while both fit in the 38px row with 3px clear above and below, as the Button
-   * Matrix draws a cell's words on two lines (to 13px text). From 14px, where they do not fit,
-   * the note stands beside the words on their line and baseline, 6px on: the two share the
-   * cell's room, two parts to the words and one to the note, each no wider than its whole words,
-   * and each is cut with its own ellipsis at the cell's edge. It holds words only, not a
-   * control. As with a note, `getCell` still says the value.
+   * Matrix draws a cell's words on two lines (to 13px text). From 14px, where they do not fit
+   * (from 11px in a short sheet's 30px row), the cell shows its words only, in the middle of the
+   * row and cut with an ellipsis at its edge, and the note is said in Hubble's hint under the
+   * resting pointer. The note's words stay in the cell, so a screen reader still hears them in
+   * its name at every size.
+   *
+   * Such a cell has one hint, wherever in it the pointer rests, which puts each part on a line
+   * of its own: first the reason Hubble gives the cell (`invalid`, `attention`, `disabledReason`,
+   * `stale`, `inherited`; not `sending`, nor `notSent` with or without `waitingFor`, which the
+   * cell's tag, spinner and description say, and which say nothing in a hint: the reason a
+   * one-line cell's `title` gives the pointer), then each `data-hubble-tip` of yours
+   * on the cell
+   * or in it, in the order they stand, then the note while it is not drawn. A part the same as an
+   * earlier one is said once, and the note is left out where a hint of yours says it whole, with
+   * no letter or digit next to it, nor one just past a hyphen or a point: so a hint of yours that
+   * holds the whole words and the note says the note once, and "Desk 2" is still said beside
+   * "Follows Desk 21" or "Desk 2-B". The reason never stands for the note. Hubble gives such a cell no `title` (its reason is still its description, heard
+   * where the keyboard is); write none of your own, which the browser would show as a second
+   * tip. It holds words only, not a control. As with a note, `getCell` still says the value.
    */
   cellLines: 'data-hubble-cell-lines',
   /**
@@ -268,6 +338,18 @@ export interface SheetCellStates {
    * edited, pasted over, filled or cleared, and a control in it is disabled.
    */
   readonly disabledReason?: string
+  /**
+   * Left blank on purpose, such as a name the operator cleared: the cell shows nothing, not the
+   * quiet dash of an empty value (decision 38, Dec 13, 2026). Leave `value` empty and write no
+   * `data-hubble-cell-empty` in the cell. Hubble draws no dash in it: it writes
+   * `data-hubble-cell-blank` on the cell while its value is empty, and a dash left in it, by a
+   * page that draws every empty cell the same way, is neither drawn nor heard; in a multi-choice
+   * cell with nothing chosen it draws nothing in the slot. Everything else is as on any cell: it
+   * is edited, selected, read-only and told its reason as before, its row keeps its height, and
+   * its name is the page's, with no "Empty" in it. Words in the value are drawn as ever, and the
+   * mark goes with them. A cell left empty without it keeps the dash.
+   */
+  readonly blank?: true
 }
 
 /**
@@ -312,8 +394,10 @@ export interface SheetTextSizeMetrics {
 export interface SheetTextSizeControls {
   /**
    * Draws the sheet at this text size, in the same frame: the cells, the headings, the rows and
-   * an open editor. Returns the size drawn. The size is the page's own saved setting;
-   * call this again with the saved size after an undo or a refused save.
+   * an open editor. It writes one value on the sheet and reads no layout; the selection's chrome
+   * and the editor are placed at the new size before the frame is drawn. Returns the size drawn.
+   * The size is the page's own saved setting; call this again with the saved size after an undo
+   * or a refused save.
    */
   setTextSize(size: number): number
   /** The sheet's sizes now, or at `size` when one is given (to lay out rows before setting it). */
@@ -431,7 +515,8 @@ export interface SheetSelectionControls {
    * with another range, not while it grows, that call with `dragged: true`. A page that scrolls
    * cells into view itself scrolls to the range's end when a drag ended (a fill moves the active
    * cell to the filled range's top-left corner), to the active cell when it is another cell than
-   * last time, and to the range's end when the active cell stays.
+   * last time, and to the range's end when the active cell stays. A press on a row's heading that
+   * stands for a cell (`SHEET_ATTRIBUTES.rowSelects`) is told as the same press on that cell.
    */
   selection(): SheetSelection
 }
@@ -529,8 +614,31 @@ export interface SheetControlsOptions {
    * A page that reads only the address is called on a Shift-press too, where before the range
    * press it was not, and takes it for a plain press on that crosspoint: it tells the two apart by
    * the second argument, or returns on `press?.range`.
+   *
+   * A press on a row's heading that stands for the cell (`SHEET_ATTRIBUTES.rowSelects`) only
+   * selects it: this is not called.
    */
   onCellAction?(address: SheetCellAddress, press?: { readonly range: boolean }): void
+  /**
+   * Hubble needs a cell the page has not drawn: a key typed, F2, Enter or Alt+Down on the active
+   * cell, one those keys open, while a virtualised sheet draws its row (or its column) nowhere,
+   * such as after a selection made and the sheet then scrolled away from its active cell. Scroll
+   * the view so the cell is drawn, now or as your scroll draws: Hubble holds the key until the
+   * cell is in the page (a row added, or a kept row's `data-hubble-row` rewritten in place, seen
+   * as it happens, or at your `refresh()` after the draw at the latest), then shows it whole and
+   * opens it with that key, as on a drawn cell, and
+   * what is typed meanwhile follows the key. Any other key meanwhile drops it and does nothing
+   * else, since it was meant for the editor: a Backspace clears no cell. A press, the selection
+   * moving or the keyboard leaving the sheet drops it too, and so does a second without the cell
+   * drawn; then nothing opens. Hubble neither draws nor scrolls to a cell the page has not drawn.
+   *
+   * Without it, Hubble leaves such a key to the page, not prevented, as before, and so it does
+   * when it throws, after reporting the error to `onError`. A key that
+   * opens nothing on the cell as `getCell` says it (read-only, a control) is never held, and a
+   * held key never presses a crosspoint. Arrow keys do not call it: the page scrolls to the cell
+   * they move to from `onSelection`.
+   */
+  revealCell?(address: SheetCellAddress): void
   /** The text size to draw the sheet at from the start: the page's saved size. See `setTextSize`. */
   readonly textSize?: number
 }

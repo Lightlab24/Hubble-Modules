@@ -95,6 +95,11 @@ the real backend against fake cameras on loopback and never contact real equipme
 `fakeCamera({ port })` in `test/fake-camera.ts` answers on a loopback port you choose, for
 looking at the page against stand-in cameras; left out, the system picks a free one.
 
+`tools/preview.ts` runs the real page and worker against fake cameras, and `tools/status-check.mjs`
+checks the header's connection status there: Hubble draws it, with no exception of the page's own,
+and its green dot is still at rest and breathes only while Refresh reads the cameras again (owner
+decision 31). Their headers have the commands.
+
 ## Camera operations
 
 Refresh and Send are explicit operator commands. Opening the page, editing, expanding

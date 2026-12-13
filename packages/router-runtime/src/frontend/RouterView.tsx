@@ -2764,7 +2764,7 @@ function RouterPhaseStatus({
       className="router-phase-status"
       role="status"
       aria-label="Router status"
-      data-hubble-own="The router's connection status keeps the installed module's look (owner decision 15): its words and mark in the state's colour, green and still once ready, blue while the stream opens, loads or reconnects. Hubble's status colours a healthy dot only, breathes it, and has no blue."
+      data-hubble-own="The router's connection status keeps the installed module's look (owner decision 15): its words and mark in the state's colour, green and still once ready, blue while the stream opens, loads or reconnects. Hubble's status colours a healthy dot only, keeps it still, and has no blue."
       data-state={presentation.state}
     >
       <span className="router-status-mark" aria-hidden="true" />

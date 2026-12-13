@@ -41,7 +41,10 @@ cannot run.
 
 Use `html, body, #root { height: 100%; margin: 0; }` and a bounded flex or grid
 layout with `min-height: 0` and `overflow: auto` on the intended internal scroll
-area. A height based on `100vh` inside the iframe also refers to that iframe's
+area. With the page kit, Hubble holds every pan at a full-page page's root, so a pan
+past the end of a scroll area never moves anything round the frame, and on a page of
+sections it hands a pan the page cannot take on to the HubDash page round it; write
+no `overscroll-behavior` for the root ([where a pan stops](page-kit.md#attachpage)). A height based on `100vh` inside the iframe also refers to that iframe's
 viewport, not the complete Hubble window. See `examples/full-page` for a working
 header/tabs/long-content/footer layout and scoped backend calls.
 

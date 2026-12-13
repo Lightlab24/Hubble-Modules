@@ -99,8 +99,8 @@ const setTone = (node: HTMLElement, tone: keyof typeof TONES) => {
 };
 /**
  * The listener and the switcher's line keep the installed module's look (owner decision 15): grey words, and a still dot in
- * the state's colour. Hubble's status colours a failure's words red and breathes a healthy dot. While the switcher is being
- * read (data-busy) Hubble draws the line, breathing.
+ * the state's colour. Hubble's status colours a failure's words red. While the switcher is being read (data-busy) Hubble
+ * draws the line, breathing.
  */
 const keepInstalledLook = (node: HTMLElement) => {
   if (node.hasAttribute("data-busy")) node.removeAttribute("data-hubble-own");

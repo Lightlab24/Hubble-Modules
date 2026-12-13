@@ -132,8 +132,11 @@ window.addEventListener('message', event => {
   const frame=[...document.querySelectorAll('iframe')].find(item=>item.contentWindow===event.source);if(!frame||event.data?.type!=='hubble.module.frontend.ready.v1')return;
   ports.get(frame)?.close();const channel=new MessageChannel();const port=channel.port1;ports.set(frame,port);
   port.onmessage=async event=>{const message=event.data;try{const response=await fetch('/__rpc',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(message)});const value=await response.json();port.postMessage(value.error?{type:'error',id:message.id,message:value.error}:{type:'result',id:message.id,value:value.result});}catch{port.postMessage({type:'error',id:message.id,message:'Preview bridge disconnected'});}};
-  port.start();frame.contentWindow.postMessage({type:'hubble.module.frontend.connect.v1',id:event.data.id},'*',[channel.port2]);
+  port.start();frame.contentWindow.postMessage({type:'hubble.module.frontend.connect.v1',id:event.data.id},'*',[channel.port2]);shown=''; // The page is sent the state at once, as Hubble sends it with the connection.
 });
+// Where the page sits, as HubDash says it (hubble.module.page-layout.v1): ?layout= says otherwise.
+const pageLayout=new URLSearchParams(location.search).get('layout')||'full-page';
+window.addEventListener('message',event=>{const frame=[...document.querySelectorAll('iframe')].find(item=>item.contentWindow===event.source);if(!frame||event.data?.type!=='hubble.module.page-layout.v1')return;event.ports[0]?.postMessage({layout:pageLayout});event.ports[0]?.close();});
 let shown='';setInterval(async()=>{try{const text=await (await fetch('/__state')).text();if(text===shown)return;shown=text;const value=JSON.parse(text);for(const port of ports.values())port.postMessage({type:'state',value});}catch{}},100);
 </script></html>`;
 const types = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".png": "image/png" };

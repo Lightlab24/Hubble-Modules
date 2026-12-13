@@ -266,8 +266,9 @@ running preview, and reports any earlier picture that comes back.
 four devices it names: the text size drawn in the frame of the press in 38 px rows at 9 to 24 px,
 Edit cell, a refused value sent again by Enter, Enter, no answer in purple with its contrast
 measured on screen, amber for slow, no grid lines, picked rows, the focus ring, nothing easing
-between a press and what it sets, and every animation stopping under reduced motion. A check of a
-piece Hubble draws and Ping only mounts (Show last) is reported as Hubble's, not counted.
+between a press and what it sets, the healthy header dot still, and every animation stopping
+under reduced motion. A check of a piece Hubble draws and Ping only mounts (Show last) is reported
+as Hubble's, not counted.
 
 `tools/zoom-check.mjs` checks the lists' pan and zoom with real input, against a preview started
 with `PING_PREVIEW_DEVICES="$(node tools/zoom-check.mjs --devices)"` (Network and Cameras sheets):

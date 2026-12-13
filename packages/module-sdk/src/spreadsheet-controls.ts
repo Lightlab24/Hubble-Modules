@@ -567,13 +567,15 @@ async function loadRuntime() {
 
 /**
  * Starts loading Hubble's sheet runtime now. Call it once from the first script of a page that
- * draws a sheet, before its first sheet call. Loading the runtime is what asks HubDash for each
- * sheet's kept zoom, and that answer has to arrive before a sheet is first drawn for the sheet to
- * be drawn at its kept zoom from its first frame: a page that waited for its first sheet call drew
- * its sheet at 100% for a frame or two, then at the kept zoom. A page with no sheet does not call
- * it, so it does not fetch and run the runtime (about 3 MB) for nothing. A load that fails here is
- * tried again by the first call that needs it, which reports the failure. Outside a Hubble custom
- * page it does nothing.
+ * draws a sheet, before its first sheet call. The runtime lays each sheet out at the zoom HubDash
+ * keeps for it, and asks HubDash for those zooms as it loads, so the earlier it loads, the sooner a
+ * sheet is laid out at its zoom: a page that waited for its first sheet call drew its sheet at 100%
+ * for a frame or two, then at the kept zoom. This file also asks HubDash as it loads, long before
+ * the runtime, which sheets open at another zoom; a sheet drawn before the runtime has laid it out
+ * at that zoom is hidden until it has (`markOpening`), so it is first seen at its zoom. A page with
+ * no sheet does not call it, so it does not fetch and run the runtime (about 3 MB) for nothing. A
+ * load that fails here is tried again by the first call that needs it, which reports the failure.
+ * Outside a Hubble custom page it does nothing.
  */
 export function prepareSpreadsheetRuntime(): void {
   if (typeof window === "undefined" || typeof location === "undefined" || !isCustomPage()) return;
@@ -607,6 +609,7 @@ async function importRuntime() {
     mountViewport?: (
       options: SpreadsheetViewportOptions,
     ) => SpreadsheetViewportControls;
+    seedZoom?: (seed: SpreadsheetZoomSeed) => Promise<boolean>;
     createTransfer?: (root: HTMLElement) => SpreadsheetWorkbookTransfer;
     mountResize?: (
       input: SpreadsheetResizeOptions,
@@ -1323,6 +1326,20 @@ export interface SpreadsheetSheetsOptions {
     activeSheetId: string;
     counts: ReadonlyMap<string, number>;
     canMoveSelection?: boolean;
+    /**
+     * The fewest sheets the page keeps: Remove sheet is disabled while there are this many or
+     * fewer, and "Keep at least one sheet" says why when it is 1. 1 when left out. 0 lets the last
+     * sheet go, for a page whose sheets are optional beside views of its own, as a converter
+     * page's channel sheets are; it then shows no tab until a sheet is added.
+     */
+    minSheets?: 0 | 1;
+    /**
+     * Names a sheet may not take on this page, such as the names of the page's own views beside
+     * its sheets. The sheet name dialog refuses one in any case, with spaces round it or not,
+     * inline under the field with the name kept as typed, as it refuses a name another sheet
+     * has; a sheet that already has one may keep it when renamed.
+     */
+    reservedNames?: readonly string[];
   };
   onSelect(id: string): void;
   onCreate(name: string): void;
@@ -1366,6 +1383,25 @@ export interface SpreadsheetViewportOptions {
    * in it until `dispose`.
    */
   readonly zoomControl?: HTMLElement;
+}
+/**
+ * A zoom the page saved itself before Hubble kept one for each sheet, such as one zoom for the
+ * whole page, carried over once (owner decision 35). `seedSpreadsheetZoom` keeps `ratio` for
+ * each of `sheets` that has no zoom kept on this Mac and was not zoomed in this page, as if the
+ * operator had left it there: the sheet opens at it, in this opening or a later one, in any
+ * window of the page, as at any kept zoom, and a sheet on screen at 100% with nothing kept is laid
+ * out at it in the next frame. A sheet with a zoom of its own keeps it; 100%, or a zoom outside
+ * 10% to 400%, keeps nothing. Its promise is true once Hubble knows which sheets have a zoom kept
+ * and has kept the seed for the rest, so the page may delete its own copy; false when HubDash did
+ * not answer in time, having kept nothing, so the page keeps its copy for its next opening. Call
+ * it from the page's first script, before its sheets mount, with every sheet name the page uses,
+ * shown or not.
+ */
+export interface SpreadsheetZoomSeed {
+  /** Every sheet name the page keeps a zoom under (`SpreadsheetViewportOptions.sheet`). */
+  readonly sheets: readonly string[];
+  /** The zoom to keep, as a ratio: 1.25 for 125%. */
+  readonly ratio: number;
 }
 export interface SpreadsheetViewportControls {
   /** Reads `getFrozen` again, after the page has drawn its frozen cells anew. */
@@ -1472,7 +1508,104 @@ export async function mountSpreadsheetSheets(
 export async function mountSpreadsheetViewport(
   options: SpreadsheetViewportOptions,
 ): Promise<SpreadsheetViewportControls> {
-  return requireWorkbookTools((await loadRuntime()).mountViewport)(options);
+  const opening = markOpening(options);
+  try {
+    return requireWorkbookTools((await loadRuntime()).mountViewport)(options);
+  } catch (error) {
+    if (opening) options.viewport.removeAttribute(SHEET_OPENING);
+    throw error;
+  }
+}
+
+/** On a sheet's box while it waits to open at a zoom other than 100% (K5's `opening`). */
+const SHEET_OPENING = SHEET_MARKS.opening;
+/** HubDash's question and answer about the zoom it keeps for each of a page's sheets. */
+const SHEET_ZOOM_MESSAGE = "hubble.module.spreadsheet.zoom.v1";
+/**
+ * The zoom HubDash keeps for each of the page's sheets, as it said when the page started: asked
+ * once as this file loads in a Hubble custom page, long before Hubble's sheet runtime (about 3 MB)
+ * has loaded. Undefined until it answers. Hubble's runtime asks again for itself; this answer only
+ * says which sheets to hide until they open at their zoom (`markOpening`).
+ */
+let startZooms: Readonly<Record<string, number>> | undefined;
+/** The seed the page asked for (`seedSpreadsheetZoom`), for a sheet with no zoom kept. */
+let startSeed: SpreadsheetZoomSeed | undefined;
+
+function askStartZooms(): void {
+  if (
+    typeof window === "undefined" ||
+    typeof location === "undefined" ||
+    typeof MessageChannel === "undefined" ||
+    !isCustomPage()
+  )
+    return;
+  const channel = new MessageChannel();
+  const timer = setTimeout(() => channel.port1.close(), 400);
+  channel.port1.onmessage = ({ data }: MessageEvent<unknown>) => {
+    clearTimeout(timer);
+    channel.port1.close();
+    const zooms =
+      typeof data === "object" && data !== null && "zooms" in data
+        ? (data as { zooms: unknown }).zooms
+        : undefined;
+    if (typeof zooms !== "object" || zooms === null) return;
+    startZooms = Object.fromEntries(
+      Object.entries(zooms).filter(
+        (entry): entry is [string, number] =>
+          typeof entry[1] === "number" && Number.isFinite(entry[1]) && entry[1] > 0,
+      ),
+    );
+  };
+  try {
+    window.parent.postMessage(
+      { type: SHEET_ZOOM_MESSAGE, read: true },
+      new URL(location.href).origin,
+      [channel.port2],
+    );
+  } catch {
+    clearTimeout(timer);
+    channel.port1.close();
+  }
+}
+askStartZooms();
+
+/**
+ * Hides a named sheet's box until Hubble's runtime has laid the sheet out at its zoom, when HubDash
+ * has said the sheet opens at a zoom other than 100% (kept, or the page's seed with none kept).
+ * Written before the sheet is first drawn, in the call the page makes as it draws it; the runtime
+ * takes it off in the frame the grid is laid out at the zoom, or as it hears the sheet opens at 100%
+ * after all, and this file takes it off if the runtime cannot mount. A sheet at 100% is never
+ * hidden. A runtime that knows the zoom already lays it out before the next frame is drawn, so the
+ * box is hidden in no frame then; one that has loaded but not yet heard HubDash's answer keeps it
+ * hidden until it has (a router's seeded sheet, drawn just after the runtime loaded). Before, a
+ * router's Matrix kept at 150% was drawn at 100% for about 170ms while the runtime loaded, then at
+ * 150% (Hubble's review of round 10a).
+ */
+function markOpening(options: SpreadsheetViewportOptions): boolean {
+  const sheet = options.sheet;
+  if (startZooms === undefined || typeof sheet !== "string") return false;
+  const kept = startZooms[sheet];
+  const ratio =
+    kept ?? (startSeed?.sheets.includes(sheet) === true ? startSeed.ratio : undefined);
+  if (ratio === undefined || Math.abs(ratio - 1) < 1e-6) return false;
+  const box = options.viewport as HTMLElement | undefined;
+  if (typeof box?.setAttribute !== "function") return false;
+  box.setAttribute(SHEET_OPENING, "");
+  return true;
+}
+/**
+ * Seeds the page's sheets' zoom once from a zoom the page saved itself before Hubble kept one per
+ * sheet (`SpreadsheetZoomSeed`, owner decision 35). Part of the page kit: a Hubble without
+ * `module-page-kit-v1` does not supply it.
+ */
+export async function seedSpreadsheetZoom(
+  seed: SpreadsheetZoomSeed,
+): Promise<boolean> {
+  startSeed = seed;
+  const { seedZoom } = await loadRuntime();
+  if (typeof seedZoom !== "function")
+    throw new Error("Host does not supply module-page-kit-v1");
+  return seedZoom(seed);
 }
 export async function createSpreadsheetWorkbookTransfer(root: HTMLElement) {
   return requireWorkbookTools((await loadRuntime()).createTransfer)(root);

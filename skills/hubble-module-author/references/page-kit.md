@@ -132,7 +132,7 @@ const page = await attachPage({ root: document.querySelector("main") });
 // When the page is taken down: page.dispose()
 ```
 
-Calling it twice on one element throws. It does four things, so no module writes them again.
+Calling it twice on one element throws. It does five things, so no module writes them again.
 
 **Focus survives a redraw.** When the element that has the focus leaves the page, Hubble
 focuses the new element with the same `data-hubble-key`, before the next paint. In a text
@@ -176,6 +176,27 @@ a whole region from its state while the operator is typing in it.
 and of a footer strip when they change. Write no `aria-live` region of your own for them.
 Words drawn again unchanged are not said again.
 
+**Where a pan stops is Hubble's.** HubDash tells the page where it sits, and Hubble writes it on
+the document's root element (`data-hubble-page-layout`). A full-page page (`layout: "full-page"`)
+fills HubDash's content area with nothing round it that scrolls, so its root holds every pan: a
+pan past the end of anything on it goes nowhere. A page of sections sits in a HubDash page that
+scrolls, so its root hands on a pan it cannot take, and the operator's scroll moves HubDash's page
+once yours ends. While a kit modal is open (a dialog, a confirmation, a form, a failure list
+opened larger, or a modal of your own on `queueModal`) the root holds every pan on any page, and
+Hubble cancels a wheel or a scroll key that nothing under the modal takes, so nothing behind the
+modal scrolls, your page's own document included, from a wheel on its veil or a key on one of its
+buttons. A box under the modal that scrolls (a dialog's body, a list) still takes its own, and a
+key your own piece has already taken (`preventDefault`) is left alone. Each kit
+list and region (`data-hubble-list`, `data-hubble-region`,
+`data-hubble-region-content`), the side panel's body and a dialog's veil holds a pan only in the
+ways it scrolls in now, as a sheet does: Hubble reads those ways as the box grows, shrinks or
+changes and writes them on it (`data-hubble-scrolls`). Give a box that scrolls one of those marks
+where it is one. A box of your own that scrolls, such as a list in a form that scrolls, is a
+region of the page: mark it `data-hubble-region` and Hubble holds it the same way. Write no
+`overscroll-behavior` for your page's root, for any of them or for a box of your own: Hubble's
+wins over the first two, and on a box of your own `contain` holds a pan both ways, even where the
+box has nothing to scroll, so it holds still the form round it.
+
 **Every other page behaviour** the kit has (tooltips, search fields, sort headings) starts
 with the same call.
 
@@ -210,7 +231,7 @@ of its own:
 | `--hubble-motion-control` | A control changing colour                     |
 | `--hubble-motion-menu`    | A menu, popover or dialog arriving            |
 | `--hubble-motion-lane`    | A lane opening or closing                     |
-| `--hubble-motion-breathe` | One breath of a status dot                    |
+| `--hubble-motion-breathe` | One breath of a status dot still trying       |
 | `--hubble-motion-spin`    | One turn of a spinner                         |
 | `--hubble-motion-quick`   | A row or a collapse box answering the pointer |
 | `--hubble-motion-switch`  | A switch's track and knob                     |
@@ -255,6 +276,7 @@ ease what the pointer's arrival changes, never what the press does.
 | `kit-no-attach`             | warning | A page with kit marks that never calls `attachPage`                                |
 | `kit-sets-hubble-name`      | error   | Your CSS, markup or code sets a `--hubble-…` name other than the four above        |
 | `kit-registers-hubble-name` | error   | Your page registers (`@property`, `registerProperty`) or eases a `--hubble-…` name |
+| `kit-hubble-class`          | error   | Your CSS or code names a class of Hubble's own (`.hubble-…`, `[class^="hubble-"]`) |
 
 Each group adds its own checks, listed on its page. Among them: a status or a tag with no words
 (`kit-status-no-words`, `kit-tag-no-words`) and a busy button with no `data-busy-verb`
@@ -273,4 +295,8 @@ functions are reached only from the served bundle (`/api/module-controls/control
 - Your own focus handling after a redraw, your own arrow-key handling in tabs, toolbars and
   lists, or your own live region for status.
 - `tabindex` on a tab, a toolbar item or a list row.
+- `overscroll-behavior` on your page's root, a kit list or region, a sheet's box or a box of your
+  own that scrolls: Hubble holds each pan where it stops. Mark a box of your own a region.
+- A rule or a lookup by one of Hubble's own classes (`.hubble-…`). Only `hubble-copyable` is
+  yours to use; ask for a mark or an SDK call when you need to reach something of Hubble's.
 - A check box, a radio, a dialog, a menu or a tooltip drawn by hand: each is a kit piece.

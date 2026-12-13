@@ -118,6 +118,7 @@ import {
 } from "./matrix-model.js";
 import type { RouteCellOverlay } from "./routes-sheet-model.js";
 import { SettingSwitch } from "./SettingSwitch.js";
+import type { RouterMatrixSheetName } from "./sheet-viewport.js";
 import "./matrix.css";
 
 export type {
@@ -153,7 +154,7 @@ export interface MatrixViewProps {
   readonly fedOnly?: boolean;
   readonly toolbarStart?: ReactNode;
   readonly toolbarEnd?: ReactNode;
-  readonly sheetName?: string;
+  readonly sheetName?: RouterMatrixSheetName;
   /**
    * Enter or Space on a selection in one source column, or a Shift-press, presses it for each
    * row. Without it a Shift-press only selects.

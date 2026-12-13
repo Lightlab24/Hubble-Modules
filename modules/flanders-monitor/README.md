@@ -128,4 +128,6 @@ show at once, a second edit while the first save waits, and recovery when a save
 `tools/preview.ts` serves the built page with the real worker at http://127.0.0.1:43192, with two
 monitors on 127.0.0.1 and no key pressed. `tools/qa-windows.mjs` drives two copies of it, each in a
 browser page of its own as in two HubDash windows: following, the cell being typed in and Hubble's
-choice list while the other copy saves, and the same cell typed in both.
+choice list while the other copy saves, and the same cell typed in both. `tools/status-check.mjs`
+checks the header's connection status there: Hubble draws it, with no exception of the page's own,
+and its green dot is still (owner decision 31).
