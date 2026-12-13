@@ -187,6 +187,17 @@ try {
     await expect(f.locator('.sheet-scroll:not([hidden]) .unit-heading-row').first()).toContainText('FS-HDR 1');
     check('on HDR the blank names stay blank, and the line over the unit says FS-HDR 1');
     await shot('names-hdr');
+    // With channels in columns there is no line over a unit's channels: the FS-HDR row is what says which unit a column is,
+    // so a blank name shows its place there, unsaved. A blank channel name stays blank in the Input label row.
+    const across = (setting, channel) => f.locator(`.sheet-scroll:not([hidden]) td[data-hubble-row="${setting}"][data-hubble-column="${channel}"]`);
+    await f.getByRole('radio', { name: 'In columns' }).click();
+    for (const channel of [1, 2, 3, 4]) { await expect(across('row-unit', 'sim-1#' + channel)).toHaveText('FS-HDR 1'); await expect(across('row-unit', 'sim-2#' + channel)).toHaveText('Simulated 2'); }
+    await expect(across('row-label', 'sim-2#1')).toHaveText(''); await expect(across('row-label', 'sim-2#3')).toHaveText('Video 3');
+    assert.equal((await unitOf('sim-1')).values['unit-name'], '', 'the stand-in is not saved');
+    check('with channels in columns the FS-HDR row names a blank unit FS-HDR 1, unsaved, and a blank channel name stays blank');
+    await shot('names-columns');
+    await f.getByRole('radio', { name: 'In rows' }).click();
+    await expect(cell('sim-1#1', 'row-unit')).toHaveText('');
 
     // Typing a name again stages it, and Send all writes it to the unit, which confirms it.
     await f.getByRole('tab', { name: /^Setup/ }).first().click();

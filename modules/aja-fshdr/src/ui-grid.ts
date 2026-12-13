@@ -186,7 +186,9 @@ export async function createGrid(options: GridOptions) {
     if (id === 'connection-status') return { value: about?.simulated && about.state === 'live' ? 'Simulated' : connectionLabels[about?.state ?? 'connecting'] ?? '', readOnly: true };
     if (id === 'unit-mode') return isLive(observed(), unit) && !isSimulated(unit) ? { value: about?.mode ?? '', readOnly: true } : { value: plannedMode(unit), choices: modeChoices };
     if (id === 'master-tick') return row.kind === 'channel' ? { value: String(ticked().has(row.id)).toUpperCase(), kind: 'boolean' } : { value: 'FALSE', kind: 'boolean', readOnly: true };
-    if (id === 'row-unit') return { value: shownName(observed(), unit), readOnly: true };
+    // With channels in columns no line runs over a unit's channels, so the FS-HDR row is what says which unit a column is: a blank
+    // name shows its place in Setup there ("FS-HDR 2"), never saved. With channels in rows the line over the rows says it.
+    if (id === 'row-unit') return { value: flipped() ? unitCalled(unit) : shownName(observed(), unit), readOnly: true };
     if (id === 'row-label') return { value: row.channel === null ? '' : shownLabel(observed(), unit, row.channel), readOnly: true };
     if (id === 'row-signal') return { value: live(row) ? about?.simulated ? 'Simulated' : seen(row)?.signal ?? '' : waitingLabel(observed(), unit), readOnly: true };
     return field && field.scope === scope ? fieldCell(row, field) : null;
