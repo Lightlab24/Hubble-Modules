@@ -248,7 +248,6 @@ describe("matrixDragPress (a crosspoint a drag crossed)", () => {
     extra: {
       levels?: readonly number[];
       staged?: ReadonlyMap<string, RouteCellOverlay>;
-      ownStaging?: boolean;
     } = {},
   ) =>
     matrixDragPress({
@@ -258,14 +257,12 @@ describe("matrixDragPress (a crosspoint a drag crossed)", () => {
       routes,
       staged: extra.staged ?? none,
       failed: none,
-      ownStaging: extra.ownStaging ?? false,
     });
 
   it("stages the source as a press does", () => {
     expect(cross(5, 3, { levels: [1, 2] })).toMatchObject({
       action: "stage",
       changes: [{ destination: 5, levels: [1, 2], source: 3 }],
-      replaces: [],
     });
   });
 
@@ -280,29 +277,11 @@ describe("matrixDragPress (a crosspoint a drag crossed)", () => {
     expect(cross(5, 7).action).toBe("none");
   });
 
-  it("moves a route this drag staged along the row, without the question", () => {
-    expect(
-      cross(5, 3, { staged: staged(5, 9, [1, 2]), ownStaging: true }),
-    ).toMatchObject({
-      action: "stage",
-      changes: [{ destination: 5, levels: ALL, source: 3 }],
-      replaces: [],
-    });
-  });
-
-  it("keeps the levels staged from another source before the drag", () => {
+  it("replaces a route staged from another source, on every ticked level", () => {
     expect(cross(5, 3, { staged: staged(5, 9, [1, 2]) })).toMatchObject({
       action: "stage",
-      changes: [{ destination: 5, levels: ALL.slice(2), source: 3 }],
-      replaces: [],
+      changes: [{ destination: 5, levels: ALL, source: 3 }],
     });
-    expect(cross(5, 3, { staged: staged(5, 9) }).action).toBe("none");
-  });
-
-  it("replaces a route on its way without asking, as a press does", () => {
-    expect(
-      cross(5, 3, { staged: staged(5, 9, ALL, "sending") }),
-    ).toMatchObject({ action: "stage", replaces: [] });
   });
 });
 

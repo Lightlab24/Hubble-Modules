@@ -32,12 +32,10 @@
  *   `rangePress` (on for routes), Enter or Space on a selection in one source column, or a
  *   Shift-press from the pointer (Hubble passes `{ range: true }` with the range it selected),
  *   presses that source for every selected destination (`matrixRangePress`); without it a
- *   Shift-press only selects. For routes, a press that would replace a route staged from another
- *   source asks "Replace the staged route to …?" in Hubble's dialog first, and `onPress` hears of
- *   it only on Replace route. A drag across crosspoints presses each one it crosses, on both
- *   subjects (`matrixDragPress`): it routes or stages as a press does, takes nothing back, asks
- *   nothing, and replaces a staged route only where the same drag staged it. Shift and a drag
- *   selects a range.
+ *   Shift-press only selects. A press on a row staged from another source replaces that route
+ *   without asking. A drag across crosspoints presses each one it crosses, on both subjects
+ *   (`matrixDragPress`): it routes or stages as a press does and takes nothing back. Shift and a
+ *   drag selects a range.
  * - `onError`: a kit piece could not load; show it as the page shows failures.
  * - `sourceSearch`, `fedOnly`: the toolbar's source search and Fed only (both on for routes).
  * - `toolbarStart`, `toolbarEnd`: groups of the page's own in the toolbar, such as a salvo's
@@ -80,7 +78,6 @@ import {
 
 import { MAX_ROUTER_SEARCH_LENGTH } from "../page-contract.js";
 import { useSheetRowHeight } from "./drawn-row-height.js";
-import { useQuestion } from "./kit-controls.js";
 import { LevelsPanel } from "./LevelsPanel.js";
 import {
   CrosspointHeading,
@@ -109,7 +106,6 @@ import {
   matrixRowsMatching,
   matrixShownLevels,
   matrixWindow,
-  replacedRouteWords,
   searchText,
   type MatrixEndpoint,
   type MatrixFailure,
@@ -462,19 +458,12 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
     subject,
   };
 
-  // The destinations the drag in hand has staged, so it may move a row's route along with it.
-  const dragStaged = useRef(new Set<number>());
-
-  // A press that would replace a route staged from another source, waiting on the question.
-  const [asking, setAsking] = useState<MatrixPress | null>(null);
-
   const press = useCallback(
     (destination: number, source: number, how?: MatrixCrosspointPress) => {
       const current = latest.current;
       if (!current.editable) return;
       // A drag across the sheet: each crosspoint it crosses is routed (or staged, or added to
-      // the salvo) as a press would, and none is taken back. It asks nothing: it replaces only
-      // what this same drag staged.
+      // the salvo) as a press would, and none is taken back.
       if (how?.drag === true) {
         const crossed = matrixDragPress({
           destination,
@@ -483,13 +472,10 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
           routes: current.routes,
           staged: current.staged,
           failed: current.failed,
-          ownStaging: dragStaged.current.has(destination),
         });
-        if (crossed.action === "stage") dragStaged.current.add(destination);
         current.onPress(crossed);
         return;
       }
-      dragStaged.current.clear();
       // Without ranges, a Shift-press only selects.
       if (!matrixTakesPress(current.rangePress, how)) return;
       // A selection in this source's column with this crosspoint in it (Enter or Space), or a
@@ -516,45 +502,12 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
               staged: current.staged,
               failed: current.failed,
             });
-      if (current.subject === "routes" && next.replaces.length > 0) {
-        setAsking(next);
-        return;
-      }
+      // A press on a row staged from another source replaces that route, without a question:
+      // the staged mark moves where the operator pressed, and Clear staged or a second press
+      // takes it back (the owner's decision, December 14, 2026).
       current.onPress(next);
     },
     [],
-  );
-
-  // "Replace the staged route?" in Hubble's dialog, in the Patch lists' words.
-  const askingDestination =
-    asking === null
-      ? undefined
-      : destinations.find(({ address }) => address === asking.destination);
-  const nameOfSource = (address: number): string =>
-    sources.find((source) => source.address === address)?.label ??
-    `Source ${String(address)}`;
-  useQuestion(
-    asking === null
-      ? null
-      : {
-          title: `Replace the staged route to ${
-            askingDestination?.label ??
-            `Destination ${String(asking.destination)}`
-          }?`,
-          message: replacedRouteWords({
-            replaces: asking.replaces,
-            source: asking.source,
-            sourceName: nameOfSource,
-            levels: multiLevel ? levels : [],
-          }),
-          confirmLabel: "Replace route",
-        },
-    (yes) => {
-      const answered = asking;
-      setAsking(null);
-      if (yes && answered !== null && latest.current.editable)
-        latest.current.onPress(answered);
-    },
   );
 
   /** Scrolls a crosspoint the keyboard moved to into view when it is not drawn yet. */
@@ -598,11 +551,6 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
     if (root === null || viewport === null) return;
     let cancelled = false;
     let mounted: SpreadsheetControls | null = null;
-    // Each press of the pointer starts a drag of its own.
-    const startDrag = (): void => {
-      dragStaged.current.clear();
-    };
-    root.addEventListener("pointerdown", startDrag, true);
     void mountSpreadsheetControls({
       root,
       viewport,
@@ -681,7 +629,6 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
     );
     return () => {
       cancelled = true;
-      root.removeEventListener("pointerdown", startDrag, true);
       mounted?.dispose();
       controlsRef.current = null;
     };
