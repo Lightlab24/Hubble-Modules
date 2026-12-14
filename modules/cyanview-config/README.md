@@ -156,6 +156,23 @@ None alone. Its one choice now reads **None · Port 1 needs a RIO**; the cell st
 one whose controller has listed connections, sees no note. The words are in the choice itself because Hubble's list for
 one choice draws no note beside a choice (its list for several does). `e2e/lens-port.spec.ts` checks it.
 
+Also in 0.9.0, an RCP on panel software **26.12.1** names its buttons again (asked Dec 14, 2026: "we broke assigned
+buttons? it says code now and is graye dout"). Nothing was broken: a panel's button codes are read with the table of its
+own firmware, and one Hubble has no table for shows `Code 82` and can't be changed, so a wrong function is never sent.
+The RCP had been updated to 26.12.1, which had no table. Its front-panel firmware was decoded from
+`cy-rcp-cyanos-26.12.1.swu` that day: every code, label and menu is the same as 26.11.1rc4's (the decoder gives
+26.11.1rc4's own 69 entries back from its file), so 26.12.1 uses that table. Only 26.12.1 itself: a later version reads
+as codes until it is decoded too. The other settings of a 26.12.1 panel are read as 26.11.1rc4's, which was not checked
+against the firmware.
+
+Also in 0.9.0, the REMI lane and the Master RCP (asked Dec 14, 2026: "for the master RCP in remi, if it is the source it
+should show up and what ever is the Master RCP shouldn't have a remi lione since the master automatically gets every
+camera").
+- A camera on the Master RCP itself names it in **Master RCP**, read-only. It read None, as if it had no master.
+- The project's Master RCP, here or planned, has no column of circles in the lane: the Master RCP column already says
+  it, and its column only held Master and Source. Choose another master and its column is back, and the new one's goes.
+  A camera whose own master is another RCP can't be sent to the project's master from this lane while that is so.
+
 Also in 0.9.0, ⌘Z brings back a planned device its edit removed (found Dec 14, 2026, while testing the above). A
 camera's **Type** makes its planned RIO, and **Plan an RCP** its planned RCP; changing Type to Not set, Master, RCP or
 RIO takes the camera off it, and a planned device Defaults made goes with its last camera. The sheet's undo step held the

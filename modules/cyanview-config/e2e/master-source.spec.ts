@@ -134,7 +134,10 @@ test('with Auto add on, a camera on a RIO is sent on to the master and a new cam
   await auto(f).check();
   // Wide is on Stage RIO with no Master RCP of its own, so it gets the project's, staged like a typed change.
   await expect(cell(wide, 'remiMaster')).toHaveText('Downstream RCP');
-  await expect(cell(wide, 'remi:' + SECOND)).toHaveText('Master');
+  // The project's master has no column of its own in the REMI lane (Dec 14, 2026: "what ever is the Master RCP
+  // shouldn't have a remi lione since the master automatically gets every camera"). The other RCP still has one.
+  await expect(cell(wide, 'remi:' + SECOND)).toHaveCount(0);
+  await expect(matrix(f).locator('[data-column^="remi:"]').first()).toBeVisible();
   await expect(pendingCount(f)).toHaveAttribute('data-hubble-count', '1');
   expect(await camerasOn(request, SECOND)).toEqual([]);
   expect((await savedPlan(request)).master).toEqual({ id: SECOND, autoAdd: true });
@@ -143,6 +146,8 @@ test('with Auto add on, a camera on a RIO is sent on to the master and a new cam
   const camera = await addCamera(f), name = await cell(camera, 'name').locator('[data-field]').innerText();
   await expect(cell(camera, 'sourceType')).toHaveText('Master');
   await expect(cell(camera, 'source')).toHaveText('Downstream RCP');
+  // On the master itself, its Master RCP names the master too (it read None: "if it is the source it should show up").
+  await expect(cell(camera, 'remiMaster')).toHaveText('Downstream RCP');
   await sendAll(f);
   await expect.poll(() => camerasOn(request, SECOND)).toEqual([name, 'Wide'].sort());
   // Kept across a reload.

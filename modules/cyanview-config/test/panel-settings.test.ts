@@ -15,6 +15,10 @@ test('firmware versions pick their button table, and an unknown one gets none', 
   assert.equal(firmwareFamily('26.11.1rc3'), 'v2611rc4');
   assert.equal(firmwareFamily('26.11.1'), null);
   assert.equal(firmwareFamily('26.12.0'), null);
+  // 26.12.1 was decoded and has the 26.11.1rc4 table.
+  assert.equal(firmwareFamily('26.12.1'), 'v2611rc4');
+  assert.equal(firmwareFamily('26.12.1rc1'), null);
+  assert.equal(firmwareFamily('26.12.2'), null);
   assert.equal(firmwareFamily(undefined), null);
 });
 
