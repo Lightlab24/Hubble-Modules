@@ -76,10 +76,13 @@
       const reply = mode === 'refresh' ? await moduleBridge.cameraRefresh(camera.device, camera.elementKey) : await moduleBridge.cameraEnabled(camera.device, camera.elementKey, mode);
       const copies = Number(reply?.copies) || 0, unread = (reply?.unread || []).map(id => device(id)?.name || id);
       const done = mode === 'refresh' ? where + ' refreshed' : where + ' switched ' + (mode ? 'on' : 'off');
-      toast(done + (copies ? ' with ' + copies + (copies === 1 ? ' copy' : ' copies') : '') + (unread.length ? ' · could not reach ' + unread.join(', ') : ''));
+      // The camera itself took it. A copy that was missed is the one thing that did not happen, and the card says
+      // which, and what to do.
+      if (unread.length) failureToast(where + (mode === 'refresh' ? ' was refreshed. ' : ' is switched ' + (mode ? 'on' : 'off') + '. ') + (unread.length === 1 ? 'Its copy on ' + unread[0] + ' was' : 'Its copies on ' + unread.join(', ') + ' were') + ' not reached; press Refresh camera when ' + (unread.length === 1 ? unread[0] + ' is' : 'they are') + ' back.');
+      else toast(done + (copies ? ' with ' + copies + (copies === 1 ? ' copy' : ' copies') : ''));
     } catch (error) {
       if (mode !== 'refresh') camera.cameraEnabled = before;
-      toast(error.message || 'Camera Enabled could not be changed');
+      failureToast(error.message || 'Camera Enabled could not be changed');
     } finally {
       cameraEnabledSent.delete(camera.id);
       cameraRefreshing.delete(camera.id);

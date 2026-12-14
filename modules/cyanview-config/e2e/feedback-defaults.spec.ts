@@ -55,13 +55,16 @@ test('renames, picks new keys, adds and removes through Hubble, each shown at on
   await expect.poll(async () => (await inspect(request)).feedbackDefaults.map(entry => entry.name)).toEqual(['Dim', 'Night']);
 });
 
-test('a refused name goes back and says why', async ({ page, request }) => {
+test('a refused name stays in its box, outlined, and says why there, with no toast', async ({ page, request }) => {
   const f = await open(page, request);
-  const name = section(f).getByRole('textbox', { name: 'Name of the Select camera default Quiet' });
-  await name.fill('Studio');
-  await name.press('Enter');
-  await expect(f.locator('[data-hubble-toasts]')).toContainText('already called Studio');
-  await expect(name).toHaveValue('Quiet');
+  const box = section(f).getByRole('textbox', { name: 'Name of the Select camera default Quiet' });
+  await box.fill('Studio');
+  await box.press('Enter');
+  // The default keeps its name; the box keeps what was typed, outlined, with Hubble's reason as its tip (Dec 14, 2026).
+  await expect(box).toHaveValue('Studio');
+  await expect(box).toHaveAttribute('aria-invalid', 'true');
+  await expect(box).toHaveAttribute('data-hubble-tip', /already called Studio/);
+  await expect(f.locator('[data-hubble-toast]').filter({ hasText: 'already called Studio' })).toHaveCount(0);
 });
 
 test('a Looks cell asks Hubble to open its feedback editor beside it', async ({ page, request }) => {

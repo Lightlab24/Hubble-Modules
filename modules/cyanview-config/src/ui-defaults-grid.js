@@ -102,7 +102,7 @@
     void mountSpreadsheetViewport({
       root: table, viewport, sheet: sheetZoomName(grid.spec.zoom), zoomControl: grid.zoomSlot ?? undefined,
       onZoom() { grid.controls?.refresh(); },
-    }).then(view => { grid.view = view; }, error => { grid.view = null; toast(error.message); });
+    }).then(view => { grid.view = view; }, error => { grid.view = null; sheetProblem(error, sheetNotSetUp(grid.spec.label)); });
   }
   // The cell an operator was last in, in Name or LAN IP of the device table: where + %number% writes.
   let lastDevicePatternCell = null;
@@ -127,7 +127,9 @@
       getCell({ rowId, columnId }) {
         const cell = defaultsCell(spec.table, rowId, columnId);
         if (!cell) return null;
-        const { shown, problem, ...state } = cell;
+        const { shown, problem, ...state } = cell, key = spec.key(rowId, columnId), refused = key && defaultsRefused.get(key);
+        if (refused && refused.over !== String(cell.value ?? '')) defaultsRefused.delete(key);
+        else if (refused) return { ...state, value: refused.text, invalid: refused.reason };
         return { ...state, ...(!cell.value && shown && !cell.readOnly ? { inherited: true } : {}), ...(problem ? { invalid: problem } : {}) };
       },
       onEdit(batch) {
@@ -135,7 +137,7 @@
           const key = spec.key(edit.rowId, edit.columnId), cell = defaultsCell(spec.table, edit.rowId, edit.columnId);
           if (!key || !cell || cell.readOnly || cell.disabledReason) continue;
           // A model pasted or filled in is one of the list's, as it was when the cell was a list of its own.
-          if (cell.choices && edit.value && !cell.choices.some(choice => choice.value === edit.value)) { toast(edit.value + ' is not a camera model here, or another row has it'); continue; }
+          if (cell.choices && edit.value && !cell.choices.some(choice => choice.value === edit.value)) { refuseDefaultsCell(key, edit.value, edit.value + ' is not a camera model here, or another row has it', cell.value); continue; }
           commitDefaultsValue(key, edit.value);
         }
         renderDefaults();
@@ -143,12 +145,12 @@
       onSelection(address) {
         if (spec.table === 'devices' && address && devicePatternColumn(address)) lastDevicePatternCell = { ...address };
       },
-      onError: error => toast(error.message),
+      onError: error => sheetProblem(error, sheetHitProblem(spec.label)),
     };
     try {
       grid.controls = await mountSpreadsheetControls({ ...options, history: true });
       followSheetTextSize(grid.controls, host);
-    } catch (error) { toast(error.message); }
+    } catch (error) { sheetProblem(error, sheetNotSetUp(spec.label)); }
   }
   const typesGrid = () => defaultsGrids.find(grid => grid.spec.table === 'types')?.controls;
   const devicesGrid = () => defaultsGrids.find(grid => grid.spec.table === 'devices')?.controls;

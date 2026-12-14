@@ -163,18 +163,27 @@ test('an address that is the wrong kind, already listed or not an address change
   await expect(blankRows(f)).toHaveCount(1);
   const blankName = (await deviceText(blankRows(f).first(), 'name').innerText()).trim();
   const type = (text: string) => typeInCell(deviceCell(blankRows(f).first(), 'base'), text);
+  // Each refusal stays in Base as typed, red, with why under it, and raises no toast (the owner's rule, Dec 14, 2026).
+  const base = () => deviceCell(blankRows(f).first(), 'base');
+  const refused = async (text: string, reason: string) => {
+    await expect(base()).toHaveText(text);
+    await expect(base()).toHaveAttribute('data-hubble-cell-invalid', 'true');
+    await expect(base()).toHaveAttribute('title', reason);
+    await expect(f.locator('[data-hubble-toast]').filter({ hasText: reason })).toHaveCount(0);
+  };
   await type('not an address');
-  await expect(f.locator('[data-hubble-toasts]')).toContainText('not an address is not a valid IP address');
+  await refused('not an address', 'Enter an IP address such as 10.192.1.20');
   await type(RIO_IP);
-  await expect(f.locator('[data-hubble-toasts]')).toContainText(RIO_IP + ' is already in the list as Stage RIO.');
+  await refused(RIO_IP, RIO_IP + ' is already in the list as Stage RIO');
   // An RCP that isn't on the list yet answers at its address, and is refused because the row is a RIO.
   await deviceRow(f, FIRST).locator('[data-action="remove-device"]').click();
   await expect(deviceRow(f, FIRST)).toHaveCount(0);
   await type('10.192.1.20');
-  await expect(f.locator('[data-hubble-toasts]')).toContainText('10.192.1.20 is an RCP, and ' + blankName + ' is a RIO. Nothing was changed.');
+  await refused('10.192.1.20', '10.192.1.20 is an RCP, and ' + blankName + ' is a RIO');
   await expect(deviceRow(f, FIRST)).toHaveCount(0);
   await expect(blankRows(f)).toHaveCount(1);
-  await expect(deviceText(blankRows(f).first(), 'base')).toHaveText('');
+  // Nothing was kept: the planned device still waits for no address.
+  await expect.poll(async () => (await savedPlan(request)).blankDevices?.[0]?.expect).toBeUndefined();
 });
 
 test('a RIO that already holds cameras asks: Cancel changes nothing, Keep lists them as not set up by Hubble, and Clear deletes them', async ({ page, request }) => {

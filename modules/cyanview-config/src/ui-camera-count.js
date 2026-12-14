@@ -62,8 +62,8 @@
   }
   function addCameraRows(deviceId, count, own) {
     const room = cameraCountLimit - cameras.length;
-    if (room <= 0) { toast('Camera capacity reached'); paintCameraCounts(); return; }
-    if (count > room) toast('Only ' + room + ' more ' + (room === 1 ? 'camera fits' : 'cameras fit'));
+    if (room <= 0) { failureToast('A project holds 512 cameras at most.'); paintCameraCounts(); return; }
+    if (count > room) failureToast('Only ' + room + ' more ' + (room === 1 ? 'camera fits' : 'cameras fit') + ': a project holds 512 cameras at most.');
     // A new row starts with no model. It took the model of the last camera until Dec 4, 2026, when the user found new
     // cameras set to an FX3 (Alpha-USB) because camera 9 was one, and asked for that to stop. Choosing its model fills in
     // its name, address and login from Defaults, as it does on any camera whose name and address still follow them.

@@ -149,7 +149,7 @@
     const blank = blankDevice(id), here = blank ? null : device(id);
     if (here && (field === 'name' || field === 'row')) {
       const waiting = waitingDeviceFor(here, field, String(raw ?? '').trim());
-      if (waiting) { takeOverHere(waiting, here); return; }
+      if (waiting) { takeOverHere(waiting, here, field, raw); return; }
     }
     if (!blank) return commitDeviceCellBeforeBlank(id, field, raw);
     const text = String(raw ?? '').trim(), label = kindSingular[blank.kind] ?? blank.kind;
@@ -162,9 +162,8 @@
     }
     if (field === 'name') {
       if (!text) { refuseDeviceCell(id, field, raw, 'A device needs a name'); return; }
-      const other = text.slice(0, 160) !== blank.name ? sameNamedDevice(text.slice(0, 160), blank) : null;
+      // A name another device has is kept; its cell says so (deviceCellWarning).
       blank.name = text.slice(0, 160);
-      if (other) toast(sameNameNote(blank.name, other));
     } else if (field === 'row') {
       const number = /^\d{1,3}$/.test(text) ? Number(text) : NaN, other = Number.isInteger(number) && number >= 1 ? blankNumberOwner(blank.kind, number, blank) : null;
       if (!Number.isInteger(number) || number < 1) { refuseDeviceCell(id, field, raw, 'Enter a number from 1 to ' + highestNumber); return; }
@@ -176,8 +175,7 @@
         const [address, mask = String(defaults.devices[blank.kind]?.mask || '16')] = text.split('/');
         if (!ipv4(address) || !/^\d{1,2}$/.test(mask) || Number(mask) > 32) { refuseDeviceCell(id, field, raw, 'Enter a LAN IP such as 10.20.101.105/16'); return; }
         blank.lan = address + '/' + Number(mask);
-        const owner = lanOwnerName(address, blank);
-        if (owner) toast(address + ' is already set on ' + owner);
+        // An address another device has is kept; its cell says so (deviceCellWarning).
       }
     }
     blankKnown = true;
@@ -201,26 +199,29 @@
   async function takeOverByAddress(blank, address) {
     const label = kindSingular[blank.kind] ?? blank.kind;
     if (deviceAddBusy) { renderLans(); return; }
-    if (!ipv4(address)) { toast(address + ' is not a valid IP address'); renderLans(); return; }
+    // An address the page won't take stays in Base, red, with why under it: no toast (the owner's rule, Dec 14, 2026).
+    const refuse = reason => refuseDeviceCell(blank.id, 'base', address, reason);
+    if (!ipv4(address)) { refuse('Enter an IP address such as 10.192.1.20'); return; }
     const known = devices.find(d => [d.base, d.address, d.alias].includes(address) || lans.some(row => row.device === d.id && plainAddress(row.current) === address));
-    if (known) { toast(address + ' is already in the list as ' + known.name + '.'); renderLans(); return; }
+    if (known) { refuse(address + ' is already in the list as ' + known.name); return; }
     const other = blankDeviceList().find(item => item !== blank && item.expect === address);
-    if (other) { toast(other.name + ' is already waiting for the box at ' + address + '.'); renderLans(); return; }
+    if (other) { refuse(other.name + ' is already waiting for the box at ' + address); return; }
     // The address is kept at once, so the row shows it while Hubble looks, and stays if nothing answers yet (0.5.4).
     const had = blank.expect;
     blank.expect = address;
     blankKnown = true;
     remember();
-    if (!moduleBridge || moduleBridge.preview) { toast('Nothing answers at ' + address + ' yet. ' + blank.name + ' takes that box over when it is found there.'); renderLans(); return; }
+    // Nothing answers yet: the address waits on the row, and its Status says so (blankDeviceRow). Nothing failed.
+    if (!moduleBridge || moduleBridge.preview) { renderLans(); return; }
     deviceAddBusy = true;
     deviceAddNote = 'Looking for a ' + label + ' at ' + address + '…';
     renderDeviceSheet();
-    let candidate = null, note = '';
+    let candidate = null, note = '', refused = '';
     try {
       candidate = (await moduleBridge.probe(address)).device;
       const existing = devices.find(d => d.serial === candidate.serial);
-      if (existing) { note = address + ' is ' + existing.name + ', which is already in the list.'; candidate = null; }
-      else if (candidate.kind !== blank.kind) { note = address + ' is ' + aKind(candidate.kind) + ', and ' + blank.name + ' is ' + aKind(label) + '. Nothing was changed.'; candidate = null; }
+      if (existing) { refused = address + ' is ' + existing.name + ', which is already in the list'; candidate = null; }
+      else if (candidate.kind !== blank.kind) { refused = address + ' is ' + aKind(candidate.kind) + ', and ' + blank.name + ' is ' + aKind(label); candidate = null; }
       else { manualDiscoveries.set(candidate.serial, candidate); mergeDiscoveries(); }
       // A box that answers as something else is not the one expected there.
       if (!candidate) { if (had) blank.expect = had; else delete blank.expect; remember(); }
@@ -229,9 +230,10 @@
       note = 'Nothing answers at ' + address + ' yet. ' + blank.name + ' takes that box over when Refresh all or Discover finds it.';
     }
     deviceAddBusy = false;
+    // Said where it was typed: a box that is not this one is the Base cell red with why, and nothing answering yet is
+    // the add row's note and the row's Status. No toast.
     deviceAddNote = note;
-    if (note) toast(note);
-    renderLans();
+    if (refused) refuse(refused); else renderLans();
     if (candidate) await takeOver(blank, candidate.id);
   }
   // Adds the real controller, then asks about cameras it already holds before anything of the blank one is put on it.
@@ -241,19 +243,20 @@
     deviceAddBusy = true;
     renderDeviceSheet();
     try { await addFoundDevice(candidateId); }
-    catch (error) { toast(error.message || 'The device could not be added'); }
+    catch (error) { failureToast(error.message || 'The device could not be added'); }
     finally { deviceAddBusy = false; }
     const added = devices.find(d => !before.has(d.id));
     if (!added) { renderLans(); return; }
-    if (added.kind !== blank.kind) { toast(added.name + ' was added as ' + aKind(added.kind) + '. ' + blank.name + ' is still waiting for ' + aKind(blank.kind) + '.'); renderLans(); return; }
+    if (added.kind !== blank.kind) { failureToast(added.name + ' was added as ' + aKind(added.kind) + '. ' + blank.name + ' is still waiting for ' + aKind(blank.kind) + '.'); renderLans(); return; }
     const held = cameras.filter(camera => camera.device === added.id && camera.elementKey);
     if (!held.length) { finishTakeOver(blank, added); return; }
     takeoverPending = { blank: blank.id, device: added.id };
     reviewTakeoverCameras(blank, added, held);
   }
   // The box is on Devices already, so nothing is added and Cancel leaves it there.
-  function takeOverHere(blank, d) {
-    if (deviceBusy(d.id) || deviceAddBusy) { toast(d.name + ' is busy. Try again when its send is done.'); renderLans(); return; }
+  // From a Name or # typed on the box: one it can't take now stays in that cell, red, with why (no toast).
+  function takeOverHere(blank, d, field = '', raw = '') {
+    if (deviceBusy(d.id) || deviceAddBusy) { const why = d.name + ' is busy. Try again when its send is done.'; if (field) refuseDeviceCell(d.id, field, raw, why); else renderLans(); return; }
     const held = cameras.filter(camera => camera.device === d.id && camera.elementKey && (camera.foreign || importedCamera(camera)));
     if (!held.length) { finishTakeOver(blank, d); return; }
     takeoverPending = { blank: blank.id, device: d.id, here: true };
@@ -281,7 +284,7 @@
     deviceAliases = { ...deviceAliases, [blank.id]: d.id };
     renamePresetTarget(blank.id, d.id);
     const other = numberTaken(d, blank.number);
-    if (other) toast(label + ' ' + blank.number + ' is already ' + other.name + ', so ' + d.serial + ' keeps number ' + d.number + '.');
+    if (other) failureToast(label + ' ' + blank.number + ' is already ' + other.name + ', so ' + d.serial + ' keeps number ' + d.number + '.');
     else d.number = blank.number;
     d.name = blank.name;
     orderByNumber();
@@ -334,7 +337,7 @@
     if (select.tagName === 'SELECT' && select.hasAttribute('data-blank-add')) {
       const kind = select.value;
       if (!deviceKinds.includes(kind)) return;
-      if (blankDeviceList().length >= 128) { toast('That is as many devices as can wait at once'); renderLans(); return; }
+      if (blankDeviceList().length >= 128) { failureToast('A project holds 128 planned devices at most. Remove one to plan another.'); renderLans(); return; }
       // Which camera it is for, its number, name, LAN IP and box are asked first (ui-prep-assign.js).
       select.value = '';
       openBlankAddDialog(kind);

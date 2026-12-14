@@ -126,6 +126,14 @@
     const d = captureDevice(capture.unit);
     if (!d || capture.busy) return;
     const minutes = String(captureSection.querySelector('[data-role="capture-minutes"]').value).trim(), target = String(captureSection.querySelector('[data-role="capture-target"]').value).trim();
+    // The form is checked before the question, as the unit checks it (support-capture/protocol.ts): a box that is not
+    // filled in right says why on itself, and nothing is asked or sent. No toast (the owner's rule, Dec 14, 2026).
+    const targetBox = captureSection.querySelector('[data-role="capture-target"]'), minutesBox = captureSection.querySelector('[data-role="capture-minutes"]');
+    const [targetIp, targetPort] = target.split(':');
+    const targetWrong = capture.filter === 'easy' ? (!ipv4(targetIp ?? '') ? 'Enter the IP address of the device' : targetPort !== undefined && !(/^\d{1,5}$/.test(targetPort) && Number(targetPort) >= 1 && Number(targetPort) <= 65535) ? 'Port must be between 1 and 65535' : '') : capture.filter === 'advanced' && !target ? 'Enter a tcpdump filter expression' : '';
+    const minutesWrong = minutes && !(/^\d{1,4}$/.test(minutes) && Number(minutes) >= 1 && Number(minutes) <= 1440) ? 'Time limit is 1 to 1,440 minutes' : '';
+    if (targetWrong) { refuseField(targetBox, targetWrong); targetBox.focus(); return; }
+    if (minutesWrong) { refuseField(minutesBox, minutesWrong); minutesBox.focus(); return; }
     const filter = capture.filter === 'easy' ? { mode: 'easy', ...(() => { const [ip, port] = target.split(':'); return { ip, ...(port ? { port: Number(port) } : {}) }; })() } : capture.filter === 'advanced' ? { mode: 'advanced', expr: target } : { mode: 'all' };
     const ok = await askFirst({ title: 'Start a capture on ' + d.name + '?', message: d.name + ' (' + (d.base || d.address) + ') records its network traffic and logs until the capture reaches ' + capture.maxMb + ' MB' + (minutes ? ' or ' + minutes + ' minutes' : '') + ' or you press Stop capture. The panel keeps working while it records, but only run a capture on a unit that isn’t on air.', confirmLabel: 'Start capture' });
     if (!ok) return;
@@ -196,7 +204,7 @@
       if (button?.dataset.action === 'capture-start') void captureStart();
       else if (button?.dataset.action === 'capture-stop') void captureCommand('stop', () => moduleBridge.captureStop(capture.unit), 'Capture stopped');
       else if (button?.dataset.action === 'capture-download') void captureDownload();
-      else if (button?.dataset.action === 'capture-reveal' && capture.saved) void captureCommand('reveal', () => moduleBridge.captureReveal(capture.saved.path));
+      else if (button?.dataset.action === 'capture-reveal' && capture.saved) void captureCommand('reveal', () => moduleBridge.captureReveal(capture.saved.path).catch(() => { throw new Error('Finder could not show the capture. It is in Downloads › Cyanview captures.'); }));
       else if (button?.dataset.action === 'capture-delete') void captureDelete();
       const row = event.target.closest('tr[data-capture-unit]');
       if (row && !button && !capture.busy && !['running', 'stopping'].includes(capture.status?.phase)) { capture.unit = row.dataset.captureUnit; capture.chosen = true; capture.saved = capture.units[capture.unit]?.saved ?? null; renderCapture(); void captureRead(); }

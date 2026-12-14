@@ -14,7 +14,7 @@
     return moduleBridge.save(()=>{ticket=presentationLedger.ticket();return repairPresentationPlan(currentPlan(),ticket);},()=>{if(ticket)presentationLedger.saved(ticket);},()=>{if(ticket)rejectPresentation(ticket);},()=>{persistence='saving';syncSummary();}).then(()=>{if(sequence===saveSequence&&persistence!=='saved'){persistence='saved';syncSummary();}}).catch(error=>{
       // Another project was opened while this was on its way: the page reads that project, and this edit belonged to the one before.
       if(moduleBridge.isProjectChanged?.(error)){void reloadOpenProject();return;}
-      if(sequence===saveSequence){persistence='failed';syncSummary();}toast(error.message||'Changes could not be saved');});
+      if(sequence===saveSequence){persistence='failed';syncSummary();}failureToast(error.message||'Changes could not be saved');});
   }
   function restoredRow(row){
     const dirty=new Set(row.dirty||[]);
@@ -127,7 +127,7 @@
       if(plan?.uiState?.privateContent?.ui?.discoveryVersion!==2&&ui.discoveryMethod==='broadcast')ui.discoveryMethod='ping';
       $('discovery-method').value=['ping','broadcast'].includes(ui.discoveryMethod)?ui.discoveryMethod:'ping';
       persistence='saved';syncSummary();preferBaseAddresses();void setupGuideLoadedNow();
-    }catch(error){devices.splice(0);cameras=[];lans=[];renderLans();renderCameras();toast(error.message||'Configuration could not be loaded');}
+    }catch(error){devices.splice(0);cameras=[];lans=[];renderLans();renderCameras();console.error('Cyanview:',error);failureToast('Cyanview’s configuration could not be read. Close this page and open it again.');}
     root.hidden=false;icons();
   }
   // The models a camera can be given when its controller's own list isn't loaded: the list its controller
@@ -211,20 +211,20 @@
     setButtonBusy(action('scan'),scan.state==='scanning'&&!quick);action('scan').disabled=!$('scan-range').value;action('stop-scan').hidden=scan.state!=='scanning';
     scanDiscoveries=scan.results||[];mergeReportedDiscoveries();
     // A failure is said once, when it is first reported, as Hubble's failure card.
-    if(scan.error&&scan.error!==scanErrorSaid)toast('Discovery failed on '+scan.range,{detail:scan.error});
+    if(scan.error&&scan.error!==scanErrorSaid)failureToast('Discovery failed on '+scan.range,{detail:scan.error});
     scanErrorSaid=scan.error||'';
   }
   async function startLiveScan(){
     const range=$('scan-range').value==='custom'?$('custom-range').value.trim():$('scan-range').value;
     if(!range)return;
     scanDiscoveries=[];mergeDiscoveries();setButtonBusy(action('scan'),true);action('stop-scan').hidden=false;
-    try{await moduleBridge.scan(range,$('discovery-method').value);}catch(error){toast('Discovery failed on '+range,{detail:error.message});setButtonBusy(action('scan'),false);action('stop-scan').hidden=true;}
+    try{await moduleBridge.scan(range,$('discovery-method').value);}catch(error){failureToast('Discovery failed on '+range,{detail:error.message});setButtonBusy(action('scan'),false);action('stop-scan').hidden=true;}
   }
   let scanErrorSaid='';
   async function probeLiveIP(address){
-    if(!ipv4(address)){toast('Not an IPv4 address. Enter one such as 10.20.101.200.');return;}
+    if(!ipv4(address)){deviceAddNote='Not an IPv4 address. Enter one such as 10.20.101.200.';renderDeviceSheet();return;}
     try{const reply=await moduleBridge.probe(address),candidate=reply.device;manualDiscoveries.set(candidate.serial,candidate);if(!devices.some(item=>item.serial===candidate.serial))selectedResults.add(candidate.id);$('scan-label').textContent='Device lookup complete · '+address;mergeDiscoveries();}
-    catch(error){toast('No device was found at '+address,{detail:error.message});}
+    catch(error){failureToast('No device was found at '+address,{detail:error.message});}
   }
   async function addLiveResults(){
     if(addingDiscovered)return;addingDiscovered=true;let count=0;
@@ -237,13 +237,13 @@
       const foreign=!moduleBridge?.simulated;cameras.push(...snapshot.cameras.map(row=>({...restoredRow(row),...(foreign?{foreign:true}:{})})));lans.push(...snapshot.lans.map(restoredRow));
       // One removed earlier gets back the cameras that were kept from it (ui-device-workflows.js).
       reclaimKeptCameras(snapshot.device.id);selectedResults.delete(candidate.id);count++;
-    }}catch(error){toast(error.message);}
+    }}catch(error){failureToast(error.message||'The device could not be added');}
     if(count)await restoreCameraChoiceCatalogs();
     addingDiscovered=false;syncFilter();renderResults();renderLans();renderCameras();if(count)toast(count+' devices added');remember();
   }
   async function refreshLive(){
     setButtonBusy(refreshAllButton,true);
-    try{const reply=await moduleBridge.refresh();const cleared=clearPendingSends();for(const snapshot of reply.snapshots||[])mergeSnapshot(snapshot);await restoreCameraChoiceCatalogs();renderLans();renderCameras();applyLiveState({observations:reply.observations});const failed=(reply.failed||[]).map(id=>device(id)?.name||id);const clearedText=cleared?' · '+cleared+(cleared===1?' change':' changes')+' not sent cleared':'';toast((failed.length?'Could not read '+(failed.length===1?failed[0]:failed.length+' controllers'):'Settings refreshed')+clearedText);remember();}
-    catch(error){toast(error.message);}
+    try{const reply=await moduleBridge.refresh();const cleared=clearPendingSends();for(const snapshot of reply.snapshots||[])mergeSnapshot(snapshot);await restoreCameraChoiceCatalogs();renderLans();renderCameras();applyLiveState({observations:reply.observations});const failed=(reply.failed||[]).map(id=>device(id)?.name||id);const clearedText=cleared?' · '+cleared+(cleared===1?' change':' changes')+' not sent cleared':'';(failed.length?failureToast:toast)((failed.length?'Could not read '+(failed.length===1?failed[0]:failed.length+' controllers'):'Settings refreshed')+clearedText);remember();}
+    catch(error){failureToast(error.message||'The controllers could not be read');}
     finally{setButtonBusy(refreshAllButton,false);}
   }

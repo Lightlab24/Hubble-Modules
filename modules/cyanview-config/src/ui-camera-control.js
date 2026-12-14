@@ -115,20 +115,20 @@
     void moduleBridge.controlMutate({requestId,mutations}).then(state=>{
       cameraControlDrafts.delete(requestId);applyCameraControlState(state);paintCameraControl();
     }).catch(async error=>{
-      cameraControlDrafts.delete(requestId);paintCameraControl();toast(error.message||'Cyanview camera selection could not be saved');
+      cameraControlDrafts.delete(requestId);paintCameraControl();failureToast(error.message||'Cyanview camera selection could not be saved');
       try{applyCameraControlState(await moduleBridge.controlState());}catch{}
     });
   }
   function editCameraControl(edits){
     const mutations=[];
-    try{
-      for(const {rowId,value}of edits){
-        const camera=cameras.find(row=>row.id===rowId);
-        if(!camera||camera.deleting||!cameraControlDevice(device(camera.device)))continue;
-        mutations.push({kind:'camera',controllerId:camera.device,cameraId:camera.id,enabled:controlBoolean(value)});
-      }
-    }catch(error){toast(error.message);return;}
-    submitCameraControl(mutations);
+    for(const {rowId,columnId,value}of edits){
+      const camera=cameras.find(row=>row.id===rowId);
+      if(!camera||camera.deleting||!cameraControlDevice(device(camera.device)))continue;
+      // A value that is not TRUE or FALSE stays in its cell, red, with why; the rest of the paste goes in.
+      try{mutations.push({kind:'camera',controllerId:camera.device,cameraId:camera.id,enabled:controlBoolean(value)});}
+      catch(error){refuseCameraCell(rowId,columnId,value,error.message);}
+    }
+    if(mutations.length)submitCameraControl(mutations);
   }
   root.addEventListener('change',event=>{
     const input=event.target;

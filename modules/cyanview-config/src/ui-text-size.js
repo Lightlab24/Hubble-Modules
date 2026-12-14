@@ -76,7 +76,7 @@
       void mountSpreadsheetToolbar({ root: slot, textSize: { get: () => cameraLayout(sheetId).textSize ?? 13, onChange: setPageTextSize } }).then(tool => {
         if (!slot.isConnected) { tool.dispose(); textSizeTools.delete(slot); return; }
         textSizeTools.set(slot, tool);
-      }, error => { textSizeTools.delete(slot); toast(error.message); });
+      }, error => { textSizeTools.delete(slot); sheetProblem(error, 'The text-size control could not be set up. Close the Cyanview page and open it again.'); });
     }
   }
   // Hubble draws a sheet's text, at the size the page keeps (the page kit's sheet text size): each sheet on Hubble's

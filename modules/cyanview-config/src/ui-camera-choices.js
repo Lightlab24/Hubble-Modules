@@ -117,7 +117,9 @@
     let request;
     let warning = '';
     let reported = false;
-    const tell = message => { if(message&&!reported) { reported = true; toast(message); } };
+    // Where the list came from is not said in a toast: the list opened, so nothing the operator asked for failed
+    // (the owner's rule, Dec 14, 2026).
+    const tell = message => { if(message&&!reported) reported = true; };
     const ask = () => request ??= moduleBridge.options({device:camera.device,rowId:camera.id,field:cameraChoiceSources[field]})
       .then(({key,entries,saved}) => {
         if(key&&entries.length)cameraChoiceCatalogs.set(key,{entries,saved});

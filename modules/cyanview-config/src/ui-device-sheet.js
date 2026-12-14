@@ -66,7 +66,7 @@
     if (!openableAddress(address) || pagesOpening.has(address)) return;
     pagesOpening.add(address);
     try { await moduleBridge.openDevicePage(address); }
-    catch (error) { toast(error.message || 'Could not open ' + address); }
+    catch (error) { failureToast(error.message || 'Could not open ' + address); }
     finally { pagesOpening.delete(address); }
   }
   function deviceConnectedOn(d) {
@@ -375,7 +375,7 @@
     try {
       if (moduleBridge && !moduleBridge.preview) await addLiveResults();
       else addResults();
-    } catch (error) { toast(error.message); }
+    } catch (error) { failureToast(error.message || 'The devices could not be added'); }
     finally { deviceAddBusy = false; renderResults(); renderLans(); }
   }
 
@@ -392,7 +392,7 @@
     // A number in # is taken by ui-defaults.js, which renumbers the device.
     if (field === 'name') {
       if (!value || value.length > 160) { refuse('Enter a device name'); return; }
-      if (value !== d.name) { const other = sameNamedDevice(value, d); d.name = value; syncFilter(); renderLans(); renderCameras(); remember(); if (other) toast(sameNameNote(value, other)); }
+      if (value !== d.name) { d.name = value; syncFilter(); renderLans(); renderCameras(); remember(); }
       else renderLans();
       return;
     }
@@ -413,10 +413,9 @@
       const planned = value.includes('/') ? value : value + '/' + maskOf(row?.current, mask);
       if (!cidr(planned)) { refuse('Enter an address such as 10.20.101.212/16'); return; }
       if (lans.some(other => other !== row && other.device === id && !lanRemoving(other) && plainAddress(other.planned) === plainAddress(planned))) { refuse(plainAddress(planned) + ' is already on ' + d.name); return; }
-      if (lans.some(other => other !== row && plainAddress(other.planned) === plainAddress(planned) && other.device !== id)) toast(plainAddress(planned) + ' is already set on ' + (device(lans.find(other => other !== row && plainAddress(other.planned) === plainAddress(planned)).device)?.name ?? 'another device'));
-      else { const waiting = blankDeviceList().find(blank => plainAddress(blank.lan) === plainAddress(planned)); if (waiting) toast(plainAddress(planned) + ' is already set on ' + waiting.name); }
+      // An address another device has is kept; its cell says so in the warning colour (deviceCellWarning).
       if (!row) {
-        if (lans.length >= 1024) { refuse('Network row capacity reached'); return; }
+        if (lans.length >= 1024) { refuse('A project holds 1024 addresses at most'); return; }
         lans.push({ id: 'new-lan-' + crypto.randomUUID(), device: id, type: 'LAN', iface: lans.find(item => item.device === id && item.readOnly)?.iface || d.interfaces?.[0] || 'LAN1', current: '', planned, operation: 'Add', pending: true, result: 'Pending', dhcp: false, gateway: '', dns1: '', dns2: '', dirty: new Set(['planned']), revision: 0, jobs: 0 });
       } else if (planned === row.current && row.elementKey) { if (row.pending) { cancelLanDrafts(id, row.id); return; } }
       else if (planned !== row.planned) stageCell(row, 'planned', planned, true);
@@ -593,7 +592,7 @@
       // That clear keeps your own cameras that were on the controller, to send again: what each had, and where its REMI went.
       const again = mode !== 'outside' ? own.filter(camera => !camera.foreign && !unsent.includes(camera)).map(camera => ({ camera, row: cameraToAddAgain(camera), route: wantedRoute(camera) })) : [];
       for (const camera of own) { if (unsent.includes(camera)) continue; delete camera.routeDraft; delete camera.removeStaged; }
-      await removeCameras(own.filter(camera => camera.elementKey));
+      await removeCameras(own.filter(camera => camera.elementKey), true);
       if (moduleBridge && !moduleBridge.preview) {
         routeTreeMemo = null;
         const copies = cameras.filter(camera => camera.device === id && importedCamera(camera) && camera.elementKey && clears(camera)), items = [], routed = new Map();
@@ -636,8 +635,8 @@
       remember();
       const remaining = cameras.filter(camera => camera.device === id && clears(camera) && camera.elementKey).length;
       // A 'prep' clear says how it went itself.
-      if (mode === 'all') toast(remaining ? remaining + (remaining === 1 ? ' camera is' : ' cameras are') + ' still on ' + d.name + '. Check that it is reachable, then try again.' : 'All cameras cleared from ' + d.name + (again.length ? ' · ' + cameraNumbersLabel(again.map(item => item.row)) + (again.length === 1 ? ' waits' : ' wait') + ' under Not sent' : ''));
-      else if (mode === 'outside') toast(remaining ? remaining + (remaining === 1 ? ' camera' : ' cameras') + ' not set up by Hubble ' + (remaining === 1 ? 'is' : 'are') + ' still on ' + d.name + '. Check that it is reachable, then try again.' : (rows.length === 1 ? 'The camera' : 'The ' + rows.length + ' cameras') + ' not set up by Hubble ' + (rows.length === 1 ? 'is' : 'are') + ' cleared from ' + d.name + '. Yours stay.');
+      if (mode === 'all') (remaining ? failureToast : toast)(remaining ? remaining + (remaining === 1 ? ' camera is' : ' cameras are') + ' still on ' + d.name + '. Check that it is reachable, then try again.' : 'All cameras cleared from ' + d.name + (again.length ? ' · ' + cameraNumbersLabel(again.map(item => item.row)) + (again.length === 1 ? ' waits' : ' wait') + ' under Not sent' : ''));
+      else if (mode === 'outside') (remaining ? failureToast : toast)(remaining ? remaining + (remaining === 1 ? ' camera' : ' cameras') + ' not set up by Hubble ' + (remaining === 1 ? 'is' : 'are') + ' still on ' + d.name + '. Check that it is reachable, then try again.' : (rows.length === 1 ? 'The camera' : 'The ' + rows.length + ' cameras') + ' not set up by Hubble ' + (rows.length === 1 ? 'is' : 'are') + ' cleared from ' + d.name + '. Yours stay.');
       void loadRemiJobs();
       return remaining;
     });
@@ -684,7 +683,7 @@
       remember();
       toast(candidate.serial + ' is left out of what is found in this project', { undo: () => { notOursControllers.delete(candidate.serial); renderLans(); remember(); } });
     }
-    else if (data.action === 'add-found-device') { deviceAddBusy = true; renderDeviceSheet(); void addFoundDevice(data.id).catch(error => toast(error.message)).finally(() => { deviceAddBusy = false; renderLans(); }); }
+    else if (data.action === 'add-found-device') { deviceAddBusy = true; renderDeviceSheet(); void addFoundDevice(data.id).catch(error => failureToast(error.message || 'The device could not be added')).finally(() => { deviceAddBusy = false; renderLans(); }); }
     else if (data.action === 'clear-device-cameras' && device(data.id)) reviewDeviceClear(data.id);
     else if (data.action === 'open-device-page') void openDevicePage(data.address);
     else if (data.clearDeviceConfirm) { const mode = modalLayer.querySelector('input[name="hc-device-clear"]:checked')?.value === 'outside' ? 'outside' : 'all'; closePageDialog(); void clearDeviceCameras(data.clearDeviceConfirm, mode); }

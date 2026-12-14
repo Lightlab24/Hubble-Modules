@@ -587,7 +587,7 @@
     for (const snapshot of report.snapshots || []) mergeOwn(snapshot);
     if (report.refresh) {
       try { await remiRefreshSheets(); }
-      catch (error) { toast(error.message || 'Camera sheets could not be refreshed'); }
+      catch (error) { failureToast(error.message || 'Camera sheets could not be refreshed'); }
     }
     return report;
   }
@@ -624,7 +624,7 @@
     }
     renderCameras();
     remember();
-    toast(errors.length ? errors.length + ' ' + (errors.length === 1 ? 'assignment' : 'assignments') + ' could not be confirmed: ' + errors[0] : 'Camera assignments verified');
+    (errors.length ? failureToast : toast)(errors.length ? errors.length + ' ' + (errors.length === 1 ? 'assignment' : 'assignments') + ' could not be confirmed: ' + errors[0] : 'Camera assignments verified');
   }
   // One at a time, so each send starts from what the last one left on the controllers.
   let routeQueue = Promise.resolve();
@@ -674,7 +674,10 @@
   }
   // One request for all the copies and one for all the deletes, so each controller sees one socket
   // however many cameras go. The copies come off first, or they'd be left pointing at nothing.
-  async function removeCameras(rows) {
+  // Returns why each camera that is still on its device is: the device's own reason. `quiet` leaves saying so to the
+  // caller, which reports the whole command (Delete from its device, Clear all).
+  async function removeCameras(rows, quiet = false) {
+    const causes = new Map();
     for (const camera of rows) queuedSends.delete(camera);
     const chained = rows.map(camera => ({ camera, ...actualRoute(camera) })).filter(item => Object.keys(item.links).length), stuck = new Set();
     if (chained.length && moduleBridge && !moduleBridge.preview) {
@@ -686,7 +689,8 @@
         if (result?.verified) continue;
         stuck.add(camera);
         camera.result = 'Error';
-        routeErrors.set(camera.id, 'Not deleted: ' + (result?.error || 'its REMI copies could not be removed'));
+        causes.set(camera, result?.error || 'its REMI copies could not be removed');
+        routeErrors.set(camera.id, 'Not deleted: ' + causes.get(camera));
         paintItem(camera);
       }
     }
@@ -697,9 +701,13 @@
     for (const camera of away) { leaveBehind(camera); paintItem(camera); }
     if (away.length) toast(away.length === 1 ? 'Camera ' + away[0].number + ' is out of the workspace. Deleting it from ' + controllerName(away[0].device) + ' waits until it is back online.' : away.length + ' cameras are out of the workspace. Deleting them waits until their controllers are back online.');
     const reachable = ready.filter(camera => !away.includes(camera));
-    if (!reachable.length) return;
-    await sendItems(reachable, 'camera', true);
-    for (const camera of reachable) if (cameras.includes(camera)) routeErrors.set(camera.id, 'Not deleted from ' + controllerName(camera.device) + '.');
+    if (!reachable.length) return causes;
+    const refusedRows = [];
+    await sendItems(reachable, 'camera', true, null, false, list => refusedRows.push(...list));
+    for (const { item, error } of refusedRows) if (error) causes.set(item, error);
+    for (const camera of reachable) if (cameras.includes(camera)) routeErrors.set(camera.id, 'Not deleted from ' + controllerName(camera.device) + (causes.get(camera) ? ': ' + String(causes.get(camera)).replace(/\.$/, '') : '') + '.');
+    if (!quiet && refusedRows.length) failureToast(sendFailureWords('camera', true, refusedRows));
+    return causes;
   }
 
   // Everything the sheet shows travels with the camera. Port 1 is Port 1 on whichever RIO the camera is on now, so
@@ -732,13 +740,15 @@
   }
   async function carryCameraToController(camera) {
     const wanted = wantedRoute(camera), actual = actualRoute(camera), target = device(wanted.source);
-    const fail = message => { camera.result = 'Error'; routeErrors.set(camera.id, message); paintItem(camera); toast(message); };
-    if (!target) { fail('Choose a device for this camera'); return; }
+    const fail = (message, say = failureToast) => { camera.result = 'Error'; routeErrors.set(camera.id, message); paintItem(camera); say(message); };
+    // Nothing failed here: the move has nowhere to go yet, and its row under Not sent says so.
+    if (!target) { fail('Choose a device for this camera', toast); return; }
     if (camera.lensParams && !camera.lensParamsEditable) { fail('Camera ' + camera.number + '’s lens parameters can’t be carried over. Set it up on ' + target.name + ' by hand.'); return; }
     const hasCopies = Object.keys(actual.links).length > 0, holdsCopy = target.id in actual.links, oldName = controllerName(camera.device);
-    const takeCopiesOff = async () => {
+    // `after` is what else the one failure card says: a camera left on two controllers.
+    const takeCopiesOff = async (after = '') => {
       const result = (await requestRoutes([{ id: camera.id, camera: camera.device, key: camera.elementKey, tree: {}, expected: actual.links, copies: actual.keys }])).results?.[0];
-      if (!result?.verified) fail('Camera ' + camera.number + ' was not fully moved: ' + (result?.error || 'its REMI copies could not be removed'));
+      if (!result?.verified) fail('Camera ' + camera.number + ' was not fully moved: ' + String(result?.error || 'its REMI copies could not be removed').replace(/\.$/, '') + '.' + after);
       return !!result?.verified;
     };
     camera.result = 'Sending';
@@ -767,9 +777,8 @@
       return;
     }
     const lensKept = !lensCapabilities(moved).port || !camera.lensPort || camera.lensPort === 'None' || await restoreLensConnection(moved, camera.lensPort, device(camera.device)?.serial);
-    if (hasCopies && !holdsCopy && !await takeCopiesOff()) {
+    if (hasCopies && !holdsCopy && !await takeCopiesOff(' It is now on both ' + target.name + ' and ' + oldName + '.')) {
       movesInFlight.delete(moved);
-      toast('Camera ' + camera.number + ' is now on both ' + target.name + ' and ' + oldName + '.');
       renderCameras();
       remember();
       return;
@@ -779,10 +788,12 @@
     // back, and deleting it there waits under Not sent.
     const oldAway = device(camera.device)?.online === false;
     if (oldAway) { leaveBehind(camera); camera.movedAway = target.id; }
-    else await sendItems([camera], 'camera', true);
+    let oldRefused = '';
+    // The one failure card for it is the fail() below, with the old controller's reason.
+    if (!oldAway) await sendItems([camera], 'camera', true, null, false, list => { oldRefused = String(list[0]?.error ?? '').replace(/\.$/, ''); });
     movesInFlight.delete(moved);
     if (!oldAway && cameras.includes(camera)) {
-      fail('Camera ' + camera.number + ' is now on both ' + target.name + ' and ' + oldName + ': it could not be deleted from the old controller.');
+      fail('Camera ' + camera.number + ' is now on both ' + target.name + ' and ' + oldName + ': it could not be deleted from the old controller' + (oldRefused ? ' (' + oldRefused + ')' : '') + '.');
       renderCameras();
       return;
     }
@@ -948,9 +959,9 @@
     try {
       const reply = await moduleBridge.remiSend({ receiver: source, operation, source, key });
       const failed = (reply.results || []).find(result => result.error);
-      toast(failed ? failed.error : operation === 'retry' ? 'REMI refresh complete' : 'REMI refresh dismissed');
+      (failed ? failureToast : toast)(failed ? failed.error || 'The REMI refresh could not be settled' : operation === 'retry' ? 'REMI refresh complete' : 'REMI refresh dismissed');
       if (operation === 'retry') { try { await remiRefreshSheets(); } catch { /* Refresh all reads them again. */ } }
-    } catch (error) { toast(error.message || 'The REMI refresh could not be settled'); }
+    } catch (error) { failureToast(error.message || 'The REMI refresh could not be settled'); }
     remiJobBusy = false;
     await loadRemiJobs();
     renderCameras();
@@ -1369,10 +1380,10 @@
     if (['devices', 'setup', 'cameras', 'assignment', 'panel'].includes(tab)) schedulePendingSends();
   };
   const sendCameraItems = sendItems;
-  sendItems = async function(items, kind, deleting = false, fields = null, waited = false) {
+  sendItems = async function(items, kind, deleting = false, fields = null, waited = false, tellCaller = null) {
     if (kind === 'camera') items = items.filter(item => !unassigned(item));
     if (!items.length) return;
-    await sendCameraItems(items, kind, deleting, fields, waited);
+    await sendCameraItems(items, kind, deleting, fields, waited, tellCaller);
     if (kind !== 'camera' || deleting) return;
     for (const item of items) pruneSentValues(item);
     // A new camera can't be REMI'd until it exists on its controller.
@@ -1502,7 +1513,7 @@
       if (!result?.verified) {
         camera.result = 'Error';
         paintItem(camera);
-        toast('Camera ' + camera.number + ' was not deleted: ' + (result?.error || 'its REMI copies could not be removed'));
+        failureToast('Camera ' + camera.number + ' was not deleted: ' + (result?.error || 'its REMI copies could not be removed'));
         return;
       }
     }

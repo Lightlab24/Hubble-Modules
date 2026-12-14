@@ -369,13 +369,18 @@
   }
   // Takes one value of Defaults, by its key, from a box or a cell of the tables. Returns what is kept, or undefined
   // when nothing is.
+  // A value a Defaults table would not take stays in its cell as typed, red, with why under it, until it is typed again
+  // or the cell changes another way (defaults-grid getCell). No toast (the owner's rule, Dec 14, 2026).
+  const defaultsRefused = new Map();
+  function refuseDefaultsCell(key, raw, reason, over) { defaultsRefused.set(key, { text: String(raw ?? ''), reason, over: String(over ?? '') }); }
   function commitDefaultsValue(key, raw) {
+    defaultsRefused.delete(key);
     const [scope, first, second] = key.split(':'), value = typeof raw === 'boolean' ? raw : defaultsText(raw).trim();
     let kept = value;
     if (scope === 'device') {
       const row = defaults.devices[first];
       if (!row || !(second in row)) return undefined;
-      if (second === 'mask' && value !== '' && (!/^\d{1,2}$/.test(value) || Number(value) > 32)) { toast('A mask is a number from 0 to 32, such as 16'); return row.mask; }
+      if (second === 'mask' && value !== '' && (!/^\d{1,2}$/.test(value) || Number(value) > 32)) { refuseDefaultsCell(key, raw, 'A mask is a number from 0 to 32, such as 16', row.mask); return row.mask; }
       if (row[second] === value) return value;
       row[second] = value;
       renderLans();
@@ -575,7 +580,7 @@
     const back = unsent.length + sent.length, notes = [];
     if (changed.length) notes.push(renameCount(changed.length) + ' changed since, so ' + (changed.length === 1 ? 'it keeps its' : 'they keep their') + ' name');
     if (busy.length) notes.push(renameCount(busy.length) + ' still sending, so ' + (busy.length === 1 ? 'it keeps its' : 'they keep their') + ' new name');
-    toast([back ? renameCount(back) + ' back to ' + (back === 1 ? 'its old name' : 'their old names') : 'No camera was renamed back', ...notes].join(' · '));
+    (back ? toast : failureToast)([back ? renameCount(back) + ' back to ' + (back === 1 ? 'its old name' : 'their old names') : 'No camera was renamed back', ...notes].join(' · '));
   }
   root.addEventListener('click', event => {
     const button = event.target.closest?.('button[data-action="confirm-camera-renames"]');

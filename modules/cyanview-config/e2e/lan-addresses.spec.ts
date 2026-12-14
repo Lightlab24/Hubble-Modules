@@ -109,7 +109,10 @@ test('an address another controller has is refused before anything is written', 
   const f = await open(page, request);
   // Master RCP has 10.20.101.201. This is what left two addresses behind before.
   await typeOver(cell(f, DOWNSTREAM, 'lan1'), '10.20.101.201');
-  await expect(toast(f).filter({ hasText: '10.20.101.201 is already set on Master RCP' }).last()).toContainText('10.20.101.201 is already set on Master RCP');
+  // The address is kept; its cell says whose it is in the warning colour, with no toast (Dec 14, 2026).
+  await expect(cell(f, DOWNSTREAM, 'lan1')).toHaveAttribute('data-hubble-cell-attention', 'true');
+  await expect(cell(f, DOWNSTREAM, 'lan1')).toHaveAttribute('title', '10.20.101.201 is already set on Master RCP');
+  await expect(toast(f).filter({ hasText: '10.20.101.201 is already set on Master RCP' })).toHaveCount(0);
   await sendAll(f);
   await expect(toast(f).filter({ hasText: '10.20.101.201 is already CY-RCP-1-20’s address, so nothing was changed' }).last()).toContainText('10.20.101.201 is already CY-RCP-1-20’s address, so nothing was changed');
   const [, master, downstream] = await fleet(request);

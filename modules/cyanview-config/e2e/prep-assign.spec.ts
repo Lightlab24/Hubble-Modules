@@ -228,7 +228,8 @@ test('a box’s IP typed before it answers is kept, and Refresh all takes the ro
   const row = blankRow(f, 'RCP 3');
   await expect(row.locator('[data-device-column="status"]')).toHaveText('Not answering');
   await expect(deviceCell(row, 'base')).toHaveText('10.192.1.30');
-  await expect(toast(f).filter({ hasText: 'Nothing answers at 10.192.1.30 yet. RCP 3 takes that box over when Refresh all or Discover finds it.' }).last()).toHaveText('Nothing answers at 10.192.1.30 yet. RCP 3 takes that box over when Refresh all or Discover finds it.');
+  // Nothing failed: the row's Status says it, and no toast does (Dec 14, 2026).
+  await expect(toast(f).filter({ hasText: 'Nothing answers at 10.192.1.30 yet' })).toHaveCount(0);
   await expect.poll(async () => (await savedPlan(request)).blankDevices?.[0]?.expect).toBe('10.192.1.30');
   // It is switched on, and Refresh all finds it there.
   await request.post('/__simulate', { data: { power: { device: 2, on: true } } });

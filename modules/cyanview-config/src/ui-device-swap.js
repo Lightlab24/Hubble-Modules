@@ -262,11 +262,11 @@
     deviceAddBusy = true;
     renderDeviceSheet();
     try { await addFoundDevice(pending.candidate); }
-    catch (error) { toast(error.message || 'The device could not be added'); }
+    catch (error) { failureToast(error.message || 'The device could not be added'); }
     finally { deviceAddBusy = false; }
     const added = devices.find(d => !before.has(d.id));
     if (!added) { renderLans(); return; }
-    if (kindOf(added) !== kindOf(from) || !device(from.id)) { toast(added.name + ' was added as ' + (kindSingular[kindOf(added)] ?? kindOf(added)) + '. ' + from.name + ' is as it was.'); renderLans(); return; }
+    if (kindOf(added) !== kindOf(from) || !device(from.id)) { failureToast(added.name + ' was added as ' + (kindSingular[kindOf(added)] ?? kindOf(added)) + '. ' + from.name + ' is as it was.'); renderLans(); return; }
     // What was set up on the box before goes first, so the project's cameras don't land beside it.
     const cleared = await clearBoxCameras(added, projectCamerasOn(from));
     if (!device(added.id) || !device(from.id)) { renderLans(); renderCameras(); return; }
@@ -347,7 +347,7 @@
   async function clearBoxCameras(d, goingOn = []) {
     const held = cameras.filter(camera => camera.device === d.id && camera.foreign && camera.elementKey && !camera.deleting);
     if (!held.length || await askHeldCameras(d, held, goingOn) !== 'clear' || !device(d.id)) return 0;
-    try { await clearDeviceCameras(d.id, 'outside'); } catch (error) { toast(error.message || 'The cameras on ' + d.serial + ' could not be cleared'); }
+    try { await clearDeviceCameras(d.id, 'outside'); } catch (error) { failureToast(error.message || 'The cameras on ' + d.serial + ' could not be cleared'); }
     return held.length;
   }
   function reviewUseForCamera(candidate, camera) {
@@ -386,7 +386,7 @@
     deviceAddBusy = true;
     renderDeviceSheet();
     try { await addFoundDevice(candidate.id); }
-    catch (error) { toast(error.message || 'The device could not be added'); }
+    catch (error) { failureToast(error.message || 'The device could not be added'); }
     finally { deviceAddBusy = false; }
     const added = devices.find(d => !before.has(d.id));
     if (!added) { renderLans(); return; }
@@ -473,7 +473,7 @@
     closeFoundForCamera();
     foundMenu = mountMenu({ anchor: foundMenuAnchor, label: group, groupLabels: { [group]: group },
       items: [...found.map(choice => ({ id: choice.value, label: choice.label, group, onSelect: pick(choice.value) })), { id: DISCOVER_SOURCE, label: 'Discover again', group: 'again', onSelect: pick(DISCOVER_SOURCE) }],
-      onError: error => toast(error.message) });
+      onError: error => sheetProblem(error, 'The list of found devices hit a problem. Close it and open it again.') });
     foundMenu.element.classList.add('hc-pick-menu');
     // Closed with Escape, the keyboard goes back to the sheet the camera is on, not to the button nobody sees.
     foundMenuAnchor.onfocus = () => { if (!foundMenu?.isOpen()) table?.focus({ preventScroll: true }); };

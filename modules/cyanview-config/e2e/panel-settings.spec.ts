@@ -85,11 +85,13 @@ test('a level is typed or dragged, and Auto send sends it at once', async ({ pag
   await page.keyboard.press('Enter');
   await expect(lcd.locator('.hubble-slider-value')).toHaveText('55');
   await expect(lcd).not.toHaveClass(/hc-changed/);
-  // A number past the end is refused and nothing goes out.
+  // A number past the end is refused and nothing goes out. The cell says why, red, with no toast (Dec 14, 2026).
   await lcd.click({ position: { x: 225, y: 18 } });
   await page.keyboard.type('140');
   await page.keyboard.press('Enter');
-  await expect(f.locator('[data-hubble-toasts]')).toContainText('0 to 100');
+  await expect(lcd).toHaveAttribute('data-hubble-cell-invalid', 'true');
+  await expect(lcd).toHaveAttribute('title', /0 to 100/);
+  await expect(f.locator('[data-hubble-toast]').filter({ hasText: '0 to 100' })).toHaveCount(0);
   await expect(lcd.locator('.hubble-slider-value')).toHaveText('55');
   expect(errors).toEqual([]);
 });
