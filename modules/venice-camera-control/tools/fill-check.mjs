@@ -2,8 +2,9 @@
 // preview with its default cameras (Camera 1, Camera 2 and the offline Camera 3):
 //   PORT=43975 HUBBLE_RENDERER_ASSETS=<Hubble's assets> node --import tsx tools/preview.ts
 //   PLAYWRIGHT=<path to @playwright/test/index.mjs> PREVIEW_ORIGIN=http://127.0.0.1:43975 node tools/fill-check.mjs
-// It checks: + dragged from "Camera 1" onto a name cleared to nothing, which the page refuses and draws blank with a red
-// outline while the plan still holds "Camera 2", gives "Camera 2" and settles the refused draft, alone, inside a longer
+// It checks: + dragged from "Camera 1" onto a name the page refuses (one longer than 96 characters, kept as typed with a
+// red outline while the plan still holds "Camera 2"; a blank name is allowed since 0.5.1, so clearing one refuses
+// nothing), gives "Camera 2" and settles the refused draft, alone, inside a longer
 // run, and with the sheet zoomed; − dragged up from "Camera 3" onto it does the same; C copies "Camera 1" there; and each
 // press lands on the part of the pill it names; and on Presets, C dragged onto a refused value from an empty setting
 // settles it too. Before the fix this file came with, Hubble sent "Camera 2" for the cleared cell and the page dropped it
@@ -37,10 +38,13 @@ try {
   /** The Camera column as drawn: each name, with "!" after one drawn refused. */
   const names = () => frame.evaluate(cells => cells.map(selector => { const cell = document.querySelector(selector); return (cell?.textContent ?? '?') + (cell?.getAttribute('aria-invalid') === 'true' ? '!' : ''); }).join(' | '), rows.map(nameCell));
   const center = async selector => { const box = await frame.locator(selector).boundingBox(); if (!box) throw Error('Not drawn: ' + selector); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; };
-  /** Clears Camera 2's name. The page refuses a blank name, so the cell is drawn blank and refused while the plan keeps "Camera 2". */
+  /** A name the page refuses: one character over the 96 a camera name may have. */
+  const tooLong = 'N'.repeat(97);
+  /** Types that name over Camera 2's. The page refuses it, so the cell keeps it as typed and refused while the plan keeps "Camera 2". */
   const clearSecond = async () => {
     await frame.locator(nameCell('cam-2')).click();
-    await page.keyboard.press('Delete');
+    await page.keyboard.type(tooLong);
+    await page.keyboard.press('Enter');
     await wait(250);
     return names();
   };
@@ -74,26 +78,26 @@ try {
 
   check('The preview starts with Camera 1, Camera 2 and Camera 3', await names() === 'Camera 1 | Camera 2 | Camera 3', await names());
 
-  check('A cleared name is refused and drawn blank', await clearSecond() === 'Camera 1 | ! | Camera 3', await names());
+  check('A name over 96 characters is refused and kept as typed', await clearSecond() === 'Camera 1 | ' + tooLong + '! | Camera 3', await names());
   let pressed = await drag('increment', 'cam-1', 'cam-2');
   check('The press landed on +', pressed === 'increment', pressed);
-  check('+ from Camera 1 onto the refused blank gives Camera 2 and settles it', await names() === 'Camera 1 | Camera 2 | Camera 3', await names());
+  check('+ from Camera 1 onto the refused name gives Camera 2 and settles it', await names() === 'Camera 1 | Camera 2 | Camera 3', await names());
   const status = await saved();
   check('Nothing is left to correct', status === 'Workspace saved', status);
 
   await clearSecond();
   await drag('increment', 'cam-1', 'cam-offline');
-  check('+ over a run with the refused blank in it counts through it', await names() === 'Camera 1 | Camera 2 | Camera 3', await names());
+  check('+ over a run with the refused name in it counts through it', await names() === 'Camera 1 | Camera 2 | Camera 3', await names());
 
   await clearSecond();
   pressed = await drag('decrement', 'cam-offline', 'cam-2');
   check('The press landed on −', pressed === 'decrement', pressed);
-  check('− dragged up from Camera 3 onto the refused blank gives Camera 2 and settles it', await names() === 'Camera 1 | Camera 2 | Camera 3', await names());
+  check('− dragged up from Camera 3 onto the refused name gives Camera 2 and settles it', await names() === 'Camera 1 | Camera 2 | Camera 3', await names());
 
   await clearSecond();
   pressed = await drag('copy', 'cam-1', 'cam-2');
   check('The press landed on C', pressed === 'copy', pressed);
-  check('C from Camera 1 onto the refused blank copies Camera 1', await names() === 'Camera 1 | Camera 1 | Camera 3', await names());
+  check('C from Camera 1 onto the refused name copies Camera 1', await names() === 'Camera 1 | Camera 1 | Camera 3', await names());
   await drag('increment', 'cam-1', 'cam-2');
   check('+ from Camera 1 over the copy gives Camera 2', await names() === 'Camera 1 | Camera 2 | Camera 3', await names());
 
@@ -109,7 +113,7 @@ try {
   await clearSecond();
   pressed = await drag('increment', 'cam-1', 'cam-2');
   check('Zoomed, the press landed on +', pressed === 'increment', pressed);
-  check('Zoomed, + onto the refused blank gives Camera 2 and settles it', await names() === 'Camera 1 | Camera 2 | Camera 3', await names());
+  check('Zoomed, + onto the refused name gives Camera 2 and settles it', await names() === 'Camera 1 | Camera 2 | Camera 3', await names());
 
   // Presets: a value typed into the Base preset's white balance that is no number is refused and kept as typed, while the
   // preset holds none. C dragged down from the empty setting above it puts the empty value back, which settles it.
