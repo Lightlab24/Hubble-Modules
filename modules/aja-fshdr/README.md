@@ -98,7 +98,7 @@ PLAYWRIGHT=<path to @playwright/test/index.mjs> CHROME=<path to a Chromium> node
 
 The first command starts four simulator processes, puts the first three in Setup and serves the page on port 43971; the fourth stands in for a unit that is connected later. It uses the shared controls from the installed Hubble. The second drives it with real clicks and typing and reads each result back from the simulators. [The simulator notes](../../docs/fs-hdr-simulator.md) say where the simulator lives. The preview is not the installed app.
 
-`tools/status-check.mjs` checks the header's connection status against a preview with `PREVIEW_SIMULATED=2`: Hubble draws it, with no exception of the page's own, and its green dot is still at rest and breathes only while Refresh all reads the units again (owner decision 31). Its header has the commands.
+`tools/status-check.mjs` checks the header's connection status against a preview with `PREVIEW_SIMULATED=2`: Hubble draws it, with no exception of the page's own, and its green dot is still at rest and breathes only while Refresh all reads the units again (owner decision 31). `tools/fill-check.mjs` drags the fill pill onto a refused address there with real mouse input: a fill that lands on a refused value replaces it, also when it puts back what the plan already holds. Their headers have the commands.
 
 `tools/qa-views.mjs` checks the Setup and Master pills, the settings sheets' worksheet tabs and blank names with real clicks and keys, on two simulated units and no simulator (`PREVIEW_SIMULATED=2`; its header has the commands).
 

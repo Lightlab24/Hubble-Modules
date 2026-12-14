@@ -73,7 +73,106 @@ export function queueLegacyRoute(
   )
 }
 
+/**
+ * Sends one route command. Every destination's levels go as one write, and the writes of all its
+ * destinations are handed to the client before any is awaited, so the router confirms them
+ * together: a salvo takes about one confirmation's time, not one per crosspoint. What each
+ * crosspoint holds is checked first, all at the same instant. A destination with a level that
+ * changed since the request was made is left alone whole (that level `conflict`, its others
+ * `not_attempted`); the other destinations still go, as they do when one write fails.
+ */
 export async function executeRouteRequest(
+  runtime: MultiLevelCommandsContext,
+  connectionId: string,
+  entry: ManagedEntry,
+  epoch: number,
+  request: RossSwp08RouteCrosspointsRequest,
+): Promise<RossSwp08RouteCrosspointsResult> {
+  type Outcome = RossSwp08RouteTargetOutcome['outcome']
+  const slots: {
+    readonly mapping: RossSwp08RouteCrosspointsRequest['mappings'][number]
+    readonly level: number
+    outcome: Outcome
+  }[] = []
+  const writes: Promise<void>[] = []
+  const connected = runtime.entryConnected(connectionId, entry, epoch)
+  for (const mapping of request.mappings) {
+    const own = mapping.levels.map((level, index) => {
+      const current = routeSource(entry, mapping.destination, level)
+      const expected = mapping.expected[index]?.source
+      const outcome: Outcome | 'send' = !connected
+        ? 'not_attempted'
+        : current === mapping.source
+          ? 'already_confirmed'
+          : expected === undefined || current !== expected
+            ? 'conflict'
+            : 'send'
+      return { mapping, level, outcome }
+    })
+    const conflicted = own.some(({ outcome }) => outcome === 'conflict')
+    const sending = own.flatMap((slot) => {
+      const waits = slot.outcome === 'send'
+      const kept = { mapping, level: slot.level, outcome: 'not_attempted' as Outcome }
+      if (!waits) kept.outcome = slot.outcome as Outcome
+      slots.push(kept)
+      return waits && !conflicted ? [kept] : []
+    })
+    if (sending.length === 0) continue
+    const failed = (error: unknown): void => {
+      const outcome = /NAK|reject/iu.test(errorMessage(error)) ? 'nak' : 'timeout'
+      // A write of several levels fails as one; a level the router did route says so.
+      for (const slot of sending)
+        slot.outcome =
+          routeSource(entry, mapping.destination, slot.level) === mapping.source
+            ? 'acknowledged'
+            : outcome
+    }
+    try {
+      writes.push(
+        entry.client
+          .setCrosspoint({
+            source: mapping.source,
+            destination: mapping.destination,
+            levels: sending.map(({ level }) => level),
+          })
+          .then(() => {
+            runtime.assertConnected(connectionId, entry, epoch)
+            runtime.synchronizeAfterCommand(entry)
+            for (const slot of sending) slot.outcome = 'acknowledged'
+          })
+          .catch(failed),
+      )
+    } catch (error: unknown) {
+      failed(error)
+    }
+  }
+  await Promise.all(writes)
+  const outcomes = slots.map(
+    ({ mapping, level, outcome }): RossSwp08RouteTargetOutcome => ({
+      mappingId: mapping.mappingId,
+      source: mapping.source,
+      destination: mapping.destination,
+      level,
+      outcome,
+    }),
+  )
+  return outcomes.every(
+    ({ outcome }) => outcome === 'acknowledged' || outcome === 'already_confirmed',
+  )
+    ? Object.freeze({
+        status: 'acknowledged',
+        operationId: request.operationId,
+        outcomes: Object.freeze(outcomes),
+      })
+    : routePartial(request.operationId, outcomes)
+}
+
+/**
+ * The same command one crosspoint at a time, stopping at the first that fails: the result Hubble's
+ * own router view is written for (only `not_attempted` may follow a failed crosspoint). The
+ * module's page and salvos use `executeRouteRequest`.
+ */
+export async function executeRouteRequestInOrder(
   runtime: MultiLevelCommandsContext,
   connectionId: string,
   entry: ManagedEntry,

@@ -233,6 +233,45 @@ export function matrixPress(
 }
 
 /**
+ * A crosspoint a drag crossed (the sheet's `{ drag: true }` press). It stages as a press does,
+ * and never takes back: a crosspoint already staged from this source, or failed from it, is left
+ * as it is, so a drag back over its own marks changes nothing. A route staged from another source
+ * is replaced without the question only when `ownStaging` says this drag staged it (the pointer
+ * moved along the row); one staged before the drag keeps its levels, as with a range press.
+ */
+export function matrixDragPress(
+  input: Omit<MatrixCellInput, "onAir"> & { readonly ownStaging: boolean },
+): MatrixPress {
+  const press = matrixPress(input);
+  const nothing: MatrixPress = Object.freeze({
+    destination: input.destination,
+    source: input.source,
+    action: "none",
+    levels: Object.freeze([]),
+    changes: Object.freeze([]),
+    replaces: NOTHING_REPLACED,
+  });
+  if (press.action !== "stage") return nothing;
+  if (press.replaces.length === 0 || input.ownStaging)
+    return Object.freeze({ ...press, replaces: NOTHING_REPLACED });
+  const kept = new Set(press.replaces.flatMap(({ levels }) => levels));
+  const levels = Object.freeze(press.levels.filter((level) => !kept.has(level)));
+  if (levels.length === 0) return nothing;
+  return Object.freeze({
+    ...press,
+    levels,
+    changes: Object.freeze([
+      Object.freeze({
+        destination: input.destination,
+        levels,
+        source: input.source,
+      }),
+    ]),
+    replaces: NOTHING_REPLACED,
+  });
+}
+
+/**
  * One source pressed for several destinations at once: a selection in one source column, then
  * Space or Enter. Each destination is staged as a press on it would stage it, with three
  * differences, as the Patch lists did with a range: a destination already staged from this

@@ -400,9 +400,11 @@
     const blank = cameraBlankDevice(camera);
     delete camera.blankDevice;
     // A planned device that still reads as Defaults made it goes with its last camera. One whose name, LAN IP or box
-    // was typed is kept, planned, with no camera: what was typed is not thrown away (Dec 12, 2026).
-    if (blank && !blankCameras(blank.id).length && !blankEdited(blank)) removeBlankDevice(blank);
+    // was typed is kept, planned, with no camera: what was typed is not thrown away (Dec 12, 2026). ⌘Z puts it back:
+    // the edit's step keeps it (`planned`, further down).
+    if (blank && plannedSpare(blank)) removeBlankDevice(blank);
   }
+  const plannedSpare = blank => !blankCameras(blank.id).length && !blankEdited(blank);
   function blankEdited(blank) {
     const made = blankDefaults(blank.kind, blank.number);
     return blank.name !== made.name || String(blank.lan ?? '') !== String(made.lan ?? '') || !!blank.expect;
@@ -617,6 +619,73 @@
     showFollowedRows();
     schedulePendingSends();
     remember();
+  };
+
+  // ----- ⌘Z and the planned devices an edit made or removed (Dec 14, 2026) -----
+  // Type makes a camera's planned RIO, Plan an RCP its planned RCP, and Type removes the planned device a camera
+  // leaves when Defaults made it and no camera is left on it (leaveBlankDevice). The sheet's step held the camera's
+  // cells only, so ⌘Z after Type → Not set, Master, RCP or RIO gave the camera back a device that was gone: Type and
+  // Device stayed Not set, the row was not back on Devices, and nothing said so. A step now also holds the planned
+  // devices its edit removed and made, as they were: `planned: { gone, made }`, each { blank, index }.
+  // - ⌘Z puts back the ones the edit removed, with their name, number, LAN IP and box address, and takes away the
+  //   ones it made. ⇧⌘Z does the reverse. Before this, ⌘Z after Type → RIO left the RIO it made on Devices with no
+  //   camera, where it then held the number against the one ⌘Z should bring back.
+  // - One that has a camera, or whose name, LAN IP or box was typed since, is never taken away: the rule a camera
+  //   leaving it follows (plannedSpare). Nor is one the project's master or another camera's REMI names by then.
+  // - One can't come back while another planned device of its kind has its number: making it would have used that
+  //   one. The step is refused and says so, and nothing of it is done.
+  // Device alone never removes a planned device, so its steps hold none.
+  const editCameraRoutesBeforePlanned = editCameraRoutes;
+  editCameraRoutes = function(edits, cameraById, hold = false) {
+    const before = blankDeviceList(), tops = new Map([...cameraHistories].map(([id, history]) => [id, history.undo.at(-1)]));
+    const result = editCameraRoutesBeforePlanned(edits, cameraById, hold);
+    const now = blankDeviceList();
+    const gone = before.map((blank, index) => ({ blank: { ...blank }, index })).filter(item => !now.some(blank => blank.id === item.blank.id));
+    const made = now.map((blank, index) => ({ blank: { ...blank }, index })).filter(item => !before.some(blank => blank.id === item.blank.id));
+    if (!gone.length && !made.length) return result;
+    // The steps this edit recorded, newest first, on whichever sheets it changed cameras of.
+    const steps = [];
+    for (const [id, history] of cameraHistories) for (let at = history.undo.length - 1; at >= 0 && history.undo[at] !== tops.get(id); at--) steps.push(history.undo[at]);
+    // Each device goes with the step that holds the camera that left it, or was given it.
+    const stepOf = (side, id) => steps.find(step => step.patches?.some(patch => patch[side].values.blankDevice === id));
+    for (const item of gone) { const step = stepOf('before', item.blank.id); if (step) ((step.planned ??= { gone: [], made: [] }).gone).push(item); }
+    for (const item of made) { const step = stepOf('after', item.blank.id); if (step) ((step.planned ??= { gone: [], made: [] }).made).push(item); }
+    return result;
+  };
+  // Whether anything but its own cameras names a planned device: the project's master, a camera that moves to it
+  // when it arrives, or REMI set ahead. A step never takes such a device away.
+  const plannedNamed = blank => masterBlank() === blank || cameras.some(camera => camera.moveTo === blank.id || presetOf(camera).master === blank.id || presetOf(camera).to.includes(blank.id));
+  const historyStepBeforePlanned = cameraHistoryStep;
+  cameraHistoryStep = function(id, direction) {
+    const history = cameraHistory(id), forward = direction === 'redo', from = history[forward ? 'redo' : 'undo'];
+    const entry = from.at(-1);
+    if (!entry?.planned) return historyStepBeforePlanned(id, direction);
+    const back = entry.planned[forward ? 'made' : 'gone'].filter(item => !blankDevice(item.blank.id)), away = entry.planned[forward ? 'gone' : 'made'];
+    for (const { blank } of back) {
+      // Another planned one only: a planned RCP may share its number with an RCP that is here (Plan an RCP).
+      const other = blankDeviceList().find(item => item.kind === blank.kind && item.number === blank.number);
+      if (other && !away.some(item => item.blank.id === other.id)) { toast('Devices has ' + aKind(kindSingular[blank.kind] ?? blank.kind) + ' ' + blank.number + ' again, so this can’t be ' + (forward ? 'redone' : 'undone')); return; }
+    }
+    // They are back before the cameras' cells are, so no camera names a device that isn't there, drawn or saved.
+    const list = blankDeviceList(), known = blankKnown;
+    if (back.length) {
+      const next = [...list];
+      for (const item of [...back].sort((a, b) => a.index - b.index)) next.splice(Math.min(item.index, next.length), 0, { ...item.blank });
+      blankDevices = next;
+      blankKnown = true;
+    }
+    historyStepBeforePlanned(id, direction);
+    // The cells were refused, as when a camera has changed since: the devices are as they were too.
+    if (from.at(-1) === entry) { blankDevices = list; blankKnown = known; return; }
+    for (const item of away) {
+      const blank = blankDevice(item.blank.id);
+      if (!blank || !plannedSpare(blank) || plannedNamed(blank)) continue;
+      // As it is now, for the next time it comes back.
+      item.index = blankDeviceList().indexOf(blank);
+      item.blank = { ...blank };
+      removeBlankDevice(blank);
+    }
+    redrawBlankDevices();
   };
 
   // ----- Renumbering a camera whose RIO or RCP is numbered after it -----

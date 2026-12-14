@@ -378,7 +378,13 @@ are crosspoint columns. Mark the heading and every cell of each one `data-hubble
   staying where it was. When the pointer comes up on the same crosspoint, Hubble calls
   `onCellAction({ rowId, columnId }, { range: true })`, and `controls.selection()` already holds
   the range: stage the pressed crosspoint's source on every selected row, say. Dragged off or
-  cancelled, or on a cell with `disabledReason`, it calls nothing. With no active cell on the
+  cancelled, or on a cell with `disabledReason`, it calls nothing.
+- **A drag that presses.** Mount with `crosspointDrag: 'press'` and a plain press dragged onto
+  other crosspoints presses each one it crosses, the first included, once as it is entered:
+  `onCellAction({ rowId, columnId }, { range: false, drag: true })`. No range is selected, and
+  letting go presses nothing more. Do not take a mark back on a `drag` press, as a second click
+  might. A Shift-drag still selects. A Hubble from before the option selects on every drag and
+  never passes `drag`, so the page needs no check. With no active cell on the
   sheet (none yet, or you took its row off, as a search does), a Shift-press is a plain press on
   the crosspoint. Shift and the arrow keys only select, and Shift with Space or Enter presses
   nothing, so a range is pressed from the keyboard with Space or Enter on the selection: they
