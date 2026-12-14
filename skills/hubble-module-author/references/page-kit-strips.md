@@ -262,7 +262,8 @@ mountMenu({
   `data-tone="failure"` for something that failed. Without a tone it is quiet.
 - A toolbar is `role="toolbar"` with an `aria-label`. Hubble moves between its controls with
   Left and Right once the page has called `attachPage`.
-- Nothing in a strip changes its height when an error appears. An error is a toast or a notice.
+- Nothing in a strip changes its height when an error appears. A failure is a toast or a notice,
+  and a refused value is marked on its own cell or field.
 - A strip at the page's bottom keeps Hubble's toasts above it: the column sits 12px over the
   strip's top, measured as the strip is drawn and wherever it moves, so a toast never covers a
   button at its right end. Nothing to write for it ([where toasts sit](page-kit-toast.md#where-they-sit)).
@@ -502,7 +503,8 @@ skipped rows, a firmware that is too old. A result of a press is a toast.
   the tabs.
 - A second `h1`, a status with no words, a spinner with no words, a tag that is a button.
 - A key handler for arrows in tabs or a toolbar, or a live region for status changes.
-- An error line that pushes a strip taller. Use a toast, a notice or the failed state.
+- An error line that pushes a strip taller. Use the cell's or field's own mark, a notice, the
+  failed state or, for a real failure, a toast.
 
 If a piece truly cannot serve, say so on the element with the page kit's declared exception,
 and expect the validator to list it for the reviewer.

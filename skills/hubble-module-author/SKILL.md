@@ -109,7 +109,11 @@ Add only what the operator needs, in this order. Each step down is more code to 
 - **An error never pushes the page down or moves a column.** Read
   [names and wording](references/naming.md).
 - **Edits show at once.** Draw the change, then save it, and put it back with a failure
-  toast if the save is refused.
+  toast if the save fails.
+- **A refused or cleared value raises no toast.** Return `invalid` with the reason from
+  `getCell`, say the same on the page's status line, and stop there. The failure toast is
+  only for something the operator asked for that did not happen and cannot otherwise be
+  seen. Read [when a failure toast is right](references/page-kit-toast.md#when-a-failure-toast-is-right).
 - **Name what you need from Hubble.** Choose a supported API, the minimum full Hubble
   version and the required host features. [Host features](references/host-features.md)
   lists every name. A declared feature proves the descriptor is accepted, not that the

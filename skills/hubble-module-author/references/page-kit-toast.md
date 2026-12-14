@@ -12,12 +12,38 @@ import { confirm, showToast } from "@hubble/module-sdk/controls";
 | Something was done                             | `showToast({ title })`                                    | A plain pill                                 |
 | Something was done and it worked on the device | `showToast({ kind: "success", title })`                   | The pill with a tick                         |
 | Something was done and can be put back         | `showToast({ title, undo })`                              | The pill with **Undo**                       |
-| Something failed                               | `showToast({ kind: "failure", title, message, actions })` | The failure card                             |
+| Something asked for did not happen             | `showToast({ kind: "failure", title, message, actions })` | The failure card                             |
 | A destructive command is about to run          | `await confirm({ title, details, danger: true })`         | A dialog with Cancel and the confirming verb |
 
 A toast is for something that just happened. A condition that lasts (a device that is offline,
 a page that could not load) belongs on the page, as a status or a notice from
 [the page kit](page-kit.md), not in a toast that fades.
+
+## When a failure toast is right
+
+`showToast({ kind: "failure" })` is only for something the operator asked for that did not
+happen and that they could not otherwise see: a save that failed, a device that refused a
+command, a file that could not be read.
+
+A value you refuse and a cell or field the operator cleared are not failures. Raise no toast for
+them, neither the failure card nor a plain pill:
+
+| What happened                                                                      | Show it                                                                                                               |
+| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| A value typed, pasted or filled that you refuse                                    | `invalid: "<reason>"` from `getCell`: the cell red with its reason under it. The same words in the page's status line |
+| A value that works but should be looked at                                         | `attention: "<reason>"` from `getCell`: the cell yellow. The same words in the status line                            |
+| A cell cleared with Delete, Backspace or Cut                                       | Save the blank. It is unconfigured, not broken. Mark it `invalid` only when its row cannot work without it            |
+| A setting or a field refused as not valid                                          | `aria-invalid="true"` and the reason at the field ([controls](page-kit-controls.md))                                  |
+| A control that cannot work yet                                                     | Switch it off (`disabled`, or `disabledReason` on a cell) and say why beside it. Do not answer the press with a toast |
+| A save that failed, a device that refused a command, a file that could not be read | The failure card                                                                                                      |
+
+- A page with no status line shows a refusal at the cell or field alone.
+- The title says what failed. Say "could not be saved" only when a save was tried and failed,
+  never over a value that was not sent to be saved.
+- [The sheet](page-kit-sheet.md#states-a-cell-can-say) has every cell state.
+
+Hubble's owner set this rule on December 14, 2026: something misconfigured makes its cell red or
+yellow, and not everything needs a toast. Until then one refusal was said in up to four places.
 
 ## A failure
 
@@ -77,9 +103,11 @@ Say what, where, and what to do, in the operator's words.
 - Say what happened to the edit: put back, still marked Not sent, or kept.
 - An action's label is a verb and its object. Use the same words every time ("Try again"), so
   several failures can share one button.
-- Report each failure once. Do not also write it into a strip or under the field.
+- Report each failure once, in the toast. Write no banner and no extra line of your own for it.
+  What the thing itself shows stays: a cell the device refused keeps `invalid`, a change that
+  did not go keeps Not sent.
 
-When a save is refused, put back only that change, leave every other edit as it is, and show
+When a save fails, put back only that change, leave every other edit as it is, and show
 the failure. The page stays usable the whole time: do not block it while a save is waiting.
 
 ## A pill
@@ -172,8 +200,11 @@ if (!sure) return; // Send nothing.
 
 ## What not to write
 
-- No element with `role="alert"`, no `alert()`, and no banner or red text of your own for a
-  failure. Call `showToast`.
+- No element with `role="alert"`, no `alert()`, and no banner or red text of your own. A
+  failure is `showToast({ kind: "failure" })`, a refused value is the cell's `invalid` or the
+  field's `aria-invalid`, and something that lasts is a notice.
+- No toast, card or pill, for a value you refused or a cell the operator cleared
+  ([when a failure toast is right](#when-a-failure-toast-is-right)).
 - No `data-hubble-toast…` attribute and no CSS that names one. Hubble draws these, and the
   declared exception does not apply to them: there is no element of yours to put it on. The one
   mark of this family that is yours is `data-hubble-toast-above`, on a bar of your own.

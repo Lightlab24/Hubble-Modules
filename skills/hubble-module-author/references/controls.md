@@ -190,6 +190,9 @@ Hubble draws every state of a control, so do not draw one of your own beside it:
   `"neutral"`) it is a plain pill, `"success"` adds a tick, and `"failure"` is the failure
   card: a title, a line under it, and `actions` (the first outlined, the rest quiet). A
   failure with an action stays until dismissed; one with none fades after six seconds.
+  `"failure"` is only for something the operator asked for that did not happen and cannot
+  otherwise be seen; a refused or cleared value raises no toast
+  ([when a failure toast is right](page-kit-toast.md#when-a-failure-toast-is-right)).
   Several failures at once are one card with a count and a list that opens inside it. With
   `undo` (`module-page-toast-undo-v1`, check `toastUndoSupported()`), the toast shows
   **Undo** and stays five seconds; while it shows, ⌘Z on the page outside typed text runs
