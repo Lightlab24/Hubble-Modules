@@ -125,7 +125,8 @@ const under = (frame, x, y) =>
     })),
   );
   check("One zoom control, under the list in its pane's bar", slots.length === 1 && slots[0].inBar, JSON.stringify(slots));
-  check("It is Hubble's: Zoom out, the percentage, Zoom in, 30 px high", slots[0]?.label === "Zoom" && /^Zoom out,Zoom 100%\. Reset to 100%,Zoom in$/u.test(slots[0].buttons.join(",")) && slots[0].height === 30, JSON.stringify(slots[0]));
+  // A toolbar control high, as every control in a module page's toolbar (Hubble's decision 56; 30px before).
+  check("It is Hubble's: Zoom out, the percentage, Zoom in, 26 px high", slots[0]?.label === "Zoom" && /^Zoom out,Zoom 100%\. Reset to 100%,Zoom in$/u.test(slots[0].buttons.join(",")) && slots[0].height === 26, JSON.stringify(slots[0]));
   check("The toolbar's zoom slot is left out on the whole page", await frame.locator("#own-zoom").isHidden());
   const at100 = await sizes(frame);
   check("At 100% the cells are Hubble's 12 px text in 38 px rows", at100.text === "12px" && at100.row === 38 && at100.drawn === 38, JSON.stringify(at100));
