@@ -18,6 +18,11 @@ export interface LevelNamesView {
   readonly names: ReadonlyMap<number, Pick<LevelNameEntry, "name" | "short">>;
   /** Cells whose edit is still on its way to the workspace, by `levelKey`. */
   readonly saving: ReadonlySet<string>;
+  /**
+   * Typed values that can't be a level's name, by `levelKey`, each with why. They are not saved
+   * and stay in their cells until typed again: red, with the reason, and no toast.
+   */
+  readonly refused: ReadonlyMap<string, { readonly value: string; readonly reason: string }>;
 }
 
 export const levelKey = (level: number, field: LevelNameForm): string =>
@@ -31,7 +36,8 @@ interface Pending {
 /**
  * Hubble's level names for the router this page shows, saved in the workspace. An edit shows at
  * once and is saved behind, in order; a later edit is never undone by an earlier save's answer. A
- * save that fails takes back only its own edit and says why in the page's fading message.
+ * save that fails takes back only its own edit and says why in Hubble's failure card. A value that
+ * can't be a name is not a failure: it stays in its cell with its reason (`refused`).
  */
 export class LevelNamesStore {
   readonly #listeners = new Set<() => void>();
@@ -41,6 +47,7 @@ export class LevelNamesStore {
   #count = 1;
   #loaded = false;
   #pending = new Map<string, Pending>();
+  #refused = new Map<string, { readonly value: string; readonly reason: string }>();
   #sequence = 0;
   #tail: Promise<unknown> = Promise.resolve();
   #loading: Promise<void> | null = null;
@@ -93,15 +100,23 @@ export class LevelNamesStore {
   edit(edits: readonly LevelNameEdit[]): void {
     const bridge = this.#bridge;
     if (bridge === null || edits.length === 0) return;
+    // A value that can't be a name is held in its cell with why, as the router names beside it
+    // are; the rest of the gesture is saved. A cell typed again is a new value.
+    const taken: LevelNameEdit[] = [];
     for (const edit of edits) {
+      const key = levelKey(edit.level, edit.field);
       const problem = levelNameProblem(edit);
-      if (problem !== null) {
-        this.#failed(problem);
-        return;
-      }
+      if (problem === null) {
+        this.#refused.delete(key);
+        taken.push(edit);
+      } else this.#refused.set(key, { value: edit.value, reason: problem });
+    }
+    if (taken.length === 0) {
+      this.#publish();
+      return;
     }
     const sequence = ++this.#sequence;
-    const mine = edits.map((edit) => ({ ...edit, value: edit.value.trim() }));
+    const mine = taken.map((edit) => ({ ...edit, value: edit.value.trim() }));
     for (const edit of mine)
       this.#pending.set(levelKey(edit.level, edit.field), { value: edit.value, sequence });
     this.#publish();
@@ -159,6 +174,7 @@ export class LevelNamesStore {
       count: this.#count,
       names,
       saving: new Set(this.#pending.keys()),
+      refused: new Map(this.#refused),
     };
   }
 

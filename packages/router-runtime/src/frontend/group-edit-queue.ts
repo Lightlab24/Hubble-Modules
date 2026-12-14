@@ -13,7 +13,8 @@ export class GroupEditQueue {
     private base: GroupPage,
     private readonly save: (edit: GroupEdit) => Promise<GroupPage>,
     private readonly changed: (page: GroupPage) => void,
-    private readonly failed: (message: string) => void,
+    /** A save that did not happen, with the edit it was. The edit is already put back. */
+    private readonly failed: (message: string, edit: GroupEdit) => void,
   ) {}
   get busy() {
     return this.pending.length > 0;
@@ -111,7 +112,7 @@ export class GroupEditQueue {
               item.reject(new Error("The routing group could not be added"));
               return false;
             });
-          this.failed(failure.message);
+          this.failed(failure.message, input);
         }
         this.pending.shift();
         this.epoch++;

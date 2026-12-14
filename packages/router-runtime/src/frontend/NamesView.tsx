@@ -31,6 +31,7 @@ import {
   type NamesView,
 } from "./names-client.js";
 import {
+  levelKey,
   useLevelNames,
   type LevelNamesStore,
   type LevelNamesView,
@@ -117,6 +118,9 @@ export function NamesWorkspace({
     void names.load();
     void names.levels.load();
   }, [names]);
+  // A gesture Hubble's sheet did not take (a paste, a fill, a selection). Nothing failed, so it
+  // is said on the last line until the next edit, never in a toast.
+  const [sheetRefusal, setSheetRefusal] = useState<string | null>(null);
 
   if (!view.loaded)
     return view.failure === null ? (
@@ -151,7 +155,10 @@ export function NamesWorkspace({
   const columns = routerColumns(view.layout, editable);
   const count = view.changedCount;
   const showLevels = levels.count > 1;
-  const stage = (edits: readonly NameEdit[]) => names.stage(edits);
+  const stage = (edits: readonly NameEdit[]) => {
+    setSheetRefusal(null);
+    names.stage(edits);
+  };
   return (
     <div
       className="router-workspace router-names-workspace"
@@ -166,13 +173,19 @@ export function NamesWorkspace({
           columns={columns}
           onStage={stage}
           onFailure={onFailure}
+          onRefusal={setSheetRefusal}
           searchField={searchField}
         />
       ))}
       {showLevels ? (
-        <LevelsPane levels={levels} store={names.levels} onFailure={onFailure} />
+        <LevelsPane
+          levels={levels}
+          store={names.levels}
+          onFailure={onFailure}
+          onRefusal={setSheetRefusal}
+        />
       ) : null}
-      <RenameBar view={view} names={names} count={count} />
+      <RenameBar view={view} names={names} count={count} sheetRefusal={sheetRefusal} />
     </div>
   );
 }
@@ -181,11 +194,14 @@ export function NamesWorkspace({
 function RenameBar({
   count,
   names,
+  sheetRefusal,
   view,
 }: {
   readonly view: NamesView;
   readonly names: NamesModel;
   readonly count: number;
+  /** A gesture a names sheet did not take, or null. */
+  readonly sheetRefusal: string | null;
 }): React.JSX.Element {
   const refused = view.refused.size;
   const words = (n: number) => `${String(n)} ${n === 1 ? "name" : "names"}`;
@@ -204,6 +220,10 @@ function RenameBar({
   if (refused > 0 && view.sendFailure === null) {
     parts.push(`${String(refused)} can't be sent`);
     tone ??= "attention";
+  }
+  if (sheetRefusal !== null) {
+    parts.push(sheetRefusal);
+    tone = "failure";
   }
   const sentence = [view.router, ...parts].filter((part) => part !== "").join(" · ");
   const unavailable =
@@ -305,6 +325,7 @@ function RouterNamesPane({
   columns,
   kind,
   onFailure,
+  onRefusal,
   onStage,
   searchField: SearchField,
   view,
@@ -314,6 +335,7 @@ function RouterNamesPane({
   readonly columns: readonly NameColumn[];
   readonly onStage: (edits: readonly NameEdit[]) => void;
   readonly onFailure: ((message: string) => void) | undefined;
+  readonly onRefusal: (reason: string | null) => void;
   readonly searchField: Parameters<typeof NamesWorkspace>[0]["searchField"];
 }): React.JSX.Element {
   const title = kind === "source" ? "Sources" : "Destinations";
@@ -401,6 +423,7 @@ function RouterNamesPane({
             )
           }
           onError={(message) => onFailure?.(message)}
+          onRefusal={onRefusal}
           zoomSlot={zoomSlot}
         />
       )}
@@ -412,12 +435,15 @@ function RouterNamesPane({
 function LevelsPane({
   levels,
   onFailure,
+  onRefusal,
   store,
 }: {
   readonly levels: LevelNamesView;
   readonly store: LevelNamesStore;
   readonly onFailure: ((message: string) => void) | undefined;
+  readonly onRefusal: (reason: string | null) => void;
 }): React.JSX.Element {
+  const refusedCount = levels.refused.size;
   const rows = useMemo(
     () =>
       Array.from({ length: levels.count }, (_, index): SheetRow => {
@@ -425,6 +451,16 @@ function LevelsPane({
         const entry = levels.names.get(level);
         const cell = (form: LevelNameForm): CellView => {
           const value = entry?.[form] ?? "";
+          // Too long, or more than one line: what was typed stays, red, with why. Not saved.
+          const refused = levels.refused.get(levelKey(level, form));
+          if (refused !== undefined)
+            return {
+              value: refused.value,
+              readOnly: false,
+              invalid: refused.reason,
+              phase: "refused",
+              tip: `${refused.reason}. Saved: ${value === "" ? "no name" : value}`,
+            };
           return {
             value,
             readOnly: false,
@@ -450,7 +486,15 @@ function LevelsPane({
       toolbar={(zoom) => zoom}
       footer={
         <footer data-hubble-strip="footer">
-          <span data-hubble-strip-text>Saved in this workspace</span>
+          <span
+            data-hubble-strip-text
+            data-tone={refusedCount > 0 ? "attention" : undefined}
+            role={refusedCount > 0 ? "status" : undefined}
+          >
+            {refusedCount > 0
+              ? `${String(refusedCount)} ${refusedCount === 1 ? "name" : "names"} can't be saved · the rest are saved in this workspace`
+              : "Saved in this workspace"}
+          </span>
         </footer>
       }
       sheet={(zoomSlot) => (
@@ -461,16 +505,18 @@ function LevelsPane({
           rows={rows}
           search=""
           busy={false}
-          onEdit={(edits) =>
+          onEdit={(edits) => {
+            onRefusal(null);
             store.edit(
               edits.map(({ rowId, columnId, value }) => ({
                 level: Number(rowId),
                 field: columnId as LevelNameForm,
                 value,
               })),
-            )
-          }
+            );
+          }}
           onError={(message) => onFailure?.(message)}
+          onRefusal={onRefusal}
           zoomSlot={zoomSlot}
         />
       )}
@@ -561,6 +607,7 @@ function NamesSheet({
   name,
   onEdit,
   onError,
+  onRefusal,
   rows,
   search,
   title,
@@ -576,7 +623,10 @@ function NamesSheet({
   readonly onEdit: (
     edits: readonly { rowId: string; columnId: string; value: string }[],
   ) => void;
+  /** A piece of Hubble's kit could not start: a failure. */
   readonly onError: (message: string) => void;
+  /** Hubble's sheet did not take a gesture: for the last line, never a toast. */
+  readonly onRefusal: (reason: string) => void;
   /** The empty element in the pane's toolbar where Hubble draws the sheet's zoom control. */
   readonly zoomSlot: RefObject<HTMLElement | null>;
 }): React.JSX.Element {
@@ -611,9 +661,9 @@ function NamesSheet({
       columns.map(({ id, label }) => ({ id, label })),
     [columns],
   );
-  const latest = useRef({ rowIds, byId, columns, sheetColumns, busy, onEdit, onError });
+  const latest = useRef({ rowIds, byId, columns, sheetColumns, busy, onEdit, onError, onRefusal, title });
   useLayoutEffect(() => {
-    latest.current = { rowIds, byId, columns, sheetColumns, busy, onEdit, onError };
+    latest.current = { rowIds, byId, columns, sheetColumns, busy, onEdit, onError, onRefusal, title };
   });
 
   useEffect(() => {
@@ -656,7 +706,7 @@ function NamesSheet({
         if (edits.length > 0 && !now.busy) now.onEdit(edits);
       },
       onError: (error) => {
-        latest.current.onError(error.message);
+        latest.current.onRefusal(`${latest.current.title}: ${error.message}`);
       },
     }).then(
       (controls) => {

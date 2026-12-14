@@ -87,6 +87,7 @@ import type { SalvoModel } from "./salvo-client.js";
 import { SalvosWorkspace } from "./SalvosView.js";
 import type { NamesModel } from "./names-client.js";
 import { NamesWorkspace } from "./NamesView.js";
+import { sheetRefusal, type SheetRefusal } from "./sheet-refusal.js";
 
 const SHEET_STAGING_REFUSALS: Partial<
   Record<StagedRouteChangeOutcome, string>
@@ -979,6 +980,12 @@ function RouterWorkspace({
   // the last line with Try again and Remove, never in a toast.
   const [failedPicks, setFailedPicks] = useState<readonly FailedPick[]>([]);
   const failedPickCount = useRef(0);
+  // The last gesture, if the page did not take it (sheet-refusal.ts). Never a toast.
+  const [refusal, setRefusal] = useState<SheetRefusal | null>(null);
+  // It belongs to the view it was made in.
+  useEffect(() => {
+    setRefusal(null);
+  }, [sheetActive]);
   const routeQueueContext = useRef({ onRouteFailure, router, state });
   useLayoutEffect(() => {
     routeQueueContext.current = { onRouteFailure, router, state };
@@ -1076,22 +1083,35 @@ function RouterWorkspace({
         })),
       );
       setFailedPicks((current) => withoutPicks(current, picks));
+      setRefusal(null);
       for (const pick of picks) routeQueue.enqueue(pick);
     },
     [routeQueue, router],
   );
-  /** Stage changes for Take, saying why when none could be staged. */
+  /**
+   * Stage changes for Take. When none could be staged nothing failed, so there is no toast: the
+   * gesture's cells keep what was typed, red, with why, and the last line says it (the owner's
+   * rule for a refused value, Dec 14 2026). A press on the Matrix has no typed cells: the last
+   * line alone says it.
+   */
   const stageChanges = useCallback(
-    (changes: readonly StagedRouteChange[] | null): void => {
+    (
+      changes: readonly StagedRouteChange[] | null,
+      batch?: RouteEditBatch,
+    ): void => {
       const outcome =
         changes === null ? "invalid" : router.changeStagedRoutes(changes);
-      const refusal = SHEET_STAGING_REFUSALS[outcome];
-      if (refusal !== undefined) onRouteFailure?.(refusal);
+      const reason = SHEET_STAGING_REFUSALS[outcome];
+      if (reason !== undefined) {
+        setRefusal(sheetRefusal(reason, batch));
+        return;
+      }
+      setRefusal(null);
       // A new pick on a cell whose automatic route failed replaces that failure.
-      else if (changes !== null)
+      if (changes !== null)
         setFailedPicks((current) => withoutPicks(current, changes));
     },
-    [onRouteFailure, router],
+    [router],
   );
   const editRoutesFromSheet = useCallback(
     (batch: RouteEditBatch): void => {
@@ -1099,8 +1119,11 @@ function RouterWorkspace({
         // One pick routes the cell, and every other selected destination it was made for.
         const picks = routePicksFromEdit(batch, sheetColumns);
         if (picks === null) {
-          onRouteFailure?.(
-            "Paste and fill don't send routes. Type in a cell to pick a source.",
+          setRefusal(
+            sheetRefusal(
+              "Paste and fill don't send routes. Type in a cell to pick a source.",
+              batch,
+            ),
           );
           return;
         }
@@ -1111,11 +1134,11 @@ function RouterWorkspace({
         stagedChangesFromEdit(batch, sheetColumns, (source) =>
           sheetLabels.has(source),
         ),
+        batch,
       );
     },
     [
       automaticTake,
-      onRouteFailure,
       routeNow,
       sheetColumns,
       sheetLabels,
@@ -1338,7 +1361,7 @@ function RouterWorkspace({
                   );
                 }}
                 onError={(message) => {
-                  onRouteFailure?.(message);
+                  onRouteFailure?.(`Columns weren't changed: ${message}`);
                 }}
               />
             ) : null}
@@ -1373,6 +1396,10 @@ function RouterWorkspace({
               onError={(message) => {
                 onRouteFailure?.(message);
               }}
+              onRefusal={(reason) => {
+                setRefusal(sheetRefusal(reason));
+              }}
+              refused={refusal}
               zoomSlot={sheetZoomSlot}
             />
             {listStatus}
@@ -1413,6 +1440,9 @@ function RouterWorkspace({
               onLevelsPanelOpenChange={setLevelsPanelOpen}
               onError={(message) => {
                 onRouteFailure?.(message);
+              }}
+              onRefusal={(reason) => {
+                setRefusal(sheetRefusal(reason));
               }}
             />
             {/* The Matrix says itself when there is nothing to show; a load that failed or is
@@ -1485,6 +1515,7 @@ function RouterWorkspace({
         sheet
         matrix={!sheetActive}
         failedPicks={failedPicks.length}
+        refusal={refusal?.reason ?? null}
         automaticTake={automaticTake}
         onAutomaticTakeChange={onAutomaticTakeChange}
         batchSource={null}
@@ -2441,6 +2472,7 @@ function RouterActionBar({
   sheet = false,
   matrix = false,
   failedPicks = 0,
+  refusal = null,
   automaticTake,
   onAutomaticTakeChange,
   batchSource,
@@ -2465,6 +2497,8 @@ function RouterActionBar({
   readonly matrix?: boolean;
   /** Routes Automatic Take sent from the sheet that did not happen, each in a row above. */
   readonly failedPicks?: number;
+  /** The last gesture the page did not take, and why; said here instead of in a toast. */
+  readonly refusal?: string | null;
   readonly automaticTake: boolean;
   readonly onAutomaticTakeChange: ((enabled: boolean) => void) | undefined;
   readonly batchSource: number | null;
@@ -2570,7 +2604,9 @@ function RouterActionBar({
   const nothingSelected =
     state.selection.source === null && state.selection.destination === null;
   const summary =
-    failedPicks > 0 && state.drafts.length === 0
+    refusal !== null
+      ? refusal
+      : failedPicks > 0 && state.drafts.length === 0
       ? `${failedPicks === 1 ? "A route" : `${String(failedPicks)} routes`} failed. Try again or remove ${failedPicks === 1 ? "it" : "them"}`
       : sheet &&
           automaticTake &&
@@ -2677,7 +2713,7 @@ function RouterActionBar({
           data-hubble-strip-text
           className="router-take-summary"
           data-tone={
-            failedPicks > 0 && state.drafts.length === 0
+            refusal !== null || (failedPicks > 0 && state.drafts.length === 0)
               ? "failure"
               : state.drafts.length === 0
                 ? undefined

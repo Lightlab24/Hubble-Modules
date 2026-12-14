@@ -24,6 +24,14 @@ export interface SalvoView {
   readonly router: RouterOwnSalvos | null;
 }
 
+/**
+ * What an edit came to. Not applied and `refused` is the reason the value was not taken, for the
+ * page to show where it was typed; null there means a failure the model has already raised.
+ */
+export type SalvoEditOutcome =
+  | { readonly applied: true }
+  | { readonly applied: false; readonly refused: string | null };
+
 /** What one Recall did, for the page to show in the routes' cells and over its last line. */
 export type SalvoRecallOutcome =
   | {
@@ -42,8 +50,9 @@ export type SalvoRecallTarget =
 
 /**
  * The page's salvos. An edit shows at once and saves in the background, in
- * order; a refused save is taken back out, with the reason in the page's
- * fading message, and edits made after it stay.
+ * order; a save that fails is taken back out, with the reason in Hubble's failure
+ * card, and edits made after it stay. An edit the page itself won't take is not a
+ * failure: `apply` gives its reason back, for where the value was typed.
  */
 export class SalvoModel {
   readonly #bridge: PageBridge;
@@ -102,22 +111,45 @@ export class SalvoModel {
   }
 
   /**
-   * Show these edits now and save them. False, with the reason shown, when
-   * they can't apply to what is on screen.
+   * Show these edits now and save them, or say why they can't apply to what is on screen.
+   *
+   * A refused value (a name another salvo has, a destination already in the salvo, one more than
+   * a limit holds) raises no toast: its reason comes back for the page to show where the value
+   * was typed. A salvo or row deleted meanwhile, or bookkeeping gone wrong, is a failure the
+   * operator could not otherwise see, so those raise the failure card here.
    */
-  edit(edits: readonly SalvoEdit[]): boolean {
+  apply(edits: readonly SalvoEdit[]): SalvoEditOutcome {
     try {
       applySalvoEdits(this.#view.document, edits);
     } catch (error) {
-      this.#failed(
-        error instanceof SalvoEditError ? error.message : message(error),
-      );
-      return false;
+      if (error instanceof SalvoEditError && error.kind === "refused")
+        return { applied: false, refused: error.message };
+      if (error instanceof SalvoEditError && error.kind === "gone")
+        this.#failed(error.message);
+      else if (error instanceof SalvoEditError)
+        this.#failed(`${this.#faultSubject(edits)}: Try again.`);
+      else this.#failed(`Salvo wasn't changed: ${message(error)}`);
+      return { applied: false, refused: null };
     }
     this.#pending.push({ edits });
     this.#publish();
     void this.#drain();
-    return true;
+    return { applied: true };
+  }
+
+  /** Whether the edits applied. A refusal's reason is `apply`'s to give; this drops it. */
+  edit(edits: readonly SalvoEdit[]): boolean {
+    return this.apply(edits).applied;
+  }
+
+  /** What the page was doing when its own bookkeeping failed, in the operator's words. */
+  #faultSubject(edits: readonly SalvoEdit[]): string {
+    const edit = edits.find((item) => "salvoId" in item);
+    const name =
+      edit !== undefined && "salvoId" in edit
+        ? this.#view.document.salvos.find(({ id }) => id === edit.salvoId)?.name
+        : undefined;
+    return name === undefined ? "Salvo wasn't changed" : `Rows weren't added to ${name}`;
   }
 
   /**

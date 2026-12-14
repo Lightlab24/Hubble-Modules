@@ -103,9 +103,20 @@ html[data-view="settings"] body {
   align-items: center;
   gap: var(--hubble-space-4);
 }
-.router-group-row input {
+/* The name box, and under it the reason a typed name was not taken. */
+.router-group-name {
+  display: grid;
   flex: 0 1 280px;
+  gap: var(--hubble-space-1);
   min-width: 160px;
+}
+.router-group-name input {
+  width: 100%;
+}
+/* Reserved whether or not there is a reason, so one appearing never moves the next group. */
+.router-group-name [data-hubble-field-error] {
+  display: block;
+  min-height: 1lh;
 }
 /* A mounted Hubble control sits in line with what is beside it. */
 .setting-switch,
