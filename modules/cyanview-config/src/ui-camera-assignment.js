@@ -104,14 +104,21 @@
     if (pendingPanel && pendingPanel.isOpen() !== pendingSendsOpen) { if (pendingSendsOpen) pendingPanel.open(); else pendingPanel.close(); }
   }
 
+  // The REMI lane's columns: a circle for each RCP and Gateway but the project's Master RCP, here or planned. The
+  // master gets every camera, which the Master RCP column says, so a column of its own only repeated it (asked
+  // Dec 14, 2026: "what ever is the Master RCP shouldn't have a remi lione since the master automatically gets every
+  // camera").
+  // Declared as functions: the sheets, set up before this part runs, ask for their columns as they are first drawn.
+  function remiColumnReceivers() { const master = masterController()?.id; return routeReceivers().filter(d => d.id !== master); }
+  function remiColumnBlanks() { const master = masterBlank(); return blankReceivers().filter(blank => blank !== master); }
   // Number and name stay frozen, then where the camera starts and its master, then a circle per RCP.
   function arrangeAllCameraColumns(columns) {
     const frozen = columns.filter(column => column.frozen !== undefined), sync = columns.filter(column => column.id === 'sync');
     // A heading that carries a link to its controller's page has room for it.
     return [...frozen, { id: 'source', label: 'Source', width: 140 }, { id: 'remiMaster', label: 'Master RCP', width: 140 },
-      ...routeReceivers().map(d => ({ id: 'remi:' + d.id, label: d.name, width: Math.max(84, Math.min(150, d.name.length * 8 + 24)) + (controllerOpener(d.id) ? 22 : 0) })),
+      ...remiColumnReceivers().map(d => ({ id: 'remi:' + d.id, label: d.name, width: Math.max(84, Math.min(150, d.name.length * 8 + 24)) + (controllerOpener(d.id) ? 22 : 0) })),
       // RCPs and Gateways that aren't here yet have a column each, after the ones that are.
-      ...blankReceivers().map(blank => ({ id: 'remi:' + blank.id, label: blank.name, width: Math.max(84, Math.min(150, blank.name.length * 8 + 24)) })), ...sync];
+      ...remiColumnBlanks().map(blank => ({ id: 'remi:' + blank.id, label: blank.name, width: Math.max(84, Math.min(150, blank.name.length * 8 + 24)) })), ...sync];
   }
 
   // Which row each copy came from. Reading a copy's source is a search of every row, and a
@@ -301,6 +308,9 @@
     const ahead = presetDisplay(camera, field, wanted, locked);
     if (ahead) return ahead;
     const master = masterOf(wanted, camera.remiMaster);
+    // A camera on the Master RCP itself names it too: it read None, as if the camera had no master (asked Dec 14,
+    // 2026: "for the master RCP in remi, if it is the source it should show up").
+    if (field === 'remiMaster' && !master && wanted.source && wanted.source === masterController()?.id) return { value: wanted.source, label: controllerName(wanted.source), locked, readOnly: 'This camera is on the Master RCP.' };
     if (field === 'remiMaster') return { value: master, label: master ? controllerName(master) : 'None', none: !master, locked: locked || (wanted.source ? '' : noSource) };
     const rcp = field.slice(5);
     if (rcp === wanted.source) return { label: 'Source', locked: 'This is the device the camera is on.' };

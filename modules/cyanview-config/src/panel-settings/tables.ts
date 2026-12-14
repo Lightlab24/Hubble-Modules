@@ -1,4 +1,5 @@
 // Generated from the decoded front-panel firmware tables (26.10.2, 26.11.1rc1, 26.11.1rc4), Dec 3 2026.
+// 26.12.1 (decoded Dec 14 2026) has the 26.11.1rc4 table unchanged, so it uses v2611rc4 (model.ts, firmwareFamily).
 // Each entry is a button function: its code on that firmware, a stable id that is the same
 // function on every firmware (copying goes by id), the panel's own long label, its short key
 // label, and the panel menu it sits in. Code 0 is "Not assigned" and is added by the model.

@@ -48,9 +48,9 @@
   function arrangeSetupColumns(columns) {
     const receiverWidth = (name, opener) => Math.max(84, Math.min(150, name.length * 8 + 24)) + (opener ? 22 : 0);
     const remi = [{ id: 'remiMaster', label: 'Master RCP', width: 140 },
-      ...routeReceivers().map(d => ({ id: 'remi:' + d.id, label: d.name, width: receiverWidth(d.name, controllerOpener(d.id)) })),
+      ...remiColumnReceivers().map(d => ({ id: 'remi:' + d.id, label: d.name, width: receiverWidth(d.name, controllerOpener(d.id)) })),
       // RCPs and Gateways that are only planned have a column each, after the ones that are here.
-      ...blankReceivers().map(blank => ({ id: 'remi:' + blank.id, label: blank.name, width: receiverWidth(blank.name, false) }))];
+      ...remiColumnBlanks().map(blank => ({ id: 'remi:' + blank.id, label: blank.name, width: receiverWidth(blank.name, false) }))];
     const all = [...columns.filter(column => !offConfiguration.has(column.id)), ...remi].map(column => ({ ...column, lane: setupLaneOf(column) }));
     // A folding lane's columns in the order its header's menu put them in, the frozen number and name first.
     const ordered = lane => {
@@ -113,7 +113,7 @@
       camera: { id: 'camera', label: 'Camera', fields: fieldsOf(setupLaneFields.camera) },
       controller: { id: 'source', label: 'Controller', fields: fieldsOf(setupLaneFields.controller) },
       remi: { id: 'remi', label: 'REMI', fields: [...sections.find(section => section.id === 'remi').fields, ...sections.find(section => section.id === 'route').fields,
-        ...blankReceivers().map(blank => ({ id: 'remi:' + blank.id, label: blank.name }))] },
+        ...remiColumnBlanks().map(blank => ({ id: 'remi:' + blank.id, label: blank.name }))] },
       control: { id: 'control', label: 'Control', fields: fieldsOf(setupLaneFields.control) },
       lens: sections.find(section => section.id === 'lens'),
       ...Object.fromEntries(cameraAxes.map(axis => [axis, sections.find(section => section.id === axis)])),
@@ -151,7 +151,7 @@
   function cameraSheetSections() {
     return [
       { id: 'source', label: 'Controller', fields: [{ id: 'sourceType', label: 'Type' }, { id: 'source', label: 'Device' }] },
-      { id: 'route', label: 'REMI to', fields: routeReceivers().map(d => ({ id: 'remi:' + d.id, label: d.name })) },
+      { id: 'route', label: 'REMI to', fields: remiColumnReceivers().map(d => ({ id: 'remi:' + d.id, label: d.name })) },
       { id: 'remi', label: 'REMI', fields: [{ id: 'remiMaster', label: 'Master RCP' }] },
       { id: 'camera', label: 'Camera', fields: [
         { id: 'number', label: 'Camera number' }, { id: 'name', label: 'Camera name' },

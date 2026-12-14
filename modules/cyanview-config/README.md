@@ -117,6 +117,62 @@ make it broken, if its something that affects function just leave it red but don
 `e2e/take-off-controller.spec.ts` does each with real keys and a real pointer on the simulated rig. No physical Cyanview
 device was used.
 
+Also in 0.9.0, a RIO comes off its name on Devices (asked Dec 14, 2026: "i need to be about to delete a Rio from a Roi
+Name which would then delete it from the camera its attached to, when deleting the rio form the rio name, we have to say
+its a local change", "our RIO names should stay the same and rios are attached to them"; then, shown a first version
+that sent nothing, "it should delete the camera off of it and un remi it obvoiusly (or delete the camera from the other
+things)", "since another rio needs to be assigned to be remied"). A name on Devices (Rio C1, its number, its LAN IP, its
+cameras) is the project's, and a box is attached to it. **Not here yet** in a RIO's Serial list, and Delete or Backspace
+on that cell, take the box off.
+- The name stays on Devices as a device that isn't here yet, with the same number, name and LAN IP, and reads Planned.
+  Its cameras stay in the project and wait on it: Type and Device read as before, and where their REMI went is kept
+  for the next box.
+- The box stays on Devices as a spare, **Unassigned RIO 1** with the next number free, as a box another one took the
+  place of does. Each of the project's cameras on it is deleted from it and from every controller REMI sent it to, and
+  its LAN IP comes off it, so the next RIO can have both.
+- Those deletes wait under **Not sent** (our reading of "a local change": made here first). Nothing reaches a box until
+  Send is pressed, as for a camera taken off its controller. The Serial cell's tip and the toast say so
+  (`CY-RIO-1-10 taken off Stage RIO` · "…The camera is deleted from the box and from where REMI sent it when you press
+  Send."), and the toast has Undo.
+- **⌘Z**, or Undo on the toast, puts the box back on the name with nothing deleted, while none of it was sent or
+  changed since; otherwise a toast says it was left as it is. ⇧⌘Z takes it off again.
+- The box given the name again before Send (its name or number typed on the spare) is simply back on it: nothing is
+  deleted or made. After Send, a box given the name gets the cameras and their REMI made on it, as any box taking over
+  a device that isn't here yet.
+- A camera never sent only waits on the name. Cameras on the box that Hubble didn't set up stay on it.
+- It can't come off while a send to it runs, while a camera on it is being sent or its create was never confirmed, or
+  while another planned RIO has its number: the cell says why, and no toast is raised. Anything else typed or pasted
+  into Serial is refused in the cell: a serial is the box's own.
+- An RCP's or a Gateway's Serial is read-only, as before: those are shared by cameras and receive REMI.
+- Saved data: nothing new. The name is a `blankDevices` entry, each camera waits with `blankDevice`, and the row the box
+  still holds carries `takenOff`, as a camera taken off its controller does.
+`e2e/box-off-name.spec.ts` does each with real keys and a real pointer on the simulated rig. No physical Cyanview
+device was used.
+
+Also in 0.9.0, a Lens connection list with nothing to pick says why (asked Dec 14, 2026, of a camera on a Gateway that
+was offline: "why cant i set it to port 1?", "lets put a little note about that", "in the none field"). Port 1 and Port 2
+are a RIO's own ports, and an RCP or a Gateway lists its connections only once it answers, so such a camera's list held
+None alone. Its one choice now reads **None · Port 1 needs a RIO**; the cell still reads None, and a camera on a RIO, or
+one whose controller has listed connections, sees no note. The words are in the choice itself because Hubble's list for
+one choice draws no note beside a choice (its list for several does). `e2e/lens-port.spec.ts` checks it.
+
+Also in 0.9.0, an RCP on panel software **26.12.1** names its buttons again (asked Dec 14, 2026: "we broke assigned
+buttons? it says code now and is graye dout"). Nothing was broken: a panel's button codes are read with the table of its
+own firmware, and one Hubble has no table for shows `Code 82` and can't be changed, so a wrong function is never sent.
+The RCP had been updated to 26.12.1, which had no table. Its front-panel firmware was decoded from
+`cy-rcp-cyanos-26.12.1.swu` that day: every code, label and menu is the same as 26.11.1rc4's (the decoder gives
+26.11.1rc4's own 69 entries back from its file), so 26.12.1 uses that table. Only 26.12.1 itself: a later version reads
+as codes until it is decoded too. The other settings of a 26.12.1 panel are read as 26.11.1rc4's, which was not checked
+against the firmware.
+
+Also in 0.9.0, the REMI lane and the Master RCP (asked Dec 14, 2026: "for the master RCP in remi, if it is the source it
+should show up and what ever is the Master RCP shouldn't have a remi lione since the master automatically gets every
+camera").
+- A camera on the Master RCP itself names it in **Master RCP**, read-only. It read None, as if it had no master.
+- The project's Master RCP, here or planned, has no column of circles in the lane: the Master RCP column already says
+  it, and its column only held Master and Source. Choose another master and its column is back, and the new one's goes.
+  A camera whose own master is another RCP can't be sent to the project's master from this lane while that is so.
+
 Also in 0.9.0, ⌘Z brings back a planned device its edit removed (found Dec 14, 2026, while testing the above). A
 camera's **Type** makes its planned RIO, and **Plan an RCP** its planned RCP; changing Type to Not set, Master, RCP or
 RIO takes the camera off it, and a planned device Defaults made goes with its last camera. The sheet's undo step held the

@@ -72,6 +72,9 @@ export function firmwareFamily(version: string | undefined | null): PanelFamily 
     if (candidate === 'rc1') return 'v2611rc1';
     if (candidate === 'rc3' || candidate === 'rc4') return 'v2611rc4';
   }
+  // 26.12.1's front-panel firmware has the 26.11.1rc4 table: decoded from cy-rcp-cyanos-26.12.1.swu on Dec 14, 2026,
+  // every code, label and menu is the same. Asked that day of an RCP on 26.12.1 whose buttons read Code 82, greyed.
+  if (major === '26' && minor === '12' && patch === '1' && !rc) return 'v2611rc4';
   return null;
 }
 

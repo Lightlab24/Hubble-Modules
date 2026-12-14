@@ -1198,21 +1198,29 @@ prepareSpreadsheetRuntime();
     routeTreeMemo=null;
   }
   const cameraCountText=count=>count===1?'1 camera':count+' cameras';
+  // Takes a device off the list and keeps what Undo needs. Says nothing: removing it (below) and taking a box off its
+  // name (ui-box-off-name.js) each say their own.
+  function dropManagedDevice(id){
+    const index=devices.findIndex(d=>d.id===id);if(index<0)return null;
+    const d=devices[index],own=cameras.filter(row=>row.device===id),kept=own.filter(keptOnRemoval).map(camera=>({camera,row:cameraWithoutDevice(camera,id)}));
+    const entry={device:{...d},index,orderIndex:deviceOrder.indexOf(id),lans:lans.filter(row=>row.device===id),cameras:own,kept,cameraOpen:openControllers.has(id)};
+    removedDevices.push(entry);
+    devices.splice(index,1);lans=lans.filter(row=>row.device!==id);cameras=[...cameras.filter(row=>row.device!==id),...kept.map(entry=>entry.row)];deviceOrder=deviceOrder.filter(value=>value!==id);openControllers.delete(id);
+    routeTreeMemo=null;
+    return entry;
+  }
   function removeManagedDevice(id){
     if(deviceBusy(id)){toast('Wait for this device’s current send to finish');return;}
-    const index=devices.findIndex(d=>d.id===id);if(index<0)return;
     // The project still remembers it as the master, so it is the master again when it is back (Undo, or added again).
     // Until then the Master RCP reads Not set, which the message now says (Dec 12, 2026).
     const wasMaster=masterController()?.id===id;
-    const d=devices[index],own=cameras.filter(row=>row.device===id),kept=own.filter(keptOnRemoval).map(camera=>({camera,row:cameraWithoutDevice(camera,id)}));
-    removedDevices.push({device:{...d},index,orderIndex:deviceOrder.indexOf(id),lans:lans.filter(row=>row.device===id),cameras:own,kept,cameraOpen:openControllers.has(id)});
-    devices.splice(index,1);lans=lans.filter(row=>row.device!==id);cameras=[...cameras.filter(row=>row.device!==id),...kept.map(entry=>entry.row)];deviceOrder=deviceOrder.filter(value=>value!==id);openControllers.delete(id);
-    routeTreeMemo=null;
+    const entry=dropManagedDevice(id);if(!entry)return;
+    const d=entry.device,kept=entry.kept;
     syncFilter();renderLans();renderCameras();renderResults();syncSummary();remember();
     toast(d.name+' removed from managed list'+(kept.length?' · '+(kept.length===1?'Camera '+kept[0].row.number+' stays':cameraCountText(kept.length)+' stay')+' in the project with no controller':'')+(wasMaster?' · Master RCP is Not set until it is back or you choose another':''),{undo:()=>undoRemovedDevice(id)});
   }
-  function undoDeviceRemoval(){
-    const entry=removedDevices.pop();if(!entry)return;if(device(entry.device.id)){syncSummary();toast('This device is already managed');return;}
+  // Puts a device that was taken off the list back as it was. Says nothing and draws nothing.
+  function returnManagedDevice(entry){
     // A camera that was kept goes back on the device, unless it has been given another Source since.
     let back=entry.cameras;
     for(const {camera,row} of entry.kept||[]){
@@ -1222,6 +1230,10 @@ prepareSpreadsheetRuntime();
     devices.splice(Math.min(entry.index,devices.length),0,{...entry.device,online:null});deviceOrder.splice(Math.max(0,entry.orderIndex),0,entry.device.id);lans.push(...entry.lans);cameras.push(...back);
     if(entry.cameraOpen)openControllers.add(entry.device.id);
     routeTreeMemo=null;
+  }
+  function undoDeviceRemoval(){
+    const entry=removedDevices.pop();if(!entry)return;if(device(entry.device.id)){syncSummary();toast('This device is already managed');return;}
+    returnManagedDevice(entry);
     syncFilter();renderLans();renderCameras();renderResults();syncSummary();remember();toast('Device restored to managed list');
   }
   root.addEventListener('click',event=>{
@@ -1282,9 +1294,9 @@ prepareSpreadsheetRuntime();
   function arrangeSetupColumns(columns) {
     const receiverWidth = (name, opener) => Math.max(84, Math.min(150, name.length * 8 + 24)) + (opener ? 22 : 0);
     const remi = [{ id: 'remiMaster', label: 'Master RCP', width: 140 },
-      ...routeReceivers().map(d => ({ id: 'remi:' + d.id, label: d.name, width: receiverWidth(d.name, controllerOpener(d.id)) })),
+      ...remiColumnReceivers().map(d => ({ id: 'remi:' + d.id, label: d.name, width: receiverWidth(d.name, controllerOpener(d.id)) })),
       // RCPs and Gateways that are only planned have a column each, after the ones that are here.
-      ...blankReceivers().map(blank => ({ id: 'remi:' + blank.id, label: blank.name, width: receiverWidth(blank.name, false) }))];
+      ...remiColumnBlanks().map(blank => ({ id: 'remi:' + blank.id, label: blank.name, width: receiverWidth(blank.name, false) }))];
     const all = [...columns.filter(column => !offConfiguration.has(column.id)), ...remi].map(column => ({ ...column, lane: setupLaneOf(column) }));
     // A folding lane's columns in the order its header's menu put them in, the frozen number and name first.
     const ordered = lane => {
@@ -1347,7 +1359,7 @@ prepareSpreadsheetRuntime();
       camera: { id: 'camera', label: 'Camera', fields: fieldsOf(setupLaneFields.camera) },
       controller: { id: 'source', label: 'Controller', fields: fieldsOf(setupLaneFields.controller) },
       remi: { id: 'remi', label: 'REMI', fields: [...sections.find(section => section.id === 'remi').fields, ...sections.find(section => section.id === 'route').fields,
-        ...blankReceivers().map(blank => ({ id: 'remi:' + blank.id, label: blank.name }))] },
+        ...remiColumnBlanks().map(blank => ({ id: 'remi:' + blank.id, label: blank.name }))] },
       control: { id: 'control', label: 'Control', fields: fieldsOf(setupLaneFields.control) },
       lens: sections.find(section => section.id === 'lens'),
       ...Object.fromEntries(cameraAxes.map(axis => [axis, sections.find(section => section.id === axis)])),
@@ -1385,7 +1397,7 @@ prepareSpreadsheetRuntime();
   function cameraSheetSections() {
     return [
       { id: 'source', label: 'Controller', fields: [{ id: 'sourceType', label: 'Type' }, { id: 'source', label: 'Device' }] },
-      { id: 'route', label: 'REMI to', fields: routeReceivers().map(d => ({ id: 'remi:' + d.id, label: d.name })) },
+      { id: 'route', label: 'REMI to', fields: remiColumnReceivers().map(d => ({ id: 'remi:' + d.id, label: d.name })) },
       { id: 'remi', label: 'REMI', fields: [{ id: 'remiMaster', label: 'Master RCP' }] },
       { id: 'camera', label: 'Camera', fields: [
         { id: 'number', label: 'Camera number' }, { id: 'name', label: 'Camera name' },
@@ -2547,6 +2559,11 @@ prepareSpreadsheetRuntime();
   function ownLensPorts(camera){
     return cameraRio(camera)?[1,2].map(port=>choiceEntry(portLabel(port))):[];
   }
+  // Why a camera's Lens connection offers no port: Port 1 and Port 2 are a RIO's own, and an RCP or a Gateway lists
+  // the connections it has only once it answers. Short, so the choice stays one line in Hubble's list.
+  function lensPortsNote(camera){
+    return cameraRio(camera)?'':'Port 1 needs a RIO';
+  }
   function controllerChoices(field,entries,camera){
     return entries.flatMap(item=>{
       const label=String(item.label??'');
@@ -2599,6 +2616,12 @@ prepareSpreadsheetRuntime();
         ?camera.lens==='ARRI - cforce'?['USB · CAN adapter']:['RIO 01 : 1','RIO 01 : 2','RIO 02 : 1','RIO 02 : 2','USB · Serial converter']
         :[];
       entries=[choiceEntry('None'),...ownLensPorts(camera),...(live||knownLensConnections(camera)||sample.map(value=>lensConnectionChoice(camera,value)))];
+      // With nothing but None to pick, None says why in the list (asked Dec 14, 2026, of a camera on a Gateway that
+      // was offline: "why cant i set it to port 1?", "lets put a little note about that", "in the none field"). It is
+      // in the choice's own words because Hubble's list for one choice draws no note beside a choice; the cell still
+      // reads None (`cell`).
+      const why=entries.length===1?lensPortsNote(camera):'';
+      if(why)entries=[{...choiceEntry('None','None · '+why),cell:'None'}];
     }else if(field==='usb'){
       entries=[choiceEntry('USB · Automatic'),...(live||[])];
     }else if(field.endsWith('Torque')){
@@ -2615,7 +2638,7 @@ prepareSpreadsheetRuntime();
   function cameraChoiceCell(camera,field,disabled=false){
     const inactive=disabled||camera.deleting||importedCamera(camera);
     const value=inactive?'':irisSwapCell(camera,field)?irisSwapValue(camera):camera[field]??(field==='usb'?'USB · Automatic':'');
-    const label=cameraCellChoices(camera,field).find(option=>option.value===value)?.label??value;
+    const chosen=cameraCellChoices(camera,field).find(option=>option.value===value),label=chosen?.cell??chosen?.label??value;
     return '<span class="cv-cell-value hc-choice-cell" data-row="'+esc(camera.id)+'" data-field="'+field+'" data-camera-choice data-value="'+esc(value)+'"'+(inactive?' data-cv-off':'')+'>'+(inactive?'':sheetText(label))+'</span>';
   }
   function cameraChoiceProvider(camera, field, context){
@@ -3477,14 +3500,21 @@ prepareSpreadsheetRuntime();
     if (pendingPanel && pendingPanel.isOpen() !== pendingSendsOpen) { if (pendingSendsOpen) pendingPanel.open(); else pendingPanel.close(); }
   }
 
+  // The REMI lane's columns: a circle for each RCP and Gateway but the project's Master RCP, here or planned. The
+  // master gets every camera, which the Master RCP column says, so a column of its own only repeated it (asked
+  // Dec 14, 2026: "what ever is the Master RCP shouldn't have a remi lione since the master automatically gets every
+  // camera").
+  // Declared as functions: the sheets, set up before this part runs, ask for their columns as they are first drawn.
+  function remiColumnReceivers() { const master = masterController()?.id; return routeReceivers().filter(d => d.id !== master); }
+  function remiColumnBlanks() { const master = masterBlank(); return blankReceivers().filter(blank => blank !== master); }
   // Number and name stay frozen, then where the camera starts and its master, then a circle per RCP.
   function arrangeAllCameraColumns(columns) {
     const frozen = columns.filter(column => column.frozen !== undefined), sync = columns.filter(column => column.id === 'sync');
     // A heading that carries a link to its controller's page has room for it.
     return [...frozen, { id: 'source', label: 'Source', width: 140 }, { id: 'remiMaster', label: 'Master RCP', width: 140 },
-      ...routeReceivers().map(d => ({ id: 'remi:' + d.id, label: d.name, width: Math.max(84, Math.min(150, d.name.length * 8 + 24)) + (controllerOpener(d.id) ? 22 : 0) })),
+      ...remiColumnReceivers().map(d => ({ id: 'remi:' + d.id, label: d.name, width: Math.max(84, Math.min(150, d.name.length * 8 + 24)) + (controllerOpener(d.id) ? 22 : 0) })),
       // RCPs and Gateways that aren't here yet have a column each, after the ones that are.
-      ...blankReceivers().map(blank => ({ id: 'remi:' + blank.id, label: blank.name, width: Math.max(84, Math.min(150, blank.name.length * 8 + 24)) })), ...sync];
+      ...remiColumnBlanks().map(blank => ({ id: 'remi:' + blank.id, label: blank.name, width: Math.max(84, Math.min(150, blank.name.length * 8 + 24)) })), ...sync];
   }
 
   // Which row each copy came from. Reading a copy's source is a search of every row, and a
@@ -3674,6 +3704,9 @@ prepareSpreadsheetRuntime();
     const ahead = presetDisplay(camera, field, wanted, locked);
     if (ahead) return ahead;
     const master = masterOf(wanted, camera.remiMaster);
+    // A camera on the Master RCP itself names it too: it read None, as if the camera had no master (asked Dec 14,
+    // 2026: "for the master RCP in remi, if it is the source it should show up").
+    if (field === 'remiMaster' && !master && wanted.source && wanted.source === masterController()?.id) return { value: wanted.source, label: controllerName(wanted.source), locked, readOnly: 'This camera is on the Master RCP.' };
     if (field === 'remiMaster') return { value: master, label: master ? controllerName(master) : 'None', none: !master, locked: locked || (wanted.source ? '' : noSource) };
     const rcp = field.slice(5);
     if (rcp === wanted.source) return { label: 'Source', locked: 'This is the device the camera is on.' };
@@ -5499,7 +5532,7 @@ prepareSpreadsheetRuntime();
       // The project's Master RCP says so on its row. The mark is not part of the name and never takes a click.
       case 'name': return cell('<span class="hc-device-name">' + sheetText(d.name) + '</span>' + (isMasterController(d.id) ? '<span class="hc-master-mark" data-hubble-tag data-master-mark>Master</span>' : ''));
       case 'type': return cell(sheetText(d.kind));
-      case 'serial': return cell(sheetText(d.serial));
+      case 'serial': return cell(sheetText(d.serial), false, boxComesOff(d) ? tip(boxOffTip(d)) : '');
       case 'status': return cell(deviceStatusMarkup(d), false, ' data-device-status="' + id + '"');
       case 'base': return cell(pageLink(d.base, d.name));
       // Folded away, the WAN shows what it will be once sent.
@@ -9057,7 +9090,8 @@ prepareSpreadsheetRuntime();
       case 'row': return deviceText(held('row') ?? deviceNumber(d.number) ?? '');
       case 'name': return deviceText(d.name);
       case 'type': return deviceReadOnly(d.kind);
-      case 'serial': return deviceReadOnly(d.serial);
+      // The box on this name. Not here yet, or Delete, takes it off (ui-box-off-name.js).
+      case 'serial': return deviceSerialCell(d);
       case 'status': return deviceReadOnly(connectionText(d.online));
       case 'base': return deviceReadOnly(d.base);
       case 'wan': return deviceReadOnly(net.wan ? net.wan.dhcp ? 'DHCP' : net.wan.planned || 'Static' : '');
@@ -9125,13 +9159,15 @@ prepareSpreadsheetRuntime();
   function commitDeviceGridEdits(batch) {
     newestRemovedDevice = '';
     let refused = 0;
+    newestBoxOff = '';
     for (const edit of batch.edits) {
       const key = edit.rowId + ':' + edit.columnId;
       // A value typed or pasted over a refused one is the operator's next try.
       deviceRefused.delete(key);
       if (edit.columnId === 'cameras') { if (!pickDeviceCameras(edit.rowId, edit.value)) refused++; continue; }
       commitDeviceCell(edit.rowId, edit.columnId, edit.value);
-      if (deviceRefused.has(key)) refused++;
+      // A box taken off its name is a step of its own (ui-box-off-name.js): the sheet's own step would only put the word back.
+      if (deviceRefused.has(key) || edit.columnId === 'serial') refused++;
     }
     // A step that changed nothing is not one Undo should bring back.
     if (refused === batch.edits.length) deviceGrid?.history?.forget(batch);
@@ -9831,6 +9867,141 @@ prepareSpreadsheetRuntime();
   takeOver = async function(...args) {
     reclaimPaused++;
     try { return await takeOverBeforeSwap(...args); } finally { reclaimPaused--; }
+  };
+
+  // ----- A RIO comes off its name (asked Dec 14, 2026) -----
+  // "i need to be about to delete a Rio from a Roi Name which would then delete it from the camera its attached to,
+  // when deleting the rio form the rio name, we have to say its a local change", "our RIO names should stay the same
+  // and rios are attached to them", then, shown a first version that sent nothing: "when deleting a rio from a name yes
+  // it should delete the camera off of it and un remi it obvoiusly (or delete the camera from the other things)",
+  // "since another rio needs to be assigned to be remied". A name on Devices (Rio C1, its number, its LAN IP, its
+  // cameras, the keys and the REMI set to it) is the project's, and a box is attached to it: ui-blank-devices.js
+  // attaches one (a box takes over a device that isn't here yet). This is the way back. Not here yet in a RIO's
+  // Serial list, or Delete or Backspace on that cell, takes the box off:
+  // - The name stays on Devices as a device that isn't here yet, with the same number, name and LAN IP, and reads
+  //   Planned. Its cameras stay in the project and wait on it, with where their REMI went kept for the next box.
+  // - The box stays on Devices as a spare, Unassigned RIO 1 with the next number free, as the box another one took
+  //   the place of does (ui-device-swap.js). Each of the project's cameras on it is deleted from it, and from every
+  //   controller REMI sent it to, and its LAN IP comes off it, so the next RIO can have both.
+  // - Those deletes are made here and wait under Not sent (our reading of "a local change"): nothing reaches a box
+  //   until Send is pressed, as for a camera taken off its controller. The cell's tip and the toast say so.
+  // - ⌘Z, or Undo on the toast, puts the box back on the name with nothing deleted, while none of it was sent or
+  //   changed since. ⇧⌘Z takes it off again.
+  // - The box given the name again before Send is simply back on it: nothing is deleted or made (takenOffFrom).
+  // An RCP or a Gateway is shared by cameras and receives REMI, so its Serial stays as it was: read-only.
+  // Nothing new is saved: the name is a `blankDevices` entry, each camera waits with `blankDevice`, and the row the
+  // box still holds carries `takenOff`, as a camera taken off its controller does.
+  const NOT_HERE_YET = 'Not here yet';
+  const boxComesOff = d => kindOf(d) === 'RIO';
+  // What was taken off, by the id of the name left behind, so Undo can put it back.
+  const boxesOffNames = new Map();
+  let newestBoxOff = '';
+  const boxOffTip = d => 'Not here yet, or Delete, takes ' + d.serial + ' off ' + d.name + '. ' + d.name + ' stays with its cameras, which are deleted from the box and from where REMI sent them when you press Send.';
+  /** What a device's Serial cell holds: the box on this name, or none. */
+  function deviceSerialCell(d) {
+    if (!boxComesOff(d)) return { value: String(d.serial ?? ''), readOnly: true };
+    const busy = deviceBusy(d.id) ? 'A send to ' + d.name + ' is running' : '';
+    return { value: String(d.serial ?? ''), choices: [{ value: String(d.serial ?? ''), label: String(d.serial ?? '') }, { value: NOT_HERE_YET, label: NOT_HERE_YET }], ...(busy ? { disabledReason: busy } : {}) };
+  }
+  // The project's own cameras a box holds or is about to.
+  const boxOwnCameras = d => cameras.filter(camera => camera.device === d.id && keptOnRemoval(camera));
+  /** Why a box can't come off its name right now, or nothing. */
+  function boxOffBlock(d) {
+    if (deviceBusy(d.id) || deviceAddBusy) return d.name + ' is busy. Try again when its send is done.';
+    const kind = kindOf(d), other = blankDeviceList().find(blank => blank.kind === kind && blank.number === deviceNumber(d.number));
+    if (other) return (kindSingular[kind] ?? kind) + ' ' + other.number + ' is also planned as ' + other.name + '. Renumber or remove that one first.';
+    for (const camera of boxOwnCameras(d)) { const why = onController(camera) || camera.jobs ? takeOffBlock(camera) : ''; if (why) return why; }
+    return '';
+  }
+  function drawAfterBoxChange() { orderByNumber(); syncFilter(); renderLans(); renderCameras(); renderResults(); syncSummary(); schedulePendingSends(); remember(); }
+  function takeBoxOffName(d, again = '') {
+    const kind = kindOf(d), number = deviceNumber(d.number) ?? nextBlankNumber(kind), boxId = d.id, serial = d.serial, name = d.name;
+    const first = deviceNetwork(d).lan[0], address = first && !first.blank && !lanRemoving(first) ? String(first.planned || first.current || '') : '';
+    const lan = address && !address.includes('/') ? address + '/' + (defaults.devices[kind]?.mask || '16') : address;
+    // The name it took over, if it did: keys set up on that one find the name again.
+    const was = Object.entries(deviceAliases).find(([, to]) => to === boxId)?.[0];
+    const id = again || (was && !blankDevice(was) ? was : 'blank-' + kind.toLowerCase() + '-' + crypto.randomUUID());
+    const off = { box: boxId, number: d.number, name, aliases: { ...deviceAliases }, lans: lans.filter(row => row.device === boxId).map(row => ({ row, as: { ...row, dirty: new Set(row.dirty) } })), sent: [], unsent: [] };
+    blankDevices = [...blankDeviceList(), { id, kind, number, name, lan }];
+    blankKnown = true;
+    for (const camera of boxOwnCameras(d)) {
+      if (onController(camera)) {
+        // Deleted from the box, and from where REMI sent it, on Send. The project's row keeps where its REMI went.
+        const entry = takeOffController(camera);
+        entry.row.blankDevice = id;
+        off.sent.push(entry);
+      } else {
+        // Never sent: it only waits on the name.
+        const row = cameraWithoutDevice(camera, boxId);
+        delete row.wasOn;
+        row.blankDevice = id;
+        cameras.splice(cameras.indexOf(camera), 1, row);
+        queuedSends.delete(camera);
+        off.unsent.push({ camera, row });
+      }
+    }
+    // The box is a spare now, and gives up the LAN IP the name keeps for the next one.
+    d.number = spareNumber(kind, [d], number);
+    d.name = unassignedName(kind);
+    if (first && !first.blank) { if (first.elementKey) stageLanRemoval(first); else cancelLanDrafts(boxId, first.id); }
+    deviceAliases = Object.fromEntries(Object.entries(deviceAliases).filter(([, to]) => to !== boxId));
+    renamePresetTarget(boxId, id);
+    routeTreeMemo = null;
+    boxesOffNames.set(id, off);
+    drawAfterBoxChange();
+    if (!replayingDeviceStep && deviceGrid?.history) {
+      const replay = run => () => { replayingDeviceStep = true; try { run(); } finally { replayingDeviceStep = false; } };
+      deviceGrid.history.recordChange({ undo: replay(() => { newestBoxOff = ''; putBoxBackOnName(id); }), redo: replay(() => { const box = device(boxId); if (box && !blankDevice(id) && !boxOffBlock(box)) takeBoxOffName(box, id); }) });
+    }
+    newestBoxOff = id;
+    const count = off.sent.length + off.unsent.length, which = count === 1 ? 'camera ' + (off.sent[0] ?? off.unsent[0]).row.number : count + ' cameras';
+    toast(serial + ' taken off ' + name, { detail: name + ' stays, not here yet' + (count ? ', with ' + which + ' waiting on it' : '') + '. ' + (off.sent.length ? (off.sent.length === 1 ? 'The camera is' : 'The cameras are') + ' deleted from the box and from where REMI sent ' + (off.sent.length === 1 ? 'it' : 'them') + ' when you press Send.' : 'Nothing reaches the box until you press Send.'), undo: () => undoBoxOff(id) });
+    return id;
+  }
+  function putBoxBackOnName(id) {
+    const off = boxesOffNames.get(id), d = off && device(off.box), blank = blankDevice(id);
+    if (!off) return false;
+    // The rows wait on the name while it is here; without that they read as they were left.
+    const rows = [...off.sent, ...off.unsent].map(entry => entry.row).filter(row => cameras.includes(row) && row.blankDevice === id);
+    for (const row of rows) delete row.blankDevice;
+    const asLeft = d && blank && !deviceBusy(off.box) && off.sent.every(entry => canPutBack(entry.camera)) && off.unsent.every(entry => cameras.includes(entry.row) && entry.row.device === '' && !entry.row.jobs) && off.lans.every(({ row }) => !row.jobs && (lans.includes(row) || !row.elementKey));
+    if (!asLeft) {
+      for (const row of rows) row.blankDevice = id;
+      toast(off.name + ' or its box has changed since, so Undo left them as they are');
+      return false;
+    }
+    boxesOffNames.delete(id);
+    for (const entry of off.sent) putBackOnController(entry.camera);
+    for (const { camera, row } of off.unsent) cameras.splice(cameras.indexOf(row), 1, camera);
+    for (const camera of cameras) { if (camera.blankDevice === id) delete camera.blankDevice; if (camera.moveTo === id) delete camera.moveTo; }
+    removeBlankDevice(blank);
+    d.number = off.number;
+    d.name = off.name;
+    for (const { row, as } of off.lans) { Object.assign(row, as, { dirty: new Set(as.dirty) }); if (!lans.includes(row)) lans.push(row); }
+    renamePresetTarget(id, off.box);
+    deviceAliases = { ...off.aliases };
+    routeTreeMemo = null;
+    showFollowedRows();
+    drawAfterBoxChange();
+    return true;
+  }
+  // The toast's Undo. While taking the box off is still the sheet's newest step it is undone as that step, so ⇧⌘Z
+  // can take it off again; after another edit the box is put back directly.
+  function undoBoxOff(id) {
+    if (newestBoxOff === id && deviceGrid?.history?.state().undo) deviceGrid.history.undo();
+    else putBoxBackOnName(id);
+  }
+  const commitDeviceCellBeforeBoxOff = commitDeviceCell;
+  commitDeviceCell = function(id, field, raw) {
+    const d = field === 'serial' ? device(id) : null;
+    if (!d) return commitDeviceCellBeforeBoxOff(id, field, raw);
+    const text = String(raw ?? '').trim();
+    if (text === String(d.serial ?? '')) { renderLans(); return; }
+    // A serial is the box's own, so nothing else can be typed here.
+    if (text && text !== NOT_HERE_YET) { refuseDeviceCell(id, field, raw, 'A serial is the box’s own. Delete takes ' + d.serial + ' off ' + d.name + '.'); return; }
+    const why = boxComesOff(d) ? boxOffBlock(d) : 'Only a RIO comes off its name here.';
+    if (why) { refuseDeviceCell(id, field, raw, why); return; }
+    takeBoxOffName(d);
   };
 
   // ── A sheet's zoom is Hubble's (owner decision 17, Dec 11, 2026) ────────────────────────────────────────────────────

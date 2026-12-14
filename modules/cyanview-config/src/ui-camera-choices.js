@@ -42,6 +42,11 @@
   function ownLensPorts(camera){
     return cameraRio(camera)?[1,2].map(port=>choiceEntry(portLabel(port))):[];
   }
+  // Why a camera's Lens connection offers no port: Port 1 and Port 2 are a RIO's own, and an RCP or a Gateway lists
+  // the connections it has only once it answers. Short, so the choice stays one line in Hubble's list.
+  function lensPortsNote(camera){
+    return cameraRio(camera)?'':'Port 1 needs a RIO';
+  }
   function controllerChoices(field,entries,camera){
     return entries.flatMap(item=>{
       const label=String(item.label??'');
@@ -94,6 +99,12 @@
         ?camera.lens==='ARRI - cforce'?['USB · CAN adapter']:['RIO 01 : 1','RIO 01 : 2','RIO 02 : 1','RIO 02 : 2','USB · Serial converter']
         :[];
       entries=[choiceEntry('None'),...ownLensPorts(camera),...(live||knownLensConnections(camera)||sample.map(value=>lensConnectionChoice(camera,value)))];
+      // With nothing but None to pick, None says why in the list (asked Dec 14, 2026, of a camera on a Gateway that
+      // was offline: "why cant i set it to port 1?", "lets put a little note about that", "in the none field"). It is
+      // in the choice's own words because Hubble's list for one choice draws no note beside a choice; the cell still
+      // reads None (`cell`).
+      const why=entries.length===1?lensPortsNote(camera):'';
+      if(why)entries=[{...choiceEntry('None','None · '+why),cell:'None'}];
     }else if(field==='usb'){
       entries=[choiceEntry('USB · Automatic'),...(live||[])];
     }else if(field.endsWith('Torque')){
@@ -110,7 +121,7 @@
   function cameraChoiceCell(camera,field,disabled=false){
     const inactive=disabled||camera.deleting||importedCamera(camera);
     const value=inactive?'':irisSwapCell(camera,field)?irisSwapValue(camera):camera[field]??(field==='usb'?'USB · Automatic':'');
-    const label=cameraCellChoices(camera,field).find(option=>option.value===value)?.label??value;
+    const chosen=cameraCellChoices(camera,field).find(option=>option.value===value),label=chosen?.cell??chosen?.label??value;
     return '<span class="cv-cell-value hc-choice-cell" data-row="'+esc(camera.id)+'" data-field="'+field+'" data-camera-choice data-value="'+esc(value)+'"'+(inactive?' data-cv-off':'')+'>'+(inactive?'':sheetText(label))+'</span>';
   }
   function cameraChoiceProvider(camera, field, context){
