@@ -147,8 +147,8 @@ let savedSettings: Record<string, unknown> = {
   ...Object.fromEntries(fields.map((field) => [field.id, moduleFieldDefault(field)])),
   // The module's own simulator: no address is dialled.
   simulated: true,
-  sourceLimit: 40,
-  destinationLimit: 40,
+  sourceLimit: Number(process.env.ROUTER_PREVIEW_SOURCES ?? 40),
+  destinationLimit: Number(process.env.ROUTER_PREVIEW_DESTINATIONS ?? 40),
 };
 /** A port on this Mac that nothing listens on: taken, then let go. */
 const closedPort = await new Promise<number>((resolve) => {

@@ -51,15 +51,24 @@ export function useSheetRowHeight(
   container: RefObject<HTMLElement | null>,
   row: string,
 ): number {
-  const [height, setHeight] = useState(publishedSheetRowHeight);
+  // A sheet opened again starts from the height its rows had last time, not Hubble's published
+  // one: where the two differ, starting from the published height drew the sheet twice.
+  const [height, setHeight] = useState(
+    () => lastDrawnRowHeight.get(row) ?? publishedSheetRowHeight(),
+  );
   useLayoutEffect(() => {
     const element = container.current?.querySelector<HTMLElement>(row);
     if (element === null || element === undefined) return;
     const drawn = cssPixels(element);
-    if (drawn > 0 && !same(height, drawn)) setHeight(drawn);
+    if (drawn <= 0) return;
+    lastDrawnRowHeight.set(row, drawn);
+    if (!same(height, drawn)) setHeight(drawn);
   });
   return height;
 }
+
+/** The height each kind of sheet row was last drawn at, by the selector that finds it. */
+const lastDrawnRowHeight = new Map<string, number>();
 
 function publishedSheetRowHeight(): number {
   const value = Number.parseFloat(
