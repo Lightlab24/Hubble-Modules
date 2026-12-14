@@ -2840,6 +2840,17 @@ prepareSpreadsheetRuntime();
     const listeners = new AbortController();
     const sheet = { listeners, controls: null, viewport: table.closest('.hc-scroll'), strip: selectionStripOf(table), presentation: [], scale: 1 };
     cameraSheets.set(table, sheet);
+    // Hubble's zoom (ui-sheet-zoom.js) is asked for as the sheet is first drawn, before its controls load, as Devices'
+    // is: the SDK hides a sheet kept at another zoom until Hubble has laid it out at it, so it is never shown at 100%
+    // first. Its control goes in the place the sheet's toolbar keeps for it, and the zoom is kept under the sheet's
+    // name. The column handles measure in the sheet's own pixels at its zoom (sheet.scale).
+    const viewportReady = mountSpreadsheetViewport({
+      root: table, viewport: sheet.viewport, sheet: sheetZoomName(deviceId), zoomControl: sheet.strip?.querySelector('[data-sheet-zoom]') ?? table.closest('.hc-panel')?.querySelector('[data-sheet-zoom="' + CSS.escape(deviceId) + '"]') ?? undefined,
+      getFrozen: () => frozenCellsOf(table),
+      onZoom(ratio) { sheet.scale = ratio; sheet.controls?.refresh(); sheet.layout?.refresh(); },
+    });
+    const dropViewport = () => void viewportReady.then(view => view.dispose(), () => {});
+    viewportReady.catch(() => {});
 
     function indexSheet() {
       const flipped = cameraSheetView(deviceId) === 'columns';
@@ -2866,7 +2877,7 @@ prepareSpreadsheetRuntime();
       providers.clear();
       markCameraLane(table);
     }
-    if (!table.isConnected || listeners.signal.aborted) return;
+    if (!table.isConnected || listeners.signal.aborted) { dropViewport(); return; }
     table.dataset.cvStates = 'hubble';
     indexSheet();
 
@@ -2984,10 +2995,11 @@ prepareSpreadsheetRuntime();
         spreadsheetUnavailable = true;
         toast(error.message);
       }
+      dropViewport();
       return;
     }
     const controls = sheet.controls;
-    if (!table.isConnected || listeners.signal.aborted) { controls.dispose(); return; }
+    if (!table.isConnected || listeners.signal.aborted) { controls.dispose(); dropViewport(); return; }
     followSheetTextSize(controls, table, () => cameraLayout(deviceId).textSize ?? 13);
     listeners.signal.addEventListener('abort', () => forgetSheetTextSize(controls), { once: true });
     const activeCellObserver = new MutationObserver(() => {
@@ -3014,13 +3026,7 @@ prepareSpreadsheetRuntime();
     sheet.refresh();
     const presentation = await Promise.all([
       mountSpreadsheetColumnEditor({ root: sheet.strip.querySelector('[data-camera-columns]'), getItems: () => cameraColumnItems(deviceId), onVisibilityChange: (id, visible) => changeCameraVisibility(deviceId, [{ id, visible }]), onVisibilityChanges: changes => changeCameraVisibility(deviceId, changes), ...cameraColumnSectionHandlers(deviceId) }),
-      // Hubble's zoom (ui-sheet-zoom.js): its control in the place the sheet's toolbar keeps for it, and the zoom kept
-      // under the sheet's name. The column handles measure in the sheet's own pixels at its zoom (sheet.scale).
-      mountSpreadsheetViewport({
-        root: table, viewport: sheet.viewport, sheet: sheetZoomName(deviceId), zoomControl: sheet.strip.querySelector('[data-sheet-zoom]') ?? table.closest('.hc-panel')?.querySelector('[data-sheet-zoom="' + CSS.escape(deviceId) + '"]') ?? undefined,
-        getFrozen: () => frozenCellsOf(table),
-        onZoom(ratio) { sheet.scale = ratio; controls.refresh(); sheet.layout?.refresh(); },
-      }),
+      viewportReady,
     ]);
     if (listeners.signal.aborted) { presentation.forEach(control => control.dispose()); return; }
     sheet.presentation = presentation;
@@ -11504,21 +11510,24 @@ prepareSpreadsheetRuntime();
       onEditEnd() { if (panelRedrawQueued) queueMicrotask(redrawPanelSettings); },
       onError: error => toast(error.message),
     };
+    // The sheet zooms in its one scroller, as the other sheets do (ui-sheet-zoom.js): Hubble's control first in the tab's
+    // view tools, a pinch or Control-scroll over it, and the zoom Hubble keeps for it. The settings' names stay put. The
+    // control comes before Layout, as it comes before Rows and Columns on the camera sheets: the toolbar's arrow keys go
+    // round inside a segmented control and never past it, so nothing after Layout could be reached from the keyboard.
+    // The zoom is asked for as the sheet is drawn, before its controls load, as on Devices: the SDK hides a sheet kept at
+    // another zoom until Hubble has laid it out at it, so a tab opened while the controls load never shows it at 100%.
+    const table = host.querySelector('table.cv-panel-grid');
+    const viewportReady = mountSpreadsheetViewport({
+      root: table, viewport: host, sheet: sheetZoomName('panel-settings'), zoomControl: panelSection.querySelector('[data-sheet-zoom="panel-settings"]') ?? undefined,
+      getFrozen: () => frozenCellsOf(table),
+      onZoom() { panelControls?.refresh(); },
+    }).catch(error => { toast(error.message); return null; });
     try {
       panelControls = await mountSpreadsheetControls({ ...options, history: true });
       followSheetTextSize(panelControls, host);
     } catch (error) { toast(error.message); }
     panelControls?.refresh();
-    // The sheet zooms in its one scroller, as the other sheets do (ui-sheet-zoom.js): Hubble's control first in the tab's
-    // view tools, a pinch or Control-scroll over it, and the zoom Hubble keeps for it. The settings' names stay put. The
-    // control comes before Layout, as it comes before Rows and Columns on the camera sheets: the toolbar's arrow keys go
-    // round inside a segmented control and never past it, so nothing after Layout could be reached from the keyboard.
-    const table = host.querySelector('table.cv-panel-grid');
-    panelViewport = await mountSpreadsheetViewport({
-      root: table, viewport: host, sheet: sheetZoomName('panel-settings'), zoomControl: panelSection.querySelector('[data-sheet-zoom="panel-settings"]') ?? undefined,
-      getFrozen: () => frozenCellsOf(table),
-      onZoom() { panelControls?.refresh(); },
-    }).catch(error => { toast(error.message); return null; });
+    panelViewport = await viewportReady;
   }
   function initializePanelSettingsTab() {
     const nav = root.querySelector('.hc-tabs'), main = root.querySelector('.hc-main');

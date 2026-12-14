@@ -525,21 +525,24 @@
       onEditEnd() { if (panelRedrawQueued) queueMicrotask(redrawPanelSettings); },
       onError: error => toast(error.message),
     };
+    // The sheet zooms in its one scroller, as the other sheets do (ui-sheet-zoom.js): Hubble's control first in the tab's
+    // view tools, a pinch or Control-scroll over it, and the zoom Hubble keeps for it. The settings' names stay put. The
+    // control comes before Layout, as it comes before Rows and Columns on the camera sheets: the toolbar's arrow keys go
+    // round inside a segmented control and never past it, so nothing after Layout could be reached from the keyboard.
+    // The zoom is asked for as the sheet is drawn, before its controls load, as on Devices: the SDK hides a sheet kept at
+    // another zoom until Hubble has laid it out at it, so a tab opened while the controls load never shows it at 100%.
+    const table = host.querySelector('table.cv-panel-grid');
+    const viewportReady = mountSpreadsheetViewport({
+      root: table, viewport: host, sheet: sheetZoomName('panel-settings'), zoomControl: panelSection.querySelector('[data-sheet-zoom="panel-settings"]') ?? undefined,
+      getFrozen: () => frozenCellsOf(table),
+      onZoom() { panelControls?.refresh(); },
+    }).catch(error => { toast(error.message); return null; });
     try {
       panelControls = await mountSpreadsheetControls({ ...options, history: true });
       followSheetTextSize(panelControls, host);
     } catch (error) { toast(error.message); }
     panelControls?.refresh();
-    // The sheet zooms in its one scroller, as the other sheets do (ui-sheet-zoom.js): Hubble's control first in the tab's
-    // view tools, a pinch or Control-scroll over it, and the zoom Hubble keeps for it. The settings' names stay put. The
-    // control comes before Layout, as it comes before Rows and Columns on the camera sheets: the toolbar's arrow keys go
-    // round inside a segmented control and never past it, so nothing after Layout could be reached from the keyboard.
-    const table = host.querySelector('table.cv-panel-grid');
-    panelViewport = await mountSpreadsheetViewport({
-      root: table, viewport: host, sheet: sheetZoomName('panel-settings'), zoomControl: panelSection.querySelector('[data-sheet-zoom="panel-settings"]') ?? undefined,
-      getFrozen: () => frozenCellsOf(table),
-      onZoom() { panelControls?.refresh(); },
-    }).catch(error => { toast(error.message); return null; });
+    panelViewport = await viewportReady;
   }
   function initializePanelSettingsTab() {
     const nav = root.querySelector('.hc-tabs'), main = root.querySelector('.hc-main');
