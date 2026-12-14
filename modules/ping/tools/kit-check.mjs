@@ -60,6 +60,10 @@ async function open(reducedMotion) {
   await frame.waitForSelector("#device-grid tbody tr", { timeout: 15_000 });
   // Long enough for Gone to miss its 3 s and go Offline.
   await frame.waitForFunction(() => document.querySelector("#device-grid [data-own=offline]")?.textContent === "Offline", null, { timeout: 15_000 });
+  // A sheet is hidden while it opens, and takes no press, until HubDash says which zoom it opens at, or for 400 ms with no
+  // answer, as in this preview (the SDK's opening mark). Gone can read Offline sooner, and a press in that time missed
+  // the check circle: the reduced-motion page's first press, so its header counted Gone ("2 of 3 online · 1 offline").
+  await frame.waitForFunction(() => !document.querySelector("[data-hubble-sheet-opening]"), null, { timeout: 15_000 });
   return { context, page, frame, errors };
 }
 /** The colour of single screen pixels, page coordinates, from a picture of the whole page. */
