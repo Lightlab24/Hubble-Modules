@@ -188,3 +188,41 @@ test('a Devices column drags to a width that is kept, and a Devices lane keeps w
   await expect(g.locator('thead th[data-device-header="type"]')).toHaveCount(0);
   expect(Math.round((await g.locator('thead th[data-device-header="serial"]').boundingBox())!.width)).toBe(after);
 });
+
+// Asked Dec 14, 2026: "where are the ocllumn editors from devices?"
+test('Devices has a Columns list: Show hides a column, and When collapsed says what a lane keeps', async ({ page, request }) => {
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  const f = await open(page, request);
+  const sheet = f.locator('[data-role="device-sheet"]'), header = (id: string) => sheet.locator('thead th[data-device-header="' + id + '"]');
+  const place = async () => (await rpc(request)('page-view')).view?.remiView?.devices;
+  await f.locator('[data-device-columns]').getByRole('button', { name: 'Choose visible columns' }).click();
+  const menu = f.getByRole('menu');
+  await expect(menu).toBeVisible();
+  test.skip(await menu.locator('.workbook-column-keep').count() === 0, 'This Hubble has no column sections');
+  const show = (id: string) => menu.locator('[data-column-choice="' + id + '"]'), keep = (id: string) => menu.locator('[data-column-keep="' + id + '"]');
+  expect(await menu.locator('[data-column-choice^="section:"]').evaluateAll(ticks => ticks.map(tick => tick.getAttribute('data-column-choice')))).toEqual(['section:device', 'section:lan', 'section:wan', 'section:state']);
+  // The number, the name and the bin are not listed: they always stay.
+  for (const id of ['row', 'name', 'remove']) await expect(show(id)).toHaveCount(0);
+  // Show: Type leaves the sheet, and the found and New device rows still line up under it.
+  await show('type').click();
+  await expect(header('type')).toHaveCount(0);
+  await expect(header('serial')).toHaveCount(1);
+  await expect.poll(async () => (await place())?.hidden).toEqual(['type']);
+  const cells = async (row: string) => sheet.locator(row).first().evaluate(tr => [...(tr as HTMLTableRowElement).cells].reduce((sum, cell) => sum + cell.colSpan, 0));
+  const total = await sheet.locator('col').count();
+  expect(await cells('tr.hc-device-add')).toBe(total);
+  expect(await cells('tr[data-device-row]')).toBe(total);
+  // When collapsed: WAN keeps its WAN IP beside its summary.
+  await expect(keep('wan')).toBeChecked();
+  await keep('wanIp').click();
+  await expect(header('wanIp')).toHaveCount(1);
+  await expect(header('gateway')).toHaveCount(0);
+  await expect.poll(async () => [...((await place())?.kept?.wan ?? [])].sort()).toEqual(['wan', 'wanIp']);
+  await page.keyboard.press('Escape');
+  await page.reload();
+  const g = ui(page).locator('[data-role="device-sheet"]');
+  await expect(g.locator('thead th[data-device-header="serial"]')).toHaveCount(1);
+  await expect(g.locator('thead th[data-device-header="type"]')).toHaveCount(0);
+  await expect(g.locator('thead th[data-device-header="wanIp"]')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});

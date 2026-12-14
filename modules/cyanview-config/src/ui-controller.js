@@ -4790,6 +4790,7 @@ prepareSpreadsheetRuntime();
     const laneIds = { device: deviceLaneColumns.device.map(([id]) => id), state: deviceLaneColumns.state.map(([id]) => id), lan: Array.from({ length: lanColumnLimit }, (_, index) => lanField(index)), wan: [...deviceGroups.wan.closed, ...deviceGroups.wan.open].map(([id]) => id) };
     const plainObject = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
     Object.assign(deviceSheet, { lanOpen: sheet.lanOpen === true, wanOpen: sheet.wanOpen === true, deviceOpen: sheet.deviceOpen !== false, stateOpen: sheet.stateOpen !== false,
+      hidden: [...new Set((Array.isArray(sheet.hidden) ? sheet.hidden : []).filter(id => Object.values(laneIds).some(ids => ids.includes(id)) && !deviceFrozenColumns.includes(id)))],
       // A width or a kept column this version doesn't know is dropped.
       widths: Object.fromEntries(Object.entries(plainObject(sheet.widths)).filter(([id, width]) => Object.values(laneIds).some(ids => ids.includes(id)) && typeof width === 'number' && width >= 36 && width <= 640)),
       kept: Object.fromEntries(Object.entries(plainObject(sheet.kept)).filter(([lane, ids]) => laneIds[lane] && Array.isArray(ids)).map(([lane, ids]) => [lane, [...new Set(ids.filter(id => laneIds[lane].includes(id)))]])),
@@ -5380,7 +5381,9 @@ prepareSpreadsheetRuntime();
   // where that was chosen, by lane (asked Dec 14, 2026: "in the entire module i need to be able to set when collapsed
   // and also on devices i can't set the colluumn width"). `deviceOpen` and `stateOpen` are false while those lanes are
   // collapsed. All are kept on this Mac with the page's place (page-view), as lanOpen and wanOpen are: not in the project.
-  const deviceSheet = { lanOpen: false, wanOpen: false, sort: null, widths: {}, kept: {} };
+  // `hidden` are the columns whose Show is unticked in the Columns list (ui-device-grid.js).
+  const deviceSheet = { lanOpen: false, wanOpen: false, sort: null, widths: {}, kept: {}, hidden: [] };
+  const deviceColumnHidden = id => !deviceFrozenColumns.includes(id) && (deviceSheet.hidden ?? []).includes(id);
   const deviceLaneOpen = lane => lane === 'lan' || lane === 'wan' ? deviceSheet[lane + 'Open'] === true : deviceSheet[lane + 'Open'] !== false;
   // What a lane keeps while collapsed unless it was chosen: LAN its first address, WAN its summary, Device its serial
   // and status (the number and name are frozen and always stay), State its cameras and Sync. Hubble gives a lane its
@@ -5509,15 +5512,21 @@ prepareSpreadsheetRuntime();
     // Collapsed, a lane shows what it keeps, in the lane's own order. LAN's More stands after its addresses while some
     // device has more of them than are shown.
     const group = name => {
-      if (deviceSheet[name + 'Open']) return deviceGroups[name].open.map(([id, label, width]) => ({ id, label, width: widthOf(id, width), group: name }));
-      const kept = deviceLaneKept(name), all = name === 'wan' ? [...deviceGroups.wan.closed, ...deviceGroups.wan.open] : deviceGroups.lan.open;
-      // A lane told to keep nothing keeps its usual column, so its header is still there to open it.
-      const chosen = all.filter(([id]) => kept.includes(id)), shown = chosen.length ? chosen : all.filter(([id]) => deviceLaneKeptDefault[name].includes(id)), more = name === 'lan' ? deviceGroups.lan.closed.filter(([id]) => id === 'lanMore') : [];
-      return [...shown, ...more].map(([id, label, width]) => ({ id, label, width: widthOf(id, name === 'lan' && shown.length === 1 && id === 'lan1' ? 200 : width), group: name }));
+      const of = ([id, label, width], wide = false) => ({ id, label, width: widthOf(id, wide ? 200 : width), group: name });
+      if (deviceSheet[name + 'Open']) return deviceGroups[name].open.filter(([id]) => !deviceColumnHidden(id)).map(column => of(column));
+      const kept = deviceLaneKept(name), all = (name === 'wan' ? [...deviceGroups.wan.closed, ...deviceGroups.wan.open] : deviceGroups.lan.open).filter(([id]) => !deviceColumnHidden(id));
+      // A lane told to keep nothing keeps its usual column, or its first, so its header is still there to open it.
+      const chosen = all.filter(([id]) => kept.includes(id)), usual = all.filter(([id]) => deviceLaneKeptDefault[name].includes(id));
+      const shown = chosen.length ? chosen : usual.length ? usual : all.slice(0, 1), more = name === 'lan' && shown.length ? deviceGroups.lan.closed.filter(([id]) => id === 'lanMore') : [];
+      return [...shown, ...more].map(column => of(column, name === 'lan' && shown.length === 1 && column[0] === 'lan1'));
     };
-    const plain = (lane, list) => list.filter(([id]) => deviceFrozenColumns.includes(id) || deviceLaneOpen(lane) || (deviceLaneKept(lane) ?? [id]).includes(id)).map(([id, label, width]) => ({ id, label, width: deviceFrozenColumns.includes(id) && id !== 'name' ? width : widthOf(id, width) }));
-    const state = plain('state', deviceLaneColumns.state);
-    return [...plain('device', deviceLaneColumns.device), ...group('lan'), ...group('wan'), ...(state.length ? state : deviceLaneColumns.state.slice(-1).map(([id, label, width]) => ({ id, label, width: widthOf(id, width) })))];
+    const plain = lane => {
+      const all = deviceLaneColumns[lane].filter(([id]) => !deviceColumnHidden(id)), free = all.filter(([id]) => !deviceFrozenColumns.includes(id));
+      const kept = deviceLaneOpen(lane) ? free : free.filter(([id]) => deviceLaneKept(lane).includes(id));
+      const shown = new Set((kept.length || lane === 'device' ? kept : free.slice(-1)).map(([id]) => id));
+      return all.filter(([id]) => deviceFrozenColumns.includes(id) || shown.has(id)).map(([id, label, width]) => ({ id, label, width: deviceFrozenColumns.includes(id) && id !== 'name' ? width : widthOf(id, width) }));
+    };
+    return [...plain('device'), ...group('lan'), ...group('wan'), ...plain('state')];
   }
   // Every column of the two lanes that have no summary of their own.
   const deviceLaneColumns = {
@@ -5649,6 +5658,8 @@ prepareSpreadsheetRuntime();
   // paintDeviceSheet, which every report runs. `var`, because those parts come later.
   var deviceSheetIfChanged = false, deviceSheetSkipped = false;
   let deviceSheetDrawn = null;
+  // The cells a found row has under Type, Serial, Status and Base IP, for the ones the sheet shows (set by each draw).
+  var deviceFoundCells = parts => ['type', 'serial', 'status', 'base'].map(id => '<td>' + parts[id] + '</td>').join('');
   function renderDeviceSheet() {
     deviceSheetSkipped = false;
     const host = $('device-sheet');
@@ -5668,18 +5679,24 @@ prepareSpreadsheetRuntime();
       return '<tr class="hc-device-section" data-device-section="' + esc(kind) + '" data-device-section-count="' + members.length + '"><td colspan="' + columns.length + '" data-hubble-lane-heading><div class="cv-lane-heading-line">' + deviceLaneSlot('heading:' + kind) + '<button type="button" class="hc-ip-link hc-device-section-link" data-hubble-button="quiet" data-action="open-defaults">Defaults</button></div></td></tr>' +
         members.map(({ d, blank }) => blank ? blankDeviceRow(blank, columns) : '<tr data-device-row="' + esc(d.id) + '"' + (d.id === selectedDeviceId ? ' class="hc-device-selected"' : '') + '>' + columns.map(column => deviceCell(d, column)).join('') + '</tr>').join('');
     }).join('');
-    const span = columns.length - 7;
+    // The found rows and the New device row are laid over the Device lane's columns, whichever of them show: a column
+    // that is hidden, or that the collapsed lane does not keep, has no cell in them.
+    const shownDevice = new Set(columns.filter(column => deviceLaneOf(column) === 'device').map(column => column.id)), span = columns.length - shownDevice.size;
+    deviceFoundCells = parts => ['type', 'serial', 'status', 'base'].filter(id => shownDevice.has(id)).map(id => '<td>' + parts[id] + '</td>').join('');
     // Saved devices a search is checking come first, in the order they were saved.
     // A saved device shows here only once it answers, to be added. Until then it stays in Saved devices, which
     // says how its check went (Nov 21, 2026).
     const saved = savedSearchRows().filter(row => row.candidate), savedSerials = new Set(saved.map(row => savedKey(row.item.serial)));
-    const foundRows = saved.map(row => savedSearchRowMarkup(row, span)).join('') + found.filter(candidate => !savedSerials.has(savedKey(candidate.serial))).map(candidate => '<tr class="hc-device-found" data-device-found="' + esc(candidate.id) + '"><td' + deviceFrozen({ id: 'row' }) + '><span class="hc-muted">+</span></td><td' + deviceFrozen({ id: 'name' }) + '>' + esc(candidate.name || candidate.serial) + '</td><td' + deviceFrozen({ id: 'remove' }) + '></td><td><span class="hc-muted">' + esc(candidate.kind || '') + '</span></td><td><span class="hc-mono hc-muted">' + esc(candidate.serial) + '</span></td><td><span data-hubble-tag data-tone="healthy">Found</span></td><td>' + pageLink(candidate.base || candidate.address, candidate.name || candidate.serial) + '</td><td colspan="' + span + '" data-device-keep="found"><button type="button" class="hc-primary hc-add-found" data-hubble-button="other" data-action="add-found-device" data-id="' + esc(candidate.id) + '" aria-label="Add ' + esc(candidate.name || candidate.serial) + '"' + (deviceAddBusy ? ' disabled' : '') + '>' + icon('plus') + 'Add</button>' + addAndClearButton(candidate) +
+    const foundRows = saved.map(row => savedSearchRowMarkup(row, span)).join('') + found.filter(candidate => !savedSerials.has(savedKey(candidate.serial))).map(candidate => '<tr class="hc-device-found" data-device-found="' + esc(candidate.id) + '"><td' + deviceFrozen({ id: 'row' }) + '><span class="hc-muted">+</span></td><td' + deviceFrozen({ id: 'name' }) + '>' + esc(candidate.name || candidate.serial) + '</td><td' + deviceFrozen({ id: 'remove' }) + '></td>' + deviceFoundCells({ type: '<span class="hc-muted">' + esc(candidate.kind || '') + '</span>', serial: '<span class="hc-mono hc-muted">' + esc(candidate.serial) + '</span>', status: '<span data-hubble-tag data-tone="healthy">Found</span>', base: pageLink(candidate.base || candidate.address, candidate.name || candidate.serial) }) + '<td colspan="' + span + '" data-device-keep="found"><button type="button" class="hc-primary hc-add-found" data-hubble-button="other" data-action="add-found-device" data-id="' + esc(candidate.id) + '" aria-label="Add ' + esc(candidate.name || candidate.serial) + '"' + (deviceAddBusy ? ' disabled' : '') + '>' + icon('plus') + 'Add</button>' + addAndClearButton(candidate) +
       // Not ours stands before Use as…, whose list takes the rest of the cell.
       '<button type="button" class="hc-button hc-not-ours" data-hubble-button="quiet" data-action="hide-found-device" data-id="' + esc(candidate.id) + '" aria-label="' + esc((candidate.name || candidate.serial) + ' is not ours') + '" data-hubble-tip="Not one of this project’s. It is left out of what Discover finds here; type its IP in New device to add it after all."' + (deviceAddBusy ? ' disabled' : '') + '>Not ours</button>' + blankUseAs(candidate) + '</td></tr>').join('');
     // The New device row: what it says, Not here yet (Hubble's select) and the address to add (Hubble's field). Its first
     // cells stay with the frozen columns.
-    const addRow = '<tr class="hc-device-add"><td' + deviceFrozen({ id: 'row' }) + '><span class="hc-muted">+</span></td><td colspan="3" data-device-keep="add" data-hubble-frozen="edge" style="--hubble-frozen-left:' + deviceFrozen({ id: 'name' }).match(/left:(\d+)px/)[1] + 'px"><span class="hc-muted">New device</span>' + blankAddControl() + '</td><td colspan="2"></td>' +
-      '<td><input data-hubble-field data-hubble-key="device-add" data-device-add placeholder="Type an IP" aria-label="IP address of a device to add" spellcheck="false" autocomplete="off"' + (deviceAddBusy ? ' disabled' : '') + '></td><td colspan="' + span + '"><span class="hc-muted" data-role="device-add-note">' + esc(deviceAddNote || 'Type or paste an IP and press Enter. Hubble finds the device and fills in the row. ' + 'Plan a device adds one to set up ahead.') + '</span></td></tr>';
+    const addGap = ['serial', 'status'].filter(id => shownDevice.has(id)).length;
+    const addBox = '<input data-hubble-field data-hubble-key="device-add" data-device-add placeholder="Type an IP" aria-label="IP address of a device to add" spellcheck="false" autocomplete="off"' + (deviceAddBusy ? ' disabled' : '') + '>';
+    const addRow = '<tr class="hc-device-add"><td' + deviceFrozen({ id: 'row' }) + '><span class="hc-muted">+</span></td><td colspan="' + (2 + (shownDevice.has('type') ? 1 : 0)) + '" data-device-keep="add" data-hubble-frozen="edge" style="--hubble-frozen-left:' + deviceFrozen({ id: 'name' }).match(/left:(\d+)px/)[1] + 'px"><span class="hc-muted">New device</span>' + blankAddControl() + '</td>' + (addGap ? '<td colspan="' + addGap + '"></td>' : '') +
+      // The address to add stands under Base IP, or leads the rest of the row while Base IP is not shown.
+      (shownDevice.has('base') ? '<td>' + addBox + '</td><td colspan="' + span + '">' : '<td colspan="' + span + '">' + addBox + ' ') + '<span class="hc-muted" data-role="device-add-note">' + esc(deviceAddNote || 'Type or paste an IP and press Enter. Hubble finds the device and fills in the row. ' + 'Plan a device adds one to set up ahead.') + '</span></td></tr>';
     // As lanes, what was found on the network has a heading of its own, and a strip under the table counts what it holds.
     const foundHead = foundRows ? '<tr class="hc-device-section" data-device-section="found"><td colspan="' + columns.length + '" data-hubble-lane-heading><div class="cv-lane-heading-line">' + deviceLaneSlot('heading:found') + '</div></td></tr>' : '';
     const foot = '<tfoot><tr class="cv-lane-foots">' + deviceLanes(columns).map(lane => '<td class="cv-lane-foot" colspan="' + lane.columns.length + '">' + deviceLaneSlot('footer:' + lane.id) + '</td>').join('') + '</tr></tfoot>';
@@ -6901,7 +6918,7 @@ prepareSpreadsheetRuntime();
     // Use as… too, as beside any found device: a saved box can go on a camera, or take another's place (0.6.16).
     const last = state === 'found' && candidate ? '<button type="button" class="hc-primary hc-add-found" data-hubble-button="other" data-action="add-found-device" data-id="' + esc(candidate.id) + '" aria-label="Add ' + esc(name) + '"' + (deviceAddBusy ? ' disabled' : '') + '>' + icon('plus') + 'Add</button>' + addAndClearButton(candidate) + blankUseAs(candidate)
       : state === 'missing' ? '<span class="hc-muted">Didn’t answer · stays on the saved list</span>' : '';
-    return '<tr class="hc-device-found hc-device-saved" data-device-found="' + esc(candidate?.id ?? item.serial) + '" data-device-saved="' + esc(item.serial) + '" data-saved-state="' + state + '"><td' + deviceFrozen({ id: 'row' }) + '><span class="hc-muted" data-hubble-tip="Saved device">' + icon('bookmark') + '</span></td><td' + deviceFrozen({ id: 'name' }) + '>' + (candidate ? esc(name) : '<span class="hc-muted">Saved device</span>') + '</td><td' + deviceFrozen({ id: 'remove' }) + '></td><td><span class="hc-muted">' + esc(item.kind) + '</span></td><td><span class="hc-mono hc-muted">' + esc(item.serial) + '</span></td><td>' + status + '</td><td><span class="hc-mono hc-muted">' + esc(address) + '</span></td><td colspan="' + span + '">' + last + '</td></tr>';
+    return '<tr class="hc-device-found hc-device-saved" data-device-found="' + esc(candidate?.id ?? item.serial) + '" data-device-saved="' + esc(item.serial) + '" data-saved-state="' + state + '"><td' + deviceFrozen({ id: 'row' }) + '><span class="hc-muted" data-hubble-tip="Saved device">' + icon('bookmark') + '</span></td><td' + deviceFrozen({ id: 'name' }) + '>' + (candidate ? esc(name) : '<span class="hc-muted">Saved device</span>') + '</td><td' + deviceFrozen({ id: 'remove' }) + '></td>' + deviceFoundCells({ type: '<span class="hc-muted">' + esc(item.kind) + '</span>', serial: '<span class="hc-mono hc-muted">' + esc(item.serial) + '</span>', status, base: '<span class="hc-mono hc-muted">' + esc(address) + '</span>' }) + '<td colspan="' + span + '">' + last + '</td></tr>';
   }
   const startLiveScanBeforeSaved = startLiveScan;
   startLiveScan = function() {
@@ -9052,6 +9069,51 @@ prepareSpreadsheetRuntime();
     const waiting = blankDeviceList().length, offline = devices.filter(d => d.online === false).length;
     return { ...group, footer: { text: plural(devices.length, 'managed device') + (waiting ? ' · ' + waiting + ' planned' : ''), ...(offline ? { warning: offline + ' offline' } : {}) } };
   }
+  // ── The Columns list ──
+  // Devices has Hubble's Columns editor on its toolbar, as the camera sheets have (asked Dec 14, 2026: "where are the
+  // ocllumn editors from devices?"): a Show tick for each column, each lane's Expanded / Collapsed word, and its When
+  // collapsed ticks. The number, the name and the bin always stay and are not listed.
+  const deviceLaneIds = ['device', 'lan', 'wan', 'state'];
+  const deviceColumnLane = column => deviceLaneIds.find(lane => deviceLaneGroup(lane).columns.some(item => item.id === column));
+  function deviceColumnItems() {
+    return deviceLaneIds.map(lane => {
+      const group = deviceLaneGroup(lane);
+      return { id: 'section:' + lane, label: group.label, expanded: group.expanded,
+        fields: group.columns.map(column => ({ id: column.id, label: lane === 'wan' && column.id === 'wan' ? 'WAN summary' : column.label, visible: !deviceColumnHidden(column.id), shownWhenCollapsed: group.collapsedColumnIds.includes(column.id) })) };
+    });
+  }
+  function redrawDeviceColumns() { renderDeviceSheet(); deviceColumnsEditor?.refresh?.(); remember(); }
+  function changeDeviceVisibility(changes) {
+    const hidden = new Set(deviceSheet.hidden ?? []);
+    for (const { id, visible } of changes) {
+      const lane = String(id).startsWith('section:') ? id.slice(8) : '';
+      for (const column of lane ? deviceLaneGroup(lane).columns.map(item => item.id) : [id]) { if (visible) hidden.delete(column); else hidden.add(column); }
+    }
+    deviceSheet.hidden = [...hidden];
+    redrawDeviceColumns();
+  }
+  function changeDeviceShownWhenCollapsed(changes) {
+    const kept = { ...deviceSheet.kept };
+    for (const { id, shownWhenCollapsed } of changes) {
+      const lane = deviceColumnLane(id);
+      if (!lane) continue;
+      const now = kept[lane] ?? deviceLaneGroup(lane).collapsedColumnIds;
+      kept[lane] = shownWhenCollapsed ? [...new Set([...now, id])] : now.filter(column => column !== id);
+    }
+    deviceSheet.kept = kept;
+    redrawDeviceColumns();
+  }
+  let deviceColumnsEditor = null;
+  function mountDeviceColumns() {
+    const place = root.querySelector('[data-device-columns]');
+    if (!place || deviceColumnsEditor) return;
+    deviceColumnsEditor = {};
+    void mountSpreadsheetColumnEditor({ root: place, getItems: deviceColumnItems,
+      onVisibilityChange: (id, visible) => changeDeviceVisibility([{ id, visible }]), onVisibilityChanges: changeDeviceVisibility,
+      onExpandedChange(item, expanded) { const lane = String(item).slice(8); if (deviceLaneIds.includes(lane)) { deviceSheet[lane + 'Open'] = expanded; redrawDeviceColumns(); } },
+      onShownWhenCollapsedChanges: changeDeviceShownWhenCollapsed,
+    }).then(controls => { deviceColumnsEditor = controls; }, error => { deviceColumnsEditor = null; sheetProblem(error, sheetNotSetUp('Devices')); });
+  }
   /** A fold, or a choice of what stays, from a lane's header. */
   function changeDeviceLane(id, next) {
     const before = deviceLaneGroup(id), kept = [...next.collapsedColumnIds];
@@ -9116,6 +9178,8 @@ prepareSpreadsheetRuntime();
       if (seen.has(key)) part.controls?.refresh();
       else { part.gone = true; part.controls?.dispose(); part.slot.remove(); deviceLaneParts.delete(key); }
     }    mountDeviceResize(table);
+    mountDeviceColumns();
+    deviceColumnsEditor?.refresh?.();
     deviceResize?.controls?.refresh();
   }
   // A column's edge drags to a width, as on the camera sheets, and the width is kept (deviceSheet.widths). Until
