@@ -480,7 +480,12 @@ export function RouterView({
             type="button"
             data-hubble-button="quiet"
             data-hubble-key="refresh-names"
-            aria-label="Refresh router names"
+            // Reading is busy, not unavailable: the button keeps its look and says the verb.
+            data-busy-verb="Refreshing"
+            aria-busy={refreshingRouterNames ? "true" : undefined}
+            aria-label={
+              refreshingRouterNames ? "Refreshing router names" : "Refresh router names"
+            }
             data-hubble-tip={
               routerConnections.length === 0
                 ? "No router connection"
@@ -488,14 +493,13 @@ export function RouterView({
                   ? "Reading the router's names"
                   : "Read the router's names again"
             }
-            aria-busy={refreshingRouterNames ? "true" : undefined}
-            disabled={routerConnections.length === 0 || refreshingRouterNames}
+            disabled={routerConnections.length === 0}
             onClick={() => {
               if (!refreshingRouterNames) onRefreshRouterNames?.();
             }}
           >
             <RefreshCw aria-hidden="true" size={14} />
-            {narrow ? null : refreshingRouterNames ? "Refreshing names" : "Refresh names"}
+            {narrow ? null : "Refresh names"}
           </button>
           <KitMenuButton
             label="More"
