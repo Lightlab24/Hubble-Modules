@@ -617,8 +617,32 @@ export interface SheetControlsOptions {
    *
    * A press on a row's heading that stands for the cell (`SHEET_ATTRIBUTES.rowSelects`) only
    * selects it: this is not called.
+   *
+   * With `crosspointDrag: 'press'`, a press dragged onto other crosspoints passes
+   * `{ range: false, drag: true }` for each one, the first included.
    */
-  onCellAction?(address: SheetCellAddress, press?: { readonly range: boolean }): void
+  onCellAction?(
+    address: SheetCellAddress,
+    press?: { readonly range: boolean; readonly drag?: boolean },
+  ): void
+  /**
+   * What a plain press on a crosspoint does when it is dragged onto another crosspoint.
+   *
+   * - `select` (the default): the drag selects the range, and nothing is pressed.
+   * - `press`: the drag presses. When the pointer leaves the crosspoint it went down on, that
+   *   crosspoint is pressed, and then each crosspoint the pointer enters, once as it is entered,
+   *   with every crosspoint on the straight line between two pointer positions, so a fast drag
+   *   misses none: `onCellAction(address, { range: false, drag: true })`. No range is selected;
+   *   the active cell follows the pointer, and `onSelection` is told as for a press on each. A
+   *   crosspoint with `disabledReason` is passed over, and so is a cell that is no crosspoint.
+   *   Letting go presses nothing more, also back on the first crosspoint. A press that never
+   *   leaves its crosspoint is the plain press, with the address alone. A page that takes a
+   *   second press on a mark as taking it back should not do so for `drag`. A Shift-drag, and
+   *   a drag begun on a cell that is no crosspoint, still select.
+   *
+   * A Hubble from before this option selects, as `select`: the page hears no `drag` press.
+   */
+  crosspointDrag?: 'select' | 'press'
   /**
    * Hubble needs a cell the page has not drawn: a key typed, F2, Enter or Alt+Down on the active
    * cell, one those keys open, while a virtualised sheet draws its row (or its column) nowhere,
