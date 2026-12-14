@@ -49,19 +49,24 @@ export function validHost(value:string):boolean {
 }
 export function validateValue(columnId:string,value:string):string|undefined {
   if(typeof value!=='string'||value.length>512)return 'Enter up to 512 characters.';
-  if(columnId==='camera-name')return value.trim() && value.length<=96 ? undefined : 'Enter a camera name.';
+  // A camera's name may be blank: it is the operator's label, and is never sent to the camera (cameraLabel says what a
+  // blank one is called in a message).
+  if(columnId==='camera-name')return value.length<=96 ? undefined : 'A camera name is at most 96 characters.';
   if(columnId==='camera-host')return !value||validHost(value) ? undefined : 'Enter a valid hostname or IPv4 address.';
   if(columnId==='camera-username')return value.length<=256&&!/[\u0000-\u001f\u007f]/.test(value) ? undefined : 'Enter a username of up to 256 characters.';
   if(columnId==='camera-password')return /[\u0000-\u001f\u007f]/.test(value) ? 'A password cannot contain control characters.' : undefined;
   const field=fieldById.get(columnId);
   if(!field)return 'This field is not editable.';
   if(!value)return undefined;
-  if(field.kind==='boolean')return ['TRUE','FALSE'].includes(value)?undefined:'Choose On or Off.';
-  if(field.choices.length && !field.choices.some(c=>c.value===value))return 'Choose a value from the camera setting list.';
-  if(field.kind==='number' && (!/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)||!Number.isFinite(Number(value))))return 'Enter a finite number.';
+  // The reason names the setting: it is read on the status line, away from the cell.
+  if(field.kind==='boolean')return ['TRUE','FALSE'].includes(value)?undefined:field.label+' is On or Off.';
+  if(field.choices.length && !field.choices.some(c=>c.value===value))return field.label+' takes a value from its list.';
+  if(field.kind==='number' && (!/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)||!Number.isFinite(Number(value))))return field.label+' is a number.';
   if(field.property===reelProperty && (!/^\d+$/.test(value)||+value<1||+value>999))return 'Use a reel number from 1 to 999 for this initial profile.';
   return undefined;
 }
+/** What a camera is called in a message: its name, or its address when the name is blank, or "A camera" with neither. */
+export const cameraLabel=(camera:Camera):string=>(camera.values['camera-name']??'').trim()||(camera.values['camera-host']??'').trim()||'A camera';
 export function defaultDocument():CameraDocument {
   return {version:1,cameras:[{id:'venice-tested-body',values:{'camera-name':'VENICE 2 test','camera-host':'192.0.2.109'}}],view:{expanded:{},collapsed:Object.fromEntries(groups.map(g=>[g.id,[]])),order:groups.map(g=>g.id),fields:{},hidden:[],hiddenGroups:[],widths:{},rowHeights:{}}};
 }

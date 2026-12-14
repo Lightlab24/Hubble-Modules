@@ -208,7 +208,7 @@ export function createBackend(context:Parameters<HubbleModule['createInstance']>
       state.errors['connection-status']='Live updates unavailable: '+message;publishSoon();
     } finally {liveOpening.delete(row.id);}
   }
-  const valueLabel=(row:Camera)=>row.values['camera-name']??row.id;
+  const valueLabel=(row:Camera)=>row.values['camera-name']||row.values['camera-host']||row.id;
   async function update(client:CameraClient,row:Camera,selected:Field[],signal:AbortSignal):Promise<Record<string,any>> {
     const raw=await readFields(client,selected,signal,recordingProperties),state=stateFor(row),held=liveSessions.get(row.id);
     const recording=recordingState(raw);if(recording!==(state.recording??''))noteRecording(row.id,recording,raw);state.recording=recording;

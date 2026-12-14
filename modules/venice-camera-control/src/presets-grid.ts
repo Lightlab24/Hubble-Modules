@@ -231,8 +231,9 @@ export async function createPresetGrid(options:PresetGridOptions){
       const open=batch.source==='text'&&batch.edits.length===1&&typed&&addressKey(typed.address)===addressKey(batch.edits[0]!)?typed:undefined;
       if(batch.source==='text')typed=undefined;
       if(open&&batch.edits[0]!.value===open.shown&&!store.invalid.has(addressKey(open.address)))return;
-      // Typing over a refused value replaces it, also with the value the preset already holds.
-      if(batch.source==='text')for(const edit of batch.edits)if(store.invalid.has(addressKey(edit)))store.discard(edit.rowId,edit.columnId);
+      // Typing over a refused value replaces it, also with the value the preset already holds. Delete lets go of one too,
+      // also on a name, which is not cleared, and on a setting the preset does not hold.
+      if(batch.source==='text'||batch.source==='clear')for(const edit of batch.edits)if(store.invalid.has(addressKey(edit)))store.discard(edit.rowId,edit.columnId);
       submit(batch.edits,open?.expected);
     },
     onSelection(address){active=address;options.onSelect(address);},

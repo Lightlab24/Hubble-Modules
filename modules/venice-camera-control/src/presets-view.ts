@@ -116,7 +116,7 @@ export async function mountPresetsView({client,report,onChange}:PresetsViewOptio
     if(camera&&obs?.state==='online'&&fullyRead.get(camera.id)!==camera.host&&!reading.has(camera.id))void readCamera(camera,'quiet');
   }
   let lastError='';
-  store.subscribe(()=>{if(store.error!==lastError){lastError=store.error;if(lastError&&shown)report(lastError,'error','Presets could not be saved');}grid.refresh();update();});
+  store.subscribe(()=>{if(store.error!==lastError){lastError=store.error;if(lastError&&shown&&store.errorFrom!=='cell')report(lastError,'error',store.errorFrom==='save'?'Presets could not be saved':'That change was not made');}grid.refresh();update();});
   // After news from a camera: the sheet is redrawn once in the next frame however often this is asked.
   const refresh=()=>{if(shown)grid.refreshSoon();update();};
 

@@ -59,6 +59,21 @@ From 0.4.1 the page follows the rest of Hubble's design rules:
   REC red, the tints for a chosen preset and a refused value, and shadows.
 - The page command that stops a send is called Stop sending camera settings.
 
+From 0.5.1 Delete and Backspace never raise an error on the Cameras and Presets sheets:
+
+- A camera's name may be blank, as its address may. Clearing it is an edit like any other: it
+  saves, undoes, and holds neither the plan's save nor Send. The name is the operator's label and
+  is never sent to the camera; in a message a camera with no name is called by its address, or
+  "A camera" when it has neither. Until then a cleared name was refused with "Enter a camera
+  name.", a toast said "The plan could not be saved", and Send waited for the draft.
+- A preset's name is the one cell Delete leaves as it is: presets are told apart by name, so a
+  preset keeps the one it has. Nothing is raised.
+- A value a cell cannot hold (an address that is no hostname, a name another preset has) is said
+  by the cell and on the status line, and by no toast: nothing failed. "The plan could not be
+  saved" and "Presets could not be saved" are said only when the workspace refused a save. A
+  reason names its setting ("Shutter mode takes a value from its list").
+- Delete lets go of a refused value on every cell, also one the plan holds empty.
+
 From 0.5.0 the page is built from Hubble's page kit (`module-page-kit-v1`) and has no copies of
 its own for an older Hubble: a Hubble before 2.4.0-beta.14 refuses this version and keeps the one
 before. The manifest requires the features its look comes from (buttons, controls, lanes, cell
