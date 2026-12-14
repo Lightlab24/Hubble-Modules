@@ -46,7 +46,7 @@
       for (const sheet of saved.sheets) {
         const name = typeof sheet?.name === 'string' ? sheet.name.trim() : '';
         if (typeof sheet?.id !== 'string' || !sheet.id || !name || sheets.some(item => item.id === sheet.id)) continue;
-        const expanded = Object.fromEntries(cameraAxes.map(axis => [axis, sheet.expanded?.[axis] === true]));
+        const expanded = Object.fromEntries([...cameraAxes, ...(d.id === cameraSetupSheet ? foldingSetupLanes : [])].map(axis => [axis, cameraAxes.includes(axis) ? sheet.expanded?.[axis] === true : sheet.expanded?.[axis] !== false]));
         sheets.push({ id: sheet.id, name, view: sheet.view === 'columns' ? 'columns' : 'rows', layout: cleanCameraLayout(d.id, sheet.layout), hidden: Array.isArray(sheet.hidden) ? sheet.hidden.filter(field => known.has(field)) : [], expanded });
       }
       if (!sheets.length) continue;
@@ -67,7 +67,7 @@
   function paintCameraView() { placeControls(); }
   const cameraHeading = camera => '<strong>' + esc(camera.number) + '</strong><span>' + esc(camera.name) + '</span>';
   function cameraColumnSection(field) {
-    if (field.lane && !field.group) return { id: field.lane, label: setupLaneLabels[field.lane] ?? '' };
+    if (field.lane && !field.group) return { id: field.lane, label: setupLaneLabels[field.lane] ?? '', ...(foldingSetupLanes.includes(field.lane) ? { axis: field.lane } : {}) };
     if (field.group) return { id: field.group, label: axisName(field.group), axis: field.group };
     if (isAssignmentField(field.id)) return { id: 'route', label: 'REMI' };
     if (field.id === 'sync') return { id: 'sync', label: 'Sync' };
@@ -76,7 +76,7 @@
   }
   function flippedCameraGrid(rows, columns, deviceId, cell) {
     const layout = cameraLayout(deviceId), width = camera => layout.cameraWidths?.[camera.id] ?? 168;
-    const fields = columns.filter(column => column.id !== 'row' && !column.tool).map(({ frozen, ...field }) => ({ ...field, label: cameraSortLabels[field.id] ?? field.label }));
+    const fields = columns.filter(column => column.id !== 'row' && !column.tool && !column.gap).map(({ frozen, ...field }) => ({ ...field, label: cameraSortLabels[field.id] ?? field.label }));
     // The settings' names stay at the left (frozen, casting the shadow) and the cameras' headings at the top (pinned).
     const frozen = ' class="hc-camera-frozen" data-hubble-frozen="edge" style="left:0;--hubble-frozen-left:0px"';
     const head = '<colgroup><col style="width:' + (layout.settingWidth ?? 190) + 'px">' + rows.map(camera => '<col data-hubble-column="' + esc(camera.id) + '" data-label="Camera ' + esc(camera.number) + '" style="width:' + width(camera) + 'px">').join('') + '</colgroup>' +
