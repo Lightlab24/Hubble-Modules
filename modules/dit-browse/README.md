@@ -1,6 +1,6 @@
 # DIT Browse
 
-Official module `hubble-dit-browse`, version **1.0.0**, using stable Hubble module API **1**.
+Official module `hubble-dit-browse`, version **1.2.0**, using stable Hubble module API **1**.
 DIT Browse WebSocket sessions and command confirmation.
 
 ## Source ownership
