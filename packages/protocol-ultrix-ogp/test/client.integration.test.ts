@@ -887,6 +887,54 @@ describe('UltrixOgpClient', () => {
     await fake.close()
   })
 
+  it('has route writes to different destinations on the wire together, and keeps one destination in order', async () => {
+    const fake = await startFakeUltrix({
+      echoRouteWrites: true,
+      destinationCount: 6,
+      routeEchoDelayMsByLevel: [150, 150],
+    })
+    const client = new UltrixOgpClient({
+      host: '127.0.0.1',
+      port: fake.port,
+      levels: 2,
+      sourceLimit: 3,
+      destinationLimit: 6,
+      requestTimeoutMs: 2_000,
+      connectTimeoutMs: 3_000,
+    })
+    await client.connect()
+    const writesBefore = fake.routeWrites().length
+    let confirmed = 0
+    const routes = [1, 2, 3, 4, 5, 6].map((destination) =>
+      client.setCrosspoint({ source: 3, destination, levels: [1, 2] }).then(() => {
+        confirmed += 1
+      }),
+    )
+    // The router has confirmed none yet, and all six writes have reached it.
+    await waitFor(() => fake.routeWrites().length - writesBefore === 6)
+    expect(confirmed).toBe(0)
+    await Promise.all(routes)
+    expect(client.snapshot().routes.filter(({ source }) => source === 3)).toHaveLength(12)
+
+    // A second write to one destination waits for the first one's confirmation.
+    const writesBetween = fake.routeWrites().length
+    let firstConfirmed = false
+    const first = client.setCrosspoint({ source: 1, destination: 1, levels: [1] }).then(() => {
+      firstConfirmed = true
+    })
+    const second = client.setCrosspoint({ source: 2, destination: 1, levels: [1] })
+    await waitFor(() => fake.routeWrites().length - writesBetween === 2)
+    expect(firstConfirmed).toBe(true)
+    await Promise.all([first, second])
+    expect(
+      client.snapshot().routes.find((route) => route.destination === 1 && route.level === 1)
+        ?.source,
+    ).toBe(2)
+
+    client.disconnect()
+    await fake.close()
+  })
+
   it('synchronizes bounded catalogs and routes, accepts pushes, and confirms a multi-level take', async () => {
     const fake = await startFakeUltrix({ echoRouteWrites: true })
     const client = new UltrixOgpClient({

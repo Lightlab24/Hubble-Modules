@@ -55,6 +55,12 @@ const REQUIRED_SUBSCRIPTIONS = Object.freeze([
   TAKE_ERROR_OID,
 ])
 
+/**
+ * Route writes awaiting the router's confirmation at once. Each is one small message; the limit
+ * keeps a salvo of hundreds from landing on the router as one burst.
+ */
+export const MAX_ROUTE_WRITES_IN_FLIGHT = 32
+
 export class UltrixOgpClient {
   private readonly requests: UltrixOgpRequests
   private readonly options: UltrixOgpClientOptions
@@ -92,7 +98,12 @@ export class UltrixOgpClient {
   private subscriptionRequested = false
   private synchronizationStarted = false
   private bufferSubscriptionRoutes = false
-  private routeWriteTail: Promise<void> = Promise.resolve()
+  // Route writes to one destination go in order, each after the last was confirmed, so a
+  // confirmation is never read against another write's source. Writes to different destinations
+  // are on the wire together, up to MAX_ROUTE_WRITES_IN_FLIGHT; the rest wait their turn.
+  private readonly routeWriteTails = new Map<number, Promise<void>>()
+  private routeWritesInFlight = 0
+  private readonly routeWriteWaiters: (() => void)[] = []
 
   public constructor(options: UltrixOgpClientOptions) {
     if (options.host.trim().length === 0) throw new Error('host must not be empty')
@@ -283,31 +294,42 @@ export class UltrixOgpClient {
     const levels = this.validateLevels(input.levels)
     this.requireConnected()
     const generation = this.connectionGeneration
-    const task = this.routeWriteTail.then(() => {
-      this.assertGeneration(generation)
-      return performSetCrosspoint(
-        {
-          controlReady: this.controlReady,
-          multiSetEnabled: this.multiSetEnabled,
-          panelId: this.panelId,
-          routes: this.routes,
-          requests: this.requests,
-          requireConnected: () => this.requireConnected(),
-          write: (bytes) => this.write(bytes),
-          assertGeneration: (value) => this.assertGeneration(value),
-          requestDestination: (destination, suppress) =>
-            this.requestDestination(destination, suppress),
-          readDestination: (destination, levels) => this.readDestination(destination, levels),
-          applyCrosspoints: (crosspoints) => this.applyCrosspoints(crosspoints),
-        },
-        { source: input.source, destination: input.destination, levels },
-        generation,
-      )
+    const destination = input.destination
+    const previous = this.routeWriteTails.get(destination) ?? Promise.resolve()
+    const task = previous.then(async () => {
+      await this.acquireRouteWrite()
+      try {
+        this.assertGeneration(generation)
+        await performSetCrosspoint(
+          {
+            controlReady: this.controlReady,
+            multiSetEnabled: this.multiSetEnabled,
+            panelId: this.panelId,
+            routes: this.routes,
+            requests: this.requests,
+            requireConnected: () => this.requireConnected(),
+            write: (bytes) => this.write(bytes),
+            assertGeneration: (value) => this.assertGeneration(value),
+            requestDestination: (target, suppress) => this.requestDestination(target, suppress),
+            readDestination: (target, levels) => this.readDestination(target, levels),
+            applyCrosspoints: (crosspoints) => this.applyCrosspoints(crosspoints),
+          },
+          { source: input.source, destination, levels },
+          generation,
+        )
+      } finally {
+        this.releaseRouteWrite()
+      }
     })
-    this.routeWriteTail = task.then(
+    const settled = task.then(
       () => undefined,
       () => undefined,
     )
+    this.routeWriteTails.set(destination, settled)
+    void settled.then(() => {
+      if (this.routeWriteTails.get(destination) === settled)
+        this.routeWriteTails.delete(destination)
+    })
     await task
   }
 
@@ -805,6 +827,23 @@ export class UltrixOgpClient {
     if (this.phase !== 'disconnected' || this.lastError !== message) {
       this.transition('disconnected', message)
     }
+  }
+
+  private acquireRouteWrite(): Promise<void> {
+    if (this.routeWritesInFlight < MAX_ROUTE_WRITES_IN_FLIGHT) {
+      this.routeWritesInFlight += 1
+      return Promise.resolve()
+    }
+    return new Promise<void>((resolve) => {
+      this.routeWriteWaiters.push(resolve)
+    })
+  }
+
+  private releaseRouteWrite(): void {
+    // The slot passes straight to the next write waiting, in the order they asked.
+    const next = this.routeWriteWaiters.shift()
+    if (next === undefined) this.routeWritesInFlight -= 1
+    else next()
   }
 
   private clearConnectTimer(): void {
