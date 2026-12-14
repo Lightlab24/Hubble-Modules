@@ -32,6 +32,14 @@ export interface MultiLevelRouterManagedClient {
   connect(): Promise<void>
   disconnect(): void
   refreshNames(): Promise<void>
+  /** Names the router was just given another way: shown at once, until its own lists have them. */
+  expectNames?(
+    names: readonly {
+      readonly kind: 'source' | 'destination'
+      readonly address: number
+      readonly name: string
+    }[],
+  ): void
   refreshRoutes(): Promise<void>
   readDestination(
     destination: number,

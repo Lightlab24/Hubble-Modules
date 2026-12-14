@@ -61,6 +61,9 @@ const REQUIRED_SUBSCRIPTIONS = Object.freeze([
  */
 export const MAX_ROUTE_WRITES_IN_FLIGHT = 32
 
+/** How long a name the router was just given is shown over an OGP list that still has the old one. */
+export const EXPECTED_NAME_HOLD_MS = 60_000
+
 export class UltrixOgpClient {
   private readonly requests: UltrixOgpRequests
   private readonly options: UltrixOgpClientOptions
@@ -101,6 +104,15 @@ export class UltrixOgpClient {
   // Route writes to one destination go in order, each after the last was confirmed, so a
   // confirmation is never read against another write's source. Writes to different destinations
   // are on the wire together, up to MAX_ROUTE_WRITES_IN_FLIGHT; the rest wait their turn.
+  private readonly expectedNames = new Map<
+    string,
+    {
+      readonly kind: 'source' | 'destination'
+      readonly address: number
+      readonly name: string
+      readonly until: number
+    }
+  >()
   private readonly routeWriteTails = new Map<number, Promise<void>>()
   private routeWritesInFlight = 0
   private readonly routeWriteWaiters: (() => void)[] = []
@@ -231,11 +243,58 @@ export class UltrixOgpClient {
     this.destinations.clear()
     for (const label of sources.labels) this.sources.set(label.address, label)
     for (const label of destinations.labels) this.destinations.set(label.address, label)
+    this.applyExpectedNames(true)
     this.catalogRevision += 1
     if (resized) this.dropRoutesOutsideLimits()
     this.emit({ type: 'names', names: this.nameSnapshot() })
     // The router changed size while connected: read the routes of any destination it gained.
     if (resized && this.phase === 'connected') await this.refreshRoutes()
+  }
+
+  /**
+   * Names the router has just been given by another way (a rename through its database). Its OGP
+   * lists show a rename about 10 seconds after it took it (measured on an Ultrix, December 14,
+   * 2026), so they are shown at once and kept over what a refresh reads until the router's own
+   * list has them, or `holdMs` has passed and the router's word stands again.
+   */
+  public expectNames(
+    names: readonly {
+      readonly kind: 'source' | 'destination'
+      readonly address: number
+      readonly name: string
+    }[],
+    holdMs = EXPECTED_NAME_HOLD_MS,
+  ): void {
+    const until = Date.now() + holdMs
+    for (const { kind, address, name } of names)
+      this.expectedNames.set(`${kind}:${String(address)}`, { kind, address, name, until })
+    if (this.applyExpectedNames(false)) {
+      this.catalogRevision += 1
+      this.emit({ type: 'names', names: this.nameSnapshot() })
+    }
+  }
+
+  /**
+   * Puts each expected name over the router's until the router has it. `fromRouter` when the
+   * lists were just read from the router: only then does a matching name mean the router has it.
+   * Says whether any name changed.
+   */
+  private applyExpectedNames(fromRouter: boolean): boolean {
+    let changed = false
+    const now = Date.now()
+    for (const [key, expected] of this.expectedNames) {
+      const labels = expected.kind === 'source' ? this.sources : this.destinations
+      const held = labels.get(expected.address)
+      // The router has the name now, has no such row, or was given long enough: its word stands.
+      if (held === undefined || now > expected.until || (fromRouter && held.label === expected.name)) {
+        this.expectedNames.delete(key)
+        continue
+      }
+      if (held.label === expected.name) continue
+      labels.set(expected.address, Object.freeze({ ...held, label: expected.name }))
+      changed = true
+    }
+    return changed
   }
 
   /** Reads every destination's routes in one request. The reply is applied as it arrives. */
