@@ -237,7 +237,15 @@
     return !!source && (!!source.removeStaged || routeHasChanges(source) && !(copy.device in wantedRoute(source).links));
   }
   function removalStaged(camera) { return !!camera.removeStaged || copyRemoval(camera); }
+  // A camera whose device is the project's Master RCP, with no other master of its own.
+  function onMasterItself(camera) {
+    const wanted = wantedRoute(camera);
+    return !!wanted.source && wanted.source === masterController()?.id && !masterOf(wanted, camera.remiMaster);
+  }
   function routeChanged(camera, field) {
+    // The Master RCP a camera is on names it only once the camera is there: until then it is not sent, and yellow
+    // (asked Dec 14, 2026: "if its not on the RCP yet we have to make it yellow").
+    if (field === 'remiMaster' && !camera.removeStaged && !importedCamera(camera) && onMasterItself(camera)) return !camera.elementKey || camera.device !== wantedRoute(camera).source;
     if (!isAssignmentField(field) || !routeHasChanges(camera) || camera.removeStaged) return false;
     if (field === 'sourceType' || field.startsWith('remi:blank-')) return false;
     const actual = actualRoute(camera), wanted = wantedRoute(camera);
@@ -310,7 +318,7 @@
     const master = masterOf(wanted, camera.remiMaster);
     // A camera on the Master RCP itself names it too: it read None, as if the camera had no master (asked Dec 14,
     // 2026: "for the master RCP in remi, if it is the source it should show up").
-    if (field === 'remiMaster' && !master && wanted.source && wanted.source === masterController()?.id) return { value: wanted.source, label: controllerName(wanted.source), locked, readOnly: 'This camera is on the Master RCP.' };
+    if (field === 'remiMaster' && onMasterItself(camera)) return { value: wanted.source, label: controllerName(wanted.source), locked, readOnly: camera.elementKey && actualRoute(camera).source === wanted.source ? 'This camera is on the Master RCP.' : 'This camera goes on the Master RCP when you press Send.' };
     if (field === 'remiMaster') return { value: master, label: master ? controllerName(master) : 'None', none: !master, locked: locked || (wanted.source ? '' : noSource) };
     const rcp = field.slice(5);
     if (rcp === wanted.source) return { label: 'Source', locked: 'This is the device the camera is on.' };
