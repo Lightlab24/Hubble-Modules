@@ -17,7 +17,6 @@ const words = (cell: Locator) => cell.evaluate(element => {
   return null;
 });
 const look = (element: Locator) => element.evaluate(item => { const style = getComputedStyle(item); return { size: style.fontSize, weight: style.fontWeight, color: style.color }; });
-const box = (element: Locator) => element.evaluate(item => { const r = item.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, height: r.height }; });
 const rowHeight = (cell: Locator) => cell.evaluate(element => Math.round(element.closest('tr')!.getBoundingClientRect().height * 10) / 10);
 // A read-only cell's own words: the sheet's size (13px here), weight 400, Hubble's read-only grey.
 const ownWords = { holder: 'cell', size: '13px', weight: '400', color: 'rgb(181, 181, 181)' };
@@ -87,7 +86,7 @@ test('a camera’s status words are the cell’s own, in a span that says them w
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   const { f } = await simulated(page, request);
   await f.locator('[data-action="add-all-found"]').click();
-  await expect(f.locator('#hc-tab-devices')).toHaveAttribute('data-hubble-count', '3');
+  await expect(f.locator('[data-role="devices-part-name"]')).toHaveAttribute('data-hubble-count', '3');
   await f.locator('[data-tab="setup"]').click();
   const status = f.locator('table[data-camera-device] td[data-column="cameraStatus"]').filter({ hasText: /\S/ }).first();
   await expect(status).toBeVisible();
@@ -142,11 +141,11 @@ async function saveTextSize(request: APIRequestContext, size: number) {
   plan.uiState.privateContent.cameraLayouts = { ...plan.uiState.privateContent.cameraLayouts, 'CY-RCP-1-20': { ...plan.uiState.privateContent.cameraLayouts?.['CY-RCP-1-20'], textSize: size } };
   await request.post('/__rpc', { data: { commandId: 'save-plan', value: { revision: previous.revision, plan } } });
 }
-// Opens Master RCP's sheet again after a reload.
+// Opens Master RCP's sheet again after a reload. The Configuration tab opens on All cameras, so By controller is picked again.
 async function reopenMaster(page: Page, f: FrameLocator, master: Locator) {
   await page.reload();
   await expect(f.locator('[data-role="saved-label"]')).toBeVisible();
-  await f.locator('[data-tab="assignment"]').click();
+  await f.locator('[data-tab="setup"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   if (!await master.locator('[data-control="camera-count"]').locator('xpath=..').isVisible()) await master.locator('[data-action="toggle-controller"]').click();
   await expect(master.locator('[data-remi-model]')).toHaveText('Venice-IP');
 }
@@ -157,7 +156,7 @@ async function openWithCopy(page: Page, request: APIRequestContext) {
   await page.goto('/');
   const f = ui(page);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
-  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
+  await f.locator('[data-tab="setup"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   const sheet = (id: string) => f.locator('[data-controller="' + id + '"]');
   const master = sheet('CY-RCP-1-20');
   if (!await master.locator('[data-control="camera-count"]').locator('xpath=..').isVisible()) await master.locator('[data-action="toggle-controller"]').click();
@@ -191,7 +190,8 @@ test('Camera Enabled’s note on a REMI copy is Hubble’s note in a cell, 6px a
   expect(Math.round(atPageSize.refresh[0] - atPageSize.slot[1])).toBe(4);
   expect(Math.round(atPageSize.noteLeft - atPageSize.refresh[1])).toBe(6);
   expect(atPageSize.refresh.slice(2)).toEqual([6, 32]);
-  expect(await rowHeight(enabled)).toBe(38);
+  // Polled: a report from the controller may redraw the row as it is read, and a row read as it is replaced has no height.
+  await expect.poll(() => rowHeight(enabled)).toBe(38);
   // Saved at 16 and 24px the note is too long for the column. Hubble cuts it with its own ellipsis inside the cell,
   // after the last whole letter that fits, and nothing is drawn in the cell's padding. In a box of the page's own the
   // note ran to the cell's edge, cut mid-letter ('follows Stag' at 24px).
@@ -311,27 +311,40 @@ test('a REMI copy’s model and where it comes from are Hubble’s two lines in 
   await expect(lines.locator('> [data-remi-model]')).toHaveText('Venice-IP');
   const source = lines.locator('> [data-hubble-cell-note][data-remi-model-source]');
   await expect(source).toHaveText('Stage RIO');
-  await expect.poll(() => look(lines.locator('> [data-remi-model]'))).toEqual({ size: '13px', weight: '400', color: 'rgb(228, 228, 228)' });
+  // A copy's model can't be changed here, so Hubble draws its words in the quieter colour of a read-only cell.
+  await expect.poll(() => look(lines.locator('> [data-remi-model]'))).toEqual({ size: '13px', weight: '400', color: 'rgb(181, 181, 181)' });
   await expect.poll(() => look(source)).toEqual(note);
-  const first = await box(lines.locator('> [data-remi-model]')), second = await box(source), cell = await box(model);
-  expect(second.top).toBeGreaterThanOrEqual(first.bottom - 1);
-  expect(Math.abs((first.top - cell.top) - (cell.bottom - second.bottom))).toBeLessThan(1.5);
-  expect(await rowHeight(model)).toBe(38);
+  // The three boxes are read at once, and until they hold. Read one after another, a redraw of the sheet could fall
+  // between them, and a box inside a cell not drawn since then is all zeros: 5 failures in 60 under load on
+  // Dec 13, 2026 (1 in 60 once a report that changes nothing stopped redrawing the cameras).
+  const placed = () => model.evaluate(cell => {
+    const rect = (element: Element) => { const r = element.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; };
+    const words = cell.querySelector(':scope > [data-hubble-cell-lines]')!;
+    const first = rect(words.querySelector(':scope > [data-remi-model]')!), second = rect(words.querySelector(':scope > [data-hubble-cell-note][data-remi-model-source]')!), own = rect(cell);
+    return { under: second.top >= first.bottom - 1, centred: Math.abs((first.top - own.top) - (own.bottom - second.bottom)) < 1.5 };
+  });
+  await expect.poll(placed).toEqual({ under: true, centred: true });
+  await expect.poll(() => rowHeight(model)).toBe(38);
 
   expect(errors).toEqual([]);
 });
 
-test('saved at 24px, a REMI copy’s model cell stays in the 38px row with where it comes from beside the model', async ({ page, request }) => {
+// Dec 13, 2026 (owner decision 23): from 14px Hubble shows a two-line cell's words only and says its note in the
+// cell's hint. Until then the note stood beside the words at 24px.
+test('saved at 24px, a REMI copy’s model cell stays in the 38px row and shows the model, with where it comes from in its hint', async ({ page, request }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   const { f, master } = await openWithCopy(page, request);
   const model = master.locator('td[data-column="model"]').filter({ has: f.locator('[data-remi-model]') }).first();
-  // Saved at 24px, the source stands beside the model and the row stays 38px (the page's own two lines made it 44px).
   await saveTextSize(request, 24);
   await reopenMaster(page, f, master);
   await expect.poll(() => master.getByRole('grid').evaluate(table => (table as HTMLElement).style.getPropertyValue('--hubble-sheet-text-size'))).toBe('24px');
   await expect.poll(() => rowHeight(model)).toBe(38);
-  const wide = [await box(model.locator('[data-remi-model]')), await box(model.locator('[data-remi-model-source]'))];
-  expect(Math.abs(wide[0].top - wide[1].top)).toBeLessThan(3);
-  expect(wide[1].left).toBeGreaterThan(wide[0].right);
+  // The model's words are drawn, inside the row; where it comes from takes no room and is in the hint.
+  const shown = () => model.evaluate(cell => {
+    const own = cell.getBoundingClientRect(), words = cell.querySelector('[data-remi-model]')!.getBoundingClientRect(), note = cell.querySelector('[data-remi-model-source]')!.getBoundingClientRect();
+    return { words: words.height > 0 && words.top >= own.top - 1 && words.bottom <= own.bottom + 1, note: Math.round(note.height) };
+  });
+  await expect.poll(shown).toEqual({ words: true, note: 0 });
+  await expect(model.locator('> [data-hubble-cell-lines]')).toHaveAttribute('data-hubble-tip', 'Venice-IP · Stage RIO');
   expect(errors).toEqual([]);
 });

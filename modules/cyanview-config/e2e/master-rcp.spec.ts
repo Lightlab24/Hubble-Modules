@@ -39,8 +39,8 @@ test('nothing is the master until one is picked, and the list offers RCPs and Ga
   // The mark is not part of the name: the cell still holds only the name.
   await expect(deviceRow(f, SECOND).locator('.hc-device-name')).toHaveText('Downstream RCP');
   await expect.poll(() => savedMaster(request)).toEqual({ id: SECOND, autoAdd: false });
-  // It is in the header of every tab.
-  for (const tab of ['setup', 'assignment', 'firmware', 'defaults']) {
+  // It is in the header of every tab: Configuration, Panel settings, Firmware, Support capture, Defaults and Projects.
+  for (const tab of ['setup', 'panel', 'firmware', 'capture', 'defaults', 'projects']) {
     await f.locator('[data-tab="' + tab + '"]').click();
     await expect(picker(f)).toBeVisible();
     await expect(shown(f)).toHaveText('Downstream RCP');
@@ -84,7 +84,7 @@ test('a master taken off the Devices list reads Not set, and is the master again
   await expect(shown(f)).toHaveText('Not set');
   await expect(picker(f).locator('option')).toHaveText(['Not set', 'Master RCP']);
   await page.keyboard.press('Escape');
-  await f.locator('#hc-devices [data-action="undo-remove-device"]').click();
+  await f.locator('#hc-setup [data-action="undo-remove-device"]').click();
   await expect(deviceRow(f, SECOND)).toHaveCount(1);
   await expect(shown(f)).toHaveText('Downstream RCP');
   await expect(mark(f, SECOND)).toBeVisible();

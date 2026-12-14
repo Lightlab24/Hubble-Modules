@@ -11,7 +11,7 @@ test('Priority switches one camera or all of them between Camera and Post at onc
   await page.goto('/');
   const ui = page.frameLocator('iframe');
   await expect(ui.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
-  await ui.locator('[data-tab="assignment"]').click().then(() => pickChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
+  await ui.locator('[data-tab="setup"]').click().then(() => pickChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   const group = ui.locator('[data-controller="CY-RIO-1-10"]');
   if (!await group.locator('tr[data-id]').first().isVisible()) await group.locator('[data-action="toggle-controller"]').click();
   const cell = group.locator('tr[data-id]').first().locator('td[data-column="priority"]');

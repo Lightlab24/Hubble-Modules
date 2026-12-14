@@ -52,7 +52,7 @@
     const route=wantedRoute(camera),master=masterOf(route,camera.remiMaster),circles=routeCircles(route,camera.remiMaster);
     // A new id: the worker remembers this one as deleted once the plan is saved without it (repository.ts).
     const row=cameraToAddAgain(camera);
-    for(const field of ['routeDraft','moveTo','removeStaged','masterAuto','remiMaster','blankDevice','leftBehind','foreign'])delete row[field];
+    for(const field of ['routeDraft','moveTo','removeStaged','masterAuto','remiMaster','blankDevice','leftBehind','movedAway','foreign'])delete row[field];
     row.device='';
     setPreset(row,{master:master===removedId?'':master,to:circles.filter(other=>other!==removedId),auto:camera.masterAuto===true});
     // Where it was, so the same box added back brings it back as the project's camera rather than as one Hubble didn't set up.
@@ -79,12 +79,15 @@
   function removeManagedDevice(id){
     if(deviceBusy(id)){toast('Wait for this device’s current send to finish');return;}
     const index=devices.findIndex(d=>d.id===id);if(index<0)return;
+    // The project still remembers it as the master, so it is the master again when it is back (Undo, or added again).
+    // Until then the Master RCP reads Not set, which the message now says (Dec 12, 2026).
+    const wasMaster=masterController()?.id===id;
     const d=devices[index],own=cameras.filter(row=>row.device===id),kept=own.filter(keptOnRemoval).map(camera=>({camera,row:cameraWithoutDevice(camera,id)}));
     removedDevices.push({device:{...d},index,orderIndex:deviceOrder.indexOf(id),lans:lans.filter(row=>row.device===id),cameras:own,kept,cameraOpen:openControllers.has(id)});
     devices.splice(index,1);lans=lans.filter(row=>row.device!==id);cameras=[...cameras.filter(row=>row.device!==id),...kept.map(entry=>entry.row)];deviceOrder=deviceOrder.filter(value=>value!==id);openControllers.delete(id);
     routeTreeMemo=null;
     syncFilter();renderLans();renderCameras();renderResults();syncSummary();remember();
-    toast(d.name+' removed from managed list'+(kept.length?' · '+(kept.length===1?'Camera '+kept[0].row.number+' stays':cameraCountText(kept.length)+' stay')+' in Camera Configuration with no Source':''),{undo:()=>undoRemovedDevice(id)});
+    toast(d.name+' removed from managed list'+(kept.length?' · '+(kept.length===1?'Camera '+kept[0].row.number+' stays':cameraCountText(kept.length)+' stay')+' in the project with no controller':'')+(wasMaster?' · Master RCP is Not set until it is back or you choose another':''),{undo:()=>undoRemovedDevice(id)});
   }
   function undoDeviceRemoval(){
     const entry=removedDevices.pop();if(!entry)return;if(device(entry.device.id)){syncSummary();toast('This device is already managed');return;}

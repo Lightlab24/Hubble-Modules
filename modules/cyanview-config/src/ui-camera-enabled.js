@@ -37,15 +37,24 @@
     if (busy) return { ...cell, disabledReason: job ? job.text : camera.deleting ? 'This camera is being deleted' : 'Camera Enabled is being changed' };
     return cell;
   }
+  // What Hubble's switch shows for each camera, as last told to Hubble. The switch's side and its lock come from the
+  // camera and not from the cell, so a report can change them without a cell being written.
+  const cameraEnabledShown = new Map();
   function paintCameraEnabled(rows = cameras) {
-    let painted = false;
+    let painted = false, changed = false;
     for (const camera of rows) for (const cell of root.querySelectorAll('td[data-column="cameraEnabled"][data-camera="' + CSS.escape(camera.id) + '"]')) {
       // Compared with what was last written: Hubble draws its switch into the slot, so the cell itself always differs.
       const markup = cameraEnabledCell(camera);
       if ((cell.paintedEnabled ?? cell.dataset.paintedEnabled) !== markup) { cell.innerHTML = markup; cell.paintedEnabled = markup; painted = true; }
     }
+    for (const camera of rows) {
+      const shown = JSON.stringify(cameraEnabledSheetCell(camera));
+      if (cameraEnabledShown.get(camera.id) !== shown) { cameraEnabledShown.set(camera.id, shown); changed = true; }
+    }
     if (painted) icons();
-    refreshCameraStates();
+    // Hubble reads every cell of every camera sheet again when told to (12,096 cells on 288 cameras), so it is told
+    // only after a paint that changed a cell or a switch, not at each report from the controllers (Dec 13, 2026).
+    if (painted || changed) refreshCameraStates();
   }
   function applyCameraEnabledJobs(jobs) {
     if (!Array.isArray(jobs)) return;

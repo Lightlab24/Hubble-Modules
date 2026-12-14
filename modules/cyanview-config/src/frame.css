@@ -9,7 +9,10 @@ body { overflow: hidden; }
 
 #cyanview-design > .hc-window > .hc-main { height: 100%; min-height: 0; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
 
-#cyanview-design .hc-main > .hc-panel { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+/* Where a pan stops is Hubble's to say (owner decision 36): the page writes no overscroll-behavior. Each box of the
+   page's own that scrolls is marked a region where it is made (data-hubble-region): Defaults' panel, the work areas
+   of By controller, Firmware, Projects and Capture, Not sent's list and the list of remote cameras. */
+#cyanview-design .hc-main > .hc-panel { min-height: 0; overflow: auto; }
 /* A part's own window has no tabs, so its part takes their row as well. */
 #cyanview-design.cv-part-window > .hc-window > .hc-main { grid-template-rows: auto minmax(0, 1fr) auto; }
 #cyanview-design .cv-part-gone { margin: 0; padding: 24px 20px; color: var(--hubble-text-secondary); }

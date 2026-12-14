@@ -46,7 +46,8 @@
     }
     if (cameraSentSomewhere(camera) || cameraBlankDevice(camera)) return null;
     const number = Number(camera.number), named = blankDefaults(kind, number);
-    if (!spare || kind === 'Gateway' || !Number.isInteger(number) || number < 1 || number > highestNumber || deviceNumber(to.number) === number || numberTaken(to, number) || blankNumberOwner(kind, number)) return null;
+    // An RCP or a Gateway is shared by cameras, so one is never named after a camera: the camera just goes on it.
+    if (!spare || kind !== 'RIO' || !Number.isInteger(number) || number < 1 || number > highestNumber || deviceNumber(to.number) === number || numberTaken(to, number) || blankNumberOwner(kind, number)) return null;
     return { camera, from: null, to, name: named };
   }
 
@@ -77,7 +78,7 @@
     } else {
       const name = plan.name, toName = esc(to.name);
       head = 'Put ' + word + ' on ' + toName + '?';
-      sub = title + ' has no Source yet.';
+      sub = title + ' has no controller yet.';
       body = '<div class="hc-device-clear-what"><div class="hc-project-choices" data-hubble-choices role="radiogroup" aria-label="What to call it">' +
         choice('name', true, 'Name ' + toName + ' after camera ' + esc(camera.number), esc(to.name) + ' becomes ' + esc(name.name) + ', number ' + esc(camera.number) + (name.lan ? ', LAN IP ' + esc(plainAddress(name.lan)) : '') + ', from Defaults.') +
         choice('keep', false, 'Keep its name', toName + ' stays ' + label + ' ' + esc(deviceNumber(to.number) ?? '') + '.') + '</div></div>' +
@@ -211,7 +212,7 @@
     const carrying = rio ? here.flatMap(d => projectCamerasOn(d).sort(byCameraNumber).map(camera => ({ camera, d }))) : [];
     const markup = (rio ? group('For a camera with no RIO', camerasWithoutSource().map(camera => option('camera:' + camera.id, cameraChoiceText(camera) + (camera.wasOn?.name ? ' · last on ' + camera.wasOn.name : '')))) : '') +
       group('Replace a camera’s RIO', carrying.map(({ camera, d }) => option('replace:' + d.id + '|' + camera.id, cameraChoiceText(camera) + ' · on ' + box(d)))) +
-      group('Not here yet', waiting.map(blank => option(blank.id, blank.name + count(blankCameras(blank.id).length)))) +
+      group('Planned', waiting.map(blank => option(blank.id, blank.name + count(blankCameras(blank.id).length)))) +
       // A RIO carrying none of the project's cameras, or a device of another kind, is listed by itself.
       group('In place of', here.filter(d => !rio || !projectCamerasOn(d).length).map(d => option('replace:' + d.id, box(d) + count(projectCamerasOn(d).length))));
     if (!markup) return '';
@@ -267,7 +268,7 @@
     if (!added) { renderLans(); return; }
     if (kindOf(added) !== kindOf(from) || !device(from.id)) { toast(added.name + ' was added as ' + (kindSingular[kindOf(added)] ?? kindOf(added)) + '. ' + from.name + ' is as it was.'); renderLans(); return; }
     // What was set up on the box before goes first, so the project's cameras don't land beside it.
-    const cleared = await clearBoxCameras(added);
+    const cleared = await clearBoxCameras(added, projectCamerasOn(from));
     if (!device(added.id) || !device(from.id)) { renderLans(); renderCameras(); return; }
     const camera = cameras.find(row => row.id === pending.camera) ?? null, spare = spareName(from);
     const nameAfter = !!useAsName(from, camera);
@@ -308,11 +309,46 @@
   // A box picked for a camera may have cameras set up on it before, from another job. They are cleared from it first
   // (asked Dec 7, 2026: "it was adding in a second camera instead of just replacing the rio on the camera"): one with the
   // same number made the controller refuse the camera ("That camera number is already used on this controller").
-  function CLEARS_BOX(box) { return 'Any cameras already set up on ' + box + ' are cleared from it first, so it carries only the project’s.'; }
-  async function clearBoxCameras(d) {
-    const held = cameras.filter(camera => camera.device === d.id && camera.foreign && camera.elementKey && !camera.deleting).length;
-    if (held) { try { await clearDeviceCameras(d.id, 'outside'); } catch (error) { toast(error.message || 'The cameras on ' + d.serial + ' could not be cleared'); } }
-    return held;
+  // Until 0.9.0 they went without a question. Now Hubble asks once the box is added and it can see them (asked Dec 11,
+  // 2026: "If there's a camera on there we should ask if it wants to clear that first"). A found box says nothing of its
+  // cameras until it is added, so the question can't come before.
+  function CLEARS_BOX(box) { return 'If ' + box + ' has cameras on it from another job, Hubble asks whether to clear them before the project’s go on.'; }
+  let heldAsk = null;
+  function settleHeldAsk(answer) {
+    const ask = heldAsk;
+    if (!ask) return;
+    heldAsk = null;
+    closePageDialog();
+    ask.done(answer);
+  }
+  function askHeldCameras(d, held, goingOn) {
+    if (heldAsk) settleHeldAsk('keep');
+    const count = held.length, box = esc(d.serial), them = count === 1 ? 'it' : 'them';
+    const rows = held.slice().sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0)).map(camera => '<div><span class="hc-mono">' + esc(camera.number) + '</span><b>' + esc(camera.name || 'Camera') + '</b><span>' + esc(String(camera.modelLabel || camera.model || '')) + '</span><span class="hc-mono">' + esc(camera.ip || '') + '</span></div>').join('');
+    const clash = goingOn.filter(camera => held.some(other => String(other.number) === String(camera.number)));
+    const note = '<b>Clear ' + them + '</b> deletes ' + (count === 1 ? 'this camera' : 'these ' + count + ' cameras') + ' from ' + box + ', so it carries only the project’s.<br><b>Keep ' + them + '</b> leaves ' + them + ' on ' + box + ', listed under Not set up by Hubble on Configuration.' +
+      (clash.length ? '<br><span class="hc-error-text">' + esc(cameraNumbersLabel(clash)) + ' of the project ' + (clash.length === 1 ? 'has' : 'have') + ' a number already used on ' + box + ', and a controller refuses a number twice. Kept, ' + (clash.length === 1 ? 'it' : 'they') + ' can’t be sent there.</span>' : '');
+    modalLayer.innerHTML = '<section class="hc-modal hc-takeover-review hc-held-ask" aria-label="' + esc('Cameras already on ' + d.serial) + '"><div class="hc-modal-head"><div><h3>' + box + ' already has ' + count + (count === 1 ? ' camera' : ' cameras') + ' on it</h3><p>From another job. Clear ' + them + ' before the project’s ' + (goingOn.length === 1 ? 'camera goes' : 'cameras go') + ' on?</p></div></div>' +
+      '<div class="hc-modal-body"><div class="hc-takeover-cameras">' + rows + '</div><p class="hc-takeover-note">' + note + '</p></div>' +
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="cancel-held-cameras">Keep ' + them + '</button><button class="hc-danger hc-danger-solid" data-hubble-button="danger" data-action="clear-held-cameras">Clear ' + them + '</button></div></section>';
+    // Keep is the dialog's own cancel, so Escape keeps them (ui-hubble-controls.js openPageDialog).
+    openPageDialog();
+    icons();
+    return new Promise(done => { heldAsk = { done }; });
+  }
+  root.addEventListener('click', event => {
+    const button = event.target.closest?.('[data-action="cancel-held-cameras"], [data-action="clear-held-cameras"]');
+    if (button) settleHeldAsk(button.dataset.action === 'clear-held-cameras' ? 'clear' : 'keep');
+  });
+  root.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && heldAsk && !modalLayer.hidden) { event.preventDefault(); event.stopPropagation(); settleHeldAsk('keep'); }
+  }, true);
+  // Resolves to how many were cleared. `goingOn` are the project's cameras about to go on the box.
+  async function clearBoxCameras(d, goingOn = []) {
+    const held = cameras.filter(camera => camera.device === d.id && camera.foreign && camera.elementKey && !camera.deleting);
+    if (!held.length || await askHeldCameras(d, held, goingOn) !== 'clear' || !device(d.id)) return 0;
+    try { await clearDeviceCameras(d.id, 'outside'); } catch (error) { toast(error.message || 'The cameras on ' + d.serial + ' could not be cleared'); }
+    return held.length;
   }
   function reviewUseForCamera(candidate, camera) {
     useForCameraPending = { candidate: candidate.id, camera: camera.id };
@@ -345,7 +381,7 @@
     if (!confirmed || deviceAddBusy) return;
     const candidate = results.find(item => item.id === pending.candidate);
     if (!candidate || !camera()) { toast('That device or camera is gone. Discover again.'); return; }
-    if (devices.some(d => d.serial === candidate.serial)) { toast(candidate.serial + ' is already on Devices. Pick it as the camera’s Source.'); return; }
+    if (devices.some(d => d.serial === candidate.serial)) { toast(candidate.serial + ' is already in Devices. Pick it as the camera’s Device.'); return; }
     const before = new Set(devices.map(d => d.id));
     deviceAddBusy = true;
     renderDeviceSheet();
@@ -354,7 +390,7 @@
     finally { deviceAddBusy = false; }
     const added = devices.find(d => !before.has(d.id));
     if (!added) { renderLans(); return; }
-    const cleared = await clearBoxCameras(added), now = camera();
+    const cleared = await clearBoxCameras(added, camera() ? [camera()] : []), now = camera();
     if (!now || !device(added.id)) { renderLans(); renderCameras(); return; }
     // The box a camera was on, added back, brings the camera back by itself.
     if (wantedRoute(now).source !== added.id) editCameraRoutes([{ rowId: now.id, columnId: 'source', value: added.id }], new Map(cameras.map(row => [row.id, row])), true);
@@ -384,26 +420,80 @@
   // ----- Found devices and Discover in a camera's Source list (asked Dec 6, 2026) -----
   // "i want to be able to discover a new device directly from the source select button too so it discovers then i see
   // the serial/ip and I can add it from that menu". The list ends with what Discover found that isn't on Devices, by
-  // kind, serial and address, and Discover itself, which searches the network chosen on Devices. A list can't fill in
-  // while it is open, so Discover closes it and what it finds is there the next time it opens. Picking a found box asks
-  // first: for a camera on a RIO, a found RIO takes that RIO's place (as Use as… does); otherwise the camera goes on it.
+  // kind, serial and address, and Discover itself, which searches the network chosen on Devices. Hubble's list can't
+  // fill in while it is open, so Discover closes it, and when the search is done a list of what it found opens on that
+  // camera's Source by itself (asked Dec 11, 2026: "discovering from the camera page drop down closes the drop down,
+  // discover should discover the new thing then you add the RCP there once its discovered"). Picking a found box asks
+  // first: for a camera on a RIO, a found RIO takes that RIO's place (as Use as… does); otherwise the camera goes on it,
+  // and the box is named after the camera from Defaults.
   const FOUND_SOURCE = 'found:', DISCOVER_SOURCE = 'discover:';
   const foundKindRank = kind => ['RIO', 'RCP', 'Gateway'].indexOf(kind);
   function discoverRange() { return $('scan-range').value === 'custom' ? $('custom-range').value.trim() : $('scan-range').value; }
   function foundSourceChoices() {
-    const group = 'Found · not on Devices', range = discoverRange();
+    const group = 'Found · not in Devices', range = discoverRange();
     const found = foundDevices().filter(candidate => deviceKinds.includes(candidate.kind)).sort((a, b) => foundKindRank(a.kind) - foundKindRank(b.kind) || String(a.serial).localeCompare(String(b.serial), undefined, { numeric: true }));
-    return [...found.map(candidate => ({ value: FOUND_SOURCE + candidate.id, group,
+    return [...found.map(candidate => ({ value: FOUND_SOURCE + candidate.id, group, kind: candidate.kind,
       label: (kindSingular[candidate.kind] ?? candidate.kind) + ' · ' + candidate.serial + (candidate.base || candidate.address ? ' · ' + (candidate.base || candidate.address) : '') })),
       { value: DISCOVER_SOURCE, group, label: (found.length ? 'Discover again' : 'Discover') + (range ? ' · ' + range : ' · choose a network on Devices') }];
   }
-  function discoverFromSource() {
+  // The camera whose Source asked for the search that is running, and the search that was last heard of before it:
+  // one that is already done says nothing about this one.
+  let sourceDiscover = null, lastScanId = null;
+  function discoverFromSource(camera = null) {
     const range = discoverRange();
     if (!range) { root.querySelector('[data-tab="devices"]')?.click(); $('scan-range').focus(); toast('Choose a network to discover on, then press Discover'); return; }
-    if (action('scan').disabled) { toast('Discover is already looking on ' + range); return; }
+    const running = action('scan').disabled;
+    sourceDiscover = camera ? { camera: camera.id, after: running ? null : lastScanId } : null;
+    if (running) { toast('Discover is already looking on ' + range + (camera ? ' · what it finds opens here when it is done' : '')); return; }
     void startLiveScan();
-    toast('Discovering on ' + range + ' · what it finds is listed in Source and on Devices');
+    toast('Discovering on ' + range + (camera ? ' · what it finds opens here when it is done' : ' · what it finds is listed in Device and in Devices'));
   }
+  // What the search found, as Hubble's menu on the camera's Source cell. The menu belongs to a button of its own that
+  // is never seen: the cell is the sheet's, so a press on it selects it and Hubble's own list opens from it.
+  let foundMenu = null;
+  const foundMenuAnchor = document.createElement('button');
+  Object.assign(foundMenuAnchor, { type: 'button', className: 'hc-visually-hidden', tabIndex: -1 });
+  foundMenuAnchor.setAttribute('aria-label', 'Found devices');
+  foundMenuAnchor.dataset.role = 'found-for-camera';
+  root.append(foundMenuAnchor);
+  function closeFoundForCamera() { foundMenu?.dispose(); foundMenu = null; }
+  function openFoundForCamera(camera) {
+    const cell = [...root.querySelectorAll('table[data-camera-device] td[data-camera="' + CSS.escape(camera.id) + '"][data-column="source"]')].find(item => item.getClientRects().length);
+    const found = foundSourceChoices().filter(choice => choice.value !== DISCOVER_SOURCE);
+    if (!found.length) { toast('Discover found no device that isn’t on Devices already'); return; }
+    if (!cell) { toast('Discover found ' + found.length + (found.length === 1 ? ' device' : ' devices') + ' · pick one in Camera ' + camera.number + '’s Device'); return; }
+    const group = 'Found · for Camera ' + camera.number, table = cell.closest('table');
+    const pick = value => () => {
+      closeFoundForCamera();
+      const now = cameras.find(row => row.id === camera.id);
+      if (!now) return;
+      if (value === DISCOVER_SOURCE) discoverFromSource(now);
+      else useFoundFromSource(now, value.slice(FOUND_SOURCE.length));
+    };
+    closeFoundForCamera();
+    foundMenu = mountMenu({ anchor: foundMenuAnchor, label: group, groupLabels: { [group]: group },
+      items: [...found.map(choice => ({ id: choice.value, label: choice.label, group, onSelect: pick(choice.value) })), { id: DISCOVER_SOURCE, label: 'Discover again', group: 'again', onSelect: pick(DISCOVER_SOURCE) }],
+      onError: error => toast(error.message) });
+    foundMenu.element.classList.add('hc-pick-menu');
+    // Closed with Escape, the keyboard goes back to the sheet the camera is on, not to the button nobody sees.
+    foundMenuAnchor.onfocus = () => { if (!foundMenu?.isOpen()) table?.focus({ preventScroll: true }); };
+    const box = cell.getBoundingClientRect();
+    foundMenu.open({ x: box.left, y: box.bottom });
+  }
+  const liveStateBeforeSourceDiscover = applyLiveState;
+  applyLiveState = function(values) {
+    const result = liveStateBeforeSourceDiscover(values), scan = values?.discovery;
+    if (scan?.id) lastScanId = scan.id;
+    if (sourceDiscover && scan) {
+      if (scan.state !== 'scanning' && scan.id !== sourceDiscover.after) {
+        const camera = cameras.find(row => row.id === sourceDiscover.camera);
+        sourceDiscover = null;
+        // The found rows are drawn first, so the list holds what the sheet does.
+        if (camera) setTimeout(() => openFoundForCamera(camera), 0);
+      }
+    }
+    return result;
+  };
   function useFoundFromSource(camera, candidateId) {
     if (!camera) return;
     const locked = assignmentDisplay(camera, 'source', cameraSetupSheet).locked;
@@ -420,7 +510,8 @@
     if (!picks.length) return applyCameraGridEditsBeforeFound(edits, cameraById);
     // Each cell goes back to what it held; what was picked happens once, for one camera.
     for (const edit of picks) { const camera = cameraById.get(edit.rowId); if (camera) paintRoute(camera); }
-    if (picks.some(edit => edit.value === DISCOVER_SOURCE)) discoverFromSource();
+    const asked = picks.find(edit => edit.value === DISCOVER_SOURCE);
+    if (asked) discoverFromSource(cameraById.get(asked.rowId) ?? null);
     const found = picks.filter(edit => edit.value !== DISCOVER_SOURCE);
     if (found.length > 1) toast('Pick a found device for one camera at a time');
     else if (found.length) useFoundFromSource(cameraById.get(found[0].rowId), found[0].value.slice(FOUND_SOURCE.length));
@@ -430,15 +521,16 @@
 
   // ----- Which box a camera's Source is (asked Dec 4, 2026) -----
   // The Source names a device, and beside the name, in brackets, the box: its serial without CY-RIO-, so Rio C6 (54-19).
-  // The link beside it opens that box's own page. A camera whose device was removed reads Unassigned, and says which
+  // The link beside it opens that box's own page. A camera whose device was removed reads Not set, and says which
   // device it was on, until it is given another.
   const shortSerial = serial => String(serial ?? '').replace(/^cy-[a-z]+-/i, '');
   const assignmentDisplayBeforeSerial = assignmentDisplay;
   assignmentDisplay = function(camera, field, sheetId = allCamerasSheet) {
     const shown = assignmentDisplayBeforeSerial(camera, field, sheetId);
-    if (field !== 'source' || !shown.none || !camera.wasOn || !unassigned(camera) || cameraWaits(camera)) return shown;
+    if (field !== 'source' || !shown.none || !camera.wasOn || !unassigned(camera) || cameraWaits(camera) || camera.wantedKind) return shown;
     const was = camera.wasOn.name ? ' · was ' + camera.wasOn.name + (camera.wasOn.serial ? ' (' + shortSerial(camera.wasOn.serial) + ')' : '') : '';
-    return { ...shown, label: 'Unassigned' + was };
+    // One whose Type is Master still follows the master: it has none now, and says which device that was.
+    return { ...shown, label: (camera.followMaster === true ? 'No Master RCP' : 'Not set') + was };
   };
   const assignmentCellBeforeSerial = assignmentCell;
   assignmentCell = function(camera, field, sheetId = allCamerasSheet) {

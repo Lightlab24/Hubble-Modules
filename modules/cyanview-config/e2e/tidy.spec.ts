@@ -42,28 +42,49 @@ test('the camera count adds rows at the end and takes them off the end, and noth
   // Numbered on from the highest camera, with no model chosen: a new camera doesn't copy the last one's (Dec 4, 2026).
   expect(await names(setupRows(f))).toEqual(['Wide', 'Jib', 'Camera 8', 'Camera 9']);
   await expect(setupRows(f).nth(3).locator('[data-column="model"]')).toContainText('Choose model');
-  // Typing a lower number drops the unsent rows first, then marks the highest camera for delete.
+  // Typing a lower number takes off the rows that were never sent and stops at the first camera that is on a device:
+  // the count doesn't delete that one, the bin on its row does, and a toast says so.
   await count(f).locator('input').fill('1');
   await count(f).locator('input').press('Enter');
   await expect(setupRows(f)).toHaveCount(2);
-  await expect(setup(f).locator('tbody tr.hc-remove-staged')).toHaveCount(1);
-  await expect(setup(f).locator('tbody tr.hc-remove-staged [data-field="name"]')).toHaveText('Jib');
-  await expect(count(f).locator('input')).toHaveValue('1');
+  await expect(setup(f).locator('tbody tr.hc-remove-staged')).toHaveCount(0);
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('Camera 7 is on Master RCP. Delete it with the bin on its row, which asks where.');
+  await expect(count(f).locator('input')).toHaveValue('2');
+  // Nothing waits, so Pending sends says 0 and stays shut, and Send all stays in its place, greyed out.
+  await expect(pendingButton(f)).toHaveAttribute('data-hubble-count', '0');
+  await expect(quickSend(f)).toHaveText('Send all');
+  await expect(quickSend(f)).toBeDisabled();
+  await expect(f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])')).toBeHidden();
+  // A controller's own count still marks a camera that is on it for delete.
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller');
+  const card = f.locator('[data-controller="' + MASTER + '"]');
+  if (!await count(f, MASTER).isVisible()) await card.locator('[data-action="toggle-controller"]').click();
+  await expect(count(f, MASTER).locator('input')).toHaveValue('1');
+  await count(f, MASTER).locator('input').fill('0');
+  await count(f, MASTER).locator('input').press('Enter');
+  await expect(card.locator('tbody tr.hc-remove-staged')).toHaveCount(1);
+  await expect(card.locator('tbody tr.hc-remove-staged [data-field="name"]')).toHaveText('Jib');
+  await expect(count(f, MASTER).locator('input')).toHaveValue('0');
   // Pending sends says so in its button and stays shut.
   await expect(pendingButton(f)).toHaveAttribute('data-hubble-count', '1');
   await expect(quickSend(f)).toHaveText('Send all');
   await expect(quickSend(f)).toHaveAttribute('aria-label', 'Send 1 change');
   await expect(f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])')).toBeHidden();
   // Raising it again brings the marked camera back before making a new one.
-  await more(f).click();
-  await expect(setup(f).locator('tbody tr.hc-remove-staged')).toHaveCount(0);
-  await expect(setupRows(f)).toHaveCount(2);
+  await more(f, MASTER).click();
+  await expect(card.locator('tbody tr.hc-remove-staged')).toHaveCount(0);
+  await expect(card.locator('tbody tr[data-id]')).toHaveCount(1);
   await expect(pendingButton(f)).toHaveAttribute('data-hubble-count', '0');
   // Send all stays in its place, greyed out, when nothing waits.
   await expect(quickSend(f)).toBeDisabled();
-  // A camera cleared with its own eye stays cleared; raising the count makes a new row instead, numbered on
-  // from the cameras still in the workspace.
-  await cameraRow(setup(f), 'Jib').locator('[data-action="clear-workspace-row"]').click();
+  // A camera deleted from Hubble with the bin on its row stays deleted; raising the count makes a new row instead,
+  // numbered on from the cameras still in the workspace.
+  await showSetup(f);
+  await expect(setupRows(f)).toHaveCount(2);
+  await cameraRow(setup(f), 'Jib').locator('[data-action="delete-camera-row"]').click();
+  const dialog = f.getByRole('dialog', { name: 'Delete camera 7 · Jib?' });
+  await expect(dialog.getByRole('radio', { name: /^Delete from Hubble only/ })).toBeChecked();
+  await dialog.getByRole('button', { name: 'Delete from Hubble', exact: true }).click();
   await expect(count(f).locator('input')).toHaveValue('1');
   await more(f).click();
   expect(await names(setupRows(f))).toEqual(['Wide', 'Camera 2']);
@@ -72,7 +93,7 @@ test('the camera count adds rows at the end and takes them off the end, and noth
 
 test('the camera count on a controller adds rows there, and Clear all cameras asks first', async ({ page, request }) => {
   const f = await open(page, request, { direct: true });
-  await f.locator('[data-tab="assignment"]').click();
+  await f.locator('[data-tab="setup"]').click();
   await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller');
   const card = f.locator('[data-controller="' + MASTER + '"]');
   if (!await count(f, MASTER).isVisible()) await card.locator('[data-action="toggle-controller"]').click();
@@ -89,7 +110,8 @@ test('the camera count on a controller adds rows there, and Clear all cameras as
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('radio', { name: /^All cameras, yours too/ })).toBeChecked();
   await expect(dialog.locator('.hc-device-clear-list')).toContainText('Cameras 7 and 8 · yours');
-  await expect(dialog.locator('[data-hubble-dialog-actions] button').last()).toHaveText('Clear 2 cameras');
+  // Camera 7 is on Master RCP. Camera 8 was only just added here and never sent, so there is nothing of it to delete.
+  await expect(dialog.locator('[data-hubble-dialog-actions] button').last()).toHaveText('Clear 1 camera');
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   // The REMI panel opens from its own button now that there's no Add camera menu.
@@ -99,7 +121,7 @@ test('the camera count on a controller adds rows there, and Clear all cameras as
 
 test('lists are plain selects that open Hubble’s list, and a choice made with the keyboard reaches the page', async ({ page, request }) => {
   const f = await open(page, request);
-  await f.locator('[data-tab="devices"]').click();
+  await f.locator('[data-tab="setup"]').click();
   const range = f.getByRole('combobox', { name: 'Network range', exact: true });
   await expect(range).toBeVisible();
   await expect(chosen(range)).toHaveText('Choose a network…');
@@ -126,7 +148,7 @@ test('lists are plain selects that open Hubble’s list, and a choice made with 
 
 test('found devices list as rows with their own Add, and Add all takes every one', async ({ page, request }) => {
   const f = await open(page, request);
-  await f.locator('[data-tab="devices"]').click();
+  await f.locator('[data-tab="setup"]').click();
   await deviceRow(f, RIO).getByRole('button', { name: /Remove Stage RIO/ }).click();
   await expect(f.locator('[data-role="device-sheet"] tr[data-device-row]')).toHaveCount(2);
   await f.locator('[data-role="scan-range"]').selectOption('10.192.0.0/16');
@@ -154,7 +176,7 @@ test('found devices list as rows with their own Add, and Add all takes every one
 
 test('the remove button sits beside the name on Devices, as on the camera sheets', async ({ page, request }) => {
   const f = await open(page, request);
-  await f.locator('[data-tab="devices"]').click();
+  await f.locator('[data-tab="setup"]').click();
   const cells = await deviceRow(f, MASTER).locator('td').evaluateAll(list => list.slice(0, 3).map(cell => (cell as HTMLElement).dataset.deviceColumn));
   expect(cells).toEqual(['row', 'name', 'remove']);
 });
@@ -172,11 +194,15 @@ test('⌘+, ⌘− and ⌘0 are not the page’s: every sheet keeps its text siz
   await expect.poll(() => size('__camera-setup__')).toBe('13px');
   await expect(f.getByText(/^Text size/)).toHaveCount(0);
   expect((await (await request.get('/__inspect')).json()).planSaves).toBe(saves);
-  const zoom = f.locator('#hc-setup [data-sheet-zoom]');
-  await expect(zoom).toHaveAttribute('role', 'group');
-  await expect(zoom).toHaveAttribute('aria-label', 'Zoom');
-  await expect(zoom.getByRole('button')).toHaveCount(3);
-  await f.locator('[data-tab="assignment"]').click();
-  await expect.poll(() => size('__all-cameras__')).toBe('13px');
-  await expect(f.locator('#hc-assignment [data-sheet-zoom] [data-hubble-sheet-zoom-reset]')).toHaveText('100%');
+  // Configuration has two sheets, so two zoom controls: the cameras' on the toolbar and the devices' on the Devices line.
+  const zooms = [f.locator('#hc-setup [data-hubble-strip="toolbar"] [data-sheet-zoom="__camera-setup__"]'), f.locator('#hc-setup .cv-part-head[data-part-head="devices"] [data-sheet-zoom="devices"]')];
+  for (const zoom of zooms) {
+    await expect(zoom).toHaveAttribute('role', 'group');
+    await expect(zoom).toHaveAttribute('aria-label', 'Zoom');
+    await expect(zoom.getByRole('button')).toHaveCount(3);
+  }
+  await expect(f.locator('#hc-setup [data-sheet-zoom]')).toHaveCount(2);
+  await f.locator('[data-tab="setup"]').click();
+  await expect.poll(() => size('__camera-setup__')).toBe('13px');
+  for (const zoom of zooms) await expect(zoom.locator('[data-hubble-sheet-zoom-reset]')).toHaveText('100%');
 });

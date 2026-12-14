@@ -1,4 +1,4 @@
-import { createSpreadsheetContextMenu, prepareSpreadsheetRuntime, mountSpreadsheetControls, mountSpreadsheetColumnGroup, mountSpreadsheetResize, mountSpreadsheetColumnEditor, mountSpreadsheetViewport, spreadsheetLaneCell, mountSpreadsheetLaneHeading, SPREADSHEET_LANE_ATTRIBUTES } from '@hubble/module-sdk/spreadsheet-controls';
+import { createSpreadsheetContextMenu, prepareSpreadsheetRuntime, mountSpreadsheetControls, mountSpreadsheetColumnGroup, mountSpreadsheetReorder, mountSpreadsheetResize, mountSpreadsheetColumnEditor, mountSpreadsheetViewport, seedSpreadsheetZoom, mountSpreadsheetToolbar, spreadsheetLaneCell, mountSpreadsheetLaneHeading, SPREADSHEET_LANE_ATTRIBUTES } from '@hubble/module-sdk/spreadsheet-controls';
 import { columnSectionItems, sectionItemId, withSectionVisibility, withShownWhenCollapsed } from './column-sections-model.js';
 import { cameraChoiceKey } from './choice-context.js';
 import { cyanviewCameraModels } from './camera-models.js';
@@ -67,12 +67,13 @@ prepareSpreadsheetRuntime();
   const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   // Null means nothing has answered yet, which isn't the same as Offline.
   const connectionText=online=>online==null?'Not checked':online?'Online':'Offline';
-  // A dot and words, drawn by Hubble: green and breathing when it answers, grey when it doesn't, as installed (owner
-  // decision 15), and grey with no tone when nothing has answered yet.
+  // A dot and words, drawn by Hubble: green when it answers, grey when it doesn't, as installed (owner decision 15),
+  // and grey with no tone when nothing has answered yet. Hubble's dot is still when healthy, breathing only while busy
+  // (decision 31).
   const status=online=>'<span class="hc-status '+(online==null?'hc-unchecked':online?'hc-online':'hc-offline')+'" data-hubble-status'+(online==null?' data-hubble-tip="Nothing has reported this yet."':' data-tone="'+(online?'healthy':'off')+'"')+'>'+connectionText(online)+'</span>';
   const resultWords=result=>result==='Pending'?'Not sent':result==='Queued'?'Sends next':result==='Offline · unsent'?'Waiting':result;
   // What became of a change, as Hubble's tag: Not sent while it waits, a tick's green once the device has it, red when it can't go.
-  const resultTone=result=>result==='Verified'?'healthy':['Sending','Verifying','Queued','Pending'].includes(result)?'not-sent':['Invalid IP','Incomplete','Offline · unsent'].includes(result)?'failure':'';
+  const resultTone=result=>result==='Verified'?'healthy':['No controller','No Master RCP'].includes(result)?'attention':['Sending','Verifying','Queued','Pending'].includes(result)?'not-sent':['Invalid IP','Incomplete','Offline · unsent'].includes(result)?'failure':'';
   // A result in a tone is Hubble's tag straight in the cell, centred in the row at every text size. One with no tone ("In
   // sync", "Error") is the cell's own words, which Hubble draws in a read-only cell's grey at the sheet's size, and a cell
   // with nothing to say holds Hubble's empty dash (the page kit's words in a cell).
@@ -126,7 +127,7 @@ prepareSpreadsheetRuntime();
     setText(live,online+' of '+devices.length+(devices.length===1?' device online':' devices online')+uncheckedCount(devices,' · '));
     setAttr(live,'data-tone',!devices.length?'off':online===devices.length?'healthy':'attention');
     // The installed module's look (owner decision 15): grey words, and a still dot in the tone's colour. Hubble's status
-    // colours attention's words amber and breathes a healthy dot.
+    // colours attention's words amber; its dot is still when healthy, breathing only while busy (decision 31).
     setAttr(live,'data-hubble-own',"The controllers' count keeps the installed module's look (owner decision 15): grey words, and a still dot in the state's colour");
     const waiting=inFlight?inFlight+' sending · '+Math.max(0,nl+nc-inFlight)+' not sent':nl+nc?(nl+nc)+((nl+nc)===1?' change':' changes')+' not sent':'All changes verified';
     setText($('pending-summary'),waiting);
@@ -225,7 +226,7 @@ prepareSpreadsheetRuntime();
     columns.push({id:'model',label:'Camera model',width:120},{id:'ip',label:'Camera IP / interface',width:142});
     columns.push({id:'port',label:'Port',width:55},{id:'login',label:'Username',width:88},{id:'password',label:'Password',width:96});
     columns.push({id:'controlEnabled',label:'Camera Control Enabled',width:175});
-    columns.push({id:'control',label:'Control',width:104},{id:'cameraEnabled',label:'Camera Enabled',width:236},{id:'priority',label:'Priority',width:250},{id:'recording',label:'Recording',width:96},{id:'cameraStatus',label:'Status',width:200});
+    columns.push({id:'control',label:'Control',width:104},{id:'cameraEnabled',label:'Camera Enabled',width:236},{id:'priority',label:'Priority',width:250},{id:'recording',label:'Recording',width:96},{id:'cameraStatus',label:'Recording status',width:200});
     columns.push({id:'lens',label:'Lens model',width:126},{id:'connection',label:'Lens connection',width:116});
     for (const axis of ['iris', 'zoom', 'focus']) {
       columns.push(...cameraAxisColumns(deviceId, axis));
@@ -233,11 +234,12 @@ prepareSpreadsheetRuntime();
     // The Source or Master RCP goes after the settings people paste as a block, and the frozen
     // columns keep the delete button on screen however far the sheet scrolls.
     if (deviceId !== allCamerasSheet) {
-      columns.splice(columns.findIndex(column => column.id === 'password') + 1, 0, ...(deviceId === cameraSetupSheet ? [{ id: 'sourceType', label: 'Source type', width: 164 }, { id: 'source', label: 'Source', width: 140 }] : [{ id: 'remiMaster', label: 'Master RCP', width: 130 }]));
+      columns.splice(columns.findIndex(column => column.id === 'password') + 1, 0, ...(deviceId === cameraSetupSheet ? [{ id: 'sourceType', label: 'Type', width: 96 }, { id: 'source', label: 'Device', width: 190 }] : [{ id: 'remiMaster', label: 'Master RCP', width: 130 }]));
       columns.splice(columns.findIndex(column => column.id === 'name') + 1, 0, { id: 'remove', label: '', width: 58, tool: true, frozen: 0 });
     }
     columns.push({ id: 'sync', label: 'Sync', width: 70 });
     if (deviceId === allCamerasSheet) columns = arrangeAllCameraColumns(columns);
+    if (deviceId === cameraSetupSheet) columns = arrangeSetupColumns(columns);
     columns = columns.filter(column => column.id === 'row' || column.group || column.tool || cameraColumnVisible(deviceId, column.id));
     let frozenLeft = 0;
     for (const column of columns) {
@@ -253,7 +255,7 @@ prepareSpreadsheetRuntime();
     const header = cameraGridHeader(columns, deviceId);
     function cell(camera,column){
       if(column.placeholder)return '<td class="hc-empty-axis" aria-hidden="true"></td>';
-      if(column.tool)return removeCell(camera,column);
+      if(column.tool)return removeCell(camera,column,deviceId);
       const p=lensCapabilities(camera),field=column.id,changed=camera.dirty.has(cameraField(camera,field))||routeChanged(camera,field),inactive=isLensSetting(field)&&!lensFieldUsed(camera,field)&&!irisSwapCell(camera,field);
       let content='',attrs=' data-column="'+field+'"'+(field==='row'?' role="rowheader" aria-label="Camera '+esc(camera.number)+'" data-hubble-row-number':' role="gridcell"'+cameraCellPosition(deviceId,camera.id,field)),classes=[];
       if(column.frozen!==undefined){classes.push('hc-camera-frozen');attrs+=frozenMark(column);}
@@ -325,7 +327,7 @@ prepareSpreadsheetRuntime();
     if(cameras.length>=512){toast('Camera capacity reached');return;}
     const nums=(id?cameras.filter(c=>c.device===id):cameras).map(c=>Number(c.number));
     const c={id:'new-camera-'+Date.now(),device:id,number:String(Math.max(0,...nums)+1),name:'New camera',model,ip:'',lens:'None',lensPort:'None',online:null,pending:true,result:model==='Choose model…'?'Incomplete':'Pending',port:model==='Alpha-USB'?'':'80',login:model==='Alpha-USB'?'':'admin',password:'',isNew:true,dirty:new Set(['number','name','model','ip','lens','lensPort']),revision:0,jobs:0};
-    cameras.push(c);openControllers.add(id);renderCameras();if(ui.sendMode==='Auto send'&&!valid(c,'camera'))sendItems([c],'camera');toast(id?'Camera row added to '+device(id).name:'Camera added · choose its Source');remember();
+    cameras.push(c);openControllers.add(id);renderCameras();if(ui.sendMode==='Auto send'&&!valid(c,'camera'))sendItems([c],'camera');toast(id?'Camera row added to '+device(id).name:'Camera added · choose its Type');remember();
   }
   function addLan(){const id=$('device-filter').value==='all'?(orderedDevices()[0]?.id||''):$('device-filter').value;lans.push({id:'new-lan-'+Date.now(),device:id,type:'LAN',iface:'LAN1',current:'',planned:'',operation:'Add',pending:true,result:'Incomplete',dhcp:false,gateway:'',dns1:'',dns2:'',dirty:new Set(['planned']),revision:0,jobs:0});renderLans();remember();}
   function renderResults(){renderDeviceSheet();}
@@ -358,7 +360,7 @@ prepareSpreadsheetRuntime();
       case 'add-lan':addLan();break;
       case 'scan':startScan();break;
       case 'stop-scan':if(moduleBridge&&!moduleBridge.preview)void moduleBridge.stopScan().catch(error=>toast(error.message));if(scanTimer)clearInterval(scanTimer);scanTimer=null;action('scan').disabled=false;action('stop-scan').hidden=true;paintScanProgress(null);$('scan-label').textContent='Scan stopped · partial results';break;
-      case 'refresh-all':if(moduleBridge&&!moduleBridge.preview){void refreshLive();break;}setButtonBusy(refreshAllButton,true);setTimeout(()=>{setButtonBusy(refreshAllButton,false);toast('Settings refreshed · edits retained');},500);break;
+      case 'refresh-all':if(moduleBridge&&!moduleBridge.preview){requestRefreshAll();break;}setButtonBusy(refreshAllButton,true);setTimeout(()=>{setButtonBusy(refreshAllButton,false);toast('Settings refreshed · edits retained');},500);break;
     }
   });
   root.addEventListener('dragstart',event=>{const handle=event.target.closest('[data-reorder-handle]');if(!handle||!root.contains(handle))return;draggedDevice=handle.dataset.reorderHandle;event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',draggedDevice);handle.closest('[data-controller]').dataset.dragging='true';});
@@ -387,7 +389,7 @@ prepareSpreadsheetRuntime();
 /*#include ui-camera-priority.js*/
 /*#include ui-rig.js*/
 /*#include ui-device-sheet.js*/
-/*#include ui-setup-mode.js*/
+/*#include ui-box-clear.js*/
 /*#include ui-camera-count.js*/
 /*#include ui-camera-clear.js*/
 /*#include ui-text-size.js*/
@@ -408,6 +410,7 @@ prepareSpreadsheetRuntime();
 /*#include ui-panel-settings.js*/
 /*#include ui-panel-presets.js*/
 /*#include ui-support-capture.js*/
+/*#include ui-configuration.js*/
 /*#include ui-part-window.js*/
 /*#include ui-tab-fold.js*/
 /*#include ui-guide-layout.js*/

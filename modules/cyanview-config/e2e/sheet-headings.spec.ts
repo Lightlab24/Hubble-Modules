@@ -42,8 +42,8 @@ test('lane headers, bands and section headings are the Button Matrix’s lane he
   }
   await expect(deviceHeads.first().locator('.hubble-spreadsheet-lane-header')).toHaveCount(1);
 
-  // Camera Configuration: the bands over the columns and Iris, Zoom and Focus's header cells, and the field names
-  // pinned a band and a lane header down.
+  // Configuration's cameras: one row of lane headers, Iris, Zoom and Focus among them with Hubble's group control in
+  // theirs, and the field names pinned one lane header down.
   await f.locator('[data-tab="setup"]').click();
   const setup = f.locator('[data-controller="__camera-setup__"] table');
   const bands = setup.locator('tr.hc-camera-bands > th');
@@ -53,12 +53,14 @@ test('lane headers, bands and section headings are the Button Matrix’s lane he
     await expect.poll(() => height(band)).toBe(38);
   }
   expect(await look(bands.nth(1))).toEqual({ padding: '8px 8px', ...laneName });
-  const group = setup.locator('th.hc-camera-group-header').first();
+  await expect(bands).toHaveText(['', 'Camera', 'Controller', 'REMI', 'Control', 'Lens', /^Iris/, /^Zoom/, /^Focus/, 'Sync']);
+  const group = setup.locator('th[data-camera-lane="iris"]');
+  await expect(group.locator('.hubble-spreadsheet-lane-header')).toHaveCount(1);
   await expect(group).toHaveAttribute('data-hubble-lane-header', '');
   expect(await height(group)).toBe(38);
   expect((await look(group)).padding).toBe('0px 0px');
   const pinned = await setup.evaluate(table => [...new Set([...table.querySelectorAll('thead th')].map(th => getComputedStyle(th).top))].sort());
-  expect(pinned).toEqual(['0px', '38px', '76px']);
+  expect(pinned).toEqual(['0px', '38px']);
 
   // Panel settings: each RCP's header cell, and a section's heading row across the lanes.
   await f.locator('[data-tab="panel"]').click();
@@ -110,7 +112,7 @@ test('a sheet that scrolls only sideways in a list or a form stops a pan sideway
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
 
   // REMI by controller: a list of sheets, each in its own box marked as its scroller.
-  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
+  await f.locator('[data-tab="setup"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   const expandAll = f.getByRole('button', { name: 'Expand all device spreadsheets', exact: true });
   if (await expandAll.isVisible()) await expandAll.click();
   const boxes = f.locator('#hc-cameras .hc-controller .hc-scroll');
@@ -120,6 +122,15 @@ test('a sheet that scrolls only sideways in a list or a form stops a pan sideway
   await expect(wide).toHaveAttribute('data-hubble-sheet-scrolls', 'x');
   expect(await wide.evaluate(element => [getComputedStyle(element).overscrollBehaviorX, getComputedStyle(element).overscrollBehaviorY])).toEqual(['contain', 'auto']);
   expect(await scrollDownOver(page, wide, f.locator('#hc-cameras > .cv-work'))).toBeGreaterThan(0);
+  // Where a pan stops is Hubble's to say (owner decision 36): the list of sheets is a region of the page, held only
+  // the way it scrolls, and a tab that does not scroll holds nothing. Until Dec 13, 2026 the page held every tab both
+  // ways with a rule of its own.
+  const list = f.locator('#hc-cameras > .cv-work');
+  await expect(list).toHaveAttribute('data-hubble-region', '');
+  await expect.poll(() => list.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
+  await expect(list).toHaveAttribute('data-hubble-scrolls', 'y');
+  expect(await list.evaluate(element => [getComputedStyle(element).overscrollBehaviorX, getComputedStyle(element).overscrollBehaviorY])).toEqual(['auto', 'contain']);
+  expect(await f.locator('#hc-cameras').evaluate(element => [getComputedStyle(element).overscrollBehaviorX, getComputedStyle(element).overscrollBehaviorY])).toEqual(['auto', 'auto']);
 
   // Defaults: a form with two tables, each in a box marked as its scroller; the tab stops a pan at its own end.
   await f.locator('[data-tab="defaults"]').click();
@@ -128,7 +139,8 @@ test('a sheet that scrolls only sideways in a list or a form stops a pan sideway
   for (const box of await tables.all()) await expect(box).toHaveAttribute('data-hubble-sheet-scroll', '');
   const defaults = f.locator('#hc-defaults');
   await expect(defaults).not.toHaveAttribute('data-hubble-sheet-scroll');
-  expect(await defaults.evaluate(element => getComputedStyle(element).overscrollBehaviorY)).toBe('contain');
+  await expect(defaults).toHaveAttribute('data-hubble-scrolls', 'y');
+  expect(await defaults.evaluate(element => [getComputedStyle(element).overscrollBehaviorX, getComputedStyle(element).overscrollBehaviorY])).toEqual(['auto', 'contain']);
   expect(await scrollDownOver(page, tables.first(), defaults)).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });

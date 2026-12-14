@@ -6,12 +6,10 @@
   // zoom on this Mac under the name given here, as it keeps the Button Matrix's, and opens the sheet at it again; none
   // of it is in the project or in this window's saved place. ⌘+, ⌘− and ⌘0 are HubDash's window zoom and never reach
   // the page.
-  // Until this version the page drew a − 100% + of its own, drove the viewport with made-up pinches, and kept each
-  // sheet's zoom in its saved place (remiView.devices.zoom and .cameraZoom, on the computer Hubble runs on). That zoom
-  // is not read any more, so each sheet opens at 100% once and then at the zoom the operator leaves it at (the module
-  // skill, "Moving off your own text size and zoom"). It is not written either, but a save of the page's place carries
-  // what an earlier version kept there through unchanged (ui-camera-assignment.js, restoreRemiView), so nothing is lost
-  // while the owner has not decided whether a sheet should open once at it.
+  // Until 0.9.0 the page drew a − 100% + of its own, drove the viewport with made-up pinches, and kept each sheet's
+  // zoom in its saved place (remiView.devices.zoom for Devices and .cameraZoom by sheet, on the computer Hubble runs
+  // on). Those zooms are handed to Hubble once, which keeps them from then on, and are then taken out of the
+  // saved place (owner decision 35, Dec 13, 2026; seedSheetZooms below).
 
   /** The empty place in a sheet's toolbar where Hubble draws the zoom control. `owner` names the sheet on the page. */
   function sheetZoomSlot(owner) { return '<span class="cv-sheet-zoom" data-sheet-zoom="' + esc(owner) + '"></span>'; }
@@ -28,15 +26,42 @@
     return [...table.querySelectorAll('[data-hubble-frozen]')].map(element => ({ element, left: Number.parseFloat(element.style.getPropertyValue('--hubble-frozen-left')) || 0, edge: element.getAttribute('data-hubble-frozen') === 'edge' }));
   }
 
+  // ----- The zoom an earlier version kept is given to Hubble once -----
+  // The saved place arrives after the first sheets are on the page, so the zooms it still holds are handed to Hubble
+  // then (seedSpreadsheetZoom): Hubble keeps each for its sheet when that sheet has no zoom of its own on this Mac,
+  // shown now or not, and lays a sheet on screen out at it. Hubble takes one zoom for a list of sheets, so sheets
+  // kept at the same zoom go in one call. Once every call has answered true the values leave the saved place, which is
+  // saved without them; on false (HubDash did not answer in time) they stay for the next opening. The REMI Matrix's own
+  // sheet is gone, so what was kept for it is named to no sheet and leaves with the rest. A second Mac that opens the
+  // workspace after that opens at 100%: the kept zoom is this Mac's.
+  let seedingZooms = false;
+  function seedSheetZooms() {
+    if (seedingZooms || (deviceSheet.zoom === undefined && deviceSheet.cameraZoom === undefined)) return;
+    const byZoom = new Map();
+    const give = (owner, ratio) => { if (owner !== allCamerasSheet && typeof ratio === 'number' && Number.isFinite(ratio)) byZoom.set(ratio, [...(byZoom.get(ratio) ?? []), sheetZoomName(owner)]); };
+    give('devices', deviceSheet.zoom);
+    for (const [owner, ratio] of Object.entries(deviceSheet.cameraZoom ?? {})) give(owner, ratio);
+    seedingZooms = true;
+    Promise.all([...byZoom].map(([ratio, sheets]) => seedSpreadsheetZoom({ sheets, ratio }))).then(kept => {
+      seedingZooms = false;
+      if (!kept.every(Boolean)) return;
+      delete deviceSheet.zoom; delete deviceSheet.cameraZoom;
+      remember();
+    }, () => { seedingZooms = false; });
+  }
+  const restoreRemiViewBeforeZoomSeed = restoreRemiView;
+  restoreRemiView = function(data) { restoreRemiViewBeforeZoomSeed(data); seedSheetZooms(); };
+
   // ----- Devices -----
   // The Devices sheet's table and scroller stay across draws (ui-device-sheet.js), so its viewport is mounted once. Its
-  // zoom ends the strip's view tools, where the page's own − 100% + was. The place is made now, before the sheet is
-  // first drawn, so the viewport finds it when it mounts.
-  root.querySelector('#hc-devices [data-role="devices-view-tools"]')?.insertAdjacentHTML('beforeend', '<span data-hubble-divider></span>' + sheetZoomSlot('devices'));
+  // zoom ends the strip, after its view tools, where the page's own − 100% + was, with the page's text size left of it in
+  // a group of their own (sheetSizeGroup, ui-text-size.js). The places are made now, before the sheet is first drawn, so
+  // the viewport finds its place when it mounts.
+  root.querySelector('#hc-devices [data-role="devices-view-tools"]')?.insertAdjacentHTML('afterend', sheetSizeGroup('devices', cameraSetupSheet));
   const deviceTable = () => root.querySelector('[data-role="device-sheet"] table[data-device-sheet]');
   let deviceViewport = null;
   function mountDeviceViewport() {
-    const table = deviceTable(), viewport = table?.closest('[data-hubble-sheet-scroll]'), slot = root.querySelector('#hc-devices [data-sheet-zoom="devices"]');
+    const table = deviceTable(), viewport = table?.closest('[data-hubble-sheet-scroll]'), slot = root.querySelector('[data-sheet-zoom="devices"]');
     if (!table || !viewport || deviceViewport?.table === table) return;
     deviceViewport?.view?.dispose();
     const sheet = deviceViewport = { table, view: null };
@@ -53,6 +78,7 @@
   const renderDeviceSheetBeforeZoom = renderDeviceSheet;
   renderDeviceSheet = function(...args) {
     const drawn = renderDeviceSheetBeforeZoom(...args);
+    if (deviceSheetSkipped) return drawn;
     mountDeviceViewport();
     // The frozen cells are drawn anew with the rows.
     deviceViewport?.view?.refresh();

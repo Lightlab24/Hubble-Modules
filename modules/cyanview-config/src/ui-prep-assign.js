@@ -1,5 +1,5 @@
   // ── A device that isn't here yet, for the camera it serves (0.5.4) ─────────────────────────────────────────────────
-  // Asked for Dec 3, 2026: in Prep mode, adding a RIO or RCP gave no way to say which camera it was for, and no way to
+  // Asked for Dec 3, 2026: in Prep mode (a mode until 0.9.0), adding a RIO or RCP gave no way to say which camera it was for, and no way to
   // give it the IP of a box that wasn't answering yet. Approved from a mock-up the same day ("Yes, build it").
   // - Not here yet on the New device row opens a dialog: the camera, the number (the camera's), the name and LAN IP from
   //   Defaults, and, if known, the box (a saved one, or its 10.192 IP). A number another device of that kind already has
@@ -31,7 +31,7 @@
     const source = wantedRoute(camera).source, master = masterController();
     if (camera.followMaster === true && (!source || source === master?.id)) return { text: 'on Master', name: 'Master RCP' + (masterName() ? ' · ' + masterName() : ''), master: true, here: source ? device(source) : null };
     if (source && device(source)) return { text: 'on ' + controllerName(source), name: controllerName(source), here: device(source) };
-    return { text: 'no Source', name: '', none: true };
+    return { text: 'no controller', name: '', none: true };
   }
 
   // ----- Putting a camera on a device, or taking it off -----
@@ -75,22 +75,16 @@
   // chosen, and can't be changed here, so the cell still counts them. A RIO carries one camera: its list closes after a
   // pick and puts the keyboard back on the cell (closeAfterPick, owner decision 18). It can still hold several, and taking
   // one off leaves the list open for another. An RCP's list stays open for the next pick.
-  function deviceCamerasCell(target) {
-    const list = ownCameraRows().sort(byCameraNumber), held = new Set(deviceHolds(target)), rio = deviceKindOf(target) === 'RIO', number = deviceNumberOf(target);
-    const choice = (camera, group) => {
-      const chosen = held.has(camera), locked = assignmentDisplay(camera, 'source', cameraSetupSheet).locked;
-      const note = chosen ? (camera.moveTo === target.id ? 'moves here when found' : 'on ' + target.name) : camera.moveTo ? 'moving to ' + (blankDevice(camera.moveTo)?.name ?? 'another device') : cameraWhere(camera).text;
-      return { value: camera.id, label: camera.number + ' · ' + (camera.name || 'Camera'), group, note, ...(locked ? { disabledReason: locked } : {}) };
-    };
-    const same = rio ? list.filter(camera => Number(camera.number) === number) : [], rest = list.filter(camera => !same.includes(camera));
-    const choices = [...same.map(camera => choice(camera, 'Same number as ' + target.name)),
-      ...rest.map(camera => choice(camera, !rio ? 'Cameras on ' + target.name + ' · pick any number' : same.length ? 'Other cameras' : 'Cameras'))];
+  // On Configuration a camera is given its device in its own row, and only there (owner, Dec 11, 2026: "cameras are
+  // assigned only from the camera's own row, and the Cameras column on Devices becomes read-only"). The cell lists what
+  // the device carries, or will: the project's cameras first, then what else is on it.
+  const camerasCellReason = 'A camera is given its device in its own row, under Controller.';
+  function deviceCamerasText(target) {
+    const list = ownCameraRows(), held = deviceHolds(target).sort(byCameraNumber);
     const others = blankDevice(target.id) ? [] : cameras.filter(camera => camera.device === target.id && !list.includes(camera)).sort(byCameraNumber);
-    const otherWhy = camera => camera.foreign ? 'Not set up by Hubble' : importedCamera(camera) ? 'A copy of a camera on another controller' : 'Being removed';
-    choices.push(...others.map(camera => ({ value: camera.id, label: camera.number + ' · ' + (camera.name || 'Camera'), group: 'Also on ' + target.name, note: otherWhy(camera), disabledReason: otherWhy(camera) + ': change it on Camera Configuration' })));
-    const busy = !blankDevice(target.id) && deviceBusy(target.id);
-    return { kind: 'multi-choice', value: sheetChoicesValue([...held, ...others].map(camera => camera.id)), choices, closeAfterPick: rio, ...(busy ? { disabledReason: 'A send to ' + target.name + ' is running' } : {}) };
+    return [...held, ...others.filter(camera => !held.includes(camera))].map(camera => camera.number + ' · ' + (camera.name || 'Camera')).join(', ');
   }
+  function deviceCamerasCell(target) { return { value: deviceCamerasText(target), readOnly: true }; }
   // The column is wide enough for a camera's number and name.
   const deviceSheetColumnsBeforePick = deviceSheetColumns;
   deviceSheetColumns = function(...args) { return deviceSheetColumnsBeforePick(...args).map(column => column.id === 'cameras' ? { ...column, width: 180 } : column); };
@@ -113,8 +107,8 @@
     const markup = assignmentCellBeforePick(camera, field, sheetId);
     if (field !== 'source' || sheetId !== cameraSetupSheet) return markup;
     const moving = camera.moveTo ? blankDevice(camera.moveTo) : null;
-    const blank = cameraBlankDevice(camera), note = blank ? 'not here yet' : moving ? 'moving to ' + moving.name : '';
-    const tip = blank ? blank.name + ' isn’t here yet' : moving ? 'Stays on ' + controllerName(camera.device) + ' until ' + moving.name + ' is found, then moves to it' : '';
+    const blank = cameraBlankDevice(camera), note = blank ? 'planned' : moving ? 'moving to ' + moving.name : '';
+    const tip = blank ? blank.name + ' is planned: its box isn’t here yet' : moving ? 'Stays on ' + controllerName(camera.device) + ' until ' + moving.name + ' is found, then moves to it' : '';
     // Drawn beside the name (workbook-controls.css), so the cell still reads, copies and sorts as the device's name.
     return note && markup.startsWith('<span class="cv-cell-value') ? '<span data-later="' + esc(note) + '" data-hubble-tip="' + esc(tip) + '" ' + markup.slice(6) : markup;
   };
@@ -144,7 +138,7 @@
       const model = String(row.model || '').startsWith('Choose') ? '' : String(row.model || '');
       return '<option value="' + esc(row.id) + '" data-note="' + esc(row.moveTo ? 'moving to ' + (blankDevice(row.moveTo)?.name ?? 'another device') : cameraWhere(row).text) + '">' + esc(row.number + ' · ' + (row.name || 'Camera') + (model ? ' · ' + model : '')) + '</option>';
     }).join('');
-    modalLayer.innerHTML = '<section class="hc-modal hc-project-modal hc-blank-add-modal" aria-label="' + esc('Add ' + aKind(label) + ' that isn’t here yet') + '"><div class="hc-modal-head"><div><h3>Add ' + esc(aKind(label)) + ' that isn’t here yet</h3><p>It waits on Devices until the real box is found. Nothing is sent now.</p></div><button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="close-modal" data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
+    modalLayer.innerHTML = '<section class="hc-modal hc-project-modal hc-blank-add-modal" aria-label="' + esc('Plan ' + aKind(label)) + '"><div class="hc-modal-head"><div><h3>Plan ' + esc(aKind(label)) + '</h3><p>It waits in Devices, planned, until its box is found. Nothing is sent now.</p></div><button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="close-modal" data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body"><div class="hc-project-form">' +
       field('camera', 'For camera', '<select data-hubble-field data-hubble-key="blank-add:camera" data-blank-add-field="camera" aria-label="For camera">' + (cameraOptions ? '<optgroup label="Cameras">' + cameraOptions + '</optgroup><optgroup data-separator>' : '') + '<option value="">No camera yet</option>' + (cameraOptions ? '</optgroup>' : '') + '</select>') +
       '<div class="hc-blank-add-row">' + field('number', 'Number', input('number', ' inputmode="numeric" maxlength="3"')) + field('name', 'Name', input('name', ' maxlength="160"')) + field('lan', 'LAN IP', input('lan')) + '</div>' +
@@ -218,16 +212,16 @@
       if (cameraSent(camera) && !targetHere) { out.defer = true; out.camera = [cameraWord(camera) + ' is on ' + controllerName(camera.device) + ', which is here. It stays there until ' + target + ' is found.', 'warn']; }
       else if (cameraSent(camera)) out.camera = [cameraWord(camera) + ' moves from ' + controllerName(camera.device) + ' to ' + target + '.', 'warn'];
       else if (where.blank) out.camera = ['Waits on ' + where.blank.name + ' now. It moves to this ' + label + '.', ''];
-      else if (where.master) out.camera = ['On ' + where.name + ' now. Its Source becomes this ' + label + '.', ''];
-      else if (where.here) out.camera = ['On ' + where.name + ' now. Its Source becomes this ' + label + '.', ''];
-      else out.camera = ['No Source yet. Its Source becomes this ' + label + '.', ''];
+      else if (where.master) out.camera = ['On ' + where.name + ' now. Its Device becomes this ' + label + '.', ''];
+      else if (where.here) out.camera = ['On ' + where.name + ' now. Its Device becomes this ' + label + '.', ''];
+      else out.camera = ['No controller yet. Its Device becomes this ' + label + '.', ''];
     } else if (!camera) out.camera = ['No camera for now. Pick one later in the Cameras column on Devices.', ''];
     // The note under the fields, and the button.
     const master = masterController() ?? masterBlank(), autoTo = camera && masterAutoAdds() && master && master.id !== owner?.id;
     if (!camera) out.note = 'Nothing is sent now.';
     else if (out.defer) out.note = 'When ' + target + ' is found, ' + cameraWord(camera) + ' moves to it from ' + controllerName(camera.device) + '. The move waits under Not sent.';
-    else if (targetHere) out.note = cameraWord(camera) + '’s Source becomes ' + target + '. ' + (ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so the move is sent now.' : 'The move waits under Not sent until you press Send.');
-    else out.note = cameraWord(camera) + '’s Source becomes ' + target + '.' + (autoTo ? ' Auto add sends it on to ' + master.name + ', the Master, once it’s here.' : ' Nothing is sent now.');
+    else if (targetHere) out.note = cameraWord(camera) + '’s Device becomes ' + target + '. ' + (ui.sendMode === 'Auto send' ? 'Send mode is Auto send, so the move is sent now.' : 'The move waits under Not sent until you press Send.');
+    else out.note = cameraWord(camera) + '’s Device becomes ' + target + '.' + (autoTo ? ' Auto add sends it on to ' + master.name + ', the Master, once it’s here.' : ' Nothing is sent now.');
     out.primary = owner ? 'Use ' + owner.name + (camera ? ' for ' + cameraWord(camera) : '') : 'Add ' + target + (out.defer ? ' for ' + cameraWord(camera) : '');
     return out;
   }
@@ -276,7 +270,7 @@
     closePageDialog();
     if (camera) assignCameraTo(camera, target);
     redrawBlankDevices();
-    toast((check.owner ? camera ? cameraWord(camera) + ' is on ' + target.name + '.' : '' : target.name + ' added' + (camera ? ' for ' + cameraWord(camera) : '') + '.') + (blankDevice(target.id) ? ' Nothing is sent: ' + target.name + ' isn’t here yet.' : ''));
+    toast((check.owner ? camera ? cameraWord(camera) + ' is on ' + target.name + '.' : '' : target.name + ' added' + (camera ? ' for ' + cameraWord(camera) : '') + '.') + (blankDevice(target.id) ? ' Nothing is sent: ' + target.name + ' is planned.' : ''));
     // A box said to be somewhere is looked for there now, and kept on the row if it doesn't answer yet.
     if (box && blankDevice(target.id) && box !== target.expect) void takeOverByAddress(target, box);
   }

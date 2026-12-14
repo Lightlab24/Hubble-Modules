@@ -81,9 +81,12 @@ test('a number a controller has twice is marked on its rows, counted on a chip a
   await chip(f).click();
   await expect(list(f)).toBeHidden();
 
-  // No other tab carries the marks.
-  await f.locator('[data-tab="assignment"]').click();
-  await expect(f.locator('.hc-conflict-mark:visible')).toHaveCount(0);
+  // The Devices part of the page carries no marks, and no other tab does.
+  await expect(f.locator('[data-role="device-sheet-group"] .hc-conflict-mark')).toHaveCount(0);
+  for (const tab of ['panel', 'firmware', 'capture', 'defaults', 'projects']) {
+    await f.locator('[data-tab="' + tab + '"]').click();
+    await expect(f.locator('.hc-conflict-mark:visible')).toHaveCount(0);
+  }
 });
 
 test('typing a number another camera on the same controller has brings the warning, and typing it back takes it away', async ({ page, request }) => {
@@ -98,7 +101,8 @@ test('typing a number another camera on the same controller has brings the warni
   const added = setup(f).locator('tbody tr[data-id="' + id + '"]');
   await cell(added, 'source').click();
   await setup(f).locator('table[role="grid"]').press('Enter');
-  await f.getByRole('dialog').getByRole('option', { name: 'Master RCP', exact: true }).click();
+  // The device named Master RCP says what it carries (Jib), which also tells it from the list's first entry, the project's master.
+  await f.getByRole('dialog', { name: 'Select Device' }).getByRole('option', { name: /^Master RCP · 1 camera$/ }).click();
   await typeNumber(added, '9');
   await expect(chip(f)).toBeHidden();
   const before = await places(f);

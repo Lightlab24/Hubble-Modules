@@ -1,26 +1,23 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
-import { choose, chosen, oneMoreCamera, prepModeSwitch, setPrepMode } from './guide-controls.js';
+import { choose, chosen, oneMoreCamera, pickDevice, pickType } from './guide-controls.js';
 import { cellChoices, retypeCell, typeInCell } from './sheet-cells.js';
 
-// A device that isn't here yet, for the camera it serves (0.5.4). In Prep mode, Not here yet asks which camera the RIO or
-// RCP is for and takes its number, name and LAN IP from Defaults; the Cameras column on Devices picks cameras for a
-// device afterwards; a box's IP typed before it answers is kept and taken over once it does. All with real clicks and
-// keys on the preview's simulated controllers.
+// A device that isn't here yet, for the camera it serves (0.5.4). Plan a device asks which camera the RIO or
+// RCP is for and takes its number, name and LAN IP from Defaults; afterwards a camera is given a device in its own row
+// (Type and Device), and the Cameras column on Devices says what each device carries, read-only; a box's IP typed
+// before it answers is kept and taken over once it does. All with real clicks and keys on the preview's simulated
+// controllers.
 const ui = (page: Page) => page.frameLocator('iframe');
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
 const cameraCell = (r: Locator, column: string) => r.locator('[data-column="' + column + '"]');
 const deviceRow = (f: FrameLocator, id: string) => f.locator('tr[data-device-row="' + id + '"]');
 const blankRows = (f: FrameLocator) => f.locator('tr[data-device-blank]');
-// The Devices sheet is Hubble's: a cell holds its value as text, and a device's Cameras are Hubble's multi-choice cell,
-// whose list (check circles) opens with Enter on the cell. A name's words are its own, apart from the Master tag.
+// The Devices sheet is Hubble's: a cell holds its value as text, and a device's Cameras are read-only text
+// ("2 · Name, 4 · Name"). A name's words are its own, apart from the Master tag.
 const blankRow = (f: FrameLocator, name: string) => blankRows(f).filter({ has: f.locator('.hc-device-name', { hasText: new RegExp('^' + name + '$') }) });
 const deviceCell = (row: Locator, field: string) => row.locator('td[data-hubble-column="' + field + '"]');
 const deviceText = (row: Locator, field: string) => field === 'name' ? deviceCell(row, field).locator('.hc-device-name') : deviceCell(row, field);
 const pick = (row: Locator) => deviceCell(row, 'cameras');
-async function openPick(row: Locator) {
-  await pick(row).click();
-  await row.page().keyboard.press('Enter');
-}
 // Hubble's toasts stack, a failure card above the pill, so a message is found by its words.
 const toast = (f: FrameLocator) => f.locator('[data-hubble-toast-title]');
 const STAGE_RIO = 'CY-RIO-1-10', DOWNSTREAM = 'CY-RCP-1-30';
@@ -32,16 +29,14 @@ async function open(page: Page, request: APIRequestContext, data: Record<string,
   const f = ui(page);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await expect.poll(async () => (await (await request.get('/__inspect')).json()).planSavePending).toBe(0);
-  await setPrepMode(f, true);
-  await expect(prepModeSwitch(f)).toHaveAttribute('aria-checked', 'true');
   return f;
 }
 async function showSetup(f: FrameLocator) {
   await f.locator('[data-tab="setup"]').click();
   await expect(setup(f).locator('table[role="grid"]')).toBeVisible();
 }
-const showDevices = (f: FrameLocator) => f.locator('[data-tab="devices"]').click();
-// New cameras on Camera Configuration, on the master or with no Source, numbered 2, 3, …
+const showDevices = (f: FrameLocator) => f.locator('[data-tab="setup"]').click();
+// New cameras on Configuration, with no device, numbered 2, 3, …
 async function addCameras(f: FrameLocator, count: number) {
   await showSetup(f);
   const rows = setup(f).locator('tbody tr[data-id]'), before = await rows.count();
@@ -51,8 +46,8 @@ async function addCameras(f: FrameLocator, count: number) {
 }
 const cameraRow = (f: FrameLocator, number: string) => setup(f).locator('xpath=.//tbody/tr[@data-id][.//*[@data-field="number"][normalize-space(.)="' + number + '"]]');
 async function notHereYet(f: FrameLocator, kind: 'RCP' | 'RIO' | 'Gateway') {
-  await choose(f, 'Add a device that isn’t here yet', kind);
-  const dialog = f.getByRole('dialog', { name: 'Add ' + (kind === 'RCP' ? 'an RCP' : 'a ' + kind) + ' that isn’t here yet' });
+  await choose(f, 'Plan a device', kind);
+  const dialog = f.getByRole('dialog', { name: 'Plan ' + (kind === 'RCP' ? 'an RCP' : 'a ' + kind), exact: true });
   await expect(dialog).toBeVisible();
   return dialog;
 }
@@ -67,7 +62,7 @@ async function forCamera(dialog: Locator, f: FrameLocator, label: string | RegEx
 const forCameraOptions = (dialog: Locator) => forCameraList(dialog).locator('option').evaluateAll(list => list.map(option => ((option.textContent ?? '') + ' ' + ((option as HTMLElement).dataset.note ?? '')).trim()));
 const line = (dialog: Locator, field: string) => dialog.locator('[data-blank-add-line="' + field + '"]');
 
-test('Not here yet asks which camera the RIO is for, and takes its number, name and LAN IP from Defaults', async ({ page, request }) => {
+test('Plan a device asks which camera the RIO is for, and takes its number, name and LAN IP from Defaults', async ({ page, request }) => {
   const f = await open(page, request);
   await addCameras(f, 2);
   const dialog = await notHereYet(f, 'RIO');
@@ -78,21 +73,21 @@ test('Not here yet asks which camera the RIO is for, and takes its number, name 
   await expect(dialog.locator('[data-blank-add-field="lan"]')).toHaveValue('10.20.101.102/16');
   await expect(line(dialog, 'name')).toHaveText('Defaults: Cam %number%');
   // The list says where each camera is now.
-  expect(await forCameraOptions(dialog)).toEqual([expect.stringMatching(/^1 · Wide.*on Stage RIO$/), expect.stringMatching(/^2 · .*no Source$/), expect.stringMatching(/^3 · .*no Source$/), 'No camera yet']);
+  expect(await forCameraOptions(dialog)).toEqual([expect.stringMatching(/^1 · Wide.*on Stage RIO$/), expect.stringMatching(/^2 · .*no controller$/), expect.stringMatching(/^3 · .*no controller$/), 'No camera yet']);
   await forCamera(dialog, f, /^3 · /);
   await expect(dialog.locator('[data-blank-add-field="number"]')).toHaveValue('3');
   await expect(dialog.locator('[data-blank-add-field="name"]')).toHaveValue('Cam 3');
   await expect(dialog.locator('[data-blank-add-field="lan"]')).toHaveValue('10.20.101.103/16');
   await dialog.getByRole('button', { name: 'Add Cam 3', exact: true }).click();
   await expect(dialog).toBeHidden();
-  // The row is there with camera 3, and Camera Configuration says its Source isn't here yet. Nothing was sent.
+  // The row is there with camera 3, and the camera's Device says it is planned. Nothing was sent.
   const row = blankRow(f, 'Cam 3');
   await expect(row).toHaveCount(1);
   await expect(pick(row)).toContainText('3 · ');
-  await expect(toast(f).filter({ hasText: 'Cam 3 added for Camera 3. Nothing is sent: Cam 3 isn’t here yet.' }).last()).toContainText('Cam 3 added for Camera 3. Nothing is sent: Cam 3 isn’t here yet.');
+  await expect(toast(f).filter({ hasText: 'Cam 3 added for Camera 3. Nothing is sent: Cam 3 is planned.' }).last()).toContainText('Cam 3 added for Camera 3. Nothing is sent: Cam 3 is planned.');
   await showSetup(f);
   await expect(cameraCell(cameraRow(f, '3'), 'source')).toHaveText('Cam 3');
-  await expect(cameraCell(cameraRow(f, '3'), 'source').locator('[data-later]')).toHaveAttribute('data-later', 'not here yet');
+  await expect(cameraCell(cameraRow(f, '3'), 'source').locator('[data-later]')).toHaveAttribute('data-later', 'planned');
   const plan = await savedPlan(request);
   expect(plan.blankDevices.map((blank: any) => [blank.kind, blank.number, blank.name, blank.lan])).toEqual([['RIO', 3, 'Cam 3', '10.20.101.103/16']]);
 });
@@ -135,63 +130,54 @@ test('a number another device already has means that device, and a taken LAN IP 
   await expect(blankRows(f)).toHaveCount(1);
 });
 
-test('the Cameras column picks cameras afterwards: a RIO takes one and closes, an RCP takes several, and unticking sends one back', async ({ page, request }) => {
+test('cameras are given a device afterwards in their own rows: a planned RIO takes one, an RCP takes several, and the read-only Cameras column says so', async ({ page, request }) => {
   const f = await open(page, request);
   await addCameras(f, 3);
   let dialog = await notHereYet(f, 'RIO');
   await forCamera(dialog, f, 'No camera yet');
   await dialog.locator('[data-blank-add-field="number"]').fill('3');
   await dialog.getByRole('button', { name: 'Add Cam 3', exact: true }).click();
-  // A RIO's list starts with the camera of its number, and closes after a pick with the keyboard back on the cell
-  // (Hubble's closeAfterPick, owner decision 18). Taking a camera off leaves it open for another.
+  // The Cameras cell of a device only says what it carries: Enter on it opens no list, and its tip says where a camera
+  // is given its device.
   const rio = blankRow(f, 'Cam 3');
-  await openPick(rio);
-  const menu = f.locator('.hubble-multi-choice-editor');
-  await expect(menu.getByRole('group').first()).toHaveAttribute('aria-label', 'Same number as Cam 3');
-  await expect(menu.getByRole('option').first()).toContainText('3 · ');
-  await menu.getByRole('option').first().click();
+  expect(await cellChoices(pick(rio))).toEqual([]);
+  await pick(rio).click();
+  await page.keyboard.press('Enter');
+  await expect(f.locator('.hubble-multi-choice-editor')).toHaveCount(0);
+  await expect(pick(rio)).toHaveAttribute('data-hubble-cell-read-only', 'true');
+  await expect(pick(rio)).toHaveAttribute('data-hubble-tip', 'A camera is given its device in its own row, under Controller.');
+  // Camera 3 takes the planned RIO in its own row, where the list offers it under Planned.
+  await pickDevice(f, cameraRow(f, '3'), 'Cam 3');
+  await expect(cameraCell(cameraRow(f, '3'), 'source')).toHaveText('Cam 3');
+  await expect(cameraCell(cameraRow(f, '3'), 'sourceType')).toHaveText('RIO');
   await expect(pick(rio)).toContainText('3 · ');
-  await expect(menu).toHaveCount(0);
-  await expect(pick(rio)).toHaveAttribute('data-hubble-spreadsheet-active', 'true');
-  await openPick(rio);
-  await expect(menu.getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
-  await menu.getByRole('option').first().click();
-  await expect(menu).toBeVisible();
-  await expect(menu.getByRole('option').first()).toHaveAttribute('aria-selected', 'false');
-  await menu.getByRole('option').first().click();
-  await expect(menu).toHaveCount(0);
+  // Taken off it in Device, the camera has no device and the RIO stays, planned, with no camera. Chosen again, it is back.
+  await pickDevice(f, cameraRow(f, '3'), 'Not set');
+  await expect(cameraCell(cameraRow(f, '3'), 'source')).toHaveText('Not set');
+  await expect(rio).toHaveCount(1);
+  expect(await cellChoices(pick(rio))).toEqual([]);
+  await pickDevice(f, cameraRow(f, '3'), 'Cam 3');
   await expect(pick(rio)).toContainText('3 · ');
-  // An RCP takes several, with the keyboard too, and its list stays open.
+  // An RCP takes several, each from its own row.
   dialog = await notHereYet(f, 'RCP');
   await forCamera(dialog, f, 'No camera yet');
   await dialog.locator('[data-blank-add-field="name"]').fill('Truck RCP');
   await dialog.locator('[data-blank-add-field="name"]').press('Enter');
   const rcp = blankRow(f, 'Truck RCP');
-  await openPick(rcp);
-  await expect(menu.getByRole('group')).toHaveAttribute('aria-label', 'Cameras on Truck RCP · pick any number');
-  // The keyboard picks: the arrows move, Space picks, and the list stays open for the next, which a press picks too.
-  // (Keys first: after a press on a choice Hubble's list no longer hears Space, a kit bug reported with this change.)
-  await page.keyboard.press('ArrowDown');
-  await expect(menu.getByRole('option', { name: /^2 · / })).toHaveAttribute('data-highlighted', 'true');
-  await page.keyboard.press('Space');
-  await expect(menu.getByRole('option', { name: /^2 · / })).toHaveAttribute('aria-selected', 'true');
-  await menu.getByRole('option', { name: /^4 · / }).click();
-  await expect(menu).toBeVisible();
-  await expect(menu.locator('[aria-selected="true"]')).toHaveCount(2);
-  await page.keyboard.press('Escape');
-  await expect(menu).toHaveCount(0);
+  await pickDevice(f, cameraRow(f, '2'), 'Truck RCP');
+  await pickDevice(f, cameraRow(f, '4'), 'Truck RCP');
+  await expect(pick(rcp)).toHaveText(/^2 · .*, 4 · /);
   await expect.poll(() => cellChoices(pick(rcp))).toHaveLength(2);
-  await showSetup(f);
   await expect(cameraCell(cameraRow(f, '2'), 'source')).toHaveText('Truck RCP');
-  await expect(cameraCell(cameraRow(f, '2'), 'source').locator('[data-later]')).toHaveAttribute('data-later', 'not here yet');
-  // Unticking sends a camera back to the master.
-  await showDevices(f);
-  await openPick(rcp);
-  await menu.getByRole('option', { name: /^2 · / }).click();
-  await page.keyboard.press('Escape');
+  await expect(cameraCell(cameraRow(f, '2'), 'sourceType')).toHaveText('RCP');
+  await expect(cameraCell(cameraRow(f, '2'), 'source').locator('[data-later]')).toHaveAttribute('data-later', 'planned');
+  // Type Master sends a camera back to the master, and the RCP keeps the other.
+  await pickType(f, cameraRow(f, '2'), 'Master');
+  await expect(cameraCell(cameraRow(f, '2'), 'sourceType')).toHaveText('Master');
+  // The project has no Master RCP chosen, so the camera waits for one.
+  await expect(cameraCell(cameraRow(f, '2'), 'source')).toHaveText('No Master RCP');
+  await expect(pick(rcp)).toHaveText(/^4 · /);
   await expect.poll(() => cellChoices(pick(rcp))).toHaveLength(1);
-  await showSetup(f);
-  await expect(cameraCell(cameraRow(f, '2'), 'source')).toContainText('Master RCP');
   expect((await savedPlan(request)).blankDevices.find((blank: any) => blank.name === 'Truck RCP')).toBeTruthy();
 });
 
@@ -258,6 +244,6 @@ test('a box’s IP typed before it answers is kept, and Refresh all takes the ro
   const rio = blankRows(f).first();
   await expect(rio.locator('[data-device-column="status"]')).toHaveText('Not answering');
   await retypeCell(f, deviceCell(rio, 'base'), '');
-  await expect(rio.locator('[data-device-column="status"]')).toHaveText('Not here yet');
+  await expect(rio.locator('[data-device-column="status"]')).toHaveText('Planned');
   await expect.poll(async () => (await savedPlan(request)).blankDevices?.[0]?.expect).toBeUndefined();
 });

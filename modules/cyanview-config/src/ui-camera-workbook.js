@@ -215,6 +215,7 @@
       const strip = selectionStripOf(table);
       paintCameraSelectionSummary(strip, address && cells.get(cameraCellKey(address)));
       syncCameraDeleteButton(table.closest('[data-controller]'));
+      if (deviceId === cameraSetupSheet) markCameraDevice(address && cells.get(cameraCellKey(address))?.dataset.camera);
     }
 
     // Across cameras the host fills per column, but here it's the setting that decides.
@@ -328,7 +329,7 @@
     }
     const controls = sheet.controls;
     if (!table.isConnected || listeners.signal.aborted) { controls.dispose(); return; }
-    followSheetTextSize(controls, () => cameraLayout(deviceId).textSize ?? 13);
+    followSheetTextSize(controls, table, () => cameraLayout(deviceId).textSize ?? 13);
     listeners.signal.addEventListener('abort', () => forgetSheetTextSize(controls), { once: true });
     const activeCellObserver = new MutationObserver(() => {
       const group = table.closest('[data-controller]');
@@ -357,7 +358,7 @@
       // Hubble's zoom (ui-sheet-zoom.js): its control in the place the sheet's toolbar keeps for it, and the zoom kept
       // under the sheet's name. The column handles measure in the sheet's own pixels at its zoom (sheet.scale).
       mountSpreadsheetViewport({
-        root: table, viewport: sheet.viewport, sheet: sheetZoomName(deviceId), zoomControl: sheet.strip.querySelector('[data-sheet-zoom]') ?? undefined,
+        root: table, viewport: sheet.viewport, sheet: sheetZoomName(deviceId), zoomControl: sheet.strip.querySelector('[data-sheet-zoom]') ?? table.closest('.hc-panel')?.querySelector('[data-sheet-zoom="' + CSS.escape(deviceId) + '"]') ?? undefined,
         getFrozen: () => frozenCellsOf(table),
         onZoom(ratio) { sheet.scale = ratio; controls.refresh(); sheet.layout?.refresh(); },
       }),
@@ -385,7 +386,7 @@
         if (!menu || !table.isConnected || table.closest('[hidden]')) return;
         menu.open({
           x, y, label: 'Camera ' + camera.number + ' · ' + camera.name,
-          items: cameraMenuItems(camera, cameraById),
+          items: cameraMenuItems(camera, cameraById, deviceId),
         });
       });
     }

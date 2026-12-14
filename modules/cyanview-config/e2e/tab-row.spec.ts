@@ -28,20 +28,22 @@ const layout = (f: FrameLocator) => row(f).evaluate(nav => {
 
 test('every view is a tab on one line in a wide window, with no More', async ({ page, request }) => {
   const f = await open(page, request, 760);
-  expect(await shownTabs(f)).toEqual(['Devices', 'Camera Configuration', 'REMI Matrix', 'Panel settings', 'Firmware', 'Support capture', 'Defaults']);
+  expect(await shownTabs(f)).toEqual(['Configuration', 'Panel settings', 'Firmware', 'Support capture', 'Defaults']);
   const box = await layout(f);
   expect(box.height).toBe(36);
   expect(box.tops).toHaveLength(1);
   expect(box.lastRight).toBeLessThanOrEqual(box.right);
   await expect(more(f)).toBeHidden();
-  // REMI Matrix is a tab like the others, not one of Hubble's buttons.
-  await expect(row(f).locator('[data-tab="assignment"]')).not.toHaveAttribute('data-hubble-button', /.*/);
+  // Configuration is a tab like the others, not one of Hubble's buttons.
+  await expect(row(f).locator('[data-tab="setup"]')).not.toHaveAttribute('data-hubble-button', /.*/);
 });
 
-for (const width of [600, 481, 480, 420]) {
+// Devices, Camera Configuration and REMI Matrix are the one Configuration tab, so the five views fit from about 500px
+// (the seven needed about 720px, and folded at 600px). 490px is wider than the narrow rule, with no room for them.
+for (const width of [490, 481, 480, 420]) {
   test(`at ${width}px the views a part adds go into More, and the row stays on one line`, async ({ page, request }) => {
     const f = await open(page, request, width);
-    expect(await shownTabs(f)).toEqual(['Devices', 'Camera Configuration', 'REMI Matrix']);
+    expect(await shownTabs(f)).toEqual(['Configuration']);
     const box = await layout(f);
     expect(box.height).toBe(36);
     expect(box.tops).toHaveLength(1);
@@ -65,13 +67,13 @@ for (const width of [600, 481, 480, 420]) {
     await more(f).click();
     await expect(f.getByRole('menuitem', { name: /Firmware/ })).toContainText('Open');
     await page.keyboard.press('Escape');
-    // The arrow keys go round the tabs in the row only.
-    await row(f).locator('[data-tab="devices"]').click();
-    await expect(row(f).locator('[data-tab="devices"]')).toBeFocused();
+    // The arrow keys go round the tabs in the row only: Configuration is the one tab left in it, so they stay on it.
+    await row(f).locator('[data-tab="setup"]').click();
+    await expect(row(f).locator('[data-tab="setup"]')).toBeFocused();
     await page.keyboard.press('ArrowLeft');
-    await expect(row(f).locator('[data-tab="assignment"]')).toBeFocused();
+    await expect(row(f).locator('[data-tab="setup"]')).toBeFocused();
     await page.keyboard.press('ArrowRight');
-    await expect(row(f).locator('[data-tab="devices"]')).toBeFocused();
+    await expect(row(f).locator('[data-tab="setup"]')).toBeFocused();
   });
 }
 
@@ -80,19 +82,25 @@ test('a window with room puts the views back in the row and takes More away, and
   await expect(more(f)).toBeVisible();
   await page.setViewportSize({ width: 760, height: 600 });
   await expect(more(f)).toBeHidden();
-  expect(await shownTabs(f)).toHaveLength(7);
-  // 600px is wider than the narrow rule, but the seven views need about 720px.
+  expect(await shownTabs(f)).toHaveLength(5);
+  // At 600px the five views still fit, where the seven folded.
   await page.setViewportSize({ width: 600, height: 600 });
+  await expect(more(f)).toBeHidden();
+  expect(await shownTabs(f)).toHaveLength(5);
+  // 490px is wider than the narrow rule, but the five views need about 500px.
+  await page.setViewportSize({ width: 490, height: 600 });
   await expect(more(f)).toBeVisible();
-  expect(await shownTabs(f)).toEqual(['Devices', 'Camera Configuration', 'REMI Matrix']);
+  expect(await shownTabs(f)).toEqual(['Configuration']);
   const box = await layout(f);
   expect(box.tops).toHaveLength(1);
   expect(box.lastRight).toBeLessThanOrEqual(box.right);
 });
 
 test('a Projects view that comes when there are projects folds the views a part adds where the row has no room for it', async ({ page, request }) => {
-  const f = await open(page, request, 760);
+  // 540px has room for the five views (about 500px) and not for a sixth (about 580px). It was 760px for seven and eight.
+  const f = await open(page, request, 540);
   await expect(more(f)).toBeHidden();
+  expect(await shownTabs(f)).toHaveLength(5);
   // The preview has no projects, so its Projects tab stays hidden: add one as pageTab makes it, with a count of 3, as
   // the page with projects has. It comes after the page is drawn, as Projects does when the first project is made.
   await row(f).evaluate(nav => {
@@ -102,7 +110,7 @@ test('a Projects view that comes when there are projects folds the views a part 
     nav.append(tab);
   });
   await expect(more(f)).toBeVisible();
-  expect(await shownTabs(f)).toEqual(['Devices', 'Camera Configuration', 'REMI Matrix']);
+  expect(await shownTabs(f)).toEqual(['Configuration']);
   const box = await layout(f);
   expect(box.lastRight).toBeLessThanOrEqual(box.right);
   await more(f).click();

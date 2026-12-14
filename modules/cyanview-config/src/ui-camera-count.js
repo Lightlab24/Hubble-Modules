@@ -6,6 +6,9 @@
   // Cameras the count box marked for delete, so raising it again brings those back. One deleted
   // with its own bin stays deleted.
   const countMarked = new Set();
+  // Cameras the count box took off that had never been sent, newest last, so raising it again brings those back
+  // as they were instead of making blank rows (Dec 12, 2026).
+  let countRemoved = [];
   function countedCameras(sheetId) {
     return sheetCameras(sheetId).filter(camera => !importedCamera(camera) && !camera.removeStaged && !camera.deleting);
   }
@@ -23,14 +26,37 @@
       const marked = sheetCameras(sheetId).filter(camera => countMarked.has(camera) && camera.removeStaged && !camera.jobs && !camera.deleting).sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0)).slice(0, target - own.length);
       for (const camera of marked) countMarked.delete(camera);
       if (marked.length) stageRemoval(marked, false);
-      const missing = target - own.length - marked.length;
+      let missing = target - own.length - marked.length;
+      // Then the ones it removed that had never been sent, unless their number has been taken since or ⌘Z already
+      // put them back.
+      const taken = () => new Set(cameras.map(camera => String(camera.number)));
+      const back = [];
+      for (const entry of [...countRemoved].reverse()) {
+        if (back.length >= missing) break;
+        if (entry.sheetId !== sheetId || cameras.includes(entry.camera) || cameras.length + back.length >= cameraCountLimit) continue;
+        if (taken().has(String(entry.camera.number)) || back.some(other => String(other.camera.number) === String(entry.camera.number))) continue;
+        back.push(entry);
+      }
+      countRemoved = countRemoved.filter(entry => !back.includes(entry) && !cameras.includes(entry.camera));
+      if (back.length) { restoreToWorkspace(back); missing -= back.length; if (missing <= 0) { renderCameras(); remember(); } }
       if (missing > 0) addCameraRows(sheetId === cameraSetupSheet ? '' : sheetId, missing, countedCameras(sheetId));
       else paintCameraCounts();
     } else {
       // From the end, so the cameras at the top keep their place.
-      const rows = [...own].filter(camera => !camera.jobs).sort((a, b) => (Number(b.number) || 0) - (Number(a.number) || 0)).slice(0, own.length - target);
+      let rows = [...own].filter(camera => !camera.jobs).sort((a, b) => (Number(b.number) || 0) - (Number(a.number) || 0)).slice(0, own.length - target);
+      // On Configuration the count takes away only cameras that were never sent. It stops at one that is on a device:
+      // deleting that one asks where, from its row (Dec 12, 2026). Until then it was marked for delete with no question.
+      if (sheetId === cameraSetupSheet) {
+        const stop = rows.findIndex(camera => camera.elementKey || camera.createState);
+        if (stop >= 0) { const held = rows[stop]; rows = rows.slice(0, stop); toast('Camera ' + held.number + ' is on ' + controllerName(held.device) + '. Delete it with the bin on its row, which asks where.'); }
+        if (!rows.length) { paintCameraCounts(); return; }
+      }
       for (const camera of rows) countMarked.add(camera);
+      // A row nothing was typed into has nothing to bring back: the count makes a new one, numbered on from the highest.
+      const filledIn = camera => camera.model !== 'Choose model…' || !!String(camera.ip ?? '').trim() || camera.device !== '' || !!camera.blankDevice;
+      const fresh = rows.filter(camera => camera.isNew && !camera.elementKey && !camera.createState && !camera.removeStaged && filledIn(camera)).map(camera => ({ camera, index: cameras.indexOf(camera), sheetId }));
       stageRemoval(rows, true);
+      countRemoved = [...countRemoved, ...fresh.filter(entry => !cameras.includes(entry.camera))].slice(-cameraCountLimit);
       paintCameraCounts();
     }
   }

@@ -147,7 +147,7 @@
     };
     try {
       grid.controls = await mountSpreadsheetControls({ ...options, history: true });
-      followSheetTextSize(grid.controls);
+      followSheetTextSize(grid.controls, host);
     } catch (error) { toast(error.message); }
   }
   const typesGrid = () => defaultsGrids.find(grid => grid.spec.table === 'types')?.controls;

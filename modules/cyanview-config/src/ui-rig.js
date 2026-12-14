@@ -6,6 +6,9 @@
   // RCPs and three RIOs on one project), so now they are listed under the devices as Found, as Discover lists what it
   // finds, to Add or Use as another device. One removed here is left out until it is added back by hand.
   const ignoredControllers = new Set();
+  // Found devices the operator said are not this project's (Not ours on a found row, ui-device-sheet.js). Kept with
+  // the project. A device removed from Devices is not one of these: Discover lists it again.
+  const notOursControllers = new Set();
   let findingRig = false;
   async function findRig() {
     if (!moduleBridge || moduleBridge.preview || findingRig) return;
@@ -113,16 +116,23 @@
   function moveOutside(items) {
     items = items.filter(item => !outsideBusy(item) && !outsideCleared(item) && !item.orphan);
     if (!items.length) return;
-    for (const item of items) for (const row of item.rows) delete row.foreign;
+    for (const item of items) for (const row of item.rows) { delete row.foreign; delete row.removedHere; }
     routeTreeMemo = null;
     renderCameras();
     remember();
-    toast(items.length === 1 ? copyLabel(items[0].camera) + ' is now one of your cameras' : items.length + ' cameras moved to your cameras');
+    // Two of the project's cameras may share a number when they are on different controllers, and nothing else on the
+    // page says so (Numbers used twice is per controller), so the move says it (Dec 12, 2026).
+    const mine = assignmentRows(), sharing = number => mine.filter(camera => String(camera.number) === String(number)).length;
+    const shared = [...new Set(items.map(item => String(item.camera.number)).filter(number => number && sharing(number) > 1))];
+    toast(items.length === 1 ? copyLabel(items[0].camera) + ' is now one of your cameras' + (shared.length ? ' · you now have ' + conflictCount(sharing(shared[0])) + ' cameras numbered ' + shared[0] : '')
+      : items.length + ' cameras moved to your cameras' + (shared.length ? ' · ' + (shared.length === 1 ? 'number ' + shared[0] + ' is' : 'numbers ' + conflictNames(shared) + ' are') + ' now used more than once' : ''));
   }
   function outsideRow(item) {
     const camera = item.camera, copy = item.kind === 'copy', cleared = outsideCleared(item), busy = outsideBusy(item), id = esc(item.id), label = esc(copyLabel(camera));
     const from = camera.remi?.origin?.serial || camera.remi?.peer || '';
-    const source = copy ? 'Copy on ' + controllerName(camera.device) + (item.source ? ' · of ' + copyLabel(item.source) : from ? ' · from ' + remiDeviceName(from) : '') : controllerName(camera.device);
+    // One deleted from Hubble only is still on its device, so it shows here again: it says why (Dec 12, 2026).
+    const removed = !copy && camera.removedHere === true;
+    const source = copy ? 'Copy on ' + controllerName(camera.device) + (item.source ? ' · of ' + copyLabel(item.source) : from ? ' · from ' + remiDeviceName(from) : '') : controllerName(camera.device) + (removed ? ' · removed from this project' : '');
     const address = camera.model === 'Alpha-USB' ? camera.usb : camera.ip;
     const enabled = camera.cameraEnabled === true ? 'On' : camera.cameraEnabled === false ? 'Off' : '';
     // A copy of a camera that isn't in the project has nothing to be moved in as: its camera is on a controller that isn't here.

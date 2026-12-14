@@ -54,7 +54,7 @@ async function makeOurs(page: Page, request: APIRequestContext, device: string, 
   await expect(rows(ui(page)).first()).toBeVisible();
 }
 async function showPending(f: FrameLocator) {
-  if (await panel(f).isHidden()) await f.locator('#hc-devices [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
+  if (await panel(f).isHidden()) await f.locator('#hc-setup [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await expect(panel(f)).toBeVisible();
 }
 
@@ -185,6 +185,8 @@ test('an address typed into LAN IP 2 waits in Pending sends, can be cancelled, a
   await typeInCell(cell(f, LEAF, 'lan2'), '10.20.101.213');
   await expect(line).toBeVisible();
   await f.locator('[data-action="refresh-all"]').click();
+  // Changes that aren’t sent are asked about first (Dec 12, 2026).
+  await f.getByRole('dialog', { name: 'Refresh all' }).getByRole('button', { name: /^Refresh and drop/ }).click();
   await expect(panel(f)).toContainText('Nothing is waiting to send');
   await expect(cell(f, LEAF, 'lan2')).toHaveText('');
 });
@@ -603,8 +605,9 @@ test('Clear all cameras asks first, then All cameras deletes every camera on tha
   expect(names(after[1]!)).toEqual([]);
   expect(names(after[2]!)).toEqual([]);
   expect(names(after[0]!)).toEqual(['Wide']);
+  // Nothing is left on Master RCP to clear. Jib is still the project's camera, waiting to be sent to it again.
   await expect(clearAll(f, MASTER)).toHaveCount(0);
-  expect((await rpcOf(request)('read-plan')).plan.cameras.map((camera: { name: string }) => camera.name)).toEqual(['Wide']);
+  expect((await rpcOf(request)('read-plan')).plan.cameras.map((camera: { name: string }) => camera.name).sort()).toEqual(['Jib', 'Wide']);
 });
 
 test('Clear all cameras also clears a copy whose camera can’t be reached, and one nothing imports any more', async ({ page, request }) => {
@@ -665,8 +668,9 @@ test('Clear asks which cameras go: only the ones not set up by Hubble, or all of
   await dialog.evaluate(() => Promise.all(document.getAnimations().filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity).map(animation => animation.finished.catch(() => undefined))));
   const box = await dialog.boundingBox();
   await dialog.getByRole('radio', { name: /^All cameras, yours too/ }).check();
-  await expect(confirm).toHaveText('Clear 5 cameras');
-  await expect(list).toHaveText([/Deleted from Master RCP/, /Copy removed · Camera 1 stays on Stage RIO/, /Deleted, and removed from Camera Configuration/]);
+  // Four are on Master RCP. Camera 5 only waits to be sent to it, so there is nothing of it to delete.
+  await expect(confirm).toHaveText('Clear 4 cameras');
+  await expect(list).toHaveText([/Deleted from Master RCP/, /Copy removed · Camera 1 stays on Stage RIO/, /Deleted from Master RCP · stays in the project, not sent/]);
   expect(await dialog.boundingBox()).toEqual(box);
   await dialog.getByRole('radio', { name: /^Only cameras not set up by Hubble/ }).check();
   await confirm.click();
@@ -677,17 +681,22 @@ test('Clear asks which cameras go: only the ones not set up by Hubble, or all of
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   expect((await rpc('read-plan')).plan.cameras.map((camera: { name: string }) => camera.name).sort()).toEqual(['Jib', 'Planned', 'Wide', 'Wide']);
 
-  // All cameras, yours too: everything on it goes, and the camera that was only waiting leaves the project.
+  // All cameras, yours too: everything on Master RCP goes from it. No device action takes a camera out of the project
+  // (Dec 12, 2026): Jib, which was on it, waits to be sent again, and the camera that was only waiting stays as it was.
+  // Until then both left the project.
   await clearAll(f, MASTER).click();
   await expect(dialog.getByRole('radio', { name: /^Only cameras not set up by Hubble/ })).toBeDisabled();
-  await expect(confirm).toHaveText('Clear 3 cameras');
+  await expect(confirm).toHaveText('Clear 2 cameras');
   await confirm.click();
-  await expect(f.locator('[data-hubble-toasts]')).toContainText('All cameras cleared from Master RCP', { timeout: 15000 });
+  await expect(f.locator('[data-hubble-toasts]')).toContainText('All cameras cleared from Master RCP · Camera 7 waits under Not sent', { timeout: 15000 });
   after = await fleet(request);
   expect(names(after[1]!)).toEqual([]);
   expect(names(after[0]!)).toEqual(['Wide']);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
-  expect((await rpc('read-plan')).plan.cameras.map((camera: { name: string }) => camera.name)).toEqual(['Wide']);
+  const kept = (await rpc('read-plan')).plan.cameras as { name: string; device: string; elementKey?: string; pending?: boolean }[];
+  expect(kept.map(camera => camera.name).sort()).toEqual(['Jib', 'Planned', 'Wide']);
+  // Both of the project's cameras that were for Master RCP are still for it, with nothing on it yet.
+  expect(kept.filter(camera => camera.device === MASTER).every(camera => !camera.elementKey && camera.pending)).toBe(true);
 });
 
 test('finding devices is one line in the toolbar, and a found device lists as a row to add', async ({ page, request }) => {

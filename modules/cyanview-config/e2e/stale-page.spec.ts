@@ -25,7 +25,7 @@ test('a page opened before another editor saved still saves its edits, with no c
   await page.goto('/');
   const f = frame(page);
   await expect(f.locator('#cyanview-design')).toBeVisible();
-  await f.locator('[data-tab="assignment"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
+  await f.locator('[data-tab="setup"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   const group = f.locator('[data-controller="rcp1"]');
   await expect(group.getByRole('button', { name: 'Choose visible columns' })).toBeVisible();
   await expect.poll(async () => (await inspect(request)).planSavePending).toBe(0);
@@ -72,7 +72,7 @@ test('a device added after another editor saved is saved, and a send to it reach
   await sheet.locator('[data-action="toggle-device-group"][data-group="lan"], th[data-device-group-header="lan"] button:is([aria-label^="Expand "], [aria-label^="Collapse "])').click();
   await typeInCell(sheet.locator('td[data-hubble-row="' + LEAF + '"][data-hubble-column="lan2"]'), '10.20.101.213');
   const panel = f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
-  if (await panel.isHidden()) await f.locator('#hc-devices [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
+  if (await panel.isHidden()) await f.locator('#hc-setup [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await panel.locator('[data-pending-lan-send="' + LEAF + '"]').click();
   await expect(panel).toContainText('Nothing is waiting to send');
   const fleet = (await inspect(request)).fleet as { config: { IP: Record<string, { IP: string }> } }[];

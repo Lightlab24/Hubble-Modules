@@ -12,14 +12,14 @@ const deviceRows = (f: FrameLocator) => f.locator('[data-role="device-sheet"] tr
 const foundRows = (f: FrameLocator) => f.locator('[data-role="device-sheet"] tr[data-device-found]');
 // Refresh all lists the rest of the rig, and Add all brings it in.
 async function addRest(f: FrameLocator) {
-  await f.locator('[data-tab="devices"]').click();
+  await f.locator('[data-tab="setup"]').click();
   await f.locator('[data-action="refresh-all"]').first().click();
   await expect(foundRows(f)).toHaveCount(2);
   await f.locator('[data-action="add-all-found"]').click();
   await expect(deviceRows(f)).toHaveCount(3);
 }
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"] tbody tr[data-id]');
-const matrix = (f: FrameLocator) => f.locator('[data-controller="__all-cameras__"] tbody tr[data-id]');
+const matrix = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"] tbody tr[data-id]');
 const cell = (r: Locator, column: string) => r.locator('td[data-column="' + column + '"]');
 const circle = (r: Locator, id: string) => cell(r, 'remi:' + id).locator('[role="checkbox"]');
 // Hubble's toasts stack, a failure card above the pill, so a message is found by its words.
@@ -56,7 +56,7 @@ async function prebuilt(page: Page, request: APIRequestContext, tree: Record<str
 
 test('Refresh all lists the rest of a rig set up outside Hubble, by reading only, Add all brings it in, and a controller removed by hand stays out', async ({ page, request }) => {
   const { f } = await prebuilt(page, request, { [MASTER]: RIO, [LEAF]: MASTER }, [MASTER]);
-  await f.locator('[data-tab="devices"]').click();
+  await f.locator('[data-tab="setup"]').click();
   await expect(deviceRows(f)).toHaveCount(1);
   const written = async () => (await fleet(request)).map(device => device.actions.length), before = await written();
   // Since 0.6.12 a read lists the controllers it turns up under the devices, and adds none (Dec 4, 2026).
@@ -75,7 +75,7 @@ test('Refresh all lists the rest of a rig set up outside Hubble, by reading only
   await expect(outsideRows(f).first()).toContainText('10.20.20.1');
   await expect(outsideRows(f).first()).toContainText(RIO);
   await expect(outside(f).locator('[data-role="outside-summary"]')).toHaveText('1 camera');
-  await f.locator('[data-tab="assignment"]').click();
+  await f.locator('[data-tab="setup"]').click();
   await expect(matrix(f)).toHaveCount(0);
   // Moved in, it is one of yours, with where it goes, and nothing is sent.
   await f.locator('[data-tab="setup"]').click();
@@ -83,13 +83,13 @@ test('Refresh all lists the rest of a rig set up outside Hubble, by reading only
   await expect(outside(f)).toBeHidden();
   await expect(setup(f)).toHaveCount(1);
   await expect(cell(setup(f).first(), 'ip').locator('[data-field]')).toHaveText('10.20.20.1');
-  await f.locator('[data-tab="assignment"]').click();
+  await f.locator('[data-tab="setup"]').click();
   await expect(matrix(f)).toHaveCount(1);
   await expect(circle(matrix(f).first(), LEAF)).toBeChecked();
   expect(await written()).toEqual(before);
 
   // Removed by hand, a controller is not brought back by the next read, here or after the page is opened again.
-  await f.locator('[data-tab="devices"]').click();
+  await f.locator('[data-tab="setup"]').click();
   await f.locator('[data-role="device-sheet"] tr[data-device-row="' + LEAF + '"] [data-action="remove-device"]').click();
   await expect(deviceRows(f)).toHaveCount(2);
   await f.locator('[data-action="refresh-all"]').click();
@@ -99,7 +99,7 @@ test('Refresh all lists the rest of a rig set up outside Hubble, by reading only
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await page.reload();
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
-  await f.locator('[data-tab="devices"]').click();
+  await f.locator('[data-tab="setup"]').click();
   await f.locator('[data-action="refresh-all"]').click();
   await expect(toast(f).filter({ hasText: 'Settings refreshed' }).last()).toContainText('Settings refreshed');
   await page.waitForTimeout(1500);
@@ -155,7 +155,7 @@ test('Clear marks what Hubble didn’t set up, Keep takes that back, and Send de
   await expect(outside(f)).toBeHidden();
   await expect(setup(f)).toHaveCount(0);
   // The controllers themselves stay in Devices.
-  await f.locator('[data-tab="devices"]').click();
+  await f.locator('[data-tab="setup"]').click();
   await expect(deviceRows(f)).toHaveCount(3);
 });
 
@@ -189,8 +189,8 @@ test('what Hubble sends itself is never listed apart', async ({ page, request })
   await page.goto('/');
   const f = ui(page), panel = f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
-  await f.locator('[data-tab="assignment"]').click();
-  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'Matrix');
+  await f.locator('[data-tab="setup"]').click();
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'All cameras');
   await circle(matrix(f).first(), MASTER).click();
   if (await panel.isHidden()) await f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await panel.locator('[data-action="send-all-pending"]').click();
@@ -220,7 +220,7 @@ test('a camera someone adds on an RCP Hubble manages is listed apart and left ou
   await expect(outsideRows(f).first()).toContainText('Master RCP');
   await expect(setup(f)).toHaveCount(1);
   await expect(f.locator('[data-tab="setup"]')).toHaveAttribute('data-hubble-count', '1');
-  await expect(f.locator('[data-tab="assignment"]')).toHaveAttribute('data-hubble-count', '1');
+  await expect(f.locator('[data-tab="setup"]')).toHaveAttribute('data-hubble-count', '1');
   await outsideRows(f).first().getByRole('button', { name: 'Move 7 Crane to my cameras' }).click();
   await expect(outside(f)).toBeHidden();
   await expect(setup(f)).toHaveCount(2);

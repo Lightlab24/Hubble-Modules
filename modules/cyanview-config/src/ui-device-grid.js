@@ -37,7 +37,7 @@
     const group = { id, label: id === 'device' ? 'Device' : 'State', columns, expanded: true, collapsedColumnIds: columns.map(column => column.id) };
     if (id !== 'device') return group;
     const waiting = blankDeviceList().length, offline = devices.filter(d => d.online === false).length;
-    return { ...group, footer: { text: plural(devices.length, 'managed device') + (waiting ? ' · ' + waiting + ' not here yet' : ''), ...(offline ? { warning: offline + ' offline' } : {}) } };
+    return { ...group, footer: { text: plural(devices.length, 'managed device') + (waiting ? ' · ' + waiting + ' planned' : ''), ...(offline ? { warning: offline + ' offline' } : {}) } };
   }
   /** The line over the rows of one kind of device, or over what was found on the network. */
   function deviceLaneHeading(kind) {
@@ -147,7 +147,7 @@
       case 'lanMore': return net.lan.length > 1 ? { kind: 'button', value: '+' + (net.lan.length - 1) + ' more' } : deviceReadOnly('');
       case 'connected': return deviceReadOnly(deviceConnectedOn(d));
       case 'cameras': return deviceCamerasCell(d);
-      case 'clearCameras': return deviceCameraCount(d) ? { kind: 'button', value: 'Clear all', ...off(busy ?? (sendsRunning > 0 ? 'Wait for the sends to finish' : undefined)) } : deviceReadOnly('');
+      case 'clearCameras': return deviceCamerasOnIt(d) ? { kind: 'button', value: 'Clear all', ...off(busy ?? (sendsRunning > 0 ? 'Wait for the sends to finish' : undefined)) } : deviceReadOnly('');
       // A device with nothing to say holds Hubble's empty dash (deviceSyncMarkup), so its value is empty, not the dash.
       case 'sync': { const text = deviceSyncText(d); return deviceReadOnly(text === '—' ? '' : text); }
       default: return null;
@@ -166,7 +166,12 @@
   }
   // The cell being typed in, from Hubble's editor (onEditStart and onEditEnd).
   let deviceTyping = null;
-  const deviceGridHost = () => $('device-sheet');
+  // The sheet's own element, found once and kept while it is on the page. Hubble asks for every cell of the sheet each
+  // time it is read, and each cell asked the whole page for this element: on Configuration the devices come after the
+  // cameras, so that search went past every camera cell first (374 ms of a text-size press on 288 cameras, measured
+  // Dec 13, 2026).
+  let deviceGridHostKept = null;
+  const deviceGridHost = () => deviceGridHostKept?.isConnected ? deviceGridHostKept : (deviceGridHostKept = $('device-sheet'));
   const deviceGridColumns = () => deviceSheetColumns().filter(column => column.id !== 'remove')
     .map(column => ({ id: column.id, label: deviceColumnName(column), fill: column.id === 'name' || column.id === 'row' || lanIndex(column.id) >= 0 || column.id === 'wanIp' ? 'series' : 'copy' }));
   const deviceGridRows = () => [...(deviceGridHost()?.querySelectorAll('tr[data-device-row]') ?? [])].map(row => row.dataset.deviceRow);
@@ -227,7 +232,16 @@
       onCellAction: pressDeviceCell,
       onEditStart({ address }) { deviceTyping = { ...address }; },
       // Whatever waited while the cell was typed in (a send that started under it) is drawn now.
-      onEditEnd() { deviceTyping = null; deviceGrid?.refresh(); },
+      onEditEnd(end) {
+        deviceTyping = null;
+        // A box that has no name yet is named by its own number typed in # (0.9.0). Hubble's editor reports only a
+        // change, so the same number kept with Enter or Tab is taken here.
+        if (end?.how === 'commit' && end.by === 'text' && end.address?.columnId === 'row' && String(end.text).trim() === String(end.was).trim()) {
+          const d = device(end.address.rowId);
+          if (d && deviceUnnamed(d) && !deviceBusy(d.id)) commitDeviceCell(d.id, 'row', end.text);
+        }
+        deviceGrid?.refresh();
+      },
       onSelection(address) { if (address && address.rowId !== selectedDeviceId) { selectedDeviceId = address.rowId; paintDeviceSheet(); } },
       onError: error => toast(error.message),
     };
@@ -235,7 +249,7 @@
       deviceGrid = await mountSpreadsheetControls({ ...options, history: true });
     } catch (error) { toast(error.message); return; }
     // Hubble draws the sheet's text at the size the page keeps (ui-text-size.js).
-    followSheetTextSize(deviceGrid);
+    followSheetTextSize(deviceGrid, host);
     deviceGrid.refresh();
   }
 
@@ -293,6 +307,7 @@
     drawingDeviceSheet = true;
     let drawn;
     try { drawn = renderDeviceSheetBeforeGrid(...args); } finally { drawingDeviceSheet = false; }
+    if (deviceSheetSkipped) return drawn;
     placeDeviceLanes();
     deviceGrid?.refresh();
     // Only when the draw took the keyboard away: an action that moved it on purpose (a dialog opening) keeps it.
@@ -304,10 +319,31 @@
   };
   // Status and counts are painted in place between draws. What Hubble draws from them follows: a cell's dot, the dimmed
   // values of a device that went offline, and the lanes' counts.
+  // Hubble reads every cell of the sheet again when told to, so it is told only after a paint that wrote a cell or
+  // changed what it draws: until Dec 13, 2026 that was at each report from the controllers, about three a second,
+  // changed or not. What it draws is every cell's model (the same one deviceGridCell hands it, so a new column is
+  // covered without a line here) and what a cell's state is read from: whether the device answers, its name, how its
+  // sends went, the cell being typed in and the values refused. The lanes' counts come from the same devices.
+  let deviceGridTold = '';
+  function deviceGridShows() {
+    const columns = deviceGridColumns().map(column => column.id);
+    return JSON.stringify([
+      devices.map(d => { const net = deviceNetwork(d); return [d.id, d.online, d.name, columns.map(column => deviceCellModel(d, column)), [...net.lan, net.wan].map(row => row ? [row.pending, row.result] : 0)]; }),
+      blankDeviceList().map(blank => [blank.id, columns.map(column => blankDeviceCellModel(blank, column))]),
+      deviceTyping, [...deviceRefused],
+    ]);
+  }
   const paintDeviceSheetBeforeGrid = paintDeviceSheet;
   paintDeviceSheet = function(...args) {
     const painted = paintDeviceSheetBeforeGrid(...args);
-    if (!drawingDeviceSheet && deviceGridDrawn) { for (const part of deviceLaneParts.values()) part.controls?.refresh(); deviceGrid?.refresh(); }
+    if (!drawingDeviceSheet && deviceGridDrawn) {
+      const shows = deviceGridShows();
+      if (deviceSheetPainted || shows !== deviceGridTold) {
+        deviceGridTold = shows;
+        for (const part of deviceLaneParts.values()) part.controls?.refresh();
+        deviceGrid?.refresh();
+      }
+    }
     return painted;
   };
   const initializeDeviceWorkflowBeforeGrid = initializeDeviceWorkflow;

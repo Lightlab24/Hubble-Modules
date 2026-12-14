@@ -1,6 +1,6 @@
 import type { FrameLocator, Locator } from '@playwright/test';
 
-// The page's two- and three-way choices, Prep mode, Auto add and the camera counts are Hubble's own controls
+// The page's two- and three-way choices, Auto add and the camera counts are Hubble's own controls
 // (the page kit), mounted where the page names them, with no hidden control of the page's own under them. A spec
 // presses them as a person would: by the control's name and the words of the choice.
 
@@ -11,15 +11,6 @@ export const segmentChoice = (scope: FrameLocator | Locator, group: string, labe
 /** Picks a choice of a Hubble segmented control. */
 export async function pickChoice(scope: FrameLocator | Locator, group: string, label: string) {
   await segmentChoice(scope, group, label).click();
-}
-
-/** The Prep mode switch in the page's header. */
-export const prepModeSwitch = (scope: FrameLocator | Locator) => scope.getByRole('switch', { name: 'Prep mode', exact: true });
-
-/** Turns Prep mode on or off, and leaves it as it is when it already is. */
-export async function setPrepMode(scope: FrameLocator | Locator, on: boolean) {
-  const toggle = prepModeSwitch(scope);
-  if ((await toggle.getAttribute('aria-checked')) !== String(on)) await toggle.click();
 }
 
 /** Adds one camera with the Cameras stepper of a sheet (`sheet` is its [data-controller] element). */
@@ -38,3 +29,21 @@ export const listOptions = (scope: FrameLocator | Locator, label: string) => sco
 
 /** The option a list shows as chosen. */
 export const chosen = (select: Locator) => select.locator('option:checked');
+
+// Configuration's Controller lane: Type and Device are drop-downs in their cells, opened as any choice cell is.
+/** Hubble's list while it is open on a camera's Type cell. */
+export const typeList = (scope: FrameLocator) => scope.getByRole('dialog', { name: 'Select Type' });
+/** Hubble's list while it is open on a camera's Device cell. */
+export const deviceList = (scope: FrameLocator) => scope.getByRole('dialog', { name: 'Select Device' });
+/** Picks a camera's Type: RIO, RCP, Master or Not set. `row` is the camera's row on Configuration. */
+export async function pickType(scope: FrameLocator, row: Locator, type: 'RIO' | 'RCP' | 'Master' | 'Not set') {
+  await row.locator('[data-column="sourceType"]').click({ position: { x: 4, y: 6 } });
+  await row.page().keyboard.press('Enter');
+  await typeList(scope).getByRole('option', { name: type, exact: true }).click();
+}
+/** Picks a camera's Device by its words in the list. */
+export async function pickDevice(scope: FrameLocator, row: Locator, label: string | RegExp) {
+  await row.locator('[data-column="source"]').click({ position: { x: 4, y: 6 } });
+  await row.page().keyboard.press('Enter');
+  await deviceList(scope).getByRole('option', { name: label, ...(typeof label === 'string' ? { exact: true } : {}) }).first().click();
+}

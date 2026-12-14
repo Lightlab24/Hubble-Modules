@@ -23,7 +23,7 @@
     return {value,label,group};
   }
   // A port on the camera's own RIO is Port 1 or Port 2, which can be picked before that RIO has ever answered, or
-  // before it is even here (Prep mode). Send turns it into the RIO's own connection (lens-connection.ts). A port on
+  // before it is even here. Send turns it into the RIO's own connection (lens-connection.ts). A port on
   // another device keeps that device's name, and sits under it in the list.
   function lensConnectionChoice(camera,label){
     const controller=device(camera?.device),target=lensConnectionTarget(controller?.serial,label);
@@ -31,7 +31,7 @@
     const value=lensConnectionValue(controller?.serial,target.device,target.port);
     return value.includes(' : ')?choiceEntry(value,value,target.device):choiceEntry(value);
   }
-  // The RIO a camera's lens plugs into: the one it is on, or the one it waits for in Prep mode.
+  // The RIO a camera's lens plugs into: the one it is on, or the one it waits for that isn't here yet.
   function cameraRio(camera){
     const blank=cameraBlankDevice(camera);
     if(blank)return blank.kind==='RIO';
@@ -132,7 +132,7 @@
     // So a list we already have shows straight away and the controller only freshens it for next time.
     return (_query, signal) => {
       const known = field !== 'lensPort' || cameraChoiceCatalogs.has(context) || !!knownLensConnections(camera)?.length || !!ownLensPorts(camera).length;
-      // A camera with no controller yet (Prep mode) has no one to ask.
+      // A camera with no controller yet has no one to ask.
       if(!device(camera.device)) return cameraCellChoices(camera,field);
       if(device(camera.device)?.online === false) {
         if(!known) tell('Controller offline · its lens connections will list once it is reachable');

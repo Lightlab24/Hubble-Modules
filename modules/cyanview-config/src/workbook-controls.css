@@ -11,7 +11,7 @@
 /* Source and Master RCP: the name, cut short, leaving room for the link and Hubble's list arrow beside it. */
 #cyanview-design .hc-grid[data-camera-device] td:has(> .hc-controller-open) > :is(.hc-choice-cell, .hc-route-text) { display: block; box-sizing: border-box; padding-right: 46px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-#cyanview-design .hc-camera-selection > :is([data-camera-columns], [data-camera-text-size]) { flex: 0 0 auto; }
+#cyanview-design .hc-camera-selection > [data-camera-columns] { flex: 0 0 auto; }
 #cyanview-design .hc-control-single { display: inline-flex; align-items: center; gap: 5px; margin-left: 7px; font-size: 11px; white-space: nowrap; cursor: pointer; }
 
 #cyanview-design .hc-camera-selection > .hc-camera-view { flex: 0 0 auto; }
@@ -124,12 +124,11 @@
 #cyanview-design .hc-outside-grid { width: max-content; min-width: 100%; }
 #cyanview-design .hc-outside-grid tr.hc-remove-staged .hc-outside-words { color: var(--hubble-text-disabled); text-decoration: line-through; }
 
-/* Setup mode (Nov 21, 2026): its On button and the band above the Devices sheet read amber, like a pending cell. */
-#cyanview-design .hc-setup-band { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; margin: 0 0 14px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--hubble-warning) 50%, transparent); border-radius: 8px; background: var(--hubble-not-sent-fill); color: var(--hubble-text); font-size: 12px; }
-#cyanview-design .hc-setup-band > strong { color: var(--hubble-warning); font-size: 13px; font-weight: 600; }
+/* Clearing an RCP or a Gateway (ui-box-clear.js; Setup mode from Nov 21, 2026, a mode until 0.9.0). */
 #cyanview-design .hc-setup-choice { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
-#cyanview-design .hc-setup-note { color: var(--hubble-text-secondary); }
 #cyanview-design .hc-setup-inside { color: var(--hubble-warning); }
+#cyanview-design .hc-setup-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+#cyanview-design .hc-device-found .hc-add-clear, #cyanview-design .hc-device-found .hc-not-ours { margin-left: 6px; }
 #cyanview-design .hc-setup-review .hc-modal-body { max-height: min(560px, 70vh); }
 #cyanview-design .hc-setup-review-item { display: flex; gap: 12px; align-items: flex-start; }
 #cyanview-design .hc-setup-review-item > input { flex: none; margin-top: 2px; }
@@ -277,8 +276,9 @@
 #cyanview-design .hc-box-combo-open { position: absolute; right: 4px; top: 50%; translate: 0 -50%; }
 
 /* Where Hubble draws a sheet's zoom control (ui-sheet-zoom.js): its place in the toolbar, and under each Defaults table
-   at the end of the line beneath it. Hubble draws what is in it. */
-#cyanview-design .cv-sheet-zoom { flex: 0 0 auto; }
+   at the end of the line beneath it; and the page's text size, left of the zoom in a tab's toolbar (ui-text-size.js).
+   Hubble draws what is in them. */
+#cyanview-design :is(.cv-sheet-zoom, .cv-text-size) { flex: 0 0 auto; }
 #cyanview-design :is(.hc-defaults-chips, .hc-defaults-actions) > .cv-sheet-zoom { margin-left: auto; }
 
 /* The box a camera's Source is, beside the device's name: Rio C6 (54-19) (ui-device-swap.js). */

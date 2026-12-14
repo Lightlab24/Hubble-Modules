@@ -112,8 +112,12 @@
     if (row && plainAddress(row.planned) === address) return;
     commitDeviceCell(d.id, 'lan1', address + '/' + (kindDefaults(d)?.mask || maskOf(row?.current, '16')));
   }
-  function renumberDevice(d, number, keepName = false) {
-    const previous = deviceNumber(d.number), nameFollows = !keepName && deviceNameFollows(d, previous), lanFollows = deviceLanFollows(d, previous);
+  // A box added to Devices keeps the name it came with, its serial, until it is named (asked Dec 11, 2026: "add RCPs on
+  // here without auto assigning them a name"). Its first naming is where Defaults come in: a number typed in #, or a
+  // name that fits the pattern, gives it the name and the LAN IP that number makes.
+  const deviceUnnamed = d => String(d.name ?? '').trim() === String(d.serial ?? '').trim();
+  function renumberDevice(d, number, keepName = false, first = !keepName && deviceUnnamed(d)) {
+    const previous = deviceNumber(d.number), nameFollows = !keepName && (first || deviceNameFollows(d, previous)), lanFollows = first || deviceLanFollows(d, previous);
     d.number = number;
     if (nameFollows) d.name = deviceDefaultName(d) || d.name;
     if (lanFollows) stageDefaultLan(d);
@@ -132,24 +136,26 @@
     if (field === 'row') {
       const value = String(raw).trim(), number = /^\d{1,3}$/.test(value) ? Number(value) : NaN;
       if (!Number.isInteger(number) || number < 1) { refuseDeviceCell(id, field, raw, 'Enter a number from 1 to ' + highestNumber); return; }
-      if (number === deviceNumber(d.number)) { renderLans(); return; }
+      // Its own number typed on a box that has no name yet names it.
+      if (number === deviceNumber(d.number) && !deviceUnnamed(d)) { renderLans(); return; }
       const other = numberTaken(d, number);
       if (other) { refuseDeviceCell(id, field, raw, label + ' ' + number + ' is already ' + other.name); return; }
       renumberDevice(d, number);
       return;
     }
-    const before = d.name;
+    const before = d.name, first = deviceUnnamed(d);
     commitDeviceCellBeforeDefaults(id, field, raw);
     if (d.name === before) return;
     const number = numberFromName(kindDefaults(d)?.name, d.name);
-    if (number === null || number === deviceNumber(d.number)) return;
+    if (number === null) return;
+    if (number === deviceNumber(d.number)) { if (first) { stageDefaultLan(d); renderLans(); remember(); } return; }
     const other = numberTaken(d, number);
     if (other) { toast(label + ' ' + number + ' is already ' + other.name + ', so ' + d.name + ' stays ' + label + ' ' + d.number); return; }
-    renumberDevice(d, number, true);
+    renumberDevice(d, number, true, first);
   };
-  // A device added by hand takes the next number of its kind, the name it makes and its LAN IP. One the rig
-  // search finds was set up already, so it keeps its own, and so does the Simulated rig, which stands in for
-  // a rig already set up (its tour counts its cameras as yours too). This runs after Setup mode has cleared an RCP.
+  // A device added by hand takes the next number of its kind, so the sheet can list it, and nothing else: it keeps the
+  // name it came with and its addresses until it is named (until 0.9.0 it took Defaults' name and LAN IP as it was
+  // added). This runs after Add and clear… has cleared a box (ui-box-clear.js).
   const addBeforeDefaults = addLiveResults;
   addLiveResults = async function() {
     const before = new Set(devices.map(d => d.id));
@@ -157,11 +163,6 @@
     const added = devices.filter(d => !before.has(d.id));
     if (!added.length) return;
     ensureDeviceNumbers();
-    if (!moduleBridge?.simulated) for (const d of added) {
-      const name = deviceDefaultName(d);
-      if (name && d.name === d.serial) d.name = name;
-      stageDefaultLan(d);
-    }
     orderByNumber();
     syncFilter();
     renderLans();
@@ -321,7 +322,7 @@
       '<label class="hc-defaults-check"><input type="checkbox" data-hubble-check data-defaults-field="camera:rioNumber"' + (defaults.camera.rioNumber ? ' checked' : '') + '>A camera added to a RIO takes the RIO’s number</label>' +
       '<label class="hc-defaults-field"><span>Priority</span><select data-hubble-field data-hubble-key="defaults:camera:priority" data-defaults-field="camera:priority" aria-label="Priority for a new camera">' +
       [['post', 'Post · the post processor has priority'], ['camera', 'Camera · the camera has priority'], ['keep', 'Leave as the camera has it']].map(([value, label]) => '<option value="' + value + '"' + (defaults.camera.priority === value ? ' selected' : '') + '>' + label + '</option>').join('') +
-      '</select><span class="hc-defaults-under">Set on each camera Hubble adds, once it reports in. Change the cameras you have in Camera Configuration’s Priority column.</span></label></div>' +
+      '</select><span class="hc-defaults-under">Set on each camera Hubble adds, once it reports in. Change the cameras you have in Configuration’s Priority column.</span></label></div>' +
       cameraRenamesDoneLine() +
       '<div class="hc-sheet"><div class="hc-scroll" data-hubble-sheet-scroll><table class="hc-grid hc-defaults-table" data-hubble-sheet data-defaults-table="types" aria-label="Camera models"><colgroup><col style="width:220px"><col style="width:150px"><col><col style="width:160px"><col style="width:160px"><col style="width:44px"></colgroup><thead><tr>' + defaultsHeadings('types', true) + '<th scope="col" data-hubble-column-heading="end"><span class="hc-visually-hidden">Remove</span></th></tr></thead><tbody>' +
       (typeRows || '<tr><td colspan="6" class="hc-muted hc-defaults-empty">No camera models yet. Add one to give it a type, an address or a login.</td></tr>') + '</tbody></table></div></div>' +
@@ -416,7 +417,7 @@
     const tab = pageTab('defaults', 'Defaults', 'hc-defaults');
     nav.appendChild(tab);
     const panel = document.createElement('section');
-    panel.id = 'hc-defaults'; panel.className = 'hc-panel cv-tab'; panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', 'hc-tab-defaults'); panel.hidden = true;
+    panel.id = 'hc-defaults'; panel.className = 'hc-panel cv-tab'; panel.setAttribute('data-hubble-region', ''); panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', 'hc-tab-defaults'); panel.hidden = true;
     main.insertBefore(panel, main.querySelector('.hc-global-foot'));
     defaultsPanel = panel;
     // The same switching as the Firmware tab: the page's own tabs don't know this one.
@@ -483,7 +484,7 @@
   function cameraRenameWhere(camera) {
     if (device(camera.device)) return device(camera.device).name;
     const blank = camera.device === '' ? cameraBlankDevice(camera) : null;
-    return blank ? blank.name + ' (not here yet)' : 'No Source yet';
+    return blank ? blank.name + ' (planned)' : 'No controller yet';
   }
   function reviewCameraRenames() {
     const { list, left } = cameraRenameCandidates(), pattern = defaults.camera.name, auto = ui.sendMode === 'Auto send';
@@ -497,7 +498,7 @@
     const away = list.filter(item => !device(item.camera.device)).length;
     if (away) notes.push((away === 1 ? 'A camera that isn’t on a controller yet is' : away + ' cameras that aren’t on a controller yet are') + ' renamed here, with nothing to send.');
     if (left.remi) notes.push((left.remi === 1 ? 'A REMI copy isn’t listed: it takes' : left.remi + ' REMI copies aren’t listed: each takes') + ' its name from the camera it copies.');
-    if (left.outside) notes.push((left.outside === 1 ? 'A camera' : left.outside + ' cameras') + ' not set up by Hubble ' + (left.outside === 1 ? 'isn’t' : 'aren’t') + ' listed until moved in on Camera Configuration.');
+    if (left.outside) notes.push((left.outside === 1 ? 'A camera' : left.outside + ' cameras') + ' not set up by Hubble ' + (left.outside === 1 ? 'isn’t' : 'aren’t') + ' listed until moved in on Configuration.');
     const title = 'Rename cameras to ' + (pattern || 'Camera %number%') + '?';
     modalLayer.innerHTML = '<section class="hc-modal hc-takeover-review hc-rename-review" aria-label="' + esc(title) + '"><div class="hc-modal-head"><div><h3>' + esc(title) + '</h3><p>' +
       (list.length ? renameCount(list.length) + ' would get a new name. Untick any to leave as ' + (list.length === 1 ? 'it is.' : 'they are.') : 'Every camera already has the name this pattern gives it.') + '</p></div><button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="close-modal" data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +

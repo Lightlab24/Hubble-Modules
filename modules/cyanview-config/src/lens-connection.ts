@@ -2,7 +2,7 @@ import { object } from './model.js';
 
 // A RIO names a lens port by its own serial and the port, as in RIO-90-153 : 1, and connects one through IDs
 // only it knows. Hubble keeps a port on the camera's own controller as Port 1, so it can be picked before that
-// controller has ever been reached, or before the box is even here (Prep mode), and Send turns it into the
+// controller has ever been reached, or before the box is even here (a device that isn't here yet), and Send turns it into the
 // controller's own connection. The user, Nov 19, 2026: "just set one or two on the port, and then when it
 // connects, it sets it correctly"; again Dec 3, 2026: "get the rio lens connection to 1 or 2 and THEN find the
 // exact setting once its online so you're able to preset it".

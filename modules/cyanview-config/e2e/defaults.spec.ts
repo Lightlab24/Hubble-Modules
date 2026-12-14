@@ -93,7 +93,7 @@ test('RCPs and RIOs are numbered separately with gaps, and a new number brings t
   // Nothing went to a controller: the address changes wait in Pending sends.
   expect((await fleet(request)).map(device => device.actions.length)).toEqual([0, 0, 0]);
   const panel = f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
-  if (await panel.isHidden()) await f.locator('#hc-devices [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
+  if (await panel.isHidden()) await f.locator('#hc-setup [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await expect(panel).toContainText('10.20.101.205/16');
   await expect(panel).toContainText('10.20.101.212/16');
   await page.reload();
@@ -102,11 +102,11 @@ test('RCPs and RIOs are numbered separately with gaps, and a new number brings t
   await expect.poll(() => order(f)).toEqual([LEAF, MASTER, RIO]);
 });
 
-test('a device added by hand takes the next number of its kind, the name it makes and its LAN IP in Pending sends', async ({ page, request }) => {
+test('a device added by hand takes the next number of its kind and keeps its serial, and its number typed in # brings the name and LAN IP', async ({ page, request }) => {
   const f = await open(page, request);
   await showDefaults(f);
   await typeDefault(f, deviceDefault(f, 'RCP', 'lan'), '10.20.102.2%number%');
-  await f.locator('[data-tab="devices"]').click();
+  await f.locator('[data-tab="setup"]').click();
   await row(f, LEAF).locator('[data-action="remove-device"]').click();
   await expect(rows(f)).toHaveCount(2);
   await type(cell(f, MASTER, 'row'), '7');
@@ -115,6 +115,11 @@ test('a device added by hand takes the next number of its kind, the name it make
   await expect(rows(f)).toHaveCount(3);
   // The next RCP after 7 is 8.
   await expect(cell(f, LEAF, 'row')).toHaveText('8');
+  // It is not named as it is added (0.9.0), and nothing waits to be sent.
+  await expect(cell(f, LEAF, 'name')).toHaveText(LEAF);
+  await expect(cell(f, LEAF, 'lan1')).not.toHaveAttribute('data-hubble-cell-not-sent', /.+/);
+  // Its own number typed in # is its first naming.
+  await type(cell(f, LEAF, 'row'), '8');
   await expect(cell(f, LEAF, 'name')).toHaveText('RCP 8');
   await expect(cell(f, LEAF, 'lan1')).toHaveText('10.20.102.208/16');
   await expect(row(f, LEAF).locator('[data-device-column="lan1"]')).toHaveClass(/hc-changed/);
@@ -241,7 +246,7 @@ test('a camera gets its type and number in its name, its address and its login; 
   await typeDefault(f, modelCell(f, 'Venice-IP', 'login'), 'operator');
   await typeDefault(f, modelCell(f, 'Venice-IP', 'password'), 'venice1');
   // The RIO becomes RIO 14.
-  await f.locator('[data-tab="devices"]').click();
+  await f.locator('[data-tab="setup"]').click();
   await type(cell(f, RIO, 'row'), '14');
 
   await f.locator('[data-tab="setup"]').click();
@@ -261,10 +266,11 @@ test('a camera gets its type and number in its name, its address and its login; 
   await expect(cameraCell(added, 'ip').locator('[data-field]')).toHaveText('10.20.100.1' + number.padStart(2, '0'));
   await expect(cameraCell(added, 'login').locator('[data-field]')).toHaveText('operator');
   await expect(cameraCell(added, 'password').locator('[data-field]')).toHaveText('venice1');
-  // Choosing the RIO as its Source gives it the RIO's number, and its name and address follow.
+  // Choosing the RIO as its Device gives it the RIO's number, and its name and address follow. The RIO's option
+  // says what it already carries after its name, so it is found by how its name starts.
   await cameraCell(added, 'source').click();
   await gridOf(added).press('Enter');
-  await f.getByRole('dialog').getByRole('option', { name: 'Stage RIO', exact: true }).click();
+  await f.getByRole('dialog').getByRole('option', { name: /^Stage RIO/ }).click();
   await expect(named(setup(f), 'V2 14')).toHaveCount(1);
   // Found by its id from here, since its name is about to be typed over.
   const onRio = setup(f).locator('tbody tr[data-id="' + await named(setup(f), 'V2 14').getAttribute('data-id') + '"]');
@@ -333,7 +339,7 @@ test('a camera with no address can be added and sent, and None in a model’s Ca
   await expect(cameraCell(added, 'sync')).not.toHaveText('Incomplete');
   await cameraCell(added, 'source').click();
   await gridOf(added).press('Enter');
-  await f.getByRole('dialog').getByRole('option', { name: 'Stage RIO', exact: true }).click();
+  await f.getByRole('dialog').getByRole('option', { name: /^Stage RIO/ }).click();
   const sentName = await cameraCell(added, 'name').locator('[data-field]').innerText();
   await expect(cameraCell(added, 'ip').locator('[data-field]')).toHaveText('');
 
