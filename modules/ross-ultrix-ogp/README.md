@@ -21,7 +21,8 @@ wait for the one before: on an Ultrix, 20 destinations on 17 levels went from 12
 the router at once, two routes to one destination stay in order, and a destination that fails no longer stops the rest.
 A drag across the Matrix routes each crosspoint it crosses (stages it without Automatic Take, adds it to a salvo on
 Salvos); Shift and a drag selects a range. A press or a drag on a row staged from another source replaces that
-route without asking; Clear staged, or a second press on the mark, takes it back. The drag needs a Hubble whose sheets take `crosspointDrag`; on one without
+route without asking; Clear staged, or a second press on the mark, takes it back. A rename on the Names tab shows in Routes,
+the Matrix and on keys at once, where the router's own lists took about 10 seconds to follow. The drag needs a Hubble whose sheets take `crosspointDrag`; on one without
 it a drag selects, as before.
 
 From version **1.8.0** a new router action column starts collapsed to **SRC / DST**, **Action** and **Enabled**, in

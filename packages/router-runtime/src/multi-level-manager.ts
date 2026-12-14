@@ -201,6 +201,22 @@ export class MultiLevelRouterConnectionManager implements RouterConnectionManage
     this.emit()
   }
 
+  expectNames(
+    connectionId: string,
+    names: readonly {
+      readonly kind: 'source' | 'destination'
+      readonly address: number
+      readonly name: string
+    }[],
+  ): void {
+    const entry = this.#entries.get(connectionId)
+    if (entry === undefined || entry.client.expectNames === undefined) return
+    entry.client.expectNames(names)
+    if (this.#entries.get(connectionId) !== entry) return
+    this.applyCatalogSnapshot(entry, entry.client.snapshot())
+    this.emit()
+  }
+
   async refreshNames(connectionId?: string): Promise<void> {
     this.assertRunning()
     const entries =

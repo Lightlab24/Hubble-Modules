@@ -1,4 +1,4 @@
-import { Ellipsis, Trash2 } from "lucide-react";
+import { Ellipsis, RefreshCw, Trash2 } from "lucide-react";
 import {
   createContext,
   useCallback,
@@ -473,6 +473,34 @@ export function RouterView({
 
         <span data-hubble-page-header-actions>
           {headerActions}
+          {/* Read the router's names again: in sight, not only under More, since a name changed
+              on the router itself shows nowhere until it is pressed (the owner's request,
+              December 14, 2026). The word drops in a narrow window, as More's does. */}
+          <button
+            type="button"
+            data-hubble-button="quiet"
+            data-hubble-key="refresh-names"
+            // Reading is busy, not unavailable: the button keeps its look and says the verb.
+            data-busy-verb="Refreshing"
+            aria-busy={refreshingRouterNames ? "true" : undefined}
+            aria-label={
+              refreshingRouterNames ? "Refreshing router names" : "Refresh router names"
+            }
+            data-hubble-tip={
+              routerConnections.length === 0
+                ? "No router connection"
+                : refreshingRouterNames
+                  ? "Reading the router's names"
+                  : "Read the router's names again"
+            }
+            disabled={routerConnections.length === 0}
+            onClick={() => {
+              if (!refreshingRouterNames) onRefreshRouterNames?.();
+            }}
+          >
+            <RefreshCw aria-hidden="true" size={14} />
+            {narrow ? null : "Refresh names"}
+          </button>
           <KitMenuButton
             label="More"
             keyName="more"

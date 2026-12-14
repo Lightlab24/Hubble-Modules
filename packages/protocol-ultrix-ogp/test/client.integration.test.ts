@@ -696,6 +696,52 @@ describe('UltrixOgpClient', () => {
     client.disconnect()
   })
 
+  it('shows a name the router was just given at once, keeps it over a list that still has the old one, and gives way once the hold has passed', async () => {
+    const fake = await startFakeUltrix({ echoRouteWrites: true })
+    const client = new UltrixOgpClient({
+      host: '127.0.0.1',
+      port: fake.port,
+      levels: 2,
+      sourceLimit: 3,
+      destinationLimit: 2,
+      requestTimeoutMs: 250,
+      connectTimeoutMs: 3_000,
+    })
+    await client.connect()
+    const destination = () => client.snapshot().destinations.find(({ address }) => address === 1)
+    const source = () => client.snapshot().sources.find(({ address }) => address === 2)
+    const routers = { destination: destination()!.label, source: source()!.label }
+    const names: UltrixOgpClientEvent[] = []
+    client.subscribe((event) => {
+      if (event.type === 'names') names.push(event)
+    })
+    const revision = client.snapshot().catalogRevision
+
+    client.expectNames([
+      { kind: 'destination', address: 1, name: 'PGM A' },
+      { kind: 'source', address: 2, name: 'CAM B' },
+    ])
+    expect(destination()?.label).toBe('PGM A')
+    expect(source()?.label).toBe('CAM B')
+    expect(names).toHaveLength(1)
+    expect(client.snapshot().catalogRevision).toBe(revision + 1)
+
+    // The router's list still has the old names: a refresh keeps the new ones.
+    await client.refreshNames()
+    expect(destination()?.label).toBe('PGM A')
+    expect(source()?.label).toBe('CAM B')
+
+    // A hold that has passed: the router's own name stands again at the next read.
+    client.expectNames([{ kind: 'destination', address: 1, name: 'LATE' }], -1)
+    await client.refreshNames()
+    expect(destination()?.label).toBe(routers.destination)
+    // The other name is still held.
+    expect(source()?.label).toBe('CAM B')
+
+    client.disconnect()
+    await fake.close()
+  })
+
   it('follows a router that gains or loses sources and destinations on a name refresh', async () => {
     const fake = await startFakeUltrix({
       echoRouteWrites: true,

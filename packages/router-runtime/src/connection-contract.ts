@@ -91,6 +91,18 @@ export interface RouterConnectionManagerContract {
   reconcile(connections: readonly unknown[]): void
   refresh(): void
   refreshNames(connectionId?: string): Promise<void>
+  /**
+   * Names the router was just given another way (a rename through its database), for a router
+   * whose own lists show them late: Routes, the Matrix and keys show them at once.
+   */
+  expectNames?(
+    connectionId: string,
+    names: readonly {
+      readonly kind: 'source' | 'destination'
+      readonly address: number
+      readonly name: string
+    }[],
+  ): void
   setDestinationLock?(
     connectionId: string,
     destination: number,

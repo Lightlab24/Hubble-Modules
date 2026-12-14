@@ -206,10 +206,11 @@ export function routerModule(
           ? (manager.names?.(context.scope.connectionId) ?? null)
           : null;
       /**
-       * After a rename, the names Patch, the Spreadsheet and keys show are read again over
-       * OGP. The router answers the rename before its OGP lists have the new names (its own
-       * change notice follows about 0.4 s later), so one read straight away gets the old ones:
-       * read until the renamed rows show, then stop.
+       * After a rename, the names Routes, the Matrix and keys show are read again over OGP. The
+       * router answers the rename before its OGP lists have the new names: about 10 seconds
+       * before, measured on an Ultrix (December 14, 2026), longer than these reads go on. A
+       * manager with `expectNames` shows the new names at once and keeps them until the router's
+       * list has them; these reads then find them shown and stop after the first.
        */
       let nameFollow: ReturnType<typeof setTimeout> | null = null;
       const followRename = (
@@ -903,11 +904,14 @@ export function routerModule(
                   return null;
                 // Patch, the Spreadsheet and keys read their names over OGP: refresh those
                 // too, so a rename shows everywhere without Refresh router names.
-                followRename(
-                  changes.flatMap(({ kind, address, name }) =>
-                    name === undefined ? [] : [{ kind, address, name }],
-                  ),
+                const renamed = changes.flatMap(({ kind, address, name }) =>
+                  name === undefined ? [] : [{ kind, address, name }],
                 );
+                // The router's OGP lists show a rename about 10 seconds late: Routes, the
+                // Matrix and keys show it now, and the reads after it bring the rest.
+                if (context.scope.kind === "connection" && renamed.length > 0)
+                  manager.expectNames?.(context.scope.connectionId, renamed);
+                followRename(renamed);
                 return null;
               }
               case "level-names":
