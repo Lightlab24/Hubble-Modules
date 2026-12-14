@@ -1,6 +1,6 @@
 # TSL Tally
 
-Official module `hubble-tsl`, version **1.11.0**, using stable Hubble module API **1**.
+Official module `hubble-tsl`, version **1.11.1**, using stable Hubble module API **1**.
 It receives TSL UMD 3.1 and 5.0 tally over UDP or TCP, shows what a switcher sends, routes a
 router on tally (what TALLY Switch did, merged in at 1.4.0), feeds Button Matrix tally
 feedback, and can set a Ross Carbonite switcher to send its tally to this computer.
@@ -11,9 +11,11 @@ time passed), the lane's dot turns amber with "1 tally source lost", the footer 
 10.0.0.9", and that row's Tally Address is dimmed. An address that was never heard is unknown, not
 lost. No row is tagged Not sent: a tally row only shows what it hears.
 
-From 1.11.0 the page is drawn to Hubble's design. Since the release after 1.11.0 every part below
-is required of Hubble (with `module-theme-design-v1`, `module-spreadsheet-history-v1` and
-`module-page-toast-undo-v1`), and the page has no look of its own for a Hubble without them:
+From 1.11.0 the page is drawn to Hubble's design. From 1.11.1 it is built from Hubble's page kit
+(`module-page-kit-v1`, Hubble 2.4.0 beta 14; an older Hubble refuses this version and keeps the
+one before), every part below is required of Hubble (with `module-theme-design-v1`,
+`module-spreadsheet-history-v1` and `module-page-toast-undo-v1`), and the page has no look of its
+own for a Hubble without them:
 
 - **Lanes** (`module-spreadsheet-lanes-v1`), on the Routing tab: the sheet is one lane of four
   joined groups with a divider between them, **Camera** (Camera, Enabled, Address, Tally),
@@ -39,7 +41,7 @@ is required of Hubble (with `module-theme-design-v1`, `module-spreadsheet-histor
 The Tally tab's list and the Setup tab's device list are the page's own tables, not Hubble's
 shared sheet, so they are drawn as before.
 
-Also since the release after 1.11.0: Tab into the Routing sheet picks its first cell, so the arrow
+Also from 1.11.1: Tab into the Routing sheet picks its first cell, so the arrow
 keys work without a click; the row number and the camera's name stay in place when the sheet is
 scrolled sideways; deleting a camera shows a toast with **Undo**; a button that is working says
 so (**Reading…**, **Sending…**, **Deleting…**) and keeps the keyboard's place; a control that is
@@ -83,7 +85,7 @@ held before the merge, so Hubble's older Tally Switch page stays hidden.
   Redo of a Delete leaves numbers alone too. Undo selects what it put back and saves it like
   any other edit. There are no Undo or Redo buttons. Button Matrix "TALLY Switch follow"
   actions now drive this module's own Follow.
-  **Router shows** (next release) says whether the router really made the route, not only that the
+  **Router shows** (from 1.7.0) says whether the router really made the route, not only that the
   router module took it: it reads what each router reports on the outputs the cameras use (router
   `routes` v1: a change signal, then a query for just those outputs; Ross 1.4.2, Videohub 1.2.3,
   KUMO 1.2.3, Quartz 1.2.2 and later). The camera on air reads "✓ Routed · source N" once the
