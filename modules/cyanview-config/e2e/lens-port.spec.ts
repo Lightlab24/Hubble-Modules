@@ -163,6 +163,38 @@ test('an Auto send to a RIO that is off waits, still waits after a reload, and g
   expect((await inspect(request)).actions.filter((action: unknown) => JSON.stringify(action).includes('"connect"'))).toHaveLength(1);
 });
 
+// Owner decision 61, in a camera's row: a change not sent yet, Send not pressed, says Not sent while its RIO answers and
+// Pending while it is off, in Sync as in Hubble's tag on the changed cell (as Devices' Sync does for a device), so the row
+// never says both words. Sync said Not sent beside the cell's Pending until a send had been tried (the module gate of
+// Dec 13, 2026). The words are read, in both views, and nothing goes to the RIO without Send.
+test('a change not sent says Pending in Sync while its RIO is off, as Hubble’s tag on its cell does, and Not sent once it is back', async ({ page, request }) => {
+  const { f, group, row, grid } = await rioCamera(page, request);
+  const id = (await row.getAttribute('data-id'))!;
+  const both = async (word: string) => {
+    await expect(cell(row, 'connection')).toHaveAttribute('data-hubble-cell-not-sent', word);
+    await expect(cell(row, 'sync')).toHaveText(word);
+    await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'All cameras');
+    const all = setup(f).locator('tbody tr[data-id="' + id + '"]');
+    await expect(cell(all, 'connection')).toHaveAttribute('data-hubble-cell-not-sent', word);
+    await expect(cell(all, 'sync')).toHaveText(word);
+    await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller');
+  };
+  await pick(f, row, 'connection', grid, 'Port 1');
+  await both('Not sent');
+  const before = (await inspect(request)).actions.length;
+
+  await request.post('/__simulate', { data: { unreachable: true } });
+  await expect(group.locator('.hc-controller-header > .hc-status')).toHaveText('Offline', { timeout: 15000 });
+  await both('Pending');
+  await showPending(f);
+  await expect(panel(f)).toContainText('Lens connection');
+
+  await request.post('/__simulate', { data: { unreachable: false } });
+  await expect(group.locator('.hc-controller-header > .hc-status')).toHaveText('Online', { timeout: 15000 });
+  await both('Not sent');
+  expect((await inspect(request)).actions).toHaveLength(before);
+});
+
 test('a Lens connection saved by an earlier version as the RIO’s own name reads Port 1', async ({ page, request }) => {
   const { f, group, row } = await rioCamera(page, request);
   await f.locator('[data-tab="setup"]').click();
@@ -239,11 +271,13 @@ test('with no settings socket held, a Send the RIO can’t take waits and goes w
   await expect(cell(row, 'sync')).toHaveText('Verified');
   await expect(group.locator('.hc-controller-header > .hc-status')).toHaveText('Online', { timeout: 15000 });
 
-  // Manual: Port 1 waits in Pending sends until Send. The RIO is off when Send is pressed, so it waits for the RIO.
+  // Manual: Port 1 waits in Pending sends until Send. The RIO is off when Send is pressed, so it waits for the RIO. Before
+  // Send, the change waits for the RIO as well: Hubble's tag on its cell says Pending, and so does Sync.
   await request.post('/__simulate', { data: { unreachable: true } });
   await expect(group.locator('.hc-controller-header > .hc-status')).toHaveText('Offline', { timeout: 15000 });
   await pick(f, row, 'connection', grid, 'Port 1');
-  await expect(cell(row, 'sync')).toHaveText('Not sent');
+  await expect(cell(row, 'connection')).toHaveAttribute('data-hubble-cell-not-sent', 'Pending');
+  await expect(cell(row, 'sync')).toHaveText('Pending');
   await group.locator('[data-action="send-controller"]').click();
   await expect(cell(row, 'sync')).toHaveText('Pending', { timeout: 10000 });
   await expect(toast(f).filter({ hasText: RIO + ' isn’t answering · its changes send when it connects' }).last()).toContainText(RIO + ' isn’t answering · its changes send when it connects');

@@ -246,7 +246,11 @@
     // (owner decision 61), and Not sent says what for. Offline · waiting, which resultWords reads as Pending: the result
     // Pending would read Not sent.
     if (!camera.jobs && waitingFields(camera).length) return 'Offline · waiting';
-    return !camera.jobs && routeHasChanges(camera) && ['In sync', 'Verified'].includes(camera.result) ? 'Pending' : camera.result;
+    const result = !camera.jobs && routeHasChanges(camera) && ['In sync', 'Verified'].includes(camera.result) ? 'Pending' : camera.result;
+    // A change not sent yet, Send not pressed, while its controller is offline: Hubble's tag in its changed cells says
+    // Pending (cameraCellState names the controller whenever it is offline), as Devices' Sync does, so Sync says Pending
+    // too and the row says one word. With the controller online it is Not sent.
+    return result === 'Pending' && !camera.jobs && device(camera.device)?.online === false ? 'Offline · waiting' : result;
   }
   function setRouteDraft(camera, wanted) {
     const actual = actualRoute(camera), draft = {};

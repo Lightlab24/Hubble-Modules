@@ -85,8 +85,11 @@
   function uncheckedCount(rows,separator){const count=rows.filter(row=>row.online==null).length;return count?separator+count+' not checked':'';}
   function syncConnections(){
     if(!moduleBridge||moduleBridge.preview)return;
+    const turned=new Set();
     for(const d of devices){
+      const was=d.online;
       d.online=controllerConnection(d);d.lastSeen=liveObservations[d.id]?.lastSeen||d.lastSeen;
+      if(d.online!==was)turned.add(d.id);
       const markup=status(d.online);
       root.querySelectorAll('[data-controller="'+d.id+'"] .hc-controller-header > .hc-status,[data-network-controller="'+d.id+'"] .hc-controller-header > .hc-status').forEach(mark=>{
         // Compared by what it says: the browser writes the markup back differently than it was given, so the text of it never matches.
@@ -104,6 +107,9 @@
       const camera=rows.get(cell.dataset.camera);if(!camera)return;
       const markup=status(camera.online);if(paintedMarkup(cell)!==markup){cell.innerHTML=markup;cell.paintedMarkup=markup;painted=true;}
     });
+    // A change not sent says Pending in Sync while its controller is offline, as Hubble's tag on its cell does (syncResult),
+    // so a camera's Sync is drawn again when its controller goes offline or comes back.
+    if(turned.size)for(const camera of cameras)if(turned.has(camera.device))root.querySelectorAll('[data-sync-id="'+camera.id+'"]').forEach(el=>{el.innerHTML=resultMark(syncResult(camera));painted=true;});
     if(painted)refreshCameraStates();
   }
   async function initializeBackend(){

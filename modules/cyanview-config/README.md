@@ -56,7 +56,8 @@ we name an RCP that name how do we add the camera to the RCP, also, which one st
 Also in 0.9.0, a change waiting for a controller that is offline says **Pending** (owner decision 61, Dec 13, 2026:
 "instead of waiting, I want to say pending"). Hubble's tag in its cells says Pending on a Hubble with that decision, and
 the Sync column of a camera sheet and of Devices says Pending too, so one row never says both words (our reading of his
-words for Cyanview's own column). A screen reader
+words for Cyanview's own column). That holds before Send as well: a camera's change not sent yet reads Not sent, and
+Pending while its controller is offline, and turns back when the controller does. A screen reader
 still hears "Not sent. Waiting for RIO 2", a change not sent for another reason still says **Not sent**, and a camera
 with no controller yet that waits for a planned box or the Master RCP still says **Waiting**, which means something
 else. The result codes underneath are unchanged, so saved workspaces read as before.

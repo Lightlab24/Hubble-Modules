@@ -1805,8 +1805,11 @@ prepareSpreadsheetRuntime();
   function uncheckedCount(rows,separator){const count=rows.filter(row=>row.online==null).length;return count?separator+count+' not checked':'';}
   function syncConnections(){
     if(!moduleBridge||moduleBridge.preview)return;
+    const turned=new Set();
     for(const d of devices){
+      const was=d.online;
       d.online=controllerConnection(d);d.lastSeen=liveObservations[d.id]?.lastSeen||d.lastSeen;
+      if(d.online!==was)turned.add(d.id);
       const markup=status(d.online);
       root.querySelectorAll('[data-controller="'+d.id+'"] .hc-controller-header > .hc-status,[data-network-controller="'+d.id+'"] .hc-controller-header > .hc-status').forEach(mark=>{
         // Compared by what it says: the browser writes the markup back differently than it was given, so the text of it never matches.
@@ -1824,6 +1827,9 @@ prepareSpreadsheetRuntime();
       const camera=rows.get(cell.dataset.camera);if(!camera)return;
       const markup=status(camera.online);if(paintedMarkup(cell)!==markup){cell.innerHTML=markup;cell.paintedMarkup=markup;painted=true;}
     });
+    // A change not sent says Pending in Sync while its controller is offline, as Hubble's tag on its cell does (syncResult),
+    // so a camera's Sync is drawn again when its controller goes offline or comes back.
+    if(turned.size)for(const camera of cameras)if(turned.has(camera.device))root.querySelectorAll('[data-sync-id="'+camera.id+'"]').forEach(el=>{el.innerHTML=resultMark(syncResult(camera));painted=true;});
     if(painted)refreshCameraStates();
   }
   async function initializeBackend(){
@@ -3457,7 +3463,11 @@ prepareSpreadsheetRuntime();
     // (owner decision 61), and Not sent says what for. Offline · waiting, which resultWords reads as Pending: the result
     // Pending would read Not sent.
     if (!camera.jobs && waitingFields(camera).length) return 'Offline · waiting';
-    return !camera.jobs && routeHasChanges(camera) && ['In sync', 'Verified'].includes(camera.result) ? 'Pending' : camera.result;
+    const result = !camera.jobs && routeHasChanges(camera) && ['In sync', 'Verified'].includes(camera.result) ? 'Pending' : camera.result;
+    // A change not sent yet, Send not pressed, while its controller is offline: Hubble's tag in its changed cells says
+    // Pending (cameraCellState names the controller whenever it is offline), as Devices' Sync does, so Sync says Pending
+    // too and the row says one word. With the controller online it is Not sent.
+    return result === 'Pending' && !camera.jobs && device(camera.device)?.online === false ? 'Offline · waiting' : result;
   }
   function setRouteDraft(camera, wanted) {
     const actual = actualRoute(camera), draft = {};
