@@ -59,9 +59,11 @@ From 0.4.1 the page follows the rest of Hubble's design rules:
   REC red, the tints for a chosen preset and a refused value, and shadows.
 - The page command that stops a send is called Stop sending camera settings.
 
-After 0.4.1 the page has no copies of its own for an older Hubble. The manifest requires the
-features its look comes from (buttons, controls, lanes, cell states, search, the Columns menu's
-sections and Clear all, the Undo toast), and the page:
+From 0.5.0 the page is built from Hubble's page kit (`module-page-kit-v1`) and has no copies of
+its own for an older Hubble: a Hubble before 2.4.0-beta.14 refuses this version and keeps the one
+before. The manifest requires the features its look comes from (buttons, controls, lanes, cell
+states, search, the Columns menu's sections and Clear all, the Undo toast), the text size and
+zoom are Hubble's tools (with version 2 of the saved documents, below), and the page:
 
 - is drawn once: the header's and toolbar's Hubble controls are in place before the toolbars
   show, and a section's collapse box is a lane's box from its first draw, in rows, in columns
