@@ -6,7 +6,8 @@ import { cameraLabel, alertChoices, alertsOn, autoSendOn, liveOn, readFieldIds, 
 import { DraftStore, followSaved, type SaveReceipt } from './draft-store.js';
 import { createCameraGrid } from './ui-grid.js';
 import { mountPresetsView } from './presets-view.js';
-import { report,setBusy,setCount,setTip,setTone,submitWithUndo } from './notices.js';
+import { applyMutation } from './model.js';
+import { changedElsewhere,elsewhereWords,report,setBusy,setCount,setTip,setTone,submitWithUndo } from './notices.js';
 import type { Observations } from './backend.js';
 import './page.css';
 import modulePackage from '../package.json' with { type: 'json' };
@@ -139,13 +140,29 @@ try {
   /** Why a Send button is off, or nothing. `ready` is how many settings it would send. */
   const sendOff=(ready:number,offline='')=>busy==='send'?'Sending settings':busy==='refresh'?'Reading the cameras':store.invalid.size?'Correct the highlighted draft first':store.pending.length?'Saving the plan':offline||(ready?'':'Nothing is waiting for an online camera');
   let grid:Awaited<ReturnType<typeof createCameraGrid>>;
+  /**
+   * What the status line says of something asked for that the page did not do and that is no failure: a count out of
+   * range, cameras Refresh left out because they have no login. No toast says it. It goes with the next change to the plan.
+   */
+  let aside='',asideEpoch=0;
+  const sayAside=(words:string)=>{aside=words;asideEpoch=store.epoch;update();};
+  /** The toast for a change that was not kept: one another window made first, or a save the workspace refused. */
+  function tellRefusal(reason:string){
+    if(changedElsewhere(reason)){
+      const drafts=[...store.invalid.values()].filter(draft=>draft.message===reason),draft=drafts.at(-1),row=draft&&store.document.cameras.find(r=>r.id===draft.edit.rowId);
+      const setting=draft&&(fieldById.get(draft.edit.columnId)?.label??({'camera-name':'name','camera-host':'Host / IP','camera-username':'Username','camera-password':'Password'} as Record<string,string>)[draft.edit.columnId]??'setting');
+      report(drafts.length>1?drafts.length+' cells were changed in another window. What you typed is kept in them: press Enter twice on a cell to save it.':row?cameraLabel(row)+'’s '+setting+' was changed in another window. What you typed is kept in the cell: press Enter twice to save it.':elsewhereWords(reason),'error','Changed in another window');
+    } else if(store.errorFrom==='save')report(reason,'error','The plan could not be saved');
+  }
   /** After news from a camera: the sheet is redrawn once in the next frame however often this is asked, and the rest now. */
   const redraw=()=>{grid.refreshSoon();update();};
   function update(){
     textControls?.refresh();sheetTabs.refresh();
-    // A value a cell would not take is said by the cell and the status line, and by no toast: nothing failed. A toast
-    // says a save failed only when the workspace refused one.
-    if(store.error!==lastSaveError){lastSaveError=store.error;if(lastSaveError&&store.errorFrom!=='cell')report(lastSaveError,'error',store.errorFrom==='save'?'The plan could not be saved':'That change was not made');}
+    // A value a cell would not take is said by the cell and the status line, and by no toast: nothing failed. So is a
+    // tab name that cannot be used. A toast says a save failed only when the workspace refused one, and says so when
+    // another window changed the same thing first.
+    if(store.error!==lastSaveError){lastSaveError=store.error;if(lastSaveError)tellRefusal(lastSaveError);}
+    if(aside&&store.epoch!==asideEpoch)aside='';
     const all=store.document.cameras.reduce((n,r)=>n+pending(r.id).length,0);
     const inFlight=store.document.cameras.reduce((n,r)=>{const o=rowObservation(r.id);return n+new Set([...(unsent.get(r.id)??[]).map(entry=>entry.id),...(o?.queued??[]),...(o?.sending??[])]).size;},0);
     // Send all on the toolbar does what the Not sent panel's button does, without opening the panel.
@@ -173,8 +190,8 @@ try {
     setText(pendingCount,failed?all+' · '+failed+' failed':String(all));pendingCount.hidden=all===0;setTone(pendingCount,failed?'failure':'not-sent');
     el('pending-toggle').setAttribute('aria-label',all?'Not sent, '+all+(failed?', '+failed+' failed':''):'Not sent');
     if(!presetsOpen){
-      setText(saveStatus,store.error|| (store.pending.length?'Saving':store.invalid.size?'Correct the highlighted draft':'Workspace saved'));
-      setTone(saveStatus,store.error||store.invalid.size>0?'failure':'');
+      setText(saveStatus,store.error|| (store.pending.length?'Saving':store.invalid.size?'Correct the highlighted draft':aside||'Workspace saved'));
+      setTone(saveStatus,store.error||store.invalid.size>0||aside?'failure':'');
     }
     // A change that has not reached its camera is "not sent", and one whose camera is not connected waits for that camera.
     const held=store.document.cameras.filter(r=>rowObservation(r.id)?.state!=='online'&&pending(r.id).length>0),heldCount=held.reduce((n,r)=>n+pending(r.id).length,0);
@@ -317,10 +334,12 @@ try {
       ],
       onSubmit(values){
         const rowId=crypto.randomUUID();
-        if(!store.submit({kind:'add',camera:{id:rowId,values:{'camera-name':String(values.name).trim(),'camera-host':String(values.host).trim()}}}))throw Error(store.error||'The camera could not be added. Try again.');
+        const operation={kind:'add' as const,camera:{id:rowId,values:{'camera-name':String(values.name).trim(),'camera-host':String(values.host).trim()}}};
+        // A camera the plan cannot take is said once, in the dialog, which stays open: it is checked before it is asked for.
+        applyMutation(store.document,operation);
+        if(!store.submit(operation))throw Error(store.error||'The camera could not be added. Try again.');
         added=rowId;
       },
-      onError:error=>report(error.message),
     });
     if(given&&added)grid.select({rowId:added,columnId:'camera-name'});
   }
@@ -355,11 +374,15 @@ try {
   });
   const canRead=(row:Camera)=>!!valueOf(row,'camera-host')&&!!valueOf(row,'camera-username')&&!!valueOf(row,'camera-password');
   const readIds=()=>readFieldIds(store.document.view);
+  /** Why Refresh left these cameras out, for the status line. */
+  const noLogin=(rows:Camera[])=>(rows.length===1?cameraLabel(rows[0]!)+' needs':rows.length+' cameras need')+' a Username and Password to be read';
   const failureOf=(row:Camera,error:unknown)=>cameraLabel(row)+': '+(error instanceof Error?error.message:'Camera operation failed.');
   function refreshCamera(rowId:string){
     const row=store.document.cameras.find(r=>r.id===rowId);if(!row||busy||!valueOf(row,'camera-host'))return;
     if(canRead(row)){void refreshCameras([row]);return;}
-    report('Fill in its Username and Password in the Login columns, then press Refresh.','error',cameraLabel(row)+' has no login');
+    // A camera with no login is not broken: its empty Username and Password cells are red with the reason, and the
+    // status line says it. No toast.
+    sayAside(noLogin([row]));
     if(loginVisible(store.document.view,'camera-username'))grid.select({rowId,columnId:'camera-username'});
   }
   function finish(messages:string[],title:string){busy='';sendingAll=false;sendingRows.clear();redraw();if(messages.length)report(messages.join(' '),'error',title);}
@@ -383,11 +406,11 @@ try {
     }).map(f=>({rowId,columnId:f.id,value:'',expected:row.values[f.id]!})));
   }
   // A camera coming back or a new column is read quietly, without tying up the buttons or popping up a failure.
-  async function refreshCameras(rows:Camera[],skipped:string[]=[],reason:'pressed'|'background'='pressed',fieldIds=readIds()){
+  async function refreshCameras(rows:Camera[],skipped:Camera[]=[],reason:'pressed'|'background'='pressed',fieldIds=readIds()){
     const quiet=reason!=='pressed';
     if(busy&&!quiet)return;
-    if(!quiet){busy='refresh';report('');update();}
-    const messages=[...skipped];
+    if(!quiet){busy='refresh';report('');aside='';update();}
+    const messages:string[]=[];
     await Promise.all(rows.map(row=>onCamera(row.id,async()=>{
       try {
         adopt(await client.call('refresh',{rowId:row.id,host:valueOf(row,'camera-host'),fieldIds}) as unknown as {observations?:Observations;sequence?:number});
@@ -395,7 +418,7 @@ try {
       } catch(error){messages.push(failureOf(row,error));}
       redraw();
     })));
-    if(!quiet)finish(messages,'Not every camera was read');
+    if(!quiet){finish(messages,'Not every camera was read');const left=skipped.filter(row=>!canRead(row));if(left.length)sayAside(noLogin(left));}
   }
   async function drainSends(rowId:string,messages:string[]){
     await store.whenSaved();
@@ -498,12 +521,13 @@ try {
       if(!operation)return;
       // Blank rows go quietly. Rows someone filled in go with Undo in the toast.
       if(operation.remove.some(cameraHasData))submitWithUndo(store,operation,removedTitle(operation.remove));else store.submit(operation);
-    } catch(error){report(error instanceof Error?error.message:String(error));countInput.value=String(have);}
+    // A count the plan cannot hold is no failure: the box goes back to what it had and the status line says the range.
+    } catch(error){sayAside(error instanceof Error?error.message:String(error));countInput.value=String(have);}
   });
   countInput.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();countInput.blur();}});
   el('refresh-camera').addEventListener('click',()=>{
     const addressed=store.document.cameras.filter(r=>valueOf(r,'camera-host')),ready=addressed.filter(canRead);
-    if(ready.length){void refreshCameras(ready,addressed.filter(r=>!canRead(r)).map(r=>cameraLabel(r)+' needs a Username and Password.'));return;}
+    if(ready.length){void refreshCameras(ready,addressed.filter(r=>!canRead(r)));return;}
     const row=activeRow();if(row)refreshCamera(row.id);
   });
   const sendAll=()=>void sendCameras(store.document.cameras.filter(r=>rowObservation(r.id)?.state==='online'&&pending(r.id).length>0).map(r=>r.id),true);

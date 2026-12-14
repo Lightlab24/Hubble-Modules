@@ -70,6 +70,12 @@ const setText = (node: Element, value: string) => {
   if (node.textContent !== value) node.textContent = value;
 };
 let lastSaveError = "";
+/**
+ * Whether the store's newest refusal is only a value a cell would not take. The cell, red with the reason under it,
+ * and the status line say that, and no toast does: nothing failed. A device or monitor another window removed
+ * first is told, since what the operator sees changed under them.
+ */
+const cellRefusal = (store: { errorFrom: string; error: string }) => store.errorFrom === "cell" && !/ before /u.test(store.error);
 
 function report(message: string) {
   // Hubble's own fading toast, so an error never moves the page.
@@ -365,7 +371,8 @@ try {
     panel: el("colors-panel"),
     get: () => view().bands,
     set: setBands,
-    onError: report,
+    // A time a colour cannot take is no failure: its box is red with the reason as its tip, and the status line says it.
+    onError: (reason) => sayAside(reason),
   });
   /**
    * Ping's No answer colour (the Colors editor's, colors.lost), which a device that does not answer
@@ -528,12 +535,25 @@ try {
   }
 
   // Sheets: Hubble's tabs, under each pane's list. Each sheet holds its own devices; all are pinged.
+  /**
+   * What the status line says of something asked for that the page did not do and that is no failure: a count out of
+   * range, a tab name that cannot be used, a colour's time out of order. No toast says it. It goes with the next
+   * change to the list.
+   */
+  let aside = "";
+  let asideOver: unknown;
+  const sayAside = (words: string) => {
+    aside = words;
+    asideOver = store.document;
+    update();
+  };
   const tryChange = (make: () => Mutation | null): boolean => {
     try {
       const operation = make();
       return !!operation && store.submit(operation);
     } catch (error) {
-      report(error instanceof Error ? error.message : String(error));
+      // A tab name that cannot be used, or one tab too many, is no failure: the status line says why.
+      sayAside(error instanceof Error ? error.message : String(error));
       return false;
     }
   };
@@ -938,8 +958,9 @@ try {
     refreshScale();
     if (store.error !== lastSaveError) {
       lastSaveError = store.error;
-      if (lastSaveError) report(lastSaveError);
+      if (lastSaveError && !cellRefusal(store)) report(lastSaveError);
     }
+    if (aside && store.document !== asideOver) aside = "";
     const devices = store.document.devices;
     const pinged = (rows: typeof devices) => rows.filter((row) => valueOf(row, "enabled") === "TRUE" && valueOf(row, "host"));
     const pingedRows = pinged(devices);
@@ -973,7 +994,7 @@ try {
     else fleet.removeAttribute("data-tone");
     fleet.removeAttribute("data-busy");
     const saveStatus = el("save-status");
-    const problem = store.error || live.problem;
+    const problem = store.error || live.problem || aside;
     setText(saveStatus, problem || (store.pending.length ? "Saving…" : store.invalid.size ? "Correct the highlighted cell" : "All changes saved"));
     // The failure tone only on words that say something is wrong: "Saving…" stays plain while another cell waits to be corrected.
     if (problem || (!store.pending.length && store.invalid.size > 0)) setAttribute(saveStatus, "data-tone", "failure");
@@ -1026,7 +1047,8 @@ try {
       }
       store.submit(mutation);
     } catch (error) {
-      report(error instanceof Error ? error.message : String(error));
+      // A count the list cannot hold is no failure: the box goes back to what it had and the status line says the range.
+      sayAside(error instanceof Error ? error.message : String(error));
     } finally {
       counting = false;
       countInput.value = String(activePane()?.shown.rows().length ?? 0);

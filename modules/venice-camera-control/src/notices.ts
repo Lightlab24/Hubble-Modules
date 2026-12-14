@@ -19,6 +19,14 @@ export const report:Report=(message,kind='error',title)=>{
   toast.catch(()=>{const line=document.getElementById('save-status');if(line){line.textContent=message;setTone(line,kind==='error'?'failure':'');}});
 };
 /**
+ * A change this copy or the workspace turned down because another window made one first: the one refusal a toast still
+ * tells, since what the operator sees changed under them. Every such reason speaks of another editor, or of what
+ * happened before the change saved.
+ */
+export const changedElsewhere=(reason:string)=>/ in another editor| before /.test(reason);
+/** That reason in the operator's words: the other editor is another window. */
+export const elsewhereWords=(reason:string)=>reason.replace(' Your draft is retained.','').replace('another editor','another window');
+/**
  * Does it, then offers Undo in Hubble's toast: that one step, wherever it is in the history by then.
  * Returns whether the change was taken.
  */

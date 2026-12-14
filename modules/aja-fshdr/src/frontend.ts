@@ -4,6 +4,7 @@ import { confirm, mountSegmented, showToast, type ToastHandle } from '@hubble/mo
 import { attachPage, mountSidePanel, promptForm } from '@hubble/module-sdk/page-kit';
 import { activeKind, activeSheet, activeSheetId, addSheet, autoSendOn, blankName, clone, fieldById, groupsOf, isBlank, isFlipped, isSimulated, masterSelection, moveSheet, nameField, newUnit, numberedName, parseRowId, removeSheet, renameSheet, scopeOf, setOrientation, setUnitCount, sheetList, unitHasData, validHost, valueOf, viewChange, viewSheets, worksheetSheets, type CellEdit, type Field, type Mutation, type Orientation, type SheetKind, type Unit, type View } from './model.js';
 import { clearTakenBack, displayValue, fromWire, restoredName, hostOf, isLive, isSimulatedLive, masterRows, pendingFields, reportedEdits, rowObservation, rowReady, rowTitle, rowsFor, sendsAfter, shownName, stagedRowIds, unitObservation, unitTitle, waitingClears, waitingLabel } from './rows.js';
+import { applyMutation } from './model.js';
 import { DraftStore, followSaved, takeReported, type SaveReceipt } from './draft-store.js';
 import { createGrid, type LiveWrite } from './ui-grid.js';
 import type { Observed, WireObserved } from './backend.js';
@@ -71,6 +72,12 @@ function reportAll(messages: string[], what: string) {
   const unique = [...new Set(messages)];
   if (unique.length === 1) report(unique[0]!); else if (unique.length) report(unique.length + ' ' + what, unique.join(' '));
 }
+/**
+ * A change this copy or the workspace turned down because another window made one first: the one refusal a toast still
+ * tells, since what the operator sees changed under them. Every such reason speaks of another editor, or of what
+ * happened before the change saved.
+ */
+const changedElsewhere = (reason: string) => / in another editor| before /.test(reason);
 const plural = (n: number, word: string) => n + ' ' + word + (n === 1 ? '' : 's');
 try {
   const client = await connectModuleFrontend(window);
@@ -94,7 +101,21 @@ try {
   const partGone = () => part !== null && !store.document.sheets.some(sheet => sheet.id === part);
   // Hubble's text size tool, mounted once the sheets are (below): one size for the open tab, saved with its layout.
   let textControls: Awaited<ReturnType<typeof mountSpreadsheetToolbar>> | undefined;
-  const submitSheets = (operation: Mutation | null, refusal: string) => { if (operation) store.submit(operation); else report(refusal); };
+  const submitSheets = (operation: Mutation | null, refuse: () => void) => { if (operation) store.submit(operation); else refuse(); };
+  /**
+   * What the status line says of something asked for that the page did not do and that is no failure: a count out of
+   * range, a new name for Setup or Master. No toast says it. It goes with the next change to the plan.
+   */
+  let aside = '', asideEpoch = 0;
+  const sayAside = (words: string) => { aside = words; asideEpoch = store.epoch; update(); };
+  /** The toast for a change that was not kept: one another window made first, or a save the workspace refused. */
+  function tellRefusal(reason: string) {
+    if (changedElsewhere(reason)) {
+      const drafts = [...store.invalid.values()].filter(draft => draft.message === reason), draft = drafts.at(-1);
+      const name = draft && rowTitle(doc(), observed, draft.edit.rowId), setting = draft && (fieldById.get(draft.edit.columnId)?.label ?? ({ 'unit-name': 'name', 'unit-host': 'Host / IP', 'unit-mode': 'Mode' } as Record<string, string>)[draft.edit.columnId] ?? 'setting');
+      report('Changed in another window', drafts.length > 1 ? drafts.length + ' cells were changed in another window. What you typed is kept in them: press Enter twice on a cell to save it.' : draft ? (name || 'An FS-HDR') + '’s ' + setting + ' was changed in another window. What you typed is kept in the cell: press Enter twice to save it.' : reason.replace('another editor', 'another window'));
+    } else if (store.errorFrom === 'save') report(reason);
+  }
   /** The rows a tab counts: units on Setup, channels on Master and the settings sheets. */
   const countOf = (sheet: { kind: SheetKind }) => rowsFor(doc(), observed, sheet.kind).filter(row => row.kind !== 'master').length;
   const openSheet = (sheetId: string) => { if (part === null && sheetId !== activeSheetId(doc())) store.submit({ kind: 'select-sheet', sheetId }, false); };
@@ -111,8 +132,8 @@ try {
     },
     onSelect: openSheet,
     onCreate: name => store.submit(addSheet(doc(), crypto.randomUUID(), name)),
-    onRename: (sheetId, name) => submitSheets(renameSheet(doc(), sheetId, name), 'Setup and Master keep their names.'),
-    onRemove: sheetId => submitSheets(removeSheet(doc(), sheetId), 'Setup and Master can’t be removed.'),
+    onRename: (sheetId, name) => submitSheets(renameSheet(doc(), sheetId, name), () => sayAside('Setup and Master keep their names.')),
+    onRemove: sheetId => submitSheets(removeSheet(doc(), sheetId), () => report('Setup and Master can’t be removed.')),
     onReorder: (sheetId, beforeId) => { const operation = moveSheet(doc(), sheetId, beforeId); if (operation) store.submit(operation); else sheetTabs.refresh(); },
   });
   // Setup and Master as Hubble's view tabs: one pill group in the row under the header. The plan says which is open; with a
@@ -206,7 +227,11 @@ try {
     textControls?.refresh(); sheetTabs.refresh(); drawViewTabs();
     const kind = activeKind(doc());
     sendMode.refresh(); sheetLayout.refresh();
-    if (store.error !== lastSaveError) { lastSaveError = store.error; if (lastSaveError) report(lastSaveError); }
+    // A value a cell would not take is said by the cell and the status line, and by no toast: nothing failed. So is a
+    // tab name that cannot be used. A toast says a save the workspace refused, or that another window changed the same
+    // thing first.
+    if (store.error !== lastSaveError) { lastSaveError = store.error; if (lastSaveError) tellRefusal(lastSaveError); }
+    if (aside && store.epoch !== asideEpoch) aside = '';
     const staged = stagedRowIds(doc()), all = staged.reduce((n, rowId) => n + changes(rowId), 0);
     const inFlight = staged.reduce((n, rowId) => { const seen = observed.rows[rowId]; return n + new Set([...(unsent.get(rowId) ?? []).map(entry => entry.id), ...(seen?.queued ?? []), ...(seen?.sending ?? [])]).size; }, 0);
     const sendable = readyToSend(), sendBar = el<HTMLButtonElement>('send-all-bar'), sendingAll = working?.kind === 'send' && working.all, blocked = blockedReason();
@@ -233,8 +258,8 @@ try {
       all.disabled = editing === channels.length; setTitle(all, !channels.length ? 'There are no channels yet' : all.disabled ? 'Every channel is already selected' : '');
       none.disabled = editing === 0; setTitle(none, none.disabled ? 'No channel is selected' : '');
     }
-    setText(saveStatus, store.error || (store.pending.length ? 'Saving' : store.invalid.size ? 'Correct the highlighted draft' : 'Workspace saved'));
-    setTone(saveStatus, store.error || store.invalid.size > 0 ? 'failure' : '');
+    setText(saveStatus, store.error || (store.pending.length ? 'Saving' : store.invalid.size ? 'Correct the highlighted draft' : aside || 'Workspace saved'));
+    setTone(saveStatus, store.error || store.invalid.size > 0 || aside ? 'failure' : '');
     // One name for a change its unit does not have yet, here as on the button and the cell: not sent.
     const waiting = all - staged.reduce((n, rowId) => n + (rowLive(rowId) ? pending(rowId).length : 0), 0);
     setText(pendingStatus, inFlight ? inFlight + ' sending · ' + Math.max(0, all - inFlight) + ' not sent' : !all ? 'Nothing waiting to send' : !waiting ? plural(all, 'change') + ' not sent'
@@ -398,10 +423,12 @@ try {
       } }],
       onSubmit(values) {
         const unit = newUnit(crypto.randomUUID(), 'FS-HDR ' + (doc().units.length + 1), String(values.host).trim());
-        if (!store.submit({ kind: 'units', add: [unit], remove: [] })) throw Error(store.error || 'The FS-HDR could not be added. Try again.');
+        const operation: Mutation = { kind: 'units', add: [unit], remove: [] };
+        // A unit the plan cannot take is said once, in the dialog, which stays open: it is checked before it is asked for.
+        applyMutation(store.document, operation);
+        if (!store.submit(operation)) throw Error(store.error || 'The FS-HDR could not be added. Try again.');
         added = unit;
       },
-      onError: error => report(error.message),
     });
     if (given && added && activeKind(doc()) === 'setup') openGrid().select({ rowId: added.id, columnId: 'unit-host' });
   }
@@ -585,7 +612,8 @@ try {
       // The plan may have changed while the question was open; the count is worked out again from what it holds now.
       if (sure && doc().units.length === have) store.submit(operation); else countInput.value = String(doc().units.length);
       countInput.focus();
-    } catch (error) { report(error instanceof Error ? error.message : String(error)); countInput.value = String(have); }
+    // A count the plan cannot hold is no failure: the box goes back to what it had and the status line says the range.
+    } catch (error) { sayAside(error instanceof Error ? error.message : String(error)); countInput.value = String(have); }
   });
   countInput.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); countInput.blur(); } });
   el('refresh-units').addEventListener('click', () => void refreshUnits());
