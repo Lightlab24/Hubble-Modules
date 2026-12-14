@@ -521,6 +521,9 @@ export async function createGrid(options: GridOptions) {
         // A name cleared in Hubble stays blank, so the name the simulated unit had isn't staged for the real one.
         if (!on && isSimulated(unit)) for (const [rowId, values] of Object.entries(unitObservation(observed(), unit)?.changes ?? {})) for (const [fieldId, value] of Object.entries(values)) if (!valueOf(store.shown, rowId, fieldId) && !(rowId === unit.id && (fieldId === nameField.id ? blankName(unit) : blankLabel(unit, fieldId)))) add(rowId, fieldId, value);
       } else if (edit.columnId === 'unit-mode' && row.unit) {
+        // Delete leaves the Mode unset, which is what a new unit holds: a unit with none is planned as HD/SD 4 Ch
+        // (plannedMode), and the cell shows that. Nothing is refused.
+        if (edit.value === '') { add(row.id, 'unit-mode', ''); continue; }
         const mode = modeValue(edit.value);
         if (!mode) { refused = true; store.refuse({ rowId: row.id, columnId: 'unit-mode', value: edit.value, expected: row.unit.values['unit-mode'] ?? '' }, 'Choose HD/SD 4 Ch or 4K/UHD 1 Ch.'); continue; }
         add(row.id, 'unit-mode', mode);
