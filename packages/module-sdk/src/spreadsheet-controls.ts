@@ -1519,7 +1519,10 @@ export async function mountSpreadsheetViewport(
   try {
     return requireWorkbookTools((await loadRuntime()).mountViewport)(options);
   } catch (error) {
-    if (opening) options.viewport.removeAttribute(SHEET_OPENING);
+    if (opening) {
+      options.viewport.removeAttribute(SHEET_OPENING);
+      openingBeforeAnswer.delete(options.viewport);
+    }
     throw error;
   }
 }
@@ -1535,6 +1538,13 @@ const SHEET_ZOOM_MESSAGE = "hubble.module.spreadsheet.zoom.v1";
  * says which sheets to hide until they open at their zoom (`markOpening`).
  */
 let startZooms: Readonly<Record<string, number>> | undefined;
+/** Whether HubDash has been asked and has not answered yet (`askStartZooms`). */
+let askingStartZooms = false;
+/**
+ * The named sheets' boxes hidden while HubDash's answer was still on its way (`markOpening`), each
+ * with its sheet's name: shown again when the answer says the sheet opens at 100%.
+ */
+const openingBeforeAnswer = new Map<HTMLElement, string>();
 /**
  * The seed the page asked for each sheet (`seedSpreadsheetZoom`), for a sheet with no zoom kept,
  * from every call, as Hubble's runtime keeps them: a page whose sheets had different zooms calls it
@@ -1556,21 +1566,33 @@ function askStartZooms(): void {
   )
     return;
   const channel = new MessageChannel();
-  const timer = setTimeout(() => channel.port1.close(), 400);
+  // No answer: the boxes hidden meanwhile are the runtime's to show, as it asks HubDash itself and
+  // shows each sheet once it knows its zoom, or when no answer comes.
+  const timer = setTimeout(() => {
+    channel.port1.close();
+    askingStartZooms = false;
+    openingBeforeAnswer.clear();
+  }, 400);
   channel.port1.onmessage = ({ data }: MessageEvent<unknown>) => {
     clearTimeout(timer);
     channel.port1.close();
+    askingStartZooms = false;
     const zooms =
       typeof data === "object" && data !== null && "zooms" in data
         ? (data as { zooms: unknown }).zooms
         : undefined;
-    if (typeof zooms !== "object" || zooms === null) return;
     startZooms = Object.fromEntries(
-      Object.entries(zooms).filter(
-        (entry): entry is [string, number] =>
-          typeof entry[1] === "number" && Number.isFinite(entry[1]) && entry[1] > 0,
-      ),
+      typeof zooms !== "object" || zooms === null
+        ? []
+        : Object.entries(zooms).filter(
+            (entry): entry is [string, number] =>
+              typeof entry[1] === "number" && Number.isFinite(entry[1]) && entry[1] > 0,
+          ),
     );
+    // A sheet hidden before the answer came that opens at 100% after all is shown at once.
+    for (const [box, sheet] of openingBeforeAnswer)
+      if (!opensZoomed(sheet)) box.removeAttribute(SHEET_OPENING);
+    openingBeforeAnswer.clear();
   };
   try {
     window.parent.postMessage(
@@ -1578,10 +1600,17 @@ function askStartZooms(): void {
       new URL(location.href).origin,
       [channel.port2],
     );
+    askingStartZooms = true;
   } catch {
     clearTimeout(timer);
     channel.port1.close();
   }
+}
+
+/** Whether HubDash's answer, or the page's seed with none kept, opens `sheet` at another zoom. */
+function opensZoomed(sheet: string): boolean {
+  const ratio = startZooms?.[sheet] ?? startSeeds.get(sheet);
+  return ratio !== undefined && Math.abs(ratio - 1) >= 1e-6;
 }
 askStartZooms();
 
@@ -1595,16 +1624,20 @@ askStartZooms();
  * box is hidden in no frame then; one that has loaded but not yet heard HubDash's answer keeps it
  * hidden until it has (a router's seeded sheet, drawn just after the runtime loaded). Before, a
  * router's Matrix kept at 150% was drawn at 100% for about 170ms while the runtime loaded, then at
- * 150% (Hubble's review of round 10a).
+ * 150% (Hubble's review of round 10a). A named sheet drawn while HubDash's answer is still on its
+ * way is hidden too, and shown again as soon as the answer says it opens at 100%: it was drawn at
+ * 100% for a few frames and then jumped to its zoom when the answer came late (Cyanview's Devices
+ * and Camera Configuration on a preview with slow requests; the check of merge 12).
  */
 function markOpening(options: SpreadsheetViewportOptions): boolean {
   const sheet = options.sheet;
-  if (startZooms === undefined || typeof sheet !== "string") return false;
-  const ratio = startZooms[sheet] ?? startSeeds.get(sheet);
-  if (ratio === undefined || Math.abs(ratio - 1) < 1e-6) return false;
+  if (typeof sheet !== "string") return false;
+  const waiting = startZooms === undefined;
+  if (waiting ? !askingStartZooms : !opensZoomed(sheet)) return false;
   const box = options.viewport as HTMLElement | undefined;
   if (typeof box?.setAttribute !== "function") return false;
   box.setAttribute(SHEET_OPENING, "");
+  if (waiting) openingBeforeAnswer.set(box, sheet);
   return true;
 }
 /**
