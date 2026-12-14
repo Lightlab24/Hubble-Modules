@@ -173,9 +173,10 @@
       queuedSends.delete(camera);
       const where = controllerName(camera.device), name = 'Camera ' + camera.number;
       if (!importedCamera(camera)) {
-        await removeCameras([camera]);
+        const causes = await removeCameras([camera], true);
         routeTreeMemo = null;
-        toast(cameras.includes(camera) ? name + ' was not cleared from ' + where + ': ' + (routeErrors.get(camera.id) || 'it could not be confirmed') : name + ' cleared from ' + where);
+        if (cameras.includes(camera) && !camera.leftBehind) failureToast(name + ' is still on ' + where + ': ' + String(causes?.get(camera) || where + ' did not confirm the delete').replace(/\.$/, '') + '. Press Refresh all, then delete it again.');
+        else if (!cameras.includes(camera)) toast(name + ' cleared from ' + where);
         return;
       }
       let errors;
@@ -195,7 +196,7 @@
       for (const row of plan.rows) if (cameras.includes(row)) { delete row.deleting; paintItem(row); }
       renderCameras();
       remember();
-      toast(errors.length ? 'The REMI copy of ' + name.toLowerCase() + ' was not cleared from ' + where + ': ' + errors[0] : 'The REMI copy of ' + name.toLowerCase() + ' cleared from ' + where);
+      (errors.length ? failureToast : toast)(errors.length ? 'The REMI copy of ' + name.toLowerCase() + ' was not cleared from ' + where + ': ' + errors[0] : 'The REMI copy of ' + name.toLowerCase() + ' cleared from ' + where);
     });
   }
 

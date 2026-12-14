@@ -86,7 +86,7 @@
     if (!feedbackDefaultsAvailable()) return;
     moduleBridge.onFeedbackDefaults(value => { feedbackDefaults = value; renderFeedbackDefaults(); });
     try { feedbackDefaults = await moduleBridge.feedbackDefaults(); renderFeedbackDefaults(); }
-    catch (error) { toast(error.message || 'Feedback defaults could not be read'); }
+    catch (error) { failureToast(error.message || 'Feedback defaults could not be read'); }
   }
   // A change shows at once; Hubble's answer, here or from another window, then replaces it.
   function changeFeedbackDefaults(changes, local) {
@@ -94,10 +94,12 @@
     if (local) { feedbackDefaults = local(JSON.parse(JSON.stringify(feedbackDefaults))); renderFeedbackDefaults(); }
     return moduleBridge.changeFeedbackDefaults(changes).catch(error => {
       if (feedbackDefaults !== before && local) { feedbackDefaults = before; renderFeedbackDefaults(); }
-      toast(error.message || 'The feedback defaults were not changed');
+      // A name Hubble refuses is said on its box by the caller (refuseField), not in a toast: a refused typed value.
+      if (!feedbackNameRefused(error)) failureToast(error.message || 'The feedback defaults were not changed');
       throw error;
     });
   }
+  const feedbackNameRefused = error => /is already called/.test(String(error?.message ?? ''));
   const findFeedbackDefault = id => {
     for (const action of feedbackDefaults?.actions ?? []) { const entry = action.defaults.find(item => item.id === id); if (entry) return { action, entry }; }
     return null;
@@ -105,23 +107,27 @@
   function commitFeedbackName(input) {
     const found = findFeedbackDefault(input.dataset.feedbackName), name = input.value.trim();
     if (!found || name === found.entry.name) return;
-    if (!name) { input.value = found.entry.name; toast('A default needs a name'); return; }
+    // An emptied name goes back to the one it had: no toast.
+    if (!name) { input.value = found.entry.name; return; }
     void changeFeedbackDefaults([{ kind: 'rename', id: found.entry.id, name }], value => {
       for (const action of value.actions) for (const entry of action.defaults) if (entry.id === found.entry.id) entry.name = name;
       return value;
-    }).catch(() => {
-      // The box was drawn again meanwhile, keeping what was typed; a refused name goes back.
+    }).catch(error => {
+      // The box was drawn again meanwhile. A name Hubble refused stays as typed, red, with why; after any other failure
+      // the old name goes back.
       const box = defaultsPanel?.querySelector('[data-feedback-name="' + CSS.escape(found.entry.id) + '"]');
-      if (box) box.value = found.entry.name;
+      if (!box) return;
+      if (feedbackNameRefused(error)) { box.value = name; refuseField(box, error.message); }
+      else box.value = found.entry.name;
     });
   }
   function confirmFeedbackAdd() {
     const box = defaultsPanel.querySelector('[data-feedback-add="name"]'), select = defaultsPanel.querySelector('[data-feedback-add="action"]');
     const name = box?.value.trim() ?? '', actionType = select?.value ?? feedbackAdding?.actionType ?? '';
-    if (!name) { toast('Give the default a name, such as Studio'); box?.focus(); return; }
+    if (!name) { refuseField(box, 'Give the default a name, such as Studio'); box?.focus(); return; }
     feedbackAdding = null;
     renderFeedbackDefaults();
-    void changeFeedbackDefaults([{ kind: 'add', actionType, name }]).catch(() => { feedbackAdding = { actionType, name }; renderFeedbackDefaults(); });
+    void changeFeedbackDefaults([{ kind: 'add', actionType, name }]).catch(error => { feedbackAdding = { actionType, name }; renderFeedbackDefaults(); if (feedbackNameRefused(error)) refuseField(defaultsPanel.querySelector('[data-feedback-add="name"]'), error.message); });
   }
   function bindFeedbackDefaults(panel) {
     panel.addEventListener('click', event => {
@@ -142,7 +148,7 @@
         }).catch(() => undefined);
       } else if (action === 'edit-feedback-default') {
         const box = button.getBoundingClientRect();
-        void moduleBridge.editFeedbackDefault(button.dataset.id, { left: box.left, top: box.top, width: box.width, height: box.height }).catch(error => toast(error.message || 'The feedback editor could not open'));
+        void moduleBridge.editFeedbackDefault(button.dataset.id, { left: box.left, top: box.top, width: box.width, height: box.height }).catch(error => failureToast(error.message || 'The feedback editor could not open'));
       }
     });
     panel.addEventListener('change', event => {

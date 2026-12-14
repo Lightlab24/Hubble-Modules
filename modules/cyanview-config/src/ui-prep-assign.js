@@ -261,7 +261,7 @@
     const f = blankAdd, camera = cameras.find(row => row.id === f.camera) ?? null, box = f.box.trim();
     let target = check.owner;
     if (!target) {
-      if (blankDeviceList().length >= 128) { toast('That is as many devices as can wait at once'); return; }
+      if (blankDeviceList().length >= 128) { failureToast('A project holds 128 planned devices at most. Remove one to plan another.'); return; }
       target = addBlankDevice(f.kind, Number(f.number));
       target.name = f.name.trim().slice(0, 160);
       target.lan = f.lan.trim() ? lanWithMask(f.lan, f.kind).value : '';
@@ -304,7 +304,7 @@
     if (!button || !blankAdd) return;
     const plural = kindPlural[blankAdd.kind] ?? blankAdd.kind;
     boxMenu = mountMenu({ anchor: button, items: boxMenuItems, label: 'Saved and found ' + plural,
-      groupLabels: { [savedBoxesGroup(plural)]: savedBoxesGroup(plural), 'Found by Discover': 'Found by Discover' }, onError: error => toast(error.message) });
+      groupLabels: { [savedBoxesGroup(plural)]: savedBoxesGroup(plural), 'Found by Discover': 'Found by Discover' }, onError: error => sheetProblem(error, 'The list of boxes hit a problem. Type the box’s 10.192 IP instead.') });
   }
   root.addEventListener('input', event => {
     const element = event.target;

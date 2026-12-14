@@ -84,10 +84,10 @@
       const results = Array.isArray(reply?.results) ? reply.results : [], failed = results.filter(result => !result.ok);
       const done = rows.length - failed.length, what = cameraFirst ? 'Camera has priority' : 'Post has priority';
       const named = id => { const camera = cameras.find(row => row.id === id); return camera ? 'camera ' + camera.number : 'a camera'; };
-      toast((done ? what + ' on ' + (rows.length === 1 ? named(rows[0].id) : done + (done === 1 ? ' camera' : ' cameras')) : 'Priority not changed') +
+      (failed.length ? failureToast : toast)((done ? what + ' on ' + (rows.length === 1 ? named(rows[0].id) : done + (done === 1 ? ' camera' : ' cameras')) : 'Priority not changed') +
         (failed.length ? ' · ' + (failed.length === 1 ? named(failed[0].cameraId) + ': ' + failed[0].message : failed.length + ' not set: ' + [...new Set(failed.map(result => result.message))].slice(0, 2).join(', ')) : ''));
     } catch (error) {
-      toast(error.message || 'Priority could not be changed');
+      failureToast(error.message || 'Priority could not be changed');
     } finally {
       cameraPriorityBusy--;
       for (const camera of rows) cameraPriorityDrafts.delete(camera.id);

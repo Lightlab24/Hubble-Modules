@@ -73,7 +73,7 @@
     }).then(view => {
       if (deviceViewport !== sheet) { view.dispose(); return; }
       sheet.view = view;
-    }, error => toast(error.message));
+    }, error => sheetProblem(error, sheetNotSetUp('Devices')));
   }
   const renderDeviceSheetBeforeZoom = renderDeviceSheet;
   renderDeviceSheet = function(...args) {

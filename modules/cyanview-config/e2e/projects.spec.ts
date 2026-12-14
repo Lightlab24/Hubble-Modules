@@ -215,19 +215,23 @@ test('a project is renamed by typing over its name, and the name shows in the he
   await expect(shown(f)).toHaveText('Goats');
   await expect(f.locator('[data-role="projects-summary"]')).toHaveText('1 project · Goats is open');
   await expect.poll(async () => (await projects(request)).projects[0].name).toBe('Goats');
-  // An empty name and a name another project has are refused, and the name goes back.
+  // An emptied name goes back to the one it had, which says it all: no toast (Dec 14, 2026).
   await name.fill('   ');
   await name.press('Enter');
-  await expect(toast(f).filter({ hasText: 'Give the project a name' }).last()).toHaveText('Give the project a name');
   await expect(projectRows(f).first().locator('input[data-project-name]')).toHaveValue('Goats');
+  await expect(toast(f).filter({ hasText: 'Give the project a name' })).toHaveCount(0);
   await projectRows(f).first().getByRole('button', { name: 'Duplicate Goats' }).click();
   await expect(projectRows(f)).toHaveCount(2);
   await expect(projectRows(f).nth(1).locator('input[data-project-name]')).toHaveValue('Goats copy');
   const copy = projectRows(f).nth(1).locator('input[data-project-name]');
   await copy.fill('goats');
   await copy.press('Enter');
-  await expect(toast(f).filter({ hasText: 'There is already a project called goats' }).last()).toHaveText('There is already a project called goats');
-  await expect(projectRows(f).nth(1).locator('input[data-project-name]')).toHaveValue('Goats copy');
+  // A name another project has stays in its box as typed, outlined, with why as its tip; no toast. Nothing is renamed.
+  await expect(copy).toHaveValue('goats');
+  await expect(copy).toHaveAttribute('aria-invalid', 'true');
+  await expect(copy).toHaveAttribute('data-hubble-tip', 'There is already a project called goats');
+  await expect(toast(f).filter({ hasText: 'There is already a project called goats' })).toHaveCount(0);
+  expect((await projects(request)).projects.map((project: { name: string }) => project.name)).toContain('Goats copy');
   // Escape leaves the name as it was.
   await copy.fill('Something else');
   await copy.press('Escape');

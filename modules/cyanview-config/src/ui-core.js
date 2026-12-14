@@ -85,11 +85,39 @@ prepareSpreadsheetRuntime();
   cameras.forEach(c=>{c.dirty=new Set(c.pending?['name']:[]);c.revision=0;c.jobs=0;});
   const pendingLans=()=>lans.filter(l=>l.pending);
   const pendingCameras=id=>cameras.filter(c=>c.pending&&c.device!==''&&(!id||c.device===id));
-  // A message about what was just done is Hubble's toast: a pill for news, the failure card for a refusal or a failure.
-  // `undo` puts back what the message is about: the pill then carries Undo, and ⌘Z runs it while it shows.
+  // A message about what was just done is Hubble's toast, and the caller says which kind it is (the owner's rule of
+  // Dec 14, 2026; until then a pattern on the words guessed, and guessed wrong both ways):
+  // - toast() is news, a plain pill. `undo` puts back what the message is about: the pill then carries Undo, and ⌘Z
+  //   runs it while it shows.
+  // - failureToast() is the failure card: something the operator asked for did not happen, and nothing else on the
+  //   page shows it.
+  // - A value the page will not take, or a cell that was cleared, raises neither. Its cell says why: the cell's
+  //   `invalid` reason on a sheet (refuseDeviceCell, refuseCameraCell, panelRefused), refuseField() on a box.
   function toast(message,{undo,detail}={}){
-    const failed=/couldn’t|could not|can’t|cannot|^not |^no |^there is no|^nothing was|failed|refused|error|invalid|is offline|unavailable|didn’t|wasn’t/i.test(String(message));
-    void hubbleToast({...(failed?{kind:'failure'}:{}),title:String(message),...(detail?{message:detail}:{}),...(undo?{undo}:{})});
+    void hubbleToast({title:String(message),...(detail?{message:detail}:{}),...(undo?{undo}:{})});
+  }
+  function failureToast(message,{undo,detail}={}){
+    void hubbleToast({kind:'failure',title:String(message),...(detail?{message:detail}:{}),...(undo?{undo}:{})});
+  }
+  // What Hubble's sheet or one of its controls hands to onError. Two of its sentences are for the operator and are
+  // news, not a failure: an Undo or Redo it left alone because the cell changed since, and a selection past its limit.
+  // Anything else is an error inside the page or Hubble: the operator is told which part and what to do, and the
+  // error's own text goes to the console for support.
+  const sheetOwnWords=/, so (?:Undo|Redo) left (?:it as it is|them as they are)$|^Select at most /;
+  function sheetProblem(error,words){
+    const said=String(error?.message??'');
+    if(sheetOwnWords.test(said)){toast(said);return;}
+    console.error('Cyanview:',error);
+    failureToast(words);
+  }
+  const sheetHitProblem=name=>'The '+name+' sheet hit a problem. Close the Cyanview page and open it again.';
+  const sheetNotSetUp=name=>'The '+name+' sheet could not be set up. Close the Cyanview page and open it again.';
+  // A box that would not take what was typed says why on itself: Hubble's Not valid outline, and the reason as its tip,
+  // until it is typed in again.
+  function refuseField(input,reason){
+    if(!input)return;
+    setAttr(input,'aria-invalid','true');setTip(input,reason);
+    input.addEventListener('input',()=>{setAttr(input,'aria-invalid',null);setTip(input,'');},{once:true});
   }
   let lastSavedPrivateContent='';
   function remember(){
@@ -329,7 +357,7 @@ prepareSpreadsheetRuntime();
     modalLayer.innerHTML='<section class="hc-modal" aria-labelledby="hc-review-title"><div class="hc-modal-head"><div><h3 id="hc-review-title">'+title+'</h3><p>'+items.length+' '+(deleting?'camera':'change')+(items.length===1?'':'s')+' · '+new Set(items.map(i=>i.device)).size+' devices</p></div><button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="close-modal" data-action="close-modal" aria-label="Close">'+icon('x')+'</button></div><div class="hc-modal-body">'+items.map(item=>'<div class="hc-change-item"><div><strong>'+esc(device(item.device).name)+(kind==='camera'?' · Camera '+esc(item.number):'')+'</strong><span class="hc-caption">'+esc(deleting?'Delete':kind==='lan'?item.operation:item.isNew?'Create':'Update')+'</span></div>'+(kind==='lan'?'<div class="hc-diff hc-mono"><span class="hc-before">'+esc(item.current||'Not assigned')+'</span>'+icon('arrow-right')+'<span class="hc-after">'+esc(item.planned)+'</span></div><small>Management retained · '+esc(device(item.device).base)+'</small>':'<div>'+esc(item.name)+'</div><small>'+esc(item.model+(item.lens!=='None'?' · '+item.lens+' / '+item.lensPort:''))+'</small>')+'</div>').join('')+'</div><div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Cancel</button><button class="'+(deleting?'hc-button hc-danger':'hc-primary')+'" data-hubble-button="'+(deleting?'danger':'main')+'" data-action="confirm-send" data-kind="'+kind+'" data-delete="'+deleting+'">'+(deleting?(remiRemoval&&ui.sendMode==='Manual'?'Stage removal':remiRemoval?'Remove camera':'Delete camera'):'Send '+items.length+' changes')+'</button></div></section>';openPageDialog();icons();
   }
   function addCamera(id,model){
-    if(cameras.length>=512){toast('Camera capacity reached');return;}
+    if(cameras.length>=512){failureToast('A project holds 512 cameras at most.');return;}
     const nums=(id?cameras.filter(c=>c.device===id):cameras).map(c=>Number(c.number));
     const c={id:'new-camera-'+Date.now(),device:id,number:String(Math.max(0,...nums)+1),name:'New camera',model,ip:'',lens:'None',lensPort:'None',online:null,pending:true,result:model==='Choose model…'?'Incomplete':'Pending',port:model==='Alpha-USB'?'':'80',login:model==='Alpha-USB'?'':'admin',password:'',isNew:true,dirty:new Set(['number','name','model','ip','lens','lensPort']),revision:0,jobs:0};
     cameras.push(c);openControllers.add(id);renderCameras();if(ui.sendMode==='Auto send'&&!valid(c,'camera'))sendItems([c],'camera');toast(id?'Camera row added to '+device(id).name:'Camera added · choose its Type');remember();
@@ -341,14 +369,14 @@ prepareSpreadsheetRuntime();
   function startScan(){
     if(moduleBridge&&!moduleBridge.preview){startLiveScan();return;}
     if(scanTimer)return;const range=$('scan-range').value==='custom'?$('custom-range').value.trim():$('scan-range').value;
-    const parts=range.split('/');if(!ipv4(parts[0])||!/^\d{1,2}$/.test(parts[1]||'')||Number(parts[1])<16||Number(parts[1])>32){toast('Not a network range. Enter one such as 10.20.101.0/24.');return;}
+    const parts=range.split('/');if(!ipv4(parts[0])||!/^\d{1,2}$/.test(parts[1]||'')||Number(parts[1])<16||Number(parts[1])>32){refuseField($('custom-range'),'Not a network range. Enter one such as 10.20.101.0/24.');$('custom-range').focus();return;}
     const candidates=[...devices.filter(d=>['rcp1','rio1','rio2'].includes(d.id)),{id:'rcp3',name:'RCP 03',kind:'RCP',serial:'CY-RCP-10-56',base:'10.192.10.56',alias:'10.20.101.202',online:true},{id:'rio4',name:'RIO 04',kind:'RIO',serial:'CY-RIO-62-21',base:'10.192.62.21',alias:'10.20.101.111',online:true}].map(d=>({...d,base:range.startsWith('10.20')?(d.alias||d.base):d.base,alias:range.startsWith('10.20')?d.base:d.alias}));
     let tick=0;const total=Math.max(1,2**(32-Number(parts[1]))-(Number(parts[1])<31?2:0));results=[];selectedResults.clear();action('scan').disabled=true;action('stop-scan').hidden=false;$('scan-label').textContent='Scanning '+range;
     scanTimer=setInterval(()=>{tick++;const percent=Math.min(tick*10,100);paintScanProgress(percent);$('scan-addresses').textContent=Math.round(total*percent/100).toLocaleString()+' / '+total.toLocaleString();results=candidates.slice(0,Math.min(5,Math.ceil(tick/2)));results.forEach(r=>{if(!devices.some(d=>d.serial===r.serial))selectedResults.add(r.id);});renderResults();if(percent===100){clearInterval(scanTimer);scanTimer=null;action('scan').disabled=false;action('stop-scan').hidden=true;paintScanProgress(null);$('scan-label').textContent='Scan complete · '+range;remember();}},240);
   }
   function addResults(){if(moduleBridge&&!moduleBridge.preview){void addLiveResults();return;}let count=0;for(const r of results)if(selectedResults.has(r.id)&&!devices.some(d=>d.serial===r.serial)){const d={...r};if(d.base.startsWith('10.20.')&&d.alias.startsWith('10.192.')){const before=d.base;d.base=d.alias;d.alias=before;}devices.push(d);count++;lans.push({id:'lan-'+d.id,device:d.id,type:'LAN',iface:'LAN1',current:d.alias?d.alias+'/16':'',planned:d.alias?d.alias+'/16':'',operation:'Keep',pending:false,result:'In sync',dhcp:false,gateway:'',dns1:'',dns2:'',dirty:new Set(),revision:0,jobs:0});}selectedResults.clear();syncFilter();renderResults();renderLans();renderCameras();toast(count+' devices added');remember();}
   // A device looked up by its address, as typed into the Devices sheet's new row.
-  function probeIP(ip){if(moduleBridge&&!moduleBridge.preview)return probeLiveIP(ip);if(!ipv4(ip)){toast('Not an IPv4 address. Enter one such as 10.20.101.200.');return;}const existing=devices.find(d=>d.base===ip||d.alias===ip),parts=ip.split('.'),candidate=existing||{id:'manual-'+parts.join('-'),name:'RCP '+String(devices.filter(d=>d.kind==='RCP').length+1).padStart(2,'0'),kind:'RCP',serial:'CY-RCP-'+parts.slice(2).join('-'),base:ip,alias:'',online:true};if(!results.some(r=>r.serial===candidate.serial))results.push({...candidate});if(!existing)selectedResults.add(candidate.id);$('scan-label').textContent='Device lookup complete · '+ip;renderResults();remember();}
+  function probeIP(ip){if(moduleBridge&&!moduleBridge.preview)return probeLiveIP(ip);if(!ipv4(ip)){deviceAddNote='Not an IPv4 address. Enter one such as 10.20.101.200.';renderDeviceSheet();return;}const existing=devices.find(d=>d.base===ip||d.alias===ip),parts=ip.split('.'),candidate=existing||{id:'manual-'+parts.join('-'),name:'RCP '+String(devices.filter(d=>d.kind==='RCP').length+1).padStart(2,'0'),kind:'RCP',serial:'CY-RCP-'+parts.slice(2).join('-'),base:ip,alias:'',online:true};if(!results.some(r=>r.serial===candidate.serial))results.push({...candidate});if(!existing)selectedResults.add(candidate.id);$('scan-label').textContent='Device lookup complete · '+ip;renderResults();remember();}
 /*#include ui-sheet-edits.js*/  function updateDesign(){renderLans();renderCameras();remember();}
   function restore(snapshot){const data=snapshot?.privateContent;if(!data||![2,3,4,5,6].includes(data.revision))return;if(data.ui)for(const k of Object.keys(ui))if(typeof data.ui[k]===typeof ui[k])ui[k]=data.ui[k];if(data.revision<5){ui.cameraCore=true;ui.cameraCredentials=true;}restoreColumnVisibility(data);restoreCameraSorting(data);restoreCameraLayouts(data);restoreRemiDrafts(data);restoreRemiView(data);if(data.axisGroupsByDevice&&typeof data.axisGroupsByDevice==='object'){for(const [id,groups] of Object.entries(data.axisGroupsByDevice)){if(!sheetOwner(id)||!groups||typeof groups!=='object')continue;for(const axis of [...cameraAxes,...(id===cameraSetupSheet?foldingSetupLanes:[])])if(typeof groups[axis]==='boolean')axisGroups(id)[axis]=groups[axis];}}restoreCameraSheets(data);if(Array.isArray(data.deviceOrder)){const known=new Set(devices.map(d=>d.id));deviceOrder=[...new Set(data.deviceOrder.filter(id=>known.has(id)))];devices.forEach(d=>{if(!deviceOrder.includes(d.id))deviceOrder.push(d.id);});}if(Array.isArray(data.openControllers)){openControllers.clear();data.openControllers.forEach(id=>{if(device(id))openControllers.add(id);});}if(['devices','discovery','setup','cameras','assignment'].includes(data.tab))setTab(data.tab,false);if(['','10.192.0.0/16','10.20.0.0/16','custom'].includes(data.scanRange))$('scan-range').value=data.scanRange;$('custom-range').hidden=$('scan-range').value!=='custom';action('scan').disabled=!$('scan-range').value;syncFilter();if(data.deviceFilter==='all'||devices.some(item=>item.id===data.deviceFilter))$('device-filter').value=data.deviceFilter;renderLans();renderCameras();}
   root.addEventListener('click',event=>{
@@ -364,7 +392,7 @@ prepareSpreadsheetRuntime();
       case 'confirm-send':{const kind=b.dataset.kind,items=(kind==='lan'?lans:cameras).filter(i=>reviewItems.includes(i.id));closePageDialog();if(kind==='camera'&&b.dataset.delete==='true')deleteReviewedCamera(items[0]);else sendItems(items,kind);break;}
       case 'add-lan':addLan();break;
       case 'scan':startScan();break;
-      case 'stop-scan':if(moduleBridge&&!moduleBridge.preview)void moduleBridge.stopScan().catch(error=>toast(error.message));if(scanTimer)clearInterval(scanTimer);scanTimer=null;action('scan').disabled=false;action('stop-scan').hidden=true;paintScanProgress(null);$('scan-label').textContent='Scan stopped · partial results';break;
+      case 'stop-scan':if(moduleBridge&&!moduleBridge.preview)void moduleBridge.stopScan().catch(error=>failureToast(error.message||'Discover could not be stopped'));if(scanTimer)clearInterval(scanTimer);scanTimer=null;action('scan').disabled=false;action('stop-scan').hidden=true;paintScanProgress(null);$('scan-label').textContent='Scan stopped · partial results';break;
       case 'refresh-all':if(moduleBridge&&!moduleBridge.preview){requestRefreshAll();break;}setButtonBusy(refreshAllButton,true);setTimeout(()=>{setButtonBusy(refreshAllButton,false);toast('Settings refreshed · edits retained');},500);break;
     }
   });

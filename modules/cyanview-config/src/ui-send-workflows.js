@@ -1,5 +1,14 @@
   // `waited` is a send that waited for its controller to connect (sendWhenConnected below).
-  async function sendItems(items,kind,deleting=false,fields=null,waited=false){
+  // What a send that a device did not take says: which device, which camera or address, why, and for a delete what to
+  // do. One card for the whole send: the first row's reason, and how many more.
+  function sendFailureWords(kind,deleting,list){
+    const {item,error}=list[0],name=device(item.device)?.name||'Its device',why=String(error||'it could not be confirmed').replace(/\.$/,''),more=list.length>1?' And '+(list.length-1)+' more.':'';
+    if(kind==='camera'&&deleting)return 'Camera '+item.number+' is still on '+name+': '+why+'. Press Refresh all, then delete it again.'+more;
+    return name+' did not take '+(kind==='camera'?'Camera '+item.number:'its address '+plainAddress(item.planned||item.current))+': '+why+'.'+more;
+  }
+  // `tellCaller`, when given, takes the rows a device did not take ({item,error}) in place of the failure card, for a
+  // caller that says how the whole command went itself: one failed delete is one card (the owner's rule, Dec 14, 2026).
+  async function sendItems(items,kind,deleting=false,fields=null,waited=false,tellCaller=null){
     const jobs=[],held=new Set();
     for(const item of items){
       if(item.deleting)continue;
@@ -42,7 +51,7 @@
       if(kind==='camera'&&typeof report.port==='string'&&!item.dirty.has('port'))item.port=report.port;
       if(report.unreachable&&kind==='camera'&&!deleting&&!movesInFlight.has(item)){holdUntilConnected(item,sentFields);held.add(item.device);}
       else if(report.error){
-        if(deleting)item.deleting=false;item.result='Error';errors.push(report.error);
+        if(deleting)item.deleting=false;item.result='Error';errors.push({item,error:report.error});
         // A send that reached its controller and failed doesn't wait any more: it shows its error under Not sent.
         if(item.waitingFields)stopWaiting(item,sentFields);
       }
@@ -70,12 +79,12 @@
       for(const {item} of jobs)if(item.result==='Error'&&device(item.device))autoReads.add(item.device);
       scheduleAutoRead(50);
     }
-    if(errors.length)toast(errors.length+' '+(errors.length===1?'change':'changes')+' could not be confirmed: '+errors[0]);
+    if(errors.length){if(typeof tellCaller==='function')tellCaller(errors);else failureToast(sendFailureWords(kind,deleting,errors));}
     else if(held.size)tellHeld(held);
     remember();
     if(remiChanged){
       try{await remiRefreshSheets();}
-      catch(error){toast(error.message||'REMI camera sheets could not be refreshed');}
+      catch(error){console.error('Cyanview:',error);failureToast('The camera was sent, but its REMI copies could not be read again. Press Refresh all.');}
       if(remiWarnings.length){
         for(const warning of remiWarnings){
           const state=remiPanelState(warning.device);state.open=true;state.retry=true;state.error=warning.error;
