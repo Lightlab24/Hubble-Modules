@@ -23,7 +23,7 @@ covers the newest bars.
 
 | Column | |
 | --- | --- |
-| Device | The name buttons use. Each device needs its own. |
+| Device | The name buttons use. Two devices may share one, but a button then follows only one of them. |
 | Enabled | Untick to stop pinging that device. |
 | IP Address | An IPv4 address. Fills down as a series. |
 | Alert Over | An answer time in ms. Empty follows the global setting; `off` never alerts. |
@@ -81,8 +81,9 @@ pinged and alert whichever sheet is open; the header counts them all. **+** asks
 menu has Rename sheet…, Move sheet to end and Remove sheet, and tabs drag to reorder. Select rows to
 get **Move selected rows…** on the tabs line. Add device and the Devices box work on the open sheet.
 Removing a sheet removes its devices, naming any filled-in ones first; Undo brings them back.
-Device names stay unique across sheets, because keys pick devices by name. A list from before
-sheets opens as one sheet called Devices. Which sheet is open is each window's own (see below).
+Two devices may share a name, on one sheet or across sheets, without a message. A key that names a
+shared name follows only one of them, so give a device its own name when a key should follow it. A
+list from before sheets opens as one sheet called Devices. Which sheet is open is each window's own (see below).
 
 **Panes** show sheets side by side. **Add pane**, at the end of the last pane's tabs line, opens
 another pane on its right, on the first sheet no pane shows (or the same sheet, if every sheet is
