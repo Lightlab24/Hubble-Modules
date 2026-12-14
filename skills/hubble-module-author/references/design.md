@@ -179,7 +179,7 @@ element and write no button CSS:
 | Read-only           | `--hubble-text-readonly`, no caret, no fill handle                   | `readOnly` on the cell, or `availability` |
 | Read-only, selected | A 1 px `--hubble-cell-readonly-outline` in place of the blue outline | The same                                  |
 | Selected            | A 2 px `--hubble-selection` outline                                  | The shared sheet draws it                 |
-| Not sent            | The new value, with a **Not sent** tag                               | `notSent` on the cell                     |
+| Not sent            | The new value, the whole cell in the **Not sent** yellow             | `notSent` on the cell                     |
 | Stale               | The last known value at `--hubble-stale-opacity`                     | `stale` on the cell                       |
 | Needs attention     | `--hubble-warning` on the cell's left edge                           | `attention` on the cell                   |
 | Not valid           | `--hubble-failure` outline, with the reason in words                 | `invalid` on the cell                     |
@@ -213,7 +213,7 @@ fields. On an older Hubble the page draws them itself, as below.
 - **Meaning** is `--hubble-healthy`, `--hubble-warning`, `--hubble-failure` and
   `--hubble-simulated`. Use them the same way everywhere on the page. Colours a device owns, such
   as a tally lamp or a key's colour, are the device's and stay as they are.
-- **A change that has not reached its device is "Not sent"**; its tag says "Pending" when the
+- **A change that has not reached its device is "Not sent"**; it is heard as "Pending" when the
   device is the reason, and what is said of it names the device: "Waiting for" plus its name. Not
   Queued, Changed or Waits. The button that lists them is **Not sent**, and the footer says
   `2 changes not sent`.

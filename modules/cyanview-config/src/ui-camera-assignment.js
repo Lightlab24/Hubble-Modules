@@ -27,6 +27,9 @@
   let remiByController = false;
   // Configuration's two parts, each open or folded (ui-configuration.js). Where the page is, so it is this copy's own.
   const configurationParts = { cameras: true, devices: true };
+  // How tall the Devices part is, in px, once the line between the parts has been dragged; null until then, when the
+  // devices take what their rows need up to under half the work area (ui-configuration.js). Kept with the folds.
+  let devicesPartHeight = null;
   const queuedSends = new Set();
   const routeErrors = new Map();
   // A camera with no Source yet isn't on any controller, so it is only ever saved with the page.
@@ -1294,13 +1297,14 @@
     paintPendingSends();
     if (save) remember();
   };
-  const saveRemiView = () => ({ panelOpen: pendingSendsOpen, byController: remiByController, parts: { ...configurationParts }, unassigned: cameras.filter(unassigned).map(plainRow), devices: { ...deviceSheet },
+  const saveRemiView = () => ({ panelOpen: pendingSendsOpen, byController: remiByController, parts: { ...configurationParts }, ...(devicesPartHeight === null ? {} : { devicesHeight: devicesPartHeight }), unassigned: cameras.filter(unassigned).map(plainRow), devices: { ...deviceSheet },
     ignored: [...ignoredControllers].filter(serial => !devices.some(d => d.serial === serial)).slice(0, 256), notOurs: [...notOursControllers].filter(serial => !devices.some(d => d.serial === serial)).slice(0, 256), cleared: saveClearedFromWorkspace() });
   function restoreRemiView(data) {
     const view = data.remiView, saved = Array.isArray(view?.unassigned) ? view.unassigned.filter(row => typeof row?.id === 'string' && row.device === '') : [];
     pendingSendsOpen = view?.panelOpen === true;
     remiByController = view?.byController === true;
     for (const part of Object.keys(configurationParts)) configurationParts[part] = view?.parts?.[part] !== false;
+    devicesPartHeight = typeof view?.devicesHeight === 'number' && Number.isFinite(view.devicesHeight) && view.devicesHeight > 0 ? Math.round(view.devicesHeight) : null;
     ignoredControllers.clear();
     for (const serial of Array.isArray(view?.ignored) ? view.ignored : []) if (typeof serial === 'string' && serial && serial.length <= 160) ignoredControllers.add(serial);
     notOursControllers.clear();

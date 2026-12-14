@@ -66,7 +66,7 @@ Put the marks on your own elements. A `<table>` or a grid of `<div>`s both work.
 | `data-hubble-cell-note`                  | A `<span>` after a cell's words or its control slot holding a quiet note about it, such as what a switch follows (see below)                      |
 | `data-hubble-cell-lines`                 | A `<span>` holding a cell's words on two lines: a `<span>` of words, then a `data-hubble-cell-note` (see below)                                   |
 | `data-hubble-sheet-rows="short"`         | On the grid: 30px rows in place of 38px ([short rows](#short-rows))                                                                               |
-| `data-hubble-sheet-not-sent="tint"`      | On the grid: a held change as the Not sent yellow on its tint, with no tag ([not sent as a tint](#not-sent-as-a-tint))                            |
+| `data-hubble-sheet-not-sent="tint"`      | Accepted and changes nothing: every sheet draws a held change as the Not sent yellow, with no tag ([not sent as a tint](#not-sent-as-a-tint))     |
 | `data-hubble-crosspoint`                 | The heading and every cell of a 28px crosspoint column ([a crosspoint column](#a-crosspoint-column))                                              |
 
 Hubble draws a cell's leading number (`SHEET_ATTRIBUTES.cellNumber`) in the field-name grey
@@ -116,7 +116,7 @@ made a row 39px. Pick the piece by what the words say:
   hide it or take it out yourself. It holds words, not a control.
 - **A two-line cell's hint** is one for the whole cell, each part on a line of its own: the
   reason Hubble gives the cell (`invalid`, `attention`, `disabledReason`, `stale`,
-  `inherited`) first, but not `notSent` or `sending`, which the cell's tag and spinner say, then
+  `inherited`) first, but not `notSent` or `sending`, which the cell's yellow and spinner say, then
   every `data-hubble-tip` of yours on the cell or in it, then the note while
   it is not drawn. A part the same as an earlier one is said once, and the note is left out
   where a hint of yours says it whole, with no letter or digit next to it, nor one just past a
@@ -286,12 +286,10 @@ for short rows on its grid:
 
 ## Not sent as a tint
 
-A sheet where the operator stages many changes at once, such as a router's staged routes, can
-draw a held change without a tag:
-
-```html
-<table data-hubble-sheet data-hubble-sheet-not-sent="tint"></table>
-```
+Every sheet draws a held change as a tint, with no tag (since Hubble's change of December 14,
+2026: the owner asked for the yellow highlight back "for everything"). A sheet marked
+`data-hubble-sheet-not-sent="tint"`, which asked for it before, is drawn the same; the mark
+changes nothing now.
 
 - A cell that is `notSent` (from `getCell`, as always) draws its words in the Not sent yellow on
   the yellow's tint, the tag's own colours, over the whole cell, with no tag and no room kept for
@@ -744,8 +742,8 @@ drew.
 The sizes are those of the Button Matrix's text size: 9 to 24 in whole pixels, 12 when you set
 none, and field names a pixel under the cells. The row is the Matrix's row for one line of text,
 38px at every size: a one-line Matrix row is 38px from 9 to 24 (measured with the probe), and a
-cell of yours is always one line. Row numbers, the controls in a cell, the Not sent tag, the dot
-and the spinner keep their sizes. The cell editor opens at the cell's size, and an open editor
+cell of yours is always one line. Row numbers, the controls in a cell, the dot and the spinner
+keep their sizes. The cell editor opens at the cell's size, and an open editor
 follows a change.
 
 On a sheet of [short rows](#short-rows) every row in the table is 30px.
@@ -837,13 +835,13 @@ Return these from `getCell`, beside the states in
 [cell states](spreadsheet-controls.md#cell-states-drawn-by-hubble). Hubble draws them on a grid
 mounted with `cellStates: true`.
 
-| Field            | What the operator sees                                                                                                         | Use it when                                                 |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
-| `sending`        | The value at full strength with a spinner at the cell's right, in place of the Not sent tag. A screen reader is told "Sending" | The value is on its way to the device                       |
-| `mixed`          | "Mixed" in quieter text. Leave `value` empty and the cell empty: Hubble writes the word. It can be typed over                  | The cell stands for several rows that hold different values |
-| `inherited`      | The value in quieter text. With `{ from }` the pointer is told "Inherited from …". It can be edited                            | The value comes from somewhere else until it is set here    |
-| `disabledReason` | Disabled text, and the reason for the pointer and the keys. The cell is not edited, pasted over, filled or cleared             | The cell cannot be changed now. Say why, in words           |
-| `blank: true`    | Nothing: not the dash of an empty cell, and nothing heard for one. Leave `value` empty and write no `data-hubble-cell-empty`   | The operator cleared the value on purpose, such as a name   |
+| Field            | What the operator sees                                                                                                       | Use it when                                                 |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `sending`        | The value at full strength with a spinner at the cell's right. A screen reader is told "Sending"                             | The value is on its way to the device                       |
+| `mixed`          | "Mixed" in quieter text. Leave `value` empty and the cell empty: Hubble writes the word. It can be typed over                | The cell stands for several rows that hold different values |
+| `inherited`      | The value in quieter text. With `{ from }` the pointer is told "Inherited from …". It can be edited                          | The value comes from somewhere else until it is set here    |
+| `disabledReason` | Disabled text, and the reason for the pointer and the keys. The cell is not edited, pasted over, filled or cleared           | The cell cannot be changed now. Say why, in words           |
+| `blank: true`    | Nothing: not the dash of an empty cell, and nothing heard for one. Leave `value` empty and write no `data-hubble-cell-empty` | The operator cleared the value on purpose, such as a name   |
 
 A `blank` cell is an empty value the operator chose, such as an FS-HDR's name cleared to blank
 (decision 38): an empty cell without it keeps the dash, which says there is no value yet. Hubble
