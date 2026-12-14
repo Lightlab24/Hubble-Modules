@@ -3244,6 +3244,9 @@ prepareSpreadsheetRuntime();
   let remiByController = false;
   // Configuration's two parts, each open or folded (ui-configuration.js). Where the page is, so it is this copy's own.
   const configurationParts = { cameras: true, devices: true };
+  // How tall the Devices part is, in px, once the line between the parts has been dragged; null until then, when the
+  // devices take what their rows need up to under half the work area (ui-configuration.js). Kept with the folds.
+  let devicesPartHeight = null;
   const queuedSends = new Set();
   const routeErrors = new Map();
   // A camera with no Source yet isn't on any controller, so it is only ever saved with the page.
@@ -4511,13 +4514,14 @@ prepareSpreadsheetRuntime();
     paintPendingSends();
     if (save) remember();
   };
-  const saveRemiView = () => ({ panelOpen: pendingSendsOpen, byController: remiByController, parts: { ...configurationParts }, unassigned: cameras.filter(unassigned).map(plainRow), devices: { ...deviceSheet },
+  const saveRemiView = () => ({ panelOpen: pendingSendsOpen, byController: remiByController, parts: { ...configurationParts }, ...(devicesPartHeight === null ? {} : { devicesHeight: devicesPartHeight }), unassigned: cameras.filter(unassigned).map(plainRow), devices: { ...deviceSheet },
     ignored: [...ignoredControllers].filter(serial => !devices.some(d => d.serial === serial)).slice(0, 256), notOurs: [...notOursControllers].filter(serial => !devices.some(d => d.serial === serial)).slice(0, 256), cleared: saveClearedFromWorkspace() });
   function restoreRemiView(data) {
     const view = data.remiView, saved = Array.isArray(view?.unassigned) ? view.unassigned.filter(row => typeof row?.id === 'string' && row.device === '') : [];
     pendingSendsOpen = view?.panelOpen === true;
     remiByController = view?.byController === true;
     for (const part of Object.keys(configurationParts)) configurationParts[part] = view?.parts?.[part] !== false;
+    devicesPartHeight = typeof view?.devicesHeight === 'number' && Number.isFinite(view.devicesHeight) && view.devicesHeight > 0 ? Math.round(view.devicesHeight) : null;
     ignoredControllers.clear();
     for (const serial of Array.isArray(view?.ignored) ? view.ignored : []) if (typeof serial === 'string' && serial && serial.length <= 160) ignoredControllers.add(serial);
     notOursControllers.clear();
@@ -12063,6 +12067,80 @@ prepareSpreadsheetRuntime();
     '<button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="toggle-part:' + part + '" data-action="toggle-part" data-part="' + part + '" aria-expanded="true" aria-controls="' + partBodyId[part] + '" aria-label="Fold ' + partNames[part] + '">' + icon('chevron-down') + '</button>' +
     '<h2 class="cv-part-name" data-hubble-strip-title data-hubble-count="0" data-role="' + part + '-part-name">' + partNames[part] + '</h2><span data-hubble-strip-text data-role="' + part + '-part-summary"></span><span data-hubble-spacer></span></div>';
   const partGroup = part => $(part === 'cameras' ? 'setup-group' : 'device-sheet-group');
+  // ── The line between the cameras and the devices (asked Dec 14, 2026) ──
+  // "I need to be able to move devices and cameras divider just like I can with advanced buttons": a bar across the page
+  // with a grip, as the Button Matrix's Advanced action panel has, dragged up or down. Up gives the devices more room,
+  // down gives it to the cameras. Arrow Up and Down move it 24px, as the panel's do, Home and End to its ends, and a
+  // double-click puts it back where the page puts it (the devices taking what their rows need, up to under half).
+  // Where it is left is kept with the folds, so the page opens with it there. It shows while both parts are open.
+  const DIVIDER_STEP = 24, DEVICES_MIN = 96, CAMERAS_MIN = 132;
+  const partsDivider = () => root.querySelector('.cv-parts-divider');
+  /** The tallest the devices can be: the work area less the line, the cameras' least and anything else in between. */
+  function devicesMaxHeight() {
+    const divider = partsDivider(), list = divider?.parentElement;
+    if (!list) return DEVICES_MIN;
+    let taken = divider.offsetHeight + CAMERAS_MIN;
+    for (const child of list.children) if (child !== divider && child !== partGroup('devices') && child !== partGroup('cameras') && !child.hidden) taken += child.offsetHeight;
+    return Math.max(DEVICES_MIN, list.clientHeight - taken);
+  }
+  const clampDevicesHeight = height => Math.round(Math.min(devicesMaxHeight(), Math.max(DEVICES_MIN, height)));
+  function paintPartsDivider() {
+    const divider = partsDivider(), group = partGroup('devices');
+    if (!divider || !group) return;
+    const shown = configurationParts.cameras !== false && configurationParts.devices !== false, sized = shown && devicesPartHeight !== null;
+    if (divider.hidden === shown) divider.hidden = !shown;
+    divider.parentElement.toggleAttribute('data-devices-sized', sized);
+    const height = sized ? devicesPartHeight + 'px' : '';
+    if (group.style.height !== height) group.style.height = height;
+    const now = Math.round(sized ? devicesPartHeight : group.getBoundingClientRect().height);
+    setAttr(divider, 'aria-valuenow', String(now));
+    setAttr(divider, 'aria-valuemin', String(DEVICES_MIN));
+    setAttr(divider, 'aria-valuemax', String(Math.round(devicesMaxHeight())));
+    setAttr(divider, 'aria-valuetext', 'Devices ' + now + ' pixels tall');
+  }
+  function setDevicesHeight(height, save) {
+    const next = height === null ? null : clampDevicesHeight(height);
+    if (next !== devicesPartHeight) { devicesPartHeight = next; paintPartsDivider(); }
+    if (save) remember();
+  }
+  function beginPartsDrag(event) {
+    const divider = event.target.closest?.('.cv-parts-divider');
+    if (!divider || event.button !== 0) return;
+    event.preventDefault();
+    const pointerId = event.pointerId, startY = event.clientY, startHeight = partGroup('devices').getBoundingClientRect().height;
+    let dragging = false;
+    divider.setPointerCapture?.(pointerId);
+    const move = moveEvent => {
+      if (moveEvent.pointerId !== pointerId) return;
+      const distance = startY - moveEvent.clientY;
+      if (!dragging && Math.abs(distance) < 4) return;
+      if (!dragging) { dragging = true; divider.setAttribute('data-dragging', 'true'); }
+      setDevicesHeight(startHeight + distance, false);
+    };
+    const finish = finishEvent => {
+      if (finishEvent && finishEvent.pointerId !== undefined && finishEvent.pointerId !== pointerId) return;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', finish);
+      window.removeEventListener('blur', finish);
+      divider.removeAttribute('data-dragging');
+      if (dragging) remember();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+    window.addEventListener('blur', finish);
+  }
+  root.addEventListener('pointerdown', beginPartsDrag);
+  root.addEventListener('dblclick', event => { if (event.target.closest?.('.cv-parts-divider')) setDevicesHeight(null, true); });
+  root.addEventListener('keydown', event => {
+    if (!event.target.matches?.('.cv-parts-divider')) return;
+    const now = partGroup('devices').getBoundingClientRect().height;
+    const next = { ArrowUp: now + DIVIDER_STEP, ArrowDown: now - DIVIDER_STEP, Home: DEVICES_MIN, End: devicesMaxHeight() }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    setDevicesHeight(next, true);
+  });
   function paintConfigurationParts() {
     for (const part of Object.keys(partNames)) {
       const group = partGroup(part), open = configurationParts[part] !== false, button = group?.querySelector('[data-action="toggle-part"]');
@@ -12073,6 +12151,7 @@ prepareSpreadsheetRuntime();
       const glyph = open ? 'chevron-down' : 'chevron-right';
       if (button.dataset.glyph !== glyph) { button.dataset.glyph = glyph; button.innerHTML = icon(glyph); icons(); }
     }
+    paintPartsDivider();
   }
   function buildConfigurationPage() {
     const tabButton = root.querySelector('#hc-tab-cameras'), panel = root.querySelector('#hc-setup'), strip = panel.querySelector('.cv-strip'), list = panel.querySelector('.hc-controller-list');
@@ -12098,6 +12177,7 @@ prepareSpreadsheetRuntime();
     $('device-sheet').id = partBodyId.devices;
     list.classList.add('cv-config-parts');
     list.append(devicesGroup);
+    devicesGroup.insertAdjacentHTML('beforebegin', '<div class="cv-parts-divider" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Resize Cameras and Devices" aria-controls="' + partBodyId.devices + '" title="Drag to give Cameras or Devices more room; double-click to put it back"><span aria-hidden="true"></span></div>');
     const devicesHead = devicesGroup.querySelector('.cv-part-head'), undoRemoval = $('devices-strip').querySelector('[data-action="undo-remove-device"]');
     if (undoRemoval) { const group = document.createElement('div'); group.setAttribute('data-hubble-group', ''); group.append(undoRemoval); devicesHead.append(group); }
     // The page has one text size, and its control is on the toolbar with the cameras' zoom (ui-text-size.js). The

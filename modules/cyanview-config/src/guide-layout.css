@@ -150,5 +150,21 @@
 #cyanview-design .cv-config-parts > [data-part-folded] { flex: 0 0 auto; min-height: 0; }
 #cyanview-design .cv-config-parts > [data-part-folded] > :not(.cv-part-head) { display: none; }
 #cyanview-design .cv-part-head { flex: none; }
+/* The line between the cameras and the devices (ui-configuration.js), drawn as the Button Matrix's Advanced action panel
+   draws its own: a 14px bar in the bar colour with a 56 by 4px grip in the strong line colour, the hover colour and the
+   focus blue on the grip under the pointer, while dragged or with keyboard focus. Once it has been moved, the devices are
+   the height it was left at (written on the part) and the cameras take the rest; a short window takes from the devices
+   first, down to their least. */
+#cyanview-design .cv-parts-divider { flex: none; display: grid; place-items: center; height: 14px; cursor: row-resize; touch-action: none; background: var(--hubble-bar); }
+#cyanview-design .cv-parts-divider[hidden] { display: none; }
+/* The setup tour lays the page out for its panel and rings parts of it: in a short window the bar's 14px and the gap after
+   it would push Devices under the panel. There is nothing to drag while the tour is on, so the bar is not drawn then. */
+#cyanview-design.cv-touring .cv-parts-divider { display: none; }
+#cyanview-design .cv-parts-divider > span { width: 56px; height: 4px; border-radius: 2px; background: var(--hubble-line-strong); }
+#cyanview-design .cv-parts-divider:is(:hover, :focus-visible, [data-dragging]) { background: var(--hubble-hover); }
+#cyanview-design .cv-parts-divider:is(:hover, :focus-visible, [data-dragging]) > span { background: var(--hubble-focus); }
+#cyanview-design .cv-parts-divider:focus-visible { outline: 2px solid var(--hubble-focus); outline-offset: -2px; }
+#cyanview-design .cv-sheet-work .cv-config-parts[data-devices-sized] > [data-role="setup-group"]:not([data-part-folded]) { flex: 1 1 0; }
+#cyanview-design .cv-sheet-work .cv-config-parts[data-devices-sized] > [data-role="device-sheet-group"]:not([data-part-folded]) { flex: 0 1 auto; max-height: none; min-height: 96px; }
 /* The part's name is a heading in the strip's title: the heading's own margins and size are the browser's, not the strip's. */
 #cyanview-design .cv-part-head > .cv-part-name { margin: 0; font: inherit; }

@@ -62,6 +62,14 @@ still hears "Not sent. Waiting for RIO 2", a change not sent for another reason 
 with no controller yet that waits for a planned box or the Master RCP still says **Waiting**, which means something
 else. The result codes underneath are unchanged, so saved workspaces read as before.
 
+Also in 0.9.0, the line between Configuration's **Cameras** and **Devices** moves (asked Dec 14, 2026: "I need to be
+able to move devices and cameras divider just like I can with advanced buttons"). It is a bar with a grip, as the Button
+Matrix's Advanced action panel has: drag it up for more devices, down for more cameras; with it focused, Arrow Up and Down
+move it 24px, Home and End to its ends; a double-click puts it back where the page puts it. Where it is left is saved
+with the page's folds (`remiView.devicesHeight`), so the page opens with it there. It shows while both parts are open.
+On a Hubble from Dec 14, 2026 a change not sent is Hubble's yellow highlight on the cell, not a tag, so a new camera's
+name shows in full.
+
 From 0.8.3 a camera's **#** and **Camera name** stay frozen at the left of a camera sheet when they wait under Not sent, with the
 row's eye and bin beside them (Dec 11, 2026, on 0.8.2: "the trash icon is going over EVERYTHING else"). A cell too narrow
 for Hubble's Not sent tag, # always and a Camera name narrowed below 130 px, is marked with the Not sent fill and a corner

@@ -401,13 +401,13 @@ appearance: {
   the value dimmed. `true` is enough; `{ reason }` (at most 80 characters) adds the
   reason the resting pointer is told, in the Button Matrix and its Condensed view. The
   keys are not shown it, as on a module's own sheet.
-- `notSent` says the value has not reached its device. Hubble draws a "Not sent" tag in
-  the cell. `{ waitingFor }` names the device when a device is the reason: the tag then
-  says "Pending", as on a module's own sheet, and Hubble tells a screen reader "Not
+- `notSent` says the value has not reached its device. Hubble draws the whole cell in the
+  Not sent yellow. `{ waitingFor }` names the device when a device is the reason: the cell is
+  then heard as "Pending", as on a module's own sheet, and Hubble tells a screen reader "Not
   sent. Waiting for FS-HDR 2" (in the Button Matrix, while the
   pointer is on the cell; in its Condensed view, always). A not-sent cell shows no bubble
   to the pointer or the keys, in the Button Matrix or its Condensed view, as on a module's
-  own sheet, so the tag is all the eye is shown.
+  own sheet, so the yellow is all the eye is shown.
 
 Use `notSent` only for a value the module itself sends to a device outside a key press,
 and only while that send is waiting. A saved value that a key press will send later is
