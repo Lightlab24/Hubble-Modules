@@ -254,6 +254,51 @@ it("restarts an overflowed stream, bounds sessions, and rejects foreign commands
   });
 });
 
+it("gives a large result's place back soon after its last part is read, so names read again after each rename are never refused", async () => {
+  vi.useFakeTimers();
+  const f = fixture();
+  // An Ultrix's names: one reply of about 85,000 characters, in three parts.
+  const names = { sources: "n".repeat(85000) };
+  const read = async () => {
+    const reply = (await f.runtime.commandResult(async () => names)) as {
+      routerResultPages: number;
+      id: string;
+      count: number;
+    };
+    expect(reply.routerResultPages).toBe(1);
+    const parts: string[] = [];
+    for (let index = 0; index < reply.count; index++)
+      parts.push(
+        (await f.runtime.call(
+          "result-page",
+          { id: reply.id, index },
+          f.signal,
+        )) as string,
+      );
+    expect(JSON.parse(parts.join(""))).toEqual(names);
+    return reply;
+  };
+  // Twenty reads, six seconds apart: before, the ninth within a minute was refused.
+  for (let index = 0; index < 20; index++) {
+    const reply = await read();
+    // A part asked again straight away is still there.
+    expect(
+      typeof (await f.runtime.call(
+        "result-page",
+        { id: reply.id, index: reply.count - 1 },
+        f.signal,
+      )),
+    ).toBe("string");
+    vi.advanceTimersByTime(6000);
+  }
+  // Results nobody reads still hold their places, and the ninth is refused.
+  for (let index = 0; index < 8; index++)
+    await f.runtime.commandResult(async () => names);
+  await expect(f.runtime.commandResult(async () => names)).rejects.toThrow(
+    "capacity reached",
+  );
+});
+
 it("pages all 4096 command outcomes across bounded bridge replies without repeating device commands", async () => {
   const f = fixture(16, 256),
     boot = await f.open();

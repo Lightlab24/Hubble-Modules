@@ -30,6 +30,8 @@ const MAX_PAGE_EVENTS = 512;
 const MAX_SESSION_BYTES = 4 * 1024 * 1024;
 const MAX_SESSION_EVENTS = 8192;
 const SESSION_LIFETIME = 60000;
+/** How long a large command result stays after its last part was read. */
+const RESULT_READ_LIFETIME = 5000;
 const Poll = z.strictObject({
   sessionId: z.uuid(),
   afterSequence: z.int().nonnegative(),
@@ -375,6 +377,13 @@ export class RouterPageRuntime {
           throw new Error(
             "Router command result expired; refresh observed routes without repeating the command",
           );
+        // The last part read gives the result's place back in a few seconds (kept that long
+        // for a part asked again), not after a minute. An Ultrix's names are one reply of about
+        // 85,000 characters, read again by every open page after each rename: a minute each,
+        // eight filled every place, and the next read or command was refused with "Router
+        // command result capacity reached" (the owner's report, December 14, 2026).
+        if ((input.index + 1) * 32768 >= result.text.length)
+          result.expires = Math.min(result.expires, Date.now() + RESULT_READ_LIFETIME);
         return result.text.slice(
           input.index * 32768,
           (input.index + 1) * 32768,
