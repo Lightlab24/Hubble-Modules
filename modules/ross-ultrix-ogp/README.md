@@ -1,7 +1,19 @@
 # Ross Ultrix OGP
 
-Official module `hubble-ross-ultrix-ogp`, version **1.8.1**, using stable Hubble module API **1**.
+Official module `hubble-ross-ultrix-ogp`, version **1.9.0**, using stable Hubble module API **1**.
 Ross Ultrix OGP JSON subscriptions and confirmed crosspoints.
+
+From version **1.9.0** the Router page is redesigned and built from Hubble's page kit, as in Videohub, KUMO and Quartz
+1.5.0. Its tabs are **Routes | Salvos | Names | Settings**, and Routes and Salvos show as **Destinations** or
+**Matrix**. The Matrix, where the Patch lists were, puts destinations down and sources across: a press stages a
+crosspoint on the levels ticked in **Levels to change**, a selected range of crosspoints has one blue outline round it,
+and a salvo is built the same way. Names has a Levels sheet where each level gets a name and a short name of Hubble's
+own, saved in the workspace. Typing on a long selection whose row has scrolled out of view opens that cell. **Settings**
+holds the connection, staged behind **Save and reconnect** with Undo after, while the page stays open, and the Button
+Matrix's Automatic Take, now one switch for each group. Each sheet pans and zooms with Hubble's zoom control, kept per
+sheet on this Mac; the Router zoom an earlier version saved sets each sheet once and is then removed. A failed or
+unconfirmed route can be staged again, and a deleted routing group comes back with Undo. That needs Hubble 2.4.0 beta 14
+with host feature `module-page-kit-v1`; a Hubble without it refuses this version and keeps the one before.
 
 From version **1.8.0** a new router action column starts collapsed to **SRC / DST**, **Action** and **Enabled**, in
 that order, and starts with them when expanded. Columns already in a workspace keep their own layout. That needs a
