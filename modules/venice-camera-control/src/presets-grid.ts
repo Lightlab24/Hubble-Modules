@@ -208,7 +208,13 @@ export async function createPresetGrid(options:PresetGridOptions){
       // Delete on a name means nothing: a preset always has one.
       if(edit.rowId===nameRowId){const value=edit.value.trim();return value?[{rowId:edit.rowId,columnId:edit.columnId,value,expected:expected??preset.name}]:[];}
       return [{rowId:edit.rowId,columnId:edit.columnId,value:edit.value,expected:expected??held(edit)}];
-    }).filter(edit=>edit.value!==edit.expected);
+    }).filter(edit=>{
+      if(edit.value!==edit.expected)return true;
+      // Putting back the value the preset holds is no change to save, but it settles a refused draft the cell shows, as on
+      // the Cameras sheet (ui-grid.ts).
+      if(store.invalid.has(addressKey(edit)))store.discard(edit.rowId,edit.columnId);
+      return false;
+    });
     if(!changes.length)return true;
     return store.submit({kind:'edit',edits:changes});
   }

@@ -865,12 +865,35 @@ describe('RossUltrixOgpConnectionManager', () => {
     })
   })
 
-  it('returns atomic partial outcomes when the expected route no longer matches', async () => {
-    const { client, manager } = await readyManager()
-    const result = await manager.routeCrosspoints({
-      operationId: 'route-operation-2',
+  /** One mapping per destination, each on levels 1 and 2, expecting what the router holds. */
+  function salvoRequest(
+    manager: RossUltrixOgpConnectionManager,
+    operationId: string,
+    destinations: readonly number[],
+  ) {
+    const routes = manager.snapshots()[0]!.routes.routes
+    return {
+      operationId,
       connectionId: CONNECTION_ID,
       version: manager.routeState(CONNECTION_ID).version,
+      mappings: destinations.map((destination) => ({
+        mappingId: `mapping-${String(destination)}`,
+        source: 21,
+        destination,
+        levels: [1, 2],
+        expected: [1, 2].map((level) => ({
+          level,
+          source: routes.get(destination)?.get(level) ?? null,
+        })),
+      })),
+    }
+  }
+
+  it('leaves a destination alone when one of its expected routes no longer matches, and routes the others', async () => {
+    const { client, manager } = await readyManager()
+    const request = salvoRequest(manager, 'route-operation-2', [1, 2])
+    const result = await manager.routeCrosspoints({
+      ...request,
       mappings: [
         {
           mappingId: 'mapping-1',
@@ -883,18 +906,85 @@ describe('RossUltrixOgpConnectionManager', () => {
             { level: 3, source: 18 },
           ],
         },
+        request.mappings[1]!,
       ],
     })
 
     expect(client.setCrosspoint).toHaveBeenCalledOnce()
+    expect(client.setCrosspoint).toHaveBeenCalledWith({
+      source: 21,
+      destination: 2,
+      levels: [1, 2],
+    })
     expect(result).toMatchObject({
       status: 'partial',
       outcomes: [
-        { level: 1, outcome: 'acknowledged' },
-        { level: 2, outcome: 'conflict' },
-        { level: 3, outcome: 'not_attempted' },
+        { destination: 1, level: 1, outcome: 'not_attempted' },
+        { destination: 1, level: 2, outcome: 'conflict' },
+        { destination: 1, level: 3, outcome: 'not_attempted' },
+        { destination: 2, level: 1, outcome: 'acknowledged' },
+        { destination: 2, level: 2, outcome: 'acknowledged' },
       ],
     })
+  })
+
+  it('hands every destination of a command to the router before any is confirmed, one write for a destination', async () => {
+    const { client, manager } = await readyManager()
+    const held = [deferred<void>(), deferred<void>(), deferred<void>()]
+    for (const hold of held) client.setCrosspoint.mockImplementationOnce(() => hold.promise)
+
+    const routing = manager.routeCrosspoints(salvoRequest(manager, 'route-operation-3', [1, 2, 3]))
+    await vi.waitFor(() => expect(client.setCrosspoint).toHaveBeenCalledTimes(3))
+    expect(client.setCrosspoint.mock.calls.map(([input]) => input)).toEqual([
+      { source: 21, destination: 1, levels: [1, 2] },
+      { source: 21, destination: 2, levels: [1, 2] },
+      { source: 21, destination: 3, levels: [1, 2] },
+    ])
+
+    // A second command's write goes out while the first command still waits on the router.
+    const next = manager.routeCrosspoints(salvoRequest(manager, 'route-operation-4', [4]))
+    await vi.waitFor(() => expect(client.setCrosspoint).toHaveBeenCalledTimes(4))
+
+    // The router refuses the second destination: the other two still count.
+    held[1]!.reject(new Error('Ultrix OGP route was not confirmed for destination 2'))
+    held[0]!.resolve()
+    held[2]!.resolve()
+    expect(await routing).toMatchObject({
+      status: 'partial',
+      outcomes: [
+        { destination: 1, level: 1, outcome: 'acknowledged' },
+        { destination: 1, level: 2, outcome: 'acknowledged' },
+        { destination: 2, level: 1, outcome: 'timeout' },
+        { destination: 2, level: 2, outcome: 'timeout' },
+        { destination: 3, level: 1, outcome: 'acknowledged' },
+        { destination: 3, level: 2, outcome: 'acknowledged' },
+      ],
+    })
+    expect(await next).toMatchObject({ status: 'acknowledged' })
+  })
+
+  it("keeps the one-at-a-time command for Hubble's own router view", async () => {
+    const { client, manager } = await readyManager()
+    const first = deferred<void>()
+    client.setCrosspoint.mockImplementationOnce(() => first.promise)
+
+    const routing = manager.routeCrosspoints(salvoRequest(manager, 'route-operation-5', [1, 2]), {
+      inOrder: true,
+    })
+    await vi.waitFor(() => expect(client.setCrosspoint).toHaveBeenCalledOnce())
+    expect(client.setCrosspoint).toHaveBeenCalledWith({ source: 21, destination: 1, levels: [1] })
+    first.reject(new Error('Ultrix OGP route was not confirmed for destination 1'))
+
+    expect(await routing).toMatchObject({
+      status: 'partial',
+      outcomes: [
+        { destination: 1, level: 1, outcome: 'timeout' },
+        { destination: 1, level: 2, outcome: 'not_attempted' },
+        { destination: 2, level: 1, outcome: 'not_attempted' },
+        { destination: 2, level: 2, outcome: 'not_attempted' },
+      ],
+    })
+    expect(client.setCrosspoint).toHaveBeenCalledOnce()
   })
 
   it('rejects stale subscription revisions and restores the authoritative snapshot', async () => {

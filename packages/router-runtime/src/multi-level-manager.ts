@@ -36,6 +36,7 @@ import {
   enqueueCommand,
   executeInterrogation,
   executeRouteRequest,
+  executeRouteRequestInOrder,
   queueLegacyRoute,
   type MultiLevelCommandsContext,
 } from './multi-level-commands.js'
@@ -280,6 +281,7 @@ export class MultiLevelRouterConnectionManager implements RouterConnectionManage
 
   routeCrosspoints(
     request: RossSwp08RouteCrosspointsRequest,
+    options: { readonly inOrder?: boolean } = {},
   ): Promise<RossSwp08RouteCrosspointsResult> {
     this.assertRunning()
     const definition = this.#definitions.get(request.connectionId)
@@ -318,9 +320,25 @@ export class MultiLevelRouterConnectionManager implements RouterConnectionManage
     }
 
     const epoch = entry.transportEpoch
-    const execution = this.enqueueCommand(entry, () =>
-      this.executeRouteRequest(snapshot.connectionId, entry, epoch, snapshot),
-    )
+    // The command takes its turn to hand its writes to the client, then leaves the line: the
+    // next command's writes go out while the router is still confirming these. The client keeps
+    // two writes to one destination in order.
+    const execution =
+      options.inOrder === true
+        ? this.enqueueCommand(entry, () =>
+            executeRouteRequestInOrder(
+              this.#multiLevelCommandsContext,
+              snapshot.connectionId,
+              entry,
+              epoch,
+              snapshot,
+            ),
+          )
+        : this.enqueueCommand(entry, () =>
+            Promise.resolve({
+              running: this.executeRouteRequest(snapshot.connectionId, entry, epoch, snapshot),
+            }),
+          ).then(({ running }) => running)
     const tracked = execution.then(
       (result) => {
         this.completeRouteOperation(entry, snapshot.operationId, hash, result)

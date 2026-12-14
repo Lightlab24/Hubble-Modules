@@ -201,6 +201,8 @@ export function FoldChevron({
  */
 export interface MatrixCrosspointPress {
   readonly range?: boolean;
+  /** A crosspoint a drag crossed (the sheet mounted with `crosspointDrag: "press"`). */
+  readonly drag?: boolean;
 }
 
 /**

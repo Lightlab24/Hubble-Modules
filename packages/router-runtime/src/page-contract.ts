@@ -743,8 +743,9 @@ const RouteCrosspointsTargetOutcomesSchema = z
   .min(1)
   .max(MAX_ROUTER_COMMAND_TARGETS)
   .superRefine((outcomes, context) => {
+    // A Take's destinations are sent together, so one that fails does not stop the others:
+    // any outcome may follow a failed one.
     rejectDuplicateCrosspoints(outcomes, context);
-    validateFailFastOutcomes(outcomes, context, ["nak", "timeout", "conflict"]);
   })
   .readonly();
 
