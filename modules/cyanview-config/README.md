@@ -84,6 +84,13 @@ was set to, and counts under "need a controller". Until then Delete on Type rais
 it to another device, or delete the camera."), Delete on Device did nothing, and the Device list of a camera on a device
 had no Not set. No toast is raised now (his rule the same day: "deletes would just leave something unconfigured, doesn't
 make it broken, if its something that affects function just leave it red but don't throw an error toast for it").
+- What 0.8.3 did, since it was asked whether this worked before (read in its source, `d4cd97f`, and in the installed
+  0.8.3 package's own page script; not run): it never left a sent camera with no controller. Source type was a switch
+  of Master RCP, RCP and RIO with no Not set, and emptying it meant Master RCP: with a Master RCP chosen, Delete on
+  it asked "Take camera 1 off Stage RIO?" and staged a move to the master (made there, then deleted on the RIO, on
+  Send); with none chosen it was refused ("Pick a Master RCP first…" from Dec 12). Delete on Source did nothing for a
+  sent camera, and its list left out Not assigned, since 0.1.50 ("it can't go back to being nowhere"). Not set in
+  Type, and its toast, came with the Configuration page on Dec 13 (`2483d8f`), as did the lane hint below.
 - A camera never sent only loses its controller, as before.
 - A camera its device holds becomes two rows. The project's camera is a new row with no controller, as when its device
   is removed: its settings and where its REMI went are kept, and go with it to the device it is given next. The one on

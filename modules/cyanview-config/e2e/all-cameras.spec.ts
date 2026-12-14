@@ -151,8 +151,9 @@ test('Configuration is one list of every camera with its settings, its controlle
   for (const name of ['Stage RIO', 'Master RCP', 'Downstream RCP']) await expect(optionNamed(f, name)).toBeVisible();
   // A device that already carries a camera says so.
   await expect(optionNamed(f, 'Stage RIO')).toHaveText('Stage RIO · 1 camera');
-  // A camera already on a controller can move, but it can't go back to being nowhere.
-  await expect(f.getByRole('dialog').getByRole('option', { name: 'Not set', exact: true })).toHaveCount(0);
+  // A camera already on a controller can move, or come off it: Not set is in its list too (Dec 14, 2026,
+  // e2e/take-off-controller.spec.ts). Until then it could not go back to being nowhere, and the list left it out.
+  await expect(f.getByRole('dialog').getByRole('option', { name: 'Not set', exact: true })).toHaveCount(1);
 });
 
 test('a new camera needs no controller, and choosing its Device then Send creates it there', async ({ page, request }) => {
