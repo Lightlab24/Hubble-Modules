@@ -240,15 +240,27 @@ test('in a narrow Camera Enabled column the switch and Refresh keep their size a
   const withNote = () => master.locator('td[data-column="cameraEnabled"]').filter({ has: f.locator('[data-camera-enabled-note]') }).first();
   const withoutNote = () => rio.locator('td[data-column="cameraEnabled"]').filter({ hasNot: f.locator('[data-camera-enabled-note]') }).filter({ has: f.locator('.hc-row-refresh-button') }).first();
   await openRio();
-  const places = (cell: Locator) => cell.evaluate(element => {
+  const placesOnce = (cell: Locator) => cell.evaluate(element => {
     const edge = element.getBoundingClientRect(), place = (selector: string) => { const found = element.querySelector(selector); if (!found) return null; const r = found.getBoundingClientRect(); return [r.left - edge.left, r.right - edge.left, r.top - edge.top, r.bottom - edge.top].map(value => Math.round(value * 10) / 10); };
     const note = element.querySelector<HTMLElement>('[data-camera-enabled-note]');
     return {
+      connected: element.isConnected,
       width: edge.width, end: edge.width - parseFloat(getComputedStyle(element).paddingRight), ellipsis: getComputedStyle(element).textOverflow,
       switch: place('[data-hubble-cell-control] > *'), refresh: place('.hc-row-refresh-button'),
       note: note ? { place: place('[data-camera-enabled-note]'), cut: note.scrollWidth > note.clientWidth, ellipsis: getComputedStyle(note).textOverflow } : null,
     };
   });
+  // The page redraws its camera rows as it opens and after a reopen, and a cell found just before a redraw can be read
+  // just after it, taken out of the sheet: no box and no style, the switch at [0, 0, 0, 0]. Read again until the cell
+  // read is in the sheet with its switch laid out.
+  const places = async (cell: Locator) => {
+    let read = await placesOnce(cell);
+    await expect.poll(async () => {
+      read = await placesOnce(cell);
+      return read.connected && read.width > 0 && !!read.switch && read.switch[1] > read.switch[0];
+    }, 'the cell is in the sheet, laid out').toBe(true);
+    return read;
+  };
   // What is drawn in a cell between two places in it, from a picture of the cell: the pixels that are not its plane.
   // Between the switch and Refresh, and after the switch where Refresh is past the cell's edge, nothing is: the cell's
   // ellipsis was drawn there, or over the switch's Off.
