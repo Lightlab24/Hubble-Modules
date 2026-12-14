@@ -128,25 +128,26 @@ test("a value refused here is asked for again by Enter, Enter, and an unchanged 
   const copy = await open(page, request);
   const address = async (id: string) =>
     ((await inspect(request)).routing.rows as { id: string; address: number }[]).find((row) => row.id === id)?.address;
-  const dismiss = () => failures(copy).getByRole("button", { name: /^Dismiss/ }).click();
-  // Refused: Hubble marks the cell, which keeps what was typed, and the card says why.
+  const reason = "Address is a whole number from 0 to 65534";
+  const statusLine = copy.f.locator("#status-line");
+  // Refused: Hubble marks the cell, which keeps what was typed and says why, and so does the
+  // status line. No toast: nothing failed.
   await typeCell(copy, "camera-1", "address", "abc");
   await expect(cell(copy, "camera-1", "address")).toHaveAttribute("data-hubble-cell-invalid", "true");
+  await expect(cell(copy, "camera-1", "address")).toHaveAttribute("data-hubble-cell-reason", reason);
   await expect(cell(copy, "camera-1", "address")).toHaveText("abc");
-  await expect(failures(copy)).toHaveText(/Address is a whole number from 0 to 65534/);
-  await dismiss();
+  await expect(statusLine).toContainText(reason);
   await expect(failures(copy)).toHaveCount(0);
 
   // Enter opens Hubble's editor on what was refused, and Enter again, with nothing changed, asks
-  // for it again: this page refuses it once more and the card says so again.
+  // for it again: this page refuses it once more, and the cell and the status line still say so.
   await cell(copy, "camera-1", "address").click();
   await page.keyboard.press("Enter");
   await expect(copy.f.getByRole("textbox", { name: "Address", exact: true })).toHaveValue("abc");
   await page.keyboard.press("Enter");
-  await expect(failures(copy)).toHaveText(/Address is a whole number from 0 to 65534/);
   await expect(cell(copy, "camera-1", "address")).toHaveAttribute("data-hubble-cell-invalid", "true");
+  await expect(statusLine).toContainText(reason);
   expect(await address("camera-1")).toBe(1);
-  await dismiss();
   await expect(failures(copy)).toHaveCount(0);
 
   // A valid value's unchanged Enter, Enter asks for nothing.

@@ -57,7 +57,7 @@ async function toastSays(copy: Copy, text: string | RegExp) {
   await expect(failures(copy)).toHaveCount(0, { timeout: 15_000 });
 }
 
-test("Delete, Enabled and a list pick undo and redo, and Redo of a Delete leaves the numbers alone", async ({ page, request }) => {
+test("Delete, Enabled and a list pick undo and redo, and Redo of a Delete leaves the number blank again", async ({ page, request }) => {
   const [one] = (await copies(page, request, 1)) as [Copy];
 
   // Space on Enabled.
@@ -70,27 +70,30 @@ test("Delete, Enabled and a list pick undo and redo, and Redo of a Delete leaves
   await expect(cell(one, "camera-3", "enabled").getByRole("checkbox")).toHaveAttribute("aria-checked", "true");
   await expect.poll(async () => (await savedRow(request, "camera-3"))?.enabled).toBe(true);
 
-  // Delete over a name, Enabled and an address: the number stays, as Delete always leaves it.
+  // Delete over a name, Enabled and an address: each is left blank, the address too
+  // (routing-clear.spec.ts covers how a blank the camera cannot work without is drawn).
   await cell(one, "camera-1", "name").click();
   await cell(one, "camera-1", "address").click({ modifiers: ["Shift"] });
   await one.page.keyboard.press("Delete");
   await expect(cell(one, "camera-1", "name")).toHaveText("");
   await expect(cell(one, "camera-1", "enabled").getByRole("checkbox")).toHaveAttribute("aria-checked", "false");
-  await expect(cell(one, "camera-1", "address")).toHaveText("1");
-  await expect.poll(async () => (await savedRow(request, "camera-1"))?.name).toBe("");
+  await expect(cell(one, "camera-1", "address")).toHaveText("");
+  await expect.poll(async () => await savedRow(request, "camera-1")).toMatchObject({ name: "", address: null });
   await undo(one);
   await expect(cell(one, "camera-1", "name")).toHaveText("Camera 1");
+  await expect(cell(one, "camera-1", "address")).toHaveText("1");
   await expect(cell(one, "camera-1", "enabled").getByRole("checkbox")).toHaveAttribute("aria-checked", "true");
   // Undo selects what it put back.
   await expect(cell(one, "camera-1", "name")).toHaveAttribute("data-hubble-spreadsheet-selected", "true");
   await expect.poll(async () => (await savedRow(request, "camera-1"))?.name).toBe("Camera 1");
-  // Redo clears them again, and still leaves the number alone, without a complaint.
+  // Redo clears them again, the address too, without a complaint.
   await redo(one);
   await expect(cell(one, "camera-1", "name")).toHaveText("");
-  await expect(cell(one, "camera-1", "address")).toHaveText("1");
-  await expect.poll(async () => await savedRow(request, "camera-1")).toMatchObject({ name: "", enabled: false, address: 1 });
+  await expect(cell(one, "camera-1", "address")).toHaveText("");
+  await expect.poll(async () => await savedRow(request, "camera-1")).toMatchObject({ name: "", enabled: false, address: null });
   await undo(one);
   await expect(cell(one, "camera-1", "name")).toHaveText("Camera 1");
+  await expect(cell(one, "camera-1", "address")).toHaveText("1");
 
   // A pick from Hubble's list on the on-air lamp.
   await cell(one, "camera-4", "indicator").click();
@@ -117,7 +120,9 @@ test("a value refused here is no step, and after a refused save the step before 
   await expect.poll(async () => (await savedRow(request, "camera-2"))?.source).toBe(40);
   // A value the tab refuses changes nothing and leaves nothing to undo.
   await typeCell(one, "camera-2", "address", "abc");
-  await toastSays(one, "Address is a whole number");
+  // The cell and the status line say why, and no toast does: nothing failed.
+  await expect(one.f.locator("#status-line")).toContainText("Address is a whole number from 0 to 65534");
+  await expect(failures(one)).toHaveCount(0);
   // The refused value stays as typed, marked not valid, while the camera keeps its address.
   // Escape lets it go.
   await expect(cell(one, "camera-2", "address")).toHaveText("abc");

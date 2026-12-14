@@ -123,7 +123,7 @@ const tellRouter = () => {
 const startingCrosspoints = () => {
   const map = new Map<string, number>();
   for (const row of (startingRouting().value as { rows: RoutingRow[] }).rows)
-    if (row.router === ROUTER_BINDING && !map.has(`${row.destination}:${row.level}`)) map.set(`${row.destination}:${row.level}`, row.source);
+    if (row.router === ROUTER_BINDING && !map.has(`${row.destination}:${row.level}`)) map.set(`${row.destination}:${row.level}`, row.source ?? 0);
   return map;
 };
 let crosspoints = startingCrosspoints();
