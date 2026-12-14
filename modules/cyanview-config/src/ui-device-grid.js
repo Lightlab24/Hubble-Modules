@@ -29,15 +29,26 @@
   }
   /** One group of the sheet's columns, as the lane Hubble draws over it. */
   function deviceLaneGroup(id) {
-    const named = list => list.map(([column, label]) => ({ id: column, label: label || 'Remove' }));
-    if (id === 'lan') return { id, label: deviceGroups.lan.label, columns: named(deviceGroups.lan.open), expanded: deviceSheet.lanOpen, collapsedColumnIds: ['lan1'], footer: deviceNotSentFooter(false) };
-    if (id === 'wan') return { id, label: deviceGroups.wan.label, columns: named([...deviceGroups.wan.closed, ...deviceGroups.wan.open]), expanded: deviceSheet.wanOpen, collapsedColumnIds: ['wan'], footer: deviceNotSentFooter(true) };
-    const columns = deviceSheetColumns().filter(column => deviceLaneOf(column) === id).map(column => ({ id: column.id, label: column.label || 'Remove' }));
-    // These two have nothing to hide, so Hubble gives them no collapse box.
-    const group = { id, label: id === 'device' ? 'Device' : 'State', columns, expanded: true, collapsedColumnIds: columns.map(column => column.id) };
+    const named = list => list.map(([column, label]) => ({ id: column, label: label || (column === 'clearCameras' ? 'Clear cameras' : 'Remove') }));
+    // What a lane's header offers to keep while collapsed: every column of the lane but the frozen ones, which stay.
+    const all = id === 'lan' ? deviceGroups.lan.open : id === 'wan' ? [...deviceGroups.wan.closed, ...deviceGroups.wan.open] : deviceLaneColumns[id].filter(([column]) => !deviceFrozenColumns.includes(column));
+    const columns = named(all), kept = (deviceLaneKept(id) ?? columns.map(column => column.id)).filter(column => columns.some(item => item.id === column));
+    const group = { id, label: id === 'device' ? 'Device' : id === 'state' ? 'State' : deviceGroups[id].label, columns, expanded: deviceLaneOpen(id), collapsedColumnIds: kept };
+    if (id === 'lan') return { ...group, footer: deviceNotSentFooter(false) };
+    if (id === 'wan') return { ...group, footer: deviceNotSentFooter(true) };
     if (id !== 'device') return group;
     const waiting = blankDeviceList().length, offline = devices.filter(d => d.online === false).length;
     return { ...group, footer: { text: plural(devices.length, 'managed device') + (waiting ? ' · ' + waiting + ' planned' : ''), ...(offline ? { warning: offline + ' offline' } : {}) } };
+  }
+  /** A fold, or a choice of what stays, from a lane's header. */
+  function changeDeviceLane(id, next) {
+    const before = deviceLaneGroup(id), kept = [...next.collapsedColumnIds];
+    const sameKept = kept.length === before.collapsedColumnIds.length && kept.every(column => before.collapsedColumnIds.includes(column));
+    if (next.expanded === before.expanded && sameKept) return;
+    deviceSheet[id + 'Open'] = next.expanded;
+    if (!sameKept) deviceSheet.kept = { ...deviceSheet.kept, [id]: kept };
+    renderDeviceSheet();
+    remember();
   }
   /** The line over the rows of one kind of device, or over what was found on the network. */
   function deviceLaneHeading(kind) {
@@ -57,10 +68,7 @@
       footer.slot.className = 'cv-lane-slot';
       deviceLaneParts.set('footer:' + id, footer);
       void mountSpreadsheetColumnGroup({ root: part.slot, footer: footer.slot, getGroup: () => deviceLaneGroup(id),
-        onChange(next) {
-          if (id !== 'lan' && id !== 'wan' || next.expanded === deviceSheet[id + 'Open']) return;
-          deviceSheet[id + 'Open'] = next.expanded; renderDeviceSheet(); remember();
-        }, onError: error => sheetProblem(error, sheetHitProblem('Devices')) }).then(keep, () => {});
+        onChange(next) { changeDeviceLane(id, next); }, onError: error => sheetProblem(error, sheetHitProblem('Devices')) }).then(keep, () => {});
     }
     return part;
   }
@@ -95,7 +103,21 @@
     for (const [key, part] of deviceLaneParts) {
       if (seen.has(key)) part.controls?.refresh();
       else { part.gone = true; part.controls?.dispose(); part.slot.remove(); deviceLaneParts.delete(key); }
-    }
+    }    mountDeviceResize(table);
+    deviceResize?.controls?.refresh();
+  }
+  // A column's edge drags to a width, as on the camera sheets, and the width is kept (deviceSheet.widths). Until
+  // Dec 14, 2026 the Devices sheet's widths were fixed ("on devices i can't set the colluumn width").
+  let deviceResize = null;
+  function mountDeviceResize(table) {
+    if (deviceResize?.table === table) return;
+    deviceResize?.controls?.dispose();
+    const mine = deviceResize = { table, controls: null };
+    void mountSpreadsheetResize({ root: table, viewport: table.closest('[data-hubble-sheet-scroll]') ?? table, getScale: () => deviceViewport?.scale ?? 1,
+      getItems: () => [...table.querySelectorAll('thead th[data-device-header]')].filter(header => !['row', 'remove'].includes(header.dataset.deviceHeader))
+        .map(header => { const column = deviceSheetColumns().find(item => item.id === header.dataset.deviceHeader); return { id: header.dataset.deviceHeader, header, axis: 'column', label: column ? deviceColumnName(column) : header.dataset.deviceHeader, size: header.offsetWidth, min: 36, max: 640 }; }),
+      onResize({ id }, size) { deviceSheet.widths = { ...deviceSheet.widths, [id]: Math.round(size) }; renderDeviceSheet(); remember(); },
+    }).then(controls => { if (deviceResize !== mine) controls.dispose(); else { mine.controls = controls; controls.refresh(); } }, error => sheetProblem(error, sheetNotSetUp('Devices')));
   }
   /** The state of one cell, for Hubble to draw. */
   function deviceCellState(td, address) {

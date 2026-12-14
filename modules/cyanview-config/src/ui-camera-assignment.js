@@ -243,6 +243,13 @@
     return !!wanted.source && wanted.source === masterController()?.id && !masterOf(wanted, camera.remiMaster);
   }
   function routeChanged(camera, field) {
+    // REMI set ahead for a camera that waits on a device that isn't here: nothing of it is on any RCP yet, so its
+    // Master RCP and each circle that is on are Not sent, in yellow (asked Dec 14, 2026, of cameras on planned RIOs
+    // with the Gateway as their master: "the ones that aren't on the gateway aren't yellow").
+    if ((field === 'remiMaster' || String(field).startsWith('remi:')) && !camera.removeStaged && !importedCamera(camera) && !wantedRoute(camera).source && cameraWaits(camera)) {
+      const preset = presetOf(camera);
+      return field === 'remiMaster' ? !!preset.master : preset.to.includes(field.slice(5));
+    }
     // The Master RCP a camera is on names it only once the camera is there: until then it is not sent, and yellow
     // (asked Dec 14, 2026: "if its not on the RCP yet we have to make it yellow").
     if (field === 'remiMaster' && !camera.removeStaged && !importedCamera(camera) && onMasterItself(camera)) return !camera.elementKey || camera.device !== wantedRoute(camera).source;
@@ -1369,7 +1376,12 @@
     for (const serial of Array.isArray(view?.notOurs) ? view.notOurs : []) if (typeof serial === 'string' && serial && serial.length <= 160) notOursControllers.add(serial);
     restoreClearedFromWorkspace(view?.cleared);
     const sheet = view?.devices ?? {};
-    Object.assign(deviceSheet, { lanOpen: sheet.lanOpen === true, wanOpen: sheet.wanOpen === true,
+    const laneIds = { device: deviceLaneColumns.device.map(([id]) => id), state: deviceLaneColumns.state.map(([id]) => id), lan: Array.from({ length: lanColumnLimit }, (_, index) => lanField(index)), wan: [...deviceGroups.wan.closed, ...deviceGroups.wan.open].map(([id]) => id) };
+    const plainObject = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    Object.assign(deviceSheet, { lanOpen: sheet.lanOpen === true, wanOpen: sheet.wanOpen === true, deviceOpen: sheet.deviceOpen !== false, stateOpen: sheet.stateOpen !== false,
+      // A width or a kept column this version doesn't know is dropped.
+      widths: Object.fromEntries(Object.entries(plainObject(sheet.widths)).filter(([id, width]) => Object.values(laneIds).some(ids => ids.includes(id)) && typeof width === 'number' && width >= 36 && width <= 640)),
+      kept: Object.fromEntries(Object.entries(plainObject(sheet.kept)).filter(([lane, ids]) => laneIds[lane] && Array.isArray(ids)).map(([lane, ids]) => [lane, [...new Set(ids.filter(id => laneIds[lane].includes(id)))]])),
       sort: deviceSortable.has(sheet.sort?.field) && ['asc', 'desc'].includes(sheet.sort.direction) ? { field: sheet.sort.field, direction: sheet.sort.direction } : null });
     // A sheet's zoom is Hubble's, kept on this Mac (ui-sheet-zoom.js). The zoom an earlier version kept here
     // (sheet.zoom, sheet.cameraZoom) is held until Hubble has kept it for its sheet: the value is then taken out, and

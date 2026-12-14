@@ -545,16 +545,20 @@ test('a whole show is set ahead: a camera on a blank RIO, through a blank master
   const row = matrix(f).locator('tbody tr[data-id="' + id + '"]');
   await expect(row).toHaveCount(1);
   await expect(cell(row, 'source')).toHaveText(rioName);
-  await expect(matrix(f).locator('th[data-field-header="remi:' + master + '"]')).toHaveText('Show Master');
+  // The project's master has no column of its own (Dec 14, 2026): the Master RCP column says it.
+  await expect(matrix(f).locator('th[data-field-header="remi:' + master + '"]')).toHaveCount(0);
   await expect(matrix(f).locator('th[data-field-header="remi:' + truck + '"]')).toHaveText('Truck RCP');
   // Auto add set it to go through the master, ahead of time.
   await expect(cell(row, 'remiMaster')).toHaveText('Show Master');
-  await expect(cell(row, 'remi:' + master)).toHaveText('Master');
+  // Nothing of it is on an RCP yet, so it is Not sent, in yellow ("the ones that aren't on the gateway aren't yellow").
+  await expect(cell(row, 'remiMaster')).toHaveClass(/hc-changed/);
+  await expect(cell(row, 'remi:' + truck)).not.toHaveClass(/hc-changed/);
   // A circle on the second RCP is kept for when it arrives.
   const circle = cell(row, 'remi:' + truck).locator('[role="checkbox"]');
   await expect(circle).toHaveAttribute('aria-checked', 'false');
   await circle.click();
   await expect(circle).toHaveAttribute('aria-checked', 'true');
+  await expect(cell(row, 'remi:' + truck)).toHaveClass(/hc-changed/);
   await expect(cell(row, 'sync')).toHaveText('Waiting');
   // Nothing is staged and nothing has reached a controller.
   expect(await camerasOn(request, RIO)).toEqual(['Wide']);
@@ -580,7 +584,8 @@ test('a whole show is set ahead: a camera on a blank RIO, through a blank master
   await showMatrix(f);
   await expect(cell(row, 'source')).toHaveText(rioName);
   await expect(cell(row, 'remiMaster')).toHaveText('Show Master');
-  await expect(cell(row, 'remi:' + FIRST)).toHaveText('Master');
+  await expect(cell(row, 'remiMaster')).toHaveClass(/hc-changed/);
+  await expect(cell(row, 'remi:' + FIRST)).toHaveCount(0);
   await expect(cell(row, 'remi:CY-RCP-1-30').locator('[role="checkbox"]')).toHaveAttribute('aria-checked', 'true');
   await showSetup(f);
   const real = setup(f).locator('tbody tr[data-id="' + id + '"]');
@@ -592,6 +597,8 @@ test('a whole show is set ahead: a camera on a blank RIO, through a blank master
   await expect.poll(() => camerasOn(request, RIO)).toEqual([sent]);
   await expect.poll(() => camerasOn(request, FIRST)).toEqual([sent]);
   await expect.poll(() => camerasOn(request, 'CY-RCP-1-30')).toEqual([sent]);
+  // Sent, it is on the master, and no longer yellow.
+  await expect(cell(real, 'remiMaster')).not.toHaveClass(/hc-changed/);
   expect(name).toBeTruthy();
 });
 

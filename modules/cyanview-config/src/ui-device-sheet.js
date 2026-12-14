@@ -3,7 +3,17 @@
   // and found devices list under the managed ones, each with its own Add. It replaced a card per
   // device, and its edits still go through the same LAN rows and sends those cards used.
   // The remove button sits beside the name, where it is on the camera sheets.
-  const deviceSheet = { lanOpen: false, wanOpen: false, sort: null };
+  // `widths` are the columns dragged to a width of their own, and `kept` what each lane shows while it is collapsed
+  // where that was chosen, by lane (asked Dec 14, 2026: "in the entire module i need to be able to set when collapsed
+  // and also on devices i can't set the colluumn width"). `deviceOpen` and `stateOpen` are false while those lanes are
+  // collapsed. All are kept on this Mac with the page's place (page-view), as lanOpen and wanOpen are: not in the project.
+  const deviceSheet = { lanOpen: false, wanOpen: false, sort: null, widths: {}, kept: {} };
+  const deviceLaneOpen = lane => lane === 'lan' || lane === 'wan' ? deviceSheet[lane + 'Open'] === true : deviceSheet[lane + 'Open'] !== false;
+  // What a lane keeps while collapsed unless it was chosen: LAN its first address, WAN its summary, Device its serial
+  // and status (the number and name are frozen and always stay), State its cameras and Sync. Hubble gives a lane its
+  // collapse box and its Shown when collapsed menu only when collapsing hides something.
+  const deviceLaneKeptDefault = { device: ['serial', 'status'], lan: ['lan1'], wan: ['wan'], state: ['cameras', 'sync'] };
+  const deviceLaneKept = lane => Array.isArray(deviceSheet.kept?.[lane]) ? deviceSheet.kept[lane] : deviceLaneKeptDefault[lane] ?? null;
   let selectedDeviceId = '', deviceAddNote = '', deviceAddBusy = false;
   // Text committed while its device was mid-send waits here, and goes in when the send finishes.
   const heldDeviceEdits = new Map();
@@ -121,12 +131,26 @@
   function deviceSheetColumns() {
     // As lanes, the folded WAN column is wide enough for its header's name beside the count of what it hides. Where
     // Hubble draws the Not sent tag, an address column has room for the address beside it.
-    const widthOf = (id, width) => id === 'wan' ? 176 : lanIndex(id) >= 0 || id === 'wanIp' ? Math.max(width, 200) : width;
-    const group = name => (deviceGroups[name][deviceSheet[name + 'Open'] ? 'open' : 'closed']).map(([id, label, width]) => ({ id, label, width: widthOf(id, width), group: name }));
-    const plain = list => list.map(([id, label, width]) => ({ id, label, width }));
-    return [...plain([['row', '#', 44], ['name', 'Name', 170], ['remove', '', 40], ['type', 'Type', 82], ['serial', 'Serial', 172], ['status', 'Status', 104], ['base', 'Base IP', 130]]),
-      ...group('lan'), ...group('wan'), ...plain([['connected', 'Connected on', 116], ['cameras', 'Cameras', 128], ['clearCameras', '', 104], ['sync', 'Sync', 96]])];
+    const dragged = id => { const width = deviceSheet.widths?.[id]; return typeof width === 'number' && width >= 36 && width <= 640 ? Math.round(width) : null; };
+    const widthOf = (id, width) => dragged(id) ?? (id === 'wan' ? 176 : lanIndex(id) >= 0 || id === 'wanIp' ? Math.max(width, 200) : width);
+    // Collapsed, a lane shows what it keeps, in the lane's own order. LAN's More stands after its addresses while some
+    // device has more of them than are shown.
+    const group = name => {
+      if (deviceSheet[name + 'Open']) return deviceGroups[name].open.map(([id, label, width]) => ({ id, label, width: widthOf(id, width), group: name }));
+      const kept = deviceLaneKept(name), all = name === 'wan' ? [...deviceGroups.wan.closed, ...deviceGroups.wan.open] : deviceGroups.lan.open;
+      // A lane told to keep nothing keeps its usual column, so its header is still there to open it.
+      const chosen = all.filter(([id]) => kept.includes(id)), shown = chosen.length ? chosen : all.filter(([id]) => deviceLaneKeptDefault[name].includes(id)), more = name === 'lan' ? deviceGroups.lan.closed.filter(([id]) => id === 'lanMore') : [];
+      return [...shown, ...more].map(([id, label, width]) => ({ id, label, width: widthOf(id, name === 'lan' && shown.length === 1 && id === 'lan1' ? 200 : width), group: name }));
+    };
+    const plain = (lane, list) => list.filter(([id]) => deviceFrozenColumns.includes(id) || deviceLaneOpen(lane) || (deviceLaneKept(lane) ?? [id]).includes(id)).map(([id, label, width]) => ({ id, label, width: deviceFrozenColumns.includes(id) && id !== 'name' ? width : widthOf(id, width) }));
+    const state = plain('state', deviceLaneColumns.state);
+    return [...plain('device', deviceLaneColumns.device), ...group('lan'), ...group('wan'), ...(state.length ? state : deviceLaneColumns.state.slice(-1).map(([id, label, width]) => ({ id, label, width: widthOf(id, width) })))];
   }
+  // Every column of the two lanes that have no summary of their own.
+  const deviceLaneColumns = {
+    device: [['row', '#', 44], ['name', 'Name', 170], ['remove', '', 40], ['type', 'Type', 82], ['serial', 'Serial', 172], ['status', 'Status', 104], ['base', 'Base IP', 130]],
+    state: [['connected', 'Connected on', 116], ['cameras', 'Cameras', 128], ['clearCameras', '', 104], ['sync', 'Sync', 96]],
+  };
   // As lanes (ui-device-grid.js) the sheet is one table of joined groups: the columns that name a device, its LAN
   // addresses, its WAN, and what it reports. Each group has a header and a footer that Hubble draws.
   const deviceLaneOf = column => column.group ?? (['connected', 'cameras', 'clearCameras', 'sync'].includes(column.id) ? 'state' : 'device');
