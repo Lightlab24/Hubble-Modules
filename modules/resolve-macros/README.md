@@ -5,13 +5,13 @@ Resolve is a Hubble workspace module for building named, ordered DaVinci Resolve
 ## Install and bind a button
 
 1. On the service Mac, open DaVinci Resolve Studio. Under **Preferences → System → General**, set **External scripting using** to **Local**. Open the project and timeline you want to control.
-2. To update an enabled copy, unzip the release and run **Install-Resolve.command** on the service Mac with your workspace active. For a first installation, choose **Add module → Import a module file** in Hubble, select **lightlab-resolve-1.2.14.hubble-module**, then enable **Resolve** for your workspace.
+2. To update an enabled copy, unzip the release and run **Install-Resolve.command** on the service Mac with your workspace active. For a first installation, choose **Add module → Import a module file** in Hubble, select **lightlab-resolve-1.2.15.hubble-module**, then enable **Resolve** for your workspace.
 3. Open **Resolve** in Hubble. The lamp at the top right shows the project, timeline and playhead clip, and updates by itself.
 4. Press **+** beside **Macros**, type a name, and choose **Add step**. Every edit is saved as you make it; **Saved** beside the name says so.
 5. In the Button Matrix, add a **Resolve** action column and choose the macro in a button's row. A binding stores the macro's permanent ID, so it follows renames.
 6. Press the button, or **Run** on the page.
 
-The module requires Hubble 2.4.0-beta.14 or newer, with the page kit (`module-page-kit-v1`), and Resolve Studio 21.1 or later at its standard macOS location.
+From 1.2.15 the module requires Hubble 2.4.0-beta.14 or newer, with the page kit (`module-page-kit-v1`); an older Hubble refuses 1.2.15 and keeps the version before. It needs Resolve Studio 21.1 or later at its standard macOS location.
 
 Hubble draws every general piece of the page: the header and its status, the view tabs, buttons and
 their busy spinner, fields, the search box, the macro and album lists, the stills table, tags,
