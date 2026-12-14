@@ -32,8 +32,10 @@
   // how many more it holds. Controller and Sync keep every column, so their box is grayed. A lane opens unfolded, so a
   // sheet shows every column it showed before lanes folded (the REMI circles above all); the mockup draws them folded,
   // one press each. The fold and what stays are saved with the sheet's layout (groups), as an axis's are.
-  const foldingSetupLanes = ['camera', 'remi', 'control', 'lens'];
-  const setupLaneKept = { camera: ['model', 'ip'], remi: ['remiMaster'], control: ['control', 'cameraEnabled'], lens: ['lens'] };
+  // Controller folds too since Dec 14, 2026, so the Columns list can say what it keeps ("in the entire module i need to
+  // be able to set when collapsed"); until something is unticked there it keeps both, and its box stays grayed.
+  const foldingSetupLanes = ['camera', 'controller', 'remi', 'control', 'lens'];
+  const setupLaneKept = { camera: ['model', 'ip'], controller: ['sourceType', 'source'], remi: ['remiMaster'], control: ['control', 'cameraEnabled'], lens: ['lens'] };
   const setupLaneFixed = new Set(['number', 'name', 'remove']);
   const setupLaneOwns = (lane, field) => lane === 'remi' ? field === 'remiMaster' || String(field).startsWith('remi:') : setupLaneFields[lane].includes(field) && !setupLaneFixed.has(field);
   const cleanLaneOrder = saved => [...new Set([...(Array.isArray(saved) ? saved.filter(lane => movableSetupLanes.includes(lane)) : []), ...movableSetupLanes])];
@@ -269,13 +271,22 @@
     return '<colgroup>' + columns.map(column => '<col' + (column.gap ? ' data-camera-gap' : column.placeholder || column.tool ? '' : ' data-hubble-column="' + column.id + '" data-label="' + esc(column.label) + '"') + ' style="width:' + column.width + 'px">').join('') + '</colgroup><thead>' + cameraColumnBands(columns, deviceId) + '<tr>' + top.join('') + '</tr>' + (fields.length ? '<tr>' + fields.join('') + '</tr>' : '') + '</thead>';
   }
   // The sheet's sections as the page draws them, Iris, Zoom and Focus in their saved order.
+  // On Configuration every lane that folds is a section that collapses, so the Columns list has its Expanded /
+  // Collapsed word and its When collapsed ticks, as Iris, Zoom and Focus have on every sheet (asked Dec 14, 2026: "in
+  // the entire module i need to be able to set when collapsed"). Until then only the lane's own header could say it.
+  const sectionLane = section => section.id === 'source' ? 'controller' : section.id;
+  const sectionFolds = (id, section) => id === cameraSetupSheet && !section.axis && foldingSetupLanes.includes(sectionLane(section));
   function cameraColumnSectionList(id) {
-    return sheetSections(id).map(section => section.axis ? { ...section, fields: cameraAxisGroup(id, section.axis).columns } : section);
+    return sheetSections(id).map(section => section.axis ? { ...section, fields: cameraAxisGroup(id, section.axis).columns } : sectionFolds(id, section) ? { ...section, axis: sectionLane(section) } : section);
   }
   function cameraColumnSectionState(id) {
+    const lanes = id === cameraSetupSheet ? foldingSetupLanes : [];
     return {
-      hidden: [...hiddenCameraColumns(id)], hiddenGroups: cameraLayout(id).hiddenGroups, expanded: axisGroups(id),
-      kept: Object.fromEntries(cameraAxes.map(axis => [axis, cameraAxisGroup(id, axis).collapsedColumnIds])),
+      hidden: [...hiddenCameraColumns(id)], hiddenGroups: cameraLayout(id).hiddenGroups,
+      expanded: { ...axisGroups(id), ...Object.fromEntries(lanes.map(lane => [lane, setupLaneExpanded(id, lane)])) },
+      kept: { ...Object.fromEntries(cameraAxes.map(axis => [axis, cameraAxisGroup(id, axis).collapsedColumnIds])),
+        // The frozen number and name always stay, so they read as kept.
+        ...Object.fromEntries(lanes.map(lane => [lane, [...(lane === 'camera' ? setupLaneFixed : []), ...setupLaneKeptIds(id, lane)]])) },
     };
   }
   function cameraColumnItems(id) {
@@ -303,6 +314,10 @@
         const group = cameraAxisGroup(id, axis);
         if (kept[axis].length !== group.collapsedColumnIds.length || kept[axis].some(field => !group.collapsedColumnIds.includes(field)))
           cameraLayout(id).groups[axis] = { order: group.columns.map(column => column.id), collapsed: kept[axis] };
+      }
+      if (id === cameraSetupSheet) for (const lane of foldingSetupLanes) {
+        const next = (kept[lane] ?? []).filter(field => setupLaneOwns(lane, field)), now = setupLaneKeptIds(id, lane);
+        if (next.length !== now.length || next.some(field => !now.includes(field))) cameraLayout(id).groups[lane] = { order: cameraLayout(id).groups[lane]?.order ?? [], collapsed: next };
       }
     });
   }

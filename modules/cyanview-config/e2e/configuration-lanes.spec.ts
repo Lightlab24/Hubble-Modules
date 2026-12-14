@@ -116,3 +116,75 @@ test('cameras in columns keep each lane’s fold on its section', async ({ page,
   await expect(setup(f).locator('tr[data-setting="port"]')).toHaveCount(0);
   await expect(setup(f).locator('tr[data-setting="model"]')).toHaveCount(1);
 });
+
+// Asked Dec 14, 2026: "in the entire module i need to be able to set when collapsed and also on devices i can't set the
+// colluumn width".
+test('the Columns list has When collapsed for every lane that folds, Controller too', async ({ page, request }) => {
+  const f = await open(page, request);
+  await f.locator('.hc-panel:not([hidden])').getByRole('button', { name: 'Choose visible columns' }).first().click();
+  const menu = f.getByRole('menu');
+  await expect(menu).toBeVisible();
+  test.skip(await menu.locator('.workbook-column-keep').count() === 0, 'This Hubble has no column sections');
+  const keep = (id: string) => menu.locator('[data-column-keep="' + id + '"]');
+  // Camera keeps its model and address as before, and Port can be kept too.
+  await expect(keep('model')).toBeChecked();
+  await expect(keep('port')).not.toBeChecked();
+  await keep('port').click();
+  await settled(request);
+  expect((await savedContent(request)).cameraLayouts?.['__camera-setup__']?.groups?.camera?.collapsed).toEqual(['model', 'ip', 'port']);
+  // Controller keeps both until one is unticked; then it folds to the other.
+  await expect(keep('sourceType')).toBeChecked();
+  await expect(keep('source')).toBeChecked();
+  await keep('sourceType').click();
+  await settled(request);
+  expect((await savedContent(request)).cameraLayouts?.['__camera-setup__']?.groups?.controller?.collapsed).toEqual(['source']);
+  await page.keyboard.press('Escape');
+  await box(f, 'camera').click();
+  await box(f, 'controller').click();
+  for (const field of ['model', 'ip', 'port', 'source']) await expect(column(f, field)).toHaveCount(1);
+  for (const field of ['login', 'password', 'sourceType']) await expect(column(f, field)).toHaveCount(0);
+  await page.reload();
+  await expect(grid(ui(page))).toBeVisible();
+  await expect(column(ui(page), 'port')).toHaveCount(1);
+  await expect(column(ui(page), 'sourceType')).toHaveCount(0);
+});
+
+test('a Devices column drags to a width that is kept, and a Devices lane keeps what its header says when collapsed', async ({ page, request }) => {
+  const f = await open(page, request);
+  const sheet = f.locator('[data-role="device-sheet"]'), header = (id: string) => sheet.locator('thead th[data-device-header="' + id + '"]');
+  const laneHead = (lane: string) => sheet.locator('th[data-device-group-header="' + lane + '"]');
+  const width = async (id: string) => Math.round((await header(id).boundingBox())!.width);
+  // Where the Devices sheet was left is kept on this Mac with the page's place, not in the project.
+  const place = async () => (await rpc(request)('page-view')).view?.remiView?.devices;
+  const before = await width('serial');
+  const handle = f.getByRole('separator', { name: 'Resize Serial', exact: true });
+  await handle.focus();
+  for (let press = 0; press < 5; press++) await handle.press('ArrowRight');
+  await expect.poll(() => width('serial')).toBeGreaterThan(before);
+  const after = await width('serial');
+  await expect.poll(async () => (await place())?.widths?.serial).toBe(after);
+  // State collapses to Cameras and Sync; its header's menu adds Connected on to what it keeps.
+  await laneHead('state').locator('button.hubble-action-disclosure-button').click();
+  await expect(header('connected')).toHaveCount(0);
+  await expect(header('cameras')).toHaveCount(1);
+  await expect(header('sync')).toHaveCount(1);
+  await laneHead('state').locator('.hubble-spreadsheet-lane-header').click({ button: 'right' });
+  await f.getByRole('menuitem', { name: /Shown when collapsed/ }).press('ArrowRight');
+  await f.getByRole('menuitemcheckbox', { name: /Connected on/ }).click();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(header('connected')).toHaveCount(1);
+  await expect(header('clearCameras')).toHaveCount(0);
+  await expect.poll(async () => [...((await place())?.kept?.state ?? [])].sort()).toEqual(['cameras', 'connected', 'sync']);
+  expect((await place())?.stateOpen).toBe(false);
+  // Device collapses to its serial and status, beside the number and name, which always stay.
+  await laneHead('device').locator('button.hubble-action-disclosure-button').click();
+  for (const id of ['row', 'name', 'serial', 'status']) await expect(header(id)).toHaveCount(1);
+  for (const id of ['type', 'base']) await expect(header(id)).toHaveCount(0);
+  await page.reload();
+  const g = ui(page).locator('[data-role="device-sheet"]');
+  await expect(g.locator('thead th[data-device-header="connected"]')).toHaveCount(1);
+  await expect(g.locator('thead th[data-device-header="clearCameras"]')).toHaveCount(0);
+  await expect(g.locator('thead th[data-device-header="type"]')).toHaveCount(0);
+  expect(Math.round((await g.locator('thead th[data-device-header="serial"]').boundingBox())!.width)).toBe(after);
+});

@@ -69,7 +69,7 @@
       root: table, viewport, sheet: sheetZoomName('devices'), zoomControl: slot ?? undefined,
       // The columns that name a device stay put as the sheet zooms (the frozen marks, ui-device-sheet.js).
       getFrozen: () => frozenCellsOf(table),
-      onZoom() { deviceGrid?.refresh(); },
+      onZoom(ratio) { sheet.scale = ratio; deviceGrid?.refresh(); deviceResize?.controls?.refresh(); },
     }).then(view => {
       if (deviceViewport !== sheet) { view.dispose(); return; }
       sheet.view = view;

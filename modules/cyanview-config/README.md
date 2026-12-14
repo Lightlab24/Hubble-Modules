@@ -171,9 +171,31 @@ camera").
 - A camera on the Master RCP itself names it in **Master RCP**, read-only. It read None, as if it had no master.
   Until the camera is on that RCP it is Not sent, in yellow, as any change is ("if its not on the RCP yet we have to
   make it yellow").
+  So is REMI set ahead for a camera that waits on a planned device: its Master RCP and each circle that is on ("the
+  ones that aren't on the gateway aren't yellow").
 - The project's Master RCP, here or planned, has no column of circles in the lane: the Master RCP column already says
   it, and its column only held Master and Source. Choose another master and its column is back, and the new one's goes.
   A camera whose own master is another RCP can't be sent to the project's master from this lane while that is so.
+
+Also in 0.9.0, what a lane keeps when collapsed can be set everywhere a lane folds, and Devices' columns drag to a
+width (asked Dec 14, 2026: "in the entire module i need to be able to set when collapsed and also on devices i can't set
+the colluumn width").
+- **Configuration's Columns list** has the Expanded / Collapsed word and the **When collapsed** ticks for Camera,
+  Controller, REMI, Control and Lens, as it had for Iris, Zoom and Focus. Until then only a lane's own header menu could
+  say what it kept. Controller folds now too: it keeps Type and Device until one is unticked, so it looks as before.
+  Sync is one column and does not fold.
+- **Devices' lanes** each say what they keep, from the header's menu (secondary press › Shown when collapsed): LAN IP
+  settings and WAN settings kept a fixed column each, and Device and State did not fold at all. Collapsed, Device
+  keeps Serial and Status beside the number and name, which always stay, and State keeps Cameras and Sync, until
+  chosen otherwise. A lane told to keep nothing keeps its usual column, so its header stays. Devices has no Columns
+  list of its own.
+- **A Devices column's edge drags to a width**, or takes the arrow keys with the edge focused, as on the camera sheets.
+  The number and the bin keep their width.
+- Kept on this Mac with the page's place (`remiView.devices.widths`, `.kept`, `.deviceOpen`, `.stateOpen`), as the LAN
+  and WAN folds are: not in the project, so nothing new is exported. Configuration's kept columns are in the project's
+  layout as before (`cameraLayouts.__camera-setup__.groups`), now with `controller`.
+- Not done: Panel settings, Defaults, Firmware and Projects have no lanes that fold, so there is nothing to keep there.
+`e2e/configuration-lanes.spec.ts` checks each with real keys and a real pointer.
 
 Also in 0.9.0, ⌘Z brings back a planned device its edit removed (found Dec 14, 2026, while testing the above). A
 camera's **Type** makes its planned RIO, and **Plan an RCP** its planned RCP; changing Type to Not set, Master, RCP or

@@ -139,9 +139,11 @@ test('Configuration lists its lanes as its sections, REMI among them', async ({ 
   expect(await menu.locator('[data-column-choice^="section:"]').evaluateAll(ticks => ticks.map(tick => tick.getAttribute('data-column-choice')))).toEqual(lanes.map(([id]) => 'section:' + id));
   for (const [id, name] of lanes) await expect(sectionRow(menu, id)).toContainText(name);
   await expect(menu.locator('[data-column-choice="section:source"]')).toBeVisible();
-  // Only Iris, Zoom and Focus collapse.
-  await expect(menu.locator('.workbook-column-expand')).toHaveCount(3);
-  for (const id of ['iris', 'zoom', 'focus']) await expect(sectionRow(menu, id).locator('.workbook-column-expand')).toHaveCount(1);
+  // Every lane that folds collapses here too, with its When collapsed ticks (Dec 14, 2026); until then only Iris,
+  // Zoom and Focus did. Sync is one column and does not fold.
+  await expect(menu.locator('.workbook-column-expand')).toHaveCount(8);
+  for (const id of ['camera', 'source', 'remi', 'control', 'lens', 'iris', 'zoom', 'focus']) await expect(sectionRow(menu, id).locator('.workbook-column-expand')).toHaveCount(1);
+  await expect(sectionRow(menu, 'sync').locator('.workbook-column-expand')).toHaveCount(0);
   await page.screenshot({ path: 'artifacts/cyanview-column-sections-configuration.png' });
   await page.keyboard.press('Escape');
 });

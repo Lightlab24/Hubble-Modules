@@ -1278,8 +1278,10 @@ prepareSpreadsheetRuntime();
   // how many more it holds. Controller and Sync keep every column, so their box is grayed. A lane opens unfolded, so a
   // sheet shows every column it showed before lanes folded (the REMI circles above all); the mockup draws them folded,
   // one press each. The fold and what stays are saved with the sheet's layout (groups), as an axis's are.
-  const foldingSetupLanes = ['camera', 'remi', 'control', 'lens'];
-  const setupLaneKept = { camera: ['model', 'ip'], remi: ['remiMaster'], control: ['control', 'cameraEnabled'], lens: ['lens'] };
+  // Controller folds too since Dec 14, 2026, so the Columns list can say what it keeps ("in the entire module i need to
+  // be able to set when collapsed"); until something is unticked there it keeps both, and its box stays grayed.
+  const foldingSetupLanes = ['camera', 'controller', 'remi', 'control', 'lens'];
+  const setupLaneKept = { camera: ['model', 'ip'], controller: ['sourceType', 'source'], remi: ['remiMaster'], control: ['control', 'cameraEnabled'], lens: ['lens'] };
   const setupLaneFixed = new Set(['number', 'name', 'remove']);
   const setupLaneOwns = (lane, field) => lane === 'remi' ? field === 'remiMaster' || String(field).startsWith('remi:') : setupLaneFields[lane].includes(field) && !setupLaneFixed.has(field);
   const cleanLaneOrder = saved => [...new Set([...(Array.isArray(saved) ? saved.filter(lane => movableSetupLanes.includes(lane)) : []), ...movableSetupLanes])];
@@ -1515,13 +1517,22 @@ prepareSpreadsheetRuntime();
     return '<colgroup>' + columns.map(column => '<col' + (column.gap ? ' data-camera-gap' : column.placeholder || column.tool ? '' : ' data-hubble-column="' + column.id + '" data-label="' + esc(column.label) + '"') + ' style="width:' + column.width + 'px">').join('') + '</colgroup><thead>' + cameraColumnBands(columns, deviceId) + '<tr>' + top.join('') + '</tr>' + (fields.length ? '<tr>' + fields.join('') + '</tr>' : '') + '</thead>';
   }
   // The sheet's sections as the page draws them, Iris, Zoom and Focus in their saved order.
+  // On Configuration every lane that folds is a section that collapses, so the Columns list has its Expanded /
+  // Collapsed word and its When collapsed ticks, as Iris, Zoom and Focus have on every sheet (asked Dec 14, 2026: "in
+  // the entire module i need to be able to set when collapsed"). Until then only the lane's own header could say it.
+  const sectionLane = section => section.id === 'source' ? 'controller' : section.id;
+  const sectionFolds = (id, section) => id === cameraSetupSheet && !section.axis && foldingSetupLanes.includes(sectionLane(section));
   function cameraColumnSectionList(id) {
-    return sheetSections(id).map(section => section.axis ? { ...section, fields: cameraAxisGroup(id, section.axis).columns } : section);
+    return sheetSections(id).map(section => section.axis ? { ...section, fields: cameraAxisGroup(id, section.axis).columns } : sectionFolds(id, section) ? { ...section, axis: sectionLane(section) } : section);
   }
   function cameraColumnSectionState(id) {
+    const lanes = id === cameraSetupSheet ? foldingSetupLanes : [];
     return {
-      hidden: [...hiddenCameraColumns(id)], hiddenGroups: cameraLayout(id).hiddenGroups, expanded: axisGroups(id),
-      kept: Object.fromEntries(cameraAxes.map(axis => [axis, cameraAxisGroup(id, axis).collapsedColumnIds])),
+      hidden: [...hiddenCameraColumns(id)], hiddenGroups: cameraLayout(id).hiddenGroups,
+      expanded: { ...axisGroups(id), ...Object.fromEntries(lanes.map(lane => [lane, setupLaneExpanded(id, lane)])) },
+      kept: { ...Object.fromEntries(cameraAxes.map(axis => [axis, cameraAxisGroup(id, axis).collapsedColumnIds])),
+        // The frozen number and name always stay, so they read as kept.
+        ...Object.fromEntries(lanes.map(lane => [lane, [...(lane === 'camera' ? setupLaneFixed : []), ...setupLaneKeptIds(id, lane)]])) },
     };
   }
   function cameraColumnItems(id) {
@@ -1549,6 +1560,10 @@ prepareSpreadsheetRuntime();
         const group = cameraAxisGroup(id, axis);
         if (kept[axis].length !== group.collapsedColumnIds.length || kept[axis].some(field => !group.collapsedColumnIds.includes(field)))
           cameraLayout(id).groups[axis] = { order: group.columns.map(column => column.id), collapsed: kept[axis] };
+      }
+      if (id === cameraSetupSheet) for (const lane of foldingSetupLanes) {
+        const next = (kept[lane] ?? []).filter(field => setupLaneOwns(lane, field)), now = setupLaneKeptIds(id, lane);
+        if (next.length !== now.length || next.some(field => !now.includes(field))) cameraLayout(id).groups[lane] = { order: cameraLayout(id).groups[lane]?.order ?? [], collapsed: next };
       }
     });
   }
@@ -3639,6 +3654,13 @@ prepareSpreadsheetRuntime();
     return !!wanted.source && wanted.source === masterController()?.id && !masterOf(wanted, camera.remiMaster);
   }
   function routeChanged(camera, field) {
+    // REMI set ahead for a camera that waits on a device that isn't here: nothing of it is on any RCP yet, so its
+    // Master RCP and each circle that is on are Not sent, in yellow (asked Dec 14, 2026, of cameras on planned RIOs
+    // with the Gateway as their master: "the ones that aren't on the gateway aren't yellow").
+    if ((field === 'remiMaster' || String(field).startsWith('remi:')) && !camera.removeStaged && !importedCamera(camera) && !wantedRoute(camera).source && cameraWaits(camera)) {
+      const preset = presetOf(camera);
+      return field === 'remiMaster' ? !!preset.master : preset.to.includes(field.slice(5));
+    }
     // The Master RCP a camera is on names it only once the camera is there: until then it is not sent, and yellow
     // (asked Dec 14, 2026: "if its not on the RCP yet we have to make it yellow").
     if (field === 'remiMaster' && !camera.removeStaged && !importedCamera(camera) && onMasterItself(camera)) return !camera.elementKey || camera.device !== wantedRoute(camera).source;
@@ -4765,7 +4787,12 @@ prepareSpreadsheetRuntime();
     for (const serial of Array.isArray(view?.notOurs) ? view.notOurs : []) if (typeof serial === 'string' && serial && serial.length <= 160) notOursControllers.add(serial);
     restoreClearedFromWorkspace(view?.cleared);
     const sheet = view?.devices ?? {};
-    Object.assign(deviceSheet, { lanOpen: sheet.lanOpen === true, wanOpen: sheet.wanOpen === true,
+    const laneIds = { device: deviceLaneColumns.device.map(([id]) => id), state: deviceLaneColumns.state.map(([id]) => id), lan: Array.from({ length: lanColumnLimit }, (_, index) => lanField(index)), wan: [...deviceGroups.wan.closed, ...deviceGroups.wan.open].map(([id]) => id) };
+    const plainObject = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    Object.assign(deviceSheet, { lanOpen: sheet.lanOpen === true, wanOpen: sheet.wanOpen === true, deviceOpen: sheet.deviceOpen !== false, stateOpen: sheet.stateOpen !== false,
+      // A width or a kept column this version doesn't know is dropped.
+      widths: Object.fromEntries(Object.entries(plainObject(sheet.widths)).filter(([id, width]) => Object.values(laneIds).some(ids => ids.includes(id)) && typeof width === 'number' && width >= 36 && width <= 640)),
+      kept: Object.fromEntries(Object.entries(plainObject(sheet.kept)).filter(([lane, ids]) => laneIds[lane] && Array.isArray(ids)).map(([lane, ids]) => [lane, [...new Set(ids.filter(id => laneIds[lane].includes(id)))]])),
       sort: deviceSortable.has(sheet.sort?.field) && ['asc', 'desc'].includes(sheet.sort.direction) ? { field: sheet.sort.field, direction: sheet.sort.direction } : null });
     // A sheet's zoom is Hubble's, kept on this Mac (ui-sheet-zoom.js). The zoom an earlier version kept here
     // (sheet.zoom, sheet.cameraZoom) is held until Hubble has kept it for its sheet: the value is then taken out, and
@@ -5349,7 +5376,17 @@ prepareSpreadsheetRuntime();
   // and found devices list under the managed ones, each with its own Add. It replaced a card per
   // device, and its edits still go through the same LAN rows and sends those cards used.
   // The remove button sits beside the name, where it is on the camera sheets.
-  const deviceSheet = { lanOpen: false, wanOpen: false, sort: null };
+  // `widths` are the columns dragged to a width of their own, and `kept` what each lane shows while it is collapsed
+  // where that was chosen, by lane (asked Dec 14, 2026: "in the entire module i need to be able to set when collapsed
+  // and also on devices i can't set the colluumn width"). `deviceOpen` and `stateOpen` are false while those lanes are
+  // collapsed. All are kept on this Mac with the page's place (page-view), as lanOpen and wanOpen are: not in the project.
+  const deviceSheet = { lanOpen: false, wanOpen: false, sort: null, widths: {}, kept: {} };
+  const deviceLaneOpen = lane => lane === 'lan' || lane === 'wan' ? deviceSheet[lane + 'Open'] === true : deviceSheet[lane + 'Open'] !== false;
+  // What a lane keeps while collapsed unless it was chosen: LAN its first address, WAN its summary, Device its serial
+  // and status (the number and name are frozen and always stay), State its cameras and Sync. Hubble gives a lane its
+  // collapse box and its Shown when collapsed menu only when collapsing hides something.
+  const deviceLaneKeptDefault = { device: ['serial', 'status'], lan: ['lan1'], wan: ['wan'], state: ['cameras', 'sync'] };
+  const deviceLaneKept = lane => Array.isArray(deviceSheet.kept?.[lane]) ? deviceSheet.kept[lane] : deviceLaneKeptDefault[lane] ?? null;
   let selectedDeviceId = '', deviceAddNote = '', deviceAddBusy = false;
   // Text committed while its device was mid-send waits here, and goes in when the send finishes.
   const heldDeviceEdits = new Map();
@@ -5467,12 +5504,26 @@ prepareSpreadsheetRuntime();
   function deviceSheetColumns() {
     // As lanes, the folded WAN column is wide enough for its header's name beside the count of what it hides. Where
     // Hubble draws the Not sent tag, an address column has room for the address beside it.
-    const widthOf = (id, width) => id === 'wan' ? 176 : lanIndex(id) >= 0 || id === 'wanIp' ? Math.max(width, 200) : width;
-    const group = name => (deviceGroups[name][deviceSheet[name + 'Open'] ? 'open' : 'closed']).map(([id, label, width]) => ({ id, label, width: widthOf(id, width), group: name }));
-    const plain = list => list.map(([id, label, width]) => ({ id, label, width }));
-    return [...plain([['row', '#', 44], ['name', 'Name', 170], ['remove', '', 40], ['type', 'Type', 82], ['serial', 'Serial', 172], ['status', 'Status', 104], ['base', 'Base IP', 130]]),
-      ...group('lan'), ...group('wan'), ...plain([['connected', 'Connected on', 116], ['cameras', 'Cameras', 128], ['clearCameras', '', 104], ['sync', 'Sync', 96]])];
+    const dragged = id => { const width = deviceSheet.widths?.[id]; return typeof width === 'number' && width >= 36 && width <= 640 ? Math.round(width) : null; };
+    const widthOf = (id, width) => dragged(id) ?? (id === 'wan' ? 176 : lanIndex(id) >= 0 || id === 'wanIp' ? Math.max(width, 200) : width);
+    // Collapsed, a lane shows what it keeps, in the lane's own order. LAN's More stands after its addresses while some
+    // device has more of them than are shown.
+    const group = name => {
+      if (deviceSheet[name + 'Open']) return deviceGroups[name].open.map(([id, label, width]) => ({ id, label, width: widthOf(id, width), group: name }));
+      const kept = deviceLaneKept(name), all = name === 'wan' ? [...deviceGroups.wan.closed, ...deviceGroups.wan.open] : deviceGroups.lan.open;
+      // A lane told to keep nothing keeps its usual column, so its header is still there to open it.
+      const chosen = all.filter(([id]) => kept.includes(id)), shown = chosen.length ? chosen : all.filter(([id]) => deviceLaneKeptDefault[name].includes(id)), more = name === 'lan' ? deviceGroups.lan.closed.filter(([id]) => id === 'lanMore') : [];
+      return [...shown, ...more].map(([id, label, width]) => ({ id, label, width: widthOf(id, name === 'lan' && shown.length === 1 && id === 'lan1' ? 200 : width), group: name }));
+    };
+    const plain = (lane, list) => list.filter(([id]) => deviceFrozenColumns.includes(id) || deviceLaneOpen(lane) || (deviceLaneKept(lane) ?? [id]).includes(id)).map(([id, label, width]) => ({ id, label, width: deviceFrozenColumns.includes(id) && id !== 'name' ? width : widthOf(id, width) }));
+    const state = plain('state', deviceLaneColumns.state);
+    return [...plain('device', deviceLaneColumns.device), ...group('lan'), ...group('wan'), ...(state.length ? state : deviceLaneColumns.state.slice(-1).map(([id, label, width]) => ({ id, label, width: widthOf(id, width) })))];
   }
+  // Every column of the two lanes that have no summary of their own.
+  const deviceLaneColumns = {
+    device: [['row', '#', 44], ['name', 'Name', 170], ['remove', '', 40], ['type', 'Type', 82], ['serial', 'Serial', 172], ['status', 'Status', 104], ['base', 'Base IP', 130]],
+    state: [['connected', 'Connected on', 116], ['cameras', 'Cameras', 128], ['clearCameras', '', 104], ['sync', 'Sync', 96]],
+  };
   // As lanes (ui-device-grid.js) the sheet is one table of joined groups: the columns that name a device, its LAN
   // addresses, its WAN, and what it reports. Each group has a header and a footer that Hubble draws.
   const deviceLaneOf = column => column.group ?? (['connected', 'cameras', 'clearCameras', 'sync'].includes(column.id) ? 'state' : 'device');
@@ -8990,15 +9041,26 @@ prepareSpreadsheetRuntime();
   }
   /** One group of the sheet's columns, as the lane Hubble draws over it. */
   function deviceLaneGroup(id) {
-    const named = list => list.map(([column, label]) => ({ id: column, label: label || 'Remove' }));
-    if (id === 'lan') return { id, label: deviceGroups.lan.label, columns: named(deviceGroups.lan.open), expanded: deviceSheet.lanOpen, collapsedColumnIds: ['lan1'], footer: deviceNotSentFooter(false) };
-    if (id === 'wan') return { id, label: deviceGroups.wan.label, columns: named([...deviceGroups.wan.closed, ...deviceGroups.wan.open]), expanded: deviceSheet.wanOpen, collapsedColumnIds: ['wan'], footer: deviceNotSentFooter(true) };
-    const columns = deviceSheetColumns().filter(column => deviceLaneOf(column) === id).map(column => ({ id: column.id, label: column.label || 'Remove' }));
-    // These two have nothing to hide, so Hubble gives them no collapse box.
-    const group = { id, label: id === 'device' ? 'Device' : 'State', columns, expanded: true, collapsedColumnIds: columns.map(column => column.id) };
+    const named = list => list.map(([column, label]) => ({ id: column, label: label || (column === 'clearCameras' ? 'Clear cameras' : 'Remove') }));
+    // What a lane's header offers to keep while collapsed: every column of the lane but the frozen ones, which stay.
+    const all = id === 'lan' ? deviceGroups.lan.open : id === 'wan' ? [...deviceGroups.wan.closed, ...deviceGroups.wan.open] : deviceLaneColumns[id].filter(([column]) => !deviceFrozenColumns.includes(column));
+    const columns = named(all), kept = (deviceLaneKept(id) ?? columns.map(column => column.id)).filter(column => columns.some(item => item.id === column));
+    const group = { id, label: id === 'device' ? 'Device' : id === 'state' ? 'State' : deviceGroups[id].label, columns, expanded: deviceLaneOpen(id), collapsedColumnIds: kept };
+    if (id === 'lan') return { ...group, footer: deviceNotSentFooter(false) };
+    if (id === 'wan') return { ...group, footer: deviceNotSentFooter(true) };
     if (id !== 'device') return group;
     const waiting = blankDeviceList().length, offline = devices.filter(d => d.online === false).length;
     return { ...group, footer: { text: plural(devices.length, 'managed device') + (waiting ? ' · ' + waiting + ' planned' : ''), ...(offline ? { warning: offline + ' offline' } : {}) } };
+  }
+  /** A fold, or a choice of what stays, from a lane's header. */
+  function changeDeviceLane(id, next) {
+    const before = deviceLaneGroup(id), kept = [...next.collapsedColumnIds];
+    const sameKept = kept.length === before.collapsedColumnIds.length && kept.every(column => before.collapsedColumnIds.includes(column));
+    if (next.expanded === before.expanded && sameKept) return;
+    deviceSheet[id + 'Open'] = next.expanded;
+    if (!sameKept) deviceSheet.kept = { ...deviceSheet.kept, [id]: kept };
+    renderDeviceSheet();
+    remember();
   }
   /** The line over the rows of one kind of device, or over what was found on the network. */
   function deviceLaneHeading(kind) {
@@ -9018,10 +9080,7 @@ prepareSpreadsheetRuntime();
       footer.slot.className = 'cv-lane-slot';
       deviceLaneParts.set('footer:' + id, footer);
       void mountSpreadsheetColumnGroup({ root: part.slot, footer: footer.slot, getGroup: () => deviceLaneGroup(id),
-        onChange(next) {
-          if (id !== 'lan' && id !== 'wan' || next.expanded === deviceSheet[id + 'Open']) return;
-          deviceSheet[id + 'Open'] = next.expanded; renderDeviceSheet(); remember();
-        }, onError: error => sheetProblem(error, sheetHitProblem('Devices')) }).then(keep, () => {});
+        onChange(next) { changeDeviceLane(id, next); }, onError: error => sheetProblem(error, sheetHitProblem('Devices')) }).then(keep, () => {});
     }
     return part;
   }
@@ -9056,7 +9115,21 @@ prepareSpreadsheetRuntime();
     for (const [key, part] of deviceLaneParts) {
       if (seen.has(key)) part.controls?.refresh();
       else { part.gone = true; part.controls?.dispose(); part.slot.remove(); deviceLaneParts.delete(key); }
-    }
+    }    mountDeviceResize(table);
+    deviceResize?.controls?.refresh();
+  }
+  // A column's edge drags to a width, as on the camera sheets, and the width is kept (deviceSheet.widths). Until
+  // Dec 14, 2026 the Devices sheet's widths were fixed ("on devices i can't set the colluumn width").
+  let deviceResize = null;
+  function mountDeviceResize(table) {
+    if (deviceResize?.table === table) return;
+    deviceResize?.controls?.dispose();
+    const mine = deviceResize = { table, controls: null };
+    void mountSpreadsheetResize({ root: table, viewport: table.closest('[data-hubble-sheet-scroll]') ?? table, getScale: () => deviceViewport?.scale ?? 1,
+      getItems: () => [...table.querySelectorAll('thead th[data-device-header]')].filter(header => !['row', 'remove'].includes(header.dataset.deviceHeader))
+        .map(header => { const column = deviceSheetColumns().find(item => item.id === header.dataset.deviceHeader); return { id: header.dataset.deviceHeader, header, axis: 'column', label: column ? deviceColumnName(column) : header.dataset.deviceHeader, size: header.offsetWidth, min: 36, max: 640 }; }),
+      onResize({ id }, size) { deviceSheet.widths = { ...deviceSheet.widths, [id]: Math.round(size) }; renderDeviceSheet(); remember(); },
+    }).then(controls => { if (deviceResize !== mine) controls.dispose(); else { mine.controls = controls; controls.refresh(); } }, error => sheetProblem(error, sheetNotSetUp('Devices')));
   }
   /** The state of one cell, for Hubble to draw. */
   function deviceCellState(td, address) {
@@ -10083,7 +10156,7 @@ prepareSpreadsheetRuntime();
       root: table, viewport, sheet: sheetZoomName('devices'), zoomControl: slot ?? undefined,
       // The columns that name a device stay put as the sheet zooms (the frozen marks, ui-device-sheet.js).
       getFrozen: () => frozenCellsOf(table),
-      onZoom() { deviceGrid?.refresh(); },
+      onZoom(ratio) { sheet.scale = ratio; deviceGrid?.refresh(); deviceResize?.controls?.refresh(); },
     }).then(view => {
       if (deviceViewport !== sheet) { view.dispose(); return; }
       sheet.view = view;
