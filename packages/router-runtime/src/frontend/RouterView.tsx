@@ -986,11 +986,11 @@ function RouterWorkspace({
   const [routeQueue] = useState(
     () =>
       new RouteSendQueue({
-        send: async (pick) =>
-          routeSendOutcome(
-            pick,
-            await routeQueueContext.current.router.sendRoute(pick),
-          ),
+        send: async (picks) => {
+          const result =
+            await routeQueueContext.current.router.sendRoutes(picks);
+          return picks.map((pick) => routeSendOutcome(pick, result));
+        },
         read: (destination, level) =>
           sourceAt(routeQueueContext.current.state, destination, level),
         confirmTimeoutMs: () =>
@@ -1076,7 +1076,7 @@ function RouterWorkspace({
         })),
       );
       setFailedPicks((current) => withoutPicks(current, picks));
-      for (const pick of picks) routeQueue.enqueue(pick);
+      routeQueue.enqueueAll(picks);
     },
     [routeQueue, router],
   );

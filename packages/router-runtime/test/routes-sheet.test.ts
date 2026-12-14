@@ -238,16 +238,23 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 function setup() {
   const truth = new Map<string, number>();
   const sends: { pick: RoutePick; hold: ReturnType<typeof held> }[] = [];
+  /** The picks of each command, in the order the commands went. */
+  const commands: (readonly RoutePick[])[] = [];
   const failed =
     vi.fn<(message: string, failed: readonly RoutePick[]) => void>();
   let now = 1000;
   const timers = new Map<number, { at: number; run: () => void }>();
   let nextTimer = 0;
   const queue = new RouteSendQueue({
-    send: (pick) => {
-      const hold = held();
-      sends.push({ pick, hold });
-      return hold.promise;
+    send: (picks) => {
+      commands.push(picks);
+      return Promise.all(
+        picks.map((pick) => {
+          const hold = held();
+          sends.push({ pick, hold });
+          return hold.promise;
+        }),
+      );
     },
     read: (destination, level) =>
       truth.get(`${String(destination)}:${String(level)}`) ?? null,
@@ -279,31 +286,68 @@ function setup() {
     failedLevels: [],
     message: null,
   });
-  return { queue, truth, sends, failed, advance, acknowledged };
+  return { queue, truth, sends, commands, failed, advance, acknowledged };
 }
 
 describe("route send queue", () => {
   const first: RoutePick = { destination: 1, source: 9, levels: [1] };
   const second: RoutePick = { destination: 2, source: 8, levels: [1] };
 
-  it("shows a pick at once and accepts a second pick while the first is held", async () => {
+  it("sends a second destination's pick while the first is still held", async () => {
     const { queue, sends, truth, acknowledged } = setup();
     queue.enqueue(first);
     expect(queue.overlay(1, 1)).toEqual({ source: 9, phase: "sending" });
 
     queue.enqueue(second);
-    expect(queue.overlay(2, 1)).toEqual({ source: 8, phase: "queued" });
-    expect(sends).toHaveLength(1);
+    expect(queue.overlay(2, 1)).toEqual({ source: 8, phase: "sending" });
+    expect(sends.map(({ pick }) => pick)).toEqual([first, second]);
 
     sends[0]!.hold.resolve(acknowledged(first));
     await flush();
     expect(queue.overlay(1, 1)).toEqual({ source: 9, phase: "confirming" });
-    expect(sends.map(({ pick }) => pick)).toEqual([first, second]);
 
     truth.set("1:1", 9);
     queue.observe();
     expect(queue.overlay(1, 1)).toBeUndefined();
     expect(queue.overlay(2, 1)).toEqual({ source: 8, phase: "sending" });
+  });
+
+  it("sends picks made together as one command", () => {
+    const { queue, commands } = setup();
+    queue.enqueueAll([first, second, { destination: 3, source: 7, levels: [1] }]);
+    expect(commands).toHaveLength(1);
+    expect(commands[0]?.map(({ destination }) => destination)).toEqual([1, 2, 3]);
+    expect(queue.overlay(3, 1)).toEqual({ source: 7, phase: "sending" });
+  });
+
+  it("holds picks past four commands and sends them together when one returns", async () => {
+    const { queue, sends, commands, acknowledged } = setup();
+    for (let destination = 1; destination <= 9; destination++)
+      queue.enqueue({ destination, source: 5, levels: [1] });
+    expect(commands).toHaveLength(4);
+    expect(queue.overlay(5, 1)).toEqual({ source: 5, phase: "queued" });
+
+    sends[0]!.hold.resolve(acknowledged(sends[0]!.pick));
+    await flush();
+    expect(commands).toHaveLength(5);
+    expect(commands[4]?.map(({ destination }) => destination)).toEqual([
+      5, 6, 7, 8, 9,
+    ]);
+  });
+
+  it("keeps a destination's second pick out of a command that holds its first", () => {
+    const { queue, commands } = setup();
+    queue.enqueueAll([
+      { destination: 1, source: 9, levels: [1] },
+      { destination: 1, source: 4, levels: [2] },
+      second,
+    ]);
+    expect(commands).toHaveLength(1);
+    expect(commands[0]).toEqual([
+      { destination: 1, source: 9, levels: [1] },
+      second,
+    ]);
+    expect(queue.overlay(1, 2)).toEqual({ source: 4, phase: "queued" });
   });
 
   it("clears a cell as soon as the router already shows the route", async () => {
@@ -345,9 +389,10 @@ describe("route send queue", () => {
   it("lets the newest pick for a target replace one that hasn't been sent", async () => {
     const { queue, sends, truth, acknowledged } = setup();
     queue.enqueue(first);
-    queue.enqueue({ destination: 2, source: 3, levels: [1] });
-    queue.enqueue(second);
-    expect(queue.overlay(2, 1)).toEqual({ source: 8, phase: "queued" });
+    // Destination 1 is out: its next picks wait, and the newer takes the older's place.
+    queue.enqueue({ destination: 1, source: 3, levels: [1] });
+    queue.enqueue({ destination: 1, source: 8, levels: [1] });
+    expect(queue.overlay(1, 1)).toEqual({ source: 8, phase: "queued" });
     sends[0]!.hold.resolve(acknowledged(first));
     await flush();
     truth.set("1:1", 9);
@@ -407,6 +452,7 @@ describe("route send queue", () => {
     expect(queue.overlay(2, 1)).toBeUndefined();
     sends[0]!.hold.resolve(acknowledged(first));
     await flush();
-    expect(sends).toHaveLength(1);
+    expect(sends).toHaveLength(2);
+    expect(queue.overlay(1, 1)).toBeUndefined();
   });
 });

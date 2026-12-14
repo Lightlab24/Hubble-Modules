@@ -15,6 +15,14 @@ sheet on this Mac; the Router zoom an earlier version saved sets each sheet once
 unconfirmed route can be staged again, and a deleted routing group comes back with Undo. That needs Hubble 2.4.0 beta 14
 with host feature `module-page-kit-v1`; a Hubble without it refuses this version and keeps the one before.
 
+Also from **1.9.0**, routes reach the router together. A salvo, a Take or a run of Automatic Take picks sends each
+destination's levels as one write and every destination before waiting for the router, where each crosspoint used to
+wait for the one before: on an Ultrix, 20 destinations on 17 levels went from 12.6 s to 0.6 s. Up to 32 writes wait on
+the router at once, two routes to one destination stay in order, and a destination that fails no longer stops the rest.
+A drag across the Matrix routes each crosspoint it crosses (stages it without Automatic Take, adds it to a salvo on
+Salvos); Shift and a drag selects a range. The drag needs a Hubble whose sheets take `crosspointDrag`; on one without
+it a drag selects, as before.
+
 From version **1.8.0** a new router action column starts collapsed to **SRC / DST**, **Action** and **Enabled**, in
 that order, and starts with them when expanded. Columns already in a workspace keep their own layout. That needs a
 Hubble with host feature `module-matrix-collapsed-fields-v1` (2.4.0 beta 13); a Hubble without it refuses this version

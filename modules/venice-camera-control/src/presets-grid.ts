@@ -210,7 +210,13 @@ export async function createPresetGrid(options:PresetGridOptions){
       // A name may be left blank: the preset is then called by its place, "Preset 3" (presetLabel).
       if(edit.rowId===nameRowId)return [{rowId:edit.rowId,columnId:edit.columnId,value:edit.value.trim(),expected:expected??preset.name}];
       return [{rowId:edit.rowId,columnId:edit.columnId,value:edit.value,expected:expected??held(edit)}];
-    }).filter(edit=>edit.value!==edit.expected);
+    }).filter(edit=>{
+      if(edit.value!==edit.expected)return true;
+      // Putting back the value the preset holds is no change to save, but it settles a refused draft the cell shows, as on
+      // the Cameras sheet (ui-grid.ts).
+      if(store.invalid.has(addressKey(edit)))store.discard(edit.rowId,edit.columnId);
+      return false;
+    });
     if(!changes.length)return true;
     return store.submit({kind:'edit',edits:changes});
   }

@@ -325,7 +325,14 @@ export async function createCameraGrid(options:GridOptions){
       // An edit already open when its camera drops offline still saves. Only an open editor passes `expected`.
       const row=currentRow(edit.rowId),cell=cellValue(edit);if(!row||!cell||(cell.readOnly&&expected===undefined))return [];
       return [{rowId:edit.rowId,columnId:edit.columnId,value:edit.value,expected:expected??valueOf(row,edit.columnId)}];
-    }).filter(edit=>edit.value!==edit.expected);
+    }).filter(edit=>{
+      if(edit.value!==edit.expected)return true;
+      // Putting back the value the plan holds is no change to save, but it settles a refused draft the cell shows: a fill,
+      // a paste or a pick that lands there replaces what was refused, as typing over it does. Before, a + dragged from
+      // "Camera 5" onto a name cleared to nothing, where the plan still held "Camera 6", left the blank and its red outline.
+      if(store.invalid.has(addressKey(edit)))store.discard(edit.rowId,edit.columnId);
+      return false;
+    });
     if(!changes.length)return true;
     const accepted=store.submit({kind:'edit',edits:changes});
     if(accepted)options.onEdited?.(changes);

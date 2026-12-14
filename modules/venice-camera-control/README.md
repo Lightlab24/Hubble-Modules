@@ -116,7 +116,10 @@ looking at the page against stand-in cameras; left out, the system picks a free 
 `tools/preview.ts` runs the real page and worker against fake cameras, and `tools/status-check.mjs`
 checks the header's connection status there: Hubble draws it, with no exception of the page's own,
 and its green dot is still at rest and breathes only while Refresh reads the cameras again (owner
-decision 31). Their headers have the commands.
+decision 31). `tools/fill-check.mjs` drags the fill pill's −, C and + there with real mouse input: a
+fill that lands on a refused value replaces it, also when it puts back what the plan or the preset
+already holds, so + dragged from "Camera 1" onto a name cleared to nothing gives "Camera 2". Their
+headers have the commands.
 
 ## Camera operations
 
