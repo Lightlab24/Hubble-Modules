@@ -1,6 +1,6 @@
 # TSL Tally
 
-Official module `hubble-tsl`, version **1.11.1**, using stable Hubble module API **1**.
+Official module `hubble-tsl`, version **1.11.2**, using stable Hubble module API **1**.
 It receives TSL UMD 3.1 and 5.0 tally over UDP or TCP, shows what a switcher sends, routes a
 router on tally (what TALLY Switch did, merged in at 1.4.0), feeds Button Matrix tally
 feedback, and can set a Ross Carbonite switcher to send its tally to this computer.
@@ -33,13 +33,40 @@ own for a Hubble without them:
   pointer rests on it, and keeps its amber words. A value the sheet refuses (a letter in Source,
   a router that is not there) now stays in the cell as typed, outlined as not valid with the
   reason, and the camera keeps the value it had; a value it can take, Delete or Escape lets it
-  go. Nothing is marked Not sent: the tab saves a change at once and sends routes only on tally.
+  go. From 1.11.2 the reason names the field and what it takes ("Output is a whole number from 1
+  to 65536", "On-air lamp is one of Default, Tally 1, … or Right"), and it is said by the cell and
+  on the page's status line, with no failure toast: nothing failed. Nothing is marked Not sent: the tab saves a change at once and sends routes only on tally.
 - **Buttons** (`module-buttons-v1`): **Add camera**, **Read switcher** and **Add device** are
   outlined, **Match switcher** and **Send to switcher** are each the main action of their own
   section, **Undo changes** is quiet and **Delete** is red. Add camera now sits beside Follow.
 
 The Tally tab's list and the Setup tab's device list are the page's own tables, not Hubble's
 shared sheet, so they are drawn as before.
+
+From 1.11.2 Delete and Backspace on the Routing sheet leave a cell blank, and a blank is saved
+like any other edit: nothing is refused, nothing fails and no toast is raised. An editor emptied
+and entered, a Cut and a pasted blank leave the same, and Undo puts back what was there. Until
+then Delete did nothing to a number, and on the lamp it raised "isn't an on-air lamp" three times
+over (the cell, a toast and the status line). What a blank means:
+
+| Cell left blank                 | What the camera does                                              | How the cell shows                                                            |
+| ------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Camera (the name)               | Nothing changes                                                   | Plain blank                                                                   |
+| Router                          | Not routed, as before                                             | "Choose a router", needing attention, as before                               |
+| Address, Screen or On-air lamp  | Never goes on air, so it is never routed. Its Tally reads Unknown | Not valid, with "… is not set, so this camera never goes on air"              |
+| Output, Source or Level         | Not routed. Its Tally reads Unknown                               | Not valid, with "… is not set, so this camera is not routed"                  |
+| Enabled                         | Off, as before                                                    | The box unticked                                                              |
+
+A camera with one of those cells blank is not set up: its Routing status says which ("Not set up ·
+no Output or Source"), it takes no part in routing, and it never holds the other cameras on its
+output, which a camera whose tally is unknown does. A blank is never read as a number: a blank
+Output is no output, not output 0 or 1. The reason is also on the status line for the cell just
+left blank, until it is filled in. A camera added after one with a blank number starts at 1.
+
+The saved routing document is now version 2 (`module-document-migrations-v1`, which the module now
+requires): a number or the lamp may be `null`. A version 1 document is read as it stands, and
+nothing in it changes. An older TSL Tally cannot read a version 2 document, and Hubble does not let
+it write over one.
 
 Also from 1.11.1: Tab into the Routing sheet picks its first cell, so the arrow
 keys work without a click; the row number and the camera's name stay in place when the sheet is
@@ -81,8 +108,8 @@ held before the merge, so Hubble's older Tally Switch page stays hidden.
   one gesture at a time; a deleted camera comes back whole, in its place. Hubble keeps that
   history for the grid (`module-spreadsheet-history-v1`, from 1.6.0), which the module now
   requires. A step is what the tab took, as it shows it (from 1.6.1): a
-  value it refused, a number Delete left alone or text that changed nothing is no step, so
-  Redo of a Delete leaves numbers alone too. Undo selects what it put back and saves it like
+  value it refused, a cell Delete found already at its default or text that changed nothing is
+  no step. Undo selects what it put back and saves it like
   any other edit. There are no Undo or Redo buttons. Button Matrix "TALLY Switch follow"
   actions now drive this module's own Follow.
   **Router shows** (from 1.7.0) says whether the router really made the route, not only that the

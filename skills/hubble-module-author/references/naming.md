@@ -65,6 +65,46 @@ sheet. Counts, busy labels and field errors follow the same rule: keep a count v
 at zero, keep a button's label while it works, and reserve the line under a field.
 Check it by measuring positions before and after each state, not by eye.
 
+## Delete leaves a cell blank
+
+Delete, Backspace and Cut send an empty value to every selected cell that can be edited.
+Take it: a blank is the operator leaving something unconfigured, not a wrong value. Save
+it like any other edit. Do not refuse it, do not keep the old value behind a refused
+draft, do not fail the save, and do not hold a Send or a Save for the other rows.
+
+- **A blank that changes nothing**, such as a name, is plain blank
+  ([spreadsheet controls](spreadsheet-controls.md#a-blank-cell)).
+- **A blank the row cannot work without**, such as a route's output or a camera's address,
+  is still saved. Return `invalid` on the blank cell with what the blank costs ("Output is
+  not set, so this camera is not routed"): Hubble draws the failure outline and says the
+  reason under the pointer or the keys. Say the same on the status line for the cell just
+  left blank, and in the row's own status ("Not set up · no Output"). The row leaves that
+  part undone until the cell is filled in, and the rest of the sheet works as before.
+- **Never read a blank as a number.** Keep it apart in what you save (`null`, not `0` and
+  not the default), and have the backend skip what needs it. A blank output is no output.
+- A name may be blank even where it tells things apart: call a nameless thing by its
+  place, such as `Preset 3`, wherever it is named. A field that truly cannot be blank is
+  rare. Leave such a cell as it is on Delete, and raise nothing.
+
+Raise no failure toast for any of it.
+
+## A refused cell is said once
+
+A value typed wrong (letters in a number, a choice that does not exist) is still refused,
+and said in two places, both where the operator is looking, and nowhere else:
+
+- the cell itself: return `invalid` with the reason, and Hubble draws the failure outline
+  and says the reason under the pointer or the keys;
+- the page's status line, in the same words.
+
+Raise no failure toast for it. A toast is for something that failed after the edit was
+taken: a save the workspace refused, a command the device turned down. Never say a save
+failed (`The plan could not be saved`) when nothing was sent to be saved.
+
+The reason names the field and what to enter: `Output is a whole number from 1 to
+65536`, `On-air lamp is one of Default, Tally 1 or Text`. Never start it with the typed
+text alone: when the text is empty the operator reads a sentence with no subject.
+
 ## Dropdowns
 
 Only Hubble's dropdown, never the system's. A plain `<select>` on a page that links

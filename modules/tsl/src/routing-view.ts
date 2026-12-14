@@ -18,6 +18,7 @@ import {
 } from "@hubble/module-sdk/spreadsheet-controls";
 import type { RoutingLive, RoutingRow, RoutingSave, RoutingSnapshot } from "./routing.js";
 import { applyRoutingChange, noRoutingChange, routingChange, type RoutingChange } from "./changes.js";
+import { NEEDED, unsetReason } from "./routing-blank.js";
 
 /** The routing engine's on-air lamps, as the operator reads them. */
 const INDICATORS = [
@@ -31,6 +32,10 @@ const INDICATORS = [
   { value: "right", label: "Right" },
 ] as const;
 type Indicator = (typeof INDICATORS)[number]["value"];
+/** The lamps by name, for the reason a wrong one is refused: "Default, Tally 1, … or Right". */
+const INDICATOR_NAMES = `${INDICATORS.slice(0, -1)
+  .map((item) => item.label)
+  .join(", ")} or ${INDICATORS.at(-1)!.label}`;
 type Numeric = "address" | "destination" | "source" | "level" | "screen";
 const NUMBERS: Record<Numeric, { min: number; max: number; label: string }> = {
   address: { min: 0, max: 65534, label: "Address" },
@@ -101,9 +106,10 @@ const valueOf = (row: RoutingRow, columnId: string): string => {
     case "router":
       return row.router;
     case "indicator":
-      return row.indicator;
+      return row.indicator ?? "";
     default:
-      return columnId in NUMBERS ? String(row[columnId as Numeric]) : "";
+      // A cell left blank holds nothing, and reads as nothing.
+      return columnId in NUMBERS ? String(row[columnId as Numeric] ?? "") : "";
   }
 };
 const EDITABLE = COLUMNS.filter((column) => !READ_ONLY.has(column.id)).map((column) => column.id);
@@ -114,6 +120,13 @@ export interface RoutingViewOptions {
   /** Asks the backend, and again while the module restarts. */
   ask(command: string, value?: unknown): Promise<unknown>;
   failed(message: string): void;
+  /**
+   * A cell is drawn not valid, with the reason, or none this copy has to speak of is any more ("").
+   * It holds a value the sheet refused, or it was just left blank and its camera cannot work
+   * without it. The cell says the reason itself, so this is for the page's status line: no toast,
+   * since nothing failed.
+   */
+  refused(message: string): void;
   isDisposed(): boolean;
 }
 
@@ -195,6 +208,22 @@ export async function mountRoutingView(options: RoutingViewOptions) {
    * camera keeps the value it had.
    */
   const refused = new Map<string, { readonly value: string; readonly reason: string }>();
+  /** The cell this copy last left blank that its camera cannot work without, until it is filled in. */
+  let leftBlank: SpreadsheetAddress | undefined;
+  /**
+   * The status line says the newest refused value's reason while a cell shows one, else why the
+   * cell just left blank matters, and lets go of it once neither is so.
+   */
+  let toldRefused = "";
+  const tellRefused = () => {
+    const blankRow = leftBlank && rows.find((row) => row.id === leftBlank!.rowId);
+    const blank = blankRow && leftBlank ? unsetReason(blankRow, leftBlank.columnId) : "";
+    if (!blank) leftBlank = undefined;
+    const reason = [...refused.values()].at(-1)?.reason ?? blank;
+    if (reason === toldRefused) return;
+    toldRefused = reason;
+    options.refused(reason);
+  };
   const statusOf = (id: string) => live.statuses.find((item) => item.id === id);
   const routerLabel = (id: string) => live.routers.find((router) => router.id === id)?.label;
 
@@ -305,6 +334,10 @@ export async function mountRoutingView(options: RoutingViewOptions) {
     if (!row) return null;
     const bad = refused.get(key(address));
     const invalid = bad ? { invalid: bad.reason } : {};
+    // A cell left blank that the camera cannot work without is drawn not valid too, with what the
+    // blank costs: nothing was refused, the blank is saved, and the camera waits for it.
+    const unsetNow = bad ? "" : unsetReason(row, address.columnId);
+    const needs = unsetNow ? { invalid: unsetNow } : {};
     switch (address.columnId) {
       case "name":
         return { value: bad?.value ?? valueOf(row, "name"), ...invalid };
@@ -336,9 +369,9 @@ export async function mountRoutingView(options: RoutingViewOptions) {
         };
       }
       case "indicator":
-        return { value: valueOf(row, "indicator"), choices: INDICATORS, ...invalid };
+        return { value: valueOf(row, "indicator"), choices: INDICATORS, ...invalid, ...needs };
       default:
-        return address.columnId in NUMBERS ? { value: bad?.value ?? valueOf(row, address.columnId), ...invalid } : null;
+        return address.columnId in NUMBERS ? { value: bad?.value ?? valueOf(row, address.columnId), ...invalid, ...needs } : null;
     }
   };
   const paint = (address: SpreadsheetAddress) => {
@@ -355,7 +388,7 @@ export async function mountRoutingView(options: RoutingViewOptions) {
     if (address.columnId === "router" && !refused.has(key(address)))
       text = row.router ? (routerLabel(row.router) ?? "Router missing") : "Choose a router";
     else if (address.columnId === "indicator")
-      text = INDICATORS.find((item) => item.value === row.indicator)?.label ?? row.indicator;
+      text = INDICATORS.find((item) => item.value === row.indicator)?.label ?? row.indicator ?? "";
     // The camera on air wears the switcher's own tally red, as the dot of a tag Hubble draws.
     const lamp = address.columnId === "program" && value === "ON AIR";
     if (lamp) {
@@ -430,6 +463,7 @@ export async function mountRoutingView(options: RoutingViewOptions) {
           cells.delete(key({ rowId: id, columnId: column.id }));
           refused.delete(key({ rowId: id, columnId: column.id }));
         }
+        tellRefused();
       }
     let place = 0;
     order.forEach((id, index) => {
@@ -697,6 +731,10 @@ export async function mountRoutingView(options: RoutingViewOptions) {
   // ----- Edits: checked here, shown at once, saved behind -----
   const parse = (row: RoutingRow, edit: SpreadsheetEdit): RoutingRow | string => {
     const raw = edit.value.trim();
+    // An empty value leaves the cell blank, in any column: Delete, Backspace, a Cut, an emptied
+    // editor and a pasted blank. It is saved as it is. A camera cannot work without some cells
+    // (routing-blank.ts), and those are then drawn not valid, but a blank is never refused.
+    if (raw === "" && edit.columnId in NEEDED) return { ...row, [edit.columnId]: null };
     switch (edit.columnId) {
       case "name":
         return raw.length > 160 ? "A camera name is at most 160 characters" : { ...row, name: raw };
@@ -716,7 +754,7 @@ export async function mountRoutingView(options: RoutingViewOptions) {
         const indicator = INDICATORS.find(
           (item) => item.value === raw || item.label.toLocaleLowerCase() === raw.toLocaleLowerCase(),
         );
-        return indicator ? { ...row, indicator: indicator.value as Indicator } : `${raw} isn't an on-air lamp`;
+        return indicator ? { ...row, indicator: indicator.value as Indicator } : `On-air lamp is one of ${INDICATOR_NAMES}`;
       }
       default: {
         const rule = NUMBERS[edit.columnId as Numeric];
@@ -738,12 +776,6 @@ export async function mountRoutingView(options: RoutingViewOptions) {
     /** A refused value was kept or let go, so the sheet is drawn again even when no camera changed. */
     let marked = false;
     for (const edit of edits) {
-      // Clearing leaves numbers as they are: a camera always has an address, output and source.
-      // It does let go of a refused value shown there.
-      if (batch?.source === "clear" && edit.columnId in NUMBERS) {
-        if (refused.delete(key(edit))) marked = true;
-        continue;
-      }
       const index = next.findIndex((row) => row.id === edit.rowId);
       if (index < 0 || READ_ONLY.has(edit.columnId)) continue;
       // An Undo or Redo puts back only what this copy did, never over another window's change since.
@@ -753,9 +785,10 @@ export async function mountRoutingView(options: RoutingViewOptions) {
       }
       const result = parse(next[index]!, edit);
       if (typeof result === "string") {
-        problems.push(result);
         // Hubble marks the cell not valid, and the refused value stays in it as typed, with the reason.
-        if (!stepping) {
+        // An Undo or Redo that cannot be put back marks no cell, so it is said as a failure.
+        if (stepping) problems.push(result);
+        else {
           refused.set(key(edit), { value: edit.value, reason: result });
           marked = true;
         }
@@ -763,6 +796,8 @@ export async function mountRoutingView(options: RoutingViewOptions) {
       }
       if (refused.delete(key(edit))) marked = true;
       if (JSON.stringify(result) !== JSON.stringify(next[index])) {
+        // A needed cell just left blank is what the status line speaks of, until it is filled in.
+        if (!stepping && unsetReason(result, edit.columnId)) leftBlank = { rowId: edit.rowId, columnId: edit.columnId };
         next = [...next];
         next[index] = result;
         applied.push({ rowId: edit.rowId, columnId: edit.columnId, value: valueOf(result, edit.columnId) });
@@ -772,7 +807,7 @@ export async function mountRoutingView(options: RoutingViewOptions) {
     let owner: object | undefined = stepping && applied.length ? batch : undefined;
     if (history && !stepping) {
       // Hubble remembered the grid's gesture as it was asked for. The step is what this tab took,
-      // as it shows it now: a value refused here, a number Delete left alone or text that changed
+      // as it shows it now: a value refused here, a cell Delete found already blank or text that changed
       // nothing is no step. Typing joins here too, before it shows.
       if (batch) history.forget(batch);
       if (applied.length) owner = history.record(applied);
@@ -785,6 +820,8 @@ export async function mountRoutingView(options: RoutingViewOptions) {
     else if (marked) draw();
     if (kept.length) options.failed(leftAlone(kept, rows));
     else if (problems.length) options.failed(problems[0]!);
+    // A refused value is said by its cell and on the status line, with no toast: nothing failed.
+    tellRefused();
   };
 
   const gridOptions: SpreadsheetControlsOptions = {
@@ -853,6 +890,7 @@ export async function mountRoutingView(options: RoutingViewOptions) {
         event.preventDefault();
         event.stopImmediatePropagation();
         draw();
+        tellRefused();
       }
     },
     { capture: true },
@@ -874,11 +912,12 @@ export async function mountRoutingView(options: RoutingViewOptions) {
       name: like ? nextName(like.name, rows.length) : "Camera 1",
       enabled: true,
       screen: like?.screen ?? 0,
-      address: like ? Math.min(like.address + 1, 65534) : 1,
+      // The next number after the camera it follows. One whose number is blank starts a new camera at 1.
+      address: like && like.address !== null ? Math.min(like.address + 1, 65534) : 1,
       indicator: like?.indicator ?? "default",
       router: like?.router ?? (live.routers.length === 1 ? live.routers[0]!.id : ""),
       destination: like?.destination ?? 1,
-      source: like ? Math.min(like.source + 1, 65536) : 1,
+      source: like && like.source !== null ? Math.min(like.source + 1, 65536) : 1,
       level: like?.level ?? 1,
     };
     if (rows.length >= 512) {

@@ -7,7 +7,7 @@ import { Drafts } from '../src/draft-store.js';
 import { createBackend } from '../src/backend.js';
 import {
   applyPresetMutation,inversePreset,defaultPresetDocument,resolvedValues,presetValue,newRole,uniqueName,capturedValues,planSend,sendOrder,
-  validatePresetDocument,presetFields,isPresetField,roleFieldIds,cameraIdField,baseId,nameRowId,heldFieldIds,capturedOffers,offeredChange,knownValues,allowedValues,withPresetFolding,type PresetDocument,type PresetMutation
+  validatePresetDocument,presetLabel,presetFields,isPresetField,roleFieldIds,cameraIdField,baseId,nameRowId,heldFieldIds,capturedOffers,offeredChange,knownValues,allowedValues,withPresetFolding,type PresetDocument,type PresetMutation
 } from '../src/presets-model.js';
 import { fakeCamera } from './fake-camera.js';
 
@@ -309,4 +309,23 @@ test('Presets is a tab of Camera Control: one page, its own document and its com
   assert.deepEqual(manifest.documents!.map(d=>d.id),['camera-plan','camera-presets']);
   assert.deepEqual(validatePresetDocument(manifest.documents![1]!.defaultValue),defaultPresetDocument());
   assert.equal(typeof module.createInstance,'function');
+});
+
+test('a preset\'s name may be blank, and a nameless preset is called by its place',()=>{
+  const doc=roles();
+  const blank=(columnId:string,expected:string):PresetMutation=>({kind:'edit',edits:[{rowId:nameRowId,columnId,value:'',expected}]});
+  // Delete on a name is an edit like any other, and Undo puts the name back.
+  const cleared=applyPresetMutation(doc,blank('c','C Cam'));
+  assert.equal(cleared.presets[2]!.name,'');
+  assert.equal(presetLabel(cleared,cleared.presets[2]!),'Preset 3');
+  assert.equal(presetLabel(cleared,cleared.presets[1]!),'A Cam');
+  assert.equal(applyPresetMutation(cleared,inversePreset(doc,blank('c','C Cam'))).presets[2]!.name,'C Cam');
+  // Two presets may both be nameless; two with a name may not share it, and a name has a longest length.
+  const both=applyPresetMutation(cleared,blank('a','A Cam'));
+  assert.deepEqual(both.presets.map(preset=>preset.name),['Base','','']);
+  assert.doesNotThrow(()=>validatePresetDocument(both));
+  assert.throws(()=>applyPresetMutation(doc,{kind:'edit',edits:[{rowId:nameRowId,columnId:'c',value:'a cam',expected:'C Cam'}]}),/its own name/);
+  assert.throws(()=>applyPresetMutation(doc,{kind:'edit',edits:[{rowId:nameRowId,columnId:'c',value:'x'.repeat(41),expected:'C Cam'}]}),/at most 40/);
+  // Base keeps its name.
+  assert.throws(()=>applyPresetMutation(doc,blank('base','Base')),/Base keeps its name/);
 });

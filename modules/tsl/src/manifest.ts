@@ -9,7 +9,7 @@ import {
   PAGE_SETTINGS,
 } from "./page.js";
 import { defaultSwitcherDocument, SWITCHER_DOCUMENT_ID } from "./setup.js";
-import { defaultRoutingDocument, ROUTING_DOCUMENT_ID } from "./routing.js";
+import { defaultRoutingDocument, ROUTING_DOCUMENT_ID, ROUTING_DOCUMENT_VERSION } from "./routing.js";
 import { PAGE_VIEWS } from "./views.js";
 
 export default defineModuleManifest({
@@ -61,6 +61,8 @@ export default defineModuleManifest({
       // The Tally and Setup tabs sit on one line in the toolbar.
       "module-controls-inline-v1",
       "module-documents-v1",
+      // The routing document moves from version 1 to 2 when this version is chosen.
+      "module-document-migrations-v1",
       "module-fields-v2",
       "module-exchange-v1",
       "module-exchange-peers-v1",
@@ -92,7 +94,9 @@ export default defineModuleManifest({
     {
       id: ROUTING_DOCUMENT_ID,
       label: "Camera routing",
-      version: 1,
+      // Version 2 lets a number or the lamp be blank (routing.ts). Version 1 is read as it stands.
+      version: ROUTING_DOCUMENT_VERSION,
+      migrate: true,
       defaultValue: ModuleDocumentValueSchema.parse(defaultRoutingDocument()),
     },
   ],

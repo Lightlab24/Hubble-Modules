@@ -1,9 +1,9 @@
 import { createModuleDocumentClient, ModuleDocumentConflictError, ModuleDocumentValueSchema, type HubbleModule, type ModuleJsonValue } from '@hubble/module-sdk';
 import { CameraClient, CameraOfflineError } from './camera-client.js';
 import { pingCamera } from './camera-ping.js';
-import { alertChoices, applyMutation, fieldById, fields, liveOn, readFieldIds, same, sameValue, validateDocument, type CameraDocument, type Mutation, type Camera, type Field } from './model.js';
+import { alertChoices, applyMutation, cameraLabel, fieldById, fields, liveOn, readFieldIds, same, sameValue, validateDocument, type CameraDocument, type Mutation, type Camera, type Field } from './model.js';
 import { readFields, decodeField, writeField, fieldProperties, baseIsoChoices, ndChoices, recordingProperties, recordingState, recordingSignals, clipNameProperty } from './protocol.js';
-import { applyPresetMutation, defaultPresetDocument, modeFieldIds, planSend, presetById, presetFields, resolvedValues, validatePresetDocument, type PresetDocument, type PresetMutation } from './presets-model.js';
+import { presetLabel, applyPresetMutation, defaultPresetDocument, modeFieldIds, planSend, presetById, presetFields, resolvedValues, validatePresetDocument, type PresetDocument, type PresetMutation } from './presets-model.js';
 export interface Observation { state:'offline'|'online'|'error'; host:string; values:Record<string,string>; choices:Record<string,{value:string;label:string}[]>; updatedAt?:string; errors:Record<string,string>; sending:string[]; queued:string[]; live?:boolean; recording?:string }
 export type Observations=Record<string,Observation>;
 /** A preset going to one camera. It runs in the worker, so leaving the page doesn't stop it. */
@@ -18,7 +18,9 @@ export function createBackend(context:Parameters<HubbleModule['createInstance']>
   let latestRevision:string|null=null,sequence=0,plan:CameraDocument|undefined;
   let presetsRevision:string|null=null,presetDoc:PresetDocument|undefined;
   const presetSends:PresetSends={},presetJobs=new Map<string,AbortController>(),sendingRows=new Set<string>();
-  const cameraSummary=():CameraSummary[]=>plan?.cameras.map(row=>({id:row.id,name:row.values['camera-name']??'',host:row.values['camera-host']??'',login:!!(row.values['camera-username']&&row.values['camera-password'])}))??[];
+  // A camera is named in the Presets page's menus and lines by what it is called (cameraLabel): its name may be blank,
+  // and a menu item with no words is refused by Hubble, which stops the Presets tab from opening.
+  const cameraSummary=():CameraSummary[]=>plan?.cameras.map(row=>({id:row.id,name:cameraLabel(row),host:row.values['camera-host']??'',login:!!(row.values['camera-username']&&row.values['camera-password'])}))??[];
   // Clock-based so it keeps rising across a worker restart. The page uses it to ignore state that arrives late.
   const waiters=new Set<()=>void>();
   const publish=()=>{sequence=Math.max(sequence+1,Date.now());context.publishState({phase:'ready',message:null,observedAt:new Date().toISOString(),values:{revision:latestRevision,presetsRevision,sequence,observations:ModuleDocumentValueSchema.parse(observations),cameras:ModuleDocumentValueSchema.parse(cameraSummary()),presetSends:ModuleDocumentValueSchema.parse(presetSends)}});for(const wake of [...waiters])wake();};
@@ -208,7 +210,7 @@ export function createBackend(context:Parameters<HubbleModule['createInstance']>
       state.errors['connection-status']='Live updates unavailable: '+message;publishSoon();
     } finally {liveOpening.delete(row.id);}
   }
-  const valueLabel=(row:Camera)=>row.values['camera-name']??row.id;
+  const valueLabel=(row:Camera)=>row.values['camera-name']||row.values['camera-host']||row.id;
   async function update(client:CameraClient,row:Camera,selected:Field[],signal:AbortSignal):Promise<Record<string,any>> {
     const raw=await readFields(client,selected,signal,recordingProperties),state=stateFor(row),held=liveSessions.get(row.id);
     const recording=recordingState(raw);if(recording!==(state.recording??''))noteRecording(row.id,recording,raw);state.recording=recording;
@@ -248,8 +250,9 @@ export function createBackend(context:Parameters<HubbleModule['createInstance']>
     if(!preset)throw Error('Choose a preset to send.');
     if(presetSends[row.id]?.running||sendingRows.has(row.id))throw Error(name+' is already sending. Wait for it to finish.');
     const resolved=resolvedValues(presets,preset.id),wanted=presetFields.filter(f=>resolved[f.id]);
-    if(!wanted.length)throw Error(preset.name+' holds no settings yet. Capture a camera into Base first.');
-    const job:PresetSend={presetId:preset.id,name:preset.name,host:row.values['camera-host']??'',running:true,total:0,settled:0,done:0,same:0,failed:[],skipped:[],startedAt:new Date().toISOString()};
+    const presetName=presetLabel(presets,preset);
+    if(!wanted.length)throw Error(presetName+' holds no settings yet. Capture a camera into Base first.');
+    const job:PresetSend={presetId:preset.id,name:presetName,host:row.values['camera-host']??'',running:true,total:0,settled:0,done:0,same:0,failed:[],skipped:[],startedAt:new Date().toISOString()};
     const controller=new AbortController(),jobSignal=AbortSignal.any([controller.signal,signal]);
     presetSends[row.id]=job;presetJobs.get(row.id)?.abort();presetJobs.set(row.id,controller);publish();
     const state=stateFor(row),session=liveSessions.get(row.id);
@@ -260,12 +263,12 @@ export function createBackend(context:Parameters<HubbleModule['createInstance']>
       jobSignal.throwIfAborted();
       // A fresh read of everything the preset holds: what the camera has now, what it offers, and whether it is rolling.
       await update(client,row,wanted,jobSignal);
-      if(state.recording==='recording')throw Error(name+' is rolling. Send '+preset.name+' when it stops.');
+      if(state.recording==='recording')throw Error(name+' is rolling. Send '+presetName+' when it stops.');
       const planned=planSend(resolved,state.values,state.choices);
       job.total=planned.send.length;job.same=planned.same;job.skipped=planned.skipped.map(entry=>({fieldId:entry.id,reason:entry.reason}));
       await clearStaged(row.id,wanted.map(f=>f.id),jobSignal);
       state.queued=planned.send.map(entry=>entry.id);
-      context.log({level:'info',stage:'camera-preset',message:name+' ← '+preset.name+': '+planned.send.length+' to send, '+planned.same+' already match, '+planned.skipped.length+' skipped'});
+      context.log({level:'info',stage:'camera-preset',message:name+' ← '+presetName+': '+planned.send.length+' to send, '+planned.same+' already match, '+planned.skipped.length+' skipped'});
       if(!planned.send.length){job.running=false;job.finishedAt=new Date().toISOString();presetJobs.delete(row.id);if(!session)close(client);}
       else void runPresetSend(row,client,!session,resolved,job,controller);
       publish();

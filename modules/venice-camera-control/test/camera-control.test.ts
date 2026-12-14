@@ -8,7 +8,7 @@ import { WebSocketServer } from 'ws';
 import { encode,decode } from '@msgpack/msgpack';
 import { createModuleHarness } from '@hubble/module-sdk/testing';
 import module from '../src/index.js';
-import { groups,fields,defaultDocument,applyMutation,clone,visibleFields,searchedFields,withColumnVisibility,withSectionVisibility,withShownWhenCollapsed,validateDocument,addSheet,renameSheet,removeSheet,moveSheet,setOrientation,sheetList,activeSheetId,isFlipped,viewChange,setCameraCount,cameraHasData,loginVisible,sheetRowCount,withNoColumns,alertChoices,inverse,liveOn,autoSendOn,readFieldIds,sameValue,validateValue,type AlertChoices,type Mutation,type View } from '../src/model.js';
+import { cameraLabel,groups,fields,defaultDocument,applyMutation,clone,visibleFields,searchedFields,withColumnVisibility,withSectionVisibility,withShownWhenCollapsed,validateDocument,addSheet,renameSheet,removeSheet,moveSheet,setOrientation,sheetList,activeSheetId,isFlipped,viewChange,setCameraCount,cameraHasData,loginVisible,sheetRowCount,withNoColumns,alertChoices,inverse,liveOn,autoSendOn,readFieldIds,sameValue,validateValue,type AlertChoices,type Mutation,type View } from '../src/model.js';
 import { DraftStore } from '../src/draft-store.js';
 import { CameraClient } from '../src/camera-client.js';
 import { encodeField,decodeField,writeField,recordingState,fieldProperties } from '../src/protocol.js';
@@ -404,7 +404,37 @@ test('a blank address is allowed, a bad one is not',()=>{
   assert.equal(filled.cameras[1]!.values['camera-host'],'192.0.2.2');
   assert.doesNotThrow(()=>set('camera-host','','192.0.2.2',filled));
   assert.throws(()=>set('camera-host','10.0.0.999',''),/valid hostname/);
-  assert.throws(()=>set('camera-name','','Camera 2'),/camera name/);
+  // A camera's name may be blank, as its address may: Delete on it is no error. Only one too long is refused.
+  assert.equal(set('camera-name','','Camera 2').cameras[1]!.values['camera-name'],'');
+  assert.throws(()=>set('camera-name','x'.repeat(97),'Camera 2'),/camera name is at most 96/);
+});
+
+test('a camera with a blank name is called by its address, or "A camera"',()=>{
+  assert.equal(cameraLabel({id:'a',values:{'camera-name':'Wide','camera-host':'10.0.0.1'}}),'Wide');
+  assert.equal(cameraLabel({id:'a',values:{'camera-name':'','camera-host':'10.0.0.1'}}),'10.0.0.1');
+  assert.equal(cameraLabel({id:'a',values:{'camera-name':'  ','camera-host':''}}),'A camera');
+});
+
+test('the store says whether its error is a value it would not take or a save the workspace refused',async()=>{
+  let saved=defaultDocument(),calls=0;
+  const store=new DraftStore({document:saved,revision:null},async operation=>{
+    if(++calls===2)throw Error('Storage unavailable');
+    saved=applyMutation(saved,operation);return {document:saved,revision:String(calls)};
+  });
+  // Clearing the name is an edit like any other: nothing is refused and nothing is held.
+  assert.equal(store.submit(edit('camera-name','','VENICE 2 test')),true);
+  await store.whenSaved();
+  assert.equal(store.error,'');assert.equal(store.errorFrom,'');assert.equal(store.invalid.size,0);
+  assert.equal(saved.cameras[0]!.values['camera-name'],'');
+  // A value the page would not take: its cell is marked, and nothing was sent to be saved.
+  assert.equal(store.submit(edit('camera-host','not a host!','192.0.2.109')),false);
+  assert.match(store.error,/valid hostname/);assert.equal(store.errorFrom,'cell');assert.equal(calls,1);
+  // Letting go of it clears both.
+  store.discard('venice-tested-body','camera-host');
+  assert.equal(store.error,'');assert.equal(store.errorFrom,'');
+  // A save the workspace refuses is a failure.
+  store.submit(edit('camera-name','Wide',''));await store.whenSaved();
+  assert.equal(store.error,'Storage unavailable');assert.equal(store.errorFrom,'save');
 });
 
 test('only rows someone filled in need confirming before they go',()=>{

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { createHash } from "node:crypto";
 import { MatrixFeedback } from "./matrix-feedback.js";
 import { managedModule } from "@hubble/module-runtime-helpers/managed";
-import type { HubbleModule } from "@hubble/module-sdk";
+import type { HubbleModule, ModuleDocumentMigrationInput, ModuleJsonValue } from "@hubble/module-sdk";
 import { actionSchemas, type ActionDefinition } from "./actions.js";
 import {
   ConnectionDefinitionSchema,
@@ -11,7 +11,7 @@ import {
 import { TslReceiver } from "./receiver.js";
 import { TslPresentation } from "./presentation.js";
 import { PAGE_ID, TslPage, type PageDependencies } from "./page.js";
-import { TslRouting } from "./routing.js";
+import { migrateRoutingDocument, ROUTING_DOCUMENT_ID, ROUTING_DOCUMENT_VERSION, TslRouting } from "./routing.js";
 
 /**
  * Hubble's own older TSL code still reads the reports the managed helper publishes, so the
@@ -19,8 +19,20 @@ import { TslRouting } from "./routing.js";
  * `dependencies` lets tests and the preview stand in for the switcher and this computer's
  * network addresses.
  */
+/**
+ * The pure document migration Hubble runs when this package is chosen over an older one. Only the
+ * routing document has a second version: from 2 a cell left blank is saved as null (routing.ts).
+ */
+export function migrateDocument(input: ModuleDocumentMigrationInput): ModuleJsonValue {
+  if (input.id !== ROUTING_DOCUMENT_ID) throw new Error(`TSL Tally has no versions of ${input.id} to move between`);
+  if (input.fromVersion !== 1 || input.toVersion !== ROUTING_DOCUMENT_VERSION)
+    throw new Error(`TSL Tally can't move ${input.id} from version ${input.fromVersion} to ${input.toVersion}`);
+  return migrateRoutingDocument(input.value) as unknown as ModuleJsonValue;
+}
+
 export function createTslModule(dependencies: Partial<PageDependencies> = {}): HubbleModule {
  return {
+  migrateDocument,
   createInstance(context) {
     let receiver: TslReceiver;
     const presentation = new TslPresentation(context, () => receiver);
