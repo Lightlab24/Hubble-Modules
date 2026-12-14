@@ -424,7 +424,8 @@ onCellAction(address, press) {
   zoom, with no box round each crosspoint (decision 54). Hubble writes the sides of the range on
   the crosspoints along it (`data-hubble-spreadsheet-range-edge`) and on the crosspoints just after
   it, the column after it and the row below it, which draw its right and bottom sides over its last
-  column and row (`data-hubble-spreadsheet-range-after`; the range's own cells then leave them,
+  column and row (`data-hubble-spreadsheet-range-after`, whose `down` and `across` say the side
+  goes on past them; the range's own cells then leave them,
   `data-hubble-spreadsheet-range-edge-after`), at each `refresh()`; write nothing for it
   and draw no outline, border or shadow of your own on a crosspoint. Keep each row's crosspoints in
   one row element, the rows one after another: where the crosspoint after a range is not drawn right
@@ -1039,8 +1040,9 @@ const view = await mountSpreadsheetViewport({
   the page starts. A sheet you draw before the runtime has loaded, and mount in the same commit, is
   not drawn at 100% first: when HubDash has said, as the page started, that it opens at another
   zoom (kept, or seeded with none kept), the SDK hides its box (`data-hubble-sheet-opening`) until
-  Hubble has laid it out at that zoom, and it is first drawn at it. A sheet at 100% is never hidden.
-  Write and style none of it. A page with no sheet does not call `prepareSpreadsheetRuntime()`,
+  Hubble has laid it out at that zoom, and it is first drawn at it. A sheet at 100% is never hidden,
+  but one drawn while HubDash's answer is still on its way waits for it, and is shown as soon as it
+  comes. Write and style none of it. A page with no sheet does not call `prepareSpreadsheetRuntime()`,
   and does not fetch and run the runtime.
 - **A zoom you saved before.** A page that saved a zoom of its own before Hubble kept one for
   each sheet (one zoom for the whole page, or one for each sheet in its own settings) carries it
