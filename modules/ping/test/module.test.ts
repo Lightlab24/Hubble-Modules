@@ -6,7 +6,7 @@ import { findFping, parsePingLine, pingArguments, Pinger, type PingProcess, type
 import { History } from "../src/history.js";
 import source from "../src/manifest.js";
 import { readPlace, startingPlace } from "../src/place.js";
-import { addSheet, moveRowsToSheet, moveSheet, removeSheet, renameSheet, sheetOf, sheetRows, sheetsOf, applyMutation, bytesPerSecond, colorFor, colorsOf, contrastRatio, lostWordsReadable, defaultDocument, PING_COLORS, roundScale, scaleStep, stepScale, DOCUMENT_ID, deviceHasData, formatRate, insertRows, inverse, newDevice, normalizeValue, rulesOf, ruleText, setDeviceCount, validateDocument, validateValue, type DeviceRow, type Mutation, type PingDocument } from "../src/model.js";
+import { addSheet, moveRowsToSheet, moveSheet, removeSheet, renameSheet, sheetOf, sheetRows, sheetsOf, applyMutation, bytesPerSecond, colorFor, colorsOf, contrastRatio, lostWordsReadable, defaultDocument, PING_COLORS, roundScale, scaleStep, stepScale, DOCUMENT_ID, deviceHasData, formatRate, insertRows, inverse, newDevice, normalizeValue, rulesOf, ruleText, setDeviceCount, validateDocument, validateValue, valueOf, type DeviceRow, type Mutation, type PingDocument } from "../src/model.js";
 import { DeviceWatch } from "../src/watch.js";
 
 const cleanup: (() => unknown)[] = [];
@@ -142,10 +142,11 @@ describe("the saved device list", () => {
     expect(validateValue("lost", "4000")).toMatch(/1 to 3600 seconds/u);
   });
 
-  it("refuses two devices with one name, and undoes an edit exactly", () => {
+  it("lets two devices share a name, and undoes an edit exactly", () => {
     const doc = defaultDocument();
     doc.devices = [row("a", "Router", "10.0.0.1"), row("b", "RCP 1", "10.0.0.2")];
-    expect(() => applyMutation(doc, { kind: "edit", edits: [{ rowId: "b", columnId: "name", value: "router", expected: "RCP 1" }] })).toThrow(/already called/u);
+    const renamed = applyMutation(doc, { kind: "edit", edits: [{ rowId: "b", columnId: "name", value: "router", expected: "RCP 1" }] });
+    expect(renamed.devices.map((device) => valueOf(device, "name"))).toEqual(["Router", "router"]);
     const edit: Mutation = { kind: "edit", edits: [{ rowId: "b", columnId: "over", value: "50", expected: "" }] };
     const after = applyMutation(doc, edit);
     expect(after.devices[1]!.values.over).toBe("50");
@@ -354,8 +355,8 @@ describe("the saved device list", () => {
     // A device that names a sheet that is gone, or none (as 0.1.7 adds them), is on the first sheet.
     expect(sheetOf(doc, device("z", "Old", "gone"))).toBe("cams");
     expect(sheetOf(doc, device("z", "Old"))).toBe("cams");
-    // Names stay unique across sheets, because keys pick devices by name.
-    expect(() => validateDocument({ ...doc, devices: [...doc.devices, device("z", "camera a", "devices")] })).toThrow(/already called/u);
+    // Two devices may share a name, on one sheet or across sheets.
+    expect(() => validateDocument({ ...doc, devices: [...doc.devices, device("z", "camera a", "devices")] })).not.toThrow();
     expect(() => validateDocument({ ...doc, sheets: [{ id: "a", name: "One" }, { id: "b", name: "one" }] })).toThrow(/already a sheet called one/u);
     expect(() => validateDocument({ ...doc, sheets: [] })).toThrow(/1 to 32 sheets/u);
   });
@@ -628,6 +629,22 @@ describe("the module", () => {
     expect(feedback.at(-1)).toMatchObject({ state: "active", appearance: { triggers: ["online"] } });
     expect(states.at(-1)!.values).toMatchObject({ online: 2, alerts: 0 });
     expect(feedback.filter((item) => (item.fields as { values: Record<string, string> }).values["module.device"] === "Nobody"), "a key naming no device stays unknown").toHaveLength(1);
+  });
+
+  it("pings two devices that share a name, and a key naming it follows the first", async () => {
+    const fake = fakePing();
+    const { instance, feedback, live } = backend([row("a", "RCP", "10.0.0.5", { lost: "2" }), row("b", "rcp", "10.0.0.6")], { start: fake.start, now: () => 110_000 });
+    await instance.start!();
+    instance.subscribeFeedback!([{ id: "device", fields: { actionId: "row", actionColumnId: "column", values: { "module.device": "RCP" } } }] as never, { signal: new AbortController().signal });
+    fake.current().say(answer("10.0.0.5", 100, 4));
+    fake.current().say(answer("10.0.0.6", 100, 2));
+    expect(feedback.at(-1)).toMatchObject({ state: "active", appearance: { triggers: ["online"] } });
+    fake.current().say(timeout("10.0.0.5", 101));
+    fake.current().say(timeout("10.0.0.5", 102));
+    expect(feedback.at(-1)).toMatchObject({ state: "inactive", appearance: { triggers: ["offline"] } });
+    const reply = await live();
+    expect(reply.devices.a?.state).toBe("offline");
+    expect(reply.devices.b?.state).toBe("online");
   });
 
   it("says in its Button Matrix lane which of the lane's devices are offline, and nothing when all answer", async () => {

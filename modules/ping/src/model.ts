@@ -368,13 +368,12 @@ function validateSettings(settings: Settings) {
   if (settings.alertLostMs !== null && !(Number.isInteger(settings.alertLostMs) && settings.alertLostMs >= 1000 && settings.alertLostMs <= 3_600_000)) throw Error("Choose a lost time from the list.");
 }
 
-/** Checks a whole document, including that no two devices share a name. */
+/** Checks a whole document. Two devices may share a name; a key that names it follows the first in `devices`. */
 export function validateDocument(value: unknown): PingDocument {
   const doc = value as PingDocument;
   if (!doc || doc.version !== 1 || !Array.isArray(doc.devices) || !doc.view || !doc.settings) throw Error("The device list can't be read.");
   if (doc.devices.length > MAX_DEVICES) throw Error(`Use up to ${MAX_DEVICES} devices.`);
   const ids = new Set<string>();
-  const names = new Set<string>();
   for (const row of doc.devices) {
     if (!row || typeof row.id !== "string" || !row.id || row.id.length > 96 || ids.has(row.id)) throw Error("Invalid device identity.");
     ids.add(row.id);
@@ -383,9 +382,6 @@ export function validateDocument(value: unknown): PingDocument {
       const problem = validateValue(columnId, valueOf(row, columnId));
       if (problem) throw Error(problem);
     }
-    const name = valueOf(row, "name").trim().toLowerCase();
-    if (names.has(name)) throw Error(`Another device is already called ${valueOf(row, "name").trim()}. Buttons pick devices by name.`);
-    names.add(name);
   }
   if (doc.sheets !== undefined) {
     if (!Array.isArray(doc.sheets) || !doc.sheets.length || doc.sheets.length > MAX_SHEETS) throw Error(`Use from 1 to ${MAX_SHEETS} sheets.`);
