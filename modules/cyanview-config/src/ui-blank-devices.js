@@ -248,9 +248,7 @@
     const added = devices.find(d => !before.has(d.id));
     if (!added) { renderLans(); return; }
     if (added.kind !== blank.kind) { failureToast(added.name + ' was added as ' + aKind(added.kind) + '. ' + blank.name + ' is still waiting for ' + aKind(blank.kind) + '.'); renderLans(); return; }
-    // The box this name was on before finds its cameras (ui-box-off-name.js).
-    const own = reclaimNameCameras(blank, added);
-    const held = cameras.filter(camera => camera.device === added.id && camera.elementKey && !own.has(camera));
+    const held = cameras.filter(camera => camera.device === added.id && camera.elementKey);
     if (!held.length) { finishTakeOver(blank, added); return; }
     takeoverPending = { blank: blank.id, device: added.id };
     reviewTakeoverCameras(blank, added, held);
@@ -259,7 +257,6 @@
   // From a Name or # typed on the box: one it can't take now stays in that cell, red, with why (no toast).
   function takeOverHere(blank, d, field = '', raw = '') {
     if (deviceBusy(d.id) || deviceAddBusy) { const why = d.name + ' is busy. Try again when its send is done.'; if (field) refuseDeviceCell(d.id, field, raw, why); else renderLans(); return; }
-    reclaimNameCameras(blank, d);
     const held = cameras.filter(camera => camera.device === d.id && camera.elementKey && (camera.foreign || importedCamera(camera)));
     if (!held.length) { finishTakeOver(blank, d); return; }
     takeoverPending = { blank: blank.id, device: d.id, here: true };

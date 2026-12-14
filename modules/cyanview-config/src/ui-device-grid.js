@@ -212,10 +212,9 @@
       // A value typed or pasted over a refused one is the operator's next try.
       deviceRefused.delete(key);
       if (edit.columnId === 'cameras') { if (!pickDeviceCameras(edit.rowId, edit.value)) refused++; continue; }
-      const listed = !!device(edit.rowId);
       commitDeviceCell(edit.rowId, edit.columnId, edit.value);
-      // A box taken off its name is a step of its own (ui-box-off-name.js): its row is another row afterwards.
-      if (deviceRefused.has(key) || (edit.columnId === 'serial' && listed && !device(edit.rowId))) refused++;
+      // A box taken off its name is a step of its own (ui-box-off-name.js): the sheet's own step would only put the word back.
+      if (deviceRefused.has(key) || edit.columnId === 'serial') refused++;
     }
     // A step that changed nothing is not one Undo should bring back.
     if (refused === batch.edits.length) deviceGrid?.history?.forget(batch);

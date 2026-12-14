@@ -194,7 +194,7 @@
       // The project's Master RCP says so on its row. The mark is not part of the name and never takes a click.
       case 'name': return cell('<span class="hc-device-name">' + sheetText(d.name) + '</span>' + (isMasterController(d.id) ? '<span class="hc-master-mark" data-hubble-tag data-master-mark>Master</span>' : ''));
       case 'type': return cell(sheetText(d.kind));
-      case 'serial': return cell(sheetText(d.serial), false, deviceKinds.includes(d.kind) ? tip(boxOffTip(d)) : '');
+      case 'serial': return cell(sheetText(d.serial), false, boxComesOff(d) ? tip(boxOffTip(d)) : '');
       case 'status': return cell(deviceStatusMarkup(d), false, ' data-device-status="' + id + '"');
       case 'base': return cell(pageLink(d.base, d.name));
       // Folded away, the WAN shows what it will be once sent.
