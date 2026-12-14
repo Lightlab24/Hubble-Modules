@@ -286,3 +286,30 @@ test('with no settings socket held, a Send the RIO can’t take waits and goes w
   await expect(cell(row, 'sync')).toHaveText('Verified', { timeout: 10000 });
   await expect.poll(async () => (await rioCameras(request)).map(camera => camera.LensInterface?.port)).toEqual(['1']);
 });
+
+test('with no port to pick, None says Port 1 needs a RIO, and says nothing once the camera is on one', async ({ page, request }) => {
+  await request.post('/__reset', { data: { sample: false, defaults: true } });
+  await page.goto('/');
+  const f = ui(page);
+  await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
+  await f.locator('[data-tab="setup"]').click();
+  const grid = setup(f).locator('table[role="grid"]'), rows = setup(f).locator('tbody tr[data-id]');
+  await expect(grid).toBeVisible();
+  await oneMoreCamera(setup(f));
+  await expect(rows).toHaveCount(1);
+  const id = await rows.first().getAttribute('data-id'), camera = setup(f).locator('tbody tr[data-id="' + id + '"]');
+  await pick(f, camera, 'lens', grid, 'B4 Generic');
+  // Asked Dec 14, 2026, of a camera on a Gateway that was offline: "why cant i set it to port 1?", "lets put a
+  // little note about that", "in the none field".
+  let dialog = await openList(f, camera, 'connection', grid);
+  await expect(dialog.getByRole('option')).toHaveCount(1);
+  await expect(dialog.getByRole('option').first()).toHaveText('None · Port 1 needs a RIO');
+  if (process.env.CYANVIEW_SHOT) await dialog.screenshot({ path: process.env.CYANVIEW_SHOT });
+  // Picked, the cell still reads None.
+  await dialog.getByRole('option').first().click();
+  await expect(cell(camera, 'connection')).toHaveText('None');
+  await pickType(f, camera, 'RIO');
+  dialog = await openList(f, camera, 'connection', grid);
+  for (const port of ['None', 'Port 1', 'Port 2']) await expect(dialog.getByRole('option', { name: port, exact: true })).toBeVisible();
+  await expect(dialog.getByText('needs a RIO')).toHaveCount(0);
+});

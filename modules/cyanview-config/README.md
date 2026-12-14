@@ -149,6 +149,13 @@ on that cell, take the box off.
 `e2e/box-off-name.spec.ts` does each with real keys and a real pointer on the simulated rig. No physical Cyanview
 device was used.
 
+Also in 0.9.0, a Lens connection list with nothing to pick says why (asked Dec 14, 2026, of a camera on a Gateway that
+was offline: "why cant i set it to port 1?", "lets put a little note about that", "in the none field"). Port 1 and Port 2
+are a RIO's own ports, and an RCP or a Gateway lists its connections only once it answers, so such a camera's list held
+None alone. Its one choice now reads **None · Port 1 needs a RIO**; the cell still reads None, and a camera on a RIO, or
+one whose controller has listed connections, sees no note. The words are in the choice itself because Hubble's list for
+one choice draws no note beside a choice (its list for several does). `e2e/lens-port.spec.ts` checks it.
+
 Also in 0.9.0, ⌘Z brings back a planned device its edit removed (found Dec 14, 2026, while testing the above). A
 camera's **Type** makes its planned RIO, and **Plan an RCP** its planned RCP; changing Type to Not set, Master, RCP or
 RIO takes the camera off it, and a planned device Defaults made goes with its last camera. The sheet's undo step held the
