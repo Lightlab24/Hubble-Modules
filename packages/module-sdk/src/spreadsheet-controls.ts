@@ -1398,9 +1398,11 @@ export interface SpreadsheetViewportOptions {
  * out at it in the next frame. A sheet with a zoom of its own keeps it; 100%, or a zoom outside
  * 10% to 400%, keeps nothing. Its promise is true once Hubble knows which sheets have a zoom kept
  * and has kept the seed for the rest, so the page may delete its own copy; false when HubDash did
- * not answer in time, having kept nothing, so the page keeps its copy for its next opening. Call
- * it from the page's first script, before its sheets mount, with every sheet name the page uses,
- * shown or not.
+ * not answer in time, having kept nothing, so the page keeps its copy for its next opening. Name
+ * every sheet the page uses, shown or not. A call before the page's sheets mount (from its first
+ * script) means no sheet is drawn at 100% first; a later call lays out a sheet already on screen
+ * at the seed. Each call keeps its own `ratio` for its own `sheets`, so a page whose sheets had
+ * different zooms calls it once for each.
  */
 export interface SpreadsheetZoomSeed {
   /** Every sheet name the page keeps a zoom under (`SpreadsheetViewportOptions.sheet`). */
@@ -1533,8 +1535,17 @@ const SHEET_ZOOM_MESSAGE = "hubble.module.spreadsheet.zoom.v1";
  * says which sheets to hide until they open at their zoom (`markOpening`).
  */
 let startZooms: Readonly<Record<string, number>> | undefined;
-/** The seed the page asked for (`seedSpreadsheetZoom`), for a sheet with no zoom kept. */
-let startSeed: SpreadsheetZoomSeed | undefined;
+/**
+ * The seed the page asked for each sheet (`seedSpreadsheetZoom`), for a sheet with no zoom kept,
+ * from every call, as Hubble's runtime keeps them: a page whose sheets had different zooms calls it
+ * once for each zoom, and every call's sheets are hidden until they open at their seed, not only the
+ * last call's. A sheet named in two calls keeps the first call's ratio, and a ratio Hubble keeps
+ * nothing for (100%, or outside 10% to 400%) is not one, so a later call may still seed that sheet.
+ */
+const startSeeds = new Map<string, number>();
+/** A ratio Hubble keeps for a seed: inside 10% to 400% and not 100% (its sheet-zoom-preference). */
+const seedRatio = (ratio: number): boolean =>
+  Number.isFinite(ratio) && ratio >= 0.1 && ratio <= 4 && Math.abs(ratio - 1) > 0.001;
 
 function askStartZooms(): void {
   if (
@@ -1589,9 +1600,7 @@ askStartZooms();
 function markOpening(options: SpreadsheetViewportOptions): boolean {
   const sheet = options.sheet;
   if (startZooms === undefined || typeof sheet !== "string") return false;
-  const kept = startZooms[sheet];
-  const ratio =
-    kept ?? (startSeed?.sheets.includes(sheet) === true ? startSeed.ratio : undefined);
+  const ratio = startZooms[sheet] ?? startSeeds.get(sheet);
   if (ratio === undefined || Math.abs(ratio - 1) < 1e-6) return false;
   const box = options.viewport as HTMLElement | undefined;
   if (typeof box?.setAttribute !== "function") return false;
@@ -1600,13 +1609,15 @@ function markOpening(options: SpreadsheetViewportOptions): boolean {
 }
 /**
  * Seeds the page's sheets' zoom once from a zoom the page saved itself before Hubble kept one per
- * sheet (`SpreadsheetZoomSeed`, owner decision 35). Part of the page kit: a Hubble without
- * `module-page-kit-v1` does not supply it.
+ * sheet (`SpreadsheetZoomSeed`, owner decision 35). Each call keeps its own ratio for its own
+ * sheets. Part of the page kit: a Hubble without `module-page-kit-v1` does not supply it.
  */
 export async function seedSpreadsheetZoom(
   seed: SpreadsheetZoomSeed,
 ): Promise<boolean> {
-  startSeed = seed;
+  if (seedRatio(seed.ratio))
+    for (const sheet of seed.sheets)
+      if (!startSeeds.has(sheet)) startSeeds.set(sheet, seed.ratio);
   const { seedZoom } = await loadRuntime();
   if (typeof seedZoom !== "function")
     throw new Error("Host does not supply module-page-kit-v1");

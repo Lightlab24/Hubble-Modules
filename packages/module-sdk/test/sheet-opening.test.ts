@@ -117,3 +117,45 @@ it("hides a sheet the page seeds at another zoom, when none is kept for it", asy
   expect(matrix.hasAttribute("data-hubble-sheet-opening")).toBe(false);
   await expect(kept).rejects.toThrow();
 });
+
+it("hides the sheets of every seed call, as Hubble's runtime keeps every call, not only the last", async () => {
+  // Cyanview seeds Devices at 150% and Camera Configuration at 80% in two calls, one per zoom
+  // (merge 12's notes, item 1). Before, only the last call's sheets were hidden, so Devices was
+  // drawn at 100% and then jumped to 150%.
+  answer = {};
+  const sdk = await load();
+  const seeds: [string[], number][] = [
+    [["devices", "twice", "later"], 1.5],
+    [["cameras", "twice"], 0.8],
+    // 100% and a zoom outside 10% to 400% keep nothing in Hubble, so they hide nothing here and
+    // leave a sheet free for a later call.
+    [["level", "later"], 1],
+    [["wide"], 5],
+    [["level"], 1.25],
+  ];
+  for (const [sheets, ratio] of seeds)
+    await expect(sdk.seedSpreadsheetZoom({ sheets, ratio })).rejects.toThrow();
+  const hidden: Record<string, boolean> = {};
+  for (const sheet of ["devices", "cameras", "twice", "later", "level", "wide", "other"]) {
+    const viewport = box();
+    const mounting = sdk.mountSpreadsheetViewport({
+      root: box() as unknown as HTMLElement,
+      viewport: viewport as unknown as HTMLElement,
+      sheet,
+    });
+    hidden[sheet] = viewport.hasAttribute("data-hubble-sheet-opening");
+    await expect(mounting).rejects.toThrow();
+  }
+  expect(hidden).toEqual({
+    devices: true,
+    cameras: true,
+    // Named in the first two calls: it keeps the first call's 150%, as Hubble's runtime does.
+    twice: true,
+    // Seeded at 150% first; the later 100% call does not take it back.
+    later: true,
+    // 100% first, which keeps nothing, then 125%.
+    level: true,
+    wide: false,
+    other: false,
+  });
+});
