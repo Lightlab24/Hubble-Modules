@@ -32,8 +32,8 @@ work area scrolls.
    shows the three states below.
 5. **Sheet tabs**, when the sheet has several sheets, from `mountSpreadsheetSheets`.
 6. **Footer.** What was saved, at the left. A quiet note, such as data use, at the right.
-   A sheet's zoom is Hubble's control, in a slot you give in the toolbar, never in the footer
-   (the 30px control does not fit its 28px), and never a zoom figure of your own
+   A sheet's zoom is Hubble's control, in a slot you give in the toolbar with your other
+   controls, never in the footer, and never a zoom figure of your own
    ([pan and zoom](page-kit-sheet.md#pan-and-zoom)).
 
 Errors and results are toasts that float over the page. Nothing in this list grows,

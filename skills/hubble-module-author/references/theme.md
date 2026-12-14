@@ -13,6 +13,9 @@ Hubble serves the stylesheet from `module-theme-v1` on. Link it before the page'
 ```
 
 The page's frame may load it: it is served from the same place as the control bundles.
+It also smooths every word on your page as HubDash smooths its own
+(`-webkit-font-smoothing: antialiased` on the page's root), so your words are the same weight
+as the same words in HubDash. Set no smoothing of your own.
 
 Write a name without a fallback: `var(--hubble-sheet)`. A page requires
 [the page kit](page-kit.md), and every Hubble that has the kit serves every name here.
@@ -84,7 +87,7 @@ fallback.
 | `--hubble-segment-ink`, `-segment-hover`, `-segment-padding`        | Its unchosen text, its no-fill hover, its 10 px sides   |
 | `--hubble-switch-off-ring`                                          | The edge of an off switch, to match `mountSwitch`       |
 | `--hubble-space-1` to `--hubble-space-7`                            | Gaps and padding: 2, 4, 6, 8, 12, 16 and 24 px          |
-| `--hubble-selection`                                                | The selected cell's outline and a copied range          |
+| `--hubble-selection`                                                | The selected cell's outline, a range's, a copied range  |
 | `--hubble-text-field-name`                                          | Column names and a lane's footer                        |
 | `--hubble-text-readonly`                                            | A value that cannot be edited where it is shown         |
 | `--hubble-healthy`, `--hubble-warning`, `--hubble-failure`          | What a colour means: fine, needs attention, failed      |

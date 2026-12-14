@@ -98,7 +98,9 @@ must still show lanes) is drawn by the page from the names:
   the lane, and so do headings, row headers and empty placeholders of your own. A crosspoint,
   `readOnly` only to keep the editor off it, lifts unless it is disabled, since a press changes
   it. The selected row is `--hubble-lane-selected-row`, and the other cells of a selected range
-  `--hubble-lane-range`, read-only cells too. A range's tint runs across the gaps it spans.
+  `--hubble-lane-range`, read-only cells too. A range's tint runs across the gaps it spans. A
+  range of crosspoints also gets one `--hubble-selection` outline round it, as on the Button
+  Matrix; Hubble draws it.
 
 ## Buttons
 
@@ -211,9 +213,10 @@ fields. On an older Hubble the page draws them itself, as below.
 - **Meaning** is `--hubble-healthy`, `--hubble-warning`, `--hubble-failure` and
   `--hubble-simulated`. Use them the same way everywhere on the page. Colours a device owns, such
   as a tally lamp or a key's colour, are the device's and stay as they are.
-- **A change that has not reached its device is "Not sent"**, and "Waiting for" plus the device's
-  name when the device is the reason. Not Pending, Queued, Changed or Waits. The button that
-  lists them is **Not sent**, and the footer says `2 changes not sent`.
+- **A change that has not reached its device is "Not sent"**; its tag says "Pending" when the
+  device is the reason, and what is said of it names the device: "Waiting for" plus its name. Not
+  Queued, Changed or Waits. The button that lists them is **Not sent**, and the footer says
+  `2 changes not sent`.
 - [Names and wording](naming.md) has the rest.
 
 ## Undo and asking first

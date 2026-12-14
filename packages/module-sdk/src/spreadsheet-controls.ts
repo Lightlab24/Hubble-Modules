@@ -126,7 +126,12 @@ export interface SpreadsheetCell
         readonly SpreadsheetChoice[] | Promise<readonly SpreadsheetChoice[]>);
   // The rest are cell states (module-spreadsheet-cell-states-v1). Hubble draws them on a grid
   // mounted with `cellStates`; an older Hubble ignores them.
-  /** A change that has not reached its device. `waitingFor` names the device when it is the reason. */
+  /**
+   * A change that has not reached its device. `waitingFor` names the device when it is the reason.
+   * Hubble draws the Not sent tag at the cell's right, fitted to a cell too narrow for all of it,
+   * over the row's tint; the page draws no fill or mark of its own for it. The tag says "Pending"
+   * when `waitingFor` names a device, and "Not sent" when it does not.
+   */
   readonly notSent?: boolean | { readonly waitingFor: string };
   /** The last known value of a device that is offline. `reason` is what the resting pointer is told. */
   readonly stale?: boolean | { readonly reason: string };
@@ -1378,9 +1383,9 @@ export interface SpreadsheetViewportOptions {
   /**
    * An empty element where Hubble draws its zoom control: −, the percentage (which puts the
    * sheet back to 100%) and +. It drives the same zoom as a pinch and shows it as it changes.
-   * Give it a place in the sheet's toolbar, not its footer: the control is a row control high
-   * (30px) and a footer strip is 28px. Hubble marks it `data-hubble-sheet-zoom` and owns what is
-   * in it until `dispose`.
+   * Give it a place in the sheet's toolbar, not its footer: the control is one of the toolbar's
+   * controls, 26px as they are, and a footer strip holds the page's quiet words. Hubble marks it
+   * `data-hubble-sheet-zoom` and owns what is in it until `dispose`.
    */
   readonly zoomControl?: HTMLElement;
 }

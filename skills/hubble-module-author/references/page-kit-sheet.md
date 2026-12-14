@@ -296,8 +296,9 @@ draw a held change without a tag:
 - A cell that is `notSent` (from `getCell`, as always) draws its words in the Not sent yellow on
   the yellow's tint, the tag's own colours, over the whole cell, with no tag and no room kept for
   one.
-- Everything else is the same as the tag's: "Waiting" for a device, no bubble from the pointer or
-  the keyboard, the cell's description, and what it is heard as (its words, then "Not sent").
+- Everything else is the same as the tag's: "Pending" for a device, no bubble from the pointer or
+  the keyboard, the cell's description, and what it is heard as: its words, then its tag's word
+  ("Not sent", or "Pending" for a device).
 - It wins over the row's tints as the tag does, so a staged cell in the selected row still says
   it. A Mixed cell that is not sent (`mixed` and `notSent`) says Mixed in the yellow: on a
   router, a pick in one level stages that level and All says Mixed.
@@ -416,9 +417,19 @@ onCellAction(address, press) {
 - **Lines**: Hubble draws very faint lines between the grid's rows and between its columns
   (`--hubble-sheet-crosspoint-line`), inside the crosspoint cells, at rest, under the pointer
   and in the selected row, one CSS pixel wide at every zoom (two device pixels on a 2x display).
-  In a range the 1px outline Hubble draws round each selected cell covers them. The first row,
-  the first column after your frozen columns and the grid's end get none, so the grid has no
-  frame. Draw no borders or lines of your own there.
+  They show inside a range too. The first row, the first column after your frozen columns and
+  the grid's end get none, so the grid has no frame. Draw no borders or lines of your own there.
+- **A range of crosspoints** is drawn as the Button Matrix draws a range: its tint, the lines
+  inside it and one blue outline round the whole range, 2px of the screen on every side at every
+  zoom, with no box round each crosspoint (decision 54). Hubble writes the sides of the range on
+  the crosspoints along it (`data-hubble-spreadsheet-range-edge`) and on the crosspoints just after
+  it, the column after it and the row below it, which draw its right and bottom sides over its last
+  column and row (`data-hubble-spreadsheet-range-after`; the range's own cells then leave them,
+  `data-hubble-spreadsheet-range-edge-after`), at each `refresh()`; write nothing for it
+  and draw no outline, border or shadow of your own on a crosspoint. Keep each row's crosspoints in
+  one row element, the rows one after another: where the crosspoint after a range is not drawn right
+  after it, as past a spacer or a heading row of your own, the range's own cells draw that side alone,
+  and it can lose half its depth at some zooms.
 - Draw only the marks: no dot, ring, colour, line or size of your own in a crosspoint cell.
 
 ## Mount the controls
@@ -715,8 +726,8 @@ after an undo or a refused save, put the saved size back and call `refresh()`. T
 size when the call returns: `controls.metrics()` read next gives its row, so place your rows
 after it. A press of − or + draws the new size in the same frame, before `onChange` is called.
 The tool sits in your toolbar strip as Hubble draws it: no rule of yours for its frame. It is a
-row control high (30px), as the zoom control you put beside it, so the two are one height; give
-the slot no height or padding of its own.
+toolbar control high (26px), as the zoom control you put beside it and every other control in
+your toolbar, so the row is one height; give the slot no height or padding of its own.
 
 Without the tool, call `controls.setTextSize(size)` with your saved size. It returns the size it
 drew.
@@ -1033,7 +1044,9 @@ const view = await mountSpreadsheetViewport({
   and does not fetch and run the runtime.
 - **A zoom you saved before.** A page that saved a zoom of its own before Hubble kept one for
   each sheet (one zoom for the whole page, or one for each sheet in its own settings) carries it
-  over once, from its first script, before any sheet mounts:
+  over once. Call it from the first script, before any sheet mounts, so no sheet is drawn at 100%
+  first; a later call lays out a sheet already on screen at the seed. A page whose sheets had
+  different zooms calls it once for each zoom, with that zoom's sheets; each call keeps its own:
 
   ```ts
   const seed = oldZoomPercent / 100; // read from your saved data, as the old page read it
@@ -1082,11 +1095,12 @@ const view = await mountSpreadsheetViewport({
   a scroll container; write no `overflow` for it.
 - **Headings stay on their edge** through a pinch, a heading under a few pixels of room too, and a
   lane wider than the view keeps its collapse box and name just right of the frozen columns.
-- **The zoom control goes in the toolbar.** It is a row control high (30px) and a footer strip
-  is 28px, so it does not fit a footer. `validate` warns of a slot in a footer strip when the
-  slot carries `data-hubble-sheet-zoom` in markup it can read (`kit-sheet-zoom-in-footer`). A
-  page of panes side by side, each its own sheet, puts each pane's control in that pane's own bar,
-  with one pane too, so the control stays with the sheet it zooms.
+- **The zoom control goes in the toolbar.** It is one of the toolbar's controls, 26px as your
+  buttons, fields and search boxes there are, and a footer strip holds your page's quiet words.
+  `validate` warns of a slot in a footer strip when the slot carries `data-hubble-sheet-zoom` in
+  markup it can read (`kit-sheet-zoom-in-footer`). A page of panes side by side, each its own
+  sheet, puts each pane's control in that pane's own bar, with one pane too, so the control stays
+  with the sheet it zooms.
 - **A pan stops at the sheet's end** in the ways the box marked `data-hubble-sheet-scroll`
   scrolls in, and only those: the viewport writes them on the box (`data-hubble-sheet-scrolls`,
   `x`, `y`, both or neither) and reads them again as the sheet grows, shrinks or zooms, and

@@ -948,8 +948,9 @@ export const ModuleFeedbackAppearanceSchema = z.strictObject({
         inputSource: z.string().max(4096).optional(),
         /**
          * The value has not reached its device. Hubble draws a "Not sent" tag in the cell;
-         * `waitingFor` names the device when a device is the reason, and Hubble says "Waiting
-         * for" it. Requires module-matrix-cell-states-v1.
+         * `waitingFor` names the device when a device is the reason, and then the tag says
+         * "Pending" and Hubble tells a screen reader "Waiting for" it. Requires
+         * module-matrix-cell-states-v1.
          */
         notSent: z
           .union([

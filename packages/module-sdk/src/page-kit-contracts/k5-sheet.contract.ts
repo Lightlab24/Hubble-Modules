@@ -23,7 +23,7 @@ export const SHEET_ATTRIBUTES = {
    * On the grid, beside `sheet`: `tint` draws a cell that is `notSent` as the Not sent tag's own
    * words and fill on the whole cell (the Not sent yellow on its tint) with no tag, for a sheet
    * where the operator stages many changes at once and a tag in each would cover the values (a
-   * page of staged connections). The state, its "Waiting" for a device, its description and what the
+   * page of staged connections). The state, its "Pending" for a device, its description and what the
    * cell is heard as are the same as the tag's; it wins over the row's tints as the tag does, and
    * a Mixed cell that is not sent says Mixed in the yellow. Without the mark a cell draws the tag.
    */

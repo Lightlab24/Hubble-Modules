@@ -177,6 +177,9 @@ export const PAGE_KIT_MARKS = [
   "data-hubble-spreadsheet-selected",
   "data-hubble-spreadsheet-active",
   "data-hubble-spreadsheet-range",
+  "data-hubble-spreadsheet-range-edge",
+  "data-hubble-spreadsheet-range-after",
+  "data-hubble-spreadsheet-range-edge-after",
   "data-hubble-spreadsheet-fill-preview",
   "data-hubble-spreadsheet-caret",
   "data-hubble-spreadsheet-covered",
@@ -640,7 +643,7 @@ export const PAGE_KIT_GROUP_CHECKS = [
     "level": "warning",
     "files": "html|ts|tsx|js|jsx",
     "pattern": "data-hubble-strip\\s*=\\s*\\{?\\s*\\\\?[\"'`]footer\\\\?[\"'`](?:(?!data-hubble-strip\\s*=|</footer\\b)[\\s\\S]){0,3000}?\\bdata-hubble-sheet-zoom(?![\\w-])",
-    "message": "Hubble's zoom control is a row control high (30px) and a footer strip is 28px, so the control does not fit there: give mountSpreadsheetViewport a zoomControl slot in the sheet's toolbar. Seen only where the slot carries data-hubble-sheet-zoom in markup"
+    "message": "Hubble's zoom control is one of the toolbar's controls, 26px as they are, and a footer strip holds the page's quiet words: give mountSpreadsheetViewport a zoomControl slot in the sheet's toolbar. Seen only where the slot carries data-hubble-sheet-zoom in markup"
   },
   {
     "group": "k5-sheet",
