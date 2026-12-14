@@ -1,6 +1,6 @@
 # MQTT Capture
 
-MQTT Capture 1.1.0 is an independently packaged sidebar utility for investigating MQTT traffic, including
+MQTT Capture 1.2.0 is an independently packaged sidebar utility for investigating MQTT traffic, including
 CCC gain controls. It has no workbook actions or feedback assignments. It requires
 a Hubble host that advertises `module-page-controls-v1`, `module-pages-v1`,
 `module-runtime-directory-v1`, `module-custom-pages-v1` and `module-page-kit-v1` (minimum Hubble 2.4.0-beta.14;
@@ -38,7 +38,7 @@ Click **Clear transcript** after stopping to empty the current transcript, previ
 and counters. Copy/Export are disabled until another capture exists. The cleared
 transcript stays empty after restart; older capture files are preserved. If local
 storage cannot be cleared, the transcript stays available and clearing can be retried.
-**Restore cleared transcript** puts the cleared transcript back, in its file too,
+From 1.2.0, **Restore cleared transcript** puts the cleared transcript back, in its file too,
 until a new capture starts or the module restarts.
 
 ## Local data and workspace transfer
@@ -62,8 +62,8 @@ pnpm exec tsc --noEmit -p modules/mqtt-capture/tsconfig.json
 node packages/module-tools/dist/module-tool.mjs build modules/mqtt-capture
 node packages/module-tools/dist/module-tool.mjs test modules/mqtt-capture
 node packages/module-tools/dist/module-tool.mjs validate modules/mqtt-capture
-node packages/module-tools/dist/module-tool.mjs pack modules/mqtt-capture mqtt-capture-1.1.0.hubble-module
-node packages/module-tools/dist/module-tool.mjs inspect mqtt-capture-1.1.0.hubble-module
+node packages/module-tools/dist/module-tool.mjs pack modules/mqtt-capture mqtt-capture-1.2.0.hubble-module
+node packages/module-tools/dist/module-tool.mjs inspect mqtt-capture-1.2.0.hubble-module
 ```
 
 The tests use loopback TCP brokers only. Installing the package does not start a

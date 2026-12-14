@@ -440,7 +440,7 @@ test("declares a package-owned log and clear control using existing host feature
     ...manifest,
     id: "hubble-mqtt-capture",
     name: "MQTT Capture",
-    version: "1.1.0",
+    version: "1.2.0",
     entry: "module.mjs",
     files: ["module.mjs", "ui/index.html"],
   }).pages![0];
