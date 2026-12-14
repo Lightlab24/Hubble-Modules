@@ -76,7 +76,8 @@ test("Hubble's zoom control is in the toolbar on the Routing tab only, and steps
   await expect(zoomOut(f)).toHaveAttribute("aria-label", "Zoom out");
   await expect(zoomIn(f)).toHaveAttribute("aria-label", "Zoom in");
   await expect(figure(f)).toHaveText("100%");
-  expect(Math.round((await slot.boundingBox())!.height)).toBe(30);
+  // A toolbar control high, as every control in a module page's toolbar (Hubble's decision 56; 30px before).
+  expect(Math.round((await slot.boundingBox())!.height)).toBe(26);
 
   // At 100% and zoomed, the cells are Hubble's 12 px text in 38 px rows, drawn larger as it zooms.
   const sizes = () =>
