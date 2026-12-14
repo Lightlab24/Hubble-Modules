@@ -137,6 +137,21 @@ test('a lane is dragged by its header, and its place is saved with the project',
   const f = await open(page, request);
   expect(await lanes(f)).toEqual(['camera', 'controller', 'remi', 'control', 'lens', 'iris', 'zoom', 'focus', 'sync']);
   const head = (lane: string) => setup(f).locator('thead th[data-camera-lane="' + lane + '"]');
+  // A lane's header has no hint (Dec 14, 2026): "Drag to move the Controller lane" lay over the Type heading and the
+  // first row ("this tool tip is too invasive, we should remove it, the user KNOWs inherently that you can drag rows").
+  // The pointer rests on the lane's name for longer than a hint takes to show, and nothing comes up.
+  for (const lane of ['controller', 'remi']) {
+    await expect(head(lane)).not.toHaveAttribute('data-hubble-tip', /.*/);
+    await expect(head(lane)).not.toHaveAttribute('title', /.*/);
+    await head(lane).locator('.hubble-spreadsheet-lane-name').hover();
+    await page.waitForTimeout(1500);
+    await expect(f.getByText(/Drag to move/)).toHaveCount(0);
+    await expect(f.locator('[role="tooltip"]:visible')).toHaveCount(0);
+  }
+  // It is still named for a screen reader, by the lane's name inside it.
+  await expect(setup(f).getByRole('columnheader', { name: /Controller/ }).first()).toBeVisible();
+  expect(await head('controller').evaluate(element => element.textContent)).toContain('Controller');
+  await page.mouse.move(2, 2);
   // A lane is held by its name: the collapse box before it is a button of its own.
   const from = (await head('remi').locator('.hubble-spreadsheet-lane-name').boundingBox())!, to = (await head('lens').boundingBox())!;
   // Hold, then drag, as an action column of the Button Matrix is moved.
@@ -273,10 +288,13 @@ test('a new camera is Not set, and Type gives it a RIO of its own, an RCP that i
   await pickType(f, two, 'Not set');
   await expect(cell(two, 'source')).toHaveText('Not set');
   await expect(planned(f)).toHaveCount(0);
-  // A camera that is on a device can't be left on none.
+  // A camera that is on a device comes off it too, with no toast: it stays, Not set, and deleting it there waits
+  // under Not sent (Dec 14, 2026, e2e/take-off-controller.spec.ts). Until then a toast said it couldn't be left on none.
   await pickType(f, named(f, 'Wide'), 'Not set');
-  await expect(toasts(f)).toContainText('Camera 1 is on Stage RIO. Move it to another device, or delete the camera.');
-  await expect(cell(named(f, 'Wide'), 'sourceType')).toHaveText('RIO');
+  await expect(f.getByText('Move it to another device, or delete the camera.')).toHaveCount(0);
+  await expect(cell(named(f, 'Wide'), 'sourceType')).toHaveText('Not set');
+  await expect(cell(named(f, 'Wide'), 'source')).toHaveText('Not set');
+  expect(await camerasOn(request, RIO)).toEqual(['Wide']);
   expect(await writes(request)).toBe(0);
 });
 

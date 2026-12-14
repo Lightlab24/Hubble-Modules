@@ -356,7 +356,16 @@ test('mixed device order and expand all retain the approved interactions', async
   await open(page, request); const f = ui(page);
   await f.getByRole('button', { name: 'Expand all device spreadsheets', exact: true }).click();
   await expect(f.locator('[data-action="toggle-controller"][aria-expanded="true"]')).toHaveCount(5);
-  await f.locator('[data-controller="rio1"] [data-reorder-handle="rio1"]').focus(); await page.keyboard.press('Alt+ArrowUp');
+  // The grip has no hint (Dec 14, 2026, with the lane headers' "Drag to move the … lane"): it said "Drag to reorder; Alt +
+  // up/down also moves this device". It is still named, and still says its keys, to a screen reader.
+  const grip = f.locator('[data-controller="rio1"] [data-reorder-handle="rio1"]');
+  await expect(grip).not.toHaveAttribute('data-hubble-tip', /.*/);
+  await expect(grip).toHaveAttribute('aria-label', /^Reorder /);
+  await expect(grip).toHaveAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
+  await grip.hover();
+  await page.waitForTimeout(1500);
+  await expect(f.getByText(/Drag to reorder/)).toHaveCount(0);
+  await grip.focus(); await page.keyboard.press('Alt+ArrowUp');
   await expect.poll(async () => f.locator('[data-controller]').evaluateAll(elements => elements.map(element => (element as HTMLElement).dataset.controller))).toEqual(['rcp1', 'rio1', 'rcp2', 'rio2', 'rio3']);
   await f.getByRole('button', { name: 'Collapse all device spreadsheets', exact: true }).click();
   await expect(f.locator('[data-action="toggle-controller"][aria-expanded="true"]')).toHaveCount(0);

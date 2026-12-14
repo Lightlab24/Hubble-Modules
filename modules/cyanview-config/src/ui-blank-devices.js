@@ -356,7 +356,8 @@
   //   master is chosen at once. Otherwise the camera says RCP and its Device waits to be chosen (wantedKind), and when
   //   one cell was changed by hand the Device list opens on it.
   // - Master puts it on the project's Master RCP, and it follows when that changes.
-  // - Not set takes a camera that was never sent off its device. One that is on a device can't be left on none.
+  // - Not set takes the camera off its device, and so do Delete, Backspace and Cut on Type or Device. One its device
+  //   holds stays in the sheet with no controller, and deleting it there waits under Not sent (takeOffController).
   // It was a list until 0.5.0, then a switch with three sides until Configuration, where every choice is a drop-down.
   const sourceTypeNames = { master: 'Master', RIO: 'RIO', RCP: 'RCP', Gateway: 'Gateway' };
   const sourceTypeLabel = type => type ? sourceTypeNames[type] ?? type : 'Not set';
@@ -396,9 +397,11 @@
     const blank = cameraBlankDevice(camera);
     delete camera.blankDevice;
     // A planned device that still reads as Defaults made it goes with its last camera. One whose name, LAN IP or box
-    // was typed is kept, planned, with no camera: what was typed is not thrown away (Dec 12, 2026).
-    if (blank && !blankCameras(blank.id).length && !blankEdited(blank)) removeBlankDevice(blank);
+    // was typed is kept, planned, with no camera: what was typed is not thrown away (Dec 12, 2026). ⌘Z puts it back:
+    // the edit's step keeps it (`planned`, further down).
+    if (blank && plannedSpare(blank)) removeBlankDevice(blank);
   }
+  const plannedSpare = blank => !blankCameras(blank.id).length && !blankEdited(blank);
   function blankEdited(blank) {
     const made = blankDefaults(blank.kind, blank.number);
     return blank.name !== made.name || String(blank.lan ?? '') !== String(made.lan ?? '') || !!blank.expect;
@@ -407,8 +410,8 @@
     const own = cameraOwnDevice(camera), current = cameraSourceType(camera), number = Number(camera.number), sent = !!(camera.elementKey || camera.createState);
     if (type === current || type === 'Gateway') return false;
     if (type === '') {
-      // A camera on a device can move or be deleted, but it can't go back to being nowhere.
-      if (sent) { toast('Camera ' + camera.number + ' is on ' + controllerName(camera.device) + '. Move it to another device, or delete the camera.'); return false; }
+      // A camera its device holds comes off it as a step of its own (takeOffController, from editCameraRoutes).
+      if (sent) return false;
       leaveBlankDevice(camera);
       delete camera.followMaster;
       delete camera.wantedKind;
@@ -416,10 +419,9 @@
       return true;
     }
     if (type === 'master') {
-      // A device that is here is asked about first, since the camera moves off it.
-      // With no Master RCP chosen a camera that is on a controller has nowhere to go, so it is said at once. Until
-      // Dec 12, 2026 the question was asked first and its answer refused.
-      if (own && !blankDeviceList().includes(own) && !masterController() && sent) { toast('Pick a Master RCP first. A camera already on a controller can’t be left on none.'); return false; }
+      // A device that is here is asked about first, since the camera moves off it. With no Master RCP chosen the
+      // camera comes off its device and has no controller until one is (takeOffController). From Dec 12 to Dec 14,
+      // 2026 that was refused in a toast, and before that the question was asked and its answer refused.
       if (own && !blankDeviceList().includes(own) && own.id !== masterController()?.id) { reviewLeaveDevice(camera, own); return false; }
       leaveBlankDevice(camera);
       delete camera.wantedKind;
@@ -466,12 +468,222 @@
   function reviewLeaveDevice(camera, own) {
     const master = masterController(), kind = kindSingular[kindOf(own)] ?? kindOf(own);
     modalLayer.innerHTML = '<section class="hc-modal hc-master-review" aria-label="Take the camera off its ' + esc(kind) + '"><div class="hc-modal-head"><div><h3>Take camera ' + esc(camera.number) + ' off ' + esc(own.name) + '?</h3><p>' + esc(own.name) + ' is ' + esc(aKind(kind)) + ' that is here.</p></div><button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="close-modal" data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
-      '<div class="hc-modal-body"><p class="hc-master-review-line">' + esc(camera.name || 'The camera') + '’s Device becomes the Master RCP' + (master ? ', which is ' + esc(master.name) : '') + '. ' + esc(own.name) + ' stays on Devices.</p><p class="hc-master-review-line">' + (ui.sendMode === 'Auto send' ? 'The move waits under Not sent until you press Send, also in Auto send: a move between controllers is never sent on its own.' : 'The move waits under Not sent until you press Send.') + '</p></div>' +
+      '<div class="hc-modal-body"><p class="hc-master-review-line">' + esc(camera.name || 'The camera') + '’s Device becomes the Master RCP' + (master ? ', which is ' + esc(master.name) : ', which isn’t chosen yet: the camera has no controller until it is') + '. ' + esc(own.name) + ' stays on Devices.</p><p class="hc-master-review-line">' +
+        (master ? (ui.sendMode === 'Auto send' ? 'The move waits under Not sent until you press Send, also in Auto send: a move between controllers is never sent on its own.' : 'The move waits under Not sent until you press Send.')
+          : (ui.sendMode === 'Auto send' ? 'Deleting it from ' + esc(own.name) + ' waits under Not sent until you press Send, also in Auto send.' : 'Deleting it from ' + esc(own.name) + ' waits under Not sent until you press Send.')) + '</p></div>' +
       '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Cancel</button><button class="hc-primary" data-hubble-button="main" data-action="confirm-leave-rio" data-camera="' + esc(camera.id) + '">Take it off the ' + esc(kind) + '</button></div></section>';
     openPageDialog();
     icons();
     modalLayer.querySelector('[data-action="confirm-leave-rio"]').focus();
   }
+
+  // ----- Taking a camera off its controller (Dec 14, 2026) -----
+  // Asked with "this is the camera configuration i should just be able to delete". Not set in Type or Device, and
+  // Delete, Backspace or Cut on either cell, take a camera off its controller: it stays in the sheet as Not set, with
+  // everything it was set to, and counts under "need a controller". Until then a camera its device held could move
+  // or be deleted but not be nowhere, and a toast said so.
+  // - A camera never sent only loses its Source (setSourceType, editCameraRoutes).
+  // - A camera its device holds becomes two rows. The project's camera is a new row with no controller, as when its
+  //   device is removed (cameraWithoutDevice): its settings, and where its REMI went, are kept for the device it is
+  //   given next. The one on the device leaves the sheets and waits under Not sent to be deleted there, with its REMI
+  //   copies, as a camera deleted while its controller is off does (leaveBehind). It names the project's row and how
+  //   that row was left (`takenOff`). Nothing reaches the device until Send is pressed, also in Auto send, so the
+  //   device never loses a camera the plan still has, and never keeps one the plan has dropped without saying so.
+  // - ⌘Z, or Cancel on that delete under Not sent, puts the camera back on its device while the project's row is
+  //   as it was left. Once that row was changed or given a device, Cancel leaves the one on the device outside the
+  //   project, listed under Not set up by Hubble, as cancelling the delete behind a move does.
+  // - Given its own device again while it is as it was left, the camera is back on it, as after Cancel. Given another
+  //   device, or its own after it was changed, the project's row is a new camera there and the old one is still
+  //   deleted: deletes go first, so the same device takes it back under the same number.
+  // - What can't come off right now is not a toast: its cell is marked with why until it can (takeOffBlock).
+  const onController = camera => !!(camera.elementKey || camera.createState);
+  // The cells whose camera couldn't come off its controller when asked, by camera: { field, why }.
+  const refusedRoutes = new Map();
+  /** Why a camera can't come off its controller right now, or ''. */
+  function takeOffBlock(camera) {
+    if (camera.deleting) return 'Camera ' + camera.number + ' is being deleted.';
+    if (camera.jobs || queuedSends.has(camera) || movesInFlight.has(camera)) return 'Camera ' + camera.number + ' is being sent. Take it off ' + controllerName(camera.device) + ' once that has finished.';
+    // A create that was never confirmed: there is nothing known on the device to delete.
+    if (!camera.elementKey) return 'Hubble can’t tell whether camera ' + camera.number + ' reached ' + controllerName(camera.device) + '. Press Refresh all, then take it off.';
+    return '';
+  }
+  /** What a cell that was refused says, while its reason still holds. */
+  function refusedRoute(camera, field) {
+    const refused = refusedRoutes.get(camera.id);
+    if (!refused || refused.field !== field) return '';
+    const why = onController(camera) && !camera.leftBehind ? takeOffBlock(camera) : '';
+    if (!why) refusedRoutes.delete(camera.id);
+    return why;
+  }
+  /** What the Cameras line says of the cameras that couldn't come off their device when asked. */
+  function refusedRoutesLine() {
+    const held = cameras.filter(camera => refusedRoutes.has(camera.id) && refusedRoute(camera, refusedRoutes.get(camera.id).field));
+    return held.length === 1 ? 'Camera ' + held[0].number + ' can’t come off ' + controllerName(held[0].device) + ' yet' : held.length ? held.length + ' cameras can’t come off their device yet' : '';
+  }
+  // How the project's row reads, to tell whether it was changed since the camera came off.
+  const takenOffSettings = row => JSON.stringify(Object.entries(cameraDraftSnapshot([row])[0].values).sort(([a], [b]) => a.localeCompare(b)));
+  // A sheet's selection is by row, and the row under it is another one now. Hubble's sheet drops a selection whose row
+  // has gone, so the same cell of the new row is chosen again once the sheet is drawn (showFollowedRows).
+  let followedRows = [];
+  function followCameraRow(from, to) {
+    for (const [id, address] of cameraAddresses) if (address.rowId === from || address.columnId === from) followedRows.push({ id, address: { ...address, ...(address.rowId === from ? { rowId: to } : { columnId: to }) } });
+  }
+  function showFollowedRows() {
+    const follows = followedRows;
+    followedRows = [];
+    if (!follows.length) return;
+    // After Hubble's sheet has read its rows again, which it does once the edit or the step it reported returns.
+    setTimeout(() => {
+      for (const { id, address } of follows) for (const [table, sheet] of cameraSheets) if (table.dataset.cameraDevice === id && table.isConnected) sheet.controls?.select?.(address, address, { focus: false });
+    }, 0);
+  }
+  /**
+   * Takes a camera its device holds off that device. `follow` leaves it following the project's Master RCP, which isn't
+   * chosen. `row` is the project's row from the last time, when a step is done again. Returns both rows.
+   */
+  function takeOffController(camera, follow = false, row = null) {
+    const index = cameras.indexOf(camera);
+    if (!row) {
+      row = cameraWithoutDevice(camera, '');
+      for (const field of ['wasOn', 'wantedKind', 'waitingFields', 'followMaster', 'removedHere']) delete row[field];
+      // Its lists are its own: the row on the device keeps the ones it had.
+      for (const [field, value] of Object.entries(row)) if (value && typeof value === 'object' && !(value instanceof Set)) row[field] = copyPresentation(value);
+      if (follow) row.followMaster = true;
+    }
+    const kept = { ...(camera.routeDraft ? { routeDraft: camera.routeDraft } : {}), ...(camera.waitingFields ? { waitingFields: camera.waitingFields } : {}) };
+    cameras.splice(index, 1, row, camera);
+    leaveBehind(camera);
+    delete camera.waitingFields;
+    camera.takenOff = { row: row.id, settings: takenOffSettings(row), ...kept };
+    queuedSends.delete(camera);
+    refusedRoutes.delete(camera.id);
+    followCameraRow(camera.id, row.id);
+    routeTreeMemo = null;
+    return { camera, row };
+  }
+  /** The project's row of a camera taken off its device, while it is still as it was left. */
+  function takenOffRow(camera) {
+    const row = camera.takenOff && cameras.find(item => item.id === camera.takenOff.row);
+    return row && row.device === '' && !row.jobs && !row.deleting && takenOffSettings(row) === camera.takenOff.settings ? row : null;
+  }
+  /** The row its device still holds, for a project's row that is as it was left when it came off. */
+  const takenOffFrom = row => cameras.find(camera => camera.takenOff?.row === row.id && canPutBack(camera)) ?? null;
+  const canPutBack = camera => cameras.includes(camera) && !!camera.leftBehind && !!camera.takenOff && !camera.jobs && !camera.deleting && !queuedSends.has(camera) && !!device(camera.device) && !!takenOffRow(camera);
+  const canTakeOffAgain = ({ camera, row }) => cameras.includes(camera) && !cameras.includes(row) && !camera.leftBehind && !camera.removeStaged && onController(camera) && !takeOffBlock(camera);
+  /** Puts a camera taken off its device back on it, in place of the project's row. */
+  function putBackOnController(camera) {
+    const row = takenOffRow(camera), { routeDraft, waitingFields: waiting } = camera.takenOff;
+    cameras = cameras.filter(item => item !== camera);
+    cameras.splice(cameras.indexOf(row), 1, camera);
+    for (const field of ['removeStaged', 'leftBehind', 'takenOff']) delete camera[field];
+    if (routeDraft) camera.routeDraft = routeDraft;
+    if (waiting) camera.waitingFields = waiting;
+    routeErrors.delete(camera.id);
+    if (camera.result === 'Error') camera.result = camera.pending ? 'Pending' : 'In sync';
+    followCameraRow(row.id, camera.id);
+    routeTreeMemo = null;
+    return { camera, row };
+  }
+  /** Cancel on the delete behind cameras taken off their devices: each is back on its device, as one step to undo. */
+  function putBackCameras(rows, sheetId) {
+    const entries = rows.filter(canPutBack).map(putBackOnController);
+    if (entries.length) recordCameraHistory(sheetId, { kind: 'taken-off', off: false, entries });
+    showFollowedRows();
+    return entries.length;
+  }
+  // ⌘Z and ⇧⌘Z. A step that also changed cameras never sent carries their cells, and does both or neither.
+  const historyStepBeforeTakeOff = cameraHistoryStep;
+  cameraHistoryStep = function(id, direction) {
+    const history = cameraHistory(id), forward = direction === 'redo', from = history[forward ? 'redo' : 'undo'], to = history[forward ? 'undo' : 'redo'];
+    const entry = from.at(-1);
+    if (entry?.kind !== 'taken-off') return historyStepBeforeTakeOff(id, direction);
+    const off = forward === entry.off;
+    if (!entry.entries.every(item => off ? canTakeOffAgain(item) : canPutBack(item.camera))) { toast('This camera has changed since the edit; its current settings are retained'); return; }
+    if (entry.patches?.length) {
+      const cells = { kind: 'cells', patches: entry.patches };
+      from[from.length - 1] = cells;
+      historyStepBeforeTakeOff(id, direction);
+      const done = from.at(-1) !== cells;
+      if (done) to.pop(); else from.pop();
+      from.push(entry);
+      if (!done) return;
+    }
+    for (const item of entry.entries) { if (off) takeOffController(item.camera, false, item.row); else putBackOnController(item.camera); }
+    from.pop();
+    to.push(entry);
+    renderLans();
+    renderCameras();
+    showFollowedRows();
+    schedulePendingSends();
+    remember();
+  };
+
+  // ----- ⌘Z and the planned devices an edit made or removed (Dec 14, 2026) -----
+  // Type makes a camera's planned RIO, Plan an RCP its planned RCP, and Type removes the planned device a camera
+  // leaves when Defaults made it and no camera is left on it (leaveBlankDevice). The sheet's step held the camera's
+  // cells only, so ⌘Z after Type → Not set, Master, RCP or RIO gave the camera back a device that was gone: Type and
+  // Device stayed Not set, the row was not back on Devices, and nothing said so. A step now also holds the planned
+  // devices its edit removed and made, as they were: `planned: { gone, made }`, each { blank, index }.
+  // - ⌘Z puts back the ones the edit removed, with their name, number, LAN IP and box address, and takes away the
+  //   ones it made. ⇧⌘Z does the reverse. Before this, ⌘Z after Type → RIO left the RIO it made on Devices with no
+  //   camera, where it then held the number against the one ⌘Z should bring back.
+  // - One that has a camera, or whose name, LAN IP or box was typed since, is never taken away: the rule a camera
+  //   leaving it follows (plannedSpare). Nor is one the project's master or another camera's REMI names by then.
+  // - One can't come back while another planned device of its kind has its number: making it would have used that
+  //   one. The step is refused and says so, and nothing of it is done.
+  // Device alone never removes a planned device, so its steps hold none.
+  const editCameraRoutesBeforePlanned = editCameraRoutes;
+  editCameraRoutes = function(edits, cameraById, hold = false) {
+    const before = blankDeviceList(), tops = new Map([...cameraHistories].map(([id, history]) => [id, history.undo.at(-1)]));
+    const result = editCameraRoutesBeforePlanned(edits, cameraById, hold);
+    const now = blankDeviceList();
+    const gone = before.map((blank, index) => ({ blank: { ...blank }, index })).filter(item => !now.some(blank => blank.id === item.blank.id));
+    const made = now.map((blank, index) => ({ blank: { ...blank }, index })).filter(item => !before.some(blank => blank.id === item.blank.id));
+    if (!gone.length && !made.length) return result;
+    // The steps this edit recorded, newest first, on whichever sheets it changed cameras of.
+    const steps = [];
+    for (const [id, history] of cameraHistories) for (let at = history.undo.length - 1; at >= 0 && history.undo[at] !== tops.get(id); at--) steps.push(history.undo[at]);
+    // Each device goes with the step that holds the camera that left it, or was given it.
+    const stepOf = (side, id) => steps.find(step => step.patches?.some(patch => patch[side].values.blankDevice === id));
+    for (const item of gone) { const step = stepOf('before', item.blank.id); if (step) ((step.planned ??= { gone: [], made: [] }).gone).push(item); }
+    for (const item of made) { const step = stepOf('after', item.blank.id); if (step) ((step.planned ??= { gone: [], made: [] }).made).push(item); }
+    return result;
+  };
+  // Whether anything but its own cameras names a planned device: the project's master, a camera that moves to it
+  // when it arrives, or REMI set ahead. A step never takes such a device away.
+  const plannedNamed = blank => masterBlank() === blank || cameras.some(camera => camera.moveTo === blank.id || presetOf(camera).master === blank.id || presetOf(camera).to.includes(blank.id));
+  const historyStepBeforePlanned = cameraHistoryStep;
+  cameraHistoryStep = function(id, direction) {
+    const history = cameraHistory(id), forward = direction === 'redo', from = history[forward ? 'redo' : 'undo'];
+    const entry = from.at(-1);
+    if (!entry?.planned) return historyStepBeforePlanned(id, direction);
+    const back = entry.planned[forward ? 'made' : 'gone'].filter(item => !blankDevice(item.blank.id)), away = entry.planned[forward ? 'gone' : 'made'];
+    for (const { blank } of back) {
+      // Another planned one only: a planned RCP may share its number with an RCP that is here (Plan an RCP).
+      const other = blankDeviceList().find(item => item.kind === blank.kind && item.number === blank.number);
+      if (other && !away.some(item => item.blank.id === other.id)) { toast('Devices has ' + aKind(kindSingular[blank.kind] ?? blank.kind) + ' ' + blank.number + ' again, so this can’t be ' + (forward ? 'redone' : 'undone')); return; }
+    }
+    // They are back before the cameras' cells are, so no camera names a device that isn't there, drawn or saved.
+    const list = blankDeviceList(), known = blankKnown;
+    if (back.length) {
+      const next = [...list];
+      for (const item of [...back].sort((a, b) => a.index - b.index)) next.splice(Math.min(item.index, next.length), 0, { ...item.blank });
+      blankDevices = next;
+      blankKnown = true;
+    }
+    historyStepBeforePlanned(id, direction);
+    // The cells were refused, as when a camera has changed since: the devices are as they were too.
+    if (from.at(-1) === entry) { blankDevices = list; blankKnown = known; return; }
+    for (const item of away) {
+      const blank = blankDevice(item.blank.id);
+      if (!blank || !plannedSpare(blank) || plannedNamed(blank)) continue;
+      // As it is now, for the next time it comes back.
+      item.index = blankDeviceList().indexOf(blank);
+      item.blank = { ...blank };
+      removeBlankDevice(blank);
+    }
+    redrawBlankDevices();
+  };
 
   // ----- Renumbering a camera whose RIO or RCP is numbered after it -----
   // The device keeps its number unless you say so: its name and LAN IP come from that number, so changing it

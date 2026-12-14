@@ -198,11 +198,20 @@ test('in Auto send, changing the Master RCP says the camera changes wait under N
   await expect(dialog(f)).toContainText('wait under Not sent until you press Send, also in Auto send');
 });
 
-test('with no Master RCP chosen, Type Master says to pick one and asks nothing it would refuse', async ({ page, request }) => {
+// From Dec 12 to Dec 14, 2026 a toast said to pick a Master RCP first and nothing was asked, since the answer would have
+// been refused. A camera can come off its device now (e2e/take-off-controller.spec.ts), so the question is asked, says
+// what happens with no master, and its answer is done.
+test('with no Master RCP chosen, Type Master asks, says the camera has no controller until one is chosen, and does it', async ({ page, request }) => {
   const f = await open(page, request);
   await pick(f, setupRows(f).first(), 'sourceType', /^Master/);
-  await expect(toast(f)).toContainText('Pick a Master RCP first');
-  await expect(dialog(f)).toBeHidden();
+  await expect(f.getByText('Pick a Master RCP first')).toHaveCount(0);
+  await expect(dialog(f)).toContainText('Take camera 1 off Stage RIO?');
+  await expect(dialog(f)).toContainText('which isn’t chosen yet: the camera has no controller until it is');
+  await dialog(f).getByRole('button', { name: 'Take it off the RIO' }).click();
+  await expect(cell(setupRows(f).first(), 'sourceType')).toHaveText('Master');
+  await expect(cell(setupRows(f).first(), 'source')).toHaveText('No Master RCP');
+  await waiting(f, 1);
+  expect(await camerasOn(request, RIO)).toEqual(['Wide']);
 });
 
 test('Send all counts only what it can send, and a camera with no model says what it needs', async ({ page, request }) => {

@@ -166,7 +166,8 @@
   function keepLeftBehind(camera) {
     delete camera.removeStaged;
     delete camera.leftBehind;
-    if (camera.movedAway) { delete camera.movedAway; camera.foreign = true; }
+    // So does one taken off its device whose row in the project has changed since (ui-blank-devices.js).
+    if (camera.movedAway || camera.takenOff) { delete camera.movedAway; delete camera.takenOff; camera.foreign = true; }
     routeTreeMemo = null;
   }
   // A camera waiting on a device that isn't here yet is a row too, so its REMI can be set ahead (ui-blank-devices.js).
@@ -332,7 +333,7 @@
     const twin = devices.some(other => other !== d && other.name === d.name);
     return { value: d.id, label: d.name + (twin ? ' · ' + d.serial : ''), group: d.kind };
   }
-  // Once a camera is on a controller it can move, but it can't go back to being nowhere.
+  // A camera on a controller can move, or come off it: Not set (takeOffController, ui-blank-devices.js).
   // Found devices and Discover come last (ui-device-swap.js, 0.6.16).
   // Taken off a device's name when it is typed or pasted with it, as a note copied beside a name would be.
   const PLANNED_MARK = ' · planned';
@@ -345,7 +346,7 @@
   // another kind is still one pick away: choosing it changes the Type with it. A device says what it already carries
   // after its name ("Stage RIO · 1 camera", "Truck RCP · master"), so a RIO shared by two cameras is seen as one: Hubble's
   // list of single choices has no note beside a choice. A camera whose Type is not set sees them in the sheet's own order.
-  // A camera on a device can't be Not set again, or go to a planned one.
+  // A camera on a device can't go to a planned one.
   // Found devices and Discover come last (ui-device-swap.js, 0.6.16).
   // How many of the project's cameras each device carries, or will. Hubble's sheet asks every Device cell for its
   // choices each time it reads the sheet, so this is counted once for a reading and kept with the routes it was
@@ -363,7 +364,7 @@
     const first = list => kinds ? [...list.filter(item => fits(item.kind)), ...list.filter(item => !fits(item.kind))] : list;
     const master = masterController()?.id, loads = deviceLoads(), own = assignmentRows().includes(camera) ? wantedRoute(camera).source : '';
     const carries = d => { const count = (loads.get(d.id) ?? 0) - (own === d.id ? 1 : 0); return [d.id === master ? 'master' : '', count > 0 ? cameraCountText(count) : ''].filter(Boolean).join(' · '); };
-    return [{ value: MASTER_SOURCE, label: masterSourceLabel(masterName()) }, ...(sent ? [] : [{ value: 'None', label: 'Not set' }]),
+    return [{ value: MASTER_SOURCE, label: masterSourceLabel(masterName()) }, { value: 'None', label: 'Not set' },
       ...first(orderedDevices().map(d => { const choice = controllerChoice(d), note = carries(d); return { kind: kindOf(d), choice: note ? { ...choice, label: choice.label + ' · ' + note } : choice }; })).map(item => item.choice),
       ...(sent ? [] : first(blankDeviceList().map(blank => ({ kind: blank.kind, choice: { value: blank.id, label: blank.name, group: 'Planned' } }))).map(item => item.choice)),
       ...(!sent && kinds?.includes('RCP') ? [{ value: PLAN_SOURCE + 'RCP', label: 'Plan an RCP', group: 'Planned' }] : []),
@@ -439,12 +440,24 @@
     const before = cameraDraftSnapshot(rows), changed = new Set();
     // Where it starts and its master decide what the circles mean, so they go first.
     const order = ({ columnId }) => columnId === 'source' ? 0 : columnId === 'remiMaster' ? 1 : 2;
-    let invalid = 0, noMaster = 0, notHere = 0;
+    let invalid = 0, notHere = 0, refused = false;
+    // Cameras taken off the device that holds them: Not set, or Delete, in Type or Device (ui-blank-devices.js). One
+    // that can't come off right now has its cell marked with why.
+    const off = [], on = [];
+    const takeOff = (camera, field, follow = false) => {
+      const why = takeOffBlock(camera);
+      if (why) { refusedRoutes.set(camera.id, { field, why }); refused = true; }
+      else off.push(takeOffController(camera, follow));
+    };
     for (const edit of [...edits].sort((a, b) => order(a) - order(b))) {
       const camera = cameraById.get(edit.rowId);
       if (!camera || assignmentDisplay(camera, edit.columnId).locked) continue;
       let next = assignmentTarget(edit.columnId, edit.value);
       if (next === undefined) { invalid++; continue; }
+      if (next === '' && ['sourceType', 'source'].includes(edit.columnId) && onController(camera)) { takeOff(camera, edit.columnId); continue; }
+      // Given its own device again while it is as it was left, it is back on it: nothing is deleted or made again.
+      const held = edit.columnId === 'source' && next ? takenOffFrom(camera) : null;
+      if (held && held.device === next) { on.push(putBackOnController(held)); continue; }
       if (edit.columnId === 'sourceType') { if (setSourceType(camera, next)) { changed.add(camera); routeErrors.delete(camera.id); } continue; }
       // REMI set ahead is kept on the camera until the devices it names are here. Nothing is staged for it.
       const ahead = presetEdit(camera, edit.columnId, next, edit.auto === true);
@@ -466,11 +479,11 @@
         next = '';
       } else if (edit.columnId === 'source' && camera.blankDevice) { delete camera.blankDevice; changed.add(camera); }
       if (edit.columnId === 'source') {
-        // Master RCP is the controller the project names now. A camera already on a controller can't go back to none,
-        // so it can only follow a master that has been picked.
+        // Master RCP is the controller the project names now. With none named, a camera its device holds comes off
+        // that device and waits for one, as a camera never sent does. Until Dec 14, 2026 a toast refused it.
         const follow = next === MASTER_SOURCE;
         if (follow) next = masterController()?.id ?? '';
-        if (follow && !next && (camera.elementKey || camera.createState)) { noMaster++; continue; }
+        if (follow && !next && onController(camera)) { takeOff(camera, 'source', true); continue; }
         if ((camera.followMaster === true) !== follow) { if (follow) camera.followMaster = true; else delete camera.followMaster; changed.add(camera); }
       }
       // A Master RCP filled in for the camera stays known as that, so a new master can take it over. One chosen by hand is left alone.
@@ -480,20 +493,28 @@
       if (edit.columnId === 'source' && (placeOnMaster(camera) || presetAutoMaster(camera))) changed.add(camera);
     }
     if (invalid) toast(invalid + ' ' + (invalid === 1 ? 'choice is' : 'choices are') + ' unavailable for that camera');
-    if (noMaster) toast('Pick a Master RCP first. A camera already on a controller can’t be left on none.');
     if (notHere) toast('A camera already on a device can’t move to a planned one.');
     // Type was set to RCP on one camera and there is more than one to choose: its Device list opens.
     const listFor = deviceListWanted;
     deviceListWanted = '';
     if (listFor && edits.length === 1) setTimeout(() => openControllerDeviceList(listFor), 0);
     // Source type and Source can add or remove a blank device, which is a row of the Devices sheet.
-    if (changed.size && edits.some(edit => edit.columnId === 'sourceType' || edit.columnId === 'source')) renderLans();
+    if ((changed.size || off.length || on.length) && edits.some(edit => edit.columnId === 'sourceType' || edit.columnId === 'source')) renderLans();
     // A camera that has just got a Source that is here takes the REMI that was set ahead for it.
     if (changed.size && !applyingPresets && edits.some(edit => edit.columnId === 'sourceType' || edit.columnId === 'source')) queueMicrotask(applyPresets);
-    if (!changed.size) return;
-    recordCameraDrafts(before, rows);
+    if (!changed.size && !off.length && !on.length) { if (refused) renderCameras(); return; }
+    // Coming off a device, or going back on it, is its own kind of step. What the same edit changed on cameras never
+    // sent is undone with it.
+    const split = [...off, ...on], sheetId = virtualSheet(tab) ?? (split[0]?.camera ?? rows[0]).device, last = cameraHistory(sheetId).undo.at(-1);
+    recordCameraDrafts(before, rows.filter(row => cameras.includes(row) && !split.some(entry => entry.camera === row)));
+    if (split.length) {
+      const cells = cameraHistory(sheetId).undo.at(-1), patches = cells !== last && cells?.kind === 'cells' ? cameraHistory(sheetId).undo.pop().patches : [];
+      if (off.length) recordCameraHistory(sheetId, { kind: 'taken-off', off: true, entries: off, patches });
+      if (on.length) recordCameraHistory(sheetId, { kind: 'taken-off', off: false, entries: on, patches: off.length ? [] : patches });
+    }
     // A circle only changes its own row, so it needn't redraw the sheet. The rest can change which columns say what.
-    if (hold || !edits.every(edit => edit.columnId.startsWith('remi:')) || isAssignmentField(cameraSort(virtualSheet(tab) ?? allCamerasSheet).field)) renderCameras();
+    if (split.length) schedulePendingSends();
+    if (hold || split.length || !edits.every(edit => edit.columnId.startsWith('remi:')) || isAssignmentField(cameraSort(virtualSheet(tab) ?? allCamerasSheet).field)) { renderCameras(); showFollowedRows(); }
     else {
       for (const camera of changed) paintRoute(camera);
       for (const sheet of cameraSheets.values()) sheet.refresh?.();
@@ -816,6 +837,7 @@
   }
   function pendingLines(camera) {
     if (importedCamera(camera) || unassigned(camera)) return [];
+    if (camera.leftBehind && camera.takenOff) return [{ id: 'delete', label: 'Delete camera', change: 'Deleted from ' + controllerName(camera.device), note: canPutBack(camera) ? 'It was taken off ' + controllerName(camera.device) + ' and has no controller. Cancel puts it back.' : 'It was taken off ' + controllerName(camera.device) + ', and the project’s camera has changed since. Cancel leaves this one on ' + controllerName(camera.device) + ', outside the project.' }];
     if (camera.leftBehind) return [{ id: 'delete', label: 'Delete camera', change: 'Deleted from ' + controllerName(camera.device), note: camera.movedAway ? 'It moved to ' + controllerName(camera.movedAway) + '. Cancel leaves this one on ' + controllerName(camera.device) + ', outside the project.' : 'It is out of the workspace. Cancel puts it back.' }];
     if (camera.removeStaged) {
       const copies = Object.keys(actualRoute(camera).links).map(controllerName);
@@ -1109,7 +1131,14 @@
   }
   // Cancel clears a staged change as one Undo step. Whatever is being sent right now has already gone.
   function cancelPending(targets) {
-    const open = targets.filter(({ camera }) => !camera.jobs && !camera.deleting);
+    let open = targets.filter(({ camera }) => !camera.jobs && !camera.deleting);
+    // The delete behind a camera taken off its device: cancelling it puts the camera back there (ui-blank-devices.js).
+    const back = open.filter(({ camera, line }) => line === 'delete' && canPutBack(camera));
+    if (back.length) {
+      putBackCameras(back.map(target => target.camera), virtualSheet(tab) ?? back[0].camera.device);
+      open = open.filter(target => !back.includes(target));
+      if (!open.length) { renderLans(); renderCameras(); remember(); return; }
+    }
     if (!open.length) return;
     const rows = [...new Set(open.map(target => target.camera))], before = cameraDraftSnapshot(rows);
     let reread = false;

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fixture } from './helpers.js';
 import { emptyPlan, type Plan } from '../src/model.js';
-import { packProject, startingPlan, unpackProject } from '../src/projects.js';
+import { countCameras, packProject, startingPlan, unpackProject } from '../src/projects.js';
 
 // What the Configuration page saves that the three tabs before it did not (Dec 12, 2026), with values that are not the
 // defaults: the order its lanes were dragged into, its Control and Sync lanes hidden, a camera whose Type is RCP with
@@ -89,6 +89,52 @@ test('a saved project keeps what Configuration saves, and a new project keeps it
   // The page's layout comes along, the line between the parts with it.
   assert.equal(content.remiView.devicesHeight, 312);
   assert.deepEqual(started.cameras, []);
+});
+
+// A camera taken off its device on Configuration (Dec 14, 2026, ui-blank-devices.js) is saved as two rows. The project's
+// camera has no device, so it is kept with the page's state, among the cameras with no device. The one its device still
+// holds stays in the plan, out of the sheets and waiting to be deleted there, and names the project's row and how that
+// row read when it came off (`takenOff`), which is what lets Cancel put it back after a restart. All of it is saved as
+// it is, and the project counts the camera once.
+function takenOffPlan(): Plan {
+  const plan = emptyPlan();
+  plan.devices.push({ id: 'CY-RIO-1-10', base: '10.192.1.10', serial: 'CY-RIO-1-10', name: 'Stage RIO', kind: 'RIO', number: 1 });
+  const row = { id: 'new-camera-off', device: '', number: '1', name: 'Wide', model: 'Venice-IP', ip: '10.20.20.1', isNew: true, pending: true, dirty: ['number', 'name', 'model', 'ip'], preset: { master: 'CY-RCP-1-20', to: [] } };
+  plan.cameras.push({ id: 'CY-RIO-1-10:camera:wide', device: 'CY-RIO-1-10', number: '1', name: 'Wide', model: 'Venice-IP', ip: '10.20.20.1', elementKey: 'wide', removeStaged: true, leftBehind: true,
+    takenOff: { row: row.id, settings: JSON.stringify(Object.entries(row).sort(([a], [b]) => a.localeCompare(b))), routeDraft: { links: { 'CY-RCP-1-20': 'CY-RIO-1-10' } }, waitingFields: ['name'] } });
+  plan.uiState = { privateContent: { revision: 3, ui: { sendMode: 'Manual' }, remiView: { unassigned: [row] } } };
+  return plan;
+}
+test('a camera taken off its device is saved as the project’s row and the one waiting to be deleted, through documents and a project', async () => {
+  const plan = takenOffPlan();
+  assert.equal(countCameras(plan), 1);
+  // Export and import through Hubble's documents, then export again.
+  const first = fixture(); await first.instance.start();
+  try {
+    await first.repository.write(null, plan, first.signal);
+    const second = fixture({}, {}, new Map([...first.records].map(([id, record]) => [id, structuredClone(record)])));
+    try {
+      await second.instance.start();
+      const read = await second.repository.read(second.signal);
+      assert.deepEqual(read.plan.cameras, plan.cameras);
+      assert.deepEqual(read.plan.uiState, plan.uiState);
+      assert.equal((read.plan.cameras[0] as any).takenOff.row, (read.plan.uiState as any).privateContent.remiView.unassigned[0].id);
+      assert.equal(countCameras(read.plan), 1);
+      await second.repository.write(read.revision, read.plan, second.signal);
+      const again = await second.repository.read(second.signal);
+      assert.deepEqual(again.plan.cameras, plan.cameras);
+      assert.deepEqual(again.plan.uiState, plan.uiState);
+    } finally { await second.instance.dispose(); }
+  } finally { await first.instance.dispose(); }
+  // A saved project keeps both rows, and packing it again changes nothing.
+  const back = unpackProject(packProject({ plan, remi: { links: [], refreshes: [], creates: [] }, selection: { enabled: {}, singleSwitch: {} } }));
+  assert.deepEqual(back.plan.cameras, plan.cameras);
+  assert.deepEqual(back.plan.uiState, plan.uiState);
+  assert.deepEqual(unpackProject(packProject(back)).plan, back.plan);
+  // A new project from this one's devices takes neither row: both were this project's camera.
+  const started = startingPlan(plan, 'devices');
+  assert.deepEqual(started.cameras, []);
+  assert.equal((started.uiState as any).privateContent.remiView?.unassigned, undefined);
 });
 
 // The zoom each sheet had until 0.9.0 was kept with the page's place (remiView.devices.zoom and .cameraZoom). The page

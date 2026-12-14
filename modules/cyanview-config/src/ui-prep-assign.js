@@ -81,7 +81,8 @@
   const camerasCellReason = 'A camera is given its device in its own row, under Controller.';
   function deviceCamerasText(target) {
     const list = ownCameraRows(), held = deviceHolds(target).sort(byCameraNumber);
-    const others = blankDevice(target.id) ? [] : cameras.filter(camera => camera.device === target.id && !list.includes(camera)).sort(byCameraNumber);
+    // One taken off the device is not the device's in the plan any more, though it is there until Send (ui-blank-devices.js).
+    const others = blankDevice(target.id) ? [] : cameras.filter(camera => camera.device === target.id && !list.includes(camera) && !camera.takenOff).sort(byCameraNumber);
     return [...held, ...others.filter(camera => !held.includes(camera))].map(camera => camera.number + ' · ' + (camera.name || 'Camera')).join(', ');
   }
   function deviceCamerasCell(target) { return { value: deviceCamerasText(target), readOnly: true }; }

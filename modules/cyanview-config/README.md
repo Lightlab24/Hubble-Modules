@@ -77,6 +77,76 @@ while they loaded the sheet was drawn at 100% and then jumped to its zoom (97 fr
 now asks as it is first drawn, as Devices always did, and Hubble keeps it hidden until it is laid out at its zoom.
 `e2e/zoom-flash.spec.ts` checks every drawn frame with the controls, the requests or HubDash's zoom answer held late.
 
+Also in 0.9.0, a camera comes off its controller on Configuration (asked Dec 14, 2026: "i can't delete a rio from a
+camera, this is the camera configuration i should just be able to delete"). **Not set** in a camera's Type or Device
+list, and Delete or Backspace on either cell, take it off: the camera stays in the sheet as Not set with everything it
+was set to, and counts under "need a controller". Until then Delete on Type raised a toast ("Camera 1 is on Rio C1. Move
+it to another device, or delete the camera."), Delete on Device did nothing, and the Device list of a camera on a device
+had no Not set. No toast is raised now (his rule the same day: "deletes would just leave something unconfigured, doesn't
+make it broken, if its something that affects function just leave it red but don't throw an error toast for it").
+- What 0.8.3 did, since it was asked whether this worked before (read in its source, `d4cd97f`, and in the installed
+  0.8.3 package's own page script; not run): it never left a sent camera with no controller. Source type was a switch
+  of Master RCP, RCP and RIO with no Not set, and emptying it meant Master RCP: with a Master RCP chosen, Delete on
+  it asked "Take camera 1 off Stage RIO?" and staged a move to the master (made there, then deleted on the RIO, on
+  Send); with none chosen it was refused ("Pick a Master RCP first…" from Dec 12). Delete on Source did nothing for a
+  sent camera, and its list left out Not assigned, since 0.1.50 ("it can't go back to being nowhere"). Not set in
+  Type, and its toast, came with the Configuration page on Dec 13 (`2483d8f`), as did the lane hint below.
+- A camera never sent only loses its controller, as before.
+- A camera its device holds becomes two rows. The project's camera is a new row with no controller, as when its device
+  is removed: its settings and where its REMI went are kept, and go with it to the device it is given next. The one on
+  the device leaves the sheets and waits under **Not sent** as "Delete camera · Deleted from Rio C1", with its REMI
+  copies, as a camera deleted while its controller is off does. Nothing reaches the device until Send is pressed, also
+  in Auto send. The Devices line no longer says "Camera 1 is on Rio C1", and Rio C1's Cameras cell no longer lists it.
+- **⌘Z**, or **Cancel** on that delete under Not sent, puts the camera back on its device, and ⇧⌘Z takes it off again.
+  Once the project's row was changed or given a device, Cancel leaves the one on the device there, outside the project
+  (under Not set up by Hubble), so nothing typed is lost.
+- Given its own device again before Send, while it is as it was left, the camera is simply back on it. Given another
+  device, it is made there and deleted on the first. Given its own device after it was changed, it is deleted and made
+  again under the same number: deletes are sent first.
+- **Master RCP** with no Master RCP chosen does the same instead of the toast "Pick a Master RCP first. A camera already
+  on a controller can't be left on none.": the camera comes off its device and reads Master, No Master RCP, with the
+  Master RCP box at the top marked. Type asks first ("Take camera 1 off Stage RIO?"), as it does with a master.
+- A camera that is being sent, or whose create was never confirmed, can't come off yet. Its cell is marked red with why
+  under it, the Cameras line says "Camera 1 can't come off Stage RIO yet", and no toast is raised.
+- Saved data: the row on the device carries `takenOff` (`{ row, settings, routeDraft?, waitingFields? }`: the project's
+  row and how it read when the camera came off), beside the `removeStaged` and `leftBehind` it already used. The
+  project's row is saved with the cameras that have no device (`remiView.unassigned`). Both go through Hubble's
+  documents and a saved project unchanged (`test/configuration-saved.test.ts`); an older version reads the row on the
+  device as a camera deleted while its controller was off, and its Cancel puts that row back beside the project's.
+- ⌘X does nothing on this sheet, before and after: Hubble's sheet cuts only on a workbook sheet.
+`e2e/take-off-controller.spec.ts` does each with real keys and a real pointer on the simulated rig. No physical Cyanview
+device was used.
+
+Also in 0.9.0, ⌘Z brings back a planned device its edit removed (found Dec 14, 2026, while testing the above). A
+camera's **Type** makes its planned RIO, and **Plan an RCP** its planned RCP; changing Type to Not set, Master, RCP or
+RIO takes the camera off it, and a planned device Defaults made goes with its last camera. The sheet's undo step held the
+camera's cells only, so ⌘Z gave the camera back a device that was gone: Type and Device stayed Not set, the row was not
+back on Devices, and no toast said why.
+- ⌘Z now puts the planned device back as the same device, with its name, number, LAN IP and box address, and the camera
+  on it. ⇧⌘Z removes it again.
+- ⌘Z after an edit that made a planned device takes that device away, and ⇧⌘Z puts it back. Until now it stayed on
+  Devices with no camera, where it would have held its number against the one an earlier step brings back (Type RIO,
+  Not set, RIO again, then ⌘Z twice).
+- A planned device that has a camera, whose name, LAN IP or box was typed since, that is the project's Master RCP, or
+  that another camera's REMI names, is never taken away by a step: the camera comes off it and it stays, planned.
+- When another planned device of its kind has its number by then, the step is refused, nothing of it is done, and a
+  toast says "Devices has a RIO 2 again, so this can't be undone". A planned RCP may share its number with an RCP that
+  is here, as Plan an RCP allows, so that is not refused.
+- One Delete across the Type of a camera its device holds and of one on a planned device is still one step: ⌘Z puts
+  the first back on its device and the second back on its planned device.
+- **Device** alone never removes a planned device (it stays, planned, with no camera), so nothing changed there.
+- Nothing new is saved: the devices a step removed or made are kept with the step, in the page, until it is reloaded.
+`e2e/planned-device-undo.spec.ts` does each with real keys and a real pointer on the simulated rig. No physical Cyanview
+device was used.
+
+Also in 0.9.0, a lane's header on Configuration has no hint (asked Dec 14, 2026, of the bubble "Drag to move the
+Controller lane", which lay over the Type heading and the first row: "this tool tip is too invasive, we should remove
+it, the user KNOWs inherently that you can drag rows"). A lane is still dragged by its header, and the header is still
+named by the lane's name inside it. The grip beside each controller's name in **By controller** lost its hint too
+("Drag to reorder; Alt + up/down also moves this device"): it is still named "Reorder Stage RIO" and still tells a
+screen reader its keys, Alt+Up and Alt+Down, which move the device as before. The bar between Cameras and Devices
+keeps its title, which says the double-click that puts it back.
+
 From 0.8.3 a camera's **#** and **Camera name** stay frozen at the left of a camera sheet when they wait under Not sent, with the
 row's eye and bin beside them (Dec 11, 2026, on 0.8.2: "the trash icon is going over EVERYTHING else"). A cell too narrow
 for Hubble's Not sent tag, # always and a Camera name narrowed below 130 px, is marked with the Not sent fill and a corner
